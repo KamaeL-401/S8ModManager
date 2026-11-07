@@ -79,7 +79,10 @@ void communicate_talk_step(void *state) {
   // Dispatch after it returns to CommunicateMainCommandState, not inside it.
   if (ready && native_field<std::uintptr_t>(native_field<void *>(manager, 0x30), 0) ==
                    native_ui_module + 0x2699AF0)
+  {
     dispatch_personal_activity(Event::TalkCompleted, officer_id, partner_id, epoch);
+    refresh_scene_backgrounds(); // a talk can change the player's role
+  }
 }
 
 void month_advance(void *state) {
@@ -96,8 +99,10 @@ void month_advance(void *state) {
   reinterpret_cast<void (*)(void *)>(month_advance_hook.original)(state);
 
   const auto current = native_field<std::uint32_t>(root, 0x72D0) & 0xFFFFFF;
-  if (ready && current != previous)
+  if (ready && current != previous) {
     dispatch_personal_activity(Event::MonthChanged, previous, current, epoch);
+    refresh_scene_backgrounds();
+  }
 }
 
 void council_entry_step(void *state) {
@@ -120,5 +125,6 @@ void council_entry_step(void *state) {
     void *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
     const auto date = native_field<std::uint32_t>(root, 0x72D0) & 0xFFFFFF;
     dispatch_personal_activity(Event::CouncilEntered, 0, date, epoch);
+    refresh_scene_backgrounds();
   }
 }

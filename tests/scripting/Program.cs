@@ -13,6 +13,7 @@ unsafe class Program
     // A second running mod. The native side delivers every event to every mod, so the
     // harness does too; a mod must act only on dialogs and menus it created.
     static int otherHandle = -1;
+    static int councilHandle = -1;
     // Menu and window-row actions by label, as the mods last registered them.
     static readonly Dictionary<string, int> actions = [];
     // Numbers the fake host hands out start here, far from any SDK counter.
@@ -63,6 +64,8 @@ unsafe class Program
             int result = managedDispatch(p, managedHandle, (int)kind, owner, value);
             if (otherHandle >= 0)
                 managedDispatch(p, otherHandle, (int)kind, owner, value);
+            if (councilHandle >= 0)
+                managedDispatch(p, councilHandle, (int)kind, owner, value);
             return result;
         }
     }
@@ -159,6 +162,23 @@ unsafe class Program
         Check(Send(ScriptEvent.Open) == (int)ConnectionStatus.MissingCapability, "Unavailable service rejected when first used");
         api.Connection.Capabilities = NativeCapability.Ui | NativeCapability.GameData | NativeCapability.Memory;
         Check(Send(ScriptEvent.Open) == 0, "Manifest loads a mod");
+        Check(!actions.ContainsKey("평정실 진입") && !actions.ContainsKey("월간 상신"),
+            "Editors do not register council commands");
+        string builtCouncil = Path.Combine(output, "scripts", "mods", "s8.council-strategy");
+        string councilMod = Path.Combine(host, "mods", "s8.council-strategy");
+        Directory.CreateDirectory(councilMod);
+        foreach (string file in new[] { "S8.CouncilStrategy.dll", "mod.json" })
+            File.Copy(Path.Combine(builtCouncil, file), Path.Combine(councilMod, file), true);
+        fixed (char* id = "s8.council-strategy", modPath = councilMod, gamePath = game,
+            assembly = Path.Combine(councilMod, "S8.CouncilStrategy.dll"), type = "S8.CouncilStrategy.CouncilMod")
+        {
+            var register = (delegate* unmanaged[Cdecl]<char*, char*, char*, char*, char*, int>)&S8.Scripting.Host.Entry.Register;
+            councilHandle = register(id, modPath, gamePath, assembly, type);
+            Check(councilHandle == 2, "Council mod registered independently");
+        }
+        Check(Send(ScriptEvent.Configure) == 0 &&
+            actions.ContainsKey("평정실 진입") && actions.ContainsKey("월간 상신"),
+            "Council commands registered by the council mod");
         Check(Send(ScriptEvent.MenuClick, 0, actions["기재 편집"]) == 0, "Registered menu opens the trait editor");
         // An AOT mod carries its own copy of the SDK, so numbers from an SDK counter repeat across mods.
         Check(actions.Values.All(action => action > HostUiIdBase) && views[^1].Owner > HostUiIdBase,

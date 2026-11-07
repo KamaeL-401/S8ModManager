@@ -57,6 +57,16 @@ std::optional<std::int64_t> invoke_political_service(Operation operation, std::u
     if (output.rank)
       output.flags |= 32;
     force = pointer(record, 0x1707410);
+    // A lord's court title (1 emperor, 2 king ...): force +1D8 -> title record +E.
+    // Read the way the season-background mod did; 5 and above are not titles.
+    if (output.role == 1 && force) {
+      const auto title = read_native<void *>(static_cast<std::byte *>(force) + 0x1D8).value_or(nullptr);
+      const std::uint8_t grade = title ? read_native<std::uint8_t>(static_cast<std::byte *>(title) + 0xE).value_or(std::uint8_t{}) : std::uint8_t{};
+      if (grade >= 1 && grade <= 4) {
+        output.reserved = grade;
+        output.flags |= 64;
+      }
+    }
   }
 
   const auto city_id = officer ? identity(city, 0x2689638, 51, 1)

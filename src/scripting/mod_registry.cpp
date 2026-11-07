@@ -23,6 +23,19 @@ namespace s8::scripting {
              file != L"..";
     }
 
+    // A relative path that stays inside its base: no root, drive or "..".
+    bool contained_path(const std::filesystem::path &path) {
+      if (path.empty() || path.has_root_name() || path.has_root_directory())
+        return false;
+      return std::ranges::none_of(path, [](const auto &part) { return part == L".." || part == L"."; });
+    }
+
+    bool md5_text(const std::string &text) {
+      return text.size() == 32 && std::ranges::all_of(text, [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+      });
+    }
+
     // JIT before AOT, then directory order, so ties resolve the same way every run.
     bool preferred(const ModManifest &left, const ModManifest &right) {
       if (left.version != right.version)
@@ -81,6 +94,7 @@ namespace s8::scripting {
     manifest.version = *parsed;
 
     manifest.name = widen(text("name").value_or(*id));
+    manifest.author = widen(text("author").value_or(""));
 
     const auto runtime = text("runtime");
     if (runtime == "jit")
@@ -136,6 +150,51 @@ namespace s8::scripting {
           return std::unexpected(L"conflicts의 모드 id가 올바르지 않습니다.");
         manifest.conflicts.push_back(conflict.get<std::string>());
       }
+    }
+    if (const auto files = root.find("gameFiles"); files != root.end()) {
+      const wchar_t *shape = L"gameFiles는 {\"target\", \"append\"+\"size\", \"replace\"+\"md5\" 또는 \"records\"} 배열이어야 합니다.";
+      if (!files->is_array())
+        return std::unexpected(shape);
+      for (const auto &item : *files) {
+        if (!item.is_object() || !item.contains("target") || !item["target"].is_string())
+          return std::unexpected(shape);
+        GameFileChange change;
+        const int kinds = item.contains("append") + item.contains("replace") + item.contains("records");
+        change.kind = item.contains("append")    ? GameFileKind::Append
+                      : item.contains("records") ? GameFileKind::Records
+                                                 : GameFileKind::Replace;
+        const char *source = change.kind == GameFileKind::Append    ? "append"
+                             : change.kind == GameFileKind::Records ? "records"
+                                                                    : "replace";
+        if (kinds != 1 || !item[source].is_string())
+          return std::unexpected(shape);
+        change.target = widen(item["target"].get<std::string>());
+        change.file = widen(item[source].get<std::string>());
+        if (change.kind == GameFileKind::Append) {
+          if (!item.contains("size") || !item["size"].is_number_unsigned() || item["size"].get<std::uint64_t>() == 0)
+            return std::unexpected(shape);
+          change.size = item["size"].get<std::uint64_t>();
+        } else if (change.kind == GameFileKind::Replace) {
+          if (!item.contains("md5") || !item["md5"].is_string() || !md5_text(item["md5"].get<std::string>()))
+            return std::unexpected(L"gameFiles의 md5는 소문자 16진수 32자여야 합니다.");
+          change.md5 = item["md5"].get<std::string>();
+        } else if (item.contains("index")) {
+          if (!item["index"].is_string() || !contained_path(widen(item["index"].get<std::string>())))
+            return std::unexpected(L"gameFiles의 index는 게임 폴더 안의 상대 경로여야 합니다.");
+          change.index = widen(item["index"].get<std::string>());
+        }
+        if (!contained_path(change.target) || !contained_path(change.file))
+          return std::unexpected(L"gameFiles의 경로는 게임 폴더·모드 폴더 안의 상대 경로여야 합니다.");
+        if (std::ranges::any_of(manifest.game_files, [&](const auto &other) { return other.target == change.target; }))
+          return std::unexpected(L"gameFiles에 같은 대상 파일이 두 번 있습니다.");
+        manifest.game_files.push_back(std::move(change));
+      }
+    }
+
+    if (const auto count = root.find("backgroundCount"); count != root.end()) {
+      if (!count->is_number_unsigned() || count->get<std::uint64_t>() < 65 || count->get<std::uint64_t>() > 255)
+        return std::unexpected(L"backgroundCount는 65~255 사이의 정수여야 합니다.");
+      manifest.background_count = count->get<std::uint32_t>();
     }
     return manifest;
   }

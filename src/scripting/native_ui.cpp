@@ -2,6 +2,7 @@
 #include "native_ui_input.h"
 #include "script_api.h"
 #include "engine_services.h"
+#include "game_files.h"
 #include "../domain/city_management.h"
 #include "../domain/ids.h"
 
@@ -22,6 +23,9 @@
 #include <utility>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
+#include <thread>
+#include <chrono>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -280,6 +284,7 @@ namespace s8::scripting {
     bool council_exit_requested();
     void close_council_room();
     bool dispatch_mod_event(scripting::Event event, int owner, int action = 0);
+    void refresh_scene_backgrounds_if_stale();
     thread_local scripting::Event script_callback_event = scripting::Event::Closed;
 
     void restore_native_ui_dialog(void *dialog) {
@@ -599,6 +604,7 @@ namespace s8::scripting {
 
     void native_ui_dialog_initialized(void *dialog, void *config) {
       reinterpret_cast<void (*)(void *, void *)>(native_ui_dialog_hook.original)(dialog, config);
+      refresh_scene_backgrounds_if_stale(); // a loaded or new game, before its first scene
 
       auto &session = native_ui_session;
 
@@ -966,6 +972,7 @@ namespace s8::scripting {
     }
 
     void native_ui_selected(void *dialog, void *control) {
+      refresh_scene_backgrounds_if_stale();
       auto &session = native_ui_session;
       void *config = native_field<void *>(dialog, 0x290);
 
@@ -1305,6 +1312,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "native_tree.inl"
 #include "native_menus.inl"
 #include "battle_services.inl"
+#include "background_services.inl"
 #include "personal_activity_services.inl"
 #include "save_services.inl"
 #include "native_options.inl"
@@ -1373,8 +1381,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         break;
       ++enabled;
     }
-    if (enabled == std::size(bindings) && install_native_menu_hooks())
+    if (enabled == std::size(bindings) && install_native_menu_hooks()) {
+      install_background_hooks();
       return true;
+    }
 
     for (std::size_t i = enabled; i > 0; --i)
       ui_detail::disable_hook(*bindings[i - 1].hook);

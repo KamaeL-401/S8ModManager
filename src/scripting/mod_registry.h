@@ -24,9 +24,27 @@ namespace s8::scripting {
     ModVersion minimum;
   };
 
+  // A game data file a mod changes while it is enabled (mod.json "gameFiles").
+  // append: file is added at the end while the target is size bytes (the game's own).
+  // replace: the target is swapped for file only while its MD5 is md5 (the game's own).
+  // records: file holds index records (root.rdb or a list file) merged in key order
+  //   into whatever the target holds now; index names the root.rdb a list file is
+  //   listed in, so its entry follows the rewritten list.
+  enum class GameFileKind { Append, Replace, Records };
+
+  struct GameFileChange {
+    std::filesystem::path target; // relative to the game folder
+    std::filesystem::path file;   // relative to the mod folder
+    GameFileKind kind = GameFileKind::Replace;
+    std::filesystem::path index;  // records only, optional
+    std::uint64_t size = 0; // append: the game's own size
+    std::string md5;        // replace: the game's own MD5, lowercase hex
+  };
+
   struct ModManifest {
     std::string id;
     std::wstring name;
+    std::wstring author; // optional; shown in the options screen
     ModVersion version;
     ModRuntime runtime = ModRuntime::Jit;
     std::filesystem::path directory;
@@ -36,6 +54,10 @@ namespace s8::scripting {
     std::uint32_t game_build = 0; // game executable build stamp the mod targets; 0 = not declared
     std::vector<ModDependency> dependencies;
     std::vector<std::string> conflicts;
+    std::vector<GameFileChange> game_files;
+    // How many scene backgrounds the game should accept while game_files are in
+    // place (the game's own limit is 65). 0 = not declared.
+    std::uint32_t background_count = 0;
   };
 
   // scripts\mods.json: which mods are enabled and the order they load in.

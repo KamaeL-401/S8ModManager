@@ -1,6 +1,6 @@
 using S8.Scripting;
 
-namespace S8.GameScripts;
+namespace S8.CouncilStrategy;
 
 public sealed class CouncilStrategySetup : WorldSetup
 {

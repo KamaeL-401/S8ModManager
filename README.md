@@ -17,6 +17,8 @@
 
 ## 모드
 
+평정실 진입, 월간 상신·결재, 도시 목표·AI 위임은 `s8.council-strategy`에서 제공합니다. 기재·보주 편집과 별도로 모드 관리에서 켜고 끌 수 있습니다. Debug 빌드는 이 모드를 `scripts/mods/s8.council-strategy`에 생성합니다. 진단 플래그와 로그도 이 모드 폴더를 사용합니다.
+
 모드를 만드는 방법과 쓸 수 있는 기능은 [모드 제작 안내](docs/Mod_Authoring.md)에 있습니다.
 
 - 모드는 `scripts\mods\<폴더>\mod.json`으로 선언합니다. `runtime`은 `jit` 또는 `aot`입니다.

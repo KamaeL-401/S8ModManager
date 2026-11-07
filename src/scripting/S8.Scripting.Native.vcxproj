@@ -17,6 +17,7 @@
     <TargetName>xinput1_4</TargetName>
     <S8EditorsModDir>$(MSBuildThisFileDirectory)..\..\out\$(Platform)\$(Configuration)\scripts\mods\s8.editors\</S8EditorsModDir>
     <S8ManagerModDir>$(MSBuildThisFileDirectory)..\..\out\$(Platform)\$(Configuration)\scripts\mods\s8.manager\</S8ManagerModDir>
+    <S8CouncilModDir>$(MSBuildThisFileDirectory)..\..\out\$(Platform)\$(Configuration)\scripts\mods\s8.council-strategy</S8CouncilModDir>
     <OutDir>$(MSBuildThisFileDirectory)..\..\out\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)..\..\out\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
     <DotNetHostPack Condition="'$(DotNetHostPack)'==''">$(ProgramW6432)\dotnet\packs\Microsoft.NETCore.App.Host.win-x64\10.0.14\runtimes\win-x64\native</DotNetHostPack>
@@ -39,6 +40,8 @@
     <ClCompile Include="script_host.cpp" />
     <ClCompile Include="mod_entry.cpp" />
     <ClCompile Include="mod_registry.cpp" />
+    <ClCompile Include="game_files.cpp" />
+    <ClCompile Include="koei_archive.cpp" />
     <ClCompile Include="jewel_services.cpp" />
     <ClCompile Include="trait_services.cpp" />
     <ClInclude Include="mod_registry.h" />
@@ -73,5 +76,6 @@
     <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.Scripting.Host\S8.Scripting.Host.csproj&quot; -c $(Configuration) -o &quot;$(OutDir)scripts&quot; --nologo" />
     <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.GameScripts\S8.GameScripts.csproj&quot; -c $(Configuration) -o &quot;$(S8EditorsModDir.TrimEnd('\'))&quot; --nologo" />
     <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.ManagerMod\S8.ManagerMod.csproj&quot; -c $(Configuration) -o &quot;$(S8ManagerModDir.TrimEnd('\'))&quot; --nologo" />
+    <Exec Condition="'$(Configuration)'=='Debug'" Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.CouncilStrategy\S8.CouncilStrategy.csproj&quot; -c $(Configuration) -o &quot;$(S8CouncilModDir)&quot; --nologo" />
   </Target>
 </Project>

@@ -14,7 +14,7 @@
     <NativeLib Condition="'$(PublishAot)'=='true'">Shared</NativeLib>
   </PropertyGroup>
   <ItemGroup Condition="'$(S8Experimental)'!='true'">
-    <Compile Remove="CouncilStrategyMenu.cs;CouncilStrategySetup.cs;MarchExecutionProbe.cs;PersonalActivityProbe.cs;ScriptedTraits.cs;WoundedRecovery.cs" />
+    <Compile Remove="ScriptedTraits.cs" />
   </ItemGroup>
   <ItemGroup><ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" /></ItemGroup>
   <!-- GameApplication discovers GameSetup types by reflection; keep them through trimming. -->

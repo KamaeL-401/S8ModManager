@@ -27,7 +27,8 @@ public sealed record ModInfo(
     int ApiVersion,
     uint GameBuild,
     IReadOnlyList<string> Dependencies,
-    IReadOnlyList<string> Conflicts);
+    IReadOnlyList<string> Conflicts,
+    string Author = "");
 
 public sealed record ModCatalog(int HostApiVersion, uint GameBuild, IReadOnlyList<ModInfo> Mods)
 {
@@ -65,7 +66,8 @@ public sealed record ModCatalog(int HostApiVersion, uint GameBuild, IReadOnlyLis
         foreach (var line in lines.Skip(1))
         {
             var f = line.Split('\t');
-            if (f.Length != 11)
+            // Field 12 (author) was added later; a host without it sends 11.
+            if (f.Length is < 11 or > 12)
                 throw new FormatException("Mod list line has " + f.Length + " fields.");
             mods.Add(new ModInfo(f[0], f[1], f[2], f[3], f[4] == "1",
                 f[5] switch
@@ -74,7 +76,8 @@ public sealed record ModCatalog(int HostApiVersion, uint GameBuild, IReadOnlyLis
                     "skipped" => ModLoadState.Skipped,
                     _ => ModLoadState.Failed
                 },
-                f[6], int.Parse(f[7], CultureInfo.InvariantCulture), Hex(f[8]), List(f[9]), List(f[10])));
+                f[6], int.Parse(f[7], CultureInfo.InvariantCulture), Hex(f[8]), List(f[9]), List(f[10]),
+                f.Length > 11 ? f[11] : ""));
         }
         return new ModCatalog(int.Parse(header[0], CultureInfo.InvariantCulture), Hex(header[1]), mods);
     }

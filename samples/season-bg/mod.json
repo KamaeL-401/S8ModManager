@@ -1,0 +1,15 @@
+{
+  "id": "finridori.season-bg",
+  "name": "계절·신분 배경",
+  "author": "핀리도리",
+  "version": "0.4.1",
+  "apiVersion": 21,
+  "runtime": "jit",
+  "entry": "S8.LuaHost.dll",
+  "type": "S8.LuaHost.LuaMod",
+  "gameFiles": [
+    { "target": "0002/0x98561b5c.fdata", "append": "files/seasons.bin", "size": 74431859 },
+    { "target": "0002/root.rdb", "records": "files/root.records" },
+    { "target": "0002/0xe2bf41b0.fdata", "records": "files/list.records", "index": "0002/root.rdb" }
+  ]
+}

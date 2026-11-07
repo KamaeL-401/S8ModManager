@@ -1,6 +1,7 @@
 {
   "id": "s8.manager",
   "name": "모드 관리",
+  "author": "여름의 미사곡",
   "version": "0.0.1",
   "apiVersion": 21,
   "runtime": "aot",

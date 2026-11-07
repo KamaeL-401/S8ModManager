@@ -1,9 +1,9 @@
 {
   "name": "s8-mod-tools",
   "displayName": "S8 Mod Tools",
-  "description": "삼국지 8 REMAKE PK용 C# 모드를 만듭니다.",
+  "description": "삼국지 8 REMAKE PK용 Lua·C# 모드를 만듭니다.",
   "publisher": "29thnight",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Other"],
   "repository": { "type": "git", "url": "https://github.com/29thnight/S8ModManager.git" },

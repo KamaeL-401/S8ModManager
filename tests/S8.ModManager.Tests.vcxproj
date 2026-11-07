@@ -27,6 +27,10 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="mod_registry_tests.cpp" />
     <ClCompile Include="..\src\scripting\mod_registry.cpp" />
+    <ClCompile Include="game_files_tests.cpp" />
+    <ClCompile Include="koei_archive_tests.cpp" />
+    <ClCompile Include="..\src\scripting\game_files.cpp" />
+    <ClCompile Include="..\src\scripting\koei_archive.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

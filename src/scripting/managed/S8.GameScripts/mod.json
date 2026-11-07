@@ -1,6 +1,7 @@
 {
   "id": "s8.editors",
   "name": "기재·보주 편집",
+  "author": "여름의 미사곡",
   "version": "0.0.1",
   "apiVersion": 21,
   "runtime": "jit",

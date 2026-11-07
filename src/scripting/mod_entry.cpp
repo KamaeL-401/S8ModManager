@@ -1,3 +1,4 @@
+#include "game_files.h"
 #include "native_ui.h"
 #include "script_api.h"
 #include "../platform/windows/hook.h"
@@ -50,6 +51,7 @@ namespace {
       {0x194A050, {0x40, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0xac, 0x24, 0x70, 0x5c}}};
 
   std::atomic<bool> stopping{false};
+  std::uint32_t background_count = 0; // set in DllMain, before the manager thread starts
 
   // The first hook failure, written to scripts\mod_manager.log for diagnosis.
   struct HookFailure {
@@ -153,6 +155,8 @@ namespace {
       return 0;
     }
 
+    apply_background_count(module, background_count);
+
     while (!stopping.load()) {
       refresh_game_publication();
       Sleep(poll_interval_ms);
@@ -164,6 +168,13 @@ namespace {
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
   if (reason == DLL_PROCESS_ATTACH) {
     DisableThreadLibraryCalls(module);
+    // Data files are changed before the game opens them; only inside the game,
+    // not in the test hosts that load this DLL.
+    wchar_t image[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, image, MAX_PATH);
+    const wchar_t *name = wcsrchr(image, L'\\');
+    if (_wcsicmp(name ? name + 1 : image, L"SAN8RPK.exe") == 0)
+      background_count = apply_game_files(std::filesystem::path(image).parent_path());
     if (const HANDLE thread = CreateThread(nullptr, 0, &run_manager, nullptr, 0, nullptr))
       CloseHandle(thread);
   } else if (reason == DLL_PROCESS_DETACH) {

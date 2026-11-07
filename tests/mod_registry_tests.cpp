@@ -50,6 +50,29 @@ void mod_selection() {
   assert(!parse_mod_manifest(R"({"id":"S8 Editors","version":"0.0.1","runtime":"aot","entry":"x.dll"})", L"m"));
   assert(!parse_mod_manifest("not json", L"m"));
 
+  // Author, game data files and the background limit.
+  const auto files = parse_mod_manifest(
+      R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","author":"x","backgroundCount":99,"gameFiles":[
+        {"target":"0002/a.fdata","append":"files/a.bin","size":10},
+        {"target":"0002/root.rdb","replace":"files/root.rdb","md5":"d44821c5fa436ac5a0910cec0b7fed66"}]})",
+      L"m");
+  assert(files && files->author == L"x" && files->background_count == 99 && files->game_files.size() == 2 &&
+         files->game_files[0].kind == GameFileKind::Append && files->game_files[0].size == 10 && files->game_files[1].kind == GameFileKind::Replace &&
+         files->game_files[1].target == std::filesystem::path(L"0002/root.rdb"));
+  const auto rejected_file = [](const char *change) {
+    return !parse_mod_manifest(std::string(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameFiles":[)") +
+                                   change + "]}",
+                               L"m");
+  };
+  assert(rejected_file(R"({"target":"../x","append":"a","size":1})"));
+  assert(rejected_file(R"({"target":"C:/x","append":"a","size":1})"));
+  assert(rejected_file(R"({"target":"x","append":"../a","size":1})"));
+  assert(rejected_file(R"({"target":"x","append":"a"})"));
+  assert(rejected_file(R"({"target":"x","replace":"a","md5":"ABC"})"));
+  assert(rejected_file(R"({"target":"x","append":"a","replace":"b","size":1})"));
+  assert(rejected_file(R"({"target":"x","append":"a","size":1},{"target":"x","append":"b","size":1})"));
+  assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","backgroundCount":64})", L"m"));
+
   // Declarations: dependencies, conflicts and the API version.
   const auto declared = parse_mod_manifest(
       R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","apiVersion":17,"dependencies":{"core":"0.2.0"},"conflicts":["b"]})",

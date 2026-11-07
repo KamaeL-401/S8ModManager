@@ -1,10 +1,23 @@
 #include <cstdio>
+#include <cstdlib>
+#include <crtdbg.h>
 
 void mod_selection();
+void game_files();
+void koei_archive();
 void mod_state_and_order();
 
 int main() {
+  // A failed assert prints and exits; no dialog box on the desktop.
+  _set_error_mode(_OUT_TO_STDERR);
+  _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+  _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
+  _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+  _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
+  _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
   mod_selection();
+  game_files();
+  koei_archive();
   mod_state_and_order();
   std::puts("mod manager checks passed");
   return 0;

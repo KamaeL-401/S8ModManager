@@ -369,7 +369,7 @@ namespace {
       // By full path: the system DLL of the same name is often loaded as well.
       const bool running = GetModuleHandleW(path.c_str()) != nullptr;
       lines += std::wstring(id) + L"\t" + name + L"\t-\texternal\t1\t" + (running ? L"loaded" : L"skipped") + L"\t" +
-               (running ? L"" : L"게임이 불러오지 않았습니다.") + L"\t0\t\t\t\n";
+               (running ? L"" : L"게임이 불러오지 않았습니다.") + L"\t0\t\t\t\t\n";
     }
     return lines;
   }
@@ -388,7 +388,8 @@ namespace {
       text += field(widen_id(mod.id)) + L"\t" + field(mod.name) + L"\t" + version_text(mod.version) + L"\t" +
               (mod.runtime == ModRuntime::Aot ? L"aot" : L"jit") + L"\t" + (item.enabled ? L"1" : L"0") + L"\t" +
               item.state + L"\t" + field(item.reason) + L"\t" + std::to_wstring(mod.api) + L"\t" +
-              hex(mod.game_build) + L"\t" + dependencies + L"\t" + conflicts + L"\n";
+              hex(mod.game_build) + L"\t" + dependencies + L"\t" + conflicts + L"\t" +
+              field(mod.author) + L"\n";
     }
     // The caller learns the length first and retries with room for all of it.
     if (data && bytes >= text.size() * sizeof(wchar_t))

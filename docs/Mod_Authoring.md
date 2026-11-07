@@ -79,6 +79,7 @@ effect "부상병 회복" {
 | `game.officer(번호)`, `game.city(번호)` | 번호로 무장·도시 얻기. 없으면 오류 |
 | `events.on("month_changed", 함수)` | 달이 바뀐 뒤. 인자: `year`, `month`, `previous_year`, `previous_month` |
 | `events.on("council_entered", 함수)` | 평정에 들어간 뒤. 인자: `year`, `month` |
+| `events.on("background", 함수)` | 게임이 배경을 고를 때. 배경 번호를 돌려주면 그 배경을, `nil` 이면 원래 배경을 씁니다. 인자: `scene`(`"talk"` 교류, `"scene"` 연의전·이벤트 장면), `original`, `alternate`(교류의 두 번째 배경 묶음 33·34·36), `month`, `officer`(교류 상대, 장면이면 주인공)와 그 `role`·`rank`·`title`(군주 관작: 1 황제, 2 왕), `player_city`(주인공 소속 도시). 장면 배경은 달 바뀜·평정 진입·교류 끝에 한꺼번에 다시 고릅니다. 예: `samples\season-bg` |
 | `effect "이름" { ... }` | 기재 효과 정의. 아래 "기재 효과" 참고 |
 | `log(글)` | 모드 폴더의 `lua.log` 에 한 줄 |
 
@@ -212,6 +213,7 @@ public sealed class HelloMod : ScriptMod
 |---|---|
 | `id` | 모드 식별자. 켜기·끄기, 의존·충돌 선언이 이 값을 씁니다 |
 | `name` | 환경설정 → 모드 탭에 보이는 이름 |
+| `author` | 선택. 작성자. 환경설정 → 모드 탭의 설명에 보입니다 |
 | `version` | `x.y.z`. 같은 `id` 가 여럿이면 높은 판, 같으면 JIT 판이 적용됩니다 |
 | `apiVersion` | 요구 엔진 API. 매니저와 다르면 건너뜁니다. 지금은 **21** |
 | `runtime` | `jit` 또는 `aot` |
@@ -220,6 +222,23 @@ public sealed class HelloMod : ScriptMod
 | `gameBuild` | 선택. 게임 실행 파일 빌드 값, 16진수 문자열(예 `"69A67ED1"`). 다르면 건너뜁니다 |
 | `dependencies` | 선택. `{"다른 모드 id": "최소 판"}`. 필요한 모드가 먼저 불립니다 |
 | `conflicts` | 선택. 같이 켤 수 없는 모드 `id` 배열. `mods.json` 순서가 앞선 쪽만 적용됩니다 |
+| `gameFiles` | 선택. 모드가 켜져 있는 동안 바꿀 게임 자료 파일. 아래 참고 |
+| `backgroundCount` | 선택. `gameFiles` 가 들어가 있을 때 게임이 받아들일 장면 배경 수(게임 기본 65, 65~255) |
+
+**`gameFiles`** — 그림 꾸러미처럼 게임 자료 파일을 바꾸는 모드용입니다. 게임이 켜질 때, 게임이 자료를 열기 전에 매니저가 맞춥니다. 모드를 켜거나 끈 것은 **다음 게임 시작**부터 적용됩니다.
+
+```json
+"gameFiles": [
+  { "target": "0002/0x98561b5c.fdata", "append": "files/seasons.bin", "size": 74431859 },
+  { "target": "0002/root.rdb", "replace": "files/root.rdb", "md5": "d44821c5fa436ac5a0910cec0b7fed66" }
+]
+```
+
+- `append`: 대상 파일 크기가 `size`(게임 원본 크기)일 때 모드 파일을 끝에 붙입니다. 끄면 `size` 로 잘라 되돌립니다.
+- `records`: 게임 색인(`root.rdb`)이나 목록 파일(`PDRK` 로 시작하는 `.fdata`)에 모드 파일의 항목을 **키 순서 자리에 끼워 넣습니다.** 지금 게임 파일이 어떤 상태든(다른 모드가 먼저 얹었어도) 같은 키가 없으면 들어갑니다. 같은 키가 다른 내용으로 있으면 그 모드는 건너뜁니다. 목록 파일에는 `"index": "0002/root.rdb"` 를 함께 적습니다. 목록이 다시 쓰이면(압축을 풀어 씁니다) 색인 안의 그 목록 항목도 맞춰 고칩니다. 끄면 그 항목만 뺍니다. 항목 파일은 `IDRK0000`·`IDOK0000` 항목을 그대로 이어 붙인 것입니다.
+- `replace`: 대상 파일 MD5 가 `md5`(게임 원본)일 때 원본을 `scripts\game_files_backup\` 에 두고 모드 파일로 바꿉니다. 끄면 원본을 되돌립니다. 색인은 `records` 를 쓰십시오.
+- 대상이 게임 원본도 아니고 이 모드가 넣은 상태도 아니면(게임 갱신, 다른 도구) 그 모드의 파일은 **하나도** 바꾸지 않고 `scripts\mod_manager.log` 에 남깁니다. 한 파일을 두 모드가 바꿀 수는 없습니다.
+- 지금 상태는 `scripts\game_files.json` 에 적힙니다. 모드 폴더를 지워도 다음 시작 때 되돌립니다. 스팀 무결성 검사로 원본이 돌아오면 다음 시작 때 다시 넣습니다.
 
 새 모드는 게임이 다음에 모드를 훑을 때 `scripts\mods.json` 끝에 켜진 상태로 덧붙습니다.
 

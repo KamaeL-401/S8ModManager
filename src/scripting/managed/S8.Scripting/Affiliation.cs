@@ -4,8 +4,9 @@ namespace S8.Scripting;
 
 // RoleId is the native role-data ID, not a byte extracted from its address.
 // RankId comes from the separate rank-data reference. Current mission is unbound.
+// TitleGrade is a lord's court title (1 emperor, 2 king); null for everyone else.
 public readonly record struct OfficerAffiliation(
-    byte RoleId, byte? RankId, byte? ForceId, ushort? LordId, byte? CityId);
+    byte RoleId, byte? RankId, byte? ForceId, ushort? LordId, byte? CityId, byte? TitleGrade = null);
 
 public readonly record struct CityAffiliation(
     byte? ForceId, ushort? LordId, ushort? GovernorId, ulong? DistrictNumber);
@@ -32,7 +33,8 @@ public sealed unsafe class OfficerAffiliationComponent : OfficerDataComponent
             (record.Flags & 32) != 0 ? record.Rank : null,
             (record.Flags & 1) != 0 ? record.Force : null,
             (record.Flags & 4) != 0 ? record.Lord : null,
-            (record.Flags & 2) != 0 ? record.City : null);
+            (record.Flags & 2) != 0 ? record.City : null,
+            (record.Flags & 64) != 0 ? record.Reserved : null);
     }
 }
 

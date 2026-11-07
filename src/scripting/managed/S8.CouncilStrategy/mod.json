@@ -1,0 +1,10 @@
+{
+  "id": "s8.council-strategy",
+  "name": "평정실·도시 AI",
+  "author": "여름의 미사곡",
+  "version": "0.0.1",
+  "apiVersion": 21,
+  "runtime": "jit",
+  "entry": "S8.CouncilStrategy.dll",
+  "type": "S8.CouncilStrategy.CouncilMod"
+}

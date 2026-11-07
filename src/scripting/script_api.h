@@ -86,7 +86,8 @@ namespace s8::scripting {
     CouncilEntered,
     CouncilRoomReady,
     TabChanged,
-    OptionChanged
+    OptionChanged,
+    BackgroundRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -157,8 +158,15 @@ namespace s8::scripting {
     SetOptionsTab,
     ReadModList,
     SetModEnabled,
-    NewUiId
+    NewUiId,
+    SetBackground
   };
+
+  // BackgroundRequested: owner = kind (0 talk, 1 scene, 2 picture) | alternate << 4 | month << 8
+  // | background count << 16 | player's current city << 24,
+  // action =
+  // original background | officer << 16. SetBackground (target = background) answers it
+  // and is refused outside that event.
 
   // NewUiId: a positive number unique in the process, for menu and window-row actions
   // and dialog, menu and options-tab owners. Events carry these numbers without the

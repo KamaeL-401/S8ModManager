@@ -64,7 +64,8 @@ public enum ScriptEvent
     CouncilEntered,
     CouncilRoomReady,
     TabChanged,
-    OptionChanged
+    OptionChanged,
+    BackgroundRequested
 }
 
 internal enum Operation
@@ -137,7 +138,8 @@ internal enum Operation
     SetOptionsTab,
     ReadModList,
     SetModEnabled,
-    NewUiId
+    NewUiId,
+    SetBackground
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -189,7 +191,7 @@ public static unsafe class Native
             Operation.InspectMemory or Operation.ReadMemory or Operation.WriteMemory or Operation.GetSession
                 => NativeCapability.Memory,
             Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory or Operation.SetJewelForceMask or
-            Operation.SetTraitCatalog
+            Operation.SetTraitCatalog or Operation.SetBackground
                 => NativeCapability.GameData,
             _ => NativeCapability.Ui
         };

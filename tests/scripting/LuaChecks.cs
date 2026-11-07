@@ -46,7 +46,39 @@ internal static unsafe class LuaChecks
                 values[key] = request.Value;
             return values.GetValueOrDefault(key);
         }
+        if (operation == 37)
+        {
+            // Officers for the season-background rules: 100 an emperor, 101 rank 3 and
+            // 102 rank 9 of role 7, 103 role 4.
+            var record = new Span<byte>(data, (int)bytes);
+            record.Clear();
+            var (role, rank, title) = target switch
+            {
+                100 => (1, 0, 1), 101 => (7, 3, 0), 102 => (7, 9, 0), _ => (4, 0, 0)
+            };
+            record[6] = (byte)rank;
+            record[7] = (byte)title;
+            record[8] = (byte)role;
+            record[11] = (byte)((rank != 0 ? 32 : 0) | (title != 0 ? 64 : 0));
+            return 0;
+        }
+        if (operation == 69)
+        {
+            background = (int)target;
+            return 0;
+        }
         return (int)ConnectionStatus.InvalidApi;
+    }
+
+    private static int background;
+
+    // Asks the season-background sample for one background; 0 = left as the game's.
+    private static int Background(LuaMod mod, int scene, bool alternate, int original, int officer, int month = 3, int count = 99, int location = 0)
+    {
+        background = 0;
+        mod.World.DispatchActivity(ScriptEvent.BackgroundRequested, scene | (alternate ? 0x10 : 0) | (month << 8) | (count << 16) | (location << 24),
+            original | (officer << 16));
+        return background;
     }
 
     private const string Script = """
@@ -130,6 +162,31 @@ internal static unsafe class LuaChecks
                 "An officer kept from an earlier session is refused");
             module.Dispose();
             Check(EffectCatalog.Find(healId) == null && EffectCatalog.Find("lua.pinned") == null, "Unloading the Lua mod withdraws its effects");
+
+            string sample = Path.Combine(AppContext.BaseDirectory, "season-bg", "main.lua");
+            File.Copy(sample, Path.Combine(directory, "main.lua"), true);
+            var seasons = new LuaMod();
+            ((IScriptModule)seasons).Initialize(new ModContext("season", directory));
+            Check(Background(seasons, 0, true, 34, 100) == 39, "An emperor met in a talk gets the palace");
+            Check(Background(seasons, 0, true, 34, 101) == 35 && Background(seasons, 0, true, 34, 102) == 0,
+                "A rank range rule comes before the role's plain rule");
+            Check(Background(seasons, 0, false, 5, 103) == 0, "The first talk set keeps the game's background");
+            Check(Background(seasons, 1, false, 34, 103) == 35 && Background(seasons, 1, false, 13, 103) == 0,
+                "A scene changes only background 34, by the player's role");
+            // The answer is background | picture << 16: a season picture shows under the
+            // background's own number, so the game's background count does not limit it.
+            Check(Background(seasons, 1, false, 13, 103, 8) == 82 << 16 && Background(seasons, 1, false, 13, 103, 11) == 83 << 16,
+                "Autumn and winter show the season pictures under the same background");
+            Check(Background(seasons, 1, false, 34, 103, 11) == (35 | 73 << 16),
+                "A role background takes its winter picture as well");
+            Check(Background(seasons, 1, false, 34, 103, 11, 65) == (35 | 73 << 16),
+                "Season pictures do not need a raised background count");
+            Check(Background(seasons, 2, false, 5, 103, 10) == 77 << 16 && Background(seasons, 2, false, 34, 103, 10) == 72 << 16
+                    && Background(seasons, 2, false, 34, 103, 5) == 0,
+                "The monthly sweep gives each background its own season picture, and none in summer");
+            Check(Background(seasons, 2, false, 5, 103, 10, 99, 31) == 0 && Background(seasons, 2, false, 5, 103, 10, 99, 25) == 77 << 16,
+                "No season picture while the player is in Yongchang, one in Hanzhong");
+            ((IScriptModule)seasons).Dispose();
 
             File.WriteAllText(Path.Combine(directory, "main.lua"), "local x = = 1");
             bool rejected = false;

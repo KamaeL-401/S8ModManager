@@ -1,6 +1,6 @@
 using S8.Scripting;
 
-namespace S8.GameScripts;
+namespace S8.CouncilStrategy;
 
 // Opt-in diagnostic component. It changes its own fields, not game data.
 public sealed class PersonalActivityProbeSetup : WorldSetup

@@ -1,6 +1,6 @@
 using S8.Scripting;
 
-namespace S8.GameScripts;
+namespace S8.CouncilStrategy;
 
 // Explicitly armed, one-shot game execution test. No polling or automatic retry.
 public sealed class MarchExecutionProbeSetup : WorldSetup

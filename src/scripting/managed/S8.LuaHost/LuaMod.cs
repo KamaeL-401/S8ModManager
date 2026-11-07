@@ -106,20 +106,20 @@ public sealed class LuaMod : ScriptMod
         catch (OverflowException) { throw new ArgumentException($"{what}: 범위를 벗어났습니다 ({value})."); }
     }
 
-    private void Invoke(DynValue function, DynValue? argument = null)
+    private void Invoke(DynValue function, DynValue? argument = null) => Call(function, argument);
+
+    private DynValue? Call(DynValue function, DynValue? argument = null)
     {
         if (script == null)
-            return;
+            return null;
         try
         {
-            if (argument == null)
-                script.Call(function);
-            else
-                script.Call(function, argument);
+            return argument == null ? script.Call(function) : script.Call(function, argument);
         }
         catch (InterpreterException error)
         {
             Log($"오류: {error.DecoratedMessage ?? error.Message}");
+            return null;
         }
     }
 
@@ -174,10 +174,57 @@ public sealed class LuaMod : ScriptMod
                     Invoke(function, DynValue.NewTable(t));
                 };
                 break;
+            // The handler returns a background number to show instead, or nil.
+            case "background":
+                World.BackgroundRequested += request =>
+                {
+                    // Runs inside the game's scene code: an exception here would be lost
+                    // and the background left as the game's, so it is logged instead.
+                    try { AskBackground(function, request); }
+                    catch (Exception error) when (error is not InterpreterException)
+                    {
+                        Log($"오류: background 처리 중 {error.GetType().Name}: {error.Message}");
+                    }
+                };
+                break;
             default:
-                throw new ArgumentException($"알 수 없는 사건: {name} (month_changed, council_entered)");
+                throw new ArgumentException($"알 수 없는 사건: {name} (month_changed, council_entered, background)");
         }
         return [];
+    }
+
+    private void AskBackground(DynValue function, BackgroundRequest request)
+    {
+                    var officer = request.Officer;
+                    var affiliation = officer.GetComponent<OfficerAffiliationComponent>()!.Read();
+                    var t = new Table(script);
+                    t["scene"] = request.Scene switch { BackgroundScene.Talk => "talk", BackgroundScene.Picture => "picture", _ => "scene" };
+                    t["original"] = (double)request.Original;
+                    t["alternate"] = request.Alternate;
+                    t["month"] = (double)request.Month;
+                    t["background_count"] = (double)request.BackgroundCount;
+                    if (request.Location != 0)
+                        t["player_city"] = (double)request.Location;
+                    t["officer"] = Entity(true, officer.GetComponent<OfficerComponent>()!.Id);
+                    t["role"] = (double)affiliation.RoleId;
+                    if (affiliation.RankId is { } rank) t["rank"] = (double)rank;
+                    if (affiliation.TitleGrade is { } title) t["title"] = (double)title;
+                    var result = Call(function, DynValue.NewTable(t));
+                    if (result == null || result.IsNil())
+                        return;
+                    // return background[, picture]: picture shows under that background's number.
+                    var values = result.Type == DataType.Tuple ? result.Tuple : [result];
+                    static bool Whole(DynValue v, double max) =>
+                        v.Type == DataType.Number && v.Number >= 1 && v.Number <= max && v.Number == Math.Floor(v.Number);
+                    var first = values.Length > 0 ? values[0] : DynValue.Nil;
+                    var second = values.Length > 1 ? values[1] : DynValue.Nil;
+                    if ((first.IsNil() || Whole(first, ushort.MaxValue)) && (second.IsNil() || Whole(second, byte.MaxValue)))
+                    {
+                        if (!first.IsNil()) request.Background = (ushort)first.Number;
+                        if (!second.IsNil()) request.Picture = (byte)second.Number;
+                    }
+                    else
+                        Log($"오류: background 처리기는 배경 번호(와 그림 번호)나 nil 을 돌려줘야 합니다 ({result}).");
     }
 
     private DynValue[] EffectDefine(CallbackArguments a)

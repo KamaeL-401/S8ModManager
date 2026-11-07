@@ -60,6 +60,9 @@ public sealed partial class GameWorld
     {
         switch (kind)
         {
+            case ScriptEvent.BackgroundRequested:
+                return DispatchBackground(officerId, value);
+
             case ScriptEvent.MonthChanged:
             {
                 var month = new MonthChangedInfo(SessionId,

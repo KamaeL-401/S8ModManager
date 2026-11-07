@@ -73,6 +73,8 @@ public sealed class ManagerMod : ScriptMod
                 _ => "불러오기 실패"
             }
         };
+        if (mod.Author.Length != 0)
+            lines.Add("작성자: " + mod.Author);
         if (mod.Reason.Length != 0)
             lines.Add("사유: " + mod.Reason);
 
