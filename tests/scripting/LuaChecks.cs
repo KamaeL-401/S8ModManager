@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using S8.LuaHost;
 using S8.Scripting;
 
-// Runs real LuaJIT over a fake engine: main.lua reaches officers and cities
+// Runs MoonSharp over a fake engine: main.lua reaches officers and cities
 // through the SDK handles, the sandbox hides files, and errors stay in Lua.
 internal static unsafe class LuaChecks
 {
@@ -76,7 +76,7 @@ internal static unsafe class LuaChecks
         end)
         """;
 
-    public static int Run(string luaJit)
+    public static int Run()
     {
         int checks = 0;
         void Check(bool value, string message)
@@ -86,12 +86,8 @@ internal static unsafe class LuaChecks
             ++checks;
         }
 
-        if (!File.Exists(luaJit))
-            throw new FileNotFoundException("Build S8.LuaJIT first; the Lua checks use the real LuaJIT.", luaJit);
-
         string directory = Path.Combine(Path.GetTempPath(), "s8-lua-checks-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        File.Copy(luaJit, Path.Combine(directory, "lua51.dll"));
         string log = Path.Combine(directory, "lua.log");
 
         NativeApi api = new()
@@ -111,8 +107,8 @@ internal static unsafe class LuaChecks
             string text = File.ReadAllText(log);
 
             Check(text.Contains("gold=525 int=99 id=565"), "Lua reads and writes officer values through the handle: " + text);
-            Check(text.Contains("sandbox=nilnilnilnilnilnilnil"), "The sandbox exposes no file, module, ffi or debug access: " + text);
-            Check(text.Contains("negative=false main.lua:8:") && text.Contains("gold"),
+            Check(text.Contains("sandbox=nilnilnilnilnilnilnil"), "The sandbox exposes no file, module or debug access: " + text);
+            Check(text.Contains("negative=false main.lua:(8,") && text.Contains("gold"),
                 "An out-of-range value raises a Lua error at the script line: " + text);
             Check(text.Contains("unknown=false"), "An unknown field is an error, not nil");
             Check(text.Contains("grain=300 limit_write=false"), "City fields write, read-only fields refuse");
@@ -138,7 +134,7 @@ internal static unsafe class LuaChecks
             File.WriteAllText(Path.Combine(directory, "main.lua"), "local x = = 1");
             bool rejected = false;
             try { ((IScriptModule)new LuaMod()).Initialize(new ModContext("fixture", directory)); }
-            catch (InvalidOperationException error) { rejected = error.Message.Contains("main.lua:1"); }
+            catch (InvalidOperationException error) { rejected = error.Message.Contains("main.lua:(1,"); }
             Check(rejected, "A syntax error fails the load with the script position");
         }
         finally

@@ -86,7 +86,7 @@ unsafe class Program
         checks += TraitConfigurationChecks.Run();
         checks += WorldSaveChecks.Run();
         string output = Path.GetFullPath(args[0]);
-        checks += LuaChecks.Run(Path.Combine(output, "lua", "lua51.dll"));
+        checks += LuaChecks.Run();
         nint dll = NativeLibrary.Load(Path.Combine(output, "xinput1_4.dll"));
 
         dispatch = (delegate* unmanaged[Cdecl]<NativeApi*, int, int, int, int> )NativeLibrary.GetExport(dll, "S8ScriptDispatch");
@@ -163,18 +163,21 @@ unsafe class Program
         // An AOT mod carries its own copy of the SDK, so numbers from an SDK counter repeat across mods.
         Check(actions.Values.All(action => action > HostUiIdBase) && views[^1].Owner > HostUiIdBase,
             "Menu, window and dialog numbers come from the host");
+        Check(views[^1].Kind == DialogKind.List && views[^1].Rows.Select(r => r.Label).SequenceEqual(["기재 생성", "기재 편집", "기재 삭제"]),
+            "Trait editor opens on the create/edit/delete menu");
+        Check(Send(ScriptEvent.Select, views[^1].Owner, 1) == 0, "Menu opens the edit list");
         Check(views[^1].Kind == DialogKind.List && views[^1].Rows.Count == 1, "Catalog built from engine data");
         int catalog = views[^1].Owner;
 
         Check(Send(ScriptEvent.Select, catalog, 0) == 0, "Selection dispatch");
         var detail = views[^1];
 
-        Check(detail.Rows.Count == 11 && detail.Rows[0].Label == "이름", "C# composes detail form");
+        Check(detail.Rows.Count == 10 && detail.Rows[0].Label == "이름", "C# composes detail form");
         Check(dialogTabs is { } tabs && tabs.Owner == detail.Owner && tabs.Labels.SequenceEqual(["기본", "효과"]) &&
-              tabs.RowTabs[1] == 0 && tabs.RowTabs[10] == 0 && tabs.RowTabs[2] == 1 && tabs.RowTabs[11] == 1,
+              tabs.RowTabs[1] == 0 && tabs.RowTabs[10] == 0 && tabs.RowTabs[2] == 1,
               "Detail form groups rows into basic and effect tabs");
-        Check(detail.Rows.Single(r => r.Action == 10).Label == "기재 등급" &&
-              !detail.Rows.Single(r => r.Action == 11).Enabled, "Grade row and disabled script effect row");
+        Check(detail.Rows.Single(r => r.Action == 10).Label == "기재 등급" && detail.Rows.All(r => r.Action != 11),
+              "Grade row, and no script effect row");
         Check(rowBadge is { } badge && badge.Owner == detail.Owner && badge.Action == 10 &&
               badge.Resource is >= 830 and <= 832 && badge.Palette is 0x85 or 0x8F or 0x90,
               "Grade row drawn as the game's trait badge");
@@ -199,6 +202,7 @@ unsafe class Program
         Check(Send(ScriptEvent.Closing, detail.Owner, -1) == 0 && !File.Exists(config), "Cancel does not persist");
         Check(Send(ScriptEvent.Closed) == 0, "Components disposed");
         Check(Send(ScriptEvent.MenuClick, 0, actions["기재"]) == 0, "Session reopened from the in-game menu");
+        Check(Send(ScriptEvent.Select, views[^1].Owner, 1) == 0, "Menu reopened");
         catalog = views[^1].Owner;
         Check(Send(ScriptEvent.Select, catalog, 0) == 0, "Record reopened");
         detail = views[^1];
@@ -211,6 +215,14 @@ unsafe class Program
         Check(BitConverter.ToUInt16(memory, 0x30) == 0, "Managed editor does not write voice directly");
         Check(publishedTraits is { } published && published.Present == 1 && published.Voice == 3 && published.Name == "대덕",
             "Saved trait is published to the native trait runtime");
+        int menu = views.Last(v => v.Rows.Any(r => r.Label == "기재 삭제")).Owner;
+        Check(Send(ScriptEvent.Select, menu, 2) == 0 && views[^1].Kind == DialogKind.MultiSelect, "Delete list is a multi-select");
+        selectedJewels = [0];
+        Check(Send(ScriptEvent.Closing, views[^1].Owner, 0) == 0, "Delete confirmed");
+        using (var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(config)))
+            Check(saved.RootElement.GetProperty("traits").EnumerateArray().All(t => t.GetProperty("id").GetInt32() != 1) &&
+                  !saved.RootElement.GetProperty("customNames").TryGetProperty("0", out _),
+                "Deleting removes the trait from the configuration file");
         Check(Send(ScriptEvent.Closed) == 0, "Final cleanup");
         Check(Send(ScriptEvent.WindowClick, 42, actions["보주"]) == 0, "Managed jewel window opens");
         int tree = views[^1].Owner;

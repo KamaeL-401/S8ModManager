@@ -3,8 +3,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Version>0.0.1</Version>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\..\third_party\moonsharp\src\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" SetTargetFramework="TargetFramework=netstandard2.0" />
+  </ItemGroup>
 </Project>

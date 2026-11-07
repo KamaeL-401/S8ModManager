@@ -23,8 +23,8 @@
 <게임 폴더>\scripts\mods\my.gold\
   mod.json
   main.lua
-  S8.LuaHost.dll, S8.LuaHost.deps.json   ← 저장소 빌드의 out\x64\<구성>\lua\ 에서 복사
-  lua51.dll                             ← 같은 곳에서 복사(LuaJIT)
+  S8.LuaHost.dll, S8.LuaHost.deps.json  ← src\scripting\managed\S8.LuaHost\bin\<구성>\net10.0\ 에서 복사
+  MoonSharp.Interpreter.dll             ← 같은 곳에서 복사(C#으로 짠 Lua 5.2 해석기)
 ```
 
 ### mod.json
@@ -92,7 +92,7 @@ effect "부상병 회복" {
 
 | 칸 | 뜻 |
 |---|---|
-| `description` | 기재 설명에 붙는 글. `{value}` 는 칸의 값으로 바뀝니다 |
+| `description` | 기재 편집기의 효과 목록과 효과 칸에 보이는 설명. `{value}` 는 칸의 값으로 바뀝니다. 기재 설명에는 붙지 않습니다 |
 | `turn_start` | 전투 턴이 시작될 때, 그 효과를 가진 무장의 부대마다 |
 | `unit_action_end` | 부대 행동이 끝났을 때 |
 | `turn_end` | 전체 행동이 끝났을 때 |
@@ -112,16 +112,16 @@ effect "부상병 회복" {
 
 ### 규칙
 
-- **없는 값이나 범위 밖 값은 오류입니다.** `me.nope` 은 `nil` 이 아니라 오류이고, `me.gold = -1` 도 오류입니다. 오류 문구에는 `main.lua:줄` 이 붙습니다.
+- **없는 값이나 범위 밖 값은 오류입니다.** `me.nope` 은 `nil` 이 아니라 오류이고, `me.gold = -1` 도 오류입니다. 오류 문구에는 `main.lua:(줄,칸)` 이 붙습니다.
 - **콜백 안의 오류는 `lua.log` 에 남고 게임은 계속 돕니다.** `main.lua` 를 처음 돌릴 때 난 오류는 모드 적재를 실패시킵니다.
 - **세이브를 불러오면 전에 받아 둔 무장·도시는 쓸 수 없습니다.** 전역 변수에 담아 두었다면 다시 얻으십시오.
-- **파일·모듈에는 닿지 않습니다.** 열려 있는 것은 기본 함수, `string`, `table`, `math`, `bit`, `coroutine` 뿐입니다. `io`, `os`, `require`, `ffi`, `debug`, `load`, `loadstring`, `dofile` 은 없습니다.
-- 매 프레임 불리는 함수는 없습니다. 사건이 올 때만 돌므로 평소 CPU를 쓰지 않습니다(2026-11-07 ETW 측정에서 `lua51.dll` 0%).
+- **파일·모듈에는 닿지 않습니다.** 열려 있는 것은 기본 함수, `string`, `table`, `math`, `bit32`, `coroutine` 뿐입니다. `io`, `os`, `require`, `debug`, `load`, `loadfile`, `dofile` 은 없습니다.
+- 매 프레임 불리는 함수는 없습니다. 사건이 올 때만 돌므로 평소 CPU를 쓰지 않습니다.
 - `main.lua` 를 고치면 게임을 다시 켜야 합니다.
 
 ### 확인 상태
 
-메뉴, 무장 값, 게임 적재는 게임에서 확인했습니다. 도시 값, 사건, 오류 처리, 막힌 라이브러리는 실제 LuaJIT 위의 모의 시험(`tests\scripting\LuaChecks.cs`)으로 확인했습니다. 전투 효과는 게임 안에서 아직 확인하지 않았습니다.
+메뉴, 무장 값, 게임 적재는 게임에서 확인했습니다. 도시 값, 사건, 오류 처리, 막힌 라이브러리는 MoonSharp 위의 모의 시험(`tests\scripting\LuaChecks.cs`)으로 확인했습니다. 전투 효과와, MoonSharp로 옮긴(2026-11-08) 뒤의 게임 적재는 게임 안에서 아직 확인하지 않았습니다.
 
 ## 2. C# 모드
 

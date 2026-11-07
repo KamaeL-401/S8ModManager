@@ -368,6 +368,10 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       if (void *image = frame.row_nodes[argument][2]) {
         using ApplyImage = void (*)(void *, int, void *, int, int, int, bool);
         reinterpret_cast<ApplyImage>(native_ui_module + 0x1D122D0)(image, badge.resource, frame.dialog, 1, 1, 0, true);
+        // Applying the image shows it; keep a badge on another tab hidden.
+        if (!frame.tab_config.empty() && static_cast<std::size_t>(argument) < frame.row_tabs.size())
+          reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
+              image, frame.row_tabs[argument] == frame.tab);
       }
       if (void *text = frame.text_nodes[argument])
         reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(text, badge.palette);

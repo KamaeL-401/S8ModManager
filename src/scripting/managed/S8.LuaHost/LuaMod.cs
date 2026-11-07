@@ -1,148 +1,102 @@
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Text;
+using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.Interop;
 using S8.Scripting;
 
 namespace S8.LuaHost;
 
-// Runs main.lua from the mod folder over the SDK's flat layer. Lua gets only
-// base (without file loading), string, table, math and bit: no io, os, package,
-// ffi or debug, so a script cannot reach files or process memory.
-public sealed unsafe class LuaMod : ScriptMod
+// Runs main.lua from the mod folder over the SDK's flat layer, on MoonSharp (a Lua
+// interpreter written in C#). Lua gets only base (without load/dofile/require),
+// string, table, math, bit32, coroutine and error handling: no io, os or debug,
+// so a script cannot reach files or the process.
+public sealed class LuaMod : ScriptMod
 {
-    private static LuaApi? api;
-    private nint state;
-    private GCHandle self;
-    private int officerMeta, cityMeta;
+    private const CoreModules Sandbox =
+        CoreModules.GlobalConsts | CoreModules.TableIterators | CoreModules.Metatables | CoreModules.String
+        | CoreModules.Table | CoreModules.Basic | CoreModules.ErrorHandling | CoreModules.Math
+        | CoreModules.Bit32 | CoreModules.Coroutine;
+
+    private Script? script;
     private ScriptedTraitComponent? currentTrait;
     private string logPath = "";
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct EntityRef
-    {
-        public ulong Session;
-        public ushort Id;
-    }
-
-    private static LuaApi Api => api ?? throw new InvalidOperationException("LuaJIT is not loaded.");
+    // An officer or city as Lua sees it: bound to the session it was taken in.
+    private sealed record EntityRef(LuaMod Mod, bool IsOfficer, ulong Session, ushort Id);
 
     protected override void OnLoad()
     {
         string directory = Context.ModDirectory;
         logPath = Path.Combine(directory, "lua.log");
-        api ??= new LuaApi(Path.Combine(directory, "lua51.dll"));
-        state = Api.NewState();
-        if (state == 0)
-            throw new InvalidOperationException("Lua 상태를 만들지 못했습니다.");
-        self = GCHandle.Alloc(this);
+        script = new Script(Sandbox);
+        script.Options.DebugPrint = Log;
 
-        OpenLibraries();
-        Run(Encoding.UTF8.GetBytes(Prelude.Source), "=prelude", pushRaw: true);
-        Run(File.ReadAllBytes(Path.Combine(directory, "main.lua")), "@main.lua", pushRaw: false);
+        Run(Prelude.Source, "prelude", RawTable(script));
+        Run(File.ReadAllText(Path.Combine(directory, "main.lua")), "main.lua", null);
     }
 
     protected override void OnUnload()
     {
-        if (state != 0)
-            Api.Close(state);
-        state = 0;
+        script = null;
         currentTrait = null;
-        if (self.IsAllocated)
-            self.Free();
     }
 
-    private void OpenLibraries()
+    private void Run(string code, string name, Table? raw)
     {
-        var a = Api;
-        (nint Open, string Name)[] libraries =
-            [((nint)a.OpenBase, ""), ((nint)a.OpenString, "string"), ((nint)a.OpenTable, "table"),
-             ((nint)a.OpenMath, "math"), ((nint)a.OpenBit, "bit")];
-
-        foreach (var library in libraries)
-        {
-            a.PushCClosure(state, (delegate* unmanaged[Cdecl]<nint, int>)library.Open, 0);
-            a.PushString(state, library.Name);
-            a.Call(state, 1, 0);
-        }
-
-        foreach (string name in new[] { "dofile", "loadfile", "load", "loadstring", "newproxy", "getfenv", "setfenv" })
-        {
-            a.PushNil(state);
-            a.SetNamed(state, LuaApi.GlobalsIndex, name);
-        }
-    }
-
-    private void Run(byte[] code, string name, bool pushRaw)
-    {
-        var a = Api;
-        byte[] chunk = Encoding.UTF8.GetBytes(name + "\0");
-        int top = a.GetTop(state);
-        int status;
-
-        fixed (byte* data = code, label = chunk)
-            status = a.LoadBuffer(state, data, (nuint)code.Length, label);
-        if (status == 0)
-        {
-            if (pushRaw)
-                PushRawTable();
-            status = a.PCall(state, pushRaw ? 1 : 0, 0, 0);
-        }
-
-        string? error = status == 0 ? null : a.ReadString(state, -1);
-        a.SetTop(state, top);
-        if (error != null)
-            throw new InvalidOperationException($"Lua 오류: {error}");
-    }
-
-    private void PushRawTable()
-    {
-        var a = Api;
-        (string Name, nint Function)[] functions =
-        [
-            ("set_meta", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawSetMeta), ("menu_add", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawMenuAdd), ("player", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawPlayer),
-            ("officer", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawOfficer), ("city", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawCity), ("get", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawGet), ("set", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawSet),
-            ("events_on", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawEventsOn), ("effect_define", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawEffectDefine), ("trait_show", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawTraitShow),
-            ("trait_get", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawTraitGet), ("unit_get", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawUnitGet), ("unit_restore", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawUnitRestore),
-            ("log", (nint)(delegate* unmanaged[Cdecl]<nint, int>)&RawLog),
-        ];
-
-        a.CreateTable(state, 0, functions.Length);
-        foreach (var function in functions)
-        {
-            a.PushLightUserdata(state, (void*)GCHandle.ToIntPtr(self));
-            a.PushCClosure(state, (delegate* unmanaged[Cdecl]<nint, int>)function.Function, 1);
-            a.SetNamed(state, -2, function.Name);
-        }
-    }
-
-    // Every raw entry: find the mod from the closure's upvalue, run the body, and
-    // report failure as values. Exceptions never cross into Lua.
-    private static int Guard(nint L, Func<LuaMod, nint, int> body)
-    {
-        var a = Api;
-        int top = a.GetTop(L);
         try
         {
-            var mod = (LuaMod)GCHandle.FromIntPtr((nint)a.ToUserdata(L, LuaApi.FirstUpvalue)).Target!;
-            int count = body(mod, L);
-            a.PushBoolean(L, 1);
-            a.Insert(L, -(count + 1));
-            return count + 1;
+            var chunk = script!.LoadString(code, null, name);
+            if (raw == null)
+                script.Call(chunk);
+            else
+                script.Call(chunk, DynValue.NewTable(raw));
         }
-        catch (Exception exception)
+        catch (InterpreterException error)
         {
-            a.SetTop(L, top);
-            a.PushBoolean(L, 0);
-            a.PushString(L, exception.Message);
-            return 2;
+            throw new InvalidOperationException($"Lua 오류: {error.DecoratedMessage ?? error.Message}");
         }
     }
 
-    private static string String(nint L, int index, string what) =>
-        Api.Type(L, index) == LuaApi.TypeString ? Api.ReadString(L, index)! : throw new ArgumentException($"{what}: 문자열이 필요합니다.");
+    private Table RawTable(Script s)
+    {
+        var raw = new Table(s);
+        void Add(string name, Func<CallbackArguments, DynValue[]> body) =>
+            raw[name] = DynValue.NewCallback((_, args) => Guard(args, body));
 
-    private static double Number(nint L, int index, string what) =>
-        Api.Type(L, index) == LuaApi.TypeNumber ? Api.ToNumber(L, index) : throw new ArgumentException($"{what}: 숫자가 필요합니다.");
+        Add("menu_add", MenuAdd);
+        Add("player", _ => [Entity(true, World.PlayerOfficer.Id)]);
+        Add("officer", a => [Entity(true, World.Officer(Whole<ushort>(Number(a, 0, "무장 번호"), "무장 번호")).Id)]);
+        Add("city", a => [Entity(false, World.City(Whole<ushort>(Number(a, 0, "도시 번호"), "도시 번호")).Id)]);
+        Add("events_on", EventsOn);
+        Add("effect_define", EffectDefine);
+        Add("trait_show", a => { Trait.Show(String(a, 0, "대사")); return []; });
+        Add("trait_get", TraitGet);
+        Add("unit_get", UnitGet);
+        Add("unit_restore", a => [DynValue.NewNumber(Trait.Unit.RestoreSoldiers(Whole<uint>(Number(a, 0, "회복량"), "회복량")))]);
+        Add("log", a => { Log(a[0].ToPrintString()); return []; });
+        return raw;
+    }
+
+    // Every raw entry reports failure as (false, message); the prelude raises it
+    // with error() so the position points at the script line.
+    private static DynValue Guard(CallbackArguments args, Func<CallbackArguments, DynValue[]> body)
+    {
+        try
+        {
+            return DynValue.NewTuple([DynValue.True, .. body(args)]);
+        }
+        catch (Exception exception) when (exception is not InterpreterException)
+        {
+            return DynValue.NewTuple(DynValue.False, DynValue.NewString(exception.Message));
+        }
+    }
+
+    private static string String(CallbackArguments a, int index, string what) =>
+        a[index].Type == DataType.String ? a[index].String : throw new ArgumentException($"{what}: 문자열이 필요합니다.");
+
+    private static double Number(CallbackArguments a, int index, string what) =>
+        a[index].Type == DataType.Number ? a[index].Number : throw new ArgumentException($"{what}: 숫자가 필요합니다.");
+
+    private static DynValue Function(CallbackArguments a, int index) =>
+        a[index].Type == DataType.Function ? a[index] : throw new ArgumentException("함수가 필요합니다.");
 
     private static T Whole<T>(double value, string what) where T : struct, System.Numerics.INumber<T>
     {
@@ -152,74 +106,32 @@ public sealed unsafe class LuaMod : ScriptMod
         catch (OverflowException) { throw new ArgumentException($"{what}: 범위를 벗어났습니다 ({value})."); }
     }
 
-    private static int Function(nint L, int index)
+    private void Invoke(DynValue function, DynValue? argument = null)
     {
-        if (Api.Type(L, index) != LuaApi.TypeFunction)
-            throw new ArgumentException("함수가 필요합니다.");
-        Api.PushValue(L, index);
-        return Api.Ref(L, LuaApi.RegistryIndex);
-    }
-
-    private void Invoke(int function, Action<nint>? pushArgument = null)
-    {
-        if (state == 0)
+        if (script == null)
             return;
-        var a = Api;
-        int top = a.GetTop(state);
-        a.RawGetI(state, LuaApi.RegistryIndex, function);
-        pushArgument?.Invoke(state);
-        if (a.PCall(state, pushArgument == null ? 0 : 1, 0, 0) != 0)
-            Log($"오류: {a.ReadString(state, -1)}");
-        a.SetTop(state, top);
+        try
+        {
+            if (argument == null)
+                script.Call(function);
+            else
+                script.Call(function, argument);
+        }
+        catch (InterpreterException error)
+        {
+            Log($"오류: {error.DecoratedMessage ?? error.Message}");
+        }
     }
 
     private void Log(string text) =>
         File.AppendAllText(logPath, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}");
 
-    // The Lua stack of a raw call is the caller's thread, which may be a coroutine.
-    private (bool IsOfficer, ushort Id) Entity(nint L, int index)
-    {
-        var a = Api;
-        if (a.Type(L, index) != LuaApi.TypeUserdata || a.GetMetatable(L, index) == 0)
-            throw new ArgumentException("무장이나 도시가 필요합니다.");
-        a.RawGetI(L, LuaApi.RegistryIndex, officerMeta);
-        bool officer = a.RawEqual(L, -1, -2) != 0;
-        a.RawGetI(L, LuaApi.RegistryIndex, cityMeta);
-        bool city = a.RawEqual(L, -1, -3) != 0;
-        a.SetTop(L, -4);
-        if (!officer && !city)
-            throw new ArgumentException("무장이나 도시가 필요합니다.");
+    private DynValue Entity(bool isOfficer, ushort id) =>
+        UserData.Create(new EntityRef(this, isOfficer, World.SessionId, id), EntityDescriptor.Instance);
 
-        var entity = (EntityRef*)a.ToUserdata(L, index);
-        if (entity->Session != World.SessionId)
-            throw new InvalidOperationException("이전 세션에서 얻은 값입니다. 다시 얻으십시오.");
-        return (officer, entity->Id);
-    }
-
-    // Pushing on L, not state: the caller may be a coroutine.
-    private static void PushEntityOn(LuaMod mod, nint L, int meta, ushort id)
+    private DynValue[] MenuAdd(CallbackArguments a)
     {
-        var a = Api;
-        var entity = (EntityRef*)a.NewUserdata(L, (nuint)sizeof(EntityRef));
-        *entity = new EntityRef { Session = mod.World.SessionId, Id = id };
-        a.RawGetI(L, LuaApi.RegistryIndex, meta);
-        a.SetMetatable(L, -2);
-    }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawSetMeta(nint L) => Guard(L, (mod, l) =>
-    {
-        Api.PushValue(l, 1);
-        mod.officerMeta = Api.Ref(l, LuaApi.RegistryIndex);
-        Api.PushValue(l, 2);
-        mod.cityMeta = Api.Ref(l, LuaApi.RegistryIndex);
-        return 0;
-    });
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawMenuAdd(nint L) => Guard(L, (mod, l) =>
-    {
-        var surface = String(l, 1, "메뉴 위치") switch
+        var surface = String(a, 0, "메뉴 위치") switch
         {
             "title_edit" => MenuSurface.TitleEdit,
             "in_game_edit" => MenuSurface.InGameEdit,
@@ -227,180 +139,171 @@ public sealed unsafe class LuaMod : ScriptMod
             "palace" => MenuSurface.Palace,
             var other => throw new ArgumentException($"알 수 없는 메뉴 위치: {other} (title_edit, in_game_edit, function, palace)")
         };
-        string label = String(l, 2, "메뉴 이름");
-        int function = Function(l, 3);
-        mod.AddMenu(surface, label, () => mod.Invoke(function));
-        return 0;
-    });
+        string label = String(a, 1, "메뉴 이름");
+        var function = Function(a, 2);
+        AddMenu(surface, label, () => Invoke(function));
+        return [];
+    }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawPlayer(nint L) => Guard(L, (mod, l) =>
+    private DynValue[] EventsOn(CallbackArguments a)
     {
-        PushEntityOn(mod, l, mod.officerMeta, mod.World.PlayerOfficer.Id);
-        return 1;
-    });
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawOfficer(nint L) => Guard(L, (mod, l) =>
-    {
-        PushEntityOn(mod, l, mod.officerMeta, mod.World.Officer(Whole<ushort>(Number(l, 1, "무장 번호"), "무장 번호")).Id);
-        return 1;
-    });
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawCity(nint L) => Guard(L, (mod, l) =>
-    {
-        PushEntityOn(mod, l, mod.cityMeta, mod.World.City(Whole<ushort>(Number(l, 1, "도시 번호"), "도시 번호")).Id);
-        return 1;
-    });
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawGet(nint L) => Guard(L, (mod, l) =>
-    {
-        var (isOfficer, id) = mod.Entity(l, 1);
-        string key = String(l, 2, "이름");
-        if (key == "id")
+        string name = String(a, 0, "사건 이름");
+        var function = Function(a, 1);
+        void PutDate(Table t, string prefix, GameDate date)
         {
-            Api.PushNumber(l, id);
-            return 1;
-        }
-        if (!isOfficer && key == "name")
-        {
-            Api.PushString(l, mod.World.City(id).Name);
-            return 1;
-        }
-        Api.PushNumber(l, isOfficer ? EntityFields.Get(mod.World.Officer(id), key) : EntityFields.Get(mod.World.City(id), key));
-        return 1;
-    });
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawSet(nint L) => Guard(L, (mod, l) =>
-    {
-        var (isOfficer, id) = mod.Entity(l, 1);
-        string key = String(l, 2, "이름");
-        double value = Number(l, 3, key);
-        if (isOfficer)
-            EntityFields.Set(mod.World.Officer(id), key, value);
-        else
-            EntityFields.Set(mod.World.City(id), key, value);
-        return 0;
-    });
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawEventsOn(nint L) => Guard(L, (mod, l) =>
-    {
-        string name = String(l, 1, "사건 이름");
-        int function = Function(l, 2);
-        static void PushDate(nint s, string prefix, GameDate date)
-        {
-            Api.PushNumber(s, date.Year);
-            Api.SetNamed(s, -2, prefix + "year");
-            Api.PushNumber(s, date.Month);
-            Api.SetNamed(s, -2, prefix + "month");
+            t[prefix + "year"] = (double)date.Year;
+            t[prefix + "month"] = (double)date.Month;
         }
 
         switch (name)
         {
             case "month_changed":
-                mod.World.MonthChanged += month => mod.Invoke(function, s =>
+                World.MonthChanged += month =>
                 {
-                    Api.CreateTable(s, 0, 4);
-                    PushDate(s, "", month.Current);
-                    PushDate(s, "previous_", month.Previous);
-                });
+                    var t = new Table(script);
+                    PutDate(t, "", month.Current);
+                    PutDate(t, "previous_", month.Previous);
+                    Invoke(function, DynValue.NewTable(t));
+                };
                 break;
             case "council_entered":
-                mod.World.CouncilEntered += council => mod.Invoke(function, s =>
+                World.CouncilEntered += council =>
                 {
-                    Api.CreateTable(s, 0, 2);
-                    PushDate(s, "", council.Date);
-                });
+                    var t = new Table(script);
+                    PutDate(t, "", council.Date);
+                    Invoke(function, DynValue.NewTable(t));
+                };
                 break;
             default:
                 throw new ArgumentException($"알 수 없는 사건: {name} (month_changed, council_entered)");
         }
-        return 0;
-    });
+        return [];
+    }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawEffectDefine(nint L) => Guard(L, (mod, l) =>
+    private DynValue[] EffectDefine(CallbackArguments a)
     {
-        string name = String(l, 2, "효과 이름");
+        string name = String(a, 1, "효과 이름");
         // Without an explicit id the effect is keyed by mod folder and name, so renaming
         // it unlinks the trait slots that hold it; `id = "..."` pins it.
-        string id = Api.Type(l, 1) == LuaApi.TypeNil
-            ? Path.GetFileName(Path.TrimEndingDirectorySeparator(mod.Context.ModDirectory)) + "/" + name
-            : String(l, 1, "id");
-        string description = String(l, 3, "description");
+        string id = a[0].IsNil()
+            ? Path.GetFileName(Path.TrimEndingDirectorySeparator(Context.ModDirectory)) + "/" + name
+            : String(a, 0, "id");
+        string description = String(a, 2, "description");
         Action<ScriptedTraitComponent>? Handler(int index)
         {
-            if (Api.Type(l, index) == LuaApi.TypeNil)
+            if (a[index].IsNil())
                 return null;
-            int function = Function(l, index);
+            var function = Function(a, index);
             return component =>
             {
-                mod.currentTrait = component;
-                try { mod.Invoke(function); }
-                finally { mod.currentTrait = null; }
+                currentTrait = component;
+                try { Invoke(function); }
+                finally { currentTrait = null; }
             };
         }
 
-        var start = Handler(4);
-        var action = Handler(5);
-        var end = Handler(6);
+        var start = Handler(3);
+        var action = Handler(4);
+        var end = Handler(5);
         if (start == null && action == null && end == null)
             throw new ArgumentException("turn_start, unit_action_end, turn_end 중 하나는 있어야 합니다.");
-        mod.Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
-        return 0;
-    });
+        Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
+        return [];
+    }
 
     private ScriptedTraitComponent Trait => currentTrait
         ?? throw new InvalidOperationException("전투 효과가 실행되는 동안에만 쓸 수 있습니다.");
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawTraitShow(nint L) => Guard(L, (mod, l) =>
+    private DynValue[] TraitGet(CallbackArguments a)
     {
-        mod.Trait.Show(String(l, 1, "대사"));
-        return 0;
-    });
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawTraitGet(nint L) => Guard(L, (mod, l) =>
-    {
-        string key = String(l, 1, "이름");
-        Api.PushNumber(l, key switch
+        string key = String(a, 0, "이름");
+        return [DynValue.NewNumber(key switch
         {
-            "id" => mod.Trait.PersonalityId,
-            "value" => mod.Trait.Value,
+            "id" => Trait.PersonalityId,
+            "value" => Trait.Value,
             _ => throw new ArgumentException($"효과에 없는 값: {key} (id, value, unit, show)")
-        });
-        return 1;
-    });
+        })];
+    }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawUnitGet(nint L) => Guard(L, (mod, l) =>
+    private DynValue[] UnitGet(CallbackArguments a)
     {
-        var unit = mod.Trait.Unit;
-        Api.PushNumber(l, String(l, 1, "이름") switch
+        var unit = Trait.Unit;
+        return [DynValue.NewNumber(String(a, 0, "이름") switch
         {
             "soldiers" => unit.Soldiers,
             "capacity" => unit.Capacity,
             var other => throw new ArgumentException($"부대에 없는 값: {other} (soldiers, capacity, wounded, heal, restore_soldiers)")
-        });
-        return 1;
-    });
+        })];
+    }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawUnitRestore(nint L) => Guard(L, (mod, l) =>
+    // Field access on officers and cities. Errors are raised here as Lua errors,
+    // which MoonSharp places at the script line doing the access.
+    private sealed class EntityDescriptor : IUserDataDescriptor
     {
-        Api.PushNumber(l, mod.Trait.Unit.RestoreSoldiers(Whole<uint>(Number(l, 1, "회복량"), "회복량")));
-        return 1;
-    });
+        public static readonly EntityDescriptor Instance = new();
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int RawLog(nint L) => Guard(L, (mod, l) =>
-    {
-        mod.Log(Api.ReadString(l, 1) ?? Api.Type(l, 1).ToString());
-        return 0;
-    });
+        public string Name => "entity";
+        public Type Type => typeof(EntityRef);
+
+        private static EntityRef Live(object obj)
+        {
+            var e = (EntityRef)obj;
+            if (e.Session != e.Mod.World.SessionId)
+                throw new ScriptRuntimeException("이전 세션에서 얻은 값입니다. 다시 얻으십시오.");
+            return e;
+        }
+
+        private static string Key(DynValue index) =>
+            index.Type == DataType.String ? index.String : throw new ScriptRuntimeException("이름: 문자열이 필요합니다.");
+
+        public DynValue Index(Script script, object obj, DynValue index, bool isDirectIndexing)
+        {
+            var e = Live(obj);
+            string key = Key(index);
+            try
+            {
+                if (key == "id")
+                    return DynValue.NewNumber(e.Id);
+                if (!e.IsOfficer && key == "name")
+                    return DynValue.NewString(e.Mod.World.City(e.Id).Name);
+                return DynValue.NewNumber(e.IsOfficer
+                    ? EntityFields.Get(e.Mod.World.Officer(e.Id), key)
+                    : EntityFields.Get(e.Mod.World.City(e.Id), key));
+            }
+            catch (Exception error) when (error is not InterpreterException)
+            {
+                throw new ScriptRuntimeException(error.Message);
+            }
+        }
+
+        public bool SetIndex(Script script, object obj, DynValue index, DynValue value, bool isDirectIndexing)
+        {
+            var e = Live(obj);
+            string key = Key(index);
+            if (value.Type != DataType.Number)
+                throw new ScriptRuntimeException($"{key}: 숫자가 필요합니다.");
+            try
+            {
+                if (e.IsOfficer)
+                    EntityFields.Set(e.Mod.World.Officer(e.Id), key, value.Number);
+                else
+                    EntityFields.Set(e.Mod.World.City(e.Id), key, value.Number);
+            }
+            catch (Exception error) when (error is not InterpreterException)
+            {
+                throw new ScriptRuntimeException(error.Message);
+            }
+            return true;
+        }
+
+        public string AsString(object obj)
+        {
+            var e = (EntityRef)obj;
+            return (e.IsOfficer ? "officer " : "city ") + e.Id;
+        }
+
+        public DynValue? MetaIndex(Script script, object obj, string metaname) => null;
+
+        public bool IsTypeCompatible(Type type, object obj) => type.IsInstanceOfType(obj);
+    }
 }

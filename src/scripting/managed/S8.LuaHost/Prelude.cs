@@ -1,7 +1,7 @@
 namespace S8.LuaHost;
 
 // The Lua face of the SDK. Raw C# functions return (true, ...) or (false, message);
-// error() is raised here, in Lua, so no Lua error ever unwinds through managed frames.
+// error() is raised here, in Lua, so the error position is the script line.
 internal static class Prelude
 {
     public const string Source = """
@@ -15,15 +15,6 @@ internal static class Prelude
         local function wrap(f)
           return function(...) return check(f(...)) end
         end
-
-        local function entity(kind)
-          return {
-            __index = function(u, k) return check(raw.get(u, k)) end,
-            __newindex = function(u, k, v) check(raw.set(u, k, v)) end,
-            __tostring = function(u) return kind .. " " .. u.id end,
-          }
-        end
-        raw.set_meta(entity("officer"), entity("city"))
 
         -- Valid only while a battle effect runs.
         local unit = setmetatable({}, {

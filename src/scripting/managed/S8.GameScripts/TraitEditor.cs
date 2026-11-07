@@ -17,16 +17,18 @@ public sealed class TraitEditorModule : IDisposable
     private UiScene? scene;
     private readonly List<PersonalityComponent> personalities = [];
     private readonly Dictionary<ushort, Definition> definitions = [];
-    private DialogComponent catalog = null!, detail = null!;
+    private DialogComponent? catalog;
+    private DialogComponent detail = null!;
+    private readonly HashSet<ushort> deleted = [];
     private readonly Dictionary<int, TextLabelComponent> detailLabels = [];
     private Draft? draft;
     private string? pendingError;
     private Store store = null!;
     private readonly Dictionary<ushort, (string Name, string Description)> accepted = [];
     // Detail page tabs. Row actions: 0 name, 1 description, 2..7 effects, 9 voice,
-    // 10 grade, 11 scripted effect (reserved for script extension).
+    // 10 grade.
     private static readonly string[] DetailTabs = ["기본", "효과"];
-    private const int BasicTab = 0, EffectTab = 1, ScriptEffectAction = 11;
+    private const int BasicTab = 0, EffectTab = 1;
     private static readonly (ushort Id, string Label)[] Voices = [
         (0, "없음"),
         (3, "일신시담"),
@@ -101,26 +103,134 @@ public sealed class TraitEditorModule : IDisposable
             personalities.Add(personality);
         }
 
-        catalog = scene.Create("TraitCatalog");
-        catalog.Selected = index => OpenDetail(personalities[index]);
-        catalog.Resumed = () =>
-        {
-            for (int i = 0; i < personalities.Count; ++i)
-                if (accepted.TryGetValue(personalities[i].Id, out var text))
-                    catalog.SetRow(new(i, text.Name, text.Description));
-        };
-        catalog.Show(DialogKind.List, "기재 편집", personalities.Select((p, i) => new UiRow(i, p.Name, p.Description)).ToArray(), false);
+        ShowMenu();
     }
 
-    private void OpenDetail(PersonalityComponent source)
+    // Custom traits live in IDs 201..254: the only IDs saves and scenarios admit by name.
+    private const ushort FirstCustomId = 201;
+
+    private string NameOf(PersonalityComponent p) =>
+        accepted.TryGetValue(p.Id, out var text) ? text.Name : deleted.Contains(p.Id) ? "" : p.Name;
+
+    private string DescriptionOf(PersonalityComponent p) =>
+        accepted.TryGetValue(p.Id, out var text) ? text.Description : deleted.Contains(p.Id) ? "" : p.Description;
+
+    // An empty slot is a custom ID without a name; the edit and delete lists hide it.
+    private bool IsEmpty(PersonalityComponent p) => p.Id >= FirstCustomId && string.IsNullOrEmpty(NameOf(p));
+
+    private UiRow CreateRow()
+    {
+        var custom = personalities.Where(p => p.Id >= FirstCustomId).ToArray();
+        return new(0, "기재 생성", $"빈 칸에 새 기재를 만듭니다. (생성 {custom.Count(p => !IsEmpty(p))}/{custom.Length})");
+    }
+
+    private void ShowMenu()
+    {
+        var menu = scene!.Create("TraitMenu");
+
+        menu.Selected = action =>
+        {
+            if (action == 0)
+                CreateTrait();
+            else
+                ShowCatalog(action == 2);
+        };
+        menu.Resumed = () =>
+        {
+            menu.SetRow(CreateRow());
+            ShowPendingError();
+        };
+        menu.Show(DialogKind.List, "기재 편집",
+        [
+            CreateRow(),
+            new(1, "기재 편집", "만든 기재와 게임 기재를 고칩니다."),
+            new(2, "기재 삭제", "여러 기재를 골라 지웁니다. 게임 기재는 고친 내용만 지워집니다.")
+        ], false);
+    }
+
+    private void CreateTrait()
+    {
+        var slot = personalities.FirstOrDefault(IsEmpty);
+        if (slot == null)
+        {
+            pendingError = "빈 기재 칸이 없습니다. 기재를 지운 뒤 다시 만드십시오.";
+            ShowPendingError();
+            return;
+        }
+        OpenDetail(slot, creating: true);
+    }
+
+    private void ShowCatalog(bool deleting)
+    {
+        var shown = personalities.Where(p => !IsEmpty(p)).ToList();
+        var rows = shown.Select((p, i) => new UiRow(i, NameOf(p), DescriptionOf(p))).ToArray();
+        var list = scene!.Create(deleting ? "TraitDelete" : "TraitCatalog");
+
+        if (deleting)
+        {
+            list.Closing = (confirmed, _) =>
+            {
+                if (confirmed)
+                    Delete(list.ReadSelection().Select(i => shown[i].Id).ToArray());
+            };
+            list.Show(DialogKind.MultiSelect, "기재 삭제", rows, caption: "지울 기재를 선택해 주십시오");
+            return;
+        }
+
+        catalog = list;
+        list.Selected = index => OpenDetail(shown[index], creating: false);
+        list.Resumed = () =>
+        {
+            for (int i = 0; i < shown.Count; ++i)
+                if (accepted.TryGetValue(shown[i].Id, out var text))
+                    list.SetRow(new(i, text.Name, text.Description));
+            ShowPendingError();
+        };
+        list.Closing = (_, _) => catalog = null;
+        list.Show(DialogKind.List, "기재 편집", rows, false);
+    }
+
+    private void Delete(ushort[] ids)
+    {
+        if (ids.Length == 0)
+            return;
+
+        string? error = store.Delete(ids);
+        if (error == null)
+        {
+            error = TraitConfiguration.Publish(context);
+            // With nothing left in the file the reader has no table; the game's own traits return.
+            if (error != null && store.IsEmpty)
+            {
+                TraitCatalog.Publish(new TraitDefinition?[TraitCatalog.Count]);
+                error = null;
+            }
+        }
+        if (error != null)
+        {
+            pendingError = error;
+            return;
+        }
+
+        foreach (ushort id in ids)
+        {
+            accepted.Remove(id);
+            deleted.Add(id);
+#if S8_EXPERIMENTAL
+            ScriptedTraits.Save(id, new EffectSlot?[6]);
+#endif
+        }
+    }
+
+    private void OpenDetail(PersonalityComponent source, bool creating)
     {
         // Copy the engine values into mod-owned state. Cancel discards this copy.
         source.Bind(source.Id);
         // The game shows the description with rendered script effect lines appended; edit the text without them.
         draft = new Draft(
             source,
-            accepted.TryGetValue(source.Id, out var text) ? text.Name : source.Name,
-            store.BaseDescription(source.Id, accepted.TryGetValue(source.Id, out text) ? text.Description : source.Description));
+            NameOf(source),
+            store.BaseDescription(source.Id, DescriptionOf(source)));
 #if S8_EXPERIMENTAL
         draft.ScriptEffects = ScriptedTraits.GetSlots(source.Id);
 
@@ -133,6 +243,9 @@ public sealed class TraitEditorModule : IDisposable
 
         MemoryAccess.Read(source.Memory.Offset(0x2E), grade);
         draft.Grade = store.ReadGrade(source.Id, System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(grade));
+        // An empty slot has no grade; the file only accepts 1..3, so a new trait starts as 범용.
+        if (creating && draft.Grade is < 1 or > 3)
+            draft.Grade = 2;
         detail = scene!.Create("TraitDetail");
         detailLabels.Clear();
 
@@ -147,9 +260,7 @@ public sealed class TraitEditorModule : IDisposable
             button.Bind(detail, row.Action);
             button.Clicked = () =>
             {
-                if (row.Action == ScriptEffectAction)
-                    return;
-                else if (row.Action < 2)
+                if (row.Action < 2)
                     EditText(row.Action == 1);
                 else if (row.Action == 10)
                     SelectGrade();
@@ -167,14 +278,17 @@ public sealed class TraitEditorModule : IDisposable
                 return;
 
             var current = draft!;
+            if (string.IsNullOrEmpty(current.Name))
+            {
+                pendingError = "기재 이름을 입력해 주십시오.";
+                return;
+            }
+            // The trait description is the editor's own text; a Lua effect's description
+            // only labels the effect in the effect list.
 #if S8_EXPERIMENTAL
-            string? scriptText = current.ScriptEffects.Any(slot => slot != null)
-                ? string.Join("\n", current.ScriptEffects.OfType<EffectSlot>().Select(EffectCatalog.Render))
-                : null;
-            string? error = ScriptedTraits.CheckForExternalChange() ?? store.Save(current, scriptText);
+            string? error = ScriptedTraits.CheckForExternalChange() ?? store.Save(current);
 #else
-            string? scriptText = null;
-            string? error = store.Save(current, scriptText);
+            string? error = store.Save(current);
 #endif
 
             error ??= TraitConfiguration.Publish(context);
@@ -188,14 +302,8 @@ public sealed class TraitEditorModule : IDisposable
             ScriptedTraits.Save(current.Source.Id, current.ScriptEffects);
 #endif
             // Publishing the saved configuration above applied effects and voice to the game.
-            accepted[current.Source.Id] = (current.Name, Store.Compose(current.Description, scriptText));
-        };
-        catalog.Resumed = () =>
-        {
-            if (accepted.TryGetValue(source.Id, out var updated))
-                catalog.SetRow(new(personalities.IndexOf(source), updated.Name, updated.Description));
-
-            ShowPendingError();
+            accepted[current.Source.Id] = (current.Name, current.Description);
+            deleted.Remove(current.Source.Id);
         };
         detail.Show(DialogKind.Form, "기재 편집", DetailRows(), tabs: DetailTabs);
         // Only a row laid out as a badge can be restyled later; an unset grade stays text.
@@ -223,9 +331,6 @@ public sealed class TraitEditorModule : IDisposable
 #else
             rows.Add(new(i + 2, $"효과 {i + 1}", Describe(current.Effects[i]), Tab: EffectTab));
 #endif
-
-        // Scripted effects arrive with the scripting extension; the slot is shown but disabled.
-        rows.Add(new(ScriptEffectAction, "스크립트 효과", "추후 스크립팅 확장에서 지원합니다.", Enabled: false, Tab: EffectTab));
         return rows.ToArray();
     }
 
@@ -484,6 +589,8 @@ public sealed class TraitEditorModule : IDisposable
 
         personalities.Clear();
         accepted.Clear();
+        deleted.Clear();
+        catalog = null;
         detailLabels.Clear();
         draft = null;
     }
@@ -535,18 +642,15 @@ public sealed class TraitEditorModule : IDisposable
                 throw new InvalidDataException("The trait configuration schema is not supported.");
         }
 
-        // The game reads only "desc", so rendered script effect lines are appended there;
-        // "scriptDesc" remembers them so the editor can show the description without them.
-        public static string Compose(string description, string? scriptText) =>
-            scriptText == null ? description : description + "\n" + scriptText;
-
+        // Older saves appended rendered effect lines to "desc" and kept them in "scriptDesc";
+        // the editor strips them, and saving drops them.
         public string BaseDescription(ushort id, string shown) =>
             root["customNames"]?[(id - 1).ToString()]?["scriptDesc"]?.GetValue<string>() is { } suffix
                 && shown.EndsWith("\n" + suffix, StringComparison.Ordinal)
                 ? shown[..^(suffix.Length + 1)]
                 : shown;
 
-        public string? Save(Draft draft, string? scriptText)
+        public string? Save(Draft draft)
         {
             if ((File.Exists(path) ? File.ReadAllText(path) : null) != baseline)
                 return "기재 파일이 외부에서 변경되었습니다. 편집기를 다시 열어 주십시오.";
@@ -573,11 +677,8 @@ public sealed class TraitEditorModule : IDisposable
                 metadata[(draft.Source.Id - 1).ToString()] = entry;
 
             entry["name"] = draft.Name;
-            entry["desc"] = Compose(draft.Description, scriptText);
-            if (scriptText == null)
-                entry.Remove("scriptDesc");
-            else
-                entry["scriptDesc"] = scriptText;
+            entry["desc"] = draft.Description;
+            entry.Remove("scriptDesc");
             entry["grade"] = draft.Grade;
             if (voicePath == null)
             {
@@ -604,6 +705,36 @@ public sealed class TraitEditorModule : IDisposable
 
             File.WriteAllText(temporary, content);
             File.Move(temporary, target, true);
+        }
+
+        public bool IsEmpty => root["traits"] is JsonArray { Count: 0 };
+
+        // Removes the traits from the file (effects, names, voices): a custom ID becomes an
+        // empty slot again and a game trait returns to the game's own values.
+        public string? Delete(IReadOnlyCollection<ushort> ids)
+        {
+            if ((File.Exists(path) ? File.ReadAllText(path) : null) != baseline)
+                return "기재 파일이 외부에서 변경되었습니다. 편집기를 다시 열어 주십시오.";
+
+            var next = root.DeepClone().AsObject();
+            var traits = next["traits"]!.AsArray();
+            foreach (var row in traits.Where(n => n?["id"]?.GetValue<int>() is int id && ids.Contains((ushort)id)).ToArray())
+                traits.Remove(row);
+            if (next["customNames"] is JsonObject names)
+                foreach (ushort id in ids)
+                    names.Remove((id - 1).ToString());
+            if (voicePath != null && File.Exists(voicePath) && JsonNode.Parse(File.ReadAllText(voicePath)) is JsonObject voices)
+            {
+                foreach (ushort id in ids)
+                    voices.Remove((id - 1).ToString());
+                Write(voicePath, voices.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            }
+
+            string content = next.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            Write(path, content);
+            baseline = content;
+            root = next;
+            return null;
         }
 
         public ushort ReadGrade(ushort id, ushort fallback) =>
