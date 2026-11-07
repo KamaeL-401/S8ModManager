@@ -172,21 +172,13 @@ public sealed class GoldMod : ScriptMod
         AddMenu(MenuSurface.InGameEdit, "금 지급", () => World.PlayerOfficer.Gold += 1000);
 
         World.MonthChanged += month => { /* month.Current.Year, month.Current.Month */ };
-
-        Effects.Register(new("my.heal", "턴 종료 회복", "부대 병력을 회복합니다."),
-            onTurnEnd: trait =>
-            {
-                trait.Show("치료하라!");
-                trait.Unit.RestoreSoldiers(100);
-            });
-        Effects.Bind(254, "my.heal");   // 기재 254번을 가진 무장의 부대에 적용
     }
 }
 ```
 
 - `World.PlayerOfficer`, `World.Officer(번호)`, `World.City(번호)` 는 번호와 세션만 든 값입니다. `Gold`, `Intelligence`, `Grain` 같은 속성으로 읽고 씁니다. 세이브를 불러온 뒤 옛 값을 쓰면 `EngineCallException`(`StaleSession`)이 납니다. 읽기 전용 값(`TechnologyLimit`)은 설정자가 없습니다.
 - 속성 설정은 게임이 실제로 적용한 값을 돌려주지 않습니다. 상한에 걸렸는지 알아야 하면 다시 읽거나 컴포넌트의 `Set`·`Add`(적용값 반환)를 쓰십시오. 훈련·기재 칸도 컴포넌트로 다룹니다(`docs\design\Script_Entity_Data_API.md`).
-- 전투 효과는 `Effects.Register` 로 등록하고 `Effects.Bind(기재, 효과)` 로 묶으면 SDK가 실행합니다. 등록하지 않은 효과를 묶으면 그 자리에서 `ArgumentException` 이 납니다. 사용자가 고치는 파일에서 묶음을 읽으려면 `Effects.UseBindings(기재 => 효과목록)` 을 씁니다(`S8.GameScripts\ScriptedTraits.cs`).
+- **기재 효과는 C#으로 만들 수 없습니다.** 효과는 Lua 모드의 `effect "이름" { ... }` 로만 정의합니다(1장 "기재 효과").
 
 ### 창 띄우기
 

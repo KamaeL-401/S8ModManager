@@ -21,7 +21,7 @@ public abstract class ScriptMod : IScriptModule
 
     public GameWorld World => Application.World;
 
-    // Battle effects: register, bind to a trait, and the SDK runs them.
+    // Battle effects defined by Lua mods. Registration is internal: only S8.LuaHost defines effects.
     public BattleEffects Effects => effects ??= new BattleEffects(World);
 
     // Return false while the mod holds unsaved state that a live reload would lose.
