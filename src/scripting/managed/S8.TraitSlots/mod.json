@@ -1,0 +1,10 @@
+{
+  "id": "s8.traitslots",
+  "name": "기재 3슬롯",
+  "author": "여름의 미사곡",
+  "version": "0.1.0",
+  "apiVersion": 21,
+  "runtime": "jit",
+  "entry": "S8.TraitSlots.dll",
+  "type": "S8.TraitSlots.TraitSlotsMod"
+}

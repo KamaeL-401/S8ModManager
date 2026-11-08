@@ -2,8 +2,8 @@ using S8.Scripting;
 
 namespace S8.LuaHost;
 
-// Lua field names over the SDK handles. Setters reject values outside the
-// field's range instead of wrapping them.
+// Lua field names over the SDK handles. Out-of-range values clamp to the field's
+// range in the handle setters instead of wrapping.
 internal static class EntityFields
 {
     public static double Get(Officer o, string key) => key switch
@@ -25,16 +25,16 @@ internal static class EntityFields
     {
         switch (key)
         {
-            case "leadership": o.Leadership = Byte(value, key); break;
-            case "strength": o.Strength = Byte(value, key); break;
-            case "intelligence": o.Intelligence = Byte(value, key); break;
-            case "politics": o.Politics = Byte(value, key); break;
-            case "charm": o.Charm = Byte(value, key); break;
-            case "gold": o.Gold = UInt(value, key); break;
-            case "action_points": o.ActionPoints = Byte(value, key); break;
-            case "civil_fame": o.CivilFame = UShort(value, key); break;
-            case "martial_fame": o.MartialFame = UShort(value, key); break;
-            case "infamy": o.Infamy = UShort(value, key); break;
+            case "leadership": o.Leadership = Small(value, key); break;
+            case "strength": o.Strength = Small(value, key); break;
+            case "intelligence": o.Intelligence = Small(value, key); break;
+            case "politics": o.Politics = Small(value, key); break;
+            case "charm": o.Charm = Small(value, key); break;
+            case "gold": o.Gold = Whole(value, key); break;
+            case "action_points": o.ActionPoints = Small(value, key); break;
+            case "civil_fame": o.CivilFame = Small(value, key); break;
+            case "martial_fame": o.MartialFame = Small(value, key); break;
+            case "infamy": o.Infamy = Small(value, key); break;
             default: throw Unknown("무장", key, OfficerKeys);
         }
     }
@@ -59,7 +59,7 @@ internal static class EntityFields
 
     public static void Set(City c, string key, double value)
     {
-        uint v = UInt(value, key);
+        long v = Whole(value, key);
         switch (key)
         {
             case "gold": c.Gold = v; break;
@@ -85,10 +85,10 @@ internal static class EntityFields
     private static ArgumentException Unknown(string what, string key, string keys) =>
         new($"{what}에 없는 값: {key} ({keys})");
 
-    private static byte Byte(double v, string key) => checked((byte)Whole(v, key, byte.MaxValue));
-    private static ushort UShort(double v, string key) => checked((ushort)Whole(v, key, ushort.MaxValue));
-    private static uint UInt(double v, string key) => checked((uint)Whole(v, key, uint.MaxValue));
+    // Range is the handle's job (it clamps to the field width); only reject what has no sane clamp.
+    private static long Whole(double v, string key) =>
+        v == Math.Floor(v) && !double.IsInfinity(v) ? (long)Math.Clamp(v, long.MinValue, long.MaxValue)
+            : throw new ArgumentException($"{key}: 정수가 필요합니다 ({v}).");
 
-    private static double Whole(double v, string key, double max) =>
-        v == Math.Floor(v) && v >= 0 && v <= max ? v : throw new ArgumentException($"{key}: 0~{max} 사이의 정수가 필요합니다 ({v}).");
+    private static int Small(double v, string key) => (int)Math.Clamp(Whole(v, key), int.MinValue, int.MaxValue);
 }

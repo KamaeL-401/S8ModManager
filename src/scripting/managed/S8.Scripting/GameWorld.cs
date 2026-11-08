@@ -292,6 +292,17 @@ public sealed partial class GameWorld : IDisposable
 
     public GameObject? FindOfficer(ushort id) => officers.GetValueOrDefault(id);
 
+    // The trait activation a battle shows (portrait, the trait's voice, the line), outside
+    // battle. Only while a month change is dispatched; the officer must hold the trait.
+    public unsafe void ShowPersonality(ushort officerId, ushort personalityId, string speech)
+    {
+        if (!GetOfficer(officerId).GetComponent<OfficerComponent>()!.PersonalityIds.Contains(personalityId))
+            throw new ArgumentException($"Officer {officerId} does not hold trait {personalityId}.");
+        fixed (char* text = speech)
+            Native.Call(Operation.ShowPersonality, ((ulong)personalityId << 16) | officerId, 0, text,
+                checked((uint)((speech.Length + 1) * sizeof(char))));
+    }
+
     public GameObject? FindCity(ushort id) => cities.GetValueOrDefault(id);
 
     public GameScene EnterScene(GameSceneKind kind, ulong id)

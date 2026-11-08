@@ -88,6 +88,7 @@ public sealed class ScriptedTraitCatalog : IDisposable
             bindings.Add(entry.Key, entry.Value);
 
         baseline = content;
+        EffectCatalog.PublishBindings(this);
     }
 
     // Version 1 and 2 hold bare IDs (value 0); version 3 holds {"id", "value"}.
@@ -132,6 +133,7 @@ public sealed class ScriptedTraitCatalog : IDisposable
         File.Move(temporary, bindingsPath, true);
         bindings[personality] = selected;
         baseline = content;
+        EffectCatalog.PublishBindings(this);
     }
 
     public void Dispose() => EffectCatalog.Withdraw(this);

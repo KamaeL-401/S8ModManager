@@ -66,6 +66,41 @@ public static unsafe class Entry
         private string? loadedIdentity;
         private LiveSource? live;
         private bool swapPending;
+        private string? loadedScripts;
+
+        // The same marker S8.Scripting.DeveloperMode writes; read here directly because
+        // the shared SDK in scripts may be older than this host.
+        private bool developerMode;
+        private long developerCheckedAt;
+        private bool developerChecked;
+
+        private bool DeveloperModeOn()
+        {
+            long now = Environment.TickCount64;
+            if (!developerChecked || now - developerCheckedAt >= 1000)
+            {
+                developerMode = File.Exists(Path.Combine(gameDirectory, "scripts", "developer_mode"));
+                developerCheckedAt = now;
+                developerChecked = true;
+            }
+            return developerMode;
+        }
+
+        private string? scriptStamp;
+        private long stampedAt;
+
+        // Listed at most once a second: events can arrive many times a frame.
+        private string ScriptStamp()
+        {
+            long now = Environment.TickCount64;
+            if (scriptStamp == null || now - stampedAt >= 1000)
+            {
+                scriptStamp = string.Join(",", Directory.EnumerateFiles(modDirectory, "*.lua")
+                    .Select(file => File.GetLastWriteTimeUtc(file).Ticks).Order());
+                stampedAt = now;
+            }
+            return scriptStamp;
+        }
 
         public string Id { get; } = id;
 
@@ -77,6 +112,7 @@ public static unsafe class Entry
             context = null;
             loadedAssembly = null;
             loadedIdentity = null;
+            loadedScripts = null;
             live = null;
             swapPending = false;
             if (stopped == null)
@@ -104,15 +140,25 @@ public static unsafe class Entry
                 System.Diagnostics.Trace.WriteLine($"[S8 live] {Id}: {reason}");
             }
 
-            if (!ModDispatch.IsLoadEvent(kind))
+            // A saved .lua file reloads the mod on the next event of any kind: a Lua mod
+            // may have no menu, so waiting for a load event could mean never.
+            // Only in developer mode (the 모드 tab's switch): players never pay for the check.
+            bool developing = DeveloperModeOn();
+            string scripts = developing ? ScriptStamp() : "";
+            if (developing && module != null && loadedScripts == "")
+                loadedScripts = scripts; // switched on now: the files as they are become the baseline
+            bool scriptsChanged = developing && loadedScripts is { Length: > 0 } && scripts != loadedScripts;
+            if (!ModDispatch.IsLoadEvent(kind) && !scriptsChanged)
                 return module;
 
             string manifest = Path.Combine(modDirectory, "mod.json");
-            string identity = File.GetLastWriteTimeUtc(assembly).Ticks + ":" + File.GetLastWriteTimeUtc(manifest).Ticks;
+            string identity = File.GetLastWriteTimeUtc(assembly).Ticks + ":" + File.GetLastWriteTimeUtc(manifest).Ticks + ":" + scripts;
             bool stale = live != null ? swapPending : identity != loadedIdentity;
 
             if (module != null && (!stale || !module.CanReload))
                 return module;
+            if (module == null && !scriptsChanged && !ModDispatch.IsLoadEvent(kind))
+                return null;
 
             if (module == null)
                 live = LiveSource.Find(modDirectory, assembly);
@@ -133,6 +179,14 @@ public static unsafe class Entry
 
             var replacement = (IScriptModule)Activator.CreateInstance(loaded.GetType(type, throwOnError: true)!)!;
 
+            // A script reload stops the old module first: its effects and menus hold
+            // names the new one registers again. A reload that fails is not retried until
+            // the next save, or every event would load and fail again.
+            if (scriptsChanged)
+            {
+                Unload();
+                loadedScripts = scripts;
+            }
             replacement.Initialize(new ModContext(gameDirectory, modDirectory));
             module?.Dispose();
             context?.Unload();
@@ -140,6 +194,7 @@ public static unsafe class Entry
             module = replacement;
             loadedAssembly = loaded;
             loadedIdentity = identity;
+            loadedScripts = scripts;
             swapPending = false;
             return module;
         }

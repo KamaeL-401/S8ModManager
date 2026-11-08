@@ -11,3 +11,109 @@ effect "부상병 회복" {
     end
   end,
 }
+
+-- 내정 효과. 달이 바뀔 때마다 이 효과를 가진 무장마다 불린다.
+-- e.city 는 무장의 소속 도시다(다른 도시를 방문 중이어도 바뀌지 않는다).
+-- 계절은 1·4·7·10월에 바뀐다.
+local function season_start(e)
+  return e.month == 1 or e.month == 4 or e.month == 7 or e.month == 10
+end
+
+-- 도시 값을 상한과 0 사이에서 더하고, 바꾼 양을 lua.log 에 남긴다.
+local function add_city(officer, e, field, delta)
+  local city = e.city
+  local before = city[field]
+  local next = before + delta
+  if next < 0 then next = 0 end
+  if next > city[field .. "_limit"] then next = city[field .. "_limit"] end
+  city[field] = next
+  if next == before then return nil end
+  log(string.format("%d.%d 기재 %d (무장 %d): %s %s %d -> %d",
+    e.year, e.month, e.id, officer.id, city.name, field, before, next))
+  return true
+end
+
+-- 돌려준 대사는 기재 발동 화면(얼굴, 기재 음성)으로 뜬다.
+local city_lines = {
+  development = { "올해 농사도 잘 되겠군!", "땅이 황폐해지고 있습니다..." },
+  commerce = { "장사가 번창하는구나!", "상인들이 떠나고 있습니다..." },
+  defense = { "성벽 보수를 마쳤다!", "성벽이 무너지고 있습니다..." },
+}
+
+local seasonal = {
+  { "개발", "development" },
+  { "상업", "commerce" },
+  { "방어", "defense" },
+}
+for _, f in ipairs(seasonal) do
+  local label, field = f[1], f[2]
+  effect ("계절 " .. label .. " 상승") {
+    id = "s8.lua-effect.season-" .. field .. "-up",
+    description = "계절마다 소속 도시의 " .. label .. " {value} 상승",
+    month_changed = function(officer, value, e)
+      if season_start(e) and add_city(officer, e, field, value) then
+        return city_lines[field][1]
+      end
+    end,
+  }
+  effect ("계절 " .. label .. " 하락") {
+    id = "s8.lua-effect.season-" .. field .. "-down",
+    description = "계절마다 소속 도시의 " .. label .. " {value} 하락",
+    month_changed = function(officer, value, e)
+      if season_start(e) and add_city(officer, e, field, -value) then
+        return city_lines[field][2]
+      end
+    end,
+  }
+end
+
+-- 수입 효과. 게임이 도시 수입(금·군량·병사)을 자기 공식과 기재 보정으로 계산한 직후
+-- city_income 이 불리고, 돌려준 값이 그 도시의 수입이 된다(nil 이면 그대로).
+-- 분기 정산, 평정의 예상 수입, AI 판단이 모두 같은 계산을 쓰므로 화면 숫자도 함께 바뀐다.
+-- e.kind = "gold" | "grain" | "troops", e.amount = 게임이 계산한 수입,
+-- e.governor = 그 도시 태수인가, e.role = 직책 번호(4~6 이 군사).
+-- 같은 효과를 가진 무장이 여럿이면 게임처럼 가장 크게 바꾼 하나만 적용된다.
+local function governor_or_strategist(e)
+  return e.governor or (e.role >= 4 and e.role <= 6)
+end
+
+local income = {
+  { "금 수입 증가", "gold-income-up", "gold", "금 수입", 1, true },
+  { "군량 수입 증가", "grain-income-up", "grain", "군량 수입", 1, true },
+  { "금 수입 감소", "gold-income-down", "gold", "금 수입", -1, false },
+  { "군량 수입 감소", "grain-income-down", "grain", "군량 수입", -1, false },
+  { "병사 수입 감소", "troop-income-down", "troops", "병사 수입", -1, false },
+}
+for _, f in ipairs(income) do
+  local name, id, kind, label, sign, governor_only = table.unpack(f)
+  effect (name) {
+    id = "s8.lua-effect." .. id,
+    description = (governor_only and "태수, 군사일 경우 " or "") .. "소속 도시 " .. label .. " {value}% " ..
+      (sign > 0 and "증가" or "감소"),
+    city_income = function(officer, value, e)
+      if e.kind ~= kind or (governor_only and not governor_or_strategist(e)) then return nil end
+      return math.floor(e.amount * (100 + sign * value) / 100)
+    end,
+  }
+end
+
+-- 지출 효과. e.kind 가 "salary" 이면 그 도시 무장 한 명의 봉록(금 지출은 이것을 더한 것),
+-- "grain_upkeep" 이면 7월 정산 때 병사가 먹는 군량이다.
+local upkeep = {
+  { "금 지출 감소", "gold-upkeep-down", "salary", "금 지출", -1, true },
+  { "금 지출 증가", "gold-upkeep-up", "salary", "금 지출", 1, false },
+  { "군량 지출 감소", "grain-upkeep-down", "grain_upkeep", "군량 지출", -1, true },
+  { "군량 지출 증가", "grain-upkeep-up", "grain_upkeep", "군량 지출", 1, false },
+}
+for _, f in ipairs(upkeep) do
+  local name, id, kind, label, sign, governor_only = table.unpack(f)
+  effect (name) {
+    id = "s8.lua-effect." .. id,
+    description = (governor_only and "태수, 군사일 경우 " or "") .. "소속 도시 " .. label .. " {value}% " ..
+      (sign > 0 and "증가" or "감소"),
+    city_income = function(officer, value, e)
+      if e.kind ~= kind or (governor_only and not governor_or_strategist(e)) then return nil end
+      return math.floor(e.amount * (100 + sign * value) / 100)
+    end,
+  }
+end

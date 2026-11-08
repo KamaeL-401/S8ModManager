@@ -18,6 +18,15 @@ public sealed class LuaMod : ScriptMod
     private Script? script;
     private ScriptedTraitComponent? currentTrait;
     private string logPath = "";
+    private readonly List<(string Id, DynValue Function)> monthly = [];
+    private readonly List<(string Id, DynValue Function)> incomeEffects = [];
+    private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
+    private Dictionary<byte, List<IncomeHolder>>? incomeHolders;
+    private ulong incomeHoldersSession;
+    private long incomeHoldersBuilt;
+    // Traits can be given or taken in the editor mid-month, so the index is rebuilt
+    // when it is older than this.
+    private const long IncomeHoldersLifetimeMs = 2000;
 
     // An officer or city as Lua sees it: bound to the session it was taken in.
     private sealed record EntityRef(LuaMod Mod, bool IsOfficer, ulong Session, ushort Id);
@@ -29,12 +38,32 @@ public sealed class LuaMod : ScriptMod
         script = new Script(Sandbox);
         script.Options.DebugPrint = Log;
 
-        Run(Prelude.Source, "prelude", RawTable(script));
-        Run(File.ReadAllText(Path.Combine(directory, "main.lua")), "main.lua", null);
+        try
+        {
+            Run(Prelude.Source, "prelude", RawTable(script));
+            Run(File.ReadAllText(Path.Combine(directory, "main.lua")), "main.lua", null);
+        }
+        catch (Exception error)
+        {
+            // The host reports load failures nowhere a player can read; keep them beside the script.
+            Log($"적재 실패: {error.Message}");
+            throw;
+        }
+        Log($"적재: 월 변경 효과 {monthly.Count}개, 수입 효과 {incomeEffects.Count}개");
     }
 
     protected override void OnUnload()
     {
+        if (monthly.Count != 0)
+            World.MonthChanged -= RunMonthly;
+        monthly.Clear();
+        if (incomeEffects.Count != 0)
+        {
+            World.CityIncomeRequested -= RunIncome;
+            World.MonthChanged -= ForgetIncomeHolders;
+        }
+        incomeEffects.Clear();
+        incomeHolders = null;
         script = null;
         currentTrait = null;
     }
@@ -252,10 +281,182 @@ public sealed class LuaMod : ScriptMod
         var start = Handler(3);
         var action = Handler(4);
         var end = Handler(5);
-        if (start == null && action == null && end == null)
-            throw new ArgumentException("turn_start, unit_action_end, turn_end 중 하나는 있어야 합니다.");
+        var month = a[6].IsNil() ? null : Function(a, 6);
+        var income = a[7].IsNil() ? null : Function(a, 7);
+        if (start == null && action == null && end == null && month == null && income == null)
+            throw new ArgumentException("turn_start, unit_action_end, turn_end, month_changed, city_income 중 하나는 있어야 합니다.");
         Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
+        if (month != null)
+        {
+            if (monthly.Count == 0)
+                World.MonthChanged += RunMonthly;
+            monthly.Add((id, month));
+        }
+        if (income != null)
+        {
+            if (incomeEffects.Count == 0)
+            {
+                World.CityIncomeRequested += RunIncome;
+                // Officers move and change roles; index them again each month.
+                World.MonthChanged += ForgetIncomeHolders;
+            }
+            incomeEffects.Add((id, income));
+        }
         return [];
+    }
+
+    // Domestic effects run once per month for every officer holding them, with the
+    // officer's own city (PersonData +20: the city they belong to, measured to stay the
+    // same while the officer visits another city). Officers without a city (not yet
+    // appeared, dead) are skipped. One officer runs one effect once even if two of
+    // their traits hold it.
+    private void RunMonthly(MonthChangedInfo month)
+    {
+        var done = new HashSet<(ushort Officer, string Effect)>();
+        int resolved = 0, ran = 0, homeless = 0;
+        for (ushort id = 1; id <= MaxOfficerId; ++id)
+        {
+            GameObject officer;
+            try { officer = World.GetOfficer(id); }
+            catch (KeyNotFoundException) { continue; }
+            ++resolved;
+
+            foreach (ushort personality in officer.GetComponent<OfficerComponent>()!.PersonalityIds)
+            {
+                if (personality == 0 || EffectCatalog.SlotsOf(personality) is not { } slots)
+                    continue;
+                foreach (var slot in slots)
+                    foreach (var (effectId, function) in monthly)
+                    {
+                        if (slot is not { } held || held.Id != effectId || !done.Add((id, effectId)))
+                            continue;
+                        var affiliation = officer.GetComponent<OfficerAffiliationComponent>()!.Read();
+                        if (affiliation.CityId is not { } city)
+                        {
+                            ++homeless;
+                            continue;
+                        }
+                        ++ran;
+                        var e = new Table(script);
+                        e["id"] = (double)personality;
+                        e["value"] = (double)held.Value;
+                        e["year"] = (double)month.Current.Year;
+                        e["month"] = (double)month.Current.Month;
+                        e["role"] = (double)affiliation.RoleId;
+                        e["city"] = Entity(false, city);
+                        e["governor"] = World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read().GovernorId == id;
+                        if (script != null)
+                            try
+                            {
+                                // Text returned shows as the trait's activation, as in battle.
+                                var line = script.Call(function, Entity(true, id), DynValue.NewNumber(held.Value), DynValue.NewTable(e));
+                                // Shown only for the player's side: every AI officer holding the
+                                // trait would otherwise stop the month for its own activation.
+                                if (line.Type == DataType.String && line.String.Length != 0 && PlayersSide(id, affiliation))
+                                    World.ShowPersonality(id, personality, line.String);
+                            }
+                            catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+                            catch (Exception error) { Log($"오류: 기재 발동 표시 {error.Message}"); }
+                    }
+            }
+        }
+        Log($"월 변경 {month.Current.Year}.{month.Current.Month}: 무장 {resolved}명 중 효과 실행 {ran}번, 도시 없음 {homeless}번");
+    }
+
+    private const ushort MaxOfficerId = 5200;
+
+    // Income effects: the game asks for one city's income many times (settlement,
+    // forecast, AI), so the officers holding them are indexed by their own city once
+    // per month and per loaded game, not looked up on every request.
+    private Dictionary<byte, List<IncomeHolder>> IncomeHolders()
+    {
+        if (incomeHolders != null && incomeHoldersSession == World.SessionId &&
+            Environment.TickCount64 - incomeHoldersBuilt < IncomeHoldersLifetimeMs)
+            return incomeHolders;
+        var index = new Dictionary<byte, List<IncomeHolder>>();
+        var governors = new Dictionary<byte, ushort?>();
+        for (ushort id = 1; id <= MaxOfficerId; ++id)
+        {
+            GameObject officer;
+            try { officer = World.GetOfficer(id); }
+            catch (KeyNotFoundException) { continue; }
+            OfficerAffiliation? affiliation = null;
+            foreach (ushort personality in officer.GetComponent<OfficerComponent>()!.PersonalityIds)
+            {
+                if (personality == 0 || EffectCatalog.SlotsOf(personality) is not { } slots)
+                    continue;
+                foreach (var slot in slots)
+                    foreach (var (effectId, _) in incomeEffects)
+                    {
+                        if (slot is not { } held || held.Id != effectId)
+                            continue;
+                        affiliation ??= officer.GetComponent<OfficerAffiliationComponent>()!.Read();
+                        if (affiliation.Value.CityId is not { } city)
+                            continue;
+                        if (!governors.TryGetValue(city, out var governor))
+                            governors[city] = governor = World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read().GovernorId;
+                        if (!index.TryGetValue(city, out var list))
+                            index[city] = list = [];
+                        list.Add(new(id, personality, effectId, held.Value, affiliation.Value.RoleId, governor == id));
+                    }
+            }
+        }
+        incomeHoldersSession = World.SessionId;
+        incomeHoldersBuilt = Environment.TickCount64;
+        return incomeHolders = index;
+    }
+
+    private void ForgetIncomeHolders(MonthChangedInfo _) => incomeHolders = null;
+
+    // Each income effect runs for every officer of the city holding it and returns the
+    // new amount (nil keeps it). As the game does with its own trait bonus, holders of
+    // the same effect do not stack: the largest change wins. Different effects add up.
+    private void RunIncome(CityIncomeRequest request)
+    {
+        if (script == null || !IncomeHolders().TryGetValue(request.CityId, out var holders))
+            return;
+        string kind = request.Kind switch
+        {
+            IncomeKind.Gold => "gold", IncomeKind.Grain => "grain", IncomeKind.Troops => "troops",
+            IncomeKind.Salary => "salary", _ => "grain_upkeep"
+        };
+        foreach (var (effectId, function) in incomeEffects)
+        {
+            long best = 0;
+            foreach (var holder in holders)
+            {
+                if (holder.Effect != effectId)
+                    continue;
+                var e = new Table(script);
+                e["kind"] = kind;
+                e["amount"] = (double)request.Amount;
+                e["id"] = (double)holder.Personality;
+                e["value"] = (double)holder.Value;
+                e["role"] = (double)holder.Role;
+                e["governor"] = holder.Governor;
+                e["city"] = Entity(false, request.CityId);
+                try
+                {
+                    var result = script.Call(function, Entity(true, holder.Officer), DynValue.NewNumber(holder.Value), DynValue.NewTable(e));
+                    if (result.Type != DataType.Number)
+                        continue;
+                    long delta = (long)Math.Floor(result.Number) - request.Amount;
+                    if (Math.Abs(delta) > Math.Abs(best))
+                        best = delta;
+                }
+                catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+            }
+            request.Delta += best;
+        }
+    }
+
+    private bool PlayersSide(ushort officer, OfficerAffiliation affiliation)
+    {
+        ushort player = World.PlayerOfficer.Id;
+        if (player == officer)
+            return true;
+        var force = World.GetOfficer(player).GetComponent<OfficerAffiliationComponent>()!.Read().ForceId;
+        return force != null && force == affiliation.ForceId;
     }
 
     private ScriptedTraitComponent Trait => currentTrait

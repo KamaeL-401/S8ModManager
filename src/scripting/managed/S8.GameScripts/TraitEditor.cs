@@ -132,6 +132,8 @@ public sealed class TraitEditorModule : IDisposable
         {
             if (action == 0)
                 CreateTrait();
+            else if (action == 3)
+                ShowReset();
             else
                 ShowCatalog(action == 2);
         };
@@ -144,7 +146,8 @@ public sealed class TraitEditorModule : IDisposable
         [
             CreateRow(),
             new(1, "기재 편집", "만든 기재와 게임 기재를 고칩니다."),
-            new(2, "기재 삭제", "여러 기재를 골라 지웁니다. 게임 기재는 고친 내용만 지워집니다.")
+            new(2, "기재 삭제", "만든 기재를 여러 개 골라 지웁니다."),
+            new(3, "기재 초기화", "고친 게임 기재를 골라 게임의 원래 상태로 되돌립니다.")
         ], false);
     }
 
@@ -160,9 +163,30 @@ public sealed class TraitEditorModule : IDisposable
         OpenDetail(slot, creating: true);
     }
 
+    // Game traits whose effects or texts this file changes; resetting drops those entries.
+    private void ShowReset()
+    {
+        var shown = personalities.Where(p => p.Id < FirstCustomId && store.Changes(p.Id)).ToList();
+        if (shown.Count == 0)
+        {
+            pendingError = "고친 게임 기재가 없습니다.";
+            ShowPendingError();
+            return;
+        }
+        var list = scene!.Create("TraitReset");
+        list.Closing = (confirmed, _) =>
+        {
+            if (confirmed)
+                Delete(list.ReadSelection().Select(i => shown[i].Id).ToArray());
+        };
+        list.Show(DialogKind.MultiSelect, "기재 초기화",
+            shown.Select((p, i) => new UiRow(i, NameOf(p), DescriptionOf(p))).ToArray(),
+            caption: "원래 상태로 되돌릴 기재를 선택해 주십시오");
+    }
+
     private void ShowCatalog(bool deleting)
     {
-        var shown = personalities.Where(p => !IsEmpty(p)).ToList();
+        var shown = personalities.Where(p => !IsEmpty(p) && (!deleting || p.Id >= FirstCustomId)).ToList();
         var rows = shown.Select((p, i) => new UiRow(i, NameOf(p), DescriptionOf(p))).ToArray();
         var list = scene!.Create(deleting ? "TraitDelete" : "TraitCatalog");
 
@@ -623,15 +647,12 @@ public sealed class TraitEditorModule : IDisposable
     private sealed class Store
     {
         private readonly string path;
-        private readonly string? voicePath;
         private string? baseline;
         private JsonObject root;
 
         public Store(ModContext context)
         {
-            path = TraitConfiguration.ConfigPath(context.GameDirectory, context.ModDirectory);
-            if (TraitConfiguration.SharesCheatFile(context.GameDirectory))
-                voicePath = Path.Combine(context.ModDirectory, TraitConfiguration.VoiceFileName);
+            path = TraitConfiguration.ConfigPath(context.ModDirectory);
             baseline = File.Exists(path) ? File.ReadAllText(path) : null;
             string defaults = TraitEditorModule.DefaultTraitsPath(context);
             string initial = baseline ?? (File.Exists(defaults) ? File.ReadAllText(defaults) : "{\"traits\":[]}");
@@ -680,17 +701,7 @@ public sealed class TraitEditorModule : IDisposable
             entry["desc"] = draft.Description;
             entry.Remove("scriptDesc");
             entry["grade"] = draft.Grade;
-            if (voicePath == null)
-            {
-                entry["voice"] = draft.Voice;
-            }
-            else
-            {
-                entry.Remove("voice");
-                var voices = File.Exists(voicePath) ? JsonNode.Parse(File.ReadAllText(voicePath)) as JsonObject ?? new JsonObject() : new JsonObject();
-                voices[(draft.Source.Id - 1).ToString()] = draft.Voice;
-                Write(voicePath, voices.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            }
+            entry["voice"] = draft.Voice;
             string content = next.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
             Write(path, content);
@@ -709,6 +720,10 @@ public sealed class TraitEditorModule : IDisposable
 
         public bool IsEmpty => root["traits"] is JsonArray { Count: 0 };
 
+        public bool Changes(ushort id) =>
+            root["traits"]!.AsArray().Any(n => n?["id"]?.GetValue<int>() == id) ||
+            root["customNames"]?[(id - 1).ToString()] != null;
+
         // Removes the traits from the file (effects, names, voices): a custom ID becomes an
         // empty slot again and a game trait returns to the game's own values.
         public string? Delete(IReadOnlyCollection<ushort> ids)
@@ -723,12 +738,6 @@ public sealed class TraitEditorModule : IDisposable
             if (next["customNames"] is JsonObject names)
                 foreach (ushort id in ids)
                     names.Remove((id - 1).ToString());
-            if (voicePath != null && File.Exists(voicePath) && JsonNode.Parse(File.ReadAllText(voicePath)) is JsonObject voices)
-            {
-                foreach (ushort id in ids)
-                    voices.Remove((id - 1).ToString());
-                Write(voicePath, voices.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            }
 
             string content = next.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             Write(path, content);

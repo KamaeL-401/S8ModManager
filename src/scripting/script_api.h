@@ -87,7 +87,8 @@ namespace s8::scripting {
     CouncilRoomReady,
     TabChanged,
     OptionChanged,
-    BackgroundRequested
+    BackgroundRequested,
+    CityIncomeRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -159,14 +160,33 @@ namespace s8::scripting {
     ReadModList,
     SetModEnabled,
     NewUiId,
-    SetBackground
+    SetBackground,
+    SetEffectShare,
+    ReadEffectShare,
+    ShowPersonality,
+    AddCityIncome,
+    WatchCityIncome
   };
+
+  // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
+  // NativeAOT mod compiles its own). target = kind (0 effect definitions, 1 trait slot
+  // bindings); argument = the publishing owner (a NewUiId number). Set replaces that
+  // owner's UTF-8 blob of the kind (0 bytes removes it) and returns the new revision.
+  // Read with argument 0 returns the revision; with argument 1 it returns the joined
+  // blobs' length and copies them into data when they fit.
 
   // BackgroundRequested: owner = kind (0 talk, 1 scene, 2 picture) | alternate << 4 | month << 8
   // | background count << 16 | player's current city << 24,
   // action =
   // original background | officer << 16. SetBackground (target = background) answers it
   // and is refused outside that event.
+
+  // CityIncomeRequested: the game computed a city's income (gold, grain, troops) with
+  // its own formula and trait bonus. owner = kind (0 gold, 1 grain, 2 troops income, 3 one
+  // officer's salary, 4 the troops' yearly grain) | city << 8, action = the amount. AddCityIncome (target = signed delta) adds to it and is refused
+  // outside that event; deltas from every mod are summed and the result kept >= 0.
+  // The event is raised only after WatchCityIncome (target 1), on whichever thread the game
+  // computes on; it is skipped (the game's amount kept) while another dispatch runs.
 
   // NewUiId: a positive number unique in the process, for menu and window-row actions
   // and dialog, menu and options-tab owners. Events carry these numbers without the

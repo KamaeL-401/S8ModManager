@@ -62,6 +62,25 @@ internal static unsafe class LuaChecks
             record[11] = (byte)((rank != 0 ? 32 : 0) | (title != 0 ? 64 : 0));
             return 0;
         }
+        if (operation == 68) // NewUiId
+            return ++nextOwner;
+        if (operation == 70) // SetEffectShare: the manager's store, as in script_host.cpp.
+        {
+            var key = ((int)target, argument);
+            if (bytes == 0) shares.Remove(key);
+            else shares[key] = new ReadOnlySpan<byte>(data, (int)bytes).ToArray();
+            return ++shareRevision;
+        }
+        if (operation == 71) // ReadEffectShare
+        {
+            if (argument == 0)
+                return shareRevision;
+            byte[] joined = shares.Where(entry => entry.Key.Item1 == (int)target).OrderBy(entry => entry.Key.Item2)
+                .SelectMany(entry => entry.Value).ToArray();
+            if (data != null && joined.Length <= bytes)
+                joined.CopyTo(new Span<byte>(data, (int)bytes));
+            return joined.Length;
+        }
         if (operation == 69)
         {
             background = (int)target;
@@ -71,6 +90,9 @@ internal static unsafe class LuaChecks
     }
 
     private static int background;
+    private static int nextOwner;
+    private static long shareRevision;
+    private static readonly Dictionary<(int, long), byte[]> shares = [];
 
     // Asks the season-background sample for one background; 0 = left as the game's.
     private static int Background(LuaMod mod, int scene, bool alternate, int original, int officer, int month = 3, int count = 99, int location = 0)
@@ -89,8 +111,11 @@ internal static unsafe class LuaChecks
         log("gold=" .. me.gold .. " int=" .. me.intelligence .. " id=" .. me.id)
         log("sandbox=" .. tostring(io) .. tostring(os) .. tostring(require) .. tostring(ffi)
           .. tostring(loadstring) .. tostring(dofile) .. tostring(debug))
-        local ok, err = pcall(function() me.gold = -1 end)
-        log("negative=" .. tostring(ok) .. " " .. err)
+        me.gold = -1
+        me.strength = 300
+        log("clamped=" .. me.gold .. "," .. me.strength)
+        local ok, err = pcall(function() me.gold = 1.5 end)
+        log("fraction=" .. tostring(ok) .. " " .. err)
         log("unknown=" .. tostring((pcall(function() return me.nope end))))
         local city = game.city(1)
         city.grain = 300
@@ -140,8 +165,9 @@ internal static unsafe class LuaChecks
 
             Check(text.Contains("gold=525 int=99 id=565"), "Lua reads and writes officer values through the handle: " + text);
             Check(text.Contains("sandbox=nilnilnilnilnilnilnil"), "The sandbox exposes no file, module or debug access: " + text);
-            Check(text.Contains("negative=false main.lua:(8,") && text.Contains("gold"),
-                "An out-of-range value raises a Lua error at the script line: " + text);
+            Check(text.Contains("clamped=0,255"), "An out-of-range value clamps to the field range: " + text);
+            Check(text.Contains("fraction=false main.lua:(11,") && text.Contains("gold"),
+                "A fractional value raises a Lua error at the script line: " + text);
             Check(text.Contains("unknown=false"), "An unknown field is an error, not nil");
             Check(text.Contains("grain=300 limit_write=false"), "City fields write, read-only fields refuse");
             string healId = Path.GetFileName(directory) + "/Lua 회복";
@@ -162,6 +188,16 @@ internal static unsafe class LuaChecks
                 "An officer kept from an earlier session is refused");
             module.Dispose();
             Check(EffectCatalog.Find(healId) == null && EffectCatalog.Find("lua.pinned") == null, "Unloading the Lua mod withdraws its effects");
+            // A NativeAOT mod has its own SDK copy: what another copy published reaches
+            // this one only through the manager's store.
+            shares[(0, 999)] = System.Text.Encoding.UTF8.GetBytes("aot.effect다른 사본 효과값 {value}");
+            ++shareRevision;
+            Check(EffectCatalog.Find("aot.effect") is { Name: "다른 사본 효과" }
+                    && EffectCatalog.Render(new EffectSlot("aot.effect", 7)) == "값 7",
+                "An effect another SDK copy published is listed and rendered");
+            shares.Remove((0, 999));
+            ++shareRevision;
+            Check(EffectCatalog.Find("aot.effect") == null, "Its withdrawal reaches this copy too");
 
             string sample = Path.Combine(AppContext.BaseDirectory, "season-bg", "main.lua");
             File.Copy(sample, Path.Combine(directory, "main.lua"), true);

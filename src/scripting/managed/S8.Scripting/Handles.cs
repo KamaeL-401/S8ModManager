@@ -16,32 +16,34 @@ public readonly struct Officer : IEquatable<Officer>
 
     public ulong Session { get; }
 
-    public byte Leadership { get => Stat(OfficerStat.Leadership); set => SetStat(OfficerStat.Leadership, value); }
-    public byte Strength { get => Stat(OfficerStat.Strength); set => SetStat(OfficerStat.Strength, value); }
-    public byte Intelligence { get => Stat(OfficerStat.Intelligence); set => SetStat(OfficerStat.Intelligence, value); }
-    public byte Politics { get => Stat(OfficerStat.Politics); set => SetStat(OfficerStat.Politics, value); }
-    public byte Charm { get => Stat(OfficerStat.Charm); set => SetStat(OfficerStat.Charm, value); }
+    public int Leadership { get => Stat(OfficerStat.Leadership); set => SetStat(OfficerStat.Leadership, value); }
+    public int Strength { get => Stat(OfficerStat.Strength); set => SetStat(OfficerStat.Strength, value); }
+    public int Intelligence { get => Stat(OfficerStat.Intelligence); set => SetStat(OfficerStat.Intelligence, value); }
+    public int Politics { get => Stat(OfficerStat.Politics); set => SetStat(OfficerStat.Politics, value); }
+    public int Charm { get => Stat(OfficerStat.Charm); set => SetStat(OfficerStat.Charm, value); }
 
-    public uint Gold
+    public long Gold
     {
         get => checked((uint)Read(EntityValueKind.Gold));
-        set => Write(EntityValueKind.Gold, 0, value);
+        set => Write(EntityValueKind.Gold, 0, Clamp(value, uint.MaxValue));
     }
 
-    public byte ActionPoints
+    public int ActionPoints
     {
         get => checked((byte)Read(EntityValueKind.ActionPoints));
-        set => Write(EntityValueKind.ActionPoints, 0, value);
+        set => Write(EntityValueKind.ActionPoints, 0, Clamp(value, byte.MaxValue));
     }
 
-    public ushort CivilFame { get => Fame(OfficerFame.Civil); set => SetFame(OfficerFame.Civil, value); }
-    public ushort MartialFame { get => Fame(OfficerFame.Martial); set => SetFame(OfficerFame.Martial, value); }
-    public ushort Infamy { get => Fame(OfficerFame.Infamy); set => SetFame(OfficerFame.Infamy, value); }
+    public int CivilFame { get => Fame(OfficerFame.Civil); set => SetFame(OfficerFame.Civil, value); }
+    public int MartialFame { get => Fame(OfficerFame.Martial); set => SetFame(OfficerFame.Martial, value); }
+    public int Infamy { get => Fame(OfficerFame.Infamy); set => SetFame(OfficerFame.Infamy, value); }
 
     private byte Stat(OfficerStat stat) => checked((byte)Read(EntityValueKind.Stat, (uint)stat));
-    private void SetStat(OfficerStat stat, byte value) => Write(EntityValueKind.Stat, (uint)stat, value);
+    private void SetStat(OfficerStat stat, int value) => Write(EntityValueKind.Stat, (uint)stat, Clamp(value, byte.MaxValue));
     private ushort Fame(OfficerFame kind) => checked((ushort)Read(EntityValueKind.Fame, (uint)kind));
-    private void SetFame(OfficerFame kind, ushort value) => Write(EntityValueKind.Fame, (uint)kind, value);
+    private void SetFame(OfficerFame kind, int value) => Write(EntityValueKind.Fame, (uint)kind, Clamp(value, ushort.MaxValue));
+
+    private static long Clamp(long value, long max) => ValueRange.Clamp(value, max);
 
     private long Read(EntityValueKind kind, uint index = 0) =>
         EntityData.Call(Operation.ReadEntityValue, Id, Session, kind, index);
@@ -71,27 +73,27 @@ public readonly struct City : IEquatable<City>
 
     public string Name => Native.ReadString(Operation.ReadCityName, Id, checked((long)Session));
 
-    public uint Gold { get => Get(CityValue.Gold); set => Set(CityValue.Gold, value); }
-    public uint Grain { get => Get(CityValue.Grain); set => Set(CityValue.Grain, value); }
-    public uint Troops { get => Get(CityValue.Troops); set => Set(CityValue.Troops, value); }
-    public uint Development { get => Get(CityValue.Development); set => Set(CityValue.Development, value); }
-    public uint Commerce { get => Get(CityValue.Commerce); set => Set(CityValue.Commerce, value); }
-    public uint Defense { get => Get(CityValue.Defense); set => Set(CityValue.Defense, value); }
-    public uint Technology { get => Get(CityValue.Technology); set => Set(CityValue.Technology, value); }
-    public uint Revolt { get => Get(CityValue.Revolt); set => Set(CityValue.Revolt, value); }
-    public uint DevelopmentLimit { get => Get(CityValue.DevelopmentLimit); set => Set(CityValue.DevelopmentLimit, value); }
-    public uint CommerceLimit { get => Get(CityValue.CommerceLimit); set => Set(CityValue.CommerceLimit, value); }
-    public uint DefenseLimit { get => Get(CityValue.DefenseLimit); set => Set(CityValue.DefenseLimit, value); }
-    public uint TroopLimit { get => Get(CityValue.TroopLimit); set => Set(CityValue.TroopLimit, value); }
+    public long Gold { get => Get(CityValue.Gold); set => Set(CityValue.Gold, value); }
+    public long Grain { get => Get(CityValue.Grain); set => Set(CityValue.Grain, value); }
+    public long Troops { get => Get(CityValue.Troops); set => Set(CityValue.Troops, value); }
+    public long Development { get => Get(CityValue.Development); set => Set(CityValue.Development, value); }
+    public long Commerce { get => Get(CityValue.Commerce); set => Set(CityValue.Commerce, value); }
+    public long Defense { get => Get(CityValue.Defense); set => Set(CityValue.Defense, value); }
+    public long Technology { get => Get(CityValue.Technology); set => Set(CityValue.Technology, value); }
+    public long Revolt { get => Get(CityValue.Revolt); set => Set(CityValue.Revolt, value); }
+    public long DevelopmentLimit { get => Get(CityValue.DevelopmentLimit); set => Set(CityValue.DevelopmentLimit, value); }
+    public long CommerceLimit { get => Get(CityValue.CommerceLimit); set => Set(CityValue.CommerceLimit, value); }
+    public long DefenseLimit { get => Get(CityValue.DefenseLimit); set => Set(CityValue.DefenseLimit, value); }
+    public long TroopLimit { get => Get(CityValue.TroopLimit); set => Set(CityValue.TroopLimit, value); }
 
     // No setter: the game's technology-limit setter has not been established.
-    public uint TechnologyLimit => Get(CityValue.TechnologyLimit);
+    public long TechnologyLimit => Get(CityValue.TechnologyLimit);
 
     private uint Get(CityValue field) => checked((uint)EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.City, (uint)field));
 
-    private void Set(CityValue field, uint value) => EntityData.Call(Operation.SetEntityValue,
-        Id, Session, EntityValueKind.City, (uint)field, value);
+    private void Set(CityValue field, long value) => EntityData.Call(Operation.SetEntityValue,
+        Id, Session, EntityValueKind.City, (uint)field, ValueRange.Clamp(value, uint.MaxValue));
 
     public bool Equals(City other) => Id == other.Id && Session == other.Session;
     public override bool Equals(object? obj) => obj is City other && Equals(other);
@@ -99,6 +101,19 @@ public readonly struct City : IEquatable<City>
     public static bool operator ==(City left, City right) => left.Equals(right);
     public static bool operator !=(City left, City right) => !left.Equals(right);
     public override string ToString() => $"City {Id}";
+}
+
+// Handle setters take a wider type so `officer.Strength += 10` reaches us as 260
+// instead of wrapping to 4 in the caller; we clamp to the game field's width.
+internal static class ValueRange
+{
+    public static long Clamp(long value, long max)
+    {
+        long clamped = Math.Clamp(value, 0, max);
+        if (clamped != value)
+            System.Diagnostics.Trace.WriteLine($"S8: value {value} clamped to {clamped} (field range 0~{max}).");
+        return clamped;
+    }
 }
 
 public sealed partial class GameWorld

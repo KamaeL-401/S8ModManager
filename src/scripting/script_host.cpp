@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <map>
+#include <mutex>
 #include <utility>
 #include <coreclr_delegates.h>
 #include <filesystem>
@@ -34,10 +36,45 @@ namespace {
   void log(const std::wstring &message);
   std::int64_t set_mod_enabled(std::int64_t argument, const void *data, std::uint32_t bytes);
 
+  // Trait effects (EffectCatalog) shared by every SDK copy: blobs by (kind, owner).
+  struct EffectShare {
+    std::mutex mutex;
+    std::uint64_t revision = 0;
+    std::map<std::pair<std::uint64_t, std::int64_t>, std::string> blobs;
+  } effect_share;
+
+  std::int64_t share_effects(Operation operation, std::uint64_t kind, std::int64_t argument, void *data,
+                             std::uint32_t bytes) {
+    if (kind > 1)
+      return -1;
+    std::lock_guard lock(effect_share.mutex);
+    if (operation == Operation::SetEffectShare) {
+      if (argument <= 0 || (bytes && !data))
+        return -1;
+      if (bytes)
+        effect_share.blobs[{kind, argument}].assign(static_cast<const char *>(data), bytes);
+      else
+        effect_share.blobs.erase({kind, argument});
+      return static_cast<std::int64_t>(++effect_share.revision);
+    }
+    if (argument == 0)
+      return static_cast<std::int64_t>(effect_share.revision);
+    std::string joined;
+    for (const auto &[key, blob] : effect_share.blobs)
+      if (key.first == kind)
+        joined += blob;
+    if (data && joined.size() <= bytes)
+      std::memcpy(data, joined.data(), joined.size());
+    return static_cast<std::int64_t>(joined.size());
+  }
+
   std::int64_t invoke(Operation operation, std::uint64_t target, std::int64_t argument, void *data,
                       std::uint32_t bytes) {
     if (!current)
       return -1;
+
+    if (operation == Operation::SetEffectShare || operation == Operation::ReadEffectShare)
+      return share_effects(operation, target, argument, data, bytes);
 
     if (operation == Operation::NewUiId) {
       static std::atomic<std::int32_t> next{0};

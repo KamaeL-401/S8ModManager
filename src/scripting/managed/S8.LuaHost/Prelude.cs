@@ -59,6 +59,8 @@ internal static class Prelude
         -- effect "이름" { description = ..., turn_end = function(unit, value, e) ... end }
         -- Defined once; the trait editor puts it into trait slots with a value.
         -- A handler that returns text shows it as the unit's line.
+        -- month_changed = function(officer, value, e) runs each month for every officer
+        -- holding the effect; e.city is the officer's own city, e.month the new month.
         local moments = { "turn_start", "unit_action_end", "turn_end" }
         effect = function(name)
           if type(name) ~= "string" then error("효과 이름이 필요합니다.", 2) end
@@ -73,7 +75,11 @@ internal static class Prelude
                 if line ~= nil then check(raw.trait_show(tostring(line))) end
               end
             end
-            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3]))
+            local monthly = spec.month_changed
+            if monthly ~= nil and type(monthly) ~= "function" then error("month_changed: 함수가 필요합니다.", 2) end
+            local income = spec.city_income
+            if income ~= nil and type(income) ~= "function" then error("city_income: 함수가 필요합니다.", 2) end
+            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income))
           end
         end
         log = wrap(raw.log)

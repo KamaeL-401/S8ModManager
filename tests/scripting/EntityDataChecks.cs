@@ -194,11 +194,20 @@ internal static unsafe class EntityDataChecks
             Check(me.Gold == 75 && lastTarget == 565 && last.Kind == 1, "Officer handle reads and writes gold by property");
             me.Intelligence = 90;
             Check(me.Intelligence == 90 && last.Index == 3, "Officer handle stat uses the native stat ID");
+            me.Strength = 250;
+            me.Strength += 10;
+            Check(me.Strength == 255, "A stat pushed past 255 clamps instead of wrapping");
+            me.Gold -= 100;
+            Check(me.Gold == 0, "Gold taken below zero clamps instead of wrapping");
+            me.ActionPoints = 300;
+            Check(me.ActionPoints == byte.MaxValue, "Action points clamp to the byte field");
             Check(me == world.Officer(565), "Handles from the same session compare equal");
             var town = world.City(1);
             town.Grain = 400;
             Check(town.Grain == 400 && lastTarget == 1 && last.Kind == 7 && last.Index == (uint)CityValue.Grain,
                 "City handle writes its own field");
+            town.Grain -= 1000;
+            Check(town.Grain == 0, "City value taken below zero clamps instead of wrapping");
             Check(typeof(City).GetProperty(nameof(City.TechnologyLimit))!.CanWrite == false,
                 "A read-only city field has no setter");
 

@@ -5,9 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Version>0.0.1</Version>
-    <!-- 0.0.1 ships trait and jewel editing only. Unfinished features build for development
-         (Debug) and are compiled out of Release unless S8Experimental=true is passed. -->
-    <S8Experimental Condition="'$(S8Experimental)'=='' and '$(Configuration)'=='Release'">false</S8Experimental>
+    <!-- Lua trait effects (ScriptedTraits) ship in every build, AOT included: the effect
+         catalog is shared through the manager. Pass S8Experimental=false to leave them out. -->
     <S8Experimental Condition="'$(S8Experimental)'==''">true</S8Experimental>
     <DefineConstants Condition="'$(S8Experimental)'=='true'">$(DefineConstants);S8_EXPERIMENTAL</DefineConstants>
     <DefineConstants Condition="'$(PublishAot)'=='true'">$(DefineConstants);S8_AOT</DefineConstants>

@@ -28,30 +28,38 @@ bool __fastcall secondary_jewel_detour(std::uint16_t id) {
     if (id <= 500 && (selected[id >> 6].load(std::memory_order_relaxed) & (std::uint64_t{1} << (id & 63)))) {
         std::uintptr_t game_base = 0;
         const auto address = game_base_address.load(std::memory_order_acquire);
+        // A forced jewel works whatever the player's role and whether or not its node
+        // is opened in the save; only a loaded effect slot is required.
         if (address && platform::windows::read_memory(address, std::as_writable_bytes(std::span(&game_base, 1))) && game_base) {
-            const auto raw_id = static_cast<std::uint16_t>(id + 0x40);
-            const auto byte_index = raw_id >> 3;
-            std::uint8_t bitmap = 0;
-            if (byte_index < 34 && platform::windows::read_memory(game_base + 0x71e0 + byte_index,
-                    std::as_writable_bytes(std::span(&bitmap, 1))) && (bitmap & (1u << (raw_id & 7)))) {
-                if (cache_base.exchange(game_base, std::memory_order_acq_rel) != game_base) {
-                    reset_secondary_jewel_cache();
-                    cache_base.store(game_base, std::memory_order_release);
+            if (cache_base.exchange(game_base, std::memory_order_acq_rel) != game_base) {
+                reset_secondary_jewel_cache();
+                cache_base.store(game_base, std::memory_order_release);
+            }
+            auto status = cache[id].load(std::memory_order_relaxed);
+            const auto now = GetTickCount64();
+            if (status == 0 || (status == 1 && now - last_probe[id].load(std::memory_order_relaxed) >= 250)) {
+                std::uintptr_t first = 0, second = 0;
+                const auto slot = game_base + sizeof(std::uintptr_t) * (static_cast<std::uintptr_t>(id) + 0xb11de);
+                const bool available = platform::windows::read_memory(slot, std::as_writable_bytes(std::span(&first, 1))) &&
+                    first && platform::windows::read_memory(first, std::as_writable_bytes(std::span(&second, 1))) && second;
+                last_probe[id].store(now, std::memory_order_relaxed);
+                status = available ? 2 : 1;
+                cache[id].store(status, std::memory_order_relaxed);
+            }
+            if (status == 2) {
+                // The menus read the open bitmap directly (the old cheat only worked on opened
+                // nodes), so a forced jewel's bit is kept set; loading a save clears it again.
+                const auto raw_id = static_cast<std::uint16_t>(id + 0x40);
+                const auto bit_address = game_base + 0x71e0 + (raw_id >> 3);
+                const auto bit = static_cast<std::uint8_t>(1u << (raw_id & 7));
+                std::uint8_t bitmap = 0;
+                if ((raw_id >> 3) < 34 &&
+                    platform::windows::read_memory(bit_address, std::as_writable_bytes(std::span(&bitmap, 1))) &&
+                    !(bitmap & bit)) {
+                    bitmap |= bit;
+                    platform::windows::write_memory(bit_address, std::as_bytes(std::span(&bitmap, 1)));
                 }
-                auto status = cache[id].load(std::memory_order_relaxed);
-                const auto now = GetTickCount64();
-                if (status == 0 || (status == 1 && now - last_probe[id].load(std::memory_order_relaxed) >= 250)) {
-                    std::uintptr_t first = 0, second = 0;
-                    const auto slot = game_base + sizeof(std::uintptr_t) * (static_cast<std::uintptr_t>(id) + 0xb11de);
-                    const bool available = platform::windows::read_memory(slot, std::as_writable_bytes(std::span(&first, 1))) &&
-                        first && platform::windows::read_memory(first, std::as_writable_bytes(std::span(&second, 1))) && second;
-                    last_probe[id].store(now, std::memory_order_relaxed);
-                    status = available ? 2 : 1;
-                    cache[id].store(status, std::memory_order_relaxed);
-                }
-                if (status == 2) {
-                    return true;
-                }
+                return true;
             }
         }
     }
@@ -114,6 +122,27 @@ bool set_secondary_jewels(const domain::SecondaryJewelMask& mask, std::uintptr_t
     cache_base.store(0, std::memory_order_release);
     for (std::size_t i = 0; i < selected.size(); ++i) {
         selected[i].store(mask.words[i], std::memory_order_release);
+    }
+    // Open the forced jewels now, as opening one by hand would; the detour only reopens
+    // them when the game next asks, which can be after the current menu was built.
+    std::uintptr_t game_base = 0;
+    if (game_base_pointer &&
+        platform::windows::read_memory(game_base_pointer, std::as_writable_bytes(std::span(&game_base, 1))) && game_base) {
+        for (std::uint16_t id = 1; id <= 500; ++id) {
+            if (!(mask.words[id >> 6] & (std::uint64_t{1} << (id & 63))))
+                continue;
+            const auto raw_id = static_cast<std::uint16_t>(id + 0x40);
+            if ((raw_id >> 3) >= 34)
+                continue;
+            const auto bit_address = game_base + 0x71e0 + (raw_id >> 3);
+            const auto bit = static_cast<std::uint8_t>(1u << (raw_id & 7));
+            std::uint8_t bitmap = 0;
+            if (platform::windows::read_memory(bit_address, std::as_writable_bytes(std::span(&bitmap, 1))) &&
+                !(bitmap & bit)) {
+                bitmap |= bit;
+                platform::windows::write_memory(bit_address, std::as_bytes(std::span(&bitmap, 1)));
+            }
+        }
     }
     return true;
 }

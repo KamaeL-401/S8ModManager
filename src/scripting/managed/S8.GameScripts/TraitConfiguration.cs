@@ -12,19 +12,17 @@ public static class TraitConfiguration
     public const string FileName = "san8r_traits_config.json";
     public const string VoiceFileName = "san8r_trait_voices.json";
 
-    // With the overlay cheat (hid.dll) beside the game, edits go to its own file in the
-    // game folder so both editors show one set of traits. Its reader rejects an entry
-    // that has "voice", so voices then live in this mod's folder instead.
-    public static bool SharesCheatFile(string gameDirectory) => File.Exists(Path.Combine(gameDirectory, "hid.dll"));
-
-    public static string ConfigPath(string gameDirectory, string modDirectory) =>
-        Path.Combine(SharesCheatFile(gameDirectory) ? gameDirectory : modDirectory, FileName);
+    // hid.dll writes the trait table itself whenever its file is in the game folder, and
+    // two writers break each other's clones, voices and activation display. Traits are the
+    // mod manager's alone: the cheat's file is taken over once and renamed so the cheat
+    // leaves the table to us.
+    public static string ConfigPath(string modDirectory) => Path.Combine(modDirectory, FileName);
 
     // Publishes the configuration. No file means nothing custom to apply.
     public static string? Publish(ModContext context)
     {
-        MoveToCheatFile(context.GameDirectory, context.ModDirectory);
-        string path = ConfigPath(context.GameDirectory, context.ModDirectory);
+        TakeOverCheatFile(context.GameDirectory, context.ModDirectory);
+        string path = ConfigPath(context.ModDirectory);
         if (!File.Exists(path))
             return null;
 
@@ -32,65 +30,37 @@ public static class TraitConfiguration
         if (definitions == null)
             return error;
 
-        string voices = Path.Combine(context.ModDirectory, VoiceFileName);
-        if (SharesCheatFile(context.GameDirectory) && File.Exists(voices) && !MergeVoices(definitions, File.ReadAllBytes(voices)))
-            return "기재 음성 파일 형식이 올바르지 않습니다.";
-
         TraitCatalog.Publish(definitions);
         return null;
     }
 
-    // Edits made before hid.dll was installed live in this mod's file. Copy them once to the
-    // game folder, voices split out, when the cheat has no file there yet. The mod's file stays.
-    public static void MoveToCheatFile(string gameDirectory, string modDirectory)
+    // The cheat's file holds the latest edits; the voices it could not hold were kept in a
+    // file of their own beside this mod. Both join this mod's file. Nothing is deleted: the
+    // earlier mod file and both sources are kept under new names.
+    public static void TakeOverCheatFile(string gameDirectory, string modDirectory)
     {
-        string own = Path.Combine(modDirectory, FileName), shared = Path.Combine(gameDirectory, FileName);
-        if (!SharesCheatFile(gameDirectory) || File.Exists(shared) || !File.Exists(own))
+        string shared = Path.Combine(gameDirectory, FileName);
+        if (!File.Exists(shared))
             return;
 
-        var root = JsonNode.Parse(File.ReadAllText(own)) as JsonObject;
-        if (root == null)
-            return;
-        var voices = new JsonObject();
-        if (root["customNames"] is JsonObject names)
-            foreach (var (key, entry) in names)
-                if (entry is JsonObject fields && fields["voice"] is { } voice)
-                {
-                    voices[key] = voice.DeepClone();
-                    fields.Remove("voice");
-                }
+        var root = JsonNode.Parse(File.ReadAllText(shared)) as JsonObject
+                   ?? throw new InvalidDataException("The cheat's trait file is not a JSON object.");
+        string voicesPath = Path.Combine(modDirectory, VoiceFileName);
+        if (File.Exists(voicesPath) && JsonNode.Parse(File.ReadAllText(voicesPath)) is JsonObject voices &&
+            root["customNames"] is JsonObject names)
+            foreach (var (key, voice) in voices)
+                if (names[key] is JsonObject fields && voice != null)
+                    fields["voice"] = voice.DeepClone();
 
-        var options = new JsonSerializerOptions { WriteIndented = true };
-        if (voices.Count != 0)
-            File.WriteAllText(Path.Combine(modDirectory, VoiceFileName), voices.ToJsonString(options));
-        string temporary = shared + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllText(temporary, root.ToJsonString(options));
-        File.Move(temporary, shared);
-    }
-
-    // {"<index>": voice}. A voice applies only to a trait the configuration names.
-    public static bool MergeVoices(TraitDefinition?[] definitions, ReadOnlySpan<byte> json)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(json.ToArray());
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-                return false;
-            foreach (var entry in document.RootElement.EnumerateObject())
-            {
-                if (!int.TryParse(entry.Name, out int index) || index < 0 || index >= definitions.Length ||
-                    entry.Value.ValueKind != JsonValueKind.Number || !entry.Value.TryGetInt32(out int voice) ||
-                    voice < 0 || voice > 140)
-                    return false;
-                if (definitions[index] is { HasMetadata: true } definition)
-                    definitions[index] = definition with { Voice = voice };
-            }
-            return true;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
+        string own = ConfigPath(modDirectory);
+        if (File.Exists(own))
+            File.Copy(own, own + ".before-takeover", true);
+        string temporary = own + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        File.WriteAllText(temporary, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temporary, own, true);
+        File.Move(shared, shared + ".taken-by-modmanager", true);
+        if (File.Exists(voicesPath))
+            File.Move(voicesPath, voicesPath + ".merged", true);
     }
 
     public static TraitDefinition?[]? Read(ReadOnlySpan<byte> json, out string? error)

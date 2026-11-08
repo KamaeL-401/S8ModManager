@@ -65,7 +65,8 @@ public enum ScriptEvent
     CouncilRoomReady,
     TabChanged,
     OptionChanged,
-    BackgroundRequested
+    BackgroundRequested,
+    CityIncomeRequested
 }
 
 internal enum Operation
@@ -139,7 +140,12 @@ internal enum Operation
     ReadModList,
     SetModEnabled,
     NewUiId,
-    SetBackground
+    SetBackground,
+    SetEffectShare,
+    ReadEffectShare,
+    ShowPersonality,
+    AddCityIncome,
+    WatchCityIncome
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -172,7 +178,7 @@ public static unsafe class Native
 
         NativeCapability needed = operation switch
         {
-            Operation.ShowBattlePersonality => NativeCapability.GameData | NativeCapability.Ui,
+            Operation.ShowBattlePersonality or Operation.ShowPersonality => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ShowOfficerDialogue => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
             Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
@@ -191,8 +197,10 @@ public static unsafe class Native
             Operation.InspectMemory or Operation.ReadMemory or Operation.WriteMemory or Operation.GetSession
                 => NativeCapability.Memory,
             Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory or Operation.SetJewelForceMask or
-            Operation.SetTraitCatalog or Operation.SetBackground
+            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome
                 => NativeCapability.GameData,
+            // Kept by the manager itself, not the game: any mod may share trait effects.
+            Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,
             _ => NativeCapability.Ui
         };
 

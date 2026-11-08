@@ -128,3 +128,27 @@ void council_entry_step(void *state) {
     refresh_scene_backgrounds();
   }
 }
+
+// ShowPersonality: the trait activation a battle shows (portrait, the trait's voice at
+// record +30, the line), for effects outside battle. target = officer | personality << 16,
+// data = the UTF-16 line with its terminator. Only while a month change is dispatched:
+// that runs in the game's own state step, after the month advanced, where the
+// presentation loop 0xAF530 waits on is running. The caller checks the officer holds it.
+std::optional<std::int64_t> invoke_presentation_service(Operation operation, std::uint64_t target, void *data,
+                                                        std::uint32_t bytes) {
+  if (operation != Operation::ShowPersonality)
+    return std::nullopt;
+  const auto officer = static_cast<std::uint16_t>(target & 0xFFFF);
+  const auto personality = static_cast<std::uint16_t>((target >> 16) & 0xFFFF);
+  if (script_callback_event != Event::MonthChanged || (target >> 32) != 0 || officer < 1 || officer > 5200 ||
+      personality < 1 || personality > 254 || !data || bytes < 2 * sizeof(wchar_t) || bytes > 1024 ||
+      bytes % sizeof(wchar_t))
+    return static_cast<int>(Status::InvalidApi);
+  const auto *speech = static_cast<const wchar_t *>(data);
+  if (wcsnlen_s(speech, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
+    return static_cast<int>(Status::InvalidApi);
+  using ShowPersonality = void (*)(std::uint16_t, std::uint16_t, const wchar_t *, std::uint16_t, std::uintptr_t,
+                                   std::uintptr_t, std::uintptr_t, bool);
+  reinterpret_cast<ShowPersonality>(native_ui_module + 0xAF530)(personality, officer, speech, 0, 0, 0, 0, false);
+  return 0;
+}

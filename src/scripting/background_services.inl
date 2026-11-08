@@ -267,7 +267,7 @@ void scan_background_pictures_once() {
   std::unordered_map<std::uint32_t, std::uint32_t> wanted; // record id -> background
   for (std::uint32_t n = 1; n < pictures.shown.size(); ++n)
     wanted.emplace(background_record_id(n), n);
-  constexpr std::size_t chunk = 0x800000, record = 0x48;
+  constexpr std::size_t chunk = 0x800000, record = 0x48, page_size = 0x1000;
   std::vector<std::byte> buffer(chunk + record);
   MEMORY_BASIC_INFORMATION own{};
   VirtualQuery(buffer.data(), &own, sizeof(own));
@@ -280,14 +280,35 @@ void scan_background_pictures_once() {
         !(protect == PAGE_READWRITE || protect == PAGE_WRITECOPY || protect == PAGE_EXECUTE_READWRITE) ||
         page.AllocationBase == own.AllocationBase)
       continue;
-    auto *base = static_cast<std::byte *>(page.BaseAddress);
-    for (std::size_t offset = 0; offset < page.RegionSize; offset += chunk) {
-      const auto length = std::min(page.RegionSize - offset, chunk + record);
+    auto *region = static_cast<std::byte *>(page.BaseAddress);
+    // Only pages already in the working set are read. Reading the rest would fault in
+    // the game's whole 1.7 GB heap, after which every VirtualQuery on it (other mods
+    // check pointers that way) walks each page: measured 3-4x slower, frame drops.
+    for (std::size_t chunk_offset = 0; chunk_offset < page.RegionSize; chunk_offset += chunk) {
+      const auto chunk_length = std::min(page.RegionSize - chunk_offset, chunk);
+      const auto pages = chunk_length / page_size;
+      std::vector<PSAPI_WORKING_SET_EX_INFORMATION> residency(pages);
+      for (std::size_t p = 0; p < pages; ++p)
+        residency[p].VirtualAddress = region + chunk_offset + p * page_size;
+      if (!QueryWorkingSetEx(GetCurrentProcess(), residency.data(),
+                             static_cast<DWORD>(pages * sizeof(PSAPI_WORKING_SET_EX_INFORMATION))))
+        continue;
+      for (std::size_t first = 0; first < pages;) {
+        if (!residency[first].VirtualAttributes.Valid) {
+          ++first;
+          continue;
+        }
+        std::size_t last = first;
+        while (last < pages && residency[last].VirtualAttributes.Valid)
+          ++last;
+        auto *base = region + chunk_offset + first * page_size;
+        const std::size_t offset = 0, length = (last - first) * page_size;
+        first = last;
       SIZE_T copied = 0;
       if (length < record || !ReadProcessMemory(GetCurrentProcess(), base + offset, buffer.data(), length, &copied) ||
           copied != length)
         continue;
-      for (std::size_t i = 0; i + record <= length && i < chunk; i += 4) {
+      for (std::size_t i = 0; i + record <= length; i += 4) {
         const auto *r = buffer.data() + i;
         std::uint32_t size, list;
         std::memcpy(&size, r + 8, 4);
@@ -303,6 +324,7 @@ void scan_background_pictures_once() {
         const auto wanted_background = wanted.find(id);
         if (wanted_background != wanted.end() && key == background_picture_key(wanted_background->second))
           pictures.fields[id].push_back(reinterpret_cast<std::uint32_t *>(base + offset + i + 0x3C));
+      }
       }
     }
   }

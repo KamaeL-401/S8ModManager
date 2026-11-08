@@ -1,3 +1,4 @@
+#include "game_files.h"
 #include "native_ui.h"
 #include "script_api.h"
 #include "../game/trait_runtime_native.h"
@@ -24,6 +25,18 @@ namespace s8::scripting {
     game::TraitRuntimeNative runtime;
     own::shared_owner<const domain::TraitRuntimeCatalog> applying;
     std::uint64_t next_attempt_ms = 0;
+    int logged_status = -1;
+
+    // Each change of the runtime status goes to mod_manager.log, so a trait table that
+    // is never written (or given up as a conflict) can be told apart afterwards.
+    void log_status_change() {
+      const int status = static_cast<int>(runtime.status);
+      if (status == logged_status)
+        return;
+      logged_status = status;
+      log_trait(L"status=" + std::to_wstring(status) + L" applied=" + std::to_wstring(runtime.table_applied) +
+                L" overlay=" + std::to_wstring(GetModuleHandleW(L"hid.dll") != nullptr));
+    }
 
     std::string narrow(const wchar_t *text) {
       if (!text || !*text)
@@ -94,6 +107,7 @@ namespace s8::scripting {
                               std::to_wstring(static_cast<int>(runtime.status)) + L"\n")
                                  .c_str());
         applying = {};
+        log_status_change();
       } else {
         next_attempt_ms = now + retry_interval_ms;
       }
@@ -105,5 +119,6 @@ namespace s8::scripting {
     if (runtime.game_root != game_root || runtime.epoch != epoch || runtime.last_tick_ms == 0 ||
         now - runtime.last_tick_ms >= tick_interval_ms)
       game::tick_trait_runtime_native(runtime, game_root, epoch, now);
+    log_status_change();
   }
 } // namespace s8::scripting

@@ -16,6 +16,7 @@ public sealed class ManagerMod : ScriptMod
     private const string ExternalRuntime = "external";
 
     private ModCatalog catalog = null!;
+    private const int DeveloperRow = 0x7000;
 
     protected override void OnLoad() => Refresh();
 
@@ -28,7 +29,11 @@ public sealed class ManagerMod : ScriptMod
     private void Refresh()
     {
         catalog = Ordered(ModCatalog.Read());
-        SetOptionsTab("모드", Rows(catalog), Changed);
+        var rows = Rows(catalog);
+        rows.Insert(0, new OptionRow(DeveloperRow, "개발 모드",
+            "【개발 모드】\n켜 두면 게임을 켠 채로 Lua 모드의 .lua 파일을 저장했을 때\n그 모드를 다음 사건 때 다시 불러옵니다.\n\n모드를 만들 때만 켜십시오. 끄면 파일을 살피지 않습니다.",
+            Toggle, DeveloperMode.IsOn(Context.GameDirectory) ? 1 : 0));
+        SetOptionsTab("모드", rows, Changed);
     }
 
     // The manager lists skipped mods first, so a toggle reorders its list. Rows on
@@ -51,6 +56,11 @@ public sealed class ManagerMod : ScriptMod
 
     private void Changed(int action, int choice)
     {
+        if (action == DeveloperRow)
+        {
+            DeveloperMode.Set(Context.GameDirectory, choice == 1);
+            return;
+        }
         var mod = catalog.Mods[action];
         if (mod.Id != SelfId && mod.Runtime != ExternalRuntime)
             ModCatalog.SetEnabled(mod.Id, choice == 1);

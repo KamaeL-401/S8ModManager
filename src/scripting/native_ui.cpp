@@ -5,6 +5,8 @@
 #include "game_files.h"
 #include "../domain/city_management.h"
 #include "../domain/ids.h"
+#include "../platform/windows/code_memory.h"
+#include "../platform/windows/code_patch.h"
 
 #include <algorithm>
 #include <array>
@@ -30,6 +32,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#include <psapi.h>
 #include <bcrypt.h>
 #include <CommCtrl.h>
 #include <intrin.h>
@@ -284,6 +287,9 @@ namespace s8::scripting {
     bool council_exit_requested();
     void close_council_room();
     bool dispatch_mod_event(scripting::Event event, int owner, int action = 0);
+    // The game calls into mods from more than one thread (city income is computed on
+    // worker threads); managed code runs one dispatch at a time.
+    std::recursive_mutex dispatch_lock;
     void refresh_scene_backgrounds_if_stale();
     thread_local scripting::Event script_callback_event = scripting::Event::Closed;
 
@@ -1290,6 +1296,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     bool dispatch_mod_event(scripting::Event event, int owner, int action) {
       static const scripting::EngineApi api{scripting::api_version, sizeof(scripting::EngineApi), game_connection(),
                                             script_engine_invoke};
+      std::lock_guard dispatch_guard(dispatch_lock);
 
       const auto previous = script_callback_event;
       script_callback_event = event;
@@ -1313,6 +1320,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "native_menus.inl"
 #include "battle_services.inl"
 #include "background_services.inl"
+#include "income_services.inl"
 #include "personal_activity_services.inl"
 #include "save_services.inl"
 #include "native_options.inl"
@@ -1335,6 +1343,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x16CCC70, reinterpret_cast<void *>(&load_archive_save), &archive_load_save_hook},
         {0x16E6860, reinterpret_cast<void *>(&load_scenario_save), &archive_scenario_save_hook},
         {0x1BDC950, reinterpret_cast<void *>(&month_advance), &month_advance_hook},
+        {0x17A74B0, reinterpret_cast<void *>(&gold_income), &gold_income_hook},
+        {0x17A71B0, reinterpret_cast<void *>(&grain_income), &grain_income_hook},
+        {0x17AF140, reinterpret_cast<void *>(&troop_income), &troop_income_hook},
+        {0x17A6C50, reinterpret_cast<void *>(&officer_salary), &salary_hook},
         {0x197A1F0, reinterpret_cast<void *>(&council_entry_step), &council_entry_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
@@ -1383,6 +1395,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     }
     if (enabled == std::size(bindings) && install_native_menu_hooks()) {
       install_background_hooks();
+      install_salary_sites(module);
       return true;
     }
 
