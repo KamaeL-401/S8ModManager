@@ -1,6 +1,7 @@
 // Measured personal activity and calendar/state-transition boundaries.
 // Initializers and screen teardown callbacks can run on worker threads.
-ui_detail::Hook domestic_activity_hook{}, communicate_talk_hook{}, month_advance_hook{}, council_entry_hook{};
+ui_detail::Hook domestic_activity_hook{}, communicate_talk_hook{}, month_advance_hook{}, council_entry_hook{},
+    settlement_hook{};
 
 void dispatch_personal_activity(Event event, int officer, int value, std::uint64_t epoch) {
   {
@@ -129,6 +130,13 @@ void council_entry_step(void *state) {
   }
 }
 
+struct PendingActivation {
+  std::uint16_t officer, personality;
+  std::wstring speech;
+};
+std::mutex pending_activations_mutex;
+std::vector<PendingActivation> pending_activations;
+
 // ShowPersonality: the trait activation a battle shows (portrait, the trait's voice at
 // record +30, the line), for effects outside battle. target = officer | personality << 16,
 // data = the UTF-16 line with its terminator. Only while a month change is dispatched:
@@ -147,8 +155,26 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
   const auto *speech = static_cast<const wchar_t *>(data);
   if (wcsnlen_s(speech, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
     return static_cast<int>(Status::InvalidApi);
+  // Played when the month's settlement starts, after the month change's own presentation,
+  // rather than in the middle of the fade that ends the month.
+  std::lock_guard lock(pending_activations_mutex);
+  pending_activations.push_back({officer, personality, std::wstring(speech)});
+  return 0;
+}
+
+// The month's processing (0x1C7AEB0) runs the settlement after the month advanced and
+// its presentation finished; activations asked for in the month change play here first.
+// It returns 0 when done; the caller polls it until then.
+std::uint64_t settlement_step(void *state) {
+  std::vector<PendingActivation> activations;
+  {
+    std::lock_guard lock(pending_activations_mutex);
+    activations.swap(pending_activations);
+  }
   using ShowPersonality = void (*)(std::uint16_t, std::uint16_t, const wchar_t *, std::uint16_t, std::uintptr_t,
                                    std::uintptr_t, std::uintptr_t, bool);
-  reinterpret_cast<ShowPersonality>(native_ui_module + 0xAF530)(personality, officer, speech, 0, 0, 0, 0, false);
-  return 0;
+  for (const auto &activation : activations)
+    reinterpret_cast<ShowPersonality>(native_ui_module + 0xAF530)(activation.personality, activation.officer,
+                                                                  activation.speech.c_str(), 0, 0, 0, 0, false);
+  return reinterpret_cast<std::uint64_t (*)(void *)>(settlement_hook.original)(state);
 }

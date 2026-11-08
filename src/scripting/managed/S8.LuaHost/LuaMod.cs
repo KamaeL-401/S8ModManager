@@ -19,7 +19,7 @@ public sealed class LuaMod : ScriptMod
     private ScriptedTraitComponent? currentTrait;
     private string logPath = "";
     private readonly List<(string Id, DynValue Function)> monthly = [];
-    private readonly List<(string Id, DynValue Function)> incomeEffects = [];
+    private readonly List<(string Id, DynValue Function, string Description)> incomeEffects = [];
     private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
     private Dictionary<byte, List<IncomeHolder>>? incomeHolders;
     private ulong incomeHoldersSession;
@@ -61,6 +61,7 @@ public sealed class LuaMod : ScriptMod
         {
             World.CityIncomeRequested -= RunIncome;
             World.MonthChanged -= ForgetIncomeHolders;
+            World.MonthChanged -= AnnounceIncome;
         }
         incomeEffects.Clear();
         incomeHolders = null;
@@ -299,8 +300,9 @@ public sealed class LuaMod : ScriptMod
                 World.CityIncomeRequested += RunIncome;
                 // Officers move and change roles; index them again each month.
                 World.MonthChanged += ForgetIncomeHolders;
+                World.MonthChanged += AnnounceIncome;
             }
-            incomeEffects.Add((id, income));
+            incomeEffects.Add((id, income, description));
         }
         return [];
     }
@@ -386,7 +388,7 @@ public sealed class LuaMod : ScriptMod
                 if (personality == 0 || EffectCatalog.SlotsOf(personality) is not { } slots)
                     continue;
                 foreach (var slot in slots)
-                    foreach (var (effectId, _) in incomeEffects)
+                    foreach (var (effectId, _, _) in incomeEffects)
                     {
                         if (slot is not { } held || held.Id != effectId)
                             continue;
@@ -408,6 +410,57 @@ public sealed class LuaMod : ScriptMod
 
     private void ForgetIncomeHolders(MonthChangedInfo _) => incomeHolders = null;
 
+    // The month a settlement takes what the effect changes, the holder's trait activation
+    // shows with the effect's description as its line: gold, salaries and troops settle in
+    // January, April, July and October, grain and the troops' grain in July. An effect
+    // counts as applying when it changes a sample amount for that holder.
+    private void AnnounceIncome(MonthChangedInfo month)
+    {
+        if (script == null)
+            return;
+        int m = month.Current.Month;
+        string[] kinds = m == 7 ? ["gold", "salary", "troops", "grain", "grain_upkeep"]
+            : m is 1 or 4 or 10 ? ["gold", "salary", "troops"] : [];
+        if (kinds.Length == 0)
+            return;
+        const double sample = 1000;
+        foreach (var (city, holders) in IncomeHolders())
+            foreach (var holder in holders)
+            {
+                var (_, function, description) = incomeEffects.Find(x => x.Id == holder.Effect);
+                if (function == null || !Applies(function, holder, city, kinds, sample))
+                    continue;
+                var affiliation = World.GetOfficer(holder.Officer).GetComponent<OfficerAffiliationComponent>()!.Read();
+                if (!PlayersSide(holder.Officer, affiliation))
+                    continue;
+                try { World.ShowPersonality(holder.Officer, holder.Personality, description.Replace("{value}", holder.Value.ToString())); }
+                catch (Exception error) { Log($"오류: 기재 발동 표시 {error.Message}"); }
+            }
+    }
+
+    private bool Applies(DynValue function, IncomeHolder holder, byte city, string[] kinds, double sample)
+    {
+        foreach (var kind in kinds)
+        {
+            var e = new Table(script);
+            e["kind"] = kind;
+            e["amount"] = sample;
+            e["id"] = (double)holder.Personality;
+            e["value"] = (double)holder.Value;
+            e["role"] = (double)holder.Role;
+            e["governor"] = holder.Governor;
+            e["city"] = Entity(false, city);
+            try
+            {
+                var result = script!.Call(function, Entity(true, holder.Officer), DynValue.NewNumber(holder.Value), DynValue.NewTable(e));
+                if (result.Type == DataType.Number && Math.Floor(result.Number) != sample)
+                    return true;
+            }
+            catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+        }
+        return false;
+    }
+
     // Each income effect runs for every officer of the city holding it and returns the
     // new amount (nil keeps it). As the game does with its own trait bonus, holders of
     // the same effect do not stack: the largest change wins. Different effects add up.
@@ -420,7 +473,7 @@ public sealed class LuaMod : ScriptMod
             IncomeKind.Gold => "gold", IncomeKind.Grain => "grain", IncomeKind.Troops => "troops",
             IncomeKind.Salary => "salary", _ => "grain_upkeep"
         };
-        foreach (var (effectId, function) in incomeEffects)
+        foreach (var (effectId, function, _) in incomeEffects)
         {
             long best = 0;
             foreach (var holder in holders)

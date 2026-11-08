@@ -1343,6 +1343,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x16CCC70, reinterpret_cast<void *>(&load_archive_save), &archive_load_save_hook},
         {0x16E6860, reinterpret_cast<void *>(&load_scenario_save), &archive_scenario_save_hook},
         {0x1BDC950, reinterpret_cast<void *>(&month_advance), &month_advance_hook},
+        {0x1C76E50, reinterpret_cast<void *>(&settlement_step), &settlement_hook},
         {0x17A74B0, reinterpret_cast<void *>(&gold_income), &gold_income_hook},
         {0x17A71B0, reinterpret_cast<void *>(&grain_income), &grain_income_hook},
         {0x17AF140, reinterpret_cast<void *>(&troop_income), &troop_income_hook},
