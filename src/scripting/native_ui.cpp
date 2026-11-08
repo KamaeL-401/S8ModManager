@@ -1347,6 +1347,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x17A71B0, reinterpret_cast<void *>(&grain_income), &grain_income_hook},
         {0x17AF140, reinterpret_cast<void *>(&troop_income), &troop_income_hook},
         {0x17A6C50, reinterpret_cast<void *>(&officer_salary), &salary_hook},
+        {0x17A52B0, reinterpret_cast<void *>(&grain_upkeep), &grain_upkeep_hook},
         {0x197A1F0, reinterpret_cast<void *>(&council_entry_step), &council_entry_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},

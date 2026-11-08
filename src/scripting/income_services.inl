@@ -2,7 +2,7 @@
 // officer (salary) with its own formula and trait bonus, for the quarterly settlement,
 // the city screen's forecast and the AI. Mods change the results through
 // CityIncomeRequested.
-ui_detail::Hook gold_income_hook{}, grain_income_hook{}, troop_income_hook{}, salary_hook{};
+ui_detail::Hook gold_income_hook{}, grain_income_hook{}, troop_income_hook{}, salary_hook{}, grain_upkeep_hook{};
 
 enum IncomeKind : int { GoldIncome, GrainIncome, TroopIncome, Salary, GrainUpkeep };
 
@@ -37,22 +37,18 @@ std::uint32_t gold_income(void *city, std::uint64_t a2, std::uint64_t a3) {
   return static_cast<std::uint32_t>(adjust_income(GoldIncome, city, amount));
 }
 
-// The yearly settlement asks with a5 set and gets income minus the troops' grain (it
-// can be negative). Income and upkeep are asked separately so each can be changed:
-// asking again with a5 = 0 gives the income alone.
+// The game's formula can give a negative grain income; that is left as it is.
 std::int32_t grain_income(void *city, std::uint64_t a2, std::uint64_t a3, std::uint64_t a4, std::uint64_t a5) {
   using Original = std::int32_t (*)(void *, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
-  const auto original = reinterpret_cast<Original>(grain_income_hook.original);
-  const auto amount = original(city, a2, a3, a4, a5);
-  if (!income_watched.load(std::memory_order_relaxed) || income_dispatching)
-    return amount;
-  const auto income = a5 ? original(city, a2, a3, a4, 0) : amount;
-  const auto upkeep = static_cast<std::int64_t>(income) - amount;
-  if (income < 0 || upkeep < 0)
-    return amount;
-  const auto adjusted = adjust_income(GrainIncome, city, income) -
-                        (upkeep ? adjust_income(GrainUpkeep, city, upkeep) : 0);
-  return static_cast<std::int32_t>(std::clamp<std::int64_t>(adjusted, INT32_MIN, INT32_MAX));
+  const auto amount = reinterpret_cast<Original>(grain_income_hook.original)(city, a2, a3, a4, a5);
+  return static_cast<std::int32_t>(adjust_income(GrainIncome, city, amount));
+}
+
+// The grain the city's troops eat in a year (taken in July); the city screen shows it
+// as the yearly expense.
+std::uint32_t grain_upkeep(std::int32_t troops, void *city) {
+  const auto amount = reinterpret_cast<std::uint32_t (*)(std::int32_t, void *)>(grain_upkeep_hook.original)(troops, city);
+  return static_cast<std::uint32_t>(adjust_income(GrainUpkeep, city, amount));
 }
 
 std::int32_t troop_income(void *city) {
@@ -271,11 +267,18 @@ void install_salary_sites(std::uintptr_t module) {
       replacement[6] = std::byte{0x90};
     const pw::CodePatch patch{at, std::span<const std::byte>(expected.data(), length),
                               std::span<const std::byte>(replacement.data(), length)};
+    // Busy (a thread is on the site) and failing to open, stop or read one of the
+    // game's threads pass; try again for up to about two seconds.
+    const auto passing = [](pw::CodePatchResult r) {
+      return r == pw::CodePatchResult::Busy || r == pw::CodePatchResult::ThreadAccessFailed ||
+             r == pw::CodePatchResult::ThreadSuspendFailed || r == pw::CodePatchResult::ThreadContextFailed ||
+             r == pw::CodePatchResult::ThreadEnumerationFailed;
+    };
     auto result = pw::CodePatchResult::Busy;
-    for (int attempt = 0; attempt < 50 && result == pw::CodePatchResult::Busy; ++attempt) {
+    for (int attempt = 0; attempt < 200 && passing(result); ++attempt) {
       result = pw::commit_code_patches(std::span(&patch, 1));
-      if (result == pw::CodePatchResult::Busy)
-        Sleep(1);
+      if (passing(result))
+        Sleep(10);
     }
     if (pw::code_patch_succeeded(result)) {
       ++applied;
