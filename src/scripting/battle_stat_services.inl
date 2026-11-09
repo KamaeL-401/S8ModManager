@@ -349,20 +349,14 @@ void *create_tactic_effect(void *storage, void *effect) {
   return activator;
 }
 
-template <ui_detail::Hook &hook, std::uint8_t accepted>
+template <ui_detail::Hook &hook>
 std::uint64_t check_tactic_effect_environment(void *activator, void *target) {
   const auto original = reinterpret_cast<std::uint64_t (*)(void *, void *)>(hook.original);
   const auto *scope = tactic_environment_scope;
-  if (!scope || std::find(scope->activators.begin(), scope->activators.end(), activator) == scope->activators.end())
+  if (!target || !scope ||
+      std::find(scope->activators.begin(), scope->activators.end(), activator) == scope->activators.end())
     return original(activator, target);
-  if constexpr (&hook == &tactic_fire_terrain_hook) {
-    // This predicate also rejects ships. Clear just the terrain mask for this call.
-    alignas(void *) std::byte copy[0x1c];
-    std::memcpy(copy, activator, sizeof(copy));
-    native_field<std::uint32_t>(copy, 0x18) = 0;
-    return original(copy, target);
-  }
-  return accepted;
+  return 0; // Both terrain and weather predicates return a rejection reason, or 0 to allow.
 }
 
 template <ui_detail::Hook &hook, typename... Args>
