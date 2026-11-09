@@ -372,10 +372,11 @@ void tactic_affected_cells(void *caster, void **entry, void *cell, void *target,
   original(caster, entry, cell, target, affected, blocked);
 }
 
-void prepare_tactic_effects(void **context) {
+bool prepare_tactic_effects(void **context) {
   const auto original = reinterpret_cast<decltype(&prepare_tactic_effects)>(tactic_prepare_hook.original);
   const TacticEnvironmentScope scope(static_cast<void **>(context[0]), context[1], context[2]);
-  original(context);
+  // The battle state machine advances to the next phase only on success.
+  return original(context);
 }
 
 std::uint64_t initialize_tactic_list(void **list) {
