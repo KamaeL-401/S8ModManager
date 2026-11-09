@@ -7,22 +7,31 @@
 // attacker's trait records during a normal attack.
 ui_detail::Hook battle_stat_hook{};
 
+// terrain: the tile's terrain (1 road .. 12 rock, the numbers of game effect 185), read
+// as 185 does through the unit's +48 slot. troop: the troop type (1 .. 16, 13..16 ships,
+// the numbers of effect 159), the object 1E2CFC0 gets from the +F8 and +28 slots.
 struct BattleStatSide {
   BattleUnitRecord record;
   std::int32_t morale;
   std::int32_t present;
+  std::uint8_t terrain, troop;
+  std::uint8_t reserved[6];
 };
 
-static_assert(sizeof(BattleStatSide) == 56);
+static_assert(sizeof(BattleStatSide) == 64);
 
 // The opponent: for attack the target's +8 is the unit being hit (measured
 // 2026-11-09). For defense +8 is the defender itself; the game asks the attacker's
 // attack right before, so that attacker is the opponent.
+// tactic, tactic_kind: the tactic of the exchange (target +28), its number at +8 (the
+// numbers of effect 157) and line at +C (1 infantry .. 5 strategy .. 8 siege, effect 179).
+// Both are 0 for a normal attack.
 struct BattleStatUnit {
   BattleStatSide self, opponent;
+  std::int32_t tactic, tactic_kind;
 };
 
-static_assert(sizeof(BattleStatUnit) == 112);
+static_assert(sizeof(BattleStatUnit) == 136);
 
 std::atomic<bool> battle_stat_watched{false};
 thread_local bool battle_stat_dispatching = false;
@@ -56,6 +65,12 @@ bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
             read_native<std::uint16_t>(static_cast<std::byte *>(personality) + 8).value_or(0);
     }
   }
+  using Slot = void *(*)(void *);
+  if (auto *tile = reinterpret_cast<Slot>(native_ui_module + 0x1E3A840)(unit))
+    out.terrain = read_native<std::uint8_t>(static_cast<std::byte *>(tile) + 8).value_or(0);
+  const auto variant = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A650)(unit);
+  if (auto *troop = reinterpret_cast<void *(*)(void *, std::uint8_t)>(native_ui_module + 0x1E3A8E0)(unit, variant))
+    out.troop = read_native<std::uint8_t>(static_cast<std::byte *>(troop) + 8).value_or(0);
   out.present = 1;
   return true;
 }
@@ -87,6 +102,12 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
     return result;
   if (opponent && opponent != self)
     read_battle_stat_unit(opponent, unit.opponent);
+  if (target) {
+    if (auto *tactic = read_native<void *>(static_cast<std::byte *>(target) + 0x28).value_or(nullptr)) {
+      unit.tactic = read_native<std::uint8_t>(static_cast<std::byte *>(tactic) + 8).value_or(0);
+      unit.tactic_kind = read_native<std::uint8_t>(static_cast<std::byte *>(tactic) + 0xC).value_or(0);
+    }
+  }
 
   const auto amount = static_cast<std::int32_t>(result);
   battle_stat_dispatching = true;

@@ -177,3 +177,53 @@ effect "약자 공격" {
     if strongest > 0 and strongest < 85 then return value end
   end,
 }
+
+-- 지형·병종·전법. e.terrain = 부대가 선 칸의 지형(1 가도 2 평지 3 황무지 4 초원 5 삼림 6 습지
+-- 7 산 8 강 9 호수 10 다리 11 도하구 12 암석), e.troop = 병종(1~4 보병 5~8 기병 9~12 궁병
+-- 13~16 함선), e.tactic = 이번 교전의 전법 번호(일반 공격이면 0), e.tactic_kind = 그 계통
+-- (1 보병계 2 기병계 3 궁병계 4 함선계 5 군략계 6 보조계 7 둔갑계 8 병기계).
+-- e.opponent 에도 terrain, troop 이 있다.
+local rough = { [5] = true, [7] = true, [12] = true }
+effect "험지 공격" {
+  id = "s8.lua-effect.rough-terrain-attack",
+  description = "산지, 삼림, 암석에서 공격력 {value} 증가",
+  battle_stat = function(officer, value, e)
+    if e.kind == "attack" and rough[e.terrain] then return value end
+  end,
+}
+
+effect "뱃멀미" {
+  id = "s8.lua-effect.seasick",
+  description = "함선 탑승시 방어력 {value} 감소",
+  battle_stat = function(officer, value, e)
+    if e.kind == "defense" and e.troop >= 13 and e.troop <= 16 then return -value end
+  end,
+}
+
+local function weak_to(kind)
+  return function(officer, value, e)
+    if e.kind == "defense" and e.tactic_kind == kind then return -value end
+  end
+end
+
+effect "궁병계 약점" {
+  id = "s8.lua-effect.weak-to-archers",
+  description = "궁병계 전법에 당할 때 방어력 {value} 하락",
+  battle_stat = weak_to(3),
+}
+
+effect "군략계 약점" {
+  id = "s8.lua-effect.weak-to-strategy",
+  description = "군략계 전법에 당할 시 방어력 {value} 하락",
+  battle_stat = weak_to(5),
+}
+
+-- 화시, 화전, 폭선, 열화.
+local fire = { [13] = true, [16] = true, [20] = true, [21] = true }
+effect "불 약점" {
+  id = "s8.lua-effect.weak-to-fire",
+  description = "불계열 전법에 당할 때 방어력 {value} 하락",
+  battle_stat = function(officer, value, e)
+    if e.kind == "defense" and fire[e.tactic] then return -value end
+  end,
+}

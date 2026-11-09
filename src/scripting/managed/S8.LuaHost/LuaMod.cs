@@ -542,6 +542,10 @@ public sealed class LuaMod : ScriptMod
                 e["morale"] = (double)request.Self.Morale;
                 e["soldiers"] = (double)request.Self.Soldiers;
                 e["capacity"] = (double)request.Self.Capacity;
+                e["terrain"] = (double)request.Self.Terrain;
+                e["troop"] = (double)request.Self.Troop;
+                e["tactic"] = (double)request.Tactic;
+                e["tactic_kind"] = (double)request.TacticKind;
                 if (request.Opponent is { } opponent)
                     e["opponent"] = SideTable(opponent);
                 e["id"] = (double)h.Personality;
@@ -566,6 +570,8 @@ public sealed class LuaMod : ScriptMod
         t["morale"] = (double)side.Morale;
         t["soldiers"] = (double)side.Soldiers;
         t["capacity"] = (double)side.Capacity;
+        t["terrain"] = (double)side.Terrain;
+        t["troop"] = (double)side.Troop;
         var officers = new Table(script!);
         int index = 0;
         foreach (ushort officer in side.Officers)

@@ -9,12 +9,16 @@ internal struct BattleStatSideRecord
 {
     public BattleUnitRecord Unit;
     public int Morale, Present;
+    public byte Terrain, Troop;
+    private ushort reserved0;
+    private uint reserved1;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct BattleStatUnitRecord
 {
     public BattleStatSideRecord Self, Opponent;
+    public int Tactic, TacticKind;
 }
 
 // One side of an exchange. Officers are the unit's (0xFFFF for an empty place), each
@@ -26,6 +30,8 @@ public sealed unsafe class BattleStatSide
         Soldiers = side.Unit.Soldiers;
         Capacity = side.Unit.Capacity;
         Morale = side.Morale;
+        Terrain = side.Terrain;
+        Troop = side.Troop;
         var officers = new ushort[3];
         var traits = new ushort[3][];
         for (int member = 0; member < 3; ++member)
@@ -41,6 +47,11 @@ public sealed unsafe class BattleStatSide
     public uint Soldiers { get; }
     public uint Capacity { get; }
     public int Morale { get; }
+    // The tile's terrain (1 road, 2 plain, 3 wasteland, 4 grassland, 5 forest, 6 marsh,
+    // 7 mountain, 8 river, 9 lake, 10 bridge, 11 ford, 12 rock), 0 when unknown.
+    public byte Terrain { get; }
+    // The troop type (1..4 infantry, 5..8 cavalry, 9..12 archers, 13..16 ships), 0 when unknown.
+    public byte Troop { get; }
     public IReadOnlyList<ushort> Officers { get; }
     public IReadOnlyList<IReadOnlyList<ushort>> Traits { get; }
 }
@@ -58,6 +69,8 @@ public sealed class BattleStatRequest
         Amount = amount;
         Self = new BattleStatSide(unit.Self);
         Opponent = unit.Opponent.Present != 0 ? new BattleStatSide(unit.Opponent) : null;
+        Tactic = unit.Tactic;
+        TacticKind = unit.TacticKind;
     }
 
     public ulong SessionId { get; }
@@ -65,6 +78,11 @@ public sealed class BattleStatRequest
     public long Amount { get; }
     public BattleStatSide Self { get; }
     public BattleStatSide? Opponent { get; }
+    // The tactic of the exchange (the numbers of game effect 157) and its line (1 infantry,
+    // 2 cavalry, 3 archer, 4 ship, 5 strategy, 6 support, 7 sorcery, 8 siege); 0 for a
+    // normal attack.
+    public int Tactic { get; }
+    public int TacticKind { get; }
     public long Delta { get; set; }
 }
 
