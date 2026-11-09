@@ -34,6 +34,8 @@ public readonly struct Officer : IEquatable<Officer>
         set => Write(EntityValueKind.ActionPoints, 0, Clamp(value, byte.MaxValue));
     }
 
+    public int InspectionCost(byte actionId) => checked((int)Read(EntityValueKind.InspectionCost, actionId));
+
     public int CivilFame { get => Fame(OfficerFame.Civil); set => SetFame(OfficerFame.Civil, value); }
     public int MartialFame { get => Fame(OfficerFame.Martial); set => SetFame(OfficerFame.Martial, value); }
     public int Infamy { get => Fame(OfficerFame.Infamy); set => SetFame(OfficerFame.Infamy, value); }
@@ -92,6 +94,12 @@ public readonly struct City : IEquatable<City>
 
     // No setter: the game's technology-limit setter has not been established.
     public long TechnologyLimit => Get(CityValue.TechnologyLimit);
+
+    public int DistrictSentiment(byte districtId) => checked((int)EntityData.Call(Operation.ReadEntityValue,
+        Id, Session, EntityValueKind.DistrictSentiment, districtId));
+
+    public void SetDistrictSentiment(byte districtId, int value) => EntityData.Call(Operation.SetEntityValue,
+        Id, Session, EntityValueKind.DistrictSentiment, districtId, ValueRange.Clamp(value, 100));
 
     private uint Get(CityValue field) => checked((uint)EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.City, (uint)field));

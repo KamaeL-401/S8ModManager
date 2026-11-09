@@ -18,7 +18,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   const auto request = *static_cast<const Request *>(data);
   const bool reading = operation == Operation::ReadEntityValue;
   const bool adding = operation == Operation::AddEntityValue;
-  if (!request.session || request.session > INT64_MAX || request.kind > 7 ||
+  if (!request.session || request.session > INT64_MAX || request.kind > 9 ||
       (reading && request.value != 0) ||
       (adding && (request.value < INT32_MIN || request.value > INT32_MAX)) ||
       (!reading && !adding && (request.value < 0 || request.value > UINT32_MAX)))
@@ -97,6 +97,15 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     add = city[index].add;
     maximum = city[index].maximum;
     break;
+  case 8: // District sentiment.
+    if (index < 1 || index > 10)
+      return static_cast<int>(Status::InvalidApi);
+    maximum = 100;
+    break;
+  case 9: // Inspection cost in action points.
+    if (!reading || !is_inspection_action(index))
+      return static_cast<int>(Status::InvalidApi);
+    break;
   }
 
   if ((adding && !add) || (!reading && !adding && static_cast<std::uint64_t>(request.value) > maximum) ||
@@ -105,7 +114,8 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     return static_cast<int>(Status::InvalidApi);
 
   WorldEntityBinding binding{};
-  const auto status = invoke_world_service(request.kind == 7 ? Operation::ResolveCity : Operation::ResolveOfficer,
+  const auto status = invoke_world_service(request.kind == 7 || request.kind == 8
+                                               ? Operation::ResolveCity : Operation::ResolveOfficer,
                                            target, static_cast<std::int64_t>(request.session), &binding, sizeof(binding));
   if (*status <= 0)
     return *status == 0 ? static_cast<int>(Status::InvalidBinding) : *status;
@@ -144,6 +154,19 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     if (!reading)
       flags = value ? flags | 0x10 : flags & ~0x10;
     return (flags & 0x10) ? 1 : 0;
+  }
+
+  if (request.kind == 8 || request.kind == 9) {
+    auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+    if (request.kind == 8) {
+      auto &sentiment = reinterpret_cast<std::uint8_t *>(root + 0x148)[(binding.id - 1) * 11 + index - 1];
+      if (!reading)
+        sentiment = static_cast<std::uint8_t>(value);
+      return sentiment;
+    }
+    void *action = native_field<void *>(root, 0x5469E0 + index * sizeof(void *));
+    return reinterpret_cast<int (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x179CAA0)(
+        action, record, 0);
   }
 
   if (adding)

@@ -22,6 +22,7 @@ public sealed class LuaMod : ScriptMod
     private readonly List<(string Id, DynValue Function, string Description)> incomeEffects = [];
     private readonly List<(string Id, DynValue Function)> statEffects = [];
     private readonly List<(string Id, DynValue Function)> schemeEffects = [];
+    private readonly List<(string Id, DynValue Function)> inspectionCostEffects = [];
     private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
     private Dictionary<byte, List<IncomeHolder>>? incomeHolders;
     private ulong incomeHoldersSession;
@@ -72,6 +73,9 @@ public sealed class LuaMod : ScriptMod
         if (schemeEffects.Count != 0)
             World.SchemeRequested -= RunScheme;
         schemeEffects.Clear();
+        if (inspectionCostEffects.Count != 0)
+            World.InspectionCostRequested -= RunInspectionCost;
+        inspectionCostEffects.Clear();
         incomeHolders = null;
         script = null;
         currentTrait = null;
@@ -103,6 +107,18 @@ public sealed class LuaMod : ScriptMod
         Add("player", _ => [Entity(true, World.PlayerOfficer.Id)]);
         Add("officer", a => [Entity(true, World.Officer(Whole<ushort>(Number(a, 0, "무장 번호"), "무장 번호")).Id)]);
         Add("city", a => [Entity(false, World.City(Whole<ushort>(Number(a, 0, "도시 번호"), "도시 번호")).Id)]);
+        Add("inspection_cost", a => [DynValue.NewNumber(
+            World.Officer(Whole<ushort>(Number(a, 0, "무장 번호"), "무장 번호"))
+                .InspectionCost(Whole<byte>(Number(a, 1, "견문 번호"), "견문 번호")))]);
+        Add("district_sentiment", a =>
+        {
+            var city = World.City(Whole<ushort>(Number(a, 0, "도시 번호"), "도시 번호"));
+            var district = Whole<byte>(Number(a, 1, "시설 번호"), "시설 번호");
+            if (a[2].IsNil())
+                return [DynValue.NewNumber(city.DistrictSentiment(district))];
+            city.SetDistrictSentiment(district, Whole<int>(Number(a, 2, "민심"), "민심"));
+            return [];
+        });
         Add("events_on", EventsOn);
         Add("effect_define", EffectDefine);
         Add("trait_show", a => { Trait.Show(String(a, 0, "대사")); return []; });
@@ -304,8 +320,10 @@ public sealed class LuaMod : ScriptMod
         var income = a[7].IsNil() ? null : Function(a, 7);
         var stat = a[8].IsNil() ? null : Function(a, 8);
         var scheme = a[9].IsNil() ? null : Function(a, 9);
-        if (start == null && action == null && end == null && month == null && income == null && stat == null && scheme == null)
-            throw new ArgumentException("turn_start, unit_action_end, turn_end, month_changed, city_income, battle_stat, scheme 중 하나는 있어야 합니다.");
+        var inspectionCost = a[10].IsNil() ? null : Function(a, 10);
+        if (start == null && action == null && end == null && month == null && income == null && stat == null &&
+            scheme == null && inspectionCost == null)
+            throw new ArgumentException("turn_start, unit_action_end, turn_end, month_changed, city_income, battle_stat, scheme, inspection_cost 중 하나는 있어야 합니다.");
         Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
         if (month != null)
         {
@@ -335,6 +353,12 @@ public sealed class LuaMod : ScriptMod
             if (schemeEffects.Count == 0)
                 World.SchemeRequested += RunScheme;
             schemeEffects.Add((id, scheme));
+        }
+        if (inspectionCost != null)
+        {
+            if (inspectionCostEffects.Count == 0)
+                World.InspectionCostRequested += RunInspectionCost;
+            inspectionCostEffects.Add((id, inspectionCost));
         }
         return [];
     }
@@ -620,6 +644,32 @@ public sealed class LuaMod : ScriptMod
                 var result = script.Call(function, Entity(true, request.OfficerId), DynValue.NewNumber(h.Value), DynValue.NewTable(e));
                 if (result.Type == DataType.Number)
                     request.Delta += (long)Math.Floor(result.Number);
+            }
+            catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+        }
+    }
+
+    private void RunInspectionCost(InspectionCostRequest request)
+    {
+        if (script == null || World.SessionId == 0)
+            return;
+
+        var traits = World.GetOfficer(request.OfficerId).GetComponent<OfficerComponent>()!.PersonalityIds;
+        var slots = traits.SelectMany(id => EffectCatalog.SlotsOf(id) ?? []).ToArray();
+        foreach (var (effectId, function) in inspectionCostEffects)
+        {
+            var trait = slots.FirstOrDefault(slot => slot?.Id == effectId);
+            if (trait is not { } held)
+                continue;
+
+            var e = new Table(script);
+            e["action"] = (double)request.ActionId;
+            e["amount"] = (double)request.Amount;
+            try
+            {
+                var result = script.Call(function, Entity(true, request.OfficerId), DynValue.NewNumber(held.Value), DynValue.NewTable(e));
+                if (result.Type == DataType.Number)
+                    request.Delta += Whole<int>(result.Number, "견문 행동력 보정");
             }
             catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
         }

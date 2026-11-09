@@ -56,7 +56,7 @@ public sealed partial class GameWorld
 
     // Called by the mod entry point after the native operation and its
     // presentation have returned. Components remain owned by this session.
-    public bool DispatchActivity(ScriptEvent kind, int officerId, int value)
+    public unsafe bool DispatchActivity(ScriptEvent kind, int officerId, int value)
     {
         switch (kind)
         {
@@ -71,6 +71,15 @@ public sealed partial class GameWorld
 
             case ScriptEvent.SchemeRequested:
                 return DispatchScheme(officerId, value);
+
+            case ScriptEvent.InspectionCostRequested:
+            {
+                var request = new InspectionCostRequest((ushort)(officerId & 0xFFFF), (byte)(officerId >> 16), value);
+                inspectionCostRequested?.Invoke(request);
+                if (request.Delta != 0)
+                    Native.Call(Operation.AddInspectionCost, argument: request.Delta);
+                return true;
+            }
 
             case ScriptEvent.MonthChanged:
             {

@@ -340,3 +340,11 @@ effect "파괴공작" {
     return math.floor(e.amount * value / 100)
   end,
 }
+
+effect "견문 행동력 감소" {
+  id = "s8.lua-effect.inspection-cost-down",
+  description = "견문에 필요한 행동력 {value} 감소",
+  inspection_cost = function(officer, value, e)
+    return -value
+  end,
+}

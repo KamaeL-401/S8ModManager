@@ -1,4 +1,6 @@
 [
+  { "type": 87, "template": "모든 도시의 시작 민심 {value}" },
+  { "type": 101, "template": "견문에 필요한 행동력 {value}% 감소" },
   { "type": 102, "template": "전략P가 {value} 증가. 평정에서 자신만 재행동 가능" },
   { "type": 103, "template": "자신이 태수인 도시에서 병사수입 {value}% 증가" },
   { "type": 104, "template": "자신이 군사인 도시에서 병사수입 {value}% 증가" },

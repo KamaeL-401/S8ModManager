@@ -90,7 +90,8 @@ namespace s8::scripting {
     BackgroundRequested,
     CityIncomeRequested,
     BattleStatRequested,
-    SchemeRequested
+    SchemeRequested,
+    InspectionCostRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -173,7 +174,9 @@ namespace s8::scripting {
     ReadBattleStatUnit,
     AddBattleMorale,
     WatchScheme,
-    AddSchemeEffect
+    AddSchemeEffect,
+    WatchInspectionCost,
+    AddInspectionCost
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -201,6 +204,10 @@ namespace s8::scripting {
   // action = the amount lowered (> 0). AddSchemeEffect (target = signed delta) adds to that
   // amount, kept >= 0, and is refused outside the event. Raised only after WatchScheme
   // (target 1).
+
+  // InspectionCostRequested: owner = officer ID | action ID << 16, action = cost.
+  // AddInspectionCost (argument = signed delta) applies only during that event.
+  // WatchInspectionCost adds a subscriber with target 1 and removes one with target 0.
 
   // BattleStatRequested: the game computed a battle unit's final attack (owner 0) or
   // defense (owner 1) for one exchange, action = the value; or (owner 2) it is about to find

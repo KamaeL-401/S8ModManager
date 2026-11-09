@@ -26,6 +26,37 @@ public readonly record struct ActionAvailability(
     public bool CanAct => Status == ActionAvailabilityStatus.Available;
 }
 
+public sealed class InspectionCostRequest(ushort officerId, byte actionId, int amount)
+{
+    public ushort OfficerId { get; } = officerId;
+    public byte ActionId { get; } = actionId;
+    public int Amount { get; } = amount;
+    public long Delta { get; set; }
+}
+
+public sealed unsafe partial class GameWorld
+{
+    private Action<InspectionCostRequest>? inspectionCostRequested;
+
+    public event Action<InspectionCostRequest> InspectionCostRequested
+    {
+        add
+        {
+            if (inspectionCostRequested == null)
+                Native.Call(Operation.WatchInspectionCost, 1);
+            inspectionCostRequested += value;
+        }
+        remove
+        {
+            if (inspectionCostRequested == null)
+                return;
+            inspectionCostRequested -= value;
+            if (inspectionCostRequested == null)
+                Native.Call(Operation.WatchInspectionCost);
+        }
+    }
+}
+
 public enum GameActionRequestStatus : int
 {
     Invoked = 1,

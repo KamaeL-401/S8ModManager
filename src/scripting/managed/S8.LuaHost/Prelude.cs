@@ -65,7 +65,10 @@ internal static class Prelude
           end,
         }
         menu = { add = wrap(raw.menu_add) }
-        game = setmetatable({ officer = wrap(raw.officer), city = wrap(raw.city) }, {
+        game = setmetatable({
+          officer = wrap(raw.officer), city = wrap(raw.city),
+          inspection_cost = wrap(raw.inspection_cost), district_sentiment = wrap(raw.district_sentiment),
+        }, {
           __index = function(_, k)
             if k == "player" then return check(raw.player()) end
           end,
@@ -98,7 +101,9 @@ internal static class Prelude
             if stat ~= nil and type(stat) ~= "function" then error("battle_stat: 함수가 필요합니다.", 2) end
             local scheme = spec.scheme
             if scheme ~= nil and type(scheme) ~= "function" then error("scheme: 함수가 필요합니다.", 2) end
-            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income, stat, scheme))
+            local inspection_cost = spec.inspection_cost
+            if inspection_cost ~= nil and type(inspection_cost) ~= "function" then error("inspection_cost: 함수가 필요합니다.", 2) end
+            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income, stat, scheme, inspection_cost))
           end
         end
         log = wrap(raw.log)
