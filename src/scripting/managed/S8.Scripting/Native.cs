@@ -67,7 +67,8 @@ public enum ScriptEvent
     OptionChanged,
     BackgroundRequested,
     CityIncomeRequested,
-    BattleStatRequested
+    BattleStatRequested,
+    SchemeRequested
 }
 
 internal enum Operation
@@ -150,7 +151,9 @@ internal enum Operation
     WatchBattleStat,
     AddBattleStat,
     ReadBattleStatUnit,
-    AddBattleMorale
+    AddBattleMorale,
+    WatchScheme,
+    AddSchemeEffect
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -202,7 +205,7 @@ public static unsafe class Native
             Operation.InspectMemory or Operation.ReadMemory or Operation.WriteMemory or Operation.GetSession
                 => NativeCapability.Memory,
             Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory or Operation.SetJewelForceMask or
-            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or
+            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.

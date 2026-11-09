@@ -89,7 +89,8 @@ namespace s8::scripting {
     OptionChanged,
     BackgroundRequested,
     CityIncomeRequested,
-    BattleStatRequested
+    BattleStatRequested,
+    SchemeRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -170,7 +171,9 @@ namespace s8::scripting {
     WatchBattleStat,
     AddBattleStat,
     ReadBattleStatUnit,
-    AddBattleMorale
+    AddBattleMorale,
+    WatchScheme,
+    AddSchemeEffect
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -192,6 +195,12 @@ namespace s8::scripting {
   // outside that event; deltas from every mod are summed and the result kept >= 0.
   // The event is raised only after WatchCityIncome (target 1), on whichever thread the game
   // computes on; it is skipped (the game's amount kept) while another dispatch runs.
+
+  // SchemeRequested: a scheme is about to lower a city's value. owner = kind (0 sabotage:
+  // defense, 1 incite: public order) | city << 8 | officer who carried it out << 16,
+  // action = the amount lowered (> 0). AddSchemeEffect (target = signed delta) adds to that
+  // amount, kept >= 0, and is refused outside the event. Raised only after WatchScheme
+  // (target 1).
 
   // BattleStatRequested: the game computed a battle unit's final attack (owner 0) or
   // defense (owner 1) for one exchange, action = the value; or (owner 2) it is about to find

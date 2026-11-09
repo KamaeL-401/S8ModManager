@@ -10,6 +10,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_income_service(operation, target))
     return result;
+  if (const auto result = invoke_scheme_service(operation, target))
+    return result;
   if (const auto result = invoke_battle_stat_service(operation, target, data, bytes))
     return result;
   if (const auto result = invoke_background_service(operation, target))

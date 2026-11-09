@@ -332,3 +332,11 @@ effect "낙마" {
     return -value * e.step_cost
   end,
 }
+
+effect "파괴공작" {
+  id = "s8.lua-effect.saboteur",
+  description = "파괴·선동 효과 {value}% 증가",
+  scheme = function(officer, value, e)
+    return math.floor(e.amount * value / 100)
+  end,
+}

@@ -69,6 +69,9 @@ public sealed partial class GameWorld
             case ScriptEvent.BattleStatRequested:
                 return DispatchBattleStat(officerId, value);
 
+            case ScriptEvent.SchemeRequested:
+                return DispatchScheme(officerId, value);
+
             case ScriptEvent.MonthChanged:
             {
                 var month = new MonthChangedInfo(SessionId,

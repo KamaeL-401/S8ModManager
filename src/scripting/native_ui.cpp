@@ -1321,6 +1321,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "battle_services.inl"
 #include "background_services.inl"
 #include "income_services.inl"
+#include "scheme_services.inl"
 #include "personal_activity_services.inl"
 #include "save_services.inl"
 #include "native_options.inl"
@@ -1350,6 +1351,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x17AF140, reinterpret_cast<void *>(&troop_income), &troop_income_hook},
         {0x17A6C50, reinterpret_cast<void *>(&officer_salary), &salary_hook},
         {0x17A52B0, reinterpret_cast<void *>(&grain_upkeep), &grain_upkeep_hook},
+        {0x18B7730, reinterpret_cast<void *>(&sabotage_step), &sabotage_hook},
+        {0x18B4890, reinterpret_cast<void *>(&incite_step), &incite_hook},
+        {0x1783CA0, reinterpret_cast<void *>(&city_change), &city_change_hook},
         {0x197A1F0, reinterpret_cast<void *>(&council_entry_step), &council_entry_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
