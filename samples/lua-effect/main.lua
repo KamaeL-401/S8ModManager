@@ -326,7 +326,7 @@ effect "난폭" {
 -- 칸 비용이 큰 산·숲에서는 덜 줄거나 그대로다(게임의 이동 규칙과 같은 포인트 단위).
 effect "낙마" {
   id = "s8.lua-effect.fall-from-horse",
-  description = "기병 지휘 시 이동력 감소(평지 {value}칸, 험지는 덜)",
+  description = "기병 지휘 시 이동력 감소(평지 기준 {value}칸)",
   battle_stat = function(officer, value, e)
     if e.kind ~= "move" or e.troop < 5 or e.troop > 8 then return nil end
     return -value * e.step_cost
