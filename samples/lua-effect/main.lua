@@ -38,12 +38,14 @@ local city_lines = {
   development = { "올해 농사도 잘 되겠군!", "땅이 황폐해지고 있습니다..." },
   commerce = { "장사가 번창하는구나!", "상인들이 떠나고 있습니다..." },
   defense = { "성벽 보수를 마쳤다!", "성벽이 무너지고 있습니다..." },
+  public_order = { "거리가 평온하구나!", "병사들의 행패가 심합니다..." },
 }
 
 local seasonal = {
   { "개발", "development" },
   { "상업", "commerce" },
   { "방어", "defense" },
+  { "치안", "public_order" },
 }
 for _, f in ipairs(seasonal) do
   local label, field = f[1], f[2]

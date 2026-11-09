@@ -41,7 +41,9 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
       {0x1712250, 0x1712820, 0, UINT16_MAX},        // Defense limit
       {0x1712310, 0, 0, UINT16_MAX},               // Technology limit: read only
       {0x170CF90, 0x1703540, 0, UINT32_MAX},       // Troop limit
-      {0x170FBF0, 0x1703590, 0, UINT8_MAX}};       // Revolt
+      {0x170FBF0, 0x1703590, 0, UINT8_MAX},        // Revolt
+      // 치안 (public order): city +DE, 0..100; the setter clamps to 100 (1712330 returns it).
+      {0x1712340, 0x17128D0, 0, 100}};             // Public order
 
   switch (request.kind) {
   case 0: // Base stat IDs are one-based.

@@ -29,7 +29,8 @@ public enum CityValue : uint
     DefenseLimit,
     TechnologyLimit,
     TroopLimit,
-    Revolt
+    Revolt,
+    PublicOrder
 }
 
 internal enum EntityValueKind : uint

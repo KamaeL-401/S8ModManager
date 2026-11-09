@@ -81,6 +81,8 @@ public readonly struct City : IEquatable<City>
     public long Defense { get => Get(CityValue.Defense); set => Set(CityValue.Defense, value); }
     public long Technology { get => Get(CityValue.Technology); set => Set(CityValue.Technology, value); }
     public long Revolt { get => Get(CityValue.Revolt); set => Set(CityValue.Revolt, value); }
+    // 치안, 0..100.
+    public long PublicOrder { get => Get(CityValue.PublicOrder); set => Set(CityValue.PublicOrder, value); }
     public long DevelopmentLimit { get => Get(CityValue.DevelopmentLimit); set => Set(CityValue.DevelopmentLimit, value); }
     public long CommerceLimit { get => Get(CityValue.CommerceLimit); set => Set(CityValue.CommerceLimit, value); }
     public long DefenseLimit { get => Get(CityValue.DefenseLimit); set => Set(CityValue.DefenseLimit, value); }
