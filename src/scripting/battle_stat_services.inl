@@ -21,7 +21,7 @@ struct BattleStatSide {
   std::uint8_t reserved[5];
 };
 
-static_assert(sizeof(BattleStatSide) == 64);
+static_assert(sizeof(BattleStatSide) == 80);
 
 // The opponent: for attack the target's +8 is the unit being hit (measured
 // 2026-11-09). For defense +8 is the defender itself; the game asks the attacker's
@@ -44,7 +44,7 @@ struct BattleStatUnit {
   std::int32_t weather, wind, wind_direction, reserved;
 };
 
-static_assert(sizeof(BattleStatUnit) == 160);
+static_assert(sizeof(BattleStatUnit) == 192);
 
 std::atomic<bool> battle_stat_watched{false};
 thread_local bool battle_stat_dispatching = false;

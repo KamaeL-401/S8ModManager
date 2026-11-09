@@ -105,6 +105,16 @@ public sealed class LuaMod : ScriptMod
         Add("trait_get", TraitGet);
         Add("unit_get", UnitGet);
         Add("unit_restore", a => [DynValue.NewNumber(Trait.Unit.RestoreSoldiers(Whole<uint>(Number(a, 0, "회복량"), "회복량")))]);
+        Add("unit_morale", a => [DynValue.NewNumber(Trait.Unit.AddMorale(Whole<int>(Number(a, 0, "전의"), "전의")))]);
+        Add("battle_units", BattleUnits);
+        Add("battle_morale", a =>
+        {
+            ulong id = Whole<ulong>(Number(a, 0, "부대 번호"), "부대 번호");
+            var unit = Effects.Battle.FindUnit(id)?.GetComponent<BattleUnitComponent>()
+                ?? throw new ArgumentException($"전투에 없는 부대: {id}");
+            _ = Trait;
+            return [DynValue.NewNumber(unit.AddMorale(Whole<int>(Number(a, 1, "전의"), "전의")))];
+        });
         Add("log", a => { Log(a[0].ToPrintString()); return []; });
         return raw;
     }
@@ -613,12 +623,46 @@ public sealed class LuaMod : ScriptMod
     private DynValue[] UnitGet(CallbackArguments a)
     {
         var unit = Trait.Unit;
-        return [DynValue.NewNumber(String(a, 0, "이름") switch
+        return [String(a, 0, "이름") switch
         {
-            "soldiers" => unit.Soldiers,
-            "capacity" => unit.Capacity,
-            var other => throw new ArgumentException($"부대에 없는 값: {other} (soldiers, capacity, wounded, heal, restore_soldiers)")
-        })];
+            "soldiers" => DynValue.NewNumber(unit.Soldiers),
+            "capacity" => DynValue.NewNumber(unit.Capacity),
+            "morale" => DynValue.NewNumber(unit.Morale),
+            "x" => DynValue.NewNumber(unit.X),
+            "y" => DynValue.NewNumber(unit.Y),
+            "defending" => DynValue.NewBoolean(unit.Defending),
+            "id" => DynValue.NewNumber(unit.Id),
+            // Enemy units left without soldiers since the previous battle event: at the
+            // unit's action end, the units its action destroyed.
+            "destroyed" => DynValue.NewNumber(Effects.Battle.Destroyed.Count(d => d.Defending != unit.Defending)),
+            var other => throw new ArgumentException(
+                $"부대에 없는 값: {other} (soldiers, capacity, morale, x, y, defending, id, destroyed, wounded, heal, restore_soldiers, add_morale)")
+        }];
+    }
+
+    // Every unit of the battle seen from the effect's unit: ally (same side), self,
+    // distance (hex steps). The prelude adds add_morale to each.
+    private DynValue[] BattleUnits(CallbackArguments a)
+    {
+        var self = Trait.Unit;
+        var list = new Table(script);
+        foreach (var gameObject in Effects.Battle.Units)
+        {
+            var unit = gameObject.GetComponent<BattleUnitComponent>()!;
+            var t = new Table(script);
+            t["id"] = (double)unit.Id;
+            t["soldiers"] = (double)unit.Soldiers;
+            t["capacity"] = (double)unit.Capacity;
+            t["morale"] = (double)unit.Morale;
+            t["x"] = (double)unit.X;
+            t["y"] = (double)unit.Y;
+            t["defending"] = unit.Defending;
+            t["ally"] = unit.Defending == self.Defending;
+            t["self"] = ReferenceEquals(unit, self);
+            t["distance"] = (double)self.DistanceTo(unit);
+            list.Append(DynValue.NewTable(t));
+        }
+        return [DynValue.NewTable(list)];
     }
 
     // Field access on officers and cities. Errors are raised here as Lua errors,

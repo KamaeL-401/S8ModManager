@@ -107,6 +107,10 @@ effect "부상병 회복" {
 - `unit.soldiers`, `unit.capacity`: 지금 병력과 최대 병력
 - `unit.wounded`: 최대 병력에서 지금 병력을 뺀 수. 전멸한 부대는 0
 - `unit:heal(양[, 상한])`: 소수점을 버리고 상한을 적용해 회복하고, 실제로 회복한 양을 돌려줌
+- `unit.morale`: 전의. `unit:add_morale(n)`: 전의를 n 만큼 바꾸고(음수면 깎음, 결과는 0~100) 실제로 바뀐 양을 돌려줌. 게임에 전의를 쓰는 함수가 없어 부대 자료의 전의 칸에 바로 씁니다
+- `unit.defending`: 수비측이면 참. `unit.x`, `unit.y`: 전장 칸의 열과 행
+- `unit.destroyed`: 지난 전투 사건 뒤로 병력이 0이 된 적 부대 수. `unit_action_end` 에서는 이 부대의 행동이 격파한 적 부대 수
+- `battle.units()`: 전투의 모든 부대 목록. 저마다 `id`, `soldiers`, `capacity`, `morale`, `x`, `y`, `defending`, `ally`(효과 부대와 같은 편), `self`, `distance`(효과 부대에서 육각 칸 거리)와 `add_morale(n)` 이 있음. 거리는 위아래로 놓인 육각 칸에서 홀수 열이 반 칸 내려간다고 보고 셉니다(아직 화면과 맞춰 보지 않음)
 - `value`: 이 기재 칸에 넣은 값
 - `e.id`: 효과를 발동한 기재 번호
 

@@ -5,9 +5,29 @@ struct BattleUnitRecord {
   std::uint32_t soldiers, capacity;
   std::uint16_t officers[3];
   std::uint16_t personalities[3][3];
+  // Morale (unit model +80), the grid column and row of the unit's cell (flat-topped hexes
+  // in columns; read 2026-11-09) and the side (slot +78: 0 attacking,
+  // 1 defending).
+  std::int32_t morale, x, y;
+  std::uint8_t side;
+  std::uint8_t reserved[3];
 };
 
-static_assert(sizeof(BattleUnitRecord) == 48);
+static_assert(sizeof(BattleUnitRecord) == 64);
+
+void read_battle_unit_state(void *unit, BattleUnitRecord &record) {
+  auto *model = native_field<void *>(unit, 8);
+  if (!model)
+    return;
+  record.morale = native_field<std::uint8_t>(model, 0x80);
+  // Model +40 is the unit's map cell (cell +10 is the terrain slot +48 returns); the cell
+  // holds its column and row at +8 and +C.
+  if (auto *cell = native_field<void *>(model, 0x40)) {
+    record.x = native_field<std::int32_t>(cell, 8);
+    record.y = native_field<std::int32_t>(cell, 0xC);
+  }
+  record.side = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit);
+}
 
 struct BattleEventContext {
   std::uint64_t session, sequence, acting_unit;
@@ -67,7 +87,8 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
   }
 
   if (operation != Operation::ReadBattleUnits && operation != Operation::SetBattleSoldiers &&
-      operation != Operation::ShowBattlePersonality && operation != Operation::ReadBattleSoldiers)
+      operation != Operation::ShowBattlePersonality && operation != Operation::ReadBattleSoldiers &&
+      operation != Operation::AddBattleMorale)
     return std::nullopt;
 
   if (!battle_units || !battle_context)
@@ -94,6 +115,24 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
   const auto identity = battle_unit_ids.find(found->unit);
   if (identity == battle_unit_ids.end() || identity->second.second != found->record.identity)
     return static_cast<int>(Status::StaleSession);
+
+  // Morale belongs to the effect's whole side (a trait raising every ally's morale), so
+  // it is open for any unit of the event. The game has no setter: the byte at model +80
+  // is what its own morale reads (slot +B0) return.
+  if (operation == Operation::AddBattleMorale) {
+    if (data || bytes || argument < -100 || argument > 100)
+      return static_cast<int>(Status::InvalidApi);
+    auto *model = native_field<void *>(found->unit, 8);
+    if (!model)
+      return static_cast<int>(Status::StaleSession);
+    auto *morale = static_cast<std::uint8_t *>(model) + 0x80;
+    const int current = *morale;
+    const int next = std::clamp(current + static_cast<int>(argument), 0, std::max(current, 100));
+    *morale = static_cast<std::uint8_t>(next);
+    found->record.morale = next;
+    return next;
+  }
+
   if (battle_context->acting_unit && found->record.identity != battle_context->acting_unit)
     return static_cast<int>(Status::InvalidBinding);
 
@@ -210,6 +249,7 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
           binding.record.personalities[member][slot] = native_field<std::uint16_t>(personality, 8);
       }
     }
+    read_battle_unit_state(unit, binding.record);
     bindings.push_back(binding);
   }
 

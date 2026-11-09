@@ -19,6 +19,9 @@ internal static class Prelude
         -- Valid only while a battle effect runs.
         local unit = setmetatable({}, {
           __index = function(_, k)
+            if k == "add_morale" then
+              return function(_, amount) return check(raw.unit_morale(amount)) end
+            end
             if k == "restore_soldiers" then
               return function(_, amount) return check(raw.unit_restore(amount)) end
             end
@@ -49,6 +52,18 @@ internal static class Prelude
           end,
         })
 
+        -- battle.units(): every unit of the battle seen from the running effect's unit,
+        -- each with add_morale(n). Valid only while a battle effect runs.
+        battle = {
+          units = function()
+            local list = check(raw.battle_units())
+            for _, u in ipairs(list) do
+              local id = u.id
+              u.add_morale = function(_, amount) return check(raw.battle_morale(id, amount)) end
+            end
+            return list
+          end,
+        }
         menu = { add = wrap(raw.menu_add) }
         game = setmetatable({ officer = wrap(raw.officer), city = wrap(raw.city) }, {
           __index = function(_, k)

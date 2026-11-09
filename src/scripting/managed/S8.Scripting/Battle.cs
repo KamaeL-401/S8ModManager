@@ -11,6 +11,10 @@ internal unsafe struct BattleUnitRecord
     public uint Soldiers, Capacity;
     public fixed ushort Officers[3];
     public fixed ushort Personalities[9];
+    public int Morale, X, Y;
+    public byte Side;
+    private byte reserved0;
+    private ushort reserved1;
 }
 
 // The component persists for the battle; its native token lasts one callback.
@@ -27,6 +31,37 @@ public sealed unsafe class BattleUnitComponent : Component
     public uint Capacity { get; private set; }
 
     public IReadOnlyList<BattleOfficer> Officers { get; private set; } = [];
+
+    public int Morale { get; private set; }
+
+    // Grid column and row: flat-topped hexes in columns, odd columns half a row lower.
+    public int X { get; private set; }
+
+    public int Y { get; private set; }
+
+    // On the defending side of the battle.
+    public bool Defending { get; private set; }
+
+    // Adds to this unit's morale (any unit of the current event, allies or enemies); the
+    // result stays in 0..100. Returns the change actually made.
+    public int AddMorale(int amount)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(amount, -100);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(amount, 100);
+        int before = Morale;
+        Morale = checked((int)Native.Call(Operation.AddBattleMorale, token, amount));
+        return Morale - before;
+    }
+
+    // Steps between two hexes on the battle grid.
+    public int DistanceTo(BattleUnitComponent other)
+    {
+        static (int X, int Z) Cube(int column, int row) => (column, row - (column - (column & 1)) / 2);
+        var (ax, az) = Cube(X, Y);
+        var (bx, bz) = Cube(other.X, other.Y);
+        int dx = ax - bx, dz = az - bz;
+        return (Math.Abs(dx) + Math.Abs(dz) + Math.Abs(dx + dz)) / 2;
+    }
 
     public uint RestoreSoldiers(uint amount)
     {
@@ -55,6 +90,10 @@ public sealed unsafe class BattleUnitComponent : Component
         Id = record.Identity;
         Soldiers = record.Soldiers;
         Capacity = record.Capacity;
+        Morale = record.Morale;
+        X = record.X;
+        Y = record.Y;
+        Defending = record.Side != 0;
         var officers = new List<BattleOfficer>(3);
 
         for (int member = 0; member < 3; ++member)

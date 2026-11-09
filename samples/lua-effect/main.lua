@@ -258,3 +258,46 @@ effect "우천 방어" {
     if e.weather == 3 then return math.floor(value * 5 / 3) end
   end,
 }
+
+-- 전의 효과. unit.morale = 전의, unit:add_morale(n) = 전의를 바꾼다(0~100 안으로 자른다).
+-- unit.destroyed = 지난 전투 사건 뒤로 병력이 0이 된 적 부대 수. 행동 끝(unit_action_end)
+-- 에서는 이 부대의 행동이 격파한 적 부대 수다.
+-- battle.units() = 전투의 모든 부대(ally 같은 편, self 자기 자신, distance 육각 칸 거리),
+-- 저마다 add_morale 이 있다.
+effect "자신감" {
+  id = "s8.lua-effect.confidence",
+  description = "적 부대 격파 시 자신의 전의 {value} 증가",
+  unit_action_end = function(unit, value)
+    if unit.destroyed > 0 and unit:add_morale(value * unit.destroyed) > 0 then
+      return "이 기세로 밀어붙인다!"
+    end
+  end,
+}
+
+effect "사기발호" {
+  id = "s8.lua-effect.rally",
+  description = "적 부대 격파 시 아군 전체 전의 {value} 증가",
+  unit_action_end = function(unit, value)
+    if unit.destroyed == 0 then return nil end
+    local raised = 0
+    for _, u in ipairs(battle.units()) do
+      if u.ally and u.soldiers > 0 then raised = raised + u:add_morale(value * unit.destroyed) end
+    end
+    if raised > 0 then return "모두 힘을 내라! 적이 무너진다!" end
+  end,
+}
+
+effect "난폭" {
+  id = "s8.lua-effect.brutal",
+  description = "전의가 70 미만이면 매 턴 주변 아군 전의 {value} 감소",
+  turn_start = function(unit, value)
+    if unit.soldiers == 0 or unit.morale >= 70 then return nil end
+    local lowered = 0
+    for _, u in ipairs(battle.units()) do
+      if u.ally and not u.self and u.soldiers > 0 and u.distance <= 1 then
+        lowered = lowered - u:add_morale(-value)
+      end
+    end
+    if lowered > 0 then return "꾸물대지 마라!" end
+  end,
+}

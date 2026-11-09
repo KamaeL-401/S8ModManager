@@ -21,6 +21,7 @@ public sealed unsafe class BattleWorld : IDisposable
     private readonly Dictionary<ulong, GameObject> units = [];
     private readonly Dictionary<ushort, GameObject> officers = [];
     private readonly Stack<EventScope> scopes = [];
+    private readonly Dictionary<ulong, (uint Soldiers, bool Defending)> lastSeen = [];
     private GameScene? scene;
 
     public BattleWorld(GameWorld world) => World = world;
@@ -41,6 +42,11 @@ public sealed unsafe class BattleWorld : IDisposable
     public IReadOnlyCollection<GameObject> Officers => officers.Values;
 
     public IReadOnlyList<GameObject> EventUnits { get; private set; } = [];
+
+    // Units that had soldiers at the previous battle event and have none now (or left the
+    // battle), with their side. At a unit's action end these are the units its action
+    // destroyed.
+    public IReadOnlyList<(ulong Id, bool Defending)> Destroyed { get; private set; } = [];
 
     public GameObject? FindUnit(ulong id) => units.GetValueOrDefault(id);
 
@@ -71,6 +77,15 @@ public sealed unsafe class BattleWorld : IDisposable
         // callback returns. Restore the outer callback's tokens afterwards.
         scopes.Push(new(CurrentEvent, EventUnits, units.ToDictionary(
             pair => pair.Key, pair => pair.Value.GetComponent<BattleUnitComponent>()!.Token)));
+
+        var destroyed = new List<(ulong, bool)>();
+        foreach (var (id, seen) in lastSeen)
+            if (seen.Soldiers > 0 && !records.Any(record => record.Identity == id && record.Soldiers > 0))
+                destroyed.Add((id, seen.Defending));
+        lastSeen.Clear();
+        foreach (var record in records)
+            lastSeen[record.Identity] = (record.Soldiers, record.Side != 0);
+        Destroyed = destroyed;
 
         var presentUnits = new HashSet<ulong>();
         var presentOfficers = new HashSet<ushort>();
@@ -159,6 +174,8 @@ public sealed unsafe class BattleWorld : IDisposable
 
         officers.Clear();
         units.Clear();
+        lastSeen.Clear();
+        Destroyed = [];
         SessionId = 0;
         scene = null;
     }

@@ -149,7 +149,8 @@ internal enum Operation
     WatchCityIncome,
     WatchBattleStat,
     AddBattleStat,
-    ReadBattleStatUnit
+    ReadBattleStatUnit,
+    AddBattleMorale
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -195,7 +196,7 @@ public static unsafe class Native
             Operation.ReadPlayerPrivilege or Operation.ReadCityName => NativeCapability.GameData,
             Operation.ReadWorldSaveData or Operation.StageWorldSaveData => NativeCapability.GameData,
             Operation.ReadCityMarchResult => NativeCapability.GameData,
-            Operation.ReadBattleUnits or Operation.SetBattleSoldiers or Operation.ReadBattleSoldiers or Operation.GetBattleContext or Operation.GetWorldContext or
+            Operation.ReadBattleUnits or Operation.SetBattleSoldiers or Operation.AddBattleMorale or Operation.ReadBattleSoldiers or Operation.GetBattleContext or Operation.GetWorldContext or
             Operation.GetPersonality or Operation.ReadPersonalityName or Operation.ReadPersonalityDescription
                 => NativeCapability.GameData,
             Operation.InspectMemory or Operation.ReadMemory or Operation.WriteMemory or Operation.GetSession
