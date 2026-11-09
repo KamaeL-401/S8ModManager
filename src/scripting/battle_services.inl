@@ -117,19 +117,40 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
     return static_cast<int>(Status::StaleSession);
 
   // Morale belongs to the effect's whole side (a trait raising every ally's morale), so
-  // it is open for any unit of the event. The game has no setter: the byte at model +80
-  // is what its own morale reads (slot +B0) return.
+  // it is open for any unit of the event. This follows the game's own morale effect
+  // 1D69DB0 (caught writing the morale of a unit the 고무 tactic raised, 2026-11-09): the
+  // morale object (slot +C0, model +78, morale at +8) is set through 1E41620 between the
+  // unit's floor 1E40520 and the game's maximum (config +1AC8), then an entry of the
+  // battle's popup queue (1D66760 via 750620 on [[model +10]] +A8) gets the unit and the
+  // change: state 1 at +8, unit at +10, change at +18. That entry shows the rising or
+  // falling morale over the unit.
   if (operation == Operation::AddBattleMorale) {
     if (data || bytes || argument < -100 || argument > 100)
       return static_cast<int>(Status::InvalidApi);
+    using Slot = void *(*)(void *);
+    auto *morale = reinterpret_cast<Slot>(native_ui_module + 0x1E3A5C0)(found->unit);
     auto *model = native_field<void *>(found->unit, 8);
-    if (!model)
+    if (!morale || !model)
       return static_cast<int>(Status::StaleSession);
-    auto *morale = static_cast<std::uint8_t *>(model) + 0x80;
-    const int current = *morale;
-    const int next = std::clamp(current + static_cast<int>(argument), 0, std::max(current, 100));
-    *morale = static_cast<std::uint8_t>(next);
+    const int current = native_field<std::uint8_t>(morale, 8);
+    const int floor = reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E40520)(native_field<void *>(morale, 0));
+    auto *config = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x685840)();
+    const int maximum = native_field<std::int32_t>(config, 0x1AC8);
+    int next = current + static_cast<int>(argument);
+    next = next >= maximum ? maximum : std::max(next, floor);
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1E41620)(morale, next);
+    next = native_field<std::uint8_t>(morale, 8);
     found->record.morale = next;
+    if (next != current) {
+      auto *owner = native_field<void **>(model, 0x10);
+      auto *queue = owner ? static_cast<std::byte *>(*owner) + 0xA8 : nullptr;
+      auto *entry = queue ? reinterpret_cast<std::byte *(*)(void *)>(native_ui_module + 0x750620)(queue) : nullptr;
+      if (entry && native_field<std::int32_t>(entry, 8) == 0) {
+        native_field<void *>(entry, 0x10) = found->unit;
+        native_field<std::int32_t>(entry, 0x18) = next - current;
+        native_field<std::int32_t>(entry, 8) = 1;
+      }
+    }
     return next;
   }
 

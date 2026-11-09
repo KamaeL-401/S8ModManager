@@ -259,7 +259,7 @@ effect "우천 방어" {
   end,
 }
 
--- 전의 효과. unit.morale = 전의, unit:add_morale(n) = 전의를 바꾼다(0~100 안으로 자른다).
+-- 전의 효과. unit.morale = 전의, unit:add_morale(n) = 전의를 바꾼다(게임처럼 증감 연출이 뜬다).
 -- unit.destroyed = 지난 전투 사건 뒤로 병력이 0이 된 적 부대 수. 행동 끝(unit_action_end)
 -- 에서는 이 부대의 행동이 격파한 적 부대 수다.
 -- battle.units() = 전투의 모든 부대(ally 같은 편, self 자기 자신, distance 육각 칸 거리),

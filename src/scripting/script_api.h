@@ -200,8 +200,9 @@ namespace s8::scripting {
   // event, which is raised only after WatchBattleStat (target 1).
 
   // AddBattleMorale: during a battle event, adds argument (signed) to the morale of the
-  // unit whose token is target, any unit of the event, and returns the new morale. The
-  // result is kept in 0..100 (a unit already above 100 is not raised further).
+  // unit whose token is target, any unit of the event, and returns the new morale. As the
+  // game's own morale effect does: kept between the unit's floor and the game's maximum,
+  // and the change shown over the unit.
 
   // NewUiId: a positive number unique in the process, for menu and window-row actions
   // and dialog, menu and options-tab owners. Events carry these numbers without the

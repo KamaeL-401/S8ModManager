@@ -43,7 +43,8 @@ public sealed unsafe class BattleUnitComponent : Component
     public bool Defending { get; private set; }
 
     // Adds to this unit's morale (any unit of the current event, allies or enemies); the
-    // result stays in 0..100. Returns the change actually made.
+    // result stays between the unit's floor and the game's maximum, and the game shows the
+    // change over the unit. Returns the change actually made.
     public int AddMorale(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(amount, -100);
