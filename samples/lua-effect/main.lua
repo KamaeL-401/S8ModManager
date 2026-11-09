@@ -193,14 +193,14 @@ effect "고양 공격" {
 -- 부대의 무력은 그 부대 무장 가운데 가장 높은 무력으로 본다.
 effect "약자 공격" {
   id = "s8.lua-effect.prey-on-weak",
-  description = "무력 85 미만 부대 상대시 공격력 {value} 증가",
+  description = "상대 부대 최고 무력이 85 미만이면 병종 전법 공격력 {value} 증가",
   battle_stat = function(officer, value, e)
-    if e.kind ~= "attack" or not e.opponent then return nil end
-    local strongest = 0
+    if e.kind ~= "attack" or e.tactic_kind < 1 or e.tactic_kind > 4 or not e.opponent then return nil end
+    local strongest
     for _, member in ipairs(e.opponent.officers) do
-      if member.strength > strongest then strongest = member.strength end
+      strongest = math.max(strongest or 0, member.strength)
     end
-    if strongest > 0 and strongest < 85 then return value end
+    if strongest and strongest < 85 then return value end
   end,
 }
 
