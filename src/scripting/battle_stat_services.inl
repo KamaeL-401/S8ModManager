@@ -41,7 +41,10 @@ struct BattleStatUnit {
   // 2 south-east, 3 south, 4 south-west, 5 north-west; 255 with no wind). Clear, cloudy,
   // rain, strengths 0..3 and south were matched with the screen, the wind set by the 풍변
   // tactic (2026-11-09).
-  std::int32_t weather, wind, wind_direction, reserved;
+  std::int32_t weather, wind, wind_direction;
+  // Move requests only: what one open-ground tile (terrain 2) costs the unit's troop, from
+  // the per-terrain costs at troop +16 the pathfinder reads (1D73E00). 0 otherwise.
+  std::int32_t step_cost;
 };
 
 static_assert(sizeof(BattleStatUnit) == 192);
@@ -179,6 +182,49 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
   battle_stat_dispatching = false;
   const auto adjusted = std::clamp<std::int64_t>(static_cast<std::int64_t>(amount) + delta, 0, 0x7FFFFFFF);
   return (result & ~std::uint64_t{0xFFFFFFFF}) | static_cast<std::uint32_t>(adjusted);
+}
+
+// Move range. 1D789B0 starts the pathfinder for a request: +20 the movement budget (60 for
+// every troop in a battle, measured 2026-11-09; 0xFFFE for the AI's unbounded searches),
+// +28 the unit. Troops differ only by what each tile costs them. The event BattleStatRequested
+// goes out with owner 2 and the budget; the change is applied to this call only, and the
+// request is restored after, because the caller may hand the same request in again.
+ui_detail::Hook move_budget_hook{};
+
+std::uint64_t move_budget(void *finder, std::uint32_t *request, void *a3, void *a4) {
+  using Original = std::uint64_t (*)(void *, std::uint32_t *, void *, void *);
+  const auto original = reinterpret_cast<Original>(move_budget_hook.original);
+  if (!request || !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
+    return original(finder, request, a3, a4);
+  const auto budget = request[8];
+  void *unit = *reinterpret_cast<void **>(request + 10);
+  if (budget >= 0xFFFE)
+    return original(finder, request, a3, a4);
+  std::unique_lock guard(dispatch_lock, std::try_to_lock);
+  BattleStatUnit record{};
+  if (!guard || !read_battle_stat_unit(unit, record.self))
+    return original(finder, request, a3, a4);
+  count_battle_sides(record.self.side, record);
+  const auto variant = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A650)(unit);
+  if (auto *troop = reinterpret_cast<std::byte *(*)(void *, std::uint8_t)>(native_ui_module + 0x1E3A8E0)(unit, variant)) {
+    const auto cost = native_field<std::uint8_t>(troop, 0x16 + 2);
+    record.step_cost = cost == 0xFF ? 0 : cost;
+  }
+
+  battle_stat_dispatching = true;
+  battle_stat_delta = 0;
+  battle_stat_unit = &record;
+  dispatch_mod_event(Event::BattleStatRequested, 2, static_cast<int>(budget));
+  const auto delta = battle_stat_delta;
+  battle_stat_unit = nullptr;
+  battle_stat_dispatching = false;
+  guard.unlock();
+  if (!delta)
+    return original(finder, request, a3, a4);
+  request[8] = static_cast<std::uint32_t>(std::clamp<std::int64_t>(budget + delta, 0, 0xFFFD));
+  const auto result = original(finder, request, a3, a4);
+  request[8] = budget;
+  return result;
 }
 
 std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std::uint64_t target, void *data,

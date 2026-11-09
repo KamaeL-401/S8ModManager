@@ -194,7 +194,8 @@ namespace s8::scripting {
   // computes on; it is skipped (the game's amount kept) while another dispatch runs.
 
   // BattleStatRequested: the game computed a battle unit's final attack (owner 0) or
-  // defense (owner 1) for one exchange, action = the value. ReadBattleStatUnit copies the
+  // defense (owner 1) for one exchange, action = the value; or (owner 2) it is about to find
+  // where a unit can move, action = the movement budget. ReadBattleStatUnit copies the
   // unit (BattleStatUnit: the BattleUnitRecord, then morale) into data; AddBattleStat
   // (target = signed delta) adds to the value, kept >= 0. Both are refused outside the
   // event, which is raised only after WatchBattleStat (target 1).

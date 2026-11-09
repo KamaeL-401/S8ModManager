@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense }
+public enum BattleStatKind { Attack, Defense, Move }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct BattleStatSideRecord
@@ -21,7 +21,7 @@ internal struct BattleStatUnitRecord
     public int Tactic, TacticKind;
     public int Allies, Enemies;
     public int Weather, Wind, WindDirection;
-    private int reserved;
+    public int StepCost;
 }
 
 // One side of an exchange. Officers are the unit's (0xFFFF for an empty place), each
@@ -82,6 +82,7 @@ public sealed class BattleStatRequest
         Weather = unit.Weather;
         Wind = unit.Wind;
         WindDirection = unit.WindDirection;
+        StepCost = unit.StepCost;
     }
 
     public ulong SessionId { get; }
@@ -103,6 +104,8 @@ public sealed class BattleStatRequest
     public int Weather { get; }
     public int Wind { get; }
     public int WindDirection { get; }
+    // Move only: what one open-ground tile costs this unit's troop (the budget is 60).
+    public int StepCost { get; }
     public long Delta { get; set; }
 }
 
@@ -127,7 +130,7 @@ public sealed unsafe partial class GameWorld
     {
         BattleStatUnitRecord unit;
         Native.Call(Operation.ReadBattleStatUnit, 0, 0, &unit, (uint)sizeof(BattleStatUnitRecord));
-        var request = new BattleStatRequest(SessionId, owner == 0 ? BattleStatKind.Attack : BattleStatKind.Defense, value, unit);
+        var request = new BattleStatRequest(SessionId, owner switch { 0 => BattleStatKind.Attack, 1 => BattleStatKind.Defense, _ => BattleStatKind.Move }, value, unit);
         battleStatRequested?.Invoke(request);
         if (request.Delta != 0)
             Native.Call(Operation.AddBattleStat, unchecked((ulong)request.Delta));

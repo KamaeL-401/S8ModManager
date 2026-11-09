@@ -547,7 +547,8 @@ public sealed class LuaMod : ScriptMod
                 if (held is not { } h)
                     continue;
                 var e = new Table(script);
-                e["kind"] = request.Kind == BattleStatKind.Attack ? "attack" : "defense";
+                e["kind"] = request.Kind switch { BattleStatKind.Attack => "attack", BattleStatKind.Defense => "defense", _ => "move" };
+                e["step_cost"] = (double)request.StepCost;
                 e["amount"] = (double)request.Amount;
                 e["morale"] = (double)request.Self.Morale;
                 e["soldiers"] = (double)request.Self.Soldiers;

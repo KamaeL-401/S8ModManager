@@ -1358,6 +1358,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1D85B60, reinterpret_cast<void *>(&battle_select_unit), &battle_select_hook},
         {0x751130, reinterpret_cast<void *>(&battle_state_machine_destroy), &battle_destroy_hook},
         {0x1E2D5D0, reinterpret_cast<void *>(&battle_stat), &battle_stat_hook},
+        {0x1D789B0, reinterpret_cast<void *>(&move_budget), &move_budget_hook},
         {0x3C190, reinterpret_cast<void *>(&native_ui_selected), &native_ui_select_hook},
         {0x1631F60, reinterpret_cast<void *>(&native_ui_button_hover), &native_ui_button_hover_hook},
         {0x392D0, reinterpret_cast<void *>(&native_ui_dialog_initialized), &native_ui_dialog_hook},
