@@ -83,6 +83,13 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     maximum = 254;
     break;
   case 7:
+    // Harvest, the index after the table: bit 10 of the city's flags at +120, set in July
+    // by the monthly events 1C74440 for the cities its roll picks (풍작) and read by the
+    // grain income 17A71B0. No game accessor; read and changed here.
+    if (index == std::size(city)) {
+      maximum = 1;
+      break;
+    }
     if (index >= std::size(city))
       return static_cast<int>(Status::InvalidApi);
     get = city[index].get;
@@ -93,7 +100,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   }
 
   if ((adding && !add) || (!reading && !adding && static_cast<std::uint64_t>(request.value) > maximum) ||
-      (!reading && !adding && request.kind == 7 && !set) ||
+      (!reading && !adding && request.kind == 7 && !set && index != std::size(city)) ||
       ((request.kind == 1 || request.kind == 2) && index != 0))
     return static_cast<int>(Status::InvalidApi);
 
@@ -130,6 +137,13 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
                                         &id, sizeof(id), &copied))
       return static_cast<int>(Status::InvalidBinding);
     return id;
+  }
+
+  if (request.kind == 7 && index == std::size(city)) {
+    auto &flags = *reinterpret_cast<std::uint16_t *>(static_cast<std::byte *>(record) + 0x120);
+    if (!reading)
+      flags = value ? flags | 0x10 : flags & ~0x10;
+    return (flags & 0x10) ? 1 : 0;
   }
 
   if (adding)

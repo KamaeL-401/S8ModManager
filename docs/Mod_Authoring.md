@@ -85,7 +85,7 @@ effect "부상병 회복" {
 
 **무장 값**(읽고 쓰기): `leadership`, `strength`, `intelligence`, `politics`, `charm`, `gold`, `action_points`, `civil_fame`, `martial_fame`, `infamy`. 읽기만: `id`.
 
-**도시 값**(읽고 쓰기): `gold`, `grain`, `troops`, `development`, `commerce`, `defense`, `technology`, `revolt`, `public_order`(치안 0~100), `development_limit`, `commerce_limit`, `defense_limit`, `troop_limit`. 읽기만: `id`, `name`, `technology_limit`, `public_order_limit`(늘 100).
+**도시 값**(읽고 쓰기): `gold`, `grain`, `troops`, `development`, `commerce`, `defense`, `technology`, `revolt`, `public_order`(치안 0~100), `harvest`(그해 풍작이면 1, 게임은 7월에 굴림), `development_limit`, `commerce_limit`, `defense_limit`, `troop_limit`. 읽기만: `id`, `name`, `technology_limit`, `public_order_limit`(늘 100).
 
 ### 기재 효과
 

@@ -83,6 +83,8 @@ public readonly struct City : IEquatable<City>
     public long Revolt { get => Get(CityValue.Revolt); set => Set(CityValue.Revolt, value); }
     // 치안, 0..100.
     public long PublicOrder { get => Get(CityValue.PublicOrder); set => Set(CityValue.PublicOrder, value); }
+    // 풍작 (bumper harvest) this year: 1 or 0. The game rolls it in July.
+    public long Harvest { get => Get(CityValue.Harvest); set => Set(CityValue.Harvest, value); }
     public long DevelopmentLimit { get => Get(CityValue.DevelopmentLimit); set => Set(CityValue.DevelopmentLimit, value); }
     public long CommerceLimit { get => Get(CityValue.CommerceLimit); set => Set(CityValue.CommerceLimit, value); }
     public long DefenseLimit { get => Get(CityValue.DefenseLimit); set => Set(CityValue.DefenseLimit, value); }

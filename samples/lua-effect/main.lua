@@ -69,6 +69,22 @@ for _, f in ipairs(seasonal) do
   }
 end
 
+-- 풍작기원. 게임은 7월에 도시마다 한 번 풍작을 굴리고(게임 설정의 확률), 뽑힌 도시는
+-- city.harvest 가 1이 되어 그해 군량 수입이 늘어난다. 여기서는 게임이 뽑지 않은 도시에
+-- {value}% 확률로 한 번 더 굴린다(게임의 판정 뒤에 돈다, 2026-11-09 확인).
+effect "풍작기원" {
+  id = "s8.lua-effect.harvest-prayer",
+  description = "소속 도시 7월 풍작 확률 {value}% 증가",
+  month_changed = function(officer, value, e)
+    if e.month ~= 7 then return nil end
+    local city = e.city
+    if city.harvest == 1 or math.random(100) > value then return nil end
+    city.harvest = 1
+    log(string.format("%d.%d 풍작기원 (무장 %d): %s 풍작으로 바꿈", e.year, e.month, officer.id, city.name))
+    return "올해는 풍년이 들겠구나!"
+  end,
+}
+
 -- 수입 효과. 게임이 도시 수입(금·군량·병사)을 자기 공식과 기재 보정으로 계산한 직후
 -- city_income 이 불리고, 돌려준 값이 그 도시의 수입이 된다(nil 이면 그대로).
 -- 분기 정산, 평정의 예상 수입, AI 판단이 모두 같은 계산을 쓰므로 화면 숫자도 함께 바뀐다.
