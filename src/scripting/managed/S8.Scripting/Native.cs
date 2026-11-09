@@ -71,7 +71,8 @@ public enum ScriptEvent
     SchemeRequested,
     InspectionCostRequested,
     TacticReceiveRequested,
-    TacticUsesRequested
+    TacticUsesRequested,
+    TacticEnvironmentRequested
 }
 
 internal enum Operation
@@ -160,7 +161,8 @@ internal enum Operation
     WatchInspectionCost,
     AddInspectionCost,
     WatchTacticReceive,
-    WatchTacticUses
+    WatchTacticUses,
+    WatchTacticEnvironment
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -215,7 +217,7 @@ public static unsafe class Native
             Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or
             Operation.WatchInspectionCost or Operation.AddInspectionCost or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
-            Operation.WatchTacticReceive or Operation.WatchTacticUses
+            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
             Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,

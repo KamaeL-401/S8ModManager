@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses }
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct BattleStatSideRecord
@@ -128,6 +128,7 @@ public sealed unsafe partial class GameWorld
 
     private Action<BattleStatRequest>? tacticReceiveRequested;
     private Action<BattleStatRequest>? tacticUsesRequested;
+    private Action<BattleStatRequest>? tacticEnvironmentRequested;
 
     // Set Delta to -1 to block this tactic effect on the receiving unit.
     public event Action<BattleStatRequest>? TacticReceiveRequested
@@ -169,6 +170,25 @@ public sealed unsafe partial class GameWorld
         }
     }
 
+    // Amount is the primary environmental condition code. A positive Delta bypasses it.
+    public event Action<BattleStatRequest>? TacticEnvironmentRequested
+    {
+        add
+        {
+            if (tacticEnvironmentRequested == null)
+                Native.Call(Operation.WatchTacticEnvironment, 1);
+            tacticEnvironmentRequested += value;
+        }
+        remove
+        {
+            if (tacticEnvironmentRequested == null)
+                return;
+            tacticEnvironmentRequested -= value;
+            if (tacticEnvironmentRequested == null)
+                Native.Call(Operation.WatchTacticEnvironment);
+        }
+    }
+
     private bool DispatchBattleStat(int owner, int value)
     {
         BattleStatUnitRecord unit;
@@ -178,6 +198,8 @@ public sealed unsafe partial class GameWorld
             tacticReceiveRequested?.Invoke(request);
         else if (request.Kind == BattleStatKind.TacticUses)
             tacticUsesRequested?.Invoke(request);
+        else if (request.Kind == BattleStatKind.TacticEnvironment)
+            tacticEnvironmentRequested?.Invoke(request);
         else
             battleStatRequested?.Invoke(request);
         if (request.Delta != 0)

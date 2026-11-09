@@ -107,7 +107,9 @@ internal static class Prelude
             if tactic_receive ~= nil and type(tactic_receive) ~= "function" then error("tactic_receive: 함수가 필요합니다.", 2) end
             local tactic_uses = spec.tactic_uses
             if tactic_uses ~= nil and type(tactic_uses) ~= "function" then error("tactic_uses: 함수가 필요합니다.", 2) end
-            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income, stat, scheme, inspection_cost, tactic_receive, tactic_uses))
+            local tactic_environment = spec.tactic_environment
+            if tactic_environment ~= nil and type(tactic_environment) ~= "function" then error("tactic_environment: 함수가 필요합니다.", 2) end
+            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income, stat, scheme, inspection_cost, tactic_receive, tactic_uses, tactic_environment))
           end
         end
         log = wrap(raw.log)

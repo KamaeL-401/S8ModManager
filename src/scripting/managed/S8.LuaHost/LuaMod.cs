@@ -23,6 +23,7 @@ public sealed class LuaMod : ScriptMod
     private readonly List<(string Id, DynValue Function)> statEffects = [];
     private readonly List<(string Id, DynValue Function)> tacticReceiveEffects = [];
     private readonly List<(string Id, DynValue Function)> tacticUsesEffects = [];
+    private readonly List<(string Id, DynValue Function)> tacticEnvironmentEffects = [];
     private readonly List<(string Id, DynValue Function)> schemeEffects = [];
     private readonly List<(string Id, DynValue Function)> inspectionCostEffects = [];
     private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
@@ -78,6 +79,9 @@ public sealed class LuaMod : ScriptMod
         if (tacticUsesEffects.Count != 0)
             World.TacticUsesRequested -= RunBattleStat;
         tacticUsesEffects.Clear();
+        if (tacticEnvironmentEffects.Count != 0)
+            World.TacticEnvironmentRequested -= RunBattleStat;
+        tacticEnvironmentEffects.Clear();
         if (schemeEffects.Count != 0)
             World.SchemeRequested -= RunScheme;
         schemeEffects.Clear();
@@ -331,8 +335,9 @@ public sealed class LuaMod : ScriptMod
         var inspectionCost = a[10].IsNil() ? null : Function(a, 10);
         var tacticReceive = a[11].IsNil() ? null : Function(a, 11);
         var tacticUses = a[12].IsNil() ? null : Function(a, 12);
+        var tacticEnvironment = a[13].IsNil() ? null : Function(a, 13);
         if (start == null && action == null && end == null && month == null && income == null && stat == null &&
-            scheme == null && inspectionCost == null && tacticReceive == null && tacticUses == null)
+            scheme == null && inspectionCost == null && tacticReceive == null && tacticUses == null && tacticEnvironment == null)
             throw new ArgumentException("전투·도시·계략·견문·전법 효과 처리기를 하나 이상 정의해야 합니다.");
         Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
         if (month != null)
@@ -381,6 +386,12 @@ public sealed class LuaMod : ScriptMod
             if (tacticUsesEffects.Count == 0)
                 World.TacticUsesRequested += RunBattleStat;
             tacticUsesEffects.Add((id, tacticUses));
+        }
+        if (tacticEnvironment != null)
+        {
+            if (tacticEnvironmentEffects.Count == 0)
+                World.TacticEnvironmentRequested += RunBattleStat;
+            tacticEnvironmentEffects.Add((id, tacticEnvironment));
         }
         return [];
     }
@@ -607,7 +618,14 @@ public sealed class LuaMod : ScriptMod
             }
         }
 
-        foreach (var (effectId, function) in receiving ? tacticReceiveEffects : limitingUses ? tacticUsesEffects : statEffects)
+        var effects = request.Kind switch
+        {
+            BattleStatKind.TacticReceive => tacticReceiveEffects,
+            BattleStatKind.TacticUses => tacticUsesEffects,
+            BattleStatKind.TacticEnvironment => tacticEnvironmentEffects,
+            _ => statEffects
+        };
+        foreach (var (effectId, function) in effects)
         {
             bool handled = false;
             for (int i = 0; i < count && !handled; ++i)
@@ -636,6 +654,7 @@ public sealed class LuaMod : ScriptMod
     {
         bool receiving = request.Kind == BattleStatKind.TacticReceive;
         bool limitingUses = request.Kind == BattleStatKind.TacticUses;
+        bool bypassing = request.Kind == BattleStatKind.TacticEnvironment;
         var e = new Table(vm);
         e["kind"] = request.Kind switch
         {
@@ -645,10 +664,13 @@ public sealed class LuaMod : ScriptMod
             BattleStatKind.BurnDamage => "burn_damage",
             BattleStatKind.TacticReceive => "tactic_receive",
             BattleStatKind.TacticUses => "tactic_uses",
+            BattleStatKind.TacticEnvironment => "tactic_environment",
             _ => throw new ArgumentOutOfRangeException(nameof(request.Kind))
         };
         e["step_cost"] = (double)request.StepCost;
         e["amount"] = (double)request.Amount;
+        if (bypassing)
+            e["condition"] = (double)request.Amount;
         e["morale"] = (double)request.Self.Morale;
         e["soldiers"] = (double)request.Self.Soldiers;
         e["capacity"] = (double)request.Self.Capacity;
@@ -669,6 +691,11 @@ public sealed class LuaMod : ScriptMod
         try
         {
             var result = vm.Call(function, Entity(true, officer), DynValue.NewNumber(value), DynValue.NewTable(e));
+            if (bypassing && result.Type == DataType.Boolean && result.Boolean)
+            {
+                request.Delta = 1;
+                return true;
+            }
             if (receiving && result.Type == DataType.Boolean && !result.Boolean)
             {
                 request.Delta = -1;
@@ -679,7 +706,7 @@ public sealed class LuaMod : ScriptMod
                 long limit = (long)Math.Floor(Math.Clamp(result.Number, 0, request.Amount));
                 request.Delta = Math.Min(request.Delta, limit - request.Amount);
             }
-            else if (!receiving && !limitingUses && result.Type == DataType.Number)
+            else if (!receiving && !limitingUses && !bypassing && result.Type == DataType.Number)
                 request.Delta += (long)Math.Floor(result.Number);
         }
         catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }

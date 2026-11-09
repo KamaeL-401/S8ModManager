@@ -52,6 +52,7 @@ static_assert(sizeof(BattleStatUnit) == 192);
 std::atomic<bool> battle_stat_watched{false};
 std::atomic<unsigned> tactic_receive_watchers{0};
 std::atomic<unsigned> tactic_uses_watchers{0};
+std::atomic<unsigned> tactic_environment_watchers{0};
 thread_local bool battle_stat_dispatching = false;
 thread_local std::int64_t battle_stat_delta = 0;
 thread_local const BattleStatUnit *battle_stat_unit = nullptr;
@@ -147,7 +148,8 @@ std::int64_t dispatch_battle_stat(int kind, int amount, const BattleStatUnit &un
   battle_stat_dispatching = true;
   battle_stat_delta = 0;
   battle_stat_unit = &unit;
-  const auto event = kind == 5 ? Event::TacticUsesRequested
+  const auto event = kind == 6 ? Event::TacticEnvironmentRequested
+                   : kind == 5 ? Event::TacticUsesRequested
                    : kind == 4 ? Event::TacticReceiveRequested : Event::BattleStatRequested;
   dispatch_mod_event(event, kind, amount);
   battle_stat_unit = nullptr;
@@ -291,6 +293,72 @@ void install_burn_damage_site(std::uintptr_t module) {
 }
 
 ui_detail::Hook soldier_heal_hook{}, abnormal_state_end_hook{}, morale_tactic_hook{}, tactic_list_hook{};
+ui_detail::Hook tactic_effect_factory_hook{}, tactic_environment_hook{}, tactic_target_environment_hook{},
+    tactic_targets_hook{}, tactic_target_check_hook{}, tactic_affected_cells_hook{}, tactic_prepare_hook{};
+
+thread_local void *unrestricted_tactic_effect = nullptr;
+
+struct TacticEnvironmentScope {
+  void *previous = unrestricted_tactic_effect;
+
+  TacticEnvironmentScope(void **entry, void *caster, void *level = nullptr) {
+    unrestricted_tactic_effect = nullptr;
+    if (!entry || !caster || !tactic_environment_watchers.load(std::memory_order_relaxed) || battle_stat_dispatching)
+      return;
+    auto *tactic = static_cast<std::byte *>(entry[0]);
+    const auto rank = native_field<std::uint32_t>(entry, 8);
+    if (!tactic || rank < 1 || rank > 3)
+      return;
+    if (!level)
+      level = tactic + 0x10 + (rank - 1) * 0x22;
+    auto *effect = static_cast<std::byte *>(level) + 6;
+    const auto condition = native_field<std::uint16_t>(effect, 0);
+    if (condition != 9 && (condition < 25 || condition > 29))
+      return;
+    std::unique_lock guard(dispatch_lock, std::try_to_lock);
+    BattleStatUnit unit{};
+    if (!guard || !read_battle_stat_unit(caster, unit.self))
+      return;
+    unit.tactic = native_field<std::uint8_t>(tactic, 8);
+    unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
+    count_battle_sides(unit.self.side, unit);
+    if (dispatch_battle_stat(6, condition, unit) > 0)
+      unrestricted_tactic_effect = effect;
+  }
+
+  ~TacticEnvironmentScope() { unrestricted_tactic_effect = previous; }
+};
+
+void *create_tactic_effect(void *storage, void *effect) {
+  const auto original = reinterpret_cast<void *(*)(void *, void *)>(tactic_effect_factory_hook.original);
+  if (!effect || effect != unrestricted_tactic_effect)
+    return original(storage, effect);
+  // Only the primary effect loses its environmental condition. The secondary effect
+  // (for example, ignition on a flammable tile) keeps its original factory input.
+  std::uint16_t copy[7];
+  std::memcpy(copy, effect, sizeof(copy));
+  copy[0] = 2; // Unrestricted damage effect, with the same power and target parameters.
+  return original(storage, copy);
+}
+
+template <ui_detail::Hook &hook, typename... Args>
+std::uint64_t check_tactic_environment(void **entry, void *caster, Args... args) {
+  const auto original = reinterpret_cast<std::uint64_t (*)(void **, void *, Args...)>(hook.original);
+  const TacticEnvironmentScope scope(entry, caster);
+  return original(entry, caster, args...);
+}
+
+void tactic_affected_cells(void *caster, void **entry, void *cell, void *target, void *affected, void *blocked) {
+  const auto original = reinterpret_cast<decltype(&tactic_affected_cells)>(tactic_affected_cells_hook.original);
+  const TacticEnvironmentScope scope(entry, caster);
+  original(caster, entry, cell, target, affected, blocked);
+}
+
+void prepare_tactic_effects(void **context) {
+  const auto original = reinterpret_cast<decltype(&prepare_tactic_effects)>(tactic_prepare_hook.original);
+  const TacticEnvironmentScope scope(static_cast<void **>(context[0]), context[1], context[2]);
+  original(context);
+}
 
 std::uint64_t initialize_tactic_list(void **list) {
   const auto original = reinterpret_cast<std::uint64_t (*)(void **)>(tactic_list_hook.original);
@@ -347,8 +415,10 @@ std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std:
     battle_stat_watched.store(target != 0);
     return 0;
   }
-  if (operation == Operation::WatchTacticReceive || operation == Operation::WatchTacticUses) {
-    auto &watchers = operation == Operation::WatchTacticUses ? tactic_uses_watchers : tactic_receive_watchers;
+  if (operation == Operation::WatchTacticReceive || operation == Operation::WatchTacticUses ||
+      operation == Operation::WatchTacticEnvironment) {
+    auto &watchers = operation == Operation::WatchTacticEnvironment ? tactic_environment_watchers
+                   : operation == Operation::WatchTacticUses ? tactic_uses_watchers : tactic_receive_watchers;
     if (target)
       watchers.fetch_add(1, std::memory_order_relaxed);
     else
@@ -358,7 +428,7 @@ std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std:
   if (operation != Operation::AddBattleStat && operation != Operation::ReadBattleStatUnit)
     return std::nullopt;
   if ((script_callback_event != Event::BattleStatRequested && script_callback_event != Event::TacticReceiveRequested &&
-       script_callback_event != Event::TacticUsesRequested) ||
+       script_callback_event != Event::TacticUsesRequested && script_callback_event != Event::TacticEnvironmentRequested) ||
       !battle_stat_dispatching || !battle_stat_unit)
     return static_cast<int>(Status::InvalidBinding);
   if (operation == Operation::ReadBattleStatUnit) {

@@ -365,6 +365,14 @@ effect "전법 사용 횟수 제한" {
   end,
 }
 
+effect "대군사" {
+  id = "s8.lua-effect.grand-strategist",
+  description = "군략·둔갑 전법의 지형·날씨 제약 해제(낙뢰 제외, 염상 지형 제약 유지)",
+  tactic_environment = function(officer, value, e)
+    return e.tactic ~= 35 and (e.tactic_kind == 5 or e.tactic_kind == 7)
+  end,
+}
+
 effect "파괴공작" {
   id = "s8.lua-effect.saboteur",
   description = "파괴·선동 효과 {value}% 증가",
