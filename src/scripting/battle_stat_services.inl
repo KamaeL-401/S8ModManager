@@ -50,6 +50,7 @@ struct BattleStatUnit {
 static_assert(sizeof(BattleStatUnit) == 192);
 
 std::atomic<bool> battle_stat_watched{false};
+std::atomic<unsigned> tactic_receive_watchers{0};
 thread_local bool battle_stat_dispatching = false;
 thread_local std::int64_t battle_stat_delta = 0;
 thread_local const BattleStatUnit *battle_stat_unit = nullptr;
@@ -141,7 +142,7 @@ std::int64_t dispatch_battle_stat(int kind, int amount, const BattleStatUnit &un
   battle_stat_dispatching = true;
   battle_stat_delta = 0;
   battle_stat_unit = &unit;
-  dispatch_mod_event(Event::BattleStatRequested, kind, amount);
+  dispatch_mod_event(kind == 4 ? Event::TacticReceiveRequested : Event::BattleStatRequested, kind, amount);
   battle_stat_unit = nullptr;
   battle_stat_dispatching = false;
   return battle_stat_delta;
@@ -282,15 +283,55 @@ void install_burn_damage_site(std::uintptr_t module) {
   }
 }
 
+ui_detail::Hook tactic_receive_hook{};
+
+std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *caster, void **target,
+                                 std::uint32_t power, std::uint64_t context, void *tactic) {
+  using Original = std::uint8_t *(*)(void *, std::uint8_t *, void *, void **, std::uint32_t, std::uint64_t, void *);
+  const auto original = reinterpret_cast<Original>(tactic_receive_hook.original);
+  // The shared unit-effect entry is used by both components of treatment
+  // (restore soldiers and clear an abnormal state). Status 2 leaves other targets alone.
+  if (tactic && target && tactic_receive_watchers.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
+    std::unique_lock guard(dispatch_lock, std::try_to_lock);
+    BattleStatUnit record{};
+    void *recipient = target[3];
+    if (guard && recipient &&
+        reinterpret_cast<bool (*)(void *)>((*reinterpret_cast<void ***>(effect))[4])(effect) &&
+        read_battle_stat_unit(recipient, record.self) &&
+        reinterpret_cast<bool (*)(void *)>((*reinterpret_cast<void ***>(recipient))[14])(recipient)) {
+      record.tactic = native_field<std::uint8_t>(tactic, 8);
+      record.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
+      if (caster == recipient)
+        record.opponent = record.self;
+      else
+        read_battle_stat_unit(caster, record.opponent);
+      count_battle_sides(record.self.side, record);
+      if (dispatch_battle_stat(4, 1, record) < 0) {
+        *result = 2; // The game's no-effect result for a valid unit.
+        return result;
+      }
+    }
+  }
+  return original(effect, result, caster, target, power, context, tactic);
+}
+
 std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std::uint64_t target, void *data,
                                                        std::uint32_t bytes) {
   if (operation == Operation::WatchBattleStat) {
     battle_stat_watched.store(target != 0);
     return 0;
   }
+  if (operation == Operation::WatchTacticReceive) {
+    if (target)
+      tactic_receive_watchers.fetch_add(1, std::memory_order_relaxed);
+    else
+      tactic_receive_watchers.fetch_sub(1, std::memory_order_relaxed);
+    return 0;
+  }
   if (operation != Operation::AddBattleStat && operation != Operation::ReadBattleStatUnit)
     return std::nullopt;
-  if (script_callback_event != Event::BattleStatRequested || !battle_stat_dispatching || !battle_stat_unit)
+  if ((script_callback_event != Event::BattleStatRequested && script_callback_event != Event::TacticReceiveRequested) ||
+      !battle_stat_dispatching || !battle_stat_unit)
     return static_cast<int>(Status::InvalidBinding);
   if (operation == Operation::ReadBattleStatUnit) {
     if (!data || bytes != sizeof(BattleStatUnit) || target)

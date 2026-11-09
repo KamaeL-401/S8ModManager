@@ -67,6 +67,7 @@ public sealed partial class GameWorld
                 return DispatchIncome(officerId, value);
 
             case ScriptEvent.BattleStatRequested:
+            case ScriptEvent.TacticReceiveRequested:
                 return DispatchBattleStat(officerId, value);
 
             case ScriptEvent.SchemeRequested:

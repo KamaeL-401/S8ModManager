@@ -69,7 +69,8 @@ public enum ScriptEvent
     CityIncomeRequested,
     BattleStatRequested,
     SchemeRequested,
-    InspectionCostRequested
+    InspectionCostRequested,
+    TacticReceiveRequested
 }
 
 internal enum Operation
@@ -156,7 +157,8 @@ internal enum Operation
     WatchScheme,
     AddSchemeEffect,
     WatchInspectionCost,
-    AddInspectionCost
+    AddInspectionCost,
+    WatchTacticReceive
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -210,7 +212,7 @@ public static unsafe class Native
             Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory or Operation.SetJewelForceMask or
             Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or
             Operation.WatchInspectionCost or Operation.AddInspectionCost or
-            Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit
+            Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or Operation.WatchTacticReceive
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
             Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,

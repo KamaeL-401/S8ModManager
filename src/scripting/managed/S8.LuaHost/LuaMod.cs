@@ -21,6 +21,7 @@ public sealed class LuaMod : ScriptMod
     private readonly List<(string Id, DynValue Function)> monthly = [];
     private readonly List<(string Id, DynValue Function, string Description)> incomeEffects = [];
     private readonly List<(string Id, DynValue Function)> statEffects = [];
+    private readonly List<(string Id, DynValue Function)> tacticReceiveEffects = [];
     private readonly List<(string Id, DynValue Function)> schemeEffects = [];
     private readonly List<(string Id, DynValue Function)> inspectionCostEffects = [];
     private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
@@ -70,6 +71,9 @@ public sealed class LuaMod : ScriptMod
         if (statEffects.Count != 0)
             World.BattleStatRequested -= RunBattleStat;
         statEffects.Clear();
+        if (tacticReceiveEffects.Count != 0)
+            World.TacticReceiveRequested -= RunBattleStat;
+        tacticReceiveEffects.Clear();
         if (schemeEffects.Count != 0)
             World.SchemeRequested -= RunScheme;
         schemeEffects.Clear();
@@ -321,9 +325,10 @@ public sealed class LuaMod : ScriptMod
         var stat = a[8].IsNil() ? null : Function(a, 8);
         var scheme = a[9].IsNil() ? null : Function(a, 9);
         var inspectionCost = a[10].IsNil() ? null : Function(a, 10);
+        var tacticReceive = a[11].IsNil() ? null : Function(a, 11);
         if (start == null && action == null && end == null && month == null && income == null && stat == null &&
-            scheme == null && inspectionCost == null)
-            throw new ArgumentException("turn_start, unit_action_end, turn_end, month_changed, city_income, battle_stat, scheme, inspection_cost 중 하나는 있어야 합니다.");
+            scheme == null && inspectionCost == null && tacticReceive == null)
+            throw new ArgumentException("전투·도시·계략·견문·전법 효과 처리기를 하나 이상 정의해야 합니다.");
         Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
         if (month != null)
         {
@@ -359,6 +364,12 @@ public sealed class LuaMod : ScriptMod
             if (inspectionCostEffects.Count == 0)
                 World.InspectionCostRequested += RunInspectionCost;
             inspectionCostEffects.Add((id, inspectionCost));
+        }
+        if (tacticReceive != null)
+        {
+            if (tacticReceiveEffects.Count == 0)
+                World.TacticReceiveRequested += RunBattleStat;
+            tacticReceiveEffects.Add((id, tacticReceive));
         }
         return [];
     }
@@ -566,7 +577,8 @@ public sealed class LuaMod : ScriptMod
     {
         if (script == null)
             return;
-        foreach (var (effectId, function) in statEffects)
+        bool receiving = request.Kind == BattleStatKind.TacticReceive;
+        foreach (var (effectId, function) in receiving ? tacticReceiveEffects : statEffects)
         {
             for (int member = 0; member < 3; ++member)
             {
@@ -588,6 +600,7 @@ public sealed class LuaMod : ScriptMod
                     BattleStatKind.Defense => "defense",
                     BattleStatKind.Move => "move",
                     BattleStatKind.BurnDamage => "burn_damage",
+                    BattleStatKind.TacticReceive => "tactic_receive",
                     _ => throw new ArgumentOutOfRangeException(nameof(request.Kind))
                 };
                 e["step_cost"] = (double)request.StepCost;
@@ -606,13 +619,18 @@ public sealed class LuaMod : ScriptMod
                 e["wind"] = (double)request.Wind;
                 e["wind_direction"] = (double)request.WindDirection;
                 if (request.Opponent is { } opponent)
-                    e["opponent"] = SideTable(opponent);
+                    e[receiving ? "caster" : "opponent"] = SideTable(opponent);
                 e["id"] = (double)h.Personality;
                 e["value"] = (double)h.Value;
                 try
                 {
                     var result = script.Call(function, Entity(true, officer), DynValue.NewNumber(h.Value), DynValue.NewTable(e));
-                    if (result.Type == DataType.Number)
+                    if (receiving && result.Type == DataType.Boolean && !result.Boolean)
+                    {
+                        request.Delta = -1;
+                        return;
+                    }
+                    if (!receiving && result.Type == DataType.Number)
                         request.Delta += (long)Math.Floor(result.Number);
                 }
                 catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }

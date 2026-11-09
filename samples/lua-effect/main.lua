@@ -148,6 +148,14 @@ effect "공격력 증가" {
   end,
 }
 
+effect "수비측 공격력 증가" {
+  id = "s8.lua-effect.defending-attack-up",
+  description = "수비측으로 출진 시 공격력 {value} 상승",
+  battle_stat = function(officer, value, e)
+    if e.kind == "attack" and e.defending then return value end
+  end,
+}
+
 effect "방어력 증가" {
   id = "s8.lua-effect.defense-up",
   description = "출진시 방어력 {value} 상승",
@@ -338,6 +346,14 @@ effect "염상 피해 증가" {
   description = "염상으로 입는 병력 피해 {value}% 증가",
   battle_stat = function(officer, value, e)
     if e.kind == "burn_damage" then return math.floor(e.amount * value / 100) end
+  end,
+}
+
+effect "받는 전법 차단" {
+  id = "s8.lua-effect.block-tactic",
+  description = "전법 번호 {value}의 효과를 받지 않음",
+  tactic_receive = function(officer, value, e)
+    if e.tactic == value then return false end
   end,
 }
 

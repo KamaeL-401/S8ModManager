@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move, BurnDamage }
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct BattleStatSideRecord
@@ -126,12 +126,36 @@ public sealed unsafe partial class GameWorld
         remove => battleStatRequested -= value;
     }
 
+    private Action<BattleStatRequest>? tacticReceiveRequested;
+
+    // Set Delta to -1 to block this tactic effect on the receiving unit.
+    public event Action<BattleStatRequest>? TacticReceiveRequested
+    {
+        add
+        {
+            if (tacticReceiveRequested == null)
+                Native.Call(Operation.WatchTacticReceive, 1);
+            tacticReceiveRequested += value;
+        }
+        remove
+        {
+            if (tacticReceiveRequested == null)
+                return;
+            tacticReceiveRequested -= value;
+            if (tacticReceiveRequested == null)
+                Native.Call(Operation.WatchTacticReceive);
+        }
+    }
+
     private bool DispatchBattleStat(int owner, int value)
     {
         BattleStatUnitRecord unit;
         Native.Call(Operation.ReadBattleStatUnit, 0, 0, &unit, (uint)sizeof(BattleStatUnitRecord));
         var request = new BattleStatRequest(SessionId, (BattleStatKind)owner, value, unit);
-        battleStatRequested?.Invoke(request);
+        if (request.Kind == BattleStatKind.TacticReceive)
+            tacticReceiveRequested?.Invoke(request);
+        else
+            battleStatRequested?.Invoke(request);
         if (request.Delta != 0)
             Native.Call(Operation.AddBattleStat, unchecked((ulong)request.Delta));
         return true;
