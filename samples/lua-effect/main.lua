@@ -322,10 +322,11 @@ effect "난폭" {
 
 -- 이동 효과. battle_stat 은 게임이 부대가 갈 수 있는 곳을 찾기 직전에도 불린다(e.kind = "move").
 -- e.amount = 이동 예산(전투에서는 모든 병종이 60), e.step_cost = 그 병종이 평지 한 칸에 쓰는 비용
--- (기병 6, 보병 8 쯤). 돌려준 수를 예산에 더한다. 그래서 칸 수로 줄이려면 칸 수 × step_cost 를 뺀다.
+-- (기병 6, 보병 8 쯤). 돌려준 수를 예산에 더한다. 낙마는 평지 칸 수 × step_cost 를 빼므로
+-- 칸 비용이 큰 산·숲에서는 덜 줄거나 그대로다(게임의 이동 규칙과 같은 포인트 단위).
 effect "낙마" {
   id = "s8.lua-effect.fall-from-horse",
-  description = "기병 지휘 시 이동력 {value}칸 감소",
+  description = "기병 지휘 시 이동력 감소(평지 {value}칸, 험지는 덜)",
   battle_stat = function(officer, value, e)
     if e.kind ~= "move" or e.troop < 5 or e.troop > 8 then return nil end
     return -value * e.step_cost
