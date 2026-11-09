@@ -68,6 +68,7 @@ public sealed partial class GameWorld
 
             case ScriptEvent.BattleStatRequested:
             case ScriptEvent.TacticReceiveRequested:
+            case ScriptEvent.TacticUsesRequested:
                 return DispatchBattleStat(officerId, value);
 
             case ScriptEvent.SchemeRequested:

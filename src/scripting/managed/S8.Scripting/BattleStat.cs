@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive }
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct BattleStatSideRecord
@@ -127,6 +127,7 @@ public sealed unsafe partial class GameWorld
     }
 
     private Action<BattleStatRequest>? tacticReceiveRequested;
+    private Action<BattleStatRequest>? tacticUsesRequested;
 
     // Set Delta to -1 to block this tactic effect on the receiving unit.
     public event Action<BattleStatRequest>? TacticReceiveRequested
@@ -147,6 +148,27 @@ public sealed unsafe partial class GameWorld
         }
     }
 
+    // At tactic-list initialization, Amount is the starting count. Set a negative Delta
+    // to lower it. Across mods the lowest resulting count wins, with a minimum of zero.
+    // Only the unit's officers and traits, tactic number and tactic line are available.
+    public event Action<BattleStatRequest>? TacticUsesRequested
+    {
+        add
+        {
+            if (tacticUsesRequested == null)
+                Native.Call(Operation.WatchTacticUses, 1);
+            tacticUsesRequested += value;
+        }
+        remove
+        {
+            if (tacticUsesRequested == null)
+                return;
+            tacticUsesRequested -= value;
+            if (tacticUsesRequested == null)
+                Native.Call(Operation.WatchTacticUses);
+        }
+    }
+
     private bool DispatchBattleStat(int owner, int value)
     {
         BattleStatUnitRecord unit;
@@ -154,6 +176,8 @@ public sealed unsafe partial class GameWorld
         var request = new BattleStatRequest(SessionId, (BattleStatKind)owner, value, unit);
         if (request.Kind == BattleStatKind.TacticReceive)
             tacticReceiveRequested?.Invoke(request);
+        else if (request.Kind == BattleStatKind.TacticUses)
+            tacticUsesRequested?.Invoke(request);
         else
             battleStatRequested?.Invoke(request);
         if (request.Delta != 0)

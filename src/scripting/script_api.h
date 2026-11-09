@@ -92,7 +92,8 @@ namespace s8::scripting {
     BattleStatRequested,
     SchemeRequested,
     InspectionCostRequested,
-    TacticReceiveRequested
+    TacticReceiveRequested,
+    TacticUsesRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -178,7 +179,8 @@ namespace s8::scripting {
     AddSchemeEffect,
     WatchInspectionCost,
     AddInspectionCost,
-    WatchTacticReceive
+    WatchTacticReceive,
+    WatchTacticUses
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

@@ -22,6 +22,7 @@ public sealed class LuaMod : ScriptMod
     private readonly List<(string Id, DynValue Function, string Description)> incomeEffects = [];
     private readonly List<(string Id, DynValue Function)> statEffects = [];
     private readonly List<(string Id, DynValue Function)> tacticReceiveEffects = [];
+    private readonly List<(string Id, DynValue Function)> tacticUsesEffects = [];
     private readonly List<(string Id, DynValue Function)> schemeEffects = [];
     private readonly List<(string Id, DynValue Function)> inspectionCostEffects = [];
     private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
@@ -74,6 +75,9 @@ public sealed class LuaMod : ScriptMod
         if (tacticReceiveEffects.Count != 0)
             World.TacticReceiveRequested -= RunBattleStat;
         tacticReceiveEffects.Clear();
+        if (tacticUsesEffects.Count != 0)
+            World.TacticUsesRequested -= RunBattleStat;
+        tacticUsesEffects.Clear();
         if (schemeEffects.Count != 0)
             World.SchemeRequested -= RunScheme;
         schemeEffects.Clear();
@@ -326,8 +330,9 @@ public sealed class LuaMod : ScriptMod
         var scheme = a[9].IsNil() ? null : Function(a, 9);
         var inspectionCost = a[10].IsNil() ? null : Function(a, 10);
         var tacticReceive = a[11].IsNil() ? null : Function(a, 11);
+        var tacticUses = a[12].IsNil() ? null : Function(a, 12);
         if (start == null && action == null && end == null && month == null && income == null && stat == null &&
-            scheme == null && inspectionCost == null && tacticReceive == null)
+            scheme == null && inspectionCost == null && tacticReceive == null && tacticUses == null)
             throw new ArgumentException("전투·도시·계략·견문·전법 효과 처리기를 하나 이상 정의해야 합니다.");
         Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
         if (month != null)
@@ -370,6 +375,12 @@ public sealed class LuaMod : ScriptMod
             if (tacticReceiveEffects.Count == 0)
                 World.TacticReceiveRequested += RunBattleStat;
             tacticReceiveEffects.Add((id, tacticReceive));
+        }
+        if (tacticUses != null)
+        {
+            if (tacticUsesEffects.Count == 0)
+                World.TacticUsesRequested += RunBattleStat;
+            tacticUsesEffects.Add((id, tacticUses));
         }
         return [];
     }
@@ -578,7 +589,8 @@ public sealed class LuaMod : ScriptMod
         if (script == null)
             return;
         bool receiving = request.Kind == BattleStatKind.TacticReceive;
-        foreach (var (effectId, function) in receiving ? tacticReceiveEffects : statEffects)
+        bool limitingUses = request.Kind == BattleStatKind.TacticUses;
+        foreach (var (effectId, function) in receiving ? tacticReceiveEffects : limitingUses ? tacticUsesEffects : statEffects)
         {
             for (int member = 0; member < 3; ++member)
             {
@@ -601,6 +613,7 @@ public sealed class LuaMod : ScriptMod
                     BattleStatKind.Move => "move",
                     BattleStatKind.BurnDamage => "burn_damage",
                     BattleStatKind.TacticReceive => "tactic_receive",
+                    BattleStatKind.TacticUses => "tactic_uses",
                     _ => throw new ArgumentOutOfRangeException(nameof(request.Kind))
                 };
                 e["step_cost"] = (double)request.StepCost;
@@ -630,7 +643,12 @@ public sealed class LuaMod : ScriptMod
                         request.Delta = -1;
                         return;
                     }
-                    if (!receiving && result.Type == DataType.Number)
+                    if (limitingUses && result.Type == DataType.Number && double.IsFinite(result.Number))
+                    {
+                        long limit = (long)Math.Floor(Math.Clamp(result.Number, 0, request.Amount));
+                        request.Delta = Math.Min(request.Delta, limit - request.Amount);
+                    }
+                    else if (!receiving && !limitingUses && result.Type == DataType.Number)
                         request.Delta += (long)Math.Floor(result.Number);
                 }
                 catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }

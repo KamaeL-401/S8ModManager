@@ -357,6 +357,14 @@ effect "받는 전법 차단" {
   end,
 }
 
+effect "전법 사용 횟수 제한" {
+  id = "s8.lua-effect.disable-tactic",
+  description = "전법 번호 {value}의 시작 사용 횟수 0회",
+  tactic_uses = function(officer, value, e)
+    if e.tactic == value then return 0 end
+  end,
+}
+
 effect "파괴공작" {
   id = "s8.lua-effect.saboteur",
   description = "파괴·선동 효과 {value}% 증가",

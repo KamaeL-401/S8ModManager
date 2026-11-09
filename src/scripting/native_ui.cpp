@@ -1367,6 +1367,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1E2D5D0, reinterpret_cast<void *>(&battle_stat), &battle_stat_hook},
         {0x1D68C70, reinterpret_cast<void *>(&apply_tactic_effect<soldier_heal_hook>), &soldier_heal_hook},
         {0x1D6DA30, reinterpret_cast<void *>(&apply_tactic_effect<abnormal_state_end_hook>), &abnormal_state_end_hook},
+        {0x1D69DB0, reinterpret_cast<void *>(&apply_tactic_effect<morale_tactic_hook>), &morale_tactic_hook},
+        {0x1E0E0B0, reinterpret_cast<void *>(&initialize_tactic_list), &tactic_list_hook},
         {0x1D789B0, reinterpret_cast<void *>(&move_budget), &move_budget_hook},
         {0x3C190, reinterpret_cast<void *>(&native_ui_selected), &native_ui_select_hook},
         {0x1631F60, reinterpret_cast<void *>(&native_ui_button_hover), &native_ui_button_hover_hook},

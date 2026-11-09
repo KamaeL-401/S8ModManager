@@ -51,24 +51,14 @@ static_assert(sizeof(BattleStatUnit) == 192);
 
 std::atomic<bool> battle_stat_watched{false};
 std::atomic<unsigned> tactic_receive_watchers{0};
+std::atomic<unsigned> tactic_uses_watchers{0};
 thread_local bool battle_stat_dispatching = false;
 thread_local std::int64_t battle_stat_delta = 0;
 thread_local const BattleStatUnit *battle_stat_unit = nullptr;
 thread_local void *battle_stat_last_attacker = nullptr, *battle_stat_last_defender = nullptr;
 
-bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
-  if (!unit || read_native<std::uintptr_t>(unit).value_or(0) != native_ui_module + 0x2718188)
-    return false;
-  auto *model = read_native<void *>(static_cast<std::byte *>(unit) + 8).value_or(nullptr);
-  if (!model)
-    return false;
-
-  out = {};
+void read_battle_stat_officers(void *model, BattleStatSide &out) {
   std::fill(std::begin(out.record.officers), std::end(out.record.officers), std::uint16_t{0xFFFF});
-  out.record.soldiers = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit);
-  out.record.capacity = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A860)(unit);
-  // Slot +B0 of the unit's table: the morale 1E2D5D0 compares with its threshold.
-  out.morale = reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E3A5D0)(unit);
   for (unsigned member = 0; member < 3; ++member) {
     auto *officer = read_native<void *>(static_cast<std::byte *>(model) + 0x60 + member * sizeof(void *)).value_or(nullptr);
     if (!officer)
@@ -82,6 +72,21 @@ bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
             read_native<std::uint16_t>(static_cast<std::byte *>(personality) + 8).value_or(0);
     }
   }
+}
+
+bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
+  if (!unit || read_native<std::uintptr_t>(unit).value_or(0) != native_ui_module + 0x2718188)
+    return false;
+  auto *model = read_native<void *>(static_cast<std::byte *>(unit) + 8).value_or(nullptr);
+  if (!model)
+    return false;
+
+  out = {};
+  read_battle_stat_officers(model, out);
+  out.record.soldiers = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit);
+  out.record.capacity = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A860)(unit);
+  // Slot +B0 of the unit's table: the morale 1E2D5D0 compares with its threshold.
+  out.morale = reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E3A5D0)(unit);
   using Slot = void *(*)(void *);
   if (auto *tile = reinterpret_cast<Slot>(native_ui_module + 0x1E3A840)(unit))
     out.terrain = read_native<std::uint8_t>(static_cast<std::byte *>(tile) + 8).value_or(0);
@@ -142,7 +147,9 @@ std::int64_t dispatch_battle_stat(int kind, int amount, const BattleStatUnit &un
   battle_stat_dispatching = true;
   battle_stat_delta = 0;
   battle_stat_unit = &unit;
-  dispatch_mod_event(kind == 4 ? Event::TacticReceiveRequested : Event::BattleStatRequested, kind, amount);
+  const auto event = kind == 5 ? Event::TacticUsesRequested
+                   : kind == 4 ? Event::TacticReceiveRequested : Event::BattleStatRequested;
+  dispatch_mod_event(event, kind, amount);
   battle_stat_unit = nullptr;
   battle_stat_dispatching = false;
   return battle_stat_delta;
@@ -283,7 +290,28 @@ void install_burn_damage_site(std::uintptr_t module) {
   }
 }
 
-ui_detail::Hook soldier_heal_hook{}, abnormal_state_end_hook{};
+ui_detail::Hook soldier_heal_hook{}, abnormal_state_end_hook{}, morale_tactic_hook{}, tactic_list_hook{};
+
+std::uint64_t initialize_tactic_list(void **list) {
+  const auto original = reinterpret_cast<std::uint64_t (*)(void **)>(tactic_list_hook.original);
+  const auto result = original(list);
+  if (!result || !tactic_uses_watchers.load(std::memory_order_relaxed) || battle_stat_dispatching)
+    return result;
+
+  // The list has its owning unit at +0. Only the roster is needed while the model is being built.
+  std::lock_guard guard(dispatch_lock);
+  BattleStatUnit record{};
+  read_battle_stat_officers(native_field<void *>(list[0], 8), record.self);
+  auto *end = static_cast<std::byte *>(list[2]);
+  for (auto *entry = static_cast<std::byte *>(list[1]); entry != end; entry += 0x28) {
+    auto *tactic = native_field<void *>(entry, 0);
+    record.tactic = native_field<std::uint8_t>(tactic, 8);
+    record.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
+    auto &uses = native_field<int>(entry, 0x10);
+    uses += static_cast<int>((std::max)(-static_cast<std::int64_t>(uses), dispatch_battle_stat(5, uses, record)));
+  }
+  return result;
+}
 
 template <ui_detail::Hook &hook>
 std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *caster, void *recipient,
@@ -319,16 +347,18 @@ std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std:
     battle_stat_watched.store(target != 0);
     return 0;
   }
-  if (operation == Operation::WatchTacticReceive) {
+  if (operation == Operation::WatchTacticReceive || operation == Operation::WatchTacticUses) {
+    auto &watchers = operation == Operation::WatchTacticUses ? tactic_uses_watchers : tactic_receive_watchers;
     if (target)
-      tactic_receive_watchers.fetch_add(1, std::memory_order_relaxed);
+      watchers.fetch_add(1, std::memory_order_relaxed);
     else
-      tactic_receive_watchers.fetch_sub(1, std::memory_order_relaxed);
+      watchers.fetch_sub(1, std::memory_order_relaxed);
     return 0;
   }
   if (operation != Operation::AddBattleStat && operation != Operation::ReadBattleStatUnit)
     return std::nullopt;
-  if ((script_callback_event != Event::BattleStatRequested && script_callback_event != Event::TacticReceiveRequested) ||
+  if ((script_callback_event != Event::BattleStatRequested && script_callback_event != Event::TacticReceiveRequested &&
+       script_callback_event != Event::TacticUsesRequested) ||
       !battle_stat_dispatching || !battle_stat_unit)
     return static_cast<int>(Status::InvalidBinding);
   if (operation == Operation::ReadBattleStatUnit) {
@@ -337,6 +367,10 @@ std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std:
     *static_cast<BattleStatUnit *>(data) = *battle_stat_unit;
     return 0;
   }
-  battle_stat_delta += static_cast<std::int64_t>(target);
+  const auto delta = static_cast<std::int64_t>(target);
+  if (script_callback_event == Event::TacticUsesRequested)
+    battle_stat_delta = (std::min)(battle_stat_delta, delta);
+  else
+    battle_stat_delta += delta;
   return 0;
 }
