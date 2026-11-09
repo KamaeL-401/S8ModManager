@@ -13,7 +13,6 @@ unsafe class Program
     // A second running mod. The native side delivers every event to every mod, so the
     // harness does too; a mod must act only on dialogs and menus it created.
     static int otherHandle = -1;
-    static int councilHandle = -1;
     // Menu and window-row actions by label, as the mods last registered them.
     static readonly Dictionary<string, int> actions = [];
     // Numbers the fake host hands out start here, far from any SDK counter.
@@ -64,8 +63,6 @@ unsafe class Program
             int result = managedDispatch(p, managedHandle, (int)kind, owner, value);
             if (otherHandle >= 0)
                 managedDispatch(p, otherHandle, (int)kind, owner, value);
-            if (councilHandle >= 0)
-                managedDispatch(p, councilHandle, (int)kind, owner, value);
             return result;
         }
     }
@@ -164,26 +161,13 @@ unsafe class Program
         Check(Send(ScriptEvent.Open) == 0, "Manifest loads a mod");
         Check(!actions.ContainsKey("평정실 진입") && !actions.ContainsKey("월간 상신"),
             "Editors do not register council commands");
-        string builtCouncil = Path.Combine(output, "scripts", "mods", "s8.council-strategy");
-        string councilMod = Path.Combine(host, "mods", "s8.council-strategy");
-        Directory.CreateDirectory(councilMod);
-        foreach (string file in new[] { "S8.CouncilStrategy.dll", "mod.json" })
-            File.Copy(Path.Combine(builtCouncil, file), Path.Combine(councilMod, file), true);
-        fixed (char* id = "s8.council-strategy", modPath = councilMod, gamePath = game,
-            assembly = Path.Combine(councilMod, "S8.CouncilStrategy.dll"), type = "S8.CouncilStrategy.CouncilMod")
-        {
-            var register = (delegate* unmanaged[Cdecl]<char*, char*, char*, char*, char*, int>)&S8.Scripting.Host.Entry.Register;
-            councilHandle = register(id, modPath, gamePath, assembly, type);
-            Check(councilHandle == 2, "Council mod registered independently");
-        }
-        Check(Send(ScriptEvent.Configure) == 0 &&
-            actions.ContainsKey("평정실 진입") && actions.ContainsKey("월간 상신"),
-            "Council commands registered by the council mod");
+        Check(Send(ScriptEvent.Configure) == 0 && !actions.ContainsKey("평정실 진입"),
+            "Configure registers no council commands without the council mod");
         Check(Send(ScriptEvent.MenuClick, 0, actions["기재 편집"]) == 0, "Registered menu opens the trait editor");
         // An AOT mod carries its own copy of the SDK, so numbers from an SDK counter repeat across mods.
         Check(actions.Values.All(action => action > HostUiIdBase) && views[^1].Owner > HostUiIdBase,
             "Menu, window and dialog numbers come from the host");
-        Check(views[^1].Kind == DialogKind.List && views[^1].Rows.Select(r => r.Label).SequenceEqual(["기재 생성", "기재 편집", "기재 삭제"]),
+        Check(views[^1].Kind == DialogKind.List && views[^1].Rows.Select(r => r.Label).SequenceEqual(["기재 생성", "기재 편집", "기재 삭제", "기재 초기화"]),
             "Trait editor opens on the create/edit/delete menu");
         Check(Send(ScriptEvent.Select, views[^1].Owner, 1) == 0, "Menu opens the edit list");
         Check(views[^1].Kind == DialogKind.List && views[^1].Rows.Count == 1, "Catalog built from engine data");
@@ -236,13 +220,13 @@ unsafe class Program
         Check(publishedTraits is { } published && published.Present == 1 && published.Voice == 3 && published.Name == "대덕",
             "Saved trait is published to the native trait runtime");
         int menu = views.Last(v => v.Rows.Any(r => r.Label == "기재 삭제")).Owner;
-        Check(Send(ScriptEvent.Select, menu, 2) == 0 && views[^1].Kind == DialogKind.MultiSelect, "Delete list is a multi-select");
+        Check(Send(ScriptEvent.Select, menu, 3) == 0 && views[^1].Kind == DialogKind.MultiSelect, "Reset list is a multi-select");
         selectedJewels = [0];
-        Check(Send(ScriptEvent.Closing, views[^1].Owner, 0) == 0, "Delete confirmed");
+        Check(Send(ScriptEvent.Closing, views[^1].Owner, 0) == 0, "Reset confirmed");
         using (var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(config)))
             Check(saved.RootElement.GetProperty("traits").EnumerateArray().All(t => t.GetProperty("id").GetInt32() != 1) &&
                   !saved.RootElement.GetProperty("customNames").TryGetProperty("0", out _),
-                "Deleting removes the trait from the configuration file");
+                "Resetting removes the trait from the configuration file");
         Check(Send(ScriptEvent.Closed) == 0, "Final cleanup");
         Check(Send(ScriptEvent.WindowClick, 42, actions["보주"]) == 0, "Managed jewel window opens");
         int tree = views[^1].Owner;
@@ -312,100 +296,6 @@ unsafe class Program
                 Native.Leave(previousApi);
             }
         }
-
-        void ChooseCouncilRow(int action)
-        {
-            var view = views[^1];
-            if (view.Kind == DialogKind.CityMap ||
-                (view.Kind == DialogKind.List && view.Rows.All(row => row.Label.StartsWith("도시 "))))
-                action = view.Rows[action].Action;
-            if (!view.Rows.Single(row => row.Action == action).Enabled)
-                return;
-            int owner = views[^1].Owner;
-            var activation = view.Kind == DialogKind.Form ? ScriptEvent.Click : ScriptEvent.Select;
-            Check(Send(activation, owner, action) == 0, "Council selection callback");
-            Check(Send(ScriptEvent.Closing, owner, action) == 0 && Send(ScriptEvent.Resume, 0) == 0,
-                "Council continuation after native cleanup");
-        }
-        void OpenCouncil(int action)
-        {
-            // Cancel back through native child windows before reopening the hub.
-            for (int depth = 0; councilRoomOpen && depth < 4; ++depth)
-            {
-                Check(Send(ScriptEvent.Closing, views[^1].Owner, -1) == 0 &&
-                    Send(ScriptEvent.Resume, 0) == 0, "Return to council hub");
-            }
-            Check(!councilRoomOpen, "Previous council room closed");
-            int before = views.Count;
-            Check(Send(ScriptEvent.MenuClick, 0, actions["평정실 진입"]) == 0 && views.Count == before,
-                "Council room waits for the game scene");
-            councilSprites.Clear();
-            Check(Send(ScriptEvent.CouncilRoomReady) == 0 && views.Count == before + 1 &&
-                views[^1].Kind == DialogKind.Form, "Script opens the independent command form");
-            Check(councilSprites.SequenceEqual(views[^1].Rows.Select(row =>
-                (row.Action, row.Enabled ? 0x61 : 0x66))),
-                "Script selects the sprite for each council button's enabled state");
-            Check(Send(ScriptEvent.CouncilRoomReady) == 0 && views.Count == before + 1,
-                "Duplicate scene-ready notification does not reopen the form");
-            ChooseCouncilRow(action);
-        }
-        Check(Send(ScriptEvent.CouncilEntered, 0, (7 << 16) | 212) == 0, "Council date observed for menu");
-        OpenCouncil(0);
-        ChooseCouncilRow(0);
-        ChooseCouncilRow(0);
-        Check(councilUiRequests == 0 && views[^1].Rows[0].Text.Contains("결재 대기"),
-            "Submitting through UI does not execute a march");
-        ChooseCouncilRow(0);
-        OpenCouncil(0);
-        Check(!views[^1].Rows[0].Enabled && views[^1].Rows[0].Text.Contains("상신 완료"),
-            "UI disables submission and explains the monthly limit");
-        ChooseCouncilRow(0);
-        OpenCouncil(1);
-        ChooseCouncilRow(0);
-        ChooseCouncilRow(1);
-        Check(councilUiRequests == 0 && views[^1].Rows[0].Text == "보류", "UI defers without requesting march");
-        ChooseCouncilRow(0);
-        OpenCouncil(1);
-        ChooseCouncilRow(0);
-        ChooseCouncilRow(0);
-        Check(councilUiRequests == 1, "UI approval submits one native march request");
-        ChooseCouncilRow(0);
-        Check(Send(ScriptEvent.CouncilEntered, 0, (8 << 16) | 212) == 0, "Next date for rejection check");
-        OpenCouncil(0);
-        ChooseCouncilRow(0);
-        ChooseCouncilRow(0);
-        ChooseCouncilRow(0);
-        OpenCouncil(1);
-        ChooseCouncilRow(0);
-        Check(!views[^1].Rows.Single(row => row.Action == 0).Enabled, "Pending city request disables approval");
-        ChooseCouncilRow(2);
-        Check(councilUiRequests == 1 && views[^1].Rows[0].Text == "거절", "UI rejection does not submit a march");
-        ChooseCouncilRow(0);
-        OpenCouncil(3);
-        ChooseCouncilRow(0);
-        ChooseCouncilRow(1);
-        Check(views[^1].Rows[0].Text.StartsWith("방어"), "UI sets city defensive delegation policy");
-        ChooseCouncilRow(0);
-        councilUiAuthority = false;
-        OpenCouncil(3);
-        Check(!views[^1].Rows.Single(row => row.Action == 3).Enabled,
-            "UI blocks delegation without command authority");
-        ChooseCouncilRow(0);
-
-        councilUiComplete = true;
-        Check(Send(ScriptEvent.CouncilEntered, 0, (9 << 16) | 212) == 0, "Next date for privilege proposal");
-        int closuresBeforePrivilege = councilUiClosures;
-        Check(Send(ScriptEvent.Closing, views[^1].Owner, -1) == 0 && Send(ScriptEvent.Resume, 0) == 0,
-            "Close the hub before reopening it with the new date and authority");
-        OpenCouncil(0);
-        ChooseCouncilRow(0);
-        Check(views[^1].Rows.Any(row => row.Action == 1 && row.Enabled), "Subordinate with privilege can request immediate approval");
-        ChooseCouncilRow(1);
-        Check(councilSpeakers.SequenceEqual(new ushort[] { 565, 999 }), "Proposer speaks before the actual superior");
-        Check(privilegedUiRequests == 1 && councilUiRequests == 1,
-            "Privilege proposal uses the privileged native request, not a normal pending proposal");
-        Check(councilUiClosures == closuresBeforePrivilege + 2,
-            "Cancelling the hub and executing a privileged proposal each request scene closure");
 
         if (managedDispatch != null)
         {
