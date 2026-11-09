@@ -283,21 +283,19 @@ void install_burn_damage_site(std::uintptr_t module) {
   }
 }
 
-ui_detail::Hook tactic_receive_hook{};
+ui_detail::Hook soldier_heal_hook{}, abnormal_state_end_hook{};
 
-std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *caster, void **target,
+template <ui_detail::Hook &hook>
+std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *caster, void *recipient,
                                  std::uint32_t power, std::uint64_t context, void *tactic) {
-  using Original = std::uint8_t *(*)(void *, std::uint8_t *, void *, void **, std::uint32_t, std::uint64_t, void *);
-  const auto original = reinterpret_cast<Original>(tactic_receive_hook.original);
-  // The shared unit-effect entry is used by both components of treatment
-  // (restore soldiers and clear an abnormal state). Status 2 leaves other targets alone.
-  if (tactic && target && tactic_receive_watchers.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
+  using Original = std::uint8_t *(*)(void *, std::uint8_t *, void *, void *, std::uint32_t, std::uint64_t, void *);
+  const auto original = reinterpret_cast<Original>(hook.original);
+  // The battle executor calls these unit-effect methods directly at 1E0EF6A.
+  // Status 2 leaves the affected unit unchanged and lets the executor process other targets.
+  if (tactic && recipient && tactic_receive_watchers.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
     std::unique_lock guard(dispatch_lock, std::try_to_lock);
     BattleStatUnit record{};
-    void *recipient = target[3];
-    if (guard && recipient &&
-        reinterpret_cast<bool (*)(void *)>((*reinterpret_cast<void ***>(effect))[4])(effect) &&
-        read_battle_stat_unit(recipient, record.self) &&
+    if (guard && read_battle_stat_unit(recipient, record.self) &&
         reinterpret_cast<bool (*)(void *)>((*reinterpret_cast<void ***>(recipient))[14])(recipient)) {
       record.tactic = native_field<std::uint8_t>(tactic, 8);
       record.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
@@ -312,7 +310,7 @@ std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *cast
       }
     }
   }
-  return original(effect, result, caster, target, power, context, tactic);
+  return original(effect, result, caster, recipient, power, context, tactic);
 }
 
 std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std::uint64_t target, void *data,
