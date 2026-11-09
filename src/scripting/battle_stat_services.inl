@@ -295,14 +295,18 @@ void install_burn_damage_site(std::uintptr_t module) {
 ui_detail::Hook soldier_heal_hook{}, abnormal_state_end_hook{}, morale_tactic_hook{}, tactic_list_hook{};
 ui_detail::Hook tactic_effect_factory_hook{}, tactic_environment_hook{}, tactic_target_environment_hook{},
     tactic_targets_hook{}, tactic_target_check_hook{}, tactic_affected_cells_hook{}, tactic_prepare_hook{};
+ui_detail::Hook tactic_terrain_hook{}, tactic_fire_terrain_hook{}, tactic_wind_hook{}, tactic_weather_hook{};
 
-thread_local void *unrestricted_tactic_effect = nullptr;
+struct TacticEnvironmentScope;
+thread_local TacticEnvironmentScope *tactic_environment_scope = nullptr;
 
 struct TacticEnvironmentScope {
-  void *previous = unrestricted_tactic_effect;
+  TacticEnvironmentScope *previous = tactic_environment_scope;
+  void *primary_effect = nullptr;
+  std::vector<void *> activators;
 
   TacticEnvironmentScope(void **entry, void *caster, void *level = nullptr) {
-    unrestricted_tactic_effect = nullptr;
+    tactic_environment_scope = nullptr;
     if (!entry || !caster || !tactic_environment_watchers.load(std::memory_order_relaxed) || battle_stat_dispatching)
       return;
     auto *tactic = static_cast<std::byte *>(entry[0]);
@@ -322,23 +326,43 @@ struct TacticEnvironmentScope {
     unit.tactic = native_field<std::uint8_t>(tactic, 8);
     unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
     count_battle_sides(unit.self.side, unit);
-    if (dispatch_battle_stat(6, condition, unit) > 0)
-      unrestricted_tactic_effect = effect;
+    if (dispatch_battle_stat(6, condition, unit) > 0) {
+      primary_effect = effect;
+      tactic_environment_scope = this;
+    }
   }
 
-  ~TacticEnvironmentScope() { unrestricted_tactic_effect = previous; }
+  ~TacticEnvironmentScope() { tactic_environment_scope = previous; }
 };
 
 void *create_tactic_effect(void *storage, void *effect) {
   const auto original = reinterpret_cast<void *(*)(void *, void *)>(tactic_effect_factory_hook.original);
-  if (!effect || effect != unrestricted_tactic_effect)
+  auto *scope = tactic_environment_scope;
+  if (!scope)
     return original(storage, effect);
-  // Only the primary effect loses its environmental condition. The secondary effect
-  // (for example, ignition on a flammable tile) keeps its original factory input.
-  std::uint16_t copy[7];
-  std::memcpy(copy, effect, sizeof(copy));
-  copy[0] = 2; // Unrestricted damage effect, with the same power and target parameters.
-  return original(storage, copy);
+  // The factory reuses its storage for the secondary effect. Keep the original
+  // activator for damage and animation, and tag only the primary instance.
+  std::erase(scope->activators, storage);
+  auto *activator = original(storage, effect);
+  if (activator && effect == scope->primary_effect)
+    scope->activators.push_back(activator);
+  return activator;
+}
+
+template <ui_detail::Hook &hook, std::uint8_t accepted>
+std::uint64_t check_tactic_effect_environment(void *activator, void *target) {
+  const auto original = reinterpret_cast<std::uint64_t (*)(void *, void *)>(hook.original);
+  const auto *scope = tactic_environment_scope;
+  if (!scope || std::find(scope->activators.begin(), scope->activators.end(), activator) == scope->activators.end())
+    return original(activator, target);
+  if constexpr (&hook == &tactic_fire_terrain_hook) {
+    // This predicate also rejects ships. Clear just the terrain mask for this call.
+    alignas(void *) std::byte copy[0x1c];
+    std::memcpy(copy, activator, sizeof(copy));
+    native_field<std::uint32_t>(copy, 0x18) = 0;
+    return original(copy, target);
+  }
+  return accepted;
 }
 
 template <ui_detail::Hook &hook, typename... Args>
