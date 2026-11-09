@@ -549,6 +549,9 @@ public sealed class LuaMod : ScriptMod
                 e["defending"] = request.Self.Defending;
                 e["allies"] = (double)request.Allies;
                 e["enemies"] = (double)request.Enemies;
+                e["weather"] = (double)request.Weather;
+                e["wind"] = (double)request.Wind;
+                e["wind_direction"] = (double)request.WindDirection;
                 if (request.Opponent is { } opponent)
                     e["opponent"] = SideTable(opponent);
                 e["id"] = (double)h.Personality;

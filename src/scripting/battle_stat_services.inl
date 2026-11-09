@@ -35,9 +35,16 @@ struct BattleStatUnit {
   // Units with soldiers left on each side, the unit itself included in allies; both 0
   // when no battle root is found.
   std::int32_t allies, enemies;
+  // The battle's services (root +50, which also holds the unit list): weather at +E8
+  // (0 clear, 1 cloudy, 2 rain, 3 heavy rain, 4 snow), wind strength at +F9 (0 calm .. 3)
+  // and wind direction at +F8 (0 north, then clockwise over the six hex sides: 1 north-east,
+  // 2 south-east, 3 south, 4 south-west, 5 north-west; 255 with no wind). Clear, cloudy,
+  // rain, strengths 0..3 and south were matched with the screen, the wind set by the 풍변
+  // tactic (2026-11-09).
+  std::int32_t weather, wind, wind_direction, reserved;
 };
 
-static_assert(sizeof(BattleStatUnit) == 144);
+static_assert(sizeof(BattleStatUnit) == 160);
 
 std::atomic<bool> battle_stat_watched{false};
 thread_local bool battle_stat_dispatching = false;
@@ -103,6 +110,11 @@ void count_battle_sides(std::uint8_t side, BattleStatUnit &out) {
   if (!root)
     return;
   auto *services = read_native<void *>(static_cast<std::byte *>(root) + 0x50).value_or(nullptr);
+  if (services) {
+    out.weather = read_native<std::uint8_t>(static_cast<std::byte *>(services) + 0xE8).value_or(0);
+    out.wind = read_native<std::uint8_t>(static_cast<std::byte *>(services) + 0xF9).value_or(0);
+    out.wind_direction = read_native<std::uint8_t>(static_cast<std::byte *>(services) + 0xF8).value_or(0xFF);
+  }
   auto *collection = services ? read_native<void *>(static_cast<std::byte *>(services) + 0x108).value_or(nullptr) : nullptr;
   if (!collection)
     return;

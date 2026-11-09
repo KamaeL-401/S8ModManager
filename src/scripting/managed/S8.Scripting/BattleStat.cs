@@ -20,6 +20,8 @@ internal struct BattleStatUnitRecord
     public BattleStatSideRecord Self, Opponent;
     public int Tactic, TacticKind;
     public int Allies, Enemies;
+    public int Weather, Wind, WindDirection;
+    private int reserved;
 }
 
 // One side of an exchange. Officers are the unit's (0xFFFF for an empty place), each
@@ -77,6 +79,9 @@ public sealed class BattleStatRequest
         TacticKind = unit.TacticKind;
         Allies = unit.Allies;
         Enemies = unit.Enemies;
+        Weather = unit.Weather;
+        Wind = unit.Wind;
+        WindDirection = unit.WindDirection;
     }
 
     public ulong SessionId { get; }
@@ -92,6 +97,12 @@ public sealed class BattleStatRequest
     // Units with soldiers left on this unit's side (itself included) and on the other.
     public int Allies { get; }
     public int Enemies { get; }
+    // The battle's weather (0 clear, 1 cloudy, 2 rain, 3 heavy rain, 4 snow), wind strength
+    // (0 calm .. 3) and wind direction (0 north, 1 north-east, 2 south-east, 3 south,
+    // 4 south-west, 5 north-west; 255 with no wind).
+    public int Weather { get; }
+    public int Wind { get; }
+    public int WindDirection { get; }
     public long Delta { get; set; }
 }
 

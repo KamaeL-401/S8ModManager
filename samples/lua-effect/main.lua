@@ -236,3 +236,25 @@ effect "수적 우세 공격" {
     if e.kind == "attack" and e.enemies > 0 and e.allies >= e.enemies then return value end
   end,
 }
+
+-- e.weather = 날씨(0 맑음, 1 흐림, 2 비, 3 호우, 4 눈), e.wind = 바람 세기(0 없음 ~ 3),
+-- e.wind_direction = 풍향(0 북, 1 북동, 2 남동, 3 남, 4 남서, 5 북서, 바람이 없으면 255).
+effect "강풍 공격" {
+  id = "s8.lua-effect.wind-attack",
+  description = "바람 2단계에서 공격 {value}, 3단계에서 더 크게 증가",
+  battle_stat = function(officer, value, e)
+    if e.kind ~= "attack" then return nil end
+    if e.wind == 2 then return value end
+    if e.wind >= 3 then return math.floor(value * 5 / 3) end
+  end,
+}
+
+effect "우천 방어" {
+  id = "s8.lua-effect.rain-defense",
+  description = "비가 올때 방어력 {value}, 호우시 더 크게 증가",
+  battle_stat = function(officer, value, e)
+    if e.kind ~= "defense" then return nil end
+    if e.weather == 2 then return value end
+    if e.weather == 3 then return math.floor(value * 5 / 3) end
+  end,
+}
