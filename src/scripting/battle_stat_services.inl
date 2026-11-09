@@ -137,6 +137,16 @@ void count_battle_sides(std::uint8_t side, BattleStatUnit &out) {
   }
 }
 
+std::int64_t dispatch_battle_stat(int kind, int amount, const BattleStatUnit &unit) {
+  battle_stat_dispatching = true;
+  battle_stat_delta = 0;
+  battle_stat_unit = &unit;
+  dispatch_mod_event(Event::BattleStatRequested, kind, amount);
+  battle_stat_unit = nullptr;
+  battle_stat_dispatching = false;
+  return battle_stat_delta;
+}
+
 std::uint64_t battle_stat(void **context, int kind, void *target, char base_only, std::uint8_t flag) {
   using Original = std::uint64_t (*)(void **, int, void *, char, std::uint8_t);
   const auto result = reinterpret_cast<Original>(battle_stat_hook.original)(context, kind, target, base_only, flag);
@@ -173,13 +183,7 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
   }
 
   const auto amount = static_cast<std::int32_t>(result);
-  battle_stat_dispatching = true;
-  battle_stat_delta = 0;
-  battle_stat_unit = &unit;
-  dispatch_mod_event(Event::BattleStatRequested, kind == 7 ? 0 : 1, amount);
-  const auto delta = battle_stat_delta;
-  battle_stat_unit = nullptr;
-  battle_stat_dispatching = false;
+  const auto delta = dispatch_battle_stat(kind == 7 ? 0 : 1, amount, unit);
   const auto adjusted = std::clamp<std::int64_t>(static_cast<std::int64_t>(amount) + delta, 0, 0x7FFFFFFF);
   return (result & ~std::uint64_t{0xFFFFFFFF}) | static_cast<std::uint32_t>(adjusted);
 }
@@ -211,13 +215,7 @@ std::uint64_t move_budget(void *finder, std::uint32_t *request, void *a3, void *
     record.step_cost = cost == 0xFF ? 0 : cost;
   }
 
-  battle_stat_dispatching = true;
-  battle_stat_delta = 0;
-  battle_stat_unit = &record;
-  dispatch_mod_event(Event::BattleStatRequested, 2, static_cast<int>(budget));
-  const auto delta = battle_stat_delta;
-  battle_stat_unit = nullptr;
-  battle_stat_dispatching = false;
+  const auto delta = dispatch_battle_stat(2, static_cast<int>(budget), record);
   guard.unlock();
   if (!delta)
     return original(finder, request, a3, a4);
@@ -225,6 +223,63 @@ std::uint64_t move_budget(void *finder, std::uint32_t *request, void *a3, void *
   const auto result = original(finder, request, a3, a4);
   request[8] = budget;
   return result;
+}
+
+int adjust_burn_damage(void *unit, int damage) noexcept {
+  if (damage <= 0 || !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
+    return damage;
+
+  std::unique_lock guard(dispatch_lock, std::try_to_lock);
+  BattleStatUnit record{};
+  if (!guard || !read_battle_stat_unit(unit, record.self))
+    return damage;
+  count_battle_sides(record.self.side, record);
+
+  const auto delta = dispatch_battle_stat(3, damage, record);
+  return static_cast<int>(std::clamp<std::int64_t>(damage + delta, 0, INT32_MAX));
+}
+
+void install_burn_damage_site(std::uintptr_t module) {
+  namespace pw = s8::platform::windows;
+  // The burn roll has ended. RCX/RDI is the unit and R14D is the rolled loss.
+  // Replace this call alone, before both the lethal-hit check and troop subtraction.
+  const auto site = module + 0x1E493B2;
+  const auto original = module + 0x1E42540;
+  constexpr std::uint8_t expected[]{0xE8, 0x89, 0x91, 0xFF, 0xFF};
+  std::uint8_t code[]{
+      0x48, 0x83, 0xEC, 0x28,                         // sub rsp, 28h
+      0x41, 0x8B, 0xD6,                               // mov edx, r14d
+      0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,             // mov rax, adjust_burn_damage
+      0xFF, 0xD0,                                     // call rax
+      0x44, 0x8B, 0xF0,                               // mov r14d, eax
+      0x48, 0x8B, 0xCF,                               // mov rcx, rdi
+      0x48, 0x83, 0xC4, 0x28,                         // add rsp, 28h
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 // jmp [rip] to the original call target
+  };
+  const auto callback = reinterpret_cast<std::uintptr_t>(&adjust_burn_damage);
+  const auto stub = pw::allocate_code_near(site, sizeof(code));
+  if (!stub) {
+    log_trait(L"염상 피해 연결: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  std::memcpy(code + 9, &callback, sizeof(callback));
+  std::memcpy(code + sizeof(code) - sizeof(original), &original, sizeof(original));
+  std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
+
+  std::uint8_t replacement[]{0xE8, 0, 0, 0, 0};
+  const auto relative = static_cast<std::int32_t>(static_cast<std::intptr_t>(stub) -
+                                                  static_cast<std::intptr_t>(site + sizeof(replacement)));
+  std::memcpy(replacement + 1, &relative, sizeof(relative));
+  const pw::CodePatch patch{site, std::as_bytes(std::span(expected)), std::as_bytes(std::span(replacement))};
+  const auto result = pw::commit_code_patches(std::span(&patch, 1));
+  if (pw::code_patch_succeeded(result)) {
+    log_trait(L"염상 피해 연결 완료");
+  } else {
+    if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
+      pw::free_code(stub);
+    log_trait(L"염상 피해 연결 실패 " + std::to_wstring(static_cast<int>(result)));
+  }
 }
 
 std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std::uint64_t target, void *data,

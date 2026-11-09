@@ -1408,6 +1408,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     if (enabled == std::size(bindings) && install_native_menu_hooks()) {
       install_background_hooks();
       install_salary_sites(module);
+      install_burn_damage_site(module);
       return true;
     }
 

@@ -582,7 +582,14 @@ public sealed class LuaMod : ScriptMod
                 if (held is not { } h)
                     continue;
                 var e = new Table(script);
-                e["kind"] = request.Kind switch { BattleStatKind.Attack => "attack", BattleStatKind.Defense => "defense", _ => "move" };
+                e["kind"] = request.Kind switch
+                {
+                    BattleStatKind.Attack => "attack",
+                    BattleStatKind.Defense => "defense",
+                    BattleStatKind.Move => "move",
+                    BattleStatKind.BurnDamage => "burn_damage",
+                    _ => throw new ArgumentOutOfRangeException(nameof(request.Kind))
+                };
                 e["step_cost"] = (double)request.StepCost;
                 e["amount"] = (double)request.Amount;
                 e["morale"] = (double)request.Self.Morale;

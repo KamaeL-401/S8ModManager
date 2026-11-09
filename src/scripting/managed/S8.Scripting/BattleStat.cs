@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move }
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct BattleStatSideRecord
@@ -130,7 +130,7 @@ public sealed unsafe partial class GameWorld
     {
         BattleStatUnitRecord unit;
         Native.Call(Operation.ReadBattleStatUnit, 0, 0, &unit, (uint)sizeof(BattleStatUnitRecord));
-        var request = new BattleStatRequest(SessionId, owner switch { 0 => BattleStatKind.Attack, 1 => BattleStatKind.Defense, _ => BattleStatKind.Move }, value, unit);
+        var request = new BattleStatRequest(SessionId, (BattleStatKind)owner, value, unit);
         battleStatRequested?.Invoke(request);
         if (request.Delta != 0)
             Native.Call(Operation.AddBattleStat, unchecked((ulong)request.Delta));

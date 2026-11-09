@@ -333,6 +333,14 @@ effect "낙마" {
   end,
 }
 
+effect "염상 피해 증가" {
+  id = "s8.lua-effect.burn-damage-up",
+  description = "염상으로 입는 병력 피해 {value}% 증가",
+  battle_stat = function(officer, value, e)
+    if e.kind == "burn_damage" then return math.floor(e.amount * value / 100) end
+  end,
+}
+
 effect "파괴공작" {
   id = "s8.lua-effect.saboteur",
   description = "파괴·선동 효과 {value}% 증가",
