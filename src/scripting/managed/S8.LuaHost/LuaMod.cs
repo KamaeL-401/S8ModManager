@@ -581,80 +581,109 @@ public sealed class LuaMod : ScriptMod
         }
     }
 
-    // Each battle effect runs once per unit for the first of its officers holding it (as
-    // the game does, one unit does not stack the same effect) and returns how much to add
-    // to the attack or defense (nil or 0 keeps it). Different effects add up.
+    // Each distinct trait contributes its slots once, even when several unit members share it.
     private void RunBattleStat(BattleStatRequest request)
     {
-        if (script == null)
+        if (script is not { } vm)
             return;
+
         bool receiving = request.Kind == BattleStatKind.TacticReceive;
         bool limitingUses = request.Kind == BattleStatKind.TacticUses;
-        foreach (var (effectId, function) in receiving ? tacticReceiveEffects : limitingUses ? tacticUsesEffects : statEffects)
+        bool firstOnly = receiving || limitingUses;
+        Span<ushort> traits = stackalloc ushort[9];
+        Span<ushort> holders = stackalloc ushort[9];
+        int count = 0;
+        for (int member = 0; member < 3; ++member)
         {
-            for (int member = 0; member < 3; ++member)
+            ushort officer = request.Self.Officers[member];
+            if (officer == 0xFFFF)
+                continue;
+            foreach (ushort personality in request.Self.Traits[member])
             {
-                ushort officer = request.Self.Officers[member];
-                if (officer == 0xFFFF)
+                if (personality == 0 || traits[..count].Contains(personality))
                     continue;
-                (ushort Personality, int Value)? held = null;
-                foreach (ushort personality in request.Self.Traits[member])
-                    if (personality != 0 && EffectCatalog.SlotsOf(personality) is { } slots)
-                        foreach (var slot in slots)
-                            if (slot is { } s && s.Id == effectId)
-                                held ??= (personality, s.Value);
-                if (held is not { } h)
-                    continue;
-                var e = new Table(script);
-                e["kind"] = request.Kind switch
-                {
-                    BattleStatKind.Attack => "attack",
-                    BattleStatKind.Defense => "defense",
-                    BattleStatKind.Move => "move",
-                    BattleStatKind.BurnDamage => "burn_damage",
-                    BattleStatKind.TacticReceive => "tactic_receive",
-                    BattleStatKind.TacticUses => "tactic_uses",
-                    _ => throw new ArgumentOutOfRangeException(nameof(request.Kind))
-                };
-                e["step_cost"] = (double)request.StepCost;
-                e["amount"] = (double)request.Amount;
-                e["morale"] = (double)request.Self.Morale;
-                e["soldiers"] = (double)request.Self.Soldiers;
-                e["capacity"] = (double)request.Self.Capacity;
-                e["terrain"] = (double)request.Self.Terrain;
-                e["troop"] = (double)request.Self.Troop;
-                e["tactic"] = (double)request.Tactic;
-                e["tactic_kind"] = (double)request.TacticKind;
-                e["defending"] = request.Self.Defending;
-                e["allies"] = (double)request.Allies;
-                e["enemies"] = (double)request.Enemies;
-                e["weather"] = (double)request.Weather;
-                e["wind"] = (double)request.Wind;
-                e["wind_direction"] = (double)request.WindDirection;
-                if (request.Opponent is { } opponent)
-                    e[receiving ? "caster" : "opponent"] = SideTable(opponent);
-                e["id"] = (double)h.Personality;
-                e["value"] = (double)h.Value;
-                try
-                {
-                    var result = script.Call(function, Entity(true, officer), DynValue.NewNumber(h.Value), DynValue.NewTable(e));
-                    if (receiving && result.Type == DataType.Boolean && !result.Boolean)
-                    {
-                        request.Delta = -1;
-                        return;
-                    }
-                    if (limitingUses && result.Type == DataType.Number && double.IsFinite(result.Number))
-                    {
-                        long limit = (long)Math.Floor(Math.Clamp(result.Number, 0, request.Amount));
-                        request.Delta = Math.Min(request.Delta, limit - request.Amount);
-                    }
-                    else if (!receiving && !limitingUses && result.Type == DataType.Number)
-                        request.Delta += (long)Math.Floor(result.Number);
-                }
-                catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
-                break;
+                traits[count] = personality;
+                holders[count++] = officer;
             }
         }
+
+        foreach (var (effectId, function) in receiving ? tacticReceiveEffects : limitingUses ? tacticUsesEffects : statEffects)
+        {
+            bool handled = false;
+            for (int i = 0; i < count && !handled; ++i)
+            {
+                ushort personality = traits[i];
+                if (EffectCatalog.SlotsOf(personality) is not { } slots)
+                    continue;
+                foreach (var slot in slots)
+                {
+                    if (slot is not { } binding || binding.Id != effectId)
+                        continue;
+                    if (RunBattleStatEffect(vm, function, request, holders[i], personality, binding.Value))
+                        return;
+                    if (firstOnly)
+                    {
+                        handled = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private bool RunBattleStatEffect(Script vm, DynValue function, BattleStatRequest request, ushort officer,
+        ushort personality, int value)
+    {
+        bool receiving = request.Kind == BattleStatKind.TacticReceive;
+        bool limitingUses = request.Kind == BattleStatKind.TacticUses;
+        var e = new Table(vm);
+        e["kind"] = request.Kind switch
+        {
+            BattleStatKind.Attack => "attack",
+            BattleStatKind.Defense => "defense",
+            BattleStatKind.Move => "move",
+            BattleStatKind.BurnDamage => "burn_damage",
+            BattleStatKind.TacticReceive => "tactic_receive",
+            BattleStatKind.TacticUses => "tactic_uses",
+            _ => throw new ArgumentOutOfRangeException(nameof(request.Kind))
+        };
+        e["step_cost"] = (double)request.StepCost;
+        e["amount"] = (double)request.Amount;
+        e["morale"] = (double)request.Self.Morale;
+        e["soldiers"] = (double)request.Self.Soldiers;
+        e["capacity"] = (double)request.Self.Capacity;
+        e["terrain"] = (double)request.Self.Terrain;
+        e["troop"] = (double)request.Self.Troop;
+        e["tactic"] = (double)request.Tactic;
+        e["tactic_kind"] = (double)request.TacticKind;
+        e["defending"] = request.Self.Defending;
+        e["allies"] = (double)request.Allies;
+        e["enemies"] = (double)request.Enemies;
+        e["weather"] = (double)request.Weather;
+        e["wind"] = (double)request.Wind;
+        e["wind_direction"] = (double)request.WindDirection;
+        if (request.Opponent is { } opponent)
+            e[receiving ? "caster" : "opponent"] = SideTable(opponent);
+        e["id"] = (double)personality;
+        e["value"] = (double)value;
+        try
+        {
+            var result = vm.Call(function, Entity(true, officer), DynValue.NewNumber(value), DynValue.NewTable(e));
+            if (receiving && result.Type == DataType.Boolean && !result.Boolean)
+            {
+                request.Delta = -1;
+                return true;
+            }
+            if (limitingUses && result.Type == DataType.Number && double.IsFinite(result.Number))
+            {
+                long limit = (long)Math.Floor(Math.Clamp(result.Number, 0, request.Amount));
+                request.Delta = Math.Min(request.Delta, limit - request.Amount);
+            }
+            else if (!receiving && !limitingUses && result.Type == DataType.Number)
+                request.Delta += (long)Math.Floor(result.Number);
+        }
+        catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+        return false;
     }
 
     // Scheme effects run for the officer who carried the scheme out, when one of their
