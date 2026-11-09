@@ -9,8 +9,8 @@ internal struct BattleStatSideRecord
 {
     public BattleUnitRecord Unit;
     public int Morale, Present;
-    public byte Terrain, Troop;
-    private ushort reserved0;
+    public byte Terrain, Troop, Side;
+    private byte reserved0;
     private uint reserved1;
 }
 
@@ -19,6 +19,7 @@ internal struct BattleStatUnitRecord
 {
     public BattleStatSideRecord Self, Opponent;
     public int Tactic, TacticKind;
+    public int Allies, Enemies;
 }
 
 // One side of an exchange. Officers are the unit's (0xFFFF for an empty place), each
@@ -32,6 +33,7 @@ public sealed unsafe class BattleStatSide
         Morale = side.Morale;
         Terrain = side.Terrain;
         Troop = side.Troop;
+        Defending = side.Side != 0;
         var officers = new ushort[3];
         var traits = new ushort[3][];
         for (int member = 0; member < 3; ++member)
@@ -52,6 +54,8 @@ public sealed unsafe class BattleStatSide
     public byte Terrain { get; }
     // The troop type (1..4 infantry, 5..8 cavalry, 9..12 archers, 13..16 ships), 0 when unknown.
     public byte Troop { get; }
+    // On the defending side of the battle (the side game effect 183 applies to).
+    public bool Defending { get; }
     public IReadOnlyList<ushort> Officers { get; }
     public IReadOnlyList<IReadOnlyList<ushort>> Traits { get; }
 }
@@ -71,6 +75,8 @@ public sealed class BattleStatRequest
         Opponent = unit.Opponent.Present != 0 ? new BattleStatSide(unit.Opponent) : null;
         Tactic = unit.Tactic;
         TacticKind = unit.TacticKind;
+        Allies = unit.Allies;
+        Enemies = unit.Enemies;
     }
 
     public ulong SessionId { get; }
@@ -83,6 +89,9 @@ public sealed class BattleStatRequest
     // normal attack.
     public int Tactic { get; }
     public int TacticKind { get; }
+    // Units with soldiers left on this unit's side (itself included) and on the other.
+    public int Allies { get; }
+    public int Enemies { get; }
     public long Delta { get; set; }
 }
 

@@ -227,3 +227,12 @@ effect "불 약점" {
     if e.kind == "defense" and fire[e.tactic] then return -value end
   end,
 }
+
+-- e.allies / e.enemies = 병력이 남은 아군(자신 포함) / 적군 부대 수, e.defending = 수비측인가.
+effect "수적 우세 공격" {
+  id = "s8.lua-effect.outnumber-attack",
+  description = "아군부대가 적부대 수 이상일 경우 공격력 {value} 증가",
+  battle_stat = function(officer, value, e)
+    if e.kind == "attack" and e.enemies > 0 and e.allies >= e.enemies then return value end
+  end,
+}

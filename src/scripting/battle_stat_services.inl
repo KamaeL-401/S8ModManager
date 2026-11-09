@@ -15,7 +15,10 @@ struct BattleStatSide {
   std::int32_t morale;
   std::int32_t present;
   std::uint8_t terrain, troop;
-  std::uint8_t reserved[6];
+  // 0 the attacking side, 1 the defending side: slot +78, the flag that separates game
+  // effects 182 (attacker) and 183 (defender).
+  std::uint8_t side;
+  std::uint8_t reserved[5];
 };
 
 static_assert(sizeof(BattleStatSide) == 64);
@@ -29,9 +32,12 @@ static_assert(sizeof(BattleStatSide) == 64);
 struct BattleStatUnit {
   BattleStatSide self, opponent;
   std::int32_t tactic, tactic_kind;
+  // Units with soldiers left on each side, the unit itself included in allies; both 0
+  // when no battle root is found.
+  std::int32_t allies, enemies;
 };
 
-static_assert(sizeof(BattleStatUnit) == 136);
+static_assert(sizeof(BattleStatUnit) == 144);
 
 std::atomic<bool> battle_stat_watched{false};
 thread_local bool battle_stat_dispatching = false;
@@ -71,8 +77,49 @@ bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
   const auto variant = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A650)(unit);
   if (auto *troop = reinterpret_cast<void *(*)(void *, std::uint8_t)>(native_ui_module + 0x1E3A8E0)(unit, variant))
     out.troop = read_native<std::uint8_t>(static_cast<std::byte *>(troop) + 8).value_or(0);
+  out.side = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit);
   out.present = 1;
   return true;
+}
+
+// The battle root: the one battle events saw, or before the first event of a battle
+// loaded from a save, the root the game keeps at [[[[3510578]+100]+78]] (the path hid.dll
+// uses for its unit list; measured to give the same nine units, 2026-11-09).
+void *battle_stat_root() {
+  if (battle_session_root)
+    return battle_session_root;
+  void *node = read_native<void *>(reinterpret_cast<void *>(native_ui_module + 0x3510578)).value_or(nullptr);
+  for (const std::uintptr_t offset : {0x100, 0x78, 0x0}) {
+    if (!node)
+      return nullptr;
+    node = read_native<void *>(static_cast<std::byte *>(node) + offset).value_or(nullptr);
+  }
+  return node;
+}
+
+// The battle's units, as dispatch_battle_event reads them from the root.
+void count_battle_sides(std::uint8_t side, BattleStatUnit &out) {
+  void *root = battle_stat_root();
+  if (!root)
+    return;
+  auto *services = read_native<void *>(static_cast<std::byte *>(root) + 0x50).value_or(nullptr);
+  auto *collection = services ? read_native<void *>(static_cast<std::byte *>(services) + 0x108).value_or(nullptr) : nullptr;
+  if (!collection)
+    return;
+  auto **begin = read_native<void **>(static_cast<std::byte *>(collection) + 0x20).value_or(nullptr);
+  auto **end = read_native<void **>(static_cast<std::byte *>(collection) + 0x28).value_or(nullptr);
+  if (!begin || end < begin || end - begin > 60)
+    return;
+  for (auto **entry = begin; entry != end; ++entry) {
+    void *unit = read_native<void *>(entry).value_or(nullptr);
+    if (!unit || read_native<std::uintptr_t>(unit).value_or(0) != native_ui_module + 0x2718188 ||
+        !reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit))
+      continue;
+    if (reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit) == side)
+      ++out.allies;
+    else
+      ++out.enemies;
+  }
 }
 
 std::uint64_t battle_stat(void **context, int kind, void *target, char base_only, std::uint8_t flag) {
@@ -102,6 +149,7 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
     return result;
   if (opponent && opponent != self)
     read_battle_stat_unit(opponent, unit.opponent);
+  count_battle_sides(unit.self.side, unit);
   if (target) {
     if (auto *tactic = read_native<void *>(static_cast<std::byte *>(target) + 0x28).value_or(nullptr)) {
       unit.tactic = read_native<std::uint8_t>(static_cast<std::byte *>(tactic) + 8).value_or(0);
