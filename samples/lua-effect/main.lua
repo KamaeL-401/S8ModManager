@@ -161,3 +161,14 @@ effect "고양 공격" {
     if e.kind == "attack" and e.morale >= 90 then return value end
   end,
 }
+
+-- e.opponent: 교전 상대 부대(공격이면 맞는 쪽, 방어면 때리는 쪽). 상대가 없는 계산이면 nil.
+-- e.opponent.officers[1] 이 상대 대장이고, 무장처럼 strength 같은 값을 읽을 수 있다.
+effect "약자 공격" {
+  id = "s8.lua-effect.prey-on-weak",
+  description = "무력 85 미만 부대 상대시 공격력 {value} 증가",
+  battle_stat = function(officer, value, e)
+    local leader = e.kind == "attack" and e.opponent and e.opponent.officers[1]
+    if leader and leader.strength < 85 then return value end
+  end,
+}

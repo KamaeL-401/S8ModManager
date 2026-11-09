@@ -7,20 +7,30 @@
 // attacker's trait records during a normal attack.
 ui_detail::Hook battle_stat_hook{};
 
-struct BattleStatUnit {
+struct BattleStatSide {
   BattleUnitRecord record;
   std::int32_t morale;
-  std::int32_t reserved;
+  std::int32_t present;
 };
 
-static_assert(sizeof(BattleStatUnit) == 56);
+static_assert(sizeof(BattleStatSide) == 56);
+
+// The opponent: for attack the target's +8 is the unit being hit (measured
+// 2026-11-09). For defense +8 is the defender itself; the game asks the attacker's
+// attack right before, so that attacker is the opponent.
+struct BattleStatUnit {
+  BattleStatSide self, opponent;
+};
+
+static_assert(sizeof(BattleStatUnit) == 112);
 
 std::atomic<bool> battle_stat_watched{false};
 thread_local bool battle_stat_dispatching = false;
 thread_local std::int64_t battle_stat_delta = 0;
 thread_local const BattleStatUnit *battle_stat_unit = nullptr;
+thread_local void *battle_stat_last_attacker = nullptr, *battle_stat_last_defender = nullptr;
 
-bool read_battle_stat_unit(void *unit, BattleStatUnit &out) {
+bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
   if (!unit || read_native<std::uintptr_t>(unit).value_or(0) != native_ui_module + 0x2718188)
     return false;
   auto *model = read_native<void *>(static_cast<std::byte *>(unit) + 8).value_or(nullptr);
@@ -46,6 +56,7 @@ bool read_battle_stat_unit(void *unit, BattleStatUnit &out) {
             read_native<std::uint16_t>(static_cast<std::byte *>(personality) + 8).value_or(0);
     }
   }
+  out.present = 1;
   return true;
 }
 
@@ -55,13 +66,27 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
   if (base_only || (kind != 7 && kind != 8) || !context || !battle_stat_watched.load(std::memory_order_relaxed) ||
       battle_stat_dispatching)
     return result;
+  void *self = *context;
+  void *opponent = nullptr;
+  if (target && read_native<std::uint8_t>(target).value_or(0) == 1) {
+    void *hit = read_native<void *>(static_cast<std::byte *>(target) + 8).value_or(nullptr);
+    if (kind == 7) {
+      opponent = hit;
+      battle_stat_last_attacker = self;
+      battle_stat_last_defender = hit;
+    } else if (hit == self && battle_stat_last_defender == self) {
+      opponent = battle_stat_last_attacker;
+    }
+  }
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard)
     return result;
 
   BattleStatUnit unit{};
-  if (!read_battle_stat_unit(*context, unit))
+  if (!read_battle_stat_unit(self, unit.self))
     return result;
+  if (opponent && opponent != self)
+    read_battle_stat_unit(opponent, unit.opponent);
 
   const auto amount = static_cast<std::int32_t>(result);
   battle_stat_dispatching = true;

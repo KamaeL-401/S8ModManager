@@ -525,11 +525,11 @@ public sealed class LuaMod : ScriptMod
         {
             for (int member = 0; member < 3; ++member)
             {
-                ushort officer = request.Officers[member];
+                ushort officer = request.Self.Officers[member];
                 if (officer == 0xFFFF)
                     continue;
                 (ushort Personality, int Value)? held = null;
-                foreach (ushort personality in request.Traits[member])
+                foreach (ushort personality in request.Self.Traits[member])
                     if (personality != 0 && EffectCatalog.SlotsOf(personality) is { } slots)
                         foreach (var slot in slots)
                             if (slot is { } s && s.Id == effectId)
@@ -539,9 +539,11 @@ public sealed class LuaMod : ScriptMod
                 var e = new Table(script);
                 e["kind"] = request.Kind == BattleStatKind.Attack ? "attack" : "defense";
                 e["amount"] = (double)request.Amount;
-                e["morale"] = (double)request.Morale;
-                e["soldiers"] = (double)request.Soldiers;
-                e["capacity"] = (double)request.Capacity;
+                e["morale"] = (double)request.Self.Morale;
+                e["soldiers"] = (double)request.Self.Soldiers;
+                e["capacity"] = (double)request.Self.Capacity;
+                if (request.Opponent is { } opponent)
+                    e["opponent"] = SideTable(opponent);
                 e["id"] = (double)h.Personality;
                 e["value"] = (double)h.Value;
                 try
@@ -554,6 +556,23 @@ public sealed class LuaMod : ScriptMod
                 break;
             }
         }
+    }
+
+    // The other unit of the exchange: its morale, soldiers and its officers as entities
+    // (officers[1] is the leader), so a handler can read their strength and the like.
+    private Table SideTable(BattleStatSide side)
+    {
+        var t = new Table(script!);
+        t["morale"] = (double)side.Morale;
+        t["soldiers"] = (double)side.Soldiers;
+        t["capacity"] = (double)side.Capacity;
+        var officers = new Table(script!);
+        int index = 0;
+        foreach (ushort officer in side.Officers)
+            if (officer != 0xFFFF)
+                officers[++index] = Entity(true, officer);
+        t["officers"] = officers;
+        return t;
     }
 
     private bool PlayersSide(ushort officer, OfficerAffiliation affiliation)
