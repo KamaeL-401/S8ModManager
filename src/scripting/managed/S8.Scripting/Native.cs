@@ -66,7 +66,8 @@ public enum ScriptEvent
     TabChanged,
     OptionChanged,
     BackgroundRequested,
-    CityIncomeRequested
+    CityIncomeRequested,
+    BattleStatRequested
 }
 
 internal enum Operation
@@ -145,7 +146,10 @@ internal enum Operation
     ReadEffectShare,
     ShowPersonality,
     AddCityIncome,
-    WatchCityIncome
+    WatchCityIncome,
+    WatchBattleStat,
+    AddBattleStat,
+    ReadBattleStatUnit
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -197,7 +201,8 @@ public static unsafe class Native
             Operation.InspectMemory or Operation.ReadMemory or Operation.WriteMemory or Operation.GetSession
                 => NativeCapability.Memory,
             Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory or Operation.SetJewelForceMask or
-            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome
+            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or
+            Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
             Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,

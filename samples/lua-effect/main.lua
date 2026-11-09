@@ -117,3 +117,47 @@ for _, f in ipairs(upkeep) do
     end,
   }
 end
+
+-- 전투 능력치 효과. 게임이 부대의 최종 공격력(e.kind = "attack")이나 방어력("defense")을
+-- 자기 공식과 기재 보정으로 계산한 직후 battle_stat 이 불리고, 돌려준 수만큼 더해진다
+-- (nil 이나 0 이면 그대로). 부대 하나에서 같은 효과는 한 번만 적용된다.
+-- e.amount = 게임이 계산한 값, e.morale = 전의, e.soldiers / e.capacity = 병력 / 최대 병력.
+effect "공격력 증가" {
+  id = "s8.lua-effect.attack-up",
+  description = "출진시 공격력 {value} 상승",
+  battle_stat = function(officer, value, e)
+    if e.kind == "attack" then return value end
+  end,
+}
+
+effect "방어력 증가" {
+  id = "s8.lua-effect.defense-up",
+  description = "출진시 방어력 {value} 상승",
+  battle_stat = function(officer, value, e)
+    if e.kind == "defense" then return value end
+  end,
+}
+
+effect "방어력 감소" {
+  id = "s8.lua-effect.defense-down",
+  description = "출진시 방어력 {value} 하락",
+  battle_stat = function(officer, value, e)
+    if e.kind == "defense" then return -value end
+  end,
+}
+
+effect "결사 방어" {
+  id = "s8.lua-effect.last-stand-defense",
+  description = "병력이 절반 이하일 경우 방어력 {value} 상승",
+  battle_stat = function(officer, value, e)
+    if e.kind == "defense" and e.soldiers * 2 <= e.capacity then return value end
+  end,
+}
+
+effect "고양 공격" {
+  id = "s8.lua-effect.high-morale-attack",
+  description = "전의 90 이상이면 공격력 {value} 상승",
+  battle_stat = function(officer, value, e)
+    if e.kind == "attack" and e.morale >= 90 then return value end
+  end,
+}

@@ -79,7 +79,9 @@ internal static class Prelude
             if monthly ~= nil and type(monthly) ~= "function" then error("month_changed: 함수가 필요합니다.", 2) end
             local income = spec.city_income
             if income ~= nil and type(income) ~= "function" then error("city_income: 함수가 필요합니다.", 2) end
-            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income))
+            local stat = spec.battle_stat
+            if stat ~= nil and type(stat) ~= "function" then error("battle_stat: 함수가 필요합니다.", 2) end
+            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income, stat))
           end
         end
         log = wrap(raw.log)

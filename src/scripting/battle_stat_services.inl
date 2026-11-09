@@ -1,0 +1,96 @@
+// Battle attack and defense. 1E2D5D0 computes a unit's final attack (kind 7) or defense
+// (kind 8) for one exchange: the unit's base value, morale, terrain and the trait bonus
+// sums 1E2CFC0 (attack) and 1E2CCA0 (defense), which read the game's own trait effects
+// 124/136/159/179/180/182/183/184/191. The unit is the battle unit (vtable 2718188) at
+// [context]. With the fourth argument set the game asks only for the base part and the
+// result is left alone. Measured 2026-11-09 with hardware read watchpoints on the
+// attacker's trait records during a normal attack.
+ui_detail::Hook battle_stat_hook{};
+
+struct BattleStatUnit {
+  BattleUnitRecord record;
+  std::int32_t morale;
+  std::int32_t reserved;
+};
+
+static_assert(sizeof(BattleStatUnit) == 56);
+
+std::atomic<bool> battle_stat_watched{false};
+thread_local bool battle_stat_dispatching = false;
+thread_local std::int64_t battle_stat_delta = 0;
+thread_local const BattleStatUnit *battle_stat_unit = nullptr;
+
+bool read_battle_stat_unit(void *unit, BattleStatUnit &out) {
+  if (!unit || read_native<std::uintptr_t>(unit).value_or(0) != native_ui_module + 0x2718188)
+    return false;
+  auto *model = read_native<void *>(static_cast<std::byte *>(unit) + 8).value_or(nullptr);
+  if (!model)
+    return false;
+
+  out = {};
+  std::fill(std::begin(out.record.officers), std::end(out.record.officers), std::uint16_t{0xFFFF});
+  out.record.soldiers = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit);
+  out.record.capacity = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A860)(unit);
+  // Slot +B0 of the unit's table: the morale 1E2D5D0 compares with its threshold.
+  out.morale = reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E3A5D0)(unit);
+  for (unsigned member = 0; member < 3; ++member) {
+    auto *officer = read_native<void *>(static_cast<std::byte *>(model) + 0x60 + member * sizeof(void *)).value_or(nullptr);
+    if (!officer)
+      continue;
+    out.record.officers[member] = read_native<std::uint16_t>(static_cast<std::byte *>(officer) + 8).value_or(0xFFFF);
+    for (unsigned slot = 0; slot < 3; ++slot) {
+      auto *personality =
+          read_native<void *>(static_cast<std::byte *>(officer) + 0x88 + slot * sizeof(void *)).value_or(nullptr);
+      if (personality)
+        out.record.personalities[member][slot] =
+            read_native<std::uint16_t>(static_cast<std::byte *>(personality) + 8).value_or(0);
+    }
+  }
+  return true;
+}
+
+std::uint64_t battle_stat(void **context, int kind, void *target, char base_only, std::uint8_t flag) {
+  using Original = std::uint64_t (*)(void **, int, void *, char, std::uint8_t);
+  const auto result = reinterpret_cast<Original>(battle_stat_hook.original)(context, kind, target, base_only, flag);
+  if (base_only || (kind != 7 && kind != 8) || !context || !battle_stat_watched.load(std::memory_order_relaxed) ||
+      battle_stat_dispatching)
+    return result;
+  std::unique_lock guard(dispatch_lock, std::try_to_lock);
+  if (!guard)
+    return result;
+
+  BattleStatUnit unit{};
+  if (!read_battle_stat_unit(*context, unit))
+    return result;
+
+  const auto amount = static_cast<std::int32_t>(result);
+  battle_stat_dispatching = true;
+  battle_stat_delta = 0;
+  battle_stat_unit = &unit;
+  dispatch_mod_event(Event::BattleStatRequested, kind == 7 ? 0 : 1, amount);
+  const auto delta = battle_stat_delta;
+  battle_stat_unit = nullptr;
+  battle_stat_dispatching = false;
+  const auto adjusted = std::clamp<std::int64_t>(static_cast<std::int64_t>(amount) + delta, 0, 0x7FFFFFFF);
+  return (result & ~std::uint64_t{0xFFFFFFFF}) | static_cast<std::uint32_t>(adjusted);
+}
+
+std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std::uint64_t target, void *data,
+                                                       std::uint32_t bytes) {
+  if (operation == Operation::WatchBattleStat) {
+    battle_stat_watched.store(target != 0);
+    return 0;
+  }
+  if (operation != Operation::AddBattleStat && operation != Operation::ReadBattleStatUnit)
+    return std::nullopt;
+  if (script_callback_event != Event::BattleStatRequested || !battle_stat_dispatching || !battle_stat_unit)
+    return static_cast<int>(Status::InvalidBinding);
+  if (operation == Operation::ReadBattleStatUnit) {
+    if (!data || bytes != sizeof(BattleStatUnit) || target)
+      return static_cast<int>(Status::InvalidApi);
+    *static_cast<BattleStatUnit *>(data) = *battle_stat_unit;
+    return 0;
+  }
+  battle_stat_delta += static_cast<std::int64_t>(target);
+  return 0;
+}

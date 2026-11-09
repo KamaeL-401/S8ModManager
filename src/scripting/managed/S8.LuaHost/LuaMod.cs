@@ -20,6 +20,7 @@ public sealed class LuaMod : ScriptMod
     private string logPath = "";
     private readonly List<(string Id, DynValue Function)> monthly = [];
     private readonly List<(string Id, DynValue Function, string Description)> incomeEffects = [];
+    private readonly List<(string Id, DynValue Function)> statEffects = [];
     private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
     private Dictionary<byte, List<IncomeHolder>>? incomeHolders;
     private ulong incomeHoldersSession;
@@ -49,7 +50,7 @@ public sealed class LuaMod : ScriptMod
             Log($"적재 실패: {error.Message}");
             throw;
         }
-        Log($"적재: 월 변경 효과 {monthly.Count}개, 수입 효과 {incomeEffects.Count}개");
+        Log($"적재: 월 변경 효과 {monthly.Count}개, 수입 효과 {incomeEffects.Count}개, 전투 능력치 효과 {statEffects.Count}개");
     }
 
     protected override void OnUnload()
@@ -64,6 +65,9 @@ public sealed class LuaMod : ScriptMod
             World.MonthChanged -= AnnounceIncome;
         }
         incomeEffects.Clear();
+        if (statEffects.Count != 0)
+            World.BattleStatRequested -= RunBattleStat;
+        statEffects.Clear();
         incomeHolders = null;
         script = null;
         currentTrait = null;
@@ -284,8 +288,9 @@ public sealed class LuaMod : ScriptMod
         var end = Handler(5);
         var month = a[6].IsNil() ? null : Function(a, 6);
         var income = a[7].IsNil() ? null : Function(a, 7);
-        if (start == null && action == null && end == null && month == null && income == null)
-            throw new ArgumentException("turn_start, unit_action_end, turn_end, month_changed, city_income 중 하나는 있어야 합니다.");
+        var stat = a[8].IsNil() ? null : Function(a, 8);
+        if (start == null && action == null && end == null && month == null && income == null && stat == null)
+            throw new ArgumentException("turn_start, unit_action_end, turn_end, month_changed, city_income, battle_stat 중 하나는 있어야 합니다.");
         Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
         if (month != null)
         {
@@ -303,6 +308,12 @@ public sealed class LuaMod : ScriptMod
                 World.MonthChanged += AnnounceIncome;
             }
             incomeEffects.Add((id, income, description));
+        }
+        if (stat != null)
+        {
+            if (statEffects.Count == 0)
+                World.BattleStatRequested += RunBattleStat;
+            statEffects.Add((id, stat));
         }
         return [];
     }
@@ -500,6 +511,48 @@ public sealed class LuaMod : ScriptMod
                 catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
             }
             request.Delta += best;
+        }
+    }
+
+    // Each battle effect runs once per unit for the first of its officers holding it (as
+    // the game does, one unit does not stack the same effect) and returns how much to add
+    // to the attack or defense (nil or 0 keeps it). Different effects add up.
+    private void RunBattleStat(BattleStatRequest request)
+    {
+        if (script == null)
+            return;
+        foreach (var (effectId, function) in statEffects)
+        {
+            for (int member = 0; member < 3; ++member)
+            {
+                ushort officer = request.Officers[member];
+                if (officer == 0xFFFF)
+                    continue;
+                (ushort Personality, int Value)? held = null;
+                foreach (ushort personality in request.Traits[member])
+                    if (personality != 0 && EffectCatalog.SlotsOf(personality) is { } slots)
+                        foreach (var slot in slots)
+                            if (slot is { } s && s.Id == effectId)
+                                held ??= (personality, s.Value);
+                if (held is not { } h)
+                    continue;
+                var e = new Table(script);
+                e["kind"] = request.Kind == BattleStatKind.Attack ? "attack" : "defense";
+                e["amount"] = (double)request.Amount;
+                e["morale"] = (double)request.Morale;
+                e["soldiers"] = (double)request.Soldiers;
+                e["capacity"] = (double)request.Capacity;
+                e["id"] = (double)h.Personality;
+                e["value"] = (double)h.Value;
+                try
+                {
+                    var result = script.Call(function, Entity(true, officer), DynValue.NewNumber(h.Value), DynValue.NewTable(e));
+                    if (result.Type == DataType.Number)
+                        request.Delta += (long)Math.Floor(result.Number);
+                }
+                catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+                break;
+            }
         }
     }
 

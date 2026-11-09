@@ -88,7 +88,8 @@ namespace s8::scripting {
     TabChanged,
     OptionChanged,
     BackgroundRequested,
-    CityIncomeRequested
+    CityIncomeRequested,
+    BattleStatRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -165,7 +166,10 @@ namespace s8::scripting {
     ReadEffectShare,
     ShowPersonality,
     AddCityIncome,
-    WatchCityIncome
+    WatchCityIncome,
+    WatchBattleStat,
+    AddBattleStat,
+    ReadBattleStatUnit
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -187,6 +191,12 @@ namespace s8::scripting {
   // outside that event; deltas from every mod are summed and the result kept >= 0.
   // The event is raised only after WatchCityIncome (target 1), on whichever thread the game
   // computes on; it is skipped (the game's amount kept) while another dispatch runs.
+
+  // BattleStatRequested: the game computed a battle unit's final attack (owner 0) or
+  // defense (owner 1) for one exchange, action = the value. ReadBattleStatUnit copies the
+  // unit (BattleStatUnit: the BattleUnitRecord, then morale) into data; AddBattleStat
+  // (target = signed delta) adds to the value, kept >= 0. Both are refused outside the
+  // event, which is raised only after WatchBattleStat (target 1).
 
   // NewUiId: a positive number unique in the process, for menu and window-row actions
   // and dialog, menu and options-tab owners. Events carry these numbers without the
