@@ -2,7 +2,10 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment }
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment, BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower, TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive, TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview, TrapDetection, TrapMorale }
+
+public enum TacticAreaPattern { ThroughTarget = 3, AroundTarget = 9 }
+public enum BattleStatusSource { Direct, Trap, SelfTriggered, BattleEvent }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct BattleStatSideRecord
@@ -68,21 +71,28 @@ public sealed unsafe class BattleStatSide
 // null when the game asks without one (the forecast screen may).
 public sealed class BattleStatRequest
 {
-    internal BattleStatRequest(ulong sessionId, BattleStatKind kind, long amount, in BattleStatUnitRecord unit)
+    internal BattleStatRequest(ulong sessionId, BattleStatKind kind, long amount, in BattleStatUnitRecord unit,
+        bool isExecuting)
     {
         SessionId = sessionId;
         Kind = kind;
         Amount = amount;
         Self = new BattleStatSide(unit.Self);
         Opponent = unit.Opponent.Present != 0 ? new BattleStatSide(unit.Opponent) : null;
-        Tactic = unit.Tactic;
+        DestinationTerrain = kind == BattleStatKind.MoveCost ? unit.Tactic : 0;
+        Tactic = kind == BattleStatKind.MoveCost ? 0 : unit.Tactic;
         TacticKind = unit.TacticKind;
         Allies = unit.Allies;
         Enemies = unit.Enemies;
         Weather = unit.Weather;
         Wind = unit.Wind;
         WindDirection = unit.WindDirection;
-        StepCost = unit.StepCost;
+        StepCost = kind is BattleStatKind.Move or BattleStatKind.MoveCost ? unit.StepCost : 0;
+        NearbyTrait = kind is BattleStatKind.NearbyAttack or BattleStatKind.NearbyDefense ? (ushort)unit.StepCost : (ushort)0;
+        Status = kind == BattleStatKind.StatusChance ? unit.StepCost : kind == BattleStatKind.StatusReceive ? (int)amount : 0;
+        StatusSource = kind == BattleStatKind.StatusReceive ? (BattleStatusSource)unit.StepCost : BattleStatusSource.Direct;
+        SecondaryEffect = kind == BattleStatKind.TacticArea && unit.StepCost != 0;
+        IsExecuting = isExecuting;
     }
 
     public ulong SessionId { get; }
@@ -106,7 +116,38 @@ public sealed class BattleStatRequest
     public int WindDirection { get; }
     // Move only: what one open-ground tile costs this unit's troop (the budget is 60).
     public int StepCost { get; }
+    public ushort NearbyTrait { get; }
+    // StatusChance and StatusReceive: the game's status ID.
+    public int Status { get; }
+    public BattleStatusSource StatusSource { get; }
+    public bool SecondaryEffect { get; }
+    public int DestinationTerrain { get; }
+    // TacticUses only: the initial count and its optional upper bound.
+    public int? StartingUses { get; set; }
+    public int? StartingUsesLimit { get; set; }
+    // BurnDamage and BurnMorale only: prevents the loss regardless of Delta.
+    public bool PreventLoss { get; set; }
+    public TacticAreaPattern? Area { get; set; }
     public long Delta { get; set; }
+    // The game is processing a committed action or checking the command that will execute it.
+    public bool IsExecuting { get; }
+    public (ushort Officer, ushort Personality, string Speech)? Activation { get; set; }
+
+    // Collect an applied effect's line. The game shows each holder's unique trait once per action.
+    public void QueueActivation(ushort officer, ushort personality, string speech) =>
+        QueueActivation(officer, personality, speech, null);
+
+    public unsafe void QueueActivation(ushort officer, ushort personality, string speech, string? caption)
+    {
+        if (!IsExecuting)
+            return;
+        bool hasCaption = !string.IsNullOrEmpty(caption);
+        var message = hasCaption ? string.Concat(speech, "\0", caption) : speech;
+        fixed (char* text = message)
+            Native.Call(Operation.QueueTacticActivation, ((ulong)personality << 16) | officer,
+                argument: hasCaption ? speech.Length + 1 : 0,
+                data: text, bytes: (uint)(message.Length + 1) * sizeof(char));
+    }
 }
 
 public sealed unsafe partial class GameWorld
@@ -189,21 +230,59 @@ public sealed unsafe partial class GameWorld
         }
     }
 
+    private Action<BattleStatRequest>? tacticAreaRequested;
+
+    // Amount is the game's current primary area code. Set Area to propose a replacement.
+    public event Action<BattleStatRequest>? TacticAreaRequested
+    {
+        add
+        {
+            if (tacticAreaRequested == null)
+                Native.Call(Operation.WatchTacticArea, 1);
+            tacticAreaRequested += value;
+        }
+        remove
+        {
+            if (tacticAreaRequested == null)
+                return;
+            tacticAreaRequested -= value;
+            if (tacticAreaRequested == null)
+                Native.Call(Operation.WatchTacticArea);
+        }
+    }
+
     private bool DispatchBattleStat(int owner, int value)
     {
         BattleStatUnitRecord unit;
-        Native.Call(Operation.ReadBattleStatUnit, 0, 0, &unit, (uint)sizeof(BattleStatUnitRecord));
-        var request = new BattleStatRequest(SessionId, (BattleStatKind)owner, value, unit);
+        bool isExecuting = Native.Call(Operation.ReadBattleStatUnit, 0, 0, &unit, (uint)sizeof(BattleStatUnitRecord)) == 1;
+        var request = new BattleStatRequest(SessionId, (BattleStatKind)owner, value, unit, isExecuting);
         if (request.Kind == BattleStatKind.TacticReceive)
             tacticReceiveRequested?.Invoke(request);
         else if (request.Kind == BattleStatKind.TacticUses)
+        {
             tacticUsesRequested?.Invoke(request);
+            if (request.StartingUses is int uses)
+                Native.Call(Operation.AddBattleStat, unchecked((ulong)(uses - request.Amount)), 1);
+            if (request.StartingUsesLimit is int limit)
+                Native.Call(Operation.AddBattleStat, unchecked((ulong)(limit - request.Amount)));
+        }
         else if (request.Kind == BattleStatKind.TacticEnvironment)
             tacticEnvironmentRequested?.Invoke(request);
+        else if (request.Kind == BattleStatKind.TacticArea)
+        {
+            tacticAreaRequested?.Invoke(request);
+            if (request.Area is TacticAreaPattern area)
+                Native.Call(Operation.AddBattleStat, (ulong)area);
+            return true;
+        }
         else
             battleStatRequested?.Invoke(request);
-        if (request.Delta != 0)
+        if (request.PreventLoss && request.Kind is (BattleStatKind.BurnDamage or BattleStatKind.BurnMorale))
+            Native.Call(Operation.AddBattleStat, argument: 1);
+        else if (request.Delta != 0)
             Native.Call(Operation.AddBattleStat, unchecked((ulong)request.Delta));
+        if (isExecuting && (request.Delta != 0 || request.PreventLoss) && request.Activation is { } activation)
+            request.QueueActivation(activation.Officer, activation.Personality, activation.Speech);
         return true;
     }
 }

@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.0.1</Version>
+    <Version>0.0.2</Version>
     <!-- Lua trait effects (ScriptedTraits) ship in every build, AOT included: the effect
          catalog is shared through the manager. Pass S8Experimental=false to leave them out. -->
     <S8Experimental Condition="'$(S8Experimental)'==''">true</S8Experimental>

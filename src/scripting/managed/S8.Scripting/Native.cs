@@ -72,7 +72,8 @@ public enum ScriptEvent
     InspectionCostRequested,
     TacticReceiveRequested,
     TacticUsesRequested,
-    TacticEnvironmentRequested
+    TacticEnvironmentRequested,
+    TacticAreaRequested
 }
 
 internal enum Operation
@@ -162,7 +163,9 @@ internal enum Operation
     AddInspectionCost,
     WatchTacticReceive,
     WatchTacticUses,
-    WatchTacticEnvironment
+    WatchTacticEnvironment,
+    WatchTacticArea,
+    QueueTacticActivation
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -195,7 +198,8 @@ public static unsafe class Native
 
         NativeCapability needed = operation switch
         {
-            Operation.ShowBattlePersonality or Operation.ShowPersonality => NativeCapability.GameData | NativeCapability.Ui,
+            Operation.ShowBattlePersonality or Operation.ShowPersonality or Operation.QueueTacticActivation
+                => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ShowOfficerDialogue => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
             Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
@@ -217,7 +221,7 @@ public static unsafe class Native
             Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or
             Operation.WatchInspectionCost or Operation.AddInspectionCost or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
-            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment
+            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
             Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,

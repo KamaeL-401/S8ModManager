@@ -479,7 +479,10 @@ namespace {
   bool unload(LoadedMod &mod, const EngineApi *api) {
     if (mod.aot ? !mod.aot_unload : mod.handle < 0)
       return false;
-    const int status = mod.aot ? mod.aot_unload(api) : host.managed_unload(api, mod.handle);
+    auto aot_api = *api;
+    if (mod.manifest.api != 0)
+      aot_api.version = mod.manifest.api;
+    const int status = mod.aot ? mod.aot_unload(&aot_api) : host.managed_unload(api, mod.handle);
     if (status != 0)
       log(mod.manifest.directory.wstring() + L": 모드를 내리는 중 오류가 있었습니다.");
     mod.active = false;
@@ -626,7 +629,10 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
     if (!mod.active)
       continue;
     const auto *caller = std::exchange(calling_mod, &mod.manifest.id);
-    const int status = mod.aot ? mod.aot(&facade, static_cast<int>(event), page, action)
+    auto aot_api = facade;
+    if (mod.manifest.api != 0)
+      aot_api.version = mod.manifest.api;
+    const int status = mod.aot ? mod.aot(&aot_api, static_cast<int>(event), page, action)
                                : host.managed_dispatch(&facade, mod.handle, static_cast<int>(event), page, action);
     calling_mod = caller;
     if (result == 0)

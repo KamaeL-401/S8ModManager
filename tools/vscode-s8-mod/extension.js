@@ -122,7 +122,7 @@ public sealed class Mod : ScriptMod
         fs.writeFile(path.join(modDirectory, `${id}.csproj`), project),
     ]);
     await writeManifest(modDirectory, {
-        id, name, ...(author && { author }), version: '0.1.0', apiVersion: 21,
+        id, name, ...(author && { author }), version: '0.1.0', apiVersion: 22,
         runtime: 'jit', entry: `${id}.dll`, type: 'S8.Generated.Mod',
     });
     await finish(modDirectory, sourcePath,
@@ -183,7 +183,7 @@ end)
         ...luaRuntime.map(file => fs.copyFile(path.join(runtimeDirectory, file), path.join(modDirectory, file))),
     ]);
     await writeManifest(modDirectory, {
-        id, name, ...(author && { author }), version: '0.1.0', apiVersion: 21,
+        id, name, ...(author && { author }), version: '0.1.0', apiVersion: 22,
         runtime: 'jit', entry: 'S8.LuaHost.dll', type: 'S8.LuaHost.LuaMod',
     });
     await finish(modDirectory, scriptPath,

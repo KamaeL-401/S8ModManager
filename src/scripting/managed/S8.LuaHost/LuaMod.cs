@@ -24,6 +24,7 @@ public sealed class LuaMod : ScriptMod
     private readonly List<(string Id, DynValue Function)> tacticReceiveEffects = [];
     private readonly List<(string Id, DynValue Function)> tacticUsesEffects = [];
     private readonly List<(string Id, DynValue Function)> tacticEnvironmentEffects = [];
+    private readonly List<(string Id, DynValue Function)> tacticAreaEffects = [];
     private readonly List<(string Id, DynValue Function)> schemeEffects = [];
     private readonly List<(string Id, DynValue Function)> inspectionCostEffects = [];
     private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
@@ -82,6 +83,9 @@ public sealed class LuaMod : ScriptMod
         if (tacticEnvironmentEffects.Count != 0)
             World.TacticEnvironmentRequested -= RunBattleStat;
         tacticEnvironmentEffects.Clear();
+        if (tacticAreaEffects.Count != 0)
+            World.TacticAreaRequested -= RunBattleStat;
+        tacticAreaEffects.Clear();
         if (schemeEffects.Count != 0)
             World.SchemeRequested -= RunScheme;
         schemeEffects.Clear();
@@ -336,8 +340,10 @@ public sealed class LuaMod : ScriptMod
         var tacticReceive = a[11].IsNil() ? null : Function(a, 11);
         var tacticUses = a[12].IsNil() ? null : Function(a, 12);
         var tacticEnvironment = a[13].IsNil() ? null : Function(a, 13);
+        var tacticArea = a[14].IsNil() ? null : Function(a, 14);
         if (start == null && action == null && end == null && month == null && income == null && stat == null &&
-            scheme == null && inspectionCost == null && tacticReceive == null && tacticUses == null && tacticEnvironment == null)
+            scheme == null && inspectionCost == null && tacticReceive == null && tacticUses == null &&
+            tacticEnvironment == null && tacticArea == null)
             throw new ArgumentException("전투·도시·계략·견문·전법 효과 처리기를 하나 이상 정의해야 합니다.");
         Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
         if (month != null)
@@ -392,6 +398,12 @@ public sealed class LuaMod : ScriptMod
             if (tacticEnvironmentEffects.Count == 0)
                 World.TacticEnvironmentRequested += RunBattleStat;
             tacticEnvironmentEffects.Add((id, tacticEnvironment));
+        }
+        if (tacticArea != null)
+        {
+            if (tacticAreaEffects.Count == 0)
+                World.TacticAreaRequested += RunBattleStat;
+            tacticAreaEffects.Add((id, tacticArea));
         }
         return [];
     }
@@ -595,12 +607,10 @@ public sealed class LuaMod : ScriptMod
     // Each distinct trait contributes its slots once, even when several unit members share it.
     private void RunBattleStat(BattleStatRequest request)
     {
-        if (script is not { } vm)
+        if (script is not { } vm || request.Area.HasValue)
             return;
 
-        bool receiving = request.Kind == BattleStatKind.TacticReceive;
-        bool limitingUses = request.Kind == BattleStatKind.TacticUses;
-        bool firstOnly = receiving || limitingUses;
+        bool firstOnly = request.Kind == BattleStatKind.TacticReceive;
         Span<ushort> traits = stackalloc ushort[9];
         Span<ushort> holders = stackalloc ushort[9];
         int count = 0;
@@ -611,7 +621,8 @@ public sealed class LuaMod : ScriptMod
                 continue;
             foreach (ushort personality in request.Self.Traits[member])
             {
-                if (personality == 0 || traits[..count].Contains(personality))
+                if (personality == 0 || (request.NearbyTrait != 0 && personality != request.NearbyTrait) ||
+                    traits[..count].Contains(personality))
                     continue;
                 traits[count] = personality;
                 holders[count++] = officer;
@@ -623,6 +634,7 @@ public sealed class LuaMod : ScriptMod
             BattleStatKind.TacticReceive => tacticReceiveEffects,
             BattleStatKind.TacticUses => tacticUsesEffects,
             BattleStatKind.TacticEnvironment => tacticEnvironmentEffects,
+            BattleStatKind.TacticArea => tacticAreaEffects,
             _ => statEffects
         };
         foreach (var (effectId, function) in effects)
@@ -637,7 +649,7 @@ public sealed class LuaMod : ScriptMod
                 {
                     if (slot is not { } binding || binding.Id != effectId)
                         continue;
-                    if (RunBattleStatEffect(vm, function, request, holders[i], personality, binding.Value))
+                    if (RunBattleStatEffect(vm, function, request, holders[i], personality, binding))
                         return;
                     if (firstOnly)
                     {
@@ -650,11 +662,16 @@ public sealed class LuaMod : ScriptMod
     }
 
     private bool RunBattleStatEffect(Script vm, DynValue function, BattleStatRequest request, ushort officer,
-        ushort personality, int value)
+        ushort personality, EffectSlot binding)
     {
+        int value = binding.Value;
         bool receiving = request.Kind == BattleStatKind.TacticReceive;
         bool limitingUses = request.Kind == BattleStatKind.TacticUses;
-        bool bypassing = request.Kind == BattleStatKind.TacticEnvironment;
+        bool bypassing = request.Kind is BattleStatKind.TacticEnvironment or BattleStatKind.TacticImmunity
+            or BattleStatKind.TacticEquipment or BattleStatKind.TacticDeployment or BattleStatKind.RepeatAttack
+            or BattleStatKind.TacticSelfTarget or BattleStatKind.TacticExtinguish or BattleStatKind.NormalAttackRange
+            or BattleStatKind.StatusReceive or BattleStatKind.AmbushDetection
+            or BattleStatKind.TrapPreview or BattleStatKind.TrapDetection;
         var e = new Table(vm);
         e["kind"] = request.Kind switch
         {
@@ -662,15 +679,61 @@ public sealed class LuaMod : ScriptMod
             BattleStatKind.Defense => "defense",
             BattleStatKind.Move => "move",
             BattleStatKind.BurnDamage => "burn_damage",
+            BattleStatKind.BurnMorale => "burn_morale",
             BattleStatKind.TacticReceive => "tactic_receive",
             BattleStatKind.TacticUses => "tactic_uses",
             BattleStatKind.TacticEnvironment => "tactic_environment",
+            BattleStatKind.TacticArea => "tactic_area",
+            BattleStatKind.TacticHit => "tactic_hit",
+            BattleStatKind.TacticRange => "tactic_range",
+            BattleStatKind.TacticImmunity => "tactic_immunity",
+            BattleStatKind.TacticEquipment => "tactic_equipment",
+            BattleStatKind.TacticGrant => "tactic_grant",
+            BattleStatKind.Initiative => "initiative",
+            BattleStatKind.AmbushDetection => "ambush_detection",
+            BattleStatKind.MoveCost => "move_cost",
+            BattleStatKind.DailyRecovery => "daily_recovery",
+            BattleStatKind.NearbyAttack => "nearby_attack",
+            BattleStatKind.NearbyDefense => "nearby_defense",
+            BattleStatKind.TrapPreview => "trap_preview",
+            BattleStatKind.TrapDetection => "trap_detection",
+            BattleStatKind.TrapMorale => "trap_morale",
+            BattleStatKind.TacticSiegeUnitPower => "tactic_siege_unit_power",
+            BattleStatKind.TacticDeployment => "tactic_deployment",
+            BattleStatKind.RepeatAttack => "repeat_attack",
+            BattleStatKind.StatusChance => "status_chance",
+            BattleStatKind.TacticSelfTarget => "tactic_self_target",
+            BattleStatKind.TacticExtinguish => "tactic_extinguish",
+            BattleStatKind.NormalAttackRange => "normal_attack_range",
+            BattleStatKind.StatusReceive => "status_receive",
             _ => throw new ArgumentOutOfRangeException(nameof(request.Kind))
         };
         e["step_cost"] = (double)request.StepCost;
+        if (request.Kind == BattleStatKind.MoveCost)
+            e["destination_terrain"] = (double)request.DestinationTerrain;
         e["amount"] = (double)request.Amount;
-        if (bypassing)
+        if (request.Kind == BattleStatKind.TacticArea)
+            e["secondary"] = request.SecondaryEffect;
+        if (request.Kind == BattleStatKind.StatusChance)
+        {
+            e["status"] = (double)request.Status;
+            e["ambush"] = request.Tactic == 0;
+        }
+        if (request.Kind == BattleStatKind.StatusReceive)
+        {
+            e["status"] = (double)request.Status;
+            e["source"] = request.StatusSource switch
+            {
+                BattleStatusSource.Trap => "trap",
+                BattleStatusSource.SelfTriggered => "self_triggered",
+                BattleStatusSource.BattleEvent => "battle_event",
+                _ => "direct"
+            };
+        }
+        if (request.Kind is BattleStatKind.TacticEnvironment or BattleStatKind.TacticDeployment)
             e["condition"] = (double)request.Amount;
+        if (request.IsExecuting || request.Kind is BattleStatKind.TacticDeployment or BattleStatKind.StatusChance)
+            e["executing"] = request.IsExecuting;
         e["morale"] = (double)request.Self.Morale;
         e["soldiers"] = (double)request.Self.Soldiers;
         e["capacity"] = (double)request.Self.Capacity;
@@ -688,26 +751,74 @@ public sealed class LuaMod : ScriptMod
             e[receiving ? "caster" : "opponent"] = SideTable(opponent);
         e["id"] = (double)personality;
         e["value"] = (double)value;
+        if (binding.Parameter is { } parameter)
+            e["param"] = (double)parameter;
         try
         {
             var result = vm.Call(function, Entity(true, officer), DynValue.NewNumber(value), DynValue.NewTable(e));
-            if (bypassing && result.Type == DataType.Boolean && result.Boolean)
+            string? speech = null;
+            string? caption = null;
+            if (!limitingUses && result.Type == DataType.Tuple)
             {
+                var values = result.Tuple;
+                result = values[0];
+                if (request.IsExecuting && values.Length > 1 && values[1].Type == DataType.String &&
+                    values[1].String.Length != 0)
+                {
+                    speech = values[1].String;
+                    if (values.Length > 2 && values[2].Type == DataType.String)
+                        caption = values[2].String;
+                }
+            }
+            if (request.Kind == BattleStatKind.TacticHit)
+            {
+                if (result.Type != DataType.String || result.String != "ignite")
+                    return false;
                 request.Delta = 1;
                 return true;
             }
-            if (receiving && result.Type == DataType.Boolean && !result.Boolean)
+            if (request.Kind == BattleStatKind.TacticArea)
             {
-                request.Delta = -1;
+                request.Area = result.Type == DataType.String ? result.String switch
+                {
+                    "through_target" when !request.SecondaryEffect => TacticAreaPattern.ThroughTarget,
+                    "around_target" when !request.SecondaryEffect => TacticAreaPattern.AroundTarget,
+                    "around_secondary" when request.SecondaryEffect => TacticAreaPattern.AroundTarget,
+                    _ => null
+                } : null;
+                return request.Area.HasValue;
+            }
+            bool preventBurn = request.Kind is BattleStatKind.BurnDamage or BattleStatKind.BurnMorale;
+            if ((bypassing || receiving || preventBurn) && result.Type == DataType.Boolean &&
+                result.Boolean == bypassing)
+            {
+                if (preventBurn)
+                    request.PreventLoss = true;
+                else
+                    request.Delta = bypassing ? 1 : -1;
+                if (speech != null)
+                    request.QueueActivation(officer, personality, speech, caption);
                 return true;
             }
-            if (limitingUses && result.Type == DataType.Number && double.IsFinite(result.Number))
+            if (limitingUses)
             {
-                long limit = (long)Math.Floor(Math.Clamp(result.Number, 0, request.Amount));
-                request.Delta = Math.Min(request.Delta, limit - request.Amount);
+                var values = result.Type == DataType.Tuple ? result.Tuple : [result];
+                if (values[0].Type == DataType.Number && double.IsFinite(values[0].Number))
+                {
+                    int uses = (int)Math.Floor(Math.Clamp(values[0].Number, 0, int.MaxValue));
+                    if (values.Length > 1 && values[1].Type == DataType.Boolean && values[1].Boolean)
+                        request.StartingUses = Math.Min(request.StartingUses ?? uses, uses);
+                    else
+                        request.StartingUsesLimit = Math.Min(request.StartingUsesLimit ?? uses, uses);
+                }
             }
-            else if (!receiving && !limitingUses && !bypassing && result.Type == DataType.Number)
-                request.Delta += (long)Math.Floor(result.Number);
+            else if (!receiving && !bypassing && result.Type == DataType.Number)
+            {
+                var delta = (long)Math.Floor(result.Number);
+                request.Delta += delta;
+                if (delta != 0 && speech != null)
+                    request.QueueActivation(officer, personality, speech, caption);
+            }
         }
         catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
         return false;
@@ -784,6 +895,7 @@ public sealed class LuaMod : ScriptMod
         t["capacity"] = (double)side.Capacity;
         t["terrain"] = (double)side.Terrain;
         t["troop"] = (double)side.Troop;
+        t["defending"] = side.Defending;
         var officers = new Table(script!);
         int index = 0;
         foreach (ushort officer in side.Officers)

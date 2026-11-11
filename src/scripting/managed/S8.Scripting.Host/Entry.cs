@@ -171,7 +171,9 @@ public static unsafe class Entry
             var sdk = typeof(IScriptModule).Assembly.GetName();
             var reference = loaded.GetReferencedAssemblies().FirstOrDefault(candidate => candidate.Name == sdk.Name);
 
-            if (reference?.Version != sdk.Version)
+            bool compatible = sdk.Version?.Major == 22 && reference?.Version == new Version(21, 0, 0, 0) &&
+                Id is "finridori.season-bg" or "s8.sortie-preview" or "s8.traitslots";
+            if (reference?.Version != sdk.Version && !compatible)
             {
                 next.Unload();
                 throw new EngineCallException(ConnectionStatus.ApiVersionMismatch, "LoadMod");

@@ -9,6 +9,15 @@
 #include <cstring>
 
 namespace s8::scripting {
+  bool is_unique_personality(std::uint16_t id) {
+    Personality personality{};
+    if (invoke_engine(Operation::GetPersonality, id, 0, &personality, sizeof(personality), 0) != 1)
+      return false;
+    std::uint16_t grade = 0;
+    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(personality.memory.address + 0x2E),
+                             &grade, sizeof(grade), nullptr) && grade == 1;
+  }
+
   std::int64_t invoke_engine(Operation operation, std::uint64_t target, std::int64_t argument, void *data,
                              std::uint32_t bytes, std::uint64_t session) {
     const auto module = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));

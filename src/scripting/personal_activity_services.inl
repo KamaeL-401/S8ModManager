@@ -155,6 +155,8 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
   const auto *speech = static_cast<const wchar_t *>(data);
   if (wcsnlen_s(speech, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
     return static_cast<int>(Status::InvalidApi);
+  if (!is_unique_personality(personality))
+    return 0;
   // Played when the month's settlement starts, after the month change's own presentation,
   // rather than in the middle of the fade that ends the month.
   std::lock_guard lock(pending_activations_mutex);

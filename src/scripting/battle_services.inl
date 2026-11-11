@@ -52,7 +52,10 @@ void *battle_session_root = nullptr, *battle_session_manager = nullptr;
 std::unordered_map<void *, std::pair<void *, std::uint64_t>> battle_unit_ids;
 thread_local LONGLONG battle_presentation_ticks = 0;
 
+void clear_repeat_attack();
+
 void reset_battle_session() {
+  clear_repeat_attack();
   if (!battle_session_root)
     return;
 
@@ -74,6 +77,68 @@ struct BattleScriptTiming {
 };
 
 BattleScriptTiming battle_script_timing{};
+
+bool holds_battle_personality(const BattleUnitRecord &unit, std::uint16_t officer, std::uint16_t personality) {
+  for (unsigned member = 0; member < 3; ++member) {
+    if (unit.officers[member] == officer)
+      return std::find(std::begin(unit.personalities[member]), std::end(unit.personalities[member]), personality) !=
+             std::end(unit.personalities[member]);
+  }
+  return false;
+}
+
+ui_detail::Hook battle_personality_page_hook{}, battle_personality_view_hook{};
+thread_local std::wstring_view battle_personality_caption;
+constexpr auto script_battle_caption = std::byte{2};
+
+void *copy_battle_personality_page(void *allocator, void *list, void *next, std::byte *page) {
+  const auto caption = battle_personality_caption;
+  if (!caption.empty() &&
+      reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0xAF369) {
+    // Carry the script caption with the page to the dialogue thread.
+    page[0x2180] = script_battle_caption;
+    std::memcpy(page + 0x2182, caption.data(), caption.size() * sizeof(wchar_t));
+    std::memset(page + 0x2182 + caption.size() * sizeof(wchar_t), 0, sizeof(wchar_t));
+  }
+  return reinterpret_cast<decltype(&copy_battle_personality_page)>(battle_personality_page_hook.original)(
+      allocator, list, next, page);
+}
+
+void show_battle_personality_page(void *view, std::byte *page) {
+  const auto original =
+      reinterpret_cast<decltype(&show_battle_personality_page)>(battle_personality_view_hook.original);
+  if (page[0x2180] != script_battle_caption) {
+    original(view, page);
+    return;
+  }
+
+  // The standalone caption widget draws another badge. Use the trait widget's own caption.
+  page[0x2180] = std::byte{};
+  original(view, page);
+  page[0x2180] = script_battle_caption;
+  if (auto *badge = native_field<void *>(view, 0x2508))
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x13F8BF0)(
+        badge, reinterpret_cast<const wchar_t *>(page + 0x2182));
+}
+
+void show_battle_personality(std::uint16_t officer, std::uint16_t personality, const wchar_t *speech,
+                             std::wstring_view caption = {}) {
+  if (!is_unique_personality(personality))
+    return;
+
+  // The native battle dialogue resolves the portrait and configured voice, and
+  // waits for presentation before returning.
+  using ShowPersonality = void (*)(std::uint16_t, std::uint16_t, const wchar_t *,
+                                  std::uint16_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, bool);
+  LARGE_INTEGER before{}, after{};
+  QueryPerformanceCounter(&before);
+  const auto previous = std::exchange(battle_personality_caption, caption);
+  reinterpret_cast<ShowPersonality>(native_ui_module + 0xAF530)(
+      personality, officer, speech, 0, 0, 0, 0, false);
+  battle_personality_caption = previous;
+  QueryPerformanceCounter(&after);
+  battle_presentation_ticks += after.QuadPart - before.QuadPart;
+}
 
 std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint64_t target, std::int64_t argument,
                                                   void *data, std::uint32_t bytes) {
@@ -170,28 +235,9 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
     if (!length || length + 1 != bytes / sizeof(wchar_t) || personality < 1 || personality > 254)
       return static_cast<int>(Status::InvalidApi);
 
-    bool held = false;
-    for (unsigned member = 0; member < 3; ++member) {
-      if (found->record.officers[member] == officer)
-        held = std::find(std::begin(found->record.personalities[member]),
-                         std::end(found->record.personalities[member]), personality) !=
-               std::end(found->record.personalities[member]);
-    }
-    if (!held)
+    if (!holds_battle_personality(found->record, officer, personality))
       return static_cast<int>(Status::InvalidBinding);
-
-    // Personality presentation used by 139B300 -> AF530 -> AF0B0. AF0B0
-    // resolves the portrait and the trait's voice at +30 and builds the same
-    // native dialogue configuration as an engine effect. AF530 waits using
-    // the game's presentation loop; the string remains pinned until it returns.
-    using ShowPersonality = void (*)(std::uint16_t, std::uint16_t, const wchar_t *,
-                                    std::uint16_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, bool);
-    LARGE_INTEGER before{}, after{};
-    QueryPerformanceCounter(&before);
-    reinterpret_cast<ShowPersonality>(native_ui_module + 0xAF530)(
-        personality, officer, speech, 0, 0, 0, 0, false);
-    QueryPerformanceCounter(&after);
-    battle_presentation_ticks += after.QuadPart - before.QuadPart;
+    show_battle_personality(officer, personality, speech);
     return 0;
   }
 
@@ -353,8 +399,11 @@ bool battle_unit_action_end(void *state) {
   // The step can wait for presentation. Emit once only after native cleanup
   // transitions away; a battle result has no subsequent unit callback.
   void *next = native_field<void *>(manager, 0x30);
-  if (completed && unit && next != state && native_field<std::uint8_t>(next, 8) != 19)
-    dispatch_battle_event(root, manager, Event::BattleUnitActionEnded, unit);
+  if (completed && next != state) {
+    clear_repeat_attack();
+    if (unit && native_field<std::uint8_t>(next, 8) != 19)
+      dispatch_battle_event(root, manager, Event::BattleUnitActionEnded, unit);
+  }
 
   return completed;
 }

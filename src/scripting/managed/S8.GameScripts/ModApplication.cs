@@ -14,12 +14,12 @@ public sealed class ModApplication : ScriptMod
 
     protected override void OnLoad()
     {
+        traits.Initialize(Context);
 #if S8_EXPERIMENTAL
         // Effects come from Lua mods; this mod only owns which traits hold them.
         scriptedTraits = new ScriptedTraitCatalog(Context);
         traits.ScriptedTraits = scriptedTraits;
 #endif
-        traits.Initialize(Context);
         jewels.Initialize(Context);
 
         AddMenu(MenuSurface.TitleEdit, "기재 편집", traits.Open);

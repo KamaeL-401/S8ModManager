@@ -12,6 +12,71 @@ effect "부상병 회복" {
   end,
 }
 
+effect "자연치유" {
+  id = "s8.lua-effect.natural-recovery",
+  description = "전의가 70 이상이면 매일 최대 병력의 {value}%를 회복",
+  battle_stat = function(officer, value, e)
+    if e.kind == "daily_recovery" and value > 0 and e.morale >= (e.param or 70) then
+      return math.max(1, math.floor(e.capacity * math.min(value, 100) / 100))
+    end
+  end,
+}
+
+effect "험로돌파" {
+  id = "s8.lua-effect.rough-terrain-movement",
+  description = "자신 차례에 이동 가능한 험지의 이동 비용을 평지와 같게 적용",
+  battle_stat = function(officer, value, e)
+    if e.kind == "move_cost" then return e.step_cost - e.amount end
+  end,
+}
+
+effect "함정술사" {
+  id = "s8.lua-effect.trap-specialist",
+  description = "수비측 총대장·참군일 때 함정 사전 예측과 간파를 무시하고 함정의 전의 감소량 {value} 증가",
+  battle_stat = function(officer, value, e)
+    if e.kind == "trap_preview" or e.kind == "trap_detection" then return true end
+    if e.kind == "trap_morale" then return value end
+  end,
+}
+
+effect "선수필승" {
+  id = "s8.lua-effect.initiative-up",
+  description = "전투 선공치 {value} 증가",
+  battle_stat = function(officer, value, e)
+    if e.kind == "initiative" then return value end
+  end,
+}
+
+effect "오합지졸" {
+  id = "s8.lua-effect.initiative-down",
+  description = "전투 선공치 {value} 감소",
+  battle_stat = function(officer, value, e)
+    if e.kind == "initiative" then return -value end
+  end,
+}
+
+effect "전투고양" {
+  id = "s8.lua-effect.nearby-allied-stats",
+  description = "전의가 70 이상이면 인접 아군의 공격력과 방어력 {value} 증가",
+  battle_stat = function(officer, value, e)
+    if (e.kind == "nearby_attack" or e.kind == "nearby_defense") and
+        e.morale >= 70 and e.defending == e.opponent.defending then
+      return value
+    end
+  end,
+}
+
+effect "전율" {
+  id = "s8.lua-effect.nearby-enemy-stats",
+  description = "전의가 70 이상이면 인접 적군의 공격력과 방어력 {value} 감소",
+  battle_stat = function(officer, value, e)
+    if (e.kind == "nearby_attack" or e.kind == "nearby_defense") and
+        e.morale >= 70 and e.defending ~= e.opponent.defending then
+      return -value
+    end
+  end,
+}
+
 -- 내정 효과. 달이 바뀔 때마다 이 효과를 가진 무장마다 불린다.
 -- e.city 는 무장의 소속 도시다(다른 도시를 방문 중이어도 바뀌지 않는다).
 -- 계절은 1·4·7·10월에 바뀐다.
@@ -140,6 +205,11 @@ end
 -- 자기 공식과 기재 보정으로 계산한 직후 battle_stat 이 불리고, 돌려준 수만큼 더해진다
 -- (nil 이나 0 이면 그대로). 부대 하나에서 같은 효과는 한 번만 적용된다.
 -- e.amount = 게임이 계산한 값, e.morale = 전의, e.soldiers / e.capacity = 병력 / 최대 병력.
+local function activated(result, e, speech, caption)
+  if e.executing then return result, speech, caption end
+  return result
+end
+
 effect "공격력 증가" {
   id = "s8.lua-effect.attack-up",
   description = "출진시 공격력 {value} 상승",
@@ -152,7 +222,9 @@ effect "수비측 공격력 증가" {
   id = "s8.lua-effect.defending-attack-up",
   description = "수비측으로 출진 시 공격력 {value} 상승",
   battle_stat = function(officer, value, e)
-    if e.kind == "attack" and e.defending then return value end
+    if e.kind == "attack" and e.defending then
+      return activated(value, e, "막기만 할 생각은 없다!", "공격력 +" .. value)
+    end
   end,
 }
 
@@ -168,7 +240,9 @@ effect "방어력 감소" {
   id = "s8.lua-effect.defense-down",
   description = "출진시 방어력 {value} 하락",
   battle_stat = function(officer, value, e)
-    if e.kind == "defense" then return -value end
+    if e.kind == "defense" then
+      return activated(-value, e, "방어는 버려라! 몰아붙인다!", "방어력 -" .. value)
+    end
   end,
 }
 
@@ -176,7 +250,7 @@ effect "결사 방어" {
   id = "s8.lua-effect.last-stand-defense",
   description = "병력이 절반 이하일 경우 방어력 {value} 상승",
   battle_stat = function(officer, value, e)
-    if e.kind == "defense" and e.soldiers * 2 <= e.capacity then return value end
+    if e.kind == "defense" and e.soldiers * 100 <= e.capacity * (e.param or 50) then return value end
   end,
 }
 
@@ -184,7 +258,9 @@ effect "고양 공격" {
   id = "s8.lua-effect.high-morale-attack",
   description = "전의 90 이상이면 공격력 {value} 상승",
   battle_stat = function(officer, value, e)
-    if e.kind == "attack" and e.morale >= 90 then return value end
+    if e.kind == "attack" and e.morale >= (e.param or 90) then
+      return activated(value, e, "내 기세를 막을 자가 있느냐!", "공격력 +" .. value)
+    end
   end,
 }
 
@@ -200,7 +276,9 @@ effect "약자 공격" {
     for _, member in ipairs(e.opponent.officers) do
       strongest = math.max(strongest or 0, member.strength)
     end
-    if strongest and strongest < 85 then return value end
+    if strongest and strongest < (e.param or 85) then
+      return activated(value, e, "적의 약점을 찔러라!", "공격력 +" .. value)
+    end
   end,
 }
 
@@ -259,7 +337,9 @@ effect "수적 우세 공격" {
   id = "s8.lua-effect.outnumber-attack",
   description = "아군부대가 적부대 수 이상일 경우 공격력 {value} 증가",
   battle_stat = function(officer, value, e)
-    if e.kind == "attack" and e.enemies > 0 and e.allies >= e.enemies then return value end
+    if e.kind == "attack" and e.enemies > 0 and e.allies >= e.enemies then
+      return activated(value, e, "수적 우세를 살려 밀어붙여라!", "공격력 +" .. value)
+    end
   end,
 }
 
@@ -349,11 +429,23 @@ effect "염상 피해 증가" {
   end,
 }
 
+effect "화공대처" {
+  id = "s8.lua-effect.burn-immunity",
+  description = "염상으로 인한 병력·전의 감소 면제",
+  battle_stat = function(officer, value, e)
+    if e.kind == "burn_damage" or e.kind == "burn_morale" then
+      return activated(false, e, "불길에 당황하지 마라! 대열을 지켜라!", "염상 피해 무효")
+    end
+  end,
+}
+
 effect "받는 전법 차단" {
   id = "s8.lua-effect.block-tactic",
   description = "전법 번호 {value}의 효과를 받지 않음",
   tactic_receive = function(officer, value, e)
-    if e.tactic == value then return false end
+    if e.tactic == value then
+      return activated(false, e, "내게 그 전법은 통하지 않는다!", "전법 효과 차단")
+    end
   end,
 }
 
@@ -369,7 +461,270 @@ effect "대군사" {
   id = "s8.lua-effect.grand-strategist",
   description = "군략·둔갑 전법의 지형·날씨 제약 해제(낙뢰 제외, 염상 지형 제약 유지)",
   tactic_environment = function(officer, value, e)
-    return e.tactic ~= 35 and (e.tactic_kind == 5 or e.tactic_kind == 7)
+    if e.tactic ~= 35 and (e.tactic_kind == 5 or e.tactic_kind == 7) then
+      return activated(true, e, "지형과 날씨도 내 계책을 막지 못한다!", "전법의 지형·날씨 제한 해제")
+    end
+  end,
+}
+
+effect "무쌍보병" {
+  id = "s8.lua-effect.unrivaled-infantry",
+  description = "강격은 목표 뒤 한 칸까지 관통, 맹돌은 목표 주변 적 부대도 공격",
+  tactic_area = function(officer, value, e)
+    if e.tactic == 1 then return "through_target" end
+    if e.tactic == 4 then return "around_target" end
+  end,
+}
+
+effect "불꽃기병" {
+  id = "s8.lua-effect.fire-cavalry",
+  description = "연격과 기사로 맞힌 칸에 불을 붙임",
+  battle_stat = function(officer, value, e)
+    if e.kind == "tactic_hit" and (e.tactic == 6 or e.tactic == 9) then return "ignite" end
+  end,
+}
+
+effect "원격궁병" {
+  id = "s8.lua-effect.archer-range-up",
+  description = "궁병 전법의 최대 사거리 {value}칸 증가",
+  battle_stat = function(officer, value, e)
+    if e.kind == "tactic_range" and e.tactic_kind == 3 then return value end
+  end,
+}
+
+effect "군악대" {
+  id = "s8.lua-effect.morale-band",
+  description = "분기·고무를 목표 부대와 인접 아군에게 적용",
+  tactic_area = function(officer, value, e)
+    if e.tactic == 26 or e.tactic == 27 then return "around_target" end
+  end,
+}
+
+effect "독설가" {
+  id = "s8.lua-effect.taunt-area",
+  description = "매도를 목표 부대와 인접 적군에게 적용하고 냉정을 무시",
+  tactic_area = function(officer, value, e)
+    if e.tactic == 28 then return "around_target" end
+  end,
+  battle_stat = function(officer, value, e)
+    if e.kind == "tactic_immunity" and e.tactic == 28 then return true end
+  end,
+}
+
+effect "지원부대" {
+  id = "s8.lua-effect.support-unit",
+  description = "고무와 치료의 시작 사용 횟수를 각각 {value}회로 설정하고 다른 전법은 0회로 제한",
+  battle_stat = function(officer, value, e)
+    if e.kind ~= "tactic_grant" then return nil end
+    if e.tactic == 27 then return value end
+    if e.tactic == 29 then return e.param or value end
+  end,
+  tactic_uses = function(officer, value, e)
+    if e.tactic == 27 then return value, true end
+    if e.tactic == 29 then return e.param or value, true end
+    return 0
+  end,
+}
+
+for _, rule in ipairs({
+  { "nearby-allied-attack", "인접 아군 공격", "nearby_attack", true, 1 },
+  { "nearby-allied-defense", "인접 아군 방어", "nearby_defense", true, 1 },
+  { "nearby-enemy-attack", "인접 적군 공격", "nearby_attack", false, -1 },
+  { "nearby-enemy-defense", "인접 적군 방어", "nearby_defense", false, -1 },
+}) do
+  effect(rule[2]) {
+    id = "s8.lua-effect." .. rule[1],
+    description = "전의 {param} 이상일 때 " .. rule[2] .. " 보정 {value}",
+    battle_stat = function(officer, value, e)
+      if e.kind == rule[3] and e.morale >= (e.param or 70) and
+          (e.defending == e.opponent.defending) == rule[4] then
+        return value * rule[5]
+      end
+    end,
+  }
+end
+
+for _, rule in ipairs({
+  { "wind-stage-attack", "풍력별 공격", "attack", "wind" },
+  { "rain-stage-defense", "날씨별 방어", "defense", "weather" },
+  { "terrain-attack", "지형별 공격", "attack", "terrain" },
+}) do
+  effect(rule[2]) {
+    id = "s8.lua-effect." .. rule[1],
+    description = rule[2] .. " {param}에서 {value} 증가",
+    battle_stat = function(officer, value, e)
+      if e.kind == rule[3] and e[rule[4]] == e.param then return value end
+    end,
+  }
+end
+
+effect "전법 시작 횟수 지정" {
+  id = "s8.lua-effect.starting-tactic-uses",
+  description = "전법 번호 {param}의 시작 사용 횟수 {value}회",
+  tactic_uses = function(officer, value, e)
+    if e.tactic == e.param then return value, true end
+  end,
+}
+
+effect "치료술" {
+  id = "s8.lua-effect.healing-art",
+  description = "자가 치료 가능. 치료 대상과 인접 아군의 상태이상을 해제하고 불을 끔",
+  tactic_area = function(officer, value, e)
+    if e.tactic == 29 and e.secondary then return "around_secondary" end
+  end,
+  battle_stat = function(officer, value, e)
+    if e.tactic == 29 and (e.kind == "tactic_self_target" or e.kind == "tactic_extinguish") then
+      return true
+    end
+  end,
+}
+
+effect "총사령관" {
+  id = "s8.lua-effect.commander-in-chief",
+  description = "자기 차례에 근접 병과로 두 칸 거리에서 일반 공격 가능",
+  battle_stat = function(officer, value, e)
+    if e.kind == "normal_attack_range" then
+      return activated(true, e, "저 거리에서도 공격할 수 있다!", "일반 공격 사거리 +1")
+    end
+  end,
+}
+
+effect "침착" {
+  id = "s8.lua-effect.composure",
+  description = "적의 공격·책략에 의한 상태이상 무효. 함정·성걸·매복 제외",
+  battle_stat = function(officer, value, e)
+    if e.kind == "status_receive" and e.source == "direct" then return true end
+  end,
+}
+
+effect "절대침착" {
+  id = "s8.lua-effect.absolute-composure",
+  description = "발생 경로와 관계없이 공황·저지·혼란 무효",
+  battle_stat = function(officer, value, e)
+    if e.kind == "status_receive" then
+      return activated(true, e, "흔들릴 것 없다! 대열을 지켜라!", "상태이상 무효")
+    end
+  end,
+}
+
+effect "병기 전법 횟수 증가" {
+  id = "s8.lua-effect.siege-tactic-extra-use",
+  description = "전법 목록에 있는 병기 전법 번호 {value}의 사용 횟수 1회 증가",
+  tactic_uses = function(officer, value, e)
+    if e.tactic_kind == 8 and e.tactic == value then return e.amount + 1, true end
+  end,
+}
+
+effect "파쇄차" {
+  id = "s8.lua-effect.ram-assault",
+  description = "충차 미편성 사용 가능, 부대 대상 위력 {value}, 직선 세 칸 공격",
+  battle_stat = function(officer, value, e)
+    if e.tactic ~= 36 then return nil end
+    if e.kind == "tactic_equipment" then return true end
+    if e.kind == "tactic_siege_unit_power" then return value - e.amount end
+  end,
+  tactic_area = function(officer, value, e)
+    if e.tactic == 36 then return "through_target" end
+  end,
+}
+
+effect "투석 사거리" {
+  id = "s8.lua-effect.catapult-range",
+  description = "투석의 최대 사거리 {value}칸",
+  battle_stat = function(officer, value, e)
+    if e.kind == "tactic_range" and e.tactic == 38 then return value - e.amount end
+  end,
+}
+
+effect "발석차" {
+  id = "s8.lua-effect.catapult-assault",
+  description = "투석기 미편성 사용 가능, 부대 대상 위력 {value}",
+  battle_stat = function(officer, value, e)
+    if e.tactic ~= 38 then return nil end
+    if e.kind == "tactic_equipment" then return true end
+    if e.kind == "tactic_siege_unit_power" then return value - e.amount end
+  end,
+}
+
+effect "무신" {
+  id = "s8.lua-effect.martial-god",
+  description = "보병·기병·궁병 전법의 병종 제한 해제",
+  battle_stat = function(officer, value, e)
+    if e.kind == "tactic_deployment" and e.condition == 3 and e.tactic_kind >= 1 and e.tactic_kind <= 3 then
+      return activated(true, e, "병종에 얽매일 것 없다! 이 전법으로 간다!", "병종 전법 제한 해제")
+    end
+  end,
+}
+
+effect "육상제독" {
+  id = "s8.lua-effect.land-admiral",
+  description = "육상에서 함선 전법 사용 가능, 함선 종류 제한 해제",
+  battle_stat = function(officer, value, e)
+    if e.kind == "tactic_deployment" and e.tactic_kind == 4 and (e.condition == 4 or e.condition == 6) then
+      return activated(true, e, "육지에서도 이 전법을 써 보이겠다!", "함선 전법 제한 해제")
+    end
+  end,
+}
+
+effect "육상해병" {
+  id = "s8.lua-effect.land-marine",
+  description = "함선 종류 제한을 유지한 채 육상에서 함선 전법 사용 가능",
+  battle_stat = function(officer, value, e)
+    if e.kind == "tactic_deployment" and e.tactic_kind == 4 then
+      return e.condition == 6
+    end
+  end,
+}
+
+effect "연속지휘" {
+  id = "s8.lua-effect.repeat-attack",
+  description = "공격·전법 후 한 번 더 공격 가능. 이동은 행군 규칙 적용",
+  battle_stat = function(officer, value, e)
+    if e.kind == "repeat_attack" and value > 0 then
+      return activated(true, e, "지금이다! 한 번 더 공격하라!", "추가 공격 1회")
+    end
+  end,
+}
+
+effect "복병습격" {
+  id = "s8.lua-effect.ambush-assault",
+  description = "교란·급습·복병 명중 시 상태이상 확정",
+  battle_stat = function(officer, value, e)
+    if e.kind == "status_chance" and value > 0 and e.amount < 100
+        and (e.tactic == 3 or e.tactic == 8 or e.ambush) then
+      return activated(100 - e.amount, e, "적의 허를 찔러라!", "상태이상 확률 100%")
+    end
+  end,
+}
+
+effect "복병 간파 무시" {
+  id = "s8.lua-effect.ambush-detection-bypass",
+  description = "복병 기습 때 상대의 간파 기재를 무시",
+  battle_stat = function(officer, value, e)
+    if e.kind == "ambush_detection" then return true end
+  end,
+}
+
+local terrain_conditions = { [21] = 25, [22] = 9, [23] = 27 }
+
+effect "선택 전법의 지형·날씨 제약 해제" {
+  id = "s8.lua-effect.selected-tactic-environment",
+  description = "전법 번호 {value}의 주 공격 지형·날씨 제약 해제",
+  tactic_environment = function(officer, value, e)
+    if e.tactic == value and (e.param == nil or e.condition == e.param) then
+      return activated(true, e, "지형과 날씨도 내 계책을 막지 못한다!", "전법의 지형·날씨 제한 해제")
+    end
+  end,
+}
+
+effect "지형 제약 해제와 전법 2회" {
+  id = "s8.lua-effect.terrain-tactic-twice",
+  description = "전법 번호 {value}의 시작 사용 횟수 2회, 주 공격 지형 제약 해제",
+  tactic_uses = function(officer, value, e)
+    if e.tactic == value then return 2, true end
+  end,
+  tactic_environment = function(officer, value, e)
+    return e.tactic == value and terrain_conditions[value] == e.condition
   end,
 }
 

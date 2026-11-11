@@ -492,7 +492,7 @@ public sealed class TraitEditorModule : IDisposable
                 // A scripted effect takes one value, shown where "{value}" is in its description.
                 var chosen = scripts[id - 1000];
                 var previous = script;
-                var held = new EffectSlot(chosen.Id, script?.Id == chosen.Id ? script.Value.Value : 0);
+                var held = script?.Id == chosen.Id ? script.Value : new EffectSlot(chosen.Id, 0);
                 var valueForm = scene.Create("ScriptEffectValue");
                 var valuePad = valueForm.GameObject.AddComponent<NumberInputComponent>();
 

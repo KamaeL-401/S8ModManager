@@ -35,6 +35,18 @@ public sealed class ScriptedTraitCatalog : IDisposable
         if (content == baseline)
             return;
 
+        var next = ReadBindings(content, directory);
+        bindings.Clear();
+
+        foreach (var entry in next)
+            bindings.Add(entry.Key, entry.Value);
+
+        baseline = content;
+        EffectCatalog.PublishBindings(this);
+    }
+
+    internal static Dictionary<ushort, EffectSlot?[]> ReadBindings(string? content, string directory)
+    {
         using var document = JsonDocument.Parse(content ?? "{\"version\":3,\"traits\":{}}");
 
         int version = document.RootElement.GetProperty("version").GetInt32();
@@ -82,13 +94,7 @@ public sealed class ScriptedTraitCatalog : IDisposable
             next.Add(id, slots);
         }
 
-        bindings.Clear();
-
-        foreach (var entry in next)
-            bindings.Add(entry.Key, entry.Value);
-
-        baseline = content;
-        EffectCatalog.PublishBindings(this);
+        return next;
     }
 
     // Version 1 and 2 hold bare IDs (value 0); version 3 holds {"id", "value"}.
@@ -102,7 +108,8 @@ public sealed class ScriptedTraitCatalog : IDisposable
                 return new EffectSlot(value.GetString()!, 0);
             case JsonValueKind.Object when value.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
                 && !string.IsNullOrWhiteSpace(id.GetString()):
-                return new EffectSlot(id.GetString()!, value.TryGetProperty("value", out var number) ? number.GetInt32() : 0);
+                return new EffectSlot(id.GetString()!, value.TryGetProperty("value", out var number) ? number.GetInt32() : 0,
+                    value.TryGetProperty("param", out var parameter) ? parameter.GetInt32() : null);
             default:
                 throw new InvalidDataException("스크립트 효과 슬롯 구성이 잘못되었습니다.");
         }
@@ -118,15 +125,7 @@ public sealed class ScriptedTraitCatalog : IDisposable
     {
         var selected = (EffectSlot?[])slots.Clone();
         var next = new Dictionary<ushort, EffectSlot?[]>(bindings) { [personality] = selected };
-        var traits = new JsonObject();
-
-        foreach (var entry in next.OrderBy(entry => entry.Key))
-            traits[entry.Key.ToString()] = new JsonArray(entry.Value.Select(slot => slot is { } held
-                ? new JsonObject { ["id"] = held.Id, ["value"] = held.Value }
-                : null).ToArray<JsonNode?>());
-
-        string content = new JsonObject { ["version"] = 3, ["traits"] = traits }
-            .ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        string content = WriteBindings(next);
         string temporary = bindingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
 
         File.WriteAllText(temporary, content);
@@ -134,6 +133,25 @@ public sealed class ScriptedTraitCatalog : IDisposable
         bindings[personality] = selected;
         baseline = content;
         EffectCatalog.PublishBindings(this);
+    }
+
+    internal static string WriteBindings(Dictionary<ushort, EffectSlot?[]> bindings)
+    {
+        var traits = new JsonObject();
+
+        foreach (var entry in bindings.OrderBy(entry => entry.Key))
+            traits[entry.Key.ToString()] = new JsonArray(entry.Value.Select(slot =>
+            {
+                if (slot is not { } held)
+                    return null;
+                var json = new JsonObject { ["id"] = held.Id, ["value"] = held.Value };
+                if (held.Parameter is { } parameter)
+                    json["param"] = parameter;
+                return json;
+            }).ToArray<JsonNode?>());
+
+        return new JsonObject { ["version"] = 3, ["traits"] = traits }
+            .ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
     public void Dispose() => EffectCatalog.Withdraw(this);

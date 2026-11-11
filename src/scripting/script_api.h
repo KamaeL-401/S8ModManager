@@ -2,7 +2,7 @@
 #include <cstdint>
 
 namespace s8::scripting {
-  inline constexpr std::uint32_t api_version = 21;
+  inline constexpr std::uint32_t api_version = 22;
   inline constexpr std::uint64_t ui_capability = 1, data_capability = 2, memory_capability = 4;
   enum class Status : int {
     Ready = 0,
@@ -94,7 +94,8 @@ namespace s8::scripting {
     InspectionCostRequested,
     TacticReceiveRequested,
     TacticUsesRequested,
-    TacticEnvironmentRequested
+    TacticEnvironmentRequested,
+    TacticAreaRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -182,7 +183,9 @@ namespace s8::scripting {
     AddInspectionCost,
     WatchTacticReceive,
     WatchTacticUses,
-    WatchTacticEnvironment
+    WatchTacticEnvironment,
+    WatchTacticArea,
+    QueueTacticActivation
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -218,10 +221,35 @@ namespace s8::scripting {
   // BattleStatRequested: the game computed a battle unit's final attack (owner 0) or
   // defense (owner 1) for one exchange, action = the value; or (owner 2) it is about to find
   // where a unit can move, action = the movement budget; or (owner 3) apply burn damage,
-  // action = the troop loss. ReadBattleStatUnit copies the
+  // action = the troop loss; or (owner 7) apply burn morale loss. For owners 3
+  // and 7, AddBattleStat with argument 1 prevents the loss. ReadBattleStatUnit copies the
   // unit (BattleStatUnit: the BattleUnitRecord, then morale) into data; AddBattleStat
   // (target = signed delta) adds to the value, kept >= 0. Both are refused outside the
   // event, which is raised only after WatchBattleStat (target 1).
+  // During TacticUsesRequested, AddBattleStat takes a cap delta by default.
+  // With argument 1 it instead proposes an initial-count delta. The lowest
+  // proposal replaces the game's count, then the lowest cap applies.
+  // TacticAreaRequested: action = the game's primary area code. AddBattleStat
+  // proposes an area code (3 through the target, 9 around it); first wins.
+  // BattleStatRequested owner 9: successful primary tactic hit on a flammable
+  // tile. A positive AddBattleStat delta ignites the tile.
+  // BattleStatRequested owner 10: action = maximum tactic range in tiles.
+  // AddBattleStat adds a signed tile count without changing minimum range.
+  // BattleStatRequested owner 11: the target nullifies this specific tactic.
+  // A positive AddBattleStat delta bypasses that immunity.
+  // BattleStatRequested owner 12: siege tactic absent from the unit's list.
+  // A positive AddBattleStat delta grants the tactic before uses are computed.
+  // BattleStatRequested owner 13: unit damage power of a siege tactic.
+  // AddBattleStat adjusts the power and permits unit targets when it becomes positive.
+  // BattleStatRequested owner 14: tactic blocked by troop type (3), ship type (4)
+  // or land/water deployment (6). A positive delta skips that reason only.
+  // BattleStatRequested owner 15: an attack or tactic completed. The amount
+  // is the stock post-action movement budget. A positive delta reopens the
+  // attack command once for the unit, without refreshing its movement.
+  // ReadBattleStatUnit returns 1 for an execution-scoped calculation.
+  // QueueTacticActivation takes target = officer | personality << 16 and a terminated UTF-16
+  // line. To append a terminated caption, pass the line's character count including its
+  // terminator in argument. The execution shows applied lines once per unique trait holder.
 
   // AddBattleMorale: during a battle event, adds argument (signed) to the morale of the
   // unit whose token is target, any unit of the event, and returns the new morale. As the

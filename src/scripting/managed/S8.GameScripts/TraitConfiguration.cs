@@ -53,12 +53,95 @@ public static class TraitConfiguration
                     fields["voice"] = voice.DeepClone();
 
         string own = ConfigPath(modDirectory);
-        if (File.Exists(own))
+        string bindingsPath = Path.Combine(modDirectory, "san8r_script_traits.json");
+        string overflowPath = Path.Combine(modDirectory, "san8r_traits_import_overflow.json");
+        string? oldBindings = File.Exists(bindingsPath) ? File.ReadAllText(bindingsPath) : null;
+        Dictionary<ushort, EffectSlot?[]> bindings = [];
+        bool convertToScript = false;
+#if S8_EXPERIMENTAL
+        bindings = ScriptedTraitCatalog.ReadBindings(oldBindings, modDirectory);
+        convertToScript = File.Exists(Path.Combine(gameDirectory, "scripts", "mods", "s8.lua-effect", "main.lua"));
+#endif
+        bool hadTraits = File.Exists(own);
+        var merged = hadTraits ? JsonNode.Parse(File.ReadAllText(own))!.AsObject()
+            : new JsonObject { ["version"] = root["version"]?.DeepClone(), ["traits"] = new JsonArray() };
+        var overflow = new JsonArray();
+        bool converted = HidTraitEffects.Merge(root["traits"]!.AsArray(), merged, bindings, overflow, convertToScript);
+        if (root["customNames"] is JsonObject incomingNames)
+        {
+            var mergedNames = merged["customNames"] as JsonObject;
+            if (mergedNames == null)
+                merged["customNames"] = mergedNames = new JsonObject();
+            foreach (var (index, fields) in incomingNames)
+            {
+                if (!int.TryParse(index, out int number) || number is < 0 or >= 254)
+                    overflow.Add((JsonNode)new JsonObject { ["index"] = index, ["customName"] = fields?.DeepClone() });
+                else if (!mergedNames.ContainsKey(index))
+                    mergedNames[index] = fields?.DeepClone();
+            }
+        }
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        bool hadOverflow = File.Exists(overflowPath);
+        string? overflowText = null;
+        if (overflow.Count != 0)
+        {
+            var history = hadOverflow ? JsonNode.Parse(File.ReadAllText(overflowPath))!.AsArray() : new JsonArray();
+            history.Add((JsonNode)new JsonObject { ["skipped"] = overflow });
+            overflowText = history.ToJsonString(options);
+        }
+        if (hadTraits)
             File.Copy(own, own + ".before-takeover", true);
+        if (converted && oldBindings != null)
+            File.Copy(bindingsPath, bindingsPath + ".before-takeover", true);
         string temporary = own + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllText(temporary, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temporary, own, true);
-        File.Move(shared, shared + ".taken-by-modmanager", true);
+        string temporaryBindings = temporary + ".bindings";
+        string temporaryOverflow = temporary + ".overflow";
+        if (overflowText != null && hadOverflow)
+            File.Copy(overflowPath, overflowPath + ".before-takeover", true);
+        bool wroteBindings = false, wroteTraits = false, wroteOverflow = false, imported = false;
+        try
+        {
+            File.WriteAllText(temporary, merged.ToJsonString(options));
+#if S8_EXPERIMENTAL
+            if (converted)
+            {
+                File.WriteAllText(temporaryBindings, ScriptedTraitCatalog.WriteBindings(bindings));
+                File.Move(temporaryBindings, bindingsPath, true);
+                wroteBindings = true;
+            }
+#endif
+            File.Move(temporary, own, true);
+            wroteTraits = true;
+            if (overflowText != null)
+            {
+                File.WriteAllText(temporaryOverflow, overflowText);
+                File.Move(temporaryOverflow, overflowPath, true);
+                wroteOverflow = true;
+            }
+            File.Move(shared, shared + ".taken-by-modmanager", true);
+            imported = true;
+        }
+        finally
+        {
+            if (!imported)
+            {
+                if (wroteTraits && hadTraits)
+                    File.Copy(own + ".before-takeover", own, true);
+                else if (wroteTraits)
+                    File.Delete(own);
+                if (wroteBindings && oldBindings != null)
+                    File.Copy(bindingsPath + ".before-takeover", bindingsPath, true);
+                else if (wroteBindings)
+                    File.Delete(bindingsPath);
+                if (wroteOverflow && hadOverflow)
+                    File.Copy(overflowPath + ".before-takeover", overflowPath, true);
+                else if (wroteOverflow)
+                    File.Delete(overflowPath);
+            }
+            File.Delete(temporary);
+            File.Delete(temporaryBindings);
+            File.Delete(temporaryOverflow);
+        }
         if (File.Exists(voicesPath))
             File.Move(voicesPath, voicesPath + ".merged", true);
     }

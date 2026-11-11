@@ -288,7 +288,11 @@ namespace s8::scripting {
       const auto entry = std::ranges::find(state.mods, mod.id, &ModStateEntry::id);
       if (entry != state.mods.end() && !entry->enabled)
         skip(std::move(mod), L"mods.json에서 꺼진 모드입니다.");
-      else if (host_api != 0 && mod.api != 0 && mod.api != host_api)
+      else if (host_api != 0 && mod.api != 0 && mod.api != host_api &&
+               !(host_api == 22 && mod.api == 21 &&
+                 ((mod.id == "finridori.season-bg" && mod.version == ModVersion{0, 4, 1}) ||
+                  ((mod.id == "s8.sortie-preview" || mod.id == "s8.traitslots") &&
+                   mod.version == ModVersion{0, 1, 0}))))
         skip(std::move(mod), L"모드가 요구하는 API 버전(" + std::to_wstring(mod.api) + L")이 모드 매니저(" +
                                  std::to_wstring(host_api) + L")와 다릅니다.");
       else if (host_build != 0 && mod.game_build != 0 && mod.game_build != host_build)

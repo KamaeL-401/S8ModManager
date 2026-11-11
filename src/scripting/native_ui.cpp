@@ -9,9 +9,11 @@
 #include "../platform/windows/code_patch.h"
 
 #include <algorithm>
+#include <limits>
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <deque>
 #include <cwchar>
 #include <cstdio>
 #include <expected>
@@ -1360,13 +1362,23 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x197A1F0, reinterpret_cast<void *>(&council_entry_step), &council_entry_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
+        {0xB10A0, reinterpret_cast<void *>(&copy_battle_personality_page), &battle_personality_page_hook},
+        {0x13FBB10, reinterpret_cast<void *>(&show_battle_personality_page), &battle_personality_view_hook},
         {0x1D86520, reinterpret_cast<void *>(&battle_turn_step), &battle_turn_hook},
         {0x1D827F0, reinterpret_cast<void *>(&battle_unit_action_end), &battle_unit_end_hook},
         {0x1D85B60, reinterpret_cast<void *>(&battle_select_unit), &battle_select_hook},
         {0x751130, reinterpret_cast<void *>(&battle_state_machine_destroy), &battle_destroy_hook},
         {0x1E2D5D0, reinterpret_cast<void *>(&battle_stat), &battle_stat_hook},
+        {0x1E1C610, reinterpret_cast<void *>(&complete_battle_action), &action_completed_hook},
+        {0x1D85AC0, reinterpret_cast<void *>(&next_battle_action_state), &next_action_state_hook},
+        {0x1D79C50, reinterpret_cast<void *>(&battle_command_auto_wait), &command_auto_wait_hook},
+        {0x1E19C50, reinterpret_cast<void *>(&execute_normal_attack), &normal_attack_hook},
+        {0x1E25D00, reinterpret_cast<void *>(&normal_attack_range), &normal_attack_range_hook},
+        {0x1E17300, reinterpret_cast<void *>(&normal_attack_context), &normal_attack_context_hook},
+        {0x1E491A0, reinterpret_cast<void *>(&apply_unit_burn), &burn_unit_hook},
         {0x1D68C70, reinterpret_cast<void *>(&apply_tactic_effect<soldier_heal_hook>), &soldier_heal_hook},
         {0x1D6DA30, reinterpret_cast<void *>(&apply_tactic_effect<abnormal_state_end_hook>), &abnormal_state_end_hook},
+        {0x1D6D9D0, reinterpret_cast<void *>(&check_treatment_target), &treatment_target_hook},
         {0x1D69DB0, reinterpret_cast<void *>(&apply_tactic_effect<morale_tactic_hook>), &morale_tactic_hook},
         {0x1E0E0B0, reinterpret_cast<void *>(&initialize_tactic_list), &tactic_list_hook},
         {0x1D6EB80, reinterpret_cast<void *>(&create_tactic_effect), &tactic_effect_factory_hook},
@@ -1379,8 +1391,28 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1E10570, reinterpret_cast<void *>(&check_tactic_environment<tactic_targets_hook, void *>), &tactic_targets_hook},
         {0x1E108D0, reinterpret_cast<void *>(&check_tactic_environment<tactic_target_check_hook>), &tactic_target_check_hook},
         {0x1E1A700, reinterpret_cast<void *>(&tactic_affected_cells), &tactic_affected_cells_hook},
+        {0x1E120A0, reinterpret_cast<void *>(&tactic_area), &tactic_area_hook},
+        {0x1E11330, reinterpret_cast<void *>(&check_tactic_recipient), &tactic_recipient_hook},
+        {0x1E11A90, reinterpret_cast<void *>(&build_tactic_range), &tactic_range_hook},
+        {0x1E129C0, reinterpret_cast<void *>(&check_tactic_deployment), &tactic_deployment_hook},
+        {0x1E19580, reinterpret_cast<void *>(&advance_tactic_command<tactic_command_hook, 0x1E19649, bool>),
+         &tactic_command_hook},
+        {0x1E21180, reinterpret_cast<void *>(&advance_tactic_command<tactic_command_step_hook, 0x1E213E7, void>),
+         &tactic_command_step_hook},
+        {0x1E0ED90, reinterpret_cast<void *>(&apply_tactic_hit), &tactic_hit_hook},
         {0x1E0F3D0, reinterpret_cast<void *>(&prepare_tactic_effects), &tactic_prepare_hook},
+        {0x1D79760, reinterpret_cast<void *>(&tactic_status_chance), &tactic_status_chance_hook},
+        {0x1E2A110, reinterpret_cast<void *>(&ambush_status), &ambush_status_hook},
+        {0x1DF0790, reinterpret_cast<void *>(&forecast_ambush_status), &ambush_forecast_hook},
+        {0x1E3C8F0, reinterpret_cast<void *>(&ambush_forecast_chance), &ambush_forecast_chance_hook},
+        {0x1E2BC20, reinterpret_cast<void *>(&check_status_eligibility), &status_eligibility_hook},
+        {0x1E2C050, reinterpret_cast<void *>(&find_status_to_extend), &status_extension_hook},
         {0x1D789B0, reinterpret_cast<void *>(&move_budget), &move_budget_hook},
+        {0x1394C10, reinterpret_cast<void *>(&battle_move_cost), &move_cost_hook},
+        {0x1465F60, reinterpret_cast<void *>(&check_trap_approach), &trap_preview_hook},
+        {0x1392070, reinterpret_cast<void *>(&show_trap_detection), &trap_detect_hook},
+        {0x1392230, reinterpret_cast<void *>(&check_trap_immunity), &trap_immunity_hook},
+        {0x1E43020, reinterpret_cast<void *>(&apply_trap_morale), &trap_morale_hook},
         {0x3C190, reinterpret_cast<void *>(&native_ui_selected), &native_ui_select_hook},
         {0x1631F60, reinterpret_cast<void *>(&native_ui_button_hover), &native_ui_button_hover_hook},
         {0x392D0, reinterpret_cast<void *>(&native_ui_dialog_initialized), &native_ui_dialog_hook},
@@ -1423,7 +1455,13 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     if (enabled == std::size(bindings) && install_native_menu_hooks()) {
       install_background_hooks();
       install_salary_sites(module);
-      install_burn_damage_site(module);
+      install_burn_loss_sites(module);
+      install_tactic_immunity_site(module);
+      install_tactic_tab_site(module);
+      install_battle_initiative_site(module);
+      install_ambush_detection_site(module);
+      install_daily_battle_recovery_site(module);
+      install_trap_immunity_sites(module);
       return true;
     }
 

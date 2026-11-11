@@ -4,7 +4,7 @@ using System.Text;
 namespace S8.Scripting;
 
 // One trait slot holding a scripted effect and the value the trait gives it.
-public readonly record struct EffectSlot(string Id, int Value);
+public readonly record struct EffectSlot(string Id, int Value, int? Parameter = null);
 
 // Scripted effects shared by every loaded mod: a Lua mod defines an effect here and the
 // trait editor (another mod) lists it, renders its description and supplies the trait
@@ -33,6 +33,7 @@ public static unsafe class EffectCatalog
     // "{value}" in the description becomes the slot's value.
     public static string Render(EffectSlot slot) => Find(slot.Id) is { } definition
         ? definition.Description.Replace("{value}", slot.Value.ToString())
+            .Replace("{param}", slot.Parameter?.ToString() ?? "—")
         : $"(없는 효과 {slot.Id})";
 
     // The mod that owns the trait slot file. One provider at a time. Call PublishBindings
@@ -55,7 +56,14 @@ public static unsafe class EffectCatalog
                 continue;
             text.Append(personality);
             foreach (var slot in slots)
-                text.Append(Field).Append(slot is { } held ? held.Id + Part + held.Value : "");
+            {
+                text.Append(Field);
+                if (slot is not { } held)
+                    continue;
+                text.Append(held.Id).Append(Part).Append(held.Value);
+                if (held.Parameter is { } parameter)
+                    text.Append(Part).Append(parameter);
+            }
             text.Append(Record);
         }
         Publish(BindingsKind, owner, text.ToString());
@@ -106,9 +114,9 @@ public static unsafe class EffectCatalog
                 continue;
             return fields.Skip(1).Select(field =>
             {
-                int split = field.LastIndexOf(Part);
-                return split > 0 && int.TryParse(field.AsSpan(split + 1), out int value)
-                    ? new EffectSlot(field[..split], value)
+                var parts = field.Split(Part);
+                return parts.Length is 2 or 3 && parts[0].Length > 0 && int.TryParse(parts[1], out int value)
+                    ? new EffectSlot(parts[0], value, parts.Length == 3 ? int.Parse(parts[2]) : null)
                     : (EffectSlot?)null;
             }).ToArray();
         }
