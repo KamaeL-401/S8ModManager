@@ -478,15 +478,19 @@ public sealed class LuaMod : ScriptMod
             return incomeHolders;
         var index = new Dictionary<byte, List<IncomeHolder>>();
         var governors = new Dictionary<byte, ushort?>();
+        var slotsByPersonality = new Dictionary<ushort, IReadOnlyList<EffectSlot?>?>();
         for (ushort id = 1; id <= MaxOfficerId; ++id)
         {
-            GameObject officer;
-            try { officer = World.GetOfficer(id); }
-            catch (KeyNotFoundException) { continue; }
+            if (World.TryGetOfficer(id) is not { } officer)
+                continue;
             OfficerAffiliation? affiliation = null;
             foreach (ushort personality in officer.GetComponent<OfficerComponent>()!.PersonalityIds)
             {
-                if (personality == 0 || EffectCatalog.SlotsOf(personality) is not { } slots)
+                if (personality == 0)
+                    continue;
+                if (!slotsByPersonality.TryGetValue(personality, out var slots))
+                    slotsByPersonality[personality] = slots = EffectCatalog.SlotsOf(personality);
+                if (slots is null)
                     continue;
                 foreach (var slot in slots)
                     foreach (var (effectId, _, _) in incomeEffects)

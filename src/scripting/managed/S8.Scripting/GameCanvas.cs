@@ -1,0 +1,215 @@
+using System.Runtime.InteropServices;
+
+namespace S8.Scripting;
+
+public sealed unsafe class GameCanvas
+{
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider }
+
+    public int Owner { get; } = Native.NewUiId();
+
+    public void Open() => Call(Command.Open);
+    public void OpenHidden()
+    {
+        int hidden = 1;
+        Call(Command.Open, &hidden, sizeof(int));
+    }
+
+    public void RevealWithFade() => Call(Command.RevealWithFade);
+    public bool PlayRotatingProjection(int image, int milliseconds, ReadOnlySpan<byte> shader)
+    {
+        byte[] request = new byte[checked(2 * sizeof(int) + shader.Length)];
+        var header = MemoryMarshal.Cast<byte, int>(request.AsSpan(0, 2 * sizeof(int)));
+        header[0] = image;
+        header[1] = milliseconds;
+        shader.CopyTo(request.AsSpan(2 * sizeof(int)));
+        fixed (byte* data = request)
+            return Call(Command.PlayWheelRim, data, request.Length) == 1;
+    }
+    public void Close() => Call(Command.Close);
+    public bool PlayParticleEffect(int markerImage, int sparkImage, int glowImage)
+    {
+        int* images = stackalloc int[] { markerImage, sparkImage, glowImage };
+        return Call(Command.PlayTitleEffect, images, 3 * sizeof(int)) != 0;
+    }
+
+    public int LoadImage(ReadOnlySpan<byte> bytes)
+    {
+        fixed (byte* data = bytes)
+            return checked((int)Call(Command.LoadImage, data, bytes.Length));
+    }
+
+    public int LoadAnimationFrame(ReadOnlySpan<byte> bytes)
+    {
+        fixed (byte* data = bytes)
+            return checked((int)Call(Command.LoadAnimationFrame, data, bytes.Length));
+    }
+
+    public int Image(int image, int x, int y, int width, int height, int page = -1, int action = -1)
+    {
+        var spec = new NodeSpec(x, y, width, height, page, action, image, 0, 0);
+        return checked((int)Call(Command.AddNode, &spec, sizeof(NodeSpec)));
+    }
+
+    public int Text(string text, int x, int y, int width, int height, int font, int page = -1, int palette = 0)
+    {
+        var spec = new NodeSpec(x, y, width, height, page, -1, -1, font, palette);
+        byte[] request = new byte[checked(sizeof(NodeSpec) + (text.Length + 1) * sizeof(char))];
+        fixed (byte* data = request)
+        {
+            *(NodeSpec*)data = spec;
+            text.AsSpan().CopyTo(new Span<char>(data + sizeof(NodeSpec), text.Length));
+            return checked((int)Call(Command.AddNode, data, request.Length));
+        }
+    }
+
+    public void SetPage(int page) => Call(Command.SetPage, &page, sizeof(int));
+
+    /// <summary>
+    /// Adds the game's arrow + slider control (the sortie screen's soldier row look) and returns its
+    /// index. (x, y) is the left arrow's top-left corner; the control is barWidth + 77 wide and 32 high.
+    /// The player drags the handle or clicks an arrow for one step; an arrow at its limit, and the
+    /// whole control when minimum equals maximum, turn grey. Moves raise ScriptEvent.SliderChanged
+    /// with the slider index; read the value with SliderValue.
+    /// </summary>
+    public int Slider(int x, int y, int barWidth, int minimum, int maximum, int value, int page = -1)
+    {
+        int* request = stackalloc int[] { x, y, barWidth, page, minimum, maximum, value };
+        return checked((int)Call(Command.AddSlider, request, 7 * sizeof(int)));
+    }
+
+    /// <summary>Changes a slider's range and value (kept within the range) without raising an event; returns the value.</summary>
+    public int SetSlider(int slider, int minimum, int maximum, int value)
+    {
+        int* request = stackalloc int[] { slider, minimum, maximum, value };
+        return checked((int)Call(Command.SetSlider, request, 4 * sizeof(int)));
+    }
+
+    public int SliderValue(int slider) => checked((int)Call(Command.ReadSlider, &slider, sizeof(int)));
+
+    public void SetGlobalBarHidden(bool hidden)
+    {
+        int value = hidden ? 1 : 0;
+        Call(Command.SetGlobalBarHidden, &value, sizeof(int));
+    }
+
+    public void SetOverlayPage(int page, int overlay)
+    {
+        int* request = stackalloc int[] { page, overlay };
+        Call(Command.SetPage, request, 2 * sizeof(int));
+    }
+
+    public void SetVisible(int node, bool visible)
+    {
+        int* request = stackalloc int[] { node, visible ? 1 : 0 };
+        Call(Command.SetVisible, request, 2 * sizeof(int));
+    }
+
+    public void SetImageWidth(int node, int width)
+    {
+        int* request = stackalloc int[] { node, width };
+        Call(Command.SetImageWidth, request, 2 * sizeof(int));
+    }
+
+    public void SetPosition(int node, int x, int y)
+    {
+        int* request = stackalloc int[] { node, x, y };
+        Call(Command.SetPosition, request, 3 * sizeof(int));
+    }
+
+    public void SetImage(int node, int image) => SetImage(node, image, independent: false);
+
+    public void SetImage(int node, int image, bool independent)
+    {
+        int* request = stackalloc int[] { node, image };
+        Call(independent ? Command.SetIndependentImage : Command.SetImage, request, 2 * sizeof(int));
+    }
+
+    public void AnimateImage(int node, int frameMilliseconds, ReadOnlySpan<int> frames) =>
+        AnimateImage(node, frameMilliseconds, frames, loop: false);
+
+    public void AnimateImage(int node, int frameMilliseconds, ReadOnlySpan<int> frames, bool loop)
+    {
+        Span<int> request = new int[2 + frames.Length];
+        request[0] = node;
+        request[1] = frameMilliseconds;
+        frames.CopyTo(request[2..]);
+        fixed (int* data = request)
+            Call(loop ? Command.LoopImage : Command.AnimateImage, data, request.Length * sizeof(int));
+    }
+
+    public bool IsAnimating => Call(Command.IsAnimating) != 0;
+
+    public bool LoadMeshProjection(int marker, ReadOnlySpan<int> materials, ReadOnlySpan<byte> mesh,
+        byte[] vertexShader, byte[] pixelShader, byte[] cellShader, byte[] spreadShader, byte[] glowShader)
+    {
+        Command command = materials.Length switch
+        {
+            13 => Command.LoadWheelProjection,
+            37 => Command.LoadRaisedWheel,
+            39 => Command.LoadUniqueRaisedWheel,
+            _ => throw new ArgumentException("Expected 13, 37 or 39 wheel materials.", nameof(materials))
+        };
+        int textureCount = materials.Length + 1;
+        int headerSize = (textureCount + 6) * sizeof(int);
+        byte[][] parts = [mesh.ToArray(), vertexShader, pixelShader, cellShader, spreadShader, glowShader];
+        byte[] request = new byte[checked(headerSize + parts.Sum(part => part.Length))];
+        var header = MemoryMarshal.Cast<byte, int>(request.AsSpan(0, headerSize));
+        header[0] = marker;
+        materials.CopyTo(header[1..textureCount]);
+        int offset = headerSize;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            header[textureCount + i] = parts[i].Length;
+            parts[i].CopyTo(request, offset);
+            offset += parts[i].Length;
+        }
+        fixed (byte* data = request)
+            return Call(command, data, request.Length) == 1;
+    }
+
+    public void SetWheelHighlights(ulong acquired, int equipped)
+    {
+        uint* request = stackalloc uint[] { (uint)acquired, (uint)(acquired >> 32), (uint)equipped };
+        Call(Command.SetWheelHighlights, request, 3 * sizeof(uint));
+    }
+
+    public void SetWheelMotion(int start, int delta = 0, int milliseconds = 0)
+    {
+        int* request = stackalloc int[] { start, delta, milliseconds };
+        Call(Command.SetWheelMotion, request, 3 * sizeof(int));
+    }
+
+    public void SyncAnimation(int node, ReadOnlySpan<int> frames)
+    {
+        Span<int> request = stackalloc int[1 + frames.Length];
+        request[0] = node;
+        frames.CopyTo(request[1..]);
+        fixed (int* data = request)
+            Call(Command.SyncAnimation, data, request.Length * sizeof(int));
+    }
+
+    public void Blink(int node, int milliseconds)
+    {
+        int* request = stackalloc int[] { node, milliseconds };
+        Call(Command.Blink, request, 2 * sizeof(int));
+    }
+
+    public void SetText(int node, string text)
+    {
+        byte[] request = new byte[checked(sizeof(int) + (text.Length + 1) * sizeof(char))];
+        fixed (byte* data = request)
+        {
+            *(int*)data = node;
+            text.AsSpan().CopyTo(new Span<char>(data + sizeof(int), text.Length));
+            Call(Command.SetText, data, request.Length);
+        }
+    }
+
+    private long Call(Command command, void* data = null, int bytes = 0) =>
+        Native.Call(Operation.Canvas, (ulong)Owner, (long)command, data, checked((uint)bytes));
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct NodeSpec(int X, int Y, int Width, int Height, int Page, int Action,
+        int Image, int Font, int Palette);
+}

@@ -95,7 +95,14 @@ namespace s8::scripting {
     TacticReceiveRequested,
     TacticUsesRequested,
     TacticEnvironmentRequested,
-    TacticAreaRequested
+    TacticAreaRequested,
+    CanvasAnimationEnded,
+    OfficerDetailsRequested,
+    TavernMissionCompleted,
+    ChronicleEventCompleted,
+    ChronicleResultRequested,
+    PrivateRecruitmentConfirmed,
+    SliderChanged // canvas slider moved by the player: owner = canvas owner, action = slider index
   };
   enum class Operation : int {
     ShowDialog,
@@ -185,7 +192,15 @@ namespace s8::scripting {
     WatchTacticUses,
     WatchTacticEnvironment,
     WatchTacticArea,
-    QueueTacticActivation
+    QueueTacticActivation,
+    Canvas,
+    ReadOfficerName,
+    RegisterOfficerDetailsTab,
+    SetOfficerDetails,
+    ShowRecruitmentResult,
+    SetChronicleResultFame,
+    OpenPrivateRecruitment,
+    ShowTavernFameReward
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -371,7 +386,7 @@ namespace s8::scripting {
     std::uint16_t effects[18];
   };
 
-  enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace };
+  enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern };
 
   struct MenuItem {
     MenuSurface surface;

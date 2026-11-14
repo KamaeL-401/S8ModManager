@@ -8,6 +8,106 @@ static_assert(sizeof(WorldEntityBinding) == 24);
 // inside the existing admitted game callback, against its current publication.
 std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint64_t target,
                                                 std::int64_t argument, void *data, std::uint32_t bytes) {
+  if (operation == Operation::OpenPrivateRecruitment) {
+    const bool training = argument == 1;
+    if (target || (argument && !training) || !data || bytes != (training ? 3 : 5) * sizeof(std::uint32_t))
+      return static_cast<int>(Status::InvalidApi);
+    const auto *preview = static_cast<const std::uint32_t *>(data);
+    const auto [money, cost, soldiers, recruits, capacity] =
+        std::array{preview[0], preview[1], preview[2], training ? 0u : preview[3], training ? 0u : preview[4]};
+    if (!tavern_click_context || private_recruitment_scene ||
+        (training ? (!money || money > UINT16_MAX || cost >= soldiers || soldiers > 100) :
+         (!cost || cost > money || !recruits || capacity > UINT16_MAX || recruits > capacity || soldiers > capacity - recruits)))
+      return 0;
+    auto *handle = native_field<void **>(tavern_click_context, 0x1D8);
+    auto *city_scene = native_field<void *>(*handle, 8);
+    auto *manager = static_cast<std::byte *>(native_field<void *>(city_scene, 0x130)) + 0x10;
+    opening_private_recruitment = true;
+    reinterpret_cast<void (*)(void *, std::uint16_t)>(native_ui_module + 0x1576BC0)(tavern_click_context, 0x60);
+    opening_private_recruitment = false;
+    auto *scene = native_field<void *>(manager, 0x30);
+    if (!scene || native_field<std::uintptr_t>(scene, 0) != native_ui_module + 0x2698E98)
+      return 0;
+    private_recruitment_scene = scene;
+    auto *layout = native_field<void *>(scene, 0x20);
+    auto *consumption = layout ? static_cast<std::byte *>(native_field<void *>(layout, 0x218)) : nullptr;
+    auto *prediction = layout ? static_cast<std::byte *>(native_field<void *>(layout, 0x220)) : nullptr;
+    if (!consumption || !prediction) {
+      native_field<int>(scene, 0x30) = 2;
+      return 0;
+    }
+    consumption += 0x140;
+    prediction += 0x140;
+    auto set = reinterpret_cast<void (*)(void *, int, const wchar_t *, bool)>(native_ui_module + 0x1D17190);
+    auto color = reinterpret_cast<void (*)(void *, int, int)>(native_ui_module + 0x1D17280);
+    if (training) {
+      set(consumption, 2, L"사병 훈련", true);
+      for (const int slot : {11, 12, 14, 17})
+        set(consumption, slot, L"", true);
+      set(prediction, 7, L"훈련도", true);
+      set(prediction, 8, std::to_wstring(cost).c_str(), true);
+      set(prediction, 10, std::to_wstring(soldiers).c_str(), true);
+      set(prediction, 11, (L"(+" + std::to_wstring(soldiers - cost) + L")").c_str(), true);
+      set(prediction, 1, L"보유 사병", true);
+      set(prediction, 2, std::to_wstring(money).c_str(), true);
+      set(prediction, 4, L"", true);
+      set(prediction, 5, L"", true);
+      for (const int slot : {10, 11})
+        color(prediction, slot, 7);
+      return 1;
+    }
+    set(consumption, 11, L"금", true);
+    set(consumption, 12, std::to_wstring(money).c_str(), true);
+    set(consumption, 14, std::to_wstring(money - cost).c_str(), true);
+    set(consumption, 17, (L"(-" + std::to_wstring(cost) + L")").c_str(), true);
+    set(prediction, 7, L"보유 사병", true);
+    set(prediction, 8, std::to_wstring(soldiers).c_str(), true);
+    set(prediction, 10, std::to_wstring(soldiers + recruits).c_str(), true);
+    set(prediction, 11, (L"(+" + std::to_wstring(recruits) + L")").c_str(), true);
+    set(prediction, 1, L"남은 정원", true);
+    set(prediction, 2, std::to_wstring(capacity - soldiers).c_str(), true);
+    set(prediction, 4, std::to_wstring(capacity - soldiers - recruits).c_str(), true);
+    set(prediction, 5, (L"(-" + std::to_wstring(recruits) + L")").c_str(), true);
+    for (const int slot : {10, 11})
+      color(prediction, slot, 7);
+    for (const int slot : {4, 5})
+      color(prediction, slot, 9);
+    return 1;
+  }
+  if (operation == Operation::ShowRecruitmentResult) {
+    if (!target || target > UINT16_MAX || argument <= 0 || data || bytes)
+      return static_cast<int>(Status::InvalidApi);
+    void *officer;
+    {
+      std::lock_guard lock(native_ui_mutex);
+      if (static_cast<std::uint64_t>(argument) != game_publication.epoch)
+        return static_cast<int>(Status::StaleSession);
+      if (!game_publication.ready || game_publication.protagonist_id == UINT16_MAX)
+        return static_cast<int>(Status::InvalidBinding);
+      auto *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
+      officer = native_field<void *>(root, 0xE0);
+    }
+    const auto id = native_field<std::uint16_t>(officer, 8);
+    auto *messages = reinterpret_cast<void *>(native_ui_module + 0x2C64650);
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1720240)(messages);
+    native_field<std::uint16_t>(messages, 0x2B48) = id;
+    native_field<std::uint16_t>(messages, 0x2B4A) = id;
+    native_field<std::uint32_t>(messages, 0x1720) = static_cast<std::uint32_t>(target);
+    native_field<std::uint64_t>(messages, 0x1724) = 0;
+    native_field<std::uint64_t>(messages, 0x172C) = 0;
+    auto *scene = reinterpret_cast<void *(*)(void *, std::uint32_t)>(native_ui_module + 0x171CEC0)(
+        messages, 0x5304B);
+    if (!scene)
+      return 0;
+    const struct alignas(16) {
+      std::uint64_t pose;
+      void *speaker;
+      void *subject;
+    } presentation{0x43, officer, officer};
+    reinterpret_cast<void (*)(std::uint16_t, void *, const void *)>(native_ui_module + 0x5960A0)(
+        id, scene, &presentation);
+    return 1;
+  }
   if (operation == Operation::GetWorldContext) {
     struct WorldContext {
       std::uint64_t epoch;
@@ -59,13 +159,15 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
 
   const bool dialogue = operation == Operation::ShowOfficerDialogue;
   const bool city_name = operation == Operation::ReadCityName;
-  if (operation != Operation::ResolveOfficer && operation != Operation::ResolveCity && !dialogue && !city_name)
+  const bool officer_name = operation == Operation::ReadOfficerName;
+  const bool read_name = city_name || officer_name;
+  if (operation != Operation::ResolveOfficer && operation != Operation::ResolveCity && !dialogue && !read_name)
     return std::nullopt;
 
   using EntityBinding = WorldEntityBinding;
   static_assert(sizeof(EntityBinding) == 24);
-  if (!data || argument <= 0 || (!dialogue && !city_name && bytes != sizeof(EntityBinding)) ||
-      (city_name && (bytes < 2 || bytes > 8192 || bytes % sizeof(wchar_t))))
+  if (!data || argument <= 0 || (!dialogue && !read_name && bytes != sizeof(EntityBinding)) ||
+      (read_name && (bytes < 2 || bytes > 8192 || bytes % sizeof(wchar_t))))
     return static_cast<int>(Status::InvalidApi);
 
   if (dialogue && (bytes < sizeof(wchar_t) || bytes > 1024 || bytes % sizeof(wchar_t) ||
@@ -83,7 +185,7 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
   }
 
   EntityBinding dialogue_binding{};
-  auto &output = dialogue || city_name ? dialogue_binding : *static_cast<EntityBinding *>(data);
+  auto &output = dialogue || read_name ? dialogue_binding : *static_cast<EntityBinding *>(data);
   output = {};
   const bool officer = operation != Operation::ResolveCity && !city_name;
   if (target < 1 || target > (officer ? 5200u : 51u))
@@ -119,6 +221,20 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
       native_ui_module + (officer ? 0x16F8A40 : 0x1704940));
   if (!valid(reinterpret_cast<void *>(record)))
     return 0;
+
+  if (officer_name) {
+    const auto *name = reinterpret_cast<const wchar_t *(*)(const void *)>(
+        native_ui_module + 0x1713DB0)(reinterpret_cast<const void *>(record));
+    const auto capacity = bytes / sizeof(wchar_t);
+    const auto length = wcsnlen_s(name, capacity);
+    if (length >= capacity)
+      return static_cast<int>(Status::InvalidApi);
+    auto *output_name = static_cast<wchar_t *>(data);
+    if (length)
+      std::memcpy(output_name, name, length * sizeof(wchar_t));
+    output_name[length] = L'\0';
+    return static_cast<std::int64_t>(length);
+  }
 
   if (city_name) {
     const auto name = s8::domain::CITY_NAMES[target - 1];

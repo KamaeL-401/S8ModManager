@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
@@ -384,6 +385,54 @@ public sealed unsafe class DialogComponent : Component
 
 public static unsafe class UiArchive
 {
+    public static byte[] ReadTexture(string gameDirectory, uint textureKey)
+    {
+        string directory = Path.Combine(gameDirectory, "0002");
+        string index = Path.Combine(directory, "root.rdb");
+        string locations = Path.Combine(directory, "root.rdx");
+        if (!File.Exists(index) || !File.Exists(locations))
+            return [];
+
+        ReadOnlySpan<byte> records = File.ReadAllBytes(index);
+        if (records.Length < 32 || !records[..8].SequenceEqual("_DRK0000"u8))
+            return [];
+        uint start = BinaryPrimitives.ReadUInt32LittleEndian(records[8..]);
+        if (start < 32 || start > records.Length)
+            return [];
+        records = records[(int)start..];
+
+        while (records.Length >= 48 && records[..8].SequenceEqual("IDRK0000"u8))
+        {
+            ulong length = BinaryPrimitives.ReadUInt64LittleEndian(records[8..]);
+            if (length < 48 || length > (ulong)records.Length)
+                return [];
+            if (BinaryPrimitives.ReadUInt32LittleEndian(records[36..]) != textureKey)
+            {
+                int alignedLength = ((int)length + 3) & ~3;
+                if (alignedLength > records.Length)
+                    return [];
+                records = records[alignedLength..];
+                continue;
+            }
+            if (length < 61 || BinaryPrimitives.ReadUInt64LittleEndian(records[16..]) != 13 ||
+                BinaryPrimitives.ReadUInt32LittleEndian(records[40..]) != 0xafbec60c)
+                return [];
+            var location = records[..(int)length][^13..];
+            if (location[0] != 1 || location[1] != 4)
+                return [];
+            int archiveId = location[10] | location[11] << 8 | location[12] << 16;
+            uint offset = BinaryPrimitives.ReadUInt32LittleEndian(location[2..]);
+            ReadOnlySpan<byte> archives = File.ReadAllBytes(locations);
+            for (; archives.Length >= 8; archives = archives[8..])
+            {
+                if (BinaryPrimitives.ReadUInt16LittleEndian(archives) == archiveId)
+                    return ReadResource(BinaryPrimitives.ReadUInt32LittleEndian(archives[4..]), offset);
+            }
+            return [];
+        }
+        return [];
+    }
+
     public static byte[] ReadResource(uint archiveHash, long recordOffset)
     {
         int size = checked((int)Native.Call(Operation.ReadArchiveResource, archiveHash, recordOffset));

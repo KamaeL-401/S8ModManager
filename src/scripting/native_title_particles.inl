@@ -1,0 +1,364 @@
+using Microsoft::WRL::ComPtr;
+bool install_title_render_hooks(ID3D11DeviceContext *context);
+#include "native_title_wheel.inl"
+
+enum class TitleParticleMaterial { Other, Spark, Glow };
+
+struct TitleParticleOutput {
+  ComPtr<ID3D11Device> device;
+  ComPtr<ID3D11DeviceContext> context;
+  ComPtr<ID3D11RenderTargetView> scene_target, target;
+  ComPtr<ID3D11ShaderResourceView> texture, marker_linear, marker_srgb;
+  ComPtr<ID3D11ShaderResourceView> spark_view, glow_view;
+  ComPtr<ID3D11BlendState> additive;
+  struct Source {
+    ComPtr<ID3D11ShaderResourceView> view;
+    ComPtr<ID3D11Texture2D> readback;
+    UINT width{};
+    TitleParticleMaterial material{TitleParticleMaterial::Other};
+  };
+  std::unordered_map<ID3D11ShaderResourceView *, Source> sources;
+  ID3D11ShaderResourceView *slot_zero{};
+  bool marker_pending{}, clear_pending{true};
+};
+
+std::atomic<std::shared_ptr<TitleParticleOutput>> title_particle_output;
+using ParticleBind = void (STDMETHODCALLTYPE *)(ID3D11DeviceContext *, UINT, UINT,
+                                               ID3D11ShaderResourceView *const *);
+using ParticleDraw = void (STDMETHODCALLTYPE *)(ID3D11DeviceContext *, UINT, UINT, INT);
+ParticleBind original_particle_bind{};
+ParticleDraw original_particle_draw{};
+
+struct TitleRimOutput {
+  ComPtr<ID3D11DeviceContext> context;
+  ComPtr<ID3D11ShaderResourceView> source, source_srgb, image;
+  ComPtr<ID3D11CommandList> projection;
+  ComPtr<ID3D11Buffer> parameters;
+  std::chrono::steady_clock::time_point started;
+  float seconds{};
+};
+
+std::atomic<std::shared_ptr<TitleRimOutput>> title_rim_output;
+
+void update_title_rim(ID3D11DeviceContext *context, const TitleRimOutput &rim) {
+  const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - rim.started).count();
+  const double angle = std::fmod(elapsed, rim.seconds) / rim.seconds * 6.283185307179586;
+  const float parameters[4]{static_cast<float>(std::sin(angle)), static_cast<float>(std::cos(angle)), 0, 0};
+  D3D11_MAPPED_SUBRESOURCE mapped{};
+  if (FAILED(context->Map(rim.parameters.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+    return;
+  std::memcpy(mapped.pData, parameters, sizeof(parameters));
+  context->Unmap(rim.parameters.Get(), 0);
+  ID3D11ShaderResourceView *empty = nullptr;
+  original_particle_bind(context, 0, 1, &empty);
+  context->ExecuteCommandList(rim.projection.Get(), TRUE);
+}
+
+TitleParticleMaterial title_particle_material(TitleParticleOutput &output, ID3D11ShaderResourceView *view) {
+  if (!view)
+    return TitleParticleMaterial::Other;
+  auto [entry, inserted] = output.sources.try_emplace(view);
+  auto &source = entry->second;
+  if (inserted) {
+    source.view = view;
+    ComPtr<ID3D11Resource> resource;
+    ComPtr<ID3D11Texture2D> texture;
+    view->GetResource(&resource);
+    if (FAILED(resource.As(&texture)))
+      return source.material;
+
+    D3D11_TEXTURE2D_DESC desc{};
+    texture->GetDesc(&desc);
+    if (desc.Width != desc.Height || (desc.Width != 256 && desc.Width != 512) ||
+        desc.Format != DXGI_FORMAT_BC7_TYPELESS || desc.SampleDesc.Count != 1 || desc.ArraySize != 1)
+      return source.material;
+
+    source.width = desc.Width;
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = desc.MiscFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MipLevels = 1;
+    if (SUCCEEDED(output.device->CreateTexture2D(&desc, nullptr, &source.readback)))
+      output.context->CopySubresourceRegion(source.readback.Get(), 0, 0, 0, 0, texture.Get(), 0, nullptr);
+    return source.material;
+  }
+
+  if (!source.readback)
+    return source.material;
+
+  D3D11_MAPPED_SUBRESOURCE pixels{};
+  const auto mapped = output.context->Map(source.readback.Get(), 0, D3D11_MAP_READ,
+                                          D3D11_MAP_FLAG_DO_NOT_WAIT, &pixels);
+  if (mapped == DXGI_ERROR_WAS_STILL_DRAWING)
+    return source.material;
+  if (FAILED(mapped)) {
+    source.readback.Reset();
+    return source.material;
+  }
+
+  const auto row_bytes = source.width * 4;
+  std::vector<UCHAR> blocks(static_cast<std::size_t>(source.width) * source.width);
+  for (UINT row = 0; row < source.width / 4; ++row)
+    std::memcpy(blocks.data() + row * row_bytes,
+                static_cast<const std::byte *>(pixels.pData) + row * pixels.RowPitch, row_bytes);
+  output.context->Unmap(source.readback.Get(), 0);
+  source.readback.Reset();
+
+  BCRYPT_ALG_HANDLE sha{};
+  if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&sha, BCRYPT_SHA256_ALGORITHM, nullptr, 0)))
+    return source.material;
+  std::array<UCHAR, 32> digest{};
+  const auto status = BCryptHash(sha, nullptr, 0, blocks.data(), static_cast<ULONG>(blocks.size()),
+                                 digest.data(), static_cast<ULONG>(digest.size()));
+  BCryptCloseAlgorithmProvider(sha, 0);
+  if (!BCRYPT_SUCCESS(status))
+    return source.material;
+
+  constexpr std::array<UCHAR, 32> spark{
+      0x88,0x10,0xf8,0x28,0x8a,0x11,0x16,0xe4,0xe4,0xc3,0xb7,0xed,0x4b,0x9a,0x0a,0x76,
+      0x58,0x7e,0xfd,0x87,0xd2,0x1b,0xa0,0x8d,0xe8,0x48,0xac,0xb9,0xd8,0xdc,0x37,0x37};
+  constexpr std::array<UCHAR, 32> glow{
+      0x05,0x51,0x90,0xc1,0x9b,0xd0,0x33,0x42,0x99,0x68,0xdb,0xff,0x5f,0x9a,0x04,0x9d,
+      0xd4,0x55,0xe3,0x99,0xf6,0x1d,0xfd,0x8a,0x54,0xab,0x43,0xf6,0x9f,0x77,0x1a,0x71};
+  if (digest == spark)
+    source.material = TitleParticleMaterial::Spark;
+  else if (digest == glow)
+    source.material = TitleParticleMaterial::Glow;
+  return source.material;
+}
+
+void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context, UINT start, UINT count,
+                                                   ID3D11ShaderResourceView *const *views) {
+  const auto wheel = title_wheel_output.load();
+  if (wheel && context == wheel->context.Get() && start == 0 && count != 0 &&
+      count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && views && views[0] &&
+      (views[0] == wheel->marker.Get() || views[0] == wheel->marker_srgb.Get())) {
+    ID3D11ShaderResourceView *empty = nullptr;
+    original_particle_bind(context, 0, 1, &empty);
+    update_title_wheel(context, *wheel);
+    std::array<ID3D11ShaderResourceView *, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT> replacement{};
+    std::copy_n(views, count, replacement.begin());
+    replacement[0] = views[0] == wheel->marker_srgb.Get() ? wheel->image_srgb.Get() : wheel->image.Get();
+    original_particle_bind(context, start, count, replacement.data());
+    return;
+  }
+  const auto output = title_particle_output.load();
+  const auto rim = title_rim_output.load();
+  if (rim && context == rim->context.Get() && start == 0 && count != 0 &&
+      count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && views && views[0] &&
+      (views[0] == rim->source.Get() || views[0] == rim->source_srgb.Get())) {
+    if (output)
+      output->slot_zero = views[0];
+    update_title_rim(context, *rim);
+    std::array<ID3D11ShaderResourceView *, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT> replacement{};
+    std::copy_n(views, count, replacement.begin());
+    replacement[0] = rim->image.Get();
+    original_particle_bind(context, start, count, replacement.data());
+    return;
+  }
+  if (output && context == output->context.Get() && start == 0 && count != 0 &&
+      count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && views) {
+    output->slot_zero = views[0];
+    if (views[0] && (views[0] == output->marker_linear.Get() || views[0] == output->marker_srgb.Get())) {
+      if (output->clear_pending) {
+        constexpr FLOAT transparent[4]{};
+        context->ClearRenderTargetView(output->target.Get(), transparent);
+        output->clear_pending = false;
+      }
+      std::array<ID3D11ShaderResourceView *, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT> replacement{};
+      std::copy_n(views, count, replacement.begin());
+      replacement[0] = output->texture.Get();
+      output->marker_pending = true;
+      original_particle_bind(context, start, count, replacement.data());
+      return;
+    }
+  }
+  original_particle_bind(context, start, count, views);
+}
+
+void STDMETHODCALLTYPE draw_title_particles(ID3D11DeviceContext *context, UINT count, UINT index, INT base_vertex) {
+  const auto output = title_particle_output.load();
+  if (!output || context != output->context.Get() ||
+      reinterpret_cast<std::uintptr_t>(_ReturnAddress()) != native_ui_module + 0x79C6C2) {
+    original_particle_draw(context, count, index, base_vertex);
+    return;
+  }
+
+  const auto material = count == 4 ? title_particle_material(*output, output->slot_zero)
+                                   : TitleParticleMaterial::Other;
+  if (material != TitleParticleMaterial::Other) {
+    ComPtr<ID3D11RenderTargetView> previous;
+    ComPtr<ID3D11DepthStencilView> depth;
+    context->OMGetRenderTargets(1, &previous, &depth);
+    if (previous.Get() == output->scene_target.Get()) {
+      auto *original_view = output->slot_zero;
+      auto *smaller_view = material == TitleParticleMaterial::Spark
+                               ? output->spark_view.Get() : output->glow_view.Get();
+      auto *target = output->target.Get();
+      if (output->clear_pending) {
+        constexpr FLOAT transparent[4]{};
+        context->ClearRenderTargetView(target, transparent);
+        output->clear_pending = false;
+      }
+      context->OMSetRenderTargets(1, &target, depth.Get());
+      original_particle_bind(context, 0, 1, &smaller_view);
+      original_particle_draw(context, count, index, base_vertex);
+      original_particle_bind(context, 0, 1, &original_view);
+      auto *scene = previous.Get();
+      context->OMSetRenderTargets(1, &scene, depth.Get());
+      return;
+    }
+  }
+
+  if (count == 6 && std::exchange(output->marker_pending, false)) {
+    ComPtr<ID3D11BlendState> previous;
+    FLOAT factor[4]{};
+    UINT sample_mask{};
+    context->OMGetBlendState(&previous, factor, &sample_mask);
+    constexpr FLOAT particle_factor[4]{0.18f, 0.10f, 0.035f, 1.0f};
+    context->OMSetBlendState(output->additive.Get(), particle_factor, sample_mask);
+    original_particle_draw(context, count, index, base_vertex);
+    context->OMSetBlendState(previous.Get(), factor, sample_mask);
+    output->clear_pending = true;
+    return;
+  }
+  original_particle_draw(context, count, index, base_vertex);
+}
+
+bool install_title_render_hooks(ID3D11DeviceContext *context) {
+  static bool attempted{}, installed{};
+  if (attempted)
+    return installed;
+  attempted = true;
+  auto **methods = native_field<void **>(context, 0);
+  const auto bind = ui_detail::create_hook(methods[8], reinterpret_cast<void *>(bind_title_particle_texture));
+  const auto draw = ui_detail::create_hook(methods[12], reinterpret_cast<void *>(draw_title_particles));
+  if (!bind || !draw)
+    return false;
+  original_particle_bind = reinterpret_cast<ParticleBind>(bind->original);
+  original_particle_draw = reinterpret_cast<ParticleDraw>(draw->original);
+  if (ui_detail::enable_hook(*bind) != 0 || ui_detail::enable_hook(*draw) != 0) {
+    ui_detail::disable_hook(*bind);
+    ui_detail::disable_hook(*draw);
+    return false;
+  }
+  installed = true;
+  return true;
+}
+
+bool start_title_rim(void *texture, int milliseconds, std::span<const std::byte> code) {
+  auto rim = std::make_shared<TitleRimOutput>();
+  rim->source = native_field<ID3D11ShaderResourceView *>(texture, 0x08);
+  rim->source_srgb = native_field<ID3D11ShaderResourceView *>(texture, 0x10);
+  if (!rim->source)
+    return false;
+  ComPtr<ID3D11Device> device;
+  rim->source->GetDevice(&device);
+  device->GetImmediateContext(&rim->context);
+  ComPtr<ID3D11ComputeShader> shader;
+  if (FAILED(device->CreateComputeShader(code.data(), code.size(), nullptr, &shader)))
+    return false;
+  D3D11_TEXTURE2D_DESC desc{};
+  desc.Width = 1920;
+  desc.Height = 1080;
+  desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+  desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+  desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+  D3D11_SAMPLER_DESC sampler{};
+  sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+  sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+  sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
+  D3D11_BUFFER_DESC buffer{};
+  buffer.ByteWidth = 16;
+  buffer.Usage = D3D11_USAGE_DYNAMIC;
+  buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+  buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+  ComPtr<ID3D11Texture2D> projected;
+  ComPtr<ID3D11UnorderedAccessView> target;
+  ComPtr<ID3D11SamplerState> linear_border;
+  ComPtr<ID3D11DeviceContext> recording;
+  if (FAILED(device->CreateTexture2D(&desc, nullptr, &projected)) ||
+      FAILED(device->CreateShaderResourceView(projected.Get(), nullptr, &rim->image)) ||
+      FAILED(device->CreateUnorderedAccessView(projected.Get(), nullptr, &target)) ||
+      FAILED(device->CreateSamplerState(&sampler, &linear_border)) ||
+      FAILED(device->CreateBuffer(&buffer, nullptr, &rim->parameters)) ||
+      FAILED(device->CreateDeferredContext(0, &recording)))
+    return false;
+  recording->CSSetShader(shader.Get(), nullptr, 0);
+  recording->CSSetShaderResources(0, 1, rim->source.GetAddressOf());
+  recording->CSSetUnorderedAccessViews(0, 1, target.GetAddressOf(), nullptr);
+  recording->CSSetSamplers(0, 1, linear_border.GetAddressOf());
+  recording->CSSetConstantBuffers(0, 1, rim->parameters.GetAddressOf());
+  recording->Dispatch(120, 68, 1);
+  if (FAILED(recording->FinishCommandList(FALSE, &rim->projection)) ||
+      !install_title_render_hooks(rim->context.Get()))
+    return false;
+  rim->seconds = milliseconds / 1000.0f;
+  rim->started = std::chrono::steady_clock::now();
+  title_rim_output.store(std::move(rim));
+  return true;
+}
+
+bool start_title_particle_output(void *marker_texture, void *spark_texture, void *glow_texture) {
+  auto *owner = *reinterpret_cast<void **>(native_ui_module + 0x2EA6838);
+  for (const std::size_t offset : {0x28u, 0xA8u, 0xA8u, 0x08u}) {
+    if (!owner)
+      return false;
+    owner = native_field<void *>(owner, offset);
+  }
+  if (!owner || !marker_texture || !spark_texture || !glow_texture)
+    return false;
+  auto *source_target = native_field<ID3D11RenderTargetView *>(owner, 0xA8);
+  if (!source_target)
+    return false;
+
+  auto output = std::make_shared<TitleParticleOutput>();
+  output->scene_target = source_target;
+  output->marker_linear = native_field<ID3D11ShaderResourceView *>(marker_texture, 0x08);
+  output->marker_srgb = native_field<ID3D11ShaderResourceView *>(marker_texture, 0x10);
+  output->spark_view = native_field<ID3D11ShaderResourceView *>(spark_texture, 0x08);
+  output->glow_view = native_field<ID3D11ShaderResourceView *>(glow_texture, 0x08);
+  if (!output->spark_view || !output->glow_view)
+    return false;
+  source_target->GetDevice(&output->device);
+  output->device->GetImmediateContext(&output->context);
+  ComPtr<ID3D11Resource> source;
+  ComPtr<ID3D11Texture2D> scene_texture;
+  source_target->GetResource(&source);
+  if (!source || FAILED(source.As(&scene_texture)))
+    return false;
+
+  D3D11_TEXTURE2D_DESC desc{};
+  scene_texture->GetDesc(&desc);
+  if (desc.Format != DXGI_FORMAT_R16G16B16A16_TYPELESS || desc.SampleDesc.Count != 1)
+    return false;
+  desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+  desc.CPUAccessFlags = desc.MiscFlags = 0;
+  ComPtr<ID3D11Texture2D> texture;
+  if (FAILED(output->device->CreateTexture2D(&desc, nullptr, &texture)))
+    return false;
+  D3D11_RENDER_TARGET_VIEW_DESC target_desc{};
+  source_target->GetDesc(&target_desc);
+  D3D11_SHADER_RESOURCE_VIEW_DESC view_desc{};
+  view_desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+  view_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+  view_desc.Texture2D.MipLevels = 1;
+  D3D11_BLEND_DESC blend{};
+  auto &layer = blend.RenderTarget[0];
+  layer.BlendEnable = TRUE;
+  layer.SrcBlend = D3D11_BLEND_BLEND_FACTOR;
+  layer.DestBlend = layer.DestBlendAlpha = D3D11_BLEND_ONE;
+  layer.SrcBlendAlpha = D3D11_BLEND_ZERO;
+  layer.BlendOp = layer.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+  layer.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN |
+                                D3D11_COLOR_WRITE_ENABLE_BLUE;
+  if (FAILED(output->device->CreateRenderTargetView(texture.Get(), &target_desc, &output->target)) ||
+      FAILED(output->device->CreateShaderResourceView(texture.Get(), &view_desc, &output->texture)) ||
+      FAILED(output->device->CreateBlendState(&blend, &output->additive)))
+    return false;
+
+  if (!install_title_render_hooks(output->context.Get()))
+    return false;
+  title_particle_output.store(std::move(output));
+  return true;
+}

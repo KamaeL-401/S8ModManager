@@ -29,6 +29,7 @@ public enum GameSceneKind
 public sealed class OfficerComponent : Component
 {
     public ushort Id { get; private set; }
+    public string Name => Native.ReadString(Operation.ReadOfficerName, Id, checked((long)Memory.Session));
 
     public MemoryReference Memory { get; private set; }
 
@@ -228,10 +229,23 @@ public sealed partial class GameWorld : IDisposable
         return ResolveOfficer(id);
     }
 
-    private unsafe GameObject ResolveOfficer(ushort id)
+    public GameObject? TryGetOfficer(ushort id)
+    {
+        RefreshSession();
+        return SessionId == 0 ? null : FindOrResolveOfficer(id);
+    }
+
+    private GameObject ResolveOfficer(ushort id)
     {
         if (SessionId == 0)
             throw new InvalidOperationException("A loaded game session is required.");
+
+        return FindOrResolveOfficer(id) ??
+            throw new KeyNotFoundException($"Officer {id} does not exist in the current game session.");
+    }
+
+    private unsafe GameObject? FindOrResolveOfficer(ushort id)
+    {
 
         officers.TryGetValue(id, out var gameObject);
         gameObject?.GetComponent<OfficerComponent>()!.Invalidate();
@@ -239,7 +253,7 @@ public sealed partial class GameWorld : IDisposable
 
         if (Native.Call(Operation.ResolveOfficer, id, checked((long)SessionId), &binding,
                 (uint)sizeof(WorldEntityBinding)) == 0)
-            throw new KeyNotFoundException($"Officer {id} does not exist in the current game session.");
+            return null;
 
         if (gameObject == null)
         {
@@ -260,11 +274,19 @@ public sealed partial class GameWorld : IDisposable
         return gameObject;
     }
 
-    public unsafe GameObject GetCity(ushort id)
+    public GameObject GetCity(ushort id)
+    {
+        var city = TryGetCity(id);
+        if (SessionId == 0)
+            throw new InvalidOperationException("A loaded game session is required.");
+        return city ?? throw new KeyNotFoundException($"City {id} does not exist in the current game session.");
+    }
+
+    public unsafe GameObject? TryGetCity(ushort id)
     {
         RefreshSession();
         if (SessionId == 0)
-            throw new InvalidOperationException("A loaded game session is required.");
+            return null;
 
         cities.TryGetValue(id, out var gameObject);
         gameObject?.GetComponent<CityComponent>()!.Invalidate();
@@ -272,7 +294,7 @@ public sealed partial class GameWorld : IDisposable
 
         if (Native.Call(Operation.ResolveCity, id, checked((long)SessionId), &binding,
                 (uint)sizeof(WorldEntityBinding)) == 0)
-            throw new KeyNotFoundException($"City {id} does not exist in the current game session.");
+            return null;
 
         if (gameObject == null)
         {

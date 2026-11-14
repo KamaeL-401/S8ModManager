@@ -21,6 +21,7 @@ public static unsafe class EffectCatalog
     private static (object Owner, Func<ushort, IReadOnlyList<EffectSlot?>?> Source)? bindings;
     private static readonly ConditionalWeakTable<object, StrongBox<int>> ownerIds = new();
     private static readonly Dictionary<int, (long Revision, string Text)> shared = [];
+    private static (string? Text, Dictionary<ushort, IReadOnlyList<EffectSlot?>> Slots) sharedSlots = (null, []);
 
     // Raised when this copy's definitions are added or withdrawn, for editors that cache the list.
     public static event Action? Changed;
@@ -107,20 +108,27 @@ public static unsafe class EffectCatalog
             return local.Source(personality);
         if (Shared(BindingsKind) is not { } text)
             return null;
-        foreach (string row in text.Split(Record, StringSplitOptions.RemoveEmptyEntries))
+        if (!ReferenceEquals(sharedSlots.Text, text))
         {
-            string[] fields = row.Split(Field);
-            if (fields.Length != 7 || !ushort.TryParse(fields[0], out var id) || id != personality)
-                continue;
-            return fields.Skip(1).Select(field =>
+            var slots = new Dictionary<ushort, IReadOnlyList<EffectSlot?>>();
+            foreach (string row in text.Split(Record, StringSplitOptions.RemoveEmptyEntries))
             {
-                var parts = field.Split(Part);
-                return parts.Length is 2 or 3 && parts[0].Length > 0 && int.TryParse(parts[1], out int value)
-                    ? new EffectSlot(parts[0], value, parts.Length == 3 ? int.Parse(parts[2]) : null)
-                    : (EffectSlot?)null;
-            }).ToArray();
+                string[] fields = row.Split(Field);
+                if (fields.Length != 7 || !ushort.TryParse(fields[0], out var id) || slots.ContainsKey(id))
+                    continue;
+                var entries = new EffectSlot?[6];
+                for (int index = 0; index < entries.Length; ++index)
+                {
+                    var parts = fields[index + 1].Split(Part);
+                    if (parts.Length is 2 or 3 && parts[0].Length > 0 && int.TryParse(parts[1], out int value))
+                        entries[index] = new EffectSlot(parts[0], value,
+                            parts.Length == 3 && int.TryParse(parts[2], out int parameter) ? parameter : null);
+                }
+                slots.Add(id, Array.AsReadOnly(entries));
+            }
+            sharedSlots = (text, slots);
         }
-        return null;
+        return sharedSlots.Slots.GetValueOrDefault(personality);
     }
 
     private static Dictionary<string, ScriptEffectDefinition> AllDefinitions()

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment, BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower, TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive, TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview, TrapDetection, TrapMorale }
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment, BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower, TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive, TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview, TrapDetection, TrapMorale, PrivateTroopDeployment, PrivateTroopSettlement, PrivateTroopSettled, PrivateTroopCapacity, TacticCommitted, NormalAttackCommitted, BowTacticAvailability, TacticDefenseCommitted }
 
 public enum TacticAreaPattern { ThroughTarget = 3, AroundTarget = 9 }
 public enum BattleStatusSource { Direct, Trap, SelfTriggered, BattleEvent }
@@ -13,8 +13,10 @@ internal struct BattleStatSideRecord
     public BattleUnitRecord Unit;
     public int Morale, Present;
     public byte Terrain, Troop, Side;
-    private byte reserved0;
-    private uint reserved1;
+    public byte BattleDay;
+    public byte HasPosition;
+    private byte reserved1;
+    private ushort reserved2;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -37,6 +39,7 @@ public sealed unsafe class BattleStatSide
         Capacity = side.Unit.Capacity;
         Morale = side.Morale;
         Terrain = side.Terrain;
+        Position = side.HasPosition != 0 ? (side.Unit.X, side.Unit.Y) : null;
         Troop = side.Troop;
         Defending = side.Side != 0;
         var officers = new ushort[3];
@@ -57,6 +60,7 @@ public sealed unsafe class BattleStatSide
     // The tile's terrain (1 road, 2 plain, 3 wasteland, 4 grassland, 5 forest, 6 marsh,
     // 7 mountain, 8 river, 9 lake, 10 bridge, 11 ford, 12 rock), 0 when unknown.
     public byte Terrain { get; }
+    public (int Column, int Row)? Position { get; }
     // The troop type (1..4 infantry, 5..8 cavalry, 9..12 archers, 13..16 ships), 0 when unknown.
     public byte Troop { get; }
     // On the defending side of the battle (the side game effect 183 applies to).
@@ -78,6 +82,7 @@ public sealed class BattleStatRequest
         Kind = kind;
         Amount = amount;
         Self = new BattleStatSide(unit.Self);
+        BattleDay = unit.Self.BattleDay;
         Opponent = unit.Opponent.Present != 0 ? new BattleStatSide(unit.Opponent) : null;
         DestinationTerrain = kind == BattleStatKind.MoveCost ? unit.Tactic : 0;
         Tactic = kind == BattleStatKind.MoveCost ? 0 : unit.Tactic;
@@ -98,6 +103,7 @@ public sealed class BattleStatRequest
     public ulong SessionId { get; }
     public BattleStatKind Kind { get; }
     public long Amount { get; }
+    public int BattleDay { get; }
     public BattleStatSide Self { get; }
     public BattleStatSide? Opponent { get; }
     // The tactic of the exchange (the numbers of game effect 157) and its line (1 infantry,

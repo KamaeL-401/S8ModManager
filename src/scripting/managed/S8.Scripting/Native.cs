@@ -73,7 +73,14 @@ public enum ScriptEvent
     TacticReceiveRequested,
     TacticUsesRequested,
     TacticEnvironmentRequested,
-    TacticAreaRequested
+    TacticAreaRequested,
+    CanvasAnimationEnded,
+    OfficerDetailsRequested,
+    TavernMissionCompleted,
+    ChronicleEventCompleted,
+    ChronicleResultRequested,
+    PrivateRecruitmentConfirmed,
+    SliderChanged
 }
 
 internal enum Operation
@@ -165,7 +172,15 @@ internal enum Operation
     WatchTacticUses,
     WatchTacticEnvironment,
     WatchTacticArea,
-    QueueTacticActivation
+    QueueTacticActivation,
+    Canvas,
+    ReadOfficerName,
+    RegisterOfficerDetailsTab,
+    SetOfficerDetails,
+    ShowRecruitmentResult,
+    SetChronicleResultFame,
+    OpenPrivateRecruitment,
+    ShowTavernFameReward
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -200,7 +215,7 @@ public static unsafe class Native
         {
             Operation.ShowBattlePersonality or Operation.ShowPersonality or Operation.QueueTacticActivation
                 => NativeCapability.GameData | NativeCapability.Ui,
-            Operation.ShowOfficerDialogue => NativeCapability.GameData | NativeCapability.Ui,
+            Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
             Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
             Operation.AddFriendshipTokens => NativeCapability.GameData,
@@ -209,7 +224,7 @@ public static unsafe class Native
             Operation.ReadCityAttackCandidates or Operation.RequestDomesticActivity => NativeCapability.GameData,
             Operation.RequestCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.RequestPrivilegedCityMarch => NativeCapability.GameData | NativeCapability.Ui,
-            Operation.ReadPlayerPrivilege or Operation.ReadCityName => NativeCapability.GameData,
+            Operation.ReadPlayerPrivilege or Operation.ReadCityName or Operation.ReadOfficerName => NativeCapability.GameData,
             Operation.ReadWorldSaveData or Operation.StageWorldSaveData => NativeCapability.GameData,
             Operation.ReadCityMarchResult => NativeCapability.GameData,
             Operation.ReadBattleUnits or Operation.SetBattleSoldiers or Operation.AddBattleMorale or Operation.ReadBattleSoldiers or Operation.GetBattleContext or Operation.GetWorldContext or

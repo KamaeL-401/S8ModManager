@@ -30,12 +30,17 @@
 #include <unordered_set>
 #include <thread>
 #include <chrono>
+#include <cmath>
+#include <span>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
 #include <psapi.h>
 #include <bcrypt.h>
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
 #include <CommCtrl.h>
 #include <intrin.h>
 
@@ -1319,6 +1324,174 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     }
 
 #include "native_tree.inl"
+#include "native_title_particles.inl"
+
+    ui_detail::Hook tavern_mission_hook{};
+    ui_detail::Hook chronicle_completion_hook{};
+    ui_detail::Hook chronicle_result_hook{}, chronicle_result_lines_hook{};
+    thread_local int *chronicle_result_fame = nullptr;
+    thread_local int chronicle_display_fame = 0;
+    ui_detail::Hook tavern_candidates_hook{};
+    ui_detail::Hook tavern_dialog_hook{};
+    ui_detail::Hook tavern_list_hook{};
+
+    std::byte *register_title_tavern_mission(std::byte *data) {
+      if (data) {
+        auto **missions = reinterpret_cast<std::byte **>(data + 0x5759C0);
+        auto *const source = missions[489];
+        auto *target = missions[574];
+        if (source && target && native_field<std::uint16_t>(target, 8) == 574 &&
+            native_field<std::uint16_t>(target, 0xA) == 0 &&
+            native_field<std::uint8_t>(target, 0x18) == 0 &&
+            native_field<std::uint8_t>(source, 0x18) == 9) {
+          std::memcpy(target + 0x10, source + 0x10, 9);
+          std::memcpy(target + 0x78, source + 0x78, 0x16);
+          native_field<std::uint16_t>(target, 0xA) = 574;
+          native_field<std::uint16_t>(target, 0x58) = 574;
+          native_field<std::uint16_t>(target, 0x5A) = 574;
+          native_field<std::uint16_t>(target, 0x8A) = 0;
+        }
+        if (target && native_field<std::uint16_t>(target, 0xA) == 574 &&
+            native_field<std::uint8_t>(target, 0x18) == 9)
+          return target;
+      }
+      return nullptr;
+    }
+
+    void collect_title_tavern_candidates() {
+      auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+      auto *mission = register_title_tavern_mission(data);
+      const auto original = reinterpret_cast<void (*)()>(tavern_candidates_hook.original);
+      if (mission && (native_field<std::uint8_t>(data, 0x1EBDCD) & 0x20) != 0) {
+        auto &kind = native_field<std::uint8_t>(mission, 0x18);
+        kind = 0;
+        original();
+        kind = 9;
+        return;
+      }
+      original();
+    }
+
+    void populate_title_tavern_list(void *state) {
+      auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+      auto *city = native_field<std::byte *>(state, 0x28);
+      if (auto *mission = register_title_tavern_mission(data); city && mission) {
+        const bool completed = (native_field<std::uint8_t>(data, 0x1EBDCD) & 0x20) != 0;
+        std::byte *empty = nullptr;
+        for (int index = 0; index < 5; ++index) {
+          auto *slot = city + 0x178 + index * 0x28;
+          const auto candidate = native_field<void *>(slot, 0);
+          if (candidate == mission) {
+            if (completed)
+              std::memset(slot, 0, 0x28);
+            empty = nullptr;
+            break;
+          }
+          if (!candidate && !empty)
+            empty = slot;
+        }
+        if (!completed && empty) {
+          std::memset(empty, 0, 0x28);
+          native_field<void *>(empty, 0) = mission;
+          native_field<void *>(empty, 8) = native_field<void *>(mission, 0x10);
+          native_field<void *>(empty, 0x10) = city;
+          native_field<std::uint16_t>(empty, 0x20) = native_field<std::uint16_t>(mission, 0x40);
+        }
+      }
+      reinterpret_cast<void (*)(void *)>(tavern_list_hook.original)(state);
+    }
+
+    void *title_tavern_dialog(void *messages, std::uint32_t key) {
+      const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+      if ((caller == 0x175F2A5 && key == 0x102D97) ||
+          (caller == 0x175F402 && key == 0x102D98))
+        key += 0x103071 - 0x102D97;
+      return reinterpret_cast<void *(*)(void *, std::uint32_t)>(tavern_dialog_hook.original)(messages, key);
+    }
+
+    void *eligible_chronicle_group(void *stage, std::uint16_t stage_id) {
+      if (!stage || stage_id < 501 || stage_id > 938 ||
+          native_field<std::uint8_t>(stage, 0x0C) != 1 || native_field<std::uint8_t>(stage, 0xFD))
+        return nullptr;
+      auto *group = native_field<void *>(stage, 0x10);
+      if (!group)
+        return nullptr;
+      const auto kind = native_field<std::uint8_t>(group, 0x0C);
+      if (kind != 3 && kind != 4 && kind != 7)
+        return nullptr;
+      return reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1B8A960)(stage) ? group : nullptr;
+    }
+
+    void show_chronicle_result(void *layout, std::uint16_t stage_id, void *results) {
+      const auto original = reinterpret_cast<void (*)(void *, std::uint16_t, void *)>(
+          chronicle_result_hook.original);
+      const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+      int points = 0;
+      if (caller == 0x17CB690 && stage_id >= 501 && stage_id <= 938) {
+        auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+        auto *stage = root ? native_field<void *>(root, 0x554E08 + stage_id * sizeof(void *)) : nullptr;
+        if (auto *group = eligible_chronicle_group(stage, stage_id)) {
+          auto *previous = std::exchange(chronicle_result_fame, &points);
+          dispatch_mod_event(Event::ChronicleResultRequested, native_field<std::uint16_t>(group, 8), stage_id);
+          chronicle_result_fame = previous;
+        }
+      }
+      const auto previous = std::exchange(chronicle_display_fame, points);
+      original(layout, stage_id, results);
+      chronicle_display_fame = previous;
+    }
+
+    int build_chronicle_result_lines(const wchar_t *text, int first_row, int indent, void *rows, void *row_styles) {
+      const auto original = reinterpret_cast<int (*)(const wchar_t *, int, int, void *, void *)>(
+          chronicle_result_lines_hook.original);
+      const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+      if (caller == 0x1B15CAC && chronicle_display_fame > 0 && text && *text) {
+        auto annotated = L"위명 명성 +" + std::to_wstring(std::exchange(chronicle_display_fame, 0));
+        annotated += L'\n';
+        annotated += text;
+        return original(annotated.c_str(), first_row, indent, rows, row_styles);
+      }
+      return original(text, first_row, indent, rows, row_styles);
+    }
+
+    void complete_chronicle_stage(void *stage, std::uint8_t category, int mode) {
+      const auto original = reinterpret_cast<void (*)(void *, std::uint8_t, int)>(
+          chronicle_completion_hook.original);
+      const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+      if (caller != 0x1B8F087 || !stage) {
+        original(stage, category, mode);
+        return;
+      }
+      const auto stage_id = native_field<std::uint16_t>(stage, 8);
+      auto *group = eligible_chronicle_group(stage, stage_id);
+      original(stage, category, mode);
+      if (group && native_field<std::uint8_t>(stage, 0xFD) &&
+          native_field<std::uint8_t>(group, 0x61)) {
+        if (!dispatch_mod_event(Event::ChronicleEventCompleted, native_field<std::uint16_t>(group, 8), stage_id))
+          OutputDebugStringW(L"[위명] 연의전 보상 처리 실패");
+      }
+    }
+
+    void complete_tavern_mission(void *mission, void *city) {
+      using Original = void (*)(void *, void *);
+      const auto original = reinterpret_cast<Original>(tavern_mission_hook.original);
+      const auto id = mission ? native_field<std::uint16_t>(mission, 8) : 0;
+      auto *const state = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+      if (id < 1 || id > 600 || !state) {
+        original(mission, city);
+        return;
+      }
+      const auto offset = 0x1EBD86 + (id - 1) / 8;
+      const auto mask = 1u << ((id - 1) % 8);
+      const bool was_completed = (native_field<std::uint8_t>(state, offset) & mask) != 0;
+      original(mission, city);
+      if (!was_completed &&
+          state == *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8) &&
+          (native_field<std::uint8_t>(state, offset) & mask) != 0)
+        dispatch_mod_event(Event::TavernMissionCompleted, 0, id);
+    }
+#include "native_slider.inl"
+#include "native_canvas.inl"
 #include "native_menus.inl"
 #include "battle_services.inl"
 #include "background_services.inl"
@@ -1458,10 +1631,58 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_burn_loss_sites(module);
       install_tactic_immunity_site(module);
       install_tactic_tab_site(module);
+      install_full_leadership_initiative(module);
       install_battle_initiative_site(module);
       install_ambush_detection_site(module);
+      install_ambush_panic_probability_fix(module);
       install_daily_battle_recovery_site(module);
       install_trap_immunity_sites(module);
+      install_private_troop_hooks(module);
+      if (const auto chronicle = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1B8BA10),
+                                                       reinterpret_cast<void *>(&complete_chronicle_stage))) {
+        chronicle_completion_hook = *chronicle;
+        if (ui_detail::enable_hook(chronicle_completion_hook) == 0) {
+          const auto lines = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1B13850),
+                                                   reinterpret_cast<void *>(&build_chronicle_result_lines));
+          const auto result = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x17CB8A0),
+                                                    reinterpret_cast<void *>(&show_chronicle_result));
+          if (lines && result) {
+            chronicle_result_lines_hook = *lines;
+            chronicle_result_hook = *result;
+            if (ui_detail::enable_hook(chronicle_result_lines_hook) == 0 &&
+                ui_detail::enable_hook(chronicle_result_hook) != 0)
+              ui_detail::disable_hook(chronicle_result_lines_hook);
+          }
+        }
+      }
+      const auto completion = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x175F0F0),
+                                                     reinterpret_cast<void *>(&complete_tavern_mission));
+      bool completion_enabled = false;
+      if (completion) {
+        tavern_mission_hook = *completion;
+        completion_enabled = ui_detail::enable_hook(tavern_mission_hook) == 0;
+      }
+      if (completion_enabled && has_title_story_messages()) {
+        const auto dialog = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x171CEC0),
+                                                   reinterpret_cast<void *>(&title_tavern_dialog));
+        const auto candidates = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x17600E0),
+                                                       reinterpret_cast<void *>(&collect_title_tavern_candidates));
+        const auto list = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x18326C0),
+                                                 reinterpret_cast<void *>(&populate_title_tavern_list));
+        if (dialog && candidates && list) {
+          tavern_dialog_hook = *dialog;
+          tavern_candidates_hook = *candidates;
+          tavern_list_hook = *list;
+          if (ui_detail::enable_hook(tavern_dialog_hook) == 0) {
+            if (ui_detail::enable_hook(tavern_candidates_hook) != 0) {
+              ui_detail::disable_hook(tavern_dialog_hook);
+            } else if (ui_detail::enable_hook(tavern_list_hook) != 0) {
+              ui_detail::disable_hook(tavern_candidates_hook);
+              ui_detail::disable_hook(tavern_dialog_hook);
+            }
+          }
+        }
+      }
       return true;
     }
 

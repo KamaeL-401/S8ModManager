@@ -1,0 +1,704 @@
+// An independent CmnMenuLayout registered alongside the city's active layouts.
+struct NativeCanvas {
+  enum class Transition { None, Prepared, Darkening, Revealing };
+  struct Node {
+    void *pane;
+    int x, y, width, height, page, action;
+    bool text, empty_width{};
+  };
+  struct Image { void *atlas; void *resource; };
+  struct AnimationLayer { int node; std::vector<int> frames; };
+  struct Slider { NativeSlider control; int page; };
+  alignas(16) std::array<std::byte, 0x1D0> layout{};
+  std::array<std::uintptr_t, 0x290 / sizeof(void *)> methods{};
+  std::vector<Image> images;
+  std::vector<Node> nodes;
+  std::vector<Slider> sliders;
+  std::vector<int> frames;
+  std::vector<int> loop_frames;
+  std::vector<AnimationLayer> synchronized_layers;
+  std::chrono::steady_clock::time_point frame_start{};
+  std::chrono::steady_clock::time_point loop_start{};
+  int animated_node{}, frame_period{}, displayed_frame{};
+  int loop_node{}, loop_period{}, loop_frame{};
+  int blink_node{-1}, blink_period{};
+  std::chrono::steady_clock::time_point blink_start{};
+  void *shrine{}, *entry{}, *effect{};
+  void *hidden_global_bar{};
+  std::chrono::steady_clock::time_point retired{};
+  int owner{}, page{}, overlay_page{-1};
+  int hovered_action{-1};
+  Transition transition{};
+  std::uint32_t group{};
+  bool left_down{}, back_down{}, restore_shrine{};
+};
+
+std::unique_ptr<NativeCanvas> native_canvas;
+
+void set_canvas_global_bar_hidden(NativeCanvas &canvas, bool hidden) {
+  auto *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
+  auto *bar = global_ui ? native_field<void *>(global_ui, 0x28) : nullptr;
+  constexpr auto visible_flag = 0x1u;
+  const auto set_visible = reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDE560);
+  if (hidden) {
+    if (bar && !canvas.hidden_global_bar && (native_field<std::uint32_t>(bar, 0x40) & visible_flag)) {
+      set_visible(bar, 0);
+      canvas.hidden_global_bar = bar;
+    }
+  } else {
+    if (bar && canvas.hidden_global_bar == bar)
+      set_visible(bar, 1);
+    canvas.hidden_global_bar = nullptr;
+  }
+}
+
+void *canvas_input() {
+  return reinterpret_cast<void *(*)()>(native_ui_module + 0xF410)();
+}
+
+bool set_canvas_image(NativeCanvas &canvas, int node, int image, const char *animation_name = nullptr) {
+  const auto &picture = canvas.images[image];
+  void *resource = picture.resource;
+  if (!resource) {
+    char image_name[40];
+    if (!animation_name) {
+      sprintf_s(image_name, "s8_canvas_frame_%d", image);
+      animation_name = image_name;
+    }
+    auto *context = native_field<void *>(native_field<void *>(canvas.layout.data(), 0x98), 0x10);
+    resource = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
+        context, animation_name, static_cast<std::byte *>(picture.atlas) + 0x28, 1);
+    if (!resource)
+      return false;
+  }
+  void *pane = canvas.nodes[node].pane;
+  auto *table = native_field<std::uintptr_t *>(pane, 0);
+  void *drawable = reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(pane, 0, 0);
+  if (!drawable)
+    return false;
+  table = native_field<std::uintptr_t *>(drawable, 0);
+  reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, resource);
+  return true;
+}
+
+void retire_native_canvas() {
+  auto &canvas = *native_canvas;
+  if (canvas.retired != std::chrono::steady_clock::time_point{})
+    return;
+
+  void *layout = canvas.layout.data();
+  set_canvas_global_bar_hidden(canvas, false);
+  title_rim_output.store(nullptr);
+  title_wheel_output.store(nullptr);
+  if (canvas.effect) {
+    title_particle_output.store(nullptr);
+    const auto offset = native_field<void *>(canvas.effect, 0x10) ? 0x1635FC0 : 0x16350E0;
+    reinterpret_cast<void (*)(void *)>(native_ui_module + offset)(canvas.effect);
+  }
+  if (native_field<void *>(canvas_input(), 0x5C0) == layout) {
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDFB50)(layout);
+    canvas.restore_shrine = true;
+  }
+  reinterpret_cast<void *(*)(void *, void *, std::uint32_t)>(native_ui_module + 0x10DD0)(
+      reinterpret_cast<void *>(native_ui_module + 0x34C8620), canvas.entry, canvas.group);
+  canvas.retired = std::chrono::steady_clock::now();
+}
+
+void update_native_canvas(void *city_layout) {
+  if (!native_canvas)
+    return;
+  auto &canvas = *native_canvas;
+  if (canvas.retired != std::chrono::steady_clock::time_point{}) {
+    const auto elapsed = std::chrono::steady_clock::now() - canvas.retired;
+    if (canvas.restore_shrine && city_layout == canvas.shrine &&
+        elapsed >= std::chrono::milliseconds(75) &&
+        (GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0 && (GetAsyncKeyState(VK_ESCAPE) & 0x8000) == 0) {
+      if (!native_field<void *>(canvas_input(), 0x5C0))
+        reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(canvas.shrine, 0);
+      canvas.restore_shrine = false;
+    }
+    // The removed layout no longer submits draw work. Keep its resources alive
+    // for the drain interval used by the in-game layout test.
+    if (elapsed < std::chrono::milliseconds(500) ||
+        (canvas.restore_shrine && elapsed < std::chrono::seconds(2)))
+      return;
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(canvas.layout.data());
+    for (const auto &image : canvas.images) {
+      if (--native_field<std::uint32_t>(image.atlas, 8) == 0) {
+        auto *methods = native_field<std::uintptr_t *>(image.atlas, 0);
+        reinterpret_cast<void (*)(void *)>(methods[3])(image.atlas);
+      }
+    }
+    native_canvas.reset();
+    return;
+  }
+
+  if (native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data()) {
+    const int owner = canvas.owner;
+    retire_native_canvas();
+    dispatch_mod_event(scripting::Event::Closing, owner, -1);
+    return;
+  }
+  if (city_layout != canvas.shrine || canvas.transition == NativeCanvas::Transition::Prepared)
+    return;
+  if (canvas.transition == NativeCanvas::Transition::Darkening) {
+    if (!reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFD20)())
+      return;
+    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
+        native_field<void *>(canvas.layout.data(), 0xA0), true);
+    canvas.transition = NativeCanvas::Transition::Revealing;
+    return;
+  }
+  if (canvas.transition == NativeCanvas::Transition::Revealing) {
+    if (!reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)())
+      return;
+    canvas.transition = NativeCanvas::Transition::None;
+    canvas.left_down = false;
+    canvas.back_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+  }
+  if (!canvas.frames.empty()) {
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - canvas.frame_start).count();
+    const auto last = static_cast<int>(canvas.frames.size()) - 1;
+    const auto frame = static_cast<int>((std::min)(elapsed / canvas.frame_period, static_cast<decltype(elapsed)>(last)));
+    if (frame != canvas.displayed_frame) {
+      if (canvas.frames[frame] != canvas.frames[canvas.displayed_frame])
+        set_canvas_image(canvas, canvas.animated_node, canvas.frames[frame]);
+      for (const auto &layer : canvas.synchronized_layers)
+        set_canvas_image(canvas, layer.node, layer.frames[frame], nullptr);
+      canvas.displayed_frame = frame;
+    }
+    if (frame == last) {
+      canvas.frames.clear();
+      canvas.synchronized_layers.clear();
+      dispatch_mod_event(scripting::Event::CanvasAnimationEnded, canvas.owner, canvas.animated_node);
+      return;
+    }
+  }
+  if (canvas.blink_node >= 0 && canvas.nodes[canvas.blink_node].page == canvas.page) {
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - canvas.blink_start).count();
+    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
+        canvas.nodes[canvas.blink_node].pane, (elapsed / canvas.blink_period) % 2 == 0);
+  }
+  if (!canvas.loop_frames.empty() && canvas.nodes[canvas.loop_node].page == canvas.page) {
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - canvas.loop_start).count();
+    const auto frame = static_cast<int>((elapsed / canvas.loop_period) % canvas.loop_frames.size());
+    if (frame != canvas.loop_frame) {
+      char name[40];
+      sprintf_s(name, "s8_canvas_loop_%d", canvas.loop_frames[frame]);
+      if (set_canvas_image(canvas, canvas.loop_node, canvas.loop_frames[frame], name))
+        canvas.loop_frame = frame;
+    }
+  }
+
+  for (std::size_t index = 0; index < canvas.sliders.size(); ++index) {
+    auto &slider = canvas.sliders[index];
+    const bool shown = slider.page < 0 || slider.page == canvas.page || slider.page == canvas.overlay_page;
+    place_native_slider(slider.control, canvas.layout.data());
+    if (handle_native_slider_input(slider.control, shown))
+      dispatch_mod_event(scripting::Event::SliderChanged, canvas.owner, static_cast<int>(index));
+  }
+
+  HWND window = GetForegroundWindow();
+  DWORD pid = 0;
+  GetWindowThreadProcessId(window, &pid);
+  if (pid != GetCurrentProcessId())
+    return;
+
+  const bool left = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+  const bool back = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+  const bool click = !left && canvas.left_down;
+  const bool cancel = back && !canvas.back_down;
+  canvas.left_down = left;
+  canvas.back_down = back;
+  if (cancel) {
+    dispatch_mod_event(scripting::Event::Click, canvas.owner, -1);
+    return;
+  }
+  POINT cursor{};
+  RECT bounds{};
+  if (!GetCursorPos(&cursor) || !ScreenToClient(window, &cursor) ||
+      !GetClientRect(window, &bounds) || !bounds.right || !bounds.bottom)
+    return;
+  const auto x = static_cast<std::int64_t>(cursor.x) * 1920 / bounds.right;
+  const auto y = static_cast<std::int64_t>(cursor.y) * 1080 / bounds.bottom;
+  int action = -1;
+  for (const auto &node : canvas.nodes) {
+    if (node.action < 0 ||
+        (canvas.overlay_page >= 0 ? node.page != canvas.overlay_page : (node.page >= 0 && node.page != canvas.page)) ||
+        x < node.x || x >= node.x + node.width || y < node.y || y >= node.y + node.height)
+      continue;
+    action = node.action;
+    break;
+  }
+  if (action != std::exchange(canvas.hovered_action, action))
+    dispatch_mod_event(scripting::Event::Select, canvas.owner, action);
+  if (click && action >= 0)
+    dispatch_mod_event(scripting::Event::Click, canvas.owner, action);
+}
+
+std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *data, std::uint32_t bytes) {
+  if (!target || target > INT_MAX)
+    return -1;
+  if (command == 0) {
+    if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) != 1))
+      return -1;
+    if (native_canvas || !native_ui_session.frames.empty())
+      return -8;
+
+    void *input = canvas_input();
+    auto *shrine = native_field<void *>(input, 0x5C0);
+    auto *group = native_field<const std::uint32_t *>(input, 0x40);
+    if (!group || !shrine || native_field<std::uintptr_t>(shrine, 0) != native_ui_module + 0x25E5250)
+      return -8;
+
+    auto canvas = std::make_unique<NativeCanvas>();
+    canvas->owner = static_cast<int>(target);
+    canvas->shrine = shrine;
+    if (data)
+      canvas->transition = NativeCanvas::Transition::Prepared;
+    canvas->group = *group;
+    canvas->left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    canvas->back_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+    void *layout = canvas->layout.data();
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDF000)(layout);
+    std::memcpy(canvas->methods.data(), reinterpret_cast<const void *>(native_ui_module + 0x271C670),
+                sizeof(canvas->methods));
+    canvas->methods[0x278 / sizeof(void *)] = native_ui_module + 0xB8E0;
+    native_field<std::uintptr_t *>(layout, 0) = canvas->methods.data();
+    if (!reinterpret_cast<int (*)(void *, int, int, int, int, void *, int)>(native_ui_module + 0x1EDF550)(
+            layout, 0, 0, 1920, 1080, nullptr, 0)) {
+      reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(layout);
+      return -8;
+    }
+    auto *context = native_field<std::byte *>(native_field<void *>(layout, 0x98), 0x10);
+    auto *resources = context + 0xB8;
+    auto *resource_methods = native_field<std::uintptr_t *>(resources, 0);
+    // Grow before image panes can retain pointers to registry entries.
+    constexpr std::size_t canvas_resource_capacity = 1024;
+    reinterpret_cast<void (*)(void *, std::size_t)>(resource_methods[0x68 / sizeof(void *)])(
+        resources, canvas_resource_capacity);
+    if (native_field<std::size_t>(resources, 0x28) < canvas_resource_capacity) {
+      reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(layout);
+      return -8;
+    }
+    canvas->entry = reinterpret_cast<void *(*)(void *, std::uint32_t, std::uint8_t)>(native_ui_module + 0x11050)(
+        reinterpret_cast<void *>(native_ui_module + 0x34C8620), canvas->group, 1);
+    if (!canvas->entry) {
+      reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(layout);
+      return -8;
+    }
+    native_field<void *>(canvas->entry, 0) = layout;
+    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
+        native_field<void *>(layout, 0xA0), !data);
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(layout, 0);
+    native_canvas = std::move(canvas);
+    return 0;
+  }
+
+  if (!native_canvas || native_canvas->owner != target ||
+      native_canvas->retired != std::chrono::steady_clock::time_point{})
+    return command == 5 && !data && !bytes ? 0 : -8;
+  auto &canvas = *native_canvas;
+  void *layout = canvas.layout.data();
+
+  if (command == 24) {
+    if (!data || bytes != sizeof(int))
+      return -1;
+    set_canvas_global_bar_hidden(canvas, *static_cast<const int *>(data) != 0);
+    return 0;
+  }
+
+  if (command == 12) {
+    if (data || bytes || canvas.transition != NativeCanvas::Transition::Prepared)
+      return -1;
+    canvas.transition = NativeCanvas::Transition::Darkening;
+    return 0;
+  }
+
+  if (command == 5) {
+    if (data || bytes)
+      return -1;
+    retire_native_canvas();
+    return 0;
+  }
+
+  if (command == 1 || command == 10) {
+    if (!data || bytes < 56 || bytes > 16 * 1024 * 1024 || std::memcmp(data, "GT1G0600", 8) ||
+        native_field<std::uint32_t>(data, 8) != bytes || native_field<std::uint32_t>(data, 16) != 1)
+      return -1;
+
+    struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
+        native_ui_module + 0x271FA68, data, bytes, 0};
+    auto *atlas = reinterpret_cast<void *(*)(void *, void *, int, int)>(native_ui_module + 0x78E8D0)(
+        *reinterpret_cast<void **>(native_ui_module + 0x2EA6880), &stream, 0, INT_MAX);
+    if (!atlas)
+      return -8;
+    if (command == 10) {
+      canvas.images.push_back({atlas, nullptr});
+      return static_cast<std::int64_t>(canvas.images.size() - 1);
+    }
+    auto *context = native_field<void *>(native_field<void *>(layout, 0x98), 0x10);
+    char name[40];
+    sprintf_s(name, "s8_canvas_%zu", canvas.images.size());
+    auto *resource = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
+        context, name, static_cast<std::byte *>(atlas) + 0x28, 1);
+    canvas.images.push_back({atlas, resource});
+    return resource ? static_cast<std::int64_t>(canvas.images.size() - 1) : -8;
+  }
+
+  if (command == 2) {
+    struct Spec { int x, y, width, height, page, action, image, font, palette; };
+    if (!data || bytes < sizeof(Spec))
+      return -1;
+    const auto &spec = *static_cast<const Spec *>(data);
+    if (spec.x < 0 || spec.y < 0 || spec.width < 1 || spec.height < 1 ||
+        spec.width > 1920 || spec.height > 1080 || spec.x > 1920 - spec.width || spec.y > 1080 - spec.height ||
+        spec.page < -1 || spec.action < -1 || spec.image < -1 || spec.font < 0 || spec.font > 127)
+      return -1;
+
+    void *node;
+    if (spec.image >= 0) {
+      if (bytes != sizeof(Spec) || static_cast<std::size_t>(spec.image) >= canvas.images.size() ||
+          !canvas.images[spec.image].resource)
+        return -1;
+      node = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
+          layout, spec.x, spec.y, spec.width, spec.height, 0x475);
+      if (!node)
+        return -8;
+      auto *table = native_field<std::uintptr_t *>(node, 0);
+      void *drawable = reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(node, 0, 0);
+      if (!drawable)
+        return -8;
+      table = native_field<std::uintptr_t *>(drawable, 0);
+      reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, canvas.images[spec.image].resource);
+    } else {
+      auto *text = reinterpret_cast<const wchar_t *>(static_cast<const std::byte *>(data) + sizeof(Spec));
+      const auto length = (bytes - sizeof(Spec)) / sizeof(wchar_t);
+      if (!length || bytes != sizeof(Spec) + length * sizeof(wchar_t) || text[length - 1] != L'\0')
+        return -1;
+      auto *context = native_field<void *>(native_field<void *>(layout, 0x98), 0x10);
+      auto *nodes = static_cast<std::byte *>(context) + 0x18;
+      auto *table = native_field<std::uintptr_t *>(nodes, 0);
+      auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(nodes);
+      reinterpret_cast<void (*)(void *, std::size_t)>(table[0x60 / 8])(nodes, count + 1);
+      node = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(native_ui_module + 0x1EDAB20)(
+          layout, spec.x, spec.y, spec.width, spec.height, text);
+      if (!node)
+        return -8;
+      reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(
+          node, (static_cast<std::uint64_t>(spec.font) << 25) | 1);
+      reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(node, spec.palette);
+    }
+    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
+        node, spec.page < 0 || spec.page == canvas.page);
+    canvas.nodes.push_back({node, spec.x, spec.y, spec.width, spec.height, spec.page, spec.action, spec.image < 0});
+    return static_cast<std::int64_t>(canvas.nodes.size() - 1);
+  }
+
+  if (command == 3) {
+    if (!data || (bytes != sizeof(int) && bytes != 2 * sizeof(int)) || *static_cast<const int *>(data) < 0)
+      return -1;
+    const int previous_overlay = canvas.overlay_page;
+    const bool overlay_only = bytes == 2 * sizeof(int) && canvas.page == *static_cast<const int *>(data);
+    if (canvas.page != *static_cast<const int *>(data)) {
+      canvas.frames.clear();
+      canvas.synchronized_layers.clear();
+    }
+    canvas.page = *static_cast<const int *>(data);
+    canvas.overlay_page = bytes == 2 * sizeof(int) ? static_cast<const int *>(data)[1] : -1;
+    canvas.hovered_action = -1;
+    const auto visibility = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
+    for (const auto &node : canvas.nodes)
+      if (node.page >= 0 && (!overlay_only || node.page == previous_overlay || node.page == canvas.overlay_page))
+        visibility(node.pane, (node.page == canvas.page || node.page == canvas.overlay_page) && !node.empty_width);
+    for (auto &slider : canvas.sliders)
+      if (slider.page >= 0)
+        set_native_slider_visible(slider.control,
+                                  slider.page == canvas.page || slider.page == canvas.overlay_page);
+    return 0;
+  }
+
+  // AddSlider: {x, y, bar width, page, minimum, maximum, value} -> slider index. x, y is the left
+  // arrow's top-left corner; the control is bar width + NativeSlider::extra_width wide and 32 high.
+  if (command == 26) {
+    struct Spec { int x, y, width, page, minimum, maximum, value; };
+    if (!data || bytes != sizeof(Spec))
+      return -1;
+    const auto &spec = *static_cast<const Spec *>(data);
+    if (spec.width < 32 || spec.x < 0 || spec.y < 0 || spec.x > 1920 - spec.width - NativeSlider::extra_width ||
+        spec.y > 1080 - NativeSlider::arrow_size || spec.page < -1 || spec.minimum > spec.maximum)
+      return -1;
+    NativeCanvas::Slider slider{{}, spec.page};
+    if (!create_native_slider(slider.control, layout, spec.x, spec.y, spec.width, spec.minimum, spec.maximum,
+                              spec.value)) {
+      set_native_slider_visible(slider.control, false);
+      return -8;
+    }
+    set_native_slider_visible(slider.control, spec.page < 0 || spec.page == canvas.page);
+    place_native_slider(slider.control, layout);
+    canvas.sliders.push_back(slider);
+    return static_cast<std::int64_t>(canvas.sliders.size() - 1);
+  }
+
+  // SetSlider: {slider, minimum, maximum, value}. The value is kept within the range; no event is raised.
+  if (command == 27) {
+    if (!data || bytes != 4 * sizeof(int))
+      return -1;
+    const auto *request = static_cast<const int *>(data);
+    if (request[0] < 0 || static_cast<std::size_t>(request[0]) >= canvas.sliders.size() || request[1] > request[2])
+      return -1;
+    auto &control = canvas.sliders[request[0]].control;
+    set_native_slider_range(control, request[1], request[2], request[3]);
+    place_native_slider(control, layout);
+    return control.value;
+  }
+
+  // ReadSlider: {slider} -> current value.
+  if (command == 28) {
+    if (!data || bytes != sizeof(int))
+      return -1;
+    const int index = *static_cast<const int *>(data);
+    if (index < 0 || static_cast<std::size_t>(index) >= canvas.sliders.size())
+      return -1;
+    return canvas.sliders[index].control.value;
+  }
+
+  if (command == 4) {
+    if (!data || bytes < 6 || bytes % 2)
+      return -1;
+    const auto index = *static_cast<const int *>(data);
+    const auto *text = reinterpret_cast<const wchar_t *>(static_cast<const std::byte *>(data) + 4);
+    if (index < 0 || static_cast<std::size_t>(index) >= canvas.nodes.size() || !canvas.nodes[index].text ||
+        text[(bytes - 4) / 2 - 1] != L'\0')
+      return -1;
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0)(canvas.nodes[index].pane, text);
+    return 0;
+  }
+
+  if (command == 6) {
+    if (!data || bytes != 3 * sizeof(int) || canvas.effect)
+      return -1;
+    std::array<void *, 3> textures{};
+    const auto *images = static_cast<const int *>(data);
+    for (std::size_t i = 0; i < textures.size(); ++i) {
+      const int image = images[i];
+      if (image < 0 || static_cast<std::size_t>(image) >= canvas.images.size() ||
+          (i == 0 && !canvas.images[image].resource))
+        return -1;
+      textures[i] = native_field<void *>(canvas.images[image].atlas, 0x28);
+    }
+    if (!start_title_particle_output(textures[0], textures[1], textures[2]))
+      return 0;
+    auto *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xCD3B0)();
+    if (manager)
+      canvas.effect = reinterpret_cast<void *(*)(void *, int, const void *, const void *, void *, int)>(
+          native_ui_module + 0x1635AC0)(manager, 0xAC, reinterpret_cast<const void *>(native_ui_module + 0x21A3710),
+                                       reinterpret_cast<const void *>(native_ui_module + 0x279F3E0), layout, 3);
+    if (!canvas.effect)
+      title_particle_output.store(nullptr);
+    return canvas.effect ? 1 : 0;
+  }
+  if (command == 7 || command == 14) {
+    if (!data || bytes != 2 * sizeof(int))
+      return -1;
+    const auto *indices = static_cast<const int *>(data);
+    const int node = indices[0], image = indices[1];
+    if (node < 0 || static_cast<std::size_t>(node) >= canvas.nodes.size() || canvas.nodes[node].text ||
+        image < 0 || static_cast<std::size_t>(image) >= canvas.images.size())
+      return -1;
+    const bool updated = command == 14 ? set_canvas_image(canvas, node, image, nullptr)
+                                       : set_canvas_image(canvas, node, image);
+    if (!updated)
+      return -8;
+    if (canvas.loop_node == node)
+      canvas.loop_frames.clear();
+    return 0;
+  }
+  if (command == 8 || command == 13) {
+    if (!data || bytes % sizeof(int) || bytes < 4 * sizeof(int) || bytes > 122 * sizeof(int))
+      return -1;
+    const auto *request = static_cast<const int *>(data);
+    const int node = request[0], period = request[1];
+    if (node < 0 || static_cast<std::size_t>(node) >= canvas.nodes.size() || canvas.nodes[node].text || period <= 0)
+      return -1;
+    const auto *end = request + bytes / sizeof(int);
+    if (!std::all_of(request + 2, end, [&](int image) {
+          return image >= 0 && static_cast<std::size_t>(image) < canvas.images.size();
+        }))
+      return -1;
+    char name[40];
+    if (command == 13)
+      sprintf_s(name, "s8_canvas_loop_%d", request[2]);
+    if (!set_canvas_image(canvas, node, request[2], command == 13 ? name : nullptr))
+      return -8;
+    if (command == 13) {
+      canvas.loop_frames.assign(request + 2, end);
+      canvas.loop_node = node;
+      canvas.loop_period = period;
+      canvas.loop_frame = 0;
+      canvas.loop_start = std::chrono::steady_clock::now();
+      return 0;
+    }
+    canvas.frames.assign(request + 2, end);
+    canvas.synchronized_layers.clear();
+    canvas.animated_node = node;
+    canvas.frame_period = period;
+    canvas.displayed_frame = 0;
+    canvas.frame_start = std::chrono::steady_clock::now();
+    return 0;
+  }
+  if (command == 15) {
+    if (!data || canvas.frames.empty() || bytes != (1 + canvas.frames.size()) * sizeof(int) ||
+        canvas.synchronized_layers.size() >= 9)
+      return -1;
+    const auto *request = static_cast<const int *>(data);
+    const int node = request[0];
+    if (node < 0 || static_cast<std::size_t>(node) >= canvas.nodes.size() || canvas.nodes[node].text)
+      return -1;
+    const auto *end = request + 1 + canvas.frames.size();
+    if (!std::all_of(request + 1, end, [&](int image) {
+          return image >= 0 && static_cast<std::size_t>(image) < canvas.images.size();
+        }))
+      return -1;
+    if (!set_canvas_image(canvas, node, request[1 + canvas.displayed_frame], nullptr))
+      return -8;
+    canvas.synchronized_layers.push_back({node, {request + 1, end}});
+    return 0;
+  }
+  if (command == 16) {
+    if (!data || bytes != 2 * sizeof(int))
+      return -1;
+    const auto *request = static_cast<const int *>(data);
+    if (request[0] < -1 || (request[0] >= 0 && static_cast<std::size_t>(request[0]) >= canvas.nodes.size()) ||
+        request[1] <= 0)
+      return -1;
+    if (canvas.blink_node != request[0])
+      canvas.blink_start = std::chrono::steady_clock::now();
+    canvas.blink_node = request[0];
+    canvas.blink_period = request[1];
+    return 0;
+  }
+  if (command == 9)
+    return data || bytes ? -1 : !canvas.frames.empty();
+  if (command == 11) {
+    if (!data || bytes != 2 * sizeof(int))
+      return -1;
+    const auto *request = static_cast<const int *>(data);
+    if (request[0] < 0 || static_cast<std::size_t>(request[0]) >= canvas.nodes.size())
+      return -1;
+    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
+        canvas.nodes[request[0]].pane, request[1] != 0);
+    return 0;
+  }
+  if (command == 19) {
+    if (!data || bytes != 3 * sizeof(int))
+      return -1;
+    const auto *request = static_cast<const int *>(data);
+    const int index = request[0], x = request[1], y = request[2];
+    if (index < 0 || static_cast<std::size_t>(index) >= canvas.nodes.size())
+      return -1;
+    auto &node = canvas.nodes[index];
+    if (x < 0 || y < 0 || x > 1920 - node.width || y > 1080 - node.height)
+      return -1;
+    reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
+        node.pane, static_cast<float>(x), static_cast<float>(y));
+    node.x = x;
+    node.y = y;
+    return 0;
+  }
+
+  if (command == 17) {
+    if (!data || bytes != 2 * sizeof(int))
+      return -1;
+    const auto *request = static_cast<const int *>(data);
+    const int node = request[0], width = request[1];
+    if (node < 0 || static_cast<std::size_t>(node) >= canvas.nodes.size() ||
+        canvas.nodes[node].text || width < 0 || width > canvas.nodes[node].width)
+      return -1;
+    auto &image_node = canvas.nodes[node];
+    void *pane = image_node.pane;
+    if (width)
+      reinterpret_cast<void (*)(void *, int, bool)>(native_ui_module + 0x1D15CA0)(pane, width, true);
+    image_node.empty_width = width == 0;
+    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
+        pane, width != 0 && (image_node.page < 0 || image_node.page == canvas.page));
+    return 0;
+  }
+  if (command == 18) {
+    if (!data || bytes <= 2 * sizeof(int))
+      return -1;
+    std::array<int, 2> request;
+    std::memcpy(request.data(), data, sizeof(request));
+    const auto [image, duration] = request;
+    if (image < 0 || static_cast<std::size_t>(image) >= canvas.images.size() || duration <= 0)
+      return -1;
+    auto *texture = native_field<void *>(canvas.images[image].atlas, 0x28);
+    return texture && start_title_rim(texture, duration,
+        {static_cast<const std::byte *>(data) + sizeof(request), bytes - sizeof(request)}) ? 1 : 0;
+  }
+  if (command == 20 || command == 22 || command == 25) {
+    const std::size_t texture_count = command == 25 ? 40 : command == 22 ? 38 : 14;
+    const std::size_t header_size = (texture_count + 6) * sizeof(std::uint32_t);
+    std::array<std::uint32_t, 46> request;
+    if (!data || bytes < header_size)
+      return -1;
+    std::memcpy(request.data(), data, header_size);
+    std::array<std::span<const std::byte>, 6> parts;
+    std::span<const std::byte> payload(static_cast<const std::byte *>(data) + header_size, bytes - header_size);
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+      const auto size = request[texture_count + i];
+      if (size > payload.size())
+        return -1;
+      parts[i] = payload.first(size);
+      payload = payload.subspan(size);
+    }
+    if (!payload.empty())
+      return -1;
+    std::array<void *, 40> textures;
+    for (std::size_t i = 0; i < texture_count; ++i) {
+      if (request[i] >= canvas.images.size())
+        return -1;
+      textures[i] = native_field<void *>(canvas.images[request[i]].atlas, 0x28);
+      if (!textures[i])
+        return -1;
+    }
+    return start_title_wheel(textures[0], {textures.data() + 1, texture_count - 1},
+        parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]) ? 1 : 0;
+  }
+  if (command == 21) {
+    std::array<int, 3> motion;
+    if (!data || bytes != sizeof(motion))
+      return -1;
+    std::memcpy(motion.data(), data, sizeof(motion));
+    const auto wheel = title_wheel_output.load();
+    if (!wheel || motion[0] < 0 || motion[0] >= 360000 || motion[1] < -60000 || motion[1] > 60000 ||
+        motion[2] < 0 || (motion[1] != 0 && motion[2] == 0))
+      return -1;
+    wheel->motion.store(std::make_shared<TitleWheelOutput::Motion>(
+        TitleWheelOutput::Motion{motion[0], motion[1], motion[2], std::chrono::steady_clock::now()}));
+    return 0;
+  }
+  if (command == 23) {
+    if (!data || bytes != 3 * sizeof(std::uint32_t))
+      return -1;
+    std::uint64_t acquired;
+    int equipped;
+    std::memcpy(&acquired, data, sizeof(acquired));
+    std::memcpy(&equipped, static_cast<const std::byte *>(data) + sizeof(acquired), sizeof(equipped));
+    const auto wheel = title_wheel_output.load();
+    if (!wheel || !wheel->brightness || equipped < -1 || equipped >= 63 || acquired >> 63)
+      return -1;
+    const auto previous = wheel->highlights.load();
+    if (!previous || previous->acquired != acquired || previous->equipped != equipped) {
+      const auto started = previous && previous->equipped == equipped ?
+          previous->started : std::chrono::steady_clock::now();
+      wheel->highlights.store(std::make_shared<TitleWheelOutput::Highlights>(
+          TitleWheelOutput::Highlights{acquired, equipped, started}));
+    }
+    return 0;
+  }
+  return -1;
+}

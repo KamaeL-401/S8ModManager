@@ -60,9 +60,33 @@ public sealed class ScriptedWorldEvent(
 
 public static class EventEffects
 {
-    public static unsafe void Say(WorldEventContext context, ushort officerId, string text)
+    public static unsafe void SetChronicleResultFame(int points) =>
+        Native.Call(Operation.SetChronicleResultFame, argument: points);
+
+    public static unsafe void ShowTavernFameReward(int points) =>
+        Native.Call(Operation.ShowTavernFameReward, argument: points);
+
+    public static unsafe bool ShowRecruitmentResult(GameWorld world, ushort count) =>
+        Native.Call(Operation.ShowRecruitmentResult, count, checked((long)world.SessionId)) != 0;
+
+    public static unsafe bool OpenPrivateRecruitment(uint money, uint cost, ushort soldiers, ushort recruits, ushort capacity)
     {
-        ulong session = context.World.SessionId;
+        uint* preview = stackalloc uint[] { money, cost, soldiers, recruits, capacity };
+        return Native.Call(Operation.OpenPrivateRecruitment, data: preview, bytes: 5 * sizeof(uint)) != 0;
+    }
+
+    public static unsafe bool OpenPrivateTraining(ushort soldiers, byte before, byte after)
+    {
+        uint* preview = stackalloc uint[] { soldiers, before, after };
+        return Native.Call(Operation.OpenPrivateRecruitment, argument: 1, data: preview, bytes: 3 * sizeof(uint)) != 0;
+    }
+
+    public static void Say(WorldEventContext context, ushort officerId, string text) =>
+        Say(context.World, officerId, text);
+
+    public static unsafe void Say(GameWorld world, ushort officerId, string text)
+    {
+        ulong session = world.SessionId;
         fixed (char* speech = text)
         {
             if (Native.Call(Operation.ShowOfficerDialogue, officerId, checked((long)session),

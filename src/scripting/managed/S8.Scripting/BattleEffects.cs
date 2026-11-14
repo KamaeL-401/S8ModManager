@@ -27,6 +27,7 @@ public sealed class BattleEffects : IDisposable
 
     // The current battle, available while an effect runs.
     public BattleWorld Battle => battle ??= new BattleWorld(World);
+    public event Action<BattleWorld>? UnitActionEnded;
 
     internal void Register(ScriptEffectDefinition definition,
         Action<ScriptedTraitComponent>? onTurnStart = null,
@@ -89,6 +90,8 @@ public sealed class BattleEffects : IDisposable
                         }
             }
 
+            if (kind == ScriptEvent.BattleUnitActionEnded)
+                UnitActionEnded?.Invoke(current);
             World.Events.DispatchBattle(current);
         }
         finally

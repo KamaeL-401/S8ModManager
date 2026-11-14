@@ -174,6 +174,18 @@ void mod_state_and_order() {
   newer_api.api = 18;
   assert(select_mods({newer_api}, {}, 17).active.empty() && select_mods({newer_api}, {}, 0).active.size() == 1);
 
+  auto season = manifest("finridori.season-bg", {0, 4, 1}, ModRuntime::Jit, L"season");
+  auto sortie = manifest("s8.sortie-preview", {0, 1, 0}, ModRuntime::Aot, L"sortie");
+  auto slots = manifest("s8.traitslots", {0, 1, 0}, ModRuntime::Aot, L"slots");
+  auto council = manifest("s8.council-strategy", {0, 0, 1}, ModRuntime::Jit, L"council");
+  season.api = sortie.api = slots.api = council.api = 21;
+  auto compatible = select_mods({season, sortie, slots, council}, {}, 22);
+  assert(compatible.active.size() == 3 && compatible.skipped.size() == 1 &&
+         compatible.skipped[0].manifest.id == council.id);
+  assert(select_mods({season}, {}, 23).active.empty());
+  season.version.patch++;
+  assert(select_mods({season}, {}, 22).active.empty());
+
   // A game build mismatch is skipped only when both sides declare one, and it cascades.
   auto pinned = manifest("pinned", {1, 0, 0}, ModRuntime::Jit, L"p");
   pinned.game_build = 0x69A67ED1;

@@ -393,7 +393,14 @@ namespace s8::scripting {
     }
   } // namespace
 
+  static bool title_story_messages_applied = false;
+
+  bool has_title_story_messages() {
+    return title_story_messages_applied;
+  }
+
   std::uint32_t apply_game_files(const std::filesystem::path &game) {
+    title_story_messages_applied = false;
     game_folder = game;
     auto applied = load_applied();
     const auto mods = enabled_mods();
@@ -463,6 +470,10 @@ namespace s8::scripting {
       }
       if (!usable)
         continue;
+      if (mod.id == "s8.titles" && std::ranges::any_of(mod.game_files, [](const auto &change) {
+            return change.kind == GameFileKind::Replace && change.target == L"0001_PK_KR/GameMsg.bin";
+          }))
+        title_story_messages_applied = true;
       if (!missing.empty())
         log(wide(mod.id) + L": 게임 파일 " + std::to_wstring(missing.size()) + L"개를 바꿨습니다.");
       save_applied(applied);

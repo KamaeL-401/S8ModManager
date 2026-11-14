@@ -24,7 +24,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile><AdditionalIncludeDirectories>$(DotNetHostPack);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
-    <Link><AdditionalDependencies>$(DotNetHostPack)\nethost.lib;Advapi32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+    <Link><AdditionalDependencies>$(DotNetHostPack)\nethost.lib;Advapi32.lib;bcrypt.lib;d3dcompiler.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="native_ui.cpp" />
@@ -32,6 +32,9 @@
     <ClInclude Include="native_ui.h" />
     <ClInclude Include="native_ui_input.h" />
     <None Include="native_ui_api.inl" />
+    <None Include="native_canvas.inl" />
+    <None Include="native_title_particles.inl" />
+    <None Include="native_title_wheel.inl" />
     <None Include="native_tree.inl" />
     <None Include="native_window.inl" />
     <None Include="native_menus.inl" />

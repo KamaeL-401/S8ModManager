@@ -20,6 +20,8 @@ internal static unsafe class BattleLifetimeChecks
         public uint Soldiers, Capacity;
         public fixed ushort Officers[3];
         public fixed ushort Personalities[9];
+        public int Morale, X, Y;
+        public byte Side;
     }
 
     public sealed class Counter : Component
@@ -147,7 +149,7 @@ internal static unsafe class BattleLifetimeChecks
 
     public static int Run()
     {
-        Check(sizeof(Unit) == 48 && sizeof(Context) == 40, "Battle v8 wire layouts");
+        Check(sizeof(Unit) == 64 && sizeof(Context) == 40, "Battle wire layouts");
 
         NativeApi api = new()
         {

@@ -3,6 +3,162 @@
 // Public service boundary. Each POD request is checked once before native use.
 std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t target, std::int64_t argument,
                                               void *data, std::uint32_t bytes) {
+  if (operation == Operation::Canvas)
+    return invoke_canvas(target, argument, data, bytes);
+
+  if (operation == Operation::ShowTavernFameReward) {
+    if (script_callback_event != Event::TavernMissionCompleted ||
+        target || data || bytes || argument <= 0 || argument > INT_MAX)
+      return static_cast<int>(Status::InvalidApi);
+    const auto message = L"위명 명성 +" + std::to_wstring(argument);
+    reinterpret_cast<void (*)(const wchar_t *, int, bool)>(native_ui_module + 0xFD60)(
+        message.c_str(), 0, false);
+    return 0;
+  }
+
+  if (operation == Operation::SetChronicleResultFame) {
+    if (script_callback_event != Event::ChronicleResultRequested || !chronicle_result_fame ||
+        target || data || bytes || argument <= 0 || argument > INT_MAX)
+      return static_cast<int>(Status::InvalidApi);
+    *chronicle_result_fame = static_cast<int>(argument);
+    return 0;
+  }
+
+  if (operation == Operation::RegisterOfficerDetailsTab) {
+    if (!argument) {
+      officer_details_label.clear();
+      officer_basic_pages.clear();
+      return 0;
+    }
+    if (!data || !bytes || bytes % sizeof(wchar_t) || bytes > 128 || !officer_details_label.empty())
+      return -1;
+    std::wstring_view label(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t));
+    if (label.find(L'\0') != std::wstring_view::npos)
+      return -1;
+    officer_details_label.assign(label);
+    return 0;
+  }
+  if (operation == Operation::SetOfficerDetails) {
+    if (argument) {
+      constexpr std::uint32_t image_header = 56;
+      if (!officer_details_badge_page || argument < 1 || argument > officer_badge_count || !data ||
+          target < sizeof(wchar_t) || target % sizeof(wchar_t) || target > 1024 ||
+          bytes > 16 * 1024 * 1024)
+        return -1;
+      const auto image_offset = (target + 15) & ~std::uint64_t{15};
+      const auto index = static_cast<int>(argument - 1);
+      const bool title = index == officer_title_badge;
+      if (bytes < image_offset + image_header)
+        return -1;
+      const auto *description = static_cast<const wchar_t *>(data);
+      const auto length = target / sizeof(wchar_t);
+      if (description[length - 1])
+        return -1;
+      auto *image = static_cast<std::byte *>(data) + image_offset;
+      const auto image_size = static_cast<std::uint32_t>(bytes - image_offset);
+      if (std::memcmp(image, "GT1G0600", 8) ||
+          native_field<std::uint32_t>(image, 8) != image_size || native_field<std::uint32_t>(image, 16) != 1)
+        return -1;
+      auto &page = *officer_details_badge_page;
+      const bool effect = index >= officer_battle_badge_count && index < officer_title_badge;
+      std::wstring_view text(description, length - 1);
+      const auto separator = text.find(L'\n');
+      if ((effect || title) && separator == std::wstring_view::npos)
+        return -1;
+      const std::wstring label(effect || title ? text.substr(0, separator) : std::wstring_view{});
+      const std::wstring key = effect || title
+          ? L"effect:" + std::to_wstring(std::hash<std::string_view>{}(
+                {reinterpret_cast<const char *>(image), image_size}))
+          : std::wstring(description);
+      auto &badge = page.badges[index];
+      auto resource = page.badge_images.find(key);
+      auto *scene = native_field<void *>(native_field<void *>(page.dialog, 0x98), 0x10);
+      if (resource == page.badge_images.end()) {
+        struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
+            native_ui_module + 0x271FA68, image, image_size, 0};
+        auto *atlas = reinterpret_cast<void *(*)(void *, void *, int, int)>(native_ui_module + 0x78E8D0)(
+            *reinterpret_cast<void **>(native_ui_module + 0x2EA6880), &stream, 0, INT_MAX);
+        if (!atlas)
+          return 1;
+        char name[40];
+        sprintf_s(name, "s8ob_%zu", page.badge_images.size());
+        // The game checks the texture list capacity before inserting a named texture.
+        for (const auto offset : {0xB8, 0xF0}) {
+          auto *list = static_cast<std::byte *>(scene) + offset;
+          const auto *table = native_field<std::uintptr_t *>(list, 0);
+          const auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(list);
+          const auto capacity = reinterpret_cast<std::size_t (*)(void *)>(table[4])(list);
+          if (count == capacity)
+            reinterpret_cast<void (*)(void *, std::size_t)>(table[12])(list, count + 1);
+        }
+        auto *texture = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
+            scene, name, static_cast<std::byte *>(atlas) + 0x28, 1);
+        resource = page.badge_images.emplace(key, NativeCanvas::Image{atlas, texture}).first;
+      }
+      if (!resource->second.resource)
+        return 2;
+      const auto [x, y] = officer_badge_position(index);
+      const int width = officer_badge_display_width(index);
+      if (!badge.pane) {
+        auto *nodes = static_cast<std::byte *>(scene) + 0x18;
+        auto *table = native_field<std::uintptr_t *>(nodes, 0);
+        const auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(nodes);
+        reinterpret_cast<void (*)(void *, std::size_t)>(table[12])(nodes, count + 1);
+        badge.pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
+            page.dialog, x, y, width, effect ? 32 : 50, 0x475);
+      }
+      if (!badge.pane)
+        return 3;
+      auto *methods = native_field<std::uintptr_t *>(badge.pane, 0);
+      auto *drawable = reinterpret_cast<void *(*)(void *, int, int)>(methods[0x88 / 8])(badge.pane, 0, 0);
+      if (!drawable)
+        return 4;
+      methods = native_field<std::uintptr_t *>(drawable, 0);
+      reinterpret_cast<void (*)(void *, void *)>(methods[0x20 / 8])(drawable, resource->second.resource);
+      const auto visibility = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
+      if (effect || title) {
+        if (!badge.label) {
+          auto *nodes = static_cast<std::byte *>(scene) + 0x18;
+          auto *table = native_field<std::uintptr_t *>(nodes, 0);
+          const auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(nodes);
+          reinterpret_cast<void (*)(void *, std::size_t)>(table[12])(nodes, count + 1);
+          badge.label = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
+              native_ui_module + 0x1EDAB20)(page.dialog, x, y + 3, width, 27, L"");
+          if (!badge.label)
+            return 5;
+          reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(
+              badge.label, (static_cast<std::uint64_t>(title ? 25 : 22) << 25) | 1);
+          reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(badge.label, title ? 0 : 1);
+        }
+        const auto left = x + std::max(0, (width - static_cast<int>(label.size()) * (title ? 25 : 22)) / 2);
+        reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
+            badge.label, static_cast<float>(left), static_cast<float>(y + (title ? 11 : 3)));
+        reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0)(badge.label, label.c_str());
+        visibility(badge.label, true);
+      }
+      badge.description = text;
+      visibility(badge.pane, true);
+      return 0;
+    }
+    if (!officer_details_response || !data || bytes % sizeof(wchar_t) || bytes > 4096)
+      return -1;
+    std::wstring_view text(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t));
+    std::array<std::wstring, officer_details_sections> values;
+    for (auto &value : values) {
+      if (text.empty() && &value == &values.back())
+        break;
+      const auto end = text.find(L'\0');
+      if (end == std::wstring_view::npos)
+        return -1;
+      value = text.substr(0, end);
+      text.remove_prefix(end + 1);
+    }
+    if (!text.empty())
+      return -1;
+    *officer_details_response = std::move(values);
+    return 0;
+  }
+
   if (const auto result = invoke_save_service(operation, target, argument, data, bytes))
     return result;
 
@@ -43,11 +199,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       return -1;
     const auto &item = *static_cast<const MenuItem *>(data);
     const int count = item.surface == MenuSurface::Function ? 13 : 6;
-    const bool valid_placement = item.surface == MenuSurface::Palace
+    const bool valid_placement = item.surface == MenuSurface::Palace || item.surface == MenuSurface::Shrine ||
+                                 item.surface == MenuSurface::Tavern
                                      ? item.template_id == 0 && item.insert_after == 0
                                      : item.template_id >= 1 && item.template_id < count && item.insert_after >= 1 &&
                                            item.insert_after < count;
-    if (static_cast<int>(item.surface) < 0 || static_cast<int>(item.surface) > 3 || item.action < 0 ||
+    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::Tavern || item.action < 0 ||
         item.owner <= 0 || !valid_placement || !item.label || wcsnlen_s(item.label, 256) == 256)
       return -1;
     const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [&](const auto &value) {

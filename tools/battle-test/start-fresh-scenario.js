@@ -1,0 +1,102 @@
+"use strict";
+
+// Load at the title screen of a disposable test instance.
+const base = Process.getModuleByName("SAN8RPK.exe").base;
+const getManager = new NativeFunction(base.add(0xF0B0), "pointer", []);
+const loadScenario = new NativeFunction(base.add(0x16C84F0), "uint8", ["pointer", "uint"]);
+const completeTitle = new NativeFunction(base.add(0x1C07F00), "void", ["pointer", "pointer"]);
+const scenario = 195004;
+const playerId = 521;
+const showLoading = new NativeFunction(base.add(0x1EBD7C0), "void", ["pointer"]);
+const loadingVisibility = new NativeFunction(base.add(0x1EBBE50), "void", ["pointer", "int"]);
+const setLayoutLayer = new NativeFunction(base.add(0x1EDF960), "void", ["pointer", "int"]);
+let loading = NULL;
+let originalLayer;
+const titleSkip = base.add(0x1C09117);
+const titleBranch = [0x0f, 0x85, 0x18, 0x02, 0, 0];
+let titleSkipInstalled = false;
+
+const keepLoading = Interceptor.attach(base.add(0x1EBBE50), {
+    onEnter(args) {
+        if (!loading.isNull() && args[0].equals(loading) && args[1].isNull())
+            args[1] = ptr(1);
+    },
+});
+
+const reveal = Interceptor.attach(base.add(0x1D7A180), {
+    onLeave() {
+        reveal.detach();
+        keepLoading.detach();
+        if (!loading.isNull()) {
+            loadingVisibility(loading, 0);
+            setLayoutLayer(loading, originalLayer);
+            send({ event: "startup-loading-hidden" });
+        }
+    },
+});
+
+const frame = Interceptor.attach(base.add(0x685690), {
+    onEnter() {
+        const manager = getManager();
+        const count = manager.add(0x10).readU32();
+        if (!count)
+            return;
+        const states = manager.add(0x20).readPointer();
+        const title = states.add((count - 1) * 8).readPointer();
+        if (!title.readPointer().equals(base.add(0x26D3668)))
+            return;
+        if (loading.isNull()) {
+            for (let i = 0; i < count - 1; ++i) {
+                const state = states.add(i * 8).readPointer();
+                if (!state.readPointer().equals(base.add(0x26CF608)))
+                    continue;
+                const layout = state.add(0x478).readPointer();
+                if (!layout.isNull()) {
+                    loading = layout;
+                    originalLayer = layout.add(0x14).readS32();
+                    showLoading(layout);
+                    setLayoutLayer(layout, 11);
+                    send({ event: "startup-loading-shown" });
+                }
+                break;
+            }
+        }
+        const phase = title.add(0x47C).readU32();
+        // The logos, movie and title fade only affect the startup presentation.
+        if (phase >= 2 && phase <= 4) {
+            title.add(0x47C).writeU32(7);
+            send({ event: "startup-presentation-skipped", phase });
+            return;
+        }
+        if (phase === 7 && !titleSkipInstalled) {
+            const bytes = new Uint8Array(titleSkip.readByteArray(titleBranch.length));
+            if (!titleBranch.every((byte, index) => byte === bytes[index]))
+                throw new Error("시험 전투가 지원하는 제목 화면 명령과 다릅니다.");
+            Memory.patchCode(titleSkip, titleBranch.length,
+                code => code.writeByteArray([0xe9, 0x19, 0x02, 0, 0, 0x90]));
+            titleSkipInstalled = true;
+        }
+        if (phase !== 0x13 && phase !== 9)
+            return;
+        const world = base.add(0x2E98BC8).readPointer();
+        if (world.isNull() || !world.add(0xE0).readPointer().isNull())
+            return;
+
+        frame.detach();
+        if (titleSkipInstalled)
+            Memory.patchCode(titleSkip, titleBranch.length, code => code.writeByteArray(titleBranch));
+        if (!loadScenario(world, scenario))
+            throw new Error("새 시험 시나리오를 초기화할 수 없습니다.");
+        const player = world.add(0x21BDF0 + playerId * 8).readPointer();
+        if (player.isNull() || player.add(8).readU16() !== playerId)
+            throw new Error("시험 시나리오에서 조조를 찾을 수 없습니다.");
+
+        world.add(0xE0).writePointer(player);
+        // The stock title completion selects the phase that opens InGameState.
+        const completion = Memory.alloc(0x10);
+        completion.add(8).writeU32(0x7FFFFFFD);
+        completeTitle(title, completion);
+        send({ event: "fresh-scenario-start", scenario, player: playerId,
+            phase: title.add(0x47C).readU32() });
+    },
+});

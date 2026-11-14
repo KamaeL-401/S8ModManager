@@ -2,6 +2,41 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
+public static unsafe class OfficerDetailsTab
+{
+    public static void Register(string label)
+    {
+        fixed (char* data = label)
+            Native.Call(Operation.RegisterOfficerDetailsTab, argument: 1, data: data, bytes: (uint)(label.Length * sizeof(char)));
+    }
+
+    public static void Unregister() => Native.Call(Operation.RegisterOfficerDetailsTab);
+
+    public static void Show(string first, string second, string third, string fourth) =>
+        Show(first, second, third, fourth, "");
+
+    public static void Show(string first, string second, string third, string fourth, string fifth)
+    {
+        string text = $"{first}\0{second}\0{third}\0{fourth}\0";
+        if (fifth.Length != 0)
+            text += fifth + "\0";
+        fixed (char* data = text)
+            Native.Call(Operation.SetOfficerDetails, data: data, bytes: (uint)(text.Length * sizeof(char)));
+    }
+
+    public static int ShowBadge(int slot, string description, ReadOnlySpan<byte> image)
+    {
+        int textBytes = (description.Length + 1) * sizeof(char);
+        int imageOffset = (textBytes + 15) & ~15;
+        var data = new byte[imageOffset + image.Length];
+        description.AsSpan().CopyTo(MemoryMarshal.Cast<byte, char>(data.AsSpan(0, textBytes)));
+        image.CopyTo(data.AsSpan(imageOffset));
+        fixed (byte* payload = data)
+            return (int)Native.Call(Operation.SetOfficerDetails, target: (ulong)textBytes, argument: slot + 1,
+                data: payload, bytes: (uint)data.Length);
+    }
+}
+
 public static unsafe class UiSprites
 {
     // The caller supplies a verified game resource ID. Names are scoped to the loaded session.
@@ -32,7 +67,9 @@ public enum MenuSurface
     TitleEdit,
     InGameEdit,
     Function,
-    Palace
+    Palace,
+    Shrine,
+    Tavern
 }
 
 public sealed unsafe class MenuExtensionComponent : Component
