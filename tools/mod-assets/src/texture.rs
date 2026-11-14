@@ -1,0 +1,226 @@
+use crate::{Result, invalid, word};
+use serde_json::{Value, json};
+use std::io::Write;
+use std::{fs, path::Path};
+
+const ARCHIVE: &str = "0002/0x01e1e380.fdata";
+const INDEX: &str = "0002/root.rdb";
+const ARCHIVE_SIZE: u64 = 84_442_447;
+
+fn number(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+}
+
+fn put(bytes: &mut [u8], at: usize, value: u32) {
+    bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn texture(input: &str) -> Result<Vec<u8>> {
+    let image = image::ImageReader::with_format(
+        std::io::BufReader::new(fs::File::open(input)?),
+        image::ImageFormat::Png,
+    )
+    .decode()?
+    .into_rgba8();
+    let (width, height) = image.dimensions();
+    if !(4..=2048).contains(&width)
+        || !(4..=2048).contains(&height)
+        || !width.is_power_of_two()
+        || !height.is_power_of_two()
+    {
+        return Err(invalid(
+            "가로와 세로는 각각 4에서 2048 사이의 2의 거듭제곱이어야 합니다.",
+        ));
+    }
+    let format = texpresso::Format::Bc3;
+    let mut pixels = vec![0; format.compressed_size(width as usize, height as usize)];
+    format.compress(
+        image.as_raw(),
+        width as usize,
+        height as usize,
+        Default::default(),
+        &mut pixels,
+    );
+
+    let mut data = b"GT1G0600".to_vec();
+    for value in [56 + pixels.len() as u32, 32, 1, 0x0800000a, 0, 0, 4] {
+        word(&mut data, value);
+    }
+    data.extend([
+        0x10,
+        0x5b,
+        (height.ilog2() * 16 + width.ilog2()) as u8,
+        0,
+        0x11,
+        0x10,
+        0x21,
+        0x10,
+    ]);
+    data.extend([12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    data.extend(pixels);
+    Ok(data)
+}
+
+// IDRK resource attributes and locator for the game's common UI archive.
+pub fn pack(
+    input: &str,
+    manifest: &Path,
+    name: &str,
+    atlas_key: u32,
+    sprite_key: u32,
+) -> Result<()> {
+    if name.is_empty()
+        || name.len() >= 64
+        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        || atlas_key == 0
+        || sprite_key == 0
+        || atlas_key == sprite_key
+    {
+        return Err(invalid("그림 이름 또는 자원 키가 잘못되었습니다."));
+    }
+    let root = manifest.parent().unwrap().join(".");
+    let mut doc: Value = serde_json::from_slice(&fs::read(manifest)?)?;
+    let files = crate::game_files(&mut doc)?;
+    let mut archive = Vec::new();
+    let mut index = Vec::new();
+    let mut append_entry = None;
+    let mut index_entry = None;
+    for (i, entry) in files.iter().enumerate() {
+        let Some(target) = entry["target"].as_str() else {
+            continue;
+        };
+        if target.eq_ignore_ascii_case(ARCHIVE) {
+            let source = entry["append"]
+                .as_str()
+                .filter(|_| entry["size"].as_u64() == Some(ARCHIVE_SIZE) && append_entry.is_none())
+                .ok_or_else(|| invalid("그림 꾸러미의 기존 등록과 충돌합니다."))?;
+            crate::relative_path(source)?;
+            archive = fs::read(root.join(source))?;
+            append_entry = Some(i);
+        }
+        if target.eq_ignore_ascii_case(INDEX) {
+            let source = entry["records"]
+                .as_str()
+                .filter(|_| entry.get("index").is_none() && index_entry.is_none())
+                .ok_or_else(|| invalid("게임 색인의 기존 등록과 충돌합니다."))?;
+            crate::relative_path(source)?;
+            index = fs::read(root.join(source))?;
+            index_entry = Some(i);
+        }
+    }
+
+    let mut existing = index.as_slice();
+    while !existing.is_empty() {
+        if existing.len() < 40 || !existing.starts_with(b"IDRK0000") {
+            return Err(invalid("기존 게임 색인 기록이 잘못되었습니다."));
+        }
+        let length = number(existing, 8) as usize;
+        if length < 40 || length.next_multiple_of(4) > existing.len() {
+            return Err(invalid("기존 게임 색인 기록의 길이가 잘못되었습니다."));
+        }
+        if [atlas_key, sprite_key].contains(&number(existing, 36)) {
+            return Err(invalid("이미 등록된 자원 키입니다."));
+        }
+        existing = &existing[length.next_multiple_of(4)..];
+    }
+
+    let atlas = texture(input)?;
+    let mut sprite = vec![0; 108];
+    put(&mut sprite, 0, 1);
+    sprite[4..4 + name.len()].copy_from_slice(name.as_bytes());
+    for at in [80, 92, 96, 100] {
+        put(&mut sprite, at, 1_f32.to_bits());
+    }
+    put(&mut sprite, 104, 1);
+
+    for (key, kind, metadata, attributes, data) in [
+        (
+            atlas_key,
+            0xafbec60c,
+            8,
+            &[
+                0x5e64a006, 2, 5, 1, 0xd69d6c64, 5, 1, 0x0fda9260, 0, 0x00100000,
+            ][..],
+            atlas,
+        ),
+        (sprite_key, 0xf20de437, 0, &[0xdbe36edc, 0][..], sprite),
+    ] {
+        let offset = (ARCHIVE_SIZE + archive.len() as u64).next_multiple_of(16);
+        archive.resize((offset - ARCHIVE_SIZE) as usize, 0);
+        let header_size = 48 + attributes.len() * 4;
+        let size = u32::try_from(header_size + data.len())?;
+        let mut header = vec![0; header_size];
+        header[..8].copy_from_slice(b"IDRK0000");
+        for (at, value) in [
+            (8, size),
+            (16, data.len() as u32),
+            (24, data.len() as u32),
+            (32, metadata),
+            (36, key),
+            (40, kind),
+        ] {
+            put(&mut header, at, value);
+        }
+        for (i, &value) in attributes.iter().enumerate() {
+            put(&mut header, 48 + i * 4, value);
+        }
+        archive.extend(&header);
+        archive.extend(data);
+
+        if metadata == 0 {
+            header[48..].fill(0);
+        } else {
+            put(&mut header, 48, 0);
+        }
+        put(&mut header, 8, header_size as u32 + 13);
+        put(&mut header, 16, 13);
+        header[46] = 2;
+        index.extend(header);
+        index.extend([1, 4]);
+        word(&mut index, u32::try_from(offset)?);
+        word(&mut index, size);
+        index.extend([8, 0, 0]);
+        index.resize(index.len().next_multiple_of(4), 0);
+    }
+
+    // Publish both new files before switching the manifest. Existing sources remain usable.
+    let output = root.join("files");
+    fs::create_dir_all(&output)?;
+    let mut appended = tempfile::Builder::new()
+        .prefix("image-")
+        .suffix(".append")
+        .tempfile_in(&output)?;
+    appended.write_all(&archive)?;
+    let mut records = tempfile::Builder::new()
+        .prefix("image-")
+        .suffix(".records")
+        .tempfile_in(&output)?;
+    records.write_all(&index)?;
+    let append = format!(
+        "files/{}",
+        appended.path().file_name().unwrap().to_string_lossy()
+    );
+    let records_path = format!(
+        "files/{}",
+        records.path().file_name().unwrap().to_string_lossy()
+    );
+    for (slot, entry) in [
+        (
+            append_entry,
+            json!({"target": ARCHIVE, "append": append, "size": ARCHIVE_SIZE}),
+        ),
+        (
+            index_entry,
+            json!({"target": INDEX, "records": records_path}),
+        ),
+    ] {
+        if let Some(i) = slot {
+            files[i] = entry;
+        } else {
+            files.push(entry);
+        }
+    }
+    appended.keep()?;
+    records.keep()?;
+    crate::save_manifest(manifest, &doc)
+}

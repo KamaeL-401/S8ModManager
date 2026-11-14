@@ -69,6 +69,12 @@ unsafe class Program
 
     static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--trait-configuration")
+        {
+            Console.WriteLine($"Trait configuration checks passed: {TraitConfigurationChecks.Run()}");
+            return 0;
+        }
+
         if (args.Length == 1 && args[0] == "--council-strategy")
         {
             Console.WriteLine($"Council strategy checks passed: {CouncilStrategyChecks.Run()}");
@@ -78,6 +84,7 @@ unsafe class Program
         Check(typeof(GameObject).GetConstructors().Length == 0, "GameObject exposes no public constructor");
         checks += SetupChecks.Run();
         checks += WorldEventChecks.Run();
+        checks += TitleBattleTraitChecks.Run();
         checks += EntityDataChecks.Run();
         checks += PersonalActivityChecks.Run();
         checks += BattleLifetimeChecks.Run();

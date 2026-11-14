@@ -1,0 +1,10 @@
+[package]
+name = "s8-mod-assets"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+serde_json = "1"
+tempfile = "3.27.0"
+texpresso = "2.0.2"

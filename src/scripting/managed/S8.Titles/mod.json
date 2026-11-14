@@ -1,0 +1,30 @@
+{
+  "id": "s8.titles",
+  "name": "위명",
+  "version": "0.1.0",
+  "apiVersion": 22,
+  "runtime": "jit",
+  "entry": "S8.Titles.dll",
+  "type": "S8.Titles.TitleMod",
+  "gameFiles": [
+    {
+      "target": "0001_PK_KR/GameMsg.bin",
+      "replace": "files/title-story-messages.bin",
+      "md5": "55faf571904de3c81933475dbdb7cf4a"
+    },
+    {
+      "target": "0002/0x01e1e380.fdata",
+      "append": "files/candidate.append",
+      "size": 84442447
+    },
+    {
+      "target": "0002/data/0x272c6efb.file",
+      "append": "files/bgm.append",
+      "size": 76741720
+    },
+    {
+      "target": "0002/root.rdb",
+      "records": "files/root.records"
+    }
+  ]
+}

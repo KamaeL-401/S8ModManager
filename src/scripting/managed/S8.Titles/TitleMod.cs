@@ -1,0 +1,1805 @@
+using System.IO.Compression;
+using System.Text.Json;
+using S8.Scripting;
+using static S8.Titles.TitleLineages;
+
+namespace S8.Titles;
+
+public sealed partial class TitleMod : ScriptMod
+{
+    public sealed record OfficerTitle(int Points, string? Title, string[]? Unlocked = null, string? UniqueTitle = null, string[]? CompletedStories = null)
+    {
+        public ushort PrivateSoldiers { get; init; }
+        public byte PrivateTraining { get; init; }
+        public ushort PrivateSoldiersAssigned { get; init; }
+        public PrivateTroopDeployment? DeployedPrivateTroops { get; init; }
+
+        internal bool HasAcquired(string title) => Title == title || Unlocked?.Contains(title) == true;
+    }
+    private readonly record struct Eligibility(bool InService, int MartialFame, int CivilFame, int Infamy, long Gold);
+
+    private const string SaveKey = "s8.titles.officers.v1";
+    private const int LineagePageStart = 10;
+    private const int FramesPerLineage = 20;
+    private const int WheelFrameMilliseconds = 17;
+    private const int RimRotationMilliseconds = 18_000;
+    private const double LayoutScale = 0.94;
+    private const int EffectRowCount = 6;
+    private const int CeremonyFrameCount = 144;
+    private const int CeremonyPortraitFrame = 98;
+    private const int CeremonyTitleFrame = 109;
+    private const int CeremonyFrameMilliseconds = 33;
+    private const int CeremonyBackgroundHoldMilliseconds = 550;
+    // 통솔·무력·지력·정치 중 하나가 이 값 이상이면 유명 장수로 본다.
+    private const int FamousStat = 90;
+    // 몰년에서 이만큼 앞선 해부터 전성기를 지난 것으로 본다.
+    private const int PastPrimeYears = 5;
+    // 장수 기록 안의 몰년(16비트) 위치.
+    private const int DeathYearOffset = 0x36;
+    // 번호가 이 값 이상인 고대·추가 장수는 몰년이 지어낸 값이라, 시나리오 시작에서 몇 해 뒤를 기준으로 삼는다.
+    private const ushort LateOfficerFirstId = 2001;
+    private const int LateOfficerPrimeYears = 3;
+    private const string StartYearKey = "s8.titles.startYear.v1";
+
+    private enum Page { Candidates, ConfirmTitle, Wheel, Ceremony }
+    private enum Action { Candidates, Close, Confirm, Cancel, PreviousLineage, NextLineage, EnterLineage, AdvanceCeremony, CandidateFirst }
+
+    private GameCanvas? canvas;
+    private TitleBalance balance = null!;
+    private ushort officer;
+    private Page page;
+    private Title? selected;
+    private int lineageIndex;
+    private int wheelNode, wheelTitleNode, wheelPointsNode;
+    private int wheelAcquiredNode, wheelEquippedNode;
+    private WheelHighlights wheelHighlights = null!;
+    private bool wheelProjection;
+    private Dictionary<string, string[]> referenceEffects = null!;
+    private Dictionary<string, byte> referenceEffectHighlights = null!;
+    private Dictionary<string, OriginalBattleInfo> referenceBattle = null!;
+    private Dictionary<string, string[]> referenceDescriptions = null!;
+    private int wheelDescriptionFirst, wheelDescriptionSecond;
+    private int wheelOrdersPanel, wheelOrderLabel, wheelTacticsLabel, wheelOrder;
+    private int wheelBodyImage, wheelOrdersImage;
+    private int wheelEffectRow, wheelEffectRowBright;
+    private readonly int[] wheelTactics = new int[3];
+    private const int BattleBadgeAction = 100;
+    private readonly string?[] wheelBattleNames = new string?[4];
+    private readonly Dictionary<string, int> wheelBattleImages = new(StringComparer.Ordinal);
+    private Dictionary<string, string> battleDescriptions = null!;
+    private int battleTooltip, battleTooltipTitle, battleTooltipBody;
+    private readonly (int Plate, int Text, int Star)[] wheelEffectRows = new (int, int, int)[EffectRowCount];
+    private int wheelSummaryImage;
+    private readonly int[] wheelSummaryNodes = new int[All.Length];
+    private readonly int[] wheelSummaryImages = new int[All.Length];
+    private readonly int[] wheelImages = new int[All.Length * FramesPerLineage];
+    private int confirmationText, confirmationCost;
+    private int closeButton;
+    private TitleMusic? music;
+    private IDisposable? ceremonySound;
+    private int ceremonyAssembly, ceremonyPortrait, ceremonyFlash, ceremonyTitle, ceremonyPanel, ceremonyMessage, ceremonyDetail, ceremonyNext;
+    private int ceremonyClosingLine, ceremonyCaption;
+    private int[]? ceremonyCaptionImages;
+    private readonly int[] ceremonyNameParts = new int[3];
+    private readonly int[] ceremonyGlyphs = new int[8];
+    private int ceremonyGlyphCount;
+    private int[]? ceremonyFrames;
+    private int[] ceremonyBoardExit = [];
+    private int[] ceremonyPortraitExit = [];
+    private readonly int[][] ceremonyGlyphExit = new int[8][];
+    private byte[] ceremonyPortraitImage = [];
+    private int ceremonyPortraitTexture;
+    private readonly int[] ceremonyFlashFrames = new int[CeremonyFrameCount - CeremonyPortraitFrame];
+    private int ceremonyPhase;
+    private (string Heading, string Detail)[] ceremonyMessages = [];
+    private int ceremonyStep;
+    private readonly bool[][] acquiredEffectBound = All.Select(lineage => new bool[lineage.Titles.Length]).ToArray();
+    private readonly int[][] acquiredEffectPanels = All.Select(lineage => new int[lineage.Titles.Length]).ToArray();
+    private readonly int[][] candidateCosts = All.Select(lineage => new int[lineage.Titles.Length]).ToArray();
+    private readonly Dictionary<int, int> costImages = new();
+    private readonly int[][] lineageLinks =
+        All.Select(lineage => new int[lineage.Titles.Length]).ToArray();
+    private int hiddenLink;
+    private readonly int[] lineagePointsNodes = new int[All.Length];
+    private readonly int[][] candidateOrbs = All.Select(lineage => new int[lineage.Titles.Length]).ToArray();
+    private readonly int[] orbProgress = new int[17];
+    private readonly int[] orbActive = new int[8];
+    private int orbReady, orbOwned;
+    private static readonly int[] HoverTextOffsets = [12, 43, 67, 103];
+    private readonly int[] hoverNodes = new int[HoverTextOffsets.Length + 1];
+    private const int HoverWidth = 280;
+    private const int HoverHeight = 518;
+    private const int HoverInset = 17;
+    private const int HoverBarWidth = HoverWidth - 2 * HoverInset;
+    private const int HoverConditionTop = 145;
+    private const int HoverConditionStep = 72;
+    private const int HoverConditionStatusOffset = 108;
+    private const int HoverBadgeWidth = 42;
+    private readonly (int Header, int Status, int Caption, int Track, int Fill, int Badge)[] hoverConditions = new (int, int, int, int, int, int)[5];
+    private int conditionMet, conditionUnmet;
+
+    public override bool CanReload => canvas is null;
+
+    protected override void OnLoad()
+    {
+        balance = TitleBalance.Load(Path.Combine(Context.AssetDirectory, "balance.json"));
+        referenceEffects = JsonSerializer.Deserialize<Dictionary<string, string[]>>(
+            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-effects.json"))) ??
+            throw new InvalidDataException("위명 효과 목록을 읽을 수 없습니다.");
+        referenceEffectHighlights = JsonSerializer.Deserialize<Dictionary<string, byte>>(
+            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-effect-highlights.json"))) ??
+            throw new InvalidDataException("위명 효과 강조 목록을 읽을 수 없습니다.");
+        referenceBattle = JsonSerializer.Deserialize<Dictionary<string, OriginalBattleInfo>>(
+            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-battle.json"))) ??
+            throw new InvalidDataException("위명 군령과 전술 목록을 읽을 수 없습니다.");
+        referenceDescriptions = JsonSerializer.Deserialize<Dictionary<string, string[]>>(
+            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-descriptions.json"))) ??
+            throw new InvalidDataException("위명 설명을 읽을 수 없습니다.");
+        foreach (var title in All.SelectMany(lineage => lineage.Titles))
+        {
+            if (!referenceEffects.TryGetValue(title.Name, out var rows) ||
+                rows is null || rows.Length == 0 || rows.Length > wheelEffectRows.Length ||
+                rows.Any(row => string.IsNullOrWhiteSpace(row) || row == "*"))
+                throw new InvalidDataException($"위명 효과 목록이 올바르지 않습니다. {title.Name}");
+            if (!referenceEffectHighlights.TryGetValue(title.Name, out byte highlights) ||
+                (highlights >> rows.Length) != 0)
+                throw new InvalidDataException($"위명 효과 강조 목록이 올바르지 않습니다. {title.Name}");
+            if (!referenceDescriptions.TryGetValue(title.Name, out var lines) ||
+                lines is not { Length: 2 } || lines.Any(string.IsNullOrWhiteSpace))
+                throw new InvalidDataException($"위명 설명이 올바르지 않습니다. {title.Name}");
+            if (!referenceBattle.TryGetValue(title.Name, out var battle) ||
+                battle?.Tactics is not { Length: > 0 } tactics || tactics.Length > wheelTactics.Length ||
+                tactics.Any(string.IsNullOrWhiteSpace))
+                throw new InvalidDataException($"위명 군령과 전술 목록이 올바르지 않습니다. {title.Name}");
+        }
+        AddMenu(MenuSurface.Shrine, "위명", Open, templateId: 0, insertAfter: 0);
+        battleDescriptions = JsonSerializer.Deserialize<Dictionary<string, string>>(
+            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-battle-descriptions.json")))!;
+        var battleNames = referenceBattle.Values.SelectMany(info => info.Order is null
+            ? info.Tactics : [info.Order, .. info.Tactics]).ToHashSet(StringComparer.Ordinal);
+        using var badgeArchive = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-battle-badges.zip"));
+        if (!battleNames.SetEquals(battleDescriptions.Keys) || badgeArchive.Entries.Count != battleNames.Count ||
+            referenceBattle.Values.Any(info =>
+                (info.Order is { } order && badgeArchive.GetEntry($"order/{order}.g1t") is null) ||
+                info.Tactics.Any(tactic => badgeArchive.GetEntry($"tactic/{tactic}.g1t") is null)))
+            throw new InvalidDataException("군령·전술 배지나 설명이 누락됐습니다.");
+        AddMenu(MenuSurface.Tavern, "사병 모집", OpenPrivateRecruitment, templateId: 0, insertAfter: 0);
+        AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
+        OfficerDetailsTab.Register("위명");
+        World.MonthChanged += RefreshOtherOfficerTitles;
+        World.MonthChanged += ApplySeasonalDefenseOnMonthChange;
+        World.CouncilEntered += ApplySeasonalDefenseOnCouncilEntry;
+        World.DomesticActivityCompleted += AwardSeasonalDomesticActivity;
+        World.DomesticActivityCompleted += ApplyTitleDomesticBonus;
+        World.SessionStarted += OnTitleSessionStarted;
+        World.SessionEnded += OnTitleSessionEnded;
+        World.BattleStatRequested += ApplyTitleBattleTraits;
+        World.TacticAreaRequested += ApplyTitleTacticArea;
+        Effects.UnitActionEnded += ApplyActionMorale;
+        World.InspectionCostRequested += ApplyTitleInspectionCost;
+        World.SchemeRequested += ApplyTitleScheme;
+        World.CityIncomeRequested += ApplyTitleIncome;
+        World.BattleStatRequested += ApplyPrivateTroops;
+        if (World.SessionId != 0)
+            OnTitleSessionStarted(World.SessionId);
+    }
+    protected override void OnUnload()
+    {
+        OfficerDetailsTab.Unregister();
+        World.MonthChanged -= RefreshOtherOfficerTitles;
+        World.MonthChanged -= ApplySeasonalDefenseOnMonthChange;
+        World.CouncilEntered -= ApplySeasonalDefenseOnCouncilEntry;
+        World.DomesticActivityCompleted -= AwardSeasonalDomesticActivity;
+        World.DomesticActivityCompleted -= ApplyTitleDomesticBonus;
+        World.SessionStarted -= OnTitleSessionStarted;
+        World.SessionEnded -= OnTitleSessionEnded;
+        World.BattleStatRequested -= ApplyTitleBattleTraits;
+        World.TacticAreaRequested -= ApplyTitleTacticArea;
+        Effects.UnitActionEnded -= ApplyActionMorale;
+        World.InspectionCostRequested -= ApplyTitleInspectionCost;
+        World.SchemeRequested -= ApplyTitleScheme;
+        World.CityIncomeRequested -= ApplyTitleIncome;
+        World.BattleStatRequested -= ApplyPrivateTroops;
+        titleBattleTraits.Clear();
+        Close();
+    }
+
+    private void RefreshOtherOfficerTitles(MonthChangedInfo month)
+    {
+        var protagonist = World.Protagonist?.GetComponent<OfficerComponent>();
+        if (protagonist is null)
+            return;
+
+        var save = World.SaveData;
+        var state = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
+        // 시나리오 시작 연도는 이 저장에서 처음 본 연도로 삼아 저장해 둔다.
+        int startYear = save.Get<int>(StartYearKey);
+        if (startYear == 0)
+        {
+            startYear = month.Previous.Year;
+            save.Set(StartYearKey, startYear);
+        }
+        bool changed = false;
+        for (ushort id = 1; id <= 5200; id++)
+        {
+            if (id == protagonist.Id || World.TryGetOfficer(id) is not { } character)
+                continue;
+
+            var affiliation = character.GetComponent<OfficerAffiliationComponent>()!.Read();
+            if (affiliation.RoleId == 0 || affiliation.CityId is null)
+                continue;
+
+            var person = World.Officer(id);
+            int leadership = person.Leadership, strength = person.Strength;
+            int intelligence = person.Intelligence, politics = person.Politics;
+            int martial = person.MartialFame, civil = person.CivilFame, infamy = person.Infamy;
+            long gold = person.Gold;
+            int best = Math.Max(Math.Max(leadership, strength), Math.Max(intelligence, politics));
+            int rank = best >= 85 ? 2 : 1;
+            Lineage lineage;
+            var eligibility = new Eligibility(affiliation.ForceId.HasValue, martial, civil, infamy, gold);
+            var historical = balance.HistoricalTitles.GetValueOrDefault(id);
+            var ideal = balance.IdealTitles.GetValueOrDefault(id);
+            string? unique = null;
+            Title title;
+            if (historical is not null && month.Current.Year >= historical.AfterYear)
+            {
+                lineage = All.First(entry => entry.Titles.Any(candidate => candidate.Name == historical.BaseTitle));
+                title = lineage.Titles.First(candidate => candidate.Name == historical.BaseTitle);
+                unique = historical.Name;
+            }
+            else
+            {
+                // 이상위명이 있으면 정해진 비율의 장수는 그 계통 안에서만 고른다. 재야 장수는 재야 계통일 때만 따른다.
+                var idealLineage = ideal is null ? null
+                    : All.First(entry => entry.Titles.Any(candidate => candidate.Name == ideal.BaseTitle));
+                bool followsIdeal = idealLineage is not null && (eligibility.InService || !idealLineage.RequiresService);
+                var idealTitle = idealLineage?.Titles.First(candidate => candidate.Name == ideal!.BaseTitle);
+                // 고유위명이 없는 유명 장수도 전성기를 지나면 4티어 이상위명에 오른다.
+                if (followsIdeal && idealTitle!.Rank == 3 && best >= FamousStat &&
+                    month.Current.Year >= (id >= LateOfficerFirstId ? startYear + LateOfficerPrimeYears
+                        : MemoryAccess.Read<ushort>(
+                            character.GetComponent<OfficerComponent>()!.Memory.Offset(DeathYearOffset)) - PastPrimeYears))
+                {
+                    lineage = idealLineage!;
+                    title = idealTitle;
+                }
+                else
+                {
+                    var pool = followsIdeal && TitleAffinity.PrefersIdealLineage(id) ? [idealLineage!]
+                        : eligibility.InService ? All
+                        : [All[gold >= balance.GoldByRank[rank] && civil > Math.Max(martial, infamy) ? 5 : 4]];
+                    (lineage, title) = TitleAffinity.Choose(pool,
+                        [leadership, strength, intelligence, politics, person.Charm],
+                        infamy > Math.Max(martial, civil), rank, id);
+                }
+                if (title.Name == ideal?.BaseTitle)
+                    unique = ideal.OriginalId == 0 ? ideal.UniqueName : balance.OriginalTitle(ideal.OriginalId).Name;
+            }
+            var current = state.GetValueOrDefault(id);
+            var unlocked = current?.Unlocked ?? [];
+            List<string>? missing = null;
+            for (var ancestor = title; ; ancestor = lineage.Titles[ancestor.Parent])
+            {
+                if (!unlocked.Contains(ancestor.Name, StringComparer.Ordinal))
+                    (missing ??= []).Add(ancestor.Name);
+                if (ancestor.Parent < 0)
+                    break;
+            }
+            if (current?.Title == title.Name && current.UniqueTitle == unique && missing is null)
+                continue;
+
+            state[id] = (current ?? new OfficerTitle(balance.StartingPoints, null)) with
+            {
+                Title = title.Name,
+                Unlocked = missing is null ? unlocked : [.. unlocked, .. missing],
+                UniqueTitle = unique
+            };
+            changed = true;
+        }
+        if (changed)
+        {
+            save.Set(SaveKey, state);
+            RefreshTitleBattleTraits(state);
+        }
+    }
+
+    private TitleBalance.HistoricalTitle? displayedHistoricalTitle;
+
+    private string? UniqueName(string? title)
+    {
+        if (balance.IdealTitles.GetValueOrDefault(officer) is { } ideal && ideal.BaseTitle == title &&
+            (ideal.OriginalId != 0 || ideal.UniqueName is not null))
+            return ideal.OriginalId == 0 ? ideal.UniqueName : balance.OriginalTitle(ideal.OriginalId).Name;
+        return displayedHistoricalTitle?.BaseTitle == title ? displayedHistoricalTitle?.Name : null;
+    }
+
+    private void Open()
+    {
+        if (canvas is not null || World.Protagonist?.GetComponent<OfficerComponent>() is not { } protagonist)
+            return;
+
+        var view = new GameCanvas();
+        officer = protagonist.Id;
+        displayedHistoricalTitle = balance.HistoricalTitles.GetValueOrDefault(protagonist.Id);
+        var ideal = balance.IdealTitles.GetValueOrDefault(officer);
+        if (ideal is not null && (ideal.BaseTitle != displayedHistoricalTitle?.BaseTitle ||
+            ideal.UniqueName is not null || ideal.OriginalId != 0))
+            displayedHistoricalTitle = null;
+        ceremonyFrames = null;
+        ceremonyPortraitExit = [];
+        page = Page.Wheel;
+        bool initialized = false;
+        string openingStep = "화면 등록";
+        try
+        {
+            int originalId = ideal is { OriginalId: not 0 } ? ideal.OriginalId : displayedHistoricalTitle?.OriginalId ?? 0;
+            string? originalBase = ideal is { OriginalId: not 0 } ? ideal.BaseTitle : displayedHistoricalTitle?.BaseTitle;
+            using var uniqueArt = originalId == 0 ? null :
+                ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "unique-title-art.zip"));
+            int uniqueBranch = originalId == 0 ? -1 :
+                Array.FindIndex(All, branch => branch.Titles.Any(title => title.Name == originalBase));
+            view.OpenHidden();
+            canvas = view;
+            int backgroundImage = Load("lineage-background");
+            int decide = Load("lineage-button-decide");
+            int close = Load("lineage-button-close");
+            int all = Load("lineage-button-all");
+            int[] headings = Enumerable.Range(0, All.Length).Select(i => Load($"lineage-heading-{i}")).ToArray();
+            for (int i = 0; i < wheelSummaryImages.Length; i++)
+                wheelSummaryImages[i] = Load($"lineage-summary-{i}", animationFrame: true);
+            int arrowLeft = Load("lineage-arrow-left");
+            int arrowRight = Load("lineage-arrow-right");
+            int fameLabel = Load("lineage-fame-label");
+            int wheelHeader = Load("lineage-wheel-header");
+            wheelEffectRow = Load("lineage-wheel-effect-row");
+            wheelEffectRowBright = Load("lineage-wheel-effect-row-bright");
+            int effectStar = Load("lineage-effect-star");
+            int portraitFooter = Load("lineage-portrait-footer");
+            conditionMet = Load("lineage-condition-met");
+            conditionUnmet = Load("lineage-condition-unmet");
+            int conditionPartial = Load("lineage-condition-partial");
+            Array.Fill(orbProgress, -1);
+            orbProgress[0] = Load("lineage-orb-progress-0");
+            for (int i = 0; i < orbActive.Length; i++)
+                orbActive[i] = Load($"lineage-orb-active-{i}", animationFrame: true);
+            orbReady = Load("lineage-orb-ready");
+            orbOwned = Load("lineage-orb-owned");
+            costImages.Clear();
+            byte[] costTemplate = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "lineage-orb-ready.g1t"));
+            byte[][] digits = Enumerable.Range(0, 10).Select(i =>
+                File.ReadAllBytes(Path.Combine(Context.AssetDirectory, $"lineage-cost-digit-{i}.bin"))).ToArray();
+            foreach (int cost in All.SelectMany(lineage => lineage.Titles).Select(BaseCost).Where(cost => cost > 0).Distinct())
+            {
+                string number = cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                byte[] picture = new byte[56 + 128 * 128 * 4];
+                costTemplate.AsSpan(0, 56).CopyTo(picture);
+                int advance = Math.Min(29, 128 / number.Length);
+                int left = (128 - advance * number.Length) / 2;
+                for (int i = 0; i < number.Length; i++)
+                    for (int y = 0; y < 128; y++)
+                        for (int x = 0; x < advance; x++)
+                        {
+                            byte alpha = digits[number[i] - '0'][y * 128 + 24 + x * 80 / advance];
+                            int pixel = 56 + (y * 128 + left + i * advance + x) * 4;
+                            picture[pixel] = 199;
+                            picture[pixel + 1] = 233;
+                            picture[pixel + 2] = 255;
+                            picture[pixel + 3] = alpha;
+                        }
+                Outline(picture, 128, 128, 3);
+                costImages.Add(cost, view.LoadImage(picture));
+            }
+            string officerName = protagonist.Name;
+            const int wheelPage = (int)Page.Wheel;
+            view.Image(backgroundImage, 0, 0, 1920, 1080);
+            int particleMarker = Load("title-particle-layer");
+            hiddenLink = Load("lineage-path-hidden");
+            view.Image(particleMarker, 0, 0, 1920, 1080);
+            int rimTexture = Load("lineage-rim-source");
+            bool rotatingRim = view.PlayRotatingProjection(rimTexture, RimRotationMilliseconds, Shader("wheel-rim", "main", "cs_5_0"));
+            Image(rotatingRim ? rimTexture : Load("lineage-rim-000"), 0, 0, 1920, 1080, wheelPage);
+            int wheelMarker = Load("wheel-body-marker");
+            Span<int> materials = stackalloc int[originalId == 0 ? 37 : 39];
+            materials[0] = uniqueArt is null ? Load("wheel-material-01-0", animationFrame: true)
+                : view.LoadAnimationFrame(UniqueArt("body"));
+            if (uniqueArt is not null)
+            {
+                materials[37] = view.LoadAnimationFrame(UniqueArt("0"));
+                materials[38] = view.LoadAnimationFrame(UniqueArt("1"));
+            }
+            for (int i = 0; i < All.Length; i++)
+            {
+                materials[1 + 2 * i] = Load($"wheel-material-{12 + i:00}-0", animationFrame: true);
+                materials[2 + 2 * i] = Load($"wheel-material-{12 + i:00}-1", animationFrame: true);
+            }
+            for (int atlas = 81; atlas <= 92; atlas++)
+                for (int variant = 0; variant < 2; variant++)
+                    materials[13 + (atlas - 81) * 2 + variant] =
+                        Load($"wheel-material-{atlas}-{variant}", animationFrame: true);
+            openingStep = "전계통 원판 렌더러";
+            string wheelMaskPath = Path.Combine(Context.AssetDirectory, "wheel-cell-masks.zip");
+            wheelProjection = view.LoadMeshProjection(wheelMarker, materials,
+                uniqueArt is null ? File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "wheel-body-raised.mesh"))
+                    : UniqueArt("mesh"),
+                File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "wheel-body.vs.cso")),
+                File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "wheel-body.ps.cso")),
+                Shader("wheel-cell", "main", "ps_5_0"),
+                Shader("wheel-glow", "Spread", "gs_5_0"),
+                Shader("wheel-glow", "Glow", "ps_5_0"));
+            if (wheelProjection)
+                Array.Fill(wheelImages, wheelMarker);
+            else
+            {
+                string fallbackPath = Path.Combine(Context.AssetDirectory, $"unique-wheel-{originalId}.zip");
+                using var fallback = originalId != 0 ? ZipFile.OpenRead(fallbackPath) : null;
+                if (fallback is not null)
+                    wheelMaskPath = Path.Combine(Context.AssetDirectory, $"wheel-mask-{originalId}.zip");
+                for (int frame = 0; frame < wheelImages.Length; frame++)
+                {
+                    if (fallback is null)
+                    {
+                        wheelImages[frame] = frame % FramesPerLineage == 0
+                            ? Load($"lineage-wheel-{frame / FramesPerLineage}")
+                            : Load(frame % 2 == 0 ? $"lineage-wheel-step-{frame / 2:00}"
+                                : $"lineage-wheel-half-{frame:000}", animationFrame: true);
+                        continue;
+                    }
+
+                    var entry = fallback.GetEntry(frame.ToString(System.Globalization.CultureInfo.InvariantCulture))!;
+                    using var stream = entry.Open();
+                    var picture = new byte[checked((int)entry.Length)];
+                    stream.ReadExactly(picture);
+                    wheelImages[frame] = frame % FramesPerLineage == 0
+                        ? view.LoadImage(picture)
+                        : view.LoadAnimationFrame(picture);
+                }
+            }
+            wheelNode = Image(wheelImages[0], 0, 0, 1920, 1080, wheelPage);
+            wheelAcquiredNode = view.Image(hiddenLink, 0, 0, 1920, 1080, wheelPage);
+            wheelEquippedNode = view.Image(hiddenLink, 0, 0, 1920, 1080, wheelPage);
+            wheelHighlights = new WheelHighlights(view, Context.AssetDirectory, wheelMaskPath, wheelImages.Length,
+                All.Sum(lineage => lineage.Titles.Length));
+            int selectionImage = Load("lineage-wheel-selection");
+            openingStep = "전계통 및 탭 배치";
+            Image(selectionImage, 0, 0, 1920, 1080, wheelPage);
+            byte[] portrait = TitlePortrait.Read(Context.GameDirectory, MemoryAccess.Read<ushort>(protagonist.Memory.Offset(0x2e)));
+            int portraitImage = portrait.Length == 0 ? -1 : view.LoadImage(portrait);
+            ceremonyPortraitImage = portrait;
+            ceremonyPortraitTexture = portraitImage;
+            if (portraitImage >= 0)
+                Image(portraitImage, 710, 123, 500, 500, wheelPage);
+            closeButton = Image(close, 970, 1020, 114, 36, action: (int)Action.Close);
+
+            Image(arrowLeft, 445, 908, 68, 86, wheelPage, (int)Action.PreviousLineage);
+            Image(arrowRight, 1409, 908, 68, 86, wheelPage, (int)Action.NextLineage);
+            wheelSummaryImage = Image(hiddenLink, 636, 933, 648, 42, wheelPage);
+            ReadOnlySpan<int> countLeft = [1192, 1195, 1182, 1182, 1178, 1181];
+            for (int i = 0; i < wheelSummaryNodes.Length; i++)
+                wheelSummaryNodes[i] = Text("", countLeft[i], 942, 88, 40, 20, wheelPage);
+            Image(decide, 838, 1020, 114, 36, wheelPage, (int)Action.EnterLineage);
+            view.Image(wheelHeader, 8, 4, 267, 56, wheelPage);
+            view.Text(officerName, 71, 9, 150, 27, 22, wheelPage);
+            view.Image(fameLabel, 81, 36, 42, 20, wheelPage);
+            wheelPointsNode = view.Text("", 193, 35, 42, 27, 21, wheelPage);
+            wheelBodyImage = Load("lineage-wheel-body", animationFrame: true);
+            wheelOrdersImage = Load("lineage-wheel-body-orders", animationFrame: true);
+            wheelOrdersPanel = view.Image(hiddenLink, 8, 64, 238, 360, wheelPage);
+            wheelTitleNode = view.Text("", 18, 73, 199, 30, 25, wheelPage, palette: 36);
+            wheelDescriptionFirst = view.Text("", 18, 104, 218, 23, 17, wheelPage);
+            wheelDescriptionSecond = view.Text("", 18, 126, 218, 23, 17, wheelPage);
+            for (int i = 0; i < wheelEffectRows.Length; i++)
+            {
+                int y = 149 + i * 24;
+                wheelEffectRows[i] = (view.Image(wheelEffectRow, 34, y, 166, 23, wheelPage),
+                    view.Text("", 48, y + 2, 143, 22, 18, wheelPage, palette: 70),
+                    view.Image(effectStar, 203, y + 4, 15, 15, wheelPage));
+            }
+            wheelOrderLabel = view.Image(Load("lineage-order-label"), 14, 302, 44, 25, wheelPage);
+            wheelBattleImages.Clear();
+            wheelOrder = view.Image(hiddenLink, 122, 303, 108, 25, wheelPage, BattleBadgeAction);
+            wheelTacticsLabel = view.Image(Load("lineage-tactics-label"), 14, 334, 44, 25, wheelPage);
+            for (int i = 0; i < wheelTactics.Length; i++)
+                wheelTactics[i] = view.Image(hiddenLink, 122, 333 + i * 28, 108, 25, wheelPage,
+                    BattleBadgeAction + i + 1);
+            int originalDialogPanel = Load("lineage-original-dialog-panel");
+            battleTooltip = view.Image(originalDialogPanel, 252, 296, 390, 126, wheelPage);
+            battleTooltipTitle = view.Text("", 270, 309, 352, 28, 22, wheelPage, palette: 36);
+            battleTooltipBody = view.Text("", 270, 343, 352, 49, 17, wheelPage);
+
+            var highlightImages = new Dictionary<(int Width, int Rise), int>();
+            for (int branch = 0; branch < All.Length; branch++)
+            {
+                var lineage = All[branch];
+                int lineagePage = LineagePageStart + branch;
+                view.Image(headings[branch], 70, 10, Scale(215), Scale(84), lineagePage);
+                view.Image(arrowLeft, 14, 22, Scale(38), Scale(55), lineagePage, (int)Action.PreviousLineage);
+                view.Image(arrowRight, 294, 22, Scale(38), Scale(55), lineagePage, (int)Action.NextLineage);
+                Image(all, 838, 1020, 114, 36, lineagePage, (int)Action.Candidates);
+                int branches = branch == uniqueBranch ? view.LoadImage(UniqueArt("tree"))
+                    : Load($"lineage-branches-{branch}");
+                openingStep = $"{lineage.Name} 계보 배치";
+                Image(branches, 0, 0, 1920, 1080, lineagePage);
+                for (int i = 1; i < lineage.Titles.Length; i++)
+                {
+                    var title = lineage.Titles[i];
+                    var parent = lineage.Titles[title.Parent];
+                    int startY = 255 + (int)(parent.Row * 133);
+                    int endY = 255 + (int)(title.Row * 133);
+                    int startInset = startY == endY ? 44 : 0;
+                    int startX = 420 + parent.Rank * 332 + startInset;
+                    int span = (title.Rank - parent.Rank) * 332 - 44 - startInset;
+                    var shape = (Width: span, Rise: endY - startY);
+                    if (!highlightImages.TryGetValue(shape, out int highlight))
+                    {
+                        highlight = Load($"lineage-path-{shape.Width}-{shape.Rise}");
+                        highlightImages.Add(shape, highlight);
+                    }
+                    int node = Image(highlight, startX - 4, Math.Min(startY, endY) - 4,
+                        span + 8, Math.Abs(endY - startY) + 8, lineagePage);
+                    lineageLinks[branch][i] = node;
+                    view.SetVisible(node, false);
+                }
+                if (portraitImage >= 0)
+                {
+                    int size = Scale(345);
+                    view.Image(portraitImage, 0, 1080 - size, size, size, lineagePage);
+                }
+                view.Image(portraitFooter, 17, 1029, 270, 39, lineagePage);
+                view.Text(officerName, 34, 1037, 115, 35, 23, lineagePage);
+                view.Image(fameLabel, 148, 1040, 43, 22, lineagePage);
+                lineagePointsNodes[branch] = view.Text("", 216, 1037, 62, 35, 23, lineagePage);
+
+                for (int i = 0; i < lineage.Titles.Length; i++)
+                {
+                    var title = lineage.Titles[i];
+                    int x = 420 + title.Rank * 332;
+                    int y = 255 + (int)(title.Row * 133);
+                    int rowHeight = branch == 4 ? 21 : 24;
+                    int effectHeight = referenceEffects[title.Name].Length * rowHeight;
+                    acquiredEffectBound[branch][i] = false;
+                    acquiredEffectPanels[branch][i] = Image(hiddenLink, x + 49, y - effectHeight / 2,
+                        145, effectHeight, lineagePage);
+                    int action = (int)Action.CandidateFirst + i;
+                    candidateOrbs[branch][i] = Image(orbProgress[0], x - 50, y - 50, 100, 100, lineagePage, action);
+                    int cost = BaseCost(title);
+                    candidateCosts[branch][i] = cost > 0
+                        ? Image(costImages[cost], x - 32, y - 55, 64, 24, lineagePage) : -1;
+                }
+            }
+
+            const int confirmationPage = (int)Page.ConfirmTitle;
+            view.Image(Load("lineage-confirm-shade"), 0, 0, 1920, 1080, confirmationPage);
+            Image(originalDialogPanel, 714, 436, 492, 198, confirmationPage);
+            confirmationText = Text("", 744, 459, 438, 34, 23, confirmationPage);
+            confirmationCost = Text("", 744, 495, 438, 30, 20, confirmationPage);
+            Image(Load("lineage-button-yes"), 817, 576, 120, 38, confirmationPage, (int)Action.Confirm);
+            Image(Load("lineage-button-no"), 961, 576, 120, 38, confirmationPage, (int)Action.Cancel);
+            const int ceremonyPage = (int)Page.Ceremony;
+            ceremonyAssembly = view.Image(hiddenLink, 0, 0, 1920, 1080, ceremonyPage);
+            ceremonyPortrait = portraitImage >= 0 ? view.Image(portraitImage, 550, 120, 820, 820, ceremonyPage) : -1;
+            ceremonyFlash = view.Image(hiddenLink, 0, 0, 1920, 1080, ceremonyPage);
+            ceremonyTitle = view.Text("", 640, 745, 640, 98, 70, ceremonyPage, palette: 36);
+            for (int i = 0; i < ceremonyGlyphs.Length; i++)
+                ceremonyGlyphs[i] = view.Image(hiddenLink, 912, 741, 96, 96, ceremonyPage);
+            ceremonyPanel = view.Image(Load("lineage-ceremony-message-strip"), 665, 868, 660, 110, ceremonyPage);
+            ceremonyMessage = view.Text("", 720, 881, 520, 30, 24, ceremonyPage);
+            ceremonyDetail = view.Text("", 720, 910, 520, 30, 24, ceremonyPage, palette: 36);
+            ceremonyClosingLine = view.Text("", 720, 939, 520, 30, 24, ceremonyPage);
+            ceremonyNameParts[0] = view.Text("", 720, 881, 240, 30, 24, ceremonyPage, palette: 7);
+            ceremonyNameParts[1] = view.Text("새 위명", 720, 910, 200, 30, 24, ceremonyPage);
+            ceremonyNameParts[2] = view.Text("", 820, 910, 400, 30, 24, ceremonyPage, palette: 10);
+            ceremonyCaption = view.Image(hiddenLink, 720, 879, 520, 96, ceremonyPage);
+            view.SetImage(ceremonyCaption, Load("lineage-path-hidden", animationFrame: true), independent: true);
+            ceremonyNext = view.Image(Load("lineage-ceremony-next"), 1260, 939, 32, 32, ceremonyPage,
+                (int)Action.AdvanceCeremony);
+            const int hoverPage = 100;
+            hoverNodes[0] = view.Image(originalDialogPanel, 1492, 180, HoverWidth, HoverHeight, hoverPage);
+            for (int i = 1; i < hoverNodes.Length; i++)
+                hoverNodes[i] = view.Text("", 1492 + HoverInset, 180 + HoverTextOffsets[i - 1], HoverBarWidth, 30, i == 1 ? 24 : 19,
+                    hoverPage, palette: i == 1 ? 36 : 0);
+            int achieved = Load("lineage-condition-achieved");
+            for (int i = 0; i < hoverConditions.Length; i++)
+            {
+                int x = 1492 + HoverInset;
+                int y = 180 + HoverConditionTop + i * HoverConditionStep;
+                hoverConditions[i] = (view.Text($"획득조건{i + 1}", x, y, HoverConditionStatusOffset - 4, 29, 19, hoverPage, palette: 36),
+                    view.Text("", x + HoverConditionStatusOffset, y, HoverBarWidth - HoverConditionStatusOffset, 29, 15, hoverPage),
+                    view.Text("", x, y + 34, HoverBarWidth, 28, 19, hoverPage),
+                    view.Image(conditionUnmet, x, y + 31, HoverBarWidth, 4, hoverPage),
+                    view.Image(conditionPartial, x, y + 31, HoverBarWidth, 4, hoverPage),
+                    view.Image(achieved, x + HoverBarWidth - HoverBadgeWidth, y, HoverBadgeWidth, 29, hoverPage));
+            }
+
+            openingStep = "첫 위명 화면 표시";
+            Show(Page.Wheel);
+            openingStep = "타이틀 효과 재생";
+            view.PlayParticleEffect(particleMarker, Load("title-particle-spark", animationFrame: true),
+                Load("title-particle-glow", animationFrame: true));
+            view.RevealWithFade();
+            music = TitleMusic.Start(Path.Combine(Context.AssetDirectory, "lineage-music.wav"));
+            initialized = true;
+
+            byte[] UniqueArt(string name)
+            {
+                using var input = uniqueArt!.GetEntry($"{originalId}/{name}")!.Open();
+                using var output = new MemoryStream();
+                input.CopyTo(output);
+                return output.ToArray();
+            }
+
+            int Load(string name, bool animationFrame = false)
+            {
+                openingStep = name + ".g1t 불러오기";
+                byte[] picture = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, name + ".g1t"));
+                return animationFrame ? view.LoadAnimationFrame(picture) : view.LoadImage(picture);
+            }
+
+            int Image(int image, int x, int y, int width, int height, int page = -1, int action = -1) =>
+                view.Image(image, 960 + Scale(x - 960), 540 + Scale(y - 540), Scale(width), Scale(height), page, action);
+
+            int Text(string text, int x, int y, int width, int height, int font, int page) =>
+                view.Text(text, 960 + Scale(x - 960), 540 + Scale(y - 540), Scale(width), Scale(height), Scale(font), page);
+
+            static int Scale(int value) => (int)Math.Round(value * LayoutScale);
+
+        }
+        catch (Exception error) when (error is IOException or EngineCallException)
+        {
+            File.WriteAllText(Path.Combine(Context.ModDirectory, "open-error.log"), $"{openingStep}{Environment.NewLine}{error}");
+            throw;
+        }
+        finally
+        {
+            if (!initialized)
+                Close();
+        }
+    }
+
+    private byte[] Shader(string name, string entryPoint, string profile) =>
+        ShaderBytecode.Load(Path.Combine(Context.AssetDirectory, name + ".hlsl"), entryPoint, profile,
+            Path.Combine(Context.ModDirectory, "shader-cache"));
+
+    private static void ShowOfficerTitle(string title, string effects, string order, string tactics, string troops) =>
+        OfficerDetailsTab.Show($"현재 위명\n{title}", $"활성화 효과\n{effects}", $"군령\n{order}", $"전술\n{tactics}", troops);
+
+    protected override void OnUiClosed()
+    {
+        if (privateRecruitmentResult is not { } recruitment)
+            return;
+
+        privateRecruitmentResult = null;
+        if (World.SessionId != recruitment.Session ||
+            World.Protagonist?.GetComponent<OfficerComponent>()?.Id != recruitment.Officer)
+            return;
+        if (recruitment.Message is { } message)
+            EventEffects.Say(World, recruitment.Officer, message);
+        else if (!EventEffects.ShowRecruitmentResult(World, recruitment.Count))
+            EventEffects.Say(World, recruitment.Officer, $"사병 {recruitment.Count:N0}명을 모집했습니다.");
+    }
+
+    private string? ActiveEffectDescription(string name) => name switch
+    {
+        "용자" => $"부대 공격 +{BraveAttack}",
+        "용자+" => $"부대 공격 +{ImprovedBraveAttack}",
+        "기지" => $"부대 방어 +{ResourcefulDefense}",
+        "기백" => $"부대 선제력 +{SpiritedInitiative}",
+        "일기당천" => $"병력이 더 많은 적 부대를 상대할 때 부대 공격 보너스가 최소 +{OutnumberedAttack}가 됩니다.",
+        "요충조사" => $"도시 시찰의 행동력 소모가 {SurveyInspectionDiscount} 감소합니다.",
+        "요충시찰" => $"도시 시찰의 행동력 소모가 {PatrolInspectionDiscount} 감소합니다.",
+        "개수" => $"성문 보수를 완료하면 도시 방어 +{GateRepairBonus}",
+        "개수+" => $"성문 보수를 완료하면 도시 방어 +{ImprovedGateRepairBonus}",
+        "개수++" => $"성문 보수를 완료하면 도시 방어 +{AdvancedGateRepairBonus}",
+        "축성" => $"성문 보수를 완료하면 도시 방어 +{FortificationBonus}",
+        "치수" => $"개간을 완료하면 도시 개발 +{WaterManagementBonus}",
+        "조략" => $"파괴에 성공하면 적 도시의 방어 감소량이 {SchemeBonusPercent}% 증가합니다.",
+        "유언비어" => $"선동에 성공하면 적 도시의 치안 감소량이 {SchemeBonusPercent}% 증가합니다.",
+        "진법" => $"수비 진영에서 부대 방어 +{FormationDefense}",
+        "파죽" => $"공격 진영에서 부대 선공 +{MomentumInitiative}",
+        "만용" => $"전의가 더 높은 적 부대를 상대할 때 부대 공격 +{RecklessAttackBonus}",
+        "사병훈련" => $"주점에서 사병을 훈련합니다. 훈련도가 {PrivateTrainingLimit}이면 사병 편성 부대의 공격·방어 +{PrivateTrainingMaximumBonus}",
+        "모병" => $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Standard:N0}명 모집할 수 있습니다.",
+        "모병+" or "대량모병" or "대량모병+" =>
+            $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Improved:N0}명 모집할 수 있습니다.",
+        "사병훈련+" => "주점에서 사병 모집 인원과 훈련 성과가 늘어납니다.",
+        "사병연병" => $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Improved:N0}명 모집하고 강화 훈련을 할 수 있습니다.",
+        "친위대" => $"사병을 데리고 출진하면 부대 방어 +{BodyguardDefense}",
+        "정예사병" => $"사병을 데리고 출진하면 부대 공격 +{ElitePrivateAttack}",
+        "대영지" => $"사병 보유 한도가 {balance.PrivateRecruitment.Capacity:N0}명에서 {Math.Min(ushort.MaxValue, balance.PrivateRecruitment.Capacity + LargeEstateCapacityBonus):N0}명으로 늘어납니다.",
+        _ => null
+    };
+
+    protected override void OnEvent(ScriptEvent kind, int owner, int value)
+    {
+        if (kind == ScriptEvent.BattleSessionEnded)
+        {
+            openingMoraleApplied.Clear();
+            moraleBattleSession = 0;
+            usedStatusGuard.Clear();
+            usedWoundedRelief.Clear();
+            usedOpeningRange.Clear();
+            completedNormalAttacks.Clear();
+            usedWoundedDefense.Clear();
+            committedAttackTactics.Clear();
+            pendingTacticRally.Clear();
+            usedTacticRally.Clear();
+            committedTacticFamilies.Clear();
+            withoutBowTactics.Clear();
+            recoveryStartingSoldiers.Clear();
+            usedNeighborRecovery.Clear();
+            neighborRecoveryStartingSoldiers.Clear();
+            return;
+        }
+
+        if (kind == ScriptEvent.BattleTurnEnded)
+        {
+            var traits = titleBattleTraits;
+            if (!traits.Values.Any(trait => trait.RecoverNeighbors))
+                return;
+
+            var battle = Effects.Battle;
+            battle.Refresh();
+            try
+            {
+                var wounded = battle.EventUnits.Select(gameObject => gameObject.GetComponent<BattleUnitComponent>()!)
+                    .Where(unit => unit.Soldiers > 0 && unit.Soldiers < unit.Capacity).ToArray();
+                var sources = wounded.Where(unit => unit.Officers.Count != 0 &&
+                    traits.GetValueOrDefault(unit.Officers[0].Id)?.RecoverNeighbors == true &&
+                    neighborRecoveryStartingSoldiers.TryGetValue(unit.Id, out uint starting) && unit.Soldiers < starting &&
+                    usedNeighborRecovery.Add(unit.Id)).ToArray();
+                foreach (var unit in wounded)
+                    if (sources.Any(source => source.Defending == unit.Defending &&
+                        (source.Id == unit.Id || source.DistanceTo(unit) == 1)))
+                        unit.RestoreSoldiers(Math.Clamp(unit.Capacity / 10, 1u, (uint)ushort.MaxValue));
+            }
+            finally
+            {
+                battle.EndEvent();
+            }
+            return;
+        }
+
+        if (kind == ScriptEvent.BattleTurnStarted)
+        {
+            var moraleOrders = firstDayMoraleOrders;
+            var battleTraits = titleBattleTraits;
+            if (value != 1 || (moraleOrders.Count == 0 &&
+                !battleTraits.Values.Any(trait => trait.OpeningRecovery != 0 || trait.RecoverNeighbors ||
+                    trait.WoundedRelief || trait.DesperateRecovery || trait.RestRecovery || trait.WoundedDefense)))
+                return;
+
+            var battle = Effects.Battle;
+            battle.Refresh();
+            try
+            {
+                if (moraleBattleSession != battle.SessionId)
+                {
+                    moraleBattleSession = battle.SessionId;
+                    openingMoraleApplied.Clear();
+                }
+                var living = battle.EventUnits.Select(gameObject => gameObject.GetComponent<BattleUnitComponent>()!)
+                    .Where(unit => unit.Soldiers > 0 && unit.Officers.Count != 0).ToArray();
+                HashSet<ulong> rallied = [];
+                List<(BattleUnitComponent Unit, int Morale)> opening = [];
+                foreach (var unit in living)
+                {
+                    if (battleTraits.GetValueOrDefault(unit.Officers[0].Id)?.RecoverNeighbors == true)
+                        neighborRecoveryStartingSoldiers.TryAdd(unit.Id, unit.Soldiers);
+                    if (battleTraits.GetValueOrDefault(unit.Officers[0].Id) is
+                        { WoundedRelief: true } or { DesperateRecovery: true } or { RestRecovery: true } or { WoundedDefense: true })
+                        recoveryStartingSoldiers.TryAdd(unit.Officers[0].Id, unit.Soldiers);
+                    if (!openingMoraleApplied.Add(unit.Id))
+                        continue;
+                    ushort leader = unit.Officers[0].Id;
+                    int morale = 0;
+                    if (battleTraits.TryGetValue(leader, out var traits))
+                    {
+                        morale = traits.OpeningRecovery;
+                        if (traits.RallyLowMorale && unit.Morale < 50 ||
+                            traits.RallyLowTroops && unit.Soldiers <= unit.Capacity / 2)
+                            morale += 5;
+                        if (traits.RallyNeighbors)
+                            foreach (var ally in living)
+                                if (ally.Defending == unit.Defending && unit.DistanceTo(ally) == 1)
+                                    rallied.Add(ally.Id);
+                    }
+                    if (moraleOrders.Count != 0 &&
+                        World.TryGetOfficer(leader)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
+                            { ForceId: not null, LordId: { } lord })
+                        morale += moraleOrders.GetValueOrDefault(lord);
+                    opening.Add((unit, morale));
+                }
+                foreach (var (unit, morale) in opening)
+                {
+                    int recovery = morale + (rallied.Contains(unit.Id) ? 5 : 0);
+                    if (recovery != 0)
+                        unit.AddMorale(recovery);
+                }
+            }
+            finally
+            {
+                battle.EndEvent();
+            }
+            return;
+        }
+
+        if (kind == ScriptEvent.PrivateRecruitmentConfirmed)
+        {
+            var confirm = confirmPrivateRecruitment;
+            confirmPrivateRecruitment = null;
+            if (value == 0)
+            {
+                confirm?.Invoke();
+                OnUiClosed();
+            }
+            return;
+        }
+
+        if (kind == ScriptEvent.ChronicleResultRequested)
+        {
+            if (balance.ChronicleFameByGroup.TryGetValue(owner, out var preview) &&
+                preview.Endings.ContainsKey(value) &&
+                World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
+                World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(protagonist.Id)
+                    ?.CompletedStories?.Contains($"chronicle.{owner}", StringComparer.Ordinal) != true)
+                EventEffects.SetChronicleResultFame(preview.Points);
+            return;
+        }
+
+        var completedStory = (kind, owner, value) switch
+        {
+            (ScriptEvent.TavernMissionCompleted, _, 574) => MissingMerchant,
+            (ScriptEvent.ChronicleEventCompleted, var chronicle, var stage)
+                when balance.ChronicleFameByGroup.TryGetValue(chronicle, out var reward) &&
+                    reward.Endings.ContainsKey(stage) =>
+                new FameStory($"chronicle.{chronicle}", reward.Points),
+            _ => null
+        };
+        if (completedStory is not null)
+        {
+            if (AwardStoryFame(completedStory) && kind == ScriptEvent.TavernMissionCompleted)
+                EventEffects.ShowTavernFameReward(completedStory.Reward);
+            return;
+        }
+
+        if (kind == ScriptEvent.OfficerDetailsRequested)
+        {
+            ushort officerId = (ushort)value;
+            var equipped = World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)
+                ?.GetValueOrDefault(officerId);
+            string titleName = equipped?.Title is { } equippedTitle
+                ? equipped.UniqueTitle ?? DisplayName(equippedTitle)
+                : "미선택";
+            string troops = "";
+            if (World.Protagonist?.GetComponent<OfficerComponent>()?.Id == officerId && equipped is not null &&
+                (equipped.PrivateSoldiers > 0 || equipped.Title is { } activeTitle &&
+                    CanFieldPrivateTroops(referenceEffects[activeTitle])))
+                troops = $"사병\n보유 {equipped.PrivateSoldiers:N0}명     편성 {equipped.PrivateSoldiersAssigned:N0}명     훈련도 {equipped.PrivateTraining}";
+
+            if (equipped?.Title is not { } title)
+            {
+                ShowOfficerTitle(titleName, "없음", "없음", "없음", troops);
+                return;
+            }
+
+            var battle = referenceBattle[title];
+            var effects = referenceEffects[title];
+            var effectLabels = effects.Select(effect => effect.EndsWith('*') ? $"{effect[..^1]} ★" : effect).ToArray();
+            using var badges = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-battle-badges.zip"));
+            List<string> badgeFailures = [];
+            string orderText = battle.Order is { } order
+                ? ShowBadge(0, order, "order") ? "" : order
+                : "없음";
+            List<string> missingTactics = [];
+            for (int i = 0; i < battle.Tactics.Length; i++)
+                if (!ShowBadge(i + 1, battle.Tactics[i], "tactic"))
+                    missingTactics.Add(battle.Tactics[i]);
+            byte[] normalPlate = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "lineage-wheel-effect-row.g1t"));
+            byte[] featuredPlate = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "lineage-wheel-effect-row-bright.g1t"));
+            byte[] titlePlate = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "officer-title-badge.g1t"));
+            int titleBadge = OfficerDetailsTab.ShowBadge(10, $"{titleName}\n{string.Join(" ", referenceDescriptions[title])}", titlePlate);
+            if (titleBadge != 0)
+                badgeFailures.Add($"{titleName}: {titleBadge}");
+            int highlights = referenceEffectHighlights[title];
+            List<string> missingEffects = [];
+            for (int i = 0; i < effects.Length; i++)
+            {
+                string name = effects[i].TrimEnd('*');
+                bool featured = (highlights & (1 << i)) != 0;
+                string label = effectLabels[i];
+                string description = ActiveEffectDescription(name) ?? "게임 적용 준비 중";
+                int status = OfficerDetailsTab.ShowBadge(4 + i, $"{label}\n{description}", featured ? featuredPlate : normalPlate);
+                if (status != 0)
+                {
+                    missingEffects.Add(label);
+                    badgeFailures.Add($"{label}: {status}");
+                }
+            }
+            ShowOfficerTitle(titleBadge == 0 ? "" : titleName, effects.Length == 0 ? "없음" : string.Join("   ", missingEffects),
+                orderText, battle.Tactics.Length == 0 ? "없음" : string.Join("   ", missingTactics), troops);
+            if (badgeFailures.Count > 0)
+                File.WriteAllLines(Path.Combine(Context.ModDirectory, "officer-details-error.log"), badgeFailures);
+            return;
+
+            bool ShowBadge(int slot, string name, string group)
+            {
+                var entry = badges.GetEntry($"{group}/{name}.g1t")!;
+                using var input = entry.Open();
+                var image = new byte[checked((int)entry.Length)];
+                input.ReadExactly(image);
+                int status = OfficerDetailsTab.ShowBadge(slot, $"{name}\n{battleDescriptions[name]}", image);
+                if (status != 0)
+                    badgeFailures.Add($"{name}: {status}");
+                return status == 0;
+            }
+        }
+
+        if (canvas?.Owner != owner)
+            return;
+        if (page == Page.Wheel && !wheelProjection &&
+            kind == ScriptEvent.CanvasAnimationEnded && value == wheelNode)
+        {
+            Show(Page.Wheel);
+            return;
+        }
+        if (page == Page.Ceremony && kind == ScriptEvent.CanvasAnimationEnded && value == ceremonyAssembly)
+        {
+            switch (++ceremonyPhase)
+            {
+                case 1:
+                    if (ceremonyPortrait >= 0)
+                    {
+                        canvas.SetImage(ceremonyPortrait, ceremonyPortraitTexture, independent: true);
+                        canvas.SetVisible(ceremonyPortrait, true);
+                    }
+                    canvas.AnimateImage(ceremonyAssembly, CeremonyFrameMilliseconds,
+                        ceremonyFrames.AsSpan(CeremonyPortraitFrame, CeremonyTitleFrame - CeremonyPortraitFrame + 1));
+                    canvas.SyncAnimation(ceremonyFlash, ceremonyFlashFrames.AsSpan(0, CeremonyTitleFrame - CeremonyPortraitFrame + 1));
+                    canvas.SetVisible(ceremonyFlash, true);
+                    break;
+                case 2:
+                    canvas.SetVisible(ceremonyTitle, ceremonyGlyphCount == 0);
+                    for (int i = 0; i < ceremonyGlyphCount; i++)
+                        canvas.SetVisible(ceremonyGlyphs[i], true);
+                    canvas.AnimateImage(ceremonyAssembly, CeremonyFrameMilliseconds,
+                        ceremonyFrames.AsSpan(CeremonyTitleFrame));
+                    canvas.SyncAnimation(ceremonyFlash, ceremonyFlashFrames.AsSpan(CeremonyTitleFrame - CeremonyPortraitFrame));
+                    break;
+                case 3:
+                    canvas.SetVisible(ceremonyPanel, true);
+                    ShowCeremonyCaption();
+                    foreach (int part in ceremonyNameParts)
+                        canvas.SetVisible(part, ceremonyCaptionImages is null);
+                    canvas.SetVisible(ceremonyClosingLine, ceremonyCaptionImages is null);
+                    canvas.SetVisible(ceremonyNext, true);
+                    break;
+                case 5:
+                    if (ceremonyPortrait >= 0)
+                        canvas.SetVisible(ceremonyPortrait, false);
+                    canvas.SetVisible(ceremonyTitle, false);
+                    foreach (int glyph in ceremonyGlyphs)
+                        canvas.SetVisible(glyph, false);
+                    canvas.AnimateImage(ceremonyAssembly, CeremonyBackgroundHoldMilliseconds, [hiddenLink, hiddenLink]);
+                    break;
+                case 6:
+                    try
+                    {
+                        Show(Page.Candidates);
+                    }
+                    catch (EngineCallException error)
+                    {
+                        File.WriteAllText(Path.Combine(Context.ModDirectory, "ceremony-error.log"),
+                            $"확정 후 계통도 갱신{Environment.NewLine}{error}");
+                        throw;
+                    }
+                    finally
+                    {
+                        ceremonySound?.Dispose();
+                        ceremonySound = null;
+                        music?.Resume();
+                    }
+                    break;
+            }
+            return;
+        }
+        if (kind == ScriptEvent.Closing)
+        {
+            canvas = null;
+            Close();
+            return;
+        }
+        if (page == Page.Wheel && kind == ScriptEvent.Select)
+        {
+            int index = value - BattleBadgeAction;
+            string? name = (uint)index < wheelBattleNames.Length ? wheelBattleNames[index] : null;
+            if (name is not null)
+            {
+                canvas.SetText(battleTooltipTitle, name);
+                var description = battleDescriptions[name];
+                int split = description.Length > 23 ? description.LastIndexOf(' ', 23) : -1;
+                canvas.SetText(battleTooltipBody, split > 0
+                    ? description[..split] + "\n" + description[(split + 1)..] : description);
+            }
+            SetBattleTooltipVisible(canvas, name is not null);
+            return;
+        }
+        if ((uint)(value - BattleBadgeAction) < wheelBattleNames.Length)
+            return;
+
+        int candidateIndex = value - (int)Action.CandidateFirst;
+        var lineage = All[lineageIndex];
+        if (kind == ScriptEvent.Select)
+        {
+            bool show = page == Page.Candidates && (uint)candidateIndex < lineage.Titles.Length;
+            if (show)
+            {
+                var title = lineage.Titles[candidateIndex];
+                int nodeX = 960 + (int)Math.Round((420 + title.Rank * 332 - 960) * LayoutScale);
+                int nodeY = 540 + (int)Math.Round((255 + (int)(title.Row * 133) - 540) * LayoutScale);
+                int panelX = nodeX + 58 + HoverWidth <= 1900 ? nodeX + 58 : nodeX - 58 - HoverWidth;
+                int panelY = Math.Clamp(nodeY - HoverHeight / 2, 96, 1060 - HoverHeight);
+                canvas.SetPosition(hoverNodes[0], panelX, panelY);
+                for (int i = 1; i < hoverNodes.Length; i++)
+                    canvas.SetPosition(hoverNodes[i], panelX + HoverInset, panelY + HoverTextOffsets[i - 1]);
+                for (int i = 0; i < hoverConditions.Length; i++)
+                {
+                    var (header, status, caption, track, fill, badge) = hoverConditions[i];
+                    int x = panelX + HoverInset;
+                    int y = panelY + HoverConditionTop + i * HoverConditionStep;
+                    canvas.SetPosition(header, x, y);
+                    canvas.SetPosition(status, x + HoverConditionStatusOffset, y);
+                    canvas.SetPosition(caption, x, y + 34);
+                    canvas.SetPosition(track, x, y + 31);
+                    canvas.SetPosition(fill, x, y + 31);
+                    canvas.SetPosition(badge, x + HoverBarWidth - HoverBadgeWidth, y);
+                }
+                var state = World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
+                var current = state.GetValueOrDefault(officer) ?? new OfficerTitle(balance.StartingPoints, null);
+                var eligibility = ReadEligibility();
+                var (label, actual, required) = Requirement(lineage, title, eligibility);
+                canvas.SetText(hoverNodes[1], UniqueName(title.Name) ?? DisplayName(title.Name));
+                var description = referenceDescriptions[title.Name];
+                canvas.SetText(hoverNodes[2], description[0]);
+                canvas.SetText(hoverNodes[3], description[1]);
+                bool alreadyAcquired = current.HasAcquired(title.Name);
+                int cost = Cost(current, title);
+                string? parent = !alreadyAcquired && title.Parent >= 0 ? lineage.Titles[title.Parent].Name : null;
+                bool serviceMet = lineage.RequiresService == eligibility.InService;
+                bool requiresGold = !alreadyAcquired && lineage.Requirement == Measure.Gold && title.Requirement == Measure.Infamy;
+                int gold = requiresGold ? GoldThreshold(title) : 0;
+                canvas.SetText(hoverNodes[4], current.Title == title.Name ? "현재 위명" :
+                    SelectionBlock(current, lineage, title, eligibility) ??
+                    (alreadyAcquired ? "변경 가능" : "획득 가능"));
+                string service = lineage.RequiresService ? "세력 소속" : "세력 미소속";
+                int condition = 0;
+                DrawCondition(condition++, service, serviceMet ? 1 : 0, 1, "미달성");
+                if (parent is not null)
+                {
+                    DrawCondition(condition++, $"{UniqueName(parent) ?? DisplayName(parent)} 개방",
+                        current.HasAcquired(parent) ? 1 : 0, 1, "미개방");
+                }
+                if (!alreadyAcquired)
+                    DrawCondition(condition++, $"{label} {required:N0} 이상", actual, required,
+                    actual < required ? $"{required - actual:N0} 남음" : "");
+                if (requiresGold)
+                {
+                    DrawCondition(condition++, $"소지금 {gold:N0} 이상", eligibility.Gold, gold,
+                        eligibility.Gold < gold ? $"{gold - eligibility.Gold:N0} 남음" : "");
+                }
+                if (!alreadyAcquired && cost > 0)
+                    DrawCondition(condition++, $"명성 {current.Points:N0} / {cost:N0}", current.Points, cost,
+                        current.Points < cost ? $"{cost - current.Points:N0} 남음" : "");
+                for (; condition < hoverConditions.Length; condition++)
+                    DrawCondition(condition, "", 0, 0);
+            }
+            else
+                for (int i = 0; i < hoverConditions.Length; i++)
+                    DrawCondition(i, "", 0, 0);
+            foreach (int node in hoverNodes)
+                canvas.SetVisible(node, show);
+            return;
+
+            void DrawCondition(int index, string caption, long actual, int required, string remaining = "")
+            {
+                var (header, status, label, track, fill, badge) = hoverConditions[index];
+                bool visible = caption.Length > 0;
+                bool met = actual >= required;
+                if (visible)
+                {
+                    canvas.SetText(label, caption);
+                    if (!met)
+                        canvas.SetText(status, remaining);
+                    int width = met ? HoverBarWidth :
+                        (int)Math.Max(0, actual * (double)HoverBarWidth / required);
+                    canvas.SetImageWidth(fill, width);
+                    canvas.SetImage(track, met ? conditionMet : conditionUnmet);
+                    canvas.SetVisible(fill, width > 0 && width < HoverBarWidth);
+                }
+                else
+                    canvas.SetVisible(fill, false);
+                canvas.SetVisible(header, visible);
+                canvas.SetVisible(status, visible && !met);
+                canvas.SetVisible(label, visible);
+                canvas.SetVisible(track, visible);
+                canvas.SetVisible(badge, visible && met);
+            }
+        }
+        if (kind != ScriptEvent.Click)
+            return;
+        if (page == Page.Ceremony)
+        {
+            if ((value == (int)Action.AdvanceCeremony || value == -1) && ceremonyPhase == 3)
+            {
+                if (++ceremonyStep == ceremonyMessages.Length)
+                {
+                    ceremonyPhase = 4;
+                    canvas.SetVisible(ceremonyPanel, false);
+                    canvas.SetVisible(ceremonyCaption, false);
+                    canvas.SetVisible(ceremonyMessage, false);
+                    canvas.SetVisible(ceremonyDetail, false);
+                    canvas.SetVisible(ceremonyClosingLine, false);
+                    canvas.SetVisible(ceremonyNext, false);
+                    foreach (int part in ceremonyNameParts)
+                        canvas.SetVisible(part, false);
+                    canvas.AnimateImage(ceremonyAssembly, TitleDissolve.FrameMilliseconds, ceremonyBoardExit);
+                    if (ceremonyPortraitExit.Length > 0)
+                        canvas.SyncAnimation(ceremonyPortrait, ceremonyPortraitExit);
+                    for (int i = 0; i < ceremonyGlyphCount; i++)
+                        canvas.SyncAnimation(ceremonyGlyphs[i], ceremonyGlyphExit[i]);
+                }
+                else
+                {
+                    var (heading, detail) = ceremonyMessages[ceremonyStep];
+                    canvas.SetText(ceremonyMessage, heading);
+                    canvas.SetPosition(ceremonyMessage, 720, 881);
+                    canvas.SetText(ceremonyDetail, detail);
+                    ShowCeremonyCaption();
+                    canvas.SetVisible(ceremonyDetail, ceremonyCaptionImages is null);
+                    foreach (int part in ceremonyNameParts)
+                        canvas.SetVisible(part, false);
+                    canvas.SetVisible(ceremonyClosingLine, false);
+                }
+            }
+            return;
+        }
+        if (page == Page.Candidates && (value == (int)Action.Candidates || value == -1))
+        {
+            try
+            {
+                Show(Page.Wheel);
+            }
+            catch (Exception error)
+            {
+                File.WriteAllText(Path.Combine(Context.ModDirectory, "open-error.log"),
+                    $"전계통 복귀{Environment.NewLine}{error}");
+                throw;
+            }
+            return;
+        }
+        if (page == Page.Candidates && (uint)candidateIndex < lineage.Titles.Length)
+        {
+            var candidate = lineage.Titles[candidateIndex];
+            var state = World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
+            var current = state.GetValueOrDefault(officer) ?? new OfficerTitle(balance.StartingPoints, null);
+            if (CanSelect(current, lineage, candidate, ReadEligibility()))
+            {
+                selected = candidate;
+                page = Page.ConfirmTitle;
+                canvas.SetOverlayPage(LineagePageStart + lineageIndex, (int)Page.ConfirmTitle);
+                string name = UniqueName(candidate.Name) ?? DisplayName(candidate.Name);
+                bool acquired = current.HasAcquired(candidate.Name);
+                canvas.SetText(confirmationText, acquired ? $"{name} 위명으로 변경하시겠습니까?"
+                    : $"{name} 위명을 획득하시겠습니까?");
+                canvas.SetText(confirmationCost, $"필요 명성 {Cost(current, candidate)}   보유 명성 {current.Points}");
+                foreach (int node in hoverNodes)
+                    canvas.SetVisible(node, false);
+                foreach (var (header, status, caption, track, fill, badge) in hoverConditions)
+                {
+                    canvas.SetVisible(header, false);
+                    canvas.SetVisible(status, false);
+                    canvas.SetVisible(caption, false);
+                    canvas.SetVisible(track, false);
+                    canvas.SetVisible(fill, false);
+                    canvas.SetVisible(badge, false);
+                }
+            }
+            return;
+        }
+
+        switch ((Action)value)
+        {
+            case Action.EnterLineage when page == Page.Wheel && !canvas.IsAnimating:
+                Show(Page.Candidates);
+                break;
+            case Action.Confirm when page == Page.ConfirmTitle && selected is { } candidate:
+                var save = World.SaveData;
+                var state = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
+                var current = state.GetValueOrDefault(officer) ?? new OfficerTitle(balance.StartingPoints, null);
+                if (CanSelect(current, lineage, candidate, ReadEligibility()))
+                {
+                    string ceremonyStepName = "확정 연출 그림 준비";
+                    try
+                    {
+                        if (ceremonyFrames is null)
+                        {
+                            using var archive = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-ceremony-motion.zip"));
+                            var frames = new int[CeremonyFrameCount];
+                            for (int i = 0; i < frames.Length; i++)
+                            {
+                                using var stream = archive.GetEntry(i.ToString())!.Open();
+                                using var buffer = new MemoryStream();
+                                stream.CopyTo(buffer);
+                                var picture = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+                                frames[i] = canvas.LoadAnimationFrame(picture);
+                                if (i == frames.Length - 1)
+                                    ceremonyBoardExit = TitleDissolve.Load(canvas, picture, frames[i], hiddenLink);
+                            }
+                            Array.Fill(ceremonyFlashFrames, hiddenLink);
+                            for (int i = CeremonyPortraitFrame; i < frames.Length; i++)
+                            {
+                                if (archive.GetEntry($"flash/{i}") is not { } entry)
+                                    break;
+                                using var stream = entry.Open();
+                                using var buffer = new MemoryStream();
+                                stream.CopyTo(buffer);
+                                ceremonyFlashFrames[i - CeremonyPortraitFrame] =
+                                    canvas.LoadAnimationFrame(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+                            }
+                            ceremonyFrames = frames;
+                            ceremonyPortraitExit = TitleDissolve.Load(canvas, ceremonyPortraitImage, ceremonyPortraitTexture, hiddenLink);
+                        }
+                        ceremonyStepName = "위명 글자 그림 준비";
+                        string? uniqueName = UniqueName(candidate.Name);
+                        string titleName = uniqueName ?? DisplayName(candidate.Name);
+                        ceremonyGlyphCount = 0;
+                        if (titleName.Length <= ceremonyGlyphs.Length)
+                        {
+                            using var glyphArchive = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-ceremony-glyphs.zip"));
+                            var glyphs = titleName.Select(character => glyphArchive.GetEntry(((int)character).ToString())).ToArray();
+                            if (glyphs.All(entry => entry is not null))
+                            {
+                                try
+                                {
+                                    int x = 960 - (96 + (glyphs.Length - 1) * 86) / 2;
+                                    for (int i = 0; i < glyphs.Length; i++)
+                                    {
+                                        using var stream = glyphs[i]!.Open();
+                                        using var buffer = new MemoryStream();
+                                        stream.CopyTo(buffer);
+                                        var picture = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+                                        int image = canvas.LoadAnimationFrame(picture);
+                                        ceremonyGlyphExit[i] = TitleDissolve.Load(canvas, picture, image, hiddenLink);
+                                        canvas.SetImage(ceremonyGlyphs[i], image, independent: true);
+                                        canvas.SetPosition(ceremonyGlyphs[i], x + i * 86, 741);
+                                    }
+                                    ceremonyGlyphCount = glyphs.Length;
+                                }
+                                catch (EngineCallException error)
+                                {
+                                    File.WriteAllText(Path.Combine(Context.ModDirectory, "ceremony-glyph-error.log"), error.ToString());
+                                }
+                            }
+                        }
+                        string[] effects = referenceEffects[candidate.Name];
+                        int highlights = referenceEffectHighlights[candidate.Name];
+                        var applied = effects.Select(effect => ActiveEffectDescription(effect.TrimEnd('*')) is not null).ToArray();
+                        for (int i = 0; i < effects.Length; i++)
+                            if (effects[i].AsSpan().TrimEnd('*') is "개수" or "개수+" or "개수++")
+                                highlights |= 1 << i;
+                        string name = World.Protagonist?.GetComponent<OfficerComponent>()?.Name ?? "";
+                        bool switching = current.HasAcquired(candidate.Name);
+                        ceremonyMessages = new (string Heading, string Detail)[]
+                        {
+                            ("의 업적이 쌓여", ""),
+                            ("실행할 수 있는 행동", string.Join(", ", effects.Where((_, i) => applied[i] && (highlights & (1 << i)) == 0)
+                                .Select(effect => effect.TrimEnd('*')))),
+                            (switching ? "적용되는 특성" : "획득한 특성", string.Join(", ", effects.Where((_, i) => applied[i] && (highlights & (1 << i)) != 0)
+                                .Select(effect => effect.TrimEnd('*'))))
+                        }.Where((message, index) => index == 0 || message.Detail.Length > 0).ToArray();
+                        string titleLabel = switching ? "변경 위명" : "새 위명";
+                        string closingLine = switching ? "위명을 변경했습니다" : "새 칭호를 얻었습니다";
+                        string[][] captions = ceremonyMessages.Select((message, index) => index == 0
+                            ? new[] { name + message.Heading, titleLabel + "  " + titleName, closingLine }
+                            : new[] { message.Heading, message.Detail }).ToArray();
+                        ceremonyStepName = "확정 설명 그림 준비";
+                        using var captionFont = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-ceremony-caption.zip"));
+                        var letters = new Dictionary<char, byte[]>();
+                        foreach (char letter in captions.SelectMany(lines => lines).SelectMany(line => line).Distinct())
+                        {
+                            if (captionFont.GetEntry(((int)letter).ToString()) is not { } entry)
+                                continue;
+                            using var stream = entry.Open();
+                            var mask = new byte[28 * 28];
+                            stream.ReadExactly(mask);
+                            letters.Add(letter, mask);
+                        }
+                        ceremonyCaptionImages = captions.All(lines => lines.All(line => line.Length <= 64 &&
+                            line.All(letter => letters.ContainsKey(letter))))
+                            ? captions.Select(lines => DrawCeremonyCaption(canvas, lines, letters)).ToArray() : null;
+                        var unlocked = new HashSet<string>(current.Unlocked ?? []);
+                        if (current.Title is { } equipped)
+                            unlocked.Add(equipped);
+                        unlocked.Add(candidate.Name);
+                        state[officer] = current with
+                        {
+                            Points = current.Points - Cost(current, candidate),
+                            Title = candidate.Name,
+                            Unlocked = unlocked.ToArray(),
+                            UniqueTitle = uniqueName
+                        };
+                        ceremonyStep = 0;
+                        ceremonyPhase = 0;
+                        ceremonyStepName = "대사와 위명 글자 표시";
+                        canvas.SetText(ceremonyTitle, titleName);
+                        canvas.SetPosition(ceremonyTitle, Math.Max(320, 960 - titleName.Length * 34), 745);
+                        canvas.SetText(ceremonyMessage, ceremonyMessages[0].Heading);
+                        canvas.SetPosition(ceremonyMessage, 720 + 24 * name.Length, 881);
+                        canvas.SetText(ceremonyNameParts[0], name);
+                        canvas.SetText(ceremonyNameParts[1], titleLabel);
+                        canvas.SetText(ceremonyNameParts[2], titleName);
+                        canvas.SetPosition(ceremonyNameParts[2], switching ? 844 : 820, 910);
+                        canvas.SetText(ceremonyClosingLine, closingLine);
+                        ceremonyStepName = "칭호 화면 표시";
+                        canvas.SetPage((int)Page.Ceremony);
+                        canvas.SetVisible(closeButton, false);
+                        if (ceremonyPortrait >= 0)
+                            canvas.SetVisible(ceremonyPortrait, false);
+                        canvas.SetVisible(ceremonyTitle, false);
+                        foreach (int glyph in ceremonyGlyphs)
+                            canvas.SetVisible(glyph, false);
+                        canvas.SetVisible(ceremonyPanel, false);
+                        canvas.SetVisible(ceremonyCaption, false);
+                        canvas.SetVisible(ceremonyMessage, false);
+                        canvas.SetVisible(ceremonyDetail, false);
+                        foreach (int part in ceremonyNameParts)
+                            canvas.SetVisible(part, false);
+                        canvas.SetVisible(ceremonyClosingLine, false);
+                        canvas.SetVisible(ceremonyNext, false);
+                        canvas.SetVisible(ceremonyFlash, false);
+                        ceremonyStepName = "팔괘 연출 시작";
+                        canvas.AnimateImage(ceremonyAssembly, CeremonyFrameMilliseconds,
+                            ceremonyFrames.AsSpan(0, CeremonyPortraitFrame + 1));
+                        ceremonyStepName = "연출 중 공통 메뉴 숨김";
+                        canvas.SetGlobalBarHidden(true);
+                        ceremonyStepName = "위명과 명성 저장";
+                        save.Set(SaveKey, state);
+                        RefreshTitleBattleTraits(state);
+                        page = Page.Ceremony;
+                    }
+                    catch (Exception error) when (error is IOException or EngineCallException)
+                    {
+                        canvas.SetGlobalBarHidden(false);
+                        Show(Page.Candidates);
+                        File.WriteAllText(Path.Combine(Context.ModDirectory, "ceremony-error.log"),
+                            $"{ceremonyStepName}{Environment.NewLine}{error}");
+                    }
+                    if (page == Page.Ceremony)
+                    {
+                        music?.Pause();
+                        ceremonySound = TitleMusic.PlayCeremony(
+                            Path.Combine(Context.AssetDirectory, "title-acquisition.wav"), music);
+                        if (ceremonySound is null)
+                            music?.Resume();
+                    }
+                }
+                break;
+            case Action.PreviousLineage:
+                MoveLineage(-1);
+                break;
+            case Action.NextLineage:
+                MoveLineage(1);
+                break;
+            case Action.Cancel:
+                Show(Page.Candidates);
+                break;
+            case Action.Close:
+                Close();
+                break;
+            default:
+                if (value == -1)
+                {
+                    if (page == Page.ConfirmTitle) Show(Page.Candidates);
+                    else Close();
+                }
+                break;
+        }
+    }
+
+    private void MoveLineage(int direction)
+    {
+        var view = canvas!;
+        bool wheel = page == Page.Wheel;
+        if (wheel && view.IsAnimating)
+            return;
+
+        int previous = lineageIndex;
+        int step = -direction;
+        lineageIndex = (previous + step + All.Length) % All.Length;
+        Show(page, keepWheelAngle: wheel);
+        if (!wheel)
+            return;
+
+        Span<int> frames = stackalloc int[FramesPerLineage + 1];
+        Span<int> acquiredFrames = stackalloc int[frames.Length];
+        Span<int> equippedFrames = stackalloc int[frames.Length];
+        int first = previous * FramesPerLineage;
+        for (int i = 0; i < frames.Length; i++)
+        {
+            int frame = (first + i * step + wheelImages.Length) % wheelImages.Length;
+            frames[i] = wheelImages[frame];
+            if (!wheelProjection && wheelHighlights.HasAcquired)
+                acquiredFrames[i] = wheelHighlights.Image(frame, pulse: false);
+            if (!wheelProjection && wheelHighlights.HasEquipped)
+                equippedFrames[i] = wheelHighlights.Image(frame, pulse: true);
+        }
+        view.AnimateImage(wheelNode, WheelFrameMilliseconds, frames);
+        if (wheelProjection)
+            view.SetWheelMotion(previous * 60_000, step * 60_000, FramesPerLineage * WheelFrameMilliseconds);
+        if (!wheelProjection && wheelHighlights.HasAcquired)
+            view.SyncAnimation(wheelAcquiredNode, acquiredFrames);
+        if (!wheelProjection && wheelHighlights.HasEquipped)
+            view.SyncAnimation(wheelEquippedNode, equippedFrames);
+    }
+
+    private void Show(Page next, bool keepWheelAngle = false)
+    {
+        var view = canvas!;
+        if (page == Page.Ceremony)
+            view.SetGlobalBarHidden(false);
+        view.SetVisible(closeButton, true);
+        var state = World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
+        var current = state.GetValueOrDefault(officer) ?? new OfficerTitle(balance.StartingPoints, null);
+        if (next == Page.Wheel && !keepWheelAngle)
+            lineageIndex = Math.Max(0, Array.FindIndex(All, branch => branch.Titles.Any(title => title.Name == current.Title)));
+        var lineage = All[lineageIndex];
+        var equipped = All.SelectMany(branch => branch.Titles).FirstOrDefault(title => title.Name == current.Title);
+        view.SetPage(next == Page.Candidates ? LineagePageStart + lineageIndex : (int)next);
+        switch (next)
+        {
+            case Page.Wheel:
+                var wheelEligibility = ReadEligibility();
+                int available = lineage.Titles.Count(title => !current.HasAcquired(title.Name) &&
+                    CanSelect(current, lineage, title, wheelEligibility));
+                int frame = lineageIndex * FramesPerLineage;
+                if (!wheelProjection && !keepWheelAngle)
+                    view.SetImage(wheelNode, wheelImages[frame]);
+                else if (wheelProjection && !keepWheelAngle)
+                    view.SetWheelMotion(lineageIndex * 60_000);
+                ulong acquired = 0;
+                int equippedCell = 0, cell = 0;
+                foreach (var branch in All)
+                foreach (var title in branch.Titles)
+                {
+                    cell++;
+                    if (title == equipped)
+                        equippedCell = cell;
+                    if (current.HasAcquired(title.Name))
+                        acquired |= 1UL << cell;
+                }
+                if (wheelProjection)
+                    view.SetWheelHighlights(acquired >> 1, equippedCell - 1);
+                else if (!keepWheelAngle)
+                {
+                    wheelHighlights.SetTitles(equippedCell == 0 ? acquired : acquired & ~(1UL << equippedCell),
+                        equippedCell);
+                    view.SetImage(wheelAcquiredNode,
+                        wheelHighlights.HasAcquired ? wheelHighlights.Image(frame, pulse: false) : hiddenLink, independent: true);
+                    view.SetImage(wheelEquippedNode,
+                        wheelHighlights.HasEquipped ? wheelHighlights.Image(frame, pulse: true) : hiddenLink, independent: true);
+                    view.Blink(wheelHighlights.HasEquipped ? wheelEquippedNode : -1, 420);
+                }
+                view.SetText(wheelTitleNode,
+                    UniqueName(current.Title) ?? current.UniqueTitle ?? DisplayName(current.Title));
+                view.SetText(wheelPointsNode, current.Points.ToString());
+                view.SetImage(wheelSummaryImage, wheelSummaryImages[lineageIndex], independent: true);
+                for (int i = 0; i < wheelSummaryNodes.Length; i++)
+                    view.SetText(wheelSummaryNodes[i], i == lineageIndex ? $"{available}/{lineage.Titles.Length}" : "");
+                break;
+            case Page.Candidates:
+                view.SetText(lineagePointsNodes[lineageIndex], current.Points.ToString());
+                var eligibility = ReadEligibility();
+                for (int i = 0; i < lineage.Titles.Length; i++)
+                {
+                    var candidate = lineage.Titles[i];
+                    bool canSelect = CanSelect(current, lineage, candidate, eligibility);
+                    bool unlocked = current.HasAcquired(candidate.Name);
+                    int effectPanel = acquiredEffectPanels[lineageIndex][i];
+                    if (unlocked && !acquiredEffectBound[lineageIndex][i])
+                    {
+                        try
+                        {
+                            var picture = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, $"lineage-acquired-{lineageIndex}-{i}.g1t"));
+                            view.SetImage(effectPanel, view.LoadAnimationFrame(picture), independent: true);
+                            acquiredEffectBound[lineageIndex][i] = true;
+                        }
+                        catch (EngineCallException error)
+                        {
+                            File.WriteAllText(Path.Combine(Context.ModDirectory, "candidate-effect-error.log"), error.ToString());
+                        }
+                    }
+                    view.SetVisible(effectPanel, unlocked && acquiredEffectBound[lineageIndex][i]);
+                    var (_, metricValue, metricThreshold) = Requirement(lineage, candidate, eligibility);
+                    bool serviceMet = lineage.RequiresService == eligibility.InService;
+                    bool parentUnlocked = true;
+                    if (candidate.Parent >= 0)
+                    {
+                        string parent = lineage.Titles[candidate.Parent].Name;
+                        parentUnlocked = current.HasAcquired(parent);
+                        view.SetVisible(lineageLinks[lineageIndex][i], unlocked && parentUnlocked);
+                    }
+                    int cost = Cost(current, candidate);
+                    double progress = serviceMet ? 1 : 0;
+                    if (!unlocked)
+                    {
+                        progress = Math.Min(progress, Ratio(metricValue, metricThreshold));
+                        progress = Math.Min(progress, Ratio(current.Points, cost));
+                        if (lineage.Requirement == Measure.Gold && candidate.Requirement == Measure.Infamy)
+                            progress = Math.Min(progress, Ratio(eligibility.Gold, GoldThreshold(candidate)));
+                    }
+                    bool equippedHere = current.Title == candidate.Name;
+                    int costNode = candidateCosts[lineageIndex][i];
+                    if (costNode >= 0)
+                        view.SetVisible(costNode, !equippedHere && cost > 0);
+                    int progressFrame = (int)(progress * (orbProgress.Length - 1));
+                    if (!parentUnlocked && !canSelect)
+                        progressFrame = Math.Min(progressFrame, (orbProgress.Length - 1) * 3 / 4);
+                    else if (!canSelect)
+                        progressFrame = Math.Min(progressFrame, orbProgress.Length - 2);
+                    int orb = candidateOrbs[lineageIndex][i];
+                    if (equippedHere)
+                        view.AnimateImage(orb, 85, orbActive, loop: true);
+                    else if (canSelect)
+                        view.SetImage(orb, unlocked ? orbOwned : orbReady, independent: true);
+                    else
+                    {
+                        if (orbProgress[progressFrame] < 0)
+                        {
+                            var picture = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, $"lineage-orb-progress-{progressFrame}.g1t"));
+                            orbProgress[progressFrame] = view.LoadImage(picture);
+                        }
+                        view.SetImage(orb, orbProgress[progressFrame], independent: true);
+                    }
+                }
+                break;
+        }
+        page = next;
+        if (page == Page.Wheel)
+        {
+            var originalBattle = equipped is null ? null : referenceBattle[equipped.Name];
+            view.SetVisible(wheelDescriptionFirst, equipped is not null);
+            view.SetVisible(wheelDescriptionSecond, equipped is not null);
+            if (equipped is not null)
+            {
+                var lines = referenceDescriptions[equipped.Name];
+                view.SetText(wheelDescriptionFirst, lines[0]);
+                view.SetText(wheelDescriptionSecond, lines[1]);
+            }
+            DrawEffects(view, wheelEffectRows, equipped, centerOnWheel: true);
+            string? order = originalBattle?.Order;
+            view.SetImage(wheelOrdersPanel, order is null ? wheelBodyImage : wheelOrdersImage, independent: true);
+            view.SetVisible(wheelOrdersPanel, originalBattle is not null);
+            view.SetVisible(wheelOrderLabel, order is not null);
+            view.SetVisible(wheelOrder, order is not null);
+            view.SetVisible(wheelTacticsLabel, originalBattle is not null);
+            SetBattleTooltipVisible(view, false);
+            using var badges = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-battle-badges.zip"));
+            SetBadge(0, wheelOrder, order, "order");
+            for (int i = 0; i < wheelTactics.Length; i++)
+                SetBadge(i + 1, wheelTactics[i],
+                    originalBattle?.Tactics is { } tactics && i < tactics.Length ? tactics[i] : null, "tactic");
+
+            void SetBadge(int index, int node, string? name, string group)
+            {
+                wheelBattleNames[index] = name;
+                if (name is not null)
+                {
+                    if (!wheelBattleImages.TryGetValue(name, out int image))
+                    {
+                        var entry = badges.GetEntry($"{group}/{name}.g1t")!;
+                        using var input = entry.Open();
+                        var bytes = new byte[checked((int)entry.Length)];
+                        input.ReadExactly(bytes);
+                        image = view.LoadImage(bytes);
+                        wheelBattleImages.Add(name, image);
+                    }
+                    view.SetImage(node, image, independent: true);
+                }
+                view.SetVisible(node, name is not null);
+            }
+        }
+    }
+
+    private void SetBattleTooltipVisible(GameCanvas view, bool visible)
+    {
+        view.SetVisible(battleTooltip, visible);
+        view.SetVisible(battleTooltipTitle, visible);
+        view.SetVisible(battleTooltipBody, visible);
+    }
+
+    private void DrawEffects(GameCanvas view, (int Plate, int Text, int Star)[] nodes, Title? title,
+        bool centerOnWheel = false)
+    {
+        string[] effects = title is null ? [] : referenceEffects[title.Name];
+        int highlights = centerOnWheel && title is not null ? referenceEffectHighlights[title.Name] : 0;
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            var (plate, text, star) = nodes[i];
+            bool visible = i < effects.Length;
+            bool major = visible && effects[i].EndsWith('*');
+            view.SetVisible(plate, visible);
+            view.SetVisible(text, visible);
+            view.SetVisible(star, major);
+            if (visible)
+            {
+                string label = major ? effects[i][..^1] : effects[i];
+                if (centerOnWheel)
+                {
+                    view.SetImage(plate, (highlights & (1 << i)) != 0 ? wheelEffectRowBright : wheelEffectRow,
+                        independent: true);
+                    int width = label.Sum(character => character is ' ' or '+' ? 9 : 18);
+                    view.SetPosition(text, 34 + (166 - width) / 2, 151 + i * 24);
+                }
+                view.SetText(text, label);
+            }
+        }
+    }
+
+    private Eligibility ReadEligibility()
+    {
+        var character = World.GetOfficer(officer);
+        var person = World.Officer(officer);
+        var affiliation = character.GetComponent<OfficerAffiliationComponent>()!.Read();
+        return new(affiliation.ForceId.HasValue, person.MartialFame, person.CivilFame, person.Infamy, person.Gold);
+    }
+
+    private void ShowCeremonyCaption()
+    {
+        var view = canvas!;
+        if (ceremonyCaptionImages is { } images)
+        {
+            try
+            {
+                view.SetImage(ceremonyCaption, images[ceremonyStep], independent: true);
+            }
+            catch (EngineCallException error)
+            {
+                ceremonyCaptionImages = null;
+                File.WriteAllText(Path.Combine(Context.ModDirectory, "ceremony-caption-error.log"), error.ToString());
+            }
+        }
+        view.SetVisible(ceremonyCaption, ceremonyCaptionImages is not null);
+        view.SetVisible(ceremonyMessage, ceremonyCaptionImages is null);
+    }
+
+    private int DrawCeremonyCaption(GameCanvas view, string[] lines, Dictionary<char, byte[]> letters)
+    {
+        const int width = 512, height = 128, glyph = 28;
+        var picture = new byte[56 + width * height * 4];
+        using var archive = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-ceremony-glyphs.zip"));
+        using var template = archive.Entries[0].Open();
+        template.ReadExactly(picture.AsSpan(0, 56));
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(picture.AsSpan(8), picture.Length);
+        picture[38] = 0x79;
+        for (int row = 0; row < lines.Length; row++)
+        {
+            string line = lines[row];
+            int advance = Math.Min(23, (width - 10) / Math.Max(1, line.Length));
+            int left = 4;
+            for (int col = 0; col < line.Length; col++)
+            {
+                char letter = line[col];
+                if (letter == ' ')
+                {
+                    left += Math.Max(1, advance / 2);
+                    continue;
+                }
+                byte[] mask = letters[letter];
+                int side = Math.Min(glyph, advance + 3);
+                for (int y = 0; y < glyph; y++)
+                for (int x = 0; x < side; x++)
+                {
+                    int at = 56 + ((4 + row * 39 + y) * width + left + x) * 4;
+                    byte alpha = mask[y * glyph + x * glyph / side];
+                    if (alpha <= picture[at + 3])
+                        continue;
+                    picture[at] = (byte)(row == 1 ? 145 : 193);
+                    picture[at + 1] = (byte)(row == 1 ? 201 : 221);
+                    picture[at + 2] = 248;
+                    picture[at + 3] = alpha;
+                }
+                left += advance;
+            }
+        }
+        Outline(picture, width, height, 2);
+        return view.LoadAnimationFrame(picture);
+    }
+
+    private static void Outline(byte[] picture, int width, int height, int radius)
+    {
+        byte[] original = (byte[])picture.Clone();
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            int at = 56 + (y * width + x) * 4;
+            int fill = original[at + 3];
+            if (fill == 255)
+                continue;
+            int edge = fill;
+            for (int dy = Math.Max(-radius, -y); dy <= Math.Min(radius, height - 1 - y); dy++)
+            for (int dx = Math.Max(-radius, -x); dx <= Math.Min(radius, width - 1 - x); dx++)
+                if (dx * dx + dy * dy <= radius * radius)
+                    edge = Math.Max(edge, original[at + (dy * width + dx) * 4 + 3]);
+            int border = edge * (255 - fill) / 255;
+            if (border == 0)
+                continue;
+            int alpha = fill + border;
+            picture[at] = (byte)((original[at] * fill + 15 * border) / alpha);
+            picture[at + 1] = (byte)((original[at + 1] * fill + 22 * border) / alpha);
+            picture[at + 2] = (byte)((original[at + 2] * fill + 31 * border) / alpha);
+            picture[at + 3] = (byte)alpha;
+        }
+    }
+
+    private int BaseCost(Title candidate) =>
+        balance.Titles.GetValueOrDefault(candidate.Name)?.Cost ?? balance.CostByRank[candidate.Rank];
+
+    private int Cost(OfficerTitle current, Title candidate) =>
+        current.HasAcquired(candidate.Name) ? 0 : BaseCost(candidate);
+
+    private int GoldThreshold(Title candidate) =>
+        balance.Titles.GetValueOrDefault(candidate.Name)?.Gold ?? balance.GoldByRank[candidate.Rank];
+
+    private static double Ratio(long value, int threshold) =>
+        threshold <= 0 ? 1 : Math.Clamp((double)value / threshold, 0, 1);
+
+    private (string Label, long Value, int Threshold) Requirement(Lineage lineage, Title candidate, Eligibility eligibility)
+    {
+        var adjustment = balance.Titles.GetValueOrDefault(candidate.Name);
+        int rank = candidate.Rank;
+        return (candidate.Requirement ?? lineage.Requirement) switch
+        {
+            Measure.MartialFame => ("무명", eligibility.MartialFame, adjustment?.MartialFame ?? balance.MartialFameByRank[rank]),
+            Measure.CivilFame => ("문명", eligibility.CivilFame, adjustment?.CivilFame ?? balance.CivilFameByRank[rank]),
+            Measure.Infamy => ("악명", eligibility.Infamy, adjustment?.Infamy ?? balance.InfamyByRank[rank]),
+            _ => ("소지금", eligibility.Gold, GoldThreshold(candidate))
+        };
+    }
+
+    private bool CanSelect(OfficerTitle current, Lineage lineage, Title candidate, Eligibility eligibility) =>
+        current.Title != candidate.Name && SelectionBlock(current, lineage, candidate, eligibility) is null;
+
+    private string? SelectionBlock(OfficerTitle current, Lineage lineage, Title candidate, Eligibility eligibility)
+    {
+        if (lineage.RequiresService != eligibility.InService)
+            return "소속 조건 미달";
+        if (current.HasAcquired(candidate.Name))
+            return null;
+        if (candidate.Parent >= 0)
+        {
+            string requiredTitle = lineage.Titles[candidate.Parent].Name;
+            if (!current.HasAcquired(requiredTitle))
+                return "선행 위명 미개방";
+        }
+
+        var (label, value, threshold) = Requirement(lineage, candidate, eligibility);
+        if (value < threshold)
+            return $"{label} 부족";
+        if (lineage.Requirement == Measure.Gold && candidate.Requirement == Measure.Infamy &&
+            eligibility.Gold < GoldThreshold(candidate))
+            return "소지금 부족";
+        return current.Points < BaseCost(candidate) ? "명성 점수 부족" : null;
+    }
+
+    private void Close()
+    {
+        ceremonySound?.Dispose();
+        ceremonySound = null;
+        music?.Dispose();
+        music = null;
+        canvas?.Close();
+        canvas = null;
+        wheelHighlights?.Dispose();
+        wheelHighlights = null!;
+        selected = null;
+    }
+}

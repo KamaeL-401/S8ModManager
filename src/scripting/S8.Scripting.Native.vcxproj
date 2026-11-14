@@ -80,5 +80,6 @@
     <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.GameScripts\S8.GameScripts.csproj&quot; -c $(Configuration) -o &quot;$(S8EditorsModDir.TrimEnd('\'))&quot; --nologo" />
     <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.ManagerMod\S8.ManagerMod.csproj&quot; -c $(Configuration) -o &quot;$(S8ManagerModDir.TrimEnd('\'))&quot; --nologo" />
     <Exec Condition="'$(Configuration)'=='Debug'" Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.CouncilStrategy\S8.CouncilStrategy.csproj&quot; -c $(Configuration) -o &quot;$(S8CouncilModDir)&quot; --nologo" />
+    <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.Titles\S8.Titles.csproj&quot; -c $(Configuration) -o &quot;$(OutDir)scripts\mods\s8.titles&quot; --nologo" />
   </Target>
 </Project>

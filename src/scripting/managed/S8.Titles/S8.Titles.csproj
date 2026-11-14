@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" />
+    <None Update="mod.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="assets\lineage-music.wav;assets\title-acquisition.wav" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="assets\unique-title-art.zip;assets\unique-wheel-*.zip;assets\wheel-mask-*.zip;assets\lineage-battle-badges.zip" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="assets\lineage-cost-digit-*.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="assets\wheel-body.mesh;assets\wheel-body-raised.mesh;assets\wheel-body.*.cso;assets\wheel-*.hlsl" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="assets\*.g1t;assets\wheel-cell-masks.zip;assets\lineage-ceremony-*.zip;assets\balance.json;assets\reference-*.json;files\*.append;files\root.records" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="files\title-story-messages.bin" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+</Project>

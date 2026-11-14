@@ -36,6 +36,60 @@ internal static class TraitConfigurationChecks
                   File.ReadAllText(own + ".before-takeover") == "{\"traits\":[]}" &&
                   File.Exists(Path.Combine(mod, TraitConfiguration.VoiceFileName) + ".merged"),
                 "The cheat's file leaves the game folder; every source is kept under a new name");
+
+            string lua = Path.Combine(game, "scripts", "mods", "s8.lua-effect");
+            Directory.CreateDirectory(lua);
+            File.WriteAllText(Path.Combine(lua, "main.lua"), "");
+            string slotsPath = Path.Combine(mod, "san8r_script_traits.json");
+            File.WriteAllText(slotsPath, """
+                {"version":3,"traits":{"77":[{"id":"local.own","value":44},null,null,null,null,null]}}
+                """);
+            File.WriteAllText(own, """
+                {"traits":[{"index":76,"id":77,"effects":[
+                    {"type":0,"value":0,"param":0},{"type":1,"value":7,"param":0},
+                    {"type":2,"value":8,"param":0},{"type":3,"value":9,"param":0},
+                    {"type":4,"value":10,"param":0},{"type":0,"value":0,"param":0}
+                ]}],"customNames":{"76":{"name":"내 기재","desc":"내 설명"}}}
+                """);
+            const string import = """
+                {"traits":[
+                    {"index":76,"id":77,"effects":[
+                        {"type":237,"value":2,"param":37},{"type":237,"value":3,"param":92},
+                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
+                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]},
+                    {"index":130,"id":131,"effects":[
+                        {"type":234,"value":31,"param":71},{"type":235,"value":52,"param":84},
+                        {"type":156,"value":5,"param":50},{"type":0,"value":0,"param":0},
+                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]},
+                    {"index":254,"id":255,"effects":[
+                        {"type":274,"value":0,"param":0},{"type":0,"value":0,"param":0},
+                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
+                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}
+                ],"customNames":{"76":{"name":"가져온 이름","desc":"가져온 설명"}}}
+                """;
+            File.WriteAllText(shared, import);
+            TraitConfiguration.TakeOverCheatFile(game, mod);
+            var imported = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(own))!;
+            var scripted = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(slotsPath))!["traits"]!;
+            var skipped = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(
+                Path.Combine(mod, "san8r_traits_import_overflow.json")) )![0]!["skipped"]!;
+            Check(scripted["77"]![0]!["id"]!.GetValue<string>() == "local.own" &&
+                imported["customNames"]!["76"]!["name"]!.GetValue<string>() == "내 기재",
+                "Local traits and bindings have priority");
+            Check(scripted["77"]![5]!["value"]!.GetValue<int>() == 37 &&
+                scripted["77"]![5]!["param"]!.GetValue<int>() == 2 &&
+                skipped[0]!["effects"]![0]!["param"]!.GetValue<int>() == 92 &&
+                skipped[1]!["id"]!.GetValue<int>() == 255,
+                "The first import fills the free slot and the overflow keeps exact source data");
+            Check(scripted["131"]![0]!["param"]!.GetValue<int>() == 71 &&
+                scripted["131"]![1]!["param"]!.GetValue<int>() == 84 &&
+                imported["traits"]![1]!["effects"]![0]!["type"]!.GetValue<int>() == 0 &&
+                imported["traits"]![1]!["effects"]![2]!["type"]!.GetValue<int>() == 156,
+                "Independent conditions survive and native effects stay native");
+            var firstBindings = File.ReadAllText(slotsPath);
+            File.WriteAllText(shared, import);
+            TraitConfiguration.TakeOverCheatFile(game, mod);
+            Check(File.ReadAllText(slotsPath) == firstBindings, "Reimport does not duplicate converted effects");
         }
         finally
         {
