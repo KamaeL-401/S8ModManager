@@ -4,6 +4,7 @@ namespace S8.Titles;
 
 public sealed partial class TitleMod
 {
+    private readonly Dictionary<ushort, ushort> ambushPanickedTargets = [];
     private sealed record TitleBonuses(int Attack, int Defense, int Initiative, bool OutnumberedAttack,
         int InspectionDiscount, int Sabotage, bool Incite, bool ProtectsAgainstIncite, bool DefensiveFormation,
         bool OffensiveMomentum, bool RecklessAttack, int PrivateAttack, int PrivateDefense, int PrivateTrainingBonus,
@@ -17,7 +18,8 @@ public sealed partial class TitleMod
         bool RallyOnDefeat, bool SurpriseAttack, bool OpeningConfusion, bool OpeningStatusChance,
         bool BowAmbushConfusion, bool SpearAmbushConfusion, bool OpeningBowAttack, bool OpeningInfantryAttack,
         bool FormedOpening, bool RallyAfterFirstTactic, bool WoundedDefense,
-        bool WaitingDefense, bool FirstWaitDefense, bool WaitingTargetTactic);
+        bool WaitingDefense, bool FirstWaitDefense, bool WaitingTargetTactic,
+        bool WaitingMoraleGuard, bool WaitingFireGuard, bool BowAmbushAttack, bool InfantryAmbushAttack);
 
     private volatile Dictionary<ushort, TitleBonuses> titleBattleTraits = [];
     private volatile Dictionary<ushort, int> normalAttackOrders = [];
@@ -46,6 +48,7 @@ public sealed partial class TitleMod
     private readonly HashSet<ushort> waitingUnits = [];
     private readonly HashSet<ushort> waitedFirstAction = [];
     private ushort lastDefender = ushort.MaxValue;
+    private readonly HashSet<ushort> usedWaitingMoraleGuard = [];
     private readonly Dictionary<ushort, uint> recoveryStartingSoldiers = [];
     private readonly HashSet<ulong> usedNeighborRecovery = [];
     private readonly Dictionary<ulong, uint> neighborRecoveryStartingSoldiers = [];
@@ -190,8 +193,8 @@ public sealed partial class TitleMod
                 "가렴주구" => [(IncomeKind.Gold, 20, false, 0)],
                 _ => null
             };
-            if (incomeBonus is not null)
-                incomeBonuses.Add(id, incomeBonus);
+            int treasury = 0;
+            bool taxAdministration = false;
 
             int attack = 0;
             int defense = 0;
@@ -214,6 +217,15 @@ public sealed partial class TitleMod
             {
                 switch (effect.AsSpan().TrimEnd('*'))
                 {
+                    case "국고정사":
+                        treasury = Math.Max(treasury, TreasuryIncomePercent);
+                        break;
+                    case "국고정사+":
+                        treasury = Math.Max(treasury, ImprovedTreasuryIncomePercent);
+                        break;
+                    case "세제관리":
+                        taxAdministration = true;
+                        break;
                     case "용자":
                         attack = Math.Max(attack, BraveAttack);
                         break;
@@ -241,10 +253,15 @@ public sealed partial class TitleMod
                     case "요충시찰":
                         inspectionDiscount = PatrolInspectionDiscount;
                         break;
+                    case "책모":
+                        sabotage = Math.Max(sabotage, PlotSabotagePercent);
+                        break;
+                    case "책모+":
                     case "조략":
                         sabotage = Math.Max(sabotage, SchemeBonusPercent);
                         break;
                     case "유언비어":
+                    case "풍설유포":
                         incite = true;
                         break;
                     case "진법":
@@ -258,6 +275,13 @@ public sealed partial class TitleMod
                         break;
                 }
             }
+            if (treasury > 0)
+                incomeBonus = [.. incomeBonus ?? [], (IncomeKind.Gold, treasury, false, 0)];
+            if (taxAdministration)
+                incomeBonus = [.. incomeBonus ?? [], (IncomeKind.Salary, -TaxAdministrationPercent, false, 0)];
+            if (incomeBonus is not null)
+                incomeBonuses.Add(id, incomeBonus);
+
             int trainingBonus = equipped.DeployedPrivateTroops is { Private: > 0 }
                 ? equipped.PrivateTraining * PrivateTrainingMaximumBonus / PrivateTrainingLimit
                 : 0;
@@ -293,7 +317,11 @@ public sealed partial class TitleMod
                     battle?.Tactics.Contains("도광양회") == true,
                     battle?.Tactics.Any(tactic => tactic is "견벽청야" or "전수위공") == true,
                     battle?.Tactics.Contains("유적심입") == true,
-                    battle?.Tactics.Contains("토붕와해") == true));
+                    battle?.Tactics.Contains("토붕와해") == true,
+                    battle?.Tactics.Contains("불퇴철진") == true,
+                    battle?.Tactics.Contains("동장철벽") == true,
+                    openingBowAttack || battle?.Tactics.Contains("은궁수진") == true,
+                    openingInfantryAttack || battle?.Tactics.Contains("은창수진") == true));
         }
         titleBattleTraits = bonuses;
         normalAttackOrders = attackOrders;
@@ -378,6 +406,12 @@ public sealed partial class TitleMod
 
     private void ApplyTitleBattleTraits(BattleStatRequest request)
     {
+        if (request.Kind == BattleStatKind.AmbushPanicSucceeded)
+        {
+            if (request.Opponent is { } panickedUnit && panickedUnit.Defending != request.Self.Defending)
+                ambushPanickedTargets[panickedUnit.Officers[0]] = request.Self.Officers[0];
+            return;
+        }
         if (request.Kind == BattleStatKind.StatusChance)
         {
             const int Confusion = 3;
@@ -513,6 +547,21 @@ public sealed partial class TitleMod
             return;
         }
 
+        if (request.Kind is BattleStatKind.BurnDamage or BattleStatKind.BurnMorale or BattleStatKind.MoraleLoss)
+        {
+            // 동장철벽 halves fire troop losses and 불퇴철진 blocks one morale loss, both while waiting.
+            ushort burning = request.Self.Officers[0];
+            if (!waitingUnits.Contains(burning) || !titleBattleTraits.TryGetValue(burning, out var guard))
+                return;
+            if (request.Kind == BattleStatKind.BurnDamage && guard.WaitingFireGuard)
+                request.Delta -= request.Amount / 2;
+            else if (request.Kind is (BattleStatKind.BurnMorale or BattleStatKind.MoraleLoss) &&
+                guard.WaitingMoraleGuard && !request.PreventLoss &&
+                (request.IsExecuting ? usedWaitingMoraleGuard.Add(burning) : !usedWaitingMoraleGuard.Contains(burning)))
+                request.PreventLoss = true;
+            return;
+        }
+
         if (request.Kind is not (BattleStatKind.Attack or BattleStatKind.Defense or BattleStatKind.Initiative))
             return;
 
@@ -638,7 +687,17 @@ public sealed partial class TitleMod
             titleBattleTraits.GetValueOrDefault(leader)?.OpeningFireRange == true &&
             (usedOpeningRange.GetValueOrDefault(leader) & OpeningRange.Fire) == 0 &&
             HasTailwind(request) ? 10 : 0;
+        int ambushFollowUp = request.Kind == BattleStatKind.Attack &&
+            titleBattleTraits.GetValueOrDefault(leader)?.OpeningAttackRange == true &&
+            request.Opponent is { } ambushTarget && ambushTarget.Defending != request.Self.Defending &&
+            ambushPanickedTargets.TryGetValue(ambushTarget.Officers[0], out ushort ambusher) && ambusher != leader
+            ? 10 : 0;
+        int ambushAttack = request.Kind == BattleStatKind.Attack && request.Self.AmbushAttack &&
+            titleBattleTraits.TryGetValue(leader, out var ambushTraits) &&
+            (ambushTraits.BowAmbushAttack && request.Self.Troop is >= 9 and <= 12 ||
+             ambushTraits.InfantryAmbushAttack && request.Self.Troop is >= 1 and <= 4) ? 10 : 0;
         request.Delta += strongest + trainingBonus + TitleBattleOrderBonus(request) + lastStandBonus + woundedDefense +
+            ambushFollowUp + ambushAttack +
             openingBonus + longbowBonus + tailwindBonus + waitingBonus + Math.Max(surpriseBonus, Math.Max(firstNormalBonus, firstAttackBonus));
     }
 
@@ -670,10 +729,12 @@ public sealed partial class TitleMod
 
     private void ClearWaitingState()
     {
+        ambushPanickedTargets.Clear();
         attackedThisAction.Clear();
         endedActions.Clear();
         waitingUnits.Clear();
         waitedFirstAction.Clear();
+        usedWaitingMoraleGuard.Clear();
         lastDefender = ushort.MaxValue;
     }
 

@@ -1893,7 +1893,7 @@ Void Dispose()
 | 33 | `ReadEntityValue` | 무장·도시 참조와 필드 종류·번호로 값을 읽음 |
 | 34 | `SetEntityValue` | 같은 필드 지정으로 지원되는 값에 대입 |
 | 35 | `AddEntityValue` | 지원되는 수치 필드에 부호 있는 변화량을 더함 |
-| 36 | `AddFriendshipTokens` | 대상 무장과의 친밀 표식을 지정량 변경 |
+| 36 | `AddFriendshipTokens` | 주인공의 친밀 표식 보유량을 지정량 변경. 개별 무장과의 친밀도에는 적용되지 않음 |
 | 37 | `ReadOfficerAffiliation` | 무장의 도시·세력·신분 등 소속 자료를 읽음 |
 | 38 | `ReadCityAffiliation` | 도시의 세력·군단·담당 무장을 읽음 |
 | 39 | `QueryOfficerActionAvailability` | 무장과 행동 종류로 명령 사용 가능 여부를 조회 |

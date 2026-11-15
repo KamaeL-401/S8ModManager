@@ -7,6 +7,9 @@ public sealed partial class TitleMod
     private const int LargeEstateCapacityBonus = 1000;
     private const int PrivateTrainingLimit = 100;
     private const int PrivateTrainingMaximumBonus = 20;
+    private const int DrillTrainingBonus = 5;
+    private const int ImprovedDrillTrainingBonus = 10;
+    private const int GrandDrillTrainingBonus = 15;
     private System.Action? confirmPrivateRecruitment;
     private (ulong Session, ushort Officer, ushort Count, string? Message)? privateRecruitmentResult;
 
@@ -83,8 +86,17 @@ public sealed partial class TitleMod
     }
 
     private static bool CanFieldPrivateTroops(string[] effects) =>
+        PrivateRecruitmentTier(effects) > 0 || PrivateTrainingGain(effects) > 0;
+
+    private static int PrivateRecruitmentTier(string[] effects) =>
         effects.Any(effect => effect.AsSpan().TrimEnd('*') is
-            "모병" or "모병+" or "대량모병" or "대량모병+" or "사병훈련" or "사병훈련+" or "사병연병");
+            "모병+" or "대량모병" or "대량모병+" or "사병훈련+" or "사병연병" or "징병+" or "징집" or "의용병모집") ? 2
+        : effects.Any(effect => effect.AsSpan().TrimEnd('*') is "모병" or "사병훈련" or "징병") ? 1 : 0;
+
+    private static int PrivateTrainingGain(string[] effects) =>
+        effects.Any(effect => effect.AsSpan().TrimEnd('*') is
+            "사병훈련+" or "사병연병" or "집단훈련+" or "집단연병") ? 20
+        : effects.Any(effect => effect.AsSpan().TrimEnd('*') is "사병훈련" or "집단훈련") ? 10 : 0;
 
     private void OpenPrivateTraining()
     {
@@ -102,8 +114,7 @@ public sealed partial class TitleMod
         }
 
         var effects = referenceEffects[title];
-        int gain = effects.Any(effect => effect.TrimEnd('*') is "사병훈련+" or "사병연병") ? 20
-            : effects.Any(effect => effect.TrimEnd('*') == "사병훈련") ? 10 : 0;
+        int gain = PrivateTrainingGain(effects);
         if (gain == 0 || current.PrivateTraining >= PrivateTrainingLimit)
         {
             EventEffects.Say(World, id, gain == 0 ? "사병 훈련 효과가 있는 위명을 착용해야 합니다."
@@ -111,7 +122,16 @@ public sealed partial class TitleMod
             return;
         }
 
-        byte training = (byte)Math.Min(PrivateTrainingLimit, current.PrivateTraining + gain);
+        int drillBonus = 0;
+        foreach (string effect in effects)
+            drillBonus = Math.Max(drillBonus, effect.AsSpan().TrimEnd('*') switch
+            {
+                "교련" => DrillTrainingBonus,
+                "교련+" or "공개 교련" => ImprovedDrillTrainingBonus,
+                "대교련" => GrandDrillTrainingBonus,
+                _ => 0
+            });
+        byte training = (byte)Math.Min(PrivateTrainingLimit, current.PrivateTraining + gain + drillBonus);
         if (!EventEffects.OpenPrivateTraining(current.PrivateSoldiers, current.PrivateTraining, training))
             return;
 
@@ -150,9 +170,7 @@ public sealed partial class TitleMod
         ushort capacity = effects.Any(effect => effect.TrimEnd('*') == "대영지")
             ? (ushort)Math.Min(ushort.MaxValue, baseCapacity + LargeEstateCapacityBonus)
             : baseCapacity;
-        bool advanced = effects.Any(effect => effect.TrimEnd('*') is "모병+" or "대량모병" or "대량모병+" or "사병훈련+" or "사병연병");
-        int recruits = advanced ? improved
-            : effects.Any(effect => effect.TrimEnd('*') is "모병" or "사병훈련") ? standard : 0;
+        int recruits = PrivateRecruitmentTier(effects) switch { 2 => improved, 1 => standard, _ => 0 };
 
         var resources = World.GetPlayer().Resources;
         int count = Math.Min(recruits, Math.Max(0, capacity - (current?.PrivateSoldiers ?? 0)));

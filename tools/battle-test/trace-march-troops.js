@@ -9,9 +9,9 @@ let pendingMarch = 0;
 let activeMarch = 0;
 Interceptor.attach(game.base.add(0x194a050), {
     onEnter(args) {
-        this.march = ++marchSequence;
+        const march = ++marchSequence;
         activeMarch = 0;
-        pendingMarch = this.march;
+        pendingMarch = march;
         const units = [];
         for (let index = 0; index < 10; ++index) {
             const unit = args[0].add(0x48 + index * 0x48);
@@ -19,13 +19,7 @@ Interceptor.attach(game.base.add(0x194a050), {
             if (!leader.isNull())
                 units.push({ index, officer: leader.add(8).readU16(), soldiers: unit.add(0x28).readU32() });
         }
-        send({ event: "march-packet", march: this.march, caller: this.returnAddress.sub(game.base).toUInt32(), units });
-    },
-    onLeave(result) {
-        if ((result.toUInt32() & 0xff) === 0 && pendingMarch === this.march) {
-            pendingMarch = 0;
-            send({ event: "march-rejected", march: this.march });
-        }
+        send({ event: "march-packet", march, caller: this.returnAddress.sub(game.base).toUInt32(), units });
     },
 });
 
@@ -65,21 +59,20 @@ for (const site of [0x194c60c, 0x194c8bf]) {
     });
 }
 
-Interceptor.attach(game.base.add(0x1d5e3f0), {
-    onEnter(args) {
-        const caller = this.returnAddress.sub(game.base).toUInt32();
-        if (!pendingMarch || (caller !== 0x194c616 && caller !== 0x194c8c9))
+// The mod checks the original return address in both march and deployment hooks.
+for (const caller of [0x194c616, 0x194c8c9]) {
+    Interceptor.attach(game.base.add(caller), function () {
+        if (!pendingMarch)
             return;
-        const formation = args[0];
+        const formation = this.context.rsi;
         const leader = formation.add(8).readPointer();
         if (!leader.isNull())
-            send({ event: "battle-formation-troops", march: pendingMarch, caller,
+            send({ event: "battle-formation-applied", march: pendingMarch, caller,
                 side: caller === 0x194c616 ? "attacker" : "defender",
                 formationRecord: formation.toString(), formationIndex: formation.add(0x68).readU32(),
-                officer: leader.add(8).readU16(),
-                soldiers: args[1].toUInt32() });
-    },
-});
+                officer: leader.add(8).readU16(), soldiers: formation.readU32() });
+    });
+}
 
 Interceptor.attach(game.base.add(0x17b0170), {
     onEnter(args) {

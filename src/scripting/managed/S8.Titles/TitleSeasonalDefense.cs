@@ -11,6 +11,10 @@ public sealed partial class TitleMod
     private const uint AdvancedGateRepairBonus = 30;
     private const uint FortificationBonus = 30;
     private const uint WaterManagementBonus = 10;
+    private const uint ShopExpansionBonus = 10;
+    private const uint ImprovedShopExpansionBonus = 20;
+    private const int TradeGoldBonus = 50;
+    private const int ImprovedTradeGoldBonus = 100;
     private static readonly (CityValue Field, CityValue Limit)[] ReformFields =
     [
         (CityValue.Development, CityValue.DevelopmentLimit),
@@ -25,7 +29,8 @@ public sealed partial class TitleMod
 
     private void ApplyTitleDomesticBonus(DomesticActivityInfo activity)
     {
-        if (activity.Kind is not (DomesticActivityKind.GateRepair or DomesticActivityKind.Cultivation))
+        if (activity.Kind is not (DomesticActivityKind.GateRepair or DomesticActivityKind.Cultivation or
+            DomesticActivityKind.Commerce))
             return;
 
         ushort officer = activity.Officer.GetComponent<OfficerComponent>()!.Id;
@@ -33,15 +38,25 @@ public sealed partial class TitleMod
             is not { } title || !referenceEffects.TryGetValue(title, out var effects))
             return;
 
+        if (activity.Kind == DomesticActivityKind.Commerce)
+        {
+            int gold = effects.Any(effect => effect.AsSpan().TrimEnd('*') is "장사+") ? ImprovedTradeGoldBonus
+                : effects.Any(effect => effect.AsSpan().TrimEnd('*') is "장사") ? TradeGoldBonus : 0;
+            if (gold > 0)
+                World.Officer(officer).Gold += gold;
+        }
+
         uint bonus = 0;
         foreach (string effect in effects)
             bonus = Math.Max(bonus, (activity.Kind, effect.TrimEnd('*')) switch
             {
                 (DomesticActivityKind.GateRepair, "개수") => GateRepairBonus,
-                (DomesticActivityKind.GateRepair, "개수+") => ImprovedGateRepairBonus,
+                (DomesticActivityKind.GateRepair, "개수+" or "건축+") => ImprovedGateRepairBonus,
                 (DomesticActivityKind.GateRepair, "개수++") => AdvancedGateRepairBonus,
                 (DomesticActivityKind.GateRepair, "축성") => FortificationBonus,
                 (DomesticActivityKind.Cultivation, "치수") => WaterManagementBonus,
+                (DomesticActivityKind.Commerce, "증축") => ShopExpansionBonus,
+                (DomesticActivityKind.Commerce, "증축+" or "점포개수") => ImprovedShopExpansionBonus,
                 _ => 0u
             });
         if (bonus == 0 ||
@@ -49,9 +64,12 @@ public sealed partial class TitleMod
             return;
 
         var city = World.GetCity(cityId).GetComponent<CityAdministrationComponent>()!;
-        var (field, cap) = activity.Kind == DomesticActivityKind.GateRepair
-            ? (CityValue.Defense, CityValue.DefenseLimit)
-            : (CityValue.Development, CityValue.DevelopmentLimit);
+        var (field, cap) = activity.Kind switch
+        {
+            DomesticActivityKind.GateRepair => (CityValue.Defense, CityValue.DefenseLimit),
+            DomesticActivityKind.Commerce => (CityValue.Commerce, CityValue.CommerceLimit),
+            _ => (CityValue.Development, CityValue.DevelopmentLimit)
+        };
         uint current = city.Get(field);
         uint limit = city.Get(cap);
         if (current < limit)

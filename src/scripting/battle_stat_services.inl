@@ -202,7 +202,7 @@ std::int64_t dispatch_battle_stat(int kind, int amount, const BattleStatUnit &un
   battle_stat_unit = nullptr;
   battle_stat_dispatching = false;
   requested_battle_activations = previous;
-  const auto delta = (kind == 3 || kind == 7) && battle_stat_loss_prevented ? -static_cast<std::int64_t>(amount)
+  const auto delta = (kind == 3 || kind == 7 || kind == 39) && battle_stat_loss_prevented ? -static_cast<std::int64_t>(amount)
                    : kind == 5 ? (std::min)(starting_tactic_uses_delta.value_or(0), battle_stat_delta) : battle_stat_delta;
   const bool ineffective_stat = (kind == 0 || kind == 1) &&
                                 ((amount == 0 && delta < 0) || (amount == INT32_MAX && delta > 0));
@@ -216,9 +216,10 @@ ui_detail::Hook tactic_status_chance_hook{}, ambush_status_hook{};
 ui_detail::Hook private_troop_deployment_hook{}, private_troop_settlement_hook{};
 ui_detail::Hook private_troop_march_hook{};
 void *sortie_private_draft_owner = nullptr;
-void *sortie_private_draft_leader = nullptr;
-int sortie_private_draft_count = 0;
-thread_local int marching_private_troops = 0;
+// The UI and march run on different threads. Publish the officer ID and count together.
+std::atomic<std::uint32_t> sortie_private_draft{};
+thread_local bool player_march = false;
+bool trace_private_sortie = false;
 
 int sortie_private_troop_capacity(void *leader, std::uint32_t regular) {
   auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
@@ -240,12 +241,20 @@ void update_sortie_private_troops(void *scene) {
     return;
   auto *unit = static_cast<std::byte *>(scene) + 0x288 + index * 0x48;
   auto *leader = native_field<void *>(unit, 0);
+  const auto officer = leader ? native_field<std::uint16_t>(leader, 8) : UINT16_MAX;
+  const auto officer_key = static_cast<std::uint32_t>(officer) << 16;
   const auto regular = native_field<std::uint32_t>(unit, 0x28);
   auto *owner = native_field<void *>(scene, 0x958);
-  if (sortie_private_draft_owner != owner) {
+  const bool owner_changed = sortie_private_draft_owner != owner;
+  if (owner_changed) {
+    if (trace_private_sortie) {
+      log_trait(L"private sortie owner thread=" + std::to_wstring(GetCurrentThreadId()) +
+                L" old=" + std::to_wstring(reinterpret_cast<std::uintptr_t>(sortie_private_draft_owner)) +
+                L" new=" + std::to_wstring(reinterpret_cast<std::uintptr_t>(owner)) +
+                L" clearing=" + std::to_wstring(static_cast<std::uint16_t>(sortie_private_draft.load())));
+    }
     sortie_private_draft_owner = owner;
-    sortie_private_draft_leader = nullptr;
-    sortie_private_draft_count = 0;
+    sortie_private_draft.store(0);
   }
   static NativeInputBuffer keypad;
   static bool pending = false;
@@ -272,7 +281,7 @@ void update_sortie_private_troops(void *scene) {
   const auto count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
   const bool new_layout = active_scene != scene || active_soldier_heading != soldier_heading ||
                           (heading && count == 229);
-  if (new_layout || active_leader != leader || active_regular != regular) {
+  if (new_layout || owner_changed || active_leader != leader || active_regular != regular) {
     if (new_layout) {
       heading = nullptr;
       number = nullptr;
@@ -285,8 +294,11 @@ void update_sortie_private_troops(void *scene) {
     active_leader = leader;
     active_regular = regular;
     const int maximum = sortie_private_troop_capacity(leader, regular);
-    set_native_slider_range(slider, 0, maximum,
-                            sortie_private_draft_leader == leader ? sortie_private_draft_count : 0);
+    auto draft = sortie_private_draft.load();
+    const bool selected = draft != 0 && (draft & 0xFFFF0000u) == officer_key;
+    set_native_slider_range(slider, 0, maximum, selected ? static_cast<std::uint16_t>(draft) : 0);
+    if (selected)
+      sortie_private_draft.compare_exchange_strong(draft, officer_key | static_cast<std::uint32_t>(slider.value));
   }
   const auto visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
   // With no listening mod there is no private troop feature, so the row stays hidden.
@@ -342,8 +354,13 @@ void update_sortie_private_troops(void *scene) {
 
   const bool active = !pending && native_field<void *>(canvas_input(), 0x5C0) == scene;
   if (handle_native_slider_input(slider, active)) {
-    sortie_private_draft_leader = leader;
-    sortie_private_draft_count = slider.value;
+    sortie_private_draft.store(officer_key | static_cast<std::uint32_t>(slider.value));
+    if (trace_private_sortie) {
+      log_trait(L"private sortie slider thread=" + std::to_wstring(GetCurrentThreadId()) +
+                L" owner=" + std::to_wstring(reinterpret_cast<std::uintptr_t>(owner)) +
+                L" leader=" + std::to_wstring(reinterpret_cast<std::uintptr_t>(leader)) +
+                L" selected=" + std::to_wstring(slider.value));
+    }
   }
   const bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
   const bool clicked = !down && left_down;
@@ -354,34 +371,30 @@ void update_sortie_private_troops(void *scene) {
       y < row_top + 6 || y >= row_top + 54)
     return;
   pending = true;
-  keypad.input_number(native_ui_module, slider.value, 0, slider.maximum, [leader, owner, scene](bool accepted, int count) {
+  keypad.input_number(native_ui_module, slider.value, 0, slider.maximum, [leader, officer_key, owner, scene](bool accepted, int count) {
     pending = false;
     if (accepted && active_scene == scene && active_leader == leader && sortie_private_draft_owner == owner) {
       slider.value = std::clamp(count, slider.minimum, slider.maximum);
-      sortie_private_draft_leader = leader;
-      sortie_private_draft_count = slider.value;
+      sortie_private_draft.store(officer_key | static_cast<std::uint32_t>(slider.value));
     }
   });
 }
 
 bool march_with_private_troops(void *march) {
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
-  int assigned = 0;
-  if ((caller == 0x195D448 || caller == 0x195DDD7) && sortie_private_draft_count > 0) {
-    // The submitted march owns its unit records after the sortie screen closes.
-    for (int index = 0; index < 10; ++index) {
-      auto *unit = static_cast<std::byte *>(march) + 0x48 + index * 0x48;
-      if (native_field<void *>(unit, 0) == sortie_private_draft_leader) {
-        assigned = std::exchange(sortie_private_draft_count, 0);
-        sortie_private_draft_leader = nullptr;
-        break;
-      }
-    }
+  const bool player_sortie = caller == 0x143FD53 || caller == 0x195D448 || caller == 0x195DDD7;
+  // The player can edit the formation while the original march is running.
+  if (trace_private_sortie) {
+    log_trait(L"private sortie begin caller=" + std::to_wstring(caller) +
+              L" thread=" + std::to_wstring(GetCurrentThreadId()) +
+              L" selected=" + std::to_wstring(static_cast<std::uint16_t>(sortie_private_draft.load())));
   }
-  const auto previous = std::exchange(marching_private_troops, assigned);
+  const bool previous = std::exchange(player_march, player_sortie);
   const auto original = reinterpret_cast<bool (*)(void *)>(private_troop_march_hook.original);
   const auto result = original(march);
-  marching_private_troops = previous;
+  if (player_sortie && !previous)
+    sortie_private_draft.store(0);
+  player_march = previous;
   return result;
 }
 
@@ -398,9 +411,23 @@ void set_deployed_soldiers(void *formation, std::uint32_t soldiers) {
       request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
       request.self.record.soldiers = soldiers;
       request.tactic = native_field<std::uint8_t>(formation, 0x68) | (caller == 0x194C8C9 ? 0x100 : 0);
-      const int assigned = caller == 0x194C616 ? marching_private_troops : 0;
-      soldiers += static_cast<std::uint32_t>(std::clamp<std::int64_t>(
+      int assigned = 0;
+      if (caller == 0x194C616 && player_march) {
+        auto draft = sortie_private_draft.load();
+        if ((draft >> 16) == request.self.record.officers[0] &&
+            sortie_private_draft.compare_exchange_strong(draft, 0))
+          assigned = static_cast<std::uint16_t>(draft);
+      }
+      const auto added = static_cast<std::uint32_t>(std::clamp<std::int64_t>(
           dispatch_battle_stat(31, assigned, request), 0, UINT16_MAX - soldiers));
+      if (trace_private_sortie) {
+        log_trait(L"private sortie deploy caller=" + std::to_wstring(caller) +
+                  L" thread=" + std::to_wstring(GetCurrentThreadId()) +
+                  L" leader=" + std::to_wstring(reinterpret_cast<std::uintptr_t>(leader)) +
+                  L" assigned=" + std::to_wstring(assigned) +
+                  L" regular=" + std::to_wstring(soldiers) + L" added=" + std::to_wstring(added));
+      }
+      soldiers += added;
     }
   }
   original(formation, soldiers);
@@ -445,6 +472,12 @@ std::uintptr_t settle_deployed_soldiers(void *result, void *city) {
 }
 
 void install_private_troop_hooks(std::uintptr_t module) {
+  wchar_t executable[MAX_PATH];
+  const auto length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+  if (length && length < MAX_PATH) {
+    const auto marker = std::filesystem::path(executable).parent_path() / L"scripts" / L"trace_private_sortie";
+    trace_private_sortie = GetFileAttributesW(marker.c_str()) != INVALID_FILE_ATTRIBUTES;
+  }
   const auto settlement = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1E4E5B0),
       reinterpret_cast<void *>(&settle_deployed_soldiers));
   const auto deployment = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1D5E3F0),
@@ -473,6 +506,7 @@ ui_detail::Hook ambush_forecast_hook{}, ambush_forecast_chance_hook{};
 ui_detail::Hook status_eligibility_hook{}, status_extension_hook{};
 thread_local bool resolving_tactic_status = false;
 thread_local void *ambush_forecast_caster = nullptr;
+thread_local void *ambush_forecast_target = nullptr;
 
 int resolve_status_chance(int chance, void *caster, void *target, void *tactic,
                           int status, BattleActivations *activations) {
@@ -512,13 +546,22 @@ void *ambush_status(void *context, void *result, void *target, int duration, int
   // The ambush attack passes its caster in the status context and keeps the stock duration.
   if (reinterpret_cast<std::uintptr_t>(_ReturnAddress()) != native_ui_module + 0x1E3C5EB)
     return original(context, result, target, duration, chance);
+  constexpr std::uint8_t panic = 3;
+  const auto status = native_field<std::uint8_t>(context, 8);
+  auto *caster = native_field<void *>(context, 0x10);
   BattleActivations activations;
-  const auto adjusted = resolve_status_chance(chance, native_field<void *>(context, 0x10), target,
-                                               nullptr, native_field<std::uint8_t>(context, 8), &activations);
+  const auto adjusted = resolve_status_chance(chance, caster, target, nullptr, status, &activations);
   auto *applied = original(context, result, target, duration, adjusted);
   const auto outcome = native_field<std::uint8_t>(result, 0);
-  if (outcome == 1 || outcome == 5 || outcome == 6)
+  if (outcome == 1 || outcome == 5 || outcome == 6) {
+    if (status == panic && battle_stat_watched.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
+      std::unique_lock guard(dispatch_lock, std::try_to_lock);
+      BattleStatUnit record{};
+      if (guard && read_battle_stat_unit(caster, record.self) && read_battle_stat_unit(target, record.opponent))
+        dispatch_battle_stat(40, 0, record);
+    }
     activations.show();
+  }
   return applied;
 }
 
@@ -526,7 +569,12 @@ void forecast_ambush_status(void *view, void *result, void *action) {
   const auto original = reinterpret_cast<decltype(&forecast_ambush_status)>(ambush_forecast_hook.original);
   // The forecast reads the caster from the action, but the chance call only uses the target.
   auto *previous = std::exchange(ambush_forecast_caster, native_field<void *>(action, 8));
+  const auto target_at_cursor = reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1E24C50);
+  auto *previous_target = std::exchange(ambush_forecast_target,
+      native_field<std::uint8_t>(action, 0x1D8) && !native_field<std::uint8_t>(action, 0x1D9)
+          ? target_at_cursor(action) : nullptr);
   original(view, result, action);
+  ambush_forecast_target = previous_target;
   ambush_forecast_caster = previous;
 }
 
@@ -706,6 +754,17 @@ bool battle_command_auto_wait(void *state) {
 ui_detail::Hook normal_attack_hook{}, burn_unit_hook{};
 ui_detail::Hook normal_attack_range_hook{}, normal_attack_context_hook{};
 thread_local void *normal_attack_execution = nullptr;
+thread_local void *normal_attack_preview = nullptr;
+ui_detail::Hook normal_attack_preview_hook{};
+
+void *preview_normal_attack(void *result, void *action) {
+  const auto original = reinterpret_cast<decltype(&preview_normal_attack)>(normal_attack_preview_hook.original);
+  const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+  auto *previous = std::exchange(normal_attack_preview, caller == 0x1E1A3B3 ? action : nullptr);
+  auto *output = original(result, action);
+  normal_attack_preview = previous;
+  return output;
+}
 
 bool is_active_battle_unit(void *unit) {
   if (!unit || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
@@ -861,6 +920,16 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
       unit.tactic = read_native<std::uint8_t>(static_cast<std::byte *>(tactic) + 8).value_or(0);
       unit.tactic_kind = read_native<std::uint8_t>(static_cast<std::byte *>(tactic) + 0xC).value_or(0);
     }
+  }
+
+  auto *action = normal_attack_execution ? normal_attack_execution : normal_attack_preview;
+  if (kind == 7 && unit.tactic == 0 && unit.opponent.present) {
+    const bool ambush_action = action && native_field<void *>(action, 8) == self &&
+        native_field<void *>(action, 0x20) == opponent &&
+        native_field<std::uint8_t>(action, 0x1D8) && !native_field<std::uint8_t>(action, 0x1D9);
+    const bool ambush_forecast = !normal_attack_execution &&
+        ambush_forecast_caster == self && ambush_forecast_target == opponent;
+    unit.self.reserved[1] = ambush_action || ambush_forecast;
   }
 
   if (normal_attack_commit && kind == 7 && unit.tactic == 0 && unit.opponent.present &&
@@ -1546,6 +1615,17 @@ void *apply_trap_morale(void *context, void *result, void *target, int amount) {
       const auto loss = -static_cast<std::int64_t>(amount);
       const auto extra = defending_trap_rule(*owner, target, 30, static_cast<int>((std::min)(loss, std::int64_t{INT32_MAX})));
       amount -= static_cast<int>((std::min)(extra, static_cast<std::int64_t>(amount) - INT32_MIN));
+    }
+  }
+  if (amount < 0 && battle_stat_watched.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
+    std::unique_lock guard(dispatch_lock, std::try_to_lock);
+    BattleStatUnit record{};
+    if (guard && read_battle_stat_unit(target, record.self) && record.self.morale > 0) {
+      BattleActivations activations;
+      const auto loss = static_cast<int>((std::min)(-static_cast<std::int64_t>(amount), std::int64_t{INT32_MAX}));
+      const auto delta = dispatch_battle_stat(39, loss, record, &activations);
+      if (delta != 0)
+        amount = -static_cast<int>(std::clamp<std::int64_t>(loss + delta, 0, INT32_MAX));
     }
   }
   return original(context, result, target, amount);

@@ -20,9 +20,10 @@ const destinations = new Set();
 if (!Array.isArray(placement))
     throw new Error("배치 설정은 목록이어야 합니다.");
 for (const entry of placement) {
-    const { officer, x, y } = entry ?? {};
-    if (![officer, x, y].every(Number.isSafeInteger) || officer < 0 || officer > 65535)
-        throw new Error("배치에는 장수 번호와 정수 칸 좌표가 필요합니다.");
+    const { officer, x, y, side = 0, ambush = false } = entry ?? {};
+    if (![officer, x, y].every(Number.isSafeInteger) || officer < 0 || officer > 65535 ||
+        ![0, 1].includes(side) || typeof ambush !== "boolean")
+        throw new Error("배치에는 장수 번호, 정수 칸 좌표, 올바른 진영이 필요합니다.");
     const cell = x + "," + y;
     if (officerIds.has(officer) || destinations.has(cell))
         throw new Error("배치에서 장수나 목적지가 겹칩니다.");
@@ -147,6 +148,7 @@ hooks.push(Interceptor.attach(base.add(0x7608D0), {
 
 if (placement.length) {
     const setCell = call(0x1E3C740, "void", ["pointer", "pointer"]);
+    const setAmbush = call(0x1E3C7E0, "void", ["pointer", "uint8"]);
     const getSide = call(0x1E3A710, "uint8", ["pointer"]);
     const initialize = Interceptor.attach(base.add(0x1D8B080), {
         onEnter(args) {
@@ -168,23 +170,23 @@ if (placement.length) {
                     cells.set(cell.add(8).readS32() + "," + cell.add(12).readS32(), cell);
             }
             const end = collection.add(0x28).readPointer();
-            const allies = new Map();
+            const units = new Map();
             for (let item = collection.add(0x20).readPointer(); item.compare(end) < 0; item = item.add(8)) {
                 const unit = item.readPointer();
-                if (!unit.readPointer().equals(base.add(0x2718188)) || getSide(unit) !== 0)
+                if (!unit.readPointer().equals(base.add(0x2718188)))
                     continue;
                 const model = unit.add(8).readPointer();
                 const officer = model.add(0x60).readPointer().add(8).readU16();
-                allies.set(officer, { unit, cell: model.add(0x40).readPointer() });
+                units.set(officer, { unit, cell: model.add(0x40).readPointer(), side: getSide(unit) });
             }
-            const moves = placement.map(({ officer, x, y }) => {
-                const from = allies.get(officer);
-                if (!from || from.cell.isNull())
-                    throw new Error("출진한 아군 장수를 찾을 수 없습니다. " + officer);
+            const moves = placement.map(({ officer, x, y, side = 0, ambush = false }) => {
+                const from = units.get(officer);
+                if (!from || from.side !== side || from.cell.isNull())
+                    throw new Error("지정한 진영에서 출진 장수를 찾을 수 없습니다. " + officer);
                 const cell = cells.get(x + "," + y);
                 if (!cell || cell.add(0x10).readPointer().add(8).readU8() === 0)
                     throw new Error("배치할 수 없는 지형입니다. " + x + "," + y);
-                return { ...from, to: cell };
+                return { ...from, to: cell, ambush };
             });
             const moving = new Set(moves.map(move => move.unit.toString()));
             for (const { to } of moves) {
@@ -196,9 +198,11 @@ if (placement.length) {
                 if (!cell.isNull() && cell.add(0x18).readPointer().equals(unit))
                     cell.add(0x18).writePointer(NULL);
             }
-            for (const { unit, to } of moves) {
+            for (const { unit, to, ambush } of moves) {
                 setCell(unit, to);
                 to.add(0x18).writePointer(unit);
+                if (ambush)
+                    setAmbush(unit, 1);
             }
             send({ event: "battle-placement-applied", placement });
         },

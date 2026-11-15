@@ -1445,10 +1445,12 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       const auto original = reinterpret_cast<int (*)(const wchar_t *, int, int, void *, void *)>(
           chronicle_result_lines_hook.original);
       const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
-      if (caller == 0x1B15CAC && chronicle_display_fame > 0 && text && *text) {
+      if (caller == 0x1B15CAC && chronicle_display_fame > 0) {
         auto annotated = L"위명 명성 +" + std::to_wstring(std::exchange(chronicle_display_fame, 0));
-        annotated += L'\n';
-        annotated += text;
+        if (text && *text) {
+          annotated += L'\n';
+          annotated += text;
+        }
         return original(annotated.c_str(), first_row, indent, rows, row_styles);
       }
       return original(text, first_row, indent, rows, row_styles);
@@ -1546,6 +1548,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1D85AC0, reinterpret_cast<void *>(&next_battle_action_state), &next_action_state_hook},
         {0x1D79C50, reinterpret_cast<void *>(&battle_command_auto_wait), &command_auto_wait_hook},
         {0x1E19C50, reinterpret_cast<void *>(&execute_normal_attack), &normal_attack_hook},
+        {0x1E1F740, reinterpret_cast<void *>(&preview_normal_attack), &normal_attack_preview_hook},
         {0x1E25D00, reinterpret_cast<void *>(&normal_attack_range), &normal_attack_range_hook},
         {0x1E17300, reinterpret_cast<void *>(&normal_attack_context), &normal_attack_context_hook},
         {0x1E491A0, reinterpret_cast<void *>(&apply_unit_burn), &burn_unit_hook},

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment, BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower, TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive, TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview, TrapDetection, TrapMorale, PrivateTroopDeployment, PrivateTroopSettlement, PrivateTroopSettled, PrivateTroopCapacity, TacticCommitted, NormalAttackCommitted, BowTacticAvailability, TacticDefenseCommitted }
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment, BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower, TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive, TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview, TrapDetection, TrapMorale, PrivateTroopDeployment, PrivateTroopSettlement, PrivateTroopSettled, PrivateTroopCapacity, TacticCommitted, NormalAttackCommitted, BowTacticAvailability, TacticDefenseCommitted, MoraleLoss, AmbushPanicSucceeded }
 
 public enum TacticAreaPattern { ThroughTarget = 3, AroundTarget = 9 }
 public enum BattleStatusSource { Direct, Trap, SelfTriggered, BattleEvent }
@@ -15,7 +15,7 @@ internal struct BattleStatSideRecord
     public byte Terrain, Troop, Side;
     public byte BattleDay;
     public byte HasPosition;
-    private byte reserved1;
+    public byte AmbushAttack;
     private ushort reserved2;
 }
 
@@ -42,6 +42,7 @@ public sealed unsafe class BattleStatSide
         Position = side.HasPosition != 0 ? (side.Unit.X, side.Unit.Y) : null;
         Troop = side.Troop;
         Defending = side.Side != 0;
+        AmbushAttack = side.AmbushAttack != 0;
         var officers = new ushort[3];
         var traits = new ushort[3][];
         for (int member = 0; member < 3; ++member)
@@ -65,6 +66,7 @@ public sealed unsafe class BattleStatSide
     public byte Troop { get; }
     // On the defending side of the battle (the side game effect 183 applies to).
     public bool Defending { get; }
+    public bool AmbushAttack { get; }
     public IReadOnlyList<ushort> Officers { get; }
     public IReadOnlyList<IReadOnlyList<ushort>> Traits { get; }
 }
@@ -131,7 +133,7 @@ public sealed class BattleStatRequest
     // TacticUses only: the initial count and its optional upper bound.
     public int? StartingUses { get; set; }
     public int? StartingUsesLimit { get; set; }
-    // BurnDamage and BurnMorale only: prevents the loss regardless of Delta.
+    // BurnDamage, BurnMorale and MoraleLoss only: prevents the loss regardless of Delta.
     public bool PreventLoss { get; set; }
     public TacticAreaPattern? Area { get; set; }
     public long Delta { get; set; }
@@ -283,7 +285,7 @@ public sealed unsafe partial class GameWorld
         }
         else
             battleStatRequested?.Invoke(request);
-        if (request.PreventLoss && request.Kind is (BattleStatKind.BurnDamage or BattleStatKind.BurnMorale))
+        if (request.PreventLoss && request.Kind is (BattleStatKind.BurnDamage or BattleStatKind.BurnMorale or BattleStatKind.MoraleLoss))
             Native.Call(Operation.AddBattleStat, argument: 1);
         else if (request.Delta != 0)
             Native.Call(Operation.AddBattleStat, unchecked((ulong)request.Delta));

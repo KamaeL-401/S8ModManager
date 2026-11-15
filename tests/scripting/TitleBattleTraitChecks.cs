@@ -565,13 +565,19 @@ internal static class TitleBattleTraitChecks
         refresh.Invoke(mod, [titles]);
         CheckInspection(1, 10, 0);
 
+        titles[1] = new(60, "참모");
+        titles[2] = new(60, "고론탁설");
+        refresh.Invoke(mod, [titles]);
         foreach (var (officer, kind, expected) in new[]
         {
             (6, SchemeKind.Sabotage, 8),
             (6, SchemeKind.Incite, 0),
-            (7, SchemeKind.Sabotage, 0),
+            (7, SchemeKind.Sabotage, 8),
             (7, SchemeKind.Incite, 8),
-            (1, SchemeKind.Incite, 0)
+            (1, SchemeKind.Sabotage, 4),
+            (1, SchemeKind.Incite, 0),
+            (2, SchemeKind.Sabotage, 0),
+            (2, SchemeKind.Incite, 8)
         })
         {
             var request = new SchemeRequest(1, kind, 0, (ushort)officer, 43) { Delta = 3 };
@@ -755,14 +761,27 @@ internal static class TitleBattleTraitChecks
             if (openingUnits[0].Soldiers != 800 || openingUnits[1].Soldiers != 1000 || openingUnits[2].Soldiers != 800)
                 throw new InvalidOperationException("Neighbor recovery affected an enemy, exceeded capacity, or triggered twice.");
             ++checks;
+            onEvent.Invoke(mod, [ScriptEvent.BattleSessionEnded, 0, 0]);
+            openingUnits[0].Soldiers = 0;
+            onEvent.Invoke(mod, [ScriptEvent.BattleTurnStarted, 0, 1]);
+            openingUnits[0].Soldiers = 850;
+            onEvent.Invoke(mod, [ScriptEvent.BattleTurnStarted, 0, 2]);
+            openingUnits[0].Soldiers = 700;
+            openingUnits[1].Soldiers = 950;
+            onEvent.Invoke(mod, [ScriptEvent.BattleTurnEnded, 0, 2]);
+            if (openingUnits[0].Soldiers != 800 || openingUnits[1].Soldiers != 1000 || openingUnits[2].Soldiers != 800)
+                throw new InvalidOperationException("Neighbor recovery did not apply to a unit first observed on day two.");
+            ++checks;
             using var balanceJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "title-balance.json")));
             foreach (var group in balanceJson.RootElement.GetProperty("chronicleFameByGroup").EnumerateObject())
             {
                 int groupId = int.Parse(group.Name, System.Globalization.CultureInfo.InvariantCulture);
                 int reward = group.Value.GetProperty("points").GetInt32();
-                foreach (var ending in group.Value.GetProperty("endings").EnumerateObject())
+                int[] endings = group.Value.GetProperty("endings").EnumerateObject()
+                    .Select(ending => int.Parse(ending.Name, System.Globalization.CultureInfo.InvariantCulture))
+                    .ToArray();
+                foreach (int stageId in endings)
                 {
-                    int stageId = int.Parse(ending.Name, System.Globalization.CultureInfo.InvariantCulture);
                     save.Set(titleSaveKey, new Dictionary<ushort, TitleMod.OfficerTitle> { [1] = new(60, null) });
                     resultFame = 0;
                     onEvent.Invoke(mod, [ScriptEvent.ChronicleResultRequested, groupId, stageId]);
@@ -771,8 +790,46 @@ internal static class TitleBattleTraitChecks
                     onEvent.Invoke(mod, [ScriptEvent.ChronicleEventCompleted, groupId, stageId]);
                     if (save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)![1].Points != 60 + reward)
                         throw new InvalidOperationException($"Incorrect settlement for chronicle {groupId}, stage {stageId}.");
-                    checks += 2;
+                    using var reloaded = new GameWorld(scriptAssembly: typeof(int).Assembly);
+                    reloaded.BeginSession(1);
+                    var persisted = reloaded.SaveData.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)?[1];
+                    if (persisted?.Points != 60 + reward || persisted.CompletedStories is not [var story] ||
+                        story != $"chronicle.{groupId}")
+                        throw new InvalidOperationException($"Incorrect saved reward for chronicle {groupId}, stage {stageId}.");
+                    checks += 3;
+
+                    foreach (int replayStage in endings)
+                    {
+                        resultFame = 0;
+                        onEvent.Invoke(mod, [ScriptEvent.ChronicleResultRequested, groupId, replayStage]);
+                        if (resultFame != 0)
+                            throw new InvalidOperationException($"Repeated preview for chronicle {groupId}, stage {replayStage} after {stageId}.");
+                        onEvent.Invoke(mod, [ScriptEvent.ChronicleEventCompleted, groupId, replayStage]);
+                        if (save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)![1].Points != 60 + reward)
+                            throw new InvalidOperationException($"Repeated settlement for chronicle {groupId}, stage {replayStage} after {stageId}.");
+                        checks += 2;
+                    }
                 }
+            }
+            // The original chronicle graph marks these stages as intermediate.
+            (int Group, int Stage)[] intermediateStages =
+            [
+                (2, 505), (2, 506), (2, 507), (4, 515), (5, 518), (5, 519), (7, 523), (7, 524),
+                (8, 527), (26, 723), (34, 752), (40, 761), (41, 893), (41, 894), (41, 895),
+                (42, 897), (42, 898), (42, 899), (51, 532), (52, 731), (53, 741), (54, 736),
+                (55, 534), (56, 743), (57, 770), (57, 771), (57, 772), (58, 733), (59, 738),
+                (126, 901), (126, 902), (126, 903), (135, 931)
+            ];
+            save.Set(titleSaveKey, new Dictionary<ushort, TitleMod.OfficerTitle> { [1] = new(60, null) });
+            foreach (var (groupId, stageId) in intermediateStages)
+            {
+                resultFame = 0;
+                onEvent.Invoke(mod, [ScriptEvent.ChronicleResultRequested, groupId, stageId]);
+                onEvent.Invoke(mod, [ScriptEvent.ChronicleEventCompleted, groupId, stageId]);
+                var title = save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)![1];
+                if (resultFame != 0 || title.Points != 60 || title.CompletedStories is { Length: > 0 })
+                    throw new InvalidOperationException($"Intermediate chronicle stage awarded fame: {groupId}/{stageId}.");
+                ++checks;
             }
             refresh.Invoke(mod, [new Dictionary<ushort, TitleMod.OfficerTitle> { [40] = new(60, "저돌맹진") }]);
             var rally = type.GetMethod("ApplyActionMorale", instance)!;
@@ -873,8 +930,86 @@ internal static class TitleBattleTraitChecks
                     throw new InvalidOperationException($"토붕와해 against waiting={waitingTarget}: expected {expected}, got {request.Delta}");
                 ++checks;
             }
+            // 동장철벽 halves fire troop losses and 불퇴철진 blocks one morale loss, only while waiting.
+            BattleStatRequest Burn(BattleStatKind kind, bool executing)
+            {
+                BattleStatUnitRecord fire = new();
+                fire.Self.Unit.Officers[0] = 40;
+                fire.Self.Unit.Officers[1] = fire.Self.Unit.Officers[2] = ushort.MaxValue;
+                fire.Self.Unit.Soldiers = 1000;
+                var request = new BattleStatRequest(1, kind, 100, fire, executing);
+                apply.Invoke(mod, [request]);
+                ++checks;
+                return request;
+            }
+            foreach (var (title, waiting) in new[] { ("지장", false), ("지장", true), ("금강불괴", false), ("금강불괴", true) })
+            {
+                onEvent.Invoke(mod, [ScriptEvent.BattleSessionEnded, 0, 0]);
+                refresh.Invoke(mod, [new Dictionary<ushort, TitleMod.OfficerTitle> { [40] = new(60, title) }]);
+                if (waiting)
+                    mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+                int expectedDelta = title == "지장" && waiting ? -50 : 0;
+                if (Burn(BattleStatKind.BurnDamage, true).Delta != expectedDelta)
+                    throw new InvalidOperationException($"{title} burn damage while waiting={waiting}");
+                bool guarded = title == "금강불괴" && waiting;
+                if (Burn(BattleStatKind.BurnMorale, false).PreventLoss != guarded ||
+                    Burn(BattleStatKind.MoraleLoss, true).PreventLoss != guarded ||
+                    Burn(BattleStatKind.BurnMorale, true).PreventLoss)
+                    throw new InvalidOperationException($"{title} morale loss while waiting={waiting}");
+                onEvent.Invoke(mod, [ScriptEvent.BattleSessionEnded, 0, 0]);
+                if (waiting)
+                    mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+                if (Burn(BattleStatKind.BurnMorale, true).PreventLoss != guarded ||
+                    Burn(BattleStatKind.MoraleLoss, true).PreventLoss)
+                    throw new InvalidOperationException($"{title} burn morale loss while waiting={waiting}");
+            }
             actingUnit = 0;
             onEvent.Invoke(mod, [ScriptEvent.BattleSessionEnded, 0, 0]);
+            refresh.Invoke(mod, [new Dictionary<ushort, TitleMod.OfficerTitle>
+            {
+                [40] = new(60, "도적왕"),
+                [41] = new(60, "도적왕")
+            }]);
+            BattleStatUnitRecord ambush = new();
+            ambush.Self.Unit.Officers[0] = 40;
+            ambush.Opponent.Unit.Officers[0] = 42;
+            ambush.Opponent.Present = 1;
+            ambush.Opponent.Side = 1;
+            void CheckFollowUp(BattleStatUnitRecord exchange, ushort attacker, ushort target, int expected)
+            {
+                exchange.Self.Unit.Officers[0] = attacker;
+                exchange.Opponent.Unit.Officers[0] = target;
+                var request = new BattleStatRequest(1, BattleStatKind.Attack, 100, exchange, false);
+                apply.Invoke(mod, [request]);
+                if (request.Delta != expected)
+                    throw new InvalidOperationException($"Unexpected ambush follow-up bonus for {attacker}/{target}.");
+                ++checks;
+            }
+            CheckFollowUp(ambush, 41, 42, 0);
+            apply.Invoke(mod, [new BattleStatRequest(1, BattleStatKind.AmbushPanicSucceeded, 0, ambush, true)]);
+            CheckFollowUp(ambush, 41, 42, 10);
+            CheckFollowUp(ambush, 40, 42, 0);
+            CheckFollowUp(ambush, 41, 43, 0);
+            onEvent.Invoke(mod, [ScriptEvent.BattleTurnEnded, 0, 1]);
+            CheckFollowUp(ambush, 41, 42, 0);
+            foreach (var (title, troop, expected) in new[]
+            {
+                ("책사", 9, 10), ("참모", 9, 10), ("대협객", 1, 10), ("지용겸비", 1, 10),
+                ("참모", 1, 0), ("지용겸비", 9, 0), ("도적왕", 9, 0)
+            })
+            {
+                refresh.Invoke(mod, [new Dictionary<ushort, TitleMod.OfficerTitle> { [40] = new(60, title) }]);
+                ambush.Self.Troop = (byte)troop;
+                ambush.Self.AmbushAttack = 0;
+                var normal = new BattleStatRequest(1, BattleStatKind.Attack, 100, ambush, false);
+                apply.Invoke(mod, [normal]);
+                ambush.Self.AmbushAttack = 1;
+                var surprise = new BattleStatRequest(1, BattleStatKind.Attack, 100, ambush, true);
+                apply.Invoke(mod, [surprise]);
+                if (surprise.Delta - normal.Delta != expected)
+                    throw new InvalidOperationException($"Unexpected ambush attack bonus for {title}/{troop}.");
+                ++checks;
+            }
             save.Set(titleSaveKey, new Dictionary<ushort, TitleMod.OfficerTitle> { [1] = new(60, null) });
             foreach (var (stage, preview, points) in new[] { (505, 0, 60), (508, 8, 68), (508, 0, 68), (510, 0, 68) })
             {
@@ -1051,12 +1186,13 @@ internal static class TitleBattleTraitChecks
             });
             var seasonal = type.GetMethod("ApplySeasonalDefense", instance)!;
             var award = type.GetMethod("AwardSeasonalDomesticActivity", instance)!;
-            var gateRepair = type.GetMethod("ApplyTitleGateRepair", instance)!;
+            var gateRepair = type.GetMethod("ApplyTitleDomesticBonus", instance)!;
             var gateOfficer = application.World.GetOfficer(45);
             foreach (var (title, before, expected) in new[]
             {
                 ("책사", 50L, 60L), ("참모", 50L, 70L), ("신기묘산", 50L, 80L),
-                ("신기묘산", 95L, 100L), ("용사", 50L, 50L)
+                ("신기묘산", 95L, 100L), ("금강불괴", 50L, 80L), ("용사", 50L, 50L),
+                ("수전교자", 50L, 70L), ("상인", 50L, 50L), ("호상", 50L, 50L)
             })
             {
                 seasonalCities[(50, CityValue.Defense)] = before;
@@ -1070,6 +1206,25 @@ internal static class TitleBattleTraitChecks
                 gateRepair.Invoke(mod, [new DomesticActivityInfo(1, gateOfficer, DomesticActivityKind.GateRepair)]);
                 if (seasonalCities[(50, CityValue.Defense)] != expected)
                     throw new InvalidOperationException($"Incorrect gate repair bonus for {title}.");
+                checks += 2;
+            }
+            var shopTitles = save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)!;
+            foreach (var (title, before, expected) in new[]
+            {
+                ("상인", 50L, 60L), ("호상", 50L, 70L), ("호상", 95L, 100L),
+                ("수전교자", 50L, 50L)
+            })
+            {
+                seasonalCities[(50, CityValue.Commerce)] = before;
+                seasonalCities[(50, CityValue.CommerceLimit)] = 100;
+                shopTitles[45] = new(60, title);
+                save.Set(titleSaveKey, shopTitles);
+                gateRepair.Invoke(mod, [new DomesticActivityInfo(1, gateOfficer, DomesticActivityKind.GateRepair)]);
+                if (seasonalCities[(50, CityValue.Commerce)] != before)
+                    throw new InvalidOperationException("Shop expansion applied to gate repair.");
+                gateRepair.Invoke(mod, [new DomesticActivityInfo(1, gateOfficer, DomesticActivityKind.Commerce)]);
+                if (seasonalCities[(50, CityValue.Commerce)] != expected)
+                    throw new InvalidOperationException($"Incorrect shop expansion bonus for {title}.");
                 checks += 2;
             }
             seasonal.Invoke(mod, [new GameDate(208, 4)]);
