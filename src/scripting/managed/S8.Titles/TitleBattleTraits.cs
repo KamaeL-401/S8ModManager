@@ -16,7 +16,8 @@ public sealed partial class TitleMod
         bool PreemptiveAttack, bool BowFallback, bool OutnumberedOpening, bool SpearOpening, bool OpeningOffensive,
         bool RallyOnDefeat, bool SurpriseAttack, bool OpeningConfusion, bool OpeningStatusChance,
         bool BowAmbushConfusion, bool SpearAmbushConfusion, bool OpeningBowAttack, bool OpeningInfantryAttack,
-        bool FormedOpening, bool RallyAfterFirstTactic, bool WoundedDefense);
+        bool FormedOpening, bool RallyAfterFirstTactic, bool WoundedDefense,
+        bool WaitingDefense, bool FirstWaitDefense, bool WaitingTargetTactic);
 
     private volatile Dictionary<ushort, TitleBonuses> titleBattleTraits = [];
     private volatile Dictionary<ushort, int> normalAttackOrders = [];
@@ -38,6 +39,13 @@ public sealed partial class TitleMod
     private readonly HashSet<ushort> usedTacticRally = [];
     private readonly HashSet<(ushort Officer, int Family)> committedTacticFamilies = [];
     private readonly HashSet<ushort> withoutBowTactics = [];
+    // The game has no defend command and keeps no wait state: a unit waited when its
+    // action ended without a normal attack or tactic. It stays waiting until its next action.
+    private readonly HashSet<ushort> attackedThisAction = [];
+    private readonly HashSet<ushort> endedActions = [];
+    private readonly HashSet<ushort> waitingUnits = [];
+    private readonly HashSet<ushort> waitedFirstAction = [];
+    private ushort lastDefender = ushort.MaxValue;
     private readonly Dictionary<ushort, uint> recoveryStartingSoldiers = [];
     private readonly HashSet<ulong> usedNeighborRecovery = [];
     private readonly Dictionary<ulong, uint> neighborRecoveryStartingSoldiers = [];
@@ -50,7 +58,12 @@ public sealed partial class TitleMod
     private const int SurveyInspectionDiscount = 2;
     private const int PatrolInspectionDiscount = 4;
     private const int SchemeBonusPercent = 20;
+    private const int PlotSabotagePercent = 10;
+    private const int TreasuryIncomePercent = 5;
+    private const int ImprovedTreasuryIncomePercent = 10;
+    private const int TaxAdministrationPercent = 5;
     private const int FormationDefense = 10;
+    private const int WaitingDefense = 10;
     private const int MomentumInitiative = 10;
     private const int RecklessAttackBonus = 15;
     private const int BodyguardDefense = 15;
@@ -74,6 +87,7 @@ public sealed partial class TitleMod
         usedWoundedRelief.Clear();
         usedOpeningRange.Clear();
         completedNormalAttacks.Clear();
+        ClearWaitingState();
         usedWoundedDefense.Clear();
         committedAttackTactics.Clear();
         pendingTacticRally.Clear();
@@ -276,7 +290,10 @@ public sealed partial class TitleMod
                     openingConfusion, openingStatusChance, bowAmbushConfusion, spearAmbushConfusion,
                     openingBowAttack, openingInfantryAttack, battle?.Tactics.Contains("정병선진") == true,
                     battle?.Tactics.Contains("일고작기") == true,
-                    battle?.Tactics.Contains("도광양회") == true));
+                    battle?.Tactics.Contains("도광양회") == true,
+                    battle?.Tactics.Any(tactic => tactic is "견벽청야" or "전수위공") == true,
+                    battle?.Tactics.Contains("유적심입") == true,
+                    battle?.Tactics.Contains("토붕와해") == true));
         }
         titleBattleTraits = bonuses;
         normalAttackOrders = attackOrders;
@@ -390,6 +407,8 @@ public sealed partial class TitleMod
         if (request.Kind == BattleStatKind.NormalAttackCommitted)
         {
             completedNormalAttacks.Add(request.Self.Officers[0]);
+            attackedThisAction.Add(request.Self.Officers[0]);
+            waitingUnits.Remove(request.Self.Officers[0]);
             return;
         }
         if (request.Kind == BattleStatKind.TacticDefenseCommitted)
@@ -402,6 +421,11 @@ public sealed partial class TitleMod
         if (request.Kind is BattleStatKind.TacticRange or BattleStatKind.TacticCommitted)
         {
             ushort officer = request.Self.Officers[0];
+            if (request.Kind == BattleStatKind.TacticCommitted)
+            {
+                attackedThisAction.Add(officer);
+                waitingUnits.Remove(officer);
+            }
             if (request.Kind == BattleStatKind.TacticCommitted &&
                 titleBattleTraits.GetValueOrDefault(officer)?.RallyAfterFirstTactic == true && usedTacticRally.Add(officer))
                 pendingTacticRally.Add(officer);
@@ -494,6 +518,13 @@ public sealed partial class TitleMod
 
         int strongest = 0;
         ushort leader = request.Self.Officers[0];
+        // The commit events arrive after the whole exchange. An exchange runs attack, defense,
+        // then the counter's attack and defense, so an attack from the unit that just defended is
+        // its counter; any other attack comes from the acting unit, which no longer waits.
+        if (request.IsExecuting && request.Kind == BattleStatKind.Defense)
+            lastDefender = leader;
+        else if (request.IsExecuting && request.Kind == BattleStatKind.Attack && leader != lastDefender)
+            waitingUnits.Remove(leader);
         bool outnumbered = request.Kind == BattleStatKind.Attack &&
             request.Opponent is { } opponent && opponent.Defending != request.Self.Defending &&
             opponent.Soldiers > request.Self.Soldiers;
@@ -591,12 +622,24 @@ public sealed partial class TitleMod
             surpriseBonus = Math.Max(surpriseBonus, 10);
 
         int woundedDefense = request.Kind == BattleStatKind.Defense ? WoundedDefenseBonus(request.Self) : 0;
+        int waitingBonus = 0;
+        if (titleBattleTraits.TryGetValue(leader, out var waiting))
+        {
+            if (request.Kind == BattleStatKind.Defense && waitingUnits.Contains(leader) &&
+                (waiting.WaitingDefense || waiting.FirstWaitDefense && waitedFirstAction.Contains(leader)))
+                waitingBonus = WaitingDefense;
+            else if (request.Kind == BattleStatKind.Attack && request.Tactic is >= 1 and <= 25 &&
+                waiting.WaitingTargetTactic && !committedAttackTactics.Contains(leader) &&
+                request.Opponent is { } waitingTarget && waitingTarget.Defending != request.Self.Defending &&
+                waitingUnits.Contains(waitingTarget.Officers[0]))
+                waitingBonus = WaitingDefense;
+        }
         int tailwindBonus = request.Kind == BattleStatKind.Attack && request.Tactic is 13 or 16 or 21 &&
             titleBattleTraits.GetValueOrDefault(leader)?.OpeningFireRange == true &&
             (usedOpeningRange.GetValueOrDefault(leader) & OpeningRange.Fire) == 0 &&
             HasTailwind(request) ? 10 : 0;
         request.Delta += strongest + trainingBonus + TitleBattleOrderBonus(request) + lastStandBonus + woundedDefense +
-            openingBonus + longbowBonus + tailwindBonus + Math.Max(surpriseBonus, Math.Max(firstNormalBonus, firstAttackBonus));
+            openingBonus + longbowBonus + tailwindBonus + waitingBonus + Math.Max(surpriseBonus, Math.Max(firstNormalBonus, firstAttackBonus));
     }
 
     private static bool HasTailwind(BattleStatRequest request)
@@ -625,14 +668,31 @@ public sealed partial class TitleMod
             titleBattleTraits.GetValueOrDefault(officer)?.WoundedDefense == true ? 10 : 0;
     }
 
+    private void ClearWaitingState()
+    {
+        attackedThisAction.Clear();
+        endedActions.Clear();
+        waitingUnits.Clear();
+        waitedFirstAction.Clear();
+        lastDefender = ushort.MaxValue;
+    }
+
     private void ApplyActionMorale(BattleWorld battle)
     {
+        lastDefender = ushort.MaxValue;
         if (battle.CurrentEvent is not { ActingUnitId: > 0 } action ||
             battle.FindUnit(action.ActingUnitId)?.GetComponent<BattleUnitComponent>() is not
                 { Soldiers: > 0, Officers: { Count: > 0 } } unit)
             return;
 
         ushort officer = unit.Officers[0].Id;
+        bool waited = !attackedThisAction.Remove(officer);
+        if (waited)
+            waitingUnits.Add(officer);
+        else
+            waitingUnits.Remove(officer);
+        if (endedActions.Add(officer) && waited)
+            waitedFirstAction.Add(officer);
         int morale = pendingTacticRally.Remove(officer) ? 5 : 0;
         if (titleBattleTraits.GetValueOrDefault(officer)?.RallyOnDefeat == true &&
             battle.Destroyed.Any(target => target.Defending != unit.Defending))

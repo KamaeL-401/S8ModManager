@@ -827,6 +827,54 @@ internal static class TitleBattleTraitChecks
             Check(BattleStatKind.Defense, 40, 10, soldiers: 750, capacity: 1000, battleDay: 2);
             Check(BattleStatKind.TacticDefenseCommitted, 40, 0, soldiers: 750, capacity: 1000, battleDay: 2);
             Check(BattleStatKind.Defense, 40, 0, soldiers: 750, capacity: 1000, battleDay: 2);
+            // 견벽청야: an action that ended without an attack or tactic is a wait.
+            actingUnit = 1;
+            mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+            Check(BattleStatKind.Defense, 40, 10, soldiers: 750, capacity: 1000, battleDay: 2);
+            // A counter right after defending keeps the wait; the acting unit's attack ends it.
+            Check(BattleStatKind.Attack, 40, 0);
+            Check(BattleStatKind.Defense, 40, 10, soldiers: 750, capacity: 1000, battleDay: 2);
+            mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+            Check(BattleStatKind.Attack, 40, 0);
+            Check(BattleStatKind.Defense, 40, 0, soldiers: 750, capacity: 1000, battleDay: 2);
+            Check(BattleStatKind.NormalAttackCommitted, 40, 0);
+            mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+            Check(BattleStatKind.Defense, 40, 0, soldiers: 750, capacity: 1000, battleDay: 2);
+            // 유적심입 counts only a wait on the unit's first action of the battle.
+            onEvent.Invoke(mod, [ScriptEvent.BattleSessionEnded, 0, 0]);
+            refresh.Invoke(mod, [new Dictionary<ushort, TitleMod.OfficerTitle> { [40] = new(60, "도적왕") }]);
+            Check(BattleStatKind.TacticCommitted, 40, 0, tactic: 3);
+            mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+            mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+            Check(BattleStatKind.Defense, 40, 0, soldiers: 1000, capacity: 1000, battleDay: 2);
+            onEvent.Invoke(mod, [ScriptEvent.BattleSessionEnded, 0, 0]);
+            mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+            Check(BattleStatKind.Defense, 40, 10, soldiers: 1000, capacity: 1000, battleDay: 2);
+            // 토붕와해: the first attack tactic against a waiting enemy.
+            refresh.Invoke(mod, [new Dictionary<ushort, TitleMod.OfficerTitle> { [41] = new(60, "효장") }]);
+            foreach (var (waitingTarget, expected) in new[] { (true, 20), (false, 10) })
+            {
+                if (!waitingTarget)
+                {
+                    Check(BattleStatKind.NormalAttackCommitted, 40, 0);
+                    mod.Effects.Dispatch(ScriptEvent.BattleUnitActionEnded);
+                }
+                BattleStatUnitRecord breach = new() { Tactic = 3 };
+                breach.Self.Unit.Officers[0] = 41;
+                breach.Self.Unit.Officers[1] = breach.Self.Unit.Officers[2] = ushort.MaxValue;
+                breach.Self.Side = 1;
+                breach.Self.BattleDay = 2;
+                breach.Opponent.Present = 1;
+                breach.Opponent.Unit.Officers[0] = 40;
+                breach.Opponent.Unit.Soldiers = 1000;
+                var request = new BattleStatRequest(1, BattleStatKind.Attack, 100, breach, true);
+                apply.Invoke(mod, [request]);
+                if (request.Delta != expected)
+                    throw new InvalidOperationException($"토붕와해 against waiting={waitingTarget}: expected {expected}, got {request.Delta}");
+                ++checks;
+            }
+            actingUnit = 0;
+            onEvent.Invoke(mod, [ScriptEvent.BattleSessionEnded, 0, 0]);
             save.Set(titleSaveKey, new Dictionary<ushort, TitleMod.OfficerTitle> { [1] = new(60, null) });
             foreach (var (stage, preview, points) in new[] { (505, 0, 60), (508, 8, 68), (508, 0, 68), (510, 0, 68) })
             {

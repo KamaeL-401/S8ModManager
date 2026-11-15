@@ -719,6 +719,7 @@ public sealed partial class TitleMod : ScriptMod
             usedWoundedRelief.Clear();
             usedOpeningRange.Clear();
             completedNormalAttacks.Clear();
+            ClearWaitingState();
             usedWoundedDefense.Clear();
             committedAttackTactics.Clear();
             pendingTacticRally.Clear();

@@ -32,6 +32,8 @@ try {
     const scripts = setupTreatment ? ["trace-treatment.js", "prepare-treatment.js"] : [];
     if (fixture.traceMarchTroops)
         scripts.push("trace-march-troops.js");
+    if (fixture.traceUnitFlags)
+        scripts.push("trace-unit-flags.js");
     if (!observeMarch)
         scripts.push("enter-fresh-battle.js", "start-fresh-scenario.js");
     fixtureReady = !setupTreatment;
