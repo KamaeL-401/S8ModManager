@@ -1,7 +1,7 @@
 {
   "id": "s8.pungun",
   "name": "풍운",
-  "version": "0.1.0",
+  "version": "0.0.2",
   "apiVersion": 22,
   "runtime": "jit",
   "entry": "S8.Titles.dll",

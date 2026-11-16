@@ -2,7 +2,7 @@
   "id": "s8.sortie-preview",
   "name": "출진 편성 미리보기",
   "author": "S8ModManager",
-  "version": "0.1.0",
+  "version": "0.0.2",
   "apiVersion": 22,
   "runtime": "jit",
   "entry": "S8.SortiePreview.dll",
