@@ -4,7 +4,7 @@ namespace S8.Scripting;
 
 public sealed unsafe class GameCanvas
 {
-    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider }
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage }
 
     public int Owner { get; } = Native.NewUiId();
 
@@ -63,6 +63,12 @@ public sealed unsafe class GameCanvas
         }
     }
 
+    public int NativeImage(int sprite, int x, int y, int width, int height, int action = -1)
+    {
+        int* request = stackalloc int[] { sprite, x, y, width, height, action };
+        return checked((int)Call(Command.AddNativeImage, request, 6 * sizeof(int)));
+    }
+
     public void SetPage(int page) => Call(Command.SetPage, &page, sizeof(int));
 
     /// <summary>
@@ -86,6 +92,8 @@ public sealed unsafe class GameCanvas
     }
 
     public int SliderValue(int slider) => checked((int)Call(Command.ReadSlider, &slider, sizeof(int)));
+
+    public void EditSliderNumber(int slider) => Call(Command.InputSlider, &slider, sizeof(int));
 
     public void SetGlobalBarHidden(bool hidden)
     {
@@ -167,6 +175,29 @@ public sealed unsafe class GameCanvas
         fixed (byte* data = request)
             return Call(command, data, request.Length) == 1;
     }
+
+    public bool StartCeremony(int marker, int rim, int center, int board, byte[] mesh,
+        byte[] vertexShader, byte[] pixelShader)
+    {
+        byte[][] parts = [mesh, vertexShader, pixelShader];
+        byte[] request = new byte[checked(7 * sizeof(int) + parts.Sum(part => part.Length))];
+        var header = MemoryMarshal.Cast<byte, int>(request.AsSpan(0, 7 * sizeof(int)));
+        header[0] = marker;
+        header[1] = rim;
+        header[2] = center;
+        header[3] = board;
+        int offset = 7 * sizeof(int);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            header[4 + i] = parts[i].Length;
+            parts[i].CopyTo(request, offset);
+            offset += parts[i].Length;
+        }
+        fixed (byte* data = request)
+            return Call(Command.StartCeremony, data, request.Length) == 1;
+    }
+
+    public void FadeCeremony() => Call(Command.FadeCeremony);
 
     public void SetWheelHighlights(ulong acquired, int equipped)
     {

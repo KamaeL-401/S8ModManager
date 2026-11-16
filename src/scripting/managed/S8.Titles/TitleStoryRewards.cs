@@ -6,8 +6,6 @@ public sealed partial class TitleMod
 {
     private sealed record FameStory(string Id, int Reward);
 
-    private static readonly FameStory MissingMerchant = new("tavern.missing-merchant", 8);
-
     private bool AwardStoryFame(FameStory story)
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } protagonist)

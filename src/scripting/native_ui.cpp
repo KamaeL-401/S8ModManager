@@ -9,6 +9,7 @@
 #include "../platform/windows/code_patch.h"
 
 #include <algorithm>
+#include <numeric>
 #include <limits>
 #include <array>
 #include <atomic>
@@ -1335,80 +1336,263 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     ui_detail::Hook tavern_dialog_hook{};
     ui_detail::Hook tavern_list_hook{};
 
-    std::byte *register_title_tavern_mission(std::byte *data) {
-      if (data) {
-        auto **missions = reinterpret_cast<std::byte **>(data + 0x5759C0);
-        auto *const source = missions[489];
-        auto *target = missions[574];
-        if (source && target && native_field<std::uint16_t>(target, 8) == 574 &&
-            native_field<std::uint16_t>(target, 0xA) == 0 &&
-            native_field<std::uint8_t>(target, 0x18) == 0 &&
-            native_field<std::uint8_t>(source, 0x18) == 9) {
-          std::memcpy(target + 0x10, source + 0x10, 9);
-          std::memcpy(target + 0x78, source + 0x78, 0x16);
-          native_field<std::uint16_t>(target, 0xA) = 574;
-          native_field<std::uint16_t>(target, 0x58) = 574;
-          native_field<std::uint16_t>(target, 0x5A) = 574;
-          native_field<std::uint16_t>(target, 0x8A) = 0;
-        }
-        if (target && native_field<std::uint16_t>(target, 0xA) == 574 &&
-            native_field<std::uint8_t>(target, 0x18) == 9)
-          return target;
+    // 원본 완료 함수는 대사 키를 청부 번호*2 + 0x10291B 로 만든다(0x175F1C4).
+    constexpr std::uint32_t title_tavern_source_dialog = 0x10291B;
+    constexpr std::uint32_t title_tavern_dialog_base = 0x103071;
+
+    bool tavern_mission_done(std::byte *data, std::uint16_t id) {
+      return (native_field<std::uint8_t>(data, 0x1EBD86 + (id - 1) / 8) & (1u << ((id - 1) % 8))) != 0;
+    }
+
+    // 위명 의뢰(574~600): 청부 목록에서 수락하면 바로 끝나지 않고 414(물자 수색)와 같은 종류 4 의뢰로
+    // 진행 중 칸에 들어가, command(청부 +0x3A) 시설에 단추가 생긴다. 매달 네 개만 목록에 뜬다.
+    // 순서는 청부 번호 순이다(574부터). 문구는 tools/title-tavern/build_messages.py 의 REQUESTS 와 같다.
+    struct TitleRequest {
+      std::uint16_t id;
+      std::uint8_t command;
+      std::uint16_t client; // 시설에서 현장·완료 대사를 말하는 일반 인물 번호
+      const wchar_t *title; // 시설 단추에 쓰는 이름. 메시지 블록 54의 제목과 같다.
+    };
+    // 일반 인물(화면에서 확인한 이름): 5014 문관, 5016 위사, 5017 병사, 5021 상인, 5022 백성(청년),
+    // 5023 백성(처녀), 5029 동자, 5032 농민, 5036 노동자, 5038 남성, 5053 백성(장년), 5075 주점여인.
+    constexpr std::uint16_t title_request_host = 5075; // 수락 대사를 말하는 인물
+    constexpr TitleRequest title_requests[]{
+        {574, 3, 5032, L"두더지 퇴치"},
+        {575, 5, 5032, L"바위 치우기"},
+        {576, 6, 5032, L"찻잎 따기"},
+        {577, 3, 5022, L"우물 파기"},
+        {578, 5, 5053, L"그물 수선"},
+        {579, 14, 5023, L"분실물 찾기"},
+        {580, 16, 5021, L"상인 경호"},
+        {581, 14, 5021, L"시장 경비"},
+        {582, 16, 5029, L"읽고 쓰기 교습"},
+        {583, 15, 5029, L"산수 교습"},
+        {584, 35, 5017, L"궁술 지도"},
+        {585, 37, 5022, L"승마 지도"},
+        {586, 35, 5022, L"무예 지도"},
+        {587, 37, 5017, L"난폭한 말 길들이기"},
+        {588, 44, 5036, L"농기구 제작"},
+        {589, 45, 5036, L"달구지 수리"},
+        {590, 28, 5016, L"위병 적발"},
+        {591, 55, 5014, L"목간 정리"},
+        {592, 56, 5022, L"결혼 입회"},
+        {593, 68, 5038, L"술 마시기 대회"},
+        {594, 15, 5021, L"상품 운반"},
+        {595, 4, 5032, L"가축 사육"},
+        {596, 43, 5036, L"공구 수리"},
+        {597, 36, 5017, L"도적 포박"},
+        {598, 29, 5017, L"마굿간 수리"},
+        {599, 57, 5014, L"서적 배달"},
+        {600, 69, 5075, L"소문 수집"}};
+    constexpr std::uint16_t title_request_first = 574;
+    constexpr std::size_t title_request_offers = 4;
+    constexpr std::uint8_t title_request_cost = 50; // 수락할 때 드는 행동력(청부 +0x80)
+    std::byte *title_tavern_city = nullptr; // 마지막으로 청부 목록을 연 도시
+    bool title_request_completing = false;  // 시설 단추가 완료 함수를 부르는 중
+    unsigned facility_command_generation = 0;
+
+    bool title_request_active(std::byte *data, std::byte *mission) {
+      for (int slot = 0; slot < 10; ++slot)
+        if (native_field<std::byte *>(data, 0x5960 + slot * 0x30) == mission)
+          return true;
+      return false;
+    }
+
+    // 일반 인물 기록은 게임 청부(1~573)의 의뢰인 칸에서 찾는다.
+    std::byte *title_request_person(std::byte *data, std::uint16_t id) {
+      for (int mission = 1; mission < title_request_first; ++mission) {
+        auto *record = reinterpret_cast<std::byte **>(data + 0x5759C0)[mission];
+        auto *person = record ? native_field<std::byte *>(record, 0x10) : nullptr;
+        if (person && native_field<std::uint16_t>(person, 8) == id)
+          return person;
       }
       return nullptr;
     }
 
+    // 이번 달(data +0x72D0: 연도 16비트, 월 8비트)을 씨앗으로 순위를 매겨 앞에서부터 네 개를 고른다.
+    // 시설 명령이 같은 의뢰는 단추 하나를 두고 겹치므로 같은 달에 함께 내놓지 않는다.
+    bool title_request_offered(std::byte *data, std::size_t index) {
+      const auto rank = [seed = native_field<std::uint32_t>(data, 0x72D0) & 0xFFFFFF](std::size_t i) {
+        auto value = (seed * 32 + static_cast<std::uint32_t>(i) + 1) * 2654435761u;
+        return value ^ (value >> 15);
+      };
+      std::size_t order[std::size(title_requests)];
+      std::iota(std::begin(order), std::end(order), std::size_t{});
+      std::sort(std::begin(order), std::end(order), [&](std::size_t a, std::size_t b) { return rank(a) < rank(b); });
+      bool used[256]{};
+      std::size_t offers = 0;
+      for (const auto each : order) {
+        if (std::exchange(used[title_requests[each].command], true))
+          continue;
+        if (each == index)
+          return true;
+        if (++offers == title_request_offers)
+          break;
+      }
+      return false;
+    }
+
+    // 목록에 올릴 수 있는 상태(종류 9)의 기록을 돌려준다. 진행 중이거나 이번 달에 끝낸 의뢰는 nullptr.
+    std::byte *register_title_request(std::byte *data, const TitleRequest &request) {
+      static std::uint32_t month = 0;
+      if (!data)
+        return nullptr;
+      auto **missions = reinterpret_cast<std::byte **>(data + 0x5759C0);
+      const auto now = native_field<std::uint32_t>(data, 0x72D0) & 0xFFFFFF;
+      if (month != now) { // 달이 바뀌면 끝낸 의뢰를 다시 맡을 수 있다.
+        month = now;
+        for (const auto &each : title_requests)
+          native_field<std::uint8_t>(data, 0x1EBD86 + (each.id - 1) / 8) &=
+              static_cast<std::uint8_t>(~(1u << ((each.id - 1) % 8)));
+      }
+      auto *const source = missions[489];
+      auto *const target = missions[request.id];
+      if (!source || !target || native_field<std::uint16_t>(target, 8) != request.id ||
+          native_field<std::uint8_t>(source, 0x18) != 9 || tavern_mission_done(data, request.id) ||
+          title_request_active(data, target))
+        return nullptr;
+      if (native_field<std::uint8_t>(target, 0x18) == 0) {
+        std::memcpy(target + 0x10, source + 0x10, 9);
+        native_field<std::uint16_t>(target, 0xA) = request.id;
+        native_field<std::uint16_t>(target, 0x58) = request.id;
+        native_field<std::uint16_t>(target, 0x5A) = request.id;
+        native_field<std::uint16_t>(target, 0x80) = title_request_cost;
+      }
+      return native_field<std::uint8_t>(target, 0x18) == 9 ? target : nullptr;
+    }
+
+    // 청부 목록에서 수락된 위명 의뢰를 진행 중 의뢰로 등록한다. 등록했으면 true.
+    bool accept_title_request(std::byte *data, std::byte *mission, std::uint16_t id) {
+      auto *const source = reinterpret_cast<std::byte **>(data + 0x5759C0)[414];
+      const auto request = std::find_if(std::begin(title_requests), std::end(title_requests),
+                                        [id](const TitleRequest &each) { return each.id == id; });
+      if (request == std::end(title_requests) || !source || !title_tavern_city ||
+          native_field<std::uint8_t>(source, 0x18) != 4 || native_field<std::uint8_t>(mission, 0x18) != 9)
+        return false;
+      std::memcpy(mission + 0x10, source + 0x10, 0x80);
+      if (auto *person = title_request_person(data, request->client))
+        native_field<std::byte *>(mission, 0x10) = person;
+      native_field<std::uint16_t>(mission, 0xA) = id;
+      native_field<std::uint16_t>(mission, 0x58) = id;
+      native_field<std::uint16_t>(mission, 0x5A) = id;
+      native_field<std::uint16_t>(mission, 0x3A) = request->command;
+      reinterpret_cast<void (*)(void *, void *, void *, void *, int, bool)>(native_ui_module + 0x1762D70)(
+          mission, native_field<void *>(mission, 0x10), title_tavern_city, nullptr,
+          native_field<std::uint16_t>(mission, 0x40), true);
+      if (!title_request_active(data, mission)) { // 빈 칸이 없으면 목록에 그대로 둔다.
+        native_field<std::uint8_t>(mission, 0x18) = 0;
+        return false;
+      }
+      // 게임의 청부 완료 함수가 하던 행동력 차감(0x175F522 → 0x16F6290, 값은 주인공 +0xEE)을 수락 때 대신 한다.
+      if (auto *protagonist = native_field<void *>(data, 0xE0))
+        reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x16F6290)(
+            protagonist, -static_cast<int>(title_request_cost));
+      ++facility_command_generation;
+      // 수락 대사(의뢰의 첫 항목). 청부 목록 상태는 게임 논리 스레드에서 돌아 대사가 기다린다.
+      if (tavern_dialog_hook.original) {
+        const auto *line = reinterpret_cast<const wchar_t *(*)(void *, std::uint32_t)>(tavern_dialog_hook.original)(
+            reinterpret_cast<void *>(native_ui_module + 0x2C64650), title_tavern_dialog_base + (id - title_request_first) * 3);
+        if (line)
+          reinterpret_cast<void (*)(std::uint16_t, std::uint16_t, const wchar_t *, std::uint16_t, std::uintptr_t,
+                                    std::uintptr_t, std::uintptr_t, bool)>(native_ui_module + 0xAF530)(
+              0, title_request_host, line, 0, 0, 0, 0, false);
+      }
+      return true;
+    }
+
+    // 시설 단추 번호(0x79~0x8D)에 걸린 위명 의뢰의 진행 중 칸과 정의를 찾는다. 게임 의뢰가 같은
+    // 명령에 걸려 있거나 해당 의뢰가 없으면 칸 번호 -1.
+    int title_request_slot(std::uint16_t button_id, const TitleRequest **request = nullptr) {
+      // 단추 번호가 나타내는 청부 +0x3A 시설 명령 번호(시설 메뉴 함수 일곱 개에서 읽은 짝).
+      static constexpr std::uint8_t commands[]{3,  14, 28, 29, 43, 55, 56, 57, 4,  5, 6,
+                                               15, 16, 35, 36, 37, 44, 45, 68, 69, 70};
+      auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+      if (button_id < 0x79 || button_id > 0x8D || !data)
+        return -1;
+      int found = -1;
+      for (int slot = 0; slot < 10; ++slot) {
+        auto *mission = native_field<std::byte *>(data, 0x5960 + slot * 0x30);
+        if (!mission || native_field<std::uint16_t>(mission, 0x3A) != commands[button_id - 0x79])
+          continue;
+        const auto id = native_field<std::uint16_t>(mission, 8);
+        if (id < title_request_first || id > 600 || found >= 0)
+          return -1;
+        found = slot;
+        if (request)
+          *request = &title_requests[id - title_request_first];
+      }
+      return found;
+    }
+
     void collect_title_tavern_candidates() {
       auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
-      auto *mission = register_title_tavern_mission(data);
       const auto original = reinterpret_cast<void (*)()>(tavern_candidates_hook.original);
-      if (mission && (native_field<std::uint8_t>(data, 0x1EBDCD) & 0x20) != 0) {
-        auto &kind = native_field<std::uint8_t>(mission, 0x18);
-        kind = 0;
-        original();
-        kind = 9;
-        return;
+      std::byte *hidden[std::size(title_requests)]{};
+      for (std::size_t i = 0; i < std::size(title_requests); ++i) {
+        auto *mission = register_title_request(data, title_requests[i]);
+        if (mission && !title_request_offered(data, i)) {
+          native_field<std::uint8_t>(mission, 0x18) = 0;
+          hidden[i] = mission;
+        }
       }
       original();
+      for (auto *mission : hidden)
+        if (mission)
+          native_field<std::uint8_t>(mission, 0x18) = 9;
+    }
+
+    // evict: 빈 칸이 없으면 게임 청부(574번 미만)가 든 칸을 내주고 그 자리에 넣는다.
+    void place_title_tavern_mission(std::byte *city, std::byte *mission, bool open, bool evict = false) {
+      std::byte *empty = nullptr;
+      std::byte *replaceable = nullptr;
+      for (int index = 0; index < 5; ++index) {
+        auto *slot = city + 0x178 + index * 0x28;
+        const auto candidate = native_field<void *>(slot, 0);
+        if (candidate == mission) {
+          if (!open)
+            std::memset(slot, 0, 0x28);
+          return;
+        }
+        if (!candidate && !empty)
+          empty = slot;
+        if (candidate && !replaceable && native_field<std::uint16_t>(candidate, 8) < 574)
+          replaceable = slot;
+      }
+      if (!empty && evict)
+        empty = replaceable;
+      if (open && empty) {
+        std::memset(empty, 0, 0x28);
+        native_field<void *>(empty, 0) = mission;
+        native_field<void *>(empty, 8) = native_field<void *>(mission, 0x10);
+        native_field<void *>(empty, 0x10) = city;
+        native_field<std::uint16_t>(empty, 0x20) = native_field<std::uint16_t>(mission, 0x40);
+      }
     }
 
     void populate_title_tavern_list(void *state) {
       auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
       auto *city = native_field<std::byte *>(state, 0x28);
-      if (auto *mission = register_title_tavern_mission(data); city && mission) {
-        const bool completed = (native_field<std::uint8_t>(data, 0x1EBDCD) & 0x20) != 0;
-        std::byte *empty = nullptr;
-        for (int index = 0; index < 5; ++index) {
-          auto *slot = city + 0x178 + index * 0x28;
-          const auto candidate = native_field<void *>(slot, 0);
-          if (candidate == mission) {
-            if (completed)
-              std::memset(slot, 0, 0x28);
-            empty = nullptr;
-            break;
-          }
-          if (!candidate && !empty)
-            empty = slot;
-        }
-        if (!completed && empty) {
-          std::memset(empty, 0, 0x28);
-          native_field<void *>(empty, 0) = mission;
-          native_field<void *>(empty, 8) = native_field<void *>(mission, 0x10);
-          native_field<void *>(empty, 0x10) = city;
-          native_field<std::uint16_t>(empty, 0x20) = native_field<std::uint16_t>(mission, 0x40);
-        }
+      title_tavern_city = city;
+      if (city) {
+        for (std::size_t i = 0; i < std::size(title_requests); ++i)
+          if (auto *mission = register_title_request(data, title_requests[i]))
+            place_title_tavern_mission(city, mission, title_request_offered(data, i), true);
       }
       reinterpret_cast<void (*)(void *)>(tavern_list_hook.original)(state);
     }
 
+    // 블록 53의 977번부터 574~600번 의뢰마다 세 항목(수락, 현장, 완료)을 추가해 두었다.
+    // 완료 함수가 찾는 두 줄을 현장·완료 대사로 돌린다.
     void *title_tavern_dialog(void *messages, std::uint32_t key) {
       const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
-      if ((caller == 0x175F2A5 && key == 0x102D97) ||
-          (caller == 0x175F402 && key == 0x102D98))
-        key += 0x103071 - 0x102D97;
+      const std::uint32_t line = caller == 0x175F2A5 ? 0 : caller == 0x175F402 ? 1 : 2;
+      if (line < 2 && key >= title_tavern_source_dialog + line) {
+        const auto mission = (key - title_tavern_source_dialog - line) / 2;
+        if ((key - title_tavern_source_dialog - line) % 2 == 0 && mission >= title_request_first && mission <= 600)
+          key = title_tavern_dialog_base + (mission - title_request_first) * 3 + 1 + line;
+      }
       return reinterpret_cast<void *(*)(void *, std::uint32_t)>(tavern_dialog_hook.original)(messages, key);
     }
-
     void *eligible_chronicle_group(void *stage, std::uint16_t stage_id) {
       if (!stage || stage_id < 501 || stage_id > 938 ||
           native_field<std::uint8_t>(stage, 0x0C) != 1 || native_field<std::uint8_t>(stage, 0xFD))
@@ -1481,6 +1665,13 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       auto *const state = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
       if (id < 1 || id > 600 || !state) {
         original(mission, city);
+        return;
+      }
+      if (id >= title_request_first && !title_request_completing) {
+        // 청부 목록에서 수락한 위명 의뢰: 끝내지 않고 진행 중 의뢰로 돌린다.
+        auto *record = static_cast<std::byte *>(mission);
+        if (accept_title_request(state, record, id) && title_tavern_city)
+          place_title_tavern_mission(title_tavern_city, record, false);
         return;
       }
       const auto offset = 0x1EBD86 + (id - 1) / 8;

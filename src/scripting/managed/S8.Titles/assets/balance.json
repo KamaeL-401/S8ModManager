@@ -1,5 +1,5 @@
 {
-  "startingPoints": 120,
+  "startingPoints": 60,
   "chronicleFameByGroup": {
     "2": { "points": 8, "endings": { "508": 4340009, "510": 4340011 } },
     "4": { "points": 8, "endings": { "516": 4340017, "517": 4340018 } },
@@ -48,37 +48,6 @@
     "improved": 500,
     "capacity": 3000
   },
-  "costByRank": [
-    0,
-    10,
-    20,
-    30
-  ],
-  "martialFameByRank": [
-    0,
-    20,
-    60,
-    120
-  ],
-  "civilFameByRank": [
-    0,
-    20,
-    60,
-    120
-  ],
-  "infamyByRank": [
-    0,
-    10,
-    30,
-    60
-  ],
-  "goldByRank": [
-    100,
-    300,
-    800,
-    1800
-  ],
-  "titles": {},
   "idealTitles": {
     "1": {"name": "아회남", "baseTitle": "만부부당"},
     "2": {"name": "아귀", "baseTitle": "만부부당"},

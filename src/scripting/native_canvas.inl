@@ -30,10 +30,11 @@ struct NativeCanvas {
   int hovered_action{-1};
   Transition transition{};
   std::uint32_t group{};
-  bool left_down{}, back_down{}, restore_shrine{};
+  bool left_down{}, back_down{}, restore_shrine{}, number_open{};
 };
 
 std::unique_ptr<NativeCanvas> native_canvas;
+scripting::NativeInputBuffer canvas_number_input;
 
 void set_canvas_global_bar_hidden(NativeCanvas &canvas, bool hidden) {
   auto *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
@@ -90,6 +91,7 @@ void retire_native_canvas() {
   set_canvas_global_bar_hidden(canvas, false);
   title_rim_output.store(nullptr);
   title_wheel_output.store(nullptr);
+  title_ceremony_output.store(nullptr);
   if (canvas.effect) {
     title_particle_output.store(nullptr);
     const auto offset = native_field<void *>(canvas.effect, 0x10) ? 0x1635FC0 : 0x16350E0;
@@ -133,6 +135,8 @@ void update_native_canvas(void *city_layout) {
     return;
   }
 
+  if (canvas.number_open)
+    return;
   if (native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data()) {
     const int owner = canvas.owner;
     retire_native_canvas();
@@ -251,13 +255,15 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     void *input = canvas_input();
     auto *shrine = native_field<void *>(input, 0x5C0);
     auto *group = native_field<const std::uint32_t *>(input, 0x40);
-    if (!group || !shrine || native_field<std::uintptr_t>(shrine, 0) != native_ui_module + 0x25E5250)
+    const int mode = data ? *static_cast<int *>(data) : 0;
+    if (!group || !shrine ||
+        native_field<std::uintptr_t>(shrine, 0) != native_ui_module + 0x25E5250)
       return -8;
 
     auto canvas = std::make_unique<NativeCanvas>();
     canvas->owner = static_cast<int>(target);
     canvas->shrine = shrine;
-    if (data)
+    if (mode == 1)
       canvas->transition = NativeCanvas::Transition::Prepared;
     canvas->group = *group;
     canvas->left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
@@ -292,7 +298,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     }
     native_field<void *>(canvas->entry, 0) = layout;
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
-        native_field<void *>(layout, 0xA0), !data);
+        native_field<void *>(layout, 0xA0), mode != 1);
     reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(layout, 0);
     native_canvas = std::move(canvas);
     return 0;
@@ -638,6 +644,87 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     auto *texture = native_field<void *>(canvas.images[image].atlas, 0x28);
     return texture && start_title_rim(texture, duration,
         {static_cast<const std::byte *>(data) + sizeof(request), bytes - sizeof(request)}) ? 1 : 0;
+  }
+  if (command == 29) {
+    constexpr std::size_t texture_count = 4, part_count = 3;
+    std::array<std::uint32_t, texture_count + part_count> request;
+    if (!data || bytes < sizeof(request))
+      return -1;
+    std::memcpy(request.data(), data, sizeof(request));
+    std::span<const std::byte> payload(static_cast<const std::byte *>(data) + sizeof(request), bytes - sizeof(request));
+    std::array<std::span<const std::byte>, part_count> parts;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+      const auto size = request[texture_count + i];
+      if (size > payload.size())
+        return -1;
+      parts[i] = payload.first(size);
+      payload = payload.subspan(size);
+    }
+    if (!payload.empty())
+      return -1;
+    std::array<void *, texture_count> textures;
+    for (std::size_t i = 0; i < textures.size(); ++i) {
+      if (request[i] >= canvas.images.size())
+        return -1;
+      textures[i] = native_field<void *>(canvas.images[request[i]].atlas, 0x28);
+      if (!textures[i])
+        return -1;
+    }
+    return start_title_ceremony(textures, parts[0], parts[1], parts[2]) ? 1 : 0;
+  }
+  if (command == 30) {
+    const auto ceremony = title_ceremony_output.load();
+    if (!ceremony)
+      return -1;
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    ceremony->fade_started.store(std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
+    return 0;
+  }
+  if (command == 31) {
+    if (!data || bytes != sizeof(int))
+      return -1;
+    const int index = *static_cast<const int *>(data);
+    if (index < 0 || static_cast<std::size_t>(index) >= canvas.sliders.size())
+      return -1;
+    auto &slider = canvas.sliders[index].control;
+    if (canvas.number_open || slider.span() <= 0)
+      return 0;
+    canvas.number_open = true;
+    canvas_number_input.input_number(native_ui_module, slider.value, slider.minimum, slider.maximum,
+        [owner = canvas.owner, index](bool accepted, int value) {
+          if (!native_canvas || native_canvas->owner != owner ||
+              native_canvas->retired != std::chrono::steady_clock::time_point{})
+            return;
+          auto &view = *native_canvas;
+          view.number_open = false;
+          view.left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+          view.back_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+          reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(view.layout.data(), 0);
+          if (accepted) {
+            auto &control = view.sliders[index].control;
+            set_native_slider_range(control, control.minimum, control.maximum, value);
+            place_native_slider(control, view.layout.data());
+            dispatch_mod_event(scripting::Event::SliderChanged, owner, index);
+          }
+        });
+    return 0;
+  }
+  if (command == 32) {
+    struct Spec { int sprite, x, y, width, height, action; };
+    if (!data || bytes != sizeof(Spec))
+      return -1;
+    const auto &spec = *static_cast<const Spec *>(data);
+    if (spec.sprite < 0 || spec.sprite > UINT16_MAX || spec.x < 0 || spec.y < 0 ||
+        spec.width <= 0 || spec.height <= 0 || spec.x > 1920 - spec.width ||
+        spec.y > 1080 - spec.height || spec.action < -1)
+      return -1;
+    auto *node = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
+        layout, spec.x, spec.y, spec.width, spec.height, spec.sprite);
+    if (!node)
+      return -8;
+    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(node, true);
+    canvas.nodes.push_back({node, spec.x, spec.y, spec.width, spec.height, -1, spec.action, false});
+    return static_cast<std::int64_t>(canvas.nodes.size() - 1);
   }
   if (command == 20 || command == 22 || command == 25) {
     const std::size_t texture_count = command == 25 ? 40 : command == 22 ? 38 : 14;

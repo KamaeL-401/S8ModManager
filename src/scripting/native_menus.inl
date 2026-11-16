@@ -515,6 +515,25 @@ bool dispatch_menu_click(MenuSurface surface, void **argument) {
   return *argument && dispatch_menu_action(surface, native_field<int>(*argument, 0x88));
 }
 
+// 게임(0x160BD9D, 0x1603CBC)이 부품을 숨기는 방식 그대로다. 부품의 숨김 호출만으로는 부족하고
+// 그리기 요소의 숨김 비트(+0x104의 0x40)도 세워야 한다. 빼면 의뢰 표시가 남는다.
+void hide_ui_part(std::byte *group, int id) {
+  auto *element = native_field<int>(group, 0x10) > id
+                      ? native_field<void *>(native_field<std::byte *>(group, 8), id * sizeof(void *))
+                      : nullptr;
+  if (element) {
+    auto *vtable = native_field<std::uintptr_t *>(element, 0);
+    void *node = reinterpret_cast<void *(*)(void *, int, int)>(vtable[0x88 / 8])(element, 0, 0);
+    if (native_field<std::uint8_t>(element, 0x112) != 1 ||
+        reinterpret_cast<void *(*)(void *)>(native_field<std::uintptr_t *>(node, 0)[0])(node))
+      native_field<std::uint32_t>(element, 0x104) |= 0x40;
+  }
+  if (void *part = reinterpret_cast<void *(*)(void *, int)>(native_ui_module + 0x1D15440)(group, id)) {
+    auto *vtable = native_field<std::uintptr_t *>(part, 0);
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(part, false);
+  }
+}
+
 void append_facility_commands(void *layout, MenuSurface surface, int first_id) {
   if (!ensure_application(true))
     return;
@@ -549,12 +568,8 @@ void append_facility_commands(void *layout, MenuSurface surface, int first_id) {
       reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(caption, 0x32);
 
     // A reused slot may still contain costs or a condition badge from another facility.
-    for (const int id : {0x18, 0x19, 0x1A}) {
-      if (void *part = lookup(group, id)) {
-        auto *vtable = native_field<std::uintptr_t *>(part, 0);
-        reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(part, false);
-      }
-    }
+    for (const int id : {0x18, 0x19, 0x1A})
+      hide_ui_part(group, id);
     if (void *badge = native_field<void *>(button, 0x290)) {
       auto *vtable = native_field<std::uintptr_t *>(badge, 0);
       reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(badge, false);
@@ -586,6 +601,61 @@ void native_tavern_commands(void *layout, void *city) {
   append_facility_commands(layout, MenuSurface::Tavern, 0xFF10);
 }
 
+// 시설 명령 단추에 번호와 이름을 넣는 게임 함수. 위명 의뢰의 단추는 장면 이름 대신 의뢰 제목을 쓴다.
+ui_detail::Hook facility_command_label_hook{};
+void native_facility_command_label(void *button, void *unused, std::uint16_t id, const wchar_t *text,
+                                   std::uint8_t command) {
+  const TitleRequest *request = nullptr;
+  if (title_request_slot(id, &request) >= 0)
+    text = request->title;
+  reinterpret_cast<void (*)(void *, void *, std::uint16_t, const wchar_t *, std::uint8_t)>(
+      facility_command_label_hook.original)(button, unused, id, text, command);
+}
+
+// 의뢰 명령 단추(0x79~0x8D)는 번호마다 게임의 연의전 장면에 묶여 있다. 위명 의뢰(594~600)가
+// 만든 단추면 그 장면 대신 게임의 완료 함수를 불러 대사·'의뢰 달성'·모드 사건으로 끝낸다.
+// 완료 함수의 대사는 게임 논리 스레드에서만 기다린다. 단추 눌림은 화면 스레드에서 오므로
+// 번호만 적어 두고, 시설 화면의 상태 단계(0x1846C40, 논리 스레드에서 매 프레임)에서 실행한다.
+std::atomic<std::uint16_t> pending_title_request{0};
+ui_detail::Hook city_facility_step_hook{};
+
+void complete_title_request_command(std::uint16_t button_id) {
+  const int found = title_request_slot(button_id);
+  if (found < 0)
+    return;
+  auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  auto *mission = native_field<std::byte *>(root, 0x5960 + found * 0x30);
+  auto *client = native_field<void *>(root, 0x5960 + found * 0x30 + 0x10);
+  reinterpret_cast<void (*)(int, bool)>(native_ui_module + 0x1761B90)(found, true);
+  // 완료 함수는 종류 9(주점 청부)만 처리한다. 부르는 동안만 9로 두고, 끝나면 목록에서 숨긴다.
+  native_field<std::uint8_t>(mission, 0x18) = 9;
+  // '의뢰 달성' 알림은 지금 도시의 청부 칸(도시 +0x178, 다섯 칸)에서 이 청부를 찾아 제목을 얻는다
+  // (0x175FD50). 수락 때 칸에서 뺐으므로, 부르는 동안만 첫 칸에 넣었다가 되돌린다.
+  auto *city = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x179B430)();
+  std::byte saved[0x28];
+  if (city) {
+    std::memcpy(saved, city + 0x178, sizeof(saved));
+    std::memset(city + 0x178, 0, sizeof(saved));
+    native_field<void *>(city, 0x178) = mission;
+    native_field<void *>(city, 0x180) = client;
+    native_field<void *>(city, 0x188) = city;
+  }
+  title_request_completing = true;
+  reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x175F0F0)(mission, client);
+  title_request_completing = false;
+  if (city)
+    std::memcpy(city + 0x178, saved, sizeof(saved));
+  native_field<std::uint8_t>(mission, 0x18) = 0;
+  ++facility_command_generation;
+}
+
+std::uintptr_t native_city_facility_step(std::uintptr_t state, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  if (const auto id = pending_title_request.exchange(0))
+    complete_title_request_command(id);
+  return reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+      city_facility_step_hook.original)(state, b, c, d);
+}
+
 void native_city_command_clicked(void *callback, void **argument) {
   void *button = *argument;
   if (!button) {
@@ -593,6 +663,10 @@ void native_city_command_clicked(void *callback, void **argument) {
     return;
   }
   const auto id = native_field<std::uint16_t>(button, 0x288);
+  if (title_request_slot(id) >= 0) {
+    pending_title_request = id;
+    return;
+  }
   if (id >= 0xFF00 && id < 0xFF18) {
     if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0) {
       if (id >= 0xFF10) {
@@ -615,8 +689,43 @@ void native_city_command_clicked(void *callback, void **argument) {
   reinterpret_cast<void (*)(void *, void **)>(city_command_click_hook.original)(callback, argument);
 }
 
+void rebuild_facility_commands(void *layout) {
+  static unsigned seen[11]{};
+  if (native_field<std::uintptr_t>(layout, 0) != native_ui_module + 0x25E5250)
+    return;
+  const auto facility = native_field<std::uint8_t>(layout, 0x294);
+  if (facility < 2 || facility > 10 || seen[facility] == facility_command_generation)
+    return;
+  seen[facility] = facility_command_generation;
+  auto *menu = native_field<void *>(layout, 0x1D8);
+  auto *city = native_field<void *>(layout, 0x280);
+  if (!menu || !city)
+    return;
+  reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1609ED0)(menu, city, facility);
+
+  // 시설 아이콘 위의 의뢰 표시는 게임이 수락 때 한 번 켜고(0x1603560) 화면을 새로 만들 때만 끈다.
+  // 이 시설을 가리키는 진행 중 의뢰가 없으면 게임의 끄기 함수(0x16034B0)를 부른다.
+  auto *icon = native_field<void *>(layout, 0x1E0);
+  if (!icon)
+    return;
+  auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  for (int slot = 0; slot < 10; ++slot) {
+    auto *mission = native_field<std::byte *>(root, 0x5960 + slot * 0x30);
+    if (!mission)
+      continue;
+    const auto state = native_field<std::uint8_t>(mission, 0x39);
+    if ((state == 2 || state == 5) &&
+        reinterpret_cast<std::uint8_t (*)(std::uint8_t)>(native_ui_module + 0x18217E0)(
+            native_field<std::uint8_t>(mission, 0x3A)) == facility)
+      return;
+  }
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x16034B0)(icon);
+  hide_ui_part(static_cast<std::byte *>(icon) + 0x140, 0x2A); // 아이콘 위의 두루마리
+}
+
 void native_city_command_updated(void *layout) {
   reinterpret_cast<void (*)(void *)>(city_command_update_hook.original)(layout);
+  rebuild_facility_commands(layout);
   update_native_canvas(layout);
   update_officer_badge_tooltips();
   continue_city_return();
@@ -704,6 +813,10 @@ bool install_native_menu_hooks() {
                            {0x19EEA70, reinterpret_cast<void *>(&native_sortie_detail_layout), &sortie_detail_layout_hook},
                            {0x16E7A0, reinterpret_cast<void *>(&native_city_command_clicked), &city_command_click_hook},
                            {0x1600E60, reinterpret_cast<void *>(&native_city_command_updated), &city_command_update_hook},
+                           {0x160B490, reinterpret_cast<void *>(&native_facility_command_label),
+                            &facility_command_label_hook},
+                           {0x1846C40, reinterpret_cast<void *>(&native_city_facility_step),
+                            &city_facility_step_hook},
                            {0x1D04F90, reinterpret_cast<void *>(&native_menu_navigation), &navigation_hook},
                            {0x1614780, reinterpret_cast<void *>(&native_officer_tabs), &officer_tabs_hook},
                            {0x173A10, reinterpret_cast<void *>(&native_officer_tab_changed), &officer_tab_changed_hook},

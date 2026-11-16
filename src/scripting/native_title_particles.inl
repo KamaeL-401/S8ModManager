@@ -1,6 +1,7 @@
 using Microsoft::WRL::ComPtr;
 bool install_title_render_hooks(ID3D11DeviceContext *context);
 #include "native_title_wheel.inl"
+#include "native_title_ceremony.inl"
 
 enum class TitleParticleMaterial { Other, Spark, Glow };
 
@@ -129,6 +130,19 @@ TitleParticleMaterial title_particle_material(TitleParticleOutput &output, ID3D1
 
 void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context, UINT start, UINT count,
                                                    ID3D11ShaderResourceView *const *views) {
+  const auto ceremony = title_ceremony_output.load();
+  if (ceremony && context == ceremony->context.Get() && start == 0 && count != 0 &&
+      count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && views && views[0] &&
+      (views[0] == ceremony->marker.Get() || views[0] == ceremony->marker_srgb.Get())) {
+    ID3D11ShaderResourceView *empty = nullptr;
+    original_particle_bind(context, 0, 1, &empty);
+    update_title_ceremony(context, *ceremony);
+    std::array<ID3D11ShaderResourceView *, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT> replacement{};
+    std::copy_n(views, count, replacement.begin());
+    replacement[0] = ceremony->image.Get();
+    original_particle_bind(context, start, count, replacement.data());
+    return;
+  }
   const auto wheel = title_wheel_output.load();
   if (wheel && context == wheel->context.Get() && start == 0 && count != 0 &&
       count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && views && views[0] &&

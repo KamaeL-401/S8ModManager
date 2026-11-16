@@ -5,12 +5,6 @@ namespace S8.Titles;
 internal sealed class TitleBalance
 {
     public required int StartingPoints { get; init; }
-    public required int[] CostByRank { get; init; }
-    public required int[] MartialFameByRank { get; init; }
-    public required int[] CivilFameByRank { get; init; }
-    public required int[] InfamyByRank { get; init; }
-    public required int[] GoldByRank { get; init; }
-    public Dictionary<string, TitleOverride> Titles { get; init; } = [];
     public Dictionary<ushort, HistoricalTitle> HistoricalTitles { get; init; } = [];
     public Dictionary<ushort, IdealTitle> IdealTitles { get; init; } = [];
     public Dictionary<int, ChronicleFame> ChronicleFameByGroup { get; init; } = [];
@@ -18,7 +12,6 @@ internal sealed class TitleBalance
 
     internal sealed record Recruitment(uint Cost, ushort Standard, ushort Improved, ushort Capacity);
     internal sealed record ChronicleFame(int Points, Dictionary<int, int> Endings);
-    internal sealed record TitleOverride(int? Cost, int? MartialFame, int? CivilFame, int? Infamy, int? Gold);
     internal sealed record HistoricalTitle(string Name, string BaseTitle, int AfterYear, int OriginalId = 0);
     // Name 은 표를 손으로 고칠 때 장수를 알아보기 위한 표기이고 동작에는 쓰이지 않는다.
     internal sealed record IdealTitle(string BaseTitle, string? UniqueName = null, string? Name = null,
@@ -41,10 +34,8 @@ internal sealed class TitleBalance
                 UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
                 AllowDuplicateProperties = false
             });
-        if (balance is null || balance.StartingPoints < 0 || balance.Titles is null || balance.HistoricalTitles is null ||
-            !ValidRanks(balance.CostByRank) || !ValidRanks(balance.MartialFameByRank) ||
-            !ValidRanks(balance.CivilFameByRank) || !ValidRanks(balance.InfamyByRank) || !ValidRanks(balance.GoldByRank))
-            throw new InvalidDataException($"{path}: 시작 위명점수와 네 단계의 수치는 0 이상이어야 합니다.");
+        if (balance is null || balance.StartingPoints < 0 || balance.HistoricalTitles is null)
+            throw new InvalidDataException($"{path}: 시작 위명점수는 0 이상이어야 합니다.");
 
         if (balance.PrivateRecruitment is not { Cost: > 0 and <= int.MaxValue, Standard: > 0 } recruitment ||
             recruitment.Standard > recruitment.Improved || recruitment.Improved > recruitment.Capacity)
@@ -57,12 +48,6 @@ internal sealed class TitleBalance
             throw new InvalidDataException($"{path}: 연의전 번호와 종결 단계, 결과 문구 번호, 위명 명성 지급량을 확인하세요.");
 
         var names = TitleLineages.All.SelectMany(lineage => lineage.Titles).Select(title => title.Name).ToHashSet();
-        foreach (var (name, entry) in balance.Titles)
-        {
-            if (!names.Contains(name) || entry is null || entry.Cost < 0 || entry.MartialFame < 0 ||
-                entry.CivilFame < 0 || entry.Infamy < 0 || entry.Gold < 0)
-                throw new InvalidDataException($"{path}: '{name}'의 위명 이름 또는 조정 수치를 확인하세요.");
-        }
         var tierFour = TitleLineages.All.SelectMany(lineage => lineage.Titles)
             .Where(title => title.Rank == 3).Select(title => title.Name).ToHashSet();
         foreach (var (officer, entry) in balance.HistoricalTitles)
@@ -84,7 +69,5 @@ internal sealed class TitleBalance
         }
 
         return balance;
-
-        static bool ValidRanks(int[]? ranks) => ranks is { Length: 4 } && ranks.All(value => value >= 0);
     }
 }
