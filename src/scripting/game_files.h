@@ -12,7 +12,8 @@ namespace s8::scripting {
 
   // Raises the game's scene background limit from 65 to count.
   void apply_background_count(std::uintptr_t module, std::uint32_t count);
-  bool has_title_story_messages();
+  // True when an enabled mod replaced this game file (path as written in "gameFiles").
+  bool is_game_file_replaced(const std::filesystem::path &target);
   void log_background(std::wstring_view message);
   void log_trait(std::wstring_view message);
 } // namespace s8::scripting

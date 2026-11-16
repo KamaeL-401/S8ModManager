@@ -200,7 +200,9 @@ namespace s8::scripting {
     ShowRecruitmentResult,
     SetChronicleResultFame,
     OpenPrivateRecruitment,
-    ShowTavernFameReward
+    ShowTavernFameReward,
+    RegisterTavernRequests,
+    IsGameFileReplaced
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -353,6 +355,32 @@ namespace s8::scripting {
     const OptionRow *rows;
   };
   static_assert(sizeof(OptionsTab) == 24);
+
+  // RegisterTavernRequests: extra tavern requests on the game's unused request records
+  // 574..600, ids ascending. Accepting one in the tavern list costs `cost` action points and
+  // turns it into an ongoing request whose button appears at the facility of `command` (a
+  // facility command the game uses for requests); finishing it raises
+  // Event::TavernMissionCompleted. Each month `offers` of them are listed. The mod's game
+  // messages must hold three lines per request (accept, on site, done) from dialog_base, in
+  // registration order; `host` speaks the accept line and each request's `client` the others.
+  // Accepted once per run.
+  struct TavernRequest {
+    std::uint16_t id, client;
+    std::uint8_t command, reserved[3];
+    const wchar_t *title; // facility button label, at most 64 characters
+  };
+  static_assert(sizeof(TavernRequest) == 16);
+
+  struct TavernRequests {
+    const TavernRequest *requests;
+    int count, offers;
+    std::uint32_t dialog_base;
+    std::uint16_t host, cost;
+  };
+  static_assert(sizeof(TavernRequests) == 24);
+
+  // IsGameFileReplaced: data = a "gameFiles" target path (UTF-16, no terminator). Returns 1
+  // when an enabled mod replaced that game file in this run, otherwise 0.
 
   // ReadModList: every mod the manager found this run, one per line, fields split
   // by tabs: id, name, version, runtime (jit/aot), enabled in mods.json (0/1),

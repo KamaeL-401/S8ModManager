@@ -135,6 +135,7 @@ public sealed partial class TitleMod : ScriptMod
     protected override void OnLoad()
     {
         balance = TitleBalance.Load(Asset("balance.json"));
+        RegisterTitleRequests();
         conditions = TitleCondition.Load(Asset("title-conditions.csv"));
         // 개방 비트맵에는 보주가 아닌 비트도 섞여 있어, 보주 정의의 원본 번호 칸만 센다.
         using (var jewels = JsonDocument.Parse(File.ReadAllBytes(Asset("jewel_definitions.json"))))

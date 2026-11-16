@@ -613,18 +613,18 @@ void native_tavern_commands(void *layout, void *city) {
   append_facility_commands(layout, MenuSurface::Tavern, 0xFF10);
 }
 
-// 시설 명령 단추에 번호와 이름을 넣는 게임 함수. 위명 의뢰의 단추는 장면 이름 대신 의뢰 제목을 쓴다.
+// 시설 명령 단추에 번호와 이름을 넣는 게임 함수. 모드 의뢰의 단추는 장면 이름 대신 의뢰 제목을 쓴다.
 ui_detail::Hook facility_command_label_hook{};
 void native_facility_command_label(void *button, void *unused, std::uint16_t id, const wchar_t *text,
                                    std::uint8_t command) {
-  const TitleRequest *request = nullptr;
+  const TavernRequestEntry *request = nullptr;
   if (title_request_slot(id, &request) >= 0)
-    text = request->title;
+    text = request->title.c_str();
   reinterpret_cast<void (*)(void *, void *, std::uint16_t, const wchar_t *, std::uint8_t)>(
       facility_command_label_hook.original)(button, unused, id, text, command);
 }
 
-// 의뢰 명령 단추(0x79~0x8D)는 번호마다 게임의 연의전 장면에 묶여 있다. 위명 의뢰(594~600)가
+// 의뢰 명령 단추(0x79~0x8D)는 번호마다 게임의 연의전 장면에 묶여 있다. 모드 의뢰가
 // 만든 단추면 그 장면 대신 게임의 완료 함수를 불러 대사·'의뢰 달성'·모드 사건으로 끝낸다.
 // 완료 함수의 대사는 게임 논리 스레드에서만 기다린다. 단추 눌림은 화면 스레드에서 오므로
 // 번호만 적어 두고, 시설 화면의 상태 단계(0x1846C40, 논리 스레드에서 매 프레임)에서 실행한다.

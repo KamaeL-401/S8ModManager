@@ -180,7 +180,9 @@ internal enum Operation
     ShowRecruitmentResult,
     SetChronicleResultFame,
     OpenPrivateRecruitment,
-    ShowTavernFameReward
+    ShowTavernFameReward,
+    RegisterTavernRequests,
+    IsGameFileReplaced
 }
 
 [StructLayout(LayoutKind.Sequential)]

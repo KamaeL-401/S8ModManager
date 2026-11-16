@@ -16,6 +16,38 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return 0;
   }
 
+  if (operation == Operation::RegisterTavernRequests) {
+    if (target || argument || !data || bytes != sizeof(TavernRequests) || !tavern_requests.empty())
+      return -1;
+    const auto &spec = *static_cast<const TavernRequests *>(data);
+    constexpr auto most = tavern_request_last - tavern_request_first + 1;
+    if (!spec.requests || spec.count < 1 || spec.count > most || spec.offers < 1 || spec.offers > spec.count ||
+        !spec.dialog_base || !spec.host || spec.cost > 1000)
+      return -1;
+    std::vector<TavernRequestEntry> entries;
+    for (int i = 0; i < spec.count; ++i) {
+      const auto &each = spec.requests[i];
+      const auto length = each.title ? wcsnlen(each.title, 65) : 0;
+      if (each.id < tavern_request_first || each.id > tavern_request_last ||
+          (!entries.empty() && each.id <= entries.back().id) || !each.client || length < 1 || length > 64 ||
+          std::ranges::find(tavern_facility_commands, each.command) == std::end(tavern_facility_commands))
+        return -1;
+      entries.push_back({each.id, each.command, each.client, std::wstring(each.title, length)});
+    }
+    tavern_request_host = spec.host;
+    tavern_request_cost = spec.cost;
+    tavern_dialog_base = spec.dialog_base;
+    tavern_request_offers = static_cast<std::size_t>(spec.offers);
+    tavern_requests = std::move(entries);
+    return 0;
+  }
+
+  if (operation == Operation::IsGameFileReplaced) {
+    if (target || argument || !data || !bytes || bytes % sizeof(wchar_t) || bytes > 1024)
+      return -1;
+    return is_game_file_replaced(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))) ? 1 : 0;
+  }
+
   if (operation == Operation::SetChronicleResultFame) {
     if (script_callback_event != Event::ChronicleResultRequested || !chronicle_result_fame ||
         target || data || bytes || argument <= 0 || argument > INT_MAX)

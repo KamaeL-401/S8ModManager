@@ -393,14 +393,16 @@ namespace s8::scripting {
     }
   } // namespace
 
-  static bool title_story_messages_applied = false;
+  // Targets that an enabled mod replaced whole in this run. Native features that rely on
+  // extra entries in a game file ask for the file, never for a particular mod.
+  static std::vector<std::filesystem::path> replaced_game_files;
 
-  bool has_title_story_messages() {
-    return title_story_messages_applied;
+  bool is_game_file_replaced(const std::filesystem::path &target) {
+    return std::ranges::find(replaced_game_files, target) != replaced_game_files.end();
   }
 
   std::uint32_t apply_game_files(const std::filesystem::path &game) {
-    title_story_messages_applied = false;
+    replaced_game_files.clear();
     game_folder = game;
     auto applied = load_applied();
     const auto mods = enabled_mods();
@@ -470,10 +472,9 @@ namespace s8::scripting {
       }
       if (!usable)
         continue;
-      if (mod.id == "s8.pungun" && std::ranges::any_of(mod.game_files, [](const auto &change) {
-            return change.kind == GameFileKind::Replace && change.target == L"0001_PK_KR/GameMsg.bin";
-          }))
-        title_story_messages_applied = true;
+      for (const auto &change : mod.game_files)
+        if (change.kind == GameFileKind::Replace)
+          replaced_game_files.push_back(change.target);
       if (!missing.empty())
         log(wide(mod.id) + L": 게임 파일 " + std::to_wstring(missing.size()) + L"개를 바꿨습니다.");
       save_applied(applied);
