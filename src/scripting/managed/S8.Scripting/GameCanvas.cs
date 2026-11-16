@@ -15,6 +15,14 @@ public sealed unsafe class GameCanvas
         Call(Command.Open, &hidden, sizeof(int));
     }
 
+    /// Opens over the title menu without taking focus or input; only valid while
+    /// handling ScriptEvent.TitleScreenShown. It closes when the title menu hides.
+    public void OpenPassive()
+    {
+        int passive = 2;
+        Call(Command.Open, &passive, sizeof(int));
+    }
+
     public void RevealWithFade() => Call(Command.RevealWithFade);
     public bool PlayRotatingProjection(int image, int milliseconds, ReadOnlySpan<byte> shader)
     {

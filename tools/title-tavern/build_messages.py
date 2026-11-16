@@ -1,15 +1,14 @@
-"""위명 모드 주점 의뢰(574~600)의 메시지 항목을 GameMsg.bin(zp1)에 넣는다.
+"""풍운 주점 의뢰(574~600)의 글 칸 파일(files/story-messages.json)을 만든다.
 
-사용: python build_messages.py <입력 GameMsg.bin> <출력 파일>
-입력은 files/title-story-messages.bin 이다(다시 돌려도 결과가 같다).
+사용: python build_messages.py <출력 json>
+모드 매니저가 gameFiles "messages" 로 GameMsg.bin 의 이 칸만 바꾸고, 끄면 그 칸만 되돌린다.
 - 블록 54(제목), 56(수행 내용), 57(보상 문구): 574~600.
 - 블록 53: 원본 977개 항목 뒤에 의뢰마다 대사 세 줄(수락, 현장, 완료)을 붙인다.
   native_ui.cpp 가 0x103071 + 순번*3 + 줄 로 키를 돌린다.
 의뢰 번호·시설 명령·제목은 native_ui.cpp 의 title_requests, 보상은 TitleRequests.cs 와 맞춘다.
 """
-import struct
+import json
 import sys
-import zlib
 
 # 주점 의뢰(574~600). (청부, 제목, 수행 내용, 보상 문구, 수락 대사, 현장 대사, 완료 대사).
 # 대사는 삼국지10PK 의뢰 대사(S10M08PK)를 옮겨 다듬었다. 소문 수집의 현장 대사만 새로 썼다.
@@ -43,92 +42,23 @@ REQUESTS = [
     (600, '소문 수집', '주점에서 소문을 모은다', '금+300, 위명 명성+4', '요즘 떠도는 소문을 모으고 있습니다. 주점에서 귀동냥 좀 해 주시지 않겠습니까?', '자, 한 잔 받으십시오. 요즘 무슨 이야기가 도는지 들려 드리지요.', '정말 도움이 많이 되었습니다. 감사합니다.'),
 ]
 assert [r[0] for r in REQUESTS] == list(range(574, 601))
-OPEN, CLOSE = b'\x07\x07\x01', b'\x07\x07\x02\x05\x05\x05'
 DIALOG_FIRST = 977  # 블록 53의 원본 항목 수. 의뢰 대사는 이 뒤에 붙는다.
 
 
-def align4(n):
-    return (n + 3) & ~3
+def cells() -> dict[str, dict[str, str]]:
+    titles, places, rewards, dialog = {}, {}, {}, {}
+    for order, (mission, title, place, reward, *lines) in enumerate(REQUESTS):
+        titles[str(mission)], places[str(mission)], rewards[str(mission)] = title, place, reward
+        for line, text in enumerate(lines):
+            dialog[str(DIALOG_FIRST + 3 * order + line)] = text
+    return {'53': dialog, '54': titles, '56': places, '57': rewards}
 
 
-def text_entry(text):
-    return OPEN + text.encode('utf-16-le') + CLOSE
-
-
-def entry_text(entry):
-    assert entry.startswith(OPEN) and entry.endswith(CLOSE), entry
-    return entry[len(OPEN):-len(CLOSE)].decode('utf-16-le')
-
-
-def unpack(raw):
-    magic, total, chunk, count = struct.unpack_from('<4sIII', raw, 0)
-    assert magic == b'zp1\0', magic
-    sizes = struct.unpack_from(f'<{count}I', raw, 16)
-    pos, out = 0x800, bytearray()
-    for s in sizes:
-        n = struct.unpack_from('<I', raw, pos)[0]
-        out += zlib.decompress(raw[pos + 4:pos + 4 + n])
-        pos = (pos + s + 127) & ~127
-    assert len(out) == total
-    return bytes(out), chunk
-
-
-def pack(data, chunk):
-    parts = [zlib.compress(data[i:i + chunk], 9) for i in range(0, len(data), chunk)]
-    head = bytearray(struct.pack('<4sIII', b'zp1\0', len(data), chunk, len(parts)))
-    head += b''.join(struct.pack('<I', len(p) + 4) for p in parts)
-    assert len(head) <= 0x800
-    out = head + bytes(0x800 - len(head))
-    for p in parts:
-        out += struct.pack('<I', len(p)) + p
-        out += bytes(-len(out) % 128)
-    return bytes(out)
-
-
-def read_blocks(d):
-    n = struct.unpack_from('<I', d, 0)[0]
-    spans = [struct.unpack_from('<II', d, 4 + 8 * i) for i in range(n)]
-    return [d[o:o + s] for o, s in spans], spans
-
-
-def entries(block):
-    n = struct.unpack_from('<I', block, 0)[0]
-    offs = list(struct.unpack_from(f'<{n}I', block, 4)) + [len(block)]
-    return [block[offs[i]:offs[i + 1]] for i in range(n)]
-
-
-def build_block(items):
-    head = 4 + 4 * len(items)
-    offs, pos = [], head
-    for e in items:
-        offs.append(pos)
-        pos += len(e)
-    return struct.pack(f'<I{len(items)}I', len(items), *offs) + b''.join(items)
-
-
-def main(src, dst):
-    data, chunk = unpack(open(src, 'rb').read())
-    blocks, spans = read_blocks(data)
-    first = 4 + 8 * len(blocks)
-    for i, (o, s) in enumerate(spans):  # 블록은 4바이트 단위로 정렬돼 이어진다.
-        assert o == (first if i == 0 else align4(spans[i - 1][0] + spans[i - 1][1])), i
-
-    titles, places, rewards = entries(blocks[54]), entries(blocks[56]), entries(blocks[57])
-    dialog = entries(blocks[53])[:DIALOG_FIRST]
-    for mission, title, place, reward, *lines in REQUESTS:
-        titles[mission], places[mission], rewards[mission] = text_entry(title), text_entry(place), text_entry(reward)
-        dialog += [text_entry(line) for line in lines]
-    assert len(dialog) == DIALOG_FIRST + 3 * len(REQUESTS)
-    blocks[54], blocks[56], blocks[57] = build_block(titles), build_block(places), build_block(rewards)
-    blocks[53] = build_block(dialog)
-
-    table, pos = bytearray(struct.pack('<I', len(blocks))), first
-    for b in blocks:
-        table += struct.pack('<II', pos, len(b))
-        pos = align4(pos + len(b))
-    body = b''.join(b + bytes(-len(b) % 4) for b in blocks)
-    open(dst, 'wb').write(pack(bytes(table) + body, chunk))
+def main(dst: str) -> None:
+    with open(dst, 'w', encoding='utf-8', newline='\n') as out:
+        json.dump(cells(), out, ensure_ascii=False, indent=1)
+        out.write('\n')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1])

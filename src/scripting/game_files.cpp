@@ -1,4 +1,5 @@
 #include "game_files.h"
+#include "game_messages.h"
 #include "koei_archive.h"
 #include "mod_registry.h"
 
@@ -34,7 +35,7 @@ namespace s8::scripting {
       fs::path index;         // records: the root.rdb that lists the target
     };
 
-    constexpr const char *kind_names[]{"append", "replace", "records"};
+    constexpr const char *kind_names[]{"append", "replace", "records", "messages"};
 
     fs::path game_folder;
 
@@ -265,11 +266,52 @@ namespace s8::scripting {
       return write_bytes(game_folder / target, edit->file) && (!root || write_bytes(game_folder / index, *root));
     }
 
+    std::optional<MessageFile> read_messages(const fs::path &target) {
+      const auto file = read_bytes(game_folder / target);
+      if (!file)
+        return std::nullopt;
+      auto messages = read_message_file(*file);
+      if (!messages) {
+        log(target.wstring() + L": " + messages.error());
+        return std::nullopt;
+      }
+      return std::move(*messages);
+    }
+
+    std::optional<std::vector<MessageEdit>> message_edits(const ModManifest &mod, const GameFileChange &change) {
+      auto edits = parse_message_edits(read_text(mod.directory / change.file));
+      if (!edits) {
+        log(wide(mod.id) + L": " + change.file.wstring() + L": " + edits.error());
+        return std::nullopt;
+      }
+      return std::move(*edits);
+    }
+
+    // Puts back the cells this mod wrote; cells another tool has changed since stay.
+    bool restore_messages(const Applied &entry) {
+      std::error_code error;
+      const auto undos = parse_message_undos(read_text(game_folder / entry.backup));
+      auto messages = undos ? read_messages(entry.target) : std::nullopt;
+      if (!messages)
+        return false;
+      if (const auto kept = undo_message_edits(*messages, *undos))
+        log(entry.target.wstring() + L": 다른 도구가 바꾼 글 칸 " + std::to_wstring(kept) + L"개는 그대로 둡니다.");
+      if (!write_bytes(game_folder / entry.target, write_message_file(*messages)))
+        return false;
+      fs::remove(game_folder / entry.backup, error);
+      return true;
+    }
+
     // Puts a file back as the game had it.
     bool restore(const Applied &entry) {
       const auto target = game_folder / entry.target;
       std::error_code error;
-      if (entry.kind == GameFileKind::Append) {
+      if (entry.kind == GameFileKind::Messages) {
+        if (!restore_messages(entry)) {
+          log(L"글 칸을 되돌리지 못했습니다: " + entry.target.wstring());
+          return false;
+        }
+      } else if (entry.kind == GameFileKind::Append) {
         if (size_of(target) > entry.size)
           fs::resize_file(target, entry.size, error);
       } else if (entry.kind == GameFileKind::Records) {
@@ -310,6 +352,11 @@ namespace s8::scripting {
         return size_of(target) == change.size + size_of(source);
       case GameFileKind::Records:
         return records_now(mod, change) == RecordsState::Present;
+      case GameFileKind::Messages: {
+        const auto edits = message_edits(mod, change);
+        const auto messages = edits ? read_messages(change.target) : std::nullopt;
+        return messages && message_edits_present(*messages, *edits);
+      }
       default:
         return size_of(target) == size_of(source) && md5_of(target) == md5_of(source);
       }
@@ -324,6 +371,16 @@ namespace s8::scripting {
         return size_of(target) == change.size;
       case GameFileKind::Records:
         return records_now(mod, change) == RecordsState::Absent;
+      case GameFileKind::Messages: { // any readable message file where every cell can be written
+        const auto edits = message_edits(mod, change);
+        auto messages = edits ? read_messages(change.target) : std::nullopt;
+        if (!messages)
+          return false;
+        const auto applied = apply_message_edits(*messages, *edits);
+        if (!applied)
+          log(wide(mod.id) + L": " + applied.error());
+        return applied.has_value();
+      }
       default:
         return md5_of(target) == change.md5;
       }
@@ -343,7 +400,23 @@ namespace s8::scripting {
       auto backup = fs::path(L"scripts") / L"game_files_backup" / wide(mod.id) / change.target;
       if (change.kind == GameFileKind::Records)
         backup += L".records";
+      if (change.kind == GameFileKind::Messages)
+        backup += L".cells.json";
       fs::create_directories((game_folder / backup).parent_path(), error);
+      if (change.kind == GameFileKind::Messages) {
+        // What each cell held before, written first so a crash mid-way can still be undone.
+        const auto edits = message_edits(mod, change);
+        auto messages = edits ? read_messages(change.target) : std::nullopt;
+        const auto undos = messages ? apply_message_edits(*messages, *edits) : std::unexpected(std::wstring{});
+        if (error || !undos)
+          return std::nullopt;
+        const auto text = write_message_undos(*undos);
+        if (!write_bytes(game_folder / backup, Bytes(text.begin(), text.end())) ||
+            !write_bytes(target, write_message_file(*messages)))
+          return std::nullopt;
+        entry.backup = std::move(backup);
+        return entry;
+      }
       if (change.kind == GameFileKind::Records) {
         // The removal later works from this copy, even if the mod folder is gone.
         const auto records = read_bytes(source);
@@ -401,6 +474,25 @@ namespace s8::scripting {
     return std::ranges::find(replaced_game_files, target) != replaced_game_files.end();
   }
 
+  void load_native_mods(const std::filesystem::path &game) {
+    game_folder = game;
+    // Disabled mods are already gone, so the empty state only orders the rest and
+    // applies dependencies and conflicts among them.
+    const auto selection = select_mods(enabled_mods());
+    for (const auto &skipped : selection.skipped)
+      if (skipped.manifest.runtime == ModRuntime::Native)
+        log(wide(skipped.manifest.id) + L": " + skipped.reason, L"[네이티브] ");
+    for (const auto &mod : selection.active) {
+      if (mod.runtime != ModRuntime::Native)
+        continue;
+      const auto path = mod.directory / mod.entry;
+      const bool loaded = LoadLibraryExW(path.c_str(), nullptr,
+                                         LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) != nullptr;
+      log(wide(mod.id) + (loaded ? L": 불러왔습니다." : L": 불러오지 못했습니다(오류 " + std::to_wstring(GetLastError()) + L")."),
+          L"[네이티브] ");
+    }
+  }
+
   std::uint32_t apply_game_files(const std::filesystem::path &game) {
     replaced_game_files.clear();
     game_folder = game;
@@ -432,10 +524,10 @@ namespace s8::scripting {
       std::vector<const GameFileChange *> missing;
       bool usable = true;
       for (const auto &change : mod.game_files) {
-        // Records from several mods share one index; any other change owns its file.
+        // Records (or message cells) from several mods share one file; any other change owns its file.
+        const bool shared = change.kind == GameFileKind::Records || change.kind == GameFileKind::Messages;
         const auto owner = std::ranges::find_if(applied, [&](const Applied &a) {
-          return a.target == change.target &&
-                 (a.mod == mod.id || a.kind != GameFileKind::Records || change.kind != GameFileKind::Records);
+          return a.target == change.target && (a.mod == mod.id || a.kind != change.kind || !shared);
         });
         if (owner != applied.end() && owner->mod != mod.id) {
           log(wide(mod.id) + L": " + change.target.wstring() + L" 은(는) 이미 " + wide(owner->mod) + L" 이(가) 쓰고 있습니다.");
@@ -473,7 +565,7 @@ namespace s8::scripting {
       if (!usable)
         continue;
       for (const auto &change : mod.game_files)
-        if (change.kind == GameFileKind::Replace)
+        if (change.kind == GameFileKind::Replace || change.kind == GameFileKind::Messages)
           replaced_game_files.push_back(change.target);
       if (!missing.empty())
         log(wide(mod.id) + L": 게임 파일 " + std::to_wstring(missing.size()) + L"개를 바꿨습니다.");

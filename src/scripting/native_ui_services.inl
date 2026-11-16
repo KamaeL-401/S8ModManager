@@ -3,6 +3,9 @@
 // Public service boundary. Each POD request is checked once before native use.
 std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t target, std::int64_t argument,
                                               void *data, std::uint32_t bytes) {
+  if (operation == Operation::ScenarioTab)
+    return invoke_scenario_tab(target, argument, data, bytes);
+
   if (operation == Operation::Canvas)
     return invoke_canvas(target, argument, data, bytes);
 
@@ -17,6 +20,11 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   }
 
   if (operation == Operation::RegisterTavernRequests) {
+    // 자료 없이 부르면 해제: 실행 중에 모드를 껐다 켜면 다시 등록할 수 있어야 한다.
+    if (!target && !argument && !data && !bytes) {
+      tavern_requests.clear();
+      return 0;
+    }
     if (target || argument || !data || bytes != sizeof(TavernRequests) || !tavern_requests.empty())
       return -1;
     const auto &spec = *static_cast<const TavernRequests *>(data);
@@ -53,6 +61,28 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
         target || data || bytes || argument <= 0 || argument > INT_MAX)
       return static_cast<int>(Status::InvalidApi);
     *chronicle_result_fame = static_cast<int>(argument);
+    return 0;
+  }
+
+  // RegisterOfficerBasicRow: data = label (UTF-16, no terminator); no data removes it.
+  // SetOfficerBasicRow: during OfficerBasicRowRequested, data = the value (empty hides the row).
+  if (operation == Operation::RegisterOfficerBasicRow || operation == Operation::SetOfficerBasicRow) {
+    if (target || argument || bytes % sizeof(wchar_t) || bytes > 256 || (bytes && !data))
+      return -1;
+    std::wstring_view text(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t));
+    if (text.find(L'\0') != std::wstring_view::npos)
+      return -1;
+    if (operation == Operation::SetOfficerBasicRow) {
+      if (!officer_basic_row_response)
+        return -1;
+      officer_basic_row_response->assign(text);
+      return 0;
+    }
+    if (!text.empty() && !officer_basic_row_label.empty())
+      return -1;
+    officer_basic_row_label.assign(text);
+    if (text.empty())
+      officer_basic_rows.clear();
     return 0;
   }
 
@@ -254,6 +284,37 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
           {item.surface, item.action, item.template_id, item.insert_after, -1, item.label, item.owner});
     }
     return 0;
+  }
+
+  // A window row's button opens the game keypad straight over the edit window, as the
+  // game's own value rows do (우호의 증표). The result comes back as NumberInput with
+  // owner = -window id, apart from dialog owners.
+  if (operation == Operation::InputNumber && native_ui_session.frames.empty() && active_window &&
+      script_callback_event == Event::WindowClick && target == static_cast<std::uint64_t>(active_window->id)) {
+    if (!data || bytes != sizeof(NumberInput) || argument)
+      return -1;
+    const auto input = *static_cast<const NumberInput *>(data);
+    if (input.minimum < 0 || input.maximum < input.minimum || input.initial < input.minimum ||
+        input.initial > input.maximum)
+      return -1;
+    const int owner = -active_window->id;
+    native_ui_session.input.input_number(native_ui_module, input.initial, input.minimum, input.maximum,
+                                         [owner](bool accepted, int value) {
+                                           dispatch_mod_event(Event::NumberInput, owner, accepted ? value : -1);
+                                         });
+    return 0;
+  }
+
+  if (operation == Operation::SetMenuHidden) {
+    if (data || bytes || argument < 0 || argument > 1)
+      return -1;
+    bool found = false;
+    for (auto &item : menu_registrations)
+      if (item.action == static_cast<int>(target)) {
+        item.hidden = argument != 0;
+        found = true;
+      }
+    return found ? 0 : -1;
   }
 
   if (operation == Operation::RegisterWindowRow) {

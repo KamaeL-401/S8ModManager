@@ -46,6 +46,9 @@ void mod_selection() {
       L"mods");
   assert(jit && jit->runtime == ModRuntime::Jit && jit->type == L"S8.GameScripts.ModApplication");
   assert(!parse_mod_manifest(R"({"id":"s8.editors","version":"0.0.1","runtime":"jit","entry":"x.dll"})", L"m"));
+  const auto native = parse_mod_manifest(R"({"id":"s8r.usertab","version":"3.5.0","runtime":"native","entry":"s8r_usertab.dll"})", L"m");
+  assert(native && native->runtime == ModRuntime::Native && native->entry == L"s8r_usertab.dll");
+  assert(!parse_mod_manifest(R"({"id":"s8r.usertab","version":"3.5.0","runtime":"native","entry":"..\\x.dll"})", L"m"));
   assert(!parse_mod_manifest(R"({"id":"s8.editors","version":"0.0.1","runtime":"aot","entry":"..\\x.dll"})", L"m"));
   assert(!parse_mod_manifest(R"({"id":"S8 Editors","version":"0.0.1","runtime":"aot","entry":"x.dll"})", L"m"));
   assert(!parse_mod_manifest("not json", L"m"));

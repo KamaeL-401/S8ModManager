@@ -25,7 +25,10 @@ public static unsafe class TavernRequests
         public ushort Host, Cost;
     }
 
-    // 실행마다 한 번만 받는다. 게임 문구에는 의뢰마다 수락·현장·완료 세 줄이 dialogBase 부터
+    // 등록을 푼다. 모드가 꺼질 때 불러야 다시 켤 때 Register 가 받아들여진다.
+    public static void Unregister() => Native.Call(Operation.RegisterTavernRequests);
+
+    // 해제 전까지 한 번만 받는다. 게임 문구에는 의뢰마다 수락·현장·완료 세 줄이 dialogBase 부터
     // 등록 순서대로 있어야 한다. 매달 offers 개가 목록에 뜨고, 수락에 행동력 cost 가 든다.
     public static bool Register(IReadOnlyList<TavernRequest> requests, int offers, uint dialogBase, ushort host, ushort cost)
     {

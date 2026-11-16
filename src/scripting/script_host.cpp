@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <hostfxr.h>
+#include <iterator>
 #include <nethost.h>
 #include <sstream>
 #include <string>
@@ -300,6 +301,12 @@ namespace {
     return true;
   }
 
+  // The native loader brought it in at process start; here it is only recorded.
+  // Switched on later in the session, it is not in the process until the next launch.
+  bool load_native(LoadedMod &mod) {
+    return GetModuleHandleW((mod.manifest.directory / mod.manifest.entry).c_str()) != nullptr;
+  }
+
   bool load_jit(LoadedMod &mod) {
     if (!host.managed_dispatch && !load_managed_host(host.base / L"scripts"))
       return false;
@@ -408,6 +415,26 @@ namespace {
       lines += std::wstring(id) + L"\t" + name + L"\t-\texternal\t1\t" + (running ? L"loaded" : L"skipped") + L"\t" +
                (running ? L"" : L"게임이 불러오지 않았습니다.") + L"\t0\t\t\t\t\n";
     }
+    // The 8리 scenario generator's DLL borrows one of these names and marks itself
+    // with "S8R-USERTAB-DLL v<version> / ..." inside the file.
+    for (const auto *file : {L"d3dcompiler_47.dll", L"dinput8.dll", L"xinput1_4.dll", L"XAudio2_8.dll", L"version.dll"}) {
+      const auto path = directory / file;
+      std::ifstream stream(path, std::ios::binary);
+      if (!stream)
+        continue;
+      const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+      constexpr std::string_view marker = "S8R-USERTAB-DLL v";
+      const auto at = bytes.find(marker);
+      if (at == std::string::npos)
+        continue;
+      const auto start = at + marker.size();
+      const auto version = bytes.substr(start, bytes.find_first_not_of("0123456789.", start) - start);
+      const bool running = GetModuleHandleW(path.c_str()) != nullptr;
+      lines += std::wstring(L"external.s8r-usertab\t8리 유저 시나리오 DLL (") + file + L")\t" +
+               std::wstring(version.begin(), version.end()) + L"\texternal\t1\t" +
+               (running ? L"loaded" : L"skipped") + L"\t" + (running ? L"" : L"게임이 불러오지 않았습니다.") +
+               L"\t0\t\t\t\t\n";
+    }
     return lines;
   }
 
@@ -423,7 +450,7 @@ namespace {
       for (const auto &conflict : mod.conflicts)
         conflicts += (conflicts.empty() ? L"" : L",") + widen_id(conflict);
       text += field(widen_id(mod.id)) + L"\t" + field(mod.name) + L"\t" + version_text(mod.version) + L"\t" +
-              (mod.runtime == ModRuntime::Aot ? L"aot" : L"jit") + L"\t" + (item.enabled ? L"1" : L"0") + L"\t" +
+              (mod.runtime == ModRuntime::Native ? L"native" : mod.runtime == ModRuntime::Aot ? L"aot" : L"jit") + L"\t" + (item.enabled ? L"1" : L"0") + L"\t" +
               item.state + L"\t" + field(item.reason) + L"\t" + std::to_wstring(mod.api) + L"\t" +
               hex(mod.game_build) + L"\t" + dependencies + L"\t" + conflicts + L"\t" +
               field(mod.author) + L"\n";
@@ -510,7 +537,9 @@ namespace {
       });
       if (running != host.mods.end() && !unload(*running, api)) {
         listing.state = L"loaded";
-        listing.reason = L"이 AOT 모드는 내릴 수 없어 다음 실행부터 빠집니다.";
+        listing.reason = skipped.manifest.runtime == ModRuntime::Native
+                             ? L"네이티브 모드는 내릴 수 없어 다음 실행부터 빠집니다."
+                             : L"이 AOT 모드는 내릴 수 없어 다음 실행부터 빠집니다.";
       }
       host.listing.push_back(std::move(listing));
     }
@@ -535,7 +564,9 @@ namespace {
       } else {
         LoadedMod mod{manifest};
         const auto *caller = std::exchange(calling_mod, &mod.manifest.id);
-        const bool loaded = mod.manifest.runtime == ModRuntime::Aot ? load_aot(mod) : load_jit(mod);
+        const bool loaded = mod.manifest.runtime == ModRuntime::Native ? load_native(mod)
+                            : mod.manifest.runtime == ModRuntime::Aot  ? load_aot(mod)
+                                                                       : load_jit(mod);
         calling_mod = caller;
         if (loaded) {
           ordered.push_back(std::move(mod));
@@ -543,7 +574,9 @@ namespace {
           failed.push_back(manifest.id);
           log(manifest.directory.wstring() + L": 모드를 불러오지 못했습니다.");
           listing.state = L"failed";
-          listing.reason = L"모드를 불러오지 못했습니다.";
+          listing.reason = manifest.runtime == ModRuntime::Native
+                               ? L"네이티브 모드는 게임을 다시 켜야 적용됩니다."
+                               : L"모드를 불러오지 못했습니다.";
         }
       }
       host.listing.push_back(std::move(listing));
@@ -626,7 +659,7 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
   int result = 0;
   bool configured = false;
   for (const auto &mod : host.mods) {
-    if (!mod.active)
+    if (!mod.active || mod.manifest.runtime == ModRuntime::Native) // no S8 API, receives no events
       continue;
     const auto *caller = std::exchange(calling_mod, &mod.manifest.id);
     auto aot_api = facade;

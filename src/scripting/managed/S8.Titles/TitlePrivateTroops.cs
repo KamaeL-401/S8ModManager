@@ -85,6 +85,21 @@ public sealed partial class TitleMod
         RefreshTitleBattleTraits(titles);
     }
 
+    private int recruitmentMenu, trainingMenu, fundingMenu;
+
+    // 사병 모집·훈련, 도시 자금 지원 메뉴는 주인공 위명에 그 효과가 있을 때만 시설 메뉴에 띄운다.
+    private void RefreshTitleMenus(Dictionary<ushort, OfficerTitle>? titles)
+    {
+        if (recruitmentMenu == 0) // 메뉴를 등록하기 전(게임 밖 시험 포함)
+            return;
+        var effects = titles is not null && World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
+            titles.GetValueOrDefault(protagonist.Id)?.Title is { } title && referenceEffects.TryGetValue(title, out var found)
+                ? found : [];
+        SetMenuHidden(recruitmentMenu, PrivateRecruitmentTier(effects) == 0);
+        SetMenuHidden(trainingMenu, PrivateTrainingGain(effects) == 0);
+        SetMenuHidden(fundingMenu, !effects.Any(effect => effect.AsSpan().TrimEnd('*') is "사재조달" or "사재조달+" or "국고납입"));
+    }
+
     private static bool CanFieldPrivateTroops(string[] effects) =>
         PrivateRecruitmentTier(effects) > 0 || PrivateTrainingGain(effects) > 0;
 

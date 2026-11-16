@@ -9,8 +9,7 @@
   "gameFiles": [
     {
       "target": "0001_PK_KR/GameMsg.bin",
-      "replace": "files/title-story-messages.bin",
-      "md5": "55faf571904de3c81933475dbdb7cf4a"
+      "messages": "files/story-messages.json"
     },
     {
       "target": "0002/0x01e1e380.fdata",

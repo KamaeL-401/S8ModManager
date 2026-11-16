@@ -12,7 +12,9 @@
 // Mod manifests, the manager state file and the selection rule. This file has
 // no Windows or game dependency so the rules can be checked in isolation.
 namespace s8::scripting {
-  enum class ModRuntime { Jit, Aot };
+  // Native: a plain DLL (no S8 API) the native loader loads at process start. It
+  // cannot be stopped in a session; switching it changes the next launch.
+  enum class ModRuntime { Jit, Aot, Native };
 
   struct ModVersion {
     std::uint32_t major = 0, minor = 0, patch = 0;
@@ -30,7 +32,9 @@ namespace s8::scripting {
   // records: file holds index records (root.rdb or a list file) merged in key order
   //   into whatever the target holds now; index names the root.rdb a list file is
   //   listed in, so its entry follows the rewritten list.
-  enum class GameFileKind { Append, Replace, Records };
+  // messages: file lists message cells ({"group": {"index": "text"}}) written into
+  //   the target (a zp1 message file); only cells still holding that text are put back.
+  enum class GameFileKind { Append, Replace, Records, Messages };
 
   struct GameFileChange {
     std::filesystem::path target; // relative to the game folder

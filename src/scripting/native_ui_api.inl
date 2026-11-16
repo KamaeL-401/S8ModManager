@@ -466,6 +466,13 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
         if (row.action < frame.text_nodes.size() && frame.text_nodes[row.action])
           reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0)(
               frame.text_nodes[row.action], row.text.c_str());
+
+        const std::size_t index = static_cast<std::size_t>(&row - frame.visible.data());
+        const auto panes = frame.list_panes;
+        for (const auto &entry : panes)
+          if (entry.row == index)
+            reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0)(
+                entry.pane, entry.column == 0 ? row.label.c_str() : row.text.c_str());
         return 0;
       }
 

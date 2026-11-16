@@ -11,6 +11,7 @@ public static class TraitConfiguration
 {
     public const string FileName = "san8r_traits_config.json";
     public const string VoiceFileName = "san8r_trait_voices.json";
+    public const string PendingConversionFileName = "san8r_traits_convert_pending";
 
     // hid.dll writes the trait table itself whenever its file is in the game folder, and
     // two writers break each other's clones, voices and activation display. Traits are the
@@ -37,13 +38,23 @@ public static class TraitConfiguration
     // The cheat's file holds the latest edits; the voices it could not hold were kept in a
     // file of their own beside this mod. Both join this mod's file. Nothing is deleted: the
     // earlier mod file and both sources are kept under new names.
+    // The cheat's own effect types only work as Lua effects. Taken over before s8.lua-effect
+    // was installed, they stay as dead native types; a marker file remembers that, and the
+    // kept source is converted again once s8.lua-effect is there.
     public static void TakeOverCheatFile(string gameDirectory, string modDirectory)
     {
         string shared = Path.Combine(gameDirectory, FileName);
-        if (!File.Exists(shared))
+        string taken = shared + ".taken-by-modmanager";
+        string pendingPath = Path.Combine(modDirectory, PendingConversionFileName);
+        bool luaInstalled = false;
+#if S8_EXPERIMENTAL
+        luaInstalled = File.Exists(Path.Combine(gameDirectory, "scripts", "mods", "s8.lua-effect", "main.lua"));
+#endif
+        bool retry = !File.Exists(shared) && luaInstalled && File.Exists(pendingPath) && File.Exists(taken);
+        if (!File.Exists(shared) && !retry)
             return;
 
-        var root = JsonNode.Parse(File.ReadAllText(shared)) as JsonObject
+        var root = JsonNode.Parse(File.ReadAllText(retry ? taken : shared)) as JsonObject
                    ?? throw new InvalidDataException("The cheat's trait file is not a JSON object.");
         string voicesPath = Path.Combine(modDirectory, VoiceFileName);
         if (File.Exists(voicesPath) && JsonNode.Parse(File.ReadAllText(voicesPath)) is JsonObject voices &&
@@ -60,7 +71,7 @@ public static class TraitConfiguration
         bool convertToScript = false;
 #if S8_EXPERIMENTAL
         bindings = ScriptedTraitCatalog.ReadBindings(oldBindings, modDirectory);
-        convertToScript = File.Exists(Path.Combine(gameDirectory, "scripts", "mods", "s8.lua-effect", "main.lua"));
+        convertToScript = luaInstalled;
 #endif
         bool hadTraits = File.Exists(own);
         var merged = hadTraits ? JsonNode.Parse(File.ReadAllText(own))!.AsObject()
@@ -89,9 +100,10 @@ public static class TraitConfiguration
             history.Add((JsonNode)new JsonObject { ["skipped"] = overflow });
             overflowText = history.ToJsonString(options);
         }
-        if (hadTraits)
+        // A retry keeps the backups of the first takeover.
+        if (hadTraits && !(retry && File.Exists(own + ".before-takeover")))
             File.Copy(own, own + ".before-takeover", true);
-        if (converted && oldBindings != null)
+        if (converted && oldBindings != null && !(retry && File.Exists(bindingsPath + ".before-takeover")))
             File.Copy(bindingsPath, bindingsPath + ".before-takeover", true);
         string temporary = own + "." + Guid.NewGuid().ToString("N") + ".tmp";
         string temporaryBindings = temporary + ".bindings";
@@ -118,7 +130,12 @@ public static class TraitConfiguration
                 File.Move(temporaryOverflow, overflowPath, true);
                 wroteOverflow = true;
             }
-            File.Move(shared, shared + ".taken-by-modmanager", true);
+            if (!retry)
+                File.Move(shared, taken, true);
+            if (convertToScript)
+                File.Delete(pendingPath);
+            else
+                File.WriteAllText(pendingPath, "s8.lua-effect 을 설치하면 가져온 기재 효과를 다시 변환합니다.");
             imported = true;
         }
         finally

@@ -10,6 +10,10 @@ namespace s8::scripting {
   // the game opens its data files.
   std::uint32_t apply_game_files(const std::filesystem::path &game);
 
+  // Loads the enabled "native" mods' DLLs in load order. Call from a thread, not
+  // DllMain (loader lock). Each DLL waits for the decrypted code on its own.
+  void load_native_mods(const std::filesystem::path &game);
+
   // Raises the game's scene background limit from 65 to count.
   void apply_background_count(std::uintptr_t module, std::uint32_t count);
   // True when an enabled mod replaced this game file (path as written in "gameFiles").

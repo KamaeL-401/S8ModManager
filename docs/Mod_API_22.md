@@ -225,6 +225,7 @@ String ToString()
 Nullable<ValueTuple<UInt16, UInt16, String>> Activation { get; set; }
 Int32 Allies { get; }
 Int64 Amount { get; }
+Int32 BattleDay { get; }
 Nullable<TacticAreaPattern> Area { get; set; }
 Int64 Delta { get; set; }
 Int32 DestinationTerrain { get; }
@@ -256,6 +257,7 @@ Void QueueActivation(UInt16 officer, UInt16 personality, String speech, String c
 ```csharp
 UInt32 Capacity { get; }
 Boolean Defending { get; }
+Boolean AmbushAttack { get; }
 Int32 Morale { get; }
 IReadOnlyList<UInt16> Officers { get; }
 UInt32 Soldiers { get; }
@@ -767,6 +769,11 @@ static Func<WorldEventContext, Boolean> Not(Func<WorldEventContext, Boolean> con
 ### `EventEffects`
 
 ```csharp
+static Void SetChronicleResultFame(Int32 points)
+static Void ShowTavernFameReward(Int32 points)
+static Boolean ShowRecruitmentResult(GameWorld world, UInt16 count)
+static Boolean OpenPrivateRecruitment(UInt32 money, UInt32 cost, UInt16 soldiers, UInt16 recruits, UInt16 capacity)
+static Boolean OpenPrivateTraining(UInt16 soldiers, Byte before, Byte after)
 static UInt32 RestoreSoldiers(WorldEventContext context, UInt16 officerId, UInt32 amount = 0)
 static Void Say(WorldEventContext context, UInt16 officerId, String text)
 static Void ShowPersonality(WorldEventContext context, UInt16 officerId, UInt16 personalityId, String speech)
@@ -788,6 +795,65 @@ Boolean Dispatch(ScriptEvent kind, Int32 owner, Int32 value)
 Void Dispose()
 Void Initialize()
 ```
+
+### `GameCanvas`
+
+모드가 직접 그리는 전체 화면 창입니다. 만들 때 `Owner`를 발급받고, 사건의 `owner`로 자기 창을 구분합니다. 그림·글·막대는 노드 번호를 돌려주며 이후 호출에 그 번호를 씁니다. `page`가 -1이면 모든 쪽에 보이고, `action`이 -1이 아니면 눌렀을 때 그 번호로 `Click` 사건이 옵니다.
+
+```csharp
+GameCanvas()
+Int32 Owner { get; }
+Boolean IsAnimating { get; }
+Void Open()
+Void OpenHidden()
+Void OpenPassive()
+Void Close()
+Void RevealWithFade()
+Void SetPage(Int32 page)
+Void SetOverlayPage(Int32 page, Int32 overlay)
+Void SetGlobalBarHidden(Boolean hidden)
+Int32 LoadImage(ReadOnlySpan<Byte> bytes)
+Int32 LoadAnimationFrame(ReadOnlySpan<Byte> bytes)
+Int32 Image(Int32 image, Int32 x, Int32 y, Int32 width, Int32 height, Int32 page = -1, Int32 action = -1)
+Int32 NativeImage(Int32 sprite, Int32 x, Int32 y, Int32 width, Int32 height, Int32 action = -1)
+Int32 Text(String text, Int32 x, Int32 y, Int32 width, Int32 height, Int32 font, Int32 page = -1, Int32 palette = 0)
+Void SetText(Int32 node, String text)
+Void SetImage(Int32 node, Int32 image)
+Void SetImage(Int32 node, Int32 image, Boolean independent)
+Void SetImageWidth(Int32 node, Int32 width)
+Void SetPosition(Int32 node, Int32 x, Int32 y)
+Void SetVisible(Int32 node, Boolean visible)
+Void AnimateImage(Int32 node, Int32 frameMilliseconds, ReadOnlySpan<Int32> frames)
+Void AnimateImage(Int32 node, Int32 frameMilliseconds, ReadOnlySpan<Int32> frames, Boolean loop)
+Void SyncAnimation(Int32 node, ReadOnlySpan<Int32> frames)
+Void Blink(Int32 node, Int32 milliseconds)
+Int32 Slider(Int32 x, Int32 y, Int32 barWidth, Int32 minimum, Int32 maximum, Int32 value, Int32 page = -1)
+Int32 SetSlider(Int32 slider, Int32 minimum, Int32 maximum, Int32 value)
+Int32 SliderValue(Int32 slider)
+Void EditSliderNumber(Int32 slider)
+Boolean PlayParticleEffect(Int32 markerImage, Int32 sparkImage, Int32 glowImage)
+Boolean PlayRotatingProjection(Int32 image, Int32 milliseconds, ReadOnlySpan<Byte> shader)
+Boolean LoadMeshProjection(Int32 marker, ReadOnlySpan<Int32> materials, ReadOnlySpan<Byte> mesh, Byte[] vertexShader, Byte[] pixelShader, Byte[] cellShader, Byte[] spreadShader, Byte[] glowShader)
+Boolean StartCeremony(Int32 marker, Int32 rim, Int32 center, Int32 board, Byte[] mesh, Byte[] vertexShader, Byte[] pixelShader)
+Void FadeCeremony()
+Void SetWheelHighlights(UInt64 acquired, Int32 equipped)
+Void SetWheelMotion(Int32 start, Int32 delta = 0, Int32 milliseconds = 0)
+```
+
+| 호출 | 설명 |
+| --- | --- |
+| `Open` / `OpenHidden` | 창을 열고 입력을 가져옴. `OpenHidden`은 그려지지 않은 채로 열고 `RevealWithFade`로 서서히 드러냄 |
+| `OpenPassive` | 제목 메뉴 위에 초점·입력을 뺏지 않고 엶. `TitleScreenShown` 사건 처리 중에만 유효하고, 제목 메뉴가 숨으면 함께 닫힘 |
+| `SetOverlayPage` | 기본 쪽 위에 다른 쪽을 겹쳐 보임 |
+| `SetGlobalBarHidden` | 화면 위쪽 공용 정보 막대를 숨기거나 되돌림 |
+| `LoadImage` / `LoadAnimationFrame` | 그림 파일 바이트를 올리고 그림 번호를 돌려줌. 애니메이션 칸은 `AnimateImage`·`SyncAnimation`에 씀 |
+| `NativeImage` | 게임에 이미 있는 그림 조각 번호로 노드를 만듦 |
+| `SetImage(…, independent: true)` | 같은 그림을 쓰는 다른 노드와 묶이지 않게 바꿈 |
+| `AnimateImage` | 칸 목록을 정해진 간격으로 넘김. 끝나면 `CanvasAnimationEnded`, `loop`이면 반복 |
+| `Slider` | 출진 화면 병사 줄과 같은 화살표·막대 부품. `(x, y)`는 왼쪽 화살표의 왼쪽 위, 폭은 `barWidth + 77`, 높이 32. 범위 끝 화살표와 최소=최대인 부품은 회색. 움직이면 `SliderChanged` |
+| `SetSlider` | 범위와 값을 사건 없이 바꾸고 범위에 맞춘 값을 돌려줌 |
+| `EditSliderNumber` | 막대 값을 숫자 입력으로 고치게 함 |
+| `PlayParticleEffect` 외 투영·의식 호출 | 보주 바퀴·위명 의식처럼 셰이더를 쓰는 연출. 셰이더 바이트는 `ShaderBytecode.Load`로 만듦. `LoadMeshProjection`의 재질 수는 13, 37, 39 가운데 하나 |
 
 ### `GameCode`
 
@@ -812,6 +878,14 @@ static Boolean op_Equality(GameDate left, GameDate right)
 static Boolean op_Inequality(GameDate left, GameDate right)
 String ToString()
 ```
+
+### `GameFiles`
+
+```csharp
+static Boolean IsReplaced(String target)
+```
+
+켜진 모드가 이번 실행에서 `mod.json`의 `gameFiles` 대상 경로 `target`을 통째로 바꿨으면 `true`입니다.
 
 ### `GameObject`
 
@@ -896,6 +970,8 @@ GameObject FindCity(UInt16 id)
 GameObject FindOfficer(UInt16 id)
 GameObject GetCity(UInt16 id)
 GameObject GetOfficer(UInt16 id)
+GameObject? TryGetCity(UInt16 id)
+GameObject? TryGetOfficer(UInt16 id)
 Player GetPlayer()
 Void LeaveScene()
 Void ObserveProtagonist(UInt16 id)
@@ -1328,6 +1404,20 @@ static Boolean op_Inequality(Officer left, Officer right)
 String ToString()
 ```
 
+### `OfficerDetailsTab`
+
+무장 정보 화면에 모드 탭을 하나 더합니다. 탭이 열리면 `OfficerDetailsRequested` 사건이 `value`에 무장 번호를 담아 오고, 그 처리기 안에서 `Show`·`ShowBadge`로 내용을 채웁니다.
+
+```csharp
+static Void Register(String label)
+static Void Unregister()
+static Void Show(String first, String second, String third, String fourth)
+static Void Show(String first, String second, String third, String fourth, String fifth)
+static Int32 ShowBadge(Int32 slot, String description, ReadOnlySpan<Byte> image)
+```
+
+`Show`의 각 문자열은 한 칸이며 줄바꿈으로 제목과 본문을 나눕니다. 다섯째 칸은 비우면 표시하지 않습니다. `ShowBadge`는 `slot` 자리에 그림과 설명 배지를 놓습니다.
+
 ### `OfficerActionsComponent`
 
 바탕 형식과 구현 약속 `OfficerDataComponent`
@@ -1534,6 +1624,14 @@ ProtagonistComponent()
 OfficerComponent Officer { get; }
 ```
 
+### `ShaderBytecode`
+
+```csharp
+static Byte[] Load(String sourcePath, String entryPoint, String profile, String cacheDirectory)
+```
+
+`d3dcompiler_47.dll`로 HLSL 원본을 번역하고 결과를 `cacheDirectory`에 원본 해시 이름으로 보관합니다. 같은 원본이면 다시 번역하지 않습니다. 번역 실패는 진단 문구를 담은 `InvalidDataException`입니다.
+
 ### `SchemeKind`
 
 `Sabotage = 0`, `Incite = 1`
@@ -1603,7 +1701,18 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 
 ### `ScriptEvent`
 
-`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`
+`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`
+
+| 사건 | `owner` | `value` |
+| --- | --- | --- |
+| `CanvasAnimationEnded` | 창 소유 번호 | 애니메이션이 끝난 노드 |
+| `OfficerDetailsRequested` | 0 | 무장 번호. 처리기 안에서 `OfficerDetailsTab.Show` |
+| `TavernMissionCompleted` | 0 | 끝난 모드 의뢰 번호. 처리기 안에서 `EventEffects.ShowTavernFameReward` |
+| `ChronicleEventCompleted` | 연의전 묶음 번호 | 단계 번호. 처리하지 않으면 게임 기본 동작 |
+| `ChronicleResultRequested` | 연의전 묶음 번호 | 단계 번호. 처리기 안에서 `EventEffects.SetChronicleResultFame` |
+| `PrivateRecruitmentConfirmed` | 0 | 0이면 확정, -1이면 창을 닫음 |
+| `SliderChanged` | 창 소유 번호 | 막대 번호. 값은 `GameCanvas.SliderValue` |
+| `TitleScreenShown` | 0 | 0. 제목 메뉴가 보이고 열린 창이 없을 때. `GameCanvas.OpenPassive`는 여기서 부름 |
 
 ### `ScriptMod`
 
@@ -1669,6 +1778,25 @@ TextLabelComponent()
 String Text { get; set; }
 Void Bind(DialogComponent dialog, Int32 actionId, String caption)
 ```
+
+### `TavernRequest`
+
+```csharp
+TavernRequest(UInt16 Id, Byte Command, UInt16 Client, String Title)
+```
+
+### `TavernRequests`
+
+```csharp
+static Boolean Register(IReadOnlyList<TavernRequest> requests, Int32 offers, UInt32 dialogBase, UInt16 host, UInt16 cost)
+```
+
+주점 청부 목록에 모드 의뢰를 더합니다. 실행마다 한 번만 받습니다.
+
+- `Id`는 게임이 쓰지 않는 청부 기록 574~600 가운데 하나이며 오름차순으로 줍니다.
+- `Command`는 의뢰 단추가 생길 시설 명령 번호(게임 의뢰가 쓰는 번호), `Client`는 현장·완료 대사를 말하는 인물, `Title`은 64자 이하 단추 이름입니다.
+- 게임 문구에는 의뢰마다 수락·현장·완료 세 줄이 `dialogBase`부터 등록 순서대로 있어야 합니다. 수락 대사는 `host`가 말합니다.
+- 매달 `offers`개가 목록에 뜨고 수락에 행동력 `cost`가 듭니다. 의뢰를 마치면 `TavernMissionCompleted` 사건이 `value`에 의뢰 번호를 담아 옵니다.
 
 ### `TrainingLevel`
 
@@ -1945,4 +2073,14 @@ Void Dispose()
 | 85 | `WatchTacticEnvironment` | 0 또는 1로 전법 지형·날씨 판정 구독을 해제하거나 등록 |
 | 86 | `WatchTacticArea` | 0 또는 1로 전법 범위 판정 구독을 해제하거나 등록 |
 | 87 | `QueueTacticActivation` | 실제 행동에서 무장·기재 번호, 대사와 선택 문구를 발동 연출에 넣음 |
+| 88 | `Canvas` | 모드 창의 열기·노드·애니메이션·막대·투영 명령. `GameCanvas`가 씀 |
+| 89 | `ReadOfficerName` | 무장 번호로 이름을 읽음 |
+| 90 | `RegisterOfficerDetailsTab` | 무장 정보 화면의 모드 탭 이름을 등록하거나 해제 |
+| 91 | `SetOfficerDetails` | 모드 탭의 칸 문구 또는 그림 배지를 채움 |
+| 92 | `ShowRecruitmentResult` | 징병 결과 창을 띄움 |
+| 93 | `SetChronicleResultFame` | 연의전 결과 창의 명성 보상을 지정 |
+| 94 | `OpenPrivateRecruitment` | 사병 모집(인자 0) 또는 훈련(인자 1) 미리보기 창을 엶 |
+| 95 | `ShowTavernFameReward` | 주점 의뢰 완료의 명성 보상을 표시 |
+| 96 | `RegisterTavernRequests` | 주점 모드 의뢰를 등록. 실행마다 한 번 |
+| 97 | `IsGameFileReplaced` | 게임 파일이 모드로 통째 바뀌었으면 1 |
 

@@ -12,6 +12,23 @@ public static unsafe class OfficerDetailsTab
 
     public static void Unregister() => Native.Call(Operation.RegisterOfficerDetailsTab);
 
+    // One row under 지휘 on the basic tab, in the 지휘 row's font. Answer
+    // ScriptEvent.OfficerBasicRowRequested (value = officer ID) with SetBasicRow.
+    public static void RegisterBasicRow(string label)
+    {
+        fixed (char* data = label)
+            Native.Call(Operation.RegisterOfficerBasicRow, data: data, bytes: (uint)(label.Length * sizeof(char)));
+    }
+
+    public static void UnregisterBasicRow() => Native.Call(Operation.RegisterOfficerBasicRow);
+
+    // An empty value hides the row for that officer.
+    public static void SetBasicRow(string value)
+    {
+        fixed (char* data = value)
+            Native.Call(Operation.SetOfficerBasicRow, data: data, bytes: (uint)(value.Length * sizeof(char)));
+    }
+
     public static void Show(string first, string second, string third, string fourth) =>
         Show(first, second, third, fourth, "");
 

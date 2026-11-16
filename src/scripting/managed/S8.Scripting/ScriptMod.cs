@@ -8,6 +8,7 @@ public abstract class ScriptMod : IScriptModule
     private readonly Dictionary<int, Action> menuActions = [];
     private readonly Dictionary<int, WindowRow> windowRows = [];
     private readonly Dictionary<int, WindowRow> openWindows = [];
+    private readonly Dictionary<int, Action<bool, int>> windowNumbers = [];
     private MenuExtensionComponent? menus;
     private GameApplication? application;
     private int optionsOwner;
@@ -45,11 +46,29 @@ public abstract class ScriptMod : IScriptModule
 
     void IScriptModule.Disable() => OnDisabled();
 
-    protected void AddMenu(MenuSurface surface, string label, Action clicked, int templateId = 5, int insertAfter = 5)
+    // Returns the menu's action, for SetMenuHidden.
+    protected int AddMenu(MenuSurface surface, string label, Action clicked, int templateId = 5, int insertAfter = 5)
     {
         int action = Native.NewUiId();
         menuActions.Add(action, clicked);
         Menus.Add(surface, action, label, templateId, insertAfter);
+        return action;
+    }
+
+    // Leaves a menu added by AddMenu out of its menu (or brings it back) from the next time the menu opens.
+    protected static unsafe void SetMenuHidden(int action, bool hidden) =>
+        Native.Call(Operation.SetMenuHidden, (ulong)action, hidden ? 1 : 0);
+
+    // From a window row's clicked callback: opens the game keypad over that edit window,
+    // like the game's own value rows. completed receives (accepted, value).
+    protected unsafe bool EditWindowNumber(int window, int initial, Action<bool, int> completed,
+        int minimum = 0, int maximum = 65535)
+    {
+        int* config = stackalloc int[4] { initial, minimum, maximum, 0 };
+        if (Native.Call(Operation.InputNumber, (ulong)window, data: config, bytes: 16) != 0)
+            return false;
+        windowNumbers[window] = completed;
+        return true;
     }
 
     // clicked receives the game window id; closing receives it with whether the window was accepted.
@@ -113,6 +132,11 @@ public abstract class ScriptMod : IScriptModule
     private void DispatchCore(ScriptEvent kind, int owner, int value)
     {
         World.RefreshSession();
+        if (kind == ScriptEvent.NumberInput && owner < 0 && windowNumbers.Remove(-owner, out var number))
+        {
+            number(value >= 0, value);
+            return;
+        }
         if (World.DispatchActivity(kind, owner, value) || Application.Dispatch(kind, owner, value)
             || World.Events.DispatchUi(kind, owner, value))
             return;

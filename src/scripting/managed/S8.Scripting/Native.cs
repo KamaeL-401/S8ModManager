@@ -80,7 +80,9 @@ public enum ScriptEvent
     ChronicleEventCompleted,
     ChronicleResultRequested,
     PrivateRecruitmentConfirmed,
-    SliderChanged
+    SliderChanged,
+    TitleScreenShown,
+    OfficerBasicRowRequested
 }
 
 internal enum Operation
@@ -182,7 +184,11 @@ internal enum Operation
     OpenPrivateRecruitment,
     ShowTavernFameReward,
     RegisterTavernRequests,
-    IsGameFileReplaced
+    IsGameFileReplaced,
+    SetMenuHidden,
+    ScenarioTab,
+    RegisterOfficerBasicRow,
+    SetOfficerBasicRow
 }
 
 [StructLayout(LayoutKind.Sequential)]

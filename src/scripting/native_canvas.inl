@@ -31,7 +31,12 @@ struct NativeCanvas {
   Transition transition{};
   std::uint32_t group{};
   bool left_down{}, back_down{}, restore_shrine{}, number_open{};
+  // 시작 화면 위에 얹는 덧그림: 초점을 가져가지 않고 입력도 받지 않는다.
+  bool passive{}, passive_shown{true};
 };
+
+// 시작 화면 메뉴 배치의 가상 함수 표(시작 화면에서 초점을 쥔 배치).
+constexpr std::uintptr_t title_menu_layout_class = 0x26CDD40;
 
 std::unique_ptr<NativeCanvas> native_canvas;
 scripting::NativeInputBuffer canvas_number_input;
@@ -137,7 +142,17 @@ void update_native_canvas(void *city_layout) {
 
   if (canvas.number_open)
     return;
-  if (native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data()) {
+  if (canvas.passive) {
+    if (city_layout != canvas.shrine)
+      return;
+    // 시작 메뉴 위에서만 보인다: 편집 같은 하위 메뉴가 초점을 가져가면 숨긴다.
+    const bool focused = native_field<void *>(canvas_input(), 0x5C0) == canvas.shrine;
+    if (focused != canvas.passive_shown) {
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
+          native_field<void *>(canvas.layout.data(), 0xA0), focused);
+      canvas.passive_shown = focused;
+    }
+  } else if (native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data()) {
     const int owner = canvas.owner;
     retire_native_canvas();
     dispatch_mod_event(scripting::Event::Closing, owner, -1);
@@ -197,6 +212,8 @@ void update_native_canvas(void *city_layout) {
     }
   }
 
+  if (canvas.passive)
+    return;
   for (std::size_t index = 0; index < canvas.sliders.size(); ++index) {
     auto &slider = canvas.sliders[index];
     const bool shown = slider.page < 0 || slider.page == canvas.page || slider.page == canvas.overlay_page;
@@ -247,7 +264,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
   if (!target || target > INT_MAX)
     return -1;
   if (command == 0) {
-    if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) != 1))
+    if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) < 1 ||
+                            *static_cast<int *>(data) > 2))
       return -1;
     if (native_canvas || !native_ui_session.frames.empty())
       return -8;
@@ -256,8 +274,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     auto *shrine = native_field<void *>(input, 0x5C0);
     auto *group = native_field<const std::uint32_t *>(input, 0x40);
     const int mode = data ? *static_cast<int *>(data) : 0;
-    if (!group || !shrine ||
-        native_field<std::uintptr_t>(shrine, 0) != native_ui_module + 0x25E5250)
+    const auto shrine_class = mode == 2 ? title_menu_layout_class : 0x25E5250;
+    if (!group || !shrine || native_field<std::uintptr_t>(shrine, 0) != native_ui_module + shrine_class)
       return -8;
 
     auto canvas = std::make_unique<NativeCanvas>();
@@ -265,6 +283,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     canvas->shrine = shrine;
     if (mode == 1)
       canvas->transition = NativeCanvas::Transition::Prepared;
+    canvas->passive = mode == 2;
     canvas->group = *group;
     canvas->left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
     canvas->back_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
@@ -278,6 +297,12 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
             layout, 0, 0, 1920, 1080, nullptr, 0)) {
       reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(layout);
       return -8;
+    }
+    // 묶음 맨 뒤 배치의 영역이 마우스를 가져간다. 덧그림은 그리기만 하므로 영역을 1x1로 줄여
+    // 시작 메뉴가 입력을 받게 한다(그림 위치에는 영향이 없다).
+    if (mode == 2) {
+      native_field<int>(layout, 0x28) = 1;
+      native_field<int>(layout, 0x2C) = 1;
     }
     auto *context = native_field<std::byte *>(native_field<void *>(layout, 0x98), 0x10);
     auto *resources = context + 0xB8;
@@ -299,7 +324,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     native_field<void *>(canvas->entry, 0) = layout;
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
         native_field<void *>(layout, 0xA0), mode != 1);
-    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(layout, 0);
+    if (mode != 2)
+      reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(layout, 0);
     native_canvas = std::move(canvas);
     return 0;
   }

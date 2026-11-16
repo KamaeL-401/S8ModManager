@@ -102,7 +102,9 @@ namespace s8::scripting {
     ChronicleEventCompleted,
     ChronicleResultRequested,
     PrivateRecruitmentConfirmed,
-    SliderChanged // canvas slider moved by the player: owner = canvas owner, action = slider index
+    SliderChanged, // canvas slider moved by the player: owner = canvas owner, action = slider index
+    TitleScreenShown, // title menu became visible and no canvas is open: a passive canvas may open now
+    OfficerBasicRowRequested // officer dialog basic tab filled: value = officer; answer with SetOfficerBasicRow
   };
   enum class Operation : int {
     ShowDialog,
@@ -202,7 +204,11 @@ namespace s8::scripting {
     OpenPrivateRecruitment,
     ShowTavernFameReward,
     RegisterTavernRequests,
-    IsGameFileReplaced
+    IsGameFileReplaced,
+    SetMenuHidden,
+    ScenarioTab,
+    RegisterOfficerBasicRow,
+    SetOfficerBasicRow
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -363,7 +369,7 @@ namespace s8::scripting {
   // Event::TavernMissionCompleted. Each month `offers` of them are listed. The mod's game
   // messages must hold three lines per request (accept, on site, done) from dialog_base, in
   // registration order; `host` speaks the accept line and each request's `client` the others.
-  // Accepted once per run.
+  // Accepted once until cleared: no data and no bytes clears the registration.
   struct TavernRequest {
     std::uint16_t id, client;
     std::uint8_t command, reserved[3];
@@ -378,6 +384,9 @@ namespace s8::scripting {
     std::uint16_t host, cost;
   };
   static_assert(sizeof(TavernRequests) == 24);
+
+  // SetMenuHidden: target = a registered menu action, argument = 1 to leave it out of its
+  // menu the next time the menu is built, 0 to show it again.
 
   // IsGameFileReplaced: data = a "gameFiles" target path (UTF-16, no terminator). Returns 1
   // when an enabled mod replaced that game file in this run, otherwise 0.

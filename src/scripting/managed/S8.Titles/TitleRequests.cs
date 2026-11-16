@@ -22,7 +22,7 @@ public sealed partial class TitleMod
         new(595, 4, 5032, "가축 사육"), new(596, 43, 5036, "공구 수리"), new(597, 36, 5017, "도적 포박"),
         new(598, 29, 5017, "마굿간 수리"), new(599, 57, 5014, "서적 배달"), new(600, 69, 5075, "소문 수집"),
     ];
-    // 블록 53의 977번(키 0x103071)부터 의뢰마다 수락·현장·완료 세 줄을 넣어 두었다(title-story-messages.bin).
+    // 블록 53의 977번(키 0x103071)부터 의뢰마다 수락·현장·완료 세 줄을 넣는다(files/story-messages.json).
     private const uint TitleRequestDialogBase = 0x103071;
     private const ushort TitleRequestHost = 5075; // 수락 대사를 말하는 주점여인
     private const ushort TitleRequestCost = 50;   // 수락할 때 드는 행동력

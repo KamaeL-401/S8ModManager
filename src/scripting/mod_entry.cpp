@@ -13,6 +13,13 @@
 #include <cwchar>
 #include <fstream>
 
+// Other tools (the 8리 scenario generator) search the file for this to tell the mod
+// manager apart from other xinput1_4.dll files. Exported so the linker keeps it.
+#define S8_STR2(x) #x
+#define S8_STR(x) S8_STR2(x)
+static_assert(s8::scripting::api_version == 22, "update the marker below");
+extern "C" __declspec(dllexport) const char S8ModManagerMarker[] = "S8-MOD-MANAGER api" S8_STR(22);
+
 // The mod manager enters the game as xinput1_4.dll, independently of the cheat
 // proxies (hid/dxgi/dinput8). The game imports XInput by ordinal (2 and 3), so
 // every forwarder keeps the system DLL's ordinal.
@@ -127,7 +134,16 @@ namespace {
     return attach_native_ui(hooks);
   }
 
+  bool in_game = false; // set in DllMain: the executable is SAN8RPK.exe
+
   DWORD WINAPI run_manager(void *) {
+    // Before the unpack wait and independent of the code check: native mods
+    // check their own patch sites and must work even if the manager declines.
+    if (in_game) {
+      wchar_t image[MAX_PATH]{};
+      GetModuleFileNameW(nullptr, image, MAX_PATH);
+      load_native_mods(std::filesystem::path(image).parent_path());
+    }
     const auto module = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     const auto started = GetTickCount64();
     while (!code_ready(module)) {
@@ -173,7 +189,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     wchar_t image[MAX_PATH]{};
     GetModuleFileNameW(nullptr, image, MAX_PATH);
     const wchar_t *name = wcsrchr(image, L'\\');
-    if (_wcsicmp(name ? name + 1 : image, L"SAN8RPK.exe") == 0)
+    in_game = _wcsicmp(name ? name + 1 : image, L"SAN8RPK.exe") == 0;
+    if (in_game)
       background_count = apply_game_files(std::filesystem::path(image).parent_path());
     if (const HANDLE thread = CreateThread(nullptr, 0, &run_manager, nullptr, 0, nullptr))
       CloseHandle(thread);

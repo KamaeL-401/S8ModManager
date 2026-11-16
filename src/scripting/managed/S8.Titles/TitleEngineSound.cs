@@ -22,6 +22,16 @@ internal sealed class TitleEngineSound : IDisposable
     private const int SongCount = 35;
     // Game tracks lent to the mod: looping ones for the music, the game's only one-shot for the ceremony.
     private static readonly uint[][] Hosts = [[0xE3BD67D4, 0xCC504A12], [0xBA48E1CC]];
+    // Stopping a voice fades it out over a while. Borrowing the same stream again during the fade
+    // makes the engine fail the request or carry on the fading voice, so a host just released is
+    // skipped while another is free.
+    private const long ReleaseFadeMilliseconds = 3000;
+    private static readonly Dictionary<uint, long> ReleasedAt = [];
+    // The game's own values of each borrowed stream, kept from the first borrow, and how many of our
+    // sounds use it now. Values read while another of ours still borrows it are ours, not the game's;
+    // restoring those would leave the game's track pointing at the mod's track for good.
+    private static readonly Dictionary<nint, uint[]> GameFields = [];
+    private static readonly Dictionary<nint, int> Borrows = [];
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate int PlaySound(nint sound, nint request, out int voice);
@@ -29,13 +39,15 @@ internal sealed class TitleEngineSound : IDisposable
     private delegate int StopVoice(nint sound, int voice, byte immediate);
 
     private readonly nint sound;
+    private readonly uint host;
     private readonly int voice;
     private readonly nint fields;
     private readonly uint[] original;
 
-    private TitleEngineSound(nint sound, int voice, nint fields, uint[] original)
+    private TitleEngineSound(nint sound, uint host, int voice, nint fields, uint[] original)
     {
         this.sound = sound;
+        this.host = host;
         this.voice = voice;
         this.fields = fields;
         this.original = original;
@@ -71,7 +83,11 @@ internal sealed class TitleEngineSound : IDisposable
             ? [(uint)Marshal.ReadInt32(image + SongSounds + song * SongStride),
                (uint)Marshal.ReadInt32(image + AlternateSongSounds + song * SongStride)]
             : [];
-        uint host = Hosts[track].FirstOrDefault(id => !busy.Contains(id));
+        long now = Environment.TickCount64;
+        var free = Hosts[track].Where(id => !busy.Contains(id)).ToArray();
+        uint host = free.FirstOrDefault(id => now - ReleasedAt.GetValueOrDefault(id, long.MinValue / 2) >= ReleaseFadeMilliseconds);
+        if (host == 0)
+            host = free.MinBy(id => ReleasedAt.GetValueOrDefault(id, long.MinValue / 2));
         nint node = host == 0 ? 0 : FindStream(sound, host);
         if (node == 0)
             return null;
@@ -104,7 +120,13 @@ internal sealed class TitleEngineSound : IDisposable
         Marshal.WriteInt64(streamFile + 0x48, size64);
 
         nint fields = info + 0x1C; // samples, 0, loop start, channels mask, 0, 0, offset, size
-        uint[] original = [Read(fields), Read(fields + 8), Read(fields + 0x18), Read(fields + 0x1C)];
+        if (!GameFields.TryGetValue(fields, out uint[]? original))
+        {
+            original = [Read(fields), Read(fields + 8), Read(fields + 0x18), Read(fields + 0x1C)];
+            if (original[2] >= GameStreamFileSize - StreamBase) // already ours: the game's values are lost
+                return null;
+            GameFields[fields] = original;
+        }
         Write(fields, [samples, loopStart, (uint)(GameStreamFileSize - StreamBase) + offset, size]);
 
         nint request = Marshal.AllocHGlobal(0x80);
@@ -120,20 +142,28 @@ internal sealed class TitleEngineSound : IDisposable
             Marshal.WriteInt32(request + 0x28, Marshal.ReadInt32(channel + 0xBC));
             var play = Method<PlaySound>(sound, 0x3A8);
             if (play(sound, request, out int voice) == 0 && voice != 0)
-                return new TitleEngineSound(sound, voice, fields, original);
+            {
+                Borrows[fields] = Borrows.GetValueOrDefault(fields) + 1;
+                return new TitleEngineSound(sound, host, voice, fields, original);
+            }
         }
         finally
         {
             Marshal.FreeHGlobal(request);
         }
-        Write(fields, original);
+        if (Borrows.GetValueOrDefault(fields) == 0)
+            Write(fields, original);
         return null;
     }
 
     public void Dispose()
     {
         Method<StopVoice>(sound, 0x4A8)(sound, voice, 0);
-        Write(fields, original);
+        int left = Borrows.GetValueOrDefault(fields) - 1;
+        Borrows[fields] = Math.Max(0, left);
+        if (left <= 0)
+            Write(fields, original);
+        ReleasedAt[host] = Environment.TickCount64;
     }
 
     private static nint FindStream(nint sound, uint id)

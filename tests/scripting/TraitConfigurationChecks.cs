@@ -90,6 +90,35 @@ internal static class TraitConfigurationChecks
             File.WriteAllText(shared, import);
             TraitConfiguration.TakeOverCheatFile(game, mod);
             Check(File.ReadAllText(slotsPath) == firstBindings, "Reimport does not duplicate converted effects");
+
+            // Taken over before s8.lua-effect existed: converted once it is installed.
+            Directory.Delete(lua, true);
+            foreach (string file in Directory.GetFiles(mod))
+                File.Delete(file);
+            File.Delete(shared + ".taken-by-modmanager");
+            File.WriteAllText(shared, """
+                {"traits":[{"index":9,"id":10,"effects":[
+                    {"type":274,"value":0,"param":0},{"type":0,"value":0,"param":0},
+                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
+                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}]}
+                """);
+            string pending = Path.Combine(mod, TraitConfiguration.PendingConversionFileName);
+            TraitConfiguration.TakeOverCheatFile(game, mod);
+            Check(File.Exists(pending) && !File.Exists(slotsPath) &&
+                  System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(own))!["traits"]![0]!["effects"]![0]!["type"]!
+                      .GetValue<int>() == 274,
+                "Without s8.lua-effect the cheat's effect stays native and the conversion is left pending");
+            TraitConfiguration.TakeOverCheatFile(game, mod);
+            Check(File.Exists(pending) && !File.Exists(slotsPath), "Still pending while s8.lua-effect is missing");
+            Directory.CreateDirectory(lua);
+            File.WriteAllText(Path.Combine(lua, "main.lua"), "");
+            TraitConfiguration.TakeOverCheatFile(game, mod);
+            var late = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(slotsPath))!["traits"]!["10"]!;
+            Check(!File.Exists(pending) && File.Exists(shared + ".taken-by-modmanager") &&
+                  late.AsArray().Any(slot => slot?["id"]?.GetValue<string>() == "s8.lua-effect.ambush-detection-bypass") &&
+                  System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(own))!["traits"]![0]!["effects"]!.AsArray()
+                      .All(effect => effect!["type"]!.GetValue<int>() != 274),
+                "Installing s8.lua-effect later converts the kept source and clears the dead native effect");
         }
         finally
         {

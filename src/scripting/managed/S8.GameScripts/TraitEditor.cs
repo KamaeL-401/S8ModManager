@@ -186,7 +186,9 @@ public sealed class TraitEditorModule : IDisposable
 
     private void ShowCatalog(bool deleting)
     {
-        var shown = personalities.Where(p => !IsEmpty(p) && (!deleting || p.Id >= FirstCustomId)).ToList();
+        // Any unnamed slot is hidden, game IDs included: a new trait goes to the first free custom slot anyway.
+        var shown = personalities.Where(p => !string.IsNullOrWhiteSpace(NameOf(p)) &&
+                                             (!deleting || p.Id >= FirstCustomId)).ToList();
         var rows = shown.Select((p, i) => new UiRow(i, NameOf(p), DescriptionOf(p))).ToArray();
         var list = scene!.Create(deleting ? "TraitDelete" : "TraitCatalog");
 

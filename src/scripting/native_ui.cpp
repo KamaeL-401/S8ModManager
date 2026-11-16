@@ -3,6 +3,7 @@
 #include "script_api.h"
 #include "engine_services.h"
 #include "game_files.h"
+#include "scenario_tab_bridge.h"
 #include "../domain/city_management.h"
 #include "../domain/ids.h"
 #include "../platform/windows/code_memory.h"
@@ -173,6 +174,7 @@ namespace s8::scripting {
     ui_detail::Hook native_ui_destroy_hook{};
     ui_detail::Hook native_ui_state_close_hook{};
     ui_detail::Hook native_ui_button_hover_hook{};
+    ui_detail::Hook native_ui_set_text_hook{};
 
     enum class NativeDialogStyle { List, Form, CompactForm, Text, MultilineText, Message, GemTree, MultiSelect, CityMap };
 
@@ -207,6 +209,14 @@ namespace s8::scripting {
       std::vector<NativeListTab> tab_config;
       std::array<std::uint8_t, 64> row_tabs{};
       std::array<std::array<void *, 3>, 64> row_nodes{}; // button pane, value text, badge image
+      // List pages: which text pane last drew which row (index, 0 = label, 1 = text).
+      // The list reuses panes while scrolling and never redraws on its own, so SetRow writes here.
+      struct ListPane {
+        void *pane;
+        std::size_t row;
+        int column;
+      };
+      std::vector<ListPane> list_panes;
       int tab = 0;
 
       std::wstring title, caption, input_initial;
@@ -288,6 +298,25 @@ namespace s8::scripting {
         }
       }
       reinterpret_cast<void (*)(void *)>(native_ui_button_hover_hook.original)(button);
+    }
+
+    // The list widget hands set_text the c_str of our NativeListRow strings; remember the pane.
+    void native_ui_set_text(void *pane, const wchar_t *text) {
+      if (pane && text && native_ui_active.load(std::memory_order_acquire))
+        for (const auto &frame : native_ui_session.frames) {
+          if (frame->page != NativeDialogStyle::List)
+            continue;
+          auto &panes = frame->list_panes;
+          std::erase_if(panes, [pane](const auto &entry) { return entry.pane == pane; });
+          for (std::size_t i = 0; i < frame->visible.size(); ++i) {
+            const auto &row = frame->visible[i];
+            if (text == row.label.c_str() || text == row.text.c_str()) {
+              panes.push_back({pane, i, text == row.label.c_str() ? 0 : 1});
+              break;
+            }
+          }
+        }
+      reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_set_text_hook.original)(pane, text);
     }
 
     void show_native_dialog(NativeDialogStyle page, const scripting::DialogSpec &spec);
@@ -1442,6 +1471,18 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return native_field<std::uint8_t>(target, 0x18) == 9 ? target : nullptr;
     }
 
+    // 수락한 의뢰 기록을 진행 중 의뢰로 채운다. 기록 칸은 저장되지 않는 실행 중 자료다.
+    void fill_accepted_request(std::byte *data, std::byte *mission, const TavernRequestEntry &request,
+                               const std::byte *source) {
+      std::memcpy(mission + 0x10, source + 0x10, 0x80);
+      if (auto *person = title_request_person(data, request.client))
+        native_field<std::byte *>(mission, 0x10) = person;
+      native_field<std::uint16_t>(mission, 0xA) = request.id;
+      native_field<std::uint16_t>(mission, 0x58) = request.id;
+      native_field<std::uint16_t>(mission, 0x5A) = request.id;
+      native_field<std::uint16_t>(mission, 0x3A) = request.command;
+    }
+
     // 청부 목록에서 수락된 모드 의뢰를 진행 중 의뢰로 등록한다. 등록했으면 true.
     bool accept_title_request(std::byte *data, std::byte *mission, std::uint16_t id) {
       auto *const source = reinterpret_cast<std::byte **>(data + 0x5759C0)[414];
@@ -1449,14 +1490,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       if (index < 0 || !source || !title_tavern_city ||
           native_field<std::uint8_t>(source, 0x18) != 4 || native_field<std::uint8_t>(mission, 0x18) != 9)
         return false;
-      const auto &request = tavern_requests[index];
-      std::memcpy(mission + 0x10, source + 0x10, 0x80);
-      if (auto *person = title_request_person(data, request.client))
-        native_field<std::byte *>(mission, 0x10) = person;
-      native_field<std::uint16_t>(mission, 0xA) = id;
-      native_field<std::uint16_t>(mission, 0x58) = id;
-      native_field<std::uint16_t>(mission, 0x5A) = id;
-      native_field<std::uint16_t>(mission, 0x3A) = request.command;
+      fill_accepted_request(data, mission, tavern_requests[index], source);
       reinterpret_cast<void (*)(void *, void *, void *, void *, int, bool)>(native_ui_module + 0x1762D70)(
           mission, native_field<void *>(mission, 0x10), title_tavern_city, nullptr,
           native_field<std::uint16_t>(mission, 0x40), true);
@@ -1482,6 +1516,30 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return true;
     }
 
+    // 저장된 게임을 불러오면 진행 중 칸(data +0x5960, 열 칸)은 청부 번호로 기록을 되찾지만, 수락 때
+    // 채운 기록 칸은 비어 있어 빈 의뢰로 남는다. 게임 논리 스레드의 시설·청부 훅에서 다시 채운다.
+    void restore_active_tavern_requests(std::byte *data) {
+      if (!data || tavern_requests.empty())
+        return;
+      auto *const source = reinterpret_cast<std::byte **>(data + 0x5759C0)[414];
+      if (!source || native_field<std::uint8_t>(source, 0x18) != 4)
+        return;
+      for (int slot = 0; slot < 10; ++slot) {
+        auto *entry = data + 0x5960 + slot * 0x30;
+        auto *mission = native_field<std::byte *>(entry, 0);
+        const auto index = mission ? tavern_request_index(native_field<std::uint16_t>(mission, 8)) : -1;
+        if (index < 0)
+          continue;
+        const auto &request = tavern_requests[index];
+        if (native_field<std::uint16_t>(mission, 0x3A) != request.command || !native_field<void *>(mission, 0x10)) {
+          fill_accepted_request(data, mission, request, source);
+          ++facility_command_generation;
+        }
+        if (!native_field<void *>(entry, 0x10))
+          native_field<void *>(entry, 0x10) = native_field<void *>(mission, 0x10);
+      }
+    }
+
     // 시설 단추 번호(0x79~0x8D)에 걸린 모드 의뢰의 진행 중 칸과 정의를 찾는다. 게임 의뢰가 같은
     // 명령에 걸려 있거나 해당 의뢰가 없으면 칸 번호 -1.
     int title_request_slot(std::uint16_t button_id, const TavernRequestEntry **request = nullptr) {
@@ -1505,6 +1563,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 
     void collect_title_tavern_candidates() {
       auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+      restore_active_tavern_requests(data);
       const auto original = reinterpret_cast<void (*)()>(tavern_candidates_hook.original);
       std::vector<std::byte *> hidden(tavern_requests.size());
       for (std::size_t i = 0; i < tavern_requests.size(); ++i) {
@@ -1552,6 +1611,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
       auto *city = native_field<std::byte *>(state, 0x28);
       title_tavern_city = city;
+      restore_active_tavern_requests(data);
       if (city) {
         for (std::size_t i = 0; i < tavern_requests.size(); ++i)
           if (auto *mission = register_title_request(data, tavern_requests[i]))
@@ -1761,6 +1821,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1E43020, reinterpret_cast<void *>(&apply_trap_morale), &trap_morale_hook},
         {0x3C190, reinterpret_cast<void *>(&native_ui_selected), &native_ui_select_hook},
         {0x1631F60, reinterpret_cast<void *>(&native_ui_button_hover), &native_ui_button_hover_hook},
+        {0x1D154E0, reinterpret_cast<void *>(&native_ui_set_text), &native_ui_set_text_hook},
         {0x392D0, reinterpret_cast<void *>(&native_ui_dialog_initialized), &native_ui_dialog_hook},
         {0x294B0, reinterpret_cast<void *>(&native_ui_dialog_closed), &native_ui_close_hook},
         {0x1EC60B0, reinterpret_cast<void *>(&native_ui_input_initialized), &native_ui_input_hook},

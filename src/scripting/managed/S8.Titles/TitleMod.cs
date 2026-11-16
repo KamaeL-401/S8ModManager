@@ -135,6 +135,7 @@ public sealed partial class TitleMod : ScriptMod
     protected override void OnLoad()
     {
         balance = TitleBalance.Load(Asset("balance.json"));
+        LoadIdealOverrides();
         RegisterTitleRequests();
         conditions = TitleCondition.Load(Asset("title-conditions.csv"));
         // 개방 비트맵에는 보주가 아닌 비트도 섞여 있어, 보주 정의의 원본 번호 칸만 센다.
@@ -188,10 +189,14 @@ public sealed partial class TitleMod : ScriptMod
                 (info.Order is { } order && badgeArchive.GetEntry($"order/{order}.g1t") is null) ||
                 info.Tactics.Any(tactic => badgeArchive.GetEntry($"tactic/{tactic}.g1t") is null)))
             throw new InvalidDataException("군령·전술 배지나 설명이 누락됐습니다.");
-        AddMenu(MenuSurface.Tavern, "사병 모집", OpenPrivateRecruitment, templateId: 0, insertAfter: 0);
-        AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
-        AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
+        recruitmentMenu = AddMenu(MenuSurface.Tavern, "사병 모집", OpenPrivateRecruitment, templateId: 0, insertAfter: 0);
+        trainingMenu = AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
+        fundingMenu = AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
+        RefreshTitleMenus(null);
         OfficerDetailsTab.Register("위명");
+        OfficerDetailsTab.RegisterBasicRow("극위");
+        RegisterFameEdit();
+        AddMenu(MenuSurface.TitleEdit, "이상위명 편집", OpenIdealEditor);
         World.MonthChanged += RefreshOtherOfficerTitles;
         World.MonthChanged += ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered += ApplySeasonalDefenseOnCouncilEntry;
@@ -231,7 +236,10 @@ public sealed partial class TitleMod : ScriptMod
     protected override void OnUnload()
     {
         fundingCanvas?.Close();
+        startLogoCanvas?.Close();
         OfficerDetailsTab.Unregister();
+        OfficerDetailsTab.UnregisterBasicRow();
+        TavernRequests.Unregister();
         World.MonthChanged -= RefreshOtherOfficerTitles;
         World.MonthChanged -= ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered -= ApplySeasonalDefenseOnCouncilEntry;
@@ -622,6 +630,10 @@ public sealed partial class TitleMod : ScriptMod
             view.SetImage(ceremonyCaption, Load("lineage-path-hidden", animationFrame: true), independent: true);
             ceremonyNext = view.Image(Load("lineage-ceremony-next"), 1260, 939, 32, 32, ceremonyPage,
                 (int)Action.AdvanceCeremony);
+            // The canvas reports clicks only on nodes with an action, so an invisible
+            // full-screen node lets a click anywhere advance the dialog. Added after the
+            // other ceremony nodes: the first matching node wins.
+            view.Image(hiddenLink, 0, 0, 1920, 1080, ceremonyPage, (int)Action.AdvanceCeremony);
             const int hoverPage = 100;
             hoverNodes[0] = view.Image(originalDialogPanel, 1492, 180, HoverWidth, HoverHeight, hoverPage);
             for (int i = 1; i < hoverNodes.Length; i++)
@@ -774,6 +786,8 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
+        if (HandleStartLogoEvent(kind, owner))
+            return;
         if (fundingCanvas?.Owner == owner)
         {
             if (kind == ScriptEvent.Closing)
@@ -937,6 +951,12 @@ public sealed partial class TitleMod : ScriptMod
         {
             if (AwardStoryFame(completedStory) && kind == ScriptEvent.TavernMissionCompleted)
                 EventEffects.ShowTavernFameReward(completedStory.Reward);
+            return;
+        }
+
+        if (kind == ScriptEvent.OfficerBasicRowRequested)
+        {
+            OfficerDetailsTab.SetBasicRow(balance.IdealTitles.GetValueOrDefault((ushort)value)?.BaseTitle ?? "-");
             return;
         }
 

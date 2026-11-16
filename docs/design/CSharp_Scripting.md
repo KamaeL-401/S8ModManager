@@ -96,7 +96,7 @@ C++는 UI 훅 설치 전에 x64 PE 형식, 타임스탬프 0x69A67ED1, 이미지
 
 ## 빌드·배포와 검증 상태
 
-기존 S8.Hid.vcxproj의 증분 빌드 경로가 네이티브 프로젝트와 C# 프로젝트를 연결한다. 출력에는 hid.dll, S8.Scripting.Native.dll, nethost.dll, scripts의 Host/SDK/GameScripts DLL·deps/runtimeconfig·모드 매니페스트와 assets/effect_definitions.json·jewel_definitions.json이 필요하다. 기존 컴파일 옵션은 변경하지 않았다. 현재 기본 .NET Host pack은 10.0.14이며 DotNetHostPack 속성으로 위치를 지정할 수 있다.
+기존 S8.Hid.vcxproj의 증분 빌드 경로가 네이티브 프로젝트와 C# 프로젝트를 연결한다. 출력에는 hid.dll, S8.Scripting.Native.dll, nethost.dll, scripts의 Host/SDK/GameScripts DLL·deps/runtimeconfig·모드 매니페스트와 assets/effect_definitions.json·jewel_definitions.json이 필요하다. 기존 컴파일 옵션은 변경하지 않았다. 현재 기본 .NET Host pack은 10.0.15이며 DotNetHostPack 속성으로 위치를 지정할 수 있다.
 
 2026-11-04 Release x64 증분 빌드와 `tests/scripting/S8.Scripting.Smoke.csproj` 실행을 완료했다. 최종 결과는 **44 ABI/컴포넌트 검사 통과**다. 기존 검사에 보주 트리 구성, 변경 직후 제출 금지, 트리 종료만으로 제출하지 않음, 부모 창 취소, 부모 창 확정, 카탈로그 raw ID와 강제 적용 mask 제출 검사를 추가했다. 이 검사는 관리 코드의 모의 엔진을 사용하며 아래 실제 게임 확인과 구분한다.
 

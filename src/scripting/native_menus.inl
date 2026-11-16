@@ -4,6 +4,7 @@ struct MenuRegistration {
   int action, template_id, insert_after, native_id = -1;
   std::wstring label;
   int owner;
+  bool hidden = false; // SetMenuHidden: 등록은 두고 메뉴에서만 뺀다.
 };
 
 std::vector<MenuRegistration> menu_registrations;
@@ -22,6 +23,8 @@ static_assert(sizeof(NativeMenuControl) == 0x60);
 ui_detail::Hook menu_factory_hook{}, title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
 ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, city_command_click_hook{};
 ui_detail::Hook city_command_update_hook{};
+ui_detail::Hook title_layout_update_hook{}, title_layout_hide_hook{};
+bool title_screen_announced = false;
 ui_detail::Hook recruitment_update_hook{}, recruitment_close_hook{};
 ui_detail::Hook sortie_detail_layout_hook{};
 thread_local void *tavern_click_context = nullptr;
@@ -174,17 +177,84 @@ std::unordered_map<void *, OfficerDetailsPage> officer_details_pages;
 thread_local std::array<std::wstring, officer_details_sections> *officer_details_response = nullptr;
 thread_local OfficerDetailsPage *officer_details_badge_page = nullptr;
 
+// One extra row under 지휘 on the officer dialog's basic tab (RegisterOfficerBasicRow).
+// Two text panes copy the 지휘 pair's format (section 1, panes 28 and 29); the value comes
+// from the mod through OfficerBasicRowRequested each time the game fills the basic tab.
+std::wstring officer_basic_row_label;
+struct OfficerBasicRow {
+  void *dialog = nullptr, *basic_page = nullptr, *label = nullptr, *value = nullptr;
+};
+std::unordered_map<void *, OfficerBasicRow> officer_basic_rows; // key: the tab group
+thread_local std::wstring *officer_basic_row_response = nullptr;
+ui_detail::Hook officer_basic_refresh_hook{};
+// Section-local coordinates: 지휘 is at (260,124) with its value ending at 466; rows are 39 apart.
+constexpr int officer_basic_row_top = 163, officer_basic_row_height = 28;
+constexpr int officer_basic_label_left = 260, officer_basic_value_right = 466;
+
+void fill_officer_basic_row(OfficerBasicRow &row, void *person) {
+  const auto set_visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
+  const auto set_text = reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0);
+  auto *section = native_field<std::byte *>(row.basic_page, 0x1B8);
+  if (!section || native_field<int>(section, 0x150) < 30)
+    return;
+  auto **panes = native_field<std::byte **>(section, 0x148);
+  if (!row.label) {
+    const auto create_text = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
+        native_ui_module + 0x1EDAB20);
+    void **made[]{&row.label, &row.value};
+    for (int i = 0; i < 2; ++i) {
+      auto *source = panes[28 + i];
+      // The 지휘 boxes fit two letters; the row label and title need about twice that.
+      const int width = native_field<std::uint16_t>(source, 0xF0) * 2;
+      // Made inside the section like the 지휘 panes: the section draws as its own layer over the
+      // dialog, so a dialog-level pane ends up behind it once the section redraws.
+      auto *pane = static_cast<std::byte *>(create_text(
+          section, i == 0 ? officer_basic_label_left : officer_basic_value_right - width, officer_basic_row_top,
+          width, officer_basic_row_height, L""));
+      // Colours, font scale and alignment of the 지휘 pane (its text format block).
+      std::memcpy(pane + 0x1B8, source + 0x1B8, 0x264 - 0x1B8);
+      *made[i] = pane;
+    }
+  }
+  std::wstring value;
+  if (person) {
+    auto *previous = std::exchange(officer_basic_row_response, &value);
+    dispatch_mod_event(Event::OfficerBasicRowRequested, 0, native_field<std::uint16_t>(person, 8));
+    officer_basic_row_response = previous;
+  }
+  set_text(row.label, officer_basic_row_label.c_str());
+  set_text(row.value, value.c_str());
+  set_visible(row.label, !value.empty());
+  set_visible(row.value, !value.empty());
+}
+
+void native_officer_basic_refresh(void *basic_page, void *person, void *a3, void *a4) {
+  reinterpret_cast<void (*)(void *, void *, void *, void *)>(officer_basic_refresh_hook.original)(
+      basic_page, person, a3, a4);
+  for (auto &[owner, row] : officer_basic_rows)
+    if (row.basic_page == basic_page)
+      fill_officer_basic_row(row, person);
+}
+
 void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t **labels,
                          void **pages, int count, int flags, void *action) {
   const auto original = reinterpret_cast<void (*)(void *, int, int, void *, const wchar_t **, void **, int, int,
                                                    void *)>(officer_tabs_hook.original);
-  if (officer_details_label.empty() || count != 4 || !dialog ||
+  if ((officer_details_label.empty() && officer_basic_row_label.empty()) || count != 4 || !dialog ||
       native_field<std::uintptr_t>(dialog, 0) != native_ui_module + 0x25AA848) {
     original(owner, x, y, dialog, labels, pages, count, flags, action);
     return;
   }
   const auto basic = officer_basic_pages.extract(pages[0]);
   if (basic.empty()) {
+    original(owner, x, y, dialog, labels, pages, count, flags, action);
+    return;
+  }
+  if (!officer_basic_row_label.empty()) {
+    auto &row = officer_basic_rows.insert_or_assign(owner, OfficerBasicRow{dialog, basic.value()}).first->second;
+    fill_officer_basic_row(row, native_field<void *>(owner, 0x158));
+  }
+  if (officer_details_label.empty()) {
     original(owner, x, y, dialog, labels, pages, count, flags, action);
     return;
   }
@@ -200,6 +270,14 @@ void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t 
 void native_officer_tab_changed(void *closure, void **source) {
   const auto original = reinterpret_cast<void (*)(void *, void **)>(officer_tab_changed_hook.original);
   void *owner = native_field<void *>(closure, 8);
+  if (const auto row = officer_basic_rows.find(owner); row != officer_basic_rows.end() && row->second.label) {
+    // The row belongs to the basic tab only; refilling it on return also restores its visibility.
+    const auto set_visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
+    set_visible(row->second.label, false);
+    set_visible(row->second.value, false);
+    if (native_field<int>(source[0], 0x88) == 0)
+      fill_officer_basic_row(row->second, native_field<void *>(owner, 0x158));
+  }
   const auto entry = officer_details_pages.find(owner);
   if (entry == officer_details_pages.end()) {
     original(closure, source);
@@ -402,6 +480,7 @@ void update_officer_badge_tooltips() {
 
 void *native_officer_info_destroy(void *dialog, unsigned flags) {
   auto *result = reinterpret_cast<void *(*)(void *, unsigned)>(officer_info_destroy_hook.original)(dialog, flags);
+  std::erase_if(officer_basic_rows, [dialog](const auto &entry) { return entry.second.dialog == dialog; });
   std::erase_if(officer_details_pages, [dialog](const auto &entry) {
     if (entry.second.dialog != dialog)
       return false;
@@ -449,7 +528,7 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
     original(group, expanded.data(), count, parent);
     return;
   }
-  if (!officer_details_label.empty() && type == 0x26F9768 && count == 5) {
+  if ((!officer_details_label.empty() || !officer_basic_row_label.empty()) && type == 0x26F9768 && count == 5) {
     original(group, controls, count, parent);
     officer_basic_pages.insert(parent);
     return;
@@ -477,8 +556,11 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
 
   std::vector<MenuRegistration *> additions;
   for (auto &item : menu_registrations)
-    if (item.surface == surface)
-      additions.push_back(&item);
+    if (item.surface == surface) {
+      item.native_id = -1;
+      if (!item.hidden)
+        additions.push_back(&item);
+    }
 
   std::vector<NativeMenuControl> extended(controls, controls + count);
   const int spacing = surface == MenuSurface::Function ? controls[6].y - controls[5].y : controls[5].y - controls[4].y;
@@ -558,6 +640,8 @@ void append_facility_commands(void *layout, MenuSurface surface, int first_id) {
       continue;
 
     item.native_id = -1;
+    if (item.hidden)
+      continue;
     void *button = nullptr;
     for (; slot < 8; ++slot) {
       button = native_field<void *>(layout, 0x1A0 + slot * sizeof(void *));
@@ -662,6 +746,7 @@ void complete_title_request_command(std::uint16_t button_id) {
 }
 
 std::uintptr_t native_city_facility_step(std::uintptr_t state, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  restore_active_tavern_requests(*reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8));
   if (const auto id = pending_title_request.exchange(0))
     complete_title_request_command(id);
   return reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
@@ -733,6 +818,33 @@ void rebuild_facility_commands(void *layout) {
   }
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x16034B0)(icon);
   hide_ui_part(static_cast<std::byte *>(icon) + 0x140, 0x2A); // 아이콘 위의 두루마리
+}
+
+// 시작 화면 메뉴 배치: 매 프레임 갱신(가상 함수 표 +0x20)과 숨김(+0x50).
+void native_title_layout_updated(void *layout) {
+  reinterpret_cast<void (*)(void *)>(title_layout_update_hook.original)(layout);
+  update_native_canvas(layout);
+  // 하위 메뉴(환경설정의 모드 켜기 포함)로 초점이 떠나면 다시 알릴 수 있게 한다.
+  // 덧그림이 남아 있으면 초점이 돌아올 때 다시 보이기만 하므로 알림은 덧그림이 없을 때만 간다.
+  const bool focused = native_field<void *>(canvas_input(), 0x5C0) == layout;
+  if (!focused)
+    title_screen_announced = false;
+  if (!title_screen_announced && !native_canvas && focused &&
+      native_field<std::uintptr_t>(layout, 0) == native_ui_module + title_menu_layout_class) {
+    title_screen_announced = true;
+    dispatch_mod_event(scripting::Event::TitleScreenShown, 0, 0);
+  }
+}
+
+void native_title_layout_hidden(void *layout) {
+  title_screen_announced = false;
+  if (native_canvas && native_canvas->passive && native_canvas->shrine == layout &&
+      native_canvas->retired == std::chrono::steady_clock::time_point{}) {
+    const int owner = native_canvas->owner;
+    retire_native_canvas();
+    dispatch_mod_event(scripting::Event::Closing, owner, -1);
+  }
+  reinterpret_cast<void (*)(void *)>(title_layout_hide_hook.original)(layout);
 }
 
 void native_city_command_updated(void *layout) {
@@ -825,6 +937,8 @@ bool install_native_menu_hooks() {
                            {0x19EEA70, reinterpret_cast<void *>(&native_sortie_detail_layout), &sortie_detail_layout_hook},
                            {0x16E7A0, reinterpret_cast<void *>(&native_city_command_clicked), &city_command_click_hook},
                            {0x1600E60, reinterpret_cast<void *>(&native_city_command_updated), &city_command_update_hook},
+                           {0x1B3EB30, reinterpret_cast<void *>(&native_title_layout_updated), &title_layout_update_hook},
+                           {0x1B3EBF0, reinterpret_cast<void *>(&native_title_layout_hidden), &title_layout_hide_hook},
                            {0x160B490, reinterpret_cast<void *>(&native_facility_command_label),
                             &facility_command_label_hook},
                            {0x1846C40, reinterpret_cast<void *>(&native_city_facility_step),
@@ -832,7 +946,9 @@ bool install_native_menu_hooks() {
                            {0x1D04F90, reinterpret_cast<void *>(&native_menu_navigation), &navigation_hook},
                            {0x1614780, reinterpret_cast<void *>(&native_officer_tabs), &officer_tabs_hook},
                            {0x173A10, reinterpret_cast<void *>(&native_officer_tab_changed), &officer_tab_changed_hook},
-                           {0xD9D50, reinterpret_cast<void *>(&native_officer_info_destroy), &officer_info_destroy_hook}};
+                           {0xD9D50, reinterpret_cast<void *>(&native_officer_info_destroy), &officer_info_destroy_hook},
+                           {0x1CC3200, reinterpret_cast<void *>(&native_officer_basic_refresh),
+                            &officer_basic_refresh_hook}};
   std::size_t enabled = 0;
   for (const auto &binding : bindings) {
     const auto hook =

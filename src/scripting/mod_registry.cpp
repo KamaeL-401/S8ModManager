@@ -101,8 +101,10 @@ namespace s8::scripting {
       manifest.runtime = ModRuntime::Jit;
     else if (runtime == "aot")
       manifest.runtime = ModRuntime::Aot;
+    else if (runtime == "native")
+      manifest.runtime = ModRuntime::Native;
     else
-      return std::unexpected(L"runtime은 jit 또는 aot여야 합니다.");
+      return std::unexpected(L"runtime은 jit, aot 또는 native여야 합니다.");
 
     const auto entry = text("entry");
     manifest.entry = entry ? widen(*entry) : std::wstring{};
@@ -152,20 +154,24 @@ namespace s8::scripting {
       }
     }
     if (const auto files = root.find("gameFiles"); files != root.end()) {
-      const wchar_t *shape = L"gameFiles는 {\"target\", \"append\"+\"size\", \"replace\"+\"md5\" 또는 \"records\"} 배열이어야 합니다.";
+      const wchar_t *shape =
+          L"gameFiles는 {\"target\", \"append\"+\"size\", \"replace\"+\"md5\", \"records\" 또는 \"messages\"} 배열이어야 합니다.";
       if (!files->is_array())
         return std::unexpected(shape);
       for (const auto &item : *files) {
         if (!item.is_object() || !item.contains("target") || !item["target"].is_string())
           return std::unexpected(shape);
         GameFileChange change;
-        const int kinds = item.contains("append") + item.contains("replace") + item.contains("records");
-        change.kind = item.contains("append")    ? GameFileKind::Append
-                      : item.contains("records") ? GameFileKind::Records
-                                                 : GameFileKind::Replace;
-        const char *source = change.kind == GameFileKind::Append    ? "append"
-                             : change.kind == GameFileKind::Records ? "records"
-                                                                    : "replace";
+        const int kinds =
+            item.contains("append") + item.contains("replace") + item.contains("records") + item.contains("messages");
+        change.kind = item.contains("append")     ? GameFileKind::Append
+                      : item.contains("records")  ? GameFileKind::Records
+                      : item.contains("messages") ? GameFileKind::Messages
+                                                  : GameFileKind::Replace;
+        const char *source = change.kind == GameFileKind::Append     ? "append"
+                             : change.kind == GameFileKind::Records  ? "records"
+                             : change.kind == GameFileKind::Messages ? "messages"
+                                                                     : "replace";
         if (kinds != 1 || !item[source].is_string())
           return std::unexpected(shape);
         change.target = widen(item["target"].get<std::string>());

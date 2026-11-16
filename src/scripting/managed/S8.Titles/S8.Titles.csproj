@@ -20,7 +20,7 @@
     <None Update="assets\lineage-music.wav;assets\title-acquisition.wav"
           Link="assets\sounds\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="files\*.append;files\root.records" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="files\title-story-messages.bin" CopyToOutputDirectory="Always" />
+    <None Update="files\story-messages.json" CopyToOutputDirectory="Always" />
     <!-- 생성 도구의 원본·중간 결과라 배포하지 않는다. -->
     <None Update="assets\lineage-rim-*.g1t;assets\lineage-ceremony-rim.g1t;assets\lineage-ceremony-assembly.zip;assets\lineage-ceremony-motion.zip;assets\title-background.g1t;assets\lineage-links.g1t;assets\lineage-info-panel.g1t;assets\lineage-effect-strip.g1t;assets\lineage-button-cancel.g1t;assets\lineage-button-blank.g1t;assets\candidate-plate.g1t;assets\lineage-connector.g1t" CopyToOutputDirectory="Never" />
     <None Update="assets\lineage-rim-source.g1t;assets\lineage-rim-000.g1t" CopyToOutputDirectory="PreserveNewest" />
