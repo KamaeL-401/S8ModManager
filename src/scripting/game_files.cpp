@@ -470,7 +470,7 @@ namespace s8::scripting {
       }
       if (!usable)
         continue;
-      if (mod.id == "s8.titles" && std::ranges::any_of(mod.game_files, [](const auto &change) {
+      if (mod.id == "s8.pungun" && std::ranges::any_of(mod.game_files, [](const auto &change) {
             return change.kind == GameFileKind::Replace && change.target == L"0001_PK_KR/GameMsg.bin";
           }))
         title_story_messages_applied = true;

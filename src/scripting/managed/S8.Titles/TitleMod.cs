@@ -134,10 +134,10 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnLoad()
     {
-        balance = TitleBalance.Load(Path.Combine(Context.AssetDirectory, "balance.json"));
-        conditions = TitleCondition.Load(Path.Combine(Context.AssetDirectory, "title-conditions.csv"));
+        balance = TitleBalance.Load(Asset("balance.json"));
+        conditions = TitleCondition.Load(Asset("title-conditions.csv"));
         // 개방 비트맵에는 보주가 아닌 비트도 섞여 있어, 보주 정의의 원본 번호 칸만 센다.
-        using (var jewels = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "jewel_definitions.json"))))
+        using (var jewels = JsonDocument.Parse(File.ReadAllBytes(Asset("jewel_definitions.json"))))
             jewelDefinitions = jewels.RootElement.EnumerateArray().ToDictionary(
                 item => item.GetProperty("id").GetUInt16(),
                 item => (Raw: item.GetProperty("rawId").GetUInt16(), Name: item.GetProperty("name").GetString()!.TrimStart('◆', '◎')));
@@ -145,19 +145,19 @@ public sealed partial class TitleMod : ScriptMod
         var unknownJewel = conditions.FirstOrDefault(entry => entry.Value.RequiredJewels.Any(id => !jewelDefinitions.ContainsKey(id)));
         if (unknownJewel.Key is not null)
             throw new InvalidDataException($"title-conditions.csv: '{unknownJewel.Key}'의 필수보주에 없는 보주 번호가 있습니다.");
-        tacticEffects = TacticBoost.Load(Path.Combine(Context.AssetDirectory, "title-tactic-effects.csv"));
-        jewelEffects = JewelBoost.Load(Path.Combine(Context.AssetDirectory, "title-jewel-effects.csv"), jewelDefinitions.Keys.ToHashSet());
+        tacticEffects = TacticBoost.Load(Asset("title-tactic-effects.csv"));
+        jewelEffects = JewelBoost.Load(Asset("title-jewel-effects.csv"), jewelDefinitions.Keys.ToHashSet());
         referenceEffects = JsonSerializer.Deserialize<Dictionary<string, string[]>>(
-            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-effects.json"))) ??
+            File.ReadAllBytes(Asset("reference-effects.json"))) ??
             throw new InvalidDataException("위명 효과 목록을 읽을 수 없습니다.");
         referenceEffectHighlights = JsonSerializer.Deserialize<Dictionary<string, byte>>(
-            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-effect-highlights.json"))) ??
+            File.ReadAllBytes(Asset("reference-effect-highlights.json"))) ??
             throw new InvalidDataException("위명 효과 강조 목록을 읽을 수 없습니다.");
         referenceBattle = JsonSerializer.Deserialize<Dictionary<string, OriginalBattleInfo>>(
-            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-battle.json"))) ??
+            File.ReadAllBytes(Asset("reference-battle.json"))) ??
             throw new InvalidDataException("위명 군령과 전술 목록을 읽을 수 없습니다.");
         referenceDescriptions = JsonSerializer.Deserialize<Dictionary<string, string[]>>(
-            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-descriptions.json"))) ??
+            File.ReadAllBytes(Asset("reference-descriptions.json"))) ??
             throw new InvalidDataException("위명 설명을 읽을 수 없습니다.");
         foreach (var title in All.SelectMany(lineage => lineage.Titles))
         {
@@ -178,10 +178,10 @@ public sealed partial class TitleMod : ScriptMod
         }
         AddMenu(MenuSurface.Shrine, "위명", Open, templateId: 0, insertAfter: 0);
         battleDescriptions = JsonSerializer.Deserialize<Dictionary<string, string>>(
-            File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-battle-descriptions.json")))!;
+            File.ReadAllBytes(Asset("reference-battle-descriptions.json")))!;
         var battleNames = referenceBattle.Values.SelectMany(info => info.Order is null
             ? info.Tactics : [info.Order, .. info.Tactics]).ToHashSet(StringComparer.Ordinal);
-        using var badgeArchive = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-battle-badges.zip"));
+        using var badgeArchive = ZipFile.OpenRead(Asset("lineage-battle-badges.zip"));
         if (!battleNames.SetEquals(battleDescriptions.Keys) || badgeArchive.Entries.Count != battleNames.Count ||
             referenceBattle.Values.Any(info =>
                 (info.Order is { } order && badgeArchive.GetEntry($"order/{order}.g1t") is null) ||
@@ -211,6 +211,22 @@ public sealed partial class TitleMod : ScriptMod
         if (World.SessionId != 0)
             OnTitleSessionStarted(World.SessionId);
     }
+    // 배포 폴더의 assets 는 종류별 하위 폴더로 나뉜다(S8.Titles.csproj 의 Link 규칙과 같다).
+    private string Asset(string name)
+    {
+        string folder = Path.GetExtension(name) switch
+        {
+            ".csv" or ".json" => "data",
+            ".mesh" => "models",
+            ".zip" when name is "unique-title-art.zip" or "lineage-battle-badges.zip" => "textures",
+            ".zip" => "models",
+            ".hlsl" or ".cso" => "shaders",
+            ".wav" => "sounds",
+            _ => "textures"
+        };
+        return Path.Combine(Context.AssetDirectory, folder, name);
+    }
+
     protected override void OnUnload()
     {
         fundingCanvas?.Close();
@@ -369,7 +385,7 @@ public sealed partial class TitleMod : ScriptMod
             int originalId = ideal is { OriginalId: not 0 } ? ideal.OriginalId : displayedHistoricalTitle?.OriginalId ?? 0;
             string? originalBase = ideal is { OriginalId: not 0 } ? ideal.BaseTitle : displayedHistoricalTitle?.BaseTitle;
             using var uniqueArt = originalId == 0 ? null :
-                ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "unique-title-art.zip"));
+                ZipFile.OpenRead(Asset("unique-title-art.zip"));
             int uniqueBranch = originalId == 0 ? -1 :
                 Array.FindIndex(All, branch => branch.Titles.Any(title => title.Name == originalBase));
             view.OpenHidden();
@@ -399,9 +415,9 @@ public sealed partial class TitleMod : ScriptMod
             orbReady = Load("lineage-orb-ready");
             orbOwned = Load("lineage-orb-owned");
             costImages.Clear();
-            byte[] costTemplate = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "lineage-orb-ready.g1t"));
+            byte[] costTemplate = File.ReadAllBytes(Asset("lineage-orb-ready.g1t"));
             byte[][] digits = Enumerable.Range(0, 10).Select(i =>
-                File.ReadAllBytes(Path.Combine(Context.AssetDirectory, $"lineage-cost-digit-{i}.bin"))).ToArray();
+                File.ReadAllBytes(Asset($"lineage-cost-digit-{i}.bin"))).ToArray();
             foreach (int cost in All.SelectMany(lineage => lineage.Titles).Select(BaseCost).Where(cost => cost > 0).Distinct())
             {
                 string number = cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -452,10 +468,10 @@ public sealed partial class TitleMod : ScriptMod
                         Load($"wheel-material-{atlas}-{variant}", animationFrame: true);
             openingStep = "전계통 원판 렌더러";
             wheelProjection = view.LoadMeshProjection(wheelMarker, materials,
-                uniqueArt is null ? File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "wheel-body-raised.mesh"))
+                uniqueArt is null ? File.ReadAllBytes(Asset("wheel-body-raised.mesh"))
                     : UniqueArt("mesh"),
-                File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "wheel-body.vs.cso")),
-                File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "wheel-body.ps.cso")),
+                File.ReadAllBytes(Asset("wheel-body.vs.cso")),
+                File.ReadAllBytes(Asset("wheel-body.ps.cso")),
                 Shader("wheel-cell", "main", "ps_5_0"),
                 Shader("wheel-glow", "Spread", "gs_5_0"),
                 Shader("wheel-glow", "Glow", "ps_5_0"));
@@ -465,7 +481,7 @@ public sealed partial class TitleMod : ScriptMod
             wheelNode = Image(wheelImages[0], 0, 0, 1920, 1080, wheelPage);
             wheelAcquiredNode = view.Image(hiddenLink, 0, 0, 1920, 1080, wheelPage);
             wheelEquippedNode = view.Image(hiddenLink, 0, 0, 1920, 1080, wheelPage);
-            wheelHighlights = new WheelHighlights(view, Context.AssetDirectory, Path.Combine(Context.AssetDirectory, "wheel-cell-masks.zip"), wheelImages.Length,
+            wheelHighlights = new WheelHighlights(view, Path.Combine(Context.AssetDirectory, "textures"), Asset("wheel-cell-masks.zip"), wheelImages.Length,
                 All.Sum(lineage => lineage.Titles.Length));
             int selectionImage = Load("lineage-wheel-selection");
             openingStep = "전계통 및 탭 배치";
@@ -629,7 +645,7 @@ public sealed partial class TitleMod : ScriptMod
             view.PlayParticleEffect(particleMarker, Load("title-particle-spark", animationFrame: true),
                 Load("title-particle-glow", animationFrame: true));
             view.RevealWithFade();
-            music = TitleMusic.Start(Path.Combine(Context.AssetDirectory, "lineage-music.wav"));
+            music = TitleMusic.Start(Asset("lineage-music.wav"));
             initialized = true;
 
             byte[] UniqueArt(string name)
@@ -643,7 +659,7 @@ public sealed partial class TitleMod : ScriptMod
             int Load(string name, bool animationFrame = false)
             {
                 openingStep = name + ".g1t 불러오기";
-                byte[] picture = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, name + ".g1t"));
+                byte[] picture = File.ReadAllBytes(Asset(name + ".g1t"));
                 return animationFrame ? view.LoadAnimationFrame(picture) : view.LoadImage(picture);
             }
 
@@ -669,7 +685,7 @@ public sealed partial class TitleMod : ScriptMod
     }
 
     private byte[] Shader(string name, string entryPoint, string profile) =>
-        ShaderBytecode.Load(Path.Combine(Context.AssetDirectory, name + ".hlsl"), entryPoint, profile,
+        ShaderBytecode.Load(Asset(name + ".hlsl"), entryPoint, profile,
             Path.Combine(Context.ModDirectory, "shader-cache"));
 
     private static void ShowOfficerTitle(string title, string effects, string order, string tactics, string troops) =>
@@ -946,7 +962,7 @@ public sealed partial class TitleMod : ScriptMod
             var battle = referenceBattle[title];
             var effects = referenceEffects[title];
             var effectLabels = effects.Select(effect => effect.EndsWith('*') ? $"{effect[..^1]} ★" : effect).ToArray();
-            using var badges = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-battle-badges.zip"));
+            using var badges = ZipFile.OpenRead(Asset("lineage-battle-badges.zip"));
             List<string> badgeFailures = [];
             string orderText = battle.Order is { } order
                 ? ShowBadge(0, order, "order") ? "" : order
@@ -955,9 +971,9 @@ public sealed partial class TitleMod : ScriptMod
             for (int i = 0; i < battle.Tactics.Length; i++)
                 if (!ShowBadge(i + 1, battle.Tactics[i], "tactic"))
                     missingTactics.Add(battle.Tactics[i]);
-            byte[] normalPlate = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "lineage-wheel-effect-row.g1t"));
-            byte[] featuredPlate = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "lineage-wheel-effect-row-bright.g1t"));
-            byte[] titlePlate = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "officer-title-badge.g1t"));
+            byte[] normalPlate = File.ReadAllBytes(Asset("lineage-wheel-effect-row.g1t"));
+            byte[] featuredPlate = File.ReadAllBytes(Asset("lineage-wheel-effect-row-bright.g1t"));
+            byte[] titlePlate = File.ReadAllBytes(Asset("officer-title-badge.g1t"));
             int titleBadge = OfficerDetailsTab.ShowBadge(10, $"{titleName}\n{string.Join(" ", referenceDescriptions[title])}", titlePlate);
             if (titleBadge != 0)
                 badgeFailures.Add($"{titleName}: {titleBadge}");
@@ -1283,7 +1299,7 @@ public sealed partial class TitleMod : ScriptMod
                     {
                         if (ceremonyFrames is null)
                         {
-                            using var archive = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-ceremony-flash.zip"));
+                            using var archive = ZipFile.OpenRead(Asset("lineage-ceremony-flash.zip"));
                             var frames = new int[CeremonyFrameCount];
                             Array.Fill(frames, hiddenLink);
                             ceremonyBoardExit = Enumerable.Repeat(hiddenLink, 11).ToArray();
@@ -1306,7 +1322,7 @@ public sealed partial class TitleMod : ScriptMod
                         ceremonyGlyphCount = 0;
                         if (titleName.Length <= ceremonyGlyphs.Length)
                         {
-                            using var glyphArchive = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-ceremony-glyphs.zip"));
+                            using var glyphArchive = ZipFile.OpenRead(Asset("lineage-ceremony-glyphs.zip"));
                             var glyphs = titleName.Select(character => glyphArchive.GetEntry(((int)character).ToString())).ToArray();
                             if (glyphs.All(entry => entry is not null))
                             {
@@ -1354,7 +1370,7 @@ public sealed partial class TitleMod : ScriptMod
                             ? new[] { name + message.Heading, titleLabel + "  " + titleName, closingLine }
                             : new[] { message.Heading, message.Detail }).ToArray();
                         ceremonyStepName = "확정 설명 그림 준비";
-                        using var captionFont = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-ceremony-caption.zip"));
+                        using var captionFont = ZipFile.OpenRead(Asset("lineage-ceremony-caption.zip"));
                         var letters = new Dictionary<char, byte[]>();
                         foreach (char letter in captions.SelectMany(lines => lines).SelectMany(line => line).Distinct())
                         {
@@ -1410,7 +1426,7 @@ public sealed partial class TitleMod : ScriptMod
                         canvas.SetVisible(ceremonyFlash, false);
                         ceremonyStepName = "팔괘 연출 시작";
                         if (!canvas.StartCeremony(ceremonyMarker, ceremonyRim, ceremonyCenter, ceremonyBoard,
-                                File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "lineage-ceremony-board.mesh")),
+                                File.ReadAllBytes(Asset("lineage-ceremony-board.mesh")),
                                 Shader("ceremony-mesh", "vertex", "vs_5_0"), Shader("ceremony-mesh", "pixel", "ps_5_0")))
                             throw new IOException("위명 확정 연출을 표시할 수 없습니다.");
                         canvas.SetVisible(ceremonyModel, true);
@@ -1437,7 +1453,7 @@ public sealed partial class TitleMod : ScriptMod
                     {
                         music?.Pause();
                         ceremonySound = TitleMusic.PlayCeremony(
-                            Path.Combine(Context.AssetDirectory, "title-acquisition.wav"), music);
+                            Asset("title-acquisition.wav"), music);
                         if (ceremonySound is null)
                             music?.Resume();
                     }
@@ -1568,7 +1584,7 @@ public sealed partial class TitleMod : ScriptMod
                     {
                         try
                         {
-                            var picture = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, $"lineage-acquired-{lineageIndex}-{i}.g1t"));
+                            var picture = File.ReadAllBytes(Asset($"lineage-acquired-{lineageIndex}-{i}.g1t"));
                             view.SetImage(effectPanel, view.LoadAnimationFrame(picture), independent: true);
                             acquiredEffectBound[lineageIndex][i] = true;
                         }
@@ -1612,7 +1628,7 @@ public sealed partial class TitleMod : ScriptMod
                     {
                         if (orbProgress[progressFrame] < 0)
                         {
-                            var picture = File.ReadAllBytes(Path.Combine(Context.AssetDirectory, $"lineage-orb-progress-{progressFrame}.g1t"));
+                            var picture = File.ReadAllBytes(Asset($"lineage-orb-progress-{progressFrame}.g1t"));
                             orbProgress[progressFrame] = view.LoadImage(picture);
                         }
                         view.SetImage(orb, orbProgress[progressFrame], independent: true);
@@ -1640,7 +1656,7 @@ public sealed partial class TitleMod : ScriptMod
             view.SetVisible(wheelOrder, order is not null);
             view.SetVisible(wheelTacticsLabel, originalBattle is not null);
             SetBattleTooltipVisible(view, false);
-            using var badges = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-battle-badges.zip"));
+            using var badges = ZipFile.OpenRead(Asset("lineage-battle-badges.zip"));
             SetBadge(0, wheelOrder, order, "order");
             for (int i = 0; i < wheelTactics.Length; i++)
                 SetBadge(i + 1, wheelTactics[i],
@@ -1752,7 +1768,7 @@ public sealed partial class TitleMod : ScriptMod
     {
         const int width = 512, height = 128, glyph = 28;
         var picture = new byte[56 + width * height * 4];
-        using var archive = ZipFile.OpenRead(Path.Combine(Context.AssetDirectory, "lineage-ceremony-glyphs.zip"));
+        using var archive = ZipFile.OpenRead(Asset("lineage-ceremony-glyphs.zip"));
         using var template = archive.Entries[0].Open();
         template.ReadExactly(picture.AsSpan(0, 56));
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(picture.AsSpan(8), picture.Length);
