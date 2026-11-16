@@ -72,8 +72,11 @@ public sealed partial class TitleMod
     private const int BodyguardDefense = 15;
     private const int ElitePrivateAttack = 10;
 
-    private void OnTitleSessionStarted(ulong session) =>
+    private void OnTitleSessionStarted(ulong session)
+    {
         RefreshTitleBattleTraits(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? []);
+        ApplyJewelBoost();
+    }
 
     private void OnTitleSessionEnded(ulong session)
     {
@@ -107,7 +110,7 @@ public sealed partial class TitleMod
 
     private void RefreshTitleBattleTraits(Dictionary<ushort, OfficerTitle> titles)
     {
-        ApplyJewelBoost();
+        RefreshTacticBoosts(titles);
         Dictionary<ushort, TitleBonuses> bonuses = [];
         Dictionary<ushort, int> attackOrders = [];
         HashSet<ushort> firstAttackLords = [];

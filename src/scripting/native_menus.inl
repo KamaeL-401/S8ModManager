@@ -158,10 +158,13 @@ struct OfficerDetailsPage {
   std::array<void *, officer_details_sections> values{};
   std::array<Badge, officer_badge_count> badges{};
   std::unordered_map<std::wstring, NativeCanvas::Image> badge_images;
-  void *badge_tooltip_background = nullptr;
+  // The tooltip panel image is translucent, so it is stacked to hide the sections beneath it.
+  std::array<void *, 3> badge_tooltip_backgrounds{};
   void *badge_tooltip_heading = nullptr;
   void *badge_tooltip = nullptr;
   int hovered_badge = -1;
+  // A badge created after the tooltip is drawn over it, so the tooltip is rebuilt last.
+  bool tooltip_behind_badge = false;
   bool visible = false;
 };
 
@@ -231,7 +234,8 @@ void native_officer_tab_changed(void *closure, void **source) {
           set_visible(badge.label, false);
         badge.description.clear();
       }
-    set_visible(page.badge_tooltip_background, false);
+    for (void *pane : page.badge_tooltip_backgrounds)
+      set_visible(pane, false);
     set_visible(page.badge_tooltip_heading, false);
     set_visible(page.badge_tooltip, false);
     page.hovered_badge = -1;
@@ -291,7 +295,8 @@ void native_officer_tab_changed(void *closure, void **source) {
     officer_details_badge_page = previous_badge_page;
     officer_details_response = previous;
   }
-  if (!page.badge_tooltip) {
+  if (!page.badge_tooltip || page.tooltip_behind_badge) {
+    page.tooltip_behind_badge = false;
     auto *scene = native_field<std::byte *>(native_field<void *>(dialog, 0x98), 0x10);
     auto *nodes = scene + 0x18;
     const auto *methods = native_field<std::uintptr_t *>(nodes, 0);
@@ -299,9 +304,11 @@ void native_officer_tab_changed(void *closure, void **source) {
       const auto count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
       reinterpret_cast<void (*)(void *, std::size_t)>(methods[12])(nodes, count + 1);
     };
-    reserve_node();
-    page.badge_tooltip_background = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(
-        native_ui_module + 0x1ED5570)(dialog, 0, 0, officer_tooltip_width, officer_tooltip_height, 0x452);
+    for (void *&pane : page.badge_tooltip_backgrounds) {
+      reserve_node();
+      pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(
+          native_ui_module + 0x1ED5570)(dialog, 0, 0, officer_tooltip_width, officer_tooltip_height, 0x452);
+    }
     const auto create_text = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
         native_ui_module + 0x1EDAB20);
     const auto style = reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550);
@@ -314,7 +321,8 @@ void native_officer_tab_changed(void *closure, void **source) {
     page.badge_tooltip = create_text(dialog, 0, 0, officer_tooltip_width - 32, 74, L"");
     style(page.badge_tooltip, (std::uint64_t{20} << 25) | 1);
     palette(page.badge_tooltip, 1);
-    set_visible(page.badge_tooltip_background, false);
+    for (void *pane : page.badge_tooltip_backgrounds)
+      set_visible(pane, false);
     set_visible(page.badge_tooltip_heading, false);
     set_visible(page.badge_tooltip, false);
   }
@@ -368,11 +376,14 @@ void update_officer_badge_tooltips() {
       const auto [left, top] = officer_badge_position(hovered);
       const int height = hovered < officer_battle_badge_count || hovered == officer_title_badge ? 50 : 32;
       const auto center = left + officer_badge_display_width(hovered) / 2;
-      const int x = static_cast<int>(std::clamp(center - officer_tooltip_width / 2, 12L,
+      // The portrait is drawn above this page, so the tooltip stays right of it.
+      const long sections_left = officer_section_bounds[0][0];
+      const int x = static_cast<int>(std::clamp(center - officer_tooltip_width / 2, sections_left,
                                               1920L - officer_tooltip_width - 12));
       const int y = top + height + 8;
       const auto move = reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640);
-      move(page.badge_tooltip_background, static_cast<float>(x), static_cast<float>(y));
+      for (void *pane : page.badge_tooltip_backgrounds)
+        move(pane, static_cast<float>(x), static_cast<float>(y));
       move(page.badge_tooltip_heading, static_cast<float>(x + 16), static_cast<float>(y + 12));
       move(page.badge_tooltip, static_cast<float>(x + 16), static_cast<float>(y + 48));
       const auto &description = page.badges[hovered].description;
@@ -382,7 +393,8 @@ void update_officer_badge_tooltips() {
       set_text(page.badge_tooltip, split == std::wstring::npos ? L"" : description.c_str() + split + 1);
     }
     const auto show = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
-    show(page.badge_tooltip_background, hovered >= 0);
+    for (void *pane : page.badge_tooltip_backgrounds)
+      show(pane, hovered >= 0);
     show(page.badge_tooltip_heading, hovered >= 0);
     show(page.badge_tooltip, hovered >= 0);
   }

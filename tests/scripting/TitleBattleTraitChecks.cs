@@ -1023,7 +1023,7 @@ internal static class TitleBattleTraitChecks
                     throw new InvalidOperationException($"Incorrect chronicle fame settlement for stage {stage}.");
                 checks += 2;
             }
-            foreach (var (mission, notice, points) in new[] { (489, 0, 68), (574, 8, 76), (574, 0, 76) })
+            foreach (var (mission, notice, points) in new[] { (489, 0, 68), (574, 4, 72), (574, 0, 72) })
             {
                 resultFame = 0;
                 onEvent.Invoke(mod, [ScriptEvent.TavernMissionCompleted, 0, mission]);

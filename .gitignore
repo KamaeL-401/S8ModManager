@@ -5,6 +5,9 @@ obj/
 *.user
 samples/season-bg/files/
 src/scripting/managed/S8.Titles/assets/*
+!src/scripting/managed/S8.Titles/assets/title-conditions.csv
+!src/scripting/managed/S8.Titles/assets/title-jewel-effects.csv
+!src/scripting/managed/S8.Titles/assets/title-tactic-effects.csv
 !src/scripting/managed/S8.Titles/assets/*.json
 !src/scripting/managed/S8.Titles/assets/ceremony-mesh.hlsl
 __pycache__/

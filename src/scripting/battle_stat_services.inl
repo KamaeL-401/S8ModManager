@@ -2340,6 +2340,24 @@ std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *cast
       }
     }
   }
+  // Healing and morale tactics take their strength here; mods may scale it (kind 41, TacticPower).
+  if constexpr (&hook == &soldier_heal_hook || &hook == &morale_tactic_hook) {
+    if (tactic && recipient && caster && power > 0 && !battle_stat_dispatching) {
+      std::unique_lock guard(dispatch_lock, std::try_to_lock);
+      BattleStatUnit record{};
+      if (guard && read_battle_stat_unit(caster, record.self)) {
+        record.tactic = native_field<std::uint8_t>(tactic, 8);
+        record.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
+        if (caster == recipient)
+          record.opponent = record.self;
+        else
+          read_battle_stat_unit(recipient, record.opponent);
+        count_battle_sides(record.self.side, record);
+        const auto delta = dispatch_battle_stat(41, static_cast<int>((std::min)(power, std::uint32_t{INT32_MAX})), record);
+        power = static_cast<std::uint32_t>(std::clamp<std::int64_t>(std::int64_t{power} + delta, 0, INT32_MAX));
+      }
+    }
+  }
   auto *out = original(effect, result, caster, recipient, power, context, tactic);
   if constexpr (&hook == &abnormal_state_end_hook) {
     if (tactic && resolving_tactic_status && tactic_area_execution && (*out == 1 || *out == 2)) {

@@ -54,6 +54,7 @@ public sealed partial class TitleMod : ScriptMod
     private Dictionary<string, TitleCondition> conditions = null!;
     private ushort[] jewelBits = [];
     private Dictionary<ushort, (ushort Raw, string Name)> jewelDefinitions = [];
+    private Dictionary<string, JewelBoost> jewelEffects = [];
     private ushort officer;
     private Page page;
     private Title? selected;
@@ -144,6 +145,8 @@ public sealed partial class TitleMod : ScriptMod
         var unknownJewel = conditions.FirstOrDefault(entry => entry.Value.RequiredJewels.Any(id => !jewelDefinitions.ContainsKey(id)));
         if (unknownJewel.Key is not null)
             throw new InvalidDataException($"title-conditions.csv: '{unknownJewel.Key}'의 필수보주에 없는 보주 번호가 있습니다.");
+        tacticEffects = TacticBoost.Load(Path.Combine(Context.AssetDirectory, "title-tactic-effects.csv"));
+        jewelEffects = JewelBoost.Load(Path.Combine(Context.AssetDirectory, "title-jewel-effects.csv"), jewelDefinitions.Keys.ToHashSet());
         referenceEffects = JsonSerializer.Deserialize<Dictionary<string, string[]>>(
             File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-effects.json"))) ??
             throw new InvalidDataException("위명 효과 목록을 읽을 수 없습니다.");
@@ -198,6 +201,7 @@ public sealed partial class TitleMod : ScriptMod
         World.SessionStarted += OnTitleSessionStarted;
         World.SessionEnded += OnTitleSessionEnded;
         World.BattleStatRequested += ApplyTitleBattleTraits;
+        World.BattleStatRequested += ApplyTitleTacticBoost;
         World.TacticAreaRequested += ApplyTitleTacticArea;
         Effects.UnitActionEnded += ApplyActionMorale;
         World.InspectionCostRequested += ApplyTitleInspectionCost;
@@ -222,6 +226,7 @@ public sealed partial class TitleMod : ScriptMod
         World.SessionStarted -= OnTitleSessionStarted;
         World.SessionEnded -= OnTitleSessionEnded;
         World.BattleStatRequested -= ApplyTitleBattleTraits;
+        World.BattleStatRequested -= ApplyTitleTacticBoost;
         World.TacticAreaRequested -= ApplyTitleTacticArea;
         Effects.UnitActionEnded -= ApplyActionMorale;
         World.InspectionCostRequested -= ApplyTitleInspectionCost;
@@ -685,35 +690,22 @@ public sealed partial class TitleMod : ScriptMod
             EventEffects.Say(World, recruitment.Officer, $"사병 {recruitment.Count:N0}명을 모집했습니다.");
     }
 
-    // 위명 효과가 키우는 보주 명령. 값은 보주 정의 번호다.
-    // 그 보주와 같은 트리에 있는 수치형 보주를 키운다(TitleJewelBoost.cs).
-    private static readonly Dictionary<string, ushort> EffectJewels = new(StringComparer.Ordinal)
+    // 효과 종류 번호별 이름. title-jewel-effects.csv 의 효과종류 열이 쓰는 번호만 둔다.
+    private static readonly Dictionary<byte, string> JewelEffectKinds = new()
     {
-        ["습격"] = 180, ["습격+"] = 180, ["습격의뢰"] = 71, ["약탈"] = 69, ["강탈"] = 181, ["강탈+"] = 181,
-        ["악평"] = 31, ["인심조작"] = 33, ["이간"] = 113,
-        ["상주"] = 75, ["상주+"] = 75, ["공적보고"] = 73, ["임용"] = 147, ["발탁"] = 147, ["위로"] = 102,
-        ["천거"] = 35, ["천거+"] = 35, ["권유"] = 34, ["권유+"] = 34,
-        ["중재"] = 121, ["주선"] = 45, ["주선+"] = 45, ["외교술"] = 168, ["세력개입"] = 42, ["세력개입+"] = 42,
-        ["세력장악"] = 169, ["담판"] = 187, ["조약체결"] = 189, ["종횡책"] = 190,
-        ["명품매입"] = 43, ["투기"] = 44, ["거래"] = 39, ["투자"] = 37, ["대투자"] = 37, ["군량매매"] = 46,
-        ["지도"] = 183, ["사범교시"] = 88, ["연무"] = 90, ["수련"] = 15, ["명상"] = 11, ["수행"] = 11, ["정신집중"] = 11,
-        ["무예연마"] = 184, ["도전"] = 185, ["일섬"] = 182, ["명사교류"] = 188,
-        // 같은 이름의 보주 명령이 없는 효과는 주제가 맞는 보주의 트리를 키운다.
-        ["제고"] = 15, ["제고+"] = 15, ["출제고"] = 15, ["무기단련"] = 15, ["무기단련+"] = 15,
-        ["수렵경쟁"] = 15, ["수렵대회"] = 15, ["괴"] = 15,
-        ["사색"] = 100, ["사색+"] = 100, ["점거"] = 101, ["점탈"] = 101, ["궤계백출"] = 101, ["병략"] = 101,
-        ["환담"] = 188, ["명사친선"] = 188, ["합종"] = 190,
-        ["순행"] = 34, ["순회"] = 34, ["순회+"] = 34, ["준비"] = 180, ["암살"] = 180, ["의심환기"] = 180,
-        ["이중장부"] = 75, ["장부조작"] = 75, ["장부조작+"] = 75, ["세율조작"] = 75, ["뒷거래"] = 75,
-        ["국고장악"] = 75, ["백관농락"] = 75, ["임시수입"] = 75, ["임시징집"] = 85, ["임시징집+"] = 85,
-        ["인심장악"] = 116, ["위덕"] = 116, ["직언극간"] = 116, ["세력지도"] = 176,
-        ["용병술"] = 149, ["징발"] = 149, ["병법해석"] = 149, ["재치"] = 149, ["견뢰"] = 149, ["무위발양"] = 149,
-        ["관병식"] = 149, ["병법숙달"] = 149, ["견뢰견고"] = 149
+        [1] = "능력치", [2] = "명성 향진", [3] = "활력", [6] = "명성 권위", [9] = "수양", [15] = "경영수완",
+        [18] = "명품 저가매입", [19] = "명품 고가매각", [32] = "위용", [37] = "현지조달", [46] = "내정능수",
+        [51] = "평정능수", [87] = "구심력", [108] = "도시고양"
     };
 
+    // 전법 강화와 보주 강화를 함께 가진 효과는 두 설명을 잇는다.
+    private string? GrowthEffectDescription(string name) =>
+        string.Join(" ", new[] { TacticEffectDescription(name), JewelEffectDescription(name) }.OfType<string>()) is { Length: > 0 } text
+            ? text : null;
+
     private string? JewelEffectDescription(string name) =>
-        EffectJewels.TryGetValue(name, out ushort id) && jewelDefinitions.TryGetValue(id, out var jewel)
-            ? $"보주 「{jewel.Name}」 계통의 수치형 보주 효과가 {(name.EndsWith('+') ? StrongBoostPercent : BoostPercent)}% 커집니다."
+        jewelEffects.TryGetValue(name, out var boost) && jewelDefinitions.TryGetValue(boost.Jewel, out var jewel)
+            ? $"보주 「{jewel.Name}」 계통의 {(boost.Kind == 0 ? "수치형 보주" : JewelEffectKinds.GetValueOrDefault(boost.Kind, "해당 보주"))} 효과가 {boost.Percent}% 커집니다."
             : null;
 
     private string? ActiveEffectDescription(string name) => name switch
@@ -976,7 +968,7 @@ public sealed partial class TitleMod : ScriptMod
                 string name = effects[i].TrimEnd('*');
                 bool featured = (highlights & (1 << i)) != 0;
                 string label = effectLabels[i];
-                string description = ActiveEffectDescription(name) ?? JewelEffectDescription(name) ?? "게임 적용 준비 중";
+                string description = ActiveEffectDescription(name) ?? GrowthEffectDescription(name) ?? "게임 적용 준비 중";
                 int status = OfficerDetailsTab.ShowBadge(4 + i, $"{label}\n{description}", featured ? featuredPlate : normalPlate);
                 if (status != 0)
                 {
@@ -1342,7 +1334,7 @@ public sealed partial class TitleMod : ScriptMod
                         }
                         string[] effects = referenceEffects[candidate.Name];
                         int highlights = referenceEffectHighlights[candidate.Name];
-                        var applied = effects.Select(effect => (ActiveEffectDescription(effect.TrimEnd('*')) ?? JewelEffectDescription(effect.TrimEnd('*'))) is not null).ToArray();
+                        var applied = effects.Select(effect => (ActiveEffectDescription(effect.TrimEnd('*')) ?? GrowthEffectDescription(effect.TrimEnd('*'))) is not null).ToArray();
                         for (int i = 0; i < effects.Length; i++)
                             if (effects[i].AsSpan().TrimEnd('*') is "개수" or "개수+" or "개수++")
                                 highlights |= 1 << i;
@@ -1431,6 +1423,7 @@ public sealed partial class TitleMod : ScriptMod
                         ceremonyStepName = "위명과 명성 저장";
                         save.Set(SaveKey, state);
                         RefreshTitleBattleTraits(state);
+                        ApplyJewelBoost();
                         page = Page.Ceremony;
                     }
                     catch (Exception error) when (error is IOException or EngineCallException)

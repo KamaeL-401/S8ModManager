@@ -12,7 +12,7 @@
     <None Update="assets\lineage-cost-digit-*.bin" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\wheel-body.mesh;assets\wheel-body-raised.mesh;assets\wheel-body.*.cso;assets\wheel-*.hlsl" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\lineage-ceremony-board.mesh;assets\ceremony-mesh.hlsl" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="assets\*.g1t;assets\wheel-cell-masks.zip;assets\lineage-ceremony-*.zip;assets\balance.json;assets\title-conditions.csv;assets\reference-*.json;files\*.append;files\root.records" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="assets\*.g1t;assets\wheel-cell-masks.zip;assets\lineage-ceremony-*.zip;assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json;files\*.append;files\root.records" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\lineage-rim-*.g1t;assets\lineage-medal*.g1t;assets\lineage-ceremony-assembly.zip;assets\lineage-ceremony-motion.zip;assets\title-background.g1t;assets\lineage-links.g1t;assets\lineage-info-panel.g1t;assets\lineage-effect-strip.g1t;assets\lineage-button-cancel.g1t;assets\lineage-button-blank.g1t;assets\candidate-plate.g1t;assets\lineage-connector.g1t" CopyToOutputDirectory="Never" />
     <None Include="..\..\..\..\resources\jewel_definitions.json" Link="assets\jewel_definitions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\lineage-rim-source.g1t;assets\lineage-rim-000.g1t" CopyToOutputDirectory="PreserveNewest" />

@@ -106,6 +106,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
         reinterpret_cast<void (*)(void *, std::size_t)>(table[12])(nodes, count + 1);
         badge.pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
             page.dialog, x, y, width, effect ? 32 : 50, 0x475);
+        page.tooltip_behind_badge = page.badge_tooltip != nullptr;
       }
       if (!badge.pane)
         return 3;
@@ -124,6 +125,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
           reinterpret_cast<void (*)(void *, std::size_t)>(table[12])(nodes, count + 1);
           badge.label = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
               native_ui_module + 0x1EDAB20)(page.dialog, x, y + 3, width, 27, L"");
+          page.tooltip_behind_badge = page.badge_tooltip != nullptr;
           if (!badge.label)
             return 5;
           reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(
