@@ -77,6 +77,7 @@ public sealed partial class TitleMod
 
     private void OnTitleSessionEnded(ulong session)
     {
+        RestoreJewelBoost();
         confirmPrivateRecruitment = null;
         privateRecruitmentResult = null;
         titleBattleTraits = [];
@@ -106,6 +107,7 @@ public sealed partial class TitleMod
 
     private void RefreshTitleBattleTraits(Dictionary<ushort, OfficerTitle> titles)
     {
+        ApplyJewelBoost();
         Dictionary<ushort, TitleBonuses> bonuses = [];
         Dictionary<ushort, int> attackOrders = [];
         HashSet<ushort> firstAttackLords = [];

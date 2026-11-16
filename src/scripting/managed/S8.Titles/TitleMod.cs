@@ -18,7 +18,7 @@ public sealed partial class TitleMod : ScriptMod
     }
     // Skills 는 특기 번호(1..24)로 색인하는 레벨 배열이다. 0번 칸은 쓰지 않는다.
     private readonly record struct Eligibility(bool InService, int MartialFame, int CivilFame, int Infamy, long Gold,
-        byte[]? Skills = null, int Jewels = 0, int DuelWins = 0)
+        byte[]? Skills = null, int Jewels = 0, int DuelWins = 0, byte[]? OpenedJewels = null)
     {
         internal int SkillTotal => Skills?.Sum(level => level) ?? 0;
     }
@@ -53,6 +53,7 @@ public sealed partial class TitleMod : ScriptMod
     private TitleBalance balance = null!;
     private Dictionary<string, TitleCondition> conditions = null!;
     private ushort[] jewelBits = [];
+    private Dictionary<ushort, (ushort Raw, string Name)> jewelDefinitions = [];
     private ushort officer;
     private Page page;
     private Title? selected;
@@ -136,7 +137,13 @@ public sealed partial class TitleMod : ScriptMod
         conditions = TitleCondition.Load(Path.Combine(Context.AssetDirectory, "title-conditions.csv"));
         // 개방 비트맵에는 보주가 아닌 비트도 섞여 있어, 보주 정의의 원본 번호 칸만 센다.
         using (var jewels = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "jewel_definitions.json"))))
-            jewelBits = jewels.RootElement.EnumerateArray().Select(item => item.GetProperty("rawId").GetUInt16()).ToArray();
+            jewelDefinitions = jewels.RootElement.EnumerateArray().ToDictionary(
+                item => item.GetProperty("id").GetUInt16(),
+                item => (Raw: item.GetProperty("rawId").GetUInt16(), Name: item.GetProperty("name").GetString()!.TrimStart('◆', '◎')));
+        jewelBits = jewelDefinitions.Values.Select(jewel => jewel.Raw).ToArray();
+        var unknownJewel = conditions.FirstOrDefault(entry => entry.Value.RequiredJewels.Any(id => !jewelDefinitions.ContainsKey(id)));
+        if (unknownJewel.Key is not null)
+            throw new InvalidDataException($"title-conditions.csv: '{unknownJewel.Key}'의 필수보주에 없는 보주 번호가 있습니다.");
         referenceEffects = JsonSerializer.Deserialize<Dictionary<string, string[]>>(
             File.ReadAllBytes(Path.Combine(Context.AssetDirectory, "reference-effects.json"))) ??
             throw new InvalidDataException("위명 효과 목록을 읽을 수 없습니다.");
@@ -184,6 +191,8 @@ public sealed partial class TitleMod : ScriptMod
         World.MonthChanged += RefreshOtherOfficerTitles;
         World.MonthChanged += ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered += ApplySeasonalDefenseOnCouncilEntry;
+        World.MonthChanged += ApplyJewelBoostOnMonthChange;
+        World.CouncilEntered += ApplyJewelBoostOnCouncilEntry;
         World.DomesticActivityCompleted += AwardSeasonalDomesticActivity;
         World.DomesticActivityCompleted += ApplyTitleDomesticBonus;
         World.SessionStarted += OnTitleSessionStarted;
@@ -205,6 +214,9 @@ public sealed partial class TitleMod : ScriptMod
         World.MonthChanged -= RefreshOtherOfficerTitles;
         World.MonthChanged -= ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered -= ApplySeasonalDefenseOnCouncilEntry;
+        World.MonthChanged -= ApplyJewelBoostOnMonthChange;
+        World.CouncilEntered -= ApplyJewelBoostOnCouncilEntry;
+        RestoreJewelBoost();
         World.DomesticActivityCompleted -= AwardSeasonalDomesticActivity;
         World.DomesticActivityCompleted -= ApplyTitleDomesticBonus;
         World.SessionStarted -= OnTitleSessionStarted;
@@ -673,6 +685,37 @@ public sealed partial class TitleMod : ScriptMod
             EventEffects.Say(World, recruitment.Officer, $"사병 {recruitment.Count:N0}명을 모집했습니다.");
     }
 
+    // 위명 효과가 키우는 보주 명령. 값은 보주 정의 번호다.
+    // 그 보주와 같은 트리에 있는 수치형 보주를 키운다(TitleJewelBoost.cs).
+    private static readonly Dictionary<string, ushort> EffectJewels = new(StringComparer.Ordinal)
+    {
+        ["습격"] = 180, ["습격+"] = 180, ["습격의뢰"] = 71, ["약탈"] = 69, ["강탈"] = 181, ["강탈+"] = 181,
+        ["악평"] = 31, ["인심조작"] = 33, ["이간"] = 113,
+        ["상주"] = 75, ["상주+"] = 75, ["공적보고"] = 73, ["임용"] = 147, ["발탁"] = 147, ["위로"] = 102,
+        ["천거"] = 35, ["천거+"] = 35, ["권유"] = 34, ["권유+"] = 34,
+        ["중재"] = 121, ["주선"] = 45, ["주선+"] = 45, ["외교술"] = 168, ["세력개입"] = 42, ["세력개입+"] = 42,
+        ["세력장악"] = 169, ["담판"] = 187, ["조약체결"] = 189, ["종횡책"] = 190,
+        ["명품매입"] = 43, ["투기"] = 44, ["거래"] = 39, ["투자"] = 37, ["대투자"] = 37, ["군량매매"] = 46,
+        ["지도"] = 183, ["사범교시"] = 88, ["연무"] = 90, ["수련"] = 15, ["명상"] = 11, ["수행"] = 11, ["정신집중"] = 11,
+        ["무예연마"] = 184, ["도전"] = 185, ["일섬"] = 182, ["명사교류"] = 188,
+        // 같은 이름의 보주 명령이 없는 효과는 주제가 맞는 보주의 트리를 키운다.
+        ["제고"] = 15, ["제고+"] = 15, ["출제고"] = 15, ["무기단련"] = 15, ["무기단련+"] = 15,
+        ["수렵경쟁"] = 15, ["수렵대회"] = 15, ["괴"] = 15,
+        ["사색"] = 100, ["사색+"] = 100, ["점거"] = 101, ["점탈"] = 101, ["궤계백출"] = 101, ["병략"] = 101,
+        ["환담"] = 188, ["명사친선"] = 188, ["합종"] = 190,
+        ["순행"] = 34, ["순회"] = 34, ["순회+"] = 34, ["준비"] = 180, ["암살"] = 180, ["의심환기"] = 180,
+        ["이중장부"] = 75, ["장부조작"] = 75, ["장부조작+"] = 75, ["세율조작"] = 75, ["뒷거래"] = 75,
+        ["국고장악"] = 75, ["백관농락"] = 75, ["임시수입"] = 75, ["임시징집"] = 85, ["임시징집+"] = 85,
+        ["인심장악"] = 116, ["위덕"] = 116, ["직언극간"] = 116, ["세력지도"] = 176,
+        ["용병술"] = 149, ["징발"] = 149, ["병법해석"] = 149, ["재치"] = 149, ["견뢰"] = 149, ["무위발양"] = 149,
+        ["관병식"] = 149, ["병법숙달"] = 149, ["견뢰견고"] = 149
+    };
+
+    private string? JewelEffectDescription(string name) =>
+        EffectJewels.TryGetValue(name, out ushort id) && jewelDefinitions.TryGetValue(id, out var jewel)
+            ? $"보주 「{jewel.Name}」 계통의 수치형 보주 효과가 {(name.EndsWith('+') ? StrongBoostPercent : BoostPercent)}% 커집니다."
+            : null;
+
     private string? ActiveEffectDescription(string name) => name switch
     {
         "용자" => $"부대 공격 +{BraveAttack}",
@@ -933,7 +976,7 @@ public sealed partial class TitleMod : ScriptMod
                 string name = effects[i].TrimEnd('*');
                 bool featured = (highlights & (1 << i)) != 0;
                 string label = effectLabels[i];
-                string description = ActiveEffectDescription(name) ?? "게임 적용 준비 중";
+                string description = ActiveEffectDescription(name) ?? JewelEffectDescription(name) ?? "게임 적용 준비 중";
                 int status = OfficerDetailsTab.ShowBadge(4 + i, $"{label}\n{description}", featured ? featuredPlate : normalPlate);
                 if (status != 0)
                 {
@@ -1103,8 +1146,14 @@ public sealed partial class TitleMod : ScriptMod
                 }
                 if (!alreadyAcquired)
                     foreach (var (label, actual, required) in Requirements(title, eligibility))
-                        DrawCondition(condition++, $"{label} {required:N0} 이상", actual, required,
-                            actual < required ? $"{required - actual:N0} 남음" : "");
+                    {
+                        // 명성 점수 칸 하나는 남겨 둔다.
+                        if (condition >= hoverConditions.Length - 1)
+                            break;
+                        bool jewel = label.StartsWith("보주 ", StringComparison.Ordinal);
+                        DrawCondition(condition++, jewel ? $"{label} 개방" : $"{label} {required:N0} 이상", actual, required,
+                            actual >= required ? "" : jewel ? "미개방" : $"{required - actual:N0} 남음");
+                    }
                 if (!alreadyAcquired && cost > 0)
                     DrawCondition(condition++, $"명성 {current.Points:N0} / {cost:N0}", current.Points, cost,
                         current.Points < cost ? $"{cost - current.Points:N0} 남음" : "");
@@ -1293,7 +1342,7 @@ public sealed partial class TitleMod : ScriptMod
                         }
                         string[] effects = referenceEffects[candidate.Name];
                         int highlights = referenceEffectHighlights[candidate.Name];
-                        var applied = effects.Select(effect => ActiveEffectDescription(effect.TrimEnd('*')) is not null).ToArray();
+                        var applied = effects.Select(effect => (ActiveEffectDescription(effect.TrimEnd('*')) ?? JewelEffectDescription(effect.TrimEnd('*'))) is not null).ToArray();
                         for (int i = 0; i < effects.Length; i++)
                             if (effects[i].AsSpan().TrimEnd('*') is "개수" or "개수+" or "개수++")
                                 highlights |= 1 << i;
@@ -1673,7 +1722,7 @@ public sealed partial class TitleMod : ScriptMod
         var opened = World.GetPlayer().Jewels.Read().Opened;
         int jewels = jewelBits.Count(raw => (opened[raw >> 3] & (1 << (raw & 7))) != 0);
         return new(affiliation.ForceId.HasValue, person.MartialFame, person.CivilFame, person.Infamy, person.Gold,
-            skills, jewels, ReadDuelWins());
+            skills, jewels, ReadDuelWins(), opened);
     }
 
     // 주인공의 단기접전 승리 횟수. 보주 개방조건 "단기접전 N회 승리"가 읽는 값이다.
@@ -1807,6 +1856,12 @@ public sealed partial class TitleMod : ScriptMod
             yield return ("개방 보주", eligibility.Jewels, condition.Jewels);
         if (condition.DuelWins > 0)
             yield return ("단기접전 승리", eligibility.DuelWins, condition.DuelWins);
+        foreach (ushort id in condition.RequiredJewels)
+        {
+            var (raw, name) = jewelDefinitions[id];
+            bool opened = eligibility.OpenedJewels is { } bits && (bits[raw >> 3] & (1 << (raw & 7))) != 0;
+            yield return ($"보주 {name}", opened ? 1 : 0, 1);
+        }
     }
 
     private static readonly string[] SkillNames =
@@ -1833,7 +1888,7 @@ public sealed partial class TitleMod : ScriptMod
 
         foreach (var (label, value, threshold) in Requirements(candidate, eligibility))
             if (value < threshold)
-                return $"{label} 부족";
+                return label.StartsWith("보주 ", StringComparison.Ordinal) ? $"{label} 미개방" : $"{label} 부족";
         return current.Points < BaseCost(candidate) ? "명성 점수 부족" : null;
     }
 
