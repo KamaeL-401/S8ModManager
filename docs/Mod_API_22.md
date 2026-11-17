@@ -1,6 +1,6 @@
 # 모드 호출 규약 22 편집 범위와 사양
 
-대상은 모드 매니저 0.0.2와 호출 규약 22입니다. 설치와 첫 모드 작성은 [모드 제작 안내](Mod_Authoring.md)를 참고하세요. 이 문서는 편집 가능한 값, 판정에 개입할 수 있는 시점, 호출에 필요한 인자와 반환값을 찾기 위한 참고서입니다.
+대상은 모드 매니저 0.0.2a와 호출 규약 22입니다. 0.0.2a는 0.0.2에 호출을 더하기만 했으므로 0.0.2용 모드도 그대로 동작합니다. 설치와 첫 모드 작성은 [모드 제작 안내](Mod_Authoring.md)를 참고하세요. 이 문서는 편집 가능한 값, 판정에 개입할 수 있는 시점, 호출에 필요한 인자와 반환값을 찾기 위한 참고서입니다.
 
 ## 편집 가능 범위
 
@@ -942,6 +942,8 @@ Officer PlayerOfficer { get; }
 GameObject Protagonist { get; }
 WorldSaveData SaveData { get; }
 UInt64 SessionId { get; }
+Void SetDuelCardFloor(UInt16 officerId, Int32 floor)
+Void SetRaidLethalBonus(Int32 percent)
 event Action<BackgroundRequest> BackgroundRequested
 event Action<BattleStatRequest> BattleStatRequested
 event Action<CityIncomeRequest> CityIncomeRequested
@@ -1414,9 +1416,14 @@ static Void Unregister()
 static Void Show(String first, String second, String third, String fourth)
 static Void Show(String first, String second, String third, String fourth, String fifth)
 static Int32 ShowBadge(Int32 slot, String description, ReadOnlySpan<Byte> image)
+static Void RegisterBasicRow(String label)
+static Void UnregisterBasicRow()
+static Void SetBasicRow(String value)
 ```
 
 `Show`의 각 문자열은 한 칸이며 줄바꿈으로 제목과 본문을 나눕니다. 다섯째 칸은 비우면 표시하지 않습니다. `ShowBadge`는 `slot` 자리에 그림과 설명 배지를 놓습니다.
+
+`RegisterBasicRow`는 무장 정보 기본 탭에 `label` 이름의 줄 하나를 더합니다. 탭이 채워질 때 `OfficerBasicRowRequested` 사건이 `value`에 무장 번호를 담아 오고, 그 처리기 안에서 `SetBasicRow`로 값을 씁니다. 빈 문자열이면 그 무장에게는 줄을 숨깁니다.
 
 ### `OfficerActionsComponent`
 
@@ -1701,7 +1708,7 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 
 ### `ScriptEvent`
 
-`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`
+`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`
 
 | 사건 | `owner` | `value` |
 | --- | --- | --- |
@@ -1713,6 +1720,7 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 | `PrivateRecruitmentConfirmed` | 0 | 0이면 확정, -1이면 창을 닫음 |
 | `SliderChanged` | 창 소유 번호 | 막대 번호. 값은 `GameCanvas.SliderValue` |
 | `TitleScreenShown` | 0 | 0. 제목 메뉴가 보이고 열린 창이 없을 때. `GameCanvas.OpenPassive`는 여기서 부름 |
+| `OfficerBasicRowRequested` | 0 | 무장 번호. 처리기 안에서 `OfficerDetailsTab.SetBasicRow` |
 
 ### `ScriptMod`
 
@@ -1725,7 +1733,7 @@ Boolean CanReload { get; }
 ModContext Context { get; }
 BattleEffects Effects { get; }
 GameWorld World { get; }
-protected Void AddMenu(MenuSurface surface, String label, Action clicked, Int32 templateId = 5, Int32 insertAfter = 5)
+protected Int32 AddMenu(MenuSurface surface, String label, Action clicked, Int32 templateId = 5, Int32 insertAfter = 5)
 protected Void AddWindowRow(Int32 slot, String label, String button, Action<Int32> clicked, Action<Int32, Boolean> closing = null/default)
 Void Dispose()
 protected Void OnDisabled()
@@ -1734,7 +1742,10 @@ protected Void OnLoad()
 protected Void OnUiClosed()
 protected Void OnUnload()
 protected Void SetOptionsTab(String label, IReadOnlyList<OptionRow> rows, Action<Int32, Int32> changed)
+protected static Void SetMenuHidden(Int32 action, Boolean hidden)
 ```
+
+`AddMenu`는 메뉴 번호를 돌려줍니다. `SetMenuHidden`에 그 번호를 주면 다음에 메뉴를 열 때부터 그 줄을 빼거나(`true`) 되돌립니다(`false`).
 
 ### `TacticAreaPattern`
 
@@ -1782,7 +1793,7 @@ Void Bind(DialogComponent dialog, Int32 actionId, String caption)
 ### `TavernRequest`
 
 ```csharp
-TavernRequest(UInt16 Id, Byte Command, UInt16 Client, String Title)
+TavernRequest(UInt16 Id, Byte Command, UInt16 Client, String Title, Boolean MayEvict = false)
 ```
 
 ### `TavernRequests`
@@ -2090,4 +2101,11 @@ Void Dispose()
 | 95 | `ShowTavernFameReward` | 주점 의뢰 완료의 명성 보상을 표시 |
 | 96 | `RegisterTavernRequests` | 주점 모드 의뢰를 등록. 실행마다 한 번 |
 | 97 | `IsGameFileReplaced` | 게임 파일이 모드로 통째 바뀌었으면 1 |
+| 98 | `SetMenuHidden` | 대상 메뉴 번호, 인자 1이면 다음 메뉴부터 숨김·0이면 되돌림 |
+| 99 | `ScenarioTab` | 시나리오 선택 탭 등록(자료)·해제(인자 1)·상태 조회(인자 2) |
+| 100 | `RegisterOfficerBasicRow` | 무장 정보 기본 탭에 줄 이름 등록. 자료 없으면 해제 |
+| 101 | `SetOfficerBasicRow` | `OfficerBasicRowRequested` 처리기 안에서 줄 값을 씀 |
+| 102 | `SetRaidLethalBonus` | 대상은 부호 있는 백분율. 주인공 습격의 치명상 확률에 더함 |
+| 103 | `SetDuelCardFloor` | 대상 무장 번호, 인자 일반 패 최저값(0이면 끔) |
+| 104 | `SetTavernOffers` | 이번 달 주점 목록에 올릴 모드 의뢰 번호 배열. 자료 없으면 매니저 고르기 |
 
