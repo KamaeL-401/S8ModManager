@@ -119,6 +119,37 @@ internal static class TraitConfigurationChecks
                   System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(own))!["traits"]![0]!["effects"]!.AsArray()
                       .All(effect => effect!["type"]!.GetValue<int>() != 274),
                 "Installing s8.lua-effect later converts the kept source and clears the dead native effect");
+
+            // A mod folder that never saw the takeover (a JIT build replacing an AOT one) still converts.
+            string fresh = Path.Combine(game, "scripts", "mods", "s8.editors.jit");
+            Directory.CreateDirectory(fresh);
+            string freshSlots = Path.Combine(fresh, "san8r_script_traits.json");
+            string freshOwn = Path.Combine(fresh, TraitConfiguration.FileName);
+            // Our own row holds the cheat's types; the kept source has a plain effect for the same id.
+            File.WriteAllText(shared + ".taken-by-modmanager", """
+                {"traits":[{"index":70,"id":71,"effects":[
+                    {"type":125,"value":0,"param":0},{"type":0,"value":0,"param":0},
+                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
+                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}]}
+                """);
+            File.WriteAllText(freshOwn, """
+                {"traits":[{"index":70,"id":71,"effects":[
+                    {"type":205,"value":100,"param":0},{"type":183,"value":100,"param":0},
+                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
+                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}]}
+                """);
+            TraitConfiguration.TakeOverCheatFile(game, fresh);
+            var freshEffects = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(freshOwn))!["traits"]![0]!["effects"]!
+                .AsArray().Select(effect => effect!["type"]!.GetValue<int>()).ToArray();
+            Check(File.Exists(freshSlots) && File.ReadAllText(freshSlots).Contains("s8.lua-effect.defense-up") &&
+                  File.Exists(Path.Combine(fresh, TraitConfiguration.ConvertedFileName)),
+                "A folder that never saw the takeover converts the cheat's types in its own file");
+            Check(!freshEffects.Contains(205) && freshEffects.Contains(183) && !freshEffects.Contains(125),
+                "Own native effects stay and the kept source is not merged into existing traits");
+            DateTime stamp = File.GetLastWriteTimeUtc(freshSlots);
+            File.SetLastWriteTimeUtc(freshSlots, stamp.AddDays(-1));
+            TraitConfiguration.TakeOverCheatFile(game, fresh);
+            Check(File.GetLastWriteTimeUtc(freshSlots) == stamp.AddDays(-1), "The same source is converted only once per folder");
         }
         finally
         {

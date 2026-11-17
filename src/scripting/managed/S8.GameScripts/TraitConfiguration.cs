@@ -1,4 +1,6 @@
 using S8.Scripting;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -12,6 +14,7 @@ public static class TraitConfiguration
     public const string FileName = "san8r_traits_config.json";
     public const string VoiceFileName = "san8r_trait_voices.json";
     public const string PendingConversionFileName = "san8r_traits_convert_pending";
+    public const string ConvertedFileName = "san8r_traits_converted";
 
     // hid.dll writes the trait table itself whenever its file is in the game folder, and
     // two writers break each other's clones, voices and activation display. Traits are the
@@ -50,11 +53,21 @@ public static class TraitConfiguration
 #if S8_EXPERIMENTAL
         luaInstalled = File.Exists(Path.Combine(gameDirectory, "scripts", "mods", "s8.lua-effect", "main.lua"));
 #endif
-        bool retry = !File.Exists(shared) && luaInstalled && File.Exists(pendingPath) && File.Exists(taken);
-        if (!File.Exists(shared) && !retry)
+        // With nothing new to take over, the cheat's types still sit in this folder's own file
+        // (taken over earlier, or a JIT build replacing an AOT one). That file is converted in
+        // place; the kept source is never merged again, it would refill slots the user emptied.
+        // The marker holds the hash of the file as last converted, so it runs once per change.
+        string own = ConfigPath(modDirectory);
+        string convertedPath = Path.Combine(modDirectory, ConvertedFileName);
+        static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        bool retry = !File.Exists(shared);
+        if (retry && !(luaInstalled && File.Exists(own)))
+            return;
+        string source = File.ReadAllText(retry ? own : shared);
+        if (retry && File.Exists(convertedPath) && File.ReadAllText(convertedPath).Trim() == Hash(source))
             return;
 
-        var root = JsonNode.Parse(File.ReadAllText(retry ? taken : shared)) as JsonObject
+        var root = JsonNode.Parse(source) as JsonObject
                    ?? throw new InvalidDataException("The cheat's trait file is not a JSON object.");
         string voicesPath = Path.Combine(modDirectory, VoiceFileName);
         if (File.Exists(voicesPath) && JsonNode.Parse(File.ReadAllText(voicesPath)) is JsonObject voices &&
@@ -63,7 +76,6 @@ public static class TraitConfiguration
                 if (names[key] is JsonObject fields && voice != null)
                     fields["voice"] = voice.DeepClone();
 
-        string own = ConfigPath(modDirectory);
         string bindingsPath = Path.Combine(modDirectory, "san8r_script_traits.json");
         string overflowPath = Path.Combine(modDirectory, "san8r_traits_import_overflow.json");
         string? oldBindings = File.Exists(bindingsPath) ? File.ReadAllText(bindingsPath) : null;
@@ -78,6 +90,11 @@ public static class TraitConfiguration
             : new JsonObject { ["version"] = root["version"]?.DeepClone(), ["traits"] = new JsonArray() };
         var overflow = new JsonArray();
         bool converted = HidTraitEffects.Merge(root["traits"]!.AsArray(), merged, bindings, overflow, convertToScript);
+        // The import kept our own rows first; their cheat types are converted the same way.
+        if (convertToScript && !retry)
+            // Rows built in code hold int values; a text round trip gives the parsed form Merge reads.
+            converted |= HidTraitEffects.Merge(JsonNode.Parse(merged["traits"]!.ToJsonString())!.AsArray(),
+                merged, bindings, overflow, true);
         if (root["customNames"] is JsonObject incomingNames)
         {
             var mergedNames = merged["customNames"] as JsonObject;
@@ -133,7 +150,10 @@ public static class TraitConfiguration
             if (!retry)
                 File.Move(shared, taken, true);
             if (convertToScript)
+            {
                 File.Delete(pendingPath);
+                File.WriteAllText(convertedPath, Hash(File.ReadAllText(own)));
+            }
             else
                 File.WriteAllText(pendingPath, "s8.lua-effect 을 설치하면 가져온 기재 효과를 다시 변환합니다.");
             imported = true;
