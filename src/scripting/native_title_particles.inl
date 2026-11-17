@@ -33,7 +33,11 @@ ParticleDraw original_particle_draw{};
 struct TitleRimOutput {
   ComPtr<ID3D11DeviceContext> context;
   ComPtr<ID3D11ShaderResourceView> source, source_srgb, image;
-  ComPtr<ID3D11CommandList> projection;
+  // Dispatched directly on the immediate context each frame. A recorded command list that read
+  // the per-frame angle buffer sometimes saw it empty, drawing the rim as one flat colour.
+  ComPtr<ID3D11ComputeShader> shader;
+  ComPtr<ID3D11UnorderedAccessView> target;
+  ComPtr<ID3D11SamplerState> sampler;
   ComPtr<ID3D11Buffer> parameters;
   std::chrono::steady_clock::time_point started;
   float seconds{};
@@ -52,7 +56,39 @@ void update_title_rim(ID3D11DeviceContext *context, const TitleRimOutput &rim) {
   context->Unmap(rim.parameters.Get(), 0);
   ID3D11ShaderResourceView *empty = nullptr;
   original_particle_bind(context, 0, 1, &empty);
-  context->ExecuteCommandList(rim.projection.Get(), TRUE);
+
+  ComPtr<ID3D11ComputeShader> shader;
+  ID3D11ClassInstance *instances[256]{};
+  UINT instance_count = 256;
+  ComPtr<ID3D11ShaderResourceView> view;
+  ComPtr<ID3D11UnorderedAccessView> target;
+  ComPtr<ID3D11SamplerState> sampler;
+  ComPtr<ID3D11Buffer> buffer;
+  context->CSGetShader(&shader, instances, &instance_count);
+  context->CSGetShaderResources(0, 1, &view);
+  context->CSGetUnorderedAccessViews(0, 1, &target);
+  context->CSGetSamplers(0, 1, &sampler);
+  context->CSGetConstantBuffers(0, 1, &buffer);
+
+  context->CSSetShader(rim.shader.Get(), nullptr, 0);
+  context->CSSetShaderResources(0, 1, rim.source.GetAddressOf());
+  context->CSSetUnorderedAccessViews(0, 1, rim.target.GetAddressOf(), nullptr);
+  context->CSSetSamplers(0, 1, rim.sampler.GetAddressOf());
+  context->CSSetConstantBuffers(0, 1, rim.parameters.GetAddressOf());
+  context->Dispatch(120, 68, 1);
+
+  // Unbind the output before restoring so it can be read by the draw that follows.
+  ID3D11UnorderedAccessView *no_target = nullptr;
+  context->CSSetUnorderedAccessViews(0, 1, &no_target, nullptr);
+  context->CSSetShader(shader.Get(), instances, instance_count);
+  for (UINT i = 0; i < instance_count; ++i)
+    if (instances[i])
+      instances[i]->Release();
+  context->CSSetShaderResources(0, 1, view.GetAddressOf());
+  if (target.Get() != rim.target.Get())
+    context->CSSetUnorderedAccessViews(0, 1, target.GetAddressOf(), nullptr);
+  context->CSSetSamplers(0, 1, sampler.GetAddressOf());
+  context->CSSetConstantBuffers(0, 1, buffer.GetAddressOf());
 }
 
 TitleParticleMaterial title_particle_material(TitleParticleOutput &output, ID3D11ShaderResourceView *view) {
@@ -269,8 +305,7 @@ bool start_title_rim(void *texture, int milliseconds, std::span<const std::byte>
   ComPtr<ID3D11Device> device;
   rim->source->GetDevice(&device);
   device->GetImmediateContext(&rim->context);
-  ComPtr<ID3D11ComputeShader> shader;
-  if (FAILED(device->CreateComputeShader(code.data(), code.size(), nullptr, &shader)))
+  if (FAILED(device->CreateComputeShader(code.data(), code.size(), nullptr, &rim->shader)))
     return false;
   D3D11_TEXTURE2D_DESC desc{};
   desc.Width = 1920;
@@ -288,23 +323,11 @@ bool start_title_rim(void *texture, int milliseconds, std::span<const std::byte>
   buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
   buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
   ComPtr<ID3D11Texture2D> projected;
-  ComPtr<ID3D11UnorderedAccessView> target;
-  ComPtr<ID3D11SamplerState> linear_border;
-  ComPtr<ID3D11DeviceContext> recording;
   if (FAILED(device->CreateTexture2D(&desc, nullptr, &projected)) ||
       FAILED(device->CreateShaderResourceView(projected.Get(), nullptr, &rim->image)) ||
-      FAILED(device->CreateUnorderedAccessView(projected.Get(), nullptr, &target)) ||
-      FAILED(device->CreateSamplerState(&sampler, &linear_border)) ||
+      FAILED(device->CreateUnorderedAccessView(projected.Get(), nullptr, &rim->target)) ||
+      FAILED(device->CreateSamplerState(&sampler, &rim->sampler)) ||
       FAILED(device->CreateBuffer(&buffer, nullptr, &rim->parameters)) ||
-      FAILED(device->CreateDeferredContext(0, &recording)))
-    return false;
-  recording->CSSetShader(shader.Get(), nullptr, 0);
-  recording->CSSetShaderResources(0, 1, rim->source.GetAddressOf());
-  recording->CSSetUnorderedAccessViews(0, 1, target.GetAddressOf(), nullptr);
-  recording->CSSetSamplers(0, 1, linear_border.GetAddressOf());
-  recording->CSSetConstantBuffers(0, 1, rim->parameters.GetAddressOf());
-  recording->Dispatch(120, 68, 1);
-  if (FAILED(recording->FinishCommandList(FALSE, &rim->projection)) ||
       !install_title_render_hooks(rim->context.Get()))
     return false;
   rim->seconds = milliseconds / 1000.0f;
