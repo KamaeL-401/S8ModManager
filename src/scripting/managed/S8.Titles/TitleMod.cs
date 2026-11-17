@@ -1903,8 +1903,13 @@ public sealed partial class TitleMod : ScriptMod
     private bool CanSelect(OfficerTitle current, Lineage lineage, Title candidate, Eligibility eligibility) =>
         current.Title != candidate.Name && SelectionBlock(current, lineage, candidate, eligibility) is null;
 
+    // 모드 폴더에 이 파일이 있으면 소속·선행 위명·능력·명성 조건을 모두 건너뛴다(게임 안 시험용).
+    private const string TestConditionsFile = "title_test_conditions";
+
     private string? SelectionBlock(OfficerTitle current, Lineage lineage, Title candidate, Eligibility eligibility)
     {
+        if (File.Exists(Path.Combine(Context.ModDirectory, TestConditionsFile)))
+            return null;
         if (lineage.RequiresService != eligibility.InService)
             return "소속 조건 미달";
         if (current.HasAcquired(candidate.Name))

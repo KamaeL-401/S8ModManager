@@ -208,7 +208,8 @@ namespace s8::scripting {
     SetMenuHidden,
     ScenarioTab,
     RegisterOfficerBasicRow,
-    SetOfficerBasicRow
+    SetOfficerBasicRow,
+    SetRaidLethalBonus // target = signed percent added to the player's raid lethal-wound chance
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

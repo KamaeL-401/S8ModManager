@@ -57,6 +57,7 @@ public sealed partial class TitleMod
             referenceEffects.TryGetValue(title, out var effects)
                 ? effects.Select(effect => jewelEffects.GetValueOrDefault(effect.TrimEnd('*'))).OfType<JewelBoost>().ToArray()
                 : [];
+        ApplyRaidLethalBonus();
         // 키울 것도 되돌릴 것도 없으면 게임 메모리를 읽지 않는다(게임 밖 시험에서도 안전하다).
         if (boosts.Length == 0 && jewelOriginalValues.Count == 0 || ReadGameRoot() is not { } root)
             return;
@@ -104,6 +105,7 @@ public sealed partial class TitleMod
 
     private void RestoreJewelBoost()
     {
+        RestoreRaidLethalBonus();
         foreach (var (address, original) in jewelOriginalValues)
             GameCode.Write(address, BitConverter.GetBytes(original));
         jewelOriginalValues.Clear();
