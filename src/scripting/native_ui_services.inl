@@ -289,11 +289,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     const auto &item = *static_cast<const MenuItem *>(data);
     const int count = item.surface == MenuSurface::Function ? 13 : 6;
     const bool valid_placement = item.surface == MenuSurface::Palace || item.surface == MenuSurface::Shrine ||
-                                 item.surface == MenuSurface::Tavern || item.surface == MenuSurface::Workshop
+                                 item.surface == MenuSurface::Tavern || item.surface == MenuSurface::Workshop ||
+                                 item.surface == MenuSurface::CouncilPlot
                                      ? item.template_id == 0 && item.insert_after == 0
                                      : item.template_id >= 1 && item.template_id < count && item.insert_after >= 1 &&
                                            item.insert_after < count;
-    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::Workshop || item.action < 0 ||
+    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilPlot || item.action < 0 ||
         item.owner <= 0 || !valid_placement || !item.label || wcsnlen_s(item.label, 256) == 256)
       return -1;
     const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [&](const auto &value) {

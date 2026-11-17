@@ -9,11 +9,13 @@ public sealed partial class TitleMod
     private const string SchemeSaveKey = "s8.pungun.schemes.v1";
     private const string LoyaltyPenaltyKey = "s8.pungun.loyaltyPenalties.v1";
 
-    // 1단계 시험용. 효과는 없고 연구·준비·재고·저장 순환만 확인한다. 수치는 기획서 v0.2 시험값.
+    // 수치는 기획서 v0.2 시험값. 연구·준비 자리는 비책과 방책이 함께 쓴다.
     private static readonly SchemeDefinition[] Schemes =
     [
-        new("test", "시험 비책", "효과 없음. 연구·준비·저장 순환을 확인하는 시험용 비책입니다.",
+        new(SchemeOperations.Alienation, "이간", "인접한 적 도시권의 장수들 충성을 3씩 낮추려 시도합니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeOperations.InternalWatch, "내부 단속", "자기 도시권에 배치해 적의 이간 한 번을 막습니다.",
+            new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
     ];
 
     private int schemeMenu;
