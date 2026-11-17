@@ -2,7 +2,7 @@
   "id": "s8.lua-effect",
   "name": "Lua 기재 효과 모드",
   "author": "여름의 미사곡",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "apiVersion": 22,
   "runtime": "jit",
   "entry": "S8.LuaHost.dll",
