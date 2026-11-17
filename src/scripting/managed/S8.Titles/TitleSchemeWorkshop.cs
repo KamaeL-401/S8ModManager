@@ -7,6 +7,7 @@ namespace S8.Titles;
 public sealed partial class TitleMod
 {
     private const string SchemeSaveKey = "s8.pungun.schemes.v1";
+    private const string LoyaltyPenaltyKey = "s8.pungun.loyaltyPenalties.v1";
 
     // 1단계 시험용. 효과는 없고 연구·준비·재고·저장 순환만 확인한다. 수치는 기획서 v0.2 시험값.
     private static readonly SchemeDefinition[] Schemes =
@@ -34,7 +35,19 @@ public sealed partial class TitleMod
         schemeScene = null;
     }
 
-    private void RefreshSchemeMenuOnSession(ulong _) => RefreshSchemeMenu();
+    private void RefreshSchemeMenuOnSession(ulong _)
+    {
+        RefreshSchemeMenu();
+        RestoreLoyaltyPenalties();
+    }
+
+    // 게임은 감점을 저장하지 않는다. 세션마다 풍운 저장에서 다시 넣는다.
+    private void RestoreLoyaltyPenalties()
+    {
+        foreach (var (id, penalty) in World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey) ?? [])
+            if (World.TryGetOfficer(id) is not null)
+                World.Officer(id).LoyaltyPenalty = penalty;
+    }
 
     private void RefreshSchemeMenu() => SetMenuHidden(schemeMenu, !DeveloperMode.IsOn(Context.GameDirectory));
 

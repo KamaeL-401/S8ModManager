@@ -1747,6 +1747,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "action_cost_services.inl"
 #include "personal_activity_services.inl"
 #include "save_services.inl"
+#include "loyalty_services.inl"
 #include "native_options.inl"
 #include "battle_stat_services.inl"
 #include "native_ui_services.inl"
@@ -1889,6 +1890,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_daily_battle_recovery_site(module);
       install_trap_immunity_sites(module);
       install_private_troop_hooks(module);
+      install_loyalty_penalty_hook(module);
       if (const auto chronicle = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1B8BA10),
                                                        reinterpret_cast<void *>(&complete_chronicle_stage))) {
         chronicle_completion_hook = *chronicle;

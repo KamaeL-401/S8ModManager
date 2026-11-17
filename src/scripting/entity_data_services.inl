@@ -18,7 +18,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   const auto request = *static_cast<const Request *>(data);
   const bool reading = operation == Operation::ReadEntityValue;
   const bool adding = operation == Operation::AddEntityValue;
-  if (!request.session || request.session > INT64_MAX || request.kind > 9 ||
+  if (!request.session || request.session > INT64_MAX || request.kind > 12 ||
       (reading && request.value != 0) ||
       (adding && (request.value < INT32_MIN || request.value > INT32_MAX)) ||
       (!reading && !adding && (request.value < 0 || request.value > UINT32_MAX)))
@@ -106,6 +106,22 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     if (!reading || !is_inspection_action(index))
       return static_cast<int>(Status::InvalidApi);
     break;
+  case 10: // 충성: PersonData +EC. The setter clamps to 100.
+    if (index != 0)
+      return static_cast<int>(Status::InvalidApi);
+    get = 0x1711CE0;
+    set = 0x1711CF0;
+    maximum = 100;
+    break;
+  case 12: // Mod loyalty penalty 0..100, taken off the game's loyalty calculation (loyalty_services.inl).
+    if (index != 0 || (!reading && !loyalty_calculation_hook.original))
+      return static_cast<int>(Status::InvalidApi);
+    maximum = 100;
+    break;
+  case 11: // Adjacent city link 0..5 (CityData +20, see ai_services.inl); 0 when empty.
+    if (!reading || index >= 6)
+      return static_cast<int>(Status::InvalidApi);
+    break;
   }
 
   if ((adding && !add) || (!reading && !adding && static_cast<std::uint64_t>(request.value) > maximum) ||
@@ -114,7 +130,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     return static_cast<int>(Status::InvalidApi);
 
   WorldEntityBinding binding{};
-  const auto status = invoke_world_service(request.kind == 7 || request.kind == 8
+  const auto status = invoke_world_service(request.kind == 7 || request.kind == 8 || request.kind == 11
                                                ? Operation::ResolveCity : Operation::ResolveOfficer,
                                            target, static_cast<std::int64_t>(request.session), &binding, sizeof(binding));
   if (*status <= 0)
@@ -154,6 +170,34 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     if (!reading)
       flags = value ? flags | 0x10 : flags & ~0x10;
     return (flags & 0x10) ? 1 : 0;
+  }
+
+  if (request.kind == 11) {
+    auto *link = native_field<std::byte *>(record, 0x20 + index * sizeof(void *));
+    if (!link)
+      return 0;
+    if (native_field<std::uintptr_t>(link, 0) != native_ui_module + 0x2689638)
+      return static_cast<int>(Status::InvalidBinding);
+    return native_field<std::uint8_t>(link, 8);
+  }
+
+  if (request.kind == 12) {
+    const int previous = loyalty_penalty(binding.id);
+    if (!reading && static_cast<int>(value) != previous) {
+      set_loyalty_penalty(binding.id, static_cast<int>(value));
+      // Show it now instead of at the game's next recalculation.
+      const int current = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1711CE0)(record);
+      if (current > 0)
+        reinterpret_cast<void (*)(void *, std::uint8_t)>(native_ui_module + 0x1711CF0)(
+            record, static_cast<std::uint8_t>(std::clamp(current + previous - static_cast<int>(value), 0, 100)));
+    }
+    return loyalty_penalty(binding.id);
+  }
+
+  if (request.kind == 10) {
+    if (!reading)
+      reinterpret_cast<void (*)(void *, std::uint8_t)>(native_ui_module + set)(record, static_cast<std::uint8_t>(value));
+    return reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + get)(record);
   }
 
   if (request.kind == 8 || request.kind == 9) {

@@ -34,6 +34,18 @@ public readonly struct Officer : IEquatable<Officer>
         set => Write(EntityValueKind.ActionPoints, 0, Clamp(value, byte.MaxValue));
     }
 
+    // 충성 0..100. Lords and unaffiliated officers read 0. Read only: the game recalculates
+    // loyalty and overwrites any direct write; lower it with LoyaltyPenalty instead.
+    public int Loyalty => checked((byte)Read(EntityValueKind.Loyalty));
+
+    // Taken off the game's loyalty calculation until set back to 0. Not saved by the game and
+    // cleared when another save loads: a mod restores its own penalties each session.
+    public int LoyaltyPenalty
+    {
+        get => checked((byte)Read(EntityValueKind.LoyaltyPenalty));
+        set => Write(EntityValueKind.LoyaltyPenalty, 0, Clamp(value, 100));
+    }
+
     public int InspectionCost(byte actionId) => checked((int)Read(EntityValueKind.InspectionCost, actionId));
 
     public int CivilFame { get => Fame(OfficerFame.Civil); set => SetFame(OfficerFame.Civil, value); }
@@ -94,6 +106,19 @@ public readonly struct City : IEquatable<City>
 
     // No setter: the game's technology-limit setter has not been established.
     public long TechnologyLimit => Get(CityValue.TechnologyLimit);
+
+    // The game's map links from this city (up to six), whoever owns them.
+    public IReadOnlyList<ushort> AdjacentCityIds
+    {
+        get
+        {
+            var ids = new List<ushort>(6);
+            for (uint link = 0; link < 6; ++link)
+                if (EntityData.Call(Operation.ReadEntityValue, Id, Session, EntityValueKind.AdjacentCity, link) is > 0 and var id)
+                    ids.Add(checked((ushort)id));
+            return ids;
+        }
+    }
 
     public int DistrictSentiment(byte districtId) => checked((int)EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.DistrictSentiment, districtId));
