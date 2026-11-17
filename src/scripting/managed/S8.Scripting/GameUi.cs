@@ -86,7 +86,8 @@ public enum MenuSurface
     Function,
     Palace,
     Shrine,
-    Tavern
+    Tavern,
+    Workshop
 }
 
 public sealed unsafe class MenuExtensionComponent : Component

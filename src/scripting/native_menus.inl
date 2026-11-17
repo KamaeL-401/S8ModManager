@@ -21,7 +21,7 @@ struct NativeMenuControl {
 
 static_assert(sizeof(NativeMenuControl) == 0x60);
 ui_detail::Hook menu_factory_hook{}, title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
-ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, city_command_click_hook{};
+ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, city_command_click_hook{};
 ui_detail::Hook city_command_update_hook{};
 ui_detail::Hook title_layout_update_hook{}, title_layout_hide_hook{};
 bool title_screen_announced = false;
@@ -730,6 +730,12 @@ void native_tavern_commands(void *layout, void *city) {
   append_facility_commands(layout, MenuSurface::Tavern, 0xFF10);
 }
 
+// 공방(시설 6). Scripted_World_Events.md 의 시설 번호표 참조.
+void native_workshop_commands(void *layout, void *city) {
+  reinterpret_cast<void (*)(void *, void *)>(workshop_menu_hook.original)(layout, city);
+  append_facility_commands(layout, MenuSurface::Workshop, 0xFF18);
+}
+
 // 시설 명령 단추에 번호와 이름을 넣는 게임 함수. 모드 의뢰의 단추는 장면 이름 대신 의뢰 제목을 쓴다.
 ui_detail::Hook facility_command_label_hook{};
 void native_facility_command_label(void *button, void *unused, std::uint16_t id, const wchar_t *text,
@@ -826,8 +832,12 @@ void native_city_command_clicked(void *callback, void **argument) {
     pending_title_request = id;
     return;
   }
-  if (id >= 0xFF00 && id < 0xFF18) {
+  if (id >= 0xFF00 && id < 0xFF20) {
     if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0) {
+      if (id >= 0xFF18) {
+        dispatch_menu_action(MenuSurface::Workshop, id);
+        return;
+      }
       if (id >= 0xFF10) {
         auto *layout = native_field<void *>(callback, 8);
         auto *handler = native_field<void *>(layout, 0x268);
@@ -1001,6 +1011,7 @@ bool install_native_menu_hooks() {
                            {0x16094B0, reinterpret_cast<void *>(&native_palace_commands), &palace_menu_hook},
                            {0x1605E20, reinterpret_cast<void *>(&native_shrine_commands), &shrine_menu_hook},
                            {0x16066D0, reinterpret_cast<void *>(&native_tavern_commands), &tavern_menu_hook},
+                           {0x1607BA0, reinterpret_cast<void *>(&native_workshop_commands), &workshop_menu_hook},
                            {0x182FF30, reinterpret_cast<void *>(&native_recruitment_update), &recruitment_update_hook},
                            {0x1830470, reinterpret_cast<void *>(&native_recruitment_close), &recruitment_close_hook},
                            {0x19EEA70, reinterpret_cast<void *>(&native_sortie_detail_layout), &sortie_detail_layout_hook},

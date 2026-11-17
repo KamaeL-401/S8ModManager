@@ -1,0 +1,153 @@
+namespace S8.Titles;
+
+// 난세의 암류 1단계: 공방의 비책 연구·준비 작업과 재고.
+// 게임을 직접 읽지 않는다. 호출하는 쪽이 도시·장수 값을 WorkContext 로 넘기고,
+// 모든 함수는 바뀐 새 상태를 돌려준다. 저장은 SchemeState 하나를 통째로 쓴다.
+
+public enum SchemeWorkKind { Research, Prepare }
+
+public readonly record struct SchemeCost(int Gold, int ActionPoints, int Months);
+
+public sealed record SchemeDefinition(
+    string Id, string Name, string Description, SchemeCost Research, SchemeCost Prepare, int StockLimit);
+
+public sealed record SchemeJob(
+    int Id, byte Force, ushort City, ushort Officer, SchemeWorkKind Kind, string Scheme, int MonthsLeft,
+    bool Paused = false);
+
+// Known·Stock 의 키는 세력 번호 문자열과 "세력:비책" 이다(저장 JSON 의 사전 키가 문자열이어야 함).
+public sealed record SchemeState(
+    int NextJobId,
+    IReadOnlyList<SchemeJob> Jobs,
+    IReadOnlyDictionary<string, string[]> Known,
+    IReadOnlyDictionary<string, int> Stock,
+    string? LastMonth)
+{
+    public static SchemeState Empty { get; } =
+        new(1, [], new Dictionary<string, string[]>(), new Dictionary<string, int>(), null);
+}
+
+public readonly record struct WorkContext(
+    byte Force, ushort City, ushort Officer, bool HasAuthority, long CityTechnology, long CityGold,
+    int OfficerActionPoints);
+
+// 월이 바뀔 때 작업마다 호출하는 쪽이 판정해 넘긴다.
+public enum SchemeJobStatus { Active, Paused, Cancelled }
+
+public sealed record SchemeMonthResult(SchemeState State, IReadOnlyList<SchemeJob> Completed,
+    IReadOnlyList<SchemeJob> Cancelled);
+
+public static class SchemeWorkshop
+{
+    public const long RequiredTechnology = 2000;
+    public const int JobsPerForce = 2;
+
+    public static bool Knows(SchemeState state, byte force, string scheme) =>
+        state.Known.TryGetValue(force.ToString(), out var known) && known.Contains(scheme);
+
+    public static int StockOf(SchemeState state, byte force, string scheme) =>
+        state.Stock.GetValueOrDefault(StockKey(force, scheme));
+
+    // 보유량에 준비 중인 예약량을 더한 값. 재고 상한은 이 값으로 잰다.
+    public static int ReservedStock(SchemeState state, byte force, string scheme) =>
+        StockOf(state, force, scheme) + state.Jobs.Count(job =>
+            job.Force == force && job.Scheme == scheme && job.Kind == SchemeWorkKind.Prepare);
+
+    // 시작할 수 없으면 그 이유를, 할 수 있으면 null 을 돌려준다.
+    public static string? Check(SchemeState state, SchemeDefinition scheme, SchemeWorkKind kind, WorkContext context)
+    {
+        if (!context.HasAuthority)
+            return "군주나 이 도시의 태수만 지시할 수 있습니다.";
+        if (context.CityTechnology < RequiredTechnology)
+            return $"도시 기술이 {RequiredTechnology} 이상이어야 합니다.";
+        if (state.Jobs.Any(job => job.Officer == context.Officer))
+            return "이미 다른 작업을 맡고 있습니다.";
+        if (state.Jobs.Any(job => job.City == context.City))
+            return "이 도시의 공방은 이미 작업 중입니다.";
+        if (state.Jobs.Count(job => job.Force == context.Force) >= JobsPerForce)
+            return $"세력 전체에서 작업은 {JobsPerForce}개까지만 할 수 있습니다.";
+
+        if (kind == SchemeWorkKind.Research)
+        {
+            if (Knows(state, context.Force, scheme.Id))
+                return "이미 연구를 마쳤습니다.";
+            if (state.Jobs.Any(job => job.Force == context.Force && job.Scheme == scheme.Id &&
+                                      job.Kind == SchemeWorkKind.Research))
+                return "이미 연구 중입니다.";
+        }
+        else
+        {
+            if (!Knows(state, context.Force, scheme.Id))
+                return "먼저 연구를 마쳐야 합니다.";
+            if (ReservedStock(state, context.Force, scheme.Id) >= scheme.StockLimit)
+                return $"재고는 준비 중인 것까지 {scheme.StockLimit}개까지만 둘 수 있습니다.";
+        }
+
+        var cost = CostOf(scheme, kind);
+        if (context.CityGold < cost.Gold)
+            return "도시 금이 부족합니다.";
+        if (context.OfficerActionPoints < cost.ActionPoints)
+            return "행동력이 부족합니다.";
+        return null;
+    }
+
+    public static SchemeCost CostOf(SchemeDefinition scheme, SchemeWorkKind kind) =>
+        kind == SchemeWorkKind.Research ? scheme.Research : scheme.Prepare;
+
+    // Check 가 null 일 때만 부른다. 비용 지불은 호출하는 쪽이 이 상태를 저장하기 전에 한다.
+    public static SchemeState Start(SchemeState state, SchemeDefinition scheme, SchemeWorkKind kind,
+        WorkContext context)
+    {
+        if (Check(state, scheme, kind, context) is { } reason)
+            throw new InvalidOperationException(reason);
+        var job = new SchemeJob(state.NextJobId, context.Force, context.City, context.Officer, kind, scheme.Id,
+            CostOf(scheme, kind).Months);
+        return state with { NextJobId = state.NextJobId + 1, Jobs = [.. state.Jobs, job] };
+    }
+
+    // 한 달을 진행한다. 같은 달 키로 두 번 부르면 아무것도 바꾸지 않는다.
+    public static SchemeMonthResult AdvanceMonth(SchemeState state, string monthKey,
+        Func<SchemeJob, SchemeJobStatus> status)
+    {
+        if (state.LastMonth == monthKey)
+            return new(state, [], []);
+
+        var jobs = new List<SchemeJob>();
+        var completed = new List<SchemeJob>();
+        var cancelled = new List<SchemeJob>();
+        var known = state.Known.ToDictionary(pair => pair.Key, pair => pair.Value);
+        var stock = state.Stock.ToDictionary(pair => pair.Key, pair => pair.Value);
+
+        foreach (var job in state.Jobs)
+        {
+            switch (status(job))
+            {
+                case SchemeJobStatus.Cancelled:
+                    cancelled.Add(job);
+                    continue;
+                case SchemeJobStatus.Paused:
+                    jobs.Add(job with { Paused = true });
+                    continue;
+            }
+
+            var next = job with { MonthsLeft = job.MonthsLeft - 1, Paused = false };
+            if (next.MonthsLeft > 0)
+            {
+                jobs.Add(next);
+                continue;
+            }
+
+            completed.Add(next);
+            string force = job.Force.ToString();
+            if (job.Kind == SchemeWorkKind.Research)
+                known[force] = [.. known.GetValueOrDefault(force) ?? [], job.Scheme];
+            else
+                stock[StockKey(job.Force, job.Scheme)] = stock.GetValueOrDefault(StockKey(job.Force, job.Scheme)) + 1;
+        }
+
+        return new(state with { Jobs = jobs, Known = known, Stock = stock, LastMonth = monthKey }, completed,
+            cancelled);
+    }
+
+    private static string StockKey(byte force, string scheme) => $"{force}:{scheme}";
+}

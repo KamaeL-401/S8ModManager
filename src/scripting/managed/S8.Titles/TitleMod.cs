@@ -196,6 +196,7 @@ public sealed partial class TitleMod : ScriptMod
         OfficerDetailsTab.Register("위명");
         OfficerDetailsTab.RegisterBasicRow("극위");
         RegisterFameEdit();
+        RegisterSchemeWorkshop();
         AddMenu(MenuSurface.TitleEdit, "이상위명 편집", OpenIdealEditor);
         World.MonthChanged += RefreshOtherOfficerTitles;
         World.MonthChanged += ApplySeasonalDefenseOnMonthChange;
@@ -256,6 +257,7 @@ public sealed partial class TitleMod : ScriptMod
         World.SessionStarted -= OnTitleSessionStarted;
         World.SessionEnded -= OnTitleSessionEnded;
         World.MonthChanged -= PickTitleRequestsOnMonthChange;
+        UnregisterSchemeWorkshop();
         World.SessionStarted -= PickTitleRequestsOnSessionStart;
         World.BattleStatRequested -= ApplyTitleBattleTraits;
         World.BattleStatRequested -= ApplyTitleTacticBoost;
