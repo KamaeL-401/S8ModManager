@@ -6,6 +6,8 @@ namespace S8.Titles;
 // 주인공 위명에 습격 효과가 있으면 그 기준값을 올려 치명상 확률을 높인다.
 public sealed partial class TitleMod
 {
+    private const int RaidBaseLethalChance = 50;
+
     private static readonly Dictionary<string, int> RaidLethalBonuses = new(StringComparer.Ordinal)
     {
         ["습격"] = 15,

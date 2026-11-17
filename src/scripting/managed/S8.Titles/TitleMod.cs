@@ -739,6 +739,8 @@ public sealed partial class TitleMod : ScriptMod
 
     private string? ActiveEffectDescription(string name) => name switch
     {
+        "습격" or "습격+" => $"습격의 치명상 확률이 {RaidBaseLethalChance + RaidLethalBonuses[name]}%가 됩니다.",
+        "암살" => "습격이 성공하면 반드시 치명상을 입힙니다.",
         "용자" => $"부대 공격 +{BraveAttack}",
         "용자+" => $"부대 공격 +{ImprovedBraveAttack}",
         "기지" => $"부대 방어 +{ResourcefulDefense}",
@@ -1006,6 +1008,8 @@ public sealed partial class TitleMod : ScriptMod
                 bool featured = (highlights & (1 << i)) != 0;
                 string label = effectLabels[i];
                 string description = ActiveEffectDescription(name) ?? GrowthEffectDescription(name) ?? "게임 적용 준비 중";
+                if (i == DuelEffectIndex(effects) && DuelCardFloorDescription(title) is { Length: > 0 } duel)
+                    description += " " + duel;
                 int status = OfficerDetailsTab.ShowBadge(4 + i, $"{label}\n{description}", featured ? featuredPlate : normalPlate);
                 if (status != 0)
                 {

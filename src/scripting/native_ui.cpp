@@ -1730,6 +1730,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "income_services.inl"
 #include "scheme_services.inl"
 #include "raid_services.inl"
+#include "duel_services.inl"
 #include "action_cost_services.inl"
 #include "personal_activity_services.inl"
 #include "save_services.inl"
@@ -1763,6 +1764,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x18B7730, reinterpret_cast<void *>(&sabotage_step), &sabotage_hook},
         {0x18B4890, reinterpret_cast<void *>(&incite_step), &incite_hook},
         {0x1851A60, reinterpret_cast<void *>(&raid_step), &raid_hook},
+        {0x14A6960, reinterpret_cast<void *>(&duel_setup), &duel_setup_hook},
         {0x1783CA0, reinterpret_cast<void *>(&city_change), &city_change_hook},
         {0x179CAA0, reinterpret_cast<void *>(&quote_action_cost), &action_cost_quote_hook},
         {0x1796470, reinterpret_cast<void *>(&charge_action_cost), &action_cost_charge_hook},

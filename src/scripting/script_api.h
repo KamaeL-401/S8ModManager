@@ -209,7 +209,8 @@ namespace s8::scripting {
     ScenarioTab,
     RegisterOfficerBasicRow,
     SetOfficerBasicRow,
-    SetRaidLethalBonus // target = signed percent added to the player's raid lethal-wound chance
+    SetRaidLethalBonus, // target = signed percent added to the player's raid lethal-wound chance
+    SetDuelCardFloor // target = officer ID, argument = lowest plain duel card value (0 off)
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
