@@ -523,7 +523,7 @@ public sealed partial class TitleMod : ScriptMod
             for (int i = 0; i < wheelEffectRows.Length; i++)
             {
                 int y = 149 + i * 24;
-                wheelEffectRows[i] = (view.Image(wheelEffectRow, 34, y, 166, 23, wheelPage),
+                wheelEffectRows[i] = (view.Image(wheelEffectRow, 34, y, 166, 23, wheelPage, WheelEffectAction + i),
                     view.Text("", 48, y + 2, 143, 22, 18, wheelPage, palette: 70),
                     view.Image(effectStar, 203, y + 4, 15, 15, wheelPage));
             }
@@ -594,6 +594,11 @@ public sealed partial class TitleMod : ScriptMod
                         145, effectHeight, lineagePage);
                     int action = (int)Action.CandidateFirst + i;
                     candidateOrbs[branch][i] = Image(orbProgress[0], x - 50, y - 50, 100, 100, lineagePage, action);
+                    for (int effect = 0; effect < referenceEffects[title.Name].Length; effect++)
+                    {
+                        var (rowX, rowTop, rowSize) = LineageEffectRow(branch, i, effect);
+                        Image(hiddenLink, rowX, rowTop, 145, rowSize, lineagePage, LineageEffectAction + i * LineageEffectSlots + effect);
+                    }
                     int cost = BaseCost(title);
                     candidateCosts[branch][i] = cost > 0
                         ? Image(costImages[cost], x - 32, y - 55, 64, 24, lineagePage) : -1;
@@ -639,6 +644,7 @@ public sealed partial class TitleMod : ScriptMod
             for (int i = 1; i < hoverNodes.Length; i++)
                 hoverNodes[i] = view.Text("", 1492 + HoverInset, 180 + HoverTextOffsets[i - 1], HoverBarWidth, 30, i == 1 ? 24 : 19,
                     hoverPage, palette: i == 1 ? 36 : 0);
+            CreateEffectTooltip(view, originalDialogPanel, hoverPage);
             int achieved = Load("lineage-condition-achieved");
             for (int i = 0; i < hoverConditions.Length; i++)
             {
@@ -1110,6 +1116,10 @@ public sealed partial class TitleMod : ScriptMod
             Close();
             return;
         }
+        if (kind == ScriptEvent.Select)
+            UpdateEffectTooltip(canvas, value);
+        if (IsEffectAction(value) && kind != ScriptEvent.Select)
+            return;
         if (page == Page.Wheel && kind == ScriptEvent.Select)
         {
             int index = value - BattleBadgeAction;
@@ -1673,6 +1683,7 @@ public sealed partial class TitleMod : ScriptMod
                 view.SetText(wheelDescriptionFirst, lines[0]);
                 view.SetText(wheelDescriptionSecond, lines[1]);
             }
+            wheelEffectTitle = equipped;
             DrawEffects(view, wheelEffectRows, equipped, centerOnWheel: true);
             string? order = originalBattle?.Order;
             view.SetImage(wheelOrdersPanel, order is null ? wheelBodyImage : wheelOrdersImage, independent: true);
