@@ -260,7 +260,11 @@ void STDMETHODCALLTYPE draw_title_particles(ID3D11DeviceContext *context, UINT c
     }
   }
 
-  if (count == 6 && std::exchange(output->marker_pending, false)) {
+  // Only the marker's own draw becomes the particle layer. When the marker is skipped for a
+  // frame, the next six-vertex draw is the rotating rim, which must keep its normal blending.
+  const bool marker_bound = output->slot_zero && (output->slot_zero == output->marker_linear.Get() ||
+                                                  output->slot_zero == output->marker_srgb.Get());
+  if (count == 6 && marker_bound && std::exchange(output->marker_pending, false)) {
     ComPtr<ID3D11BlendState> previous;
     FLOAT factor[4]{};
     UINT sample_mask{};
