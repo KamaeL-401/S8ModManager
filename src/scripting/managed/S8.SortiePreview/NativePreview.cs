@@ -40,7 +40,6 @@ internal sealed unsafe class NativePreview : IDisposable
              new(0x1EDAB20, Convert.FromHexString("48895C241048896C")),
              new(0x1D13550, Convert.FromHexString("4885C90F847C0100")),
              new(0x1D167B0, Convert.FromHexString("4885C90F848C0000")),
-             new(0x1D154E0, Convert.FromHexString("4885C90F84180100")),
              new(0x1D15BC0, Convert.FromHexString("4885C9746548895C")),
              new(0x1D12640, Convert.FromHexString("4883EC384C8BC948")),
              new(0x1D122D0, Convert.FromHexString("4885C90F84720200")),
