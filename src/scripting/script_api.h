@@ -210,7 +210,8 @@ namespace s8::scripting {
     RegisterOfficerBasicRow,
     SetOfficerBasicRow,
     SetRaidLethalBonus, // target = signed percent added to the player's raid lethal-wound chance
-    SetDuelCardFloor // target = officer ID, argument = lowest plain duel card value (0 off)
+    SetDuelCardFloor, // target = officer ID, argument = lowest plain duel card value (0 off)
+    SetTavernOffers   // see TavernRequests below
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -372,9 +373,16 @@ namespace s8::scripting {
   // messages must hold three lines per request (accept, on site, done) from dialog_base, in
   // registration order; `host` speaks the accept line and each request's `client` the others.
   // Accepted once until cleared: no data and no bytes clears the registration.
+  // A listed request only takes an empty slot of the city's five; with flags bit 0
+  // (tavern_request_may_evict) it may take a slot held by a game request instead.
+  //
+  // SetTavernOffers: data = registered request ids (uint16, up to `offers` of them), bytes =
+  // 2 * count. They are this month's list and replace the manager's own monthly pick until
+  // the month changes. No data and no bytes goes back to the manager's pick.
+  constexpr std::uint8_t tavern_request_may_evict = 1;
   struct TavernRequest {
     std::uint16_t id, client;
-    std::uint8_t command, reserved[3];
+    std::uint8_t command, flags, reserved[2];
     const wchar_t *title; // facility button label, at most 64 characters
   };
   static_assert(sizeof(TavernRequest) == 16);

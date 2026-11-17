@@ -1796,7 +1796,14 @@ static Boolean Register(IReadOnlyList<TavernRequest> requests, Int32 offers, UIn
 - `Id`는 게임이 쓰지 않는 청부 기록 574~600 가운데 하나이며 오름차순으로 줍니다.
 - `Command`는 의뢰 단추가 생길 시설 명령 번호(게임 의뢰가 쓰는 번호), `Client`는 현장·완료 대사를 말하는 인물, `Title`은 64자 이하 단추 이름입니다.
 - 게임 문구에는 의뢰마다 수락·현장·완료 세 줄이 `dialogBase`부터 등록 순서대로 있어야 합니다. 수락 대사는 `host`가 말합니다.
-- 매달 `offers`개가 목록에 뜨고 수락에 행동력 `cost`가 듭니다. 의뢰를 마치면 `TavernMissionCompleted` 사건이 `value`에 의뢰 번호를 담아 옵니다.
+- 매달 `offers`개까지 목록에 뜨고 수락에 행동력 `cost`가 듭니다. 의뢰를 마치면 `TavernMissionCompleted` 사건이 `value`에 의뢰 번호를 담아 옵니다.
+- 도시 목록 칸은 다섯 개입니다. 모드 의뢰는 빈 칸에만 들어가 원작 의뢰를 밀어내지 않습니다. `MayEvict = true`인 의뢰만 빈 칸이 없을 때 원작 의뢰 칸을 차지합니다.
+
+```csharp
+static Boolean SetOffers(IReadOnlyList<UInt16> ids)
+```
+
+이번 달 목록에 올릴 의뢰 번호를 모드가 정합니다. 등록한 번호만, `offers`개까지 받습니다. 달이 바뀌면 효력이 끝나 매니저가 스스로 고르므로 `World.MonthChanged`와 `World.SessionStarted`에서 다시 부릅니다. 빈 목록이면 매니저 고르기로 돌아갑니다. 같은 시설 명령의 의뢰를 함께 내면 단추 하나를 두고 겹치니 피합니다.
 
 ### `TrainingLevel`
 

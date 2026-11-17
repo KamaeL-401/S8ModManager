@@ -85,6 +85,7 @@ unsafe class Program
         checks += SetupChecks.Run();
         checks += WorldEventChecks.Run();
         checks += TitleBattleTraitChecks.Run();
+        checks += TitleRequestChecks.Run();
         checks += EntityDataChecks.Run();
         checks += PersonalActivityChecks.Run();
         checks += BattleLifetimeChecks.Run();

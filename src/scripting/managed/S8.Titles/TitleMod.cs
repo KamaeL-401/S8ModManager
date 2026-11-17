@@ -206,6 +206,8 @@ public sealed partial class TitleMod : ScriptMod
         World.DomesticActivityCompleted += ApplyTitleDomesticBonus;
         World.SessionStarted += OnTitleSessionStarted;
         World.SessionEnded += OnTitleSessionEnded;
+        World.MonthChanged += PickTitleRequestsOnMonthChange;
+        World.SessionStarted += PickTitleRequestsOnSessionStart;
         World.BattleStatRequested += ApplyTitleBattleTraits;
         World.BattleStatRequested += ApplyTitleTacticBoost;
         World.TacticAreaRequested += ApplyTitleTacticArea;
@@ -215,7 +217,10 @@ public sealed partial class TitleMod : ScriptMod
         World.CityIncomeRequested += ApplyTitleIncome;
         World.BattleStatRequested += ApplyPrivateTroops;
         if (World.SessionId != 0)
+        {
             OnTitleSessionStarted(World.SessionId);
+            PickTitleRequests();
+        }
     }
     // 배포 폴더의 assets 는 종류별 하위 폴더로 나뉜다(S8.Titles.csproj 의 Link 규칙과 같다).
     private string Asset(string name)
@@ -250,6 +255,8 @@ public sealed partial class TitleMod : ScriptMod
         World.DomesticActivityCompleted -= ApplyTitleDomesticBonus;
         World.SessionStarted -= OnTitleSessionStarted;
         World.SessionEnded -= OnTitleSessionEnded;
+        World.MonthChanged -= PickTitleRequestsOnMonthChange;
+        World.SessionStarted -= PickTitleRequestsOnSessionStart;
         World.BattleStatRequested -= ApplyTitleBattleTraits;
         World.BattleStatRequested -= ApplyTitleTacticBoost;
         World.TacticAreaRequested -= ApplyTitleTacticArea;

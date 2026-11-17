@@ -190,7 +190,8 @@ internal enum Operation
     RegisterOfficerBasicRow,
     SetOfficerBasicRow,
     SetRaidLethalBonus,
-    SetDuelCardFloor
+    SetDuelCardFloor,
+    SetTavernOffers
 }
 
 [StructLayout(LayoutKind.Sequential)]

@@ -23,6 +23,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     // 자료 없이 부르면 해제: 실행 중에 모드를 껐다 켜면 다시 등록할 수 있어야 한다.
     if (!target && !argument && !data && !bytes) {
       tavern_requests.clear();
+      tavern_chosen_offers.clear();
       return 0;
     }
     if (target || argument || !data || bytes != sizeof(TavernRequests) || !tavern_requests.empty())
@@ -38,15 +39,35 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       const auto length = each.title ? wcsnlen(each.title, 65) : 0;
       if (each.id < tavern_request_first || each.id > tavern_request_last ||
           (!entries.empty() && each.id <= entries.back().id) || !each.client || length < 1 || length > 64 ||
+          (each.flags & ~tavern_request_may_evict) ||
           std::ranges::find(tavern_facility_commands, each.command) == std::end(tavern_facility_commands))
         return -1;
-      entries.push_back({each.id, each.command, each.client, std::wstring(each.title, length)});
+      entries.push_back({each.id, each.command, each.client, std::wstring(each.title, length),
+                         (each.flags & tavern_request_may_evict) != 0});
     }
     tavern_request_host = spec.host;
     tavern_request_cost = spec.cost;
     tavern_dialog_base = spec.dialog_base;
     tavern_request_offers = static_cast<std::size_t>(spec.offers);
     tavern_requests = std::move(entries);
+    tavern_chosen_offers.clear();
+    return 0;
+  }
+
+  if (operation == Operation::SetTavernOffers) {
+    auto *game = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+    if (target || argument || bytes % sizeof(std::uint16_t) || !data != !bytes || tavern_requests.empty())
+      return -1;
+    const auto *ids = static_cast<const std::uint16_t *>(data);
+    const std::vector<std::uint16_t> chosen(ids, ids + bytes / sizeof(std::uint16_t));
+    if (chosen.size() > tavern_request_offers)
+      return -1;
+    for (auto it = chosen.begin(); it != chosen.end(); ++it)
+      if (tavern_request_index(*it) < 0 || std::find(chosen.begin(), it, *it) != it)
+        return -1;
+    // 게임 자료가 아직 없으면 달 0 으로 적어 두어, 어느 달과도 맞지 않아 매니저 고르기로 남는다.
+    tavern_chosen_offers = chosen;
+    tavern_chosen_month = game ? native_field<std::uint32_t>(game, 0x72D0) & 0xFFFFFF : 0;
     return 0;
   }
 

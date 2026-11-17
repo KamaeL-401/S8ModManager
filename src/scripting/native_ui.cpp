@@ -1386,8 +1386,12 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       std::uint8_t command;
       std::uint16_t client; // 시설에서 현장·완료 대사를 말하는 일반 인물 번호
       std::wstring title;   // 시설 단추에 쓰는 이름
+      bool may_evict;       // 빈 칸이 없으면 게임 청부가 든 칸을 내주게 할지
     };
     std::vector<TavernRequestEntry> tavern_requests; // 청부 번호 오름차순
+    // 모드가 SetTavernOffers 로 정한 이번 달 목록. tavern_chosen_month 와 달이 다르면 쓰지 않는다.
+    std::vector<std::uint16_t> tavern_chosen_offers;
+    std::uint32_t tavern_chosen_month = 0;
     std::uint16_t tavern_request_host = 0;           // 수락 대사를 말하는 인물
     std::uint16_t tavern_request_cost = 0;           // 수락할 때 드는 행동력(청부 +0x80)
     std::uint32_t tavern_dialog_base = 0;
@@ -1422,9 +1426,17 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     // 이번 달(data +0x72D0: 연도 16비트, 월 8비트)을 씨앗으로 순위를 매겨 앞에서부터 offers 개를 고른다.
     // 시설 명령이 같은 의뢰는 단추 하나를 두고 겹치므로 같은 달에 함께 내놓지 않는다.
     bool title_request_offered(std::byte *data, std::size_t index) {
+      const auto month = native_field<std::uint32_t>(data, 0x72D0) & 0xFFFFFF;
+      if (!tavern_chosen_offers.empty() && tavern_chosen_month == month)
+        return std::ranges::find(tavern_chosen_offers, tavern_requests[index].id) != tavern_chosen_offers.end();
+      // 곱셈 하나짜리 해시는 달마다 순위가 통째로 밀리기만 해서 늘 이웃한 의뢰가 함께 떴다.
+      // 달과 의뢰 번호를 섞은 뒤 splitmix64 마무리로 비트를 고루 흩는다.
       const auto rank = [seed = native_field<std::uint32_t>(data, 0x72D0) & 0xFFFFFF](std::size_t i) {
-        auto value = (seed * 32 + static_cast<std::uint32_t>(i) + 1) * 2654435761u;
-        return value ^ (value >> 15);
+        std::uint64_t value = (static_cast<std::uint64_t>(seed) << 32 | static_cast<std::uint32_t>(i)) +
+                              0x9E3779B97F4A7C15ull;
+        value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9ull;
+        value = (value ^ (value >> 27)) * 0x94D049BB133111EBull;
+        return value ^ (value >> 31);
       };
       std::vector<std::size_t> order(tavern_requests.size());
       std::iota(order.begin(), order.end(), std::size_t{});
@@ -1579,7 +1591,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
           native_field<std::uint8_t>(mission, 0x18) = 9;
     }
 
-    // evict: 빈 칸이 없으면 게임 청부(574번 미만)가 든 칸을 내주고 그 자리에 넣는다.
+    // 빈 칸에 넣는다. evict 면 빈 칸이 없을 때 게임 청부(574번 미만)가 든 칸을 내주고 넣는다.
     void place_title_tavern_mission(std::byte *city, std::byte *mission, bool open, bool evict = false) {
       std::byte *empty = nullptr;
       std::byte *replaceable = nullptr;
@@ -1615,7 +1627,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       if (city) {
         for (std::size_t i = 0; i < tavern_requests.size(); ++i)
           if (auto *mission = register_title_request(data, tavern_requests[i]))
-            place_title_tavern_mission(city, mission, title_request_offered(data, i), true);
+            place_title_tavern_mission(city, mission, title_request_offered(data, i),
+                                       tavern_requests[i].may_evict);
       }
       reinterpret_cast<void (*)(void *)>(tavern_list_hook.original)(state);
     }

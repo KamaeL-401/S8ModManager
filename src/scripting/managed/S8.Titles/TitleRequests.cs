@@ -29,6 +29,8 @@ public sealed partial class TitleMod
     private const int TitleRequestOffers = 4;
     private const string StoryMessagesFile = "0001_PK_KR/GameMsg.bin";
 
+    private bool titleRequestsRegistered;
+
     // 의뢰 대사는 풍운이 바꾼 GameMsg.bin 에만 있으므로, 그 파일이 적용된 실행에서만 등록한다.
     private void RegisterTitleRequests()
     {
@@ -36,6 +38,39 @@ public sealed partial class TitleMod
             System.Diagnostics.Trace.WriteLine("[풍운] GameMsg.bin 이 바뀌지 않아 위명 의뢰를 등록하지 않습니다.");
         else if (!TavernRequests.Register(TitleRequestTable, TitleRequestOffers, TitleRequestDialogBase, TitleRequestHost, TitleRequestCost))
             System.Diagnostics.Trace.WriteLine("[풍운] 위명 의뢰를 등록하지 못했습니다.");
+        else
+            titleRequestsRegistered = true;
+    }
+
+    private void PickTitleRequestsOnMonthChange(MonthChangedInfo _) => PickTitleRequests();
+    private void PickTitleRequestsOnSessionStart(ulong _) => PickTitleRequests();
+
+    // 이번 달 목록에 올릴 의뢰를 고른다. 원작 의뢰가 먼저 칸을 차지하고 남은 칸에만 들어간다(MayEvict 없음).
+    // 시설 명령이 같은 의뢰는 단추 하나를 두고 겹치므로 같은 달에 함께 내지 않는다.
+    private void PickTitleRequests()
+    {
+        if (!titleRequestsRegistered)
+            return;
+        try
+        {
+            TavernRequests.SetOffers(ChooseTitleRequests(TitleRequestTable, TitleRequestOffers, Random.Shared));
+        }
+        catch (EngineCallException error)
+        {
+            // 매니저 0.0.2 는 이 호출을 모른다. 그때는 매니저가 스스로 고른 목록을 그대로 쓴다.
+            titleRequestsRegistered = false;
+            System.Diagnostics.Trace.WriteLine($"[풍운] 주점 의뢰 목록을 정하지 못해 매니저 고르기를 씁니다: {error.Message}");
+        }
+    }
+
+    internal static ushort[] ChooseTitleRequests(IReadOnlyList<TavernRequest> table, int offers, Random random)
+    {
+        var commands = new HashSet<byte>();
+        return table.OrderBy(_ => random.Next())
+            .Where(request => commands.Add(request.Command))
+            .Take(offers)
+            .Select(request => request.Id)
+            .ToArray();
     }
 
     // 금 500·위명 명성 6을 주는 의뢰: 상인 경호, 난폭한 말 길들이기, 위병 적발, 도적 포박, 서적 배달.
