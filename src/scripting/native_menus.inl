@@ -98,7 +98,7 @@ void native_recruitment_close(void *scene) {
   }
   reinterpret_cast<void (*)(void *)>(recruitment_close_hook.original)(scene);
 }
-ui_detail::Hook officer_tabs_hook{}, officer_tab_changed_hook{}, officer_info_destroy_hook{};
+ui_detail::Hook officer_tabs_hook{}, officer_tab_changed_hook{}, officer_info_destroy_hook{}, officer_info_update_hook{};
 extern std::atomic<bool> privileged_march_pending;
 
 constexpr int officer_details_tab_index = 2;
@@ -504,6 +504,13 @@ void update_officer_badge_tooltips() {
   }
 }
 
+// The officer info dialog's per-frame update (vtable slot 1). The tooltips must follow the
+// cursor wherever the dialog is open, not only over the city screen.
+void native_officer_info_updated(void *dialog, void *argument) {
+  reinterpret_cast<void (*)(void *, void *)>(officer_info_update_hook.original)(dialog, argument);
+  update_officer_badge_tooltips();
+}
+
 void *native_officer_info_destroy(void *dialog, unsigned flags) {
   auto *result = reinterpret_cast<void *(*)(void *, unsigned)>(officer_info_destroy_hook.original)(dialog, flags);
   std::erase_if(officer_basic_rows, [dialog](const auto &entry) { return entry.second.dialog == dialog; });
@@ -740,6 +747,27 @@ void native_facility_command_label(void *button, void *unused, std::uint16_t id,
 // 번호만 적어 두고, 시설 화면의 상태 단계(0x1846C40, 논리 스레드에서 매 프레임)에서 실행한다.
 std::atomic<std::uint16_t> pending_title_request{0};
 ui_detail::Hook city_facility_step_hook{};
+// A game request finishes inside a story scene that covers the facility menu; a mod request
+// finishes over the facility, so the menu is hidden while its dialogue plays.
+// The menu is hidden from the button press and shown again when the request-complete banner
+// appears. The facility's per-frame update turns it back on, so it is hidden again each frame;
+// that update stops while the panel is hidden, so the panel is shown from the completion side.
+// Every facility icon on the city map is a layout of the same class, so only the panel whose
+// command menu was clicked is held.
+std::atomic<void *> facility_menu_held{nullptr};  // the clicked command menu
+std::atomic<void *> facility_menu_panel{nullptr}; // its facility panel, once seen
+
+// The facility layout overrides set-visible (vtable +0x108) to keep its own state; the generic
+// node setter leaves the menu drawn.
+void set_facility_menu_visible(void *layout, bool visible) {
+  reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(layout, 0)[0x108 / 8])(layout, visible);
+}
+
+// The command menu's show (+0x48) and hide (+0x50) also carry its hovered-command description
+// line (+0x1E0), which the panel's visibility does not cover.
+void set_command_menu_shown(void *menu, bool shown) {
+  reinterpret_cast<void (*)(void *)>(native_field<std::uintptr_t *>(menu, 0)[(shown ? 0x48 : 0x50) / 8])(menu);
+}
 
 void complete_title_request_command(std::uint16_t button_id) {
   const int found = title_request_slot(button_id);
@@ -765,6 +793,11 @@ void complete_title_request_command(std::uint16_t button_id) {
   title_request_completing = true;
   reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x175F0F0)(mission, client);
   title_request_completing = false;
+  if (void *menu = facility_menu_held.exchange(nullptr, std::memory_order_acq_rel)) {
+    set_command_menu_shown(menu, true);
+    if (void *panel = facility_menu_panel.exchange(nullptr, std::memory_order_acq_rel))
+      set_facility_menu_visible(panel, true);
+  }
   if (city)
     std::memcpy(city + 0x178, saved, sizeof(saved));
   native_field<std::uint8_t>(mission, 0x18) = 0;
@@ -787,6 +820,9 @@ void native_city_command_clicked(void *callback, void **argument) {
   }
   const auto id = native_field<std::uint16_t>(button, 0x288);
   if (title_request_slot(id) >= 0) {
+    void *menu = native_field<void *>(callback, 8);
+    facility_menu_held.store(menu, std::memory_order_release);
+    set_command_menu_shown(menu, false);
     pending_title_request = id;
     return;
   }
@@ -875,6 +911,13 @@ void native_title_layout_hidden(void *layout) {
 
 void native_city_command_updated(void *layout) {
   reinterpret_cast<void (*)(void *)>(city_command_update_hook.original)(layout);
+  void *held = facility_menu_held.load(std::memory_order_acquire);
+  if (held && native_field<void *>(layout, 0x1D8) == held &&
+      native_field<std::uintptr_t>(layout, 0) == native_ui_module + 0x25E5250) {
+    facility_menu_panel.store(layout, std::memory_order_release);
+    if (native_field<std::uint32_t>(layout, 0x40) & 1)
+      set_facility_menu_visible(layout, false);
+  }
   rebuild_facility_commands(layout);
   update_native_canvas(layout);
   update_officer_badge_tooltips();
@@ -973,6 +1016,7 @@ bool install_native_menu_hooks() {
                            {0x1614780, reinterpret_cast<void *>(&native_officer_tabs), &officer_tabs_hook},
                            {0x173A10, reinterpret_cast<void *>(&native_officer_tab_changed), &officer_tab_changed_hook},
                            {0xD9D50, reinterpret_cast<void *>(&native_officer_info_destroy), &officer_info_destroy_hook},
+                           {0xDB600, reinterpret_cast<void *>(&native_officer_info_updated), &officer_info_update_hook},
                            {0x1CC3200, reinterpret_cast<void *>(&native_officer_basic_refresh),
                             &officer_basic_refresh_hook}};
   std::size_t enabled = 0;
