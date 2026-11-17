@@ -423,7 +423,9 @@ namespace {
       if (!stream)
         continue;
       const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-      constexpr std::string_view marker = "S8R-USERTAB-DLL v";
+      // Assembled at run time: the generator treats any file holding this text as its own
+      // DLL and deletes it, so the manager's xinput1_4.dll must not contain it whole.
+      const std::string marker = std::string("S8R-") + "USERTAB-" + "DLL v";
       const auto at = bytes.find(marker);
       if (at == std::string::npos)
         continue;
