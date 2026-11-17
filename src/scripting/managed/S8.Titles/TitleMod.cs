@@ -1894,11 +1894,17 @@ public sealed partial class TitleMod : ScriptMod
         }
     }
 
+    // 게임 특기 번호 1~24는 무장정보 기능 탭의 순서(임무·지모·병과·군사 줄, 왼쪽부터)와 같다.
     private static readonly string[] SkillNames =
-        ["보장", "기장", "궁장", "수군", "조기", "신산", "귀모", "원호", "파성", "행군", "", "", "위풍"];
+    [
+        "경작", "상재", "축성", "경비", "발명", "천성",
+        "교섭", "허보", "공작", "화술", "열변", "귀모",
+        "보장", "기장", "궁장", "수군", "조기", "신산",
+        "원호", "파성", "행군", "여력", "과감", "위풍",
+    ];
 
     private static string SkillName(byte id) =>
-        id <= SkillNames.Length && SkillNames[id - 1].Length > 0 ? SkillNames[id - 1] : $"{id}번";
+        id is >= 1 && id <= SkillNames.Length ? SkillNames[id - 1] : $"{id}번";
 
     private bool CanSelect(OfficerTitle current, Lineage lineage, Title candidate, Eligibility eligibility) =>
         current.Title != candidate.Name && SelectionBlock(current, lineage, candidate, eligibility) is null;
