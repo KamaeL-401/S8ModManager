@@ -140,6 +140,11 @@ namespace {
     std::vector<ModManifest> found;
     bool reselect = false; // mods.json changed during a callback; applied once delivery ends
     bool changed = false;  // the selection changed; the UI sends a load event for new mods
+    // A callback that shows one of the game's screens waits for it with the dispatch lock let go, and
+    // another thread may then deliver an event of its own. The list must not be replaced under a delivery
+    // that is still walking it: walking counts those, and a rescan asked for meanwhile waits.
+    int walking = 0;
+    bool rescan = false;
     ManagedRegister managed_register = nullptr;
     ManagedDispatch managed_dispatch = nullptr;
     ManagedUnload managed_unload = nullptr;
@@ -653,13 +658,17 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
   current = api;
 
   // Menu construction requests discovery before any controls are built.
-  if (!first_load && !previous && event == Event::Configure && action == 1) {
+  if (!first_load && !previous && event == Event::Configure && action == 1)
+    host.rescan = true;
+  if (host.rescan && !host.walking) {
+    host.rescan = false;
     host.found = scan_mods(host.base / L"scripts" / L"mods");
     apply_selection(load_state(state_path(), host.found), &facade);
   }
 
   int result = 0;
   bool configured = false;
+  ++host.walking;
   for (const auto &mod : host.mods) {
     if (!mod.active || mod.manifest.runtime == ModRuntime::Native) // no S8 API, receives no events
       continue;
@@ -675,9 +684,11 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
     configured |= status == 0;
   }
 
+  --host.walking;
+
   // A mod switched on or off in a callback takes effect once every mod has had
   // the event; the list is not changed while it is being walked.
-  if (!previous && host.reselect)
+  if (!previous && !host.walking && host.reselect)
     reselect_mods(&facade);
 
   current = previous;
