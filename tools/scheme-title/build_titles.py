@@ -35,6 +35,11 @@ BLUR = dict(size=(512, 512), center=(234.5, 134), height=67, used=(480, 270))
 MAX_WIDTH = 2950
 STROKE = 20  # 원본 글씨가 더 굵어서, 900 크기 글꼴에 이만큼 획을 덧입힌다
 GAP = 0.02  # 글자 사이 간격 (글씨 높이 대비)
+# 글씨 뒤 빛의 색. 원본 전기 연출(연한 하늘빛·보라)과 구분되게 짙은 파랑으로 잡는다.
+GLOW_NAME = (96, 150, 255)
+GLOW_WHITE = (36, 84, 214)
+GLOW_MASK = (58, 104, 240)
+GLOW_BLUR = (52, 104, 230)
 
 
 def lettering(font_path: str, text: str) -> Image.Image:
@@ -100,25 +105,26 @@ def name_layer(word: Image.Image) -> Image.Image:
     shade = np.clip((rows - top) / (bottom - top), 0, 1) ** 1.6
     fill = np.asarray([16, 23, 40], np.float32) + shade[:, None] * np.asarray([17, 21, 32], np.float32)
     fill = np.broadcast_to(fill[:, None, :], mask.shape + (3,))
-    glow = np.maximum(np.clip(blurred(mask, 11) * 3.2, 0, 1), np.clip(blurred(mask, 24) * 2.4, 0, 1) * 0.75)
-    return over(fill, mask, (205, 222, 255), glow)
+    glow = np.maximum(np.clip(blurred(mask, 7) * 2.6, 0, 1) * 0.9, np.clip(blurred(mask, 15) * 1.8, 0, 1) * 0.45)
+    return over(fill, mask, GLOW_NAME, glow)
 
 
 def white_layer(word: Image.Image) -> Image.Image:
     mask = place(word, WHITE)
-    glow = np.maximum(np.clip(blurred(mask, 16) * 2.5, 0, 1) * 0.9, np.clip(blurred(mask, 60) * 2.4, 0, 1) * 0.8)
-    return over(np.full(mask.shape + (3,), 255, np.float32), mask, (115, 149, 200), glow)
+    glow = np.maximum(np.clip(blurred(mask, 10) * 2.2, 0, 1) * 0.85, np.clip(blurred(mask, 34) * 1.7, 0, 1) * 0.45)
+    return over(np.full(mask.shape + (3,), 255, np.float32), mask, GLOW_WHITE, glow)
 
 
 def mask_layer(word: Image.Image) -> Image.Image:
     mask = place(word, MASK)
-    glow = np.clip(blurred(mask, 8) * 3.2, 0, 1) * 0.95
-    return over(np.full(mask.shape + (3,), 250, np.float32), mask, (153, 156, 230), glow)
+    glow = np.clip(blurred(mask, 5) * 2.6, 0, 1) * 0.85
+    return over(np.full(mask.shape + (3,), 250, np.float32), mask, GLOW_MASK, glow)
 
 
 def blur_layer(word: Image.Image) -> Image.Image:
     """Zoom blur: the small lettering averaged over copies stretched away from its centre."""
-    mask = Image.fromarray((place(word, BLUR) * 255).astype(np.uint8))
+    # The strokes are thinned first, so the copies leave streaks instead of one wide smear.
+    mask = Image.fromarray((place(word, BLUR) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))
     cx, cy = BLUR["center"]
     total = np.zeros(mask.size[::-1], np.float32)
     steps = np.linspace(0.0, 1.0, 96)
@@ -129,9 +135,9 @@ def blur_layer(word: Image.Image) -> Image.Image:
                                    (1 / wide, 0, cx - cx / wide, 0, 1 / tall, cy - cy / tall),
                                    Image.Resampling.BILINEAR)
         total += np.asarray(stretched, np.float32) / 255 * (1 - 0.6 * step)
-    streak = np.clip(blurred(total / len(steps), 2.5) * 2.0, 0, 1)
-    core = np.clip(streak * 1.4 - 0.4, 0, 1)
-    rgb = np.asarray([165, 187, 220], np.float32) + core[..., None] * np.asarray([90, 68, 35], np.float32)
+    streak = np.clip(blurred(total / len(steps), 1.2) * 1.7, 0, 1) * 0.85
+    core = np.clip(streak * 1.6 - 0.7, 0, 1)
+    rgb = np.asarray(GLOW_BLUR, np.float32) + core[..., None] * (255 - np.asarray(GLOW_BLUR, np.float32))
     return Image.fromarray(np.dstack([rgb, streak * 255]).clip(0, 255).astype(np.uint8), "RGBA")
 
 

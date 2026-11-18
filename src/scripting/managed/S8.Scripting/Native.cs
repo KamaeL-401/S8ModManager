@@ -197,7 +197,8 @@ internal enum Operation
     RequestPlayerReady,
     ShowConfirm,
     ShowCityMap,
-    ShowTurningPoint
+    ShowTurningPoint,
+    SetTurningPointPictures
 }
 
 [StructLayout(LayoutKind.Sequential)]

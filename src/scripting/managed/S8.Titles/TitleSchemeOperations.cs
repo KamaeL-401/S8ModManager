@@ -296,10 +296,26 @@ public sealed partial class TitleMod
             World.RequestPlayerReady();
     }
 
+    // 연출의 번개와 섬광을 원본 전기 연출(보라)과 구분되게 짙은 파랑으로 칠한 그림
+    // (tools/scheme-title/build_effects.py 가 만든다). 파일 이름의 뒷부분이 연출 칸의 자원 이름이다.
+    private const string EffectPrefix = "scheme-effect-";
+    private bool effectsSet;
+
+    private void SetSchemeEffects()
+    {
+        if (effectsSet)
+            return;
+        effectsSet = true;
+        string folder = Path.GetDirectoryName(Asset(EffectPrefix + "x.g1t")) ?? "";
+        World.SetActivationPictures(Directory.GetFiles(folder, EffectPrefix + "*.g1t").ToDictionary(
+            file => Path.GetFileNameWithoutExtension(file)[EffectPrefix.Length..], File.ReadAllBytes));
+    }
+
     // 원본 전기 발동 연출(비책 이름과 설명) → 발동한 장수의 대사 → 효과가 미치는 권역 지도 → 전령의 결과 보고.
     private void PresentOutcome(WorkContext context, byte targetForce, IReadOnlyList<RegionCity> region,
         (AlienationResult Result, List<string> Lowered) outcome)
     {
+        SetSchemeEffects();
         World.ShowActivation(AlienationTitle(), "이간책", "이웃한 적 도시 장수들의\n충성을 흔든다");
         EventEffects.Say(World, context.Officer, "때가 왔다. 지금 이간책을 시행하라!");
         World.ShowCityMap(region.Select(city => city.City).ToArray());

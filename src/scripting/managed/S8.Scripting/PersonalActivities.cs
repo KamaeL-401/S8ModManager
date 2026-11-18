@@ -99,6 +99,26 @@ public sealed partial class GameWorld
             return Native.Call(Operation.ShowTurningPoint, (ulong)titlePictures.Count, 0, data, (uint)request.Length) == 1;
     }
 
+    // Pictures the activation sequence draws in place of the game's own, by the pane's resource name
+    // (for instance "045_prt_thunder_l"). Each G1T is drawn whole on its pane. Replaces the earlier set.
+    public unsafe void SetActivationPictures(IReadOnlyDictionary<string, byte[]> pictures)
+    {
+        using var request = new MemoryStream();
+        using (var writer = new BinaryWriter(request, System.Text.Encoding.ASCII, leaveOpen: true))
+            foreach (var (name, picture) in pictures)
+            {
+                byte[] label = System.Text.Encoding.ASCII.GetBytes(name);
+                writer.Write((uint)label.Length);
+                writer.Write(label);
+                writer.Write((uint)picture.Length);
+                writer.Write(picture);
+            }
+        byte[] bytes = request.ToArray();
+        fixed (byte* data = bytes)
+            if (Native.Call(Operation.SetTurningPointPictures, (ulong)pictures.Count, 0, data, (uint)bytes.Length) != 1)
+                throw new ArgumentException("The pictures are not G1T textures.", nameof(pictures));
+    }
+
     public unsafe bool Confirm(string text, Action<bool> answered)
     {
         int token = nextConfirmation++;

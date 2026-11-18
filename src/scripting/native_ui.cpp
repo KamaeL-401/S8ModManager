@@ -1811,6 +1811,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x131C3F0, reinterpret_cast<void *>(&turning_point_layout_build), &turning_point_layout_hook},
         {0xAADBA0, reinterpret_cast<void *>(&turning_point_resource_set), &turning_point_resource_hook},
         {0x1635AC0, reinterpret_cast<void *>(&turning_point_effect_make), &turning_point_effect_hook},
+        {0x1634900, reinterpret_cast<void *>(&turning_point_effect_update), &turning_point_effect_update_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
         {0xB10A0, reinterpret_cast<void *>(&copy_battle_personality_page), &battle_personality_page_hook},

@@ -400,17 +400,30 @@ TurningPointLoan turning_point_loan;
 // those four names with our own pictures, each drawn to fill its whole texture.
 std::vector<std::vector<std::byte>> turning_point_title;
 std::vector<void *> turning_point_title_atlases;
-ui_detail::Hook turning_point_layout_hook{}, turning_point_resource_hook{}, turning_point_effect_hook{};
+ui_detail::Hook turning_point_layout_hook{}, turning_point_resource_hook{}, turning_point_effect_hook{},
+    turning_point_effect_update_hook{};
+
+void *load_turning_point_picture(const std::vector<std::byte> &picture) {
+  const auto module = native_ui_module;
+  struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
+      module + 0x271FA68, picture.data(), picture.size(), 0};
+  return reinterpret_cast<void *(*)(void *, void *, int, int)>(module + 0x78E8D0)(
+      *reinterpret_cast<void **>(module + 0x2EA6880), &stream, 0, INT_MAX);
+}
 
 void load_turning_point_title() {
-  const auto module = native_ui_module;
-  for (const auto &picture : turning_point_title) {
-    struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
-        module + 0x271FA68, picture.data(), picture.size(), 0};
-    turning_point_title_atlases.push_back(reinterpret_cast<void *(*)(void *, void *, int, int)>(module + 0x78E8D0)(
-        *reinterpret_cast<void **>(module + 0x2EA6880), &stream, 0, INT_MAX));
-  }
+  for (const auto &picture : turning_point_title)
+    turning_point_title_atlases.push_back(load_turning_point_picture(picture));
 }
+
+// Pictures for other panes of the sequence, by resource name (SetTurningPointPictures). A replaced set
+// stays loaded: a sequence may still show it.
+struct TurningPointPicture {
+  std::string name;
+  std::vector<std::byte> bytes;
+  void *atlas;
+};
+std::vector<TurningPointPicture> turning_point_pictures;
 
 struct ResourcePicture {
   void *texture;
@@ -439,6 +452,10 @@ void *turning_point_resource_set(void *context, const char *name, ResourcePictur
   void *atlas = layer >= 0 && static_cast<std::size_t>(layer) < turning_point_title_atlases.size()
                     ? turning_point_title_atlases[static_cast<std::size_t>(layer)]
                     : nullptr;
+  if (!atlas && turning_point_loan.shows && name)
+    for (const auto &ours : turning_point_pictures)
+      if (ours.name == name)
+        atlas = ours.atlas;
   if (!atlas)
     return original(context, name, picture, rectangle, replace);
 
@@ -457,6 +474,132 @@ void *turning_point_effect_make(void *manager, int effect, void *third, void *fo
     return nullptr;
   return reinterpret_cast<void *(*)(void *, int, void *, void *, void *, int)>(turning_point_effect_hook.original)(
       manager, effect, third, fourth, owner, layer);
+}
+
+// The purple storm behind the opening (and the sky in the windows) is effect 0x101,
+// eff_045_00_TURNING_POINT_BACK_GROUND_00. The effect engine draws it from three grey cloud pictures of
+// its own, multiplied by a purple that is part of the effect; neither goes through the picture hook above.
+// For a scheme the clouds are lent pictures of ours with the red taken out, so the same purple gives a deep
+// blue.
+// The effect instance (+0x10 handle, +0x20 body) has a pack like the ones 0x78E8D0 loads at body +0x148
+// (+0x20 count, from +0x28 pointers to 0x48-byte texture records): 24 records, six materials of four, the
+// first of each the picture and the rest 1x1 fillers. The clouds are 12, 16 and 20 (2048x2048). The emitters
+// do not draw through the records: they keep copies of a record's first three fields (the texture and what
+// belongs to it), all under body +0xA8 within four steps. Those copies are found by value and replaced by
+// the same fields of our pictures, and put back when the sequence closes. The instance is seen at each of
+// its updates, 0x1634900(instance, time); the copies exist a few updates after it is made.
+constexpr std::string_view turning_point_storm_name = "eff_045_00_TURNING_POINT_BACK_GROUND_00";
+struct TurningPointStorm {
+  struct Lent {
+    const std::byte **place;
+    const std::byte *original;
+  };
+  std::vector<Lent> lent;
+  int updates = 0; // of the storm's instance in this sequence
+};
+TurningPointStorm turning_point_storm;
+
+// VirtualQuery is slow in this process (a third of a millisecond): only for the few fixed steps.
+std::size_t readable_bytes(const void *address) {
+  MEMORY_BASIC_INFORMATION information{};
+  if (reinterpret_cast<std::uintptr_t>(address) < 0x10000 || (reinterpret_cast<std::uintptr_t>(address) & 7) ||
+      !VirtualQuery(address, &information, sizeof(information)) || information.State != MEM_COMMIT ||
+      (information.Protect & PAGE_READWRITE) == 0 || (information.Protect & PAGE_GUARD))
+    return 0;
+  return static_cast<std::size_t>(static_cast<const std::byte *>(information.BaseAddress) + information.RegionSize -
+                                  static_cast<const std::byte *>(address));
+}
+
+// Copies memory that may not be there; false when it is not.
+bool guarded_copy(void *to, const void *from, std::size_t size) {
+  __try {
+    std::memcpy(to, from, size);
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+void return_turning_point_storm() {
+  for (const auto &lent : turning_point_storm.lent)
+    guarded_copy(lent.place, &lent.original, sizeof(lent.original));
+  turning_point_storm.lent.clear();
+  turning_point_storm.updates = 0;
+}
+
+void turning_point_effect_update(void *instance, void *time) {
+  reinterpret_cast<void (*)(void *, void *)>(turning_point_effect_update_hook.original)(instance, time);
+  if (turning_point_loan.shows == 0 || native_field<std::int32_t>(instance, 0x1C) != 0x101 ||
+      ++turning_point_storm.updates != 5)
+    return;
+  // Our three clouds are named after the effect, with .a, .b and .c; which goes on which picture was
+  // settled by eye, against the game's own sequence.
+  constexpr int pictures[3] = {12, 16, 20};
+  constexpr int order[3] = {0, 2, 1};
+  void *clouds[3]{};
+  for (const auto &picture : turning_point_pictures)
+    if (picture.name.size() == turning_point_storm_name.size() + 2 &&
+        std::string_view(picture.name).substr(0, turning_point_storm_name.size()) == turning_point_storm_name &&
+        picture.name.back() >= 'a' && picture.name.back() <= 'c')
+      clouds[picture.name.back() - 'a'] = picture.atlas;
+  auto *handle = native_field<std::byte *>(instance, 0x10);
+  if (!clouds[0] || !clouds[1] || !clouds[2] || readable_bytes(handle) < 0x28)
+    return;
+  auto *body = native_field<std::byte *>(handle, 0x20);
+  if (readable_bytes(body) < 0x150)
+    return;
+  auto *pack = native_field<std::byte *>(body, 0x148);
+  if (readable_bytes(pack) < 0x28 + 24 * 8 ||
+      native_field<std::uintptr_t>(pack, 0) != native_field<std::uintptr_t>(clouds[0], 0) ||
+      native_field<std::int32_t>(pack, 0x20) != 24)
+    return;
+  auto **records = reinterpret_cast<std::byte **>(pack + 0x28);
+  const std::byte *wanted[9]{}, *given[9]{};
+  for (int index = 0; index < 9; ++index) {
+    auto *record = records[pictures[index / 3]];
+    if (readable_bytes(record) < 0x48 || native_field<std::uint32_t>(record, 0x30) != 0x08000800)
+      return;
+    wanted[index] = native_field<const std::byte *>(record, (index % 3) * 8);
+    given[index] = native_field<const std::byte *>(native_field<std::byte *>(clouds[order[index / 3]], 0x28),
+                                                   (index % 3) * 8);
+  }
+  struct Node {
+    const std::byte *object;
+    int depth;
+  };
+  auto *emitters = native_field<const std::byte *>(body, 0xA8);
+  std::vector<Node> queue{{emitters, 0}};
+  std::unordered_set<const std::byte *> seen{emitters, pack, handle, body, static_cast<const std::byte *>(instance)};
+  // About seventeen thousand objects and a twentieth of a second; the limits are for a pack unlike this one.
+  const auto started = GetTickCount64();
+  for (std::size_t next = 0; next < queue.size() && GetTickCount64() - started < 1500; ++next) {
+    const Node node = queue[next];
+    const std::byte *block[0x80];
+    std::size_t size = sizeof(block);
+    while (size >= 0x40 && !guarded_copy(block, node.object, size))
+      size /= 2;
+    if (size < 0x40)
+      continue;
+    for (std::size_t offset = 0; offset + 8 <= size; offset += 8) {
+      const auto *value = block[offset / 8];
+      if (!value)
+        continue;
+      bool taken = false;
+      for (int index = 0; index < 9 && !taken; ++index)
+        if (value == wanted[index] && given[index]) {
+          auto **place = reinterpret_cast<const std::byte **>(const_cast<std::byte *>(node.object) + offset);
+          if (guarded_copy(place, &given[index], sizeof(given[index])))
+            turning_point_storm.lent.push_back({place, value});
+          taken = true;
+        }
+      // Only what looks like a heap address near the instance's own is followed.
+      const auto address = reinterpret_cast<std::uintptr_t>(value);
+      if (taken || node.depth >= 4 || queue.size() >= 400000 || (address & 7) ||
+          (address >> 36) != (reinterpret_cast<std::uintptr_t>(instance) >> 36) || !seen.insert(value).second)
+        continue;
+      queue.push_back({value, node.depth + 1});
+    }
+  }
 }
 
 // Diagnostics: which pane is which. A pane keeps a pointer to its name somewhere in its first bytes; this
@@ -532,6 +675,7 @@ void return_turning_point_text() {
   auto &loan = turning_point_loan;
   if (loan.shows == 0 || --loan.shows != 0)
     return;
+  return_turning_point_storm();
   *loan.name_entry = loan.old_name;
   *loan.description_entry = loan.old_description;
   if (loan.written)
@@ -695,6 +839,36 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     if (wcsnlen_s(text, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
       return static_cast<int>(Status::InvalidApi);
     return show_confirm(static_cast<std::int32_t>(target), text) ? 1 : 0;
+  }
+  if (operation == Operation::SetTurningPointPictures) {
+    const auto *cursor = static_cast<const std::byte *>(data);
+    std::vector<TurningPointPicture> pictures;
+    std::size_t offset = 0;
+    const auto number = [&](std::uint32_t &value) {
+      if (bytes - offset < sizeof(value))
+        return false;
+      std::memcpy(&value, cursor + offset, sizeof(value));
+      offset += sizeof(value);
+      return true;
+    };
+    for (std::size_t index = 0; index < target; ++index) {
+      std::uint32_t length, size;
+      if (!data || !number(length) || !length || length > 63 || length > bytes - offset)
+        return static_cast<int>(Status::InvalidApi);
+      std::string name(reinterpret_cast<const char *>(cursor + offset), length);
+      offset += length;
+      if (!number(size) || size < 56 || size > 8 * 1024 * 1024 || size > bytes - offset ||
+          std::memcmp(cursor + offset, "GT1G0600", 8))
+        return static_cast<int>(Status::InvalidApi);
+      pictures.push_back({std::move(name), {cursor + offset, cursor + offset + size}, nullptr});
+      offset += size;
+    }
+    if (offset != bytes)
+      return static_cast<int>(Status::InvalidApi);
+    for (auto &picture : pictures)
+      picture.atlas = load_turning_point_picture(picture.bytes);
+    turning_point_pictures = std::move(pictures);
+    return 1;
   }
   if (operation == Operation::ShowTurningPoint) {
     // target = title picture count (0..4); data = that many 32-bit sizes, the G1T pictures, then the
