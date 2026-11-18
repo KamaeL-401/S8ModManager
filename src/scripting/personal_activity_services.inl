@@ -469,9 +469,33 @@ void *turning_point_resource_set(void *context, const char *name, ResourcePictur
 
 // The momentum orb is effects 0x103..0x10A (the orb itself, its flare and the orbs coming in), made by
 // 0x1635AC0(manager, effect, ...); a scheme has no momentum, so none of them is made while we show.
+// A sequence asked to linger has the storm (effect 0x101) made again when it closes, and kept until the
+// middle map opens: it goes on behind the line said in between. What the sequence passed when it made its
+// own is kept for that; the owner is only a tag the effect instance carries (+0x28), so ours is a byte of
+// our own. The game ends its own storm with the sequence, so there is a cut between the two.
+struct TurningPointHeldStorm {
+  bool wanted = false; // by the sequence showing now
+  void *manager = nullptr;
+  alignas(16) std::array<std::byte, 16> third{}, fourth{};
+  int layer = 0;
+  void *instance = nullptr;
+  int updates = 0;
+};
+TurningPointHeldStorm turning_point_held;
+std::byte turning_point_held_owner{};
+
+void release_turning_point_held();
+
 void *turning_point_effect_make(void *manager, int effect, void *third, void *fourth, void *owner, int layer) {
   if (turning_point_loan.shows && effect >= 0x103 && effect <= 0x10A)
     return nullptr;
+  if (turning_point_loan.shows && effect == 0x101 && owner != &turning_point_held_owner) {
+    release_turning_point_held();
+    turning_point_held.manager = manager;
+    std::memcpy(turning_point_held.third.data(), third, 16);
+    std::memcpy(turning_point_held.fourth.data(), fourth, 16);
+    turning_point_held.layer = layer;
+  }
   return reinterpret_cast<void *(*)(void *, int, void *, void *, void *, int)>(turning_point_effect_hook.original)(
       manager, effect, third, fourth, owner, layer);
 }
@@ -492,9 +516,11 @@ constexpr std::string_view turning_point_storm_name = "eff_045_00_TURNING_POINT_
 struct TurningPointStorm {
   struct Lent {
     const std::byte **place;
-    const std::byte *original;
+    const std::byte *original, *given;
   };
   std::vector<Lent> lent;
+  // The records' own fields as they were before the first lending, which also changes the records.
+  const std::byte *originals[9]{};
   int updates = 0; // of the storm's instance in this sequence
 };
 TurningPointStorm turning_point_storm;
@@ -521,16 +547,64 @@ bool guarded_copy(void *to, const void *from, std::size_t size) {
 }
 
 void return_turning_point_storm() {
+  // Particles come and go: a place is put back only while it still holds what it was lent.
   for (const auto &lent : turning_point_storm.lent)
-    guarded_copy(lent.place, &lent.original, sizeof(lent.original));
+    if (const std::byte *now = nullptr; guarded_copy(&now, lent.place, sizeof(now)) && now == lent.given)
+      guarded_copy(lent.place, &lent.original, sizeof(lent.original));
   turning_point_storm.lent.clear();
   turning_point_storm.updates = 0;
 }
 
+bool turning_point_held_alive() {
+  auto *instance = turning_point_held.instance;
+  return instance && native_field<std::int32_t>(instance, 0x1C) == 0x101 &&
+         native_field<void *>(instance, 0x28) == &turning_point_held_owner &&
+         (native_field<std::uint32_t>(instance, 0x70) & 1);
+}
+
+void release_turning_point_held() {
+  if (!turning_point_held.instance)
+    return;
+  return_turning_point_storm();
+  // 0x1635D30(manager, instance, 0) ends an instance at once.
+  if (turning_point_held_alive())
+    reinterpret_cast<void (*)(void *, void *, int)>(native_ui_module + 0x1635D30)(turning_point_held.manager,
+                                                                                turning_point_held.instance, 0);
+  turning_point_held.instance = nullptr;
+}
+
+void hold_turning_point_storm() {
+  auto &held = turning_point_held;
+  if (!std::exchange(held.wanted, false) || !held.manager || held.instance)
+    return;
+  held.updates = 0;
+  held.instance = reinterpret_cast<void *(*)(void *, int, void *, void *, void *, int)>(
+      turning_point_effect_hook.original)(held.manager, 0x101, held.third.data(), held.fourth.data(),
+                                         &turning_point_held_owner, held.layer);
+}
+
 void turning_point_effect_update(void *instance, void *time) {
   reinterpret_cast<void (*)(void *, void *)>(turning_point_effect_update_hook.original)(instance, time);
-  if (turning_point_loan.shows == 0 || native_field<std::int32_t>(instance, 0x1C) != 0x101 ||
-      ++turning_point_storm.updates != 5)
+  const bool held = instance == turning_point_held.instance;
+  if (held) {
+    // The middle map is the state named at module +0x20A01A0; a state's name is at +0x71. Three minutes
+    // is for a sequence that no map follows.
+    void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+    const int count = native_field<std::int32_t>(manager, 0x10);
+    void *top = count > 0 ? native_field<void **>(manager, 0x20)[count - 1] : nullptr;
+    if (++turning_point_held.updates > 60 * 180 ||
+        (top && !std::strcmp(reinterpret_cast<const char *>(top) + 0x71,
+                             reinterpret_cast<const char *>(native_ui_module + 0x20A01A0)))) {
+      release_turning_point_held();
+      return;
+    }
+  }
+  if ((turning_point_loan.shows == 0 && !held) || native_field<std::int32_t>(instance, 0x1C) != 0x101)
+    return;
+  // The emitters take their copies as they start, not all at once: looked for a few times. The storm made
+  // again is looked through once, which finds what its particles are made from as well.
+  const int updates = ++turning_point_storm.updates;
+  if (updates != 5 && (held || (updates != 12 && updates != 25 && updates != 50 && updates != 100)))
     return;
   // Our three clouds are named after the effect, with .a, .b and .c; which goes on which picture was
   // settled by eye, against the game's own sequence.
@@ -548,31 +622,44 @@ void turning_point_effect_update(void *instance, void *time) {
   auto *body = native_field<std::byte *>(handle, 0x20);
   if (readable_bytes(body) < 0x150)
     return;
+  // The storm made again has no pack on its body (+0x148 is null): its copies are looked for by what the
+  // sequence's records held, from the whole body (about sixty thousand objects, a tenth of a second).
   auto *pack = native_field<std::byte *>(body, 0x148);
-  if (readable_bytes(pack) < 0x28 + 24 * 8 ||
-      native_field<std::uintptr_t>(pack, 0) != native_field<std::uintptr_t>(clouds[0], 0) ||
-      native_field<std::int32_t>(pack, 0x20) != 24)
+  const bool packed = readable_bytes(pack) >= 0x28 + 24 * 8 &&
+                      native_field<std::uintptr_t>(pack, 0) == native_field<std::uintptr_t>(clouds[0], 0) &&
+                      native_field<std::int32_t>(pack, 0x20) == 24;
+  if (!packed && (!held || !turning_point_storm.originals[0]))
     return;
-  auto **records = reinterpret_cast<std::byte **>(pack + 0x28);
+  // New particles take their fields from the records, so the records are lent them as well; the copies
+  // already made are then looked for by what the records held.
+  const bool first = turning_point_storm.lent.empty();
   const std::byte *wanted[9]{}, *given[9]{};
   for (int index = 0; index < 9; ++index) {
-    auto *record = records[pictures[index / 3]];
-    if (readable_bytes(record) < 0x48 || native_field<std::uint32_t>(record, 0x30) != 0x08000800)
-      return;
-    wanted[index] = native_field<const std::byte *>(record, (index % 3) * 8);
     given[index] = native_field<const std::byte *>(native_field<std::byte *>(clouds[order[index / 3]], 0x28),
                                                    (index % 3) * 8);
+    if (packed) {
+      auto *record = reinterpret_cast<std::byte **>(pack + 0x28)[pictures[index / 3]];
+      if (readable_bytes(record) < 0x48 || native_field<std::uint32_t>(record, 0x30) != 0x08000800)
+        return;
+      auto **field = reinterpret_cast<const std::byte **>(record + (index % 3) * 8);
+      if (first) {
+        turning_point_storm.originals[index] = *field;
+        turning_point_storm.lent.push_back({field, *field, given[index]});
+        *field = given[index];
+      }
+    }
+    wanted[index] = turning_point_storm.originals[index];
   }
   struct Node {
     const std::byte *object;
     int depth;
   };
-  auto *emitters = native_field<const std::byte *>(body, 0xA8);
-  std::vector<Node> queue{{emitters, 0}};
-  std::unordered_set<const std::byte *> seen{emitters, pack, handle, body, static_cast<const std::byte *>(instance)};
+  const std::byte *root = packed ? native_field<const std::byte *>(body, 0xA8) : body;
+  std::vector<Node> queue{{root, packed ? 0 : -1}};
+  std::unordered_set<const std::byte *> seen{root, pack, handle, body, static_cast<const std::byte *>(instance)};
   // About seventeen thousand objects and a twentieth of a second; the limits are for a pack unlike this one.
   const auto started = GetTickCount64();
-  for (std::size_t next = 0; next < queue.size() && GetTickCount64() - started < 1500; ++next) {
+  for (std::size_t next = 0; next < queue.size() && GetTickCount64() - started < (packed ? 1500u : 200u); ++next) {
     const Node node = queue[next];
     const std::byte *block[0x80];
     std::size_t size = sizeof(block);
@@ -589,7 +676,7 @@ void turning_point_effect_update(void *instance, void *time) {
         if (value == wanted[index] && given[index]) {
           auto **place = reinterpret_cast<const std::byte **>(const_cast<std::byte *>(node.object) + offset);
           if (guarded_copy(place, &given[index], sizeof(given[index])))
-            turning_point_storm.lent.push_back({place, value});
+            turning_point_storm.lent.push_back({place, value, given[index]});
           taken = true;
         }
       // Only what looks like a heap address near the instance's own is followed.
@@ -676,6 +763,7 @@ void return_turning_point_text() {
   if (loan.shows == 0 || --loan.shows != 0)
     return;
   return_turning_point_storm();
+  hold_turning_point_storm();
   *loan.name_entry = loan.old_name;
   *loan.description_entry = loan.old_description;
   if (loan.written)
@@ -871,9 +959,11 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     return 1;
   }
   if (operation == Operation::ShowTurningPoint) {
-    // target = title picture count (0..4); data = that many 32-bit sizes, the G1T pictures, then the
-    // UTF-16 name, 0, description, 0.
+    // target = title picture count (0..4), + 0x100 to have the storm linger until the map that follows;
+    // data = that many 32-bit sizes, the G1T pictures, then the UTF-16 name, 0, description, 0.
     const auto *cursor = static_cast<const std::byte *>(data);
+    const bool lingers = target & 0x100;
+    target &= ~std::uint64_t{0x100};
     if (target > 4 || !data || bytes < target * sizeof(std::uint32_t))
       return static_cast<int>(Status::InvalidApi);
     std::vector<std::vector<std::byte>> title;
@@ -905,6 +995,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       turning_point_title_atlases.clear(); // the old pictures stay loaded: a sequence may still show them
       load_turning_point_title();
     }
+    turning_point_held.wanted = lingers;
     const bool shown = show_turning_point(text.data(), name_chars, description, description_chars);
     return shown ? 1 : 0;
   }

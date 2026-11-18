@@ -80,7 +80,8 @@ public sealed partial class GameWorld
     // The game's turning-point (전기) activation sequence with this description and, as its title,
     // up to four G1T pictures (one per character, as the game draws its own titles). Queued like the
     // game's own screens; false when it cannot be shown.
-    public unsafe bool ShowActivation(IReadOnlyList<byte[]> titlePictures, string name, string description)
+    public unsafe bool ShowActivation(IReadOnlyList<byte[]> titlePictures, string name, string description,
+        bool lingers = false)
     {
         if (titlePictures.Count > 4)
             throw new ArgumentException("At most four title pictures.", nameof(titlePictures));
@@ -96,7 +97,8 @@ public sealed partial class GameWorld
         }
         System.Runtime.InteropServices.MemoryMarshal.AsBytes(text.AsSpan()).CopyTo(request.AsSpan(offset));
         fixed (byte* data = request)
-            return Native.Call(Operation.ShowTurningPoint, (ulong)titlePictures.Count, 0, data, (uint)request.Length) == 1;
+            return Native.Call(Operation.ShowTurningPoint, (ulong)titlePictures.Count | (lingers ? 0x100UL : 0), 0, data,
+                (uint)request.Length) == 1;
     }
 
     // Pictures the activation sequence draws in place of the game's own, by the pane's resource name

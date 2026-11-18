@@ -217,7 +217,9 @@ namespace s8::scripting {
     RequestPlayerReady, // raise Event::PlayerReady once the player can act on the city screen
     ShowConfirm, // the game's yes/no dialog: target = token, data = UTF-16 text with terminator
     ShowCityMap, // the middle map with cities highlighted: data = city IDs (bytes), queued after earlier screens
-    ShowTurningPoint, // the turning-point activation sequence with our title pictures and text, see show_turning_point
+    // the turning-point activation sequence with our title pictures and text, see show_turning_point;
+    // target + 0x100 keeps its storm until the map that follows
+    ShowTurningPoint,
     // pictures the sequence's panes take instead of the game's, by resource name: target = count, data =
     // per picture a 32-bit name length, the ASCII name, a 32-bit size and the G1T
     SetTurningPointPictures

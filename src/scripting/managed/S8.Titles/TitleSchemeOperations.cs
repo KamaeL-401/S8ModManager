@@ -316,7 +316,9 @@ public sealed partial class TitleMod
         (AlienationResult Result, List<string> Lowered) outcome)
     {
         SetSchemeEffects();
-        World.ShowActivation(AlienationTitle(), "이간책", "이웃한 적 도시 장수들의\n충성을 흔든다");
+        // 내부 단속에 막히면 폭풍은 연출과 함께 걷히고, 막히지 않으면 지도가 뜰 때까지 이어진다.
+        World.ShowActivation(AlienationTitle(), "이간책", "이웃한 적 도시 장수들의\n충성을 흔든다",
+            lingers: outcome.Result.Counter is not { Countered: true });
         EventEffects.Say(World, context.Officer, "때가 왔다. 지금 이간책을 시행하라!");
         World.ShowCityMap(region.Select(city => city.City).ToArray());
         EventEffects.Say(World, MessengerOfficer, OutcomeReport(context, targetForce, outcome.Result, outcome.Lowered));
