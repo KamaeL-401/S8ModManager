@@ -50,12 +50,13 @@ internal static class SchemeOperationsChecks
         Expect(Check(ready, empty, authority: false) is not null, "권한 없이 이간을 쓸 수 있습니다.");
         Expect(Check(Ready(alienation: 0), empty) is not null, "재고 없이 이간을 쓸 수 있습니다.");
         Expect(Check(ready, empty, actionPoints: 14) is not null, "행동력 14로 이간을 쓸 수 있습니다.");
-        Expect(Check(ready, empty, region: [Region[0]]) is not null, "도시 하나에 이간을 쓸 수 있습니다.");
+        Expect(Check(ready, empty, region: [Region[0]]) is null, "도시 하나뿐인 권역에 이간을 쓸 수 없습니다.");
+        Expect(Check(ready, empty, region: []) is not null, "이어진 적 도시 없이 이간을 쓸 수 있습니다.");
         Expect(Check(ready, empty, region: [new(20, [201], 50), new(21, [], 50)]) is not null,
             "대상 장수 한 명에게 이간을 쓸 수 있습니다.");
         Expect(SchemeOperations.CheckAlienation(ready, empty, Us, true, 100, Us, Region, Month) is not null,
             "자기 세력에 이간을 쓸 수 있습니다.");
-        checks += 7;
+        checks += 8;
 
         // 대상: 도시마다 2명, 합계 6명
         var targets = SchemeOperations.Targets(Region);

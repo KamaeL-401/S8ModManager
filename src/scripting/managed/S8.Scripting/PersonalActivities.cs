@@ -54,6 +54,64 @@ public sealed partial class GameWorld
 
     public event Action<CouncilEnteredInfo>? CouncilEntered;
 
+    // Raised once after RequestPlayerReady, when the city command screen is idle in the
+    // player's phase. A dialog shown inside MonthChanged is closed by the month's own
+    // later screens; ask here instead.
+    public event Action? PlayerReady;
+
+    public unsafe void RequestPlayerReady() => Native.Call(Operation.RequestPlayerReady);
+
+    // The game's own yes/no dialog. answered gets true for 예, false for 아니요. Every mod
+    // hears every answer, so each SDK copy starts its tokens at a random point.
+    private readonly Dictionary<int, Action<bool>> confirmations = [];
+    private int nextConfirmation = Random.Shared.Next();
+
+    // The game's middle map with these cities highlighted. Queued like the game's own screens,
+    // so it shows after a line said before it and before a dialog asked after it.
+    public unsafe bool ShowCityMap(IReadOnlyCollection<ushort> cityIds)
+    {
+        byte[] ids = cityIds.Where(id => id is >= 1 and <= 51).Distinct().Select(id => (byte)id).ToArray();
+        if (ids.Length == 0)
+            return false;
+        fixed (byte* data = ids)
+            return Native.Call(Operation.ShowCityMap, 0, 0, data, (uint)ids.Length) == 1;
+    }
+
+    // The game's turning-point (전기) activation sequence with this description and, as its title,
+    // up to four G1T pictures (one per character, as the game draws its own titles). Queued like the
+    // game's own screens; false when it cannot be shown.
+    public unsafe bool ShowActivation(IReadOnlyList<byte[]> titlePictures, string name, string description)
+    {
+        if (titlePictures.Count > 4)
+            throw new ArgumentException("At most four title pictures.", nameof(titlePictures));
+        string text = name + '\0' + description + '\0';
+        byte[] request = new byte[titlePictures.Count * sizeof(uint) + titlePictures.Sum(picture => picture.Length) +
+                                  text.Length * sizeof(char)];
+        int offset = titlePictures.Count * sizeof(uint);
+        for (int i = 0; i < titlePictures.Count; i++)
+        {
+            BitConverter.TryWriteBytes(request.AsSpan(i * sizeof(uint)), (uint)titlePictures[i].Length);
+            titlePictures[i].CopyTo(request, offset);
+            offset += titlePictures[i].Length;
+        }
+        System.Runtime.InteropServices.MemoryMarshal.AsBytes(text.AsSpan()).CopyTo(request.AsSpan(offset));
+        fixed (byte* data = request)
+            return Native.Call(Operation.ShowTurningPoint, (ulong)titlePictures.Count, 0, data, (uint)request.Length) == 1;
+    }
+
+    public unsafe bool Confirm(string text, Action<bool> answered)
+    {
+        int token = nextConfirmation++;
+        fixed (char* line = text)
+        {
+            if (Native.Call(Operation.ShowConfirm, unchecked((ulong)(uint)token), 0, line,
+                    checked((uint)((text.Length + 1) * sizeof(char)))) != 1)
+                return false;
+        }
+        confirmations[token] = answered;
+        return true;
+    }
+
     // Called by the mod entry point after the native operation and its
     // presentation have returned. Components remain owned by this session.
     public unsafe bool DispatchActivity(ScriptEvent kind, int officerId, int value)
@@ -100,6 +158,15 @@ public sealed partial class GameWorld
                 Events.Publish(WorldEventTriggers.MonthChanged, month);
                 return true;
             }
+
+            case ScriptEvent.PlayerReady:
+                PlayerReady?.Invoke();
+                return true;
+
+            case ScriptEvent.ConfirmAnswered:
+                if (confirmations.Remove(officerId, out var answered))
+                    answered(value == 1);
+                return true;
 
             case ScriptEvent.CouncilEntered:
             {

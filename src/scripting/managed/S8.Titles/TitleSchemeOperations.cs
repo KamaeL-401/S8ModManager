@@ -2,65 +2,112 @@ using S8.Scripting;
 
 namespace S8.Titles;
 
-// 난세의 암류 2단계: 평정 「계략」 하위 「비책」에서 여는 비책 일람(기획서 v0.3).
-// 규칙은 SchemeOperations 에 있고, 여기서는 도시권·장수를 읽어 넘기고 비용과 충성 감점을 적용한다.
-// 상대(AI) 세력은 내부 단속 재고가 있으면 자동으로 대응한다. AI 의 비책 사용과 플레이어 대응 창은 다음 단계다.
+// 난세의 암류 2단계: 평정 「계략」 하위 「비책」에서 여는 비책 일람과, AI 세력의 비책 운용(기획서 v0.3).
+// 규칙은 SchemeOperations·SchemeAi 에 있고, 여기서는 도시권·장수를 읽어 넘기고 비용과 충성 감점을 적용한다.
+// 이간을 당한 세력은 내부 단속 재고가 있으면 대응한다. 플레이어가 결정권자면 한 달에 한 번 대응 창으로 묻는다.
 public sealed partial class TitleMod
 {
     private const string SchemeOpsKey = "s8.pungun.schemeOps.v2";
     private const string SchemeMonthKey = "s8.pungun.schemeMonth.v1";
+    private const string SchemeAiMonthKey = "ai";
 
     private int schemeListMenu;
+    private bool counterAsking;
+
+    // 월초 처리 안에서 띄운 창은 뒤이은 월초 화면 전환이 닫아 버린다. 대응을 물을 이간은 여기 모아 두고,
+    // 타 세력 전투가 끝난 직후(전투가 없는 달은 평정실 입장 보고 뒤), 평정이 없는 달은 도시 화면이 한가해질 때 PlayerReady 로 하나씩 보여 준다.
+    private readonly Queue<System.Action> pendingCounters = new();
 
     private void RegisterSchemeOperations()
     {
         schemeListMenu = AddMenu(MenuSurface.CouncilPlot, "비책", OpenSchemeList, templateId: 0, insertAfter: 0);
         SetMenuHidden(schemeListMenu, !DeveloperMode.IsOn(Context.GameDirectory));
-        World.MonthChanged += RecordSchemeMonth;
+        World.MonthChanged += OnSchemeMonth;
+        World.PlayerReady += AskPendingCounter;
     }
 
-    private void UnregisterSchemeOperations() => World.MonthChanged -= RecordSchemeMonth;
+    private void UnregisterSchemeOperations()
+    {
+        World.MonthChanged -= OnSchemeMonth;
+        World.PlayerReady -= AskPendingCounter;
+        pendingCounters.Clear();
+        counterAsking = false;
+    }
 
     private SchemeOpsState LoadSchemeOps() => World.SaveData.Get<SchemeOpsState>(SchemeOpsKey) ?? SchemeOpsState.Empty;
 
     // 게임 날짜를 바로 읽는 함수가 없어, 월이 바뀔 때 받은 달을 저장해 둔다.
     private int SchemeMonth() => World.SaveData.Get<int?>(SchemeMonthKey) ?? 0;
 
-    private void RecordSchemeMonth(MonthChangedInfo month) =>
-        World.SaveData.Set<int?>(SchemeMonthKey, SchemeOperations.MonthIndex(month.Current.Year, month.Current.Month));
+    // 작업 진행(AdvanceSchemeWork)이 먼저 등록돼 있으므로, 여기서는 그 뒤에 AI 판단을 한다.
+    private void OnSchemeMonth(MonthChangedInfo month)
+    {
+        int index = SchemeOperations.MonthIndex(month.Current.Year, month.Current.Month);
+        World.SaveData.Set<int?>(SchemeMonthKey, index);
+        RunSchemeAi(index);
+    }
 
     private byte? CityForce(ushort city) =>
         World.TryGetCity(city)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId;
 
-    // 기준 도시와 지도로 바로 이어진 같은 세력 도시들. 다른 세력 도시를 넘어 넓히지 않는다.
-    private List<ushort> RegionOf(ushort baseCity, byte force) =>
-        [baseCity, .. World.City(baseCity).AdjacentCityIds.Where(id => CityForce(id) == force).Distinct().Order()];
+    private CityAffiliation CityAffiliationOf(ushort city) =>
+        World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read();
 
-    // 세력의 도시별 현역 장수(군주 제외), 번호 순.
-    private Dictionary<ushort, List<ushort>> OfficersByCity(byte force)
+    private List<ushort> CitiesOf(byte force) =>
+        Enumerable.Range(1, 255).Select(id => (ushort)id).Where(id => CityForce(id) == force).ToList();
+
+    private byte? PlayerForce() =>
+        World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId;
+
+    // 비책을 발동한 도시와 지도로 바로 이어진 대상 세력 도시들. 그 너머 도시로는 넓히지 않는다.
+    private List<ushort> RegionOf(ushort launchCity, byte force) =>
+        [.. World.City(launchCity).AdjacentCityIds.Where(id => CityForce(id) == force).Distinct().Order()];
+
+    // 세력별·도시별 현역 장수(군주 제외), 번호 순. 장수 전체를 한 번만 돈다.
+    private Dictionary<byte, Dictionary<ushort, List<ushort>>> OfficersByForce()
     {
-        var map = new Dictionary<ushort, List<ushort>>();
+        var map = new Dictionary<byte, Dictionary<ushort, List<ushort>>>();
         for (ushort id = 1; id <= 5200; ++id)
         {
             if (World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is not
-                { ForceId: { } owner, CityId: { } city, RoleId: not 0 } affiliation ||
-                owner != force || affiliation.LordId == id)
+                { ForceId: { } force, CityId: { } city, RoleId: not 0 } affiliation || affiliation.LordId == id)
                 continue;
-            if (!map.TryGetValue(city, out var list))
-                map[city] = list = [];
+            if (!map.TryGetValue(force, out var cities))
+                map[force] = cities = [];
+            if (!cities.TryGetValue(city, out var list))
+                cities[city] = list = [];
             list.Add(id);
         }
         return map;
     }
 
-    private List<RegionCity> AlienationRegion(ushort baseCity, byte targetForce,
-        Dictionary<ushort, List<ushort>> officers) =>
-        RegionOf(baseCity, targetForce).Select(city =>
+    private List<RegionCity> AlienationRegion(ushort launchCity, byte targetForce,
+        IReadOnlyDictionary<ushort, List<ushort>> officers) =>
+        RegionOf(launchCity, targetForce).Select(city =>
         {
-            ushort? governor = World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read().GovernorId;
-            int defender = governor is { } id ? World.Officer(id).Intelligence : SchemeOperations.DefaultDefenderIntelligence;
+            int defender = CityAffiliationOf(city).GovernorId is { } id
+                ? World.Officer(id).Intelligence
+                : SchemeOperations.DefaultDefenderIntelligence;
             return new RegionCity(city, officers.GetValueOrDefault(city) ?? [], defender);
         }).ToList();
+
+    // 발동 도시마다, 그 도시와 지도로 이어진 적 세력별로 이간을 쓸 수 있는지 검사한다.
+    private List<AlienationCandidate> AlienationCandidates(WorkContext context, IEnumerable<ushort> launchCities,
+        Dictionary<byte, Dictionary<ushort, List<ushort>>> officers)
+    {
+        var schemes = LoadSchemes();
+        var ops = LoadSchemeOps();
+        int month = SchemeMonth();
+        return launchCities.Order().SelectMany(launchCity => World.City(launchCity).AdjacentCityIds
+            .Select(CityForce).OfType<byte>().Where(force => force != context.Force).Distinct().Order()
+            .Select(force =>
+            {
+                var region = AlienationRegion(launchCity, force, officers.GetValueOrDefault(force) ?? []);
+                return new AlienationCandidate(launchCity, force, region, SchemeOperations.CheckAlienation(schemes, ops,
+                    context.Force, context.HasAuthority, context.OfficerActionPoints, force, region, month),
+                    Hostility: 100 - World.City(launchCity).ForceFriendship(force));
+            })).ToList();
+    }
 
     private string CityName(ushort city) =>
         World.TryGetCity(city)?.GetComponent<CityComponent>()?.Name ?? $"도시 {city}";
@@ -107,78 +154,183 @@ public sealed partial class TitleMod
         list.Show(DialogKind.Form, "비책 발동", Rows(), caption: "쓸 비책을 선택해 주십시오");
     }
 
-    // 우리 도시와 지도로 이어진 적 도시를 기준 도시 후보로 보여 준다.
+    // 주인공이 있는 도시가 발동 도시다. 그 도시와 이어진 적 세력마다 권역을 후보로 보여 준다.
     private void ChooseAlienationTarget(WorkContext context)
     {
-        var own = Enumerable.Range(1, 255).Select(id => (ushort)id).Where(id => CityForce(id) == context.Force).ToList();
-        var bases = own.SelectMany(city => World.City(city).AdjacentCityIds)
-            .Where(id => CityForce(id) is { } force && force != context.Force).Distinct().Order().ToList();
-        if (bases.Count == 0)
+        var choices = AlienationCandidates(context, [context.City], OfficersByForce());
+        if (choices.Count == 0)
         {
             EventEffects.Say(World, context.Officer, "이웃한 적 도시가 없습니다.");
             return;
         }
 
-        var officersByForce = new Dictionary<byte, Dictionary<ushort, List<ushort>>>();
-        var schemes = LoadSchemes();
-        var ops = LoadSchemeOps();
-        int month = SchemeMonth();
-        var choices = bases.Select(baseCity =>
-        {
-            byte force = CityForce(baseCity)!.Value;
-            if (!officersByForce.TryGetValue(force, out var officers))
-                officersByForce[force] = officers = OfficersByCity(force);
-            var region = AlienationRegion(baseCity, force, officers);
-            string? reason = SchemeOperations.CheckAlienation(schemes, ops, context.Force, context.HasAuthority,
-                context.OfficerActionPoints, force, region, month);
-            return (baseCity, force, region, reason);
-        }).ToList();
-
         var list = schemeScene!.Create("SchemeAlienation");
         list.Closing = (accepted, index) =>
         {
-            if (accepted && index >= 0 && index < choices.Count)
-                ExecuteAlienation(choices[index].baseCity);
+            if (accepted && index >= 0 && index < choices.Count && SchemeContext() is { } current)
+                UseAlienation(current, current.City, choices[index].TargetForce);
         };
         list.Show(DialogKind.List, "이간 대상 권역",
-            choices.Select((choice, index) => new UiRow(index, CityName(choice.baseCity),
-                $"{string.Join(", ", choice.region.Select(city => CityName(city.City)))} · 대상 " +
-                $"{SchemeOperations.Targets(choice.region).Count}명{(choice.reason is { } r ? $"\n{r}" : "")}")).ToArray(),
-            caption: $"재고 1 · 행동력 {SchemeOperations.UseActionPoints}\n기준 도시를 고르고 결정을 눌러 주십시오");
+            choices.Select((choice, index) => new UiRow(index, CityName(choice.Region[0].City),
+                $"{string.Join(", ", choice.Region.Select(city => CityName(city.City)))} · 대상 " +
+                $"{SchemeOperations.Targets(choice.Region).Count}명{(choice.Reason is { } r ? $"\n{r}" : "")}")).ToArray(),
+            caption: $"재고 1 · 행동력 {SchemeOperations.UseActionPoints}\n{CityName(context.City)}에서 발동합니다. 대상 권역을 고르고 결정을 눌러 주십시오");
     }
 
-    // 결정 순간 다시 읽어 확인한다. 대상이 바뀌어 쓸 수 없게 됐으면 아무것도 치르지 않는다.
-    private void ExecuteAlienation(ushort baseCity)
+    // 플레이어와 AI 가 함께 쓰는 이간 실행. 누가 누구에게 걸었는지에 따라 보여 주는 차례가 다르다.
+    //   플레이어가 발동: 바로 판정하고 발동 장수 대사 → 지도 → 전령 결과.
+    //   AI 가 플레이어에게: 전령 급보 → 방책 발동 여부 → 적 장수 대사 → 지도 → 전령 결과.
+    //   AI 가 다른 AI 에게: 바로 판정하고 적 장수 대사 → 지도 → 전령 결과.
+    // AI 의 것은 평정실 차례에 불리므로(UseAiAlienation), 끝나면 줄 선 다음 것을 부른다.
+    private void UseAlienation(WorkContext context, ushort launchCity, byte targetForce)
     {
-        if (SchemeContext() is not { } context || CityForce(baseCity) is not { } targetForce)
+        var region = AlienationRegion(launchCity, targetForce, OfficersByForce().GetValueOrDefault(targetForce) ?? []);
+        byte? player = PlayerForce();
+        if (SchemeOperations.CheckAlienation(LoadSchemes(), LoadSchemeOps(), context.Force, context.HasAuthority,
+                context.OfficerActionPoints, targetForce, region, SchemeMonth()) is { } reason)
+        {
+            if (context.Force == player)
+                EventEffects.Say(World, context.Officer, reason);
+            else
+                AskPendingCounter();
             return;
+        }
+
+        // 권역의 첫 도시를 기준 도시로 삼는다. 대응 장수는 그 도시 태수, 없으면 군주.
+        ushort baseCity = region[0].City;
+        var baseAffiliation = CityAffiliationOf(baseCity);
+        ushort? responder = baseAffiliation.GovernorId ?? baseAffiliation.LordId;
+        int counterIntelligence = responder is { } r
+            ? World.Officer(r).Intelligence
+            : SchemeOperations.DefaultDefenderIntelligence;
+
+        if (context.Force == player)
+        {
+            if (ResolveAlienation(context, baseCity, targetForce, region, counter: true, counterIntelligence) is { } outcome)
+                PresentOutcome(context, targetForce, region, outcome);
+            return;
+        }
+        if (targetForce != player)
+        {
+            FinishIncoming(context, baseCity, targetForce, region, counter: true, counterIntelligence);
+            return;
+        }
+        PresentAlienation(context, baseCity, targetForce, region, counterIntelligence);
+    }
+
+    // 전령이 적의 비책 발동을 알린다. 결정권자 플레이어에게는 한 달에 한 번만 방책 발동 여부를 묻고,
+    // 묻지 않을 때는 자동으로 대응한다.
+    private void PresentAlienation(WorkContext context, ushort baseCity, byte targetForce,
+        IReadOnlyList<RegionCity> region, int counterIntelligence)
+    {
+        EventEffects.Say(World, MessengerOfficer,
+            $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
+            $"{CityName(baseCity)} 일대에 이간책을 걸어 왔습니다.");
+
+        int month = SchemeMonth();
+        var ops = LoadSchemeOps();
+        if (SchemeOperations.CanCounter(LoadSchemes(), targetForce) && PlayerDecidesCounter(targetForce, region) &&
+            SchemeOperations.MayAsk(ops, targetForce, month))
+        {
+            World.SaveData.Set(SchemeOpsKey, SchemeOperations.MarkAsked(ops, targetForce, month));
+            AskCounter(context, baseCity, targetForce, region, counterIntelligence);
+            return;
+        }
+        FinishIncoming(context, baseCity, targetForce, region, counter: true, counterIntelligence);
+    }
+
+    // 창이 하나 닫히면 다음 것을 보여 준다(각 항목이 끝날 때 다시 부름).
+    private void AskPendingCounter()
+    {
+        if (!counterAsking && pendingCounters.TryDequeue(out var ask))
+            ask();
+    }
+
+    // 플레이어가 군주이거나, 이간당한 권역 도시의 태수 또는 그 도시가 속한 군단의 군단장일 때 플레이어가 대응을 정한다.
+    private bool PlayerDecidesCounter(byte targetForce, IReadOnlyList<RegionCity> region)
+    {
+        if (PlayerForce() != targetForce || World.Protagonist?.GetComponent<OfficerComponent>()?.Id is not { } player)
+            return false;
+        return CityAffiliationOf(region[0].City).LordId == player ||
+               region.Any(city => CityAffiliationOf(city.City) is var affiliation &&
+                                  (affiliation.GovernorId == player || affiliation.DistrictLeaderId == player));
+    }
+
+    // 원본 분기 보고의 「전령」 인물 번호(떠 있는 전령 대사에서 읽음).
+    private const ushort MessengerOfficer = 5012;
+
+    // 연출 제목 「이간지책」의 네 겹: 글씨, 흰 글씨, 번짐, 가림 (tools/scheme-title 이 그린다).
+    private byte[][]? alienationTitle;
+
+    private byte[][] AlienationTitle() => alienationTitle ??= new[] { "name", "white", "blur", "mask" }
+        .Select(layer => File.ReadAllBytes(Asset($"scheme-title-alienation-{layer}.g1t"))).ToArray();
+
+    // 대응할 수 있는 방책과 막을 확률을 보여 주고 원본 「예 / 아니요」 창으로 발동 여부를 묻는다.
+    private void AskCounter(WorkContext context, ushort baseCity, byte targetForce, IReadOnlyList<RegionCity> region,
+        int counterIntelligence)
+    {
+        int chance = SchemeOperations.CounterChance(counterIntelligence, World.Officer(context.Officer).Intelligence);
+        int stock = SchemeWorkshop.StockOf(LoadSchemes(), targetForce, SchemeOperations.InternalWatch);
+        void Answer(bool counter)
+        {
+            counterAsking = false;
+            FinishIncoming(context, baseCity, targetForce, region, counter, counterIntelligence);
+        }
+        counterAsking = World.Confirm(
+            $"대응 방책 「내부 단속」을 발동하시겠습니까?\n(막을 확률 {chance}% · 재고 {stock}→{stock - 1})", Answer);
+        if (!counterAsking)
+            Answer(true);
+    }
+
+    private void FinishIncoming(WorkContext context, ushort baseCity, byte targetForce,
+        IReadOnlyList<RegionCity> region, bool counter, int counterIntelligence)
+    {
+        if (ResolveAlienation(context, baseCity, targetForce, region, counter, counterIntelligence) is not { } outcome)
+        {
+            AskPendingCounter();
+            return;
+        }
+        PresentOutcome(context, targetForce, region, outcome);
+        // 다음 것은 이 연출이 다 닫힌 뒤에 보여 준다. 바로 이어 부르면 앞 연출의 지도 위에 겹쳐 뜬다.
+        if (pendingCounters.Count > 0)
+            World.RequestPlayerReady();
+    }
+
+    // 원본 전기 발동 연출(비책 이름과 설명) → 발동한 장수의 대사 → 효과가 미치는 권역 지도 → 전령의 결과 보고.
+    private void PresentOutcome(WorkContext context, byte targetForce, IReadOnlyList<RegionCity> region,
+        (AlienationResult Result, List<string> Lowered) outcome)
+    {
+        World.ShowActivation(AlienationTitle(), "이간책", "이웃한 적 도시 장수들의\n충성을 흔든다");
+        EventEffects.Say(World, context.Officer, "때가 왔다. 지금 이간책을 시행하라!");
+        World.ShowCityMap(region.Select(city => city.City).ToArray());
+        EventEffects.Say(World, MessengerOfficer, OutcomeReport(context, targetForce, outcome.Result, outcome.Lowered));
+    }
+
+    // 결정 순간 다시 읽어 확인한다. 쓸 수 없게 됐으면 아무것도 치르지 않고 null 을 돌려준다.
+    private (AlienationResult Result, List<string> Lowered)? ResolveAlienation(WorkContext context, ushort baseCity,
+        byte targetForce, IReadOnlyList<RegionCity> region, bool counter, int counterIntelligence)
+    {
         var schemes = LoadSchemes();
         var ops = LoadSchemeOps();
         int month = SchemeMonth();
-        var region = AlienationRegion(baseCity, targetForce, OfficersByCity(targetForce));
-        if (SchemeOperations.CheckAlienation(schemes, ops, context.Force, context.HasAuthority,
-                context.OfficerActionPoints, targetForce, region, month) is { } reason)
-        {
-            EventEffects.Say(World, context.Officer, reason);
-            return;
-        }
-
         var executor = World.Officer(context.Officer);
-        executor.ActionPoints = context.OfficerActionPoints - SchemeOperations.UseActionPoints;
-        if (executor.ActionPoints != context.OfficerActionPoints - SchemeOperations.UseActionPoints)
+        int actionPoints = executor.ActionPoints;
+        if (SchemeOperations.CheckAlienation(schemes, ops, context.Force, context.HasAuthority, actionPoints,
+                targetForce, region, month) is not null)
+            return null;
+
+        executor.ActionPoints = actionPoints - SchemeOperations.UseActionPoints;
+        if (executor.ActionPoints != actionPoints - SchemeOperations.UseActionPoints)
         {
-            executor.ActionPoints = context.OfficerActionPoints;
-            EventEffects.Say(World, context.Officer, "행동력을 치르지 못해 이간을 쓰지 못했습니다.");
-            return;
+            executor.ActionPoints = actionPoints;
+            if (context.Force == PlayerForce())
+                EventEffects.Say(World, context.Officer, "행동력을 치르지 못해 이간책을 쓰지 못했습니다.");
+            return null;
         }
 
-        // 상대 세력은 재고가 있으면 자동 대응한다. 대응 장수는 기준 도시 태수, 없으면 군주.
-        var baseAffiliation = World.GetCity(baseCity).GetComponent<CityAffiliationComponent>()!.Read();
-        ushort? responder = baseAffiliation.GovernorId ?? baseAffiliation.LordId;
         int seed = HashCode.Combine(month, context.Force, baseCity, schemes.NextJobId);
         var result = SchemeOperations.ResolveAlienation(schemes, ops, context.Force, executor.Intelligence, targetForce,
-            region, month, seed, counter: true,
-            counterIntelligence: responder is { } r ? World.Officer(r).Intelligence : SchemeOperations.DefaultDefenderIntelligence);
+            region, month, seed, counter, counterIntelligence);
         SaveSchemes(result.Schemes);
         World.SaveData.Set(SchemeOpsKey, result.Ops);
 
@@ -192,13 +344,107 @@ public sealed partial class TitleMod
         }
         World.SaveData.Set(LoyaltyPenaltyKey, penalties);
 
-        string message = result.Counter is { Countered: true } counter
-            ? $"적이 내부 단속으로 이간을 막았습니다(막을 확률 {counter.Chance}%)."
+        System.Diagnostics.Trace.WriteLine($"[풍운] 이간: 세력 {context.Force} → {targetForce} 기준 {baseCity}, " +
+            $"대응 {result.Counter?.Countered.ToString() ?? "없음"}, 성공 {lowered.Count}명");
+        return (result, lowered);
+    }
+
+    private string ForceName(byte force) =>
+        CitiesOf(force).Select(city => CityAffiliationOf(city).LordId).OfType<ushort>().FirstOrDefault() is > 0 and var lord
+            ? $"{OfficerName(lord)}군"
+            : $"세력 {force}";
+
+    // 전령이 읽는 결과. 우리가 건 것, 우리가 당한 것, 남의 세력끼리의 일을 구분해 말한다.
+    private string OutcomeReport(WorkContext context, byte targetForce, AlienationResult result, List<string> lowered)
+    {
+        byte? player = PlayerForce();
+        string names = string.Join(", ", lowered);
+        string counter = result.Counter is { } outcome
+            ? $"(내부 단속 {(outcome.Countered ? "성공" : "실패")}, 막을 확률 {outcome.Chance}%)"
+            : "";
+        string target = ForceName(targetForce);
+        if (context.Force == player)
+            return result.Counter is { Countered: true }
+                ? $"보고드립니다. {target}이(가) 내부 단속으로 이간책을 막아 냈습니다{counter}."
+                : lowered.Count > 0
+                    ? $"보고드립니다. 이간책이 통했습니다{counter}. {names}의 충성이 {SchemeOperations.LoyaltyLoss} 떨어졌습니다."
+                    : $"보고드립니다. 이간책이 하나도 통하지 않았습니다{counter}.";
+        string user = ForceName(context.Force);
+        if (targetForce == player)
+            return result.Counter is { Countered: true }
+                ? $"보고드립니다. 내부 단속으로 {user}의 이간책을 막아 냈습니다{counter}."
+                : lowered.Count > 0
+                    ? $"보고드립니다. {user}의 이간책으로 {names}의 충성이 {SchemeOperations.LoyaltyLoss} 떨어졌습니다{counter}."
+                    : $"보고드립니다. {user}의 이간책은 통하지 않았습니다{counter}.";
+        return result.Counter is { Countered: true }
+            ? $"보고드립니다. {user}이(가) {target}에 이간책을 걸었으나 내부 단속에 막혔습니다."
             : lowered.Count > 0
-                ? $"이간이 통했습니다. {string.Join(", ", lowered)}의 충성이 {SchemeOperations.LoyaltyLoss} 떨어졌습니다."
-                : "이간이 하나도 통하지 않았습니다.";
-        if (result.Counter is { Countered: false } pierced)
-            message += $" 적의 내부 단속을 뚫었습니다(막을 확률 {pierced.Chance}%).";
-        EventEffects.Say(World, context.Officer, message);
+                ? $"보고드립니다. {user}의 이간책으로 {target} 장수 {lowered.Count}명의 충성이 흔들리고 있습니다."
+                : $"보고드립니다. {user}이(가) {target}에 이간책을 걸었으나 통하지 않았습니다.";
+    }
+
+    // AI 세력마다 공방 작업 하나, 쓸 수 있으면 이간 한 번. 같은 달에 두 번 돌지 않는다.
+    // 이간은 여기서 정하지 않고 평정실 차례로 미룬다. 달이 바뀐 뒤 전투로 도시 주인이 바뀔 수 있어서,
+    // 대상 고르기·판정·적용을 모두 연출 직전의 지도로 한다.
+    // 플레이어 세력은 플레이어가 직접 정하므로 건너뛴다.
+    private void RunSchemeAi(int month)
+    {
+        var ops = LoadSchemeOps();
+        if (ops.LastUse.TryGetValue(SchemeAiMonthKey, out int done) && done == month)
+            return;
+        World.SaveData.Set(SchemeOpsKey,
+            ops with { LastUse = new Dictionary<string, int>(ops.LastUse) { [SchemeAiMonthKey] = month } });
+
+        byte? player = PlayerForce();
+        var forces = Enumerable.Range(1, 255).Select(id => CityForce((ushort)id))
+            .OfType<byte>().Where(force => force != player).Distinct().Order().ToList();
+        var order = Schemes.OrderBy(scheme => scheme.Id == SchemeOperations.InternalWatch ? 0 : 1).ToList();
+        foreach (byte force in forces)
+        {
+            StartAiWork(force, CitiesOf(force), order);
+            if (SchemeWorkshop.StockOf(LoadSchemes(), force, SchemeOperations.Alienation) < 1)
+                continue;
+            pendingCounters.Enqueue(() => UseAiAlienation(force));
+            World.RequestPlayerReady();
+        }
+    }
+
+    // 평정실 차례에, 그 순간의 지도로 대상을 골라 이간을 건다. 쓸 수 없게 됐으면 다음 것으로 넘어간다.
+    private void UseAiAlienation(byte force)
+    {
+        var cities = CitiesOf(force);
+        if (force != PlayerForce() &&
+            cities.Select(city => CityAffiliationOf(city).LordId).OfType<ushort>().FirstOrDefault() is > 0 and var lord &&
+            World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is { } lordCity &&
+            SchemeWorkshop.StockOf(LoadSchemes(), force, SchemeOperations.Alienation) >= 1)
+        {
+            var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
+            if (SchemeAi.ChooseAlienation(AlienationCandidates(context, cities, OfficersByForce())) is { } target)
+            {
+                UseAlienation(context, target.LaunchCity, target.TargetForce);
+                return;
+            }
+        }
+        AskPendingCounter();
+    }
+
+    // 태수가 있는 도시만 공방 작업을 맡긴다. 비용은 플레이어와 같다.
+    private void StartAiWork(byte force, List<ushort> cities, IReadOnlyList<SchemeDefinition> order)
+    {
+        var contexts = cities.Select(city => (city, governor: CityAffiliationOf(city).GovernorId))
+            .Where(pair => pair.governor is not null)
+            .Select(pair =>
+            {
+                var city = World.City(pair.city);
+                return new WorkContext(force, pair.city, pair.governor!.Value, true, city.Technology, city.Gold,
+                    World.Officer(pair.governor.Value).ActionPoints);
+            }).ToList();
+        var state = LoadSchemes();
+        if (SchemeAi.PlanWork(state, order, contexts) is { } plan && PayWork(plan.Scheme, plan.Kind, plan.Context))
+        {
+            SaveSchemes(SchemeWorkshop.Start(state, plan.Scheme, plan.Kind, plan.Context));
+            System.Diagnostics.Trace.WriteLine(
+                $"[풍운] AI 비책 작업 시작: 세력 {force} {plan.Scheme.Id} {plan.Kind} 도시 {plan.Context.City}");
+        }
     }
 }

@@ -120,6 +120,10 @@ public readonly struct City : IEquatable<City>
         }
     }
 
+    // 0..100: how friendly the force owning this city is toward another force (the 우호 column). 0 without an owner.
+    public int ForceFriendship(byte forceId) => checked((int)EntityData.Call(Operation.ReadEntityValue,
+        Id, Session, EntityValueKind.ForceFriendship, forceId));
+
     public int DistrictSentiment(byte districtId) => checked((int)EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.DistrictSentiment, districtId));
 

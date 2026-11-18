@@ -104,7 +104,9 @@ namespace s8::scripting {
     PrivateRecruitmentConfirmed,
     SliderChanged, // canvas slider moved by the player: owner = canvas owner, action = slider index
     TitleScreenShown, // title menu became visible and no canvas is open: a passive canvas may open now
-    OfficerBasicRowRequested // officer dialog basic tab filled: value = officer; answer with SetOfficerBasicRow
+    OfficerBasicRowRequested, // officer dialog basic tab filled: value = officer; answer with SetOfficerBasicRow
+    PlayerReady, // once after RequestPlayerReady, when the city command screen is idle under the player's phase
+    ConfirmAnswered // ShowConfirm's dialog closed: officer = the caller's token, value = 1 yes, 0 no
   };
   enum class Operation : int {
     ShowDialog,
@@ -211,7 +213,11 @@ namespace s8::scripting {
     SetOfficerBasicRow,
     SetRaidLethalBonus, // target = signed percent added to the player's raid lethal-wound chance
     SetDuelCardFloor, // target = officer ID, argument = lowest plain duel card value (0 off)
-    SetTavernOffers   // see TavernRequests below
+    SetTavernOffers,  // see TavernRequests below
+    RequestPlayerReady, // raise Event::PlayerReady once the player can act on the city screen
+    ShowConfirm, // the game's yes/no dialog: target = token, data = UTF-16 text with terminator
+    ShowCityMap, // the middle map with cities highlighted: data = city IDs (bytes), queued after earlier screens
+    ShowTurningPoint // the turning-point activation sequence with our title pictures and text, see show_turning_point
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

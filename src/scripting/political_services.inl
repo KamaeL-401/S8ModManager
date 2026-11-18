@@ -99,6 +99,15 @@ std::optional<std::int64_t> invoke_political_service(Operation operation, std::u
         force = reinterpret_cast<void *>(links[0]);
         output.district_number = links[1];
         output.flags |= 16;
+        // district+20 links the corps commander's PersonData (measured on live DistrictData).
+        void *commander = nullptr;
+        if (!ReadProcessMemory(GetCurrentProcess(), static_cast<std::byte *>(district) + 0x20,
+                               &commander, sizeof(commander), &copied))
+          return static_cast<int>(Status::InvalidBinding);
+        if (const auto commander_id = identity(commander, 0x2688548, 5200, 2); commander_id && *commander_id) {
+          output.padding = *commander_id;
+          output.flags |= 128;
+        }
       }
       else if (governor)
         force = pointer(governor, 0x1707410);

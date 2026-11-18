@@ -327,6 +327,22 @@ namespace s8::scripting {
     // The game calls into mods from more than one thread (city income is computed on
     // worker threads); managed code runs one dispatch at a time.
     std::recursive_mutex dispatch_lock;
+    thread_local int dispatch_depth = 0;
+
+    // A native call that waits for the player (a spoken line) is made from inside a dispatch.
+    // The UI thread rebuilds menus while the line is up and needs to dispatch too, so the
+    // waiting thread gives the lock up for the wait and takes it back before returning to the mod.
+    struct DispatchYield {
+      int depth = dispatch_depth;
+      DispatchYield() {
+        for (int level = 0; level < depth; ++level)
+          dispatch_lock.unlock();
+      }
+      ~DispatchYield() {
+        for (int level = 0; level < depth; ++level)
+          dispatch_lock.lock();
+      }
+    };
     void refresh_scene_backgrounds_if_stale();
     thread_local scripting::Event script_callback_event = scripting::Event::Closed;
 
@@ -1334,6 +1350,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       static const scripting::EngineApi api{scripting::api_version, sizeof(scripting::EngineApi), game_connection(),
                                             script_engine_invoke};
       std::lock_guard dispatch_guard(dispatch_lock);
+      struct Depth {
+        Depth() { ++dispatch_depth; }
+        ~Depth() { --dispatch_depth; }
+      } depth;
 
       const auto previous = script_callback_event;
       script_callback_event = event;
@@ -1770,6 +1790,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x16CCC70, reinterpret_cast<void *>(&load_archive_save), &archive_load_save_hook},
         {0x16E6860, reinterpret_cast<void *>(&load_scenario_save), &archive_scenario_save_hook},
         {0x1BDC950, reinterpret_cast<void *>(&month_advance), &month_advance_hook},
+        {0x1BD96A0, reinterpret_cast<void *>(&map_war_update), &map_war_update_hook},
+        {0x1848AD0, reinterpret_cast<void *>(&city_command_main_step), &city_command_main_hook},
+        {0x19798F0, reinterpret_cast<void *>(&council_command_main_step), &council_command_main_hook},
+        {0x19797C0, reinterpret_cast<void *>(&council_command_main_update), &council_command_update_hook},
         {0x1C76E50, reinterpret_cast<void *>(&settlement_step), &settlement_hook},
         {0x17A74B0, reinterpret_cast<void *>(&gold_income), &gold_income_hook},
         {0x17A71B0, reinterpret_cast<void *>(&grain_income), &grain_income_hook},
@@ -1784,6 +1808,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x179CAA0, reinterpret_cast<void *>(&quote_action_cost), &action_cost_quote_hook},
         {0x1796470, reinterpret_cast<void *>(&charge_action_cost), &action_cost_charge_hook},
         {0x197A1F0, reinterpret_cast<void *>(&council_entry_step), &council_entry_hook},
+        {0x131C3F0, reinterpret_cast<void *>(&turning_point_layout_build), &turning_point_layout_hook},
+        {0xAADBA0, reinterpret_cast<void *>(&turning_point_resource_set), &turning_point_resource_hook},
+        {0x1635AC0, reinterpret_cast<void *>(&turning_point_effect_make), &turning_point_effect_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
         {0xB10A0, reinterpret_cast<void *>(&copy_battle_personality_page), &battle_personality_page_hook},

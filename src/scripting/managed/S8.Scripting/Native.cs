@@ -82,7 +82,9 @@ public enum ScriptEvent
     PrivateRecruitmentConfirmed,
     SliderChanged,
     TitleScreenShown,
-    OfficerBasicRowRequested
+    OfficerBasicRowRequested,
+    PlayerReady,
+    ConfirmAnswered
 }
 
 internal enum Operation
@@ -191,7 +193,11 @@ internal enum Operation
     SetOfficerBasicRow,
     SetRaidLethalBonus,
     SetDuelCardFloor,
-    SetTavernOffers
+    SetTavernOffers,
+    RequestPlayerReady,
+    ShowConfirm,
+    ShowCityMap,
+    ShowTurningPoint
 }
 
 [StructLayout(LayoutKind.Sequential)]

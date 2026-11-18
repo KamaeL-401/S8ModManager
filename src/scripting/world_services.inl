@@ -269,6 +269,7 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
                                   std::uint16_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, bool);
     LARGE_INTEGER before{}, after{};
     QueryPerformanceCounter(&before);
+    const DispatchYield yield;
     reinterpret_cast<ShowDialogue>(native_ui_module + 0xAF530)(
         0, id, static_cast<const wchar_t *>(data), 0, 0, 0, 0, false);
     QueryPerformanceCounter(&after);

@@ -8,8 +8,9 @@ namespace S8.Scripting;
 public readonly record struct OfficerAffiliation(
     byte RoleId, byte? RankId, byte? ForceId, ushort? LordId, byte? CityId, byte? TitleGrade = null);
 
+// DistrictLeaderId: the commander of the corps (군단) this city belongs to.
 public readonly record struct CityAffiliation(
-    byte? ForceId, ushort? LordId, ushort? GovernorId, ulong? DistrictNumber);
+    byte? ForceId, ushort? LordId, ushort? GovernorId, ulong? DistrictNumber, ushort? DistrictLeaderId = null);
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct AffiliationRecord
@@ -55,6 +56,7 @@ public sealed unsafe class CityAffiliationComponent : Component
             (record.Flags & 1) != 0 ? record.Force : null,
             (record.Flags & 4) != 0 ? record.Lord : null,
             (record.Flags & 8) != 0 ? record.Governor : null,
-            (record.Flags & 16) != 0 ? record.DistrictNumber : null);
+            (record.Flags & 16) != 0 ? record.DistrictNumber : null,
+            (record.Flags & 128) != 0 ? (ushort)record.Padding : null);
     }
 }

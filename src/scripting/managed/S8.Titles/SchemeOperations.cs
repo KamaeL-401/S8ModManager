@@ -74,8 +74,8 @@ public static class SchemeOperations
             return "이번 달에는 이미 비책을 썼습니다.";
         if (ops.LastUse.TryGetValue($"{force}:{Alienation}", out int last) && month - last < ReuseMonths)
             return $"이간은 {ReuseMonths}개월마다 한 번 쓸 수 있습니다.";
-        if (region.Count < 2)
-            return "인접한 적 도시가 둘 이상인 권역에만 쓸 수 있습니다.";
+        if (region.Count < 1)
+            return "이 도시와 이어진 적 도시가 없습니다.";
         if (Targets(region).Count < 2)
             return "권역에 대상 장수가 둘 이상 있어야 합니다.";
         return null;

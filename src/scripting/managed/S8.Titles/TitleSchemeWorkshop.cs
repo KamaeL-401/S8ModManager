@@ -190,21 +190,30 @@ public sealed partial class TitleMod
             return;
         }
 
-        var cost = SchemeWorkshop.CostOf(scheme, kind);
-        var city = World.City(context.City);
-        var officer = World.Officer(context.Officer);
-        city.Gold = context.CityGold - cost.Gold;
-        officer.ActionPoints = context.OfficerActionPoints - cost.ActionPoints;
-        if (city.Gold != context.CityGold - cost.Gold || officer.ActionPoints != context.OfficerActionPoints - cost.ActionPoints)
+        if (!PayWork(scheme, kind, context))
         {
-            city.Gold = context.CityGold;
-            officer.ActionPoints = context.OfficerActionPoints;
             EventEffects.Say(World, context.Officer, "비용을 치르지 못해 작업을 시작하지 못했습니다.");
             return;
         }
 
         SaveSchemes(SchemeWorkshop.Start(state, scheme, kind, context));
         EventEffects.Say(World, context.Officer,
-            $"{scheme.Name} {(kind == SchemeWorkKind.Research ? "연구" : "준비")}를 시작했습니다. {cost.Months}개월 뒤 끝납니다.");
+            $"{scheme.Name} {(kind == SchemeWorkKind.Research ? "연구" : "준비")}를 시작했습니다. " +
+            $"{SchemeWorkshop.CostOf(scheme, kind).Months}개월 뒤 끝납니다.");
+    }
+
+    // 도시 금과 장수 행동력을 치른다. 하나라도 그대로 적히지 않으면 둘 다 되돌리고 false.
+    private bool PayWork(SchemeDefinition scheme, SchemeWorkKind kind, WorkContext context)
+    {
+        var cost = SchemeWorkshop.CostOf(scheme, kind);
+        var city = World.City(context.City);
+        var officer = World.Officer(context.Officer);
+        city.Gold = context.CityGold - cost.Gold;
+        officer.ActionPoints = context.OfficerActionPoints - cost.ActionPoints;
+        if (city.Gold == context.CityGold - cost.Gold && officer.ActionPoints == context.OfficerActionPoints - cost.ActionPoints)
+            return true;
+        city.Gold = context.CityGold;
+        officer.ActionPoints = context.OfficerActionPoints;
+        return false;
     }
 }

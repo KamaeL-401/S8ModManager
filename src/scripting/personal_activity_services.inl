@@ -106,6 +106,48 @@ void month_advance(void *state) {
   }
 }
 
+extern std::atomic<bool> player_ready_requested;
+
+// The other forces' battles of the month run in MapWarStrategyPhaseGameState; its update (0x1BD96A0) is a
+// step machine at +0x478 whose step 8 ends the state. A waiting PlayerReady request is answered just
+// before that step, and the step is held back until everything the mods showed has closed (this state is
+// on top again with nothing queued): the game goes on to the council's entrance reports only then.
+ui_detail::Hook map_war_update_hook{};
+void map_war_update(void *state) {
+  static bool holding = false;
+  const auto original = reinterpret_cast<void (*)(void *)>(map_war_update_hook.original);
+  if (native_field<std::int32_t>(state, 0x478) != 8) {
+    holding = false;
+    return original(state);
+  }
+  void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+  const auto count = native_field<std::size_t>(manager, 0x10);
+  auto **states = native_field<void **>(manager, 0x20);
+  if (!count || !states || states[count - 1] != state || native_field<std::size_t>(manager, 0x30) != 0)
+    return holding ? void() : original(state);
+  // A map a mod showed leaves the war's middle map drawn once it closes. The state hides that map itself
+  // in its step 7 (0x1BD97EC: the object at [+0x488]+0x1A0, when its +0x1C8 is set, through 0x1697D10);
+  // the same is done here before the next presentation and before the state ends.
+  if (holding)
+    if (void *war = native_field<void *>(state, 0x488))
+      if (void *map = native_field<void *>(war, 0x1A0); map && native_field<std::int32_t>(map, 0x1C8) != 0)
+        reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1697D10)(map, 0);
+  // A mod that has more to show asks again from inside the event; each request is answered only once
+  // the previous presentation has closed, so two presentations never share the screen.
+  if (ensure_application() && player_ready_requested.exchange(false, std::memory_order_acq_rel)) {
+    std::uint64_t epoch;
+    {
+      std::lock_guard lock(native_ui_mutex);
+      epoch = game_publication.epoch;
+    }
+    holding = true;
+    dispatch_personal_activity(Event::PlayerReady, 0, 0, epoch);
+    return;
+  }
+  holding = false;
+  original(state);
+}
+
 void council_entry_step(void *state) {
   void *manager = native_field<void *>(state, 0x10);
   const bool ready = ensure_application();
@@ -115,6 +157,12 @@ void council_entry_step(void *state) {
     std::lock_guard lock(native_ui_mutex);
     epoch = game_publication.epoch;
   }
+
+  // A waiting PlayerReady request is answered here, once the game's own entrance reports have played
+  // (a month with battles answers it earlier, in map_war_update): the command menu is not up yet, so a
+  // map shown now is not drawn over it.
+  if (ready && player_ready_requested.exchange(false, std::memory_order_acq_rel))
+    dispatch_personal_activity(Event::PlayerReady, 0, 0, epoch);
 
   reinterpret_cast<void (*)(void *)>(council_entry_hook.original)(state);
 
@@ -128,6 +176,491 @@ void council_entry_step(void *state) {
     dispatch_personal_activity(Event::CouncilEntered, 0, date, epoch);
     refresh_scene_backgrounds();
   }
+}
+
+// PlayerReady: a mod asks once (RequestPlayerReady) and hears back when the player can act.
+// A dialog opened inside the month change is torn down by the month's later state changes;
+// CityStateCommandMain's per-frame step (0x1848AD0) while UserPersonalPhaseGameState is the top
+// game state with nothing queued is the measured idle city screen.
+std::atomic<bool> player_ready_requested{false};
+ui_detail::Hook city_command_main_hook{}, council_command_main_hook{}, council_command_update_hook{};
+
+// The council's main command step (ConferenceMainCommandState slot 2, 0x19798F0) runs every frame on the
+// game's logic thread with the event runner (manager +0x48) present, like the game's own events: a line
+// shown from it waits for the player and returns. The council's entry event must not show anything: the
+// room is still being built there and the UI thread then waits on our dispatch lock.
+bool player_phase_idle(std::uintptr_t top_vtable) {
+  void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+  const auto count = native_field<std::size_t>(manager, 0x10);
+  auto **states = native_field<void **>(manager, 0x20);
+  return count && states && native_field<std::size_t>(manager, 0x30) == 0 &&
+         native_field<std::uintptr_t>(states[count - 1], 0) == native_ui_module + top_vtable;
+}
+
+void raise_player_ready(std::uintptr_t top_vtable) {
+  if (!player_ready_requested.load(std::memory_order_acquire))
+    return;
+  const bool idle = player_phase_idle(top_vtable);
+  if (!idle || !ensure_application() || !player_ready_requested.exchange(false, std::memory_order_acq_rel))
+    return;
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    epoch = game_publication.epoch;
+  }
+  dispatch_personal_activity(Event::PlayerReady, 0, 0, epoch);
+}
+
+using CommandStep = std::uint64_t (*)(void *, void *, void *, void *);
+std::uint64_t city_command_main_step(void *state, void *second, void *third, void *fourth) {
+  const auto result = reinterpret_cast<CommandStep>(city_command_main_hook.original)(state, second, third, fourth);
+  raise_player_ready(0x26CF258); // UserPersonalPhaseGameState
+  return result;
+}
+
+std::uint64_t council_command_main_step(void *state, void *second, void *third, void *fourth) {
+  const auto result = reinterpret_cast<CommandStep>(council_command_main_hook.original)(state, second, third, fourth);
+  raise_player_ready(0x269D3D0); // ConferenceGameState
+  return result;
+}
+
+std::uint64_t council_command_main_update(void *state, void *second, void *third, void *fourth) {
+  const auto result = reinterpret_cast<CommandStep>(council_command_update_hook.original)(state, second, third, fourth);
+  raise_player_ready(0x269D3D0);
+  return result;
+}
+
+// ShowConfirm: the game's own yes/no dialog ("CmnYesNoState"). 0x16710 builds it and then
+// waits on the event runner (manager +0x48), which only exists inside the game's events, so
+// this builds the same 0x68-byte setup itself and queues it with 0x11B30. The game copies
+// the callable (a std::function, impl pointer at +0x38) and calls slot 2 with the result,
+// whose +8 is 0x7FFFFFFD for yes and 0x7FFFFFFE for no; we answer with Event::ConfirmAnswered.
+struct ConfirmCallable {
+  const void *const *vtable;
+  std::int32_t token;
+};
+
+void *confirm_copy(const ConfirmCallable *self, void *where) {
+  return new (where) ConfirmCallable(*self);
+}
+void confirm_call(ConfirmCallable *self, void **result) {
+  const bool yes = native_field<std::int32_t>(*result, 8) == 0x7FFFFFFD;
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    epoch = game_publication.epoch;
+  }
+  if (ensure_application())
+    dispatch_personal_activity(Event::ConfirmAnswered, self->token, yes ? 1 : 0, epoch);
+}
+const void *confirm_target_type(const ConfirmCallable *) { return nullptr; }
+void confirm_delete(ConfirmCallable *, bool) {} // always stored in place, nothing to free
+void *confirm_get(ConfirmCallable *self) { return &self->token; }
+const void *const confirm_vtable[] = {
+    reinterpret_cast<const void *>(&confirm_copy), reinterpret_cast<const void *>(&confirm_copy),
+    reinterpret_cast<const void *>(&confirm_call), reinterpret_cast<const void *>(&confirm_target_type),
+    reinterpret_cast<const void *>(&confirm_delete), reinterpret_cast<const void *>(&confirm_get)};
+
+// The dialog keeps pointers to its text, so the formatted lines live in a small ring.
+constexpr std::size_t confirm_text_chars = 0x7D2 / sizeof(wchar_t);
+wchar_t confirm_texts[4][confirm_text_chars];
+std::size_t confirm_text_next = 0;
+
+bool show_confirm(std::int32_t token, const wchar_t *text) {
+  const auto module = native_ui_module;
+  auto *line = confirm_texts[confirm_text_next++ % std::size(confirm_texts)];
+  line[0] = L'\0';
+  // Expands the game's name tags (colored officer and city names) like 0x16710 does.
+  reinterpret_cast<void (*)(wchar_t *, const wchar_t *)>(module + 0x1720190)(line, text);
+
+  // std::list<const wchar_t *> with one line: sentinel from 0x10F60, node {next, prev, text}.
+  using NewNode = void **(*)(void *, void *, void *);
+  void **head = reinterpret_cast<NewNode>(module + 0x10F60)(nullptr, nullptr, nullptr);
+  void **node = reinterpret_cast<NewNode>(module + 0x10F60)(nullptr, head, head[1]);
+  node[2] = line;
+  static_cast<void **>(head[1])[0] = node;
+  head[1] = node;
+
+  std::array<std::byte, 0x68> setup{};
+  auto put = [&](std::size_t offset, auto value) { std::memcpy(setup.data() + offset, &value, sizeof(value)); };
+  put(0x00, head);
+  put(0x08, std::size_t{1});
+  put(0x10, std::int32_t{1232}); // 예
+  put(0x14, std::int32_t{1196}); // 아니요
+  put(0x20, std::uint8_t{1});
+  put(0x24, std::int32_t{1});
+  put(0x28, std::uint8_t{1});
+  put(0x2A, std::uint32_t{0x01010101});
+  put(0x38, std::uint16_t{0x100});
+  put(0x58, std::int32_t{0x7FFFFFFF});
+
+  alignas(16) std::array<void *, 8> function{};
+  auto *callable = new (function.data()) ConfirmCallable{confirm_vtable, token};
+  function[7] = callable;
+
+  void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
+  reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0x11B30)(
+      manager, reinterpret_cast<const char *>(module + 0x2591B08), setup.data(), function.data());
+
+  // The dialog copied the list; free ours the way 0x16710 does.
+  reinterpret_cast<void (*)(void *)>(module + 0x10C50)(setup.data());
+  void *allocator = native_field<void *>(reinterpret_cast<void *(*)()>(module + 0x14ED0)(), 0x28);
+  reinterpret_cast<void (*)(void *, void *)>(native_field<std::uintptr_t *>(allocator, 0)[0x58 / 8])(allocator, head);
+  return true;
+}
+
+// ShowCityMap: the game's middle map with chosen cities highlighted, as 0x1783AA0 opens it
+// after a report. Setup is 0x16630's 0xA0 bytes: +0x18 caption message, +0x30 a
+// ptr_list<CityData*> (ctor 0x1C860, push 0x1A0C0, dtor 0x9F3C0), +0x98 = 1. The dialog reads
+// the list when it is built, after this returns, so the list lives until the map closes.
+struct MapCallable {
+  const void *const *vtable;
+  void *cities;
+};
+void *map_copy(const MapCallable *self, void *where) { return new (where) MapCallable(*self); }
+void map_call(MapCallable *self, void *) {
+  if (!self->cities)
+    return;
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x9F3C0)(self->cities);
+  delete[] static_cast<std::byte *>(self->cities);
+  self->cities = nullptr;
+}
+void map_delete(MapCallable *, bool) {}
+void *map_get(MapCallable *self) { return &self->cities; }
+const void *const map_vtable[] = {
+    reinterpret_cast<const void *>(&map_copy), reinterpret_cast<const void *>(&map_copy),
+    reinterpret_cast<const void *>(&map_call), reinterpret_cast<const void *>(&confirm_target_type),
+    reinterpret_cast<const void *>(&map_delete), reinterpret_cast<const void *>(&map_get)};
+
+bool show_city_map(const std::uint8_t *cities, std::size_t count) {
+  const auto module = native_ui_module;
+  auto *root = *reinterpret_cast<std::byte **>(module + 0x2E98BC8);
+  if (!root)
+    return false;
+  auto *list = new std::byte[0x10]{};
+  reinterpret_cast<void (*)(void *)>(module + 0x1C860)(list);
+  for (std::size_t index = 0; index < count; ++index)
+    if (cities[index] >= 1 && cities[index] <= 51)
+      if (auto *city = *reinterpret_cast<void **>(root + 0x546808 + cities[index] * sizeof(void *)))
+        // 0x1A0C0 appends one element. (0xAEBC0 replaces the list with a city's neighbours instead.)
+        reinterpret_cast<void (*)(void *, void **)>(module + 0x1A0C0)(list, &city);
+
+  // With the event runner present (the game's logic thread) the game's own 0x1783AA0 shows the map and
+  // waits until it is closed, so a line said after this call comes after the map. It borrows the list.
+  void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
+  if (native_field<void *>(manager, 0x48)) {
+    {
+      const DispatchYield yield;
+      reinterpret_cast<void (*)(void *)>(module + 0x1783AA0)(list);
+    }
+    reinterpret_cast<void (*)(void *)>(module + 0x9F3C0)(list);
+    delete[] list;
+    return true;
+  }
+
+  alignas(16) std::array<std::byte, 0xA0> setup{};
+  reinterpret_cast<void (*)(void *)>(module + 0x16630)(setup.data());
+  setup[0] = std::byte{0};
+  native_field<std::int32_t>(setup.data(), 0x18) = 0x4A6;
+  native_field<void *>(setup.data(), 0x30) = list;
+  native_field<std::uint64_t>(setup.data(), 0x98) = 1;
+
+  alignas(16) std::array<void *, 8> function{};
+  function[7] = new (function.data()) MapCallable{map_vtable, list};
+
+  reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0x32E70)(
+      manager, reinterpret_cast<const char *>(module + 0x20A01A0), setup.data(), function.data());
+  return true;
+}
+
+// ShowTurningPoint: the game's turning-point (전기) activation sequence with our own text.
+// 0x132CD80(TurningPointData *, int) queues "TurningPointVisualSequenceGameState" and waits on the
+// event runner. The sequence reads its name and description from the message table (module
+// +0x2C64390: entry size at +0xA, header size at +0x10, each entry a 32-bit offset from the end of
+// the header) at record ID + 0x52D6 and + 0x5405. We lend it a copy of turning point 6's record and
+// point those two entries at our strings while it runs. Offsets are unsigned, so the strings live
+// in a page allocated above the table.
+// Outside the game's events there is no runner to wait on, so the sequence is queued with 0xCEBB0 the way
+// 0x132CD80 does it (setup = record pointer, int) and the entries are put back when it closes.
+struct TurningPointLoan {
+  std::uint32_t *name_entry = nullptr, *description_entry = nullptr;
+  std::uint32_t old_name = 0, old_description = 0;
+  // When no page can be had above the table, our strings are written over the game's own instead and
+  // these hold what was there.
+  std::byte *written = nullptr;
+  std::vector<std::byte> overwritten;
+  int shows = 0;
+};
+TurningPointLoan turning_point_loan;
+
+// The sequence draws its title as four layers (lettering, white lettering, zoom blur, glowing mask). Its
+// layout keeps a resource for each under a fixed name, and the game puts the turning point's pictures there
+// (sprites record ID + 0x17 * layer of sheet 0x3F) through 0xAADBA0(context, name, picture, rectangle,
+// replace), also later once a picture finishes loading. While our sequence shows we answer that call for
+// those four names with our own pictures, each drawn to fill its whole texture.
+std::vector<std::vector<std::byte>> turning_point_title;
+std::vector<void *> turning_point_title_atlases;
+ui_detail::Hook turning_point_layout_hook{}, turning_point_resource_hook{}, turning_point_effect_hook{};
+
+void load_turning_point_title() {
+  const auto module = native_ui_module;
+  for (const auto &picture : turning_point_title) {
+    struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
+        module + 0x271FA68, picture.data(), picture.size(), 0};
+    turning_point_title_atlases.push_back(reinterpret_cast<void *(*)(void *, void *, int, int)>(module + 0x78E8D0)(
+        *reinterpret_cast<void **>(module + 0x2EA6880), &stream, 0, INT_MAX));
+  }
+}
+
+struct ResourcePicture {
+  void *texture;
+  std::uint8_t kind[3];
+};
+struct ResourceRectangle {
+  float values[9];
+  std::int32_t count;
+};
+
+void *turning_point_resource_set(void *context, const char *name, ResourcePicture *picture,
+                                 ResourceRectangle *rectangle, bool replace) {
+  using Set = void *(*)(void *, const char *, ResourcePicture *, ResourceRectangle *, bool);
+  const auto original = reinterpret_cast<Set>(turning_point_resource_hook.original);
+  // The short, long and middle title parts name their places _01, _02 and _03; which part is used follows
+  // the length of the title text.
+  constexpr std::string_view placeholders[] = {"045_txt_name", "045_txt_name_white", "045_txt_name_blur",
+                                               "045_txt_name_mask"};
+  int layer = -1;
+  if (const std::string_view given = turning_point_loan.shows && name ? name : "";
+      given.size() > 3 && given[given.size() - 3] == '_' && given[given.size() - 2] == '0' &&
+      given.back() >= '1' && given.back() <= '3')
+    for (int index = 0; index < 4; ++index)
+      if (given.substr(0, given.size() - 3) == placeholders[index])
+        layer = index;
+  void *atlas = layer >= 0 && static_cast<std::size_t>(layer) < turning_point_title_atlases.size()
+                    ? turning_point_title_atlases[static_cast<std::size_t>(layer)]
+                    : nullptr;
+  if (!atlas)
+    return original(context, name, picture, rectangle, replace);
+
+  ResourcePicture ours{native_field<void *>(atlas, 0x28), {0, 0, 1}};
+  // The rectangle's layout is only partly known (the layout registers each name with fractions such as
+  // 0.74 and 0.94 at [6] and [8]); with these values the game draws the whole texture on the pane.
+  ResourceRectangle whole{{rectangle ? rectangle->values[0] : 0.0f, 0, 0, 1, 0, 0, 1, 1, 1},
+                          rectangle ? rectangle->count : 1};
+  return original(context, name, &ours, &whole, true);
+}
+
+// The momentum orb is effects 0x103..0x10A (the orb itself, its flare and the orbs coming in), made by
+// 0x1635AC0(manager, effect, ...); a scheme has no momentum, so none of them is made while we show.
+void *turning_point_effect_make(void *manager, int effect, void *third, void *fourth, void *owner, int layer) {
+  if (turning_point_loan.shows && effect >= 0x103 && effect <= 0x10A)
+    return nullptr;
+  return reinterpret_cast<void *(*)(void *, int, void *, void *, void *, int)>(turning_point_effect_hook.original)(
+      manager, effect, third, fourth, owner, layer);
+}
+
+// Diagnostics: which pane is which. A pane keeps a pointer to its name somewhere in its first bytes; this
+// only reads memory (guarded, so a wrong guess cannot crash) and logs every name-like string it finds.
+bool pane_name_at(const void *pane, std::size_t offset, char *name, std::size_t capacity) {
+  __try {
+    const char *text = *reinterpret_cast<const char *const *>(static_cast<const std::byte *>(pane) + offset);
+    if (reinterpret_cast<std::uintptr_t>(text) < 0x10000 || (reinterpret_cast<std::uintptr_t>(text) >> 47))
+      return false;
+    std::size_t length = 0;
+    for (; length + 1 < capacity; ++length) {
+      const char letter = text[length];
+      if (!letter)
+        break;
+      if (letter < 0x20 || letter > 0x7E)
+        return false;
+      name[length] = letter;
+    }
+    name[length] = 0;
+    return length >= 4 && text[length] == 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+std::uint64_t turning_point_layout_build(void *layout, void *second, void *third, void *fourth) {
+  using Build = std::uint64_t (*)(void *, void *, void *, void *);
+  const auto result = reinterpret_cast<Build>(turning_point_layout_hook.original)(layout, second, third, fourth);
+  if (turning_point_loan.shows == 0)
+    return result;
+  // The momentum gauge (layout +0x1D8: the frame, the bar and the orb's place) has no part in a scheme.
+  if (auto *gauge = native_field<void *>(layout, 0x1D8)) {
+    reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(gauge, 0)[0x108 / 8])(gauge, false);
+    auto **panes = native_field<void **>(gauge, 0x148);
+    const int count = native_field<std::int32_t>(gauge, 0x150);
+    for (int index = 0; panes && index < count && index < 64; ++index)
+      if (panes[index]) {
+        // The opening animation shows these panes again, so they are also moved off the screen.
+        reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(panes[index], false);
+        reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(panes[index], 9000.0f,
+                                                                                    9000.0f);
+      }
+  }
+  // The gauge's gold frame, the orb and the storm inside it are panes of the screen itself, found by the
+  // names the panes carry at +0xB0.
+  constexpr std::string_view unwanted[] = {
+      "Null_tenki_gauge_l",       "045_prt_tenki_gauge",   "Null_045_00_02_00_pk_offset_gauge_l",
+      "045_prt_highlight_rotation", "Null_045_00_02_10_pk", "045_prt_tenki_strom_color",
+      "045_tenki_strom1",         "045_tenki_strom_alpha", "000_prt_ball_0_pk",
+      "000_prt_momentum_ball_view"};
+  auto **panes = native_field<void **>(layout, 0x148);
+  const int count = native_field<std::int32_t>(layout, 0x150);
+  int hidden = 0;
+  for (int index = 0; panes && index < count && index < 160; ++index) {
+    char name[64];
+    if (!panes[index] || !pane_name_at(panes[index], 0xB0, name, sizeof(name)))
+      continue;
+    for (const auto prefix : unwanted)
+      if (std::string_view(name).starts_with(prefix)) {
+        reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(panes[index], false);
+        reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(panes[index], 9000.0f,
+                                                                                    9000.0f);
+        ++hidden;
+        break;
+      }
+  }
+  return result;
+}
+
+alignas(8) std::array<std::byte, 0x40> turning_point_record{};
+
+void return_turning_point_text() {
+  auto &loan = turning_point_loan;
+  if (loan.shows == 0 || --loan.shows != 0)
+    return;
+  *loan.name_entry = loan.old_name;
+  *loan.description_entry = loan.old_description;
+  if (loan.written)
+    std::memcpy(loan.written, loan.overwritten.data(), loan.overwritten.size());
+  loan.written = nullptr;
+}
+
+struct TurningPointCallable {
+  const void *const *vtable;
+  bool open;
+};
+void *turning_point_copy(const TurningPointCallable *self, void *where) {
+  return new (where) TurningPointCallable(*self);
+}
+void turning_point_call(TurningPointCallable *self, void *) {
+  if (std::exchange(self->open, false))
+    return_turning_point_text();
+}
+void turning_point_delete(TurningPointCallable *, bool) {}
+void *turning_point_get(TurningPointCallable *self) { return &self->open; }
+const void *const turning_point_vtable[] = {
+    reinterpret_cast<const void *>(&turning_point_copy), reinterpret_cast<const void *>(&turning_point_copy),
+    reinterpret_cast<const void *>(&turning_point_call), reinterpret_cast<const void *>(&confirm_target_type),
+    reinterpret_cast<const void *>(&turning_point_delete), reinterpret_cast<const void *>(&turning_point_get)};
+
+bool show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_t *description,
+                        std::size_t description_chars) {
+  const auto module = native_ui_module;
+  auto *table = *reinterpret_cast<std::byte **>(module + 0x2C64390);
+  void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
+  if (!table || native_field<std::uint8_t>(table, 0xC) != 1 || native_field<std::uint8_t>(table, 0x14) != 0 ||
+      native_field<std::uint16_t>(table, 0xA) != sizeof(std::uint32_t))
+    return false;
+  auto *strings = table + native_field<std::uint32_t>(table, 0x10);
+
+  constexpr std::uint16_t borrowed = 6;
+  auto &loan = turning_point_loan;
+  auto *name_entry = &native_field<std::uint32_t>(strings, (borrowed + 0x52D6) * sizeof(std::uint32_t));
+  auto *description_entry = &native_field<std::uint32_t>(strings, (borrowed + 0x5405) * sizeof(std::uint32_t));
+
+  constexpr std::size_t page_bytes = 0x1000;
+  if ((name_chars + description_chars + 2) * sizeof(wchar_t) > page_bytes)
+    return false;
+  static std::byte *page = nullptr;
+  const auto reachable = [&](std::uintptr_t address) {
+    return address > reinterpret_cast<std::uintptr_t>(strings) &&
+           address - reinterpret_cast<std::uintptr_t>(strings) + page_bytes <= 0xFFFFFFFFull;
+  };
+  if (page && !reachable(reinterpret_cast<std::uintptr_t>(page))) {
+    VirtualFree(page, 0, MEM_RELEASE);
+    page = nullptr;
+  }
+  for (auto cursor = reinterpret_cast<std::uintptr_t>(strings); !page;) {
+    MEMORY_BASIC_INFORMATION region{};
+    if (!VirtualQuery(reinterpret_cast<void *>(cursor), &region, sizeof(region)))
+      break;
+    const auto begin = (reinterpret_cast<std::uintptr_t>(region.BaseAddress) + 0xFFFF) & ~std::uintptr_t{0xFFFF};
+    const auto end = reinterpret_cast<std::uintptr_t>(region.BaseAddress) + region.RegionSize;
+    // The region holding the table starts below it; only give up once we are past the 32-bit reach.
+    if (begin > reinterpret_cast<std::uintptr_t>(strings) && !reachable(begin))
+      break;
+    if (region.State == MEM_FREE && begin + page_bytes <= end && reachable(begin))
+      page = static_cast<std::byte *>(
+          VirtualAlloc(reinterpret_cast<void *>(begin), page_bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    cursor = end;
+  }
+
+  std::uint32_t name_offset = 0, description_offset = 0;
+  if (page) {
+    auto *name_copy = reinterpret_cast<wchar_t *>(page);
+    auto *description_copy = name_copy + name_chars + 1;
+    std::memcpy(name_copy, name, (name_chars + 1) * sizeof(wchar_t));
+    std::memcpy(description_copy, description, (description_chars + 1) * sizeof(wchar_t));
+    name_offset = static_cast<std::uint32_t>(reinterpret_cast<std::byte *>(name_copy) - strings);
+    description_offset = static_cast<std::uint32_t>(reinterpret_cast<std::byte *>(description_copy) - strings);
+  } else {
+    // Only the description is drawn as text (the name is a picture), so it alone is written over the game's.
+    if (loan.shows)
+      return false;
+    auto *target = strings + *description_entry;
+    const std::size_t bytes = (description_chars + 1) * sizeof(wchar_t);
+    MEMORY_BASIC_INFORMATION region{};
+    if (!VirtualQuery(target, &region, sizeof(region)) || region.Protect != PAGE_READWRITE ||
+        reinterpret_cast<std::uintptr_t>(target) + bytes >
+            reinterpret_cast<std::uintptr_t>(region.BaseAddress) + region.RegionSize) {
+      log_background(L"연출 글자 자리 없음: 쪽 할당 실패, 원본 글자 영역 보호=" + std::to_wstring(region.Protect));
+      return false;
+    }
+    loan.overwritten.assign(target, target + bytes);
+    loan.written = target;
+    std::memcpy(target, description, bytes);
+    name_offset = *name_entry;
+    description_offset = *description_entry;
+  }
+
+  auto &record = turning_point_record;
+  native_field<std::uintptr_t>(record.data(), 0) = module + 0x2687A48;
+  for (std::size_t offset : {0x8, 0xA, 0xC, 0x10})
+    native_field<std::uint16_t>(record.data(), offset) = borrowed;
+  native_field<std::uint16_t>(record.data(), 0x12) = 0xC;
+  native_field<std::uint32_t>(record.data(), 0x34) = 0x51E;
+
+  if (loan.shows++ == 0) {
+    loan.name_entry = name_entry;
+    loan.description_entry = description_entry;
+    loan.old_name = *name_entry;
+    loan.old_description = *description_entry;
+  }
+  *loan.name_entry = name_offset;
+  *loan.description_entry = description_offset;
+
+  if (native_field<void *>(manager, 0x48)) {
+    {
+      const DispatchYield yield;
+      reinterpret_cast<void (*)(void *, std::int32_t)>(module + 0x132CD80)(record.data(), 0);
+    }
+    return_turning_point_text();
+    return true;
+  }
+
+  struct Setup {
+    void *record;
+    std::int32_t value;
+  } setup{record.data(), 0};
+  alignas(16) std::array<void *, 8> function{};
+  function[7] = new (function.data()) TurningPointCallable{turning_point_vtable, true};
+  reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0xCEBB0)(
+      manager, reinterpret_cast<const char *>(module + 0x259DD58), &setup, function.data());
+  return true;
 }
 
 struct PendingActivation {
@@ -144,6 +677,63 @@ std::vector<PendingActivation> pending_activations;
 // presentation loop 0xAF530 waits on is running. The caller checks the officer holds it.
 std::optional<std::int64_t> invoke_presentation_service(Operation operation, std::uint64_t target, void *data,
                                                         std::uint32_t bytes) {
+  if (operation == Operation::RequestPlayerReady) {
+    if (target || data || bytes)
+      return static_cast<int>(Status::InvalidApi);
+    player_ready_requested.store(true, std::memory_order_release);
+    return 0;
+  }
+  if (operation == Operation::ShowCityMap) {
+    if (target || !data || !bytes || bytes > 51)
+      return static_cast<int>(Status::InvalidApi);
+    return show_city_map(static_cast<const std::uint8_t *>(data), bytes) ? 1 : 0;
+  }
+  if (operation == Operation::ShowConfirm) {
+    if ((target >> 32) != 0 || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))
+      return static_cast<int>(Status::InvalidApi);
+    const auto *text = static_cast<const wchar_t *>(data);
+    if (wcsnlen_s(text, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
+      return static_cast<int>(Status::InvalidApi);
+    return show_confirm(static_cast<std::int32_t>(target), text) ? 1 : 0;
+  }
+  if (operation == Operation::ShowTurningPoint) {
+    // target = title picture count (0..4); data = that many 32-bit sizes, the G1T pictures, then the
+    // UTF-16 name, 0, description, 0.
+    const auto *cursor = static_cast<const std::byte *>(data);
+    if (target > 4 || !data || bytes < target * sizeof(std::uint32_t))
+      return static_cast<int>(Status::InvalidApi);
+    std::vector<std::vector<std::byte>> title;
+    std::size_t offset = target * sizeof(std::uint32_t);
+    for (std::size_t index = 0; index < target; ++index) {
+      std::uint32_t size;
+      std::memcpy(&size, cursor + index * sizeof(size), sizeof(size));
+      if (size < 56 || size > 8 * 1024 * 1024 || size > bytes - offset || std::memcmp(cursor + offset, "GT1G0600", 8))
+        return static_cast<int>(Status::InvalidApi);
+      title.emplace_back(cursor + offset, cursor + offset + size);
+      offset += size;
+    }
+    const std::size_t chars = (bytes - offset) / sizeof(wchar_t);
+    if ((bytes - offset) % sizeof(wchar_t) || chars < 4 || chars > 600)
+      return static_cast<int>(Status::InvalidApi);
+    std::wstring text(chars, L'\0');
+    std::memcpy(text.data(), cursor + offset, chars * sizeof(wchar_t));
+    if (text.back() != L'\0')
+      return static_cast<int>(Status::InvalidApi);
+    const std::size_t name_chars = wcsnlen_s(text.data(), chars);
+    if (!name_chars || name_chars + 1 >= chars)
+      return static_cast<int>(Status::InvalidApi);
+    const auto *description = text.data() + name_chars + 1;
+    const std::size_t description_chars = wcsnlen_s(description, chars - name_chars - 1);
+    if (name_chars + description_chars + 2 != chars)
+      return static_cast<int>(Status::InvalidApi);
+    if (title != turning_point_title) {
+      turning_point_title = std::move(title);
+      turning_point_title_atlases.clear(); // the old pictures stay loaded: a sequence may still show them
+      load_turning_point_title();
+    }
+    const bool shown = show_turning_point(text.data(), name_chars, description, description_chars);
+    return shown ? 1 : 0;
+  }
   if (operation != Operation::ShowPersonality)
     return std::nullopt;
   const auto officer = static_cast<std::uint16_t>(target & 0xFFFF);
