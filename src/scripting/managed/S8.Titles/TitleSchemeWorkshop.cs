@@ -60,6 +60,7 @@ public sealed partial class TitleMod
         RefreshSchemeMenu();
         RestoreLoyaltyPenalties();
         RefreshSchemeEffects();
+        RefreshSchemeListMenu();
     }
 
     // 게임은 감점을 저장하지 않는다. 세션마다 풍운 저장에서 다시 넣는다.

@@ -410,7 +410,8 @@ namespace s8::scripting {
   static_assert(sizeof(TavernRequests) == 24);
 
   // SetMenuHidden: target = a registered menu action, argument = 1 to leave it out of its
-  // menu the next time the menu is built, 0 to show it again.
+  // menu the next time the menu is built, 0 to show it again, 2 to show it but not let it be chosen
+  // (the council's plot menu only).
 
   // IsGameFileReplaced: data = a "gameFiles" target path (UTF-16, no terminator). Returns 1
   // when an enabled mod replaced that game file in this run, otherwise 0.

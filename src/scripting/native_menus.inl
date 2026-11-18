@@ -5,6 +5,7 @@ struct MenuRegistration {
   std::wstring label;
   int owner;
   bool hidden = false; // SetMenuHidden: 등록은 두고 메뉴에서만 뺀다.
+  bool disabled = false; // SetMenuHidden 2: 메뉴에 두되 고를 수 없게 한다(평정 「계략」 칸만).
 };
 
 std::vector<MenuRegistration> menu_registrations;

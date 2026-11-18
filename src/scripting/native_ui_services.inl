@@ -332,14 +332,20 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   }
 
   if (operation == Operation::SetMenuHidden) {
-    if (data || bytes || argument < 0 || argument > 1)
+    if (data || bytes || argument < 0 || argument > 2)
       return -1;
-    bool found = false;
+    bool found = false, plot = false;
     for (auto &item : menu_registrations)
       if (item.action == static_cast<int>(target)) {
-        item.hidden = argument != 0;
+        item.hidden = argument == 1;
+        item.disabled = argument == 2;
         found = true;
+        plot |= item.surface == MenuSurface::CouncilPlot;
       }
+    // At once only from the council's main command step (a mod's PlayerReady): elsewhere the menu may be
+    // gone or another thread's, and it is filled anew with this state the next time it is built.
+    if (plot && council_main_step.state)
+      enable_council_plot();
     return found ? 0 : -1;
   }
 

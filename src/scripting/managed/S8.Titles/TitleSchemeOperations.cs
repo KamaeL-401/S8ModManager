@@ -21,7 +21,7 @@ public sealed partial class TitleMod
     private void RegisterSchemeOperations()
     {
         schemeListMenu = AddMenu(MenuSurface.CouncilPlot, "비책", OpenSchemeList, templateId: 0, insertAfter: 0);
-        SetMenuHidden(schemeListMenu, !DeveloperMode.IsOn(Context.GameDirectory));
+        RefreshSchemeListMenu();
         World.MonthChanged += OnSchemeMonth;
         World.PlayerReady += AskPendingCounter;
     }
@@ -39,6 +39,18 @@ public sealed partial class TitleMod
     // 게임 날짜를 바로 읽는 함수가 없어, 월이 바뀔 때 받은 달을 저장해 둔다.
     private int SchemeMonth() => World.SaveData.Get<int?>(SchemeMonthKey) ?? 0;
 
+    // 비책은 한 달에 한 번이다. 이번 달에 이미 썼으면 「비책」 칸을 꺼 둔다(다음 달에 다시 켜진다).
+    private void RefreshSchemeListMenu()
+    {
+        if (!DeveloperMode.IsOn(Context.GameDirectory))
+        {
+            SetMenuHidden(schemeListMenu, true);
+            return;
+        }
+        SetMenuDisabled(schemeListMenu, PlayerForce() is { } force &&
+            LoadSchemeOps().LastUse.TryGetValue(force.ToString(), out int used) && used == SchemeMonth());
+    }
+
     // 작업 진행(AdvanceSchemeWork)이 먼저 등록돼 있으므로, 여기서는 그 뒤에 AI 판단을 한다.
     private void OnSchemeMonth(MonthChangedInfo month)
     {
@@ -46,6 +58,7 @@ public sealed partial class TitleMod
         World.SaveData.Set<int?>(SchemeMonthKey, index);
         RefreshSchemeEffects();
         RunSchemeAi(index);
+        RefreshSchemeListMenu();
     }
 
     private byte? CityForce(ushort city) =>
@@ -194,6 +207,7 @@ public sealed partial class TitleMod
                 use(current);
             else
                 AskPendingCounter();
+            RefreshSchemeListMenu();
         });
         World.RequestPlayerReady();
     }

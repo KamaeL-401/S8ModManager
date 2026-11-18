@@ -41,7 +41,7 @@ void append_council_plot(std::byte *owner) {
     if (auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460))
       table[(council_plot_category + 6 + 7 * mode) * 9 + count] = 0xFFFF;
   // 원본 0x167E130 은 단추를 켜지(vf 0x110) 않는다. 원본 칸은 다른 곳에서 켜지므로 우리 칸만 직접 켠다.
-  reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, true);
+  reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, !item->disabled);
   native_field<int>(list, 0x264) = count + 1;
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1679860)(list);
   item->native_id = count;
@@ -53,11 +53,13 @@ void enable_council_plot() {
   auto *list = council_plot_list.load(std::memory_order_acquire);
   const int slot = council_plot_slot.load(std::memory_order_acquire);
   std::uintptr_t vtable = 0;
-  if (!list || slot < 0 || !council_menu.owner || !guarded_copy(&vtable, council_menu.owner, sizeof(vtable)) ||
+  const auto *item = council_plot_registration();
+  if (!item || !list || slot < 0 || !council_menu.owner || !guarded_copy(&vtable, council_menu.owner, sizeof(vtable)) ||
       vtable != council_menu.vtable)
     return;
   if (void *button = native_field<void *>(list, 0x1D0 + slot * sizeof(void *)))
-    reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x110 / 8])(button, true);
+    reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x110 / 8])(button,
+                                                                                                  !item->disabled);
 }
 
 void native_council_fill(void *owner) {
