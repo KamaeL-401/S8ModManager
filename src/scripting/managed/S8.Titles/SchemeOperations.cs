@@ -64,6 +64,8 @@ public static class SchemeOperations
             return "군주나 태수만 지시할 수 있습니다.";
         if (targetForce == force)
             return "자기 세력에는 쓸 수 없습니다.";
+        if (SchemeEffects.IsSealed(ops, force, month))
+            return "봉인당해 비책을 쓸 수 없습니다.";
         if (!SchemeWorkshop.Knows(schemes, force, Alienation))
             return "먼저 이간 연구를 마쳐야 합니다.";
         if (SchemeWorkshop.StockOf(schemes, force, Alienation) < 1)

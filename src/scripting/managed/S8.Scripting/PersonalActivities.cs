@@ -67,21 +67,24 @@ public sealed partial class GameWorld
     private int nextConfirmation = Random.Shared.Next();
 
     // The game's middle map with these cities highlighted. Queued like the game's own screens,
-    // so it shows after a line said before it and before a dialog asked after it.
-    public unsafe bool ShowCityMap(IReadOnlyCollection<ushort> cityIds)
+    // so it shows after a line said before it and before a dialog asked after it. A caller that was
+    // opened from the council's command menu passes overCouncilMenu, or that menu is drawn over the map.
+    public unsafe bool ShowCityMap(IReadOnlyCollection<ushort> cityIds, bool overCouncilMenu = false)
     {
         byte[] ids = cityIds.Where(id => id is >= 1 and <= 51).Distinct().Select(id => (byte)id).ToArray();
         if (ids.Length == 0)
             return false;
         fixed (byte* data = ids)
-            return Native.Call(Operation.ShowCityMap, 0, 0, data, (uint)ids.Length) == 1;
+            return Native.Call(Operation.ShowCityMap, overCouncilMenu ? 1UL : 0, 0, data, (uint)ids.Length) == 1;
     }
 
     // The game's turning-point (전기) activation sequence with this description and, as its title,
     // up to four G1T pictures (one per character, as the game draws its own titles). Queued like the
-    // game's own screens; false when it cannot be shown.
+    // game's own screens; false when it cannot be shown. closed runs once the sequence has closed: what
+    // is shown after it belongs there, since outside the game's events this returns before it has played.
+    // A caller that was opened from the council's command menu passes overCouncilMenu.
     public unsafe bool ShowActivation(IReadOnlyList<byte[]> titlePictures, string name, string description,
-        bool lingers = false)
+        bool lingers = false, Action? closed = null, bool overCouncilMenu = false)
     {
         if (titlePictures.Count > 4)
             throw new ArgumentException("At most four title pictures.", nameof(titlePictures));
@@ -96,9 +99,17 @@ public sealed partial class GameWorld
             offset += titlePictures[i].Length;
         }
         System.Runtime.InteropServices.MemoryMarshal.AsBytes(text.AsSpan()).CopyTo(request.AsSpan(offset));
+        int token = nextConfirmation++;
+        if (closed is not null)
+            confirmations[token] = _ => closed();
+        long shown;
         fixed (byte* data = request)
-            return Native.Call(Operation.ShowTurningPoint, (ulong)titlePictures.Count | (lingers ? 0x100UL : 0), 0, data,
-                (uint)request.Length) == 1;
+            shown = Native.Call(Operation.ShowTurningPoint, (ulong)(uint)titlePictures.Count | (lingers ? 0x100UL : 0) |
+                (overCouncilMenu ? 0x200UL : 0) | ((ulong)(uint)token << 32), 0, data, (uint)request.Length);
+        // 1: shown and already closed. 2: queued, the closing comes as ConfirmAnswered.
+        if (shown != 2 && confirmations.Remove(token) && shown == 1)
+            closed!();
+        return shown is 1 or 2;
     }
 
     // Pictures the activation sequence draws in place of the game's own, by the pane's resource name

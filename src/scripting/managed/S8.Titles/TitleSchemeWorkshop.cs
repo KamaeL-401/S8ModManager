@@ -16,6 +16,22 @@ public sealed partial class TitleMod
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
         new(SchemeOperations.InternalWatch, "내부 단속", "자기 도시권에 배치해 적의 이간 한 번을 막습니다.",
             new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
+        new(SchemeEffects.Seal, "봉인", "적 세력이 2개월 동안 비책을 쓰지 못하게 하고, 걸어 둔 비책을 풉니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.Plunder, "수탈", "인접한 적 도시권의 금·군량·병력 수입 20%를 3개월 동안 빼앗습니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.Rabble, "오합", "인접한 적 도시권의 징병 수입을 3개월 동안 절반으로 줄입니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.Wealth, "구재", "세력 모든 도시의 금·군량·병력 수입을 3개월 동안 10% 늘립니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.Granary, "점량", "3개월 동안 봉록을 주지 않고 군량 수입을 20% 늘립니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.SealGuard, "봉인 방책", "적의 봉인을 당하는 순간 확률로 막습니다.",
+            new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
+        new(SchemeEffects.PlunderGuard, "수탈 방책", "적의 수탈을 당하는 순간 확률로 막습니다.",
+            new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
+        new(SchemeEffects.RabbleGuard, "오합 방책", "적의 오합을 당하는 순간 확률로 막습니다.",
+            new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
     ];
 
     private int schemeMenu;
@@ -27,12 +43,14 @@ public sealed partial class TitleMod
         RefreshSchemeMenu();
         World.MonthChanged += AdvanceSchemeWork;
         World.SessionStarted += RefreshSchemeMenuOnSession;
+        World.CityIncomeRequested += ApplySchemeIncome;
     }
 
     private void UnregisterSchemeWorkshop()
     {
         World.MonthChanged -= AdvanceSchemeWork;
         World.SessionStarted -= RefreshSchemeMenuOnSession;
+        World.CityIncomeRequested -= ApplySchemeIncome;
         schemeScene?.Dispose();
         schemeScene = null;
     }
@@ -41,6 +59,7 @@ public sealed partial class TitleMod
     {
         RefreshSchemeMenu();
         RestoreLoyaltyPenalties();
+        RefreshSchemeEffects();
     }
 
     // 게임은 감점을 저장하지 않는다. 세션마다 풍운 저장에서 다시 넣는다.

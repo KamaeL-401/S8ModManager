@@ -15,6 +15,16 @@ public static class SchemeAi
     // 작업 비용의 이 배수 이상 금이 있는 도시만 쓴다. 식량·유지비·병력 지출을 먼저 남겨 두기 위함.
     public const int GoldReserveFactor = 2;
 
+    // 봉인은 상대의 비책을 통째로 막아 자주 쓰이면 비책 자체가 죽는다. AI 는 봉인을 맨 나중에 연구하고,
+    // 다른 비책을 쓸 수 없는 달에만, 그것도 세력마다 넉 달에 한 번 돌아오는 달에만 쓴다.
+    public const int SealEveryMonths = 4;
+
+    public static bool MaySeal(byte force, int month) => (month + force) % SealEveryMonths == 0;
+
+    // AI 가 기간 비책을 살펴보는 순서: 봉인이 맨 뒤.
+    public static IReadOnlyList<TimedScheme> TimedOrder { get; } =
+        [.. SchemeEffects.All.OrderBy(scheme => scheme.Id == SchemeEffects.Seal ? 1 : 0)];
+
     // schemes 순서가 우선순위다. 앞 비책부터 연구, 그다음 준비를 본다. 한 번에 작업 하나만 고른다.
     // 같은 조건이면 금이 많은 도시, 그다음 도시 번호가 작은 곳.
     public static PlannedWork? PlanWork(SchemeState state, IReadOnlyList<SchemeDefinition> schemes,

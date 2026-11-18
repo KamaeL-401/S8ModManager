@@ -1,0 +1,173 @@
+using S8.Scripting;
+
+namespace S8.Titles;
+
+// 난세의 암류 3단계: 기간이 있는 비책(봉인·수탈·오합·구재·점량)과 그 방책(기획서 v0.3, 12PK 비책표).
+// 전투용 비책은 싣지 않는다. SchemeOperations 처럼 게임을 직접 읽지 않고 새 상태를 돌려준다.
+// 수입을 바꾸는 넷은 게임의 도시 수입 계산에 더하는 값만 정한다(금·병력은 분기, 군량은 해마다 정산).
+// 그래서 12PK 의 2~3개월 대신 정산이 한 번은 끼도록 모두 3개월로 둔다. 수치는 시험값.
+
+public enum TimedTarget { Self, EnemyForce, EnemyRegion }
+
+// Title 은 발동 연출 제목 그림의 이름(scheme-title-<Title>-<겹>.g1t), Counter 는 막는 방책(없으면 null).
+public sealed record TimedScheme(string Id, string Name, string Title, string Summary, TimedTarget Target,
+    int Months, string? Counter);
+
+// 걸려 있는 효과. Force 가 건 세력, Target 이 당한 세력(자기 세력용이면 Force 와 같다).
+// Cities 는 효과가 미치는 도시, LaunchCity 는 수탈한 수입을 받는 도시. Until 은 효과가 남아 있는 마지막 달.
+public sealed record ActiveEffect(string Scheme, byte Force, byte Target, ushort LaunchCity, ushort[] Cities, int Until);
+
+public sealed record SchemeEffectsState(IReadOnlyList<ActiveEffect> Active)
+{
+    public static SchemeEffectsState Empty { get; } = new([]);
+}
+
+public sealed record TimedResult(SchemeState Schemes, SchemeOpsState Ops, SchemeEffectsState Effects,
+    CounterOutcome? Counter);
+
+public static class SchemeEffects
+{
+    public const string Seal = "seal", Plunder = "plunder", Rabble = "rabble", Wealth = "wealth", Granary = "granary";
+    public const string SealGuard = "seal-guard", PlunderGuard = "plunder-guard", RabbleGuard = "rabble-guard";
+
+    public const int PlunderPercent = 20;
+    public const int RabblePercent = 50;
+    public const int WealthPercent = 10;
+    public const int GranaryPercent = 20;
+
+    public static IReadOnlyList<TimedScheme> All { get; } =
+    [
+        new(Seal, "봉인책", "seal", "적 세력의 비책을 봉하고\n걸려 있던 효과를 푼다", TimedTarget.EnemyForce, 2, SealGuard),
+        new(Plunder, "수탈책", "plunder", "이웃한 적 도시의 수입을\n빼앗아 온다", TimedTarget.EnemyRegion, 3, PlunderGuard),
+        new(Rabble, "오합책", "rabble", "이웃한 적 도시의\n징병을 어지럽힌다", TimedTarget.EnemyRegion, 3, RabbleGuard),
+        new(Wealth, "구재책", "wealth", "세력의 모든 도시가\n수입을 더 거둔다", TimedTarget.Self, 3, null),
+        new(Granary, "점량책", "granary", "봉록을 주지 않고\n군량을 더 거둔다", TimedTarget.Self, 3, null),
+    ];
+
+    public static TimedScheme? Find(string id) => All.FirstOrDefault(scheme => scheme.Id == id);
+
+    public static string SealKey(byte force) => $"sealed:{force}";
+
+    // 봉인당한 세력은 Until 달까지 비책을 쓰지 못한다. SchemeOpsState.LastUse 에 "sealed:세력" 으로 남긴다.
+    public static bool IsSealed(SchemeOpsState ops, byte force, int month) =>
+        ops.LastUse.TryGetValue(SealKey(force), out int until) && until >= month;
+
+    public static bool CanCounter(SchemeState schemes, byte force, string? counter) =>
+        counter is not null && SchemeWorkshop.Knows(schemes, force, counter) &&
+        SchemeWorkshop.StockOf(schemes, force, counter) > 0;
+
+    // cities: 자기 세력용이면 자기 도시들, 적 세력용이면 대상 세력의 도시들, 도시권용이면 발동 도시에 이어진 대상 세력 도시들.
+    public static string? Check(SchemeState schemes, SchemeOpsState ops, SchemeEffectsState effects, TimedScheme scheme,
+        byte force, bool hasAuthority, int actionPoints, byte targetForce, IReadOnlyList<ushort> cities, int month)
+    {
+        if (!hasAuthority)
+            return "군주나 태수만 지시할 수 있습니다.";
+        if ((scheme.Target == TimedTarget.Self) != (targetForce == force))
+            return scheme.Target == TimedTarget.Self ? "자기 세력에만 쓸 수 있습니다." : "자기 세력에는 쓸 수 없습니다.";
+        if (IsSealed(ops, force, month))
+            return "봉인당해 비책을 쓸 수 없습니다.";
+        if (!SchemeWorkshop.Knows(schemes, force, scheme.Id))
+            return $"먼저 {scheme.Name} 연구를 마쳐야 합니다.";
+        if (SchemeWorkshop.StockOf(schemes, force, scheme.Id) < 1)
+            return $"준비된 {scheme.Name}이 없습니다.";
+        if (actionPoints < SchemeOperations.UseActionPoints)
+            return "행동력이 부족합니다.";
+        if (ops.LastUse.TryGetValue(force.ToString(), out int used) && used == month)
+            return "이번 달에는 이미 비책을 썼습니다.";
+        if (ops.LastUse.TryGetValue($"{force}:{scheme.Id}", out int last) &&
+            month - last < SchemeOperations.ReuseMonths)
+            return $"{scheme.Name}은 {SchemeOperations.ReuseMonths}개월마다 한 번 쓸 수 있습니다.";
+        if (cities.Count < 1)
+            return scheme.Target == TimedTarget.EnemyRegion ? "이 도시와 이어진 적 도시가 없습니다." : "대상 도시가 없습니다.";
+        if (effects.Active.Any(effect => effect.Scheme == scheme.Id && effect.Force == force &&
+                                         effect.Target == targetForce && effect.Until >= month))
+            return "이미 같은 비책의 효과가 걸려 있습니다.";
+        return null;
+    }
+
+    // Check 가 null 일 때만 부른다. 재고 1은 결과와 관계없이 치른다. counter 가 true 이고 대상 세력에
+    // 방책 재고가 있으면 그 1을 쓰고 확률로 막는다. 막히면 아무 효과도 남지 않는다.
+    public static TimedResult Resolve(SchemeState schemes, SchemeOpsState ops, SchemeEffectsState effects,
+        TimedScheme scheme, byte force, int executorIntelligence, byte targetForce, ushort launchCity,
+        IReadOnlyList<ushort> cities, int month, int seed, bool counter, int counterIntelligence)
+    {
+        var random = new Random(seed);
+        var stock = schemes.Stock.ToDictionary(pair => pair.Key, pair => pair.Value);
+        stock[$"{force}:{scheme.Id}"] -= 1;
+
+        CounterOutcome? outcome = null;
+        if (counter && CanCounter(schemes, targetForce, scheme.Counter))
+        {
+            stock[$"{targetForce}:{scheme.Counter}"] -= 1;
+            int chance = SchemeOperations.CounterChance(counterIntelligence, executorIntelligence);
+            outcome = new CounterOutcome(chance, random.Next(100) < chance);
+        }
+
+        var lastUse = ops.LastUse.ToDictionary(pair => pair.Key, pair => pair.Value);
+        lastUse[force.ToString()] = month;
+        lastUse[$"{force}:{scheme.Id}"] = month;
+        var active = effects.Active;
+        if (outcome is not { Countered: true })
+        {
+            int until = month + scheme.Months - 1;
+            if (scheme.Id == Seal)
+            {
+                lastUse[SealKey(targetForce)] = until;
+                active = [.. active.Where(effect => effect.Force != targetForce)];
+            }
+            else
+                active = [.. active, new ActiveEffect(scheme.Id, force, targetForce, launchCity, [.. cities], until)];
+        }
+        return new(schemes with { Stock = stock }, new SchemeOpsState(lastUse), new SchemeEffectsState(active), outcome);
+    }
+
+    // 기간이 끝난 효과와, 주인이 바뀐 도시를 뺀다. 도시가 하나도 안 남은 효과도 뺀다.
+    // owner 는 도시의 지금 세력(없으면 null). 수탈은 받는 도시를 잃으면 끝난다.
+    public static SchemeEffectsState Prune(SchemeEffectsState effects, int month, Func<ushort, byte?> owner)
+    {
+        var active = effects.Active.Where(effect => effect.Until >= month)
+            .Where(effect => effect.Scheme != Plunder || owner(effect.LaunchCity) == effect.Force)
+            .Select(effect => effect with { Cities = [.. effect.Cities.Where(city => owner(city) == effect.Target)] })
+            .Where(effect => effect.Cities.Length > 0).ToList();
+        return active.Count == effects.Active.Count &&
+               active.Zip(effects.Active).All(pair => pair.First.Cities.Length == pair.Second.Cities.Length)
+            ? effects
+            : new SchemeEffectsState(active);
+    }
+
+    // 게임이 계산한 도시 수입(amount)에 더할 값. lastAmount 는 그 도시의 그 종류 수입으로 마지막에 본 값
+    // (본 적 없으면 0): 수탈한 몫은 빼앗긴 도시의 계산에서 본 값을 받아 온다.
+    // 봉록은 장수 한 명마다 따로 와서 합을 알 수 없다. 그래서 점량은 봉록을 없애고, 12PK 의
+    // "그 금으로 군량" 대신 군량 수입을 정해진 비율만큼 늘린다.
+    public static long IncomeDelta(IReadOnlyList<ActiveEffect> active, IncomeKind kind, ushort city, long amount,
+        Func<ushort, IncomeKind, long> lastAmount)
+    {
+        long delta = 0;
+        foreach (var effect in active)
+        {
+            bool inside = Array.IndexOf(effect.Cities, city) >= 0;
+            switch (effect.Scheme)
+            {
+                case Plunder when kind is IncomeKind.Gold or IncomeKind.Grain or IncomeKind.Troops:
+                    if (inside)
+                        delta -= amount * PlunderPercent / 100;
+                    if (city == effect.LaunchCity)
+                        delta += effect.Cities.Sum(victim => lastAmount(victim, kind) * PlunderPercent / 100);
+                    break;
+                case Rabble when kind == IncomeKind.Troops && inside:
+                    delta -= amount * RabblePercent / 100;
+                    break;
+                case Wealth when inside && kind is IncomeKind.Gold or IncomeKind.Grain or IncomeKind.Troops:
+                    delta += amount * WealthPercent / 100;
+                    break;
+                case Granary when inside && kind == IncomeKind.Salary:
+                    delta -= amount;
+                    break;
+                case Granary when inside && kind == IncomeKind.Grain:
+                    delta += amount * GranaryPercent / 100;
+                    break;
+            }
+        }
+        return delta;
+    }
+}

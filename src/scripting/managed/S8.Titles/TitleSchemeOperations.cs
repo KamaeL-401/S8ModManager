@@ -44,6 +44,7 @@ public sealed partial class TitleMod
     {
         int index = SchemeOperations.MonthIndex(month.Current.Year, month.Current.Month);
         World.SaveData.Set<int?>(SchemeMonthKey, index);
+        RefreshSchemeEffects();
         RunSchemeAi(index);
     }
 
@@ -138,12 +139,15 @@ public sealed partial class TitleMod
                     $"{SchemeOperations.UseActionPoints} · 실행 {OfficerName(context.Officer)}\n" +
                     "인접한 적 도시권 장수들의 충성을 낮춘다" +
                     (SchemeWorkshop.Knows(schemes, context.Force, SchemeOperations.Alienation) ? "" : " (미연구)")),
+                .. SchemeEffects.All.Select((scheme, index) => TimedRow(index + 1, scheme, context)),
             ];
         }
         list.Clicked = index =>
         {
             if (index == 0)
                 ChooseAlienationTarget(context);
+            else if (index >= 1 && index <= SchemeEffects.All.Count)
+                ChooseTimedTarget(context, SchemeEffects.All[index - 1]);
         };
         list.Resumed = () =>
         {
@@ -167,14 +171,31 @@ public sealed partial class TitleMod
         var list = schemeScene!.Create("SchemeAlienation");
         list.Closing = (accepted, index) =>
         {
-            if (accepted && index >= 0 && index < choices.Count && SchemeContext() is { } current)
-                UseAlienation(current, current.City, choices[index].TargetForce);
+            if (accepted && index >= 0 && index < choices.Count)
+                RunFromMenu(current => UseAlienation(current, current.City, choices[index].TargetForce));
         };
         list.Show(DialogKind.List, "이간 대상 권역",
             choices.Select((choice, index) => new UiRow(index, CityName(choice.Region[0].City),
                 $"{string.Join(", ", choice.Region.Select(city => CityName(city.City)))} · 대상 " +
                 $"{SchemeOperations.Targets(choice.Region).Count}명{(choice.Reason is { } r ? $"\n{r}" : "")}")).ToArray(),
             caption: $"재고 1 · 행동력 {SchemeOperations.UseActionPoints}\n{CityName(context.City)}에서 발동합니다. 대상 권역을 고르고 결정을 눌러 주십시오");
+    }
+
+    // 비책 일람에서 고른 비책은 창 안에서 바로 띄우지 않는다. 일람 창을 닫고, 평정 명령 화면이 한가해질 때
+    // (PlayerReady: 게임 이벤트처럼 연출이 끝날 때까지 기다려 주는 자리) 실행한다. 창이 떠 있는 채로 띄우면
+    // 연출이 창 밑에 깔리고, 연출이 끝날 때 다른 화면이 대신 닫힌다.
+    private void RunFromMenu(System.Action<WorkContext> use)
+    {
+        schemeScene?.Dispose();
+        schemeScene = null;
+        pendingCounters.Enqueue(() =>
+        {
+            if (SchemeContext() is { } current)
+                use(current);
+            else
+                AskPendingCounter();
+        });
+        World.RequestPlayerReady();
     }
 
     // 플레이어와 AI 가 함께 쓰는 이간 실행. 누가 누구에게 걸었는지에 따라 보여 주는 차례가 다르다.
@@ -208,6 +229,8 @@ public sealed partial class TitleMod
         {
             if (ResolveAlienation(context, baseCity, targetForce, region, counter: true, counterIntelligence) is { } outcome)
                 PresentOutcome(context, targetForce, region, outcome);
+            if (pendingCounters.Count > 0)
+                World.RequestPlayerReady();
             return;
         }
         if (targetForce != player)
@@ -247,12 +270,15 @@ public sealed partial class TitleMod
     }
 
     // 플레이어가 군주이거나, 이간당한 권역 도시의 태수 또는 그 도시가 속한 군단의 군단장일 때 플레이어가 대응을 정한다.
-    private bool PlayerDecidesCounter(byte targetForce, IReadOnlyList<RegionCity> region)
+    private bool PlayerDecidesCounter(byte targetForce, IReadOnlyList<RegionCity> region) =>
+        PlayerDecidesCounter(targetForce, region.Select(city => city.City).ToList());
+
+    private bool PlayerDecidesCounter(byte targetForce, IReadOnlyList<ushort> cities)
     {
         if (PlayerForce() != targetForce || World.Protagonist?.GetComponent<OfficerComponent>()?.Id is not { } player)
             return false;
-        return CityAffiliationOf(region[0].City).LordId == player ||
-               region.Any(city => CityAffiliationOf(city.City) is var affiliation &&
+        return CityAffiliationOf(cities[0]).LordId == player ||
+               cities.Any(city => CityAffiliationOf(city) is var affiliation &&
                                   (affiliation.GovernorId == player || affiliation.DistrictLeaderId == player));
     }
 
@@ -317,11 +343,18 @@ public sealed partial class TitleMod
     {
         SetSchemeEffects();
         // 내부 단속에 막히면 폭풍은 연출과 함께 걷히고, 막히지 않으면 지도가 뜰 때까지 이어진다.
-        World.ShowActivation(AlienationTitle(), "이간책", "이웃한 적 도시 장수들의\n충성을 흔든다",
-            lingers: outcome.Result.Counter is not { Countered: true });
-        EventEffects.Say(World, context.Officer, "때가 왔다. 지금 이간책을 시행하라!");
-        World.ShowCityMap(region.Select(city => city.City).ToArray());
-        EventEffects.Say(World, MessengerOfficer, OutcomeReport(context, targetForce, outcome.Result, outcome.Lowered));
+        // 플레이어가 건 것은 평정 「계략」 메뉴에서 연 것이라, 연출과 지도 위에 그 메뉴가 겹치지 않게 숨긴다.
+        // 뒤의 대사와 지도는 연출이 닫힌 다음에 띄운다. 먼저 띄우면 연출이 끝날 때 그쪽이 대신 닫힌다.
+        bool fromMenu = context.Force == PlayerForce();
+        if (!World.ShowActivation(AlienationTitle(), "이간책", "이웃한 적 도시 장수들의\n충성을 흔든다",
+                lingers: outcome.Result.Counter is not { Countered: true }, closed: After, overCouncilMenu: fromMenu))
+            After();
+        void After()
+        {
+            EventEffects.Say(World, context.Officer, "때가 왔다. 지금 이간책을 시행하라!");
+            World.ShowCityMap(region.Select(city => city.City).ToArray(), overCouncilMenu: fromMenu);
+            EventEffects.Say(World, MessengerOfficer, OutcomeReport(context, targetForce, outcome.Result, outcome.Lowered));
+        }
     }
 
     // 결정 순간 다시 읽어 확인한다. 쓸 수 없게 됐으면 아무것도 치르지 않고 null 을 돌려준다.
@@ -401,7 +434,7 @@ public sealed partial class TitleMod
                 : $"보고드립니다. {user}이(가) {target}에 이간책을 걸었으나 통하지 않았습니다.";
     }
 
-    // AI 세력마다 공방 작업 하나, 쓸 수 있으면 이간 한 번. 같은 달에 두 번 돌지 않는다.
+    // AI 세력마다 공방 작업 하나, 쓸 수 있으면 비책 한 번(이간 먼저, 못 쓰면 기간 비책). 같은 달에 두 번 돌지 않는다.
     // 이간은 여기서 정하지 않고 평정실 차례로 미룬다. 달이 바뀐 뒤 전투로 도시 주인이 바뀔 수 있어서,
     // 대상 고르기·판정·적용을 모두 연출 직전의 지도로 한다.
     // 플레이어 세력은 플레이어가 직접 정하므로 건너뛴다.
@@ -416,11 +449,12 @@ public sealed partial class TitleMod
         byte? player = PlayerForce();
         var forces = Enumerable.Range(1, 255).Select(id => CityForce((ushort)id))
             .OfType<byte>().Where(force => force != player).Distinct().Order().ToList();
-        var order = Schemes.OrderBy(scheme => scheme.Id == SchemeOperations.InternalWatch ? 0 : 1).ToList();
+        var order = Schemes.OrderBy(scheme => scheme.Id == SchemeOperations.InternalWatch ? 0 :
+            scheme.Id is SchemeEffects.Seal or SchemeEffects.SealGuard ? 2 : 1).ToList();
         foreach (byte force in forces)
         {
             StartAiWork(force, CitiesOf(force), order);
-            if (SchemeWorkshop.StockOf(LoadSchemes(), force, SchemeOperations.Alienation) < 1)
+            if (!HasSchemeStock(force))
                 continue;
             pendingCounters.Enqueue(() => UseAiAlienation(force));
             World.RequestPlayerReady();
@@ -443,6 +477,8 @@ public sealed partial class TitleMod
                 return;
             }
         }
+        if (force != PlayerForce() && UseAiTimed(force))
+            return;
         AskPendingCounter();
     }
 

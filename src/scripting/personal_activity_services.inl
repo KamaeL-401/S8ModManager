@@ -218,9 +218,54 @@ std::uint64_t city_command_main_step(void *state, void *second, void *third, voi
   return result;
 }
 
+// What a mod shows from PlayerReady in the council is drawn under the main command step's own parts (the
+// 진행 button, the bars along the top, the turning-point orbs, the game menu). The game takes them away by
+// leaving the step (ConferenceMainCommandState slot 3, 0x19797C0) and brings them back by entering it
+// (slot 1, 0x1979EA0); both take the state alone. So the step is left at the first such screen and
+// entered again once the mod's handler returns, which keeps the parts away between its screens too.
+struct CouncilMainStep {
+  void *state = nullptr;
+  bool left = false;
+};
+CouncilMainStep council_main_step;
+void enable_council_plot();
+
+// Leaving the step keeps two parts of the strategy screen's frame (the object at 0x2E99460, built by
+// 0x1D033B0): the header along the top (+0x20, CmnHeaderCaptionSet) and the system menu at the top right
+// (+0x28, SystemMenu). Both are up whenever the main command step runs, so they are shown again as they were.
+void show_council_frame(bool visible) {
+  auto *frame = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E99460);
+  if (!frame)
+    return;
+  const std::pair<std::size_t, std::uintptr_t> parts[] = {{0x20, 0x25FCAA0}, {0x28, 0x2601F68}};
+  for (const auto &[offset, vtable] : parts)
+    if (void *part = native_field<void *>(frame, offset);
+        part && native_field<std::uintptr_t>(part, 0) == native_ui_module + vtable)
+      reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(part, 0)[0x108 / 8])(part, visible);
+}
+
+bool leave_council_main_step() {
+  auto &step = council_main_step;
+  if (!step.state || native_field<std::uintptr_t>(step.state, 0) != native_ui_module + 0x26A7B18)
+    return false;
+  if (!std::exchange(step.left, true)) {
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x19797C0)(step.state);
+    show_council_frame(false);
+  }
+  return true;
+}
+
 std::uint64_t council_command_main_step(void *state, void *second, void *third, void *fourth) {
   const auto result = reinterpret_cast<CommandStep>(council_command_main_hook.original)(state, second, third, fourth);
+  council_main_step = {state, false};
   raise_player_ready(0x269D3D0); // ConferenceGameState
+  if (council_main_step.left) {
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1979EA0)(state);
+    show_council_frame(true);
+    // Entering sets which commands can be chosen by the game's own table, which turns a mod's off.
+    enable_council_plot();
+  }
+  council_main_step = {};
   return result;
 }
 
@@ -317,10 +362,37 @@ struct MapCallable {
   const void *const *vtable;
   void *cities;
 };
+
+// The council's command menu (the owner 0x167F990 fills) is drawn over this map when the player opens it
+// from that menu: the game itself only shows the map inside events, where the menu is already away. A
+// caller that comes from the menu has it hidden (vf 0x108) until the map closes. The owner is the one seen
+// at the last fill; its vtable tells a freed one apart.
+struct CouncilMenu {
+  std::byte *owner = nullptr;
+  std::uintptr_t vtable = 0;
+  bool hidden = false;
+};
+CouncilMenu council_menu;
+bool guarded_copy(void *to, const void *from, std::size_t size);
+
+void show_council_menu(bool visible) {
+  // Inside the main command step's PlayerReady the whole step is left instead, and entered when it returns.
+  if (council_main_step.left || (!visible && leave_council_main_step()))
+    return;
+  auto &menu = council_menu;
+  std::uintptr_t vtable = 0;
+  if (menu.hidden == !visible || !menu.owner || !guarded_copy(&vtable, menu.owner, sizeof(vtable)) ||
+      vtable != menu.vtable)
+    return;
+  reinterpret_cast<void (*)(void *, bool)>(reinterpret_cast<std::uintptr_t *>(vtable)[0x108 / 8])(menu.owner, visible);
+  menu.hidden = !visible;
+}
+
 void *map_copy(const MapCallable *self, void *where) { return new (where) MapCallable(*self); }
 void map_call(MapCallable *self, void *) {
   if (!self->cities)
     return;
+  show_council_menu(true);
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x9F3C0)(self->cities);
   delete[] static_cast<std::byte *>(self->cities);
   self->cities = nullptr;
@@ -332,7 +404,7 @@ const void *const map_vtable[] = {
     reinterpret_cast<const void *>(&map_call), reinterpret_cast<const void *>(&confirm_target_type),
     reinterpret_cast<const void *>(&map_delete), reinterpret_cast<const void *>(&map_get)};
 
-bool show_city_map(const std::uint8_t *cities, std::size_t count) {
+bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_council_menu) {
   const auto module = native_ui_module;
   auto *root = *reinterpret_cast<std::byte **>(module + 0x2E98BC8);
   if (!root)
@@ -349,10 +421,14 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count) {
   // waits until it is closed, so a line said after this call comes after the map. It borrows the list.
   void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
   if (native_field<void *>(manager, 0x48)) {
+    if (over_council_menu)
+      show_council_menu(false);
     {
       const DispatchYield yield;
       reinterpret_cast<void (*)(void *)>(module + 0x1783AA0)(list);
     }
+    if (over_council_menu)
+      show_council_menu(true);
     reinterpret_cast<void (*)(void *)>(module + 0x9F3C0)(list);
     delete[] list;
     return true;
@@ -365,6 +441,8 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count) {
   native_field<void *>(setup.data(), 0x30) = list;
   native_field<std::uint64_t>(setup.data(), 0x98) = 1;
 
+  if (over_council_menu)
+    show_council_menu(false);
   alignas(16) std::array<void *, 8> function{};
   function[7] = new (function.data()) MapCallable{map_vtable, list};
 
@@ -487,7 +565,10 @@ std::byte turning_point_held_owner{};
 void release_turning_point_held();
 
 void *turning_point_effect_make(void *manager, int effect, void *third, void *fourth, void *owner, int layer) {
-  if (turning_point_loan.shows && effect >= 0x103 && effect <= 0x10A)
+  // Only the sequence's own (its layout code, 0x131B000..0x1326000): the council's turning-point orbs make
+  // the same effects (0x183F890) and must still get theirs while a sequence is up.
+  const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+  if (turning_point_loan.shows && effect >= 0x103 && effect <= 0x10A && caller >= 0x131B000 && caller < 0x1326000)
     return nullptr;
   if (turning_point_loan.shows && effect == 0x101 && owner != &turning_point_held_owner) {
     release_turning_point_held();
@@ -771,16 +852,62 @@ void return_turning_point_text() {
   loan.written = nullptr;
 }
 
+// The state calls this when it leaves (its vf 3, 0x132CAA0). The caller hears of it as
+// Event::ConfirmAnswered with its token: what it shows next must wait for this, see the state's update below.
 struct TurningPointCallable {
   const void *const *vtable;
   bool open;
+  std::int32_t token;
+  bool over_council_menu;
 };
 void *turning_point_copy(const TurningPointCallable *self, void *where) {
   return new (where) TurningPointCallable(*self);
 }
 void turning_point_call(TurningPointCallable *self, void *) {
-  if (std::exchange(self->open, false))
-    return_turning_point_text();
+  if (!std::exchange(self->open, false))
+    return;
+  return_turning_point_text();
+  if (self->over_council_menu)
+    show_council_menu(true);
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    epoch = game_publication.epoch;
+  }
+  if (ensure_application())
+    dispatch_personal_activity(Event::ConfirmAnswered, self->token, 1, epoch);
+}
+
+// The sequence state ends itself by asking the manager to take the top state away (0xF150, when its step
+// at +0x480 goes from 5 to 6). Inside an event it is the top state. Queued from a menu it need not be: a
+// screen opened over it meanwhile is taken away instead, and the sequence stays for good, at step 6 with
+// nothing to draw, a black screen once it is on top again. So one seen at step 6 and on top is asked away
+// again, a little later and then once in a while (each request takes one state).
+ui_detail::Hook turning_point_state_hook{};
+void turning_point_state_update(void *state) {
+  const bool ended = native_field<std::int32_t>(state, 0x480) == 6;
+  reinterpret_cast<void (*)(void *)>(turning_point_state_hook.original)(state);
+  static void *asked = nullptr;
+  static int wait = 0;
+  if (!ended) {
+    if (asked == state)
+      asked = nullptr;
+    return;
+  }
+  void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+  const int count = native_field<std::int32_t>(manager, 0x10);
+  if (count < 1 || native_field<void **>(manager, 0x20)[count - 1] != state)
+    return;
+  // Not at once: the state's own request is still on its way in the frame it reaches step 6.
+  if (asked != state) {
+    asked = state;
+    wait = 20;
+    return;
+  }
+  if (--wait > 0)
+    return;
+  wait = 60;
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0xF150)(manager);
 }
 void turning_point_delete(TurningPointCallable *, bool) {}
 void *turning_point_get(TurningPointCallable *self) { return &self->open; }
@@ -789,8 +916,10 @@ const void *const turning_point_vtable[] = {
     reinterpret_cast<const void *>(&turning_point_call), reinterpret_cast<const void *>(&confirm_target_type),
     reinterpret_cast<const void *>(&turning_point_delete), reinterpret_cast<const void *>(&turning_point_get)};
 
-bool show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_t *description,
-                        std::size_t description_chars) {
+// 1 when the sequence has been shown and closed (inside an event), 2 when it is queued: its closing is
+// then told with Event::ConfirmAnswered and the token. 0 when it cannot be shown.
+int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_t *description,
+                       std::size_t description_chars, std::int32_t token, bool over_council_menu) {
   const auto module = native_ui_module;
   auto *table = *reinterpret_cast<std::byte **>(module + 0x2C64390);
   void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
@@ -876,23 +1005,33 @@ bool show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar
   *loan.description_entry = description_offset;
 
   if (native_field<void *>(manager, 0x48)) {
+    if (over_council_menu)
+      show_council_menu(false);
     {
       const DispatchYield yield;
       reinterpret_cast<void (*)(void *, std::int32_t)>(module + 0x132CD80)(record.data(), 0);
     }
+    if (over_council_menu)
+      show_council_menu(true);
     return_turning_point_text();
-    return true;
+    return 1;
   }
 
+  // The state keeps this address (+0x478) and reads it when it builds its screen, in a later frame: it
+  // cannot be on the stack.
   struct Setup {
     void *record;
     std::int32_t value;
-  } setup{record.data(), 0};
+  };
+  static Setup setup;
+  setup = {record.data(), 0};
   alignas(16) std::array<void *, 8> function{};
-  function[7] = new (function.data()) TurningPointCallable{turning_point_vtable, true};
+  if (over_council_menu)
+    show_council_menu(false);
+  function[7] = new (function.data()) TurningPointCallable{turning_point_vtable, true, token, over_council_menu};
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0xCEBB0)(
       manager, reinterpret_cast<const char *>(module + 0x259DD58), &setup, function.data());
-  return true;
+  return 2;
 }
 
 struct PendingActivation {
@@ -916,9 +1055,10 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     return 0;
   }
   if (operation == Operation::ShowCityMap) {
-    if (target || !data || !bytes || bytes > 51)
+    // target = 1 when the caller was opened from the council's command menu, which is then hidden meanwhile.
+    if (target > 1 || !data || !bytes || bytes > 51)
       return static_cast<int>(Status::InvalidApi);
-    return show_city_map(static_cast<const std::uint8_t *>(data), bytes) ? 1 : 0;
+    return show_city_map(static_cast<const std::uint8_t *>(data), bytes, target == 1) ? 1 : 0;
   }
   if (operation == Operation::ShowConfirm) {
     if ((target >> 32) != 0 || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))
@@ -962,8 +1102,12 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     // target = title picture count (0..4), + 0x100 to have the storm linger until the map that follows;
     // data = that many 32-bit sizes, the G1T pictures, then the UTF-16 name, 0, description, 0.
     const auto *cursor = static_cast<const std::byte *>(data);
+    // + 0x200 when the caller was opened from the council's command menu, which is then hidden meanwhile;
+    // the high half is the caller's token for Event::ConfirmAnswered, raised when a queued sequence closes.
     const bool lingers = target & 0x100;
-    target &= ~std::uint64_t{0x100};
+    const bool over_council_menu = target & 0x200;
+    const auto token = static_cast<std::int32_t>(target >> 32);
+    target &= 0xFF;
     if (target > 4 || !data || bytes < target * sizeof(std::uint32_t))
       return static_cast<int>(Status::InvalidApi);
     std::vector<std::vector<std::byte>> title;
@@ -996,8 +1140,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       load_turning_point_title();
     }
     turning_point_held.wanted = lingers;
-    const bool shown = show_turning_point(text.data(), name_chars, description, description_chars);
-    return shown ? 1 : 0;
+    return show_turning_point(text.data(), name_chars, description, description_chars, token, over_council_menu);
   }
   if (operation != Operation::ShowPersonality)
     return std::nullopt;

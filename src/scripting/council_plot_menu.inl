@@ -49,8 +49,20 @@ void append_council_plot(std::byte *owner) {
   council_plot_slot.store(count, std::memory_order_release);
 }
 
+void enable_council_plot() {
+  auto *list = council_plot_list.load(std::memory_order_acquire);
+  const int slot = council_plot_slot.load(std::memory_order_acquire);
+  std::uintptr_t vtable = 0;
+  if (!list || slot < 0 || !council_menu.owner || !guarded_copy(&vtable, council_menu.owner, sizeof(vtable)) ||
+      vtable != council_menu.vtable)
+    return;
+  if (void *button = native_field<void *>(list, 0x1D0 + slot * sizeof(void *)))
+    reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x110 / 8])(button, true);
+}
+
 void native_council_fill(void *owner) {
   reinterpret_cast<void (*)(void *)>(council_fill_hook.original)(owner);
+  council_menu = {static_cast<std::byte *>(owner), owner ? native_field<std::uintptr_t>(owner, 0) : 0, false};
   append_council_plot(static_cast<std::byte *>(owner));
 }
 

@@ -216,9 +216,12 @@ namespace s8::scripting {
     SetTavernOffers,  // see TavernRequests below
     RequestPlayerReady, // raise Event::PlayerReady once the player can act on the city screen
     ShowConfirm, // the game's yes/no dialog: target = token, data = UTF-16 text with terminator
-    ShowCityMap, // the middle map with cities highlighted: data = city IDs (bytes), queued after earlier screens
+    // the middle map with cities highlighted: data = city IDs (bytes), queued after earlier screens;
+    // target = 1 hides the council's command menu meanwhile
+    ShowCityMap,
     // the turning-point activation sequence with our title pictures and text, see show_turning_point;
-    // target + 0x100 keeps its storm until the map that follows
+    // target + 0x100 keeps its storm until the map that follows, + 0x200 hides the council's command menu
+    // meanwhile, high half = token; returns 1 shown and closed, 2 queued (Event::ConfirmAnswered when it closes)
     ShowTurningPoint,
     // pictures the sequence's panes take instead of the game's, by resource name: target = count, data =
     // per picture a 32-bit name length, the ASCII name, a 32-bit size and the G1T

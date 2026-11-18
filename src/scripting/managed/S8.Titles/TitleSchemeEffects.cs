@@ -1,0 +1,320 @@
+using System.Collections.Concurrent;
+using S8.Scripting;
+
+namespace S8.Titles;
+
+// 난세의 암류 3단계: 기간이 있는 비책(봉인·수탈·오합·구재·점량)의 발동, 방책 대응, 수입 보정, AI 운용.
+// 규칙은 SchemeEffects 에 있다. 흐름은 이간(TitleSchemeOperations)과 같다.
+public sealed partial class TitleMod
+{
+    private const string SchemeEffectsKey = "s8.pungun.schemeEffects.v1";
+
+    // 수입 계산은 게임의 작업 스레드에서도 불린다. 저장을 거기서 읽지 않도록 걸린 효과를 따로 들고 있는다.
+    private volatile ActiveEffect[] activeEffects = [];
+    // 도시의 종류별 수입으로 마지막에 본 값. 수탈한 몫을 받는 도시의 계산에 쓴다.
+    private readonly ConcurrentDictionary<(ushort City, IncomeKind Kind), long> incomeSeen = new();
+    private readonly Dictionary<string, byte[][]> timedTitles = [];
+
+    private SchemeEffectsState LoadSchemeEffects() =>
+        World.SaveData.Get<SchemeEffectsState>(SchemeEffectsKey) ?? SchemeEffectsState.Empty;
+
+    // 달이 바뀔 때, 세션이 시작될 때, 비책을 쓴 뒤에 부른다.
+    private void RefreshSchemeEffects()
+    {
+        var effects = LoadSchemeEffects();
+        var pruned = SchemeEffects.Prune(effects, SchemeMonth(), CityForce);
+        if (!ReferenceEquals(pruned, effects))
+            World.SaveData.Set(SchemeEffectsKey, pruned);
+        activeEffects = [.. pruned.Active];
+        if (activeEffects.Length == 0)
+            incomeSeen.Clear();
+    }
+
+    private void ApplySchemeIncome(CityIncomeRequest request)
+    {
+        var active = activeEffects;
+        if (active.Length == 0 || request.SessionId != World.SessionId)
+            return;
+        incomeSeen[(request.CityId, request.Kind)] = request.Amount;
+        request.Delta += SchemeEffects.IncomeDelta(active, request.Kind, request.CityId, request.Amount,
+            (city, kind) => incomeSeen.GetValueOrDefault((city, kind)));
+    }
+
+    private string SchemeName(string id) => Schemes.FirstOrDefault(scheme => scheme.Id == id)?.Name ?? id;
+
+    // 연출 제목의 네 겹. 그림이 아직 없는 비책은 제목 없이 연출한다.
+    private byte[][] TimedTitle(TimedScheme scheme)
+    {
+        if (timedTitles.TryGetValue(scheme.Id, out var title))
+            return title;
+        var files = new[] { "name", "white", "blur", "mask" }
+            .Select(layer => Asset($"scheme-title-{scheme.Title}-{layer}.g1t")).ToArray();
+        return timedTitles[scheme.Id] = files.All(File.Exists) ? [.. files.Select(File.ReadAllBytes)] : [];
+    }
+
+    private List<ushort> TimedCities(TimedScheme scheme, ushort launchCity, byte force, byte targetForce) =>
+        scheme.Target switch
+        {
+            TimedTarget.Self => CitiesOf(force),
+            TimedTarget.EnemyForce => CitiesOf(targetForce),
+            _ => RegionOf(launchCity, targetForce),
+        };
+
+    private string? CheckTimed(WorkContext context, TimedScheme scheme, byte targetForce, IReadOnlyList<ushort> cities) =>
+        SchemeEffects.Check(LoadSchemes(), LoadSchemeOps(), LoadSchemeEffects(), scheme, context.Force,
+            context.HasAuthority, context.OfficerActionPoints, targetForce, cities, SchemeMonth());
+
+    private UiRow TimedRow(int index, TimedScheme scheme, WorkContext context)
+    {
+        var schemes = LoadSchemes();
+        return new UiRow(index, scheme.Name,
+            $"재고 {SchemeWorkshop.StockOf(schemes, context.Force, scheme.Id)} · 행동력 {SchemeOperations.UseActionPoints}" +
+            $" · {scheme.Months}개월 · 실행 {OfficerName(context.Officer)}\n{scheme.Summary.Replace('\n', ' ')}" +
+            (SchemeWorkshop.Knows(schemes, context.Force, scheme.Id) ? "" : " (미연구)"));
+    }
+
+    // 자기 세력용은 바로 묻고, 적에게 쓰는 것은 주인공이 있는 도시와 이어진 세력 가운데서 고른다.
+    private void ChooseTimedTarget(WorkContext context, TimedScheme scheme)
+    {
+        if (scheme.Target == TimedTarget.Self)
+        {
+            if (CheckTimed(context, scheme, context.Force, CitiesOf(context.Force)) is { } reason)
+            {
+                EventEffects.Say(World, context.Officer, reason);
+                return;
+            }
+            World.Confirm($"{scheme.Name}을 발동하시겠습니까?\n(재고 1 · 행동력 {SchemeOperations.UseActionPoints} · {scheme.Months}개월)",
+                yes =>
+                {
+                    if (yes)
+                        RunFromMenu(current => UseTimed(current, scheme, current.City, current.Force));
+                });
+            return;
+        }
+
+        var forces = World.City(context.City).AdjacentCityIds.Select(CityForce).OfType<byte>()
+            .Where(force => force != context.Force).Distinct().Order().ToList();
+        if (forces.Count == 0)
+        {
+            EventEffects.Say(World, context.Officer, "이웃한 적 도시가 없습니다.");
+            return;
+        }
+
+        var list = schemeScene!.Create("SchemeTimed");
+        list.Closing = (accepted, index) =>
+        {
+            if (accepted && index >= 0 && index < forces.Count)
+                RunFromMenu(current => UseTimed(current, scheme, current.City, forces[index]));
+        };
+        list.Show(DialogKind.List, $"{scheme.Name} 대상",
+            forces.Select((force, index) =>
+            {
+                var cities = TimedCities(scheme, context.City, context.Force, force);
+                string where = scheme.Target == TimedTarget.EnemyForce
+                    ? $"세력 전체 · 도시 {cities.Count}곳"
+                    : string.Join(", ", cities.Select(CityName));
+                return new UiRow(index, ForceName(force),
+                    where + (CheckTimed(context, scheme, force, cities) is { } reason ? $"\n{reason}" : ""));
+            }).ToArray(),
+            caption: $"재고 1 · 행동력 {SchemeOperations.UseActionPoints}\n{CityName(context.City)}에서 발동합니다. 대상을 고르고 결정을 눌러 주십시오");
+    }
+
+    // 플레이어와 AI 가 함께 쓰는 실행. 차례는 이간(UseAlienation)과 같다.
+    // AI 가 자기 세력에 쓴 것은 플레이어와 상관이 없어 연출하지 않는다.
+    private void UseTimed(WorkContext context, TimedScheme scheme, ushort launchCity, byte targetForce)
+    {
+        var cities = TimedCities(scheme, launchCity, context.Force, targetForce);
+        byte? player = PlayerForce();
+        if (CheckTimed(context, scheme, targetForce, cities) is { } reason)
+        {
+            if (context.Force == player)
+                EventEffects.Say(World, context.Officer, reason);
+            else
+                AskPendingCounter();
+            return;
+        }
+
+        // 대응 장수는 대상 도시 가운데 첫 도시의 태수, 없으면 군주.
+        var affiliation = CityAffiliationOf(cities[0]);
+        int counterIntelligence = (affiliation.GovernorId ?? affiliation.LordId) is { } responder
+            ? World.Officer(responder).Intelligence
+            : SchemeOperations.DefaultDefenderIntelligence;
+
+        if (targetForce != player || context.Force == player)
+        {
+            FinishTimed(context, scheme, launchCity, targetForce, cities, counter: true, counterIntelligence);
+            return;
+        }
+
+        EventEffects.Say(World, MessengerOfficer,
+            $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
+            $"{(scheme.Target == TimedTarget.EnemyForce ? "우리 세력" : $"{CityName(cities[0])} 일대")}에 {scheme.Name}을 걸어 왔습니다.");
+        int month = SchemeMonth();
+        var ops = LoadSchemeOps();
+        if (SchemeEffects.CanCounter(LoadSchemes(), targetForce, scheme.Counter) &&
+            PlayerDecidesCounter(targetForce, cities) && SchemeOperations.MayAsk(ops, targetForce, month))
+        {
+            World.SaveData.Set(SchemeOpsKey, SchemeOperations.MarkAsked(ops, targetForce, month));
+            int chance = SchemeOperations.CounterChance(counterIntelligence, World.Officer(context.Officer).Intelligence);
+            int stock = SchemeWorkshop.StockOf(LoadSchemes(), targetForce, scheme.Counter!);
+            void Answer(bool counter)
+            {
+                counterAsking = false;
+                FinishTimed(context, scheme, launchCity, targetForce, cities, counter, counterIntelligence);
+            }
+            counterAsking = World.Confirm(
+                $"대응 방책 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}% · 재고 {stock}→{stock - 1})", Answer);
+            if (!counterAsking)
+                Answer(true);
+            return;
+        }
+        FinishTimed(context, scheme, launchCity, targetForce, cities, counter: true, counterIntelligence);
+    }
+
+    private void FinishTimed(WorkContext context, TimedScheme scheme, ushort launchCity, byte targetForce,
+        IReadOnlyList<ushort> cities, bool counter, int counterIntelligence)
+    {
+        byte? player = PlayerForce();
+        if (ResolveTimed(context, scheme, launchCity, targetForce, cities, counter, counterIntelligence) is not { } result ||
+            (scheme.Target == TimedTarget.Self && context.Force != player))
+        {
+            AskPendingCounter();
+            return;
+        }
+
+        SetSchemeEffects();
+        // 뒤의 대사와 지도는 연출이 닫힌 다음에 띄운다(PresentOutcome 과 같다).
+        bool fromMenu = context.Force == player;
+        if (!World.ShowActivation(TimedTitle(scheme), scheme.Name, scheme.Summary,
+                lingers: result.Counter is not { Countered: true }, closed: After, overCouncilMenu: fromMenu))
+            After();
+        void After()
+        {
+            EventEffects.Say(World, context.Officer, $"때가 왔다. 지금 {scheme.Name}을 시행하라!");
+            World.ShowCityMap([.. cities], overCouncilMenu: fromMenu);
+            EventEffects.Say(World, MessengerOfficer, TimedReport(context, scheme, targetForce, cities, result));
+        }
+        // 다음 것은 이 연출이 다 닫힌 뒤에 보여 준다(FinishIncoming 과 같다).
+        if (pendingCounters.Count > 0)
+            World.RequestPlayerReady();
+    }
+
+    // 결정 순간 다시 읽어 확인한다. 쓸 수 없게 됐으면 아무것도 치르지 않고 null 을 돌려준다.
+    private TimedResult? ResolveTimed(WorkContext context, TimedScheme scheme, ushort launchCity, byte targetForce,
+        IReadOnlyList<ushort> cities, bool counter, int counterIntelligence)
+    {
+        var schemes = LoadSchemes();
+        var ops = LoadSchemeOps();
+        var effects = LoadSchemeEffects();
+        int month = SchemeMonth();
+        var executor = World.Officer(context.Officer);
+        int actionPoints = executor.ActionPoints;
+        if (SchemeEffects.Check(schemes, ops, effects, scheme, context.Force, context.HasAuthority, actionPoints,
+                targetForce, cities, month) is not null)
+            return null;
+
+        executor.ActionPoints = actionPoints - SchemeOperations.UseActionPoints;
+        if (executor.ActionPoints != actionPoints - SchemeOperations.UseActionPoints)
+        {
+            executor.ActionPoints = actionPoints;
+            if (context.Force == PlayerForce())
+                EventEffects.Say(World, context.Officer, $"행동력을 치르지 못해 {scheme.Name}을 쓰지 못했습니다.");
+            return null;
+        }
+
+        int seed = HashCode.Combine(month, context.Force, targetForce, scheme.Id, schemes.NextJobId);
+        var result = SchemeEffects.Resolve(schemes, ops, effects, scheme, context.Force, executor.Intelligence,
+            targetForce, launchCity, cities, month, seed, counter, counterIntelligence);
+        SaveSchemes(result.Schemes);
+        World.SaveData.Set(SchemeOpsKey, result.Ops);
+        World.SaveData.Set(SchemeEffectsKey, result.Effects);
+        RefreshSchemeEffects();
+        System.Diagnostics.Trace.WriteLine($"[풍운] {scheme.Id}: 세력 {context.Force} → {targetForce}, " +
+            $"도시 {cities.Count}곳, 대응 {result.Counter?.Countered.ToString() ?? "없음"}");
+        return result;
+    }
+
+    private static string TimedEffectText(TimedScheme scheme) => scheme.Id switch
+    {
+        SchemeEffects.Seal => $"{scheme.Months}개월 동안 비책을 쓰지 못하고, 걸어 둔 비책도 풀립니다",
+        SchemeEffects.Plunder => $"{scheme.Months}개월 동안 금·군량·병력 수입의 {SchemeEffects.PlunderPercent}%를 빼앗깁니다",
+        SchemeEffects.Rabble => $"{scheme.Months}개월 동안 징병 수입이 {SchemeEffects.RabblePercent}% 줄어듭니다",
+        SchemeEffects.Wealth => $"{scheme.Months}개월 동안 금·군량·병력 수입이 {SchemeEffects.WealthPercent}% 늘어납니다",
+        _ => $"{scheme.Months}개월 동안 봉록을 주지 않고 군량 수입이 {SchemeEffects.GranaryPercent}% 늘어납니다",
+    };
+
+    // 전령이 읽는 결과. 우리가 건 것, 우리가 당한 것, 남의 세력끼리의 일을 구분해 말한다.
+    private string TimedReport(WorkContext context, TimedScheme scheme, byte targetForce, IReadOnlyList<ushort> cities,
+        TimedResult result)
+    {
+        byte? player = PlayerForce();
+        string effect = TimedEffectText(scheme);
+        if (scheme.Target == TimedTarget.Self)
+            return $"보고드립니다. {scheme.Name}을 시행했습니다. 우리 세력은 {effect}.";
+
+        string counterName = SchemeName(scheme.Counter!);
+        string counter = result.Counter is { } outcome
+            ? $"({counterName} {(outcome.Countered ? "성공" : "실패")}, 막을 확률 {outcome.Chance}%)"
+            : "";
+        string where = scheme.Target == TimedTarget.EnemyForce ? "" : $" {string.Join(", ", cities.Select(CityName))}은(는)";
+        string target = ForceName(targetForce);
+        string user = ForceName(context.Force);
+        bool blocked = result.Counter is { Countered: true };
+        if (context.Force == player)
+            return blocked
+                ? $"보고드립니다. {target}이(가) {counterName}으로 {scheme.Name}을 막아 냈습니다{counter}."
+                : $"보고드립니다. {scheme.Name}이 통했습니다{counter}. {target}{(where.Length > 0 ? "의" + where : "은(는)")} {effect}.";
+        if (targetForce == player)
+            return blocked
+                ? $"보고드립니다. {counterName}으로 {user}의 {scheme.Name}을 막아 냈습니다{counter}."
+                : $"보고드립니다. {user}의 {scheme.Name}에 당했습니다{counter}.{(where.Length > 0 ? where : " 우리 세력은")} {effect}.";
+        return blocked
+            ? $"보고드립니다. {user}이(가) {target}에 {scheme.Name}을 걸었으나 {counterName}에 막혔습니다."
+            : $"보고드립니다. {user}이(가) {target}에 {scheme.Name}을 걸었습니다.";
+    }
+
+    private bool HasSchemeStock(byte force)
+    {
+        var schemes = LoadSchemes();
+        return SchemeWorkshop.StockOf(schemes, force, SchemeOperations.Alienation) >= 1 ||
+               SchemeEffects.All.Any(scheme => SchemeWorkshop.StockOf(schemes, force, scheme.Id) >= 1);
+    }
+
+    // AI 가 이간을 쓰지 못한 달에, 쓸 수 있는 첫 비책을 쓴다(SchemeAi.TimedOrder 순서, 봉인은 드물게).
+    // 적에게 쓰는 것은 가장 적대하는 이웃 세력에게, 같으면 번호가 작은 발동 도시에서. 썼으면 true.
+    private bool UseAiTimed(byte force)
+    {
+        var cities = CitiesOf(force);
+        if (cities.Select(city => CityAffiliationOf(city).LordId).OfType<ushort>().FirstOrDefault() is not (> 0 and var lord) ||
+            World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is not { } lordCity)
+            return false;
+        var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
+        var schemes = LoadSchemes();
+        int month = SchemeMonth();
+        foreach (var scheme in SchemeAi.TimedOrder.Where(scheme => SchemeWorkshop.StockOf(schemes, force, scheme.Id) >= 1))
+        {
+            if (scheme.Id == SchemeEffects.Seal && !SchemeAi.MaySeal(force, month))
+                continue;
+            if (scheme.Target == TimedTarget.Self)
+            {
+                if (CheckTimed(context, scheme, force, cities) is not null)
+                    continue;
+                UseTimed(context, scheme, lordCity, force);
+                return true;
+            }
+
+            var choice = cities.Order().SelectMany(launch => World.City(launch).AdjacentCityIds.Select(CityForce)
+                    .OfType<byte>().Where(target => target != force).Distinct()
+                    .Select(target => (launch, target, hostility: 100 - World.City(launch).ForceFriendship(target))))
+                .Where(candidate => CheckTimed(context, scheme, candidate.target,
+                    TimedCities(scheme, candidate.launch, force, candidate.target)) is null)
+                .OrderByDescending(candidate => candidate.hostility).ThenBy(candidate => candidate.launch)
+                .ThenBy(candidate => candidate.target).Cast<(ushort launch, byte target, int hostility)?>().FirstOrDefault();
+            if (choice is not { } chosen)
+                continue;
+            UseTimed(context, scheme, chosen.launch, chosen.target);
+            return true;
+        }
+        return false;
+    }
+}

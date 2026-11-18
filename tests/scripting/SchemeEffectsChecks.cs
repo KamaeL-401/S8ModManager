@@ -1,0 +1,163 @@
+using System.Text.Json;
+using S8.Scripting;
+using S8.Titles;
+
+// 난세의 암류 3단계: 기간이 있는 비책(봉인·수탈·오합·구재·점량)의 사용 조건, 방책 대응, 수입 보정.
+internal static class SchemeEffectsChecks
+{
+    private const byte Us = 1, Them = 2;
+    private const int Month = 2400;
+    private static readonly ushort[] Region = [20, 21];
+
+    private static void Expect(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(message);
+    }
+
+    private static TimedScheme Scheme(string id) => SchemeEffects.Find(id)!;
+
+    private static SchemeState Ready(int stock = 2, int guard = 2) => SchemeState.Empty with
+    {
+        Known = new Dictionary<string, string[]>
+        {
+            [Us.ToString()] = [.. SchemeEffects.All.Select(scheme => scheme.Id), SchemeOperations.Alienation],
+            [Them.ToString()] = [SchemeEffects.SealGuard, SchemeEffects.PlunderGuard, SchemeEffects.RabbleGuard],
+        },
+        Stock = SchemeEffects.All.Select(scheme => ($"{Us}:{scheme.Id}", stock))
+            .Append(($"{Us}:{SchemeOperations.Alienation}", stock))
+            .Concat(new[] { SchemeEffects.SealGuard, SchemeEffects.PlunderGuard, SchemeEffects.RabbleGuard }
+                .Select(id => ($"{Them}:{id}", guard)))
+            .ToDictionary(pair => pair.Item1, pair => pair.Item2),
+    };
+
+    private static string? Check(string id, SchemeState schemes, SchemeOpsState ops, SchemeEffectsState effects,
+        byte target = Them, int month = Month, int actionPoints = 100, bool authority = true, ushort[]? cities = null) =>
+        SchemeEffects.Check(schemes, ops, effects, Scheme(id), Us, authority, actionPoints, target, cities ?? Region, month);
+
+    private static TimedResult Use(string id, SchemeState schemes, SchemeOpsState ops, SchemeEffectsState effects,
+        byte target = Them, int seed = 1, bool counter = false, ushort[]? cities = null, int month = Month) =>
+        SchemeEffects.Resolve(schemes, ops, effects, Scheme(id), Us, 70, target, 10, cities ?? Region, month, seed,
+            counter, 70);
+
+    public static int Run()
+    {
+        int checks = 0;
+        var ops = SchemeOpsState.Empty;
+        var none = SchemeEffectsState.Empty;
+        var ready = Ready();
+
+        // 사용 조건
+        Expect(SchemeEffects.All.Where(scheme => scheme.Target != TimedTarget.Self)
+            .All(scheme => Check(scheme.Id, ready, ops, none) is null), "조건을 갖췄는데 적 대상 비책을 쓸 수 없습니다.");
+        Expect(Check(SchemeEffects.Wealth, ready, ops, none, target: Us) is null, "자기 세력에 구재를 쓸 수 없습니다.");
+        Expect(Check(SchemeEffects.Wealth, ready, ops, none) is not null, "적 세력에 구재를 쓸 수 있습니다.");
+        Expect(Check(SchemeEffects.Plunder, ready, ops, none, target: Us) is not null, "자기 세력에 수탈을 쓸 수 있습니다.");
+        Expect(Check(SchemeEffects.Seal, ready, ops, none, authority: false) is not null, "권한 없이 쓸 수 있습니다.");
+        Expect(Check(SchemeEffects.Seal, Ready(stock: 0), ops, none) is not null, "재고 없이 쓸 수 있습니다.");
+        Expect(Check(SchemeEffects.Seal, ready, ops, none, actionPoints: 14) is not null, "행동력 14로 쓸 수 있습니다.");
+        Expect(Check(SchemeEffects.Plunder, ready, ops, none, cities: []) is not null, "대상 도시 없이 쓸 수 있습니다.");
+        checks += 8;
+
+        // 실행: 재고 1 소모, 효과가 기간만큼 남음, 달·재사용·중복 제한
+        var plundered = Use(SchemeEffects.Plunder, ready, ops, none);
+        var effect = plundered.Effects.Active.Single();
+        Expect(SchemeWorkshop.StockOf(plundered.Schemes, Us, SchemeEffects.Plunder) == 1, "재고가 1 줄지 않았습니다.");
+        Expect(effect is { Force: Us, Target: Them, LaunchCity: 10, Until: Month + 2 } && effect.Cities.SequenceEqual(Region),
+            "수탈 효과가 3개월·대상 도시권으로 남지 않았습니다.");
+        Expect(Check(SchemeEffects.Rabble, plundered.Schemes, plundered.Ops, plundered.Effects) is not null,
+            "같은 달에 비책을 두 번 쓸 수 있습니다.");
+        Expect(Check(SchemeEffects.Plunder, plundered.Schemes, plundered.Ops, plundered.Effects, month: Month + 2) is not null,
+            "2개월 뒤에 같은 비책을 다시 쓸 수 있습니다.");
+        Expect(Check(SchemeEffects.Plunder, plundered.Schemes, plundered.Ops, plundered.Effects, month: Month + 3) is null,
+            "3개월 뒤에도 다시 쓸 수 없습니다.");
+        checks += 5;
+
+        // 방책: 재고가 있을 때만 대응, 막히면 효과 없음, 대응하면 성공·실패와 관계없이 1 소모
+        int Seed(bool countered) => Enumerable.Range(0, 1000).First(seed =>
+            Use(SchemeEffects.Plunder, ready, ops, none, seed: seed, counter: true).Counter!.Countered == countered);
+        var blocked = Use(SchemeEffects.Plunder, ready, ops, none, seed: Seed(true), counter: true);
+        var pierced = Use(SchemeEffects.Plunder, ready, ops, none, seed: Seed(false), counter: true);
+        Expect(blocked.Effects.Active.Count == 0 && pierced.Effects.Active.Count == 1, "방책 결과와 효과가 맞지 않습니다.");
+        Expect(SchemeWorkshop.StockOf(blocked.Schemes, Them, SchemeEffects.PlunderGuard) == 1 &&
+               SchemeWorkshop.StockOf(pierced.Schemes, Them, SchemeEffects.PlunderGuard) == 1 &&
+               SchemeWorkshop.StockOf(blocked.Schemes, Them, SchemeEffects.RabbleGuard) == 2,
+            "대응한 방책만 1 소모되지 않았습니다.");
+        Expect(SchemeWorkshop.StockOf(blocked.Schemes, Us, SchemeEffects.Plunder) == 1, "막혀도 비책 재고는 써야 합니다.");
+        Expect(Use(SchemeEffects.Plunder, Ready(guard: 0), ops, none, counter: true).Counter is null, "재고 없이 대응했습니다.");
+        Expect(Use(SchemeEffects.Wealth, ready, ops, none, target: Us, counter: true).Counter is null,
+            "방책이 없는 비책에 대응했습니다.");
+        checks += 5;
+
+        // 봉인: 대상 세력은 2개월 동안 비책을 못 쓰고, 그 세력이 걸어 둔 효과가 풀린다
+        var theirs = new SchemeEffectsState([new ActiveEffect(SchemeEffects.Plunder, Them, Us, 20, [10], Month + 2),
+            new ActiveEffect(SchemeEffects.Wealth, Us, Us, 10, [10], Month + 2)]);
+        var sealedResult = SchemeEffects.Resolve(ready, ops, theirs, Scheme(SchemeEffects.Seal), Us, 70, Them, 10, Region,
+            Month, 1, false, 0);
+        Expect(sealedResult.Effects.Active.Single().Force == Us, "봉인이 대상 세력의 효과만 풀지 않았습니다.");
+        Expect(SchemeEffects.IsSealed(sealedResult.Ops, Them, Month) && SchemeEffects.IsSealed(sealedResult.Ops, Them, Month + 1) &&
+               !SchemeEffects.IsSealed(sealedResult.Ops, Them, Month + 2) && !SchemeEffects.IsSealed(sealedResult.Ops, Us, Month),
+            "봉인 기간이 2개월이 아닙니다.");
+        var theirReady = ready with
+        {
+            Known = new Dictionary<string, string[]> { [Them.ToString()] = [SchemeEffects.Rabble, SchemeOperations.Alienation] },
+            Stock = new Dictionary<string, int> { [$"{Them}:{SchemeEffects.Rabble}"] = 1, [$"{Them}:{SchemeOperations.Alienation}"] = 1 },
+        };
+        Expect(SchemeEffects.Check(theirReady, sealedResult.Ops, none, Scheme(SchemeEffects.Rabble), Them, true, 100, Us,
+            Region, Month + 1) is not null, "봉인당한 세력이 비책을 쓸 수 있습니다.");
+        Expect(SchemeOperations.CheckAlienation(theirReady, sealedResult.Ops, Them, true, 100, Us,
+            [new RegionCity(10, [101, 102], 50)], Month + 1) is not null, "봉인당한 세력이 이간을 쓸 수 있습니다.");
+        Expect(SchemeEffects.Check(theirReady, sealedResult.Ops, none, Scheme(SchemeEffects.Rabble), Them, true, 100, Us,
+            Region, Month + 2) is null, "봉인이 풀린 뒤에도 비책을 쓸 수 없습니다.");
+        checks += 5;
+
+        // 정리: 기간이 끝났거나 도시 주인이 바뀌면 빠진다
+        byte? Owner(ushort city) => city switch { 10 => Us, 20 => Them, 21 => Us, _ => null };
+        var pruned = SchemeEffects.Prune(plundered.Effects, Month + 1, Owner);
+        Expect(pruned.Active.Single().Cities.SequenceEqual(new ushort[] { 20 }), "주인이 바뀐 도시가 남았습니다.");
+        Expect(SchemeEffects.Prune(plundered.Effects, Month + 3, Owner).Active.Count == 0, "기간이 끝난 효과가 남았습니다.");
+        Expect(SchemeEffects.Prune(plundered.Effects, Month, city => city == 10 ? Them : Owner(city)).Active.Count == 0,
+            "받는 도시를 잃었는데 수탈이 남았습니다.");
+        Expect(ReferenceEquals(SchemeEffects.Prune(plundered.Effects, Month, city => city == 10 ? Us : Them), plundered.Effects),
+            "바뀐 것이 없는데 새 상태를 돌려줬습니다.");
+        checks += 4;
+
+        // 수입 보정
+        long Last(ushort city, IncomeKind kind) => (city, kind) switch
+        {
+            (20, IncomeKind.Gold) => 1000, (21, IncomeKind.Gold) => 500, _ => 0,
+        };
+        long Delta(SchemeEffectsState effects, IncomeKind kind, ushort city, long amount) =>
+            SchemeEffects.IncomeDelta(effects.Active, kind, city, amount, Last);
+        Expect(Delta(plundered.Effects, IncomeKind.Gold, 20, 1000) == -200 && Delta(plundered.Effects, IncomeKind.Gold, 21, 500) == -100 &&
+               Delta(plundered.Effects, IncomeKind.Gold, 10, 800) == 300, "수탈로 잃은 금과 얻은 금이 같지 않습니다.");
+        Expect(Delta(plundered.Effects, IncomeKind.Salary, 20, 100) == 0 && Delta(plundered.Effects, IncomeKind.Gold, 30, 100) == 0,
+            "수탈이 봉록이나 권역 밖 도시를 건드렸습니다.");
+        var rabble = Use(SchemeEffects.Rabble, ready, ops, none);
+        Expect(Delta(rabble.Effects, IncomeKind.Troops, 20, 400) == -200 && Delta(rabble.Effects, IncomeKind.Gold, 20, 400) == 0,
+            "오합이 징병 수입만 절반으로 줄이지 않았습니다.");
+        var wealth = Use(SchemeEffects.Wealth, ready, ops, none, target: Us, cities: [10]);
+        Expect(Delta(wealth.Effects, IncomeKind.Gold, 10, 800) == 80 && Delta(wealth.Effects, IncomeKind.Troops, 10, 50) == 5 &&
+               Delta(wealth.Effects, IncomeKind.Salary, 10, 100) == 0 && Delta(wealth.Effects, IncomeKind.Gold, 20, 800) == 0,
+            "구재가 자기 도시의 금·군량·병력 수입만 10% 늘리지 않았습니다.");
+        var granary = Use(SchemeEffects.Granary, ready, ops, none, target: Us, cities: [10]);
+        Expect(Delta(granary.Effects, IncomeKind.Salary, 10, 100) == -100 && Delta(granary.Effects, IncomeKind.Grain, 10, 5000) == 1000 &&
+               Delta(granary.Effects, IncomeKind.Gold, 10, 800) == 0, "점량이 봉록을 없애고 군량 수입을 20% 늘리지 않았습니다.");
+        checks += 5;
+
+        // AI: 봉인은 맨 뒤에 보고, 세력마다 넉 달에 한 번만 쓴다
+        Expect(SchemeAi.TimedOrder.Count == SchemeEffects.All.Count && SchemeAi.TimedOrder[^1].Id == SchemeEffects.Seal,
+            "AI 가 봉인을 맨 뒤에 보지 않습니다.");
+        Expect(Enumerable.Range(Month, 12).Count(month => SchemeAi.MaySeal(Them, month)) == 3,
+            "AI 가 봉인을 쓸 수 있는 달이 넉 달에 한 번이 아닙니다.");
+        checks += 2;
+
+        // 저장 왕복
+        var loaded = JsonSerializer.Deserialize<SchemeEffectsState>(JsonSerializer.Serialize(plundered.Effects))!;
+        Expect(loaded.Active.Single() is { Scheme: SchemeEffects.Plunder, Until: Month + 2 } && loaded.Active[0].Cities.Length == 2,
+            "저장 뒤 불러온 효과가 다릅니다.");
+        checks += 1;
+
+        return checks;
+    }
+}
