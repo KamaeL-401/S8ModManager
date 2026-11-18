@@ -106,7 +106,8 @@ namespace s8::scripting {
     TitleScreenShown, // title menu became visible and no canvas is open: a passive canvas may open now
     OfficerBasicRowRequested, // officer dialog basic tab filled: value = officer; answer with SetOfficerBasicRow
     PlayerReady, // once after RequestPlayerReady, when the city command screen is idle under the player's phase
-    ConfirmAnswered // ShowConfirm's dialog closed: officer = the caller's token, value = 1 yes, 0 no
+    ConfirmAnswered, // ShowConfirm's dialog closed: officer = the caller's token, value = 1 yes, 0 no
+    RowHovered // the mouse came over a row of a List dialog: owner = the dialog, action = the row's action
   };
   enum class Operation : int {
     ShowDialog,
@@ -225,7 +226,17 @@ namespace s8::scripting {
     ShowTurningPoint,
     // pictures the sequence's panes take instead of the game's, by resource name: target = count, data =
     // per picture a 32-bit name length, the ASCII name, a 32-bit size and the G1T
-    SetTurningPointPictures
+    SetTurningPointPictures,
+    // the middle map where the player picks one force, as the council's alliance menu shows it: target =
+    // 1 to hide the council's command menu meanwhile, + force count << 8, high half = token; data = the
+    // force numbers to choose from (bytes), then the caption as UTF-16 with terminator. The answer is
+    // the force number + 1, or 0 when cancelled. Returns 1 when queued (Event::ConfirmAnswered then carries
+    // the token and the answer), 2 + the answer when shown and closed (inside an event), 0 when not shown
+    ChooseForceOnMap,
+    // our own picture for the caption at the top left of a screen, in place of the game's (the alliance
+    // map's title, for one): data = a G1T, drawn whole on the 400 x 88 caption; no data shows the game's again;
+    // target = 1 also brings the caption up on a screen that has none, until the picture is taken away
+    SetHeaderCaption
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -335,7 +346,7 @@ namespace s8::scripting {
     const wchar_t *caption;
     const UiRow *rows;
     int count;
-    int padding;
+    int padding; // List: 1 = the card list: narrower and further right, its row text three cells with tabs between
     const int *selection;
     int selection_count, selection_padding;
   };

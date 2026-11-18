@@ -33,6 +33,23 @@ struct NativeCanvas {
   bool left_down{}, back_down{}, restore_shrine{}, number_open{};
   // 시작 화면 위에 얹는 덧그림: 초점을 가져가지 않고 입력도 받지 않는다.
   bool passive{}, passive_shown{true};
+  // 우리 대화창 위에 얹는 덧그림(열기 3): 그 대화창의 매 프레임 갱신이 이 판을 돌린다.
+  // 묶음은 층마다 하나다(입력 객체 +0x10*(층+1)). 대화창은 6층에서 자기 아래 층을 모두 흐리게 덮으므로,
+  // 이 판은 그 위층의 묶음에 등록한다. 다른 판처럼 3층 묶음(입력 +0x40)에 넣으면 흐림 아래에 깔린다.
+  // 대화창의 배치 안에 칸을 직접 만드는 것은 안 된다(그림 칸의 바탕 자원이 없어 0x1ED5570 이 터진다).
+  bool over_dialog{};
+  // 칸을 정해진 시간 동안 옮긴다(MoveNode). 처음과 끝이 느리다. sized 면 크기도 from_width x from_height
+  // 에서 제 크기로 함께 바뀐다. end_image(-1 = 없음)는 다 옮긴 뒤에 끼우는 그림이다.
+  struct Move {
+    int node;
+    float from_x, from_y;
+    int to_x, to_y, milliseconds;
+    std::chrono::steady_clock::time_point start;
+    bool sized = false;
+    float from_width = 0, from_height = 0;
+    int end_image = -1;
+  };
+  std::vector<Move> moves;
 };
 
 // 시작 화면 메뉴 배치의 가상 함수 표(시작 화면에서 초점을 쥔 배치).
@@ -142,6 +159,35 @@ void update_native_canvas(void *city_layout) {
 
   if (canvas.number_open)
     return;
+  if (!canvas.moves.empty()) {
+    const auto now = std::chrono::steady_clock::now();
+    for (auto &move : canvas.moves) {
+      const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - move.start).count();
+      const float left = elapsed >= move.milliseconds ? 0.0f : 1.0f - static_cast<float>(elapsed) / move.milliseconds;
+      // Slow at both ends (3t^2 - 2t^3): a start as gentle as the stop.
+      const float passed = 1.0f - left, progress = passed * passed * (3.0f - 2.0f * passed);
+      auto &node = canvas.nodes[move.node];
+      const float x = move.from_x + (move.to_x - move.from_x) * progress;
+      const float y = move.from_y + (move.to_y - move.from_y) * progress;
+      node.x = std::lround(x);
+      node.y = std::lround(y);
+      // A pane's size is two words at +0xF0, which its picture is stretched over; the game's own width
+      // setter (0x1D15CA0) writes them and then places the pane again, as the move below does.
+      if (move.sized) {
+        native_field<std::uint16_t>(node.pane, 0xF0) =
+            static_cast<std::uint16_t>(std::lround(move.from_width + (node.width - move.from_width) * progress));
+        native_field<std::uint16_t>(node.pane, 0xF2) =
+            static_cast<std::uint16_t>(std::lround(move.from_height + (node.height - move.from_height) * progress));
+      }
+      reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(node.pane, x, y);
+      if (left == 0.0f) {
+        move.milliseconds = 0;
+        if (move.end_image >= 0)
+          set_canvas_image(canvas, move.node, move.end_image);
+      }
+    }
+    std::erase_if(canvas.moves, [](const auto &move) { return move.milliseconds == 0; });
+  }
   if (canvas.passive) {
     if (city_layout != canvas.shrine)
       return;
@@ -260,14 +306,25 @@ void update_native_canvas(void *city_layout) {
     dispatch_mod_event(scripting::Event::Click, canvas.owner, action);
 }
 
+// The update of an overlay's own layout (CmnMenuLayout slot 0x20), see Open.
+std::uint64_t overlay_layout_update(void *layout, void *second, void *third, void *fourth) {
+  const auto original = *reinterpret_cast<std::uintptr_t *>(native_ui_module + 0x271C670 + 0x20);
+  const auto result =
+      reinterpret_cast<std::uint64_t (*)(void *, void *, void *, void *)>(original)(layout, second, third, fourth);
+  if (native_canvas && native_canvas->over_dialog && native_canvas->layout.data() == layout)
+    update_native_canvas(native_canvas->shrine);
+  return result;
+}
+
 std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *data, std::uint32_t bytes) {
   if (!target || target > INT_MAX)
     return -1;
   if (command == 0) {
     if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) < 1 ||
-                            *static_cast<int *>(data) > 2))
+                            *static_cast<int *>(data) > 3))
       return -1;
-    if (native_canvas || !native_ui_session.frames.empty())
+    // 3 = over one of our dialogs: the one case where a dialog must be open.
+    if (native_canvas || native_ui_session.frames.empty() != (!data || *static_cast<int *>(data) != 3))
       return -8;
 
     void *input = canvas_input();
@@ -275,7 +332,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     auto *group = native_field<const std::uint32_t *>(input, 0x40);
     const int mode = data ? *static_cast<int *>(data) : 0;
     const auto shrine_class = mode == 2 ? title_menu_layout_class : 0x25E5250;
-    if (!group || !shrine || native_field<std::uintptr_t>(shrine, 0) != native_ui_module + shrine_class)
+    if (!group || !shrine ||
+        (mode != 3 && native_field<std::uintptr_t>(shrine, 0) != native_ui_module + shrine_class))
       return -8;
 
     auto canvas = std::make_unique<NativeCanvas>();
@@ -283,8 +341,17 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     canvas->shrine = shrine;
     if (mode == 1)
       canvas->transition = NativeCanvas::Transition::Prepared;
-    canvas->passive = mode == 2;
+    canvas->passive = mode >= 2;
+    canvas->over_dialog = mode == 3;
     canvas->group = *group;
+    const int over_layer = native_ui_session.frames.empty() ? 0 : native_ui_session.frame().input_layer + 1;
+    if (mode == 3) {
+      const auto *above = over_layer < 0x1A ?
+          native_field<const std::uint32_t *>(input, 0x10 * (static_cast<std::size_t>(over_layer) + 1)) : nullptr;
+      if (!above)
+        return -8;
+      canvas->group = *above;
+    }
     canvas->left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
     canvas->back_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
     void *layout = canvas->layout.data();
@@ -292,6 +359,9 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     std::memcpy(canvas->methods.data(), reinterpret_cast<const void *>(native_ui_module + 0x271C670),
                 sizeof(canvas->methods));
     canvas->methods[0x278 / sizeof(void *)] = native_ui_module + 0xB8E0;
+    // Over a dialog nothing else runs every frame for this canvas: its own layout's update (slot 0x20) does.
+    if (mode == 3)
+      canvas->methods[0x20 / sizeof(void *)] = reinterpret_cast<std::uintptr_t>(&overlay_layout_update);
     native_field<std::uintptr_t *>(layout, 0) = canvas->methods.data();
     if (!reinterpret_cast<int (*)(void *, int, int, int, int, void *, int)>(native_ui_module + 0x1EDF550)(
             layout, 0, 0, 1920, 1080, nullptr, 0)) {
@@ -300,7 +370,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     }
     // 묶음 맨 뒤 배치의 영역이 마우스를 가져간다. 덧그림은 그리기만 하므로 영역을 1x1로 줄여
     // 시작 메뉴가 입력을 받게 한다(그림 위치에는 영향이 없다).
-    if (mode == 2) {
+    if (mode >= 2) {
       native_field<int>(layout, 0x28) = 1;
       native_field<int>(layout, 0x2C) = 1;
     }
@@ -322,9 +392,11 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
       return -8;
     }
     native_field<void *>(canvas->entry, 0) = layout;
+    if (mode == 3)
+      reinterpret_cast<void (*)(void *, int)>(canvas->methods[0x80 / sizeof(void *)])(layout, over_layer);
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
         native_field<void *>(layout, 0xA0), mode != 1);
-    if (mode != 2)
+    if (mode < 2)
       reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(layout, 0);
     native_canvas = std::move(canvas);
     return 0;
@@ -794,6 +866,50 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
         TitleWheelOutput::Motion{motion[0], motion[1], motion[2], std::chrono::steady_clock::now()}));
     return 0;
   }
+  if (command == 33) {
+    // {node, x, y, milliseconds}: from where it is. With {from x, from y, from width, from height, image
+    // to show once there (-1 for none)} after those: an image, from that place and size.
+    if (!data || (bytes != 4 * sizeof(int) && bytes != 9 * sizeof(int)))
+      return -1;
+    const auto *request = static_cast<const int *>(data);
+    const int index = request[0], x = request[1], y = request[2], milliseconds = request[3];
+    if (index < 0 || static_cast<std::size_t>(index) >= canvas.nodes.size() || milliseconds < 1 ||
+        milliseconds > 10000)
+      return -1;
+    const auto &node = canvas.nodes[index];
+    if (x < 0 || y < 0 || x > 1920 - node.width || y > 1080 - node.height)
+      return -1;
+    NativeCanvas::Move move{index, static_cast<float>(node.x), static_cast<float>(node.y), x, y, milliseconds,
+                            std::chrono::steady_clock::now()};
+    if (bytes == 9 * sizeof(int)) {
+      const int from_x = request[4], from_y = request[5], width = request[6], height = request[7], image = request[8];
+      if (node.text || from_x < 0 || from_y < 0 || width < 1 || height < 1 || from_x + width > 1920 ||
+          from_y + height > 1080 || image < -1 || (image >= 0 && static_cast<std::size_t>(image) >= canvas.images.size()))
+        return -1;
+      move.from_x = static_cast<float>(from_x);
+      move.from_y = static_cast<float>(from_y);
+      move.sized = true;
+      move.from_width = static_cast<float>(width);
+      move.from_height = static_cast<float>(height);
+      move.end_image = image;
+    }
+    std::erase_if(canvas.moves, [index](const auto &other) { return other.node == index; });
+    canvas.moves.push_back(move);
+    return 0;
+  }
+  if (command == 34) {
+    // Where an image is and how large it is drawn right now, mid-move included: x, y, width and height,
+    // sixteen bits each from the low end.
+    if (!data || bytes != sizeof(int))
+      return -1;
+    const int index = *static_cast<const int *>(data);
+    if (index < 0 || static_cast<std::size_t>(index) >= canvas.nodes.size() || canvas.nodes[index].text)
+      return -1;
+    const auto &node = canvas.nodes[index];
+    return static_cast<std::int64_t>(node.x) | static_cast<std::int64_t>(node.y) << 16 |
+           static_cast<std::int64_t>(native_field<std::uint16_t>(node.pane, 0xF0)) << 32 |
+           static_cast<std::int64_t>(native_field<std::uint16_t>(node.pane, 0xF2)) << 48;
+  }
   if (command == 23) {
     if (!data || bytes != 3 * sizeof(std::uint32_t))
       return -1;
@@ -814,4 +930,60 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     return 0;
   }
   return -1;
+}
+
+// A canvas is released by the update of the layout it was opened on (the city's or the title's). Where
+// neither runs (the council) a closed one would stay and keep the next from opening, and so would the
+// title's overlay when a game was loaded straight from the title: it is closed here once the title menu
+// no longer has the focus (in_game: only where the title is surely gone, since a dialog opened at the
+// title takes its focus too). Called every frame from the council's command step and from our dialogs.
+void release_stale_canvas(bool in_game) {
+  if (!native_canvas)
+    return;
+  auto &canvas = *native_canvas;
+  if (canvas.retired != std::chrono::steady_clock::time_point{}) {
+    update_native_canvas(nullptr);
+    return;
+  }
+  if (in_game && canvas.passive && !canvas.over_dialog && native_field<void *>(canvas_input(), 0x5C0) != canvas.shrine) {
+    const int owner = canvas.owner;
+    retire_native_canvas();
+    dispatch_mod_event(scripting::Event::Closing, owner, -1);
+  }
+}
+
+// The overlay over one of our dialogs has no layout of the city or the title to drive it: the dialog's own
+// update (0x28B10) does, every frame.
+//
+// It also tells a List dialog which row the mouse is over (Event::RowHovered, once when it comes over a
+// row). The list's rows are not buttons with a hover of their own, so this goes by where the game's list
+// dialog draws them on its 1920x1080 screen, measured: the first row's top at 290, 48 apart, twelve to a
+// page, from x 267 to 1659. A scrolled list is not followed (the first page is assumed).
+void update_dialog_overlay() {
+  release_stale_canvas(false);
+  if (native_canvas && native_canvas->over_dialog)
+    update_native_canvas(native_canvas->shrine);
+
+  auto &frame = native_ui_session.frame();
+  if (frame.page != NativeDialogStyle::List)
+    return;
+  constexpr int first_top = 290, pitch = 48, page_rows = 12, left = 267, right = 1659;
+  int row = -1;
+  HWND window = GetForegroundWindow();
+  DWORD pid = 0;
+  GetWindowThreadProcessId(window, &pid);
+  POINT cursor{};
+  RECT bounds{};
+  if (pid == GetCurrentProcessId() && GetCursorPos(&cursor) && ScreenToClient(window, &cursor) &&
+      GetClientRect(window, &bounds) && bounds.right && bounds.bottom) {
+    const auto x = static_cast<std::int64_t>(cursor.x) * 1920 / bounds.right;
+    const auto y = static_cast<std::int64_t>(cursor.y) * 1080 / bounds.bottom;
+    if (x >= left + (frame.card_columns ? native_card_list_shift : 0.0f) && x < right && y >= first_top && y < first_top + pitch * page_rows)
+      row = static_cast<int>((y - first_top) / pitch);
+  }
+  if (row >= static_cast<int>(frame.visible.size()))
+    row = -1;
+  if (row != std::exchange(frame.hovered_row, row) && row >= 0)
+    dispatch_mod_event(scripting::Event::RowHovered, frame.script_owner,
+                       static_cast<int>(frame.visible[row].action));
 }

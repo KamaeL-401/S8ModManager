@@ -132,6 +132,46 @@ public sealed partial class GameWorld
                 throw new ArgumentException("The pictures are not G1T textures.", nameof(pictures));
     }
 
+    // The game's middle map where the player picks one of these forces, as the council's alliance menu
+    // shows it. chosen gets the force, or null when the player backs out. A caller that was opened from
+    // the council's command menu passes overCouncilMenu.
+    private readonly Dictionary<int, Action<byte?>> forceChoices = [];
+
+    public unsafe bool ChooseForce(IReadOnlyCollection<byte> forceIds, string caption, Action<byte?> chosen,
+        bool overCouncilMenu = false)
+    {
+        byte[] ids = forceIds.Distinct().ToArray();
+        if (ids.Length is 0 or > 255)
+            return false;
+        byte[] request = new byte[ids.Length + (caption.Length + 1) * sizeof(char)];
+        ids.CopyTo(request, 0);
+        System.Runtime.InteropServices.MemoryMarshal.AsBytes(caption.AsSpan()).CopyTo(request.AsSpan(ids.Length));
+        int token = nextConfirmation++;
+        forceChoices[token] = chosen;
+        long shown;
+        fixed (byte* data = request)
+            shown = Native.Call(Operation.ChooseForceOnMap, (overCouncilMenu ? 1UL : 0) | ((ulong)ids.Length << 8) |
+                ((ulong)(uint)token << 32), 0, data, (uint)request.Length);
+        // 1: queued, the answer comes as ConfirmAnswered. 2 and up: shown and closed, answer = shown - 2.
+        if (shown == 1)
+            return true;
+        forceChoices.Remove(token);
+        if (shown < 2)
+            return false;
+        chosen(shown - 2 is >= 1 and <= 256 ? (byte)(shown - 3) : null);
+        return true;
+    }
+
+    // Our own picture (a G1T, drawn whole on the 400 x 88 caption) for the caption at the top left of a
+    // screen, in place of the game's own, which screens opened meanwhile would put there. null takes it away.
+    // raise brings the caption up on a screen that has none (the council), until the picture is taken away.
+    public unsafe bool SetHeaderCaption(byte[]? picture, bool raise = false)
+    {
+        fixed (byte* data = picture)
+            return Native.Call(Operation.SetHeaderCaption, picture is not null && raise ? 1UL : 0, 0, data,
+                (uint)(picture?.Length ?? 0)) == 1;
+    }
+
     public unsafe bool Confirm(string text, Action<bool> answered)
     {
         int token = nextConfirmation++;
@@ -197,7 +237,9 @@ public sealed partial class GameWorld
                 return true;
 
             case ScriptEvent.ConfirmAnswered:
-                if (confirmations.Remove(officerId, out var answered))
+                if (forceChoices.Remove(officerId, out var chosen))
+                    chosen(value is >= 1 and <= 256 ? (byte)(value - 1) : null);
+                else if (confirmations.Remove(officerId, out var answered))
                     answered(value == 1);
                 return true;
 

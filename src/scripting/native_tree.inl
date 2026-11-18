@@ -219,6 +219,8 @@ void update_native_tree(void *layout, void *event) {
 
 void update_native_tree_dialog(void *dialog, void *event) {
   reinterpret_cast<void (*)(void *, void *)>(tree_dialog_hook.original)(dialog, event);
+  if (!native_ui_session.frames.empty() && native_ui_session.frame().dialog == dialog)
+    update_dialog_overlay();
   if (native_tree_view.layout && !native_tree_view.shown && !native_ui_session.frames.empty() &&
       native_ui_session.frame().dialog == dialog && native_ui_session.frame().page == NativeDialogStyle::GemTree &&
       native_field<int>(dialog, 0x230) == -1)

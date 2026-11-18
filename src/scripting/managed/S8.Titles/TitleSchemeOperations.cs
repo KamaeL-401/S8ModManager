@@ -139,36 +139,75 @@ public sealed partial class TitleMod
             return;
         }
 
+        // 준비해 둔(재고가 있는) 비책만 올린다. 줄 번호 = entries 의 차례.
+        var schemes = LoadSchemes();
+        const string alienationSummary = "인접한 적 도시권 장수들의 충성을 낮춘다";
+        // 표의 칸: 재고, 기간, 설명. 탭으로 나눈다(카드 일람의 열).
+        string Line(string id, int months, string summary) =>
+            $"{SchemeWorkshop.StockOf(schemes, context.Force, id)}\t" +
+            $"{(months > 0 ? $"{months}개월" : "즉시")}\t{summary.Replace('\n', ' ')}";
+        var entries = new List<(string Name, string Text, SchemeCard Card, System.Action Use)>();
+        if (SchemeWorkshop.StockOf(schemes, context.Force, SchemeOperations.Alienation) >= 1)
+            entries.Add(("이간지책", Line(SchemeOperations.Alienation, 0, alienationSummary),
+                new SchemeCard(SchemeOperations.Alienation),
+                () => ChooseAlienationTarget(context)));
+        foreach (var scheme in SchemeEffects.All)
+            if (SchemeWorkshop.StockOf(schemes, context.Force, scheme.Id) >= 1)
+                entries.Add((scheme.Name, Line(scheme.Id, scheme.Months, scheme.Summary),
+                    new SchemeCard(scheme.Title),
+                    () => ChooseTimedTarget(context, scheme)));
+        if (entries.Count == 0)
+        {
+            EventEffects.Say(World, context.Officer, "준비해 둔 비책이 없습니다. 공방에서 먼저 준비해야 합니다.");
+            return;
+        }
+
         schemeScene?.Dispose();
+        CloseSchemeCards();
         schemeScene = new UiScene();
         var list = schemeScene.Create("SchemeList");
-        UiRow[] Rows()
+        var deck = entries.Select(entry => entry.Card).ToArray();
+        // 줄을 누르면 고르기만 한다(카드가 그 비책으로 바뀐다). 고른 줄을 다시 누르거나 결정을 누르면 넘어간다.
+        int chosen = -1;
+        list.Hovered = index =>
         {
-            var schemes = LoadSchemes();
-            return
-            [
-                new(0, "이간책",
-                    $"재고 {SchemeWorkshop.StockOf(schemes, context.Force, SchemeOperations.Alienation)} · 행동력 " +
-                    $"{SchemeOperations.UseActionPoints} · 실행 {OfficerName(context.Officer)}\n" +
-                    "인접한 적 도시권 장수들의 충성을 낮춘다" +
-                    (SchemeWorkshop.Knows(schemes, context.Force, SchemeOperations.Alienation) ? "" : " (미연구)")),
-                .. SchemeEffects.All.Select((scheme, index) => TimedRow(index + 1, scheme, context)),
-            ];
-        }
-        list.Clicked = index =>
+            if (index >= 0 && index < entries.Count)
+                ShowSchemeCard(deck, index);
+        };
+        list.Selected = index =>
         {
-            if (index == 0)
-                ChooseAlienationTarget(context);
-            else if (index >= 1 && index <= SchemeEffects.All.Count)
-                ChooseTimedTarget(context, SchemeEffects.All[index - 1]);
+            if (index < 0 || index >= entries.Count)
+                return;
+            if (index != chosen)
+            {
+                chosen = index;
+                ShowSchemeCard(deck, index);
+                return;
+            }
+            HideSchemeCards();
+            entries[index].Use();
         };
         list.Resumed = () =>
         {
-            foreach (var row in Rows())
-                list.SetRow(row);
+            if (chosen >= 0)
+                ShowSchemeCard(deck, chosen);
         };
-        list.Closing = (_, _) => { schemeScene?.Dispose(); schemeScene = null; };
-        list.Show(DialogKind.Form, "비책 발동", Rows(), caption: "쓸 비책을 선택해 주십시오");
+        // 결정을 누르면 고른 비책으로 넘어간다(고른 줄을 다시 누른 것과 같다).
+        list.Closing = (accepted, _) =>
+        {
+            closeSchemeList = null;
+            ShowSchemeCaption(false);
+            CloseSchemeCards();
+            schemeScene?.Dispose();
+            schemeScene = null;
+            if (accepted && chosen >= 0 && chosen < entries.Count)
+                entries[chosen].Use();
+        };
+        closeSchemeList = () => list.Close(false);
+        ShowSchemeCaption(true, raise: true);
+        list.Show(DialogKind.List, "비책 발동",
+            entries.Select((entry, index) => new UiRow(index, entry.Name, entry.Text)).ToArray(), false,
+            caption: "쓸 비책을 고르고 결정을 눌러 주십시오", cardColumns: true);
     }
 
     // 주인공이 있는 도시가 발동 도시다. 그 도시와 이어진 적 세력마다 권역을 후보로 보여 준다.
@@ -181,24 +220,29 @@ public sealed partial class TitleMod
             return;
         }
 
-        var list = schemeScene!.Create("SchemeAlienation");
-        list.Closing = (accepted, index) =>
-        {
-            if (accepted && index >= 0 && index < choices.Count)
-                RunFromMenu(current => UseAlienation(current, current.City, choices[index].TargetForce));
-        };
-        list.Show(DialogKind.List, "이간 대상 권역",
-            choices.Select((choice, index) => new UiRow(index, CityName(choice.Region[0].City),
-                $"{string.Join(", ", choice.Region.Select(city => CityName(city.City)))} · 대상 " +
-                $"{SchemeOperations.Targets(choice.Region).Count}명{(choice.Reason is { } r ? $"\n{r}" : "")}")).ToArray(),
-            caption: $"재고 1 · 행동력 {SchemeOperations.UseActionPoints}\n{CityName(context.City)}에서 발동합니다. 대상 권역을 고르고 결정을 눌러 주십시오");
+        UseOnNeighbour(context, "이간지책", choices.Select(choice => (choice.TargetForce, choice.Reason)).ToList(),
+            always: false, (current, target) => UseAlienation(current, current.City, target));
     }
 
     // 비책 일람에서 고른 비책은 창 안에서 바로 띄우지 않는다. 일람 창을 닫고, 평정 명령 화면이 한가해질 때
     // (PlayerReady: 게임 이벤트처럼 연출이 끝날 때까지 기다려 주는 자리) 실행한다. 창이 떠 있는 채로 띄우면
     // 연출이 창 밑에 깔리고, 연출이 끝날 때 다른 화면이 대신 닫힌다.
+    // 떠 있는 비책 일람 창을 닫는다. 일람이 닫혀야 평정 화면이 한가해진다(RunFromMenu 가 기다리는 때).
+    private System.Action? closeSchemeList;
+
+    // 화면 왼쪽 위 제목을 비책 그림으로 바꾼다(끄면 게임 것으로 돌아간다). 일람과 대상 지도에서 쓴다.
+    // 평정 화면에는 제목이 없으므로 일람에서는 제목 칸을 올려 달라고 한다(raise). 지도는 게임이 올린다.
+    private void ShowSchemeCaption(bool shown, bool raise = false)
+    {
+        string picture = Asset("scheme-caption.g1t");
+        World.SetHeaderCaption(shown && File.Exists(picture) ? File.ReadAllBytes(picture) : null, raise);
+    }
+
     private void RunFromMenu(System.Action<WorkContext> use)
     {
+        closeSchemeList = null;
+        ShowSchemeCaption(false);
+        CloseSchemeCards();
         schemeScene?.Dispose();
         schemeScene = null;
         pendingCounters.Enqueue(() =>
@@ -262,7 +306,7 @@ public sealed partial class TitleMod
     {
         EventEffects.Say(World, MessengerOfficer,
             $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
-            $"{CityName(baseCity)} 일대에 이간책을 걸어 왔습니다.");
+            $"{CityName(baseCity)} 일대에 이간지책을 걸어 왔습니다.");
 
         int month = SchemeMonth();
         var ops = LoadSchemeOps();
@@ -360,12 +404,12 @@ public sealed partial class TitleMod
         // 플레이어가 건 것은 평정 「계략」 메뉴에서 연 것이라, 연출과 지도 위에 그 메뉴가 겹치지 않게 숨긴다.
         // 뒤의 대사와 지도는 연출이 닫힌 다음에 띄운다. 먼저 띄우면 연출이 끝날 때 그쪽이 대신 닫힌다.
         bool fromMenu = context.Force == PlayerForce();
-        if (!World.ShowActivation(AlienationTitle(), "이간책", "이웃한 적 도시 장수들의\n충성을 흔든다",
+        if (!World.ShowActivation(AlienationTitle(), "이간지책", "이웃한 적 도시 장수들의\n충성을 흔든다",
                 lingers: outcome.Result.Counter is not { Countered: true }, closed: After, overCouncilMenu: fromMenu))
             After();
         void After()
         {
-            EventEffects.Say(World, context.Officer, "때가 왔다. 지금 이간책을 시행하라!");
+            EventEffects.Say(World, context.Officer, "때가 왔다. 지금 이간지책을 시행하라!");
             World.ShowCityMap(region.Select(city => city.City).ToArray(), overCouncilMenu: fromMenu);
             EventEffects.Say(World, MessengerOfficer, OutcomeReport(context, targetForce, outcome.Result, outcome.Lowered));
         }
@@ -389,7 +433,7 @@ public sealed partial class TitleMod
         {
             executor.ActionPoints = actionPoints;
             if (context.Force == PlayerForce())
-                EventEffects.Say(World, context.Officer, "행동력을 치르지 못해 이간책을 쓰지 못했습니다.");
+                EventEffects.Say(World, context.Officer, "행동력을 치르지 못해 이간지책을 쓰지 못했습니다.");
             return null;
         }
 
@@ -430,22 +474,22 @@ public sealed partial class TitleMod
         string target = ForceName(targetForce);
         if (context.Force == player)
             return result.Counter is { Countered: true }
-                ? $"보고드립니다. {target}이(가) 내부 단속으로 이간책을 막아 냈습니다{counter}."
+                ? $"보고드립니다. {target}이(가) 내부 단속으로 이간지책을 막아 냈습니다{counter}."
                 : lowered.Count > 0
-                    ? $"보고드립니다. 이간책이 통했습니다{counter}. {names}의 충성이 {SchemeOperations.LoyaltyLoss} 떨어졌습니다."
-                    : $"보고드립니다. 이간책이 하나도 통하지 않았습니다{counter}.";
+                    ? $"보고드립니다. 이간지책이 통했습니다{counter}. {names}의 충성이 {SchemeOperations.LoyaltyLoss} 떨어졌습니다."
+                    : $"보고드립니다. 이간지책이 하나도 통하지 않았습니다{counter}.";
         string user = ForceName(context.Force);
         if (targetForce == player)
             return result.Counter is { Countered: true }
-                ? $"보고드립니다. 내부 단속으로 {user}의 이간책을 막아 냈습니다{counter}."
+                ? $"보고드립니다. 내부 단속으로 {user}의 이간지책을 막아 냈습니다{counter}."
                 : lowered.Count > 0
-                    ? $"보고드립니다. {user}의 이간책으로 {names}의 충성이 {SchemeOperations.LoyaltyLoss} 떨어졌습니다{counter}."
-                    : $"보고드립니다. {user}의 이간책은 통하지 않았습니다{counter}.";
+                    ? $"보고드립니다. {user}의 이간지책으로 {names}의 충성이 {SchemeOperations.LoyaltyLoss} 떨어졌습니다{counter}."
+                    : $"보고드립니다. {user}의 이간지책은 통하지 않았습니다{counter}.";
         return result.Counter is { Countered: true }
-            ? $"보고드립니다. {user}이(가) {target}에 이간책을 걸었으나 내부 단속에 막혔습니다."
+            ? $"보고드립니다. {user}이(가) {target}에 이간지책을 걸었으나 내부 단속에 막혔습니다."
             : lowered.Count > 0
-                ? $"보고드립니다. {user}의 이간책으로 {target} 장수 {lowered.Count}명의 충성이 흔들리고 있습니다."
-                : $"보고드립니다. {user}이(가) {target}에 이간책을 걸었으나 통하지 않았습니다.";
+                ? $"보고드립니다. {user}의 이간지책으로 {target} 장수 {lowered.Count}명의 충성이 흔들리고 있습니다."
+                : $"보고드립니다. {user}이(가) {target}에 이간지책을 걸었으나 통하지 않았습니다.";
     }
 
     // AI 세력마다 공방 작업 하나, 쓸 수 있으면 비책 한 번(이간 먼저, 못 쓰면 기간 비책). 같은 달에 두 번 돌지 않는다.

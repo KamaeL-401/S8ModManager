@@ -257,6 +257,8 @@ bool leave_council_main_step() {
 
 std::uint64_t council_command_main_step(void *state, void *second, void *third, void *fourth) {
   const auto result = reinterpret_cast<CommandStep>(council_command_main_hook.original)(state, second, third, fourth);
+  // An overlay closed in the council has no city or title layout to finish its release.
+  release_stale_canvas(true);
   council_main_step = {state, false};
   raise_player_ready(0x269D3D0); // ConferenceGameState
   if (council_main_step.left) {
@@ -449,6 +451,287 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0x32E70)(
       manager, reinterpret_cast<const char *>(module + 0x20A01A0), setup.data(), function.data());
   return true;
+}
+
+// SetHeaderCaption: our own picture for the caption at the top left of a screen (the alliance map's
+// title, for one). The captions are owned by the object at module +0x350A4C0: +0 the caption shown
+// (CmnCaptionLayout), whose +0x1A8 is a CmnCaptionText with the lettering on its pane 2 (a picture, 400 x
+// 88) and whose +0x1B0 is the picture number it shows (000_cmn_txt_caption, numbers 0x4EE..0x569). The game
+// puts a number's picture on with 0x1683320(caption, number); while a picture of ours is set it is put on
+// after each of those, the way the canvas puts a picture on a pane (set_canvas_image). Taking ours away
+// shows the game's number again.
+// The caption is hidden on screens that have none (the council). A caller on such a screen asks for it to
+// be brought up as the game does (0x1684FD0): vf 0x108 shows it and 0x1683630 plays its parts (+0x1A0 the
+// band, +0x1A8 the lettering) in; it is hidden again when the picture is taken away.
+// The owner's +8 is a second lettering (a CmnCaptionText itself) that shows the caption going out while the
+// new one comes in: 0x1684FD0 gives it the number the caption had, which may be a stale one of the game's,
+// just before it sets the caption's. Ours is put on that one as well.
+struct HeaderCaption {
+  std::vector<std::byte> bytes;
+  void *atlas = nullptr;
+  bool shown = false;
+  bool raised = false;
+};
+HeaderCaption header_caption;
+void *load_turning_point_picture(const std::vector<std::byte> &picture);
+ui_detail::Hook header_caption_hook{};
+
+void *header_caption_layout() {
+  auto *owner = *reinterpret_cast<void **>(native_ui_module + 0x350A4C0);
+  return owner ? native_field<void *>(owner, 0) : nullptr;
+}
+
+void put_header_lettering(void *text) {
+  const auto module = native_ui_module;
+  if (!header_caption.atlas || !text || native_field<std::int32_t>(text, 0x150) <= 2)
+    return;
+  void *pane = native_field<void **>(text, 0x148)[2];
+  void *holder = native_field<void *>(text, 0x98);
+  if (!pane || !holder || native_field<std::uint8_t>(pane, 0x112) != 1)
+    return;
+  void *resource = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(module + 0xAADB20)(
+      native_field<void *>(holder, 0x10), "s8_header_caption", static_cast<std::byte *>(header_caption.atlas) + 0x28,
+      1);
+  if (!resource)
+    return;
+  auto *table = native_field<std::uintptr_t *>(pane, 0);
+  void *drawable = reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(pane, 0, 0);
+  if (!drawable)
+    return;
+  table = native_field<std::uintptr_t *>(drawable, 0);
+  reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, resource);
+}
+
+void put_header_caption(void *caption) {
+  if (!caption)
+    return;
+  put_header_lettering(native_field<void *>(caption, 0x1A8));
+  if (auto *owner = *reinterpret_cast<void **>(native_ui_module + 0x350A4C0))
+    put_header_lettering(native_field<void *>(owner, 8));
+}
+
+void header_caption_number(void *caption, int number) {
+  reinterpret_cast<void (*)(void *, int)>(header_caption_hook.original)(caption, number);
+  if (header_caption.shown && caption == header_caption_layout())
+    put_header_caption(caption);
+}
+
+bool set_header_caption(const std::byte *picture, std::size_t bytes, bool raise) {
+  void *caption = header_caption_layout();
+  const auto show = [&](bool visible) {
+    reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(caption, 0)[0x108 / 8])(caption, visible);
+  };
+  if (!bytes) {
+    // Back to the game's own: its number is put on again by the unhooked function.
+    if (std::exchange(header_caption.shown, false) && caption && header_caption_hook.original)
+      reinterpret_cast<void (*)(void *, int)>(header_caption_hook.original)(
+          caption, native_field<std::int32_t>(caption, 0x1B0));
+    if (std::exchange(header_caption.raised, false) && caption)
+      show(false);
+    return true;
+  }
+  if (bytes < 8 || std::memcmp(picture, "GT1G", 4) != 0)
+    return false;
+  // A picture stays loaded once given: the pane may still show it.
+  if (header_caption.bytes.size() != bytes || std::memcmp(header_caption.bytes.data(), picture, bytes) != 0) {
+    header_caption.bytes.assign(picture, picture + bytes);
+    header_caption.atlas = load_turning_point_picture(header_caption.bytes);
+  }
+  if (!header_caption.atlas)
+    return false;
+  header_caption.shown = true;
+  if (raise && caption) {
+    show(true);
+    header_caption.raised = true;
+  }
+  put_header_caption(caption);
+  if (raise && caption)
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1683630)(caption);
+  return true;
+}
+
+// ChooseForceOnMap: the middle map as the council's alliance menu opens it (0x19B2570), where the player
+// picks one force. Setup: word +0 = 1, +8 the caption, +0x44 = 0x50A, +0x58 a std::function called with
+// the map dialog once it is built, +0x98 = 1. That one gives the picker (dialog +0x1F0 is the controller,
+// its +0x1D8 the picker) the forces to choose from with 0x1692EF0 and fills the controller's callbacks,
+// the five the game's plainest picker (0x1864CD0) fills: +0x210 decided, +0x250 cancelled, 0x164B0 and
+// +0x398 pointed at a force, +0x2D0 pointed away. The picked force is the registry entry (table at module
+// +0x34C8630) of the handle at picker +0x2B8; its number is the byte at +8. The dialog closes with vf
+// 0x2B8 and the answer goes out when the state ends: Event::ConfirmAnswered, value = force number + 1,
+// 0 when cancelled.
+struct ForceChoice {
+  std::int32_t token = 0;
+  bool over_council_menu = false;
+  bool open = false;
+  std::vector<std::uint8_t> forces;
+  void *dialog = nullptr;
+  int answer = 0;
+  wchar_t caption[64]{};
+};
+ForceChoice force_choice;
+
+struct ForceCallable {
+  const void *const *vtable;
+  int kind; // 0 dialog built, 1 decided, 2 cancelled, 3 nothing to do, 4 the state ended
+};
+void *force_copy(const ForceCallable *self, void *where) { return new (where) ForceCallable(*self); }
+void force_delete(ForceCallable *, bool) {}
+void *force_get(ForceCallable *self) { return &self->kind; }
+std::uintptr_t force_call(ForceCallable *self, void **argument);
+const void *const force_vtable[] = {
+    reinterpret_cast<const void *>(&force_copy), reinterpret_cast<const void *>(&force_copy),
+    reinterpret_cast<const void *>(&force_call), reinterpret_cast<const void *>(&confirm_target_type),
+    reinterpret_cast<const void *>(&force_delete), reinterpret_cast<const void *>(&force_get)};
+
+void close_force_map() {
+  if (void *dialog = std::exchange(force_choice.dialog, nullptr))
+    reinterpret_cast<void (*)(void *)>(native_field<std::uintptr_t *>(dialog, 0)[0x2B8 / 8])(dialog);
+}
+
+void fill_force_map(void *dialog) {
+  const auto module = native_ui_module;
+  auto &choice = force_choice;
+  auto *root = *reinterpret_cast<std::byte **>(module + 0x2E98BC8);
+  void *controller = dialog ? native_field<void *>(dialog, 0x1F0) : nullptr;
+  void *picker = controller ? native_field<void *>(controller, 0x1D8) : nullptr;
+  if (!choice.open || !root || !picker)
+    return;
+  choice.dialog = dialog;
+
+  // Every force is a node {ForceData *, next} from the registry entry of the handle at root +0x30.
+  alignas(16) std::byte list[0x10]{};
+  reinterpret_cast<void (*)(void *)>(module + 0x1C860)(list);
+  auto **heads = *reinterpret_cast<void ***>(module + 0x34C8630);
+  const auto *handle = native_field<const std::uint32_t *>(root, 0x30);
+  void **node = heads && handle && *handle < *reinterpret_cast<std::uint32_t *>(module + 0x34C8660)
+                    ? static_cast<void **>(heads[*handle])
+                    : nullptr;
+  for (; node; node = static_cast<void **>(node[1]))
+    if (void *force = node[0])
+      if (std::ranges::find(choice.forces, native_field<std::uint8_t>(force, 8)) != choice.forces.end())
+        reinterpret_cast<void (*)(void *, void **)>(module + 0x1A0C0)(list, &force);
+  reinterpret_cast<void (*)(void *, void *)>(module + 0x1692EF0)(picker, list);
+  reinterpret_cast<void (*)(void *)>(module + 0x9F3C0)(list);
+
+  const auto assign = reinterpret_cast<void (*)(void *, void *)>(module + 0x10830);
+  const auto callable = [](std::array<void *, 8> &function, int kind) {
+    function = {};
+    function[7] = new (function.data()) ForceCallable{force_vtable, kind};
+    return function.data();
+  };
+  alignas(16) std::array<void *, 8> function;
+  assign(static_cast<std::byte *>(controller) + 0x210, callable(function, 1));
+  assign(static_cast<std::byte *>(controller) + 0x250, callable(function, 2));
+  reinterpret_cast<void (*)(void *, void *)>(module + 0x164B0)(controller, callable(function, 3));
+  assign(static_cast<std::byte *>(controller) + 0x2D0, callable(function, 3));
+  assign(static_cast<std::byte *>(controller) + 0x398, callable(function, 3));
+}
+
+void end_force_choice(bool tell) {
+  auto &choice = force_choice;
+  if (!std::exchange(choice.open, false))
+    return;
+  choice.dialog = nullptr;
+  if (choice.over_council_menu)
+    show_council_menu(true);
+  if (!tell)
+    return;
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    epoch = game_publication.epoch;
+  }
+  if (ensure_application())
+    dispatch_personal_activity(Event::ConfirmAnswered, choice.token, choice.answer, epoch);
+}
+
+std::uintptr_t force_call(ForceCallable *self, void **argument) {
+  const auto module = native_ui_module;
+  auto &choice = force_choice;
+  switch (self->kind) {
+  case 0:
+    fill_force_map(argument ? *argument : nullptr);
+    break;
+  case 1: {
+    void *controller = choice.dialog ? native_field<void *>(choice.dialog, 0x1F0) : nullptr;
+    void *picker = controller ? native_field<void *>(controller, 0x1D8) : nullptr;
+    const auto *handle = picker ? native_field<const std::uint32_t *>(picker, 0x2B8) : nullptr;
+    auto **heads = *reinterpret_cast<void ***>(module + 0x34C8630);
+    void **node = heads && handle && *handle < *reinterpret_cast<std::uint32_t *>(module + 0x34C8660)
+                      ? static_cast<void **>(heads[*handle])
+                      : nullptr;
+    if (!node || !node[0])
+      break; // nothing picked yet
+    choice.answer = native_field<std::uint8_t>(node[0], 8) + 1;
+    close_force_map();
+    break;
+  }
+  case 2:
+    close_force_map();
+    break;
+  case 4:
+    end_force_choice(true);
+    break;
+  default:
+    break;
+  }
+  return 0;
+}
+
+// 0 when it cannot be shown, 1 when queued (the answer comes as Event::ConfirmAnswered), 2 + the answer
+// when the map has been shown and closed (inside an event).
+int choose_force_on_map(std::int32_t token, bool over_council_menu, const std::uint8_t *forces, std::size_t count,
+                         const wchar_t *caption) {
+  const auto module = native_ui_module;
+  auto &choice = force_choice;
+  if (choice.open || !*reinterpret_cast<std::byte **>(module + 0x2E98BC8))
+    return 0;
+  choice.token = token;
+  choice.over_council_menu = over_council_menu;
+  choice.forces.assign(forces, forces + count);
+  choice.dialog = nullptr;
+  choice.answer = 0;
+  wcsncpy_s(choice.caption, caption, _TRUNCATE);
+  choice.open = true;
+
+  alignas(16) std::array<std::byte, 0xA0> setup{};
+  reinterpret_cast<void (*)(void *)>(module + 0x16630)(setup.data());
+  native_field<std::uint16_t>(setup.data(), 0) = 1;
+  native_field<const wchar_t *>(setup.data(), 8) = choice.caption;
+  native_field<std::int32_t>(setup.data(), 0x44) = 0x50A;
+  native_field<std::uint64_t>(setup.data(), 0x98) = 1;
+  alignas(16) std::array<void *, 8> built{};
+  built[7] = new (built.data()) ForceCallable{force_vtable, 0};
+  reinterpret_cast<void (*)(void *, void *)>(module + 0x10830)(setup.data() + 0x58, built.data());
+
+  if (over_council_menu)
+    show_council_menu(false);
+  alignas(16) std::array<void *, 8> ended{};
+  void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
+  const auto push = reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0x32E70);
+  const auto *name = reinterpret_cast<const char *>(module + 0x20A01A0);
+  // With the event runner present (the game's logic thread) the map is waited for the way 0x19B2570 does
+  // it: the state ends with the game's own callable {module +0x26A7A18, runner}, which wakes the runner's
+  // waiter (runner +0x50). Returning before that lets the caller's screen be drawn over the map.
+  if (void *runner = native_field<void *>(manager, 0x48)) {
+    ended[0] = reinterpret_cast<void *>(module + 0x26A7A18);
+    ended[1] = runner;
+    ended[7] = ended.data();
+    push(manager, name, setup.data(), ended.data());
+    if (auto *waiter = native_field<std::byte *>(runner, 0x50)) {
+      const DispatchYield yield;
+      reinterpret_cast<std::atomic<std::int32_t> *>(waiter + 0x70)->exchange(1);
+      (*reinterpret_cast<void (**)(void *)>(module + 0x1FC2130))(native_field<void *>(waiter, 0x60));
+      (*reinterpret_cast<void (**)(void *, std::uint32_t)>(module + 0x1FC21C0))(
+          native_field<void *>(native_field<void *>(waiter, 8), 0x20), 0xFFFFFFFF);
+    }
+    end_force_choice(false);
+    return 2 + choice.answer;
+  }
+  ended[7] = new (ended.data()) ForceCallable{force_vtable, 4};
+  push(manager, name, setup.data(), ended.data());
+  // The state copied the setup's function; ours is stored in place and owns nothing.
+  return 1;
 }
 
 // ShowTurningPoint: the game's turning-point (전기) activation sequence with our own text.
@@ -1059,6 +1342,23 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     if (target > 1 || !data || !bytes || bytes > 51)
       return static_cast<int>(Status::InvalidApi);
     return show_city_map(static_cast<const std::uint8_t *>(data), bytes, target == 1) ? 1 : 0;
+  }
+  if (operation == Operation::SetHeaderCaption) {
+    if (target > 1 || (bytes && !data))
+      return static_cast<int>(Status::InvalidApi);
+    return set_header_caption(static_cast<const std::byte *>(data), bytes, target == 1) ? 1 : 0;
+  }
+  if (operation == Operation::ChooseForceOnMap) {
+    const std::size_t count = (target >> 8) & 0xFF;
+    if ((target & 0xFFFF00FE) || !data || !count || bytes <= count + sizeof(wchar_t) ||
+        (bytes - count) % sizeof(wchar_t))
+      return static_cast<int>(Status::InvalidApi);
+    std::wstring caption((bytes - count) / sizeof(wchar_t), L'\0');
+    std::memcpy(caption.data(), static_cast<const std::byte *>(data) + count, bytes - count);
+    if (caption.back() != L'\0')
+      return static_cast<int>(Status::InvalidApi);
+    return choose_force_on_map(static_cast<std::int32_t>(target >> 32), target & 1,
+                               static_cast<const std::uint8_t *>(data), count, caption.c_str());
   }
   if (operation == Operation::ShowConfirm) {
     if ((target >> 32) != 0 || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))

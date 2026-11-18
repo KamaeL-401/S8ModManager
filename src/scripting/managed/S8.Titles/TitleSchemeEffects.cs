@@ -64,15 +64,6 @@ public sealed partial class TitleMod
         SchemeEffects.Check(LoadSchemes(), LoadSchemeOps(), LoadSchemeEffects(), scheme, context.Force,
             context.HasAuthority, context.OfficerActionPoints, targetForce, cities, SchemeMonth());
 
-    private UiRow TimedRow(int index, TimedScheme scheme, WorkContext context)
-    {
-        var schemes = LoadSchemes();
-        return new UiRow(index, scheme.Name,
-            $"재고 {SchemeWorkshop.StockOf(schemes, context.Force, scheme.Id)} · 행동력 {SchemeOperations.UseActionPoints}" +
-            $" · {scheme.Months}개월 · 실행 {OfficerName(context.Officer)}\n{scheme.Summary.Replace('\n', ' ')}" +
-            (SchemeWorkshop.Knows(schemes, context.Force, scheme.Id) ? "" : " (미연구)"));
-    }
-
     // 자기 세력용은 바로 묻고, 적에게 쓰는 것은 주인공이 있는 도시와 이어진 세력 가운데서 고른다.
     private void ChooseTimedTarget(WorkContext context, TimedScheme scheme)
     {
@@ -92,6 +83,12 @@ public sealed partial class TitleMod
             return;
         }
 
+        if (scheme.Target == TimedTarget.EnemyForce)
+        {
+            ChooseTimedForce(context, scheme);
+            return;
+        }
+
         var forces = World.City(context.City).AdjacentCityIds.Select(CityForce).OfType<byte>()
             .Where(force => force != context.Force).Distinct().Order().ToList();
         if (forces.Count == 0)
@@ -100,23 +97,62 @@ public sealed partial class TitleMod
             return;
         }
 
-        var list = schemeScene!.Create("SchemeTimed");
-        list.Closing = (accepted, index) =>
+        UseOnNeighbour(context, scheme.Name,
+            forces.Select(force => (force,
+                CheckTimed(context, scheme, force, TimedCities(scheme, context.City, context.Force, force)))).ToList(),
+            always: false, (current, target) => UseTimed(current, scheme, current.City, target));
+    }
+
+    // 적에게 거는 비책의 대상 세력을 정해 발동한다. 쓸 수 있는 대상이 하나뿐이면 묻지 않고 바로 발동하고,
+    // 여럿이거나 always 이면 지도에서 세력을 고르게 한다. 일람에서 온 것이라 일람부터 닫는다. 지도는 평정
+    // 화면이 한가해졌을 때 띄운다(RunFromMenu).
+    private void UseOnNeighbour(WorkContext context, string name, IReadOnlyList<(byte Force, string? Reason)> candidates,
+        bool always, System.Action<WorkContext, byte> use)
+    {
+        if (candidates.Count == 0)
         {
-            if (accepted && index >= 0 && index < forces.Count)
-                RunFromMenu(current => UseTimed(current, scheme, current.City, forces[index]));
-        };
-        list.Show(DialogKind.List, $"{scheme.Name} 대상",
-            forces.Select((force, index) =>
+            EventEffects.Say(World, context.Officer, "이웃한 적 도시가 없습니다.");
+            return;
+        }
+        var forces = candidates.Where(candidate => candidate.Reason is null).Select(candidate => candidate.Force)
+            .Distinct().ToList();
+        if (forces.Count == 0)
+        {
+            EventEffects.Say(World, context.Officer, candidates[0].Reason!);
+            return;
+        }
+
+        closeSchemeList?.Invoke();
+        if (forces.Count == 1 && !always)
+        {
+            RunFromMenu(current => use(current, forces[0]));
+            return;
+        }
+        RunFromMenu(_ =>
+        {
+            ShowSchemeCaption(true);
+            if (!World.ChooseForce(forces, $"{name}을 걸 세력을 골라 주십시오", chosen =>
+                {
+                    ShowSchemeCaption(false);
+                    if (chosen is { } target && forces.Contains(target))
+                        RunFromMenu(current => use(current, target));
+                }, overCouncilMenu: true))
             {
-                var cities = TimedCities(scheme, context.City, context.Force, force);
-                string where = scheme.Target == TimedTarget.EnemyForce
-                    ? $"세력 전체 · 도시 {cities.Count}곳"
-                    : string.Join(", ", cities.Select(CityName));
-                return new UiRow(index, ForceName(force),
-                    where + (CheckTimed(context, scheme, force, cities) is { } reason ? $"\n{reason}" : ""));
-            }).ToArray(),
-            caption: $"재고 1 · 행동력 {SchemeOperations.UseActionPoints}\n{CityName(context.City)}에서 발동합니다. 대상을 고르고 결정을 눌러 주십시오");
+                ShowSchemeCaption(false);
+                AskPendingCounter();
+            }
+        });
+    }
+
+    // 세력 하나에 거는 비책(봉인지책)의 대상은 지도에서 고른다. 고를 수 있는 것은 우리 세력의 도시와 길이
+    // 이어진 세력이다. 지도는 일람 창을 닫고 평정 화면이 한가해졌을 때 띄운다(RunFromMenu).
+    private void ChooseTimedForce(WorkContext context, TimedScheme scheme)
+    {
+        var neighbours = CitiesOf(context.Force).SelectMany(city => World.City(city).AdjacentCityIds)
+            .Select(CityForce).OfType<byte>().Where(force => force != context.Force).Distinct().Order().ToList();
+        UseOnNeighbour(context, scheme.Name,
+            neighbours.Select(force => (force, CheckTimed(context, scheme, force, CitiesOf(force)))).ToList(),
+            always: true, (current, target) => UseTimed(current, scheme, current.City, target));
     }
 
     // 플레이어와 AI 가 함께 쓰는 실행. 차례는 이간(UseAlienation)과 같다.

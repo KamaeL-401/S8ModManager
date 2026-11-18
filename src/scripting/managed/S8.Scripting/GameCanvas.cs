@@ -4,7 +4,7 @@ namespace S8.Scripting;
 
 public sealed unsafe class GameCanvas
 {
-    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage }
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect }
 
     public int Owner { get; } = Native.NewUiId();
 
@@ -21,6 +21,15 @@ public sealed unsafe class GameCanvas
     {
         int passive = 2;
         Call(Command.Open, &passive, sizeof(int));
+    }
+
+    /// Opens over the List dialog this mod is showing, without taking focus or input: for pictures and
+    /// text beside it. Only valid while that dialog is open; false when it cannot open (another canvas is
+    /// still up). Close it when the dialog closes.
+    public bool OpenOverDialog()
+    {
+        int over = 3;
+        return Call(Command.Open, &over, sizeof(int)) == 0;
     }
 
     public void RevealWithFade() => Call(Command.RevealWithFade);
@@ -131,6 +140,31 @@ public sealed unsafe class GameCanvas
     {
         int* request = stackalloc int[] { node, x, y };
         Call(Command.SetPosition, request, 3 * sizeof(int));
+    }
+
+    /// Slides a node to (x, y) over the given time, slow at both ends. A later move of the same
+    /// node replaces this one.
+    public void MoveNode(int node, int x, int y, int milliseconds)
+    {
+        int* request = stackalloc int[] { node, x, y, milliseconds };
+        Call(Command.MoveNode, request, 4 * sizeof(int));
+    }
+
+    /// Slides an image to (x, y) and its own size from the given place and size. endImage (-1 for none)
+    /// is the picture it takes once it is there.
+    public void MoveNode(int node, int x, int y, int milliseconds, (int X, int Y, int Width, int Height) from,
+        int endImage = -1)
+    {
+        int* request = stackalloc int[] { node, x, y, milliseconds, from.X, from.Y, from.Width, from.Height, endImage };
+        Call(Command.MoveNode, request, 9 * sizeof(int));
+    }
+
+    /// Where an image is and how large it is drawn right now, mid-move included.
+    public (int X, int Y, int Width, int Height) NodeRect(int node)
+    {
+        long packed = Call(Command.NodeRect, &node, sizeof(int));
+        return ((int)(packed & 0xFFFF), (int)(packed >> 16 & 0xFFFF), (int)(packed >> 32 & 0xFFFF),
+            (int)(packed >> 48 & 0xFFFF));
     }
 
     public void SetImage(int node, int image) => SetImage(node, image, independent: false);

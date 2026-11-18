@@ -142,6 +142,8 @@ public sealed unsafe class DialogComponent : Component
     public Action<int>? TreeClicked;
     // Raised with the new tab index when the player switches a form tab.
     public Action<int>? TabChanged;
+    // List dialogs: the mouse came over the row with this action.
+    public Action<int>? Hovered;
 
     public void Show(
         DialogKind kind,
@@ -151,7 +153,8 @@ public sealed unsafe class DialogComponent : Component
         string caption = "항목을 선택해 주십시오",
         IReadOnlyList<int>? initialSelection = null,
         ushort sourceCityId = 0,
-        IReadOnlyList<string>? tabs = null)
+        IReadOnlyList<string>? tabs = null,
+        bool cardColumns = false)
     {
         if (kind is not (DialogKind.Form or DialogKind.CompactForm) && rows.Any(row => !row.Enabled))
             throw new ArgumentException("Disabled rows require a form dialog.", nameof(rows));
@@ -196,6 +199,8 @@ public sealed unsafe class DialogComponent : Component
                     Caption = c,
                     Rows = r,
                     Count = rows.Count,
+                    // A List of 비책 and 설명, narrower and moved right: room for a picture on its left.
+                    Padding = cardColumns && kind == DialogKind.List ? 1 : 0,
                     Selection = selected,
                     SelectionCount = selection.Length
                 };
@@ -354,6 +359,9 @@ public sealed unsafe class DialogComponent : Component
                 break;
             case ScriptEvent.TabChanged:
                 TabChanged?.Invoke(value);
+                break;
+            case ScriptEvent.RowHovered:
+                Hovered?.Invoke(value);
                 break;
         }
     }

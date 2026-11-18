@@ -84,7 +84,8 @@ public enum ScriptEvent
     TitleScreenShown,
     OfficerBasicRowRequested,
     PlayerReady,
-    ConfirmAnswered
+    ConfirmAnswered,
+    RowHovered
 }
 
 internal enum Operation
@@ -198,7 +199,9 @@ internal enum Operation
     ShowConfirm,
     ShowCityMap,
     ShowTurningPoint,
-    SetTurningPointPictures
+    SetTurningPointPictures,
+    ChooseForceOnMap,
+    SetHeaderCaption
 }
 
 [StructLayout(LayoutKind.Sequential)]

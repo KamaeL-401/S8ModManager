@@ -37,11 +37,11 @@ public static class SchemeEffects
 
     public static IReadOnlyList<TimedScheme> All { get; } =
     [
-        new(Seal, "봉인책", "seal", "적 세력의 비책을 봉하고\n걸려 있던 효과를 푼다", TimedTarget.EnemyForce, 2, SealGuard),
-        new(Plunder, "수탈책", "plunder", "이웃한 적 도시의 수입을\n빼앗아 온다", TimedTarget.EnemyRegion, 3, PlunderGuard),
-        new(Rabble, "오합책", "rabble", "이웃한 적 도시의\n징병을 어지럽힌다", TimedTarget.EnemyRegion, 3, RabbleGuard),
-        new(Wealth, "구재책", "wealth", "세력의 모든 도시가\n수입을 더 거둔다", TimedTarget.Self, 3, null),
-        new(Granary, "점량책", "granary", "봉록을 주지 않고\n군량을 더 거둔다", TimedTarget.Self, 3, null),
+        new(Seal, "봉인지책", "seal", "적 세력의 비책을 봉하고\n걸려 있던 효과를 푼다", TimedTarget.EnemyForce, 2, SealGuard),
+        new(Plunder, "수탈지책", "plunder", "이웃한 적 도시의 수입을\n빼앗아 온다", TimedTarget.EnemyRegion, 3, PlunderGuard),
+        new(Rabble, "오합지책", "rabble", "이웃한 적 도시의\n징병을 어지럽힌다", TimedTarget.EnemyRegion, 3, RabbleGuard),
+        new(Wealth, "구재지책", "wealth", "세력의 모든 도시가\n수입을 더 거둔다", TimedTarget.Self, 3, null),
+        new(Granary, "점량지책", "granary", "봉록을 주지 않고\n군량을 더 거둔다", TimedTarget.Self, 3, null),
     ];
 
     public static TimedScheme? Find(string id) => All.FirstOrDefault(scheme => scheme.Id == id);

@@ -139,13 +139,43 @@ namespace s8::scripting {
 
     static_assert(sizeof(NativeListColumn) == 0x58);
 
-    std::array<NativeListColumn, 2> native_list_columns{
+    // The card list's row text is several cells with tabs between them. The tabs become ends of string
+    // in place, once, so a cell is a string inside the row's own text.
+    template <int Cell> const wchar_t *native_card_text(const NativeListRow *row) {
+      auto &text = const_cast<std::wstring &>(row->text);
+      std::replace(text.begin(), text.end(), L'\t', L'\0');
+      const wchar_t *cell = text.c_str(), *const end = cell + text.size();
+      for (int skipped = 0; skipped < Cell && cell < end; ++skipped)
+        cell += std::wcslen(cell) + 1;
+      return cell <= end ? cell : L"";
+    }
+
+    template <int Cell> NativeListCell *native_card_cell(NativeListCell *output, const NativeListRow *row) {
+      *output = {};
+      output->text = native_card_text<Cell>(row);
+      return output;
+    }
+
+    // Columns 0 and 1 are every list's. 2 to 5 are the card list's (DialogSpec.padding = 1): a table
+    // narrower by native_card_list_shift, which starts further right by as much (native_list_initialized)
+    // so that its left is free for a picture beside it.
+    std::array<NativeListColumn, 6> native_list_columns{
         {{0, 0, L"항목", 260, 1, native_list_label, nullptr, native_label_cell, nullptr, nullptr, nullptr, 0x10000FFFF,
           0},
          {1, 0, L"설명", 1140, 1, native_list_text, nullptr, native_text_cell, nullptr, nullptr, nullptr, 0x10000FFFF,
-          0}}};
+          0},
+         {2, 0, L"비책", 220, 1, native_list_label, nullptr, native_label_cell, nullptr, nullptr, nullptr, 0x10000FFFF,
+          0},
+         {3, 0, L"재고", 90, 1, native_card_text<0>, nullptr, native_card_cell<0>, nullptr, nullptr, nullptr,
+          0x10000FFFF, 0},
+         {4, 0, L"기간", 150, 1, native_card_text<1>, nullptr, native_card_cell<1>, nullptr, nullptr, nullptr,
+          0x10000FFFF, 0},
+         {5, 0, L"설명", 750, 1, native_card_text<2>, nullptr, native_card_cell<2>, nullptr, nullptr, nullptr,
+          0x10000FFFF, 0}}};
+    constexpr int native_card_list_shift = 190;
 
     const std::array<int, 3> native_column_order{0, 1, -1};
+    const std::array<int, 5> native_card_column_order{2, 3, 4, 5, -1};
 
     struct NativeListTab {
       const int *columns;
@@ -155,6 +185,7 @@ namespace s8::scripting {
 
     // The dialog resolves message IDs in-place; 0xFFFF keeps the supplied label.
     std::array<NativeListTab, 2> native_list_tabs{{{native_column_order.data(), L"기본", 0xFFFF}, {}}};
+    std::array<NativeListTab, 2> native_card_tabs{{{native_card_column_order.data(), L"비책", 0xFFFF}, {}}};
 
     struct NativeUiPublication {
       domain::GameEpoch epoch{};
@@ -167,6 +198,7 @@ namespace s8::scripting {
     std::uintptr_t native_ui_module = 0;
     ui_detail::Hook native_ui_select_hook{};
     ui_detail::Hook native_ui_dialog_hook{};
+    ui_detail::Hook native_list_init_hook{};
     ui_detail::Hook native_ui_close_hook{};
     ui_detail::Hook native_ui_input_hook{};
     ui_detail::Hook native_ui_input_event_hook{};
@@ -217,6 +249,8 @@ namespace s8::scripting {
         int column;
       };
       std::vector<ListPane> list_panes;
+      int hovered_row = -1; // List dialogs: the row under the mouse, see update_dialog_overlay
+      bool card_columns = false; // List dialogs: the card list's columns (DialogSpec.padding = 1)
       int tab = 0;
 
       std::wstring title, caption, input_initial;
@@ -277,6 +311,7 @@ namespace s8::scripting {
     void native_tree_back_clicked(void *callback, void **argument);
     void update_native_window(void *window, void *event);
     void update_native_tree_dialog(void *dialog, void *event);
+    void update_dialog_overlay();
     bool native_window_dirty(void *window);
     void native_window_exit(void *state);
     void native_tree_visual(void *gem, int animation);
@@ -661,6 +696,61 @@ namespace s8::scripting {
                                                                                &changed);
     }
 
+    // The dialog hands its list a place and a size (CCmnInfoList's init, 0x5C700; 256, 237, 1420 by 629
+    // for this dialog). The card list starts further right and is narrower by as much.
+    using NativeListInit = void (*)(void *, int, int, int, int, void *, void *, int, void *, void *, void *, int,
+                                    void *, int, int);
+    void native_list_initialized(void *list, int x, int y, int width, int height, void *dialog, void *rows, int count,
+                                 void *tabs, void *columns, void *fifth, int sixth, void *seventh, int eighth,
+                                 int ninth) {
+      if (columns == native_list_columns.data() && !native_ui_session.frames.empty() &&
+          native_ui_session.frame().card_columns) {
+        x += native_card_list_shift;
+        width -= native_card_list_shift;
+      }
+      reinterpret_cast<NativeListInit>(native_list_init_hook.original)(list, x, y, width, height, dialog, rows, count,
+                                                                       tabs, columns, fifth, sixth, seventh, eighth,
+                                                                       ninth);
+    }
+
+    // A pane keeps its place (four floats) at *(pane+0xE8)+0x30, which 0x9ECB0 sets.
+    void shift_native_pane(void *pane, float right) {
+      void *place = pane ? native_field<void *>(pane, 0xE8) : nullptr;
+      if (!place)
+        return;
+      std::array<float, 4> moved{};
+      std::memcpy(moved.data(), static_cast<std::byte *>(place) + 0x30, sizeof(moved));
+      moved[0] += right;
+      reinterpret_cast<void (*)(void *, const float *)>(native_ui_module + 0x9ECB0)(pane, moved.data());
+    }
+
+    // The card list's table starts further right (native_list_initialized). Its white panel and the tabs
+    // follow it, so that the paper shows on their left. The panel is the dialog's pane 4 (a framed
+    // picture, kind 3, 1428 wide); the tabs are a layout of their own, which keeps its place at +0x20
+    // and its root pane at +0xA0, and whose pane 0 is the line under them (kind 3, 1448 wide).
+    void narrow_card_list_frame(void *dialog) {
+      constexpr int panel_index = 4, panel_width = 1428;
+      auto **panes = native_field<void **>(dialog, 0x148);
+      void *panel = panes && native_field<int>(dialog, 0x150) > panel_index ? panes[panel_index] : nullptr;
+      if (panel && native_field<std::uint8_t>(panel, 0x112) == 3 &&
+          native_field<std::uint16_t>(panel, 0xF0) == panel_width) {
+        native_field<std::uint16_t>(panel, 0xF0) = static_cast<std::uint16_t>(panel_width - native_card_list_shift);
+        shift_native_pane(panel, static_cast<float>(native_card_list_shift));
+      }
+      if (void *tabs = native_field<void *>(dialog, 0x268)) {
+        native_field<float>(tabs, 0x20) += static_cast<float>(native_card_list_shift);
+        shift_native_pane(native_field<void *>(tabs, 0xA0), static_cast<float>(native_card_list_shift));
+        constexpr int rule_width = 1448;
+        auto **parts = native_field<void **>(tabs, 0x148);
+        void *rule = parts && native_field<int>(tabs, 0x150) > 0 ? parts[0] : nullptr;
+        // The game's own width setter (0x1D15CA0) keeps the pane's left where it is.
+        if (rule && native_field<std::uint8_t>(rule, 0x112) == 3 &&
+            native_field<std::uint16_t>(rule, 0xF0) == rule_width)
+          reinterpret_cast<void (*)(void *, int, bool)>(native_ui_module + 0x1D15CA0)(
+              rule, rule_width - native_card_list_shift, true);
+      }
+    }
+
     void native_ui_dialog_initialized(void *dialog, void *config) {
       reinterpret_cast<void (*)(void *, void *)>(native_ui_dialog_hook.original)(dialog, config);
       refresh_scene_backgrounds_if_stale(); // a loaded or new game, before its first scene
@@ -794,6 +884,8 @@ namespace s8::scripting {
                                                                                &footer_clicked);
 
       if (list_page) {
+        if (session.frame().card_columns)
+          narrow_card_list_frame(dialog);
         reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x38550)(dialog, true);
         return;
       }
@@ -1185,6 +1277,7 @@ namespace s8::scripting {
       auto &frame = session.frame();
       frame.script_owner = spec.owner;
       frame.confirm_closes = spec.confirm_closes != 0;
+      frame.card_columns = page == NativeDialogStyle::List && spec.padding == 1;
       frame.title = spec.title;
       frame.caption = spec.caption;
       if (spec.selection_count)
@@ -1307,7 +1400,8 @@ namespace s8::scripting {
       reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1A870)(config.data());
       native_field<void *>(config.data(), 0) = session.frame().native_rows.data();
       native_field<const void *>(config.data(), 8) =
-          session.frame().tab_config.empty() ? native_list_tabs.data() : session.frame().tab_config.data();
+          !session.frame().tab_config.empty() ? session.frame().tab_config.data() :
+          session.frame().card_columns ? native_card_tabs.data() : native_list_tabs.data();
       native_field<int>(config.data(), 0x10) = static_cast<int>(session.frame().visible.size());
       native_field<const void *>(config.data(), 0x18) = native_list_columns.data();
       native_field<int>(config.data(), 0x20) = page == NativeDialogStyle::MultiSelect ? 2 : 1;
@@ -1813,6 +1907,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1635AC0, reinterpret_cast<void *>(&turning_point_effect_make), &turning_point_effect_hook},
         {0x1634900, reinterpret_cast<void *>(&turning_point_effect_update), &turning_point_effect_update_hook},
         {0x132C750, reinterpret_cast<void *>(&turning_point_state_update), &turning_point_state_hook},
+        {0x1683320, reinterpret_cast<void *>(&header_caption_number), &header_caption_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
         {0xB10A0, reinterpret_cast<void *>(&copy_battle_personality_page), &battle_personality_page_hook},
@@ -1871,6 +1966,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1631F60, reinterpret_cast<void *>(&native_ui_button_hover), &native_ui_button_hover_hook},
         {0x1D154E0, reinterpret_cast<void *>(&native_ui_set_text), &native_ui_set_text_hook},
         {0x392D0, reinterpret_cast<void *>(&native_ui_dialog_initialized), &native_ui_dialog_hook},
+        {0x5C700, reinterpret_cast<void *>(&native_list_initialized), &native_list_init_hook},
         {0x294B0, reinterpret_cast<void *>(&native_ui_dialog_closed), &native_ui_close_hook},
         {0x1EC60B0, reinterpret_cast<void *>(&native_ui_input_initialized), &native_ui_input_hook},
         {0x1EC65E0, reinterpret_cast<void *>(&native_ui_input_event), &native_ui_input_event_hook},
