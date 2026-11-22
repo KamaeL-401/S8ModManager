@@ -446,15 +446,8 @@ void update_officer_badge_tooltips() {
     if (!page.visible)
       continue;
     int hovered = -1;
-    HWND window = GetForegroundWindow();
-    DWORD pid = 0;
-    GetWindowThreadProcessId(window, &pid);
-    POINT cursor{};
-    RECT bounds{};
-    if (pid == GetCurrentProcessId() && GetCursorPos(&cursor) && ScreenToClient(window, &cursor) &&
-        GetClientRect(window, &bounds) && bounds.right > 0 && bounds.bottom > 0) {
-      const auto x = static_cast<std::int64_t>(cursor.x) * 1920 / bounds.right;
-      const auto y = static_cast<std::int64_t>(cursor.y) * 1080 / bounds.bottom;
+    std::int64_t x = 0, y = 0;
+    if (game_cursor(x, y)) {
       for (int i = 0; i < officer_badge_count; ++i) {
         const auto &badge = page.badges[i];
         const auto [left, top] = officer_badge_position(i);

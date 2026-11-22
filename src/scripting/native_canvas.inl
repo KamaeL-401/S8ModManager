@@ -284,13 +284,9 @@ void update_native_canvas(void *city_layout) {
     dispatch_mod_event(scripting::Event::Click, canvas.owner, -1);
     return;
   }
-  POINT cursor{};
-  RECT bounds{};
-  if (!GetCursorPos(&cursor) || !ScreenToClient(window, &cursor) ||
-      !GetClientRect(window, &bounds) || !bounds.right || !bounds.bottom)
+  std::int64_t x = 0, y = 0;
+  if (!game_cursor(x, y))
     return;
-  const auto x = static_cast<std::int64_t>(cursor.x) * 1920 / bounds.right;
-  const auto y = static_cast<std::int64_t>(cursor.y) * 1080 / bounds.bottom;
   int action = -1;
   for (const auto &node : canvas.nodes) {
     if (node.action < 0 ||
@@ -969,15 +965,8 @@ void update_dialog_overlay() {
     return;
   constexpr int first_top = 290, pitch = 48, page_rows = 12, left = 267, right = 1659;
   int row = -1;
-  HWND window = GetForegroundWindow();
-  DWORD pid = 0;
-  GetWindowThreadProcessId(window, &pid);
-  POINT cursor{};
-  RECT bounds{};
-  if (pid == GetCurrentProcessId() && GetCursorPos(&cursor) && ScreenToClient(window, &cursor) &&
-      GetClientRect(window, &bounds) && bounds.right && bounds.bottom) {
-    const auto x = static_cast<std::int64_t>(cursor.x) * 1920 / bounds.right;
-    const auto y = static_cast<std::int64_t>(cursor.y) * 1080 / bounds.bottom;
+  std::int64_t x = 0, y = 0;
+  if (game_cursor(x, y)) {
     if (x >= left + (frame.card_columns ? native_card_list_shift : 0.0f) && x < right && y >= first_top && y < first_top + pitch * page_rows)
       row = static_cast<int>((y - first_top) / pitch);
   }

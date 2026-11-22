@@ -103,8 +103,21 @@ bool game_cursor(std::int64_t &x, std::int64_t &y) {
   if (!GetCursorPos(&cursor) || !ScreenToClient(window, &cursor) || !GetClientRect(window, &bounds) ||
       !bounds.right || !bounds.bottom)
     return false;
-  x = static_cast<std::int64_t>(cursor.x) * 1920 / bounds.right;
-  y = static_cast<std::int64_t>(cursor.y) * 1080 / bounds.bottom;
+  // The game keeps the layout 16:9 inside its render size and leaves bars on the wider side (its own
+  // conversion is at 17EC4B6), so a plain stretch is only right at 16:9.
+  const auto screen = *reinterpret_cast<void **>(native_ui_module + 0x2EA67D8);
+  double width = screen ? native_field<std::int32_t>(screen, 0x10) : 0;
+  double height = screen ? native_field<std::int32_t>(screen, 0x14) : 0;
+  if (width <= 0 || height <= 0)
+    width = 1920, height = 1080;
+  const double across = cursor.x * width / bounds.right, down = cursor.y * height / bounds.bottom;
+  if (width * 9 > height * 16) {
+    x = static_cast<std::int64_t>((across - (width - height * 16 / 9) / 2) * 1080 / height);
+    y = static_cast<std::int64_t>(down * 1080 / height);
+  } else {
+    x = static_cast<std::int64_t>(across * 1920 / width);
+    y = static_cast<std::int64_t>((down - (height - width * 9 / 16) / 2) * 1920 / width);
+  }
   return true;
 }
 
