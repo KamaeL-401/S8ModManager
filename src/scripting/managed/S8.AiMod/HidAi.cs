@@ -2,12 +2,12 @@ using System.Text;
 using System.Text.RegularExpressions;
 using S8.Scripting;
 
-namespace S8.ManagerMod;
+namespace S8.AiMod;
 
 // The "인공지능" tab's switch for hid.dll's own AI patches. hid.dll reads its
 // choices from S8RPK_cheat_config.json in the game folder; while the switch is on
 // every "ai_combat_*" choice there is kept false, so hid.dll leaves the AI sites to
-// this manager. The choices as they were are kept in scripts/ai_hid_choices.txt and
+// this mod. The choices as they were are kept in scripts/ai_hid_choices.txt and
 // put back when the switch goes off. Nothing else in that file is touched.
 public static partial class HidAi
 {

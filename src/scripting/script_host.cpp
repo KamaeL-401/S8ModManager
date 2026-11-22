@@ -86,11 +86,6 @@ namespace {
       return read_mod_list(data, bytes);
     if (operation == Operation::SetModEnabled)
       return set_mod_enabled(argument, data, bytes);
-    if (operation == Operation::SetOptionsTab && (!calling_mod || !may_set_options_tab(*calling_mod))) {
-      log(L"모드 관리가 아닌 모드의 환경설정 탭 등록을 거부했습니다.");
-      return -1;
-    }
-
     if ((operation >= Operation::GetPersonality && operation <= Operation::WriteMemory) ||
         operation == Operation::GetGemCategory) {
       const auto session = current->invoke(Operation::GetSession, 0, 0, nullptr, 0);

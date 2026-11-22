@@ -1,3 +1,4 @@
+using S8.AiMod;
 using S8.ManagerMod;
 using S8.Scripting;
 

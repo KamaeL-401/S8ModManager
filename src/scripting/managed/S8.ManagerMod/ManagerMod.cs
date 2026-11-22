@@ -34,22 +34,6 @@ public sealed class ManagerMod : ScriptMod
             "【개발 모드】\n켜 두면 게임을 켠 채로 Lua 모드의 .lua 파일을 저장했을 때\n그 모드를 다음 사건 때 다시 불러옵니다.\n\n모드를 만들 때만 켜십시오. 끄면 파일을 살피지 않습니다.",
             Toggle, DeveloperMode.IsOn(Context.GameDirectory) ? 1 : 0));
         SetOptionsTab("모드", rows, Changed);
-        // Again on every refresh: the game may not have filled its settings on load.
-        HidAi.ApplySaved(Context.GameDirectory);
-        AiProfile.Apply(Context.GameDirectory);
-        SetOptionsTab("인공지능",
-            [.. AiProfile.Rows(Context.GameDirectory), HidAi.RowOf(Context.GameDirectory)], AiChanged);
-    }
-
-    // A toggle applies at once.
-    // A tab can only be registered again on a load event, so a refused item shows as
-    // unusable the next time the rows are rebuilt.
-    private void AiChanged(int action, int choice)
-    {
-        if (action == HidAi.Row)
-            HidAi.Set(Context.GameDirectory, choice == 1);
-        else
-            AiProfile.Set(Context.GameDirectory, action, choice);
     }
 
     // The manager lists skipped mods first, so a toggle reorders its list. Rows on

@@ -1,7 +1,7 @@
 using System.Globalization;
 using S8.Scripting;
 
-namespace S8.ManagerMod;
+namespace S8.AiMod;
 
 // The "인공지능" tab. One row picks the level of the computer forces' strategy:
 //   기본   the game as it is;
