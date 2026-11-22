@@ -1,0 +1,36 @@
+=== 자리 1D9E510 (함수 1D9E3B0)
+--- 원본
+   1D9E4F8  test     al, al
+   1D9E4FA  je       0x141d9e517
+   1D9E4FC  mov      edx, dword ptr [rbx + 0xc]
+   1D9E4FF  lea      r8, [rsp + 0x50]
+   1D9E504  lea      rcx, [r15 + 0x5d0]
+   1D9E50B  call     0x141e129c0
+>> 1D9E510  test     al, al
+   1D9E512  jne      0x141d9e517
+   1D9E514  inc      r14d
+   1D9E517  add      rbx, 0x28
+   1D9E51B  cmp      rbx, rdi
+   1D9E51E  jne      0x141d9e4f0
+   1D9E520  mov      r15, qword ptr [rsp + 0x20]
+   1D9E525  test     r12b, r12b
+   1D9E528  mov      r12, qword ptr [rsp + 0x38]
+   1D9E52D  je       0x141d9e538
+   1D9E52F  cmp      r14d, r13d
+   1D9E532  setae    bpl
+   1D9E536  jmp      0x141d9e540
+   1D9E538  cmp      r14d, 2
+   1D9E53C  cmovae   ebp, r13d
+   1D9E540  mov      r14, qword ptr [rsp + 0x28]
+   1D9E545  mov      rcx, qword ptr [rsi + 0x228]
+   1D9E54C  mov      edx, ebp
+--- 실행 중 변경 1D9E510-1D9E517: 84c0750341ffc6 -> e93b1b78029090  private(alloc 7FF750670000, prot 40)
+--- 끼워 넣은 코드 @7FF750670050
+   7FF750670050  test     al, al
+   7FF750670052  jne      0x7ff750670069   ; 7FF750670069
+   7FF750670054  inc      r14d
+   7FF750670057  test     r12b, r12b
+   7FF75067005A  je       0x7ff750670063   ; 7FF750670063
+   7FF75067005C  cmp      r14d, r13d
+   7FF75067005F  jae      0x7ff750670077   ; 7FF750670077
+   7FF750670061  jmp      0x7ff750670069   ; 7FF750670069

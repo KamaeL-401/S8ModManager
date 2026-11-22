@@ -1,0 +1,25 @@
+=== 자리 1E53BB2 (함수 1E52AB0)
+--- 원본
+   1E53B9B  je       0x141e540b7
+   1E53BA1  mov      rax, qword ptr [rsi]
+   1E53BA4  mov      rcx, rsi
+   1E53BA7  call     qword ptr [rax + 0x48]
+   1E53BAA  test     al, al
+   1E53BAC  je       0x141e540b7
+>> 1E53BB2  cmp      r14, rsi
+   1E53BB5  jne      0x141e540b7
+   1E53BBB  mov      r14, qword ptr [rsp + 0x50]
+   1E53BC0  test     r14, r14
+   1E53BC3  je       0x141e53f67
+   1E53BC9  mov      rax, qword ptr [r14]
+   1E53BCC  mov      rcx, r14
+   1E53BCF  call     qword ptr [rax + 0x48]
+   1E53BD2  test     al, al
+   1E53BD4  je       0x141e53f67
+   1E53BDA  mov      rdi, qword ptr [r14 + 0x10]
+   1E53BDE  test     rdi, rdi
+   1E53BE1  je       0x141e53f67
+   1E53BE7  mov      rax, qword ptr [rdi]
+   1E53BEA  mov      rcx, rdi
+   1E53BED  call     qword ptr [rax + 0x48]
+   1E53BF0  test     al, al

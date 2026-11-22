@@ -1,0 +1,27 @@
+=== 자리 1E3C5A4 (함수 1E3C4D0)
+--- 원본
+   1E3C58C  mov      eax, dword ptr [rax + 0x1b88]
+   1E3C592  sub      eax, ebx
+   1E3C594  add      eax, edi
+   1E3C596  cmp      eax, edi
+   1E3C598  jl       0x141e3c59e
+   1E3C59A  mov      eax, edi
+   1E3C59C  jmp      0x141e3c5a4
+   1E3C59E  test     eax, eax
+   1E3C5A0  cmovle   eax, r14d
+>> 1E3C5A4  sub      edi, eax
+   1E3C5A6  call     0x140685840
+   1E3C5AB  mov      ebx, dword ptr [rax + 0x1b8c]
+   1E3C5B1  mov      rax, qword ptr [rbp + 8]
+   1E3C5B5  mov      r9, rbp
+   1E3C5B8  mov      r8b, 3
+   1E3C5BB  mov      rdx, qword ptr [rax + 0x10]
+   1E3C5BF  lea      rcx, [rsp + 0x50]
+   1E3C5C4  call     0x141e2bd00
+   1E3C5C9  nop      
+   1E3C5CA  mov      dword ptr [rsp + 0x88], r14d
+   1E3C5D2  mov      dword ptr [rsp + 0x20], edi
+   1E3C5D6  mov      r9d, ebx
+   1E3C5D9  mov      r8, rsi
+   1E3C5DC  lea      rdx, [rsp + 0x40]
+--- 실행 중 변경 1E3C5A4-1E3C5A6: 2bf8 -> 89c7  

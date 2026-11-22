@@ -1,0 +1,99 @@
+=== 자리 1E37C24 (함수 1E37BC0)
+--- 원본
+   1E37C0C  mov      ebp, dword ptr [rax + 0x28]
+   1E37C0F  mov      rax, qword ptr [rdi]
+   1E37C12  mov      rcx, rdi
+   1E37C15  call     qword ptr [rax + 0x10]
+   1E37C18  cmp      dword ptr [rax + 0x58], ebp
+   1E37C1B  ja       0x141e37dda
+   1E37C21  mov      rcx, rdi
+>> 1E37C24  call     0x141e41810
+   1E37C29  mov      qword ptr [rsp + 0x78], rax
+   1E37C2E  cmp      eax, 0x80000000
+   1E37C33  je       0x141e37dda
+   1E37C39  shr      rax, 0x20
+   1E37C3D  cmp      eax, 0x80000000
+   1E37C42  je       0x141e37dda
+   1E37C48  mov      rax, qword ptr [rdi + 8]
+   1E37C4C  mov      byte ptr [rax + 0x5d], 1
+   1E37C50  mov      rax, qword ptr [rdi]
+   1E37C53  mov      rcx, rdi
+   1E37C56  call     qword ptr [rax + 0x78]
+   1E37C59  xor      r12d, r12d
+   1E37C5C  cmp      al, 1
+   1E37C5E  ja       0x141e37c70
+   1E37C60  movzx    ecx, al
+--- 실행 중 변경 1E37C25-1E37C29: e79b0000 -> d7836202  
+    (호출 대상만 바뀜) -> 7FF7505B0000
+--- 끼워 넣은 코드 @7FF7505B0000
+   7FF7505B0000  movabs   rax, 0x7ffded2d3910   ; HID.DLL+193910
+   7FF7505B000A  jmp      rax
+   7FF7505B000C  add      byte ptr [rax], al
+   7FF7505B000E  add      byte ptr [rax], al
+   7FF7505B0010  add      byte ptr [rax], al
+   7FF7505B0012  add      byte ptr [rax], al
+   7FF7505B0014  add      byte ptr [rax], al
+   7FF7505B0016  add      byte ptr [rax], al
+   7FF7505B0018  add      byte ptr [rax], al
+   7FF7505B001A  add      byte ptr [rax], al
+   7FF7505B001C  add      byte ptr [rax], al
+   7FF7505B001E  add      byte ptr [rax], al
+   7FF7505B0020  add      byte ptr [rax], al
+   7FF7505B0022  add      byte ptr [rax], al
+   7FF7505B0024  add      byte ptr [rax], al
+   7FF7505B0026  add      byte ptr [rax], al
+   7FF7505B0028  add      byte ptr [rax], al
+   7FF7505B002A  add      byte ptr [rax], al
+   7FF7505B002C  add      byte ptr [rax], al
+   7FF7505B002E  add      byte ptr [rax], al
+   7FF7505B0030  add      byte ptr [rax], al
+   7FF7505B0032  add      byte ptr [rax], al
+   7FF7505B0034  add      byte ptr [rax], al
+   7FF7505B0036  add      byte ptr [rax], al
+   7FF7505B0038  add      byte ptr [rax], al
+   7FF7505B003A  add      byte ptr [rax], al
+   7FF7505B003C  add      byte ptr [rax], al
+   7FF7505B003E  add      byte ptr [rax], al
+   7FF7505B0040  add      byte ptr [rax], al
+   7FF7505B0042  add      byte ptr [rax], al
+   7FF7505B0044  add      byte ptr [rax], al
+   7FF7505B0046  add      byte ptr [rax], al
+   7FF7505B0048  add      byte ptr [rax], al
+   7FF7505B004A  add      byte ptr [rax], al
+   7FF7505B004C  add      byte ptr [rax], al
+   7FF7505B004E  add      byte ptr [rax], al
+   7FF7505B0050  add      byte ptr [rax], al
+   7FF7505B0052  add      byte ptr [rax], al
+   7FF7505B0054  add      byte ptr [rax], al
+   7FF7505B0056  add      byte ptr [rax], al
+   7FF7505B0058  add      byte ptr [rax], al
+   7FF7505B005A  add      byte ptr [rax], al
+   7FF7505B005C  add      byte ptr [rax], al
+   7FF7505B005E  add      byte ptr [rax], al
+   7FF7505B0060  add      byte ptr [rax], al
+   7FF7505B0062  add      byte ptr [rax], al
+   7FF7505B0064  add      byte ptr [rax], al
+   7FF7505B0066  add      byte ptr [rax], al
+   7FF7505B0068  add      byte ptr [rax], al
+   7FF7505B006A  add      byte ptr [rax], al
+   7FF7505B006C  add      byte ptr [rax], al
+   7FF7505B006E  add      byte ptr [rax], al
+   7FF7505B0070  add      byte ptr [rax], al
+   7FF7505B0072  add      byte ptr [rax], al
+   7FF7505B0074  add      byte ptr [rax], al
+   7FF7505B0076  add      byte ptr [rax], al
+   7FF7505B0078  add      byte ptr [rax], al
+   7FF7505B007A  add      byte ptr [rax], al
+   7FF7505B007C  add      byte ptr [rax], al
+   7FF7505B007E  add      byte ptr [rax], al
+   7FF7505B0080  add      byte ptr [rax], al
+   7FF7505B0082  add      byte ptr [rax], al
+   7FF7505B0084  add      byte ptr [rax], al
+   7FF7505B0086  add      byte ptr [rax], al
+   7FF7505B0088  add      byte ptr [rax], al
+   7FF7505B008A  add      byte ptr [rax], al
+   7FF7505B008C  add      byte ptr [rax], al
+   7FF7505B008E  add      byte ptr [rax], al
+   7FF7505B0090  add      byte ptr [rax], al
+   7FF7505B0092  add      byte ptr [rax], al
+   7FF7505B0094  add      byte ptr [rax], al

@@ -1,0 +1,91 @@
+=== 자리 1E57250 (함수 1E57250)
+--- 원본
+>> 1E57250  mov      qword ptr [rsp + 8], rcx
+   1E57255  push     rbp
+   1E57256  push     rbx
+   1E57257  push     rsi
+   1E57258  push     rdi
+   1E57259  push     r12
+   1E5725B  push     r13
+   1E5725D  push     r14
+   1E5725F  push     r15
+   1E57261  lea      rbp, [rsp - 8]
+   1E57266  sub      rsp, 0x108
+   1E5726D  mov      qword ptr [rbp - 0x48], 0xfffffffffffffffe
+   1E57275  mov      rax, qword ptr [rip + 0x104194c]
+   1E5727C  lea      r9, [rax + 0x1edea0]
+   1E57283  mov      qword ptr [rsp + 0x68], r9
+   1E57288  lea      rdi, [r9 + 0x190]
+--- 실행 중 변경 1E57250-1E57261: 48894c2408555356574154415541564157 -> ff250000000000003ed5d7020000909090  private(alloc 2D7D53E0000, prot 40)
+--- 끼워 넣은 코드 @2D7D53E0000
+   2D7D53E0000  endbr64  
+   2D7D53E0004  push     r15
+   2D7D53E0006  push     r14
+   2D7D53E0008  push     r13
+   2D7D53E000A  push     r12
+   2D7D53E000C  push     rbp
+   2D7D53E000D  push     rdi
+   2D7D53E000E  push     rsi
+   2D7D53E000F  push     rbx
+   2D7D53E0010  sub      rsp, 0x118
+   2D7D53E0017  mov      r13, qword ptr [rip + 0x4b2]   ; [2D7D53E04D0] = SAN8RPK.exe+0
+   2D7D53E001E  mov      rbx, qword ptr [rip + 0x4c3]   ; [2D7D53E04E8] = 2D7D53E1000
+   2D7D53E0025  mov      qword ptr [rsp + 0x28], rcx
+   2D7D53E002A  mov      r12, qword ptr [r13 + 0x2e98bc8]
+   2D7D53E0031  movaps   xmmword ptr [rsp + 0x70], xmm6
+   2D7D53E0036  movaps   xmmword ptr [rsp + 0x80], xmm7
+   2D7D53E003E  movaps   xmmword ptr [rsp + 0x90], xmm8
+   2D7D53E0047  movaps   xmmword ptr [rsp + 0xa0], xmm9
+   2D7D53E0050  movaps   xmmword ptr [rsp + 0xb0], xmm10
+   2D7D53E0059  movaps   xmmword ptr [rsp + 0xc0], xmm11
+   2D7D53E0062  movaps   xmmword ptr [rsp + 0xd0], xmm12
+   2D7D53E006B  movaps   xmmword ptr [rsp + 0xe0], xmm13
+   2D7D53E0074  movaps   xmmword ptr [rsp + 0xf0], xmm14
+   2D7D53E007D  movaps   xmmword ptr [rsp + 0x100], xmm15
+   2D7D53E0086  test     r12, r12
+   2D7D53E0089  je       0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E008F  test     rcx, rcx
+   2D7D53E0092  je       0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E0098  cmp      byte ptr [r12 + 0x1ee030], 0
+   2D7D53E00A1  jne      0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E00A7  mov      r14, qword ptr [r12 + 0x1edfb0]
+   2D7D53E00AF  mov      r15, qword ptr [r12 + 0x1edfb8]
+   2D7D53E00B7  mov      r9, qword ptr [r12 + 0x1edf10]
+   2D7D53E00BF  test     r14, r14
+   2D7D53E00C2  je       0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E00C8  lea      rcx, [r13 + 0x2689638]
+   2D7D53E00CF  cmp      rcx, qword ptr [r14]
+   2D7D53E00D2  jne      0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E00D8  test     r15, r15
+   2D7D53E00DB  je       0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E00E1  lea      rax, [r13 + 0x2688c98]
+   2D7D53E00E8  cmp      qword ptr [r15], rax
+   2D7D53E00EB  jne      0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E00F1  test     r9, r9
+   2D7D53E00F4  je       0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E00FA  cmp      qword ptr [r9], rax
+   2D7D53E00FD  jne      0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E0103  cmp      r15, r9
+   2D7D53E0106  je       0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E010C  test     byte ptr [r15 + 0x288], 4
+   2D7D53E0114  jne      0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E011A  mov      rax, qword ptr [r14 + 0x90]
+   2D7D53E0121  test     rax, rax
+   2D7D53E0124  je       0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E012A  cmp      r15, qword ptr [rax + 0x10]
+   2D7D53E012E  jne      0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E0134  lea      rax, [r14 + 0x20]
+   2D7D53E0138  lea      r8, [r14 + 0x50]
+   2D7D53E013C  mov      rdx, qword ptr [rax]
+   2D7D53E013F  test     rdx, rdx
+   2D7D53E0142  je       0x2d7d53e0163   ; 2D7D53E0163
+   2D7D53E0144  cmp      rcx, qword ptr [rdx]
+   2D7D53E0147  jne      0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E014D  mov      rdx, qword ptr [rdx + 0x90]
+   2D7D53E0154  test     rdx, rdx
+   2D7D53E0157  je       0x2d7d53e0163   ; 2D7D53E0163
+   2D7D53E0159  cmp      r15, qword ptr [rdx + 0x10]
+   2D7D53E015D  je       0x2d7d53e0401   ; 2D7D53E0401
+   2D7D53E0163  add      rax, 8
+   2D7D53E0167  cmp      r8, rax
+   2D7D53E016A  jne      0x2d7d53e013c   ; 2D7D53E013C

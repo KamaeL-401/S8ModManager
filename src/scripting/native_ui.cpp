@@ -6,6 +6,7 @@
 #include "scenario_tab_bridge.h"
 #include "../domain/city_management.h"
 #include "../domain/ids.h"
+#include "../game/ai_war_policy.h"
 #include "../platform/windows/code_memory.h"
 #include "../platform/windows/code_patch.h"
 

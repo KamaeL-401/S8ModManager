@@ -1,5 +1,5 @@
-// Title screen options (환경설정): one extra tab of choice rows supplied by a mod.
-// The screen keeps four tabs mapped to pages 4..7 on the title (0..3 in game). The
+// Title screen options (환경설정): extra tabs of choice rows, one per registering owner.
+// The screen keeps four tabs mapped to pages 4..7 on the title (0..3 in game). An
 // extra tab borrows page map[0] for the length of one tab switch: its entry vector
 // is swapped for ours, so the game builds the list, scrollbar and caption itself.
 // Entry ids from option_id_base up are past the game's switch (0..0x99), which
@@ -7,7 +7,7 @@
 // row, report the chosen value and supply the description panel text.
 constexpr int option_id_base = 0x100;
 constexpr std::uintptr_t options_screen_vtable = 0x26CDAA0, options_tab_labels = 0x3B91488;
-constexpr int options_game_tabs = 4, options_title_first_page = 4;
+constexpr int options_game_tabs = 4, options_title_first_page = 4, options_extra_tabs = 4;
 
 struct OptionRowState {
   int action = 0, current = 0;
@@ -22,13 +22,16 @@ struct OptionsTabState {
   std::wstring label;
   std::vector<OptionRowState> rows;
   std::vector<std::array<std::int32_t, 2>> entries; // the game's {id, kind}; kind -1 = setting row
-  std::array<const wchar_t *, options_game_tabs + 1> tab_labels{};
 };
 
 // The game keeps pointers into a tab's strings and entries while the screen is
 // open, so a replaced registration is retired, never freed.
 std::vector<std::unique_ptr<OptionsTabState>> option_tabs;
+// The registered tabs in the order they show after the game's four, and the one
+// on screen now (null while a game tab is selected).
+std::vector<OptionsTabState *> option_tab_order;
 OptionsTabState *option_tab = nullptr;
+std::array<const wchar_t *, options_game_tabs + options_extra_tabs> option_tab_labels{};
 const wchar_t *option_description = nullptr;
 
 ui_detail::Hook options_set_tabs_hook{}, options_tab_changed_hook{}, options_build_row_hook{},
@@ -63,23 +66,26 @@ std::uintptr_t options_set_tabs(void *group, std::uintptr_t x, std::uintptr_t y,
   if (reinterpret_cast<std::uintptr_t>(labels) != native_ui_module + options_tab_labels ||
       static_cast<std::uint32_t>(count) != options_game_tabs || !is_title_options_screen(owner))
     return original(group, x, y, owner, labels, count, a7, a8);
-  if (!ensure_application(true) || !option_tab)
+  if (!ensure_application(true) || option_tab_order.empty())
     return original(group, x, y, owner, labels, count, a7, a8);
 
-  auto &extended = option_tab->tab_labels;
-  std::copy_n(labels, options_game_tabs, extended.begin());
-  extended[options_game_tabs] = option_tab->label.c_str();
-  return original(group, x, y, owner, extended.data(), options_game_tabs + 1, a7, a8);
+  option_tab = nullptr; // the screen opens on a game tab
+  std::copy_n(labels, options_game_tabs, option_tab_labels.begin());
+  for (std::size_t i = 0; i < option_tab_order.size(); ++i)
+    option_tab_labels[options_game_tabs + i] = option_tab_order[i]->label.c_str();
+  return original(group, x, y, owner, option_tab_labels.data(), options_game_tabs + option_tab_order.size(), a7, a8);
 }
 
 // The switch handler reads only the group's selected index (+0x88).
 void options_tab_changed(void *screen, void *group) {
   const auto original = reinterpret_cast<void (*)(void *, void *)>(options_tab_changed_hook.original);
-  if (!option_tab || !group || native_field<std::int32_t>(group, 0x88) != options_game_tabs ||
-      !is_title_options_screen(screen)) {
+  const int extra = group ? native_field<std::int32_t>(group, 0x88) - options_game_tabs : -1;
+  if (extra < 0 || extra >= static_cast<int>(option_tab_order.size()) || !is_title_options_screen(screen)) {
+    option_tab = nullptr;
     original(screen, group);
     return;
   }
+  option_tab = option_tab_order[static_cast<std::size_t>(extra)];
 
   alignas(16) static std::array<std::byte, 0x100> borrowed_group{};
   native_field<std::int32_t>(borrowed_group.data(), 0x88) = 0;
@@ -172,6 +178,7 @@ std::uintptr_t options_text_layout(void *text, const wchar_t *source, std::uintp
 std::optional<std::int64_t> invoke_options_service(Operation operation, std::uint64_t target, void *data,
                                                    std::uint32_t bytes) {
   if (operation == Operation::ReleaseUiRegistration) {
+    std::erase_if(option_tab_order, [&](const auto *tab) { return tab->owner == static_cast<int>(target); });
     if (option_tab && option_tab->owner == static_cast<int>(target))
       option_tab = nullptr;
     return std::nullopt; // menus and window rows release their own registrations too
@@ -211,7 +218,19 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
     tab->rows.push_back(std::move(state));
     tab->entries.push_back({option_id_base + i, -1});
   }
-  option_tab = tab.get();
+  // A registration again by the same owner takes the same place in the tab row;
+  // while that tab is on screen the new rows take over at once.
+  const auto place = std::ranges::find_if(option_tab_order,
+                                          [&](const auto *other) { return other->owner == spec.owner; });
+  if (place != option_tab_order.end()) {
+    if (option_tab == *place)
+      option_tab = tab.get();
+    *place = tab.get();
+  } else {
+    if (option_tab_order.size() >= options_extra_tabs)
+      return -1;
+    option_tab_order.push_back(tab.get());
+  }
   option_tabs.push_back(std::move(tab));
   return 0;
 }

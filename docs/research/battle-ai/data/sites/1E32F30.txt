@@ -1,0 +1,48 @@
+=== 자리 1E32F30 (함수 1E32C90)
+--- 원본
+   1E32F1B  add      rsp, 0x40
+   1E32F1F  pop      r15
+   1E32F21  pop      r14
+   1E32F23  pop      r13
+   1E32F25  pop      r12
+   1E32F27  pop      rdi
+   1E32F28  pop      rsi
+   1E32F29  pop      rbp
+   1E32F2A  ret      
+   1E32F2B  xor      bl, bl
+   1E32F2D  mov      rcx, r14
+>> 1E32F30  call     0x141e32bb0
+   1E32F35  test     al, al
+   1E32F37  jne      0x141e32f04
+   1E32F39  test     bl, bl
+   1E32F3B  je       0x141e32f4f
+   1E32F3D  test     dil, dil
+   1E32F40  je       0x141e32f4f
+   1E32F42  call     0x140685840
+   1E32F47  mov      ebx, dword ptr [rax + 0x1680]
+   1E32F4D  jmp      0x141e32f8f
+   1E32F4F  movzx    ebx, byte ptr [r14 + 0x318]
+   1E32F57  call     0x140685840
+   1E32F5C  xorps    xmm1, xmm1
+   1E32F5F  xorps    xmm0, xmm0
+   1E32F62  mov      edx, dword ptr [rax + 0x165c]
+   1E32F68  mov      eax, 0x3e8
+   1E32F6D  imul     edx, ebx
+--- 실행 중 변경 1E32F30-1E32F35: e87bfcffff -> e9cbd00090  private(alloc 7FF6DDF90000, prot 20)
+--- 끼워 넣은 코드 @7FF6DDF90000
+   7FF6DDF90000  pushfq   
+   7FF6DDF90001  push     rax
+   7FF6DDF90002  cmp      dword ptr [rip + 0xff7], 0
+   7FF6DDF90009  je       0x7ff6ddf90050   ; 7FF6DDF90050
+   7FF6DDF9000F  lea      rax, [rip + 0x70001536]
+   7FF6DDF90016  cmp      qword ptr [rsp + 0x88], rax
+   7FF6DDF9001E  jne      0x7ff6ddf90050   ; 7FF6DDF90050
+   7FF6DDF90024  lea      rax, [rip + 0x6fff35b2]
+   7FF6DDF9002B  cmp      qword ptr [rsp + 0xc8], rax
+   7FF6DDF90033  jne      0x7ff6ddf90050   ; 7FF6DDF90050
+   7FF6DDF90039  cmp      byte ptr [rsp + 0x130], 0x81
+   7FF6DDF90041  jne      0x7ff6ddf90050   ; 7FF6DDF90050
+   7FF6DDF90047  pop      rax
+   7FF6DDF90048  popfq    
+   7FF6DDF90049  xor      al, al
+   7FF6DDF9004B  jmp      0x7ff74df82f35   ; SAN8RPK.exe+1E32F35

@@ -1,0 +1,29 @@
+=== 자리 1E1A316 (함수 1E1A2A0)
+--- 원본
+   1E1A301  jmp      0x141e1a339
+   1E1A303  cmp      byte ptr [rdi + 0x1d8], 0
+   1E1A30A  je       0x141e1a332
+   1E1A30C  mov      rcx, qword ptr [rdi + 0x20]
+   1E1A310  test     rcx, rcx
+   1E1A313  je       0x141e1a328
+   1E1A315  call     0x141399320
+   1E1A31A  test     al, al
+   1E1A31C  je       0x141e1a328
+   1E1A31E  mov      al, 1
+   1E1A320  mov      byte ptr [rdi + 0x1d9], al
+   1E1A326  jmp      0x141e1a339
+   1E1A328  xor      al, al
+   1E1A32A  mov      byte ptr [rdi + 0x1d9], al
+   1E1A330  jmp      0x141e1a339
+   1E1A332  mov      byte ptr [rdi + 0x1d9], 0
+   1E1A339  mov      esi, 0x14000
+   1E1A33E  cmp      byte ptr [rdi + 0x1d9], 0
+   1E1A345  jne      0x141e1a3a6
+   1E1A347  lea      r8, [rdi + 0x30]
+   1E1A34B  mov      r9, qword ptr [rdi + 0x1b8]
+   1E1A352  mov      rdx, qword ptr [rdi + 8]
+--- 실행 중 변경 1E1A316-1E1A31A: 06f057ff -> 365d7202  
+    (호출 대상만 바뀜) -> 7FF750690050
+--- 끼워 넣은 코드 @7FF750690050
+   7FF750690050  mov      rdx, qword ptr [rdi + 8]
+   7FF750690054  jmp      qword ptr [rip]

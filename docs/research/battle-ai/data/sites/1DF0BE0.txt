@@ -1,0 +1,43 @@
+=== 자리 1DF0BE0 (함수 1DF0790)
+--- 원본
+   1DF0BC8  ja       0x141df0c26
+   1DF0BCA  mov      byte ptr [rdi], cl
+   1DF0BCC  mov      dword ptr [rdi + 0xc], edx
+   1DF0BCF  jmp      0x141df0c26
+   1DF0BD1  mov      byte ptr [rdi], 3
+   1DF0BD4  mov      rcx, r15
+   1DF0BD7  mov      rax, qword ptr [r15]
+   1DF0BDA  call     qword ptr [rax + 0x108]
+>> 1DF0BE0  mov      rdx, qword ptr [rax + 0x10]
+   1DF0BE4  mov      rcx, qword ptr [rax + 8]
+   1DF0BE8  cmp      rcx, rdx
+   1DF0BEB  je       0x141df0c00
+   1DF0BED  mov      eax, 0xb1
+   1DF0BF2  cmp      word ptr [rcx], ax
+   1DF0BF5  je       0x141df0c00
+   1DF0BF7  add      rcx, 0x18
+   1DF0BFB  cmp      rcx, rdx
+   1DF0BFE  jne      0x141df0bf2
+   1DF0C00  cmp      rcx, rdx
+   1DF0C03  mov      rax, rsi
+   1DF0C06  cmovne   rax, rcx
+   1DF0C0A  test     rax, rax
+   1DF0C0D  je       0x141df0c1b
+   1DF0C0F  mov      qword ptr [rdi + 4], rsi
+   1DF0C13  mov      dword ptr [rdi + 0xc], esi
+   1DF0C16  mov      dword ptr [rdi + 0x14], esi
+   1DF0C19  jmp      0x141df0c26
+   1DF0C1B  mov      rdx, r15
+--- 실행 중 변경 1DF0BE0-1DF0BE8: 488b5010488b4808 -> e97df47402909090  private(alloc 7FF750690000, prot 40)
+--- 끼워 넣은 코드 @7FF750690062
+   7FF750690062  sub      rsp, 0x30
+   7FF750690066  mov      qword ptr [rsp + 0x20], rax
+   7FF75069006B  mov      rcx, r12
+   7FF75069006E  mov      rdx, r15
+   7FF750690071  movabs   rax, 0x7ffe1b261aa0   ; XINPUT1_4.dll+31AA0
+   7FF75069007B  call     rax
+   7FF75069007D  test     al, al
+   7FF75069007F  mov      rax, qword ptr [rsp + 0x20]
+   7FF750690084  lea      rsp, [rsp + 0x30]
+   7FF750690089  je       0x7ff750690099   ; 7FF750690099
+   7FF75069008B  jmp      qword ptr [rip]

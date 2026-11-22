@@ -1,0 +1,28 @@
+=== 자리 17EA634 (함수 0)
+--- 원본
+>> 17EA634  movzx    eax, byte ptr [rcx + 0x28]
+   17EA638  and      eax, 3
+   17EA63B  ret      
+   17EA63C  mov      eax, dword ptr [rcx + 0x28]
+   17EA63F  shr      eax, 2
+   17EA642  and      eax, 3
+   17EA645  ret      
+   17EA646  mov      eax, dword ptr [rcx + 0x28]
+   17EA649  shr      eax, 4
+   17EA64C  and      eax, 3
+   17EA64F  ret      
+   17EA650  mov      eax, dword ptr [rcx + 0x28]
+   17EA653  shr      eax, 6
+   17EA656  and      eax, 3
+   17EA659  ret      
+   17EA65A  mov      eax, dword ptr [rcx + 0x28]
+   17EA65D  shr      eax, 8
+   17EA660  and      eax, 3
+   17EA663  ret      
+   17EA664  mov      eax, dword ptr [rcx + 0x28]
+   17EA667  shr      eax, 0xa
+   17EA66A  and      eax, 3
+   17EA66D  ret      
+   17EA66E  mov      eax, dword ptr [rcx + 0x28]
+   17EA671  shr      eax, 0xc
+--- 실행 중 변경 17EA634-17EA63B: 0fb6412883e003 -> b8020000009090  

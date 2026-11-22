@@ -1,0 +1,35 @@
+=== 자리 1E173C9 (함수 1E17300)
+--- 원본
+   1E173B3  test     rax, rax
+   1E173B6  je       0x141e173de
+   1E173B8  mov      rdx, qword ptr [rax]
+   1E173BB  mov      rcx, rax
+   1E173BE  call     qword ptr [rdx + 0x48]
+   1E173C1  test     al, al
+   1E173C3  je       0x141e173de
+   1E173C5  movzx    ecx, byte ptr [rsi + 0x14]
+>> 1E173C9  test     ecx, ecx
+   1E173CB  je       0x141e173d7
+   1E173CD  sub      ecx, 1
+   1E173D0  jne      0x141e173de
+   1E173D2  lea      eax, [rcx + 2]
+   1E173D5  jmp      0x141e173e0
+   1E173D7  mov      eax, 1
+   1E173DC  jmp      0x141e173e0
+   1E173DE  mov      eax, ebx
+   1E173E0  mov      rcx, qword ptr [rdi + 0x20]
+   1E173E4  mov      dword ptr [rdi + 0x3c], eax
+   1E173E7  test     rcx, rcx
+   1E173EA  je       0x141e17420
+   1E173EC  mov      rax, qword ptr [rcx]
+   1E173EF  mov      dl, 1
+   1E173F1  call     qword ptr [rax + 0x28]
+   1E173F4  mov      rsi, rax
+   1E173F7  test     rax, rax
+   1E173FA  je       0x141e17420
+   1E173FC  mov      rdx, qword ptr [rax]
+   1E173FF  mov      rcx, rax
+   1E17402  call     qword ptr [rdx + 0x48]
+   1E17405  test     al, al
+   1E17407  je       0x141e17420
+--- 실행 중 변경 1E173C9-1E173E0: 85c9740a83e901750c8d4102eb09b801000000eb028bc3 -> 83f90377058d4101eb0289d89090909090909090909090  

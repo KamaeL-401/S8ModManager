@@ -46,6 +46,41 @@ internal static class OptionsChecks
         var reordered = ManagerMod.Ordered(catalog with { Mods = [catalog.Mods[2], catalog.Mods[0], catalog.Mods[1]] });
         Check(reordered.Mods.Select(mod => mod.Id).SequenceEqual(["old.mod", "s8.editors", "s8.manager"]),
             "Tab rows keep one order whatever the manager's list order");
+
+        // The AI tab: what each level turns on, and that a row's own choice wins.
+        var basic = new Dictionary<string, string>();
+        var hard = new Dictionary<string, string> { ["level"] = "1" };
+        var extreme = new Dictionary<string, string> { ["level"] = "2", ["item.city_work"] = "off", ["value.1"] = "60" };
+        var item = (string key) => AiProfile.Items.Single(candidate => candidate.Key == key);
+        Check(AiProfile.Items.All(candidate => !AiProfile.IsOn(basic, candidate)) &&
+              AiProfile.Values.All(value => AiProfile.ValueOf(basic, value) == null),
+            "The basic level leaves the game as it is");
+        Check(AiProfile.IsOn(hard, item("eager_attack")) && !AiProfile.IsOn(hard, item("weak_points")) &&
+              !AiProfile.IsOn(hard, item("city_work")) && !AiProfile.IsOn(hard, item("schemes")) &&
+              !AiProfile.IsOn(hard, item("event_attack")),
+            "The hard level leaves the extreme items and the manual item off");
+        Check(AiProfile.IsOn(extreme, item("weak_points")) && AiProfile.IsOn(extreme, item("schemes")) &&
+              !AiProfile.IsOn(extreme, item("city_work")) &&
+              !AiProfile.IsOn(extreme, item("event_attack")),
+            "A row set by hand wins over the level; the manual item is never on by level");
+        Check(AiProfile.ValueOf(hard, AiProfile.Values[0]) == 30 && AiProfile.ValueOf(extreme, AiProfile.Values[0]) == 60 &&
+              AiProfile.ValueOf(extreme, AiProfile.Values.Single(value => value.Parameter == 8)) == 12,
+            "Value rows follow the level unless set");
+        Check(AiProfile.Values.All(value => (value.Hard == null || value.Choices.Contains(value.Hard.Value)) &&
+                                            (value.Extreme == null || value.Choices.Contains(value.Extreme.Value))),
+            "Every level value can also be picked by hand");
+        var owned = AiProfile.Items.SelectMany(candidate => candidate.Values.Select(value => value.Parameter))
+            .Concat(AiProfile.Values.Select(value => value.Parameter)).ToList();
+        Check(owned.Count == owned.Distinct().Count() && owned.All(parameter => parameter is >= 1 and <= 40),
+            "Each tuning parameter belongs to one row");
+        var codeItems = AiProfile.Items.Where(candidate => candidate.Policy != 0).Select(candidate => candidate.Policy).ToList();
+        Check(codeItems.Order().SequenceEqual(Enumerable.Range(1, 15)), "The fifteen code items are each on one row");
+        Check(AiProfile.IsOn(extreme, item("main_effort")) && !AiProfile.IsOn(hard, item("main_effort")),
+            "The main effort comes on at the extreme level only");
+        Check(new[] { "formation_budget", "support", "governor_carries", "turn_order", "repeated_defeats", "resupply", "income_by_office" }
+                  .All(key => AiProfile.IsOn(hard, item(key)) && !AiProfile.IsOn(basic, item(key))),
+            "The seven items written in place of hid.dll's come on from the hard level");
+        Check(AiProfile.LevelOf(new Dictionary<string, string> { ["level"] = "7" }) == 0, "An unknown level reads as basic");
         return checks;
     }
 }

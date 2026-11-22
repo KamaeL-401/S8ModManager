@@ -1,0 +1,25 @@
+=== 자리 1E2D650 (함수 1E2D5D0)
+--- 원본
+   1E2D63F  mov      edx, eax
+   1E2D641  mov      byte ptr [rsp + 0x20], r8b
+   1E2D646  mov      r9, rdi
+   1E2D649  mov      r8d, ebx
+   1E2D64C  movzx    ecx, r15b
+>> 1E2D650  call     0x141e2d990
+   1E2D655  mov      dword ptr [rsp + 0x88], eax
+   1E2D65C  test     bpl, bpl
+   1E2D65F  jne      0x141e2d7f9
+   1E2D665  mov      rbx, qword ptr [rsi + 8]
+   1E2D669  mov      qword ptr [rsp + 0x70], r13
+   1E2D66E  test     rbx, rbx
+   1E2D671  je       0x141e2d679
+   1E2D673  mov      rbx, qword ptr [rbx + 0x10]
+   1E2D677  jmp      0x141e2d687
+   1E2D679  mov      rcx, qword ptr [rsi]
+   1E2D67C  xor      edx, edx
+   1E2D67E  mov      rax, qword ptr [rcx]
+   1E2D681  call     qword ptr [rax + 0x28]
+   1E2D684  mov      rbx, rax
+   1E2D687  test     rbx, rbx
+   1E2D68A  je       0x141e2d69f
+   1E2D68C  mov      rdx, qword ptr [rbx]

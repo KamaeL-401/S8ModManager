@@ -1,0 +1,17 @@
+=== 자리 1E38305 (함수 1E382B0)
+--- 원본
+   1E382F1  je       0x141e388a9
+   1E382F7  mov      rax, qword ptr [rdi]
+   1E382FA  mov      rcx, qword ptr [rax + 0x50]
+   1E382FE  mov      rcx, qword ptr [rcx + 0x108]
+>> 1E38305  call     0x141e36160
+   1E3830A  cmp      byte ptr [r15 + 0x5c], 0
+   1E3830F  jne      0x141e388a9
+   1E38315  xor      eax, eax
+   1E38317  mov      qword ptr [rsp + 0x30], rax
+   1E3831C  mov      qword ptr [rsp + 0x38], rax
+   1E38321  xor      r9d, r9d
+   1E38324  mov      dword ptr [rsp + 0xf8], r9d
+   1E3832C  mov      dword ptr [rsp + 0xfc], 2
+   1E38337  mov      r8, qword ptr [rsp + 0xf8]
+   1E3833F  shr      r8, 0x20

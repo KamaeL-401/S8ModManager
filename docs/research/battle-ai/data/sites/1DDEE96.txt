@@ -1,0 +1,33 @@
+=== 자리 1DDEE96 (함수 1DDECF0)
+--- 원본
+   1DDEE82  mov      rdi, qword ptr [rbx]
+   1DDEE85  test     rdi, rdi
+   1DDEE88  je       0x141ddef68
+   1DDEE8E  mov      rcx, qword ptr [rdi]
+   1DDEE91  test     rcx, rcx
+   1DDEE94  je       0x141ddef12
+>> 1DDEE96  movzx    eax, byte ptr [r13 + 0x238]
+   1DDEE9E  test     al, al
+   1DDEEA0  je       0x141ddeeb3
+   1DDEEA2  movzx    edx, byte ptr [rcx + 0xd]
+   1DDEEA6  test     dl, 0xfb
+   1DDEEA9  je       0x141ddeeb3
+   1DDEEAB  cmp      dl, al
+   1DDEEAD  jne      0x141ddef68
+   1DDEEB3  cmp      byte ptr [rcx + 0xc], 4
+   1DDEEB7  jne      0x141ddef12
+   1DDEEB9  mov      rax, qword ptr [r13 + 0x240]
+   1DDEEC0  test     rax, rax
+   1DDEEC3  je       0x141ddef68
+   1DDEEC9  mov      rax, qword ptr [rax + 8]
+   1DDEECD  test     rax, rax
+   1DDEED0  je       0x141ddef68
+--- 실행 중 변경 1DDEE96-1DDEE9E: 410fb68538020000 -> e965117402909090  private(alloc 7FF750670000, prot 40)
+--- 끼워 넣은 코드 @7FF750670000
+   7FF750670000  mov      rdx, rdi
+   7FF750670003  mov      rcx, r13
+   7FF750670006  movabs   rax, 0x7ffe1b25ce00   ; XINPUT1_4.dll+2CE00
+   7FF750670010  call     rax
+   7FF750670012  test     al, al
+   7FF750670014  je       0x7ff750670024   ; 7FF750670024
+   7FF750670016  jmp      qword ptr [rip]

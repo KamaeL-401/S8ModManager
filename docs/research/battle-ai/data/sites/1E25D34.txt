@@ -1,0 +1,39 @@
+=== 자리 1E25D34 (함수 1E25D00)
+--- 원본
+   1E25D1E  test     rax, rax
+   1E25D21  je       0x141e25d59
+   1E25D23  mov      rdx, qword ptr [rax]
+   1E25D26  mov      rcx, rax
+   1E25D29  call     qword ptr [rdx + 0x48]
+   1E25D2C  test     al, al
+   1E25D2E  je       0x141e25d59
+   1E25D30  movzx    ecx, byte ptr [rbx + 0x14]
+>> 1E25D34  test     ecx, ecx
+   1E25D36  je       0x141e25d4a
+   1E25D38  sub      ecx, 1
+   1E25D3B  jne      0x141e25d59
+   1E25D3D  mov      rbx, qword ptr [rsp + 0x20]
+   1E25D42  lea      eax, [rcx + 2]
+   1E25D45  add      rsp, 0x28
+   1E25D49  ret      
+   1E25D4A  mov      rbx, qword ptr [rsp + 0x20]
+   1E25D4F  mov      eax, 1
+   1E25D54  add      rsp, 0x28
+   1E25D58  ret      
+   1E25D59  mov      rbx, qword ptr [rsp + 0x20]
+   1E25D5E  xor      eax, eax
+   1E25D60  add      rsp, 0x28
+   1E25D64  ret      
+   1E25D65  int3     
+   1E25D66  int3     
+   1E25D67  int3     
+   1E25D68  int3     
+   1E25D69  int3     
+   1E25D6A  int3     
+   1E25D6B  int3     
+   1E25D6C  int3     
+   1E25D6D  int3     
+   1E25D6E  int3     
+   1E25D6F  int3     
+   1E25D70  lea      rax, [rcx + 0x20]
+--- 실행 중 변경 1E25D34-1E25D59: 85c9741283e901751c488b5c24208d41024883c428c3488b5c2420b8010000004883c428c3 -> 83f90377208d4101488b5c24204883c428c390909090909090909090909090909090909090  

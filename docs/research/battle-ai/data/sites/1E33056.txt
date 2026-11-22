@@ -1,0 +1,30 @@
+=== 자리 1E33056 (함수 1E32C90)
+--- 원본
+   1E3303F  sar      edx, 5
+   1E33042  mov      eax, edx
+   1E33044  shr      eax, 0x1f
+   1E33047  add      edx, eax
+   1E33049  imul     eax, edx, 0x64
+   1E3304C  sub      ecx, eax
+   1E3304E  cmp      ecx, ebx
+   1E33050  jge      0x141e32f04
+>> 1E33056  mov      qword ptr [r14 + 0x310], r12
+   1E3305D  mov      al, 1
+   1E3305F  jmp      0x141e32f06
+   1E33064  call     0x140584f70
+   1E33069  int3     
+   1E3306A  int3     
+   1E3306B  int3     
+   1E3306C  int3     
+   1E3306D  int3     
+   1E3306E  int3     
+   1E3306F  int3     
+   1E33070  mov      qword ptr [rsp + 8], rbx
+   1E33075  push     rdi
+   1E33076  sub      rsp, 0x20
+   1E3307A  mov      rax, qword ptr [rcx]
+   1E3307D  mov      rdi, rcx
+   1E33080  call     qword ptr [rax + 0xd0]
+   1E33086  mov      ebx, eax
+   1E33088  call     0x140685840
+   1E3308D  mov      edx, dword ptr [rax + 0x1a34]

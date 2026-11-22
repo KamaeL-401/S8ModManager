@@ -1,0 +1,23 @@
+=== 자리 1E5DE47 (함수 1E5C060)
+--- 원본
+   1E5DE2F  mov      qword ptr [rsp + 0x28], rdi
+   1E5DE34  mov      byte ptr [rsp + 0x20], dil
+   1E5DE39  mov      r9, rsi
+   1E5DE3C  lea      r8, [rsp + 0x58]
+   1E5DE41  xor      edx, edx
+   1E5DE43  mov      rcx, qword ptr [rbp - 0x70]
+>> 1E5DE47  call     0x1417a0ef0
+   1E5DE4C  nop      
+   1E5DE4D  mov      rbx, qword ptr [rbp + 0x30]
+   1E5DE51  test     rbx, rbx
+   1E5DE54  je       0x141e5deaa
+   1E5DE56  cmp      qword ptr [rip + 0x166a7ca], 0
+   1E5DE5E  je       0x141e5deaa
+   1E5DE60  cmp      dword ptr [rip + 0x103c885], 0
+   1E5DE67  je       0x141e5de76
+   1E5DE69  lea      rcx, [rip + 0x103c8b0]
+   1E5DE70  call     qword ptr [rip + 0x16479a]
+   1E5DE76  mov      edx, dword ptr [rbx]
+   1E5DE78  lea      rcx, [rip + 0x166a7a1]
+   1E5DE7F  call     0x140015010
+   1E5DE84  mov      rdx, rbx

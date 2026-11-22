@@ -66,6 +66,7 @@
     <ClCompile Include="..\platform\windows\code_memory.cpp" />
     <ClCompile Include="..\platform\windows\code_patch.cpp" />
     <ClCompile Include="..\game\native_patch.cpp" />
+    <ClCompile Include="..\game\ai_war_policy.cpp" />
     <ClCompile Include="..\game\trait_runtime_native.cpp" />
   </ItemGroup>
   <ItemGroup>

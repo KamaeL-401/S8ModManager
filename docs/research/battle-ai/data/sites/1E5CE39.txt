@@ -1,0 +1,23 @@
+=== 자리 1E5CE39 (함수 1E5C060)
+--- 원본
+   1E5CE25  call     qword ptr [rip + 0x1657ed]
+   1E5CE2B  lea      r9, [rbp - 0x80]
+   1E5CE2F  lea      r8, [rbp - 0x48]
+   1E5CE33  mov      rdx, rdi
+   1E5CE36  mov      rcx, r15
+>> 1E5CE39  call     0x141740200
+   1E5CE3E  test     al, al
+   1E5CE40  je       0x141e5ceec
+   1E5CE46  mov      qword ptr [rbp + 0x68], rdi
+   1E5CE4A  lea      rdx, [rbp - 0x48]
+   1E5CE4E  lea      rcx, [rbp + 0x70]
+   1E5CE52  call     0x1400d9100
+   1E5CE57  nop      
+   1E5CE58  mov      rdx, qword ptr [rsp + 0x60]
+   1E5CE5D  cmp      qword ptr [rsp + 0x68], rdx
+   1E5CE62  je       0x141e5ce80
+   1E5CE64  mov      rax, qword ptr [rbp + 0x68]
+   1E5CE68  mov      qword ptr [rdx], rax
+   1E5CE6B  lea      rcx, [rdx + 8]
+   1E5CE6F  lea      rdx, [rbp + 0x70]
+   1E5CE73  call     0x1400d9100

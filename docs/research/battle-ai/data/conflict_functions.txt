@@ -1,0 +1,53 @@
+우리 237 / hid 115 / 양쪽 22 / 모름 26
+
+== 전략 AI 표(122곳)와 우리 자리가 같은 함수에 있는 곳
+  함수 144CA10
+     우리: 144CE15
+     AI TargetSelectionBegin46       144D19F   (가장 가까운 우리 자리까지 906바이트)
+     AI CandidateFilter              144D248   (가장 가까운 우리 자리까지 1075바이트)
+     AI CandidateScore               144D263   (가장 가까운 우리 자리까지 1102바이트)
+  함수 14541F0
+     우리: 145508C
+     AI EmployGovernorEmptyPool419   145424D 미적용  (가장 가까운 우리 자리까지 3647바이트)
+     AI EmployOriginalActor419       1454C97   (가장 가까운 우리 자리까지 1013바이트)
+     AI EmployOriginalExecution419   1454F56   (가장 가까운 우리 자리까지 310바이트)
+  함수 17A6190
+     우리: 17A6354
+     AI GoldDemand                   17A6190   (가장 가까운 우리 자리까지 452바이트)
+     AI FrontFoodTarget              17A6233 미적용  (가장 가까운 우리 자리까지 289바이트)
+  함수 17A6430
+     우리: 17A6704
+     AI GoldSupply                   17A6430   (가장 가까운 우리 자리까지 724바이트)
+     AI TransportSupplyMask          17A6480   (가장 가까운 우리 자리까지 644바이트)
+     AI RearFoodNumerator            17A6540 미적용  (가장 가까운 우리 자리까지 452바이트)
+     AI RearFoodDenominator          17A654B 미적용  (가장 가까운 우리 자리까지 441바이트)
+     AI RearTroopNumerator           17A6608 미적용  (가장 가까운 우리 자리까지 252바이트)
+     AI RearTroopDenominator         17A6613 미적용  (가장 가까운 우리 자리까지 241바이트)
+  함수 17A71B0
+     우리: 17A71B0
+     AI IncomeFoodScope              17A728B   (가장 가까운 우리 자리까지 219바이트)
+  함수 17A74B0
+     우리: 17A74B0
+     AI IncomeGoldScope              17A7577   (가장 가까운 우리 자리까지 199바이트)
+  함수 17AF140
+     우리: 17AF140
+     AI IncomeTroopsScope            17AF1B3   (가장 가까운 우리 자리까지 115바이트)
+  함수 194A050
+     우리: 194A050
+     AI BattleProcessBegin           194A16C   (가장 가까운 우리 자리까지 284바이트)
+     AI FinalizeArmy                 194A554   (가장 가까운 우리 자리까지 1284바이트)
+     AI BattleProcessEnd             194CCAE   (가장 가까운 우리 자리까지 11358바이트)
+  함수 수 8
+
+== 그 밖의 hid 자리와 우리 자리가 같은 함수에 있는 곳
+  함수 17A71B0  우리: 17A71B0
+     hid 17A728C  
+  함수 17A74B0  우리: 17A74B0
+     hid 17A7578  
+  함수 17AF140  우리: 17AF140
+     hid 17AF1B4  
+  함수 1D86520  우리: 1D86520
+     hid 1D86D58  [원군즉시행동] 적용 거부: 디스패치 테이블 값 불일치 (+1D86D58)
+  함수 수 4
+
+== 함수 머리를 못 찾은 자리 가운데 64바이트 안에 서로 있는 곳

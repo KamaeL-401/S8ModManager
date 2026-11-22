@@ -1,0 +1,27 @@
+=== 자리 1E20648 (함수 1E20570)
+--- 원본
+   1E20630  mov      rcx, rdi
+   1E20633  mov      rax, qword ptr [rdi]
+   1E20636  call     qword ptr [rax + 0x68]
+   1E20639  movzx    edx, byte ptr [r14]
+   1E2063D  mov      rcx, rdi
+   1E20640  mov      word ptr [r14 - 5], ax
+   1E20645  cwde     
+   1E20646  add      edx, eax
+>> 1E20648  movzx    eax, byte ptr [r14 - 1]
+   1E2064D  add      edx, eax
+   1E2064F  mov      dword ptr [r14 - 9], edx
+   1E20653  mov      rax, qword ptr [rdi]
+   1E20656  call     qword ptr [rax + 0x30]
+   1E20659  mov      word ptr [r14 - 3], ax
+   1E2065E  mov      rcx, rdi
+   1E20661  mov      rax, qword ptr [rdi]
+   1E20664  call     qword ptr [rax + 8]
+   1E20667  mov      byte ptr [r14 + 1], al
+   1E2066B  inc      esi
+   1E2066D  add      r14, 0xc
+   1E20671  add      r15, 8
+   1E20675  cmp      esi, 0x28
+   1E20678  jb       0x141e205c0
+   1E2067E  lea      r9, [rip - 0x44f5]
+--- 실행 중 변경 1E20649-1E20659: 0fb646ff03d0418956f7488b07ff5030 -> 8b46f79003d0e8acf970029090909090  

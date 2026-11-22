@@ -1,0 +1,27 @@
+=== 자리 1D6B54B (함수 1D6B520)
+--- 원본
+   1D6B534  mov      rax, qword ptr [r9]
+   1D6B537  mov      r15, rcx
+   1D6B53A  mov      rcx, r9
+   1D6B53D  movaps   xmmword ptr [rsp + 0x30], xmm6
+   1D6B542  mov      rsi, r9
+   1D6B545  mov      r12, r8
+   1D6B548  mov      rdi, rdx
+>> 1D6B54B  call     qword ptr [rax + 0x30]
+   1D6B54E  mov      ebp, eax
+   1D6B550  mov      eax, dword ptr [r15 + 0x1c]
+   1D6B554  cmp      eax, 7
+   1D6B557  jne      0x141d6b56f
+   1D6B559  call     0x140685840
+   1D6B55E  mov      ecx, dword ptr [rax + 0x1658]
+   1D6B564  cmp      ebp, ecx
+   1D6B566  mov      eax, dword ptr [r15 + 0x1c]
+   1D6B56A  cmovle   ecx, ebp
+   1D6B56D  mov      ebp, ecx
+   1D6B56F  movss    xmm6, dword ptr [rip + 0x9eaffd]
+   1D6B577  xor      r13d, r13d
+   1D6B57A  cmp      eax, 6
+   1D6B57D  jne      0x141d6b5f7
+   1D6B57F  mov      rax, qword ptr [rsi]
+   1D6B582  mov      rcx, rsi
+   1D6B585  mov      ebx, r13d

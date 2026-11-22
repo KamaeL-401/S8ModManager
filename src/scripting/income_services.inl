@@ -31,7 +31,19 @@ std::int64_t adjust_income(IncomeKind kind, void *city, std::int64_t amount) {
   return std::clamp<std::int64_t>(amount + delta, 0, 0x7FFFFFFF);
 }
 
+// The city whose income or draft the game is working out on this thread, for the
+// duration of the game's own function (ai_services.inl, income by office).
+thread_local void *income_city = nullptr;
+struct IncomeCity {
+  explicit IncomeCity(void *city) : outer(std::exchange(income_city, city)) {}
+  ~IncomeCity() { income_city = outer; }
+  IncomeCity(const IncomeCity &) = delete;
+  IncomeCity &operator=(const IncomeCity &) = delete;
+  void *outer;
+};
+
 std::uint32_t gold_income(void *city, std::uint64_t a2, std::uint64_t a3) {
+  const IncomeCity asked(city);
   const auto amount = reinterpret_cast<std::uint32_t (*)(void *, std::uint64_t, std::uint64_t)>(
       gold_income_hook.original)(city, a2, a3);
   return static_cast<std::uint32_t>(adjust_income(GoldIncome, city, amount));
@@ -40,6 +52,7 @@ std::uint32_t gold_income(void *city, std::uint64_t a2, std::uint64_t a3) {
 // The game's formula can give a negative grain income; that is left as it is.
 std::int32_t grain_income(void *city, std::uint64_t a2, std::uint64_t a3, std::uint64_t a4, std::uint64_t a5) {
   using Original = std::int32_t (*)(void *, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+  const IncomeCity asked(city);
   const auto amount = reinterpret_cast<Original>(grain_income_hook.original)(city, a2, a3, a4, a5);
   return static_cast<std::int32_t>(adjust_income(GrainIncome, city, amount));
 }
@@ -52,6 +65,7 @@ std::uint32_t grain_upkeep(std::int32_t troops, void *city) {
 }
 
 std::int32_t troop_income(void *city) {
+  const IncomeCity asked(city);
   const auto amount = reinterpret_cast<std::int32_t (*)(void *)>(troop_income_hook.original)(city);
   return static_cast<std::int32_t>(adjust_income(TroopIncome, city, amount));
 }

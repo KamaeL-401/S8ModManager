@@ -1,0 +1,122 @@
+BonusExtreme                   144BB60 48b800889f2a030000004803f0   applied 144BB60:909090909090909090909090 
+BonusAggressive                144BC8B 4881c600f15365               applied 144BC8B:90909090909090 
+BonusStandard                  144BD2B 4881c6204e0000               applied 144BD2B:90909090909090 
+Behavior                       17A5814 e82700eefe                   applied 17A5814:e9e7a70090 cave 7FF6DD900000
+Chance                         145B250 8b983c3a0000                 applied 145B250:e9ab9b359090 cave 7FF6DD900000
+RulerPenalty                   145B701 740b                         applied 145B701:eb 
+VacantBan                      145BB22 0f8551010000                 applied 145BB22:909090909090 
+UpperRatio                     145B1CB 8b88383a0000                 applied 145B1CB:b91e00000090 
+PenaltyPredicate               145B6FA e861060000                   -
+VacantPredicate                145BB1B e840020000                   -
+CandidateFilter                144D248 493b4d30740a                 applied 144D248:e9b331369090 cave 7FF6DD900000 -> cave 7FF6DD900000
+CandidateScore                 144D263 0f2fc67612                   applied 144D263:e998333690 cave 7FF6DD900000 -> cave 7FF6DD900000
+RefusalRecord                  1451EE5 483bc30f8538fdffff           applied 1451EE5:e916eb359090909090 cave 7FF6DD900000
+AttackGrace                    145BE6B e8508c0000                   applied 145BE6C:904d3590 
+VacantSelectedGrace            145B59B 3b88643a0000                 applied 145B59B:81f90600 
+VacantFallbackGrace            145BB04 3b88643a0000                 applied 145BB04:81f90600 
+FirstMonthAI                   145D6B5 6683fa010f95c0               -
+Aggression                     17EA634 0fb6412883e003               applied 17EA634:b8020000009090 
+EventEligible                  132E340 488bc4574154                 -
+EventActivate                  132E920 40534883ec30                 applied 132E920:e9ef25cafe cave 7FF74C120000 -> HID.DLL+20B580
+AttemptBase                    145B5FB 03b74c3a0000                 applied 145B5FB:81c64600 
+VacantMinimumH                 145BD11 3bb0583a0000                 applied 145BD11:81fe0100 
+WeakForceFactor                144BB87 0faf8300390000               applied 144BB87:69c00400000090 
+FormationBudget                14633C6 8bb0c4000000                 applied 14633C6:e935db349090 cave 7FF6DD900000 -> cave 7FF6DD900000
+DefenseSupport                 145B1A7 e8c48e3400                   applied 145B1A8:14533590 
+MinimumGate                    145B228 0f2ffe733e                   applied 145B219:e9e29135909090900f5bc0f3 cave 7FF6DD900000
+FinalizeArmy                   194A554 4084f60f84f6030000           applied 194A554:e9a762e68f90909090 cave 7FF6DD900000 -> cave 7FF6DD900000
+RivalrySafety                  145B161 0f8504010000                 applied 145B161:909090909090 
+LowerRatio                     145B232 8b88403a0000                 applied 145B219:e9e29135909090900f5bc0f3 cave 7FF6DD900000
+SkipEmptyWeaponSlots           145AC88 8bc3488d0cc0                 applied 145AC88:e9c353359090 cave 7FF6DD900000
+ForceSkipEmptyWeaponSlots      145A1AF 8bc6488d0cc0                 applied 145A1AF:e9cc65359090 cave 7FF6DD900000
+CityWeaponBattlefieldMask      145AC6D b9a41ba000                   applied 145AC70:e0 
+ForceWeaponBattlefieldMask     145A197 b9a41ba000                   applied 145A19A:e0 
+IncomeFoodScope                17A728B e820230100                   applied 17A728C:609a0090 
+IncomeGoldScope                17A7577 e834200100                   applied 17A7578:74970090 
+IncomeTroopsScope              17AF1B3 e8f8a30000                   applied 17AF1B4:381b0090 
+EventUpperReduction            145B219 660f6e80703a0000             applied 145B219:e9e29135909090900f5bc0f3 cave 7FF6DD900000
+EventAttemptBonus              145B6E9 03b0643b0000                 -
+StrategyDispatcher             145C052 e8e9f3ffff                   applied 145C046:e9b52d479090909090488bd7 cave 7FF6DD900000
+StrategyPreparation            145A6F1 4d8bf04c894510               applied 145A6F1:e90aa335909090 cave 7FF6DD900000
+AttackFoodDays                 145ABF2 8b83683a0000                 -
+RearFoodNumerator              17A6540 8bb8b4310000                 -
+RearFoodDenominator            17A654B 8bb0b8310000                 -
+RearTroopNumerator             17A6608 8b98bc310000                 -
+RearTroopDenominator           17A6613 8b88c0310000                 -
+FrontOfficersOne               14517E6 448bb8fc390000               -
+RearOfficersGoal               1451808 448ba0003a0000               -
+FrontOfficersThree             14517F2 8bb0043a0000                 -
+OfficerMoveBudget              14517BA c74424300a000000             -
+FrontFoodTarget                17A6233 416bc71e99                   -
+StrategyVacantDispatcher       145C05E e8adf9ffff                   applied 145C046:e9b52d479090909090488bd7 cave 7FF6DD900000
+ForceAttackFoodDays            145A145 8b83683a0000                 -
+GoldDemand                     17A6190 488bc4554154                 applied 17A6190:e96b1e029090 cave 7FF6DD900000
+GoldSupply                     17A6430 488bc4554156                 applied 17A6430:e9cb1d029090 cave 7FF6DD900000
+WeaponReserve                  1464375 418b47204084f6               applied 1464375:e9864036909090 cave 7FF6DD900000
+WeaponReserveReturn            14645EE 41837f2001                   applied 14645EE:e90d403690 cave 7FF6DD900000
+WeaponBudgetPick               146470A 413bc477093bf07705           applied 146470A:e9f140369090909090 cave 7FF6DD900000
+WeaponResult                   1464752 41837f2001                   applied 1464752:e9a9423690 cave 7FF6DD900000
+CandidateCommandQuality        1463869 03f141ffc5                   applied 1463869:e992533690 cave 7FF6DD900000
+OriginalTargetRetryOne         145B504 e9a7f1ffff                   applied 145B505:f7de3690 
+OriginalTargetRetryTwo         145B738 e973efffff                   applied 145B739:c3dc3690 
+CityDecisionIdentity           145BDDF 488b8a90000000               applied 145BDDF:e91ce436909090 cave 7FF6DD900000
+FormationIdentity              1462D1A 4d8bf04c8bfa                 applied 1462D1A:e9e176369090 cave 7FF6DD900000
+BattleProcessEnd               194CCAE 4c8d9c2490a40000             applied 194CCAE:e94de1e78f909090 cave 7FF6DD900000
+BattleProcessBegin             194A16C 498b5f0848895c2478           applied 194A16C:e98f0ae88f90909090 cave 7FF6DD900000
+ManualWinnerCapture            1E64CDB 4883c438415f                 applied 1E64CDB:e9205d968f90 cave 7FF6DD900000
+AutoWinnerCapture              13A19E4 4883c438415f                 applied 13A19E4:e9178e429090 cave 7FF6DD900000
+TargetSelectionBegin46         144D19F c6442420014c8bce             applied 144D19F:e95ce63790909090 cave 7FF6DD900000
+TransportPoolBuilt             145D364 4c8d4d204c8d45e8             applied 145D364:e997e63690909090488bd3e8 cave 7FF6DD900000
+TransportBefore                145D374 4c8d4d204c8d45e8             applied 145D364:e997e63690909090488bd3e8 cave 7FF6DD900000
+TransportAfter                 145D384 4c8d4d204c8d45e8             applied 145D364:e997e63690909090488bd3e8 cave 7FF6DD900000
+TransportScenario              14583D6 e86516eeff                   applied 14583D6:e9253c3790 cave 7FF6DD900000
+TransportActorEligibility      14613C7 e8741f4d00                   applied 14613C7:e934ae3690 cave 7FF6DD900000
+TransportActorSelected         145857E 488bf84885c0                 applied 145857E:e97d3e379090 cave 7FF6DD900000
+TransportDistrictDestination   1458701 488bd84885c0                 applied 1458701:e9fa3e379090 cave 7FF6DD900000
+TransportCityDestination       145872A 488bd84885db                 applied 145872A:e9d140379090 cave 7FF6DD900000
+TransportFallbackDestination   1458751 488bd84885db                 applied 1458751:e9aa42379090 cave 7FF6DD900000
+TransportRequest               145884A c644243000                   applied 145884A:e9b1433790 cave 7FF6DD900000
+TransportProtected             14583E6 e8d5d13400                   applied 14583E6:e9154a3790 cave 7FF6DD900000
+TransportNextActor             1458949 488bf84885c0                 applied 1458949:e9b246379090 cave 7FF6DD900000
+TransportSupplyMask            17A6480 4d85ff7432                   applied 17A6480:e97b6d0290 cave 7FF6DD900000
+TransportActorBusyState        146138C f6832003000001               applied 146138C:e96fc036909090 cave 7FF6DD900000
+RecruitIncomeScope             1459410 e89b013600                   applied 1459411:eb653790 
+FirstRearOfficerProtection     145183B 41b901000000                 -
+ForceGoldIncomeScope           17A6F71 e83a260100                   applied 17A6F72:0a8b0290 
+ForceFoodIncomeScope           179539B e810420200                   applied 179539C:e0a60390 
+RecruitTransportActorReserve   145950F e85c7f0000                   applied 145950F:e9ec403790 cave 7FF6DD900000
+FrontAdministrativePoolReserve 1460F22 e819244d00                   applied 1460F22:e9d9cc3690 cave 7FF6DD900000
+DeputyPairBaseline             1463D78 440fb6f033f6                 applied 1463D78:e983a2369090 cave 7FF6DD900000
+DeputyPairCandidate            1463DFB 0fb6c8413bce                 applied 1463DFB:e900a4369090 cave 7FF6DD900000
+InitiativeOrder410             1BD3C6D 488bd90fb690a8730000         applied 1BD3C6D:e98ea3cf8f9090909090 cave 7FF6DD900000
+SupportAdmission410            145E316 498bcfe802e2bbfe             applied 145E316:e9e5fe4690909090 cave 7FF6DD900000
+SupportQualification410        145E0F9 e8a2f8ffff                   applied 145E0F9:e902034790 cave 7FF6DD900000
+SupportPoolBuilt410            145DF84 e8b73e0000                   applied 145DF84:e977064790 cave 7FF6DD900000
+SupportCityRelation410         146281B e870c83400                   applied 146281B:e9e0bf4690 cave 7FF6DD900000
+SupportCityRoster410           1462871 e88a11ccfe                   applied 1462871:e98ac14690 cave 7FF6DD900000
+SupportCityResult410           1462A36 488b7f084885ff               applied 1462A36:e9c5c146909090 cave 7FF6DD900000
+PlayerCityReview4103           145C046 f68120030000017514           applied 145C046:e9b52d479090909090488bd7 cave 7FF6DD900000
+SupportBudgetPrecheck          145E2BC 442bf0787f                   applied 145E2BC:e93f0d4790 cave 7FF6DD900000
+DestinationEmpty413            145877D 0f84e3010000                 applied 145877D:e97e5e379090 cave 7FF6DD900000
+DestinationMismatch413         14587FA 0f8466010000                 applied 14587FA:e90160379090 cave 7FF6DD900000
+DriverBegin413                 145D29F e81cebffff                   applied 145D29F:e95c173790 cave 7FF6DD900000
+DriverEnd413                   145D600 4c8d5c2450                   applied 145D600:e9fb153790 cave 7FF6DD900000
+FoodEvidence413                145AC0B e830ac22ff                   applied 145AC0B:e9f0413790 cave 7FF6DD900000
+TransferCompleted413           1458862 e819704f00                   applied 1458862:e9996b3790 cave 7FF6DD900000
+ResourcesProcessed413          145D39F e81c91ffff                   applied 145D39F:e95c1e3790 cave 7FF6DD900000
+QuotaEligibility414A           144F688 e883893500                   applied 144F688:e973095290 cave 7FF6DD900000
+QuotaEligibility414B           144EDA3 e868923500                   applied 144EDA3:e958145290 cave 7FF6DD900000
+QuotaEligibility414C           144E738 e8d3983500                   applied 144E738:e9c31c5290 cave 7FF6DD900000
+TransportGovernorEmptyPool419  1458434 0f84ae050000                 applied 1458434:e9c77b369090 cave 7FF6DD900000
+EmployGovernorEmptyPool419     145424D 0f84e4100000                 -
+EmployOriginalActor419         1454C97 e8d4c70000                   applied 1454C97:e964b73690 cave 7FF6DD900000
+EmployOriginalExecution419     1454F56 e845514e00                   applied 1454F56:e9a5b63690 cave 7FF6DD900000
+ConditionalReserve420          146351A 2bb068040000                 applied 146351A:e9e1c6369090 cave 7FF6DD900000
+FreeBattle422                  145A1E8 e863fe4e00                   applied 145A1E8:e913524790 cave 7FF6DD900000
+FreeMoveRoll422                1453EAD e8ee1bcdfe                   applied 1453EAD:e94eb74790 cave 7FF6DD900000
+FreeMoveCandidate422           14540EA 4c8b33eb07                   applied 14540EA:e911b74790 cave 7FF6DD900000
+FreeDefense422                 145A00D e85ea03400                   applied 145A00D:e9ee594790 cave 7FF6DD900000
+FreeMoved422                   1454182 e8e9a54f00                   applied 1454182:e979ba4790 cave 7FF6DD900000
+FreePool433                    1453FBC c644242001                   applied 1453FBC:e93fbe4790 cave 7FF6DD900000
+ResidualObservation436         145AF4A 410fafdcb81f85eb51           -
+LoadInvalidation436            173E730 40534881ec80000000           applied 173E730:e9cb1a2f9090909090 cave 7FF6DD900000

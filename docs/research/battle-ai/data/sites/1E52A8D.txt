@@ -1,0 +1,77 @@
+=== 자리 1E52A8D (함수 1E52740)
+--- 원본
+   1E52A75  rol      ecx, 0x10
+   1E52A78  btr      ecx, 0x1f
+   1E52A7C  imul     ecx
+   1E52A7E  sar      edx, 5
+   1E52A81  mov      eax, edx
+   1E52A83  shr      eax, 0x1f
+   1E52A86  add      edx, eax
+   1E52A88  imul     eax, edx, 0x64
+   1E52A8B  sub      ecx, eax
+>> 1E52A8D  cmp      ecx, ebp
+   1E52A8F  mov      rbp, qword ptr [rsp + 0x60]
+   1E52A94  setl     al
+   1E52A97  jmp      0x141e528a1
+   1E52A9C  int3     
+   1E52A9D  int3     
+   1E52A9E  int3     
+   1E52A9F  int3     
+   1E52AA0  int3     
+   1E52AA1  int3     
+   1E52AA2  int3     
+   1E52AA3  int3     
+   1E52AA4  int3     
+   1E52AA5  int3     
+   1E52AA6  int3     
+   1E52AA7  int3     
+   1E52AA8  int3     
+   1E52AA9  int3     
+   1E52AAA  int3     
+   1E52AAB  int3     
+   1E52AAC  int3     
+   1E52AAD  int3     
+   1E52AAE  int3     
+   1E52AAF  int3     
+   1E52AB0  push     rbp
+   1E52AB2  push     rsi
+   1E52AB3  push     rdi
+   1E52AB4  push     r12
+   1E52AB6  push     r13
+   1E52AB8  push     r14
+   1E52ABA  push     r15
+   1E52ABC  lea      rbp, [rsp - 0x2230]
+   1E52AC4  mov      eax, 0x2330
+--- 실행 중 변경 1E52A8D-1E52A9D: 3bcd488b6c24600f9cc0e905feffffcc -> ff250000000000003dd5d70200009090  private(alloc 2D7D53D0000, prot 40)
+--- 끼워 넣은 코드 @2D7D53D0000
+   2D7D53D0000  movabs   r11, 0x2d7d53d1000   ; 2D7D53D1000
+   2D7D53D000A  lock inc qword ptr [r11 + 0x20]
+   2D7D53D000F  movzx    eax, byte ptr [rdi + 0x5d]
+   2D7D53D0013  movzx    edx, byte ptr [rsi + 0x5d]
+   2D7D53D0017  sub      eax, edx
+   2D7D53D0019  cdq      
+   2D7D53D001A  xor      eax, edx
+   2D7D53D001C  sub      eax, edx
+   2D7D53D001E  mov      edx, 0x96
+   2D7D53D0023  sub      edx, eax
+   2D7D53D0025  cmp      eax, edx
+   2D7D53D0027  cmovg    eax, edx
+   2D7D53D002A  mov      r8d, 0x64
+   2D7D53D0030  sub      r8d, eax
+   2D7D53D0033  movzx    edx, byte ptr [rsi + 0x5e]
+   2D7D53D0037  and      edx, 0xf
+   2D7D53D003A  mov      rax, qword ptr [rdi + 0x10]
+   2D7D53D003E  test     rax, rax
+   2D7D53D0041  je       0x2d7d53d005b   ; 2D7D53D005B
+   2D7D53D0043  cmp      byte ptr [rax + 8], 1
+   2D7D53D0047  je       0x2d7d53d006d   ; 2D7D53D006D
+   2D7D53D0049  mov      rax, qword ptr [rdi + 0x18]
+   2D7D53D004D  test     rax, rax
+   2D7D53D0050  je       0x2d7d53d005b   ; 2D7D53D005B
+   2D7D53D0052  cmp      qword ptr [rax + 0xc0], rdi
+   2D7D53D0059  je       0x2d7d53d006d   ; 2D7D53D006D
+   2D7D53D005B  xor      r9d, r9d
+   2D7D53D005E  cmp      edx, 0xb
+   2D7D53D0061  jge      0x2d7d53d0068   ; 2D7D53D0068
+   2D7D53D0063  imul     edx, edx, 3
+   2D7D53D0066  jmp      0x2d7d53d007f   ; 2D7D53D007F

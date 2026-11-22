@@ -1,0 +1,23 @@
+=== 자리 1D76440 (함수 1D76440)
+--- 원본
+>> 1D76440  mov      qword ptr [rsp + 0x10], rsi
+   1D76445  push     rdi
+   1D76446  sub      rsp, 0x20
+   1D7644A  mov      rsi, rdx
+   1D7644D  mov      rdi, rcx
+   1D76450  call     0x141d73e00
+   1D76455  cmp      al, 0xff
+   1D76457  jne      0x141d76466
+   1D76459  xor      al, al
+   1D7645B  mov      rsi, qword ptr [rsp + 0x38]
+   1D76460  add      rsp, 0x20
+   1D76464  pop      rdi
+   1D76465  ret      
+   1D76466  mov      qword ptr [rsp + 0x30], rbx
+   1D7646B  mov      rbx, qword ptr [rdi + 0x20]
+   1D7646F  test     rbx, rbx
+   1D76472  je       0x141d764ef
+   1D76474  movzx    eax, byte ptr [rbx + 0x10]
+   1D76478  dec      al
+   1D7647A  cmp      al, 9
+   1D7647C  ja       0x141d764ef

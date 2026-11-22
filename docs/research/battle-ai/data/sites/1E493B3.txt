@@ -1,0 +1,38 @@
+=== 자리 1E493B3 (함수 1E491A0)
+--- 원본
+   1E4939B  add      eax, 0x3039
+   1E493A0  rol      eax, 0x10
+   1E493A3  btr      eax, 0x1f
+   1E493A7  cdq      
+   1E493A8  idiv     r9d
+   1E493AB  lea      r14d, [r10 + rdx]
+   1E493AF  mov      rcx, rdi
+   1E493B2  call     0x141e42540
+   1E493B7  movzx    r12d, al
+   1E493BB  mov      rsi, qword ptr [rbx]
+   1E493BE  add      rsi, 0xa8
+   1E493C5  test     al, al
+   1E493C7  je       0x141e4941d
+   1E493C9  cmp      r15d, r14d
+   1E493CC  jg       0x141e493fc
+   1E493CE  mov      rcx, rsi
+   1E493D1  call     0x1400e2170
+   1E493D6  test     rax, rax
+   1E493D9  je       0x141e493fc
+   1E493DB  mov      rcx, qword ptr [rdi + 8]
+   1E493DF  mov      rdx, qword ptr [rcx + 0x10]
+   1E493E3  cmp      dword ptr [rax + 0x18], 0
+   1E493E7  jne      0x141e493fc
+   1E493E9  mov      qword ptr [rax + 8], rdx
+   1E493ED  mov      rcx, qword ptr [rcx + 0x48]
+--- 실행 중 변경 1E493B3-1E493B7: 8991ffff -> 496c6b02  
+    (호출 대상만 바뀜) -> 7FF750650000
+--- 끼워 넣은 코드 @7FF750650000
+   7FF750650000  sub      rsp, 0x28
+   7FF750650004  mov      edx, r14d
+   7FF750650007  movabs   rax, 0x7ffe1b247470   ; XINPUT1_4.dll+17470
+   7FF750650011  call     rax
+   7FF750650013  mov      r14d, eax
+   7FF750650016  mov      rcx, rdi
+   7FF750650019  add      rsp, 0x28
+   7FF75065001D  jmp      qword ptr [rip]

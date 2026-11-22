@@ -1,0 +1,34 @@
+=== 자리 1E605EF (함수 1E60360)
+--- 원본
+   1E605D8  je       0x141e60621
+   1E605DA  mov      byte ptr [rsp + 0x20], 0
+   1E605DF  mov      r9b, 1
+   1E605E2  movzx    r8d, r9b
+   1E605E6  mov      rdx, qword ptr [rbx + 8]
+   1E605EA  mov      rcx, qword ptr [rdi + 8]
+   1E605EE  call     0x141e33230
+   1E605F3  mov      r14, qword ptr [rbp + 0x77]
+   1E605F7  mov      rcx, r14
+   1E605FA  call     0x1400e2230
+   1E605FF  test     rax, rax
+   1E60602  je       0x141e60665
+   1E60604  mov      rcx, qword ptr [rdi + 8]
+   1E60608  mov      qword ptr [rax + 8], rcx
+   1E6060C  cmp      dword ptr [rax + 0x10], 1
+   1E60610  je       0x141e60619
+   1E60612  mov      dword ptr [rax + 0x10], 1
+   1E60619  mov      word ptr [rax + 0x14], 0x101
+   1E6061F  jmp      0x141e60665
+   1E60621  cmp      byte ptr [rsi + 0x88], 0
+   1E60628  je       0x141e60640
+   1E6062A  cmp      r12, r14
+   1E6062D  je       0x141e60661
+--- 실행 중 변경 1E605EF-1E605F3: 3d2cfdff -> 69fafd8f  
+    (호출 대상만 바뀜) -> 7FF6DDF9005C
+--- 끼워 넣은 코드 @7FF6DDF9005C
+   7FF6DDF9005C  pushfq   
+   7FF6DDF9005D  cmp      dword ptr [rip + 0xf9c], 0
+   7FF6DDF90064  je       0x7ff6ddf90070   ; 7FF6DDF90070
+   7FF6DDF9006A  mov      r9d, 0x81
+   7FF6DDF90070  popfq    
+   7FF6DDF90071  jmp      0x7ff74df83230   ; SAN8RPK.exe+1E33230

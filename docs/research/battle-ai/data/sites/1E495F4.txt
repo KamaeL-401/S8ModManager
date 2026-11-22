@@ -1,0 +1,31 @@
+=== 자리 1E495F4 (함수 1E491A0)
+--- 원본
+   1E495DC  mov      byte ptr [rsp + 0x74], 1
+   1E495E1  neg      ebx
+   1E495E3  mov      r9d, ebx
+   1E495E6  mov      r8, rdi
+   1E495E9  lea      rdx, [rsp + 0x30]
+   1E495EE  lea      rcx, [rsp + 0x48]
+   1E495F3  call     0x141e43020
+   1E495F8  nop      
+   1E495F9  lea      rcx, [rsp + 0x60]
+   1E495FE  call     0x141e2e0f0
+   1E49603  nop      
+   1E49604  mov      al, 1
+   1E49606  jmp      0x141e49651
+   1E49608  mov      rcx, rsi
+   1E4960B  call     0x1400e2230
+   1E49610  test     rax, rax
+   1E49613  je       0x141e49626
+   1E49615  mov      qword ptr [rax + 8], rdi
+   1E49619  cmp      dword ptr [rax + 0x10], 1
+   1E4961D  je       0x141e49626
+   1E4961F  mov      dword ptr [rax + 0x10], 1
+   1E49626  mov      rcx, rsi
+   1E49629  call     0x1400d2490
+   1E4962E  test     rax, rax
+   1E49631  je       0x141e4964b
+--- 실행 중 변경 1E495F4-1E495F8: 289affff -> 336a6b02  
+    (호출 대상만 바뀜) -> 7FF75065002B
+--- 끼워 넣은 코드 @7FF75065002B
+   7FF75065002B  jmp      qword ptr [rip]

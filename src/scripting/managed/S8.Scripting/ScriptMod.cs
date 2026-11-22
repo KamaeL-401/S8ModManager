@@ -11,8 +11,9 @@ public abstract class ScriptMod : IScriptModule
     private readonly Dictionary<int, Action<bool, int>> windowNumbers = [];
     private MenuExtensionComponent? menus;
     private GameApplication? application;
-    private int optionsOwner;
-    private Action<int, int>? optionChanged;
+    // The mod's options tabs by label: the native owner id and the row callback.
+    private readonly Dictionary<string, int> optionsOwners = [];
+    private readonly Dictionary<int, Action<int, int>> optionChanged = [];
     private BattleEffects? effects;
 
     public ModContext Context { get; private set; } = null!;
@@ -86,13 +87,14 @@ public abstract class ScriptMod : IScriptModule
     }
 
     // The extra tab on the title screen's options (환경설정). Register it in OnLoad;
-    // changed receives (row action, new choice index). One tab per mod.
+    // changed receives (row action, new choice index). A mod may register several
+    // tabs; a call with a label it used before replaces that tab's rows.
     protected void SetOptionsTab(string label, IReadOnlyList<OptionRow> rows, Action<int, int> changed)
     {
-        if (optionsOwner == 0)
-            optionsOwner = OptionsTabNative.NewOwner();
-        OptionsTabNative.Register(optionsOwner, label, rows);
-        optionChanged = changed;
+        if (!optionsOwners.TryGetValue(label, out int tabOwner))
+            optionsOwners[label] = tabOwner = OptionsTabNative.NewOwner();
+        OptionsTabNative.Register(tabOwner, label, rows);
+        optionChanged[tabOwner] = changed;
     }
 
     private MenuExtensionComponent Menus =>
@@ -150,8 +152,8 @@ public abstract class ScriptMod : IScriptModule
         {
             case ScriptEvent.OptionChanged:
                 // Every mod receives the event; only the registering mod owns the tab.
-                if (owner == optionsOwner && optionChanged != null)
-                    optionChanged(value >> 16, value & 0xFFFF);
+                if (optionChanged.TryGetValue(owner, out var changed))
+                    changed(value >> 16, value & 0xFFFF);
                 return;
 
             case ScriptEvent.MenuClick:
@@ -198,12 +200,13 @@ public abstract class ScriptMod : IScriptModule
         try
         {
             OnUnload();
-            if (optionsOwner != 0)
-                OptionsTabNative.Release(optionsOwner);
+            foreach (int tabOwner in optionsOwners.Values)
+                OptionsTabNative.Release(tabOwner);
         }
         finally
         {
-            optionChanged = null;
+            optionChanged.Clear();
+            optionsOwners.Clear();
             effects?.Dispose();
             effects = null;
             application?.Dispose();

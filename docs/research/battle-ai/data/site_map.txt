@@ -1,0 +1,644 @@
+CFCA0 len 5 disk 40534883ec live e9af11f0ff | private(alloc 7FF74C120000, prot 40) -> HID.DLL+20CF90
+    imm CFCA0 @hid+20BB00 fn 20BA87-20BD98 : [전기 관리] 후크 설치 실패: %s / [전기 관리] 메뉴 복귀 경로 확인 실패: 즉시 발동을 사용할 수 없습니다.
+D4D40 len 5 disk 4883ec2865 live e9d6c0efff | private(alloc 7FF74C120000, prot 40) -> HID.DLL+20D050
+    imm D4D40 @hid+20BB0C fn 20BA87-20BD98 : [전기 관리] 후크 설치 실패: %s / [전기 관리] 메뉴 복귀 경로 확인 실패: 즉시 발동을 사용할 수 없습니다.
+130BCB len 1 disk 70 live a0 | 
+    data 130BCA @hid+294D88
+    data 130BCA @hid+2953E0
+    data 130BCA @hid+295BA0
+14629C len 7 disk 488981f8010000 live e944533a019090 | SAN8RPK.exe+14EB5E5
+    data 14629C @hid+2947B8
+    data 14629C @hid+295210
+    data 14629C @hid+2953C0
+    data 14629C @hid+295B50
+5E0EB4 len 7 disk 488b83f0000000 live e947fbf0039090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+5FF135 len 7 disk 488b83f0000000 live e9c619ef039090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+5FF2E4 len 7 disk 488b83f0000000 live e91719ef039090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+637CC2 len 6 disk 488b07488bcf live e93992eb0390 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+63E2E9 len 6 disk 0fb7460e33c9 live e9122deb0390 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+6854F0 len 5 disk 4056415441 live e99fb994ff | private(alloc 7FF74C120000, prot 40) -> HID.DLL+20EE30
+    imm 6854F0 @hid+20B9F0 fn 20B830-20BA87 : 
+    imm 6854F0 @hid+20BAF4 fn 20BA87-20BD98 : [전기 관리] 후크 설치 실패: %s / [전기 관리] 메뉴 복귀 경로 확인 실패: 즉시 발동을 사용할 수 없습니다.
+751F7B len 1 disk 08 live 20 | 
+    data 751F7A @hid+292450
+12B4E1C len 7 disk 498b88a8010000 live e91fb521039090 | private(alloc 7FF750620000, prot 40)
+    data 12B4E1C @hid+294870
+    data 12B4E1C @hid+294CE8
+    data 12B4E1C @hid+295B20
+12B5092 len 7 disk 488b8290000000 live e9e9b221039090 | private(alloc 7FF750620000, prot 40)
+    data 12B5092 @hid+294820
+    data 12B5092 @hid+294D10
+    data 12B5092 @hid+295B30
+12B5F7B len 1 disk 60 live 70 | 
+    data 12B5F7A @hid+294988
+    data 12B5F7A @hid+294B80
+    data 12B5F7A @hid+295AA0
+12B67EE len 7 disk 48899090000000 live e90d9821039090 | private(alloc 7FF750620000, prot 40)
+    data 12B67EE @hid+294960
+    data 12B67EE @hid+294BF8
+    data 12B67EE @hid+2955B8
+    data 12B67EE @hid+295A90
+12B7030 len 5 disk 4053554155 live e90a902103 | private(alloc 7FF750620000, prot 40)
+    data 12B7030 @hid+2949D8
+    data 12B7030 @hid+294BD0
+    data 12B7030 @hid+295AC0
+12B9C48 len 7 disk 488b054900be01 live e9c66321039090 | private(alloc 7FF750620000, prot 40)
+    data 12B9C48 @hid+2949B0
+    data 12B9C48 @hid+294BA8
+    data 12B9C48 @hid+295AB0
+12CA4F5 len 2 disk 7450 live 9090 | 
+    imm 12CA4F1 @hid+1455C fn 1454E-145C6 : 
+    imm 12CA4F5 @hid+145F9 fn 145F1-1484E : [기술도시편집] 게임 내 도시 편집기에 기술도시 표시 ON (+12CA4F5) / [기술도시편집] 패치 적용 또는 검증 실패 / [기술도시편집] 적용 거부: 14-byte 원본 시그니처 불일치 (+12CA4F1) / [기술도시편집] 원본 분기 복구 실패
+12E273C len 1 disk 02 live 03 | 
+    data 12E273A @hid+295AD0
+    data 12E273A @hid+2960D0
+    data 12E273C @hid+294898
+    data 12E273C @hid+294C20
+12E2811 len 1 disk 02 live 03 | 
+    data 12E280E @hid+295AE0
+    data 12E280E @hid+2960E0
+    data 12E2811 @hid+2948C0
+    data 12E2811 @hid+294C48
+12E2899 len 6 disk 0f863b010000 live e93c01000090 | SAN8RPK.exe+12E29DA
+    data 12E2899 @hid+294848
+    data 12E2899 @hid+294D38
+    data 12E2899 @hid+295B40
+    data 12E2899 @hid+296120
+12E2A35 len 1 disk 02 live 03 | 
+    data 12E2A33 @hid+295AF0
+    data 12E2A33 @hid+2960F0
+    data 12E2A35 @hid+2948E8
+    data 12E2A35 @hid+294C70
+12E2A43 len 1 disk 02 live 03 | 
+    data 12E2A41 @hid+295B00
+    data 12E2A41 @hid+296100
+    data 12E2A43 @hid+294910
+    data 12E2A43 @hid+294C98
+12E2A6F len 1 disk 02 live 03 | 
+    data 12E2A6D @hid+295B10
+    data 12E2A6D @hid+296110
+    data 12E2A6F @hid+294938
+    data 12E2A6F @hid+294CC0
+12E38C4 len 7 disk 4c8bb630030000 live e937dfd18e9090 | private(alloc 7FF6DC150000, prot 40)
+    data 12E38C4 @hid+25CFC0
+132E920 len 5 disk 40534883ec live e9ef25cafe | private(alloc 7FF74C120000, prot 40) -> HID.DLL+20B580
+    imm 132E920 @hid+6877 fn 5EF0-856F : 
+    imm 132E920 @hid+929A fn 8570-9615 : 
+    imm 132E920 @hid+20B971 fn 20B830-20BA87 : 
+    imm 132E920 @hid+20BAA1 fn 20BA87-20BD98 : [전기 관리] 후크 설치 실패: %s / [전기 관리] 메뉴 복귀 경로 확인 실패: 즉시 발동을 사용할 수 없습니다.
+132EFC0 len 5 disk 488bc45748 live e9d41dcafe | private(alloc 7FF74C120000, prot 40) -> HID.DLL+20B660
+    imm 132EFC0 @hid+20BB24 fn 20BA87-20BD98 : [전기 관리] 후크 설치 실패: %s / [전기 관리] 메뉴 복귀 경로 확인 실패: 즉시 발동을 사용할 수 없습니다.
+1339290 len 5 disk 48895c2408 live e93e7cc9fe | private(alloc 7FF74C120000, prot 40) -> HID.DLL+20B4C0
+    imm 1339290 @hid+20B990 fn 20B830-20BA87 : 
+    imm 1339290 @hid+20BAE8 fn 20BA87-20BD98 : [전기 관리] 후크 설치 실패: %s / [전기 관리] 메뉴 복귀 경로 확인 실패: 즉시 발동을 사용할 수 없습니다.
+137E289 len 4 disk 038f9900 live 731d0c03 | 
+    imm 137E288 @hid+A120D fn A10D0-A1370 : 
+    imm 137E288 @hid+A1B2A fn A19B0-A1BDB : 
+    imm 137E288 @hid+A1CDC fn A1BE0-A1E9B : [상성표시] 원본 UI/관계 탭 상태가 예상과 달라 적용하지 않았습니다. / [상성표시] near thunk 할당 실패 / [상성표시] 목록 descriptor 적용 실패 / [상성표시] CT 91930 포팅 적용 완료
+137F69B len 4 disk c1479900 live 61090b03 | 
+    imm 137F69A @hid+A11DF fn A10D0-A1370 : 
+    imm 137F69A @hid+A1AC4 fn A19B0-A1BDB : 
+    imm 137F69A @hid+A1CBE fn A1BE0-A1E9B : [상성표시] 원본 UI/관계 탭 상태가 예상과 달라 적용하지 않았습니다. / [상성표시] near thunk 할당 실패 / [상성표시] 목록 descriptor 적용 실패 / [상성표시] CT 91930 포팅 적용 완료
+1396233 len 6 disk ff9010010000 live e8c89d1b0390 | private(alloc 7FF7506A0000, prot 40)
+    (hid.dll 안에 상수 없음)
+139B253 len 8 disk 8b4304384708eb1b live e9a84d1703909090 | private(alloc 7FF750660000, prot 40)
+    data 139B253 @hid+286450
+    data 139B253 @hid+288100
+13A19E4 len 6 disk 4883c438415f live e9178e429090 | private(alloc 7FF6DD900000, prot 20)
+    imm 13A19E4 @hid+7DE8 fn 5EF0-856F : 
+1405CB1 len 15 disk 0fb6c8488d0545a3bffe4084ed7409 live ff25000000000031f4e9d702000090 | private(alloc 2D7E9F40000, prot 40)
+    data 1405CB1 @hid+23A438
+    data 1405CB1 @hid+23A960
+1405D00 len 1 disk 75 live 72 | 
+    imm 1405D00 @hid+1E98A fn 1DEF0-1F0D9 : [신병종] 코드 연결 상태를 확인하지 못했습니다. 게임을 다시 실행하세요. / [신병종] 근위병·친위대·금위궁·호표기 적용 준비 완료.
+144BB60 len 13 disk 48b800889f2a030000004803f0 live 90909090909090909090909090 | 
+    imm 144BB60 @hid+5F35 fn 5EF0-856F : 
+144BB87 len 7 disk 0faf8300390000 live 69c00400000090 | 
+    imm 144BB87 @hid+69F7 fn 5EF0-856F : 
+144BC8B len 7 disk 4881c600f15365 live 90909090909090 | 
+    imm 144BC8B @hid+5FA7 fn 5EF0-856F : 
+144BD2B len 7 disk 4881c6204e0000 live 90909090909090 | 
+    imm 144BD2B @hid+6018 fn 5EF0-856F : 
+144CE15 len 7 disk 488b83f0000000 live e9e6310a039090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+144D19F len 8 disk c6442420014c8bce live e95ce63790909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 144D19F @hid+7E09 fn 5EF0-856F : 
+144D248 len 6 disk 493b4d30740a live e9b331369090 | private(alloc 7FF6DD900000, prot 20) -> private(alloc 7FF6DD900000, prot 20)
+    imm 144D248 @hid+63F7 fn 5EF0-856F : 
+144D263 len 5 disk 0f2fc67612 live e998333690 | private(alloc 7FF6DD900000, prot 20) -> private(alloc 7FF6DD900000, prot 20)
+    imm 144D263 @hid+6477 fn 5EF0-856F : 
+144E738 len 5 disk e8d3983500 live e9c31c5290 | private(alloc 7FF6DD900000, prot 20)
+    imm 144E738 @hid+8352 fn 5EF0-856F : 
+144EDA3 len 5 disk e868923500 live e958145290 | private(alloc 7FF6DD900000, prot 20)
+    imm 144EDA3 @hid+8331 fn 5EF0-856F : 
+144F688 len 5 disk e883893500 live e973095290 | private(alloc 7FF6DD900000, prot 20)
+    imm 144F688 @hid+8310 fn 5EF0-856F : 
+1451EE5 len 9 disk 483bc30f8538fdffff live e916eb359090909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1451EE5 @hid+64F7 fn 5EF0-856F : 
+1453A15 len 7 disk 488b83f0000000 live e9e6c609039090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+1453EAD len 5 disk e8ee1bcdfe live e94eb74790 | private(alloc 7FF6DD900000, prot 20)
+    imm 1453EAD @hid+8439 fn 5EF0-856F : 
+1453FBC len 5 disk c644242001 live e93fbe4790 | private(alloc 7FF6DD900000, prot 20)
+    imm 1453FBC @hid+84BD fn 5EF0-856F : 
+14540EA len 5 disk 4c8b33eb07 live e911b74790 | private(alloc 7FF6DD900000, prot 20)
+    imm 14540EA @hid+845A fn 5EF0-856F : 
+1454182 len 5 disk e8e9a54f00 live e979ba4790 | private(alloc 7FF6DD900000, prot 20)
+    imm 1454182 @hid+849C fn 5EF0-856F : 
+1454C97 len 5 disk e8d4c70000 live e964b73690 | private(alloc 7FF6DD900000, prot 20)
+    imm 1454C97 @hid+83B5 fn 5EF0-856F : 
+1454F56 len 5 disk e845514e00 live e9a5b63690 | private(alloc 7FF6DD900000, prot 20)
+    imm 1454F56 @hid+83D6 fn 5EF0-856F : 
+145508C len 7 disk 498b86f0000000 live e96fb109039090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+14583D6 len 5 disk e86516eeff live e9253c3790 | private(alloc 7FF6DD900000, prot 20)
+    imm 14583D6 @hid+7E8D fn 5EF0-856F : 
+14583E6 len 5 disk e8d5d13400 live e9154a3790 | private(alloc 7FF6DD900000, prot 20)
+    imm 14583E6 @hid+7F74 fn 5EF0-856F : 
+1458434 len 6 disk 0f84ae050000 live e9c77b369090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1458434 @hid+8373 fn 5EF0-856F : 
+145857E len 6 disk 488bf84885c0 live e97d3e379090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145857E @hid+7ECF fn 5EF0-856F : 
+1458701 len 6 disk 488bd84885c0 live e9fa3e379090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1458701 @hid+7EF0 fn 5EF0-856F : 
+145872A len 6 disk 488bd84885db live e9d140379090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145872A @hid+7F11 fn 5EF0-856F : 
+1458751 len 6 disk 488bd84885db live e9aa42379090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1458751 @hid+7F32 fn 5EF0-856F : 
+145877D len 6 disk 0f84e3010000 live e97e5e379090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145877D @hid+8229 fn 5EF0-856F : 
+14587FA len 6 disk 0f8466010000 live e90160379090 | private(alloc 7FF6DD900000, prot 20)
+    imm 14587FA @hid+824A fn 5EF0-856F : 
+145884A len 5 disk c644243000 live e9b1433790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145884A @hid+7F53 fn 5EF0-856F : 
+1458862 len 5 disk e819704f00 live e9996b3790 | private(alloc 7FF6DD900000, prot 20)
+    imm 1458862 @hid+82CE fn 5EF0-856F : 
+1458949 len 6 disk 488bf84885c0 live e9b246379090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1458949 @hid+7F95 fn 5EF0-856F : 
+1459411 len 4 disk 9b013600 live eb653790 | 
+    imm 1459410 @hid+7FF8 fn 5EF0-856F : 
+145950F len 5 disk e85c7f0000 live e9ec403790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145950F @hid+807C fn 5EF0-856F : 
+145A00D len 5 disk e85ea03400 live e9ee594790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145A00D @hid+847B fn 5EF0-856F : 
+145A19A len 1 disk a0 live e0 | 
+    imm 145A197 @hid+6EF7 fn 5EF0-856F : 
+145A1AF len 6 disk 8bc6488d0cc0 live e9cc65359090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145A1AF @hid+6DF7 fn 5EF0-856F : 
+145A1E8 len 5 disk e863fe4e00 live e913524790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145A1E8 @hid+8418 fn 5EF0-856F : 
+145A6F1 len 7 disk 4d8bf04c894510 live e90aa335909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145A6F1 @hid+7277 fn 5EF0-856F : 
+145AC0B len 5 disk e830ac22ff live e9f0413790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145AC0B @hid+82AD fn 5EF0-856F : 
+145AC70 len 1 disk a0 live e0 | 
+    imm 145AC6D @hid+6E77 fn 5EF0-856F : 
+145AC88 len 6 disk 8bc3488d0cc0 live e9c353359090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145AC88 @hid+6D77 fn 5EF0-856F : 
+145B161 len 6 disk 0f8504010000 live 909090909090 | 
+    imm 145B161 @hid+6C77 fn 5EF0-856F : 
+145B1A8 len 4 disk c48e3400 live 14533590 | 
+    imm 145B1A7 @hid+6AF7 fn 5EF0-856F : 
+145B1CB len 6 disk 8b88383a0000 live b91e00000090 | 
+    imm 145B1CB @hid+6277 fn 5EF0-856F : 
+145B219 len 31 disk 660f6e80703a00000f5bc0f30f5cf00f live e9e29135909090900f5bc0f30f5cf0e9 | private(alloc 7FF6DD900000, prot 20)
+    imm 145B219 @hid+70F7 fn 5EF0-856F : 
+145B250 len 6 disk 8b983c3a0000 live e9ab9b359090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145B250 @hid+60FA fn 5EF0-856F : 
+145B505 len 4 disk a7f1ffff live f7de3690 | 
+    imm 145B504 @hid+7C77 fn 5EF0-856F : 
+145B59B len 4 disk 3b88643a live 81f90600 | 
+    imm 145B59B @hid+65F7 fn 5EF0-856F : 
+145B5FB len 4 disk 03b74c3a live 81c64600 | 
+    imm 145B5FB @hid+68F7 fn 5EF0-856F : 
+145B701 len 1 disk 74 live eb | 
+    imm 145B701 @hid+6177 fn 5EF0-856F : 
+145B739 len 4 disk 73efffff live c3dc3690 | 
+    imm 145B738 @hid+7CF7 fn 5EF0-856F : 
+145BB04 len 4 disk 3b88643a live 81f90600 | 
+    imm 145BB04 @hid+6677 fn 5EF0-856F : 
+145BB22 len 6 disk 0f8551010000 live 909090909090 | 
+    imm 145BB22 @hid+61F7 fn 5EF0-856F : 
+145BD11 len 4 disk 3bb0583a live 81fe0100 | 
+    imm 145BD11 @hid+6977 fn 5EF0-856F : 
+145BDDF len 7 disk 488b8a90000000 live e91ce436909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145BDDF @hid+7D43 fn 5EF0-856F : 
+145BE6C len 4 disk 508c0000 live 904d3590 | 
+    imm 145BE6B @hid+6577 fn 5EF0-856F : 
+145C046 len 29 disk f68120030000017514488bd7e8e9f3ff live e9b52d479090909090488bd7e8a98535 | private(alloc 7FF6DD900000, prot 20)
+    imm 145C046 @hid+81E7 fn 5EF0-856F : 
+    imm 145C046 @hid+201240 fn 2011D0-201356 : 
+145D29F len 5 disk e81cebffff live e95c173790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145D29F @hid+826B fn 5EF0-856F : 
+145D364 len 40 disk 4c8d4d204c8d45e8488bd3e84cc0ffff live e997e63690909090488bd3e84cc0ffff | private(alloc 7FF6DD900000, prot 20)
+    imm 145D364 @hid+7E2A fn 5EF0-856F : 
+145D39F len 5 disk e81c91ffff live e95c1e3790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145D39F @hid+82EF fn 5EF0-856F : 
+145D58C len 4 disk 606cffff live b03d5e90 | 
+    imm 145D58B @hid+99BC fn 96B0-9A12 : 
+145D600 len 5 disk 4c8d5c2450 live e9fb153790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145D600 @hid+828C fn 5EF0-856F : 
+145DF84 len 5 disk e8b73e0000 live e977064790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145DF84 @hid+8163 fn 5EF0-856F : 
+    imm 145DF84 @hid+866A fn 8570-9615 : 
+145E0F9 len 5 disk e8a2f8ffff live e902034790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145E0F9 @hid+8142 fn 5EF0-856F : 
+    imm 145E0F9 @hid+874B fn 8570-9615 : 
+145E2BC len 5 disk 442bf0787f live e93f0d4790 | private(alloc 7FF6DD900000, prot 20)
+    imm 145E2BC @hid+8208 fn 5EF0-856F : 
+    imm 145E2BC @hid+2009EB fn 1FDCD0-2011C1 : 행동계수 코드 준비가 필요합니다. / 확장 코드 준비가 필요합니다.
+145E316 len 8 disk 498bcfe802e2bbfe live e9e5fe4690909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 145E316 @hid+8121 fn 5EF0-856F : 
+    imm 145E316 @hid+8700 fn 8570-9615 : 
+1460F22 len 5 disk e819244d00 live e9d9cc3690 | private(alloc 7FF6DD900000, prot 20)
+    imm 1460F22 @hid+809D fn 5EF0-856F : 
+146138C len 7 disk f6832003000001 live e96fc036909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 146138C @hid+7FD7 fn 5EF0-856F : 
+14613C7 len 5 disk e8741f4d00 live e934ae3690 | private(alloc 7FF6DD900000, prot 20)
+    imm 14613C7 @hid+7EAE fn 5EF0-856F : 
+146281B len 5 disk e870c83400 live e9e0bf4690 | private(alloc 7FF6DD900000, prot 20)
+    imm 146281B @hid+8184 fn 5EF0-856F : 
+    imm 146281B @hid+861F fn 8570-9615 : 
+1462871 len 5 disk e88a11ccfe live e98ac14690 | private(alloc 7FF6DD900000, prot 20)
+    imm 1462871 @hid+81A5 fn 5EF0-856F : 
+    imm 1462871 @hid+85D3 fn 8570-9615 : 
+1462A36 len 7 disk 488b7f084885ff live e9c5c146909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1462A36 @hid+81C6 fn 5EF0-856F : 
+    imm 1462A36 @hid+8586 fn 8570-9615 : 
+1462D1A len 6 disk 4d8bf04c8bfa live e9e176369090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1462D1A @hid+7D64 fn 5EF0-856F : 
+14633C6 len 6 disk 8bb0c4000000 live e935db349090 | private(alloc 7FF6DD900000, prot 20) -> private(alloc 7FF6DD900000, prot 20)
+    imm 14633C6 @hid+6A77 fn 5EF0-856F : 
+146351A len 6 disk 2bb068040000 live e9e1c6369090 | private(alloc 7FF6DD900000, prot 20)
+    imm 146351A @hid+83F7 fn 5EF0-856F : 
+1463869 len 5 disk 03f141ffc5 live e992533690 | private(alloc 7FF6DD900000, prot 20)
+    imm 1463869 @hid+7BF7 fn 5EF0-856F : 
+1463D78 len 6 disk 440fb6f033f6 live e983a2369090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1463D78 @hid+80BE fn 5EF0-856F : 
+1463DFB len 6 disk 0fb6c8413bce live e900a4369090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1463DFB @hid+80DF fn 5EF0-856F : 
+1464375 len 7 disk 418b47204084f6 live e9864036909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1464375 @hid+79F7 fn 5EF0-856F : 
+14645EE len 5 disk 41837f2001 live e90d403690 | private(alloc 7FF6DD900000, prot 20)
+    imm 14645EE @hid+7A77 fn 5EF0-856F : 
+146470A len 9 disk 413bc477093bf07705 live e9f140369090909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 146470A @hid+7AF7 fn 5EF0-856F : 
+1464752 len 5 disk 41837f2001 live e9a9423690 | private(alloc 7FF6DD900000, prot 20)
+    imm 1464752 @hid+7B77 fn 5EF0-856F : 
+1466B9A len 5 disk b9b0000000 live e961940f03 | private(alloc 7FF7506B0000, prot 40)
+    data 1466B9A @hid+285E88
+1466D3B len 5 disk b8b0000000 live e91e930f03 | private(alloc 7FF7506B0000, prot 40)
+    data 1466D3B @hid+285EA0
+14E97F0 len 7 disk 40535556574156 live e97d68ff029090 | private(alloc 7FF750630000, prot 40)
+    data 14E97F0 @hid+2951C0
+    data 14E97F0 @hid+295590
+    data 14E97F0 @hid+295FD8
+14E9D74 len 11 disk f801000048899900020000 live 70020000e98362ff029090 | 
+    data 14E9D71 @hid+294DB0
+    data 14E9D71 @hid+2953F0
+    data 14E9D71 @hid+295BC8
+14E9DDB len 9 disk f8010000ffc783ff02 live 70020000ffc783ff03 | 
+    data 14E9DD7 @hid+294DD8
+    data 14E9DD7 @hid+295400
+    data 14E9DD7 @hid+295BF0
+14E9ECE len 11 disk f801000048899900020000 live 70020000e93c61ff029090 | 
+    data 14E9ECB @hid+294E00
+    data 14E9ECB @hid+295410
+    data 14E9ECB @hid+295C18
+14E9F37 len 9 disk f8010000ffc783ff02 live 70020000ffc783ff03 | 
+    data 14E9F33 @hid+294E28
+    data 14E9F33 @hid+295420
+    data 14E9F33 @hid+295C40
+14EA6B7 len 17 disk f80100004c8bf9488d41104c8be741bd live 700200004c8bf9488d41184c8be741bd | 
+    data 14EA6B4 @hid+294E50
+    data 14EA6B4 @hid+295430
+    data 14EA6B4 @hid+295C68
+14EA7CD len 1 disk 02 live 03 | 
+    data 14EA7CA @hid+2950D0
+    data 14EA7CA @hid+295530
+    data 14EA7CA @hid+295EE8
+14EA838 len 11 disk f80100004889be00020000 live 70020000e9e557ff029090 | 
+    data 14EA835 @hid+294E78
+    data 14EA835 @hid+295440
+    data 14EA835 @hid+295C90
+14EA898 len 1 disk 02 live 03 | 
+    data 14EA895 @hid+2950F8
+    data 14EA895 @hid+295540
+    data 14EA895 @hid+295F10
+14EA8A2 len 2 disk f801 live 7002 | 
+    data 14EA89E @hid+294EA0
+    data 14EA89E @hid+295450
+    data 14EA89E @hid+295CB8
+14EB528 len 8 disk f80100004881c108 live 700200004881c188 | 
+    data 14EB525 @hid+294EC8
+    data 14EB525 @hid+295460
+    data 14EB525 @hid+295CE0
+14EB5EA len 11 disk f801000048898100020000 live 70020000e9464aff029090 | 
+    data 14EB5E7 @hid+294EF0
+    data 14EB5E7 @hid+295470
+    data 14EB5E7 @hid+295D08
+14EB853 len 8 disk f80100004881c108 live 700200004881c188 | 
+    data 14EB850 @hid+295170
+    data 14EB850 @hid+295570
+    data 14EB850 @hid+295F88
+14EDA19 len 5 disk e8b274b2fe live e9b829ff02 | private(alloc 7FF750630000, prot 40)
+    data 14EDA19 @hid+2951E8
+    data 14EDA19 @hid+2955A0
+    data 14EDA19 @hid+296000
+14EEB09 len 11 disk f801000048898600020000 live 70020000e93a15ff029090 | 
+    data 14EEB06 @hid+294F18
+    data 14EEB06 @hid+295480
+    data 14EEB06 @hid+295D30
+14F4236 len 1 disk 70 live a0 | 
+    data 14F4235 @hid+294D60
+    data 14F4235 @hid+2953D0
+    data 14F4235 @hid+295B78
+14F42C2 len 11 disk f801000048898600020000 live 70020000e994bdfe029090 | 
+    data 14F42BF @hid+294F40
+    data 14F42BF @hid+295490
+    data 14F42BF @hid+295D58
+166DF41 len 6 disk 0fb7430e03f8 live e9ba2de80290 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+166E041 len 6 disk 0fb7430e03f8 live e9ba2de80290 | private(alloc 7FF750640000, prot 40)
+    data 166E041 @hid+286070
+    data 166E041 @hid+287680
+16989B0 len 5 disk 40534883ec live e91f8493fe | private(alloc 7FF74C120000, prot 40) -> HID.DLL+20D100
+    imm 16989B0 @hid+20BB18 fn 20BA87-20BD98 : [전기 관리] 후크 설치 실패: %s / [전기 관리] 메뉴 복귀 경로 확인 실패: 즉시 발동을 사용할 수 없습니다.
+16BB830 len 15 disk 488bc453565741564881ecd8000000 live ff2500000000002849befe7f000090 | s8r_usertab.dll+2800
+    (hid.dll 안에 상수 없음)
+16BC120 len 14 disk 4c894c24204c8944241889542410 live ff2500000000701049befe7f0000 | s8r_usertab.dll+1070
+    (hid.dll 안에 상수 없음)
+16F220F len 17 disk 837f5000488b5c2438488b7424400f94 live ff25000000000002f4e9d70200009090 | private(alloc 2D7E9F40000, prot 40)
+    data 16F220F @hid+23A3F0
+    data 16F220F @hid+23A930
+170C399 len 7 disk 488b83f0000000 live e9623fde029090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+1711346 len 8 disk 488b411048895110 live e9b5148f8e909090 | private(alloc 7FF6DC150000, prot 40)
+    data 1711346 @hid+25D040
+172ABC4 len 7 disk 488b83f0000000 live e93758dc029090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+173E730 len 9 disk 40534881ec80000000 live e9cb1a2f9090909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 173E730 @hid+84FF fn 5EF0-856F : 
+177D3D4 len 7 disk 488b83f0000000 live e92731d7029090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+179539C len 4 disk 10420200 live e0a60390 | 
+    imm 179539B @hid+805B fn 5EF0-856F : 
+17A5814 len 5 disk e82700eefe live e9e7a70090 | private(alloc 7FF6DD900000, prot 20)
+    imm 17A5814 @hid+6089 fn 5EF0-856F : 
+17A6190 len 6 disk 488bc4554154 live e96b1e029090 | private(alloc 7FF6DD900000, prot 20)
+    imm 17A6190 @hid+78F7 fn 5EF0-856F : 
+17A6354 len 7 disk 488b83f0000000 live e9a7a2d4029090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+17A6430 len 6 disk 488bc4554156 live e9cb1d029090 | private(alloc 7FF6DD900000, prot 20)
+    imm 17A6430 @hid+7977 fn 5EF0-856F : 
+17A6480 len 5 disk 4d85ff7432 live e97b6d0290 | private(alloc 7FF6DD900000, prot 20)
+    imm 17A6480 @hid+7FB6 fn 5EF0-856F : 
+17A6704 len 7 disk 488b83f0000000 live e9f79fd4029090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+17A6F72 len 4 disk 3a260100 live 0a8b0290 | 
+    imm 17A6F71 @hid+803A fn 5EF0-856F : 
+17A728C len 4 disk 20230100 live 609a0090 | 
+    imm 17A728B @hid+6F77 fn 5EF0-856F : 
+17A7578 len 4 disk 34200100 live 74970090 | 
+    imm 17A7577 @hid+6FF7 fn 5EF0-856F : 
+17AF1B4 len 4 disk f8a30000 live 381b0090 | 
+    imm 17AF1B3 @hid+7077 fn 5EF0-856F : 
+17B8370 len 5 disk 48896c2410 live e98b90848e | private(alloc 7FF6DC150000, prot 40)
+    data 17B8370 @hid+25CFA0
+17C03E9 len 1 disk 95 live 01 | 
+    imm 17C03E7 @hid+16923D fn 168CA0-16AA06 : 기재 패치 상태 확인이 필요합니다. 게임을 다시 실행하세요. / 기재 코드의 상대 주소 범위를 벗어났습니다.
+17C0431 len 1 disk 95 live 01 | 
+    imm 17C042F @hid+169249 fn 168CA0-16AA06 : 기재 패치 상태 확인이 필요합니다. 게임을 다시 실행하세요. / 기재 코드의 상대 주소 범위를 벗어났습니다.
+17EA634 len 7 disk 0fb6412883e003 live b8020000009090 | 
+    imm 17EA634 @hid+6777 fn 5EF0-856F : 
+    imm 17EA634 @hid+91A7 fn 8570-9615 : 
+189A490 len 5 disk 48895c2410 live e96b67768e | private(alloc 7FF6DC150000, prot 40)
+    data 189A490 @hid+25CF40
+    data 189A490 @hid+25D0C8
+    data 189A490 @hid+25D0E0
+18C522D len 6 disk 41b001488bd7 live e9ceb5738e90 | private(alloc 7FF6DC150000, prot 40)
+    data 18C522D @hid+25CF00
+18C5CEC len 7 disk 4c89bf30030000 live e90fbf738e9090 | private(alloc 7FF6DC150000, prot 40)
+    data 18C5CEC @hid+25CFE0
+193CA30 len 16 disk 48897dc048895dc8488975e8488b4620 live ff25000000000000b9ddf67f00009090 | private(alloc 7FF6DD900000, prot 20)
+    imm 193CA30 @hid+2075C1 fn 207410-2088CA : [AI apply diagnostic] reason=%s thread=%lu code=%lu / AI 쓰기 검증 실패. 이번 변경을 복구했습니다. / 실행 상태 확인 실패로 적용을 보류했습니다. / 이전 상태로 복구하지 못했습니다. 게임을 종료하고 다시 실행하세요.
+1944810 len 5 disk 884c240855 live e9ebc96b8e | private(alloc 7FF6DC150000, prot 40)
+    data 1944810 @hid+25CF80
+1944D30 len 10 disk 4c8b3f4d8baf30030000 live e9cbd26b8e9090909090 | private(alloc 7FF6DC150000, prot 40)
+    data 1944D30 @hid+25D000
+19450B0 len 6 disk 405541544155 live e94bbf6b8e90 | private(alloc 7FF6DC150000, prot 40)
+    data 19450B0 @hid+25CF60
+19463A5 len 5 disk e8e6fdf7ff live e956c06b8e | private(alloc 7FF6DC150000, prot 40)
+    data 19463A5 @hid+25D020
+194A16C len 9 disk 498b5f0848895c2478 live e98f0ae88f90909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 194A16C @hid+7DA6 fn 5EF0-856F : 
+194A554 len 9 disk 4084f60f84f6030000 live e9a762e68f90909090 | private(alloc 7FF6DD900000, prot 20) -> private(alloc 7FF6DD900000, prot 20)
+    imm 194A554 @hid+6BF7 fn 5EF0-856F : 
+    imm 194A554 @hid+1CEC68 fn 1CE8E0-1CF981 : 
+194CCAE len 8 disk 4c8d9c2490a40000 live e94de1e78f909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 194CCAE @hid+7D85 fn 5EF0-856F : 
+1961050 len 7 disk 488b86f0000000 live e9abf7b8029090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+1977DA3 len 15 disk 498bd7488b8ef0000000e85e4ee0ff live e9588c688e90909090909090909090 | private(alloc 7FF6DC150000, prot 40)
+    data 1977DA3 @hid+25CF20
+19ED9F0 len 6 disk 40564883ec20 live e90b76a90290 | private(alloc 7FF7505D0000, prot 40)
+    imm 19ED9F0 @hid+18E533 fn 18E4E0-18E7A3 : [기재 화면/전투준비] 91503 코드 영역 생성 실패. / [기재 화면/전투준비] 91503 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 19ED9F0 @hid+18E85C fn 18E7D3-18E954 : 
+1A18B41 len 5 disk b990000000 live e9bad0a602 | private(alloc 7FF7505D0000, prot 40)
+    imm 1A18B41 @hid+18E50E fn 18E4E0-18E7A3 : [기재 화면/전투준비] 91503 코드 영역 생성 실패. / [기재 화면/전투준비] 91503 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1A18B41 @hid+18E7E0 fn 18E7D3-18E954 : 
+1A1B52C len 7 disk 498dbf60070000 live e9cf5aa6029090 | private(alloc 7FF7505D0000, prot 40)
+    imm 1A1B52C @hid+18D1ED fn 18D1C0-18E4DA : 
+    imm 1A1B52C @hid+18E57E fn 18E4E0-18E7A3 : [기재 화면/전투준비] 91503 코드 영역 생성 실패. / [기재 화면/전투준비] 91503 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1A1B52C @hid+18E8D2 fn 18E7D3-18E954 : 
+1BC6B20 len 5 disk 4056574156 live e9db948f02 | private(alloc 7FF750610000, prot 40)
+    data 1BC6B20 @hid+294B40
+    data 1BC6B20 @hid+295248
+    data 1BC6B20 @hid+296030
+    data 1BC6B20 @hid+296130
+1BC70B2 len 1 disk 02 live 03 | 
+    data 1BC70AF @hid+294B50
+    data 1BC70AF @hid+296058
+    data 1BC70AF @hid+296158
+1BC70C2 len 1 disk 01 live 02 | 
+    data 1BC70C0 @hid+294B60
+    data 1BC70C0 @hid+296080
+    data 1BC70C0 @hid+296180
+1BC738F len 1 disk 02 live 03 | 
+    data 1BC738C @hid+294B70
+    data 1BC738C @hid+2960A8
+    data 1BC738C @hid+2961A8
+1BD3C6D len 10 disk 488bd90fb690a8730000 live e98ea3cf8f9090909090 | private(alloc 7FF6DD900000, prot 20)
+    imm 1BD3C6D @hid+8100 fn 5EF0-856F : 
+    imm 1BD3C6D @hid+86B5 fn 8570-9615 : 
+1C21396 len 25 disk 080f878e0000000fb6c2ffc88983a801 live 090f878e000000ff2500000000503349 | 
+    (hid.dll 안에 상수 없음)
+1C238D2 len 17 disk 0fb6502880ea0280fa010f96c2458d41 live ff2500000000001049befe7f00009090 | s8r_usertab.dll+1000
+    (hid.dll 안에 상수 없음)
+1C23900 len 15 disk 440fb6402241ffc8418d5101453bc2 live ff2500000000503249befe7f000090 | s8r_usertab.dll+3250
+    (hid.dll 안에 상수 없음)
+1C239C2 len 14 disk 0fb6482880f902740e80f9037409 live ff2500000000401049befe7f0000 | s8r_usertab.dll+1040
+    (hid.dll 안에 상수 없음)
+1C23A30 len 15 disk 0fb64822ffc9413b8f980200007542 live ff2500000000903249befe7f000090 | s8r_usertab.dll+3290
+    (hid.dll 안에 상수 없음)
+1C23EDE len 15 disk c7442470090000008bf54c8d742450 live ff2500000000e03249befe7f000090 | s8r_usertab.dll+32E0
+    (hid.dll 안에 상수 없음)
+1C240A5 len 1 disk 09 live 0a | 
+    (hid.dll 안에 상수 없음)
+1C289B0 len 19 disk 488b81e80100004533c94c8bc13890c8 live ff2500000000903349befe7f00009090 | s8r_usertab.dll+3390
+    (hid.dll 안에 상수 없음)
+1C28CF0 len 17 disk 405556574154415541564157488d6c24 live ff2500000000003449befe7f00009090 | s8r_usertab.dll+3400
+    (hid.dll 안에 상수 없음)
+1C28ED5 len 1 disk 02 live 7f | 
+    (hid.dll 안에 상수 없음)
+1C72743 len 7 disk 498b86f0000000 live e9b8e187029090 | private(alloc 7FF750640000, prot 40)
+    (hid.dll 안에 상수 없음)
+1C728F9 len 5 disk 440fb7430e live e902e88702 | private(alloc 7FF750640000, prot 40)
+    data 1C728F9 @hid+286060
+    data 1C728F9 @hid+287650
+1CADEBE len 11 disk 498b7608488d052f8b8d00 live e93d317f02909090909090 | private(alloc 7FF7505F0000, prot 40)
+    imm 1CADEBE @hid+18C773 fn 18C740-18CBDA : 
+    imm 1CADEBE @hid+18CD76 fn 18CC03-18CDF0 : 
+    imm 1CADEBE @hid+18CF20 fn 18CE9A-18D0AD : [기재 화면/전투정보] 세 번째 기재/설명 패치 적용 / [기재 화면/전투정보] 91509 원본 바이트 검증 실패. 적용하지 않습니다.
+1CADF30 len 4 disk 8c110000 live cc567f02 | 
+    imm 1CADF2F @hid+18CC10 fn 18CC03-18CDF0 : 
+    imm 1CADF2F @hid+18CEA2 fn 18CE9A-18D0AD : [기재 화면/전투정보] 세 번째 기재/설명 패치 적용 / [기재 화면/전투정보] 91509 원본 바이트 검증 실패. 적용하지 않습니다.
+1CB0D24 len 4 disk 38310600 live d8227f02 | 
+    imm 1CB0D23 @hid+18CC8C fn 18CC03-18CDF0 : 
+    imm 1CB0D23 @hid+18CED4 fn 18CE9A-18D0AD : [기재 화면/전투정보] 세 번째 기재/설명 패치 적용 / [기재 화면/전투정보] 91509 원본 바이트 검증 실패. 적용하지 않습니다.
+1CB12C9 len 4 disk d3c6ffff live 33217f02 | 
+    imm 1CB12C8 @hid+18CD01 fn 18CC03-18CDF0 : 
+    imm 1CB12C8 @hid+18CEF9 fn 18CE9A-18D0AD : [기재 화면/전투정보] 세 번째 기재/설명 패치 적용 / [기재 화면/전투정보] 91509 원본 바이트 검증 실패. 적용하지 않습니다.
+1CC2563 len 16 disk 4183fd020f8203feffff4183fe027341 live e998ef7e029090909090e98ef07e0290 | private(alloc 7FF750600000, prot 40)
+    imm 1CC2563 @hid+18C05E fn 18BF10-18C253 : [기재 화면/정보창] 91513 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1CC2563 @hid+18C37B fn 18C287-18C5B6 : 
+1CC2581 len 5 disk be02000000 live e97af17e02 | private(alloc 7FF750600000, prot 40)
+    imm 1CC2581 @hid+18C0AE fn 18BF10-18C253 : [기재 화면/정보창] 91513 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1CC2581 @hid+18C293 fn 18C287-18C5B6 : 
+1CC2D85 len 4 disk d7100500 live 77e37e02 | 
+    imm 1CC2D84 @hid+18C012 fn 18BF10-18C253 : [기재 화면/정보창] 91513 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1CC2D84 @hid+18C463 fn 18C287-18C5B6 : 
+1CC3003 len 12 disk 4c8d642450488db5d4020000 live e9f8e37e0290909090909090 | private(alloc 7FF750600000, prot 40)
+    imm 1CC3003 @hid+18B893 fn 18B860-18BDA1 : 
+    imm 1CC3003 @hid+18C038 fn 18BF10-18C253 : [기재 화면/정보창] 91513 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1CC3003 @hid+18C3F0 fn 18C287-18C5B6 : 
+1CD0B79 len 4 disk 13660400 live 83f47702 | 
+    imm 1CD0B78 @hid+A11B1 fn A10D0-A1370 : 
+    imm 1CD0B78 @hid+A1A37 fn A19B0-A1BDB : 
+    imm 1CD0B78 @hid+A1CA0 fn A1BE0-A1E9B : [상성표시] 원본 UI/관계 탭 상태가 예상과 달라 적용하지 않았습니다. / [상성표시] near thunk 할당 실패 / [상성표시] 목록 descriptor 적용 실패 / [상성표시] CT 91930 포팅 적용 완료
+    imm 1CD0B78 @hid+A20CF fn A20B5-A2114 : [상성표시] 가시성 보정 적용 실패 - 원본 상태로 복구
+    imm 1CD0B78 @hid+A226A fn A2114-A228E : [상성표시] 무장 포인터 가시성 보정 적용 완료
+1CD2B74 len 4 disk e8120400 live 88d47302 | 
+    imm 1CD2B73 @hid+A1183 fn A10D0-A1370 : 
+    imm 1CD2B73 @hid+A19D3 fn A19B0-A1BDB : 
+    imm 1CD2B73 @hid+A1C82 fn A1BE0-A1E9B : [상성표시] 원본 UI/관계 탭 상태가 예상과 달라 적용하지 않았습니다. / [상성표시] near thunk 할당 실패 / [상성표시] 목록 descriptor 적용 실패 / [상성표시] CT 91930 포팅 적용 완료
+1D00093 len 1 disk d8 live e0 | 
+    imm 1D00092 @hid+18BFC4 fn 18BF10-18C253 : [기재 화면/정보창] 91513 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1D00092 @hid+18C543 fn 18C287-18C5B6 : 
+1D000AC len 5 disk 488bf0eb03 live e94f0f7b02 | private(alloc 7FF750600000, prot 40)
+    imm 1D000AC @hid+18BFE9 fn 18BF10-18C253 : [기재 화면/정보창] 91513 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1D000AC @hid+18C4D3 fn 18C287-18C5B6 : 
+1D34DB0 len 22 disk 0fb653088d42ff3c13770980fa0d7304 live ff25000000000012f4e9d70200009090 | private(alloc 2D7E9F40000, prot 40)
+    data 1D34DB0 @hid+23A408
+    data 1D34DB0 @hid+23A940
+1D3514B len 14 disk 440fb64f08488b48504885ed7407 live ff25000000000022f4e9d7020000 | private(alloc 2D7E9F40000, prot 40)
+    data 1D3514B @hid+23A420
+    data 1D3514B @hid+23A950
+1D4E3F0 len 18 disk 0fb6c1488d0c85fcffffff488d05fe1b live ff25000000000033f4e9d70200009090 | private(alloc 2D7E9F40000, prot 40)
+    data 1D4E3F0 @hid+23A450
+    data 1D4E3F0 @hid+23A970
+1D86D58 len 5 disk 136cd8015b live 5b6cd80113 | 
+    imm 1D86D58 @hid+192FDE fn 192FC3-1930B9 : [원군즉시행동] 적용 거부: 디스패치 테이블 값 불일치 (+1D86D58)
+    imm 1D86D58 @hid+1931BC fn 1930B9-1931DF : [원군즉시행동] 디스패치 순서 변경 실패
+    imm 1D86D58 @hid+193275 fn 193246-1932AF : [원군즉시행동] 해제 거부: 활성화된 테이블 상태가 아닙니다. / [원군즉시행동] 원본 디스패치 순서 복구 실패 / [원군즉시행동] 해제 - 원본 디스패치 순서 복구
+    imm 1D86D58 @hid+1940CC fn 1940A0-194147 : 
+1D9E510 len 7 disk 84c0750341ffc6 live e93b1b78029090 | private(alloc 7FF750670000, prot 40)
+    (hid.dll 안에 상수 없음)
+1DB76B7 len 1 disk 08 live 20 | 
+    data 1DB76B6 @hid+292410
+1DD2406 len 1 disk 08 live 20 | 
+    data 1DD2405 @hid+292430
+1DD4DF0 len 5 disk 4c89442418 live e95ebf1ffe | private(alloc 7FF74C120000, prot 40) -> HID.DLL+168A80
+    imm 1DD4DF0 @hid+168B3F fn 168B01-168BE0 : 
+    imm 1DD4DF0 @hid+168C42 fn 168BFD-168C98 : 전투 기재명 표시를 준비하지 못했습니다. / 전투 기재명 표시 연결을 준비하지 못했습니다. / 전투 기재명 표시 연결에 실패했습니다. / 전투 기재명 표시 경로를 확인하지 못했습니다.
+1DD5939 len 1 disk 06 live 09 | 
+    data 1DD5936 @hid+292470
+1DD5A3A len 1 disk 06 live 09 | 
+    data 1DD5A39 @hid+2924B0
+1DD5A60 len 2 disk e801 live 0002 | 
+    data 1DD5A5D @hid+2924D0
+1DD5B99 len 1 disk 06 live 09 | 
+    data 1DD5B97 @hid+292490
+1DD5BC9 len 2 disk e801 live 0002 | 
+    data 1DD5BC6 @hid+2924F0
+1DD68F2 len 4 disk 9aaf1000 live 0aa76b02 | 
+    imm 1DD68F1 @hid+18AE6C fn 18AE40-18B36F : 
+    imm 1DD68F1 @hid+18B3CC fn 18B370-18B573 : [기재 화면/전투맵] 91507 코드 영역 생성 실패. / [기재 화면/전투맵] 91507 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1DD68F1 @hid+18B65B fn 18B5C2-18B709 : 
+1DD6A3B len 1 disk 06 live 09 | 
+    data 1DD6A39 @hid+292510
+1DD6A48 len 2 disk e801 live 0002 | 
+    data 1DD6A45 @hid+292530
+1DD6B1B len 1 disk 06 live 09 | 
+    data 1DD6B19 @hid+292550
+1DD6E75 len 7 disk 488bc34883c420 live e986b16b029090 | private(alloc 7FF7505E0000, prot 40)
+    imm 1DD6E75 @hid+18B3F1 fn 18B370-18B573 : [기재 화면/전투맵] 91507 코드 영역 생성 실패. / [기재 화면/전투맵] 91507 원본 바이트 검증 실패. 적용하지 않습니다.
+    imm 1DD6E75 @hid+18B5D4 fn 18B5C2-18B709 : 
+1DDEE96 len 8 disk 410fb68538020000 live e965117402909090 | private(alloc 7FF750670000, prot 40)
+    (hid.dll 안에 상수 없음)
+1DF0BE0 len 8 disk 488b5010488b4808 live e97df47402909090 | private(alloc 7FF750690000, prot 40)
+    data 1DF0BE0 @hid+288F60
+1E0841B len 4 disk d168fdff live 1e7c7102 | 
+    (hid.dll 안에 상수 없음)
+1E173C9 len 23 disk 85c9740a83e901750c8d4102eb09b801 live 83f90377058d4101eb0289d890909090 | 
+    data 1E173C5 @hid+24A800
+1E1740D len 19 disk 85c9740a83e901750a8d5902eb05bb01 live 83f90377038d59019090909090909090 | 
+    data 1E17409 @hid+24A818
+1E19537 len 4 disk e5fd57ff live 036b7202 | 
+    data 1E19536 @hid+288F30
+1E19B26 len 9 disk 80b9d9010000007417 live e9d564720290909090 | private(alloc 7FF750690000, prot 40)
+    data 1E19B26 @hid+288F78
+1E1A316 len 4 disk 06f057ff live 365d7202 | 
+    data 1E1A315 @hid+288F48
+1E205F7 len 7 disk 418846ff488bcf live e904fa00909090 | private(alloc 7FF6DDF80000, prot 40)
+    imm 1E205F7 @hid+17644 fn 174D0-17E1F : [선공] 원본 코드가 일치하지 않아 통솔 수정을 적용하지 않았습니다. / [선공] 다른 코드가 변경되어 통솔 수정 해제를 중단했습니다. 재실행하세요. / [선공] 전투 통솔 전체 4바이트 계산 적용 / [선공] 원본 하위 1바이트 계산 복구
+1E20649 len 16 disk 0fb646ff03d0418956f7488b07ff5030 live 8b46f79003d0e8acf970029090909090 | 
+    imm 1E20648 @hid+1766C fn 174D0-17E1F : [선공] 원본 코드가 일치하지 않아 통솔 수정을 적용하지 않았습니다. / [선공] 다른 코드가 변경되어 통솔 수정 해제를 중단했습니다. 재실행하세요. / [선공] 전투 통솔 전체 4바이트 계산 적용 / [선공] 원본 하위 1바이트 계산 복구
+1E25D34 len 37 disk 85c9741283e901751c488b5c24208d41 live 83f90377208d4101488b5c24204883c4 | 
+    data 1E25D30 @hid+24A830
+1E32F30 len 5 disk e87bfcffff live e9cbd00090 | private(alloc 7FF6DDF90000, prot 20)
+    imm 1E32F2D @hid+128C fn 11F0-17E8 : 
+    imm 1E32F30 @hid+375DE fn 375A0-378E5 : 
+    imm 1E32F30 @hid+37A92 fn 378F0-37CFD : 패치 상태가 변경되었습니다. 게임을 다시 시작하세요. / 다른 패치 또는 복구 오류를 감지했습니다. 게임을 다시 시작하세요. / 적용/해제를 보류했습니다. 전투 연출이 끝난 뒤 다시 체크하세요. / 게임 버전·원본 코드 또는 메모리 확보를 확인하지 못했습니다.
+1E37C25 len 4 disk e79b0000 live d7836202 | 
+    imm 1E37C24 @hid+194219 fn 194147-1942E8 : [원군수비배치] 적용 거부: 게임 함수 주소 검증 실패
+    imm 1E37C24 @hid+19436E fn 194366-194372 : 
+1E39E80 len 15 disk 48895c241048896c24184889742420 live ff25000000000040f4e9d702000090 | private(alloc 2D7E9F40000, prot 40)
+    data 1E39E80 @hid+23A468
+    data 1E39E80 @hid+23A990
+1E3C5A4 len 2 disk 2bf8 live 89c7 | 
+    imm 1E3C5A4 @hid+37DA2 fn 37D00-37FA0 : 패치 상태가 변경되었습니다. 게임을 다시 시작하세요. / 지원하는 게임 실행 코드를 확인하지 못했습니다. / 다른 패치가 적용되어 덮어쓰지 않았습니다. 게임을 다시 시작하세요. / 적용/해제를 보류했습니다. 전투 연출이 끝난 뒤 다시 체크하세요.
+1E493B3 len 4 disk 8991ffff live 496c6b02 | 
+    data 1E493B2 @hid+286230
+    data 1E493B2 @hid+287AA0
+1E495F4 len 4 disk 289affff live 336a6b02 | 
+    (hid.dll 안에 상수 없음)
+1E52A8D len 16 disk 3bcd488b6c24600f9cc0e905feffffcc live ff250000000000003dd5d70200009090 | private(alloc 2D7D53D0000, prot 40)
+    imm 1E52A8D @hid+B595A fn B5900-B5D37 : [AI처형] SAN8RPK.exe 베이스 주소를 찾지 못했습니다. / [AI처형] 처형조건 변경 비활성화 / [AI처형] 해제 실패: hook 상태 불일치 또는 원본 복구 실패 / [AI처형] 코드케이브 할당 실패
+1E54190 len 16 disk c7442444010100004c8d442444488bd3 live ff250000000000083dd5d70200009090 | private(alloc 2D7D53D0000, prot 40)
+    imm 1E54190 @hid+B5961 fn B5900-B5D37 : [AI처형] SAN8RPK.exe 베이스 주소를 찾지 못했습니다. / [AI처형] 처형조건 변경 비활성화 / [AI처형] 해제 실패: hook 상태 불일치 또는 원본 복구 실패 / [AI처형] 코드케이브 할당 실패
+1E57250 len 17 disk 48894c24085553565741544155415641 live ff250000000000003ed5d70200009090 | private(alloc 2D7D53E0000, prot 40)
+    imm 1E57250 @hid+B69B4 fn B6960-B6BEF : [포로개선/고립도시] 적용 보류: SAN8RPK.exe 베이스를 찾지 못했습니다. / [포로개선/고립도시] 적용 보류: 원본 바이트 불일치 (+%llX) / [포로개선/고립도시] 코드케이브 할당 실패 / [포로개선/고립도시] payload 구성 실패
+    imm 1E57250 @hid+B6C25 fn B6C16-B6C4D : [포로개선/고립도시] 해제 보류: hook 지점에 외부 변경 감지
+1E605EF len 4 disk 3d2cfdff live 69fafd8f | 
+    imm 1E605EE @hid+37689 fn 375A0-378E5 : 
+    imm 1E605EE @hid+3799A fn 378F0-37CFD : 패치 상태가 변경되었습니다. 게임을 다시 시작하세요. / 다른 패치 또는 복구 오류를 감지했습니다. 게임을 다시 시작하세요. / 적용/해제를 보류했습니다. 전투 연출이 끝난 뒤 다시 체크하세요. / 게임 버전·원본 코드 또는 메모리 확보를 확인하지 못했습니다.
+1E63AC9 len 6 disk 0f8c22020000 live 909090909090 | 
+    data 1E63AC9 @hid+4DDDA0
+1E64CDB len 6 disk 4883c438415f live e9205d968f90 | private(alloc 7FF6DD900000, prot 20)
+    imm 1E64CDB @hid+7DC7 fn 5EF0-856F : 

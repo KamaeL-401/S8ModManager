@@ -1,0 +1,33 @@
+=== 자리 1E19B26 (함수 1E19B10)
+--- 원본
+   1E19B10  push     rbx
+   1E19B12  sub      rsp, 0x40
+   1E19B16  cmp      byte ptr [rcx + 0x1d8], 0
+   1E19B1D  mov      rbx, rcx
+   1E19B20  je       0x141e19c3d
+>> 1E19B26  cmp      byte ptr [rcx + 0x1d9], 0
+   1E19B2D  je       0x141e19b46
+   1E19B2F  mov      rcx, qword ptr [rcx + 0x20]
+   1E19B33  call     0x141399150
+   1E19B38  mov      rcx, qword ptr [rbx + 8]
+   1E19B3C  add      rsp, 0x40
+   1E19B40  pop      rbx
+   1E19B41  jmp      0x141e3cf10
+   1E19B46  mov      qword ptr [rsp + 0x50], rbp
+   1E19B4B  mov      qword ptr [rsp + 0x58], rsi
+   1E19B50  mov      qword ptr [rsp + 0x60], rdi
+   1E19B55  mov      rdi, qword ptr [rcx + 8]
+   1E19B59  mov      rax, qword ptr [rdi + 8]
+   1E19B5D  mov      rcx, qword ptr [rax + 0x10]
+   1E19B61  mov      rsi, qword ptr [rcx]
+--- 실행 중 변경 1E19B26-1E19B2F: 80b9d9010000007417 -> e9d564720290909090  private(alloc 7FF750690000, prot 40)
+--- 끼워 넣은 코드 @7FF750690000
+   7FF750690000  sub      rsp, 0x30
+   7FF750690004  mov      qword ptr [rsp + 0x20], rcx
+   7FF750690009  movabs   rax, 0x7ffe1b25cdb0   ; XINPUT1_4.dll+2CDB0
+   7FF750690013  call     rax
+   7FF750690015  mov      rcx, qword ptr [rsp + 0x20]
+   7FF75069001A  add      rsp, 0x30
+   7FF75069001E  test     al, al
+   7FF750690020  je       0x7ff750690030   ; 7FF750690030
+   7FF750690022  jmp      qword ptr [rip]

@@ -1,0 +1,61 @@
+=== 자리 1E54190 (함수 1E52AB0)
+--- 원본
+   1E5417C  call     qword ptr [rip + 0x16e48e]
+   1E54182  mov      rax, qword ptr [rsp + 0x58]
+   1E54187  test     rax, rax
+   1E5418A  je       0x141e541cb
+   1E5418C  mov      edx, dword ptr [rax]
+   1E5418E  jmp      0x141e541ce
+>> 1E54190  mov      dword ptr [rsp + 0x44], 0x101
+   1E54198  lea      r8, [rsp + 0x44]
+   1E5419D  mov      rdx, rbx
+   1E541A0  mov      rcx, r14
+   1E541A3  call     0x1417b4570
+   1E541A8  test     al, al
+   1E541AA  jmp      0x141e5416a
+   1E541AC  cmp      dword ptr [rip + 0x1046539], 0
+   1E541B3  je       0x141e541c2
+   1E541B5  lea      rcx, [rip + 0x1046564]
+   1E541BC  call     qword ptr [rip + 0x16e44e]
+   1E541C2  test     rsi, rsi
+   1E541C5  je       0x141e541cb
+   1E541C7  mov      edx, dword ptr [rsi]
+   1E541C9  jmp      0x141e541ce
+   1E541CB  mov      edx, r12d
+--- 실행 중 변경 1E54190-1E541A0: c7442444010100004c8d442444488bd3 -> ff250000000000083dd5d70200009090  private(alloc 2D7D53D0000, prot 40)
+--- 끼워 넣은 코드 @2D7D53D0800
+   2D7D53D0800  mov      dword ptr [rsp + 0x44], 0x101
+   2D7D53D0808  sub      rsp, 0x30
+   2D7D53D080C  mov      dword ptr [rsp + 0x20], 0x101
+   2D7D53D0814  lea      r8, [rsp + 0x20]
+   2D7D53D0819  mov      rdx, rbx
+   2D7D53D081C  mov      rcx, r14
+   2D7D53D081F  movabs   rax, 0x7ff74d904570   ; SAN8RPK.exe+17B4570
+   2D7D53D0829  call     rax
+   2D7D53D082B  test     al, al
+   2D7D53D082D  je       0x2d7d53d0890   ; 2D7D53D0890
+   2D7D53D082F  movzx    edx, byte ptr [r14 + 0x5e]
+   2D7D53D0834  and      edx, 0xf
+   2D7D53D0837  cmp      edx, 0xb
+   2D7D53D083A  jl       0x2d7d53d0890   ; 2D7D53D0890
+   2D7D53D083C  mov      rcx, r14
+   2D7D53D083F  mov      rdx, rbx
+   2D7D53D0842  movabs   rax, 0x7ff74d8f8270   ; SAN8RPK.exe+17A8270
+   2D7D53D084C  call     rax
+   2D7D53D084E  test     al, al
+   2D7D53D0850  jne      0x2d7d53d0890   ; 2D7D53D0890
+   2D7D53D0852  movabs   rax, 0x7ff74efe8bc8   ; SAN8RPK.exe+2E98BC8
+   2D7D53D085C  mov      rcx, qword ptr [rax]
+   2D7D53D085F  add      rcx, 0x72c8
+   2D7D53D0866  movzx    edx, word ptr [r14 + 8]
+   2D7D53D086B  movzx    r8d, word ptr [rbx + 8]
+   2D7D53D0870  movabs   rax, 0x7ff74d862670   ; SAN8RPK.exe+1712670
+   2D7D53D087A  call     rax
+   2D7D53D087C  movzx    ecx, al
+   2D7D53D087F  movabs   rax, 0x7ff74d900ab0   ; SAN8RPK.exe+17B0AB0
+   2D7D53D0889  call     rax
+   2D7D53D088B  test     al, al
+   2D7D53D088D  setne    al
+   2D7D53D0890  add      rsp, 0x30
+   2D7D53D0894  movabs   r11, 0x7ff74dfa41a8   ; SAN8RPK.exe+1E541A8
+   2D7D53D089E  jmp      r11

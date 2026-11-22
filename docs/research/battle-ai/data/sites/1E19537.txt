@@ -1,0 +1,40 @@
+=== 자리 1E19537 (함수 1E194E0)
+--- 원본
+   1E19522  pop      rbx
+   1E19523  ret      
+   1E19524  cmp      byte ptr [rbx + 0x1d8], 0
+   1E1952B  je       0x141e1955b
+   1E1952D  mov      rcx, qword ptr [rbx + 0x20]
+   1E19531  test     rcx, rcx
+   1E19534  je       0x141e1954d
+   1E19536  call     0x141399320
+   1E1953B  test     al, al
+   1E1953D  je       0x141e1954d
+   1E1953F  mov      al, 1
+   1E19541  mov      byte ptr [rbx + 0x1d9], al
+   1E19547  add      rsp, 0x20
+   1E1954B  pop      rbx
+   1E1954C  ret      
+   1E1954D  xor      al, al
+   1E1954F  mov      byte ptr [rbx + 0x1d9], al
+   1E19555  add      rsp, 0x20
+   1E19559  pop      rbx
+   1E1955A  ret      
+   1E1955B  mov      byte ptr [rbx + 0x1d9], 0
+   1E19562  add      rsp, 0x20
+   1E19566  pop      rbx
+   1E19567  ret      
+   1E19568  int3     
+   1E19569  int3     
+   1E1956A  int3     
+   1E1956B  int3     
+   1E1956C  int3     
+   1E1956D  int3     
+   1E1956E  int3     
+   1E1956F  int3     
+   1E19570  movzx    eax, byte ptr [rcx + 0x1d9]
+--- 실행 중 변경 1E19537-1E1953B: e5fd57ff -> 036b7202  
+    (호출 대상만 바뀜) -> 7FF75069003E
+--- 끼워 넣은 코드 @7FF75069003E
+   7FF75069003E  mov      rdx, qword ptr [rbx + 8]
+   7FF750690042  jmp      qword ptr [rip]

@@ -1,0 +1,24 @@
+=== 자리 1E63AC9 (함수 1E639B0)
+--- 원본
+   1E63AB2  call     0x140685840
+   1E63AB7  mov      rdx, rbp
+   1E63ABA  mov      ebx, dword ptr [rax + 0x1be8]
+   1E63AC0  call     0x14075d900
+   1E63AC5  mov      edi, eax
+   1E63AC7  cmp      eax, ebx
+>> 1E63AC9  jl       0x141e63cf1
+   1E63ACF  mov      rdx, rsi
+   1E63AD2  call     0x14075d900
+   1E63AD7  cmp      eax, edi
+   1E63AD9  jl       0x141e63cf1
+   1E63ADF  mov      qword ptr [rsp + 0x50], r14
+   1E63AE4  mov      rdx, rbp
+   1E63AE7  movaps   xmmword ptr [rsp + 0x40], xmm6
+   1E63AEC  mov      rcx, rsi
+   1E63AEF  movaps   xmmword ptr [rsp + 0x30], xmm7
+   1E63AF4  call     0x141e61ac0
+   1E63AF9  mov      rdx, rsi
+   1E63AFC  mov      rcx, rbp
+   1E63AFF  movaps   xmm6, xmm0
+   1E63B02  call     0x141e61ac0
+--- 실행 중 변경 1E63AC9-1E63ACF: 0f8c22020000 -> 909090909090  

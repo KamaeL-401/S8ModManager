@@ -1,0 +1,35 @@
+=== 자리 1E205F7 (함수 1E20570)
+--- 원본
+   1E205E0  test     al, al
+   1E205E2  je       0x141e2066b
+   1E205E8  xor      r8d, r8d
+   1E205EB  mov      rcx, rdi
+   1E205EE  lea      edx, [r8 + 1]
+   1E205F2  call     0x141e437f0
+>> 1E205F7  mov      byte ptr [r14 - 1], al
+   1E205FB  mov      rcx, rdi
+   1E205FE  mov      rbx, qword ptr [rdi]
+   1E20601  call     qword ptr [rbx + 0xf8]
+   1E20607  movzx    edx, al
+   1E2060A  mov      rcx, rdi
+   1E2060D  call     qword ptr [rbx + 0x28]
+   1E20610  mov      rbx, rax
+   1E20613  test     rax, rax
+   1E20616  je       0x141e2062b
+   1E20618  mov      rdx, qword ptr [rax]
+   1E2061B  mov      rcx, rax
+   1E2061E  call     qword ptr [rdx + 0x48]
+   1E20621  test     al, al
+   1E20623  je       0x141e2062b
+   1E20625  movzx    eax, byte ptr [rbx + 0x12]
+   1E20629  jmp      0x141e2062d
+   1E2062B  xor      al, al
+   1E2062D  mov      byte ptr [r14], al
+   1E20630  mov      rcx, rdi
+   1E20633  mov      rax, qword ptr [rdi]
+--- 실행 중 변경 1E205F7-1E205FE: 418846ff488bcf -> e904fa00909090  private(alloc 7FF6DDF80000, prot 40)
+--- 끼워 넣은 코드 @7FF6DDF80000
+   7FF6DDF80000  mov      byte ptr [r14 - 1], al
+   7FF6DDF80004  mov      dword ptr [r14 - 9], eax
+   7FF6DDF80008  mov      rcx, rdi
+   7FF6DDF8000B  jmp      qword ptr [rip]

@@ -236,7 +236,18 @@ namespace s8::scripting {
     // our own picture for the caption at the top left of a screen, in place of the game's (the alliance
     // map's title, for one): data = a G1T, drawn whole on the 400 x 88 caption; no data shows the game's again;
     // target = 1 also brings the caption up on a screen that has none, until the picture is taken away
-    SetHeaderCaption
+    SetHeaderCaption,
+    // one item of the strategic AI policy on or off: target = item (1 march decisions and refusal
+    // response, 2 high-honor surrender, 3 peaceful rulers, 4 rivalry ratio check, 5 stalled forces, 6 weak points, 7 city work,
+    // 8 army to fit the food, 9 support, 10 a governor carries, 11 turn order, 12 repeated defeats, 13 resupply after a
+    // battle, 14 income by office, 15 main effort),
+    // argument = 1 on / 0 off; returns 1 done, 0 when the item's
+    // sites no longer hold the game's bytes (another mod owns them) or the write failed
+    SetAiPolicy,
+    // one of the game's own AI tuning values (the settings object the AI reads): target = parameter
+    // (see ai_services.inl), argument = the new value, or -1000000 to put the game's value back;
+    // returns the game's own value + 0x100000000, or a negative Status
+    SetAiParameter
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

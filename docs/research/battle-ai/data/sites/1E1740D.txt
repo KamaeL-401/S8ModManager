@@ -1,0 +1,41 @@
+=== 자리 1E1740D (함수 1E17300)
+--- 원본
+   1E173F7  test     rax, rax
+   1E173FA  je       0x141e17420
+   1E173FC  mov      rdx, qword ptr [rax]
+   1E173FF  mov      rcx, rax
+   1E17402  call     qword ptr [rdx + 0x48]
+   1E17405  test     al, al
+   1E17407  je       0x141e17420
+   1E17409  movzx    ecx, byte ptr [rsi + 0x14]
+>> 1E1740D  test     ecx, ecx
+   1E1740F  je       0x141e1741b
+   1E17411  sub      ecx, 1
+   1E17414  jne      0x141e17420
+   1E17416  lea      ebx, [rcx + 2]
+   1E17419  jmp      0x141e17420
+   1E1741B  mov      ebx, 1
+   1E17420  mov      rsi, qword ptr [rsp + 0x38]
+   1E17425  mov      rax, rdi
+   1E17428  mov      dword ptr [rdi + 0x40], ebx
+   1E1742B  mov      rbx, qword ptr [rsp + 0x30]
+   1E17430  add      rsp, 0x20
+   1E17434  pop      rdi
+   1E17435  ret      
+   1E17436  int3     
+   1E17437  int3     
+   1E17438  int3     
+   1E17439  int3     
+   1E1743A  int3     
+   1E1743B  int3     
+   1E1743C  int3     
+   1E1743D  int3     
+   1E1743E  int3     
+   1E1743F  int3     
+   1E17440  mov      qword ptr [rsp + 0x20], rbx
+   1E17445  push     rsi
+   1E17446  push     rdi
+   1E17447  push     r12
+   1E17449  push     r14
+   1E1744B  push     r15
+--- 실행 중 변경 1E1740D-1E17420: 85c9740a83e901750a8d5902eb05bb01000000 -> 83f90377038d59019090909090909090909090  

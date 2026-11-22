@@ -1,0 +1,31 @@
+=== 자리 1E0841B (함수 1E08010)
+--- 원본
+   1E08406  lea      rcx, [rbx + 0x248]
+   1E0840D  lea      rdx, [rsp + 0x38]
+   1E08412  call     0x140072cd0
+   1E08417  mov      rcx, rbx
+   1E0841A  call     0x141ddecf0
+   1E0841F  mov      rcx, qword ptr [rbx + 0x1f0]
+   1E08426  test     rcx, rcx
+   1E08429  je       0x141e08445
+   1E0842B  movsxd   rax, dword ptr [rbx + 0x23c]
+   1E08432  shl      rax, 4
+   1E08436  lea      rdx, [rbx + 0x248]
+   1E0843D  add      rdx, rax
+   1E08440  call     0x140011ee0
+   1E08445  mov      rbx, qword ptr [rbp + 8]
+   1E08449  lea      rdx, [rsp + 0x48]
+   1E0844E  lea      rcx, [rbx + 0x2e8]
+   1E08455  call     0x140072cd0
+--- 실행 중 변경 1E0841B-1E0841F: d168fdff -> 1e7c7102  
+    (호출 대상만 바뀜) -> 7FF75067003D
+--- 끼워 넣은 코드 @7FF75067003D
+   7FF75067003D  mov      rdx, qword ptr [rsp + 0x58]
+   7FF750670042  jmp      qword ptr [rip]
+   7FF750670048  adc      byte ptr [rip + 0x7ffe1b26], 0
+   7FF75067004F  add      byte ptr [rax + rax*8 - 0xbeea8b], al
+   7FF750670056  mov      byte ptr [rbp - 0x7c], 0xe4
+   7FF75067005A  je       0x7ff750670063   ; 7FF750670063
+   7FF75067005C  cmp      r14d, r13d
+   7FF75067005F  jae      0x7ff750670077   ; 7FF750670077
+   7FF750670061  jmp      0x7ff750670069   ; 7FF750670069

@@ -1,0 +1,54 @@
+=== 자리 1DD6E75 (함수 1DD6E00)
+--- 원본
+   1DD6E60  mov      qword ptr [rbx + 0x1f0], rax
+   1DD6E67  mov      qword ptr [rbx + 0x1f8], rax
+   1DD6E6E  mov      qword ptr [rbx + 0x200], rax
+>> 1DD6E75  mov      rax, rbx
+   1DD6E78  add      rsp, 0x20
+   1DD6E7C  pop      rbx
+   1DD6E7D  ret      
+   1DD6E7E  int3     
+   1DD6E7F  int3     
+   1DD6E80  int3     
+   1DD6E81  int3     
+   1DD6E82  int3     
+   1DD6E83  int3     
+   1DD6E84  int3     
+   1DD6E85  int3     
+   1DD6E86  int3     
+   1DD6E87  int3     
+   1DD6E88  int3     
+   1DD6E89  int3     
+   1DD6E8A  int3     
+   1DD6E8B  int3     
+   1DD6E8C  int3     
+   1DD6E8D  int3     
+   1DD6E8E  int3     
+   1DD6E8F  int3     
+   1DD6E90  lea      rax, [rcx + 0x1a8]
+   1DD6E97  mov      qword ptr [rdx + 8], 0x28
+   1DD6E9F  mov      qword ptr [rdx], rax
+   1DD6EA2  mov      rax, rdx
+   1DD6EA5  ret      
+   1DD6EA6  int3     
+   1DD6EA7  int3     
+   1DD6EA8  int3     
+   1DD6EA9  int3     
+   1DD6EAA  int3     
+   1DD6EAB  int3     
+   1DD6EAC  int3     
+   1DD6EAD  int3     
+   1DD6EAE  int3     
+   1DD6EAF  int3     
+   1DD6EB0  mov      qword ptr [rsp + 8], rbx
+--- 실행 중 변경 1DD6E75-1DD6E7C: 488bc34883c420 -> e986b16b029090  private(alloc 7FF7505E0000, prot 40)
+--- 끼워 넣은 코드 @7FF7505E2000
+   7FF7505E2000  mov      qword ptr [rbx + 0x208], 0
+   7FF7505E200B  mov      qword ptr [rbx + 0x210], 0
+   7FF7505E2016  mov      qword ptr [rbx + 0x218], 0
+   7FF7505E2021  lea      rax, [rip - 0x1f20]
+   7FF7505E2028  mov      qword ptr [rbx], rax
+   7FF7505E202B  lock inc qword ptr [rip - 0x2033]
+   7FF7505E2033  mov      rax, rbx
+   7FF7505E2036  add      rsp, 0x20
+   7FF7505E203A  jmp      0x7ff74df26e7c   ; SAN8RPK.exe+1DD6E7C

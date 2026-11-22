@@ -380,6 +380,10 @@ void update_sortie_private_troops(void *scene) {
   });
 }
 
+// What runs the game's own march in place of a plain call, when set: the strategic
+// AI's record of where forces marched and what came of it (ai_services.inl).
+bool (*march_around)(bool (*)(void *), void *) = nullptr;
+
 bool march_with_private_troops(void *march) {
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
   const bool player_sortie = caller == 0x143FD53 || caller == 0x195D448 || caller == 0x195DDD7;
@@ -391,7 +395,7 @@ bool march_with_private_troops(void *march) {
   }
   const bool previous = std::exchange(player_march, player_sortie);
   const auto original = reinterpret_cast<bool (*)(void *)>(private_troop_march_hook.original);
-  const auto result = original(march);
+  const auto result = march_around ? march_around(original, march) : original(march);
   if (player_sortie && !previous)
     sortie_private_draft.store(0);
   player_march = previous;

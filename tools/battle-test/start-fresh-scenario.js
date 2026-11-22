@@ -5,8 +5,10 @@ const base = Process.getModuleByName("SAN8RPK.exe").base;
 const getManager = new NativeFunction(base.add(0xF0B0), "pointer", []);
 const loadScenario = new NativeFunction(base.add(0x16C84F0), "uint8", ["pointer", "uint"]);
 const completeTitle = new NativeFunction(base.add(0x1C07F00), "void", ["pointer", "pointer"]);
-const scenario = 195004;
-const playerId = 521;
+// A loader may name a scenario in globalThis.s8Scenario; the player is then the
+// ruler of that scenario's smallest force.
+const scenario = globalThis.s8Scenario || 195004;
+let playerId = 521;
 const showLoading = new NativeFunction(base.add(0x1EBD7C0), "void", ["pointer"]);
 const loadingVisibility = new NativeFunction(base.add(0x1EBBE50), "void", ["pointer", "int"]);
 const setLayoutLayer = new NativeFunction(base.add(0x1EDF960), "void", ["pointer", "int"]);
@@ -85,8 +87,37 @@ const frame = Interceptor.attach(base.add(0x685690), {
         frame.detach();
         if (titleSkipInstalled)
             Memory.patchCode(titleSkip, titleBranch.length, code => code.writeByteArray(titleBranch));
+        // REA 16C84F0: world + 3C21740 heads the list of scenarios, a node's number at + 18.
+        const known = [];
+        const head = world.add(0x3C21740).readPointer();
+        for (let node = head.readPointer(); !node.equals(head) && known.length < 64; node = node.readPointer())
+            known.push(node.add(0x18).readU32());
+        send({ event: "scenarios", known });
         if (!loadScenario(world, scenario))
             throw new Error("새 시험 시나리오를 초기화할 수 없습니다.");
+        if (globalThis.s8Demo) {
+            // REA 16CAAD0: a game started with no player is a demo play, world + 1ED4AC.
+            world.add(0x1ED4AC).writeU32(1);
+            const completion = Memory.alloc(0x10);
+            completion.add(8).writeU32(0x7FFFFFFD);
+            completeTitle(title, completion);
+            send({ event: "fresh-scenario-start", scenario, demo: true, phase: title.add(0x47C).readU32() });
+            return;
+        }
+        if (globalThis.s8Scenario) {
+            // REA: world + 546808 + number * 8 is a city, 17121D0 its force, force + C0 the ruler.
+            // The force with the fewest cities, so the large ones stay with the computer.
+            const forceOf = new NativeFunction(base.add(0x17121D0), "pointer", ["pointer"]);
+            const held = new Map();
+            for (let number = 1; number <= 51; ++number) {
+                const city = world.add(0x546808 + number * 8).readPointer();
+                const force = city.isNull() ? NULL : forceOf(city);
+                const ruler = force.isNull() ? NULL : force.add(0xC0).readPointer();
+                if (!ruler.isNull())
+                    held.set(ruler.add(8).readU16(), (held.get(ruler.add(8).readU16()) ?? 0) + 1);
+            }
+            playerId = [...held].sort((left, right) => left[1] - right[1])[0][0];
+        }
         const player = world.add(0x21BDF0 + playerId * 8).readPointer();
         if (player.isNull() || player.add(8).readU16() !== playerId)
             throw new Error("시험 시나리오에서 조조를 찾을 수 없습니다.");
