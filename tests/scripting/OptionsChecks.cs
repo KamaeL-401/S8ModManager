@@ -75,13 +75,32 @@ internal static class OptionsChecks
         Check(owned.Count == owned.Distinct().Count() && owned.All(parameter => parameter is >= 1 and <= 40),
             "Each tuning parameter belongs to one row");
         var codeItems = AiProfile.Items.Where(candidate => candidate.Policy != 0).Select(candidate => candidate.Policy).ToList();
-        Check(codeItems.Order().SequenceEqual(Enumerable.Range(1, 15)), "The fifteen code items are each on one row");
+        Check(codeItems.Order().SequenceEqual(Enumerable.Range(1, 16)), "The sixteen code items are each on one row");
         Check(AiProfile.IsOn(extreme, item("main_effort")) && !AiProfile.IsOn(hard, item("main_effort")),
             "The main effort comes on at the extreme level only");
         Check(new[] { "formation_budget", "support", "governor_carries", "turn_order", "repeated_defeats", "resupply", "income_by_office" }
                   .All(key => AiProfile.IsOn(hard, item(key)) && !AiProfile.IsOn(basic, item(key))),
             "The seven items written in place of hid.dll's come on from the hard level");
         Check(AiProfile.LevelOf(new Dictionary<string, string> { ["level"] = "7" }) == 0, "An unknown level reads as basic");
+        // The historical regions file: every city is one of the 51 and no line is refused.
+        var regionProblems = new List<string>();
+        var regions = HistoricalRegions.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ai-historical-regions.json")), regionProblems);
+        Check(regionProblems.Count == 0 && regions.Count > 300 && regions.All(weight => weight.City is >= 1 and <= 51) &&
+              regions.Any(weight => weight is { Ruler: 521, City: 15, Percent: 300 }) &&
+              regions.Any(weight => weight is { Ruler: 526, City: 15, Percent: 300 }),
+            "The historical regions parse whole, and an heir has the regions of the house");
+        // The romance event rules: read whole, and a line the file gets wrong is told and left out.
+        var eventProblems = new List<string>();
+        var eventRules = HistoricalEvents.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ai-historical-events.json")), eventProblems);
+        Check(eventProblems.Count == 0 && eventRules.Holds.Contains((619, 521, 15)) && eventRules.Holds.Contains((619, 35, 5)) &&
+              eventRules.Rulers.Contains((619, 35)) && eventRules.Enthroners.SequenceEqual([132, 736, 893, 521, 526]) && eventRules.Truces.Contains((619, 521, 35, 0, 0)) &&
+              eventRules.Truces.Contains((632, 521, 954, 0, 0)) && eventRules.Campaigns.Contains((597, 521, 32, 0, 0)) && eventRules.Orders.Contains((598, 594, false, 197, 1)) && eventRules.Floors.Contains((660, 215, 7)),
+            "The event rules parse whole: Guandu asks for Cao Cao in Xuchang and Yuan Shao in Ye and alive");
+        var badProblems = new List<string>();
+        var badRules = HistoricalEvents.Parse("""{"enthroners":[0],"holds":[{"event":619,"ruler":521,"cities":[15,99]},{"event":0,"ruler":521,"cities":[1]}],"rulers":[{"event":619,"rulers":[35,-1]}]}""", badProblems);
+        Check(badProblems.Count == 4 && badRules.Holds.SequenceEqual([(619, 521, 15)]) && badRules.Rulers.SequenceEqual([(619, 35)]) &&
+              badRules.Enthroners.Count == 0, "A wrong event rule is told and left out, the rest applies");
+        Check(!AiProfile.IsOn(extreme, item("historical")), "The historical AI is never turned on by a level");
         // The native side refuses the whole tab when one row is over its limits (native_options.inl).
         string empty = Path.Combine(Path.GetTempPath(), "s8-ai-rows-" + Guid.NewGuid().ToString("N"));
         var aiRows = AiProfile.Rows(empty);

@@ -20,4 +20,56 @@ public static class StrategicAi
         long original = Native.Call(Operation.SetAiParameter, (ulong)parameter, value ?? -1000000);
         return original < 0 ? null : (int)(original - 0x100000000);
     }
+
+    // The historical regions of policy item 16: how much the force of this ruler wants a city, in
+    // percent of an ordinary one (0 = never march on it, at most 1000).
+    // sinceYear: the year from which the city counts for him; before it he never marches on it.
+    public static unsafe bool SetRegionWeight(int rulerOfficerId, int cityId, int percent, int sinceYear = 0) =>
+        Native.Call(Operation.SetAiRegionWeight, (ulong)(rulerOfficerId | cityId << 16), percent | (long)sinceYear << 16) == 1;
+
+    public static unsafe void ClearRegionWeights() => Native.Call(Operation.SetAiRegionWeight, 0, 0);
+
+    // What the romance events ask of the map, kept by policy item 16 until the event has run or can
+    // no longer run. A hold: no other AI force marches on the city while this ruler holds it, and he
+    // wants it while he does not.
+    public static unsafe bool SetEventHold(int eventId, int rulerOfficerId, int cityId) =>
+        Native.Call(Operation.SetAiEventRule, EventRule(1, eventId, rulerOfficerId, cityId), 0) == 1;
+
+    // No AI force takes this ruler's last city.
+    public static unsafe bool SetEventRuler(int eventId, int rulerOfficerId) =>
+        Native.Call(Operation.SetAiEventRule, EventRule(2, eventId, rulerOfficerId, 0), 0) == 1;
+
+    // No other AI force marches on the emperor's city while this ruler holds it.
+    public static unsafe bool SetEnthroner(int rulerOfficerId) =>
+        Native.Call(Operation.SetAiEventRule, EventRule(3, 0, rulerOfficerId, 0), 0) == 1;
+
+    // The two rulers' AI forces do not march on each other until the event has run or cannot run,
+    // or until the month named; the event or the year may be 0.
+    public static unsafe bool SetEventTruce(int eventId, int rulerOfficerId, int otherOfficerId, int untilYear,
+        int untilMonth) =>
+        Native.Call(Operation.SetAiEventRule, EventRule(4, eventId, rulerOfficerId, 0),
+            (long)(ushort)otherOfficerId | (long)(untilYear > 0 ? untilYear * 12 + untilMonth : 0) << 16) == 1;
+
+    // Once the event has run (0 for none) and the month has come (year 0 for none) this ruler's AI
+    // goes for every city of the other ruler, and no other AI force marches on them.
+    public static unsafe bool SetEventCampaign(int afterEventId, int rulerOfficerId, int againstOfficerId, int sinceYear,
+        int sinceMonth) =>
+        Native.Call(Operation.SetAiEventRule, EventRule(5, afterEventId, rulerOfficerId, 0),
+            (long)(ushort)againstOfficerId | (long)(sinceYear > 0 ? sinceYear * 12 + sinceMonth : 0) << 16) == 1;
+
+    // The event comes after another event (or a whole romance) and waits for a month (year 0 for none).
+    // When those have come and the event still cannot run for six months, or the game marks it
+    // impossible, the history has gone another way and every limit of the historical AI is lifted.
+    public static unsafe bool SetEventOrder(int eventId, int afterId, bool afterRomance, int sinceYear, int sinceMonth) =>
+        Native.Call(Operation.SetAiEventRule, EventRule(6, eventId, afterId, afterRomance ? 1 : 0),
+            sinceYear > 0 ? sinceYear * 12 + sinceMonth : 0) == 1;
+
+    // The event does not come before the month its history happened in: until then its conditions do not hold.
+    public static unsafe bool SetEventFloor(int eventId, int year, int month) =>
+        Native.Call(Operation.SetAiEventRule, EventRule(7, eventId, 0, 0), year * 12 + month) == 1;
+
+    public static unsafe void ClearEventRules() => Native.Call(Operation.SetAiEventRule, 0, 0);
+
+    private static ulong EventRule(int kind, int eventId, int rulerOfficerId, int cityId) =>
+        (ulong)kind << 56 | (ulong)(ushort)eventId << 32 | (ulong)(ushort)rulerOfficerId << 16 | (byte)cityId;
 }

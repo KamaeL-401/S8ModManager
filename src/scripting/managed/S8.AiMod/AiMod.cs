@@ -20,6 +20,8 @@ public sealed class AiMod : ScriptMod
     {
         HidAi.ApplySaved(Context.GameDirectory);
         AiProfile.Apply(Context.GameDirectory);
+        HistoricalRegions.Apply(Context);
+        HistoricalEvents.Apply(Context);
         SetOptionsTab("인공지능",
             [.. AiProfile.Rows(Context.GameDirectory), HidAi.RowOf(Context.GameDirectory)], Changed);
     }

@@ -247,7 +247,28 @@ namespace s8::scripting {
     // one of the game's own AI tuning values (the settings object the AI reads): target = parameter
     // (see ai_services.inl), argument = the new value, or -1000000 to put the game's value back;
     // returns the game's own value + 0x100000000, or a negative Status
-    SetAiParameter
+    SetAiParameter,
+    // how much a ruler wants a city, read by the strategic AI's historical regions (policy item 16):
+    // target = the ruler's officer id | city << 16, argument = percent of an ordinary city (100 = no
+    // preference, 0 = never march on it, at most 1000); target 0 forgets every weight. Returns 1.
+    SetAiRegionWeight,
+    // what the romance events still to come ask of the map, kept by the historical AI (policy item
+    // 16): target = kind << 56 | event << 32 | the ruler's officer id << 16 | city. Kind 1: no other
+    // AI force marches on the city while that ruler holds it, and he wants it while he does not;
+    // 2: no AI force takes that ruler's last city; 3 (event and city 0): no other AI force marches
+    // on the emperor's city while that ruler holds it. Kinds 1 and 2 last until the event has run
+    // or cannot run. A city an event wants for a ruler who does not hold it is marched on by
+    // him alone. 4: a truce, the ruler and the one in the argument (his officer id | the month it
+    // ends, year * 12 + month, << 16) do not march on each other until the event has run or
+    // cannot run, or until that month; the event or the month may be 0. 5: a war, with the
+    // same argument: once the event has run and that month has come the ruler goes for every city
+    // of the other one and no other AI force marches on them. 6: the event comes after another (the ruler field is that
+    // event's number, or a romance's when the city field is 1; argument the month it waits for, 0 for
+    // none): when those have come and the event cannot run for six months, or is marked impossible,
+    // the historical AI lifts all its limits. 7: the event does not come before a month (argument; the
+    // ruler and city fields 0): its conditions do not hold until then. target 0 forgets every rule.
+    // Returns 1.
+    SetAiEventRule
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

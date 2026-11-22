@@ -6,6 +6,8 @@
     <None Include="..\..\src\scripting\managed\S8.Titles\assets\reference-effects.json" Link="title-reference-effects.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\scripting\managed\S8.Titles\assets\reference-battle.json" Link="title-reference-battle.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\scripting\managed\S8.Titles\assets\balance.json" Link="title-balance.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\scripting\managed\S8.AiMod\assets\historical-regions.json" Link="ai-historical-regions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\scripting\managed\S8.AiMod\assets\historical-events.json" Link="ai-historical-events.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\samples\season-bg\main.lua" Link="season-bg\main.lua" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -37,6 +37,23 @@ const reveal = Interceptor.attach(base.add(0x1D7A180), {
     },
 });
 
+// A demo play, or one begun for an officer who serves no one, never reaches the reveal above, so the loading layout would cover the whole
+// play: it is taken away as the first personal or strategy turn is dealt with (REA 1BD6190, 1BD2C30; the frame
+// function below is not called once the title has gone).
+const uncover = () => {
+    const turns = [0x1BD2C30, 0x1BD6190].map(address => Interceptor.attach(base.add(address), {
+        onEnter() {
+            turns.forEach(each => each.detach());
+            reveal.detach();
+            keepLoading.detach();
+            if (!loading.isNull()) {
+                loadingVisibility(loading, 0);
+                setLayoutLayer(loading, originalLayer);
+                send({ event: "startup-loading-hidden" });
+            }
+        },
+    }));
+};
 const frame = Interceptor.attach(base.add(0x685690), {
     onEnter() {
         const manager = getManager();
@@ -102,6 +119,7 @@ const frame = Interceptor.attach(base.add(0x685690), {
             completion.add(8).writeU32(0x7FFFFFFD);
             completeTitle(title, completion);
             send({ event: "fresh-scenario-start", scenario, demo: true, phase: title.add(0x47C).readU32() });
+            uncover();
             return;
         }
         if (globalThis.s8Scenario) {
@@ -118,11 +136,26 @@ const frame = Interceptor.attach(base.add(0x685690), {
             }
             playerId = [...held].sort((left, right) => left[1] - right[1])[0][0];
         }
+        if (globalThis.s8FreePlayer) {
+            // An officer who serves no one (officer + 18 empty) and stands in a city (REA
+            // 1706E20): a real play whose player has no strategy turn and commands no war.
+            const valid = new NativeFunction(base.add(0x16F8A40), "bool", ["pointer"]);
+            const cityOf = new NativeFunction(base.add(0x1706E20), "pointer", ["pointer"]);
+            for (let id = 1; id <= 1200; ++id) {
+                const officer = world.add(0x21BDF0 + id * 8).readPointer();
+                if (officer.isNull() || !valid(officer) || !officer.add(0x18).readPointer().isNull() || cityOf(officer).isNull())
+                    continue;
+                playerId = id;
+                break;
+            }
+        }
         const player = world.add(0x21BDF0 + playerId * 8).readPointer();
         if (player.isNull() || player.add(8).readU16() !== playerId)
             throw new Error("시험 시나리오에서 조조를 찾을 수 없습니다.");
 
         world.add(0xE0).writePointer(player);
+        if (globalThis.s8FreePlayer)
+            uncover();
         // The stock title completion selects the phase that opens InGameState.
         const completion = Memory.alloc(0x10);
         completion.add(8).writeU32(0x7FFFFFFD);

@@ -203,7 +203,9 @@ internal enum Operation
     ChooseForceOnMap,
     SetHeaderCaption,
     SetAiPolicy,
-    SetAiParameter
+    SetAiParameter,
+    SetAiRegionWeight,
+    SetAiEventRule
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -245,7 +247,7 @@ public static unsafe class Native
             Operation.ReadOfficerAffiliation or Operation.ReadCityAffiliation => NativeCapability.GameData,
             Operation.QueryOfficerActionAvailability => NativeCapability.GameData,
             Operation.ReadCityAttackCandidates or Operation.RequestDomesticActivity => NativeCapability.GameData,
-            Operation.SetAiPolicy or Operation.SetAiParameter => NativeCapability.GameData,
+            Operation.SetAiPolicy or Operation.SetAiParameter or Operation.SetAiRegionWeight or Operation.SetAiEventRule => NativeCapability.GameData,
             Operation.RequestCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.RequestPrivilegedCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ReadPlayerPrivilege or Operation.ReadCityName or Operation.ReadOfficerName => NativeCapability.GameData,

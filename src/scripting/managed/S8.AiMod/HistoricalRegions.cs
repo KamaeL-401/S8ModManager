@@ -1,0 +1,97 @@
+using System.Text.Json;
+using S8.Scripting;
+
+namespace S8.AiMod;
+
+// The regions the historical AI (policy item 16) reads: for each ruler, how much the
+// force wants each city. assets/historical-regions.json groups rulers into houses so
+// an heir keeps the regions of the house; the file is the player's to edit.
+public static class HistoricalRegions
+{
+    // City numbers 1..51 in the game's order (src/domain/city_management.h).
+    public static readonly string[] Cities =
+    [
+        "양평", "북평", "계", "남피", "업", "평원", "북해", "제남", "진양", "상당", "하비", "소패",
+        "복양", "진류", "허창", "초", "여남", "낙양", "홍농", "장안", "천수", "무위", "광릉", "서평",
+        "한중", "무도", "성도", "영안", "자동", "강주", "영창", "완", "신야", "양양", "강하", "상용",
+        "강릉", "장사", "영릉", "무릉", "계양", "수춘", "여강", "말릉/건업", "오", "회계", "시상", "파양",
+        "건녕", "운남", "교지",
+    ];
+
+    // Since: the year the city counts from for that ruler, 0 for always.
+    public sealed record Weight(int Ruler, int City, int Percent, int Since = 0);
+
+    // Every (ruler, city, percent) of the file. A line the file gets wrong is told in
+    // problems and left out; the rest still applies.
+    public static List<Weight> Parse(string json, List<string> problems)
+    {
+        var weights = new List<Weight>();
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions
+        {
+            AllowTrailingCommas = true,
+            CommentHandling = JsonCommentHandling.Skip,
+        });
+        var root = document.RootElement;
+        if (!root.TryGetProperty("houses", out var houses) || !root.TryGetProperty("rulers", out var rulers))
+        {
+            problems.Add("rulers 와 houses 가 있어야 합니다.");
+            return weights;
+        }
+        foreach (var ruler in rulers.EnumerateArray())
+        {
+            string name = ruler.TryGetProperty("name", out var named) ? named.GetString() ?? "" : "";
+            string house = ruler.TryGetProperty("house", out var housed) ? housed.GetString() ?? "" : "";
+            if (!houses.TryGetProperty(house, out var cities) || !ruler.TryGetProperty("ids", out var ids))
+            {
+                problems.Add($"{name}: houses 에 「{house}」 가 없거나 ids 가 없습니다.");
+                continue;
+            }
+            foreach (var city in cities.EnumerateObject())
+            {
+                int number = Array.IndexOf(Cities, city.Name) + 1;
+                // A value is the percent, or [percent, the year the city counts from].
+                var value = city.Value;
+                int since = 0;
+                bool dated = value.ValueKind == JsonValueKind.Array && value.GetArrayLength() == 2 &&
+                             value[1].TryGetInt32(out since) && since is >= 150 and <= 400;
+                int percent = -1;
+                if (number == 0 || !(dated ? value[0] : value).TryGetInt32(out percent) || percent is < 0 or > 1000 ||
+                    (value.ValueKind == JsonValueKind.Array && !dated))
+                {
+                    problems.Add($"{house}: 「{city.Name}」 은(는) 도시 이름이 아니거나 값이 0~1000(또는 [값, 연도])이 아닙니다.");
+                    continue;
+                }
+                foreach (var id in ids.EnumerateArray())
+                    if (id.TryGetInt32(out int officer) && officer is > 0 and <= 0xFFFF)
+                        weights.Add(new Weight(officer, number, percent, since));
+            }
+        }
+        return weights;
+    }
+
+    // Reads the file again on every call, so an edit takes effect the next time the
+    // options are opened. What the file gets wrong is written beside the mod, in
+    // historical-regions.problems.txt, which is removed when there is nothing to say.
+    public static void Apply(ModContext context)
+    {
+        string path = Path.Combine(context.AssetDirectory, "historical-regions.json");
+        string report = Path.Combine(context.ModDirectory, "historical-regions.problems.txt");
+        StrategicAi.ClearRegionWeights();
+        if (!File.Exists(path))
+            return;
+        var problems = new List<string>();
+        try
+        {
+            foreach (var weight in Parse(File.ReadAllText(path), problems))
+                StrategicAi.SetRegionWeight(weight.Ruler, weight.City, weight.Percent, weight.Since);
+        }
+        catch (JsonException error)
+        {
+            problems.Add(error.Message);
+        }
+        if (problems.Count > 0)
+            File.WriteAllLines(report, problems);
+        else
+            File.Delete(report);
+    }
+}
