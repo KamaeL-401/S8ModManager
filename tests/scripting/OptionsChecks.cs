@@ -82,6 +82,12 @@ internal static class OptionsChecks
                   .All(key => AiProfile.IsOn(hard, item(key)) && !AiProfile.IsOn(basic, item(key))),
             "The seven items written in place of hid.dll's come on from the hard level");
         Check(AiProfile.LevelOf(new Dictionary<string, string> { ["level"] = "7" }) == 0, "An unknown level reads as basic");
+        // The native side refuses the whole tab when one row is over its limits (native_options.inl).
+        string empty = Path.Combine(Path.GetTempPath(), "s8-ai-rows-" + Guid.NewGuid().ToString("N"));
+        var aiRows = AiProfile.Rows(empty);
+        Check(aiRows.Count <= 63 && aiRows.All(row => row.Label.Length < 64 && row.Description.Length + 120 < 1024 &&
+                                                     row.Choices.Count <= 16 && row.Choices.All(choice => choice.Length < 32)),
+            "Every AI row fits the options tab limits, with room for the refused note");
         return checks;
     }
 }

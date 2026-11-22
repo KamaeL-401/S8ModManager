@@ -175,6 +175,12 @@ std::uintptr_t options_text_layout(void *text, const wchar_t *source, std::uintp
   return reinterpret_cast<Layout>(options_text_layout_hook.original)(text, source, a3, a4, a5, a6, a7);
 }
 
+// A tab over a limit is dropped whole, so say so: the mod gets no other sign.
+std::int64_t refuse_options_tab() {
+  log_trait(L"환경설정 탭 등록을 거절했습니다. 줄 수(64), 이름(64자), 설명(1024자), 선택지(16개·32자), 탭 수(4) 한도를 확인하십시오.");
+  return -1;
+}
+
 std::optional<std::int64_t> invoke_options_service(Operation operation, std::uint64_t target, void *data,
                                                    std::uint32_t bytes) {
   if (operation == Operation::ReleaseUiRegistration) {
@@ -187,14 +193,14 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
     return std::nullopt;
   if (!data || bytes != sizeof(OptionsTab) ||
       (script_callback_event != Event::Configure && script_callback_event != Event::Open))
-    return -1;
+    return refuse_options_tab();
 
   const auto &spec = *static_cast<const OptionsTab *>(data);
   const auto text = [](const wchar_t *value, std::size_t limit) {
     return value && wcsnlen_s(value, limit) < limit;
   };
   if (spec.owner <= 0 || spec.count < 1 || spec.count > 64 || !spec.rows || !text(spec.label, 32))
-    return -1;
+    return refuse_options_tab();
 
   auto tab = std::make_unique<OptionsTabState>();
   tab->owner = spec.owner;
@@ -205,11 +211,11 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
         !row.choices || row.choice_count < 1 || row.choice_count > 16 || row.current < 0 ||
         row.current >= row.choice_count ||
         std::ranges::any_of(tab->rows, [&](const auto &other) { return other.action == row.action; }))
-      return -1;
+      return refuse_options_tab();
     OptionRowState state{row.action, row.current, row.label, row.description};
     for (int choice = 0; choice < row.choice_count; ++choice) {
       if (!text(row.choices[choice], 32))
-        return -1;
+        return refuse_options_tab();
       state.choices.emplace_back(row.choices[choice]);
       state.choice_values.push_back(choice);
     }
@@ -228,7 +234,7 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
     *place = tab.get();
   } else {
     if (option_tab_order.size() >= options_extra_tabs)
-      return -1;
+      return refuse_options_tab();
     option_tab_order.push_back(tab.get());
   }
   option_tabs.push_back(std::move(tab));
