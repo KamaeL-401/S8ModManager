@@ -400,7 +400,7 @@ int march_city_number(void *candidate) {
 // packet[3] the city it leaves (ai_services.inl).
 // The two cities are read before the game's function runs and handed back for MarchEnded: the packet is the
 // caller's and may be gone by then. Returns origin | destination << 8, 0 when nothing was raised.
-int raise_march_starting(void *march) {
+int raise_march_starting(void *march, bool player_formation) {
   auto **const packet = static_cast<void **>(march);
   const int origin = packet ? march_city_number(packet[3]) : 0;
   if (!origin)
@@ -413,8 +413,25 @@ int raise_march_starting(void *march) {
   const int destination = march_city_number(packet[1]);
   // packet[0] is the commanding officer where the game gave one (the player's own march leaves it empty).
   const int commander = packet[0] ? read_native<std::uint16_t>(static_cast<std::byte *>(packet[0]) + 8).value_or(0) : 0;
-  dispatch_mod_event(Event::MarchStarting, origin, destination | commander << 8);
+  // Bit 24: the player may still call this march off in the formation screen; MarchConfirmed follows if not.
+  dispatch_mod_event(Event::MarchStarting, origin, destination | commander << 8 | (player_formation ? 1 << 24 : 0));
   return origin | destination << 8;
+}
+
+// 0x1431570 runs the player's formation screen inside the march (194A050 calls it at 14194A706 and again at
+// 14194A887 after a refused cancel) and returns 0 when the player backed out of it. The first time it returns
+// otherwise the march is going ahead: the defender's army and the reliefs are made after this.
+ui_detail::Hook march_formation_hook{};
+int march_awaiting_formation = 0;
+std::uintptr_t run_march_formation(std::uintptr_t first, std::uintptr_t second, std::uintptr_t third,
+                                   std::uintptr_t fourth) {
+  const auto result = reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t,
+                                                          std::uintptr_t)>(march_formation_hook.original)(
+      first, second, third, fourth);
+  if (static_cast<int>(result))
+    if (const int march = std::exchange(march_awaiting_formation, 0))
+      dispatch_mod_event(Event::MarchConfirmed, march & 0xFF, march >> 8);
+  return result;
 }
 
 // 0x18FBB30 forms one group of reinforcements for a battle: from a city of the same force or from an allied
@@ -476,10 +493,12 @@ bool march_with_private_troops(void *march) {
               L" thread=" + std::to_wstring(GetCurrentThreadId()) +
               L" selected=" + std::to_wstring(static_cast<std::uint16_t>(sortie_private_draft.load())));
   }
-  const int raised = raise_march_starting(march);
+  const int raised = raise_march_starting(march, player_sortie);
   const bool previous = std::exchange(player_march, player_sortie);
   const auto original = reinterpret_cast<bool (*)(void *)>(private_troop_march_hook.original);
+  march_awaiting_formation = player_sortie ? raised : 0;
   const auto result = march_around ? march_around(original, march) : original(march);
+  march_awaiting_formation = 0;
   march_relief = {};
   if (raised)
     dispatch_mod_event(Event::MarchEnded, raised & 0xFF, raised >> 8);
@@ -587,6 +606,11 @@ void install_private_troop_hooks(std::uintptr_t module) {
       unit_capacity_hook = *capacity;
       ui_detail::enable_hook(unit_capacity_hook);
     }
+  }
+  if (const auto formation = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1431570),
+          reinterpret_cast<void *>(&run_march_formation))) {
+    march_formation_hook = *formation;
+    ui_detail::enable_hook(march_formation_hook);
   }
 
   private_troop_settlement_hook = *settlement;

@@ -161,7 +161,12 @@ internal static class SchemeEffectsChecks
         Expect(!SchemeEffects.IsCutOff(guardedCutoff.Effects.Active, Them, Month) &&
                guardedCutoff.Schemes.Stock[$"{Them}:{SchemeEffects.CutoffGuard}"] == 0, "절도 방책에 막혔는데 원군 길이 끊겼습니다.");
         Expect(SchemeEffects.BeforeBattle(SchemeEffects.Cutoff) && !SchemeEffects.BeforeBattle(SchemeEffects.Rabble),
-            "전투 전에 쓰는 비책이 절도 하나가 아닙니다.");
+            "절도가 전투 직전에 쓰는 비책이 아니거나 오합이 그런 비책입니다.");
+        Expect(SchemeEffects.OwnBeforeBattle(attacking: true).SequenceEqual([SchemeEffects.Rally, SchemeEffects.Throng]) &&
+               SchemeEffects.OwnBeforeBattle(attacking: false).SequenceEqual([SchemeEffects.Throng, SchemeEffects.Rally]) &&
+               SchemeEffects.OwnBeforeBattle(true).All(SchemeEffects.BeforeBattle),
+            "전투 직전에 AI 가 공격할 때는 고무부터, 지킬 때는 용중부터 보지 않습니다.");
+        checks += 1;
         checks += 6;
 
         // 용중·고무: 건 세력에만, 기간 동안만 걸리고 수입은 건드리지 않는다. 고무는 공격·방어의 10%를 더한다

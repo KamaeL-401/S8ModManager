@@ -21,6 +21,7 @@ public sealed partial class TitleMod
     // 달이 바뀔 때, 세션이 시작될 때, 비책을 쓴 뒤에 부른다.
     private void RefreshSchemeEffects()
     {
+        GrantPlayerForProbe();
         var effects = LoadSchemeEffects();
         var pruned = SchemeEffects.Prune(effects, SchemeMonth(), CityForce);
         if (!ReferenceEquals(pruned, effects))

@@ -88,7 +88,8 @@ public enum ScriptEvent
     RowHovered,
     MarchStarting,
     MarchEnded,
-    BattleReplayStarting
+    BattleReplayStarting,
+    MarchConfirmed
 }
 
 internal enum Operation
@@ -210,7 +211,8 @@ internal enum Operation
     SetAiRegionWeight,
     SetAiEventRule,
     LimitMarchRelief,
-    SetForceUnitCapacity
+    SetForceUnitCapacity,
+    AskConfirm
 }
 
 [StructLayout(LayoutKind.Sequential)]

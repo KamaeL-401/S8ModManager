@@ -111,8 +111,10 @@ namespace s8::scripting {
     MarchStarting, // a march is about to be carried out, before its armies are made and its battle decided:
                    // owner = the city it leaves, value = the city it goes to | its commanding officer << 8 (0 where the game gave none)
     MarchEnded, // the same march has returned (a battle the player commands is still to be fought): the two cities as MarchStarting
-    BattleReplayStarting // the month's battles are being shown and this one is next, before its map: owner =
-                         // attacking city | defending city << 8 | attacker won << 16, value = its place in the month
+    BattleReplayStarting, // the month's battles are being shown and this one is next, before its map: owner =
+                          // attacking city | defending city << 8 | attacker won << 16, value = its place in the month
+    MarchConfirmed // the player has settled the formation of a march that MarchStarting marked (value bit 24) and
+                   // it will be carried out; the other side's army is still to be made: the two cities as MarchStarting
   };
   enum class Operation : int {
     ShowDialog,
@@ -281,7 +283,11 @@ namespace s8::scripting {
     // How many more soldiers the units of a force's officers may hold, wherever the game asks a unit's
     // capacity (formation screens, auto formation): target = force (255 every force) | percent << 8
     // (0..100, 0 none). A raised capacity stops at 30000. Held until set again. Returns 1.
-    SetForceUnitCapacity
+    SetForceUnitCapacity,
+    // The game's own yes/no dialog, waited for: only where the game's event runner is present (inside
+    // Event::MarchStarting, like the game's own questions there). data = UTF-16 text (terminated).
+    // Returns 2 for yes, 1 for no, 0 when it cannot wait here (use ShowConfirm instead).
+    AskConfirm
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

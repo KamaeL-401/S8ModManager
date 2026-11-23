@@ -1462,6 +1462,21 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       return static_cast<int>(Status::InvalidApi);
     return show_confirm(static_cast<std::int32_t>(target), text) ? 1 : 0;
   }
+  if (operation == Operation::AskConfirm) {
+    if (target || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))
+      return static_cast<int>(Status::InvalidApi);
+    const auto *text = static_cast<const wchar_t *>(data);
+    if (wcsnlen_s(text, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
+      return static_cast<int>(Status::InvalidApi);
+    if (!native_field<void *>(reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)(), 0x48))
+      return 0;
+    // 0x16710 is what the game itself asks with before a battle (0x18F7A10): text, the messages of the two
+    // answers (1232 yes, 1196 no), and it returns whether yes was chosen.
+    const DispatchYield yield;
+    const auto ask = reinterpret_cast<std::uint64_t (*)(const wchar_t *, std::int32_t, std::int32_t, std::uint8_t,
+                                                       std::int32_t, char)>(native_ui_module + 0x16710);
+    return static_cast<int>(ask(text, 1232, 1196, 0, 0x7FFFFFFF, 0)) ? 2 : 1;
+  }
   if (operation == Operation::SetTurningPointPictures) {
     const auto *cursor = static_cast<const std::byte *>(data);
     std::vector<TurningPointPicture> pictures;

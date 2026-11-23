@@ -24,7 +24,9 @@ public sealed record CouncilEnteredInfo(ulong SessionId, GameDate Date);
 
 // A march about to be carried out. TargetCity and Commander are 0 where the game gave none (the player's own
 // march comes without a commander; MarchEnded never carries one).
-public sealed record MarchInfo(ulong SessionId, byte OriginCity, byte TargetCity, ushort Commander = 0);
+// AwaitsPlayer: the player is still to settle its formation and may call it off there; MarchConfirmed follows if not.
+public sealed record MarchInfo(ulong SessionId, byte OriginCity, byte TargetCity, ushort Commander = 0,
+    bool AwaitsPlayer = false);
 
 // One of the month's battles, about to be shown on the map. Index is its place among the month's battles;
 // a city is 0 where the game gave none (a force without a city).
@@ -88,6 +90,10 @@ public sealed partial class GameWorld
     // Raised when the same march has returned. A battle the player commands is still to be fought then;
     // every other battle is over.
     public event Action<MarchInfo>? MarchEnded;
+
+    // Raised when the player has settled the formation of a march that came with AwaitsPlayer: it is going
+    // ahead, and the other side's army is still to be made.
+    public event Action<MarchInfo>? MarchConfirmed;
 
     // Raised once before each of the month's battles is shown on the map, in the order they were fought.
     // The map waits until everything shown from here has closed.
@@ -204,6 +210,19 @@ public sealed partial class GameWorld
                 (uint)(picture?.Length ?? 0)) == 1;
     }
 
+    // The game's own yes/no dialog, waited for. Only inside MarchStarting (where the game itself asks);
+    // null anywhere else, where Confirm is the way to ask.
+    public unsafe bool? AskConfirm(string text)
+    {
+        fixed (char* line = text)
+            return Native.Call(Operation.AskConfirm, 0, 0, line, checked((uint)((text.Length + 1) * sizeof(char)))) switch
+            {
+                2 => true,
+                1 => false,
+                _ => null,
+            };
+    }
+
     public unsafe bool Confirm(string text, Action<bool> answered)
     {
         int token = nextConfirmation++;
@@ -269,7 +288,12 @@ public sealed partial class GameWorld
                 return true;
 
             case ScriptEvent.MarchStarting:
-                MarchStarting?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value, (ushort)(value >> 8)));
+                MarchStarting?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value, (ushort)(value >> 8),
+                    (value & 1 << 24) != 0));
+                return true;
+
+            case ScriptEvent.MarchConfirmed:
+                MarchConfirmed?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value));
                 return true;
 
             case ScriptEvent.MarchEnded:

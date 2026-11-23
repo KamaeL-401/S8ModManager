@@ -25,6 +25,7 @@ public sealed partial class TitleMod
     {
         World.BattleStatRequested += ApplySchemeRally;
         World.MarchStarting += OnSchemeMarch;
+        World.MarchConfirmed += OnSchemeMarchConfirmed;
         World.MarchEnded += OnSchemeMarchEnded;
         World.BattleReplayStarting += OnSchemeReplay;
     }
@@ -34,13 +35,18 @@ public sealed partial class TitleMod
         World.BattleStatRequested -= ApplySchemeRally;
         World.SetForceUnitCapacity(null, 0);
         World.MarchStarting -= OnSchemeMarch;
+        World.MarchConfirmed -= OnSchemeMarchConfirmed;
         World.MarchEnded -= OnSchemeMarchEnded;
         World.BattleReplayStarting -= OnSchemeReplay;
     }
 
     // 시험 표식(게임 폴더의 scripts\scheme-battle-probe)이 있으면 scripts\scheme-battle-probe.log 에 적는다.
-    // 표식에 grant 라고 적혀 있으면 출진하는 세력에 절도 재고를 채워 준다(AI 가 연구를 마칠 때까지 기다리지 않으려고).
+    // 표식에 grant 라고 적혀 있으면 전투하는 AI 세력에 절도 재고를 채워 준다(AI 가 연구를 마칠 때까지 기다리지 않으려고).
+    // grant 뒤에 비책 이름을 적으면 그 비책들을 채운다(예: grant rally throng).
     private string SchemeBattleProbe => Path.Combine(Context.GameDirectory, "scripts", "scheme-battle-probe");
+
+    // 표식에 ask 가 있으면 누가 당하든 방책을 쓸지 묻는다(주인공이 군주가 아닌 시험 판에서 창을 띄워 보려고).
+    private bool ProbeAsks => File.Exists(SchemeBattleProbe) && File.ReadAllText(SchemeBattleProbe).Split().Contains("ask");
 
     private void ProbeSchemeBattle(string line)
     {
@@ -48,17 +54,29 @@ public sealed partial class TitleMod
             File.AppendAllText(SchemeBattleProbe + ".log", $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
     }
 
+    private void GrantPlayerForProbe()
+    {
+        if (File.Exists(SchemeBattleProbe) && File.ReadAllText(SchemeBattleProbe).Split().Contains("mine") && PlayerForce() is { } force)
+            GrantForProbe(force);
+    }
+
     private void GrantForProbe(byte force)
     {
-        if (!File.Exists(SchemeBattleProbe) || File.ReadAllText(SchemeBattleProbe).Trim() != "grant")
+        if (!File.Exists(SchemeBattleProbe) ||
+            File.ReadAllText(SchemeBattleProbe).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not ["grant", .. var words])
             return;
+        string[] listed = [.. words.Where(word => word is not ("ask" or "mine"))];
+        string[] ids = listed.Length > 0 ? listed : [SchemeEffects.Cutoff];
         var state = LoadSchemes();
         string key = force.ToString();
+        var stock = new Dictionary<string, int>(state.Stock);
+        foreach (string id in ids)
+            stock[$"{force}:{id}"] = 1;
         SaveSchemes(state with
         {
             Known = new Dictionary<string, string[]>(state.Known)
-                { [key] = [.. (state.Known.GetValueOrDefault(key) ?? []).Union([SchemeEffects.Cutoff])] },
-            Stock = new Dictionary<string, int>(state.Stock) { [$"{force}:{SchemeEffects.Cutoff}"] = 1 },
+                { [key] = [.. (state.Known.GetValueOrDefault(key) ?? []).Union(ids)] },
+            Stock = stock,
         });
     }
 
@@ -86,8 +104,14 @@ public sealed partial class TitleMod
         if (march.TargetCity == 0 || CityForce(march.OriginCity) is not { } attacker ||
             CityForce(march.TargetCity) is not { } defender || attacker == defender)
             return;
-        ProbeSchemeBattle($"출진 직전 {march.OriginCity}→{march.TargetCity} 세력 {attacker}→{defender}");
+        ProbeSchemeBattle($"출진 직전 {march.OriginCity}→{march.TargetCity} 세력 {attacker}→{defender} " +
+            $"군주 {CityAffiliationOf(march.OriginCity).LordId}→{CityAffiliationOf(march.TargetCity).LordId} 플레이어 세력 {PlayerForce()}");
         var use = UseAiCutoff(march, attacker, defender);
+        if (use is null)
+            UseAiOwn(march.OriginCity, attacker, defender, attacking: true);
+        // 플레이어가 편성창에서 출진을 접을 수 있는 동안에는 수비 쪽이 쓰지 않는다. 확정되면 쓴다.
+        if (!march.AwaitsPlayer)
+            UseAiOwn(march.TargetCity, defender, attacker, attacking: false);
         int month = SchemeMonth();
         bool defenderCut = SchemeEffects.IsCutOff(activeEffects, defender, month);
         bool attackerCut = SchemeEffects.IsCutOff(activeEffects, attacker, month);
@@ -108,13 +132,43 @@ public sealed partial class TitleMod
     private List<ushort> ReliefCities(ushort target, byte defender) =>
         [.. World.City(target).AdjacentCityIds.Distinct().Where(city => city != target && CityForce(city) == defender)];
 
-    // AI 세력이 자기 출진 직전에 절도를 건다. 묶을 원군이 없으면 아끼고, 플레이어 세력은 플레이어가 직접 건다.
-    // 방책은 묻지 않고 대응한다.
+    // 그 도시의 일을 AI 가 정하는가: 플레이어 세력이 아니거나, 플레이어 세력이라도 주인공이 군주·도독·태수로서
+    // 맡은 도시가 아니다(플레이어 세력의 다른 전선).
+    private bool AiDecides(byte force, ushort city) => !PlayerDecidesCounter(force, [city]);
+
+    // 전투 직전에 AI 세력이 자기 세력용 비책(고무·용중)을 건다. 그달의 비책을 아직 쓰지 않았을 때만 쓰인다.
+    // 상대가 플레이어 세력이면 전령이 한 줄로 알린다.
+    private void UseAiOwn(ushort city, byte force, byte opponent, bool attacking)
+    {
+        if (!AiDecides(force, city))
+            return;
+        GrantForProbe(force);
+        if (CitiesOf(force).Select(own => CityAffiliationOf(own).LordId).OfType<ushort>().FirstOrDefault() is not (> 0 and var lord) ||
+            World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is not { } lordCity)
+            return;
+        var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
+        var cities = CitiesOf(force);
+        foreach (var scheme in SchemeEffects.OwnBeforeBattle(attacking).Select(id => SchemeEffects.Find(id)!))
+        {
+            if (CheckTimed(context, scheme, force, cities) is not null ||
+                ResolveTimed(context, scheme, lordCity, force, cities, counter: false, 0) is null)
+                continue;
+            ProbeSchemeBattle($"{scheme.Name} 사용: 세력 {force} ({(attacking ? "공격" : "수비")})");
+            if (opponent == PlayerForce())
+                EventEffects.Say(World, MessengerOfficer,
+                    $"보고드립니다. {ForceName(force)}이(가) {scheme.Name}을 시행했습니다. 그 세력은 {TimedEffectText(scheme)}.");
+            return;
+        }
+    }
+
+    // AI 가 정하는 출진 직전에 절도를 건다. 묶을 원군이 없으면 아끼고, 주인공이 맡은 도시의 출진에는 쓰지 않는다
+    // (플레이어가 평정에서 직접 건다). 당하는 쪽이 플레이어이고 방책이 있으면 쓸지 묻는다.
     private BattleSchemeUse? UseAiCutoff(MarchInfo march, byte attacker, byte defender)
     {
-        if (attacker == PlayerForce())
+        if (!AiDecides(attacker, march.OriginCity))
             return null;
         GrantForProbe(attacker);
+        GrantForProbe(defender);
         var scheme = SchemeEffects.Find(SchemeEffects.Cutoff)!;
         if (SchemeWorkshop.StockOf(LoadSchemes(), attacker, scheme.Id) < 1 ||
             CitiesOf(attacker).Select(city => CityAffiliationOf(city).LordId).OfType<ushort>().FirstOrDefault() is not (> 0 and var lord) ||
@@ -132,7 +186,8 @@ public sealed partial class TitleMod
         int counterIntelligence = (affiliation.GovernorId ?? affiliation.LordId) is { } responder
             ? World.Officer(responder).Intelligence
             : SchemeOperations.DefaultDefenderIntelligence;
-        if (ResolveTimed(context, scheme, march.OriginCity, defender, cities, counter: true, counterIntelligence) is not { } result)
+        if (ResolveTimed(context, scheme, march.OriginCity, defender, cities, AskCutoffGuard(context, scheme, defender, cities,
+                counterIntelligence), counterIntelligence) is not { } result)
             return null;
         // 말하는 이는 그 출진을 이끄는 장수다. 게임이 알려 주지 않았거나 그 세력 사람이 아니면 군주가 말한다.
         ushort speaker = march.Commander != 0 &&
@@ -142,6 +197,36 @@ public sealed partial class TitleMod
         ProbeSchemeBattle($"절도 사용: 세력 {attacker}→{defender} 도시 {string.Join(",", cities)} " +
             $"대응 {result.Counter?.Countered.ToString() ?? "없음"} 지휘 {march.Commander} 말하는 이 {speaker}");
         return new(march.OriginCity, march.TargetCity, context, scheme, defender, cities, result, speaker);
+    }
+
+    // 방책으로 대응할지. 플레이어가 정하는 도시가 당하고 방책 재고가 있으면 묻는다(달마다 한 번, 기간 비책과
+    // 같은 규칙). 이 자리는 게임이 기다려 주므로 답을 바로 받는다. 묻지 못하면 대응한다.
+    private bool AskCutoffGuard(WorkContext context, TimedScheme scheme, byte defender, IReadOnlyList<ushort> cities,
+        int counterIntelligence)
+    {
+        int month = SchemeMonth();
+        var ops = LoadSchemeOps();
+        if (!SchemeEffects.CanCounter(LoadSchemes(), defender, scheme.Counter) || !(PlayerDecidesCounter(defender, cities) || ProbeAsks) ||
+            !SchemeOperations.MayAsk(ops, defender, month))
+            return true;
+        World.SaveData.Set(SchemeOpsKey, SchemeOperations.MarkAsked(ops, defender, month));
+        EventEffects.Say(World, MessengerOfficer,
+            $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) 우리 세력에 {scheme.Name}을 걸어 왔습니다.");
+        int chance = SchemeOperations.CounterChance(counterIntelligence, World.Officer(context.Officer).Intelligence);
+        int stock = SchemeWorkshop.StockOf(LoadSchemes(), defender, scheme.Counter!);
+        bool? answer = World.AskConfirm(
+            $"대응 방책 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}% · 재고 {stock}→{stock - 1})");
+        ProbeSchemeBattle($"방책 물음: 답 {answer?.ToString() ?? "묻지 못함"}");
+        return answer ?? true;
+    }
+
+    private void OnSchemeMarchConfirmed(MarchInfo march)
+    {
+        if (CityForce(march.OriginCity) is not { } attacker || CityForce(march.TargetCity) is not { } defender ||
+            attacker == defender)
+            return;
+        ProbeSchemeBattle($"출진 확정 {march.OriginCity}→{march.TargetCity}");
+        UseAiOwn(march.TargetCity, defender, attacker, attacking: false);
     }
 
     private void OnSchemeMarchEnded(MarchInfo march) =>

@@ -55,8 +55,12 @@ public static class SchemeEffects
         new(Rally, "고무지책", "rally", "세력 모든 부대의\n공격과 방어를 올린다", TimedTarget.Self, 2, null),
     ];
 
-    // 전투 결과에 걸리는 비책. AI 는 달마다 쓰는 차례가 아니라 자기 출진 직전에 쓴다.
-    public static bool BeforeBattle(string id) => id == Cutoff;
+    // 전투에 걸리는 비책. AI 는 달마다 쓰는 차례가 아니라 전투 직전(출진할 때, 공격받을 때)에 쓴다.
+    public static bool BeforeBattle(string id) => id is Cutoff or Throng or Rally;
+
+    // 전투 직전에 AI 가 자기 세력에 거는 비책의 순서. 공격하는 쪽은 군이 이미 짜여 있어 고무가 먼저고,
+    // 지키는 쪽은 이제부터 군을 짜므로 용중이 먼저다.
+    public static IReadOnlyList<string> OwnBeforeBattle(bool attacking) => attacking ? [Rally, Throng] : [Throng, Rally];
 
     // 절도에 걸린 세력의 원군(12PK 와 같다): 한 부대가 데려오는 병사와 한 전투에 나서는 부대 수의 한도.
     public const int CutoffReliefSoldiers = 3000, CutoffReliefUnits = 4;
