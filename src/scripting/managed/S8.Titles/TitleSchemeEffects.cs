@@ -350,7 +350,7 @@ public sealed partial class TitleMod
             // 전투에 걸리는 비책은 자기 출진 직전에 쓴다(TitleSchemeBattle).
             if (SchemeEffects.BeforeBattle(scheme.Id))
                 continue;
-            if (scheme.Id == SchemeEffects.Heal && WoundedOf(force) < Wounded.AiHealMinimum)
+            if (scheme.Id == SchemeEffects.Heal && WoundedOf(force) < AiWoundedMinimum)
                 continue;
             if (scheme.Target == TimedTarget.Self)
             {
@@ -365,7 +365,7 @@ public sealed partial class TitleMod
                     .Select(target => (launch, target, hostility: 100 - World.City(launch).ForceFriendship(target))))
                 .Where(candidate => CheckTimed(context, scheme, candidate.target,
                     TimedCities(scheme, candidate.launch, force, candidate.target)) is null)
-                .Where(candidate => scheme.Id != SchemeEffects.Poison || WoundedOf(candidate.target) >= Wounded.AiHealMinimum)
+                .Where(candidate => scheme.Id != SchemeEffects.Poison || WoundedOf(candidate.target) >= AiWoundedMinimum)
                 .OrderByDescending(candidate => candidate.hostility).ThenBy(candidate => candidate.launch)
                 .ThenBy(candidate => candidate.target).Cast<(ushort launch, byte target, int hostility)?>().FirstOrDefault();
             if (choice is not { } chosen)

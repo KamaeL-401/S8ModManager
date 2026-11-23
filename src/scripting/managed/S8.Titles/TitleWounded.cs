@@ -53,6 +53,7 @@ public sealed partial class TitleMod
         var active = activeEffects;
         int month = SchemeMonth();
         var poisoned = new HashSet<byte>();
+        ProbeSchemeBattle($"달 {month} 효과 {string.Join(" ", active.Select(e => $"{e.Scheme}:{e.Force}>{e.Target}~{e.Until}"))}");
         ReturnWounded(Wounded.Recover(LoadWounded(), CityForce, force =>
             SchemeEffects.IsUnder(active, SchemeEffects.Poison, force, month) && (poisoned.Add(force) || true)), toTroops: false);
         if (poisoned.Count > 0)

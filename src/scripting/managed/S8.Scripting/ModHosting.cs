@@ -32,8 +32,7 @@ public static unsafe partial class ModDispatch
         catch (Exception error)
         {
             // No managed exception may unwind through the C ABI into game code.
-            System.Diagnostics.Trace.WriteLine(error);
-            System.Diagnostics.Debug.WriteLine(error);
+            Report($"{(ScriptEvent)kind} {owner} {value}", error);
             return error is EngineCallException binding
                 ? (int)binding.Status
                 : (int)ConnectionStatus.ScriptFailure;
@@ -47,6 +46,31 @@ public static unsafe partial class ModDispatch
 
 public static unsafe partial class ModDispatch
 {
+    private const int ReportLimit = 20;
+    private static int reported;
+
+    // A handler that throws ends its event without a word, and the handlers after it do not run. The first
+    // few failures of a run go to scripts\mod_manager.log beside the game (the manager's own log) so they can be found.
+    private static void Report(string what, Exception error)
+    {
+        System.Diagnostics.Trace.WriteLine(error);
+        int count = Interlocked.Increment(ref reported);
+        if (count > ReportLimit)
+            return;
+        try
+        {
+            string log = Path.Combine(AppContext.BaseDirectory, "scripts", "mod_manager.log");
+            if (!Directory.Exists(Path.GetDirectoryName(log)))
+                return;
+            string more = count == ReportLimit ? $"{Environment.NewLine}[모드 예외] 이번 실행에서는 더 적지 않습니다." : "";
+            File.AppendAllText(log, $"[모드 예외] {DateTime.Now:HH:mm:ss} {what}{Environment.NewLine}{error}{more}{Environment.NewLine}");
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine(failure);
+        }
+    }
+
     // Runs a host action (such as stopping a module) with the engine API entered.
     public static int Run(NativeApi* api, Action action)
     {
@@ -61,7 +85,7 @@ public static unsafe partial class ModDispatch
         }
         catch (Exception error)
         {
-            System.Diagnostics.Trace.WriteLine(error);
+            Report("host action", error);
             return error is EngineCallException binding ? (int)binding.Status : (int)ConnectionStatus.ScriptFailure;
         }
         finally

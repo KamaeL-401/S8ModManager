@@ -218,11 +218,30 @@ static Boolean op_Inequality(BattleOfficer left, BattleOfficer right)
 String ToString()
 ```
 
+### `BattleReplayInfo`
+
+```csharp
+BattleReplayInfo(UInt64 SessionId, Int32 Index, Byte AttackerCity, Byte DefenderCity, Boolean AttackerWon)
+Byte AttackerCity { get; set; }
+Boolean AttackerWon { get; set; }
+Byte DefenderCity { get; set; }
+Int32 Index { get; set; }
+UInt64 SessionId { get; set; }
+BattleReplayInfo <Clone>$()
+Void Deconstruct(out UInt64 SessionId, out Int32 Index, out Byte AttackerCity, out Byte DefenderCity, out Boolean AttackerWon)
+Boolean Equals(Object obj)
+Boolean Equals(BattleReplayInfo other)
+Int32 GetHashCode()
+static Boolean op_Equality(BattleReplayInfo left, BattleReplayInfo right)
+static Boolean op_Inequality(BattleReplayInfo left, BattleReplayInfo right)
+String ToString()
+```
+
 ### `BattleStatKind`
 
-`Attack = 0`, `Defense = 1`, `Move = 2`, `BurnDamage = 3`, `TacticReceive = 4`, `TacticUses = 5`, `TacticEnvironment = 6`, `BurnMorale = 7`, `TacticArea = 8`, `TacticHit = 9`, `TacticRange = 10`, `TacticImmunity = 11`, `TacticEquipment = 12`, `TacticSiegeUnitPower = 13`, `TacticDeployment = 14`, `RepeatAttack = 15`, `StatusChance = 16`, `TacticSelfTarget = 17`, `TacticExtinguish = 18`, `NormalAttackRange = 19`, `StatusReceive = 20`, `TacticGrant = 21`, `Initiative = 22`, `AmbushDetection = 23`, `MoveCost = 24`, `DailyRecovery = 25`, `NearbyAttack = 26`, `NearbyDefense = 27`, `TrapPreview = 28`, `TrapDetection = 29`, `TrapMorale = 30`, `PrivateTroopDeployment = 31`, `PrivateTroopSettlement = 32`, `PrivateTroopSettled = 33`, `PrivateTroopCapacity = 34`, `TacticCommitted = 35`, `NormalAttackCommitted = 36`, `BowTacticAvailability = 37`, `TacticDefenseCommitted = 38`, `MoraleLoss = 39`, `AmbushPanicSucceeded = 40`, `TacticPower = 41`
+`Attack = 0`, `Defense = 1`, `Move = 2`, `BurnDamage = 3`, `TacticReceive = 4`, `TacticUses = 5`, `TacticEnvironment = 6`, `BurnMorale = 7`, `TacticArea = 8`, `TacticHit = 9`, `TacticRange = 10`, `TacticImmunity = 11`, `TacticEquipment = 12`, `TacticSiegeUnitPower = 13`, `TacticDeployment = 14`, `RepeatAttack = 15`, `StatusChance = 16`, `TacticSelfTarget = 17`, `TacticExtinguish = 18`, `NormalAttackRange = 19`, `StatusReceive = 20`, `TacticGrant = 21`, `Initiative = 22`, `AmbushDetection = 23`, `MoveCost = 24`, `DailyRecovery = 25`, `NearbyAttack = 26`, `NearbyDefense = 27`, `TrapPreview = 28`, `TrapDetection = 29`, `TrapMorale = 30`, `PrivateTroopDeployment = 31`, `PrivateTroopSettlement = 32`, `PrivateTroopSettled = 33`, `PrivateTroopCapacity = 34`, `TacticCommitted = 35`, `NormalAttackCommitted = 36`, `BowTacticAvailability = 37`, `TacticDefenseCommitted = 38`, `MoraleLoss = 39`, `AmbushPanicSucceeded = 40`, `TacticPower = 41`, `MapAttack = 42`, `MapDefense = 43`
 
-31번부터는 C# 모드 전용 판정입니다. Lua `battle_stat` 에는 전달되지 않습니다. `MoraleLoss`는 `BurnDamage`·`BurnMorale`처럼 `PreventLoss`로 손실을 막을 수 있습니다.
+31번부터는 C# 모드 전용 판정입니다. Lua `battle_stat` 에는 전달되지 않습니다. `MoraleLoss`는 `BurnDamage`·`BurnMorale`처럼 `PreventLoss`로 손실을 막을 수 있습니다. `MapAttack`·`MapDefense`는 화면 없이 지도에서 셈하는 전투의 공격·방어 보정이며 `Delta`는 백분율입니다. 예전 SDK로 묶은 C# 모드에도 이 번호가 그대로 가므로, 모르는 종류는 건드리지 않게 씁니다.
 
 ### `BattleStatRequest`
 
@@ -329,8 +348,10 @@ Void OnDisable()
 ### `City`
 
 ```csharp
+IReadOnlyList<UInt16> AdjacentCityIds { get; }
 Int64 Commerce { get; set; }
 Int64 CommerceLimit { get; set; }
+Int64 Conscripts { get; set; }
 Int64 Defense { get; set; }
 Int64 DefenseLimit { get; set; }
 Int64 Development { get; set; }
@@ -350,6 +371,7 @@ Int64 Troops { get; set; }
 Int32 DistrictSentiment(Byte districtId)
 Boolean Equals(City other)
 Boolean Equals(Object obj)
+Int32 ForceFriendship(Byte forceId)
 Int32 GetHashCode()
 static Boolean op_Equality(City left, City right)
 static Boolean op_Inequality(City left, City right)
@@ -372,12 +394,13 @@ UInt32 Set(CityValue field, UInt32 value)
 ### `CityAffiliation`
 
 ```csharp
-CityAffiliation(Nullable<Byte> ForceId, Nullable<UInt16> LordId, Nullable<UInt16> GovernorId, Nullable<UInt64> DistrictNumber)
+CityAffiliation(Nullable<Byte> ForceId, Nullable<UInt16> LordId, Nullable<UInt16> GovernorId, Nullable<UInt64> DistrictNumber, Nullable<UInt16> DistrictLeaderId = null/default)
+Nullable<UInt16> DistrictLeaderId { get; set; }
 Nullable<UInt64> DistrictNumber { get; set; }
 Nullable<Byte> ForceId { get; set; }
 Nullable<UInt16> GovernorId { get; set; }
 Nullable<UInt16> LordId { get; set; }
-Void Deconstruct(out Nullable<Byte> ForceId, out Nullable<UInt16> LordId, out Nullable<UInt16> GovernorId, out Nullable<UInt64> DistrictNumber)
+Void Deconstruct(out Nullable<Byte> ForceId, out Nullable<UInt16> LordId, out Nullable<UInt16> GovernorId, out Nullable<UInt64> DistrictNumber, out Nullable<UInt16> DistrictLeaderId)
 Boolean Equals(Object obj)
 Boolean Equals(CityAffiliation other)
 Int32 GetHashCode()
@@ -456,7 +479,7 @@ String ToString()
 
 ### `CityValue`
 
-`Gold = 0`, `Grain = 1`, `Troops = 2`, `Development = 3`, `Commerce = 4`, `Defense = 5`, `Technology = 6`, `DevelopmentLimit = 7`, `CommerceLimit = 8`, `DefenseLimit = 9`, `TechnologyLimit = 10`, `TroopLimit = 11`, `Revolt = 12`, `PublicOrder = 13`, `Harvest = 14`
+`Gold = 0`, `Grain = 1`, `Troops = 2`, `Development = 3`, `Commerce = 4`, `Defense = 5`, `Technology = 6`, `DevelopmentLimit = 7`, `CommerceLimit = 8`, `DefenseLimit = 9`, `TechnologyLimit = 10`, `TroopLimit = 11`, `Revolt = 12`, `PublicOrder = 13`, `Harvest = 14`, `Conscripts = 15`
 
 ### `CodeBase`
 
@@ -657,6 +680,7 @@ DialogComponent()
 Int32 Owner { get; }
 Action<Int32> Clicked
 Action<Boolean, Int32> Closing
+Action<Int32> Hovered
 Action<Boolean, Int32> NumberCompleted
 Action Resumed
 Action<Int32> Selected
@@ -675,7 +699,7 @@ Void SetButtonIcon(Int32 action, Int32 resource, Int32 x, Int32 y, Int32 size)
 Void SetButtonLabel(Int32 action, Int32 x, Int32 y, Int32 fontSize)
 Void SetRow(UiRow row)
 Void SetRowBadge(Int32 action, Int32 resource, Int32 width, Int32 height, Int32 palette)
-Void Show(DialogKind kind, String title, IReadOnlyList<UiRow> rows, Boolean confirmCloses = true, String caption = "항목을 선택해 주십시오", IReadOnlyList<Int32> initialSelection = null/default, UInt16 sourceCityId = 0, IReadOnlyList<String> tabs = null/default)
+Void Show(DialogKind kind, String title, IReadOnlyList<UiRow> rows, Boolean confirmCloses = true, String caption = "항목을 선택해 주십시오", IReadOnlyList<Int32> initialSelection = null/default, UInt16 sourceCityId = 0, IReadOnlyList<String> tabs = null/default, Boolean cardColumns = false)
 ```
 
 ### `DialogKind`
@@ -821,9 +845,13 @@ Int32 Image(Int32 image, Int32 x, Int32 y, Int32 width, Int32 height, Int32 page
 Int32 LoadAnimationFrame(ReadOnlySpan<Byte> bytes)
 Int32 LoadImage(ReadOnlySpan<Byte> bytes)
 Boolean LoadMeshProjection(Int32 marker, ReadOnlySpan<Int32> materials, ReadOnlySpan<Byte> mesh, Byte[] vertexShader, Byte[] pixelShader, Byte[] cellShader, Byte[] spreadShader, Byte[] glowShader)
+Void MoveNode(Int32 node, Int32 x, Int32 y, Int32 milliseconds)
+Void MoveNode(Int32 node, Int32 x, Int32 y, Int32 milliseconds, ValueTuple<Int32, Int32, Int32, Int32> from, Int32 endImage = -1)
 Int32 NativeImage(Int32 sprite, Int32 x, Int32 y, Int32 width, Int32 height, Int32 action = -1)
+ValueTuple<Int32, Int32, Int32, Int32> NodeRect(Int32 node)
 Void Open()
 Void OpenHidden()
+Boolean OpenOverDialog()
 Void OpenPassive()
 Boolean PlayParticleEffect(Int32 markerImage, Int32 sparkImage, Int32 glowImage)
 Boolean PlayRotatingProjection(Int32 image, Int32 milliseconds, ReadOnlySpan<Byte> shader)
@@ -950,12 +978,17 @@ GameObject Protagonist { get; }
 WorldSaveData SaveData { get; }
 UInt64 SessionId { get; }
 event Action<BackgroundRequest> BackgroundRequested
+event Action<BattleReplayInfo> BattleReplayStarting
 event Action<BattleStatRequest> BattleStatRequested
 event Action<CityIncomeRequest> CityIncomeRequested
 event Action<CouncilEnteredInfo> CouncilEntered
 event Action<DomesticActivityInfo> DomesticActivityCompleted
 event Action<InspectionCostRequest> InspectionCostRequested
+event Action<MarchInfo> MarchConfirmed
+event Action<MarchInfo> MarchEnded
+event Action<MarchInfo> MarchStarting
 event Action<MonthChangedInfo> MonthChanged
+event Action PlayerReady
 event Action<GameObject> ProtagonistChanged
 event Action<GameScene> SceneEntered
 event Action<GameScene> SceneExited
@@ -967,8 +1000,12 @@ event Action<BattleStatRequest> TacticEnvironmentRequested
 event Action<BattleStatRequest> TacticReceiveRequested
 event Action<BattleStatRequest> TacticUsesRequested
 event Action<TalkInfo> TalkCompleted
+event Action<UnitReturnInfo> UnitReturned
+Nullable<Boolean> AskConfirm(String text)
 Void BeginSession(UInt64 id, Nullable<UInt16> protagonistId = null/default)
+Boolean ChooseForce(IReadOnlyCollection<Byte> forceIds, String caption, Action<Nullable<Byte>> chosen, Boolean overCouncilMenu = false)
 City City(UInt16 id)
+Boolean Confirm(String text, Action<Boolean> answered)
 Boolean DispatchActivity(ScriptEvent kind, Int32 officerId, Int32 value)
 Void Dispose()
 Void EndSession()
@@ -979,11 +1016,18 @@ GameObject GetCity(UInt16 id)
 GameObject GetOfficer(UInt16 id)
 Player GetPlayer()
 Void LeaveScene()
+Void LimitMarchRelief(UInt16 soldiersPerUnit, Byte units, Boolean defender, Boolean attacker)
 Void ObserveProtagonist(UInt16 id)
 Officer Officer(UInt16 id)
 Void RefreshSession()
+Void RequestPlayerReady()
+Void SetActivationPictures(IReadOnlyDictionary<String, Byte[]> pictures)
 Void SetDuelCardFloor(UInt16 officerId, Int32 floor)
+Void SetForceUnitCapacity(Nullable<Byte> force, Int32 percent)
+Boolean SetHeaderCaption(Byte[] picture, Boolean raise = false)
 Void SetRaidLethalBonus(Int32 percent)
+Boolean ShowActivation(IReadOnlyList<Byte[]> titlePictures, String name, String description, Boolean lingers = false, Action closed = null/default, Boolean overCouncilMenu = false)
+Boolean ShowCityMap(IReadOnlyCollection<UInt16> cityIds, Boolean overCouncilMenu = false)
 Void ShowPersonality(UInt16 officerId, UInt16 personalityId, String speech)
 GameObject? TryGetCity(UInt16 id)
 GameObject? TryGetOfficer(UInt16 id)
@@ -1154,6 +1198,25 @@ static Boolean op_Inequality(JewelState left, JewelState right)
 String ToString()
 ```
 
+### `MarchInfo`
+
+```csharp
+MarchInfo(UInt64 SessionId, Byte OriginCity, Byte TargetCity, UInt16 Commander = 0, Boolean AwaitsPlayer = false)
+Boolean AwaitsPlayer { get; set; }
+UInt16 Commander { get; set; }
+Byte OriginCity { get; set; }
+UInt64 SessionId { get; set; }
+Byte TargetCity { get; set; }
+MarchInfo <Clone>$()
+Void Deconstruct(out UInt64 SessionId, out Byte OriginCity, out Byte TargetCity, out UInt16 Commander, out Boolean AwaitsPlayer)
+Boolean Equals(Object obj)
+Boolean Equals(MarchInfo other)
+Int32 GetHashCode()
+static Boolean op_Equality(MarchInfo left, MarchInfo right)
+static Boolean op_Inequality(MarchInfo left, MarchInfo right)
+String ToString()
+```
+
 ### `MarchProposal`
 
 ```csharp
@@ -1256,9 +1319,9 @@ static Void SetWindowDirty(Int32 window, Boolean dirty)
 
 ### `MenuSurface`
 
-`TitleEdit = 0`, `InGameEdit = 1`, `Function = 2`, `Palace = 3`, `Shrine = 4`, `Tavern = 5`
+`TitleEdit = 0`, `InGameEdit = 1`, `Function = 2`, `Palace = 3`, `Shrine = 4`, `Tavern = 5`, `Workshop = 6`, `CouncilPlot = 7`
 
-Lua `menu.add`는 앞의 넷(`title_edit`, `in_game_edit`, `function`, `palace`)만 받습니다. `Shrine`(사당)·`Tavern`(주점)은 C# 모드에서만 씁니다.
+Lua `menu.add`는 앞의 넷(`title_edit`, `in_game_edit`, `function`, `palace`)만 받습니다. `Shrine`(사당)·`Tavern`(주점)·`Workshop`(공방)·`CouncilPlot`(평정의 계략 메뉴)은 C# 모드에서만 씁니다. `CouncilPlot`의 줄은 `ScriptMod.SetMenuDisabled`로 보이되 고르지 못하게 할 수 있습니다.
 
 ### `ModCatalog`
 
@@ -1401,6 +1464,8 @@ UInt16 Id { get; }
 Int32 Infamy { get; set; }
 Int32 Intelligence { get; set; }
 Int32 Leadership { get; set; }
+Int32 Loyalty { get; }
+Int32 LoyaltyPenalty { get; set; }
 Int32 MartialFame { get; set; }
 Int32 Politics { get; set; }
 UInt64 Session { get; }
@@ -1725,7 +1790,7 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 
 ### `ScriptEvent`
 
-`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`
+`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`, `PlayerReady = 42`, `ConfirmAnswered = 43`, `RowHovered = 44`, `MarchStarting = 45`, `MarchEnded = 46`, `BattleReplayStarting = 47`, `MarchConfirmed = 48`, `UnitReturned = 49`
 
 | 사건 | `owner` | `value` |
 | --- | --- | --- |
@@ -1738,6 +1803,14 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 | `SliderChanged` | 창 소유 번호 | 막대 번호. 값은 `GameCanvas.SliderValue` |
 | `TitleScreenShown` | 0 | 0. 제목 메뉴가 보이고 열린 창이 없을 때. `GameCanvas.OpenPassive`는 여기서 부름 |
 | `OfficerBasicRowRequested` | 0 | 무장 번호. 처리기 안에서 `OfficerDetailsTab.SetBasicRow` |
+| `PlayerReady` | 0 | 0. `World.RequestPlayerReady` 뒤, 플레이어 차례에 도시 명령 화면이 한가해졌을 때 한 번 |
+| `ConfirmAnswered` | 0 | 1이면 예, 0이면 아니요. `World.Confirm`·`ChooseForce`·`ShowActivation`의 창이 닫혔을 때 |
+| `RowHovered` | 창 소유 번호 | 목록 창에서 마우스가 올라간 줄의 번호. `DialogComponent.Hovered` |
+| `MarchStarting` | 떠나는 도시 | 가는 도시와 총대장. 출진이 치러지기 직전, 군대가 만들어지기 전. `World.MarchStarting` |
+| `MarchEnded` | 떠나는 도시 | `MarchStarting`과 같음. 그 출진이 돌아왔을 때(플레이어가 지휘하는 전투는 아직 남음) |
+| `BattleReplayStarting` | 공격 도시·수비 도시·공격 쪽 승리 여부 | 그달 전투 가운데 몇 번째인지. 전투 지도가 뜨기 직전 |
+| `MarchConfirmed` | 떠나는 도시 | `MarchStarting`과 같음. `MarchInfo.AwaitsPlayer`였던 출진의 편성을 플레이어가 확정했을 때. 상대 군대는 아직 만들어지기 전 |
+| `UnitReturned` | 병사가 돌아간 도시 | 남은 병사와 데리고 나간 병사(각각 65535까지). 전투를 정산할 때 부대마다 한 번 |
 
 ### `ScriptMod`
 
@@ -1759,6 +1832,7 @@ protected Void OnEvent(ScriptEvent kind, Int32 owner, Int32 value)
 protected Void OnLoad()
 protected Void OnUiClosed()
 protected Void OnUnload()
+protected static Void SetMenuDisabled(Int32 action, Boolean disabled)
 protected static Void SetMenuHidden(Int32 action, Boolean hidden)
 protected Void SetOptionsTab(String label, IReadOnlyList<OptionRow> rows, Action<Int32, Int32> changed)
 ```
@@ -1794,6 +1868,23 @@ static Byte[] Load(String sourcePath, String entryPoint, String profile, String 
 ```
 
 `d3dcompiler_47.dll`로 HLSL 원본을 번역하고 결과를 `cacheDirectory`에 원본 해시 이름으로 보관합니다. 같은 원본이면 다시 번역하지 않습니다. 번역 실패는 진단 문구를 담은 `InvalidDataException`입니다.
+
+### `StrategicAi`
+
+```csharp
+static Void ClearEventRules()
+static Void ClearRegionWeights()
+static Boolean SetEnthroner(Int32 rulerOfficerId)
+static Boolean SetEventCampaign(Int32 afterEventId, Int32 rulerOfficerId, Int32 againstOfficerId, Int32 sinceYear, Int32 sinceMonth)
+static Boolean SetEventFloor(Int32 eventId, Int32 year, Int32 month)
+static Boolean SetEventHold(Int32 eventId, Int32 rulerOfficerId, Int32 cityId)
+static Boolean SetEventOrder(Int32 eventId, Int32 afterId, Boolean afterRomance, Int32 sinceYear, Int32 sinceMonth)
+static Boolean SetEventRuler(Int32 eventId, Int32 rulerOfficerId)
+static Boolean SetEventTruce(Int32 eventId, Int32 rulerOfficerId, Int32 otherOfficerId, Int32 untilYear, Int32 untilMonth)
+static Nullable<Int32> SetParameter(Int32 parameter, Nullable<Int32> value)
+static Boolean SetPolicy(Int32 item, Boolean enabled)
+static Boolean SetRegionWeight(Int32 rulerOfficerId, Int32 cityId, Int32 percent, Int32 sinceYear = 0)
+```
 
 ### `TacticAreaPattern`
 
@@ -1974,6 +2065,24 @@ Void Dispose()
 ```csharp
 static Nullable<Int32> Find(String name)
 static Void Register(String name, UInt16 resourceId)
+```
+
+### `UnitReturnInfo`
+
+```csharp
+UnitReturnInfo(UInt64 SessionId, Byte City, Int32 Deployed, Int32 Survivors)
+Byte City { get; set; }
+Int32 Deployed { get; set; }
+UInt64 SessionId { get; set; }
+Int32 Survivors { get; set; }
+UnitReturnInfo <Clone>$()
+Void Deconstruct(out UInt64 SessionId, out Byte City, out Int32 Deployed, out Int32 Survivors)
+Boolean Equals(Object obj)
+Boolean Equals(UnitReturnInfo other)
+Int32 GetHashCode()
+static Boolean op_Equality(UnitReturnInfo left, UnitReturnInfo right)
+static Boolean op_Inequality(UnitReturnInfo left, UnitReturnInfo right)
+String ToString()
 ```
 
 ### `WorldEvent`
@@ -2169,4 +2278,18 @@ Void Dispose()
 | 102 | `SetRaidLethalBonus` | 대상은 부호 있는 백분율. 주인공 습격의 치명상 확률에 더함 |
 | 103 | `SetDuelCardFloor` | 대상 무장 번호, 인자 일반 패 최저값(0이면 끔) |
 | 104 | `SetTavernOffers` | 이번 달 주점 목록에 올릴 모드 의뢰 번호 배열. 자료 없으면 매니저 고르기 |
+| 105 | `RequestPlayerReady` | 플레이어 차례에 도시 명령 화면이 한가해지면 `PlayerReady` 사건을 한 번 올림 |
+| 106 | `ShowConfirm` | 게임의 예·아니요 창. 대상 구분 번호, 자료 문구. 닫히면 `ConfirmAnswered` |
+| 107 | `ShowCityMap` | 도시 번호 배열을 강조한 세력 지도. 앞선 화면 뒤에 줄을 섬. 대상 1이면 그동안 평정 명령 메뉴를 숨김 |
+| 108 | `ShowTurningPoint` | 전환점 발동 연출을 제목 그림과 글로 띄움. 1이면 보이고 닫힘, 2면 줄을 섬(닫히면 `ConfirmAnswered`) |
+| 109 | `SetTurningPointPictures` | 발동 연출의 칸이 게임 그림 대신 쓸 그림을 자원 이름별로 줌. 대상 개수 |
+| 110 | `ChooseForceOnMap` | 세력 지도에서 세력 하나를 고르게 함. 자료는 고를 세력 번호들과 안내 문구. 답은 세력 번호 + 1, 취소는 0 |
+| 111 | `SetHeaderCaption` | 화면 왼쪽 위 제목 그림을 모드 그림(400 × 88)으로 바꿈. 자료 없으면 게임 그림. 대상 1이면 제목이 없는 화면에도 띄움 |
+| 112 | `SetAiPolicy` | 전략 AI 정책 항목 하나를 켜고 끔. 대상 항목 번호, 인자 1·0. 그 자리를 다른 모드가 차지했으면 0 |
+| 113 | `SetAiParameter` | 게임 AI 조정값 하나를 바꿈. 인자 -1000000이면 게임 값으로 되돌림 |
+| 114 | `SetAiRegionWeight` | 군주가 도시를 원하는 정도(백분율, 100이 보통, 0이면 치지 않음, 1000까지). 대상 0이면 모두 지움 |
+| 115 | `SetAiEventRule` | 앞으로 올 연의전 사건이 지도에 바라는 것(도시 지키기, 휴전, 전쟁, 사건 순서, 가장 이른 달). 대상 0이면 모두 지움 |
+| 116 | `LimitMarchRelief` | `MarchStarting` 처리기 안에서만. 그 출진의 원군을 부대당 병사·부대 수·쪽(수비 1, 공격 2)으로 제한 |
+| 117 | `SetForceUnitCapacity` | 세력(255면 모든 세력) 무장의 부대 병사 한도를 백분율만큼 늘림. 30000에서 멈춤. 다시 정할 때까지 유지 |
+| 118 | `AskConfirm` | 게임의 예·아니요 창을 띄우고 답을 기다림. `MarchStarting` 처리기 안에서만. 2 예, 1 아니요, 0이면 여기서는 기다릴 수 없음 |
 

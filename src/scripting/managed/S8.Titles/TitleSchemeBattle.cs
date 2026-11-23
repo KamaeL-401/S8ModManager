@@ -50,6 +50,10 @@ public sealed partial class TitleMod
     // 표식에 ask 가 있으면 누가 당하든 방책을 쓸지 묻는다(주인공이 군주가 아닌 시험 판에서 창을 띄워 보려고).
     private bool ProbeAsks => File.Exists(SchemeBattleProbe) && File.ReadAllText(SchemeBattleProbe).Split().Contains("ask");
 
+    // 표식에 eager 가 있으면 AI 가 부상병이 한 명만 있어도 치유·독천을 쓴다(3,000명이 쌓일 때까지 기다리지 않으려고).
+    private int AiWoundedMinimum =>
+        File.Exists(SchemeBattleProbe) && File.ReadAllText(SchemeBattleProbe).Split().Contains("eager") ? 1 : Wounded.AiHealMinimum;
+
     private void ProbeSchemeBattle(string line)
     {
         if (File.Exists(SchemeBattleProbe))
@@ -67,7 +71,7 @@ public sealed partial class TitleMod
         if (!File.Exists(SchemeBattleProbe) ||
             File.ReadAllText(SchemeBattleProbe).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not ["grant", .. var words])
             return;
-        string[] listed = [.. words.Where(word => word is not ("ask" or "mine"))];
+        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager"))];
         string[] ids = listed.Length > 0 ? listed : [SchemeEffects.Cutoff];
         var state = LoadSchemes();
         string key = force.ToString();
