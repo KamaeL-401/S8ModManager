@@ -746,11 +746,18 @@ int choose_force_on_map(std::int32_t token, bool over_council_menu, const std::u
 struct TurningPointLoan {
   std::uint32_t *name_entry = nullptr, *description_entry = nullptr;
   std::uint32_t old_name = 0, old_description = 0;
-  // When no page can be had above the table, our strings are written over the game's own instead and
-  // these hold what was there.
+  // What the entries are pointed at while our sequence is on the screen (lent).
+  std::uint32_t name_offset = 0, description_offset = 0;
+  bool lent = false;
+  // When no page can be had above the table, our description is written over the game's own instead:
+  // where, what is written and what was there.
   std::byte *written = nullptr;
-  std::vector<std::byte> overwritten;
+  std::vector<std::byte> writing, overwritten;
   int shows = 0;
+  // The sequence whose screen was built last is ours (its record is turning_point_record): what is done to
+  // a scheme's sequence goes by this, not by shows, which is also up while ours waits behind the game's own
+  // and stays up when a sequence goes without telling.
+  bool showing = false;
 };
 TurningPointLoan turning_point_loan;
 
@@ -804,7 +811,7 @@ void *turning_point_resource_set(void *context, const char *name, ResourcePictur
   constexpr std::string_view placeholders[] = {"045_txt_name", "045_txt_name_white", "045_txt_name_blur",
                                                "045_txt_name_mask"};
   int layer = -1;
-  if (const std::string_view given = turning_point_loan.shows && name ? name : "";
+  if (const std::string_view given = turning_point_loan.showing && name ? name : "";
       given.size() > 3 && given[given.size() - 3] == '_' && given[given.size() - 2] == '0' &&
       given.back() >= '1' && given.back() <= '3')
     for (int index = 0; index < 4; ++index)
@@ -813,7 +820,7 @@ void *turning_point_resource_set(void *context, const char *name, ResourcePictur
   void *atlas = layer >= 0 && static_cast<std::size_t>(layer) < turning_point_title_atlases.size()
                     ? turning_point_title_atlases[static_cast<std::size_t>(layer)]
                     : nullptr;
-  if (!atlas && turning_point_loan.shows && name)
+  if (!atlas && turning_point_loan.showing && name)
     for (const auto &ours : turning_point_pictures)
       if (ours.name == name)
         atlas = ours.atlas;
@@ -851,9 +858,9 @@ void *turning_point_effect_make(void *manager, int effect, void *third, void *fo
   // Only the sequence's own (its layout code, 0x131B000..0x1326000): the council's turning-point orbs make
   // the same effects (0x183F890) and must still get theirs while a sequence is up.
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
-  if (turning_point_loan.shows && effect >= 0x103 && effect <= 0x10A && caller >= 0x131B000 && caller < 0x1326000)
+  if (turning_point_loan.showing && effect >= 0x103 && effect <= 0x10A && caller >= 0x131B000 && caller < 0x1326000)
     return nullptr;
-  if (turning_point_loan.shows && effect == 0x101 && owner != &turning_point_held_owner) {
+  if (turning_point_loan.showing && effect == 0x101 && owner != &turning_point_held_owner) {
     release_turning_point_held();
     turning_point_held.manager = manager;
     std::memcpy(turning_point_held.third.data(), third, 16);
@@ -963,7 +970,7 @@ void turning_point_effect_update(void *instance, void *time) {
       return;
     }
   }
-  if ((turning_point_loan.shows == 0 && !held) || native_field<std::int32_t>(instance, 0x1C) != 0x101)
+  if ((!turning_point_loan.showing && !held) || native_field<std::int32_t>(instance, 0x1C) != 0x101)
     return;
   // The emitters take their copies as they start, not all at once: looked for a few times. The storm made
   // again is looked through once, which finds what its particles are made from as well.
@@ -1076,10 +1083,45 @@ bool pane_name_at(const void *pane, std::size_t offset, char *name, std::size_t 
   }
 }
 
+alignas(8) std::array<std::byte, 0x40> turning_point_record{};
+
+// The entries are ours only from when our sequence builds its screen until it closes or the game's own
+// builds one: not while ours waits its turn, and not for good when a sequence goes without telling.
+void lend_turning_point_text() {
+  auto &loan = turning_point_loan;
+  if (loan.lent || !loan.name_entry)
+    return;
+  loan.lent = true;
+  loan.old_name = *loan.name_entry;
+  loan.old_description = *loan.description_entry;
+  *loan.name_entry = loan.name_offset;
+  *loan.description_entry = loan.description_offset;
+  if (loan.written) {
+    loan.overwritten.assign(loan.written, loan.written + loan.writing.size());
+    std::memcpy(loan.written, loan.writing.data(), loan.writing.size());
+  }
+}
+
+void return_turning_point_entries() {
+  auto &loan = turning_point_loan;
+  if (!std::exchange(loan.lent, false))
+    return;
+  *loan.name_entry = loan.old_name;
+  *loan.description_entry = loan.old_description;
+  if (loan.written)
+    std::memcpy(loan.written, loan.overwritten.data(), loan.overwritten.size());
+}
+
+// The state builds its screen with the record it was queued with as the third argument (0x132C54D).
 std::uint64_t turning_point_layout_build(void *layout, void *second, void *third, void *fourth) {
   using Build = std::uint64_t (*)(void *, void *, void *, void *);
+  turning_point_loan.showing = third == turning_point_record.data();
+  if (turning_point_loan.showing)
+    lend_turning_point_text();
+  else
+    return_turning_point_entries();
   const auto result = reinterpret_cast<Build>(turning_point_layout_hook.original)(layout, second, third, fourth);
-  if (turning_point_loan.shows == 0)
+  if (!turning_point_loan.showing)
     return result;
   // The momentum gauge (layout +0x1D8: the frame, the bar and the orb's place) has no part in a scheme.
   if (auto *gauge = native_field<void *>(layout, 0x1D8)) {
@@ -1120,19 +1162,14 @@ std::uint64_t turning_point_layout_build(void *layout, void *second, void *third
   return result;
 }
 
-alignas(8) std::array<std::byte, 0x40> turning_point_record{};
-
 void return_turning_point_text() {
   auto &loan = turning_point_loan;
+  return_turning_point_entries();
   if (loan.shows == 0 || --loan.shows != 0)
     return;
+  loan.showing = false;
   return_turning_point_storm();
   hold_turning_point_storm();
-  *loan.name_entry = loan.old_name;
-  *loan.description_entry = loan.old_description;
-  if (loan.written)
-    std::memcpy(loan.written, loan.overwritten.data(), loan.overwritten.size());
-  loan.written = nullptr;
 }
 
 // The state calls this when it leaves (its vf 3, 0x132CAA0). The caller hears of it as
@@ -1251,6 +1288,7 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
     std::memcpy(description_copy, description, (description_chars + 1) * sizeof(wchar_t));
     name_offset = static_cast<std::uint32_t>(reinterpret_cast<std::byte *>(name_copy) - strings);
     description_offset = static_cast<std::uint32_t>(reinterpret_cast<std::byte *>(description_copy) - strings);
+    loan.written = nullptr;
   } else {
     // Only the description is drawn as text (the name is a picture), so it alone is written over the game's.
     if (loan.shows)
@@ -1264,9 +1302,9 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
       log_background(L"연출 글자 자리 없음: 쪽 할당 실패, 원본 글자 영역 보호=" + std::to_wstring(region.Protect));
       return false;
     }
-    loan.overwritten.assign(target, target + bytes);
     loan.written = target;
-    std::memcpy(target, description, bytes);
+    loan.writing.assign(reinterpret_cast<const std::byte *>(description),
+                        reinterpret_cast<const std::byte *>(description) + bytes);
     name_offset = *name_entry;
     description_offset = *description_entry;
   }
@@ -1278,14 +1316,11 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
   native_field<std::uint16_t>(record.data(), 0x12) = 0xC;
   native_field<std::uint32_t>(record.data(), 0x34) = 0x51E;
 
-  if (loan.shows++ == 0) {
-    loan.name_entry = name_entry;
-    loan.description_entry = description_entry;
-    loan.old_name = *name_entry;
-    loan.old_description = *description_entry;
-  }
-  *loan.name_entry = name_offset;
-  *loan.description_entry = description_offset;
+  ++loan.shows;
+  loan.name_entry = name_entry;
+  loan.description_entry = description_entry;
+  loan.name_offset = name_offset;
+  loan.description_offset = description_offset;
 
   if (native_field<void *>(manager, 0x48)) {
     if (over_council_menu)
