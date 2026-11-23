@@ -288,6 +288,10 @@ std::array<std::int32_t, 0x4B1> ai_event_due{};
 std::int32_t ai_history_month = -1;
 bool ai_history_released = false;
 constexpr std::int32_t ai_event_grace = 6;
+// The last event of the history (제갈량 dies at 오장원, 234): once it has run, or
+// ai_event_grace months after its month where the play never came to it, the
+// historical AI lets go and the forces play on their own.
+constexpr std::uint16_t ai_history_last_event = 925;
 
 // The month an event's history happened in: before it the event's conditions do not
 // hold (the hook on 1B41930), whoever asks. 0 for none.
@@ -358,6 +362,14 @@ const AiEventGuard &ai_event_guard_now(void *world) {
       ai_history_released = true;
       log_trait(L"인공지능 역사적 AI 해제 사건 " + std::to_wstring(number) +
                 (impossible ? L" 불가" : L" 성립하지 않음 " + std::to_wstring(now - ai_event_due[number]) + L"개월") + ai_date(world));
+    }
+  }
+  if (void *last = native_field<void *>(world, 0x554E08 + ai_history_last_event * std::size_t{8});
+      ai_decision_items[5] && !ai_history_released && ai_event_floor[ai_history_last_event]) {
+    const bool ran = ai_alive(last) && native_field<std::uint8_t>(last, 0xFD);
+    if (ran || now >= ai_event_floor[ai_history_last_event] + ai_event_grace) {
+      ai_history_released = true;
+      log_trait(std::wstring{L"인공지능 역사적 AI 해제 역사의 끝 "} + (ran ? L"오장원 사건 실행됨" : L"오장원의 달이 지남") + ai_date(world));
     }
   }
   // The events come in the order of the history, so of the rulers the events still to
@@ -2105,7 +2117,8 @@ ui_detail::Hook ai_surrender_hook{};
 bool ai_surrender_ready = false;
 
 std::uintptr_t ai_surrender(void *actor, void *one, void *other, std::uintptr_t flag) {
-  void *world = ai_decision_items[5] ? ai_world() : nullptr;
+  // Not after the historical AI has let go (ai_history_on).
+  void *world = ai_history_on() ? ai_world() : nullptr;
   void *mine = world ? ai_player_force(world) : nullptr;
   const auto force = [](void *officer) { return ai_alive(officer) ? native_field<void *>(officer, 0x18) : nullptr; };
   const auto number = [](void *officer) { return ai_alive(officer) ? native_field<std::uint16_t>(officer, 8) : 0; };
