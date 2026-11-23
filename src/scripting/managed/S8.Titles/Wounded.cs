@@ -54,10 +54,17 @@ public static class Wounded
     }
 
     // 달이 바뀔 때: 주인이 바뀐 도시의 부상병은 버리고, 나머지는 일부가 나아 병역인구에 든다.
-    // Recovered 는 도시마다 병역인구에 더할 수.
+    // Recovered 는 도시마다 병역인구에 더할 수. poisoned(독천에 걸린 세력)의 도시는 나았을 몫이 죽어 돌아오지 않는다.
     public static (WoundedState State, IReadOnlyDictionary<ushort, int> Recovered) Recover(WoundedState state,
-        Func<ushort, byte?> forceOf) => Return(state, forceOf, held =>
+        Func<ushort, byte?> forceOf, Func<byte, bool>? poisoned = null)
+    {
+        var (next, recovered) = Return(state, forceOf, held =>
             held.Count <= RecoverAtOnce ? held.Count : Math.Max(RecoverAtOnce, held.Count * RecoverPercent / 100));
+        return poisoned is null
+            ? (next, recovered)
+            : (next, recovered.Where(pair => forceOf(pair.Key) is not { } force || !poisoned(force))
+                .ToDictionary(pair => pair.Key, pair => pair.Value));
+    }
 
     // 치유: 그 세력 도시의 부상병이 모두 바로 병력으로 돌아온다. Recovered 는 도시마다 병력에 더할 수.
     public static (WoundedState State, IReadOnlyDictionary<ushort, int> Recovered) Heal(WoundedState state, byte force,

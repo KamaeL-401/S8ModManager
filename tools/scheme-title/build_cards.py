@@ -33,6 +33,9 @@ SHIPPED = {
     "throng": ("plan-yongjung.png", "용중지책", 3, "세력 장수들의\n지휘 병력을 늘린다"),
     "rally": ("plan-gomu.png", "고무지책", 2, "세력 모든 부대의\n공격과 방어를 올린다"),
     "heal": ("plan-chiyu.png", "치유지책", 0, "세력의 부상병이\n바로 병력으로 돌아온다"),
+    "poison": ("plan-dokcheon.png", "독천지책", 3, "적 세력의 부상병이\n낫지 못하고 죽는다"),
+    "chain": ("plan-yeonhwan.png", "연환지책", 2, "적 세력 모든 부대의\n발을 묶는다"),
+    "artless": ("plan-muchaek.png", "무책지책", 2, "적 세력 모든 부대의\n전법 횟수를 줄인다"),
 }
 
 # 뒤에 놓이는 카드: 파일 이름에 붙는 말 → (밝기, 크기).

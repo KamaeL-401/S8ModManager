@@ -24,6 +24,7 @@ public sealed partial class TitleMod
     private void RegisterSchemeBattle()
     {
         World.BattleStatRequested += ApplySchemeRally;
+        World.TacticUsesRequested += ApplySchemeArtless;
         World.MarchStarting += OnSchemeMarch;
         World.MarchConfirmed += OnSchemeMarchConfirmed;
         World.MarchEnded += OnSchemeMarchEnded;
@@ -33,6 +34,7 @@ public sealed partial class TitleMod
     private void UnregisterSchemeBattle()
     {
         World.BattleStatRequested -= ApplySchemeRally;
+        World.TacticUsesRequested -= ApplySchemeArtless;
         World.SetForceUnitCapacity(null, 0);
         World.MarchStarting -= OnSchemeMarch;
         World.MarchConfirmed -= OnSchemeMarchConfirmed;
@@ -80,27 +82,55 @@ public sealed partial class TitleMod
         });
     }
 
-    // 화면 전투와 지도에서 셈하는 전투(AI 세력끼리, 위임)를 함께 본다.
+    // 부대를 이끄는 장수의 세력.
+    private byte? SchemeUnitForce(BattleStatRequest request)
+    {
+        if (request.Self.Officers.Count == 0)
+            return null;
+        ushort leader = request.Self.Officers[0];
+        if (rallyForces.TryGetValue(leader, out byte force))
+            return force;
+        if (World.TryGetOfficer(leader)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is not { } own)
+            return null;
+        return rallyForces[leader] = own;
+    }
+
+    // 고무는 화면 전투와 지도에서 셈하는 전투(AI 세력끼리, 위임)를 함께 본다. 연환은 화면 전투의 이동 예산을 줄인다.
     private void ApplySchemeRally(BattleStatRequest request)
     {
         var active = activeEffects;
-        if (request.Kind is not (BattleStatKind.Attack or BattleStatKind.Defense or BattleStatKind.MapAttack or
-                BattleStatKind.MapDefense) || request.Self.Officers.Count == 0 ||
-            !active.Any(effect => effect.Scheme == SchemeEffects.Rally))
+        bool move = request.Kind == BattleStatKind.Move;
+        if ((!move && request.Kind is not (BattleStatKind.Attack or BattleStatKind.Defense or BattleStatKind.MapAttack or
+                BattleStatKind.MapDefense)) ||
+            !active.Any(effect => effect.Scheme == (move ? SchemeEffects.Chain : SchemeEffects.Rally)) ||
+            SchemeUnitForce(request) is not { } force)
             return;
-        ushort leader = request.Self.Officers[0];
-        if (!rallyForces.TryGetValue(leader, out byte force))
-        {
-            if (World.TryGetOfficer(leader)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is not { } own)
-                return;
-            rallyForces[leader] = force = own;
-        }
-        request.Delta += SchemeEffects.RallyDelta(active, force, SchemeMonth(), request.Amount);
+        long delta = move
+            ? SchemeEffects.ChainDelta(active, force, SchemeMonth(), request.Amount)
+            : SchemeEffects.RallyDelta(active, force, SchemeMonth(), request.Amount);
+        request.Delta += delta;
+        if (move && delta != 0 && chainProbed.Add(request.Self.Officers[0]))
+            ProbeSchemeBattle($"연환: 세력 {force} 장수 {request.Self.Officers[0]} 이동 예산 {request.Amount}→{request.Amount + delta} (칸 비용 {request.StepCost})");
+    }
+
+    // 연환이 먹은 부대를 시험 기록에 한 번씩만 적는다.
+    private readonly HashSet<ushort> chainProbed = [];
+
+    // 무책: 걸린 세력의 부대는 전법마다 횟수를 1씩 덜 들고 전투를 시작한다.
+    private void ApplySchemeArtless(BattleStatRequest request)
+    {
+        var active = activeEffects;
+        if (!active.Any(effect => effect.Scheme == SchemeEffects.Artless) || SchemeUnitForce(request) is not { } force ||
+            SchemeEffects.ArtlessUses(active, force, SchemeMonth(), (int)request.Amount) is not { } uses)
+            return;
+        request.StartingUses = Math.Min(request.StartingUses ?? uses, uses);
+        ProbeSchemeBattle($"무책: 세력 {force} 장수 {request.Self.Officers[0]} 전법 횟수 {request.Amount}→{uses}");
     }
 
     private void OnSchemeMarch(MarchInfo march)
     {
         rallyForces.Clear();
+        chainProbed.Clear();
         if (march.TargetCity == 0 || CityForce(march.OriginCity) is not { } attacker ||
             CityForce(march.TargetCity) is not { } defender || attacker == defender)
             return;
@@ -137,7 +167,7 @@ public sealed partial class TitleMod
     private bool AiDecides(byte force, ushort city) => !PlayerDecidesCounter(force, [city]);
 
     // 전투 직전에 AI 세력이 자기 세력용 비책(고무·용중)을 건다. 그달의 비책을 아직 쓰지 않았을 때만 쓰인다.
-    // 상대가 플레이어 세력이면 전령이 한 줄로 알린다.
+    // 상대가 플레이어 세력이면 자기 세력용이 없을 때 상대에게 거는 비책(연환·무책)도 보고, 전령이 한 줄로 알린다.
     private void UseAiOwn(ushort city, byte force, byte opponent, bool attacking)
     {
         if (!AiDecides(force, city))
@@ -147,17 +177,37 @@ public sealed partial class TitleMod
             World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is not { } lordCity)
             return;
         var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
-        var cities = CitiesOf(force);
-        foreach (var scheme in SchemeEffects.OwnBeforeBattle(attacking).Select(id => SchemeEffects.Find(id)!))
+        bool againstPlayer = opponent == PlayerForce();
+        foreach (var (id, target) in SchemeEffects.OwnBeforeBattle(attacking).Select(id => (id, force))
+                     .Concat(againstPlayer ? SchemeEffects.EnemyBeforeBattle.Select(id => (id, opponent)) : []))
         {
-            if (CheckTimed(context, scheme, force, cities) is not null ||
-                ResolveTimed(context, scheme, lordCity, force, cities, counter: false, 0) is null)
+            var scheme = SchemeEffects.Find(id)!;
+            var cities = CitiesOf(target);
+            if (CheckTimed(context, scheme, target, cities) is not null ||
+                ResolveTimed(context, scheme, lordCity, target, cities, counter: false, 0) is null)
                 continue;
-            ProbeSchemeBattle($"{scheme.Name} 사용: 세력 {force} ({(attacking ? "공격" : "수비")})");
-            if (opponent == PlayerForce())
+            ProbeSchemeBattle($"{scheme.Name} 사용: 세력 {force}→{target} ({(attacking ? "공격" : "수비")})");
+            if (againstPlayer && target == force)
                 EventEffects.Say(World, MessengerOfficer,
                     $"보고드립니다. {ForceName(force)}이(가) {scheme.Name}을 시행했습니다. 그 세력은 {TimedEffectText(scheme)}.");
+            else if (againstPlayer)
+                PresentEnemyScheme(scheme, force);
             return;
+        }
+    }
+
+    // AI 가 전투 직전에 우리 세력에 건 비책(연환·무책): 발동 연출 → 전령의 보고(절도와 같은 차례).
+    private void PresentEnemyScheme(TimedScheme scheme, byte force)
+    {
+        SetSchemeEffects();
+        if (!World.ShowActivation(TimedTitle(scheme), scheme.Name, scheme.Summary, lingers: true, closed: After,
+                overCouncilMenu: false))
+            After();
+        void After()
+        {
+            EventEffects.Say(World, MessengerOfficer,
+                $"큰일입니다! {ForceName(force)}이(가) 우리 세력에 {scheme.Name}을 걸었습니다. 우리 세력은 {TimedEffectText(scheme)}.");
+            ProbeSchemeBattle($"{scheme.Name} 연출 끝: 세력 {force}");
         }
     }
 

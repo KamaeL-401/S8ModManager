@@ -37,6 +37,12 @@ public static class SchemeEffects
     public const string Throng = "throng", Rally = "rally";
     // 치유: 자기 세력 도시에 남아 있는 부상병(Wounded)이 모두 바로 병력으로 돌아온다. 기간은 없다.
     public const string Heal = "heal";
+    // 독천: 걸린 세력의 부상병이 낫지 못한다. 달마다 나아 병역인구에 들었을 몫이 그대로 죽는다.
+    public const string Poison = "poison", PoisonGuard = "poison-guard";
+    // 연환: 걸린 세력 부대의 이동력이 줄어든다. 무책: 걸린 세력 부대가 전법마다 쓸 수 있는 횟수가 1씩 줄어든다
+    // (이 게임은 전법마다 한 번이 기본이라, 횟수를 늘려 주는 특기가 없으면 전법을 쓰지 못한다).
+    // 둘 다 화면에서 치르는 전투에만 듣고(지도에서 셈하는 전투에는 이동도 전법도 없다) 막는 방책이 없다.
+    public const string Chain = "chain", Artless = "artless";
 
     public const int PlunderPercent = 20;
     public const int RabblePercent = 50;
@@ -44,6 +50,7 @@ public static class SchemeEffects
     public const int GranaryPercent = 20;
     public const int ThrongPercent = 20;
     public const int RallyPercent = 10;
+    public const int ChainPercent = 70;
 
     public static IReadOnlyList<TimedScheme> All { get; } =
     [
@@ -56,10 +63,16 @@ public static class SchemeEffects
         new(Throng, "용중지책", "throng", "세력 장수들의\n지휘 병력을 늘린다", TimedTarget.Self, 3, null),
         new(Rally, "고무지책", "rally", "세력 모든 부대의\n공격과 방어를 올린다", TimedTarget.Self, 2, null),
         new(Heal, "치유지책", "heal", "세력의 부상병이\n바로 병력으로 돌아온다", TimedTarget.Self, 0, null),
+        new(Poison, "독천지책", "poison", "적 세력의 부상병이\n낫지 못하고 죽는다", TimedTarget.EnemyForce, 3, PoisonGuard),
+        new(Chain, "연환지책", "chain", "적 세력 모든 부대의\n발을 묶는다", TimedTarget.EnemyForce, 2, null),
+        new(Artless, "무책지책", "artless", "적 세력 모든 부대의\n전법 횟수를 줄인다", TimedTarget.EnemyForce, 2, null),
     ];
 
     // 전투에 걸리는 비책. AI 는 달마다 쓰는 차례가 아니라 전투 직전(출진할 때, 공격받을 때)에 쓴다.
-    public static bool BeforeBattle(string id) => id is Cutoff or Throng or Rally;
+    public static bool BeforeBattle(string id) => id is Cutoff or Throng or Rally or Chain or Artless;
+
+    // 전투 직전에 AI 가 상대 세력에 거는 비책. 화면에서 치르는 전투(상대가 플레이어 세력)에만 쓴다.
+    public static IReadOnlyList<string> EnemyBeforeBattle { get; } = [Chain, Artless];
 
     // 전투 직전에 AI 가 자기 세력에 거는 비책의 순서. 공격하는 쪽은 군이 이미 짜여 있어 고무가 먼저고,
     // 지키는 쪽은 이제부터 군을 짜므로 용중이 먼저다.
@@ -71,7 +84,19 @@ public static class SchemeEffects
     // 이 세력이 이번 달에 절도에 걸려 있는가. 누가 걸었든 그 세력의 원군은 묶여 있다. 도시가 아니라 세력으로
     // 가리므로 건 뒤에 얻은 도시도 걸리고 빼앗긴 도시는 풀린다.
     public static bool IsCutOff(IReadOnlyList<ActiveEffect> active, byte force, int month) =>
-        active.Any(effect => effect.Scheme == Cutoff && effect.Until >= month && effect.Target == force);
+        IsUnder(active, Cutoff, force, month);
+
+    // 이 세력이 이번 달에 그 비책에 걸려 있는가(누가 걸었든).
+    public static bool IsUnder(IReadOnlyList<ActiveEffect> active, string scheme, byte force, int month) =>
+        active.Any(effect => effect.Scheme == scheme && effect.Until >= month && effect.Target == force);
+
+    // 연환에 걸린 세력의 부대가 받는 보정: 게임이 정한 이동 예산(amount, 전투에서는 60)에 더할 값.
+    public static long ChainDelta(IReadOnlyList<ActiveEffect> active, byte force, int month, long amount) =>
+        IsUnder(active, Chain, force, month) ? -(amount * ChainPercent / 100) : 0;
+
+    // 무책에 걸린 세력의 부대가 전투를 시작할 때 전법 하나를 쓸 수 있는 횟수(1 줄인다). 걸려 있지 않으면 null.
+    public static int? ArtlessUses(IReadOnlyList<ActiveEffect> active, byte force, int month, int uses) =>
+        IsUnder(active, Artless, force, month) ? Math.Max(uses - 1, 0) : null;
 
     // 이 세력이 이번 달에 자기 세력용 비책(용중·고무)을 걸어 두었는가.
     public static bool HasOwn(IReadOnlyList<ActiveEffect> active, string scheme, byte force, int month) =>

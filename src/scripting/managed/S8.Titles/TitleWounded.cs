@@ -48,8 +48,16 @@ public sealed partial class TitleMod
     // 다음 전투의 결과가 적용되기 전: 앞 전투로 바뀐 도시의 주인이 이제 정해져 있다.
     private void SettleWoundedBeforeReplay(BattleReplayInfo _) => SettledWounded();
 
-    private void RecoverWounded(MonthChangedInfo _) =>
-        ReturnWounded(Wounded.Recover(LoadWounded(), CityForce), toTroops: false);
+    private void RecoverWounded(MonthChangedInfo _)
+    {
+        var active = activeEffects;
+        int month = SchemeMonth();
+        var poisoned = new HashSet<byte>();
+        ReturnWounded(Wounded.Recover(LoadWounded(), CityForce, force =>
+            SchemeEffects.IsUnder(active, SchemeEffects.Poison, force, month) && (poisoned.Add(force) || true)), toTroops: false);
+        if (poisoned.Count > 0)
+            ProbeSchemeBattle($"독천: 세력 {string.Join(",", poisoned)}의 부상병이 낫지 못하고 죽음");
+    }
 
     // 치유지책. 돌아온 병사 수를 돌려준다.
     private int HealWounded(byte force) => ReturnWounded(Wounded.Heal(LoadWounded(), force, CityForce), toTroops: true);

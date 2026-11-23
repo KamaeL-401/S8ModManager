@@ -188,6 +188,33 @@ internal static class SchemeEffectsChecks
             "용중·고무를 자기 세력에만 쓸 수 있지 않습니다.");
         checks += 4;
 
+        // 독천·연환·무책: 걸린 세력에만, 기간 동안만 걸린다. 연환은 이동 예산의 70%를 빼고 무책은 전법 횟수를 1 줄인다
+        var poison = Use(SchemeEffects.Poison, ready, ops, none);
+        Expect(SchemeEffects.IsUnder(poison.Effects.Active, SchemeEffects.Poison, Them, Month + 2) &&
+               !SchemeEffects.IsUnder(poison.Effects.Active, SchemeEffects.Poison, Them, Month + 3) &&
+               !SchemeEffects.IsUnder(poison.Effects.Active, SchemeEffects.Poison, Us, Month) &&
+               SchemeEffects.Find(SchemeEffects.Poison)!.Counter == SchemeEffects.PoisonGuard,
+            "독천이 걸린 세력에 석 달 동안만 걸리지 않았습니다.");
+        var chain = Use(SchemeEffects.Chain, ready, ops, none);
+        Expect(SchemeEffects.ChainDelta(chain.Effects.Active, Them, Month + 1, 60) == -42 &&
+               SchemeEffects.ChainDelta(chain.Effects.Active, Them, Month + 2, 60) == 0 &&
+               SchemeEffects.ChainDelta(chain.Effects.Active, Us, Month, 60) == 0 &&
+               SchemeEffects.ChainDelta(poison.Effects.Active, Them, Month, 60) == 0,
+            "연환이 걸린 세력의 이동 예산을 두 달 동안만 70% 줄이지 않았습니다.");
+        var artless = Use(SchemeEffects.Artless, ready, ops, none);
+        Expect(SchemeEffects.ArtlessUses(artless.Effects.Active, Them, Month, 1) == 0 &&
+               SchemeEffects.ArtlessUses(artless.Effects.Active, Them, Month + 1, 3) == 2 &&
+               SchemeEffects.ArtlessUses(artless.Effects.Active, Them, Month, 0) == 0 &&
+               SchemeEffects.ArtlessUses(artless.Effects.Active, Them, Month + 2, 3) is null &&
+               SchemeEffects.ArtlessUses(artless.Effects.Active, Us, Month, 3) is null,
+            "무책이 걸린 세력의 전법 횟수를 두 달 동안만 1 줄이지 않았습니다.");
+        Expect(SchemeEffects.EnemyBeforeBattle.All(SchemeEffects.BeforeBattle) && !SchemeEffects.BeforeBattle(SchemeEffects.Poison) &&
+               SchemeEffects.EnemyBeforeBattle.All(id => SchemeEffects.Find(id) is { Target: TimedTarget.EnemyForce, Counter: null }),
+            "연환·무책이 전투 직전에 적 세력에 거는, 방책 없는 비책이 아닙니다.");
+        Expect(Delta(chain.Effects, IncomeKind.Gold, 20, 1000) == 0 && Delta(poison.Effects, IncomeKind.Troops, 20, 400) == 0,
+            "독천이나 연환이 수입을 건드렸습니다.");
+        checks += 5;
+
         // AI: 봉인은 맨 뒤에 보고, 세력마다 넉 달에 한 번만 쓴다
         Expect(SchemeAi.TimedOrder.Count == SchemeEffects.All.Count && SchemeAi.TimedOrder[^1].Id == SchemeEffects.Seal,
             "AI 가 봉인을 맨 뒤에 보지 않습니다.");

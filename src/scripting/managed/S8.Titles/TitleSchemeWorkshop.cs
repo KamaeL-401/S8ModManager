@@ -42,6 +42,14 @@ public sealed partial class TitleMod
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
         new(SchemeEffects.Heal, "치유", "세력의 도시에 남아 있는 부상병을 모두 바로 병력으로 되돌립니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.Poison, "독천", "적 세력 하나의 부상병이 3개월 동안 낫지 못하고 죽게 합니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.PoisonGuard, "독천 방책", "적의 독천을 당하는 순간 확률로 막습니다.",
+            new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
+        new(SchemeEffects.Chain, "연환", "적 세력 하나의 모든 부대 이동력을 2개월 동안 70% 줄입니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.Artless, "무책", "적 세력 하나의 모든 부대가 전법마다 쓸 수 있는 횟수를 2개월 동안 1씩 줄입니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
     ];
 
     private int schemeMenu;

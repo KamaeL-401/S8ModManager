@@ -50,6 +50,12 @@ internal static class WoundedChecks
             "주인이 바뀐 도시의 부상병이 남거나 돌아왔습니다.");
         checks += 3;
 
+        // 독천: 걸린 세력의 도시만 나았을 몫이 돌아오지 않고 죽는다
+        var (poisonedState, backPoison) = Wounded.Recover(settled, Holder, force => force == Us);
+        Expect(!backPoison.ContainsKey(10) && backPoison[20] == 150 && Wounded.Of(poisonedState, 10, Us) == 1050,
+            "독천에 걸린 세력의 부상병이 돌아왔거나 줄지 않았습니다.");
+        checks += 1;
+
         // 치유: 그 세력의 부상병만 모두 돌아온다
         var (healed, backHeal) = Wounded.Heal(Wounded.Add(settled, 11, 200), Us, Holder);
         Expect(backHeal[10] == 1500 && backHeal[11] == 200 && !backHeal.ContainsKey(20) &&

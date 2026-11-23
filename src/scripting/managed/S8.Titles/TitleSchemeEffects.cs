@@ -282,6 +282,9 @@ public sealed partial class TitleMod
     private static string TimedEffectText(TimedScheme scheme) => scheme.Id switch
     {
         SchemeEffects.Heal => "다친 병사들이 모두 병력으로 돌아옵니다",
+        SchemeEffects.Poison => $"{scheme.Months}개월 동안 다친 병사들이 낫지 못하고 죽습니다",
+        SchemeEffects.Chain => $"{scheme.Months}개월 동안 모든 부대의 이동력이 {SchemeEffects.ChainPercent}% 줄어듭니다",
+        SchemeEffects.Artless => $"{scheme.Months}개월 동안 모든 부대가 전법마다 쓸 수 있는 횟수가 1씩 줄어듭니다",
         SchemeEffects.Seal => $"{scheme.Months}개월 동안 비책을 쓰지 못하고, 걸어 둔 비책도 풀립니다",
         SchemeEffects.Plunder => $"{scheme.Months}개월 동안 금·군량·병력 수입의 {SchemeEffects.PlunderPercent}%를 빼앗깁니다",
         SchemeEffects.Rabble => $"{scheme.Months}개월 동안 징병 수입이 {SchemeEffects.RabblePercent}% 줄어듭니다",
@@ -301,7 +304,7 @@ public sealed partial class TitleMod
         if (scheme.Target == TimedTarget.Self)
             return $"보고드립니다. {scheme.Name}을 시행했습니다. 우리 세력은 {effect}.";
 
-        string counterName = SchemeName(scheme.Counter!);
+        string counterName = scheme.Counter is { } guard ? SchemeName(guard) : "";
         string counter = result.Counter is { } outcome
             ? $"({counterName} {(outcome.Countered ? "성공" : "실패")}, 막을 확률 {outcome.Chance}%)"
             : "";
@@ -362,6 +365,7 @@ public sealed partial class TitleMod
                     .Select(target => (launch, target, hostility: 100 - World.City(launch).ForceFriendship(target))))
                 .Where(candidate => CheckTimed(context, scheme, candidate.target,
                     TimedCities(scheme, candidate.launch, force, candidate.target)) is null)
+                .Where(candidate => scheme.Id != SchemeEffects.Poison || WoundedOf(candidate.target) >= Wounded.AiHealMinimum)
                 .OrderByDescending(candidate => candidate.hostility).ThenBy(candidate => candidate.launch)
                 .ThenBy(candidate => candidate.target).Cast<(ushort launch, byte target, int hostility)?>().FirstOrDefault();
             if (choice is not { } chosen)
