@@ -28,6 +28,9 @@ public sealed record CouncilEnteredInfo(ulong SessionId, GameDate Date);
 public sealed record MarchInfo(ulong SessionId, byte OriginCity, byte TargetCity, ushort Commander = 0,
     bool AwaitsPlayer = false);
 
+// A unit's soldiers going back to a city as its battle is settled: Deployed went out, Survivors are left.
+public sealed record UnitReturnInfo(ulong SessionId, byte City, int Deployed, int Survivors);
+
 // One of the month's battles, about to be shown on the map. Index is its place among the month's battles;
 // a city is 0 where the game gave none (a force without a city).
 public sealed record BattleReplayInfo(ulong SessionId, int Index, byte AttackerCity, byte DefenderCity, bool AttackerWon);
@@ -90,6 +93,11 @@ public sealed partial class GameWorld
     // Raised when the same march has returned. A battle the player commands is still to be fought then;
     // every other battle is over.
     public event Action<MarchInfo>? MarchEnded;
+
+    // Raised for each unit whose soldiers go back to a city when a battle is settled: the attacker's units,
+    // both sides' reliefs and a beaten garrison (a garrison that held its city is not reported). Who holds the
+    // city may not have changed yet. Nothing may be shown from here.
+    public event Action<UnitReturnInfo>? UnitReturned;
 
     // Raised when the player has settled the formation of a march that came with AwaitsPlayer: it is going
     // ahead, and the other side's army is still to be made.
@@ -290,6 +298,11 @@ public sealed partial class GameWorld
             case ScriptEvent.MarchStarting:
                 MarchStarting?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value, (ushort)(value >> 8),
                     (value & 1 << 24) != 0));
+                return true;
+
+            case ScriptEvent.UnitReturned:
+                UnitReturned?.Invoke(new UnitReturnInfo(SessionId, (byte)officerId, (int)((uint)value >> 16),
+                    value & 0xFFFF));
                 return true;
 
             case ScriptEvent.MarchConfirmed:

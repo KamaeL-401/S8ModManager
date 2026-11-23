@@ -103,6 +103,7 @@ public readonly struct City : IEquatable<City>
     public long CommerceLimit { get => Get(CityValue.CommerceLimit); set => Set(CityValue.CommerceLimit, value); }
     public long DefenseLimit { get => Get(CityValue.DefenseLimit); set => Set(CityValue.DefenseLimit, value); }
     public long TroopLimit { get => Get(CityValue.TroopLimit); set => Set(CityValue.TroopLimit, value); }
+    public long Conscripts { get => Get(CityValue.Conscripts); set => Set(CityValue.Conscripts, value); }
 
     // No setter: the game's technology-limit setter has not been established.
     public long TechnologyLimit => Get(CityValue.TechnologyLimit);

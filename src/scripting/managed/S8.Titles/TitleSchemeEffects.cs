@@ -68,7 +68,8 @@ public sealed partial class TitleMod
 
     private string? CheckTimed(WorkContext context, TimedScheme scheme, byte targetForce, IReadOnlyList<ushort> cities) =>
         SchemeEffects.Check(LoadSchemes(), LoadSchemeOps(), LoadSchemeEffects(), scheme, context.Force,
-            context.HasAuthority, context.OfficerActionPoints, targetForce, cities, SchemeMonth());
+            context.HasAuthority, context.OfficerActionPoints, targetForce, cities, SchemeMonth()) ??
+        (scheme.Id == SchemeEffects.Heal && WoundedOf(context.Force) < 1 ? "돌아올 부상병이 없습니다." : null);
 
     // 자기 세력용은 바로 묻고, 적에게 쓰는 것은 주인공이 있는 도시와 이어진 세력 가운데서 고른다.
     private void ChooseTimedTarget(WorkContext context, TimedScheme scheme)
@@ -80,7 +81,7 @@ public sealed partial class TitleMod
                 EventEffects.Say(World, context.Officer, reason);
                 return;
             }
-            World.Confirm($"{scheme.Name}을 발동하시겠습니까?\n(재고 1 · 행동력 {SchemeOperations.UseActionPoints} · {scheme.Months}개월)",
+            World.Confirm($"{scheme.Name}을 발동하시겠습니까?\n(재고 1 · 행동력 {SchemeOperations.UseActionPoints} · {(scheme.Months > 0 ? $"{scheme.Months}개월" : "즉시")})",
                 yes =>
                 {
                     if (yes)
@@ -271,6 +272,8 @@ public sealed partial class TitleMod
         World.SaveData.Set(SchemeOpsKey, result.Ops);
         World.SaveData.Set(SchemeEffectsKey, result.Effects);
         RefreshSchemeEffects();
+        if (scheme.Id == SchemeEffects.Heal)
+            HealWounded(context.Force);
         System.Diagnostics.Trace.WriteLine($"[풍운] {scheme.Id}: 세력 {context.Force} → {targetForce}, " +
             $"도시 {cities.Count}곳, 대응 {result.Counter?.Countered.ToString() ?? "없음"}");
         return result;
@@ -278,6 +281,7 @@ public sealed partial class TitleMod
 
     private static string TimedEffectText(TimedScheme scheme) => scheme.Id switch
     {
+        SchemeEffects.Heal => "다친 병사들이 모두 병력으로 돌아옵니다",
         SchemeEffects.Seal => $"{scheme.Months}개월 동안 비책을 쓰지 못하고, 걸어 둔 비책도 풀립니다",
         SchemeEffects.Plunder => $"{scheme.Months}개월 동안 금·군량·병력 수입의 {SchemeEffects.PlunderPercent}%를 빼앗깁니다",
         SchemeEffects.Rabble => $"{scheme.Months}개월 동안 징병 수입이 {SchemeEffects.RabblePercent}% 줄어듭니다",
@@ -342,6 +346,8 @@ public sealed partial class TitleMod
                 continue;
             // 전투에 걸리는 비책은 자기 출진 직전에 쓴다(TitleSchemeBattle).
             if (SchemeEffects.BeforeBattle(scheme.Id))
+                continue;
+            if (scheme.Id == SchemeEffects.Heal && WoundedOf(force) < Wounded.AiHealMinimum)
                 continue;
             if (scheme.Target == TimedTarget.Self)
             {

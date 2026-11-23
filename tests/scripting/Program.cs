@@ -90,6 +90,7 @@ unsafe class Program
         checks += SchemeOperationsChecks.Run();
         checks += SchemeAiChecks.Run();
         checks += SchemeEffectsChecks.Run();
+        checks += WoundedChecks.Run();
         checks += EntityDataChecks.Run();
         checks += PersonalActivityChecks.Run();
         checks += BattleLifetimeChecks.Run();

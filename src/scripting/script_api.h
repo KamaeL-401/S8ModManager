@@ -113,8 +113,10 @@ namespace s8::scripting {
     MarchEnded, // the same march has returned (a battle the player commands is still to be fought): the two cities as MarchStarting
     BattleReplayStarting, // the month's battles are being shown and this one is next, before its map: owner =
                           // attacking city | defending city << 8 | attacker won << 16, value = its place in the month
-    MarchConfirmed // the player has settled the formation of a march that MarchStarting marked (value bit 24) and
-                   // it will be carried out; the other side's army is still to be made: the two cities as MarchStarting
+    MarchConfirmed, // the player has settled the formation of a march that MarchStarting marked (value bit 24) and
+                    // it will be carried out; the other side's army is still to be made: the two cities as MarchStarting
+    UnitReturned // a battle is being settled and one unit's soldiers have gone back to a city: owner = the city,
+                 // value = soldiers left | soldiers it took out << 16 (each at most 65535)
   };
   enum class Operation : int {
     ShowDialog,

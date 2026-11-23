@@ -25,6 +25,7 @@ public sealed partial class TitleMod
         World.MonthChanged += OnSchemeMonth;
         World.PlayerReady += AskPendingCounter;
         RegisterSchemeBattle();
+        RegisterWounded();
     }
 
     private void UnregisterSchemeOperations()
@@ -32,6 +33,7 @@ public sealed partial class TitleMod
         World.MonthChanged -= OnSchemeMonth;
         World.PlayerReady -= AskPendingCounter;
         UnregisterSchemeBattle();
+        UnregisterWounded();
         pendingCounters.Clear();
         counterAsking = false;
     }

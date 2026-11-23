@@ -89,7 +89,8 @@ public enum ScriptEvent
     MarchStarting,
     MarchEnded,
     BattleReplayStarting,
-    MarchConfirmed
+    MarchConfirmed,
+    UnitReturned
 }
 
 internal enum Operation

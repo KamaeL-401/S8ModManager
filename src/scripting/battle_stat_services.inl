@@ -581,6 +581,20 @@ std::uintptr_t settle_deployed_soldiers(void *result, void *city) {
   return returned;
 }
 
+// 0x1D5BB40 hands a unit's soldiers back to a city when its battle is settled (1E4C450 and 1E4E5B0 call it
+// for the attacker's units, both sides' reliefs and a beaten garrison). record + 8 is how many are left of the
+// soldiers it took out (the third argument); a garrison that held its city does not come through here.
+ui_detail::Hook unit_return_hook{};
+void return_unit(void *record, void *city, std::uint32_t deployed, std::uint32_t percent, std::uint32_t other) {
+  const auto survivors = record ? native_field<std::uint32_t>(record, 8) : 0;
+  reinterpret_cast<void (*)(void *, void *, std::uint32_t, std::uint32_t, std::uint32_t)>(unit_return_hook.original)(
+      record, city, deployed, percent, other);
+  if (const int number = march_city_number(city); number && deployed)
+    dispatch_mod_event(Event::UnitReturned, number,
+                       static_cast<int>(std::min<std::uint32_t>(survivors, 0xFFFF) |
+                                        std::min<std::uint32_t>(deployed, 0xFFFF) << 16));
+}
+
 void install_private_troop_hooks(std::uintptr_t module) {
   wchar_t executable[MAX_PATH];
   const auto length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
@@ -606,6 +620,11 @@ void install_private_troop_hooks(std::uintptr_t module) {
       unit_capacity_hook = *capacity;
       ui_detail::enable_hook(unit_capacity_hook);
     }
+  }
+  if (const auto returned = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1D5BB40),
+          reinterpret_cast<void *>(&return_unit))) {
+    unit_return_hook = *returned;
+    ui_detail::enable_hook(unit_return_hook);
   }
   if (const auto formation = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1431570),
           reinterpret_cast<void *>(&run_march_formation))) {

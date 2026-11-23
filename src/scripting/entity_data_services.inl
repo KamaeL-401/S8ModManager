@@ -90,6 +90,16 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
       maximum = 1;
       break;
     }
+    // 병역인구 (the people a city can still draft, shown under its soldiers): city +C8, at most 3,000,000.
+    // It comes after Harvest so that the numbers before it stay as they were. 17037C0 is what the game's
+    // own recruiting takes from it with (182 6568).
+    if (index == std::size(city) + 1) {
+      get = 0x1712300;
+      set = 0x1712760;
+      add = 0x17037C0;
+      maximum = 3000000;
+      break;
+    }
     if (index >= std::size(city))
       return static_cast<int>(Status::InvalidApi);
     get = city[index].get;

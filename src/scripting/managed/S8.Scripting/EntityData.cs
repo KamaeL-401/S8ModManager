@@ -31,7 +31,9 @@ public enum CityValue : uint
     TroopLimit,
     Revolt,
     PublicOrder,
-    Harvest
+    Harvest,
+    // 병역인구: the people the city can still draft, at most 3,000,000.
+    Conscripts
 }
 
 internal enum EntityValueKind : uint

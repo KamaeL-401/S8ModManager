@@ -35,6 +35,8 @@ public static class SchemeEffects
     // 고무: 자기 세력 부대의 공격과 방어가 오른다. 12PK 는 전투 중 「일정 시간」이지만 이 게임에는 그런 시간이
     // 없어 걸려 있는 달의 전투 내내로 둔다. 둘 다 막는 방책이 없다(12PK 의 방책 여덟 가지에 없다).
     public const string Throng = "throng", Rally = "rally";
+    // 치유: 자기 세력 도시에 남아 있는 부상병(Wounded)이 모두 바로 병력으로 돌아온다. 기간은 없다.
+    public const string Heal = "heal";
 
     public const int PlunderPercent = 20;
     public const int RabblePercent = 50;
@@ -53,6 +55,7 @@ public static class SchemeEffects
         new(Cutoff, "절도지책", "cutoff", "적 세력의 원군을\n장수당 3천으로 묶는다", TimedTarget.EnemyForce, 3, CutoffGuard),
         new(Throng, "용중지책", "throng", "세력 장수들의\n지휘 병력을 늘린다", TimedTarget.Self, 3, null),
         new(Rally, "고무지책", "rally", "세력 모든 부대의\n공격과 방어를 올린다", TimedTarget.Self, 2, null),
+        new(Heal, "치유지책", "heal", "세력의 부상병이\n바로 병력으로 돌아온다", TimedTarget.Self, 0, null),
     ];
 
     // 전투에 걸리는 비책. AI 는 달마다 쓰는 차례가 아니라 전투 직전(출진할 때, 공격받을 때)에 쓴다.
