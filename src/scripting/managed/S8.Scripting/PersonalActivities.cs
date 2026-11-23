@@ -286,36 +286,36 @@ public sealed partial class GameWorld
                 foreach (var handler in handlers)
                     handler.OnMonthChanged(month);
 
-                MonthChanged?.Invoke(month);
+                ModDispatch.Raise(MonthChanged, month, nameof(MonthChanged));
                 Events.Publish(WorldEventTriggers.MonthChanged, month);
                 return true;
             }
 
             case ScriptEvent.PlayerReady:
-                PlayerReady?.Invoke();
+                ModDispatch.Raise(PlayerReady, nameof(PlayerReady));
                 return true;
 
             case ScriptEvent.MarchStarting:
-                MarchStarting?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value, (ushort)(value >> 8),
-                    (value & 1 << 24) != 0));
+                ModDispatch.Raise(MarchStarting, new MarchInfo(SessionId, (byte)officerId, (byte)value, (ushort)(value >> 8),
+                    (value & 1 << 24) != 0), nameof(MarchStarting));
                 return true;
 
             case ScriptEvent.UnitReturned:
-                UnitReturned?.Invoke(new UnitReturnInfo(SessionId, (byte)officerId, (int)((uint)value >> 16),
-                    value & 0xFFFF));
+                ModDispatch.Raise(UnitReturned, new UnitReturnInfo(SessionId, (byte)officerId, (int)((uint)value >> 16),
+                    value & 0xFFFF), nameof(UnitReturned));
                 return true;
 
             case ScriptEvent.MarchConfirmed:
-                MarchConfirmed?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value));
+                ModDispatch.Raise(MarchConfirmed, new MarchInfo(SessionId, (byte)officerId, (byte)value), nameof(MarchConfirmed));
                 return true;
 
             case ScriptEvent.MarchEnded:
-                MarchEnded?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value));
+                ModDispatch.Raise(MarchEnded, new MarchInfo(SessionId, (byte)officerId, (byte)value), nameof(MarchEnded));
                 return true;
 
             case ScriptEvent.BattleReplayStarting:
-                BattleReplayStarting?.Invoke(new BattleReplayInfo(SessionId, value, (byte)officerId,
-                    (byte)(officerId >> 8), (officerId >> 16 & 1) != 0));
+                ModDispatch.Raise(BattleReplayStarting, new BattleReplayInfo(SessionId, value, (byte)officerId,
+                    (byte)(officerId >> 8), (officerId >> 16 & 1) != 0), nameof(BattleReplayStarting));
                 return true;
 
             case ScriptEvent.ConfirmAnswered:
@@ -335,7 +335,7 @@ public sealed partial class GameWorld
                 foreach (var handler in handlers)
                     handler.OnCouncilEntered(council);
 
-                CouncilEntered?.Invoke(council);
+                ModDispatch.Raise(CouncilEntered, council, nameof(CouncilEntered));
                 Events.Publish(WorldEventTriggers.CouncilEntered, council);
                 return true;
             }
@@ -348,7 +348,7 @@ public sealed partial class GameWorld
                 foreach (var handler in officer.GetComponents<IDomesticActivityCompletedHandler>())
                     handler.OnDomesticActivityCompleted(activity);
 
-                DomesticActivityCompleted?.Invoke(activity);
+                ModDispatch.Raise(DomesticActivityCompleted, activity, nameof(DomesticActivityCompleted));
                 Events.Publish(WorldEventTriggers.DomesticActivityCompleted, activity);
                 return true;
             }
@@ -366,7 +366,7 @@ public sealed partial class GameWorld
                     foreach (var handler in partner.GetComponents<ITalkCompletedHandler>())
                         handler.OnTalkCompleted(talk);
 
-                TalkCompleted?.Invoke(talk);
+                ModDispatch.Raise(TalkCompleted, talk, nameof(TalkCompleted));
                 Events.Publish(WorldEventTriggers.TalkCompleted, talk);
                 return true;
             }

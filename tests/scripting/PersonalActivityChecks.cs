@@ -110,6 +110,8 @@ internal static unsafe class PersonalActivityChecks
             MonthChangedInfo? month = null;
             CouncilEnteredInfo? council = null;
             int monthSignals = 0, councilSignals = 0;
+            // A subscriber that throws is reported; the ones after it still hear the month.
+            world.MonthChanged += _ => throw new InvalidOperationException("check: a failing subscriber");
             world.MonthChanged += value => month = value;
             world.CouncilEntered += value => council = value;
             world.Events.Attach(new ScriptedWorldEvent("month-check", WorldEventTriggers.MonthChanged,

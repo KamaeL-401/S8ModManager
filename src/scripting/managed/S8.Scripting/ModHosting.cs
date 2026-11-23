@@ -51,7 +51,7 @@ public static unsafe partial class ModDispatch
 
     // A handler that throws ends its event without a word, and the handlers after it do not run. The first
     // few failures of a run go to scripts\mod_manager.log beside the game (the manager's own log) so they can be found.
-    private static void Report(string what, Exception error)
+    internal static void Report(string what, Exception error)
     {
         System.Diagnostics.Trace.WriteLine(error);
         int count = Interlocked.Increment(ref reported);
@@ -69,6 +69,34 @@ public static unsafe partial class ModDispatch
         {
             System.Diagnostics.Trace.WriteLine(failure);
         }
+    }
+
+    // Raises a notification to every subscriber: one that throws is reported and the ones after it still
+    // run. A stale session is not a handler's failure (the game replaced its world under the event), so it
+    // ends the event as before.
+    internal static void Raise<T>(Action<T>? handlers, T argument, string what)
+    {
+        if (handlers == null)
+            return;
+        foreach (Action<T> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(argument);
+            }
+            catch (Exception error) when (error is not EngineCallException { Status: ConnectionStatus.StaleSession })
+            {
+                Report(what, error);
+            }
+        }
+    }
+
+    internal static void Raise(Action? handlers, string what)
+    {
+        if (handlers == null)
+            return;
+        foreach (Action handler in handlers.GetInvocationList())
+            Raise<int>(_ => handler(), 0, what);
     }
 
     // Runs a host action (such as stopping a module) with the engine API entered.

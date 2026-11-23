@@ -176,13 +176,29 @@ public sealed partial class GameWorld : IDisposable
                 EndSession();
         }
 
-        SessionStarted?.Invoke(id);
+        ModDispatch.Raise(SessionStarted, id, nameof(SessionStarted));
         Events.Publish(WorldEventTriggers.SessionStarted);
     }
 
     // Read the manager's published snapshot inside a game callback. Access to
     // the cached Protagonist afterwards does not require another native call.
-    public unsafe void RefreshSession()
+    public void RefreshSession()
+    {
+        try
+        {
+            ReadSession();
+        }
+        catch (EngineCallException error) when (error.Status == ConnectionStatus.StaleSession)
+        {
+            // A load replaces the save twice (the scenario, then the file). A session begun between the two
+            // reads a save that is gone by the time its first handler asks: drop it and begin from what the
+            // game publishes now.
+            EndSession();
+            ReadSession();
+        }
+    }
+
+    private unsafe void ReadSession()
     {
         WorldContext context;
 
@@ -389,7 +405,7 @@ public sealed partial class GameWorld : IDisposable
         cities.Clear();
         if (hadProtagonist)
             ProtagonistChanged?.Invoke(null);
-        SessionEnded?.Invoke(previousSession);
+        ModDispatch.Raise(SessionEnded, previousSession, nameof(SessionEnded));
     }
 
     public void Dispose() => EndSession();
