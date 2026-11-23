@@ -12,14 +12,12 @@ public sealed partial class TitleMod
     {
         World.UnitReturned += OnWoundedUnitReturned;
         World.BattleReplayStarting += SettleWoundedBeforeReplay;
-        World.MonthChanged += RecoverWounded;
     }
 
     private void UnregisterWounded()
     {
         World.UnitReturned -= OnWoundedUnitReturned;
         World.BattleReplayStarting -= SettleWoundedBeforeReplay;
-        World.MonthChanged -= RecoverWounded;
     }
 
     private WoundedState LoadWounded() => World.SaveData.Get<WoundedState>(WoundedKey) ?? WoundedState.Empty;
@@ -48,7 +46,8 @@ public sealed partial class TitleMod
     // 다음 전투의 결과가 적용되기 전: 앞 전투로 바뀐 도시의 주인이 이제 정해져 있다.
     private void SettleWoundedBeforeReplay(BattleReplayInfo _) => SettledWounded();
 
-    private void RecoverWounded(MonthChangedInfo _)
+    // 막 끝난 달의 회복. OnSchemeMonth 가 달을 넘기고 끝난 효과를 지우기 전에 부른다.
+    private void RecoverWounded()
     {
         var active = activeEffects;
         int month = SchemeMonth();

@@ -58,6 +58,8 @@ public sealed partial class TitleMod
     // 작업 진행(AdvanceSchemeWork)이 먼저 등록돼 있으므로, 여기서는 그 뒤에 AI 판단을 한다.
     private void OnSchemeMonth(MonthChangedInfo month)
     {
+        // 달이 바뀔 때의 회복은 막 끝난 달의 몫이다. 그 달에 걸려 있던 효과로 셈하도록 달을 넘기기 전에 한다.
+        RecoverWounded();
         int index = SchemeOperations.MonthIndex(month.Current.Year, month.Current.Month);
         World.SaveData.Set<int?>(SchemeMonthKey, index);
         RefreshSchemeEffects();

@@ -66,6 +66,15 @@ internal static class WoundedChecks
             "치유가 기간 없는 자기 세력용 비책이 아닙니다.");
         checks += 2;
 
+        // 독천 3개월: 건 달부터 세 달 동안 걸려 있어, 그 세 달이 끝날 때의 회복 세 번을 막는다(회복은 끝난 달로 셈한다)
+        const int cast = 2382;
+        var poison = SchemeEffects.Find(SchemeEffects.Poison)!;
+        var cursed = new[] { new ActiveEffect(SchemeEffects.Poison, Them, Us, 20, [10], cast + poison.Months - 1) };
+        Expect(poison.Months == 3 && Enumerable.Range(cast, 4).Select(ended =>
+                SchemeEffects.IsUnder(cursed, SchemeEffects.Poison, Us, ended)).SequenceEqual([true, true, true, false]),
+            "독천이 건 달부터 세 번의 회복을 막지 않습니다.");
+        checks += 1;
+
         // 저장 왕복
         var loaded = JsonSerializer.Deserialize<WoundedState>(JsonSerializer.Serialize(Wounded.Add(settled, 11, 70)))!;
         Expect(Wounded.Of(loaded, 10, Us) == 1500 && loaded.Pending["11"] == 70, "저장 뒤 불러온 부상병이 다릅니다.");
