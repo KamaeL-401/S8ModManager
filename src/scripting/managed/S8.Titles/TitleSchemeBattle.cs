@@ -18,8 +18,12 @@ public sealed partial class TitleMod
         byte TargetForce, IReadOnlyList<ushort> Cities, TimedResult Result, ushort Speaker);
 
 
+    // 고무: 부대를 이끄는 장수의 세력(전투 중 계산마다 불리므로 한 번 읽은 것은 들고 있는다).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, byte> rallyForces = new();
+
     private void RegisterSchemeBattle()
     {
+        World.BattleStatRequested += ApplySchemeRally;
         World.MarchStarting += OnSchemeMarch;
         World.MarchEnded += OnSchemeMarchEnded;
         World.BattleReplayStarting += OnSchemeReplay;
@@ -27,6 +31,8 @@ public sealed partial class TitleMod
 
     private void UnregisterSchemeBattle()
     {
+        World.BattleStatRequested -= ApplySchemeRally;
+        World.SetForceUnitCapacity(null, 0);
         World.MarchStarting -= OnSchemeMarch;
         World.MarchEnded -= OnSchemeMarchEnded;
         World.BattleReplayStarting -= OnSchemeReplay;
@@ -56,8 +62,27 @@ public sealed partial class TitleMod
         });
     }
 
+    // 화면 전투와 지도에서 셈하는 전투(AI 세력끼리, 위임)를 함께 본다.
+    private void ApplySchemeRally(BattleStatRequest request)
+    {
+        var active = activeEffects;
+        if (request.Kind is not (BattleStatKind.Attack or BattleStatKind.Defense or BattleStatKind.MapAttack or
+                BattleStatKind.MapDefense) || request.Self.Officers.Count == 0 ||
+            !active.Any(effect => effect.Scheme == SchemeEffects.Rally))
+            return;
+        ushort leader = request.Self.Officers[0];
+        if (!rallyForces.TryGetValue(leader, out byte force))
+        {
+            if (World.TryGetOfficer(leader)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is not { } own)
+                return;
+            rallyForces[leader] = force = own;
+        }
+        request.Delta += SchemeEffects.RallyDelta(active, force, SchemeMonth(), request.Amount);
+    }
+
     private void OnSchemeMarch(MarchInfo march)
     {
+        rallyForces.Clear();
         if (march.TargetCity == 0 || CityForce(march.OriginCity) is not { } attacker ||
             CityForce(march.TargetCity) is not { } defender || attacker == defender)
             return;

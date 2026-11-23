@@ -31,11 +31,17 @@ public static class SchemeEffects
     public const string SealGuard = "seal-guard", PlunderGuard = "plunder-guard", RabbleGuard = "rabble-guard";
     // 절도: 걸린 도시가 공격받을 때 이웃 도시의 원군이 오지 못한다. 수입과는 상관이 없고 전투 직전에만 뜻이 있다.
     public const string Cutoff = "cutoff", CutoffGuard = "cutoff-guard";
+    // 용중: 자기 세력 장수들의 지휘 병력(부대 최대 병사 수)이 늘어난다. 12PK 는 상한 30,000 이다.
+    // 고무: 자기 세력 부대의 공격과 방어가 오른다. 12PK 는 전투 중 「일정 시간」이지만 이 게임에는 그런 시간이
+    // 없어 걸려 있는 달의 전투 내내로 둔다. 둘 다 막는 방책이 없다(12PK 의 방책 여덟 가지에 없다).
+    public const string Throng = "throng", Rally = "rally";
 
     public const int PlunderPercent = 20;
     public const int RabblePercent = 50;
     public const int WealthPercent = 10;
     public const int GranaryPercent = 20;
+    public const int ThrongPercent = 20;
+    public const int RallyPercent = 10;
 
     public static IReadOnlyList<TimedScheme> All { get; } =
     [
@@ -45,6 +51,8 @@ public static class SchemeEffects
         new(Wealth, "구재지책", "wealth", "세력의 모든 도시가\n수입을 더 거둔다", TimedTarget.Self, 3, null),
         new(Granary, "점량지책", "granary", "봉록을 주지 않고\n군량을 더 거둔다", TimedTarget.Self, 3, null),
         new(Cutoff, "절도지책", "cutoff", "적 세력의 원군을\n장수당 3천으로 묶는다", TimedTarget.EnemyForce, 3, CutoffGuard),
+        new(Throng, "용중지책", "throng", "세력 장수들의\n지휘 병력을 늘린다", TimedTarget.Self, 3, null),
+        new(Rally, "고무지책", "rally", "세력 모든 부대의\n공격과 방어를 올린다", TimedTarget.Self, 2, null),
     ];
 
     // 전투 결과에 걸리는 비책. AI 는 달마다 쓰는 차례가 아니라 자기 출진 직전에 쓴다.
@@ -57,6 +65,14 @@ public static class SchemeEffects
     // 가리므로 건 뒤에 얻은 도시도 걸리고 빼앗긴 도시는 풀린다.
     public static bool IsCutOff(IReadOnlyList<ActiveEffect> active, byte force, int month) =>
         active.Any(effect => effect.Scheme == Cutoff && effect.Until >= month && effect.Target == force);
+
+    // 이 세력이 이번 달에 자기 세력용 비책(용중·고무)을 걸어 두었는가.
+    public static bool HasOwn(IReadOnlyList<ActiveEffect> active, string scheme, byte force, int month) =>
+        active.Any(effect => effect.Scheme == scheme && effect.Force == force && effect.Until >= month);
+
+    // 고무가 걸린 세력의 부대가 받는 보정: 게임이 계산한 공격·방어(amount)에 더할 값.
+    public static long RallyDelta(IReadOnlyList<ActiveEffect> active, byte force, int month, long amount) =>
+        HasOwn(active, Rally, force, month) ? amount * RallyPercent / 100 : 0;
 
     public static TimedScheme? Find(string id) => All.FirstOrDefault(scheme => scheme.Id == id);
 

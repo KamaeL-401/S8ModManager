@@ -413,6 +413,8 @@ public sealed partial class TitleMod
 
     private void ApplyTitleBattleTraits(BattleStatRequest request)
     {
+        if (request.Kind is BattleStatKind.MapAttack or BattleStatKind.MapDefense)
+            return;
         if (request.Kind == BattleStatKind.AmbushPanicSucceeded)
         {
             if (request.Opponent is { } panickedUnit && panickedUnit.Defending != request.Self.Defending)

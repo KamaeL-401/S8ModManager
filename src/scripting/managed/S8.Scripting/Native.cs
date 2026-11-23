@@ -209,7 +209,8 @@ internal enum Operation
     SetAiParameter,
     SetAiRegionWeight,
     SetAiEventRule,
-    LimitMarchRelief
+    LimitMarchRelief,
+    SetForceUnitCapacity
 }
 
 [StructLayout(LayoutKind.Sequential)]

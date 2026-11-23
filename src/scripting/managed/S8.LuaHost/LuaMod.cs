@@ -611,7 +611,8 @@ public sealed class LuaMod : ScriptMod
     // Each distinct trait contributes its slots once, even when several unit members share it.
     private void RunBattleStat(BattleStatRequest request)
     {
-        if (script is not { } vm || request.Area.HasValue || request.Kind is BattleStatKind.MoraleLoss or BattleStatKind.AmbushPanicSucceeded)
+        if (script is not { } vm || request.Area.HasValue || request.Kind is BattleStatKind.MoraleLoss or BattleStatKind.AmbushPanicSucceeded or
+            BattleStatKind.MapAttack or BattleStatKind.MapDefense)
             return;
 
         bool firstOnly = request.Kind == BattleStatKind.TacticReceive;

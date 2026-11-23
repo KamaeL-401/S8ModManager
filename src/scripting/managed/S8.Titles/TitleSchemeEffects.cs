@@ -26,6 +26,11 @@ public sealed partial class TitleMod
         if (!ReferenceEquals(pruned, effects))
             World.SaveData.Set(SchemeEffectsKey, pruned);
         activeEffects = [.. pruned.Active];
+        // 용중: 걸어 둔 세력의 지휘 병력을 올린다. 게임이 부대의 최대 병사 수를 묻는 자리에서 더해진다.
+        World.SetForceUnitCapacity(null, 0);
+        foreach (var effect in activeEffects.Where(effect => effect.Scheme == SchemeEffects.Throng))
+            World.SetForceUnitCapacity(effect.Force, SchemeEffects.ThrongPercent);
+        rallyForces.Clear();
         if (activeEffects.Length == 0)
             incomeSeen.Clear();
     }
@@ -276,6 +281,8 @@ public sealed partial class TitleMod
         SchemeEffects.Plunder => $"{scheme.Months}개월 동안 금·군량·병력 수입의 {SchemeEffects.PlunderPercent}%를 빼앗깁니다",
         SchemeEffects.Rabble => $"{scheme.Months}개월 동안 징병 수입이 {SchemeEffects.RabblePercent}% 줄어듭니다",
         SchemeEffects.Wealth => $"{scheme.Months}개월 동안 금·군량·병력 수입이 {SchemeEffects.WealthPercent}% 늘어납니다",
+        SchemeEffects.Throng => $"{scheme.Months}개월 동안 장수들의 지휘 병력이 {SchemeEffects.ThrongPercent}% 늘어납니다(상한 30,000명)",
+        SchemeEffects.Rally => $"{scheme.Months}개월 동안 모든 부대의 공격과 방어가 {SchemeEffects.RallyPercent}% 오릅니다",
         SchemeEffects.Cutoff => $"{scheme.Months}개월 동안 그 세력의 원군이 장수당 {SchemeEffects.CutoffReliefSoldiers:N0}명, {SchemeEffects.CutoffReliefUnits}부대로 묶입니다",
         _ => $"{scheme.Months}개월 동안 봉록을 주지 않고 군량 수입이 {SchemeEffects.GranaryPercent}% 늘어납니다",
     };

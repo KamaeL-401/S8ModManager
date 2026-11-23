@@ -71,6 +71,11 @@ public sealed partial class GameWorld
 
     // Only inside MarchStarting: for this march a reinforcing unit brings at most soldiersPerUnit and at most
     // units of them come in all, on the defender's side, the attacker's or both.
+    // How many more soldiers (percent, 0..100) the units of a force's officers may hold, up to 30000; null
+    // is every force. The formation screens and the game's own formation follow it. Held until set again.
+    public unsafe void SetForceUnitCapacity(byte? force, int percent) =>
+        Native.Call(Operation.SetForceUnitCapacity, (ulong)(force ?? 255) | (ulong)Math.Clamp(percent, 0, 100) << 8);
+
     public unsafe void LimitMarchRelief(ushort soldiersPerUnit, byte units, bool defender, bool attacker) =>
         Native.Call(Operation.LimitMarchRelief,
             soldiersPerUnit | (ulong)units << 16 | (ulong)((defender ? 1 : 0) | (attacker ? 2 : 0)) << 24);

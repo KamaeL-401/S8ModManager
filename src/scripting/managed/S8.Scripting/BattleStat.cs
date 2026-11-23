@@ -2,7 +2,10 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment, BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower, TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive, TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview, TrapDetection, TrapMorale, PrivateTroopDeployment, PrivateTroopSettlement, PrivateTroopSettled, PrivateTroopCapacity, TacticCommitted, NormalAttackCommitted, BowTacticAvailability, TacticDefenseCommitted, MoraleLoss, AmbushPanicSucceeded, TacticPower }
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment, BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower, TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive, TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview, TrapDetection, TrapMorale, PrivateTroopDeployment, PrivateTroopSettlement, PrivateTroopSettled, PrivateTroopCapacity, TacticCommitted, NormalAttackCommitted, BowTacticAvailability, TacticDefenseCommitted, MoraleLoss, AmbushPanicSucceeded, TacticPower,
+    // A unit's attack and defense in a battle the strategy map computes without a battlefield (forces the
+    // player does not lead). Only Self's officers and soldiers are known; Delta is added the same way.
+    MapAttack, MapDefense }
 
 public enum TacticAreaPattern { ThroughTarget = 3, AroundTarget = 9 }
 public enum BattleStatusSource { Direct, Trap, SelfTriggered, BattleEvent }

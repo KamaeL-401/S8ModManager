@@ -430,8 +430,20 @@ int raise_march_starting(void *march) {
 ui_detail::Hook relief_formation_hook{}, unit_capacity_hook{};
 std::atomic<int> relief_unit_capacity{};
 
+// A force's SetForceUnitCapacity percent is added first, up to 30000 (the leader is at the unit's + 0,
+// their force at + 0x18, its number at + 8); the relief limit then cuts whatever came out.
 int unit_capacity(void *unit) {
-  const int capacity = reinterpret_cast<int (*)(void *)>(unit_capacity_hook.original)(unit);
+  int capacity = reinterpret_cast<int (*)(void *)>(unit_capacity_hook.original)(unit);
+  const auto alive = [](void *object) {
+    return object && reinterpret_cast<bool (*)(void *)>((*static_cast<void ***>(object))[9])(object);
+  };
+  constexpr int raised_limit = 30000;
+  auto *leader = unit ? native_field<void *>(unit, 0) : nullptr;
+  auto *force = alive(leader) ? native_field<void *>(leader, 0x18) : nullptr;
+  if (const int percent = alive(force) ? force_unit_capacity[native_field<std::uint8_t>(force, 8)].load(
+                              std::memory_order_relaxed) : 0;
+      percent > 0 && capacity > 0 && capacity < raised_limit)
+    capacity = std::min(raised_limit, capacity + capacity * percent / 100);
   const int limit = relief_unit_capacity.load(std::memory_order_relaxed);
   return limit > 0 ? std::min(capacity, limit) : capacity;
 }
@@ -997,6 +1009,25 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard)
     return result;
+
+  // The strategy map's battles (computed without a battlefield) use MapWarUnit, whose model keeps its
+  // officers at + 0x40 and its soldiers at + 0x30. Those ask as kinds 42 and 43, with the unit alone:
+  // handlers written for the battlefield (terrain, opponent, neighbours) never see them as Attack or Defense.
+  if (read_native<std::uintptr_t>(self).value_or(0) == native_ui_module + 0x25AE958) {
+    auto *map_model = read_native<std::byte *>(static_cast<std::byte *>(self) + 8).value_or(nullptr);
+    if (!map_model)
+      return result;
+    BattleStatUnit map_unit{};
+    for (unsigned member = 0; member < 3; ++member)
+      read_battle_stat_officer(read_native<void *>(map_model + 0x40 + member * sizeof(void *)).value_or(nullptr),
+                               map_unit.self, member);
+    map_unit.self.record.soldiers = read_native<std::uint16_t>(map_model + 0x30).value_or(0);
+    map_unit.self.present = 1;
+    const auto map_amount = static_cast<std::int32_t>(result);
+    const auto map_adjusted = std::clamp<std::int64_t>(
+        map_amount + dispatch_battle_stat(kind == 7 ? 42 : 43, map_amount, map_unit), 0, 0x7FFFFFFF);
+    return (result & ~std::uint64_t{0xFFFFFFFF}) | static_cast<std::uint32_t>(map_adjusted);
+  }
 
   BattleStatUnit unit{};
   if (!read_battle_stat_unit(self, unit.self))

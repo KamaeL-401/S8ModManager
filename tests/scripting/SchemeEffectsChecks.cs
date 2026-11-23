@@ -164,6 +164,25 @@ internal static class SchemeEffectsChecks
             "전투 전에 쓰는 비책이 절도 하나가 아닙니다.");
         checks += 6;
 
+        // 용중·고무: 건 세력에만, 기간 동안만 걸리고 수입은 건드리지 않는다. 고무는 공격·방어의 10%를 더한다
+        var throng = Use(SchemeEffects.Throng, ready, ops, none, target: Us, cities: [10]);
+        Expect(SchemeEffects.HasOwn(throng.Effects.Active, SchemeEffects.Throng, Us, Month + 2) &&
+               !SchemeEffects.HasOwn(throng.Effects.Active, SchemeEffects.Throng, Us, Month + 3) &&
+               !SchemeEffects.HasOwn(throng.Effects.Active, SchemeEffects.Throng, Them, Month) &&
+               !SchemeEffects.HasOwn(throng.Effects.Active, SchemeEffects.Rally, Us, Month),
+            "용중이 건 세력에 석 달 동안만 걸리지 않았습니다.");
+        var rally = Use(SchemeEffects.Rally, ready, ops, none, target: Us, cities: [10]);
+        Expect(SchemeEffects.RallyDelta(rally.Effects.Active, Us, Month + 1, 250) == 25 &&
+               SchemeEffects.RallyDelta(rally.Effects.Active, Us, Month + 2, 250) == 0 &&
+               SchemeEffects.RallyDelta(rally.Effects.Active, Them, Month, 250) == 0 &&
+               SchemeEffects.RallyDelta(throng.Effects.Active, Us, Month, 250) == 0,
+            "고무가 건 세력의 공격·방어를 두 달 동안만 10% 올리지 않았습니다.");
+        Expect(Delta(throng.Effects, IncomeKind.Gold, 10, 1000) == 0 && Delta(rally.Effects, IncomeKind.Troops, 10, 400) == 0,
+            "용중이나 고무가 수입을 건드렸습니다.");
+        Expect(Check(SchemeEffects.Rally, ready, ops, none) is not null && Check(SchemeEffects.Throng, ready, ops, none, target: Us) is null,
+            "용중·고무를 자기 세력에만 쓸 수 있지 않습니다.");
+        checks += 4;
+
         // AI: 봉인은 맨 뒤에 보고, 세력마다 넉 달에 한 번만 쓴다
         Expect(SchemeAi.TimedOrder.Count == SchemeEffects.All.Count && SchemeAi.TimedOrder[^1].Id == SchemeEffects.Seal,
             "AI 가 봉인을 맨 뒤에 보지 않습니다.");

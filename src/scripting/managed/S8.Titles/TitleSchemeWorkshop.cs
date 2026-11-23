@@ -36,6 +36,10 @@ public sealed partial class TitleMod
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
         new(SchemeEffects.CutoffGuard, "절도 방책", "적의 절도를 당하는 순간 확률로 막습니다.",
             new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
+        new(SchemeEffects.Throng, "용중", "세력 장수들의 지휘 병력을 3개월 동안 20% 늘립니다(상한 30,000명).",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.Rally, "고무", "세력 모든 부대의 공격과 방어를 2개월 동안 10% 올립니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
     ];
 
     private int schemeMenu;

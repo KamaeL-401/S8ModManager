@@ -277,7 +277,11 @@ namespace s8::scripting {
     // only inside Event::MarchStarting: for this march the reinforcements are limited. target = soldiers a
     // unit may bring | units in all << 16 | sides << 24 (1 the defender's reinforcements, 2 the attacker's).
     // Returns 1.
-    LimitMarchRelief
+    LimitMarchRelief,
+    // How many more soldiers the units of a force's officers may hold, wherever the game asks a unit's
+    // capacity (formation screens, auto formation): target = force (255 every force) | percent << 8
+    // (0..100, 0 none). A raised capacity stops at 30000. Held until set again. Returns 1.
+    SetForceUnitCapacity
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

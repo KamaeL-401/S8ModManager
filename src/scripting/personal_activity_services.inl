@@ -221,6 +221,8 @@ struct MarchRelief {
   int soldiers = 0, units = 0, sides = 0;
 };
 MarchRelief march_relief;
+// SetForceUnitCapacity: by force number, the percent its officers' units hold beyond the game's capacity.
+std::array<std::atomic<std::uint8_t>, 256> force_unit_capacity{};
 ui_detail::Hook city_command_main_hook{}, council_command_main_hook{}, council_command_update_hook{};
 
 // The council's main command step (ConferenceMainCommandState slot 2, 0x19798F0) runs every frame on the
@@ -1413,6 +1415,14 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       return static_cast<int>(Status::InvalidApi);
     player_ready_requested.store(true, std::memory_order_release);
     return 0;
+  }
+  if (operation == Operation::SetForceUnitCapacity) {
+    const auto force = target & 0xFF, percent = target >> 8;
+    if (percent > 100 || data || bytes)
+      return static_cast<int>(Status::InvalidApi);
+    for (std::size_t index = force == 255 ? 0 : force; index <= (force == 255 ? 254 : force); ++index)
+      force_unit_capacity[index].store(static_cast<std::uint8_t>(percent), std::memory_order_relaxed);
+    return 1;
   }
   if (operation == Operation::LimitMarchRelief) {
     const auto sides = static_cast<int>(target >> 24);
