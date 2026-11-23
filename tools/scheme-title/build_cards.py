@@ -29,6 +29,7 @@ SHIPPED = {
     "rabble": ("plan-ohap.png", "오합지책", 3, "이웃한 적 도시의\n징병을 어지럽힌다"),
     "wealth": ("plan-gujae.png", "구재지책", 3, "세력의 모든 도시가\n수입을 더 거둔다"),
     "granary": ("plan-jeomryang.png", "점량지책", 3, "봉록을 주지 않고\n군량을 더 거둔다"),
+    "cutoff": ("plan-jeoldo.png", "절도지책", 3, "적 세력의 원군을\n장수당 3천으로 묶는다"),
 }
 
 # 뒤에 놓이는 카드: 파일 이름에 붙는 말 → (밝기, 크기).

@@ -29,6 +29,8 @@ public static class SchemeEffects
 {
     public const string Seal = "seal", Plunder = "plunder", Rabble = "rabble", Wealth = "wealth", Granary = "granary";
     public const string SealGuard = "seal-guard", PlunderGuard = "plunder-guard", RabbleGuard = "rabble-guard";
+    // 절도: 걸린 도시가 공격받을 때 이웃 도시의 원군이 오지 못한다. 수입과는 상관이 없고 전투 직전에만 뜻이 있다.
+    public const string Cutoff = "cutoff", CutoffGuard = "cutoff-guard";
 
     public const int PlunderPercent = 20;
     public const int RabblePercent = 50;
@@ -42,7 +44,18 @@ public static class SchemeEffects
         new(Rabble, "오합지책", "rabble", "이웃한 적 도시의\n징병을 어지럽힌다", TimedTarget.EnemyRegion, 3, RabbleGuard),
         new(Wealth, "구재지책", "wealth", "세력의 모든 도시가\n수입을 더 거둔다", TimedTarget.Self, 3, null),
         new(Granary, "점량지책", "granary", "봉록을 주지 않고\n군량을 더 거둔다", TimedTarget.Self, 3, null),
+        new(Cutoff, "절도지책", "cutoff", "적 세력의 원군을\n장수당 3천으로 묶는다", TimedTarget.EnemyForce, 3, CutoffGuard),
     ];
+
+    // 전투 결과에 걸리는 비책. AI 는 달마다 쓰는 차례가 아니라 자기 출진 직전에 쓴다.
+    public static bool BeforeBattle(string id) => id == Cutoff;
+
+    // 절도에 걸린 세력의 원군(12PK 와 같다): 한 부대가 데려오는 병사와 한 전투에 나서는 부대 수의 한도.
+    public const int CutoffReliefSoldiers = 3000, CutoffReliefUnits = 4;
+
+    // 이 도시가 이번 달에 절도에 걸려 있는가(걸린 세력의 도시 전부). 누가 걸었든 그 세력의 원군은 묶여 있다.
+    public static bool IsCutOff(IReadOnlyList<ActiveEffect> active, ushort city, int month) =>
+        active.Any(effect => effect.Scheme == Cutoff && effect.Until >= month && Array.IndexOf(effect.Cities, city) >= 0);
 
     public static TimedScheme? Find(string id) => All.FirstOrDefault(scheme => scheme.Id == id);
 

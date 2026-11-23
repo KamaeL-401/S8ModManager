@@ -145,6 +145,25 @@ internal static class SchemeEffectsChecks
                Delta(granary.Effects, IncomeKind.Gold, 10, 800) == 0, "점량이 봉록을 없애고 군량 수입을 20% 늘리지 않았습니다.");
         checks += 5;
 
+        // 절도: 걸린 도시만, 기간(석 달) 동안만 원군이 묶인다. 수입은 건드리지 않고, 방책에 막히면 걸리지 않는다
+        var cutoff = Use(SchemeEffects.Cutoff, ready, ops, none);
+        Expect(SchemeEffects.IsCutOff(cutoff.Effects.Active, 20, Month) && SchemeEffects.IsCutOff(cutoff.Effects.Active, 21, Month + 2),
+            "절도가 걸린 도시의 원군을 석 달 동안 묶지 않았습니다.");
+        Expect(!SchemeEffects.IsCutOff(cutoff.Effects.Active, 30, Month) && !SchemeEffects.IsCutOff(cutoff.Effects.Active, 20, Month + 3),
+            "절도가 권역 밖 도시나 기간이 지난 달에도 걸려 있습니다.");
+        Expect(Delta(cutoff.Effects, IncomeKind.Gold, 20, 1000) == 0 && Delta(cutoff.Effects, IncomeKind.Troops, 20, 400) == 0,
+            "절도가 수입을 건드렸습니다.");
+        Expect(!SchemeEffects.IsCutOff(rabble.Effects.Active, 20, Month), "오합이 원군 길을 끊었습니다.");
+        var guardedCutoff = Enumerable.Range(1, 200).Select(seed => Use(SchemeEffects.Cutoff,
+            Ready() with { Known = new Dictionary<string, string[]>(Ready().Known) { [Them.ToString()] = [SchemeEffects.CutoffGuard] },
+                           Stock = new Dictionary<string, int>(Ready().Stock) { [$"{Them}:{SchemeEffects.CutoffGuard}"] = 1 } },
+            ops, none, seed: seed, counter: true)).First(result => result.Counter is { Countered: true });
+        Expect(!SchemeEffects.IsCutOff(guardedCutoff.Effects.Active, 20, Month) &&
+               guardedCutoff.Schemes.Stock[$"{Them}:{SchemeEffects.CutoffGuard}"] == 0, "절도 방책에 막혔는데 원군 길이 끊겼습니다.");
+        Expect(SchemeEffects.BeforeBattle(SchemeEffects.Cutoff) && !SchemeEffects.BeforeBattle(SchemeEffects.Rabble),
+            "전투 전에 쓰는 비책이 절도 하나가 아닙니다.");
+        checks += 6;
+
         // AI: 봉인은 맨 뒤에 보고, 세력마다 넉 달에 한 번만 쓴다
         Expect(SchemeAi.TimedOrder.Count == SchemeEffects.All.Count && SchemeAi.TimedOrder[^1].Id == SchemeEffects.Seal,
             "AI 가 봉인을 맨 뒤에 보지 않습니다.");

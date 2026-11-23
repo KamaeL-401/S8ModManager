@@ -22,6 +22,14 @@ public sealed record MonthChangedInfo(ulong SessionId, GameDate Previous, GameDa
 
 public sealed record CouncilEnteredInfo(ulong SessionId, GameDate Date);
 
+// A march about to be carried out. TargetCity and Commander are 0 where the game gave none (the player's own
+// march comes without a commander; MarchEnded never carries one).
+public sealed record MarchInfo(ulong SessionId, byte OriginCity, byte TargetCity, ushort Commander = 0);
+
+// One of the month's battles, about to be shown on the map. Index is its place among the month's battles;
+// a city is 0 where the game gave none (a force without a city).
+public sealed record BattleReplayInfo(ulong SessionId, int Index, byte AttackerCity, byte DefenderCity, bool AttackerWon);
+
 public interface IDomesticActivityCompletedHandler
 {
     void OnDomesticActivityCompleted(DomesticActivityInfo activity);
@@ -60,6 +68,25 @@ public sealed partial class GameWorld
     public event Action? PlayerReady;
 
     public unsafe void RequestPlayerReady() => Native.Call(Operation.RequestPlayerReady);
+
+    // Only inside MarchStarting: for this march a reinforcing unit brings at most soldiersPerUnit and at most
+    // units of them come in all, on the defender's side, the attacker's or both.
+    public unsafe void LimitMarchRelief(ushort soldiersPerUnit, byte units, bool defender, bool attacker) =>
+        Native.Call(Operation.LimitMarchRelief,
+            soldiersPerUnit | (ulong)units << 16 | (ulong)((defender ? 1 : 0) | (attacker ? 2 : 0)) << 24);
+
+    // Raised before every march (the player's, a city's own decision, a mod's request), ahead of its armies
+    // being made: a battle the player does not command is decided before the march returns. Nothing may be
+    // shown from here.
+    public event Action<MarchInfo>? MarchStarting;
+
+    // Raised when the same march has returned. A battle the player commands is still to be fought then;
+    // every other battle is over.
+    public event Action<MarchInfo>? MarchEnded;
+
+    // Raised once before each of the month's battles is shown on the map, in the order they were fought.
+    // The map waits until everything shown from here has closed.
+    public event Action<BattleReplayInfo>? BattleReplayStarting;
 
     // The game's own yes/no dialog. answered gets true for 예, false for 아니요. Every mod
     // hears every answer, so each SDK copy starts its tokens at a random point.
@@ -234,6 +261,19 @@ public sealed partial class GameWorld
 
             case ScriptEvent.PlayerReady:
                 PlayerReady?.Invoke();
+                return true;
+
+            case ScriptEvent.MarchStarting:
+                MarchStarting?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value, (ushort)(value >> 8)));
+                return true;
+
+            case ScriptEvent.MarchEnded:
+                MarchEnded?.Invoke(new MarchInfo(SessionId, (byte)officerId, (byte)value));
+                return true;
+
+            case ScriptEvent.BattleReplayStarting:
+                BattleReplayStarting?.Invoke(new BattleReplayInfo(SessionId, value, (byte)officerId,
+                    (byte)(officerId >> 8), (officerId >> 16 & 1) != 0));
                 return true;
 
             case ScriptEvent.ConfirmAnswered:

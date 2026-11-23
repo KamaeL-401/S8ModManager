@@ -24,12 +24,14 @@ public sealed partial class TitleMod
         RefreshSchemeListMenu();
         World.MonthChanged += OnSchemeMonth;
         World.PlayerReady += AskPendingCounter;
+        RegisterSchemeBattle();
     }
 
     private void UnregisterSchemeOperations()
     {
         World.MonthChanged -= OnSchemeMonth;
         World.PlayerReady -= AskPendingCounter;
+        UnregisterSchemeBattle();
         pendingCounters.Clear();
         counterAsking = false;
     }

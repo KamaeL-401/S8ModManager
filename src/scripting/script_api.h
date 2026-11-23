@@ -107,7 +107,12 @@ namespace s8::scripting {
     OfficerBasicRowRequested, // officer dialog basic tab filled: value = officer; answer with SetOfficerBasicRow
     PlayerReady, // once after RequestPlayerReady, when the city command screen is idle under the player's phase
     ConfirmAnswered, // ShowConfirm's dialog closed: officer = the caller's token, value = 1 yes, 0 no
-    RowHovered // the mouse came over a row of a List dialog: owner = the dialog, action = the row's action
+    RowHovered, // the mouse came over a row of a List dialog: owner = the dialog, action = the row's action
+    MarchStarting, // a march is about to be carried out, before its armies are made and its battle decided:
+                   // owner = the city it leaves, value = the city it goes to | its commanding officer << 8 (0 where the game gave none)
+    MarchEnded, // the same march has returned (a battle the player commands is still to be fought): the two cities as MarchStarting
+    BattleReplayStarting // the month's battles are being shown and this one is next, before its map: owner =
+                         // attacking city | defending city << 8 | attacker won << 16, value = its place in the month
   };
   enum class Operation : int {
     ShowDialog,
@@ -268,7 +273,11 @@ namespace s8::scripting {
     // the historical AI lifts all its limits. 7: the event does not come before a month (argument; the
     // ruler and city fields 0): its conditions do not hold until then. target 0 forgets every rule.
     // Returns 1.
-    SetAiEventRule
+    SetAiEventRule,
+    // only inside Event::MarchStarting: for this march the reinforcements are limited. target = soldiers a
+    // unit may bring | units in all << 16 | sides << 24 (1 the defender's reinforcements, 2 the attacker's).
+    // Returns 1.
+    LimitMarchRelief
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

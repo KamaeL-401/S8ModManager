@@ -112,17 +112,49 @@ extern std::atomic<bool> player_ready_requested;
 // step machine at +0x478 whose step 8 ends the state. A waiting PlayerReady request is answered just
 // before that step, and the step is held back until everything the mods showed has closed (this state is
 // on top again with nothing queued): the game goes on to the council's entrance reports only then.
+// Step 3 takes the next battle (the 0x60-byte records from 0x34C8748, the one at +0x480) and starts its
+// map. BattleReplayStarting is raised once before each, and the step is held back the same way while
+// what the mods showed is up. In a record [1] and [2] are the attacker's, [4] and [5] the defender's (a
+// city among each pair) and the dword at +0x30 is set when the attacker won (REA 13A98C0).
+int march_city_number(void *candidate);
 ui_detail::Hook map_war_update_hook{};
 void map_war_update(void *state) {
   static bool holding = false;
+  static std::int64_t announced = -1;
   const auto original = reinterpret_cast<void (*)(void *)>(map_war_update_hook.original);
-  if (native_field<std::int32_t>(state, 0x478) != 8) {
-    holding = false;
-    return original(state);
-  }
+  const auto step = native_field<std::int32_t>(state, 0x478);
   void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
   const auto count = native_field<std::size_t>(manager, 0x10);
   auto **states = native_field<void **>(manager, 0x20);
+  if (step == 3) {
+    const auto index = native_field<std::int64_t>(state, 0x480);
+    const bool idle = count && states && states[count - 1] == state && native_field<std::size_t>(manager, 0x30) == 0;
+    if (!idle)
+      return announced == index ? void() : original(state);
+    auto *first = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module), 0x34C8748);
+    auto *last = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module), 0x34C8750);
+    if (announced == index || !first || index < 0 || index >= (last - first) / 0x60 || !ensure_application())
+      return original(state);
+    announced = index;
+    auto **record = reinterpret_cast<void **>(first + index * 0x60);
+    const int attacker = std::max(march_city_number(record[1]), march_city_number(record[2]));
+    const int defender = std::max(march_city_number(record[4]), march_city_number(record[5]));
+    const int won = native_field<std::int32_t>(record, 0x30) != 0;
+    std::uint64_t epoch;
+    {
+      std::lock_guard lock(native_ui_mutex);
+      epoch = game_publication.epoch;
+    }
+    dispatch_personal_activity(Event::BattleReplayStarting, attacker | defender << 8 | won << 16,
+                               static_cast<int>(index), epoch);
+    return;
+  }
+  if (step != 8) {
+    holding = false;
+    if (step == 1)
+      announced = -1;
+    return original(state);
+  }
   if (!count || !states || states[count - 1] != state || native_field<std::size_t>(manager, 0x30) != 0)
     return holding ? void() : original(state);
   // A map a mod showed leaves the war's middle map drawn once it closes. The state hides that map itself
@@ -183,6 +215,12 @@ void council_entry_step(void *state) {
 // CityStateCommandMain's per-frame step (0x1848AD0) while UserPersonalPhaseGameState is the top
 // game state with nothing queued is the measured idle city screen.
 std::atomic<bool> player_ready_requested{false};
+// Set by LimitMarchRelief inside MarchStarting, cleared when that march returns (battle_stat_services.inl):
+// what a reinforcing unit may bring, how many units may still come, and for which sides.
+struct MarchRelief {
+  int soldiers = 0, units = 0, sides = 0;
+};
+MarchRelief march_relief;
 ui_detail::Hook city_command_main_hook{}, council_command_main_hook{}, council_command_update_hook{};
 
 // The council's main command step (ConferenceMainCommandState slot 2, 0x19798F0) runs every frame on the
@@ -1327,6 +1365,10 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
       show_council_menu(false);
     {
       const DispatchYield yield;
+      // The small notices (fame gained, bandits sighted...) scroll on their own while the game goes on, so
+      // a sequence started now would play over them or ahead of them. 0x1D11760 is the game's own wait: when
+      // notices are still to be shown it opens CCmnWaitLogDialog and returns once the last one has gone.
+      reinterpret_cast<void (*)(void *, void *)>(module + 0x1D11760)(nullptr, nullptr);
       reinterpret_cast<void (*)(void *, std::int32_t)>(module + 0x132CD80)(record.data(), 0);
     }
     if (over_council_menu)
@@ -1371,6 +1413,13 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       return static_cast<int>(Status::InvalidApi);
     player_ready_requested.store(true, std::memory_order_release);
     return 0;
+  }
+  if (operation == Operation::LimitMarchRelief) {
+    const auto sides = static_cast<int>(target >> 24);
+    if (!(target & 0xFFFF) || !sides || sides > 3 || data || bytes || script_callback_event != Event::MarchStarting)
+      return static_cast<int>(Status::InvalidApi);
+    march_relief = {static_cast<int>(target & 0xFFFF), static_cast<int>(target >> 16 & 0xFF), sides};
+    return 1;
   }
   if (operation == Operation::ShowCityMap) {
     // target = 1 when the caller was opened from the council's command menu, which is then hidden meanwhile.

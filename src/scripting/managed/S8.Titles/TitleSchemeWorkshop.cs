@@ -32,6 +32,10 @@ public sealed partial class TitleMod
             new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
         new(SchemeEffects.RabbleGuard, "오합 방책", "적의 오합을 당하는 순간 확률로 막습니다.",
             new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
+        new(SchemeEffects.Cutoff, "절도", "적 세력 하나의 원군을 3개월 동안 장수당 3,000명, 4부대로 묶습니다.",
+            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.CutoffGuard, "절도 방책", "적의 절도를 당하는 순간 확률로 막습니다.",
+            new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
     ];
 
     private int schemeMenu;

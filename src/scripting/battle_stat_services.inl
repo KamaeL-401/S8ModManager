@@ -384,6 +384,77 @@ void update_sortie_private_troops(void *scene) {
 // AI's record of where forces marched and what came of it (ai_services.inl).
 bool (*march_around)(bool (*)(void *), void *) = nullptr;
 
+// A city's number, for a pointer that is one of the game's cities (world + 546808 + number * 8); 0 otherwise.
+int march_city_number(void *candidate) {
+  void *world = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!world || !candidate)
+    return 0;
+  for (int number = 1; number <= 51; ++number)
+    if (native_field<void *>(world, 0x546808 + number * 8) == candidate)
+      return number;
+  return 0;
+}
+
+// MarchStarting: every march comes through here (the player's, a city's own decision, a mod's request),
+// and its battle is decided before the game's function returns. packet[1] is the city it goes to and
+// packet[3] the city it leaves (ai_services.inl).
+// The two cities are read before the game's function runs and handed back for MarchEnded: the packet is the
+// caller's and may be gone by then. Returns origin | destination << 8, 0 when nothing was raised.
+int raise_march_starting(void *march) {
+  auto **const packet = static_cast<void **>(march);
+  const int origin = packet ? march_city_number(packet[3]) : 0;
+  if (!origin)
+    return 0;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    if (!game_publication.ready)
+      return 0;
+  }
+  const int destination = march_city_number(packet[1]);
+  // packet[0] is the commanding officer where the game gave one (the player's own march leaves it empty).
+  const int commander = packet[0] ? read_native<std::uint16_t>(static_cast<std::byte *>(packet[0]) + 8).value_or(0) : 0;
+  dispatch_mod_event(Event::MarchStarting, origin, destination | commander << 8);
+  return origin | destination << 8;
+}
+
+// 0x18FBB30 forms one group of reinforcements for a battle: from a city of the same force or from an allied
+// force, up to four groups a side (REA 18F9420 for the defender, 194A050 for the attacker). request + 0x30
+// is the side (2 the attacker's, 4 the defender's); the third argument goes on to the game's formation
+// (0x1462CC0) as the most units it may form, below 0 for the game's own limit. A formation holds ten units of
+// 0x48 bytes from + 0x30: the leader first, the soldiers a 32-bit count at + 0x28. The soldiers leave their
+// city only after the formations are settled, so what is cut here stays at home.
+// While LimitMarchRelief holds, a group forms no more units than may still come and each brings no more
+// than the limit. The game asks 189DFC0 how many soldiers a unit may hold (auto formation, the player's
+// formation screen and its soldier bar all do), so the limit is answered there while the group is formed:
+// the player's screen runs on the UI thread while the march waits here, hence the atomic.
+ui_detail::Hook relief_formation_hook{}, unit_capacity_hook{};
+std::atomic<int> relief_unit_capacity{};
+
+int unit_capacity(void *unit) {
+  const int capacity = reinterpret_cast<int (*)(void *)>(unit_capacity_hook.original)(unit);
+  const int limit = relief_unit_capacity.load(std::memory_order_relaxed);
+  return limit > 0 ? std::min(capacity, limit) : capacity;
+}
+
+void form_relief(void *request, void *formation, int units) {
+  const auto original = reinterpret_cast<void (*)(void *, void *, int)>(relief_formation_hook.original);
+  const auto side = request ? native_field<std::uint32_t>(request, 0x30) : 0;
+  auto &limit = march_relief;
+  if (!limit.soldiers || !formation || !((side == 4 && (limit.sides & 1)) || (side == 2 && (limit.sides & 2))))
+    return original(request, formation, units);
+  relief_unit_capacity.store(limit.soldiers);
+  original(request, formation, units < 0 || units > limit.units ? limit.units : units);
+  relief_unit_capacity.store(0);
+  for (int index = 0; index < 10; ++index) {
+    auto *unit = static_cast<std::byte *>(formation) + 0x30 + index * 0x48;
+    auto &soldiers = native_field<std::int32_t>(unit, 0x28);
+    if (!native_field<void *>(unit, 0) || soldiers <= 0)
+      continue;
+    soldiers = std::min(soldiers, limit.soldiers);
+    limit.units = std::max(0, limit.units - 1);
+  }
+}
+
 bool march_with_private_troops(void *march) {
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
   const bool player_sortie = caller == 0x143FD53 || caller == 0x195D448 || caller == 0x195DDD7;
@@ -393,9 +464,13 @@ bool march_with_private_troops(void *march) {
               L" thread=" + std::to_wstring(GetCurrentThreadId()) +
               L" selected=" + std::to_wstring(static_cast<std::uint16_t>(sortie_private_draft.load())));
   }
+  const int raised = raise_march_starting(march);
   const bool previous = std::exchange(player_march, player_sortie);
   const auto original = reinterpret_cast<bool (*)(void *)>(private_troop_march_hook.original);
   const auto result = march_around ? march_around(original, march) : original(march);
+  march_relief = {};
+  if (raised)
+    dispatch_mod_event(Event::MarchEnded, raised & 0xFF, raised >> 8);
   if (player_sortie && !previous)
     sortie_private_draft.store(0);
   player_march = previous;
@@ -490,6 +565,17 @@ void install_private_troop_hooks(std::uintptr_t module) {
       reinterpret_cast<void *>(&march_with_private_troops));
   if (!settlement || !deployment || !march)
     return;
+  // Without this one a limited march only loses its limit: the march itself does not depend on it.
+  if (const auto relief = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x18FBB30),
+          reinterpret_cast<void *>(&form_relief))) {
+    relief_formation_hook = *relief;
+    ui_detail::enable_hook(relief_formation_hook);
+    if (const auto capacity = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x189DFC0),
+            reinterpret_cast<void *>(&unit_capacity))) {
+      unit_capacity_hook = *capacity;
+      ui_detail::enable_hook(unit_capacity_hook);
+    }
+  }
 
   private_troop_settlement_hook = *settlement;
   private_troop_deployment_hook = *deployment;

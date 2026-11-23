@@ -1,0 +1,165 @@
+using S8.Scripting;
+
+namespace S8.Titles;
+
+// 난세의 암류 4단계: 전투 결과에 걸리는 비책(docs/design/Scheme_Battle_Timing.md). 지금은 절도지책 하나다.
+//   출진 직전(MarchStarting): 승패도, 플레이어에게 묻는 출진·편성도 아직이다. 효과를 넣고 연출도 여기서 띄운다
+//   (게임도 이 안에서 대화와 편성 화면을 띄운다).
+//   출진 끝(MarchEnded): 전투 동안만 바꿔 둔 값을 되돌린다.
+// AI 세력은 자기 출진 직전에 쓴다. 그달의 비책을 쓴 것이 되므로 뒤이은 달마다의 차례에서는 건너뛴다.
+// 플레이어 세력은 평정 「비책」에서 미리 걸어 두고 출진한다(기간 비책과 같은 길).
+// 절도의 효과(12PK 와 같다): 걸린 세력의 원군은 석 달 동안 장수당 3,000명, 한 전투에 네 부대까지만 나선다.
+// 그 세력이 지킬 때의 원군도, 칠 때의 원군도 같다. 게임이 원군 부대를 짜는 자리에 한도를 건다(LimitMarchRelief).
+public sealed partial class TitleMod
+{
+    // 전투 전에 쓴 비책.
+    // Speaker 는 그 출진을 이끄는 장수(없으면 군주).
+    private sealed record BattleSchemeUse(ushort Origin, ushort Target, WorkContext Context, TimedScheme Scheme,
+        byte TargetForce, IReadOnlyList<ushort> Cities, TimedResult Result, ushort Speaker);
+
+
+    private void RegisterSchemeBattle()
+    {
+        World.MarchStarting += OnSchemeMarch;
+        World.MarchEnded += OnSchemeMarchEnded;
+        World.BattleReplayStarting += OnSchemeReplay;
+    }
+
+    private void UnregisterSchemeBattle()
+    {
+        World.MarchStarting -= OnSchemeMarch;
+        World.MarchEnded -= OnSchemeMarchEnded;
+        World.BattleReplayStarting -= OnSchemeReplay;
+    }
+
+    // 시험 표식(게임 폴더의 scripts\scheme-battle-probe)이 있으면 scripts\scheme-battle-probe.log 에 적는다.
+    // 표식에 grant 라고 적혀 있으면 출진하는 세력에 절도 재고를 채워 준다(AI 가 연구를 마칠 때까지 기다리지 않으려고).
+    private string SchemeBattleProbe => Path.Combine(Context.GameDirectory, "scripts", "scheme-battle-probe");
+
+    private void ProbeSchemeBattle(string line)
+    {
+        if (File.Exists(SchemeBattleProbe))
+            File.AppendAllText(SchemeBattleProbe + ".log", $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
+    }
+
+    private void GrantForProbe(byte force)
+    {
+        if (!File.Exists(SchemeBattleProbe) || File.ReadAllText(SchemeBattleProbe).Trim() != "grant")
+            return;
+        var state = LoadSchemes();
+        string key = force.ToString();
+        SaveSchemes(state with
+        {
+            Known = new Dictionary<string, string[]>(state.Known)
+                { [key] = [.. (state.Known.GetValueOrDefault(key) ?? []).Union([SchemeEffects.Cutoff])] },
+            Stock = new Dictionary<string, int>(state.Stock) { [$"{force}:{SchemeEffects.Cutoff}"] = 1 },
+        });
+    }
+
+    private void OnSchemeMarch(MarchInfo march)
+    {
+        if (march.TargetCity == 0 || CityForce(march.OriginCity) is not { } attacker ||
+            CityForce(march.TargetCity) is not { } defender || attacker == defender)
+            return;
+        ProbeSchemeBattle($"출진 직전 {march.OriginCity}→{march.TargetCity} 세력 {attacker}→{defender}");
+        var use = UseAiCutoff(march, attacker, defender);
+        int month = SchemeMonth();
+        bool defenderCut = SchemeEffects.IsCutOff(activeEffects, march.TargetCity, month);
+        bool attackerCut = SchemeEffects.IsCutOff(activeEffects, march.OriginCity, month);
+        if (defenderCut || attackerCut)
+        {
+            World.LimitMarchRelief(SchemeEffects.CutoffReliefSoldiers, SchemeEffects.CutoffReliefUnits, defenderCut, attackerCut);
+            ProbeSchemeBattle($"원군 한도: 수비 {defenderCut} 공격 {attackerCut}");
+        }
+        if (use is not null)
+            PresentBattleScheme(use);
+        else if (PlayerForce() is { } player && ((defenderCut && defender == player) || (attackerCut && attacker == player)))
+            EventEffects.Say(World, MessengerOfficer, $"보고드립니다. 절도지책에 걸려 있어 우리 원군은 {CutoffLimit}만 나설 수 있습니다.");
+    }
+
+    private static string CutoffLimit =>
+        $"장수당 {SchemeEffects.CutoffReliefSoldiers:N0}명, {SchemeEffects.CutoffReliefUnits}부대까지";
+
+    private List<ushort> ReliefCities(ushort target, byte defender) =>
+        [.. World.City(target).AdjacentCityIds.Distinct().Where(city => city != target && CityForce(city) == defender)];
+
+    // AI 세력이 자기 출진 직전에 절도를 건다. 묶을 원군이 없으면 아끼고, 플레이어 세력은 플레이어가 직접 건다.
+    // 방책은 묻지 않고 대응한다.
+    private BattleSchemeUse? UseAiCutoff(MarchInfo march, byte attacker, byte defender)
+    {
+        if (attacker == PlayerForce())
+            return null;
+        GrantForProbe(attacker);
+        var scheme = SchemeEffects.Find(SchemeEffects.Cutoff)!;
+        if (SchemeWorkshop.StockOf(LoadSchemes(), attacker, scheme.Id) < 1 ||
+            CitiesOf(attacker).Select(city => CityAffiliationOf(city).LordId).OfType<ushort>().FirstOrDefault() is not (> 0 and var lord) ||
+            World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is not { } lordCity)
+            return null;
+        var cities = TimedCities(scheme, march.OriginCity, attacker, defender);
+        if (!cities.Contains(march.TargetCity) ||
+            !ReliefCities(march.TargetCity, defender).Any(city => World.City(city).Troops > 0))
+            return null;
+        var context = new WorkContext(attacker, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
+        if (CheckTimed(context, scheme, defender, cities) is not null)
+            return null;
+
+        var affiliation = CityAffiliationOf(cities[0]);
+        int counterIntelligence = (affiliation.GovernorId ?? affiliation.LordId) is { } responder
+            ? World.Officer(responder).Intelligence
+            : SchemeOperations.DefaultDefenderIntelligence;
+        if (ResolveTimed(context, scheme, march.OriginCity, defender, cities, counter: true, counterIntelligence) is not { } result)
+            return null;
+        // 말하는 이는 그 출진을 이끄는 장수다. 게임이 알려 주지 않았거나 그 세력 사람이 아니면 군주가 말한다.
+        ushort speaker = march.Commander != 0 &&
+                         World.TryGetOfficer(march.Commander)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId == attacker
+            ? march.Commander
+            : lord;
+        ProbeSchemeBattle($"절도 사용: 세력 {attacker}→{defender} 도시 {string.Join(",", cities)} " +
+            $"대응 {result.Counter?.Countered.ToString() ?? "없음"} 지휘 {march.Commander} 말하는 이 {speaker}");
+        return new(march.OriginCity, march.TargetCity, context, scheme, defender, cities, result, speaker);
+    }
+
+    private void OnSchemeMarchEnded(MarchInfo march) =>
+        ProbeSchemeBattle($"출진 끝 {march.OriginCity}→{march.TargetCity}");
+
+    private void OnSchemeReplay(BattleReplayInfo replay) =>
+        ProbeSchemeBattle($"재생 직전 {replay.AttackerCity}→{replay.DefenderCity} 공격 {(replay.AttackerWon ? "승" : "패")}");
+
+    // 발동 연출 → 출진을 이끄는 장수의 대사 → 걸린 세력의 도시 지도 → 전령의 보고(기간 비책과 같은 차례).
+    private void PresentBattleScheme(BattleSchemeUse use)
+    {
+        SetSchemeEffects();
+        if (!World.ShowActivation(TimedTitle(use.Scheme), use.Scheme.Name, use.Scheme.Summary,
+                lingers: use.Result.Counter is not { Countered: true }, closed: After, overCouncilMenu: false))
+            After();
+        void After()
+        {
+            EventEffects.Say(World, use.Speaker,
+                $"{ForceName(use.TargetForce)}의 길을 모두 끊어라. 원군이 모이기 전에 {CityName(use.Target)}을(를) 친다!");
+            World.ShowCityMap([.. use.Cities], overCouncilMenu: false);
+            EventEffects.Say(World, MessengerOfficer, BattleSchemeReport(use));
+            ProbeSchemeBattle($"절도 연출 끝 {use.Origin}→{use.Target}: {BattleSchemeReport(use)}");
+        }
+        if (pendingCounters.Count > 0)
+            World.RequestPlayerReady();
+    }
+
+    // 전령이 읽는 결과. 우리가 당한 것과 남의 세력끼리의 일을 구분해 말한다(플레이어 세력은 평정에서 건다).
+    private string BattleSchemeReport(BattleSchemeUse use)
+    {
+        string user = ForceName(use.Context.Force), target = ForceName(use.TargetForce);
+        string city = CityName(use.Target), guard = SchemeName(use.Scheme.Counter!);
+        string counter = use.Result.Counter is { } outcome
+            ? $"({guard} {(outcome.Countered ? "성공" : "실패")}, 막을 확률 {outcome.Chance}%)"
+            : "";
+        bool ours = use.TargetForce == PlayerForce();
+        if (use.Result.Counter is { Countered: true })
+            return ours
+                ? $"보고드립니다. {user}이(가) {city}을(를) 치며 {use.Scheme.Name}을 걸었으나 {guard}으로 막아 냈습니다{counter}. 원군의 길은 열려 있습니다."
+                : $"보고드립니다. {user}이(가) {city}을(를) 치며 {use.Scheme.Name}을 걸었으나 {target}의 {guard}에 막혔습니다.";
+        string limit = $"{use.Scheme.Months}개월 동안 원군은 {CutoffLimit}만 나섭니다";
+        return ours
+            ? $"큰일입니다! {user}이(가) {city}(으)로 쳐들어오며 {use.Scheme.Name}으로 길을 끊었습니다{counter}. {limit}."
+            : $"보고드립니다. {user}이(가) {city}을(를) 치며 {use.Scheme.Name}으로 {target}의 길을 끊었습니다. {limit}.";
+    }
+}

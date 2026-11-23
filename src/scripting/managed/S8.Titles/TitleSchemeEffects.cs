@@ -276,6 +276,7 @@ public sealed partial class TitleMod
         SchemeEffects.Plunder => $"{scheme.Months}개월 동안 금·군량·병력 수입의 {SchemeEffects.PlunderPercent}%를 빼앗깁니다",
         SchemeEffects.Rabble => $"{scheme.Months}개월 동안 징병 수입이 {SchemeEffects.RabblePercent}% 줄어듭니다",
         SchemeEffects.Wealth => $"{scheme.Months}개월 동안 금·군량·병력 수입이 {SchemeEffects.WealthPercent}% 늘어납니다",
+        SchemeEffects.Cutoff => $"{scheme.Months}개월 동안 그 세력의 원군이 장수당 {SchemeEffects.CutoffReliefSoldiers:N0}명, {SchemeEffects.CutoffReliefUnits}부대로 묶입니다",
         _ => $"{scheme.Months}개월 동안 봉록을 주지 않고 군량 수입이 {SchemeEffects.GranaryPercent}% 늘어납니다",
     };
 
@@ -330,6 +331,9 @@ public sealed partial class TitleMod
         foreach (var scheme in SchemeAi.TimedOrder.Where(scheme => SchemeWorkshop.StockOf(schemes, force, scheme.Id) >= 1))
         {
             if (scheme.Id == SchemeEffects.Seal && !SchemeAi.MaySeal(force, month))
+                continue;
+            // 전투에 걸리는 비책은 자기 출진 직전에 쓴다(TitleSchemeBattle).
+            if (SchemeEffects.BeforeBattle(scheme.Id))
                 continue;
             if (scheme.Target == TimedTarget.Self)
             {
