@@ -106,8 +106,9 @@ public sealed class TraitEditorModule : IDisposable
         ShowMenu();
     }
 
-    // Custom traits live in IDs 201..254: the only IDs saves and scenarios admit by name.
-    private const ushort FirstCustomId = 201;
+    // The game's own traits, read from the cheat's dump of the untouched table (S8RPK_traits_default.json):
+    // 1..137 plus the officially restored 201 and 202. Every other ID up to 254 is mod-made and deletable.
+    private static bool IsGameTrait(ushort id) => id <= 137 || id is 201 or 202;
 
     private string NameOf(PersonalityComponent p) =>
         accepted.TryGetValue(p.Id, out var text) ? text.Name : deleted.Contains(p.Id) ? "" : p.Name;
@@ -115,14 +116,11 @@ public sealed class TraitEditorModule : IDisposable
     private string DescriptionOf(PersonalityComponent p) =>
         accepted.TryGetValue(p.Id, out var text) ? text.Description : deleted.Contains(p.Id) ? "" : p.Description;
 
-    // An empty slot is a custom ID without a name; the edit and delete lists hide it.
-    private bool IsEmpty(PersonalityComponent p) => p.Id >= FirstCustomId && string.IsNullOrEmpty(NameOf(p));
+    // An empty slot is any ID without a name, game IDs included; creation fills the lowest one first.
+    private bool IsEmpty(PersonalityComponent p) => string.IsNullOrEmpty(NameOf(p));
 
-    private UiRow CreateRow()
-    {
-        var custom = personalities.Where(p => p.Id >= FirstCustomId).ToArray();
-        return new(0, "기재 생성", $"빈 칸에 새 기재를 만듭니다. (생성 {custom.Count(p => !IsEmpty(p))}/{custom.Length})");
-    }
+    private UiRow CreateRow() =>
+        new(0, "기재 생성", $"빈 칸에 새 기재를 만듭니다. (빈 칸 {personalities.Count(IsEmpty)}/{personalities.Count})");
 
     private void ShowMenu()
     {
@@ -166,7 +164,7 @@ public sealed class TraitEditorModule : IDisposable
     // Game traits whose effects or texts this file changes; resetting drops those entries.
     private void ShowReset()
     {
-        var shown = personalities.Where(p => p.Id < FirstCustomId && store.Changes(p.Id)).ToList();
+        var shown = personalities.Where(p => IsGameTrait(p.Id) && store.Changes(p.Id)).ToList();
         if (shown.Count == 0)
         {
             pendingError = "고친 게임 기재가 없습니다.";
@@ -186,9 +184,9 @@ public sealed class TraitEditorModule : IDisposable
 
     private void ShowCatalog(bool deleting)
     {
-        // Any unnamed slot is hidden, game IDs included: a new trait goes to the first free custom slot anyway.
+        // Any unnamed slot is hidden, game IDs included: a new trait goes to the lowest free slot anyway.
         var shown = personalities.Where(p => !string.IsNullOrWhiteSpace(NameOf(p)) &&
-                                             (!deleting || p.Id >= FirstCustomId)).ToList();
+                                             (!deleting || !IsGameTrait(p.Id))).ToList();
         var rows = shown.Select((p, i) => new UiRow(i, NameOf(p), DescriptionOf(p))).ToArray();
         var list = scene!.Create(deleting ? "TraitDelete" : "TraitCatalog");
 
