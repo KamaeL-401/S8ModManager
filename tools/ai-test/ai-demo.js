@@ -335,7 +335,9 @@ if (fixture.probe && fixture.probe.length) {
     const ring = [], rare = [], seen = {};
     const lords = new Map();
     const forceOfCity = new NativeFunction(base.add(0x17121D0), "pointer", ["pointer"]);
-    let calls = 0, told = 0;
+    let calls = 0, told = 0, moved = 0;
+    const homes = {};
+    let watching = false, hits = 0;
     const look = context => {
         const world = worldAddress.readPointer();
         if (world.isNull())
@@ -349,6 +351,38 @@ if (fixture.probe && fixture.probe.length) {
                 if (!ruler.isNull() && !lords.has(ruler.toString()))
                     lords.set(ruler.toString(), [ruler, force]);
             }
+        // A city whose corps (city + 90) changed went to another force: the calls around it are the game's code for it.
+        // Many at once is a scenario or a save being read.
+        // fixture.watchCity: a write watchpoint on that city's corps from the play's second month on, for the
+        // instruction that hands a city over.
+        if (!watching && Number(fixture.watchCity) && world.add(0x72D0).readU16() * 12 + world.add(0x72D2).readU8() >= 195 * 12 + 5) {
+            watching = true;
+            const spot = world.add(0x546808 + Number(fixture.watchCity) * 8).readPointer().add(0x90);
+            const me = Process.getCurrentThreadId();
+            const thread = Process.enumerateThreads().find(each => each.id === me);
+            try {
+                Process.setExceptionHandler(details => {
+                    if (details.type !== "single-step" && details.type !== "breakpoint") return false;
+                    if (hits++ < 6)
+                        send({ event: "ai-demo-city-write", type: details.type, pc: details.address.sub(base).toString(16), now: spot.readPointer().toString(),
+                            stack: Thread.backtrace(details.context, Backtracer.ACCURATE).map(a => a.sub(base).toString(16)) });
+                    return true;
+                });
+                thread.setHardwareWatchpoint(0, spot, 8, "w");
+                send({ event: "ai-demo-city-watch", city: Number(fixture.watchCity), spot: spot.toString() });
+            } catch (error) { send({ event: "ai-demo-city-watch-failed", error: String(error) }); }
+        }
+        const gone = [];
+        for (let index = 1; index <= 51; ++index) {
+            const city = world.add(0x546808 + index * 8).readPointer();
+            if (city.isNull()) continue;
+            const corps = city.add(0x90).readPointer().toString();
+            if (homes[index] !== undefined && homes[index] !== corps) gone.push(index);
+            homes[index] = corps;
+        }
+        if (gone.length && gone.length <= 2 && moved++ < 8)
+            send({ event: "ai-demo-city-moved", city: gone[0], rare: rare.slice(-60).map(rva => rva.toString(16)),
+                stack: Thread.backtrace(context, Backtracer.ACCURATE).map(a => a.sub(base).toString(16)) });
         for (const [key, [officer, led]] of lords) {
             const force = officer.add(0x18).readPointer();
             if (!force.isNull() && force.add(0xC0).readPointer().equals(officer))

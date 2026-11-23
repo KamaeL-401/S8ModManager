@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 const [pid, moduleDirectory, year, trace, scenario, demo] = process.argv.slice(2);
 const fixture = { year: Number(year) || 0, trace: trace === "trace", demo: Number(demo) || 0, bare: Number(process.env.S8_DEMO_BARE) || 0, player: Number(process.env.S8_DEMO_PLAYER) || 0, officer: Number(process.env.S8_DEMO_OFFICER) || 0, real: Number(process.env.S8_DEMO_REAL) || 0, seed: Number(process.env.S8_DEMO_SEED) || 0,
     // S8_DEMO_PROBE: a JSON file of function addresses (RVA) to watch for what makes a ruler lose his force.
+    watchCity: Number(process.env.S8_DEMO_WATCH_CITY) || 0,
     probe: process.env.S8_DEMO_PROBE ? JSON.parse(await readFile(process.env.S8_DEMO_PROBE, 'utf8')) : [], timeoutMs: Number(demo) ? 2_700_000 : 900_000 };
 const measuring = fixture.demo ? "ai-demo.js" : "ai-month.js";
 const resolveModule = createRequire(pathToFileURL(resolve(moduleDirectory, "package.json")));

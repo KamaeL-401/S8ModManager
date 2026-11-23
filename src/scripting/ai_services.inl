@@ -630,6 +630,8 @@ struct AiFocus {
   std::array<bool, 121> canceled{};
   bool needs_hammer = false;
   void *last_origin = nullptr, *last_target = nullptr;
+  bool probe = false;   // the target is a probe of the quiet years (ai_probe_gap)
+  bool reclaim = false; // the target is a city a probe took from this force (ai_reclaims)
 };
 std::array<AiFocus, 121> ai_focus{};
 std::array<std::int32_t, 121> ai_press_until{};
@@ -904,6 +906,70 @@ bool ai_held_up(void *world, void *city) {
          static_cast<std::int32_t>(native_field<std::uint32_t>(settings, 0x3B70) * native_field<std::uint32_t>(city, 0xF8) / 100);
 }
 
+// The quiet years. Where the next event of the history is ai_probe_gap months or more
+// away, a force of the historical AI with no main effort marches once or twice on a
+// neighbour it is a little behind (ai_probe_low..ai_probe_high), so the years
+// between two events are not empty. Never on a city an event has a say in
+// (ai_event_weight), nor on the player. A probe that wins against the history leaves
+// the city thinly held (ai_reclaims): three quarters of its soldiers go home, and the
+// force it was taken from marches on it at once; the taker sends the city no support
+// (ai_support_cities). Not emptied: it is to look like a raid that could not be held,
+// not like a gift. The march back is an effort, not a promise: a play measured it
+// lost at 15,000 on 12,000, and the city then stays with its taker.
+constexpr std::int32_t ai_probe_gap = 6;
+constexpr std::int64_t ai_probe_low = 60, ai_probe_high = 95;
+constexpr std::uint8_t ai_probe_most = 2;
+struct AiProbe {
+  std::int32_t until = 0; // the month of the event the gap ends with
+  std::uint8_t marches = 0;
+};
+std::array<AiProbe, 64> ai_probes{};
+
+// A city a probe took against the history: kept at `keep` soldiers by its taker until
+// the ruler it was taken from has it again, another force has it, or a year is over.
+constexpr std::int32_t ai_reclaim_months = 12;
+struct AiReclaim {
+  std::uint8_t city = 0, taker = 0;
+  std::uint16_t ruler = 0; // of the force it was taken from
+  std::int32_t month = 0, keep = 0;
+};
+std::vector<AiReclaim> ai_reclaims;
+
+// The soldiers of `city` over `keep` go to `home`.
+void ai_send_home(void *city, void *home, std::int32_t keep) {
+  auto &there = native_field<std::int32_t>(city, 0xC4);
+  if (there <= keep || !ai_alive(home))
+    return;
+  native_field<std::int32_t>(home, 0xC4) += there - keep;
+  there = keep;
+}
+
+// The month of the next event of the history still to come, 0 for none.
+std::int32_t ai_next_event_month(void *world, std::int32_t now) {
+  std::int32_t next = 0;
+  for (std::uint16_t number = 1; number < ai_event_floor.size(); ++number) {
+    const std::int32_t floor = ai_event_floor[number];
+    if (floor <= now || (next && floor >= next))
+      continue;
+    void *event = native_field<void *>(world, 0x554E08 + number * std::size_t{8});
+    if (ai_alive(event) && !native_field<std::uint8_t>(event, 0xFD) && !native_field<std::uint8_t>(event, 0xFE))
+      next = floor;
+  }
+  return next;
+}
+
+// Whether the march from `city` on `target` is its force's probe, or its march on a
+// city a probe took from it.
+bool ai_probe_march(void *city, void *target, bool reclaim = false) {
+  void *force = city ? ai_force_of(city) : nullptr;
+  const std::uint8_t id = ai_alive(force) ? native_field<std::uint8_t>(force, 8) : std::uint8_t{};
+  if (!id || id >= ai_focus.size() || ai_focus[id].target != target)
+    return false;
+  // The march back goes from whichever city the game asks: the lead it is measured by
+  // counts the support the taker no longer sends.
+  return reclaim ? ai_focus[id].reclaim : ai_focus[id].probe && ai_focus[id].hammer == city;
+}
+
 AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now) {
   auto &focus = ai_focus[id];
   if (focus.month == now) {
@@ -973,6 +1039,91 @@ AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now
       came = relief;
       focus.target = enemy;
       focus.hammer = hammer;
+    }
+  }
+  if (ai_history_on()) {
+    const std::uint16_t mine = ai_ruler_of(force);
+    void *lost = nullptr, *from = nullptr;
+    std::int64_t most = -1;
+    std::erase_if(ai_reclaims, [&](const AiReclaim &each) {
+      void *city = native_field<void *>(world, 0x546808 + each.city * std::size_t{8});
+      void *holder = ai_alive(city) ? ai_force_of(city) : nullptr;
+      if (!ai_alive(holder) || native_field<std::uint8_t>(holder, 8) != each.taker || each.month > now ||
+          now - each.month >= ai_reclaim_months)
+        return true;
+      void *ours = nullptr;
+      std::int64_t strongest = -1;
+      for (void *beside : ai_neighbours(city)) {
+        if (!beside || ai_force_of(beside) != force)
+          continue;
+        // A city under a condition is passed over by the game this month (ai_held_up): it comes last.
+        const auto power = ai_held_up(world, beside) ? 0 : ai_city_power(beside);
+        if (power > strongest) {
+          strongest = power;
+          ours = beside;
+        }
+      }
+      // The taker keeps it thin, whoever's turn it is; the ruler it was taken from marches
+      // from his strongest city next to it.
+      void *rear = nullptr;
+      for (void *beside : ai_neighbours(city))
+        if (beside && ai_force_of(beside) == holder &&
+            (!rear || native_field<std::int32_t>(beside, 0xC4) < native_field<std::int32_t>(rear, 0xC4)))
+          rear = beside;
+      ai_send_home(city, rear, each.keep);
+      if (each.taker != id && each.ruler == mine && mine && ours && strongest > most &&
+               reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, city)) {
+        most = strongest;
+        lost = city;
+        from = ours;
+      }
+      return false;
+    });
+    if (lost) {
+      focus.target = lost;
+      focus.hammer = from;
+      focus.reclaim = true;
+      log_trait(L"인공지능 탈환 출진 세력 " + std::to_wstring(id) + L" 도시 " + std::to_wstring(native_field<std::uint8_t>(from, 8)) +
+                L"→" + std::to_wstring(native_field<std::uint8_t>(lost, 8)) + ai_date(world));
+      return focus;
+    }
+  }
+  if (!focus.target && ai_history_on() && id < ai_probes.size()) {
+    const std::int32_t next = ai_next_event_month(world, now);
+    auto &probe = ai_probes[id];
+    if (probe.until != next)
+      probe = {next, 0};
+    void *player = ai_player_force(world);
+    if (next - now >= ai_probe_gap && probe.marches < ai_probe_most) {
+      for (auto *each = begin; each && each < end; ++each) {
+        void *ours = *each;
+        if (!ai_alive(ours) || ai_force_of(ours) != force || ai_held_up(world, ours))
+          continue;
+        for (void *enemy : ai_neighbours(ours)) {
+          void *owner = enemy ? ai_force_of(enemy) : nullptr;
+          if (!owner || owner == force || owner == player || ai_allied(force, owner) ||
+              ai_banned(id, native_field<std::uint8_t>(enemy, 8), now) ||
+              !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1704940)(enemy) ||
+              !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, enemy) ||
+              ai_needs_full_army(ours, enemy) || ai_event_weight(force, enemy) >= 0)
+            continue;
+          const auto ahead = ai_lead(ours, ai_sortie_power(ours, enemy, force, ai_city_power(ours)), enemy, owner);
+          if (ahead < ai_probe_low || ahead > ai_probe_high || ahead <= lead)
+            continue;
+          lead = ahead;
+          focus.target = enemy;
+          focus.hammer = ours;
+        }
+      }
+      if (focus.target) {
+        focus.probe = true;
+        focus.margin = 0;
+        log_trait(L"인공지능 견제 출진 세력 " + std::to_wstring(id) + L" 도시 " +
+                  std::to_wstring(native_field<std::uint8_t>(focus.hammer, 8)) + L"→" +
+                  std::to_wstring(native_field<std::uint8_t>(focus.target, 8)) + L" 우세 " + std::to_wstring(lead) +
+                  L" 다음 사건까지 " + std::to_wstring(next - now) + L"개월" + ai_date(world));
+        return focus;
+      }
     }
   }
   if (!focus.target)
@@ -1108,7 +1259,26 @@ bool ai_march(bool (*original)(void *), void *march) {
     ai_focus[attacker_id].last_origin = origin;
     ai_focus[attacker_id].last_target = destination;
   }
+  // A city a probe took is at its thin garrison when the march back arrives.
+  std::int32_t back_from = -1, back_guard = 0;
+  for (const auto &each : ai_reclaims) {
+    if (!ai_alive(destination) || each.city != native_field<std::uint8_t>(destination, 8) || !ai_alive(defender) ||
+        native_field<std::uint8_t>(defender, 8) != each.taker)
+      continue;
+    void *rear = nullptr;
+    for (void *beside : ai_neighbours(destination))
+      if (beside && ai_force_of(beside) == defender &&
+          (!rear || native_field<std::int32_t>(beside, 0xC4) < native_field<std::int32_t>(rear, 0xC4)))
+        rear = beside;
+    ai_send_home(destination, rear, each.keep);
+    back_from = native_field<std::int32_t>(origin, 0xC4);
+    back_guard = native_field<std::int32_t>(destination, 0xC4);
+  }
   const bool result = original(march);
+  if (back_from >= 0)
+    log_trait(L"인공지능 탈환 전투 도시 " + std::to_wstring(native_field<std::uint8_t>(destination, 8)) + L" 수비 " +
+              std::to_wstring(back_guard) + L"→" + std::to_wstring(native_field<std::int32_t>(destination, 0xC4)) + L" 출발 도시 병사 " +
+              std::to_wstring(back_from) + L"→" + std::to_wstring(native_field<std::int32_t>(origin, 0xC4)));
   if (reserve > 0 && ai_force_of(destination) == attacker && ai_force_of(origin) == attacker) {
     auto &home = native_field<std::int32_t>(origin, 0xC4);
     auto &occupied = native_field<std::int32_t>(destination, 0xC4);
@@ -1129,6 +1299,21 @@ bool ai_march(bool (*original)(void *), void *march) {
   if (attacker == player || defender == player)
     return result;
   const bool won = ai_force_of(destination) == attacker;
+  if (attacker_id < ai_focus.size() && attacker_id < ai_probes.size() && ai_focus[attacker_id].probe &&
+      ai_focus[attacker_id].target == destination) {
+    ++ai_probes[attacker_id].marches;
+    // A probe that took a city its force's history does not give it leaves the city
+    // open for the force it took it from.
+    const int listed = ai_region_listed(attacker, destination);
+    const std::uint16_t ruler = ai_alive(defender) ? ai_ruler_of(defender) : std::uint16_t{};
+    if (won && ruler && (listed <= 0 || listed == 100 || ai_region_early(attacker, destination))) {
+      const std::int32_t keep = std::max(1, native_field<std::int32_t>(destination, 0xC4) / 4);
+      ai_send_home(destination, origin, keep);
+      ai_reclaims.push_back({native_field<std::uint8_t>(destination, 8), attacker_id, ruler, ai_month(world), keep});
+      log_trait(L"인공지능 견제 점령 얇게 둠 병사 " + std::to_wstring(keep) + L" 세력 " + std::to_wstring(attacker_id) + L" 도시 " +
+                std::to_wstring(native_field<std::uint8_t>(destination, 8)) + L" 되찾을 군주 " + std::to_wstring(ruler) + ai_date(world));
+    }
+  }
   if (won && ai_focus_enabled && attacker_id < ai_press_until.size()) {
     // The city just taken is the spearhead: the force presses on from it, and it
     // is filled first like a city that fought.
@@ -1214,7 +1399,7 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
         const auto ahead = ai_lead(city, power, focus.target, holder);
         const wchar_t *reason = !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, focus.target)
                                     ? L"경로 제한" : ai_needs_full_army(city, focus.target) ? L"편성 제한" :
-                                      ahead < ai_focus_least ? L"전력 부족" : nullptr;
+                                      !focus.reclaim && ahead < ai_focus_least ? L"전력 부족" : nullptr;
         log_trait(L"인공지능 대체 주공 후보 " + std::to_wstring(city_id) + L"→" +
                   std::to_wstring(native_field<std::uint8_t>(focus.target, 8)) + L" 가용 " + std::to_wstring(available) +
                   L" 우세 " + std::to_wstring(ahead) + L" " + (reason ? reason : L"선정") + ai_date(world));
@@ -1618,7 +1803,9 @@ std::uint8_t ai_formation(void *self, void *army, void *extra, std::int32_t limi
       log_trait(L"인공지능 마지막 도시 접전 " + std::to_wstring(native_field<std::uint8_t>(city, 8)) + L"→" +
                 std::to_wstring(native_field<std::uint8_t>(target, 8)) + L" 최종 우세 " + std::to_wstring(final_lead));
     const bool war = final_lead >= ai_war_least && ai_region_weight(ai_force_of(city), target) >= ai_event_campaign;
-    if (final_lead < ai_march_least && !decisive && !war) {
+    const bool probe = (final_lead >= ai_probe_low && ai_probe_march(city, target)) ||
+                       ai_probe_march(city, target, true);
+    if (final_lead < ai_march_least && !decisive && !war && !probe) {
       log_trait(L"인공지능 출진 접음 도시 " + std::to_wstring(native_field<std::uint8_t>(city, 8)) + L"→" +
                 std::to_wstring(native_field<std::uint8_t>(target, 8)) + L" 최종 편성 우세 " + std::to_wstring(final_lead) +
                 L" 병사 " + std::to_wstring(final_total) + L"/" + std::to_wstring(home));
@@ -1852,16 +2039,24 @@ using AiSupportCities = std::uintptr_t (*)(void *, void *, void *, void *, void 
 using AiNeighbours = std::uintptr_t (*)(void *, std::uint32_t, std::uint32_t, void *, std::uint8_t);
 ui_detail::Hook ai_support_cities_hook{}, ai_step_cities_hook{};
 bool ai_support_cities_ready = false, ai_step_cities_ready = false;
-thread_local bool ai_support_wide = false;
+thread_local bool ai_support_wide = false, ai_support_none = false;
 constexpr std::uint32_t ai_support_steps = 2;
 
 std::uintptr_t ai_support_cities(void *a, void *b, void *c, void *d, void *city, void *force, void *g, std::uint32_t h,
                                  std::uint32_t ranged, void *j, std::int32_t *count) {
   const auto original = reinterpret_cast<AiSupportCities>(ai_support_cities_hook.original);
-  ai_support_wide = !ranged && (ai_focus_enabled || ai_decision_items[5]) && ai_alive(city);
+  // The taker of a city a probe took (ai_reclaims) sends it no support: the gathering is
+  // left out, as the game itself leaves it out with a reach of 0 (1461FC0).
+  const std::uint8_t battle = ai_alive(city) ? native_field<std::uint8_t>(city, 8) : std::uint8_t{};
+  const std::uint8_t side = ai_alive(force) ? native_field<std::uint8_t>(force, 8) : std::uint8_t{};
+  const bool thin = std::ranges::any_of(ai_reclaims, [&](const AiReclaim &each) { return each.city == battle && each.taker == side; });
+  ai_support_wide = !ranged && !thin && (ai_focus_enabled || ai_decision_items[5]) && ai_alive(city);
+  ai_support_none = !ranged && thin;
   const bool wide = ai_support_wide;
   const std::uintptr_t result = original(a, b, c, d, city, force, g, h, ranged, j, count);
-  ai_support_wide = false;
+  ai_support_wide = ai_support_none = false;
+  if (thin)
+    log_trait(L"인공지능 원군 없음 도시 " + std::to_wstring(battle) + L" 세력 " + std::to_wstring(side));
   if (wide)
     log_trait(L"인공지능 원군 범위 도시 " + std::to_wstring(native_field<std::uint8_t>(city, 8)) + L" 후보 " +
               std::to_wstring(count ? *count : -1));
@@ -1869,6 +2064,10 @@ std::uintptr_t ai_support_cities(void *a, void *b, void *c, void *d, void *city,
 }
 
 std::uintptr_t ai_step_cities(void *out, std::uint32_t b, std::uint32_t c, void *city, std::uint8_t e) {
+  if (ai_support_none && reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x1461FE8) {
+    ai_support_none = false;
+    return reinterpret_cast<std::uintptr_t>(out);
+  }
   if (ai_support_wide && reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x1461FE8) {
     ai_support_wide = false;
     return reinterpret_cast<std::uintptr_t (*)(void *, void *, std::uint32_t)>(native_ui_module + 0x17A4910)(
