@@ -197,6 +197,14 @@ public static class SchemeEffects
             : new SchemeEffectsState(active);
     }
 
+    // 수입은 분기의 첫 달(1·4·7·10월)에 지난 석 달 몫을 정산한다. 그 정산이 덮는 마지막 달:
+    // 정산 중이면 막 끝난 달, 예상치면 다음 정산 바로 앞 달. month 는 SchemeOperations.MonthIndex.
+    public static int SettledMonth(int month, bool settling) => settling ? month - 1 : month + 2 - month % 3;
+
+    // 그 정산에 걸리는 효과: 정산이 덮는 마지막 달까지 남아 있는 것.
+    public static ActiveEffect[] ForSettlement(IReadOnlyList<ActiveEffect> effects, int month, bool settling) =>
+        [.. effects.Where(effect => effect.Until >= SettledMonth(month, settling))];
+
     // 게임이 계산한 도시 수입(amount)에 더할 값. lastAmount 는 그 도시의 그 종류 수입으로 마지막에 본 값
     // (본 적 없으면 0): 수탈한 몫은 빼앗긴 도시의 계산에서 본 값을 받아 온다.
     // 봉록은 장수 한 명마다 따로 와서 합을 알 수 없다. 그래서 점량은 봉록을 없애고, 12PK 의

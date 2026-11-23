@@ -14,6 +14,9 @@ public sealed class CityIncomeRequest(ulong sessionId, IncomeKind kind, byte cit
     public byte CityId { get; } = cityId;
     public long Amount { get; } = amount;
     public long Delta { get; set; }
+    // True when this is the quarterly settlement paying the income out, false for a forecast
+    // (the city screen, the council, the AI).
+    public bool Settling { get; init; }
 }
 
 public sealed unsafe partial class GameWorld
@@ -35,7 +38,10 @@ public sealed unsafe partial class GameWorld
 
     private bool DispatchIncome(int owner, int value)
     {
-        var request = new CityIncomeRequest(SessionId, (IncomeKind)(owner & 0xFF), (byte)((owner >> 8) & 0xFF), value);
+        var request = new CityIncomeRequest(SessionId, (IncomeKind)(owner & 0xFF), (byte)((owner >> 8) & 0xFF), value)
+        {
+            Settling = (owner & 0x10000) != 0,
+        };
         cityIncomeRequested?.Invoke(request);
         if (request.Delta != 0)
             Native.Call(Operation.AddCityIncome, unchecked((ulong)request.Delta));

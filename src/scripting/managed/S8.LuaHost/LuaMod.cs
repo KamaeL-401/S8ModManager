@@ -592,6 +592,7 @@ public sealed class LuaMod : ScriptMod
                 e["value"] = (double)holder.Value;
                 e["role"] = (double)holder.Role;
                 e["governor"] = holder.Governor;
+                e["settling"] = request.Settling;
                 e["city"] = Entity(false, request.CityId);
                 try
                 {

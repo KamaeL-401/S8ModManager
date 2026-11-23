@@ -1585,5 +1585,8 @@ std::uint64_t settlement_step(void *state) {
   for (const auto &activation : activations)
     reinterpret_cast<ShowPersonality>(native_ui_module + 0xAF530)(activation.personality, activation.officer,
                                                                   activation.speech.c_str(), 0, 0, 0, 0, false);
-  return reinterpret_cast<std::uint64_t (*)(void *)>(settlement_hook.original)(state);
+  const bool outer = std::exchange(income_settling, true);
+  const auto more = reinterpret_cast<std::uint64_t (*)(void *)>(settlement_hook.original)(state);
+  income_settling = outer;
+  return more;
 }

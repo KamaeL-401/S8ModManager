@@ -9,6 +9,9 @@ enum IncomeKind : int { GoldIncome, GrainIncome, TroopIncome, Salary, GrainUpkee
 std::atomic<bool> income_watched{false};
 thread_local bool income_dispatching = false;
 thread_local std::int64_t income_delta = 0;
+// Set while the quarterly settlement runs on this thread (settlement_step): the income asked for
+// now is the one that is paid, not a forecast. Passed on as bit 16 of the event's owner.
+thread_local bool income_settling = false;
 
 std::int64_t adjust_income(IncomeKind kind, void *city, std::int64_t amount) {
   // Worker threads compute income too. If another dispatch is running, keep the
@@ -25,7 +28,8 @@ std::int64_t adjust_income(IncomeKind kind, void *city, std::int64_t amount) {
 
   income_dispatching = true;
   income_delta = 0;
-  dispatch_mod_event(Event::CityIncomeRequested, kind | (city_id << 8), static_cast<int>(amount));
+  dispatch_mod_event(Event::CityIncomeRequested, kind | (city_id << 8) | (income_settling ? 0x10000 : 0),
+                     static_cast<int>(amount));
   const auto delta = income_delta;
   income_dispatching = false;
   return std::clamp<std::int64_t>(amount + delta, 0, 0x7FFFFFFF);

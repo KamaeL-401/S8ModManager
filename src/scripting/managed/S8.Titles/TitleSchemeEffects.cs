@@ -11,6 +11,8 @@ public sealed partial class TitleMod
 
     // 수입 계산은 게임의 작업 스레드에서도 불린다. 저장을 거기서 읽지 않도록 걸린 효과를 따로 들고 있는다.
     private volatile ActiveEffect[] activeEffects = [];
+    // 수입에 미치는 효과. 정산 중인 계산에는 막 끝난 달에 걸려 있던 것을, 예상치에는 다음 정산까지 남는 것을 쓴다.
+    private volatile ActiveEffect[] settlingEffects = [], forecastEffects = [];
     // 도시의 종류별 수입으로 마지막에 본 값. 수탈한 몫을 받는 도시의 계산에 쓴다.
     private readonly ConcurrentDictionary<(ushort City, IncomeKind Kind), long> incomeSeen = new();
     private readonly Dictionary<string, byte[][]> timedTitles = [];
@@ -27,23 +29,27 @@ public sealed partial class TitleMod
         if (!ReferenceEquals(pruned, effects))
             World.SaveData.Set(SchemeEffectsKey, pruned);
         activeEffects = [.. pruned.Active];
+        forecastEffects = SchemeEffects.ForSettlement(activeEffects, SchemeMonth(), settling: false);
         // 용중: 걸어 둔 세력의 지휘 병력을 올린다. 게임이 부대의 최대 병사 수를 묻는 자리에서 더해진다.
         World.SetForceUnitCapacity(null, 0);
         foreach (var effect in activeEffects.Where(effect => effect.Scheme == SchemeEffects.Throng))
             World.SetForceUnitCapacity(effect.Force, SchemeEffects.ThrongPercent);
         rallyForces.Clear();
-        if (activeEffects.Length == 0)
+        if (activeEffects.Length == 0 && settlingEffects.Length == 0)
             incomeSeen.Clear();
     }
 
     private void ApplySchemeIncome(CityIncomeRequest request)
     {
-        var active = activeEffects;
+        var active = request.Settling ? settlingEffects : forecastEffects;
         if (active.Length == 0 || request.SessionId != World.SessionId)
             return;
         incomeSeen[(request.CityId, request.Kind)] = request.Amount;
-        request.Delta += SchemeEffects.IncomeDelta(active, request.Kind, request.CityId, request.Amount,
+        long delta = SchemeEffects.IncomeDelta(active, request.Kind, request.CityId, request.Amount,
             (city, kind) => incomeSeen.GetValueOrDefault((city, kind)));
+        request.Delta += delta;
+        if (request.Settling && delta != 0)
+            ProbeSchemeBattle($"정산 보정: 도시 {request.CityId} {request.Kind} {request.Amount} {delta:+#;-#}");
     }
 
     private string SchemeName(string id) => Schemes.FirstOrDefault(scheme => scheme.Id == id)?.Name ?? id;

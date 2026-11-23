@@ -133,6 +133,19 @@ internal static class SchemeEffectsChecks
                Delta(plundered.Effects, IncomeKind.Gold, 10, 800) == 300, "수탈로 잃은 금과 얻은 금이 같지 않습니다.");
         Expect(Delta(plundered.Effects, IncomeKind.Salary, 20, 100) == 0 && Delta(plundered.Effects, IncomeKind.Gold, 30, 100) == 0,
             "수탈이 봉록이나 권역 밖 도시를 건드렸습니다.");
+        // 분기 정산(1·4·7·10월)은 지난 석 달 몫이다. 4월 평정에서 건 3개월 수탈(6월까지)은 7월 정산에 걸리고,
+        // 그 뒤 10월 정산의 예상치에는 걸리지 않는다. 5월에 건 것(7월까지)도 7월 정산 한 번만 걸린다.
+        int april = SchemeOperations.MonthIndex(200, 4), july = april + 3;
+        bool Hits(int cast, int month, bool settling) => SchemeEffects.ForSettlement(
+            [new ActiveEffect(SchemeEffects.Plunder, Us, Them, 10, [20], cast + 2)], month, settling).Length == 1;
+        Expect(Enumerable.Range(april, 3).All(month => Hits(april, month, settling: false)) && Hits(april, july, settling: true) &&
+               !Hits(april, july, settling: false) && !Hits(april, july + 3, settling: true),
+            "4월에 건 3개월 수탈이 7월 정산 한 번에만 걸리지 않습니다.");
+        Expect(Hits(april + 1, april + 1, settling: false) && Hits(april + 1, july, settling: true) &&
+               !Hits(april + 1, july, settling: false) && !Hits(april + 1, july + 3, settling: true),
+            "5월에 건 3개월 수탈이 7월 정산 한 번에만 걸리지 않습니다.");
+        checks += 2;
+
         var rabble = Use(SchemeEffects.Rabble, ready, ops, none);
         Expect(Delta(rabble.Effects, IncomeKind.Troops, 20, 400) == -200 && Delta(rabble.Effects, IncomeKind.Gold, 20, 400) == 0,
             "오합이 징병 수입만 절반으로 줄이지 않았습니다.");

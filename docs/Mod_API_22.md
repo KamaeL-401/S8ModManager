@@ -454,7 +454,10 @@ Byte CityId { get; }
 Int64 Delta { get; set; }
 IncomeKind Kind { get; }
 UInt64 SessionId { get; }
+Boolean Settling { get; init; }
 ```
+
+`Settling` 은 분기 정산이 이 수입을 실제로 치르는 중이면 참, 예상치(도시 화면, 평정, AI)면 거짓입니다.
 
 ### `CityStrategyGoal`
 
