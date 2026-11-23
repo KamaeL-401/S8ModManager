@@ -1,6 +1,8 @@
-# 모드 호출 규약 22 편집 범위와 사양
+# [삼국지8 리메이크] 모드 매니저 API 전체 사양 (호출 규약 22)
 
-대상은 모드 매니저 0.0.2a와 호출 규약 22입니다. 0.0.2a는 0.0.2에 호출을 더하기만 했으므로 0.0.2용 모드도 그대로 동작합니다. 설치와 첫 모드 작성은 [모드 제작 안내](Mod_Authoring.md)를 참고하세요. 이 문서는 편집 가능한 값, 판정에 개입할 수 있는 시점, 호출에 필요한 인자와 반환값을 찾기 위한 참고서입니다.
+> 모드 매니저 0.0.3 배포본 기준 · 2026-11-17 배포 DLL에서 다시 뽑음 · 작성: 여름의 미사곡
+
+대상은 모드 매니저 0.0.3과 호출 규약 22입니다. 0.0.3은 0.0.2·0.0.2a에 호출을 더하기만 했으므로 이전 판용 모드도 그대로 동작합니다. 설치와 첫 모드 작성은 「모드 제작 안내」, Lua 기재 효과는 「Lua로 나만의 기재 효과 만들기」와 「Lua API 사전」을 참고하세요. 이 문서는 편집 가능한 값, 판정에 개입할 수 있는 시점, 호출에 필요한 인자와 반환값을 찾기 위한 참고서입니다.
 
 ## 편집 가능 범위
 
@@ -24,7 +26,7 @@
 | `game.player` | 현재 주인공 무장 | 주인공이 있는 게임 세계에서 사용 |
 | `game.officer(id)`, `game.city(id)` | 정수 번호 → 무장 또는 도시 참조 | 현재 게임 세계에서 조회 |
 | `game.inspection_cost(officer_id, action_id)` | 무장 번호와 견문 번호 → 견문 비용 | 조회 전용. 실제 비용 보정은 `inspection_cost` 처리기 사용 |
-| `game.district_sentiment(city_id, district_id[, value])` | 도시 번호와 시설 번호 → 현재 민심 | 값 생략 시 조회. 값을 주면 0~100으로 맞춰 설정하며 반환값 없음 |
+| `game.district_sentiment(city_id, district_id[, value])` | 도시 번호와 시설 번호 → 현재 민심 | 값 생략 시 조회. 값을 주면 0–100으로 맞춰 설정하며 반환값 없음 |
 | `menu.add(surface, label, callback)` | 메뉴 위치, 이름, 선택 시 부를 함수 | `title_edit`, `in_game_edit`, `function`, `palace` |
 | `events.on(name, callback)` | 사건 이름과 처리 함수 | `month_changed`, `council_entered`, `background` |
 | `effect(name)(spec)` | 이름과 효과 정의 표 | 기재 편집기에서 배정할 효과를 등록. `id`, `description`과 아래 처리기 사용 |
@@ -74,7 +76,7 @@
 | `ambush_detection` | 간파에 막힌 복병 | `true`로 간파를 넘김 |
 | `trap_preview`, `trap_detection`, `trap_morale` | 함정 예상·간파·전의 저하 문맥 | 예상·간파에는 `true`, 전의 저하에는 부호 있는 정수 보정 |
 | `repeat_attack` | 실제 행동 종료 후 이동 예산, 일반 공격이면 `tactic = 0` | `true`로 같은 차례의 추가 행동 명령을 한 번 엶 |
-| `status_chance` | 상태이상 확률과 `status`, `ambush`, `executing` | 확률에 더할 정수. 결과 0~100 |
+| `status_chance` | 상태이상 확률과 `status`, `ambush`, `executing` | 확률에 더할 정수. 결과 0–100 |
 | `status_receive` | 상태 번호와 `source` | `true`로 부여·연장 차단 |
 | `tactic_self_target`, `tactic_extinguish`, `normal_attack_range` | 자가 대상, 치료 범위 내 아군의 화재, 행동 중 근접 공격 사거리 | `true`로 자가 대상 허용, 진화, 또는 원거리 일반 공격 판정 사용 |
 
@@ -82,7 +84,7 @@
 
 - `ScriptMod`와 `GameApplication`은 등록·사건 전달·해제를 맡습니다. `GameWorld`에서 무장·도시를 찾고, `GameObject`와 `Component`를 이용해 세션·장면·부대의 수명에 맞춰 상태를 붙입니다.
 - `Officer`, `City`는 값 편집을 위한 간편 참조입니다. `OfficerStatsComponent`, `OfficerTrainingComponent`, `OfficerTraitsComponent`, `OfficerFameComponent`, `CityAdministrationComponent`는 필드 종류나 번호를 명시하는 호출을 제공합니다. 직접 지정하는 번호는 게임에서 사용하는 번호 체계를 따릅니다.
-- `TraitCatalog.Publish`는 기재 번호 1~254를 번호에서 1을 뺀 배열 위치로 받습니다. 효과는 최대 6칸이며 각 칸은 종류·값·조건입니다. 이름·설명 등 선택 값의 미지정 상태와 게임 원래 값의 유지 여부는 정의 형식에 따릅니다.
+- `TraitCatalog.Publish`는 기재 번호 1–254를 번호에서 1을 뺀 배열 위치로 받습니다. 효과는 최대 6칸이며 각 칸은 종류·값·조건입니다. 이름·설명 등 선택 값의 미지정 상태와 게임 원래 값의 유지 여부는 정의 형식에 따릅니다.
 - `BattleWorld`는 전투 사건과 부대 상태를 조회합니다. `BattleStatRequest`의 `Delta`, `PreventLoss`, `Area`, `StartingUses`, `StartingUsesLimit`는 대응되는 판정에서만 적용됩니다. `QueueActivation`은 실제 실행 문맥에서 쓰며 같은 행동에서 같은 고유 기재 보유자의 중복 연출을 모읍니다.
 - `GameUi`와 `UiScene`은 게임 창과 등록 자원의 소유권을 관리합니다. `SetOptionsTab`은 제목 화면의 모드 관리 탭에 쓰이며 등록 권한은 관리 모드에 있습니다. 등록한 선택·메뉴 식별자는 다른 모드와 섞이지 않도록 매니저가 발급합니다.
 - `MemoryAccess`의 주소는 세션과 함께 검사합니다. 한 호출은 64키비바이트까지이며 실행 코드 쓰기는 이 경로에서 거부합니다. `GameCode`와 `CodePatchSet`은 별도 호출이며 지원 게임 빌드와 확인 바이트를 사용해야 합니다.
@@ -167,6 +169,7 @@ UInt64 SessionId { get; }
 BattleWorld Battle { get; }
 ScriptEffectRegistry Registry { get; }
 GameWorld World { get; }
+event Action<BattleWorld> UnitActionEnded
 Void Dispose()
 ```
 
@@ -217,7 +220,9 @@ String ToString()
 
 ### `BattleStatKind`
 
-`Attack = 0`, `Defense = 1`, `Move = 2`, `BurnDamage = 3`, `TacticReceive = 4`, `TacticUses = 5`, `TacticEnvironment = 6`, `BurnMorale = 7`, `TacticArea = 8`, `TacticHit = 9`, `TacticRange = 10`, `TacticImmunity = 11`, `TacticEquipment = 12`, `TacticSiegeUnitPower = 13`, `TacticDeployment = 14`, `RepeatAttack = 15`, `StatusChance = 16`, `TacticSelfTarget = 17`, `TacticExtinguish = 18`, `NormalAttackRange = 19`, `StatusReceive = 20`, `TacticGrant = 21`, `Initiative = 22`, `AmbushDetection = 23`, `MoveCost = 24`, `DailyRecovery = 25`, `NearbyAttack = 26`, `NearbyDefense = 27`, `TrapPreview = 28`, `TrapDetection = 29`, `TrapMorale = 30`
+`Attack = 0`, `Defense = 1`, `Move = 2`, `BurnDamage = 3`, `TacticReceive = 4`, `TacticUses = 5`, `TacticEnvironment = 6`, `BurnMorale = 7`, `TacticArea = 8`, `TacticHit = 9`, `TacticRange = 10`, `TacticImmunity = 11`, `TacticEquipment = 12`, `TacticSiegeUnitPower = 13`, `TacticDeployment = 14`, `RepeatAttack = 15`, `StatusChance = 16`, `TacticSelfTarget = 17`, `TacticExtinguish = 18`, `NormalAttackRange = 19`, `StatusReceive = 20`, `TacticGrant = 21`, `Initiative = 22`, `AmbushDetection = 23`, `MoveCost = 24`, `DailyRecovery = 25`, `NearbyAttack = 26`, `NearbyDefense = 27`, `TrapPreview = 28`, `TrapDetection = 29`, `TrapMorale = 30`, `PrivateTroopDeployment = 31`, `PrivateTroopSettlement = 32`, `PrivateTroopSettled = 33`, `PrivateTroopCapacity = 34`, `TacticCommitted = 35`, `NormalAttackCommitted = 36`, `BowTacticAvailability = 37`, `TacticDefenseCommitted = 38`, `MoraleLoss = 39`, `AmbushPanicSucceeded = 40`, `TacticPower = 41`
+
+31번부터는 C# 모드 전용 판정입니다. Lua `battle_stat` 에는 전달되지 않습니다. `MoraleLoss`는 `BurnDamage`·`BurnMorale`처럼 `PreventLoss`로 손실을 막을 수 있습니다.
 
 ### `BattleStatRequest`
 
@@ -225,8 +230,8 @@ String ToString()
 Nullable<ValueTuple<UInt16, UInt16, String>> Activation { get; set; }
 Int32 Allies { get; }
 Int64 Amount { get; }
-Int32 BattleDay { get; }
 Nullable<TacticAreaPattern> Area { get; set; }
+Int32 BattleDay { get; }
 Int64 Delta { get; set; }
 Int32 DestinationTerrain { get; }
 Int32 Enemies { get; }
@@ -255,11 +260,12 @@ Void QueueActivation(UInt16 officer, UInt16 personality, String speech, String c
 ### `BattleStatSide`
 
 ```csharp
+Boolean AmbushAttack { get; }
 UInt32 Capacity { get; }
 Boolean Defending { get; }
-Boolean AmbushAttack { get; }
 Int32 Morale { get; }
 IReadOnlyList<UInt16> Officers { get; }
+Nullable<ValueTuple<Int32, Int32>> Position { get; }
 UInt32 Soldiers { get; }
 Byte Terrain { get; }
 IReadOnlyList<IReadOnlyList<UInt16>> Traits { get; }
@@ -304,8 +310,8 @@ IReadOnlyCollection<GameObject> Units { get; }
 GameWorld World { get; }
 Void Dispose()
 Void EndEvent()
-GameObject FindOfficer(UInt16 id)
-GameObject FindUnit(UInt64 id)
+GameObject? FindOfficer(UInt16 id)
+GameObject? FindUnit(UInt64 id)
 Void Refresh()
 ```
 
@@ -400,7 +406,7 @@ AiCityTarget[] GetAttackCandidates()
 Void OnEnable()
 MarchRequest RequestMarch(GameObject destination)
 MarchRequest RequestPrivilegedMarch(GameObject destination, UInt16 approvingOfficerId)
-AiCityTarget SelectAttackTarget()
+AiCityTarget? SelectAttackTarget()
 ```
 
 ### `CityComponent`
@@ -620,8 +626,8 @@ Nullable<GameDate> CurrentDate { get; }
 IReadOnlyList<MarchProposal> Proposals { get; }
 event Action<MarchProposal> ProposalChanged
 event Action<GameDate> QuarterlyCouncil
-Void Decide(MarchProposal proposal, UInt16 decidingOfficerId, Boolean approve, Boolean defer = False)
-CityStrategyOrder GetCityOrder(UInt16 cityId)
+Void Decide(MarchProposal proposal, UInt16 decidingOfficerId, Boolean approve, Boolean defer = false)
+CityStrategyOrder? GetCityOrder(UInt16 cityId)
 Boolean HasMarchAttemptThisMonth(UInt16 cityId)
 Boolean HasSubmittedThisMonth(UInt16 officerId)
 Void OnCouncilEntered(CouncilEnteredInfo council)
@@ -648,6 +654,7 @@ static Void Set(String gameDirectory, Boolean on)
 
 ```csharp
 DialogComponent()
+Int32 Owner { get; }
 Action<Int32> Clicked
 Action<Boolean, Int32> Closing
 Action<Boolean, Int32> NumberCompleted
@@ -656,11 +663,10 @@ Action<Int32> Selected
 Action<Int32> TabChanged
 Action<InputResult, String> TextCompleted
 Action<Int32> TreeClicked
-Int32 Owner { get; }
 Void ApplyRowSprite(Int32 rowAction, Int32 imageSlot, String resourceName)
-Void Close(Boolean accepted = True)
+Void Close(Boolean accepted = true)
 Void EditNumber(Int32 initial, Int32 minimum = 0, Int32 maximum = 65535)
-Void EditText(String initial, Int32 maximumCharacters, Boolean multiline = False)
+Void EditText(String initial, Int32 maximumCharacters, Boolean multiline = false)
 Void HideFormDecoration()
 Void OnDisable()
 Int32[] ReadSelection()
@@ -669,7 +675,7 @@ Void SetButtonIcon(Int32 action, Int32 resource, Int32 x, Int32 y, Int32 size)
 Void SetButtonLabel(Int32 action, Int32 x, Int32 y, Int32 fontSize)
 Void SetRow(UiRow row)
 Void SetRowBadge(Int32 action, Int32 resource, Int32 width, Int32 height, Int32 palette)
-Void Show(DialogKind kind, String title, IReadOnlyList<UiRow> rows, Boolean confirmCloses = True, String caption = "항목을 선택해 주십시오", IReadOnlyList<Int32> initialSelection = null/default, UInt16 sourceCityId = 0, IReadOnlyList<String> tabs = null/default)
+Void Show(DialogKind kind, String title, IReadOnlyList<UiRow> rows, Boolean confirmCloses = true, String caption = "항목을 선택해 주십시오", IReadOnlyList<Int32> initialSelection = null/default, UInt16 sourceCityId = 0, IReadOnlyList<String> tabs = null/default)
 ```
 
 ### `DialogKind`
@@ -719,8 +725,8 @@ String ToString()
 
 ```csharp
 static IReadOnlyList<ScriptEffectDefinition> Definitions { get; }
-event Action Changed
-static ScriptEffectDefinition Find(String id)
+static event Action Changed
+static ScriptEffectDefinition? Find(String id)
 static Void PublishBindings(Object owner)
 static String Render(EffectSlot slot)
 static Void UseBindings(Object owner, Func<UInt16, IReadOnlyList<Nullable<EffectSlot>>> source)
@@ -769,14 +775,15 @@ static Func<WorldEventContext, Boolean> Not(Func<WorldEventContext, Boolean> con
 ### `EventEffects`
 
 ```csharp
-static Void SetChronicleResultFame(Int32 points)
-static Void ShowTavernFameReward(Int32 points)
-static Boolean ShowRecruitmentResult(GameWorld world, UInt16 count)
 static Boolean OpenPrivateRecruitment(UInt32 money, UInt32 cost, UInt16 soldiers, UInt16 recruits, UInt16 capacity)
 static Boolean OpenPrivateTraining(UInt16 soldiers, Byte before, Byte after)
 static UInt32 RestoreSoldiers(WorldEventContext context, UInt16 officerId, UInt32 amount = 0)
 static Void Say(WorldEventContext context, UInt16 officerId, String text)
+static Void Say(GameWorld world, UInt16 officerId, String text)
+static Void SetChronicleResultFame(Int32 points)
 static Void ShowPersonality(WorldEventContext context, UInt16 officerId, UInt16 personalityId, String speech)
+static Boolean ShowRecruitmentResult(GameWorld world, UInt16 count)
+static Void ShowTavernFameReward(Int32 points)
 ```
 
 ### `GameActionRequestStatus`
@@ -802,42 +809,42 @@ Void Initialize()
 
 ```csharp
 GameCanvas()
-Int32 Owner { get; }
 Boolean IsAnimating { get; }
+Int32 Owner { get; }
+Void AnimateImage(Int32 node, Int32 frameMilliseconds, ReadOnlySpan<Int32> frames)
+Void AnimateImage(Int32 node, Int32 frameMilliseconds, ReadOnlySpan<Int32> frames, Boolean loop)
+Void Blink(Int32 node, Int32 milliseconds)
+Void Close()
+Void EditSliderNumber(Int32 slider)
+Void FadeCeremony()
+Int32 Image(Int32 image, Int32 x, Int32 y, Int32 width, Int32 height, Int32 page = -1, Int32 action = -1)
+Int32 LoadAnimationFrame(ReadOnlySpan<Byte> bytes)
+Int32 LoadImage(ReadOnlySpan<Byte> bytes)
+Boolean LoadMeshProjection(Int32 marker, ReadOnlySpan<Int32> materials, ReadOnlySpan<Byte> mesh, Byte[] vertexShader, Byte[] pixelShader, Byte[] cellShader, Byte[] spreadShader, Byte[] glowShader)
+Int32 NativeImage(Int32 sprite, Int32 x, Int32 y, Int32 width, Int32 height, Int32 action = -1)
 Void Open()
 Void OpenHidden()
 Void OpenPassive()
-Void Close()
+Boolean PlayParticleEffect(Int32 markerImage, Int32 sparkImage, Int32 glowImage)
+Boolean PlayRotatingProjection(Int32 image, Int32 milliseconds, ReadOnlySpan<Byte> shader)
 Void RevealWithFade()
-Void SetPage(Int32 page)
-Void SetOverlayPage(Int32 page, Int32 overlay)
 Void SetGlobalBarHidden(Boolean hidden)
-Int32 LoadImage(ReadOnlySpan<Byte> bytes)
-Int32 LoadAnimationFrame(ReadOnlySpan<Byte> bytes)
-Int32 Image(Int32 image, Int32 x, Int32 y, Int32 width, Int32 height, Int32 page = -1, Int32 action = -1)
-Int32 NativeImage(Int32 sprite, Int32 x, Int32 y, Int32 width, Int32 height, Int32 action = -1)
-Int32 Text(String text, Int32 x, Int32 y, Int32 width, Int32 height, Int32 font, Int32 page = -1, Int32 palette = 0)
-Void SetText(Int32 node, String text)
 Void SetImage(Int32 node, Int32 image)
 Void SetImage(Int32 node, Int32 image, Boolean independent)
 Void SetImageWidth(Int32 node, Int32 width)
+Void SetOverlayPage(Int32 page, Int32 overlay)
+Void SetPage(Int32 page)
 Void SetPosition(Int32 node, Int32 x, Int32 y)
-Void SetVisible(Int32 node, Boolean visible)
-Void AnimateImage(Int32 node, Int32 frameMilliseconds, ReadOnlySpan<Int32> frames)
-Void AnimateImage(Int32 node, Int32 frameMilliseconds, ReadOnlySpan<Int32> frames, Boolean loop)
-Void SyncAnimation(Int32 node, ReadOnlySpan<Int32> frames)
-Void Blink(Int32 node, Int32 milliseconds)
-Int32 Slider(Int32 x, Int32 y, Int32 barWidth, Int32 minimum, Int32 maximum, Int32 value, Int32 page = -1)
 Int32 SetSlider(Int32 slider, Int32 minimum, Int32 maximum, Int32 value)
-Int32 SliderValue(Int32 slider)
-Void EditSliderNumber(Int32 slider)
-Boolean PlayParticleEffect(Int32 markerImage, Int32 sparkImage, Int32 glowImage)
-Boolean PlayRotatingProjection(Int32 image, Int32 milliseconds, ReadOnlySpan<Byte> shader)
-Boolean LoadMeshProjection(Int32 marker, ReadOnlySpan<Int32> materials, ReadOnlySpan<Byte> mesh, Byte[] vertexShader, Byte[] pixelShader, Byte[] cellShader, Byte[] spreadShader, Byte[] glowShader)
-Boolean StartCeremony(Int32 marker, Int32 rim, Int32 center, Int32 board, Byte[] mesh, Byte[] vertexShader, Byte[] pixelShader)
-Void FadeCeremony()
+Void SetText(Int32 node, String text)
+Void SetVisible(Int32 node, Boolean visible)
 Void SetWheelHighlights(UInt64 acquired, Int32 equipped)
 Void SetWheelMotion(Int32 start, Int32 delta = 0, Int32 milliseconds = 0)
+Int32 Slider(Int32 x, Int32 y, Int32 barWidth, Int32 minimum, Int32 maximum, Int32 value, Int32 page = -1)
+Int32 SliderValue(Int32 slider)
+Boolean StartCeremony(Int32 marker, Int32 rim, Int32 center, Int32 board, Byte[] mesh, Byte[] vertexShader, Byte[] pixelShader)
+Void SyncAnimation(Int32 node, ReadOnlySpan<Int32> frames)
+Int32 Text(String text, Int32 x, Int32 y, Int32 width, Int32 height, Int32 font, Int32 page = -1, Int32 palette = 0)
 ```
 
 | 호출 | 설명 |
@@ -896,7 +903,7 @@ GameScene Scene { get; }
 GameWorld World { get; }
 T AddComponent<T>(Action<T> initialize = null/default)
 Void Dispose()
-T GetComponent<T>()
+T? GetComponent<T>()
 T[] GetComponents<T>()
 Boolean RemoveComponent(Component component)
 ```
@@ -942,8 +949,6 @@ Officer PlayerOfficer { get; }
 GameObject Protagonist { get; }
 WorldSaveData SaveData { get; }
 UInt64 SessionId { get; }
-Void SetDuelCardFloor(UInt16 officerId, Int32 floor)
-Void SetRaidLethalBonus(Int32 percent)
 event Action<BackgroundRequest> BackgroundRequested
 event Action<BattleStatRequest> BattleStatRequested
 event Action<CityIncomeRequest> CityIncomeRequested
@@ -968,18 +973,20 @@ Boolean DispatchActivity(ScriptEvent kind, Int32 officerId, Int32 value)
 Void Dispose()
 Void EndSession()
 GameScene EnterScene(GameSceneKind kind, UInt64 id)
-GameObject FindCity(UInt16 id)
-GameObject FindOfficer(UInt16 id)
+GameObject? FindCity(UInt16 id)
+GameObject? FindOfficer(UInt16 id)
 GameObject GetCity(UInt16 id)
 GameObject GetOfficer(UInt16 id)
-GameObject? TryGetCity(UInt16 id)
-GameObject? TryGetOfficer(UInt16 id)
 Player GetPlayer()
 Void LeaveScene()
 Void ObserveProtagonist(UInt16 id)
 Officer Officer(UInt16 id)
 Void RefreshSession()
+Void SetDuelCardFloor(UInt16 officerId, Int32 floor)
+Void SetRaidLethalBonus(Int32 percent)
 Void ShowPersonality(UInt16 officerId, UInt16 personalityId, String speech)
+GameObject? TryGetCity(UInt16 id)
+GameObject? TryGetOfficer(UInt16 id)
 ```
 
 ### `GemTreeComponent`
@@ -988,21 +995,20 @@ Void ShowPersonality(UInt16 officerId, UInt16 personalityId, String speech)
 
 ```csharp
 GemTreeComponent()
+Int32 Category { get; }
+DialogComponent Dialog { get; set; }
 Action BackRequested
 Action<UInt16> NodeClicked
 Action PrimaryClicked
 Action SecondaryClicked
-Int32 Category { get; }
-DialogComponent Dialog { get; set; }
 Void OnDisable()
-Void SetFooter(Int32 action, String label = null/default, Boolean enabled = True)
+Void SetFooter(Int32 action, String label = null/default, Boolean enabled = true)
 Void SetNodes(ReadOnlySpan<TreeNode> nodes)
 ```
 
 ### `IBattleEffect`
 
-```csharp
-```
+공개 구성원 없음
 
 ### `IBattleTurnEndEffect`
 
@@ -1046,6 +1052,21 @@ Void OnDomesticActivityCompleted(DomesticActivityInfo activity)
 Void OnMonthChanged(MonthChangedInfo month)
 ```
 
+### `IScriptModule`
+
+```csharp
+Boolean CanReload { get; }
+Void Disable()
+Void Dispatch(ScriptEvent kind, Int32 owner, Int32 value)
+Void Initialize(ModContext context)
+```
+
+### `ITalkCompletedHandler`
+
+```csharp
+Void OnTalkCompleted(TalkInfo talk)
+```
+
 ### `IncomeKind`
 
 `Gold = 0`, `Grain = 1`, `Troops = 2`, `Salary = 3`, `GrainUpkeep = 4`
@@ -1062,21 +1083,6 @@ Byte ActionId { get; }
 Int32 Amount { get; }
 Int64 Delta { get; set; }
 UInt16 OfficerId { get; }
-```
-
-### `IScriptModule`
-
-```csharp
-Boolean CanReload { get; }
-Void Disable()
-Void Dispatch(ScriptEvent kind, Int32 owner, Int32 value)
-Void Initialize(ModContext context)
-```
-
-### `ITalkCompletedHandler`
-
-```csharp
-Void OnTalkCompleted(TalkInfo talk)
 ```
 
 ### `JewelCatalog`
@@ -1250,7 +1256,9 @@ static Void SetWindowDirty(Int32 window, Boolean dirty)
 
 ### `MenuSurface`
 
-`TitleEdit = 0`, `InGameEdit = 1`, `Function = 2`, `Palace = 3`
+`TitleEdit = 0`, `InGameEdit = 1`, `Function = 2`, `Palace = 3`, `Shrine = 4`, `Tavern = 5`
+
+Lua `menu.add`는 앞의 넷(`title_edit`, `in_game_edit`, `function`, `palace`)만 받습니다. `Shrine`(사당)·`Tavern`(주점)은 C# 모드에서만 씁니다.
 
 ### `ModCatalog`
 
@@ -1406,25 +1414,6 @@ static Boolean op_Inequality(Officer left, Officer right)
 String ToString()
 ```
 
-### `OfficerDetailsTab`
-
-무장 정보 화면에 모드 탭을 하나 더합니다. 탭이 열리면 `OfficerDetailsRequested` 사건이 `value`에 무장 번호를 담아 오고, 그 처리기 안에서 `Show`·`ShowBadge`로 내용을 채웁니다.
-
-```csharp
-static Void Register(String label)
-static Void Unregister()
-static Void Show(String first, String second, String third, String fourth)
-static Void Show(String first, String second, String third, String fourth, String fifth)
-static Int32 ShowBadge(Int32 slot, String description, ReadOnlySpan<Byte> image)
-static Void RegisterBasicRow(String label)
-static Void UnregisterBasicRow()
-static Void SetBasicRow(String value)
-```
-
-`Show`의 각 문자열은 한 칸이며 줄바꿈으로 제목과 본문을 나눕니다. 다섯째 칸은 비우면 표시하지 않습니다. `ShowBadge`는 `slot` 자리에 그림과 설명 배지를 놓습니다.
-
-`RegisterBasicRow`는 무장 정보 기본 탭에 `label` 이름의 줄 하나를 더합니다. 탭이 채워질 때 `OfficerBasicRowRequested` 사건이 `value`에 무장 번호를 담아 오고, 그 처리기 안에서 `SetBasicRow`로 값을 씁니다. 빈 문자열이면 그 무장에게는 줄을 숨깁니다.
-
 ### `OfficerActionsComponent`
 
 바탕 형식과 구현 약속 `OfficerDataComponent`
@@ -1472,6 +1461,7 @@ OfficerComponent()
 UInt16 Id { get; }
 Boolean IsBound { get; }
 MemoryReference Memory { get; }
+String Name { get; }
 IReadOnlyList<UInt16> PersonalityIds { get; }
 Void OnDisable()
 ```
@@ -1482,9 +1472,28 @@ Void OnDisable()
 
 ```csharp
 OfficerDataComponent()
-OfficerComponent Officer { get; }
+protected OfficerComponent Officer { get; }
 Void OnEnable()
 ```
+
+### `OfficerDetailsTab`
+
+무장 정보 화면에 모드 탭을 하나 더합니다. 탭이 열리면 `OfficerDetailsRequested` 사건이 `value`에 무장 번호를 담아 오고, 그 처리기 안에서 `Show`·`ShowBadge`로 내용을 채웁니다.
+
+```csharp
+static Void Register(String label)
+static Void RegisterBasicRow(String label)
+static Void SetBasicRow(String value)
+static Void Show(String first, String second, String third, String fourth)
+static Void Show(String first, String second, String third, String fourth, String fifth)
+static Int32 ShowBadge(Int32 slot, String description, ReadOnlySpan<Byte> image)
+static Void Unregister()
+static Void UnregisterBasicRow()
+```
+
+`Show`의 각 문자열은 한 칸이며 줄바꿈으로 제목과 본문을 나눕니다. 다섯째 칸은 비우면 표시하지 않습니다. `ShowBadge`는 `slot` 자리에 그림과 설명 배지를 놓습니다.
+
+`RegisterBasicRow`는 무장 정보 기본 탭에 `label` 이름의 줄 하나를 더합니다. 탭이 채워질 때 `OfficerBasicRowRequested` 사건이 `value`에 무장 번호를 담아 오고, 그 처리기 안에서 `SetBasicRow`로 값을 씁니다. 빈 문자열이면 그 무장에게는 줄을 숨깁니다.
 
 ### `OfficerFame`
 
@@ -1613,7 +1622,7 @@ Void OnEnable()
 ```csharp
 UInt32 Money { get; }
 Byte Privileges { get; }
-Void AddFriendshipTokens(Int32 delta, Boolean showMessage = False)
+Void AddFriendshipTokens(Int32 delta, Boolean showMessage = false)
 UInt32 AddMoney(Int32 delta)
 UInt32 SetMoney(UInt32 value)
 ```
@@ -1631,13 +1640,43 @@ ProtagonistComponent()
 OfficerComponent Officer { get; }
 ```
 
-### `ShaderBytecode`
+### `ScenarioSelectionTab`
 
 ```csharp
-static Byte[] Load(String sourcePath, String entryPoint, String profile, String cacheDirectory)
+ScenarioTabState State { get; }
+Void Dispose()
+static ScenarioSelectionTab Register(ScenarioTabOptions options)
+Void Update(ScenarioTabOptions options)
 ```
 
-`d3dcompiler_47.dll`로 HLSL 원본을 번역하고 결과를 `cacheDirectory`에 원본 해시 이름으로 보관합니다. 같은 원본이면 다시 번역하지 않습니다. 번역 실패는 진단 문구를 담은 `InvalidDataException`입니다.
+시나리오 선택 화면에 모드 탭을 하나 등록합니다. `Register`로 등록하고, 모드가 꺼질 때 `Dispose`로 해제합니다. `State`가 `Applied`가 아니면 게임 판이 맞지 않거나(`UnsupportedVersion`, `CodeMismatch`) 다른 모드와 겹친(`Conflict`) 것입니다.
+
+### `ScenarioTabOptions`
+
+```csharp
+ScenarioTabOptions(String Label, UInt16 FirstFile = 300, UInt16 LastFile = 470, Int32 X = 28, Int32 Y = 124, Int32 Width = 248, Int32 Height = 76, Int32 Spacing = 80, Int32 TitleHeight = 46)
+UInt16 FirstFile { get; set; }
+Int32 Height { get; set; }
+String Label { get; set; }
+UInt16 LastFile { get; set; }
+Int32 Spacing { get; set; }
+Int32 TitleHeight { get; set; }
+Int32 Width { get; set; }
+Int32 X { get; set; }
+Int32 Y { get; set; }
+ScenarioTabOptions <Clone>$()
+Void Deconstruct(out String Label, out UInt16 FirstFile, out UInt16 LastFile, out Int32 X, out Int32 Y, out Int32 Width, out Int32 Height, out Int32 Spacing, out Int32 TitleHeight)
+Boolean Equals(Object obj)
+Boolean Equals(ScenarioTabOptions other)
+Int32 GetHashCode()
+static Boolean op_Equality(ScenarioTabOptions left, ScenarioTabOptions right)
+static Boolean op_Inequality(ScenarioTabOptions left, ScenarioTabOptions right)
+String ToString()
+```
+
+### `ScenarioTabState`
+
+`Pending = 0`, `Applied = 1`, `UnsupportedVersion = 2`, `CodeMismatch = 3`, `Conflict = 4`, `Disabled = 5`
 
 ### `SchemeKind`
 
@@ -1653,28 +1692,6 @@ Int64 Delta { get; set; }
 SchemeKind Kind { get; }
 UInt16 OfficerId { get; }
 UInt64 SessionId { get; }
-```
-
-### `ScriptedTraitComponent`
-
-바탕 형식과 구현 약속 `Component`, `IBattleEffect`
-
-```csharp
-ScriptedTraitComponent()
-UInt16 PersonalityId { get; }
-BattleUnitComponent Unit { get; }
-Int32 Value { get; }
-Void Show(String speech)
-```
-
-### `ScriptedWorldEvent`
-
-바탕 형식과 구현 약속 `WorldEvent`
-
-```csharp
-ScriptedWorldEvent(String id, String trigger, Func<WorldEventContext, Boolean> condition, Action<WorldEventContext> effect)
-Boolean CanExecute(WorldEventContext context)
-Void Execute(WorldEventContext context)
 ```
 
 ### `ScriptEffectDefinition`
@@ -1736,16 +1753,47 @@ GameWorld World { get; }
 protected Int32 AddMenu(MenuSurface surface, String label, Action clicked, Int32 templateId = 5, Int32 insertAfter = 5)
 protected Void AddWindowRow(Int32 slot, String label, String button, Action<Int32> clicked, Action<Int32, Boolean> closing = null/default)
 Void Dispose()
+protected Boolean EditWindowNumber(Int32 window, Int32 initial, Action<Boolean, Int32> completed, Int32 minimum = 0, Int32 maximum = 65535)
 protected Void OnDisabled()
 protected Void OnEvent(ScriptEvent kind, Int32 owner, Int32 value)
 protected Void OnLoad()
 protected Void OnUiClosed()
 protected Void OnUnload()
-protected Void SetOptionsTab(String label, IReadOnlyList<OptionRow> rows, Action<Int32, Int32> changed)
 protected static Void SetMenuHidden(Int32 action, Boolean hidden)
+protected Void SetOptionsTab(String label, IReadOnlyList<OptionRow> rows, Action<Int32, Int32> changed)
 ```
 
 `AddMenu`는 메뉴 번호를 돌려줍니다. `SetMenuHidden`에 그 번호를 주면 다음에 메뉴를 열 때부터 그 줄을 빼거나(`true`) 되돌립니다(`false`).
+
+### `ScriptedTraitComponent`
+
+바탕 형식과 구현 약속 `Component`, `IBattleEffect`
+
+```csharp
+ScriptedTraitComponent()
+UInt16 PersonalityId { get; }
+BattleUnitComponent Unit { get; }
+Int32 Value { get; }
+Void Show(String speech)
+```
+
+### `ScriptedWorldEvent`
+
+바탕 형식과 구현 약속 `WorldEvent`
+
+```csharp
+ScriptedWorldEvent(String id, String trigger, Func<WorldEventContext, Boolean> condition, Action<WorldEventContext> effect)
+Boolean CanExecute(WorldEventContext context)
+Void Execute(WorldEventContext context)
+```
+
+### `ShaderBytecode`
+
+```csharp
+static Byte[] Load(String sourcePath, String entryPoint, String profile, String cacheDirectory)
+```
+
+`d3dcompiler_47.dll`로 HLSL 원본을 번역하고 결과를 `cacheDirectory`에 원본 해시 이름으로 보관합니다. 같은 원본이면 다시 번역하지 않습니다. 번역 실패는 진단 문구를 담은 `InvalidDataException`입니다.
 
 ### `TacticAreaPattern`
 
@@ -1768,6 +1816,44 @@ static Boolean op_Inequality(TalkInfo left, TalkInfo right)
 String ToString()
 ```
 
+### `TavernRequest`
+
+```csharp
+TavernRequest(UInt16 Id, Byte Command, UInt16 Client, String Title, Boolean MayEvict = false)
+UInt16 Client { get; set; }
+Byte Command { get; set; }
+UInt16 Id { get; set; }
+Boolean MayEvict { get; set; }
+String Title { get; set; }
+TavernRequest <Clone>$()
+Void Deconstruct(out UInt16 Id, out Byte Command, out UInt16 Client, out String Title, out Boolean MayEvict)
+Boolean Equals(Object obj)
+Boolean Equals(TavernRequest other)
+Int32 GetHashCode()
+static Boolean op_Equality(TavernRequest left, TavernRequest right)
+static Boolean op_Inequality(TavernRequest left, TavernRequest right)
+String ToString()
+```
+
+### `TavernRequests`
+
+```csharp
+static Boolean Register(IReadOnlyList<TavernRequest> requests, Int32 offers, UInt32 dialogBase, UInt16 host, UInt16 cost)
+static Boolean SetOffers(IReadOnlyList<UInt16> ids)
+static Void Unregister()
+```
+
+주점 청부 목록에 모드 의뢰를 더합니다. 실행마다 한 번만 받습니다.
+
+- `Id`는 게임이 쓰지 않는 청부 기록 574–600 가운데 하나이며 오름차순으로 줍니다.
+- `Command`는 의뢰 단추가 생길 시설 명령 번호(게임 의뢰가 쓰는 번호), `Client`는 현장·완료 대사를 말하는 인물, `Title`은 64자 이하 단추 이름입니다.
+- 게임 문구에는 의뢰마다 수락·현장·완료 세 줄이 `dialogBase`부터 등록 순서대로 있어야 합니다. 수락 대사는 `host`가 말합니다.
+- 매달 `offers`개까지 목록에 뜨고 수락에 행동력 `cost`가 듭니다. 의뢰를 마치면 `TavernMissionCompleted` 사건이 `value`에 의뢰 번호를 담아 옵니다.
+- 도시 목록 칸은 다섯 개입니다. 모드 의뢰는 빈 칸에만 들어가 원작 의뢰를 밀어내지 않습니다. `MayEvict = true`인 의뢰만 빈 칸이 없을 때 원작 의뢰 칸을 차지합니다.
+
+
+이번 달 목록에 올릴 의뢰 번호를 모드가 정합니다. 등록한 번호만, `offers`개까지 받습니다. 달이 바뀌면 효력이 끝나 매니저가 스스로 고르므로 `World.MonthChanged`와 `World.SessionStarted`에서 다시 부릅니다. 빈 목록이면 매니저 고르기로 돌아갑니다. 같은 시설 명령의 의뢰를 함께 내면 단추 하나를 두고 겹치니 피합니다.
+
 ### `TextInputComponent`
 
 바탕 형식과 구현 약속 `Component`
@@ -1777,7 +1863,7 @@ TextInputComponent()
 Action<InputResult, String> Completed
 Void Bind(DialogComponent dialog)
 Void OnDisable()
-Void Show(String initial, Int32 maximumCharacters, Boolean multiline = False)
+Void Show(String initial, Int32 maximumCharacters, Boolean multiline = false)
 ```
 
 ### `TextLabelComponent`
@@ -1789,32 +1875,6 @@ TextLabelComponent()
 String Text { get; set; }
 Void Bind(DialogComponent dialog, Int32 actionId, String caption)
 ```
-
-### `TavernRequest`
-
-```csharp
-TavernRequest(UInt16 Id, Byte Command, UInt16 Client, String Title, Boolean MayEvict = false)
-```
-
-### `TavernRequests`
-
-```csharp
-static Boolean Register(IReadOnlyList<TavernRequest> requests, Int32 offers, UInt32 dialogBase, UInt16 host, UInt16 cost)
-```
-
-주점 청부 목록에 모드 의뢰를 더합니다. 실행마다 한 번만 받습니다.
-
-- `Id`는 게임이 쓰지 않는 청부 기록 574~600 가운데 하나이며 오름차순으로 줍니다.
-- `Command`는 의뢰 단추가 생길 시설 명령 번호(게임 의뢰가 쓰는 번호), `Client`는 현장·완료 대사를 말하는 인물, `Title`은 64자 이하 단추 이름입니다.
-- 게임 문구에는 의뢰마다 수락·현장·완료 세 줄이 `dialogBase`부터 등록 순서대로 있어야 합니다. 수락 대사는 `host`가 말합니다.
-- 매달 `offers`개까지 목록에 뜨고 수락에 행동력 `cost`가 듭니다. 의뢰를 마치면 `TavernMissionCompleted` 사건이 `value`에 의뢰 번호를 담아 옵니다.
-- 도시 목록 칸은 다섯 개입니다. 모드 의뢰는 빈 칸에만 들어가 원작 의뢰를 밀어내지 않습니다. `MayEvict = true`인 의뢰만 빈 칸이 없을 때 원작 의뢰 칸을 차지합니다.
-
-```csharp
-static Boolean SetOffers(IReadOnlyList<UInt16> ids)
-```
-
-이번 달 목록에 올릴 의뢰 번호를 모드가 정합니다. 등록한 번호만, `offers`개까지 받습니다. 달이 바뀌면 효력이 끝나 매니저가 스스로 고르므로 `World.MonthChanged`와 `World.SessionStarted`에서 다시 부릅니다. 빈 목록이면 매니저 고르기로 돌아갑니다. 같은 시설 명령의 의뢰를 함께 내면 단추 하나를 두고 겹치니 피합니다.
 
 ### `TrainingLevel`
 
@@ -1877,12 +1937,13 @@ readonly Byte Opened
 
 ```csharp
 static Byte[] ReadResource(UInt32 archiveHash, Int64 recordOffset)
+static Byte[] ReadTexture(String gameDirectory, UInt32 textureKey)
 ```
 
 ### `UiRow`
 
 ```csharp
-UiRow(Int32 Action, String Label, String Text, Int32 Height = 64, Boolean Enabled = True, Int32 Tab = 0)
+UiRow(Int32 Action, String Label, String Text, Int32 Height = 64, Boolean Enabled = true, Int32 Tab = 0)
 Int32 Action { get; set; }
 Boolean Enabled { get; set; }
 Int32 Height { get; set; }
@@ -1982,7 +2043,7 @@ const String TalkCompleted = communicate.talk.completed
 ### `WorldSaveData`
 
 ```csharp
-T Get<T>(String key)
+T? Get<T>(String key)
 Void Set<T>(String key, T value)
 ```
 
@@ -2065,7 +2126,7 @@ Void Dispose()
 | 59 | `SetFormButtonIcon` | 양식 단추의 그림을 지정 |
 | 60 | `ReadArchiveResource` | 게임 자료 묶음의 자원 바이트를 읽음 |
 | 61 | `SetJewelForceMask` | 보주 강제 효과 비트 묶음을 전달 |
-| 62 | `SetTraitCatalog` | 기재 1~254의 정의 배열을 전달. 항목당 효과 여섯 칸 |
+| 62 | `SetTraitCatalog` | 기재 1–254의 정의 배열을 전달. 항목당 효과 여섯 칸 |
 | 63 | `SetDialogTabs` | 탭 이름들과 행별 탭 번호를 전달 |
 | 64 | `SetRowBadge` | 그림 번호·폭·높이·색상으로 행 배지를 지정 |
 | 65 | `SetOptionsTab` | 소유 번호와 선택 행을 등록. 관리 모드 전용 |
