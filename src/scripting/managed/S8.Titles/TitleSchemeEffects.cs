@@ -78,7 +78,7 @@ public sealed partial class TitleMod
         {
             if (CheckTimed(context, scheme, context.Force, CitiesOf(context.Force)) is { } reason)
             {
-                EventEffects.Say(World, context.Officer, reason);
+                RefuseFromMenu(reason);
                 return;
             }
             World.Confirm($"{scheme.Name}을 발동하시겠습니까?\n(재고 1 · 행동력 {SchemeOperations.UseActionPoints} · {(scheme.Months > 0 ? $"{scheme.Months}개월" : "즉시")})",
@@ -118,7 +118,7 @@ public sealed partial class TitleMod
     {
         if (candidates.Count == 0)
         {
-            EventEffects.Say(World, context.Officer, "이웃한 적 도시가 없습니다.");
+            RefuseFromMenu("이웃한 적 도시가 없습니다.");
             return;
         }
         var forces = candidates.Where(candidate => candidate.Reason is null).Select(candidate => candidate.Force)

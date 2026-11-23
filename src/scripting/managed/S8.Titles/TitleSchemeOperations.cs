@@ -220,7 +220,7 @@ public sealed partial class TitleMod
         var choices = AlienationCandidates(context, [context.City], OfficersByForce());
         if (choices.Count == 0)
         {
-            EventEffects.Say(World, context.Officer, "이웃한 적 도시가 없습니다.");
+            RefuseFromMenu("이웃한 적 도시가 없습니다.");
             return;
         }
 
@@ -241,6 +241,15 @@ public sealed partial class TitleMod
         string picture = Asset("scheme-caption.g1t");
         World.SetHeaderCaption(shown && File.Exists(picture) ? File.ReadAllBytes(picture) : null, raise);
     }
+
+    // 일람에서 고른 비책을 쓸 수 없는 까닭을 말한다. 일람이 닫히는 도중에 띄운 대사는 화면에 나오지 않으므로
+    // 다른 발동과 같은 길(RunFromMenu)로 평정 화면이 한가해진 뒤에 띄운다.
+    private void RefuseFromMenu(string reason) =>
+        RunFromMenu(current =>
+        {
+            EventEffects.Say(World, current.Officer, reason);
+            AskPendingCounter();
+        });
 
     private void RunFromMenu(System.Action<WorkContext> use)
     {
