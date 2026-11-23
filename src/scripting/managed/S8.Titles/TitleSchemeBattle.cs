@@ -64,8 +64,8 @@ public sealed partial class TitleMod
         ProbeSchemeBattle($"출진 직전 {march.OriginCity}→{march.TargetCity} 세력 {attacker}→{defender}");
         var use = UseAiCutoff(march, attacker, defender);
         int month = SchemeMonth();
-        bool defenderCut = SchemeEffects.IsCutOff(activeEffects, march.TargetCity, month);
-        bool attackerCut = SchemeEffects.IsCutOff(activeEffects, march.OriginCity, month);
+        bool defenderCut = SchemeEffects.IsCutOff(activeEffects, defender, month);
+        bool attackerCut = SchemeEffects.IsCutOff(activeEffects, attacker, month);
         if (defenderCut || attackerCut)
         {
             World.LimitMarchRelief(SchemeEffects.CutoffReliefSoldiers, SchemeEffects.CutoffReliefUnits, defenderCut, attackerCut);

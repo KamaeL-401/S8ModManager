@@ -53,9 +53,10 @@ public static class SchemeEffects
     // 절도에 걸린 세력의 원군(12PK 와 같다): 한 부대가 데려오는 병사와 한 전투에 나서는 부대 수의 한도.
     public const int CutoffReliefSoldiers = 3000, CutoffReliefUnits = 4;
 
-    // 이 도시가 이번 달에 절도에 걸려 있는가(걸린 세력의 도시 전부). 누가 걸었든 그 세력의 원군은 묶여 있다.
-    public static bool IsCutOff(IReadOnlyList<ActiveEffect> active, ushort city, int month) =>
-        active.Any(effect => effect.Scheme == Cutoff && effect.Until >= month && Array.IndexOf(effect.Cities, city) >= 0);
+    // 이 세력이 이번 달에 절도에 걸려 있는가. 누가 걸었든 그 세력의 원군은 묶여 있다. 도시가 아니라 세력으로
+    // 가리므로 건 뒤에 얻은 도시도 걸리고 빼앗긴 도시는 풀린다.
+    public static bool IsCutOff(IReadOnlyList<ActiveEffect> active, byte force, int month) =>
+        active.Any(effect => effect.Scheme == Cutoff && effect.Until >= month && effect.Target == force);
 
     public static TimedScheme? Find(string id) => All.FirstOrDefault(scheme => scheme.Id == id);
 
