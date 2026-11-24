@@ -50,7 +50,8 @@ public static class SchemeEffects
     public const int GranaryPercent = 20;
     public const int ThrongPercent = 20;
     public const int RallyPercent = 10;
-    public const int ChainPercent = 70;
+    // 70 이면 이동 예산 60 이 18 로 줄어 위임한 부대가 30일 동안 한 칸도 못 움직였다. 초안은 절반.
+    public const int ChainPercent = 50;
 
     public static IReadOnlyList<TimedScheme> All { get; } =
     [

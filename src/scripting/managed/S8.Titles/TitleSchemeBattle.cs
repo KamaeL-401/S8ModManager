@@ -62,16 +62,28 @@ public sealed partial class TitleMod
 
     private void GrantPlayerForProbe()
     {
-        if (File.Exists(SchemeBattleProbe) && File.ReadAllText(SchemeBattleProbe).Split().Contains("mine") && PlayerForce() is { } force)
+        if (!File.Exists(SchemeBattleProbe) || PlayerForce() is not { } force)
+            return;
+        string[] words = File.ReadAllText(SchemeBattleProbe).Split();
+        if (words.Contains("mine"))
             GrantForProbe(force);
+        // hurt: 플레이어 세력의 첫 도시에 부상병 2,000명을 한 번 둔다(치유를 화면에서 보기 위한 시험용).
+        if (words.Contains("hurt") && !probeHurt && CitiesOf(force).FirstOrDefault() is > 0 and var city)
+        {
+            probeHurt = true;
+            World.SaveData.Set(WoundedKey, Wounded.Add(LoadWounded(), city, 2000));
+            ProbeSchemeBattle($"시험용 부상병: 도시 {city} 2000");
+        }
     }
+
+    private bool probeHurt;
 
     private void GrantForProbe(byte force)
     {
         if (!File.Exists(SchemeBattleProbe) ||
             File.ReadAllText(SchemeBattleProbe).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not ["grant", .. var words])
             return;
-        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager"))];
+        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt"))];
         string[] ids = listed.Length > 0 ? listed : [SchemeEffects.Cutoff];
         var state = LoadSchemes();
         string key = force.ToString();

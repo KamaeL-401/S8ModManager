@@ -201,7 +201,7 @@ internal static class SchemeEffectsChecks
             "용중·고무를 자기 세력에만 쓸 수 있지 않습니다.");
         checks += 4;
 
-        // 독천·연환·무책: 걸린 세력에만, 기간 동안만 걸린다. 연환은 이동 예산의 70%를 빼고 무책은 전법 횟수를 1 줄인다
+        // 독천·연환·무책: 걸린 세력에만, 기간 동안만 걸린다. 연환은 이동 예산의 절반을 빼고 무책은 전법 횟수를 1 줄인다
         var poison = Use(SchemeEffects.Poison, ready, ops, none);
         Expect(SchemeEffects.IsUnder(poison.Effects.Active, SchemeEffects.Poison, Them, Month + 2) &&
                !SchemeEffects.IsUnder(poison.Effects.Active, SchemeEffects.Poison, Them, Month + 3) &&
@@ -209,11 +209,11 @@ internal static class SchemeEffectsChecks
                SchemeEffects.Find(SchemeEffects.Poison)!.Counter == SchemeEffects.PoisonGuard,
             "독천이 걸린 세력에 석 달 동안만 걸리지 않았습니다.");
         var chain = Use(SchemeEffects.Chain, ready, ops, none);
-        Expect(SchemeEffects.ChainDelta(chain.Effects.Active, Them, Month + 1, 60) == -42 &&
+        Expect(SchemeEffects.ChainDelta(chain.Effects.Active, Them, Month + 1, 60) == -30 &&
                SchemeEffects.ChainDelta(chain.Effects.Active, Them, Month + 2, 60) == 0 &&
                SchemeEffects.ChainDelta(chain.Effects.Active, Us, Month, 60) == 0 &&
                SchemeEffects.ChainDelta(poison.Effects.Active, Them, Month, 60) == 0,
-            "연환이 걸린 세력의 이동 예산을 두 달 동안만 70% 줄이지 않았습니다.");
+            "연환이 걸린 세력의 이동 예산을 두 달 동안만 절반으로 줄이지 않았습니다.");
         var artless = Use(SchemeEffects.Artless, ready, ops, none);
         Expect(SchemeEffects.ArtlessUses(artless.Effects.Active, Them, Month, 1) == 0 &&
                SchemeEffects.ArtlessUses(artless.Effects.Active, Them, Month + 1, 3) == 2 &&

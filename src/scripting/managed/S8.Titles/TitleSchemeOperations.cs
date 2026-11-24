@@ -127,8 +127,20 @@ public sealed partial class TitleMod
                 var region = AlienationRegion(launchCity, force, officers.GetValueOrDefault(force) ?? []);
                 return new AlienationCandidate(launchCity, force, region, SchemeOperations.CheckAlienation(schemes, ops,
                     context.Force, context.HasAuthority, context.OfficerActionPoints, force, region, month),
-                    Hostility: 100 - World.City(launchCity).ForceFriendship(force));
+                    Hostility: HostilityToward(launchCity, context.Force, force));
             })).ToList();
+    }
+
+    // 우호도 표에서 읽히는 칸은 세력 번호 1~51 뿐이다. 새로 세운 세력(101부터)이 상대면 같은 값을 상대 쪽 표에서
+    // 읽는다(우호도는 두 세력 표에 같이 적힌다). 둘 다 그 밖이면 중간으로 본다.
+    private int HostilityToward(ushort launchCity, byte own, byte target)
+    {
+        const byte lastTabledForce = 51;
+        if (target <= lastTabledForce)
+            return 100 - World.City(launchCity).ForceFriendship(target);
+        return own <= lastTabledForce && CitiesOf(target).FirstOrDefault() is > 0 and var theirs
+            ? 100 - World.City(theirs).ForceFriendship(own)
+            : 50;
     }
 
     private string CityName(ushort city) =>

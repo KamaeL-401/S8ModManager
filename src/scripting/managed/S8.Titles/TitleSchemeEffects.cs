@@ -349,6 +349,8 @@ public sealed partial class TitleMod
         var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
         var schemes = LoadSchemes();
         int month = SchemeMonth();
+        if (WoundedOf(force) is >= 1000 and var wounded)
+            ProbeSchemeBattle($"AI 차례: 세력 {force} 부상병 {wounded} 재고 {string.Join(",", SchemeEffects.All.Where(scheme => SchemeWorkshop.StockOf(schemes, force, scheme.Id) >= 1).Select(scheme => scheme.Id))}");
         foreach (var scheme in SchemeAi.TimedOrder.Where(scheme => SchemeWorkshop.StockOf(schemes, force, scheme.Id) >= 1))
         {
             if (scheme.Id == SchemeEffects.Seal && !SchemeAi.MaySeal(force, month))
@@ -360,15 +362,18 @@ public sealed partial class TitleMod
                 continue;
             if (scheme.Target == TimedTarget.Self)
             {
-                if (CheckTimed(context, scheme, force, cities) is not null)
+                if (CheckTimed(context, scheme, force, cities) is { } refused)
+                {
+                    ProbeSchemeBattle($"AI {scheme.Name} 못 씀: 세력 {force} {refused}");
                     continue;
+                }
                 UseTimed(context, scheme, lordCity, force);
                 return true;
             }
 
             var choice = cities.Order().SelectMany(launch => World.City(launch).AdjacentCityIds.Select(CityForce)
                     .OfType<byte>().Where(target => target != force).Distinct()
-                    .Select(target => (launch, target, hostility: 100 - World.City(launch).ForceFriendship(target))))
+                    .Select(target => (launch, target, hostility: HostilityToward(launch, force, target))))
                 .Where(candidate => CheckTimed(context, scheme, candidate.target,
                     TimedCities(scheme, candidate.launch, force, candidate.target)) is null)
                 .Where(candidate => scheme.Id != SchemeEffects.Poison || WoundedOf(candidate.target) >= AiWoundedMinimum)

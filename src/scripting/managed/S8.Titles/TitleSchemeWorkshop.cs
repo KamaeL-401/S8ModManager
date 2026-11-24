@@ -10,6 +10,9 @@ public sealed partial class TitleMod
     private const string LoyaltyPenaltyKey = "s8.pungun.loyaltyPenalties.v1";
 
     // 수치는 기획서 v0.2 시험값. 연구·준비 자리는 비책과 방책이 함께 쓴다.
+    // 비용은 (금, 행동력, 개월)이고 앞이 연구, 뒤가 준비다. 기준은 비책 2400·20·3 / 800·10·1, 방책 1200·15·1 / 450·10·1.
+    // 초안(2026-11-24, 사용자 의견을 받아 고칠 값): 치유는 한 번 쓰고 끝나 기준보다 싸게, 연환·무책은 화면 전투를
+    // 좌우하고 막는 방책이 없어 기준보다 비싸게, 독천은 기준 그대로.
     private static readonly SchemeDefinition[] Schemes =
     [
         new(SchemeOperations.Alienation, "이간", "인접한 적 도시권의 장수들 충성을 3씩 낮추려 시도합니다.",
@@ -41,15 +44,15 @@ public sealed partial class TitleMod
         new(SchemeEffects.Rally, "고무", "세력 모든 부대의 공격과 방어를 2개월 동안 10% 올립니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
         new(SchemeEffects.Heal, "치유", "세력의 도시에 남아 있는 부상병을 모두 바로 병력으로 되돌립니다.",
-            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+            new SchemeCost(1800, 15, 2), new SchemeCost(600, 10, 1), 2),
         new(SchemeEffects.Poison, "독천", "적 세력 하나의 부상병이 3개월 동안 낫지 못하고 죽게 합니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
         new(SchemeEffects.PoisonGuard, "독천 방책", "적의 독천을 당하는 순간 확률로 막습니다.",
             new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
-        new(SchemeEffects.Chain, "연환", "적 세력 하나의 모든 부대 이동력을 2개월 동안 70% 줄입니다.",
-            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+        new(SchemeEffects.Chain, "연환", "적 세력 하나의 모든 부대 이동력을 2개월 동안 절반으로 줄입니다.",
+            new SchemeCost(3000, 20, 3), new SchemeCost(1000, 10, 1), 2),
         new(SchemeEffects.Artless, "무책", "적 세력 하나의 모든 부대가 전법마다 쓸 수 있는 횟수를 2개월 동안 1씩 줄입니다.",
-            new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
+            new SchemeCost(3000, 20, 3), new SchemeCost(1000, 10, 1), 2),
     ];
 
     private int schemeMenu;

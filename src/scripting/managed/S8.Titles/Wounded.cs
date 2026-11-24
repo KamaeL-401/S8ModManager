@@ -70,8 +70,9 @@ public static class Wounded
     public static (WoundedState State, IReadOnlyDictionary<ushort, int> Recovered) Heal(WoundedState state, byte force,
         Func<ushort, byte?> forceOf) => Return(state, forceOf, held => held.Force == force ? held.Count : 0);
 
-    // 치유를 AI 가 쓸 만한 부상병 수.
-    public const int AiHealMinimum = 3000;
+    // 치유를 AI 가 쓸 만한 부상병 수(독천은 대상 세력의 부상병이 이만큼일 때). 초안: 3,000 이면 시험 판 열두 달 동안
+    // 한 번도 닿지 않았다(달마다 30%씩 나아, AI 차례가 올 때는 1,200~2,200명이었다).
+    public const int AiHealMinimum = 2000;
 
     public static int Total(WoundedState state, byte force) =>
         state.Cities.Values.Where(held => held.Force == force).Sum(held => held.Count);
