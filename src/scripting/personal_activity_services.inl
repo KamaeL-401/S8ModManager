@@ -430,6 +430,28 @@ void show_council_menu(bool visible) {
   menu.hidden = !visible;
 }
 
+// Swaps the council's 상주 command row for the 통상 one, as the game's tab switch (1636320) does after it
+// has written root +7280: 167C000 sends the shown row out and 167C1F0 brings the other one in. The game
+// leaves the second half to the menu's update (167BB33), but a mod's command runs with the menu hidden,
+// and with 167C000 alone the row was seen to stay away, so both halves are called here. The menu
+// hangs off the council state at module +2E99460 (+10), as 1D08780 reads it; +21C is the shown row's
+// index (1 = 상주) and +1A0 holds the two rows, of which the fill hook saw one.
+void leave_petition_row() {
+  const auto &seen = council_menu;
+  std::uintptr_t vtable = 0;
+  std::byte *menu = nullptr, *row = nullptr;
+  int shown = 0;
+  auto *council = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E99460), 0);
+  if (council)
+    guarded_copy(&menu, council + 0x10, sizeof(menu));
+  if (!menu || !seen.owner || !guarded_copy(&vtable, seen.owner, sizeof(vtable)) || vtable != seen.vtable ||
+      !guarded_copy(&shown, menu + 0x21C, sizeof(shown)) || shown != 1 ||
+      !guarded_copy(&row, menu + 0x1A8, sizeof(row)) || row != seen.owner)
+    return;
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x167C000)(menu);
+  reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x167C1F0)(menu, 0);
+}
+
 void *map_copy(const MapCallable *self, void *where) { return new (where) MapCallable(*self); }
 void map_call(MapCallable *self, void *) {
   if (!self->cities)

@@ -218,6 +218,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   }
 
   if (request.kind == 16) {
+    void leave_petition_row();
     auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
     if (!root || native_field<void *>(root, 0xE0) != record)
       return static_cast<int>(Status::InvalidBinding);
@@ -229,10 +230,13 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
       // petition scene instead of bringing the menu back. A mod has no such scene, so +7281 stays clear and
       // the tab stays where it is: clearing +7280 here leaves the 상주 command row under a 통상 tab, because
       // only the game's tab switch (1636320) rebuilds the row. The one exception is the last petition, where
-      // a tab left on would let 192A140 run further commands without taking anything.
+      // a tab left on would let 192A140 run further commands without taking anything: the tab goes back to
+      // 통상 and the row is swapped with it.
       petitions = static_cast<std::uint8_t>(value);
-      if (!petitions)
+      if (!petitions && native_field<std::uint8_t>(root, 0x7280)) {
         native_field<std::uint8_t>(root, 0x7280) = 0;
+        leave_petition_row();
+      }
     }
     return petitions;
   }
