@@ -143,6 +143,11 @@ public sealed partial class TitleMod
             : 50;
     }
 
+    // 그 도시들과 길로 이어진 다른 세력들.
+    private List<byte> NeighbourForces(byte own, IEnumerable<ushort> cities) =>
+        cities.SelectMany(city => World.City(city).AdjacentCityIds).Select(CityForce).OfType<byte>()
+            .Where(force => force != own).Distinct().Order().ToList();
+
     private string CityName(ushort city) =>
         World.TryGetCity(city)?.GetComponent<CityComponent>()?.Name ?? $"도시 {city}";
 
@@ -166,19 +171,28 @@ public sealed partial class TitleMod
         string Line(string id, int months, string summary) =>
             $"{SchemeWorkshop.StockOf(schemes, context.Force, id)}\t" +
             $"{(months > 0 ? $"{months}개월" : "즉시")}\t{summary.Replace('\n', ' ')}";
+        // 이웃한 적에게 거는 비책은 걸 상대가 이웃에 있을 때만 올린다. 걸 데가 없는 비책은 목록에 나오지 않는다.
+        bool cityHasEnemy = NeighbourForces(context.Force, [context.City]).Count > 0;
+        bool forceHasEnemy = cityHasEnemy || NeighbourForces(context.Force, CitiesOf(context.Force)).Count > 0;
+        bool Reachable(TimedScheme scheme) => scheme.Target switch
+        {
+            TimedTarget.Self => true,
+            TimedTarget.EnemyForce => forceHasEnemy,
+            _ => cityHasEnemy,
+        };
         var entries = new List<(string Name, string Text, SchemeCard Card, System.Action Use)>();
-        if (SchemeWorkshop.StockOf(schemes, context.Force, SchemeOperations.Alienation) >= 1)
+        if (cityHasEnemy && SchemeWorkshop.StockOf(schemes, context.Force, SchemeOperations.Alienation) >= 1)
             entries.Add(("이간지책", Line(SchemeOperations.Alienation, 0, alienationSummary),
                 new SchemeCard(SchemeOperations.Alienation),
                 () => ChooseAlienationTarget(context)));
         foreach (var scheme in SchemeEffects.All)
-            if (SchemeWorkshop.StockOf(schemes, context.Force, scheme.Id) >= 1)
+            if (Reachable(scheme) && SchemeWorkshop.StockOf(schemes, context.Force, scheme.Id) >= 1)
                 entries.Add((scheme.Name, Line(scheme.Id, scheme.Months, scheme.Summary),
                     new SchemeCard(scheme.Title),
                     () => ChooseTimedTarget(context, scheme)));
         if (entries.Count == 0)
         {
-            EventEffects.Say(World, context.Officer, "준비해 둔 비책이 없습니다. 공방에서 먼저 준비해야 합니다.");
+            RefuseFromMenu("지금 쓸 수 있는 비책이 없습니다. 공방에서 준비해 두었는지, 걸 상대가 이웃에 있는지 살펴야 합니다.");
             return;
         }
 

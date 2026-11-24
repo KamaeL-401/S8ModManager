@@ -74,6 +74,10 @@ public sealed partial class TitleMod
             World.SaveData.Set(WoundedKey, Wounded.Add(LoadWounded(), city, 2000));
             ProbeSchemeBattle($"시험용 부상병: 도시 {city} 2000");
         }
+        // noprivilege: 주인공의 특권을 모두 쓴다(특권 없는 일반 장수의 거절을 화면에서 보기 위한 시험용).
+        if (words.Contains("noprivilege") && World.Protagonist?.GetComponent<OfficerComponent>() is { } self)
+            for (var officer = World.Officer(self.Id); officer.Privileges > 0;)
+                officer.SpendPrivilege();
     }
 
     private bool probeHurt;
@@ -83,7 +87,7 @@ public sealed partial class TitleMod
         if (!File.Exists(SchemeBattleProbe) ||
             File.ReadAllText(SchemeBattleProbe).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not ["grant", .. var words])
             return;
-        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt"))];
+        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege"))];
         string[] ids = listed.Length > 0 ? listed : [SchemeEffects.Cutoff];
         var state = LoadSchemes();
         string key = force.ToString();

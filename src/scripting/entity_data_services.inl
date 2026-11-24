@@ -18,7 +18,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   const auto request = *static_cast<const Request *>(data);
   const bool reading = operation == Operation::ReadEntityValue;
   const bool adding = operation == Operation::AddEntityValue;
-  if (!request.session || request.session > INT64_MAX || request.kind > 15 ||
+  if (!request.session || request.session > INT64_MAX || request.kind > 16 ||
       (reading && request.value != 0) ||
       (adding && (request.value < INT32_MIN || request.value > INT32_MAX)) ||
       (!reading && !adding && (request.value < 0 || request.value > UINT32_MAX)))
@@ -143,6 +143,11 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
       return static_cast<int>(Status::InvalidApi);
     maximum = 255;
     break;
+  case 16: // 상주: 0 = the protagonist's petitions left (root +7229), 1 = whether the 상주 tab is on (read only).
+    if (index > 1 || (index == 1 && !reading))
+      return static_cast<int>(Status::InvalidApi);
+    maximum = 4;
+    break;
   case 11: // Adjacent city link 0..5 (CityData +20, see ai_services.inl); 0 when empty.
     if (!reading || index >= 6)
       return static_cast<int>(Status::InvalidApi);
@@ -203,17 +208,33 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   }
 
   if (request.kind == 14) {
-    // 192A140 takes one for every council command: from the officer running the council (+ED, at most 15), or,
-    // while root +7280 is set, from root +7229 (at most 4) with +7281 marking that one was spent.
-    auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
-    const bool shared = root && native_field<std::uint8_t>(root, 0x7280);
-    auto &points = shared ? native_field<std::uint8_t>(root, 0x7229) : native_field<std::uint8_t>(record, 0xED);
-    if (!reading) {
-      points = static_cast<std::uint8_t>(std::min(value, shared ? 4u : 15u));
-      if (shared)
-        native_field<std::uint8_t>(root, 0x7281) = 1;
-    }
+    // OfficerData +ED, at most 15. 192A140 takes one per council command in the ordinary (통상) tab.
+    // In the 상주 tab (root +7280) the game takes a petition (root +7229) instead and sets root +7281, after
+    // which 1D08780 leaves the council menu hidden for the petition scene. Never touch those here.
+    auto &points = native_field<std::uint8_t>(record, 0xED);
+    if (!reading)
+      points = static_cast<std::uint8_t>(std::min(value, 15u));
     return points;
+  }
+
+  if (request.kind == 16) {
+    auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+    if (!root || native_field<void *>(root, 0xE0) != record)
+      return static_cast<int>(Status::InvalidBinding);
+    if (index == 1)
+      return native_field<std::uint8_t>(root, 0x7280) ? 1 : 0;
+    auto &petitions = native_field<std::uint8_t>(root, 0x7229);
+    if (!reading) {
+      // The game's own petition (192A140) also sets root +7281, and 1D08780 then hands the council to the
+      // petition scene instead of bringing the menu back. A mod has no such scene, so +7281 stays clear and
+      // the tab stays where it is: clearing +7280 here leaves the 상주 command row under a 통상 tab, because
+      // only the game's tab switch (1636320) rebuilds the row. The one exception is the last petition, where
+      // a tab left on would let 192A140 run further commands without taking anything.
+      petitions = static_cast<std::uint8_t>(value);
+      if (!petitions)
+        native_field<std::uint8_t>(root, 0x7280) = 0;
+    }
+    return petitions;
   }
 
   if (request.kind == 15) {

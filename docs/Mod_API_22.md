@@ -1466,10 +1466,12 @@ Int64 Gold { get; set; }
 UInt16 Id { get; }
 Int32 Infamy { get; set; }
 Int32 Intelligence { get; set; }
+Boolean IsPetitioning { get; }
 Int32 Leadership { get; set; }
 Int32 Loyalty { get; }
 Int32 LoyaltyPenalty { get; set; }
 Int32 MartialFame { get; set; }
+Int32 Petitions { get; set; }
 Int32 Politics { get; set; }
 Int32 Privileges { get; }
 UInt64 Session { get; }

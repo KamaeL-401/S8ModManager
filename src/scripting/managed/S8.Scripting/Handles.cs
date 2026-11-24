@@ -44,6 +44,17 @@ public readonly struct Officer : IEquatable<Officer>
     // 특권: the protagonist's privileges. Only the protagonist has them; any other officer is an invalid binding.
     public int Privileges => checked((byte)Read(EntityValueKind.Privileges));
 
+    // 상주 0..4: the protagonist's petitions left this council. Only the protagonist has them. Setting it to 0
+    // also leaves the 상주 tab.
+    public int Petitions
+    {
+        get => checked((byte)Read(EntityValueKind.Petitions));
+        set => Write(EntityValueKind.Petitions, 0, Clamp(value, 4));
+    }
+
+    // Whether the council's 상주 tab is on: the game then takes a petition per command instead of 전략P.
+    public bool IsPetitioning => Read(EntityValueKind.Petitions, 1) != 0;
+
     // Spends one privilege the way the game does (count, usage counter and notices).
     public void SpendPrivilege() => Write(EntityValueKind.Privileges, 0, Privileges - 1);
 

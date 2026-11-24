@@ -72,27 +72,45 @@ public sealed partial class TitleMod
             _ => RegionOf(launchCity, targetForce),
         };
 
-    // 발동은 평정의 명령 하나다. 플레이어가 평정에서 쓰면 그 평정을 여는 주인공의 전략P 하나를 치른다.
+    // 발동은 평정의 명령 하나다. 플레이어가 평정에서 쓰면 게임의 평정 명령과 같은 것을 치른다:
+    //   「통상」 탭: 주인공의 전략P 하나. 군주도 그 도시의 태수도 아니면 특권 하나를 더(원작의 특권 제안).
+    //   「상주」 탭: 상주 하나만. 전략P 와 특권은 치르지 않는다.
     // AI 세력의 발동과, 출진에 딸려 걸리는 발동(command: false)은 치르지 않는다.
     private bool SpendsCommand(WorkContext context, bool command) => command && context.Force == PlayerForce();
 
-    private int CommandPoints(WorkContext context, bool command = true) => SpendsCommand(context, command)
-        ? World.Officer(context.Officer).StrategyPoints
+    private bool Petitions(WorkContext context, bool command = true) =>
+        SpendsCommand(context, command) &&
+        World.Protagonist?.GetComponent<OfficerComponent>()?.Id == context.Officer &&
+        World.Officer(context.Officer).IsPetitioning;
+
+    private int CommandPoints(WorkContext context, bool command = true) =>
+        Petitions(context, command) ? World.Officer(context.Officer).Petitions
+        : SpendsCommand(context, command) ? World.Officer(context.Officer).StrategyPoints
         : SchemeOperations.UseStrategyPoints;
 
-    // 군주도 그 도시의 태수도 아닌 주인공은 특권 하나를 더 치르고 지시한다(원작의 특권 제안과 같은 값).
     private bool UsesPrivilege(WorkContext context, bool command = true) =>
-        SpendsCommand(context, command) && !context.HasAuthority &&
+        SpendsCommand(context, command) && !context.HasAuthority && !Petitions(context, command) &&
         World.Protagonist?.GetComponent<OfficerComponent>()?.Id == context.Officer;
 
     private bool MayCommand(WorkContext context, bool command = true) =>
-        context.HasAuthority || (UsesPrivilege(context, command) && World.Officer(context.Officer).Privileges >= 1);
+        context.HasAuthority || Petitions(context, command) ||
+        (UsesPrivilege(context, command) && World.Officer(context.Officer).Privileges >= 1);
+
+    // 확인 창에 적는 값.
+    private string CommandCost(WorkContext context) =>
+        Petitions(context) ? "상주 1"
+        : $"전략P {SchemeOperations.UseStrategyPoints}{(UsesPrivilege(context) ? ", 특권 1" : "")}";
 
     private void SpendCommand(WorkContext context, int points, bool command = true)
     {
         if (!SpendsCommand(context, command))
             return;
         var executor = World.Officer(context.Officer);
+        if (Petitions(context, command))
+        {
+            executor.Petitions = points - 1;
+            return;
+        }
         executor.StrategyPoints = points - SchemeOperations.UseStrategyPoints;
         if (UsesPrivilege(context, command))
             executor.SpendPrivilege();
@@ -114,7 +132,7 @@ public sealed partial class TitleMod
                 RefuseFromMenu(reason);
                 return;
             }
-            World.Confirm($"{scheme.Name}을 발동하시겠습니까?\n(재고 1, 전략P {SchemeOperations.UseStrategyPoints}{(UsesPrivilege(context) ? ", 특권 1" : "")}, {(scheme.Months > 0 ? $"{scheme.Months}개월" : "즉시")})",
+            World.Confirm($"{scheme.Name}을 발동하시겠습니까?\n(재고 1, {CommandCost(context)}, {(scheme.Months > 0 ? $"{scheme.Months}개월" : "즉시")})",
                 yes =>
                 {
                     if (yes)
@@ -129,11 +147,10 @@ public sealed partial class TitleMod
             return;
         }
 
-        var forces = World.City(context.City).AdjacentCityIds.Select(CityForce).OfType<byte>()
-            .Where(force => force != context.Force).Distinct().Order().ToList();
+        var forces = NeighbourForces(context.Force, [context.City]);
         if (forces.Count == 0)
         {
-            EventEffects.Say(World, context.Officer, "이웃한 적 도시가 없습니다.");
+            RefuseFromMenu("이웃한 적 도시가 없습니다.");
             return;
         }
 
@@ -158,7 +175,7 @@ public sealed partial class TitleMod
             .Distinct().ToList();
         if (forces.Count == 0)
         {
-            EventEffects.Say(World, context.Officer, candidates[0].Reason!);
+            RefuseFromMenu(candidates[0].Reason!);
             return;
         }
 
@@ -188,8 +205,7 @@ public sealed partial class TitleMod
     // 이어진 세력이다. 지도는 일람 창을 닫고 평정 화면이 한가해졌을 때 띄운다(RunFromMenu).
     private void ChooseTimedForce(WorkContext context, TimedScheme scheme)
     {
-        var neighbours = CitiesOf(context.Force).SelectMany(city => World.City(city).AdjacentCityIds)
-            .Select(CityForce).OfType<byte>().Where(force => force != context.Force).Distinct().Order().ToList();
+        var neighbours = NeighbourForces(context.Force, CitiesOf(context.Force));
         UseOnNeighbour(context, scheme.Name,
             neighbours.Select(force => (force, CheckTimed(context, scheme, force, CitiesOf(force)))).ToList(),
             always: true, (current, target) => UseTimed(current, scheme, current.City, target));
