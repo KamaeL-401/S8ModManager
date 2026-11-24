@@ -39,7 +39,7 @@ public enum CityValue : uint
 internal enum EntityValueKind : uint
 {
     Stat, Gold, ActionPoints, Fame, Tactic, Skill, Personality, City, DistrictSentiment, InspectionCost, Loyalty,
-    AdjacentCity, LoyaltyPenalty, ForceFriendship
+    AdjacentCity, LoyaltyPenalty, ForceFriendship, StrategyPoints, Privileges
 }
 
 internal static unsafe class EntityData

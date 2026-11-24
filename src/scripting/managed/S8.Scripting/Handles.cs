@@ -34,6 +34,19 @@ public readonly struct Officer : IEquatable<Officer>
         set => Write(EntityValueKind.ActionPoints, 0, Clamp(value, byte.MaxValue));
     }
 
+    // 전략P 0..15: the council commands this officer may still give this quarter. The game takes one per command.
+    public int StrategyPoints
+    {
+        get => checked((byte)Read(EntityValueKind.StrategyPoints));
+        set => Write(EntityValueKind.StrategyPoints, 0, Clamp(value, 15));
+    }
+
+    // 특권: the protagonist's privileges. Only the protagonist has them; any other officer is an invalid binding.
+    public int Privileges => checked((byte)Read(EntityValueKind.Privileges));
+
+    // Spends one privilege the way the game does (count, usage counter and notices).
+    public void SpendPrivilege() => Write(EntityValueKind.Privileges, 0, Privileges - 1);
+
     // 충성 0..100. Lords and unaffiliated officers read 0. Read only: the game recalculates
     // loyalty and overwrites any direct write; lower it with LoyaltyPenalty instead.
     public int Loyalty => checked((byte)Read(EntityValueKind.Loyalty));

@@ -32,8 +32,8 @@ internal static class SchemeEffectsChecks
     };
 
     private static string? Check(string id, SchemeState schemes, SchemeOpsState ops, SchemeEffectsState effects,
-        byte target = Them, int month = Month, int actionPoints = 100, bool authority = true, ushort[]? cities = null) =>
-        SchemeEffects.Check(schemes, ops, effects, Scheme(id), Us, authority, actionPoints, target, cities ?? Region, month);
+        byte target = Them, int month = Month, int strategyPoints = 100, bool authority = true, ushort[]? cities = null) =>
+        SchemeEffects.Check(schemes, ops, effects, Scheme(id), Us, authority, strategyPoints, target, cities ?? Region, month);
 
     private static TimedResult Use(string id, SchemeState schemes, SchemeOpsState ops, SchemeEffectsState effects,
         byte target = Them, int seed = 1, bool counter = false, ushort[]? cities = null, int month = Month) =>
@@ -55,7 +55,7 @@ internal static class SchemeEffectsChecks
         Expect(Check(SchemeEffects.Plunder, ready, ops, none, target: Us) is not null, "자기 세력에 수탈을 쓸 수 있습니다.");
         Expect(Check(SchemeEffects.Seal, ready, ops, none, authority: false) is not null, "권한 없이 쓸 수 있습니다.");
         Expect(Check(SchemeEffects.Seal, Ready(stock: 0), ops, none) is not null, "재고 없이 쓸 수 있습니다.");
-        Expect(Check(SchemeEffects.Seal, ready, ops, none, actionPoints: 14) is not null, "행동력 14로 쓸 수 있습니다.");
+        Expect(Check(SchemeEffects.Seal, ready, ops, none, strategyPoints: 0) is not null, "전략 포인트 없이 쓸 수 있습니다.");
         Expect(Check(SchemeEffects.Plunder, ready, ops, none, cities: []) is not null, "대상 도시 없이 쓸 수 있습니다.");
         checks += 8;
 

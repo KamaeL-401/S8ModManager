@@ -36,8 +36,8 @@ internal static class SchemeOperationsChecks
     ];
 
     private static string? Check(SchemeState schemes, SchemeOpsState ops, IReadOnlyList<RegionCity>? region = null,
-        int month = Month, int actionPoints = 100, bool authority = true) =>
-        SchemeOperations.CheckAlienation(schemes, ops, Us, authority, actionPoints, Them, region ?? Region, month);
+        int month = Month, int strategyPoints = 100, bool authority = true) =>
+        SchemeOperations.CheckAlienation(schemes, ops, Us, authority, strategyPoints, Them, region ?? Region, month);
 
     public static int Run()
     {
@@ -49,7 +49,7 @@ internal static class SchemeOperationsChecks
         Expect(Check(ready, empty) is null, "조건을 갖췄는데 이간을 쓸 수 없습니다.");
         Expect(Check(ready, empty, authority: false) is not null, "권한 없이 이간을 쓸 수 있습니다.");
         Expect(Check(Ready(alienation: 0), empty) is not null, "재고 없이 이간을 쓸 수 있습니다.");
-        Expect(Check(ready, empty, actionPoints: 14) is not null, "행동력 14로 이간을 쓸 수 있습니다.");
+        Expect(Check(ready, empty, strategyPoints: 0) is not null, "전략 포인트 없이 이간을 쓸 수 있습니다.");
         Expect(Check(ready, empty, region: [Region[0]]) is null, "도시 하나뿐인 권역에 이간을 쓸 수 없습니다.");
         Expect(Check(ready, empty, region: []) is not null, "이어진 적 도시 없이 이간을 쓸 수 있습니다.");
         Expect(Check(ready, empty, region: [new(20, [201], 50), new(21, [], 50)]) is not null,

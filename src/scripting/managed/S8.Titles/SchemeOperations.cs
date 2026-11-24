@@ -26,7 +26,8 @@ public static class SchemeOperations
 {
     public const string Alienation = "alienation";
     public const string InternalWatch = "internal-watch";
-    public const int UseActionPoints = 15;
+    // 발동은 평정의 명령 하나다: 전략P 하나.
+    public const int UseStrategyPoints = 1;
     public const int ReuseMonths = 3;
     public const int OfficersPerCity = 2;
     public const int OfficersPerRegion = 6;
@@ -58,10 +59,10 @@ public static class SchemeOperations
             .Take(OfficersPerRegion).ToList();
 
     public static string? CheckAlienation(SchemeState schemes, SchemeOpsState ops, byte force, bool hasAuthority,
-        int actionPoints, byte targetForce, IReadOnlyList<RegionCity> region, int month)
+        int strategyPoints, byte targetForce, IReadOnlyList<RegionCity> region, int month)
     {
         if (!hasAuthority)
-            return "군주나 태수만 지시할 수 있습니다.";
+            return "군주나 태수가 아니면 특권이 있어야 합니다.";
         if (targetForce == force)
             return "자기 세력에는 쓸 수 없습니다.";
         if (SchemeEffects.IsSealed(ops, force, month))
@@ -70,8 +71,8 @@ public static class SchemeOperations
             return "먼저 이간 연구를 마쳐야 합니다.";
         if (SchemeWorkshop.StockOf(schemes, force, Alienation) < 1)
             return "준비된 이간이 없습니다.";
-        if (actionPoints < UseActionPoints)
-            return "행동력이 부족합니다.";
+        if (strategyPoints < UseStrategyPoints)
+            return "전략 포인트가 부족합니다.";
         if (ops.LastUse.TryGetValue(force.ToString(), out int used) && used == month)
             return "이번 달에는 이미 비책을 썼습니다.";
         if (ops.LastUse.TryGetValue($"{force}:{Alienation}", out int last) && month - last < ReuseMonths)

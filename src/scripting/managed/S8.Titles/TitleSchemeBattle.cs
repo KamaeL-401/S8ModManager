@@ -199,8 +199,8 @@ public sealed partial class TitleMod
         {
             var scheme = SchemeEffects.Find(id)!;
             var cities = CitiesOf(target);
-            if (CheckTimed(context, scheme, target, cities) is not null ||
-                ResolveTimed(context, scheme, lordCity, target, cities, counter: false, 0) is null)
+            if (CheckTimed(context, scheme, target, cities, command: false) is not null ||
+                ResolveTimed(context, scheme, lordCity, target, cities, counter: false, 0, command: false) is null)
                 continue;
             ProbeSchemeBattle($"{scheme.Name} 사용: 세력 {force}→{target} ({(attacking ? "공격" : "수비")})");
             if (againstPlayer && target == force)
@@ -245,7 +245,7 @@ public sealed partial class TitleMod
             !ReliefCities(march.TargetCity, defender).Any(city => World.City(city).Troops > 0))
             return null;
         var context = new WorkContext(attacker, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
-        if (CheckTimed(context, scheme, defender, cities) is not null)
+        if (CheckTimed(context, scheme, defender, cities, command: false) is not null)
             return null;
 
         var affiliation = CityAffiliationOf(cities[0]);
@@ -253,7 +253,7 @@ public sealed partial class TitleMod
             ? World.Officer(responder).Intelligence
             : SchemeOperations.DefaultDefenderIntelligence;
         if (ResolveTimed(context, scheme, march.OriginCity, defender, cities, AskCutoffGuard(context, scheme, defender, cities,
-                counterIntelligence), counterIntelligence) is not { } result)
+                counterIntelligence), counterIntelligence, command: false) is not { } result)
             return null;
         // 말하는 이는 그 출진을 이끄는 장수다. 게임이 알려 주지 않았거나 그 세력 사람이 아니면 군주가 말한다.
         ushort speaker = march.Commander != 0 &&
@@ -281,7 +281,7 @@ public sealed partial class TitleMod
         int chance = SchemeOperations.CounterChance(counterIntelligence, World.Officer(context.Officer).Intelligence);
         int stock = SchemeWorkshop.StockOf(LoadSchemes(), defender, scheme.Counter!);
         bool? answer = World.AskConfirm(
-            $"대응 방책 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}% · 재고 {stock}→{stock - 1})");
+            $"대응 방책 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})");
         ProbeSchemeBattle($"방책 물음: 답 {answer?.ToString() ?? "묻지 못함"}");
         return answer ?? true;
     }

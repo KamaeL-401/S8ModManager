@@ -121,10 +121,10 @@ public static class SchemeEffects
 
     // cities: 자기 세력용이면 자기 도시들, 적 세력용이면 대상 세력의 도시들, 도시권용이면 발동 도시에 이어진 대상 세력 도시들.
     public static string? Check(SchemeState schemes, SchemeOpsState ops, SchemeEffectsState effects, TimedScheme scheme,
-        byte force, bool hasAuthority, int actionPoints, byte targetForce, IReadOnlyList<ushort> cities, int month)
+        byte force, bool hasAuthority, int strategyPoints, byte targetForce, IReadOnlyList<ushort> cities, int month)
     {
         if (!hasAuthority)
-            return "군주나 태수만 지시할 수 있습니다.";
+            return "군주나 태수가 아니면 특권이 있어야 합니다.";
         if ((scheme.Target == TimedTarget.Self) != (targetForce == force))
             return scheme.Target == TimedTarget.Self ? "자기 세력에만 쓸 수 있습니다." : "자기 세력에는 쓸 수 없습니다.";
         if (IsSealed(ops, force, month))
@@ -133,8 +133,8 @@ public static class SchemeEffects
             return $"먼저 {scheme.Name} 연구를 마쳐야 합니다.";
         if (SchemeWorkshop.StockOf(schemes, force, scheme.Id) < 1)
             return $"준비된 {scheme.Name}이 없습니다.";
-        if (actionPoints < SchemeOperations.UseActionPoints)
-            return "행동력이 부족합니다.";
+        if (strategyPoints < SchemeOperations.UseStrategyPoints)
+            return "전략 포인트가 부족합니다.";
         if (ops.LastUse.TryGetValue(force.ToString(), out int used) && used == month)
             return "이번 달에는 이미 비책을 썼습니다.";
         if (ops.LastUse.TryGetValue($"{force}:{scheme.Id}", out int last) &&

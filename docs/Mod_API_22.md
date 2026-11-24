@@ -1471,12 +1471,15 @@ Int32 Loyalty { get; }
 Int32 LoyaltyPenalty { get; set; }
 Int32 MartialFame { get; set; }
 Int32 Politics { get; set; }
+Int32 Privileges { get; }
 UInt64 Session { get; }
+Int32 StrategyPoints { get; set; }
 Int32 Strength { get; set; }
 Boolean Equals(Officer other)
 Boolean Equals(Object obj)
 Int32 GetHashCode()
 Int32 InspectionCost(Byte actionId)
+Void SpendPrivilege()
 static Boolean op_Equality(Officer left, Officer right)
 static Boolean op_Inequality(Officer left, Officer right)
 String ToString()

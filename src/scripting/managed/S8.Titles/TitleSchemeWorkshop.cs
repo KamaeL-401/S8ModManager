@@ -21,11 +21,11 @@ public sealed partial class TitleMod
             new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
         new(SchemeEffects.Seal, "봉인", "적 세력이 2개월 동안 비책을 쓰지 못하게 하고, 걸어 둔 비책을 풉니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
-        new(SchemeEffects.Plunder, "수탈", "인접한 적 도시권의 금·군량·병력 수입 20%를 3개월 동안 빼앗습니다.",
+        new(SchemeEffects.Plunder, "수탈", "인접한 적 도시권의 금, 군량, 병력 수입 20%를 3개월 동안 빼앗습니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
         new(SchemeEffects.Rabble, "오합", "인접한 적 도시권의 징병 수입을 3개월 동안 절반으로 줄입니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
-        new(SchemeEffects.Wealth, "구재", "세력 모든 도시의 금·군량·병력 수입을 3개월 동안 10% 늘립니다.",
+        new(SchemeEffects.Wealth, "구재", "세력 모든 도시의 금, 군량, 병력 수입을 3개월 동안 10% 늘립니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
         new(SchemeEffects.Granary, "점량", "3개월 동안 봉록을 주지 않고 군량 수입을 20% 늘립니다.",
             new SchemeCost(2400, 20, 3), new SchemeCost(800, 10, 1), 2),
@@ -184,7 +184,7 @@ public sealed partial class TitleMod
             return state.Jobs.Any(job => job.Force == force && job.Scheme == scheme.Id) ? "연구 중" : "미연구";
         int stock = SchemeWorkshop.StockOf(state, force, scheme.Id);
         int preparing = SchemeWorkshop.ReservedStock(state, force, scheme.Id) - stock;
-        return preparing > 0 ? $"재고 {stock}/{scheme.StockLimit} · 준비 중 {preparing}" : $"재고 {stock}/{scheme.StockLimit}";
+        return preparing > 0 ? $"재고 {stock}/{scheme.StockLimit}, 준비 중 {preparing}" : $"재고 {stock}/{scheme.StockLimit}";
     }
 
     private string JobText(SchemeJob job)
@@ -192,7 +192,7 @@ public sealed partial class TitleMod
         string scheme = Schemes.FirstOrDefault(definition => definition.Id == job.Scheme)?.Name ?? job.Scheme;
         string work = job.Kind == SchemeWorkKind.Research ? "연구" : "준비";
         string city = World.TryGetCity(job.City)?.GetComponent<CityComponent>()?.Name ?? $"도시 {job.City}";
-        return $"{scheme} {work} · {city} · {job.MonthsLeft}개월 남음{(job.Paused ? " · 멈춤" : "")}";
+        return $"{scheme} {work}, {city}, {job.MonthsLeft}개월 남음{(job.Paused ? ", 멈춤" : "")}";
     }
 
     private void ChooseSchemeWork(SchemeDefinition scheme)
@@ -207,7 +207,7 @@ public sealed partial class TitleMod
             var cost = SchemeWorkshop.CostOf(scheme, kind);
             string reason = SchemeWorkshop.Check(state, scheme, kind, context) ?? "";
             return new UiRow(index, kind == SchemeWorkKind.Research ? "연구" : "준비",
-                $"금 {cost.Gold} · 행동력 {cost.ActionPoints} · {cost.Months}개월{(reason.Length > 0 ? $"\n{reason}" : "")}");
+                $"금 {cost.Gold}, 행동력 {cost.ActionPoints}, {cost.Months}개월{(reason.Length > 0 ? $"\n{reason}" : "")}");
         }
         var list = schemeScene!.Create("SchemeWork");
         list.Closing = (accepted, index) =>

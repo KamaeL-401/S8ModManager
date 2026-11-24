@@ -126,7 +126,7 @@ public sealed partial class TitleMod
             {
                 var region = AlienationRegion(launchCity, force, officers.GetValueOrDefault(force) ?? []);
                 return new AlienationCandidate(launchCity, force, region, SchemeOperations.CheckAlienation(schemes, ops,
-                    context.Force, context.HasAuthority, context.OfficerActionPoints, force, region, month),
+                    context.Force, MayCommand(context), CommandPoints(context), force, region, month),
                     Hostility: HostilityToward(launchCity, context.Force, force));
             })).ToList();
     }
@@ -294,8 +294,8 @@ public sealed partial class TitleMod
     {
         var region = AlienationRegion(launchCity, targetForce, OfficersByForce().GetValueOrDefault(targetForce) ?? []);
         byte? player = PlayerForce();
-        if (SchemeOperations.CheckAlienation(LoadSchemes(), LoadSchemeOps(), context.Force, context.HasAuthority,
-                context.OfficerActionPoints, targetForce, region, SchemeMonth()) is { } reason)
+        if (SchemeOperations.CheckAlienation(LoadSchemes(), LoadSchemeOps(), context.Force, MayCommand(context),
+                CommandPoints(context), targetForce, region, SchemeMonth()) is { } reason)
         {
             if (context.Force == player)
                 EventEffects.Say(World, context.Officer, reason);
@@ -390,7 +390,7 @@ public sealed partial class TitleMod
             FinishIncoming(context, baseCity, targetForce, region, counter, counterIntelligence);
         }
         counterAsking = World.Confirm(
-            $"대응 방책 「내부 단속」을 발동하시겠습니까?\n(막을 확률 {chance}% · 재고 {stock}→{stock - 1})", Answer);
+            $"대응 방책 「내부 단속」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})", Answer);
         if (!counterAsking)
             Answer(true);
     }
@@ -452,19 +452,12 @@ public sealed partial class TitleMod
         var ops = LoadSchemeOps();
         int month = SchemeMonth();
         var executor = World.Officer(context.Officer);
-        int actionPoints = executor.ActionPoints;
-        if (SchemeOperations.CheckAlienation(schemes, ops, context.Force, context.HasAuthority, actionPoints,
+        int points = CommandPoints(context);
+        if (SchemeOperations.CheckAlienation(schemes, ops, context.Force, MayCommand(context), points,
                 targetForce, region, month) is not null)
             return null;
 
-        executor.ActionPoints = actionPoints - SchemeOperations.UseActionPoints;
-        if (executor.ActionPoints != actionPoints - SchemeOperations.UseActionPoints)
-        {
-            executor.ActionPoints = actionPoints;
-            if (context.Force == PlayerForce())
-                EventEffects.Say(World, context.Officer, "행동력을 치르지 못해 이간지책을 쓰지 못했습니다.");
-            return null;
-        }
+        SpendCommand(context, points);
 
         int seed = HashCode.Combine(month, context.Force, baseCity, schemes.NextJobId);
         var result = SchemeOperations.ResolveAlienation(schemes, ops, context.Force, executor.Intelligence, targetForce,

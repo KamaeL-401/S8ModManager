@@ -18,7 +18,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   const auto request = *static_cast<const Request *>(data);
   const bool reading = operation == Operation::ReadEntityValue;
   const bool adding = operation == Operation::AddEntityValue;
-  if (!request.session || request.session > INT64_MAX || request.kind > 13 ||
+  if (!request.session || request.session > INT64_MAX || request.kind > 15 ||
       (reading && request.value != 0) ||
       (adding && (request.value < INT32_MIN || request.value > INT32_MAX)) ||
       (!reading && !adding && (request.value < 0 || request.value > UINT32_MAX)))
@@ -133,6 +133,16 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     if (!reading || index < 1 || index > 51)
       return static_cast<int>(Status::InvalidApi);
     break;
+  case 14: // 전략P: the council commands an officer may still give (see the read below).
+    if (index != 0)
+      return static_cast<int>(Status::InvalidApi);
+    maximum = 15;
+    break;
+  case 15: // 특권: the protagonist's privileges (root +EA). A write may only spend them.
+    if (index != 0)
+      return static_cast<int>(Status::InvalidApi);
+    maximum = 255;
+    break;
   case 11: // Adjacent city link 0..5 (CityData +20, see ai_services.inl); 0 when empty.
     if (!reading || index >= 6)
       return static_cast<int>(Status::InvalidApi);
@@ -190,6 +200,35 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   if (request.kind == 13) {
     auto *force = reinterpret_cast<std::byte *(*)(void *)>(native_ui_module + 0x17121D0)(record);
     return force ? native_field<std::uint8_t>(force, 0xD0 + index) : 0;
+  }
+
+  if (request.kind == 14) {
+    // 192A140 takes one for every council command: from the officer running the council (+ED, at most 15), or,
+    // while root +7280 is set, from root +7229 (at most 4) with +7281 marking that one was spent.
+    auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+    const bool shared = root && native_field<std::uint8_t>(root, 0x7280);
+    auto &points = shared ? native_field<std::uint8_t>(root, 0x7229) : native_field<std::uint8_t>(record, 0xED);
+    if (!reading) {
+      points = static_cast<std::uint8_t>(std::min(value, shared ? 4u : 15u));
+      if (shared)
+        native_field<std::uint8_t>(root, 0x7281) = 1;
+    }
+    return points;
+  }
+
+  if (request.kind == 15) {
+    auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+    if (!root || native_field<void *>(root, 0xE0) != record)
+      return static_cast<int>(Status::InvalidBinding);
+    auto &privileges = native_field<std::uint8_t>(root, 0xEA);
+    if (!reading) {
+      if (value > privileges)
+        return static_cast<int>(Status::InvalidApi);
+      // 17275E0 takes one and keeps the game's usage counter and notices; never decrement the byte here.
+      for (unsigned left = privileges - value; left && privileges; --left)
+        reinterpret_cast<void (*)()>(native_ui_module + 0x17275E0)();
+    }
+    return privileges;
   }
 
   if (request.kind == 11) {

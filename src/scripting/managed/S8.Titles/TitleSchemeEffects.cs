@@ -72,9 +72,36 @@ public sealed partial class TitleMod
             _ => RegionOf(launchCity, targetForce),
         };
 
-    private string? CheckTimed(WorkContext context, TimedScheme scheme, byte targetForce, IReadOnlyList<ushort> cities) =>
+    // 발동은 평정의 명령 하나다. 플레이어가 평정에서 쓰면 그 평정을 여는 주인공의 전략P 하나를 치른다.
+    // AI 세력의 발동과, 출진에 딸려 걸리는 발동(command: false)은 치르지 않는다.
+    private bool SpendsCommand(WorkContext context, bool command) => command && context.Force == PlayerForce();
+
+    private int CommandPoints(WorkContext context, bool command = true) => SpendsCommand(context, command)
+        ? World.Officer(context.Officer).StrategyPoints
+        : SchemeOperations.UseStrategyPoints;
+
+    // 군주도 그 도시의 태수도 아닌 주인공은 특권 하나를 더 치르고 지시한다(원작의 특권 제안과 같은 값).
+    private bool UsesPrivilege(WorkContext context, bool command = true) =>
+        SpendsCommand(context, command) && !context.HasAuthority &&
+        World.Protagonist?.GetComponent<OfficerComponent>()?.Id == context.Officer;
+
+    private bool MayCommand(WorkContext context, bool command = true) =>
+        context.HasAuthority || (UsesPrivilege(context, command) && World.Officer(context.Officer).Privileges >= 1);
+
+    private void SpendCommand(WorkContext context, int points, bool command = true)
+    {
+        if (!SpendsCommand(context, command))
+            return;
+        var executor = World.Officer(context.Officer);
+        executor.StrategyPoints = points - SchemeOperations.UseStrategyPoints;
+        if (UsesPrivilege(context, command))
+            executor.SpendPrivilege();
+    }
+
+    private string? CheckTimed(WorkContext context, TimedScheme scheme, byte targetForce, IReadOnlyList<ushort> cities,
+        bool command = true) =>
         SchemeEffects.Check(LoadSchemes(), LoadSchemeOps(), LoadSchemeEffects(), scheme, context.Force,
-            context.HasAuthority, context.OfficerActionPoints, targetForce, cities, SchemeMonth()) ??
+            MayCommand(context, command), CommandPoints(context, command), targetForce, cities, SchemeMonth()) ??
         (scheme.Id == SchemeEffects.Heal && WoundedOf(context.Force) < 1 ? "돌아올 부상병이 없습니다." : null);
 
     // 자기 세력용은 바로 묻고, 적에게 쓰는 것은 주인공이 있는 도시와 이어진 세력 가운데서 고른다.
@@ -87,7 +114,7 @@ public sealed partial class TitleMod
                 RefuseFromMenu(reason);
                 return;
             }
-            World.Confirm($"{scheme.Name}을 발동하시겠습니까?\n(재고 1 · 행동력 {SchemeOperations.UseActionPoints} · {(scheme.Months > 0 ? $"{scheme.Months}개월" : "즉시")})",
+            World.Confirm($"{scheme.Name}을 발동하시겠습니까?\n(재고 1, 전략P {SchemeOperations.UseStrategyPoints}{(UsesPrivilege(context) ? ", 특권 1" : "")}, {(scheme.Months > 0 ? $"{scheme.Months}개월" : "즉시")})",
                 yes =>
                 {
                     if (yes)
@@ -212,7 +239,7 @@ public sealed partial class TitleMod
                 FinishTimed(context, scheme, launchCity, targetForce, cities, counter, counterIntelligence);
             }
             counterAsking = World.Confirm(
-                $"대응 방책 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}% · 재고 {stock}→{stock - 1})", Answer);
+                $"대응 방책 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})", Answer);
             if (!counterAsking)
                 Answer(true);
             return;
@@ -250,26 +277,18 @@ public sealed partial class TitleMod
 
     // 결정 순간 다시 읽어 확인한다. 쓸 수 없게 됐으면 아무것도 치르지 않고 null 을 돌려준다.
     private TimedResult? ResolveTimed(WorkContext context, TimedScheme scheme, ushort launchCity, byte targetForce,
-        IReadOnlyList<ushort> cities, bool counter, int counterIntelligence)
+        IReadOnlyList<ushort> cities, bool counter, int counterIntelligence, bool command = true)
     {
         var schemes = LoadSchemes();
         var ops = LoadSchemeOps();
         var effects = LoadSchemeEffects();
         int month = SchemeMonth();
         var executor = World.Officer(context.Officer);
-        int actionPoints = executor.ActionPoints;
-        if (SchemeEffects.Check(schemes, ops, effects, scheme, context.Force, context.HasAuthority, actionPoints,
+        int points = CommandPoints(context, command);
+        if (SchemeEffects.Check(schemes, ops, effects, scheme, context.Force, MayCommand(context, command), points,
                 targetForce, cities, month) is not null)
             return null;
-
-        executor.ActionPoints = actionPoints - SchemeOperations.UseActionPoints;
-        if (executor.ActionPoints != actionPoints - SchemeOperations.UseActionPoints)
-        {
-            executor.ActionPoints = actionPoints;
-            if (context.Force == PlayerForce())
-                EventEffects.Say(World, context.Officer, $"행동력을 치르지 못해 {scheme.Name}을 쓰지 못했습니다.");
-            return null;
-        }
+        SpendCommand(context, points, command);
 
         int seed = HashCode.Combine(month, context.Force, targetForce, scheme.Id, schemes.NextJobId);
         var result = SchemeEffects.Resolve(schemes, ops, effects, scheme, context.Force, executor.Intelligence,
@@ -292,9 +311,9 @@ public sealed partial class TitleMod
         SchemeEffects.Chain => $"{scheme.Months}개월 동안 모든 부대의 이동력이 {SchemeEffects.ChainPercent}% 줄어듭니다",
         SchemeEffects.Artless => $"{scheme.Months}개월 동안 모든 부대가 전법마다 쓸 수 있는 횟수가 1씩 줄어듭니다",
         SchemeEffects.Seal => $"{scheme.Months}개월 동안 비책을 쓰지 못하고, 걸어 둔 비책도 풀립니다",
-        SchemeEffects.Plunder => $"{scheme.Months}개월 동안 금·군량·병력 수입의 {SchemeEffects.PlunderPercent}%를 빼앗깁니다",
+        SchemeEffects.Plunder => $"{scheme.Months}개월 동안 금, 군량, 병력 수입의 {SchemeEffects.PlunderPercent}%를 빼앗깁니다",
         SchemeEffects.Rabble => $"{scheme.Months}개월 동안 징병 수입이 {SchemeEffects.RabblePercent}% 줄어듭니다",
-        SchemeEffects.Wealth => $"{scheme.Months}개월 동안 금·군량·병력 수입이 {SchemeEffects.WealthPercent}% 늘어납니다",
+        SchemeEffects.Wealth => $"{scheme.Months}개월 동안 금, 군량, 병력 수입이 {SchemeEffects.WealthPercent}% 늘어납니다",
         SchemeEffects.Throng => $"{scheme.Months}개월 동안 장수들의 지휘 병력이 {SchemeEffects.ThrongPercent}% 늘어납니다(상한 30,000명)",
         SchemeEffects.Rally => $"{scheme.Months}개월 동안 모든 부대의 공격과 방어가 {SchemeEffects.RallyPercent}% 오릅니다",
         SchemeEffects.Cutoff => $"{scheme.Months}개월 동안 그 세력의 원군이 장수당 {SchemeEffects.CutoffReliefSoldiers:N0}명, {SchemeEffects.CutoffReliefUnits}부대로 묶입니다",
