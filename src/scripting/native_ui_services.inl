@@ -251,6 +251,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_income_service(operation, target))
     return result;
+  if (const auto result = invoke_work_research_service(operation, target, argument, data, bytes))
+    return result;
   if (const auto result = invoke_scheme_service(operation, target))
     return result;
   if (const auto result = invoke_raid_service(operation, target))

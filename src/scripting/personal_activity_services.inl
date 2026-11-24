@@ -30,6 +30,9 @@ void dispatch_personal_activity(Event event, int officer, int value, std::uint64
 // The player's domestic actions: 개간 1, 상업 11, 성문 보수 21, 치안 31, 기술 41. Each was
 // measured to finish here and return to CityStateCommandMain; AI officers' actions use
 // the same execution function but never this state.
+void add_work_research_record(void *officer, int category);
+void end_work_research_run();
+
 bool is_domestic_activity(int category) {
   return category == 1 || category == 11 || category == 21 || category == 31 || category == 41;
 }
@@ -50,7 +53,10 @@ void domestic_activity_step(void *state) {
     epoch = game_publication.epoch;
   }
 
+  if (officer)
+    add_work_research_record(officer, category); // before: the run reports the 임무실적 it leaves
   reinterpret_cast<void (*)(void *)>(domestic_activity_hook.original)(state);
+  end_work_research_run();
 
   // The original can replace the old state. Inspect the surviving manager,
   // and publish only after the measured return to CityStateCommandMain.

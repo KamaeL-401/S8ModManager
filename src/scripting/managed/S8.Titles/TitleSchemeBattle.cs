@@ -85,6 +85,9 @@ public sealed partial class TitleMod
         // nopoints: 주인공의 전략P 를 0 으로 둔다(전략P 없는 거절을 화면에서 보기 위한 시험용).
         if (words.Contains("nopoints") && World.Protagonist?.GetComponent<OfficerComponent>() is { } pointless)
             World.Officer(pointless.Id).StrategyPoints = 0;
+        // 고급 연구를 시험하려고 주인공 도시의 기술을 연구 조건까지 올린다.
+        if (words.Contains("research") && SchemeContext() is { } researching)
+            World.City(researching.City).Technology = SchemeWorkshop.RequiredTechnology;
     }
 
     private bool probeHurt;
@@ -94,13 +97,19 @@ public sealed partial class TitleMod
         if (!File.Exists(SchemeBattleProbe) ||
             File.ReadAllText(SchemeBattleProbe).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not ["grant", .. var words])
             return;
-        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege" or "lastpetition" or "nopoints"))];
+        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege" or "lastpetition" or "nopoints" or "research" or "prepare"))];
         string[] ids = listed.Length > 0 ? listed : [SchemeEffects.Cutoff];
         var state = LoadSchemes();
         string key = force.ToString();
         var stock = new Dictionary<string, int>(state.Stock);
         foreach (string id in ids)
             stock[$"{force}:{id}"] = 1;
+        // prepare: 이간을 재고 없이 아는 상태로 둔다(고급 연구 카드의 준비 목표를 화면에서 보기 위한 시험용).
+        if (words.Contains("prepare"))
+        {
+            ids = [.. ids, SchemeOperations.Alienation];
+            stock[$"{force}:{SchemeOperations.Alienation}"] = 0;
+        }
         SaveSchemes(state with
         {
             Known = new Dictionary<string, string[]>(state.Known)

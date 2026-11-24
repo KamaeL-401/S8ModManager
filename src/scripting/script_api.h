@@ -115,8 +115,12 @@ namespace s8::scripting {
                           // attacking city | defending city << 8 | attacker won << 16, value = its place in the month
     MarchConfirmed, // the player has settled the formation of a march that MarchStarting marked (value bit 24) and
                     // it will be carried out; the other side's army is still to be made: the two cities as MarchStarting
-    UnitReturned // a battle is being settled and one unit's soldiers have gone back to a city: owner = the city,
+    UnitReturned, // a battle is being settled and one unit's soldiers have gone back to a city: owner = the city,
                  // value = soldiers left | soldiers it took out << 16 (each at most 65535)
+    // The work-support screen's research tab: owner = what (0 the cards are asked for, 1 the player pressed
+    // 「지원」 on a card, 2 the player chose one of the game's own works instead) | card << 8.
+    // Answer with SetWorkResearchCard.
+    WorkResearchRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -289,7 +293,12 @@ namespace s8::scripting {
     // The game's own yes/no dialog, waited for: only where the game's event runner is present (inside
     // Event::MarchStarting, like the game's own questions there). data = UTF-16 text (terminated).
     // Returns 2 for yes, 1 for no, 0 when it cannot wait here (use ShowConfirm instead).
-    AskConfirm
+    AskConfirm,
+    // A card of the work-support screen's research tab: target = card (0..2), argument = 1 when the player
+    // has applied to it, data = WorkResearchCard. Returns 1, or 0 when the screen is not open.
+    SetWorkResearchCard,
+    // 공방의 「기술」 명령을 연구 명령으로 바꾼다. data = WorkResearchCommand, 없으면(bytes 0) 되돌린다.
+    SetWorkResearchCommand
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -527,6 +536,28 @@ namespace s8::scripting {
     const wchar_t *button;
     int owner, reserved;
   };
+
+  struct WorkResearchCard {
+    const wchar_t *target;   // what is being researched
+    const wchar_t *forecast; // the 달성예측 line
+    std::int32_t points, goal;
+    std::uint16_t officers[4]; // 후보무장 faces, 0 = none (the card shows three)
+  };
+
+  static_assert(sizeof(WorkResearchCard) == 32);
+
+  // The research the protagonist runs at the workshop in place of 기술: the name every 기술 text carries,
+  // the title picture (g1t) of the execution window, and the numbers that window shows instead of the city's
+  // 기술: points of goal, the gain of one run, what one run adds to the officer's 임무실적, and what a 연계
+  // adds to the gain when it comes off.
+  struct WorkResearchCommand {
+    const wchar_t *label; // null terminated
+    const void *picture;
+    std::uint32_t picture_bytes;
+    std::int32_t points, goal, gain, record, link;
+  };
+
+  static_assert(sizeof(WorkResearchCommand) == 40);
 
   struct TreeNode {
     std::uint16_t id;

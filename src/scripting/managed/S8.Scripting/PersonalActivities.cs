@@ -253,6 +253,9 @@ public sealed partial class GameWorld
             case ScriptEvent.BackgroundRequested:
                 return DispatchBackground(officerId, value);
 
+            case ScriptEvent.WorkResearchRequested:
+                return DispatchWorkResearch(officerId);
+
             case ScriptEvent.CityIncomeRequested:
                 return DispatchIncome(officerId, value);
 

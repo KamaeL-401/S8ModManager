@@ -1,0 +1,211 @@
+namespace S8.Titles;
+
+// 난세의 암류: 임무지원 「고급 연구」 탭의 연구 규칙.
+// 태수가 갈래마다 목표를 지정하고, 달마다 지원한 장수의 지력만큼 점수가 쌓여 목표치에 닿으면 끝난다.
+// 정원(2명)은 다른 장수에게만 적용한다. 플레이어는 정원과 따로 언제나 지원할 수 있다.
+// 지원은 임무지원 화면이 열리는 분기 단위다. 분기 동안 유지되고 다음 임무지원 때 비운다.
+// 게임을 직접 읽지 않는다. 모든 함수는 바뀐 새 상태를 돌려준다.
+
+public enum ResearchTrack { Scheme, Guard, Technique }
+
+// Goal 은 목표를 지정한 순간의 세력 크기로 굳는다. Officers 는 이번 분기에 지원한 장수다.
+// Prepare 면 이미 아는 비책의 재고를 하나 만드는 일이고, 아니면 모르는 비책을 배우는 연구다.
+public sealed record ResearchProject(
+    byte Force, ushort City, ResearchTrack Track, string Target, int Goal, int Points, ushort[] Officers,
+    bool Prepare = false);
+
+// 목표를 고를 때 보는 비책 하나의 형편.
+public readonly record struct ResearchCandidate(string Scheme, bool Known, int Stock, int StockLimit);
+
+// Period 는 지원을 마지막으로 받은 임무지원의 때(연*12+월)다.
+public sealed record ResearchState(IReadOnlyList<ResearchProject> Projects, int Period = 0)
+{
+    public static ResearchState Empty { get; } = new([]);
+}
+
+public readonly record struct Researcher(ushort Officer, int Intelligence, bool Inventor);
+
+public readonly record struct ResearchPick(ResearchTrack Track, ushort[] Officers);
+
+public sealed record ResearchMonthResult(ResearchState State, IReadOnlyList<ResearchProject> Completed);
+
+public static class SchemeResearch
+{
+    // 초안(2026-11-24): 지력 80 두 명이 한 달에 쌓는 점수를 예전 「1개월」로 본다.
+    public const int PointsPerMonth = 160;
+    public const int MaxResearchers = 2;
+    public const int MonthsPerPeriod = 3;
+    // 초안(2026-11-24): 주인공은 공방에서 직접 실행한다. 세 번 실행이 다른 장수의 한 달 기여와 같다.
+    public const int ExecutionsPerMonth = 3;
+    public const int InventorBonusPercent = 20;
+    // 약소 보정: 도시가 적은 세력은 목표치가 낮다.
+    public const int SmallForceCities = 2, MiddleForceCities = 5;
+
+    public static int Goal(int months, int cityCount)
+    {
+        int goal = months * PointsPerMonth;
+        return cityCount <= SmallForceCities ? goal / 2 : cityCount <= MiddleForceCities ? goal * 3 / 4 : goal;
+    }
+
+    public static int Contribution(Researcher researcher) =>
+        researcher.Inventor ? researcher.Intelligence * (100 + InventorBonusPercent) / 100 : researcher.Intelligence;
+
+    public static ResearchProject? Find(ResearchState state, byte force, ushort city, ResearchTrack track) =>
+        state.Projects.FirstOrDefault(project => project.Force == force && project.City == city && project.Track == track);
+
+    // 초안(2026-11-24, 태수의 목표 지정 화면이 생기기 전의 순서): 아는데 재고가 없는 비책의 준비가 먼저다(배워
+    // 놓고 못 쓰는 일이 없게). 다음은 모르는 비책의 연구, 마지막이 재고를 상한까지 채우는 준비다. 없으면 null.
+    public static (string Scheme, bool Prepare)? NextTarget(IReadOnlyList<ResearchCandidate> schemes)
+    {
+        if (schemes.FirstOrDefault(each => each.Known && each.Stock == 0) is { Scheme: { } empty })
+            return (empty, true);
+        if (schemes.FirstOrDefault(each => !each.Known) is { Scheme: { } unknown })
+            return (unknown, false);
+        return schemes.FirstOrDefault(each => each.Known && each.Stock < each.StockLimit) is { Scheme: { } low }
+            ? (low, true)
+            : null;
+    }
+
+    // 태수가 고를 수 있는 목표: 모르는 비책의 연구와, 아는데 재고가 상한에 못 미친 비책의 준비. 목록 순서 그대로다.
+    public static IReadOnlyList<(string Scheme, bool Prepare)> Choices(IReadOnlyList<ResearchCandidate> schemes) =>
+        [.. schemes.Where(each => !each.Known || each.Stock < each.StockLimit).Select(each => (each.Scheme, each.Known))];
+
+    // 지금 목표의 다음 것. 끝이면 처음으로 돌고, 지금 목표가 목록에 없으면 처음 것이다. 고를 것이 없으면 null.
+    public static (string Scheme, bool Prepare)? ChoiceAfter(IReadOnlyList<(string Scheme, bool Prepare)> choices,
+        string? target, bool prepare)
+    {
+        if (choices.Count == 0)
+            return null;
+        int at = -1;
+        for (int index = 0; index < choices.Count; ++index)
+            if (choices[index] == (target, prepare))
+                at = index;
+        return choices[(at + 1) % choices.Count];
+    }
+
+    // 태수가 목표를 바꾼다. 지원한 장수는 그대로 남고 점수는 0 에서 다시 쌓인다. kept(화면을 열 때의 연구)가 같은
+    // 목표이면 되돌아온 것이므로 그 점수와 목표치를 되살린다.
+    public static ResearchState Retarget(ResearchState state, byte force, ushort city, ResearchTrack track,
+        string target, int months, int cityCount, bool prepare, ResearchProject? kept = null)
+    {
+        var current = Find(state, force, city, track);
+        if (current?.Target == target && current.Prepare == prepare)
+            return state;
+        bool back = kept is not null && kept.Target == target && kept.Prepare == prepare;
+        ResearchProject next = new(force, city, track, target, back ? kept!.Goal : Goal(months, cityCount),
+            back ? kept!.Points : 0, current?.Officers ?? [], prepare);
+        return state with { Projects = [.. state.Projects.Where(project => project != current), next] };
+    }
+
+    // target 이 null 이면 그 갈래의 연구를 비운다. 같은 목표를 다시 지정하면 아무것도 바꾸지 않는다.
+    public static ResearchState SetTarget(ResearchState state, byte force, ushort city, ResearchTrack track,
+        string? target, int months, int cityCount, bool prepare = false)
+    {
+        var current = Find(state, force, city, track);
+        if (current?.Target == target && (target is null || current!.Prepare == prepare))
+            return state;
+        var others = state.Projects.Where(project => project != current);
+        return target is null
+            ? state with { Projects = [.. others] }
+            : state with { Projects = [.. others, new(force, city, track, target, Goal(months, cityCount), 0, [], prepare)] };
+    }
+
+    public static int Execution(Researcher researcher) => Contribution(researcher) / ExecutionsPerMonth;
+
+    // 초안(2026-11-24): 한 번 실행이 임무실적에 더하는 값. 지력 80 이면 8, 분기 목표(30)는 네 번이면 찬다.
+    public static int ExecutionRecord(Researcher researcher) => Math.Max(1, Execution(researcher) / 3);
+
+    public static ResearchProject? ProjectOf(ResearchState state, ushort officer) =>
+        state.Projects.FirstOrDefault(project => project.Officers.Contains(officer));
+
+    // 초안(2026-11-24): 연계가 터지면 한 번 실행 점수의 절반이 더 붙는다.
+    public static int LinkBonus(Researcher researcher) => Execution(researcher) / 2;
+
+    // 연구에 지원한 장수가 공방에서 한 번 실행했다. 지원한 연구가 없으면 같은 상태를 돌려준다.
+    public static ResearchState Execute(ResearchState state, Researcher researcher, bool linked = false) =>
+        ProjectOf(state, researcher.Officer) is not { } project
+            ? state
+            : state with
+            {
+                Projects = [.. state.Projects.Select(each =>
+                    each == project ? each with { Points = each.Points + Execution(researcher) + (linked ? LinkBonus(researcher) : 0) } : each)],
+            };
+
+    public static bool IsResearcher(ResearchState state, ushort officer) =>
+        state.Projects.Any(project => project.Officers.Contains(officer));
+
+    // 지원할 수 없으면 그 이유를, 할 수 있으면 null 을 돌려준다. player 는 정원에 세지 않는 플레이어 장수다.
+    public static string? CheckApply(ResearchState state, byte force, ushort city, ResearchTrack track, ushort officer,
+        long cityTechnology, ushort? player = null)
+    {
+        if (cityTechnology < SchemeWorkshop.RequiredTechnology)
+            return $"도시 기술이 {SchemeWorkshop.RequiredTechnology} 이상이어야 합니다.";
+        if (Find(state, force, city, track) is not { } project)
+            return "연구 목표가 정해지지 않았습니다.";
+        if (IsResearcher(state, officer))
+            return "이미 연구에 지원했습니다.";
+        if (officer != player && project.Officers.Count(each => each != player) >= MaxResearchers)
+            return $"연구는 {MaxResearchers}명까지만 맡을 수 있습니다.";
+        return null;
+    }
+
+    // CheckApply 가 null 일 때만 부른다.
+    public static ResearchState Apply(ResearchState state, byte force, ushort city, ResearchTrack track, ushort officer)
+    {
+        var project = Find(state, force, city, track) ?? throw new InvalidOperationException("연구 목표가 없습니다.");
+        return state with
+        {
+            Projects = [.. state.Projects.Select(each =>
+                each == project ? each with { Officers = [.. each.Officers, officer] } : each)],
+        };
+    }
+
+    // 장수가 낸 지원을 거둔다. 지원한 적이 없으면 같은 상태를 돌려준다.
+    public static ResearchState Withdraw(ResearchState state, ushort officer) =>
+        !IsResearcher(state, officer)
+            ? state
+            : state with
+            {
+                Projects = [.. state.Projects.Select(project =>
+                    project with { Officers = [.. project.Officers.Where(each => each != officer)] })],
+            };
+
+    // 새 임무지원이 열렸으면 지난 분기의 지원을 비운다. 같은 때에 다시 부르면 같은 상태를 돌려준다.
+    public static ResearchState StartPeriod(ResearchState state, int period) =>
+        state.Period == period
+            ? state
+            : new([.. state.Projects.Select(project => project with { Officers = [] })], period);
+
+    // 한 달 뒤의 점수.
+    public static int Forecast(ResearchProject project, IEnumerable<Researcher> researchers) =>
+        project.Points + researchers.Sum(Contribution);
+
+    // 분기 끝의 점수(카드의 달성예측).
+    public static int PeriodForecast(ResearchProject project, IEnumerable<Researcher> researchers) =>
+        project.Points + MonthsPerPeriod * researchers.Sum(Contribution);
+
+    // 한 달을 진행한다. 지원한 장수의 기여를 더한다. 지원은 그대로 둔다. lookup 이 null 을 주는 장수는 기여하지 않는다.
+    public static ResearchMonthResult Advance(ResearchState state, Func<ushort, Researcher?> lookup)
+    {
+        var advanced = state.Projects.Select(project => project with
+        {
+            Points = Forecast(project, project.Officers.Select(lookup).OfType<Researcher>()),
+        }).ToList();
+        return new(state with { Projects = [.. advanced.Where(project => project.Points < project.Goal)] },
+            [.. advanced.Where(project => project.Points >= project.Goal)]);
+    }
+
+    // AI 자동 지원: 남은 점수가 가장 적은 연구(같으면 갈래 순)에 기여가 큰 장수부터 넣는다. 연구가 없으면 null.
+    public static ResearchPick? AutoApply(ResearchState state, byte force, ushort city,
+        IEnumerable<Researcher> candidates)
+    {
+        var project = state.Projects.Where(each => each.Force == force && each.City == city)
+            .OrderBy(each => each.Goal - each.Points).ThenBy(each => each.Track).FirstOrDefault();
+        if (project is null)
+            return null;
+        var officers = candidates.Where(candidate => !IsResearcher(state, candidate.Officer))
+            .OrderByDescending(Contribution).Take(MaxResearchers - project.Officers.Length)
+            .Select(candidate => candidate.Officer).ToArray();
+        return officers.Length == 0 ? null : new(project.Track, officers);
+    }
+}

@@ -87,6 +87,7 @@ unsafe class Program
         checks += TitleBattleTraitChecks.Run();
         checks += TitleRequestChecks.Run();
         checks += SchemeWorkshopChecks.Run();
+        checks += SchemeResearchChecks.Run();
         checks += SchemeOperationsChecks.Run();
         checks += SchemeAiChecks.Run();
         checks += SchemeEffectsChecks.Run();

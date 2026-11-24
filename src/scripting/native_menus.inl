@@ -534,6 +534,9 @@ bool ensure_application(bool refresh = false) {
   return application_ready;
 }
 
+void work_window_slots(void *pane, const void *slots, void *owner);
+void refresh_work_research_command(void *layout);
+
 void native_menu_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
   const auto original =
       reinterpret_cast<void (*)(void *, const NativeMenuControl *, int, void *)>(menu_factory_hook.original);
@@ -544,6 +547,11 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
   // Load mods with the first game menu (the title menu), before "resume" can load
   // a save: the trait mod must publish its custom traits before the save is read.
   const auto type = native_field<std::uintptr_t>(parent, 0) - native_ui_module;
+  // The work-support window and the governor's work-order window get slots for their research cards.
+  if ((type == 0x271AAD8 || type == 0x271B040) && count == 0x1F) {
+    work_window_slots(group, controls, parent);
+    return;
+  }
   if (opening_private_recruitment && type == 0x25E9878 && count == 18) {
     std::array<NativeMenuControl, 18> expanded;
     std::copy_n(controls, expanded.size(), expanded.begin());
@@ -923,6 +931,7 @@ void native_city_command_updated(void *layout) {
       set_facility_menu_visible(layout, false);
   }
   rebuild_facility_commands(layout);
+  refresh_work_research_command(layout);
   update_native_canvas(layout);
   update_officer_badge_tooltips();
   continue_city_return();

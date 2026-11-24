@@ -2,8 +2,9 @@ using S8.Scripting;
 
 namespace S8.Titles;
 
-// 난세의 암류 1단계: 공방 「비책 연구」 메뉴. 규칙은 SchemeWorkshop 에 있고, 여기서는 게임 값을
-// 읽어 넘기고 비용을 치르고 상태를 저장한다. 검증이 끝나기 전이라 개발자 모드에서만 메뉴가 보인다.
+// 난세의 암류 1단계: 비책 목록과 재고 상태. 규칙은 SchemeWorkshop 에 있고, 여기서는 게임 값을 읽어 넘기고
+// 비용을 치르고 상태를 저장한다. 플레이어의 연구와 준비는 임무지원 「고급 연구」(TitleSchemeResearch)가 맡고,
+// 여기의 작업(Jobs)은 AI 세력이 쓴다.
 public sealed partial class TitleMod
 {
     private const string SchemeSaveKey = "s8.pungun.schemes.v1";
@@ -55,13 +56,10 @@ public sealed partial class TitleMod
             new SchemeCost(3000, 20, 3), new SchemeCost(1000, 10, 1), 2),
     ];
 
-    private int schemeMenu;
     private UiScene? schemeScene;
 
     private void RegisterSchemeWorkshop()
     {
-        schemeMenu = AddMenu(MenuSurface.Workshop, "비책 연구", OpenSchemeWorkshop, templateId: 0, insertAfter: 0);
-        RefreshSchemeMenu();
         World.MonthChanged += AdvanceSchemeWork;
         World.SessionStarted += RefreshSchemeMenuOnSession;
         World.CityIncomeRequested += ApplySchemeIncome;
@@ -78,7 +76,6 @@ public sealed partial class TitleMod
 
     private void RefreshSchemeMenuOnSession(ulong _)
     {
-        RefreshSchemeMenu();
         RestoreLoyaltyPenalties();
         RefreshSchemeEffects();
         RefreshSchemeListMenu();
@@ -92,15 +89,12 @@ public sealed partial class TitleMod
                 World.Officer(id).LoyaltyPenalty = penalty;
     }
 
-    private void RefreshSchemeMenu() => SetMenuHidden(schemeMenu, !DeveloperMode.IsOn(Context.GameDirectory));
-
     private SchemeState LoadSchemes() => World.SaveData.Get<SchemeState>(SchemeSaveKey) ?? SchemeState.Empty;
 
     private void SaveSchemes(SchemeState state) => World.SaveData.Set(SchemeSaveKey, state);
 
     private void AdvanceSchemeWork(MonthChangedInfo month)
     {
-        RefreshSchemeMenu();
         var state = LoadSchemes();
         if (state.Jobs.Count == 0)
             return;
@@ -141,106 +135,6 @@ public sealed partial class TitleMod
         bool authority = self.LordId == officerId || cityAffiliation.GovernorId == officerId;
         return new WorkContext(force, cityId, officerId, authority, city.Technology, city.Gold,
             World.Officer(officerId).ActionPoints);
-    }
-
-    private void OpenSchemeWorkshop()
-    {
-        if (SchemeContext() is not { } context)
-        {
-            if (World.Protagonist?.GetComponent<OfficerComponent>() is { } officer)
-                EventEffects.Say(World, officer.Id, "세력에 속한 도시에서만 비책을 연구할 수 있습니다.");
-            return;
-        }
-
-        schemeScene?.Dispose();
-        schemeScene = new UiScene();
-        var list = schemeScene.Create("SchemeWorkshop");
-        UiRow[] Rows()
-        {
-            var state = LoadSchemes();
-            var rows = Schemes.Select((scheme, index) =>
-                new UiRow(index, scheme.Name, SchemeStatus(state, scheme, context.Force))).ToList();
-            rows.AddRange(state.Jobs.Where(job => job.Force == context.Force).Select((job, index) =>
-                new UiRow(32 + index, "진행 중", JobText(job))));
-            return [.. rows];
-        }
-        list.Clicked = index =>
-        {
-            if (index >= 0 && index < Schemes.Length)
-                ChooseSchemeWork(Schemes[index]);
-        };
-        list.Resumed = () =>
-        {
-            foreach (var row in Rows())
-                list.SetRow(row);
-        };
-        list.Closing = (_, _) => { schemeScene?.Dispose(); schemeScene = null; };
-        list.Show(DialogKind.Form, "비책 연구 (시험)", Rows(), caption: "연구하거나 준비할 비책을 선택해 주십시오");
-    }
-
-    private static string SchemeStatus(SchemeState state, SchemeDefinition scheme, byte force)
-    {
-        if (!SchemeWorkshop.Knows(state, force, scheme.Id))
-            return state.Jobs.Any(job => job.Force == force && job.Scheme == scheme.Id) ? "연구 중" : "미연구";
-        int stock = SchemeWorkshop.StockOf(state, force, scheme.Id);
-        int preparing = SchemeWorkshop.ReservedStock(state, force, scheme.Id) - stock;
-        return preparing > 0 ? $"재고 {stock}/{scheme.StockLimit}, 준비 중 {preparing}" : $"재고 {stock}/{scheme.StockLimit}";
-    }
-
-    private string JobText(SchemeJob job)
-    {
-        string scheme = Schemes.FirstOrDefault(definition => definition.Id == job.Scheme)?.Name ?? job.Scheme;
-        string work = job.Kind == SchemeWorkKind.Research ? "연구" : "준비";
-        string city = World.TryGetCity(job.City)?.GetComponent<CityComponent>()?.Name ?? $"도시 {job.City}";
-        return $"{scheme} {work}, {city}, {job.MonthsLeft}개월 남음{(job.Paused ? ", 멈춤" : "")}";
-    }
-
-    private void ChooseSchemeWork(SchemeDefinition scheme)
-    {
-        if (SchemeContext() is not { } context)
-            return;
-        var state = LoadSchemes();
-        SchemeWorkKind[] kinds = [SchemeWorkKind.Research, SchemeWorkKind.Prepare];
-        UiRow Row(int index)
-        {
-            var kind = kinds[index];
-            var cost = SchemeWorkshop.CostOf(scheme, kind);
-            string reason = SchemeWorkshop.Check(state, scheme, kind, context) ?? "";
-            return new UiRow(index, kind == SchemeWorkKind.Research ? "연구" : "준비",
-                $"금 {cost.Gold}, 행동력 {cost.ActionPoints}, {cost.Months}개월{(reason.Length > 0 ? $"\n{reason}" : "")}");
-        }
-        var list = schemeScene!.Create("SchemeWork");
-        list.Closing = (accepted, index) =>
-        {
-            if (accepted && index >= 0 && index < kinds.Length)
-                StartSchemeWork(scheme, kinds[index]);
-        };
-        list.Show(DialogKind.List, scheme.Name, [Row(0), Row(1)],
-            caption: $"{scheme.Description}\n작업을 고르고 결정을 눌러 주십시오");
-    }
-
-    // 결정 순간 다시 읽어 확인하고, 도시 금과 장수 행동력을 치른 뒤 저장한다.
-    private void StartSchemeWork(SchemeDefinition scheme, SchemeWorkKind kind)
-    {
-        if (SchemeContext() is not { } context)
-            return;
-        var state = LoadSchemes();
-        if (SchemeWorkshop.Check(state, scheme, kind, context) is { } reason)
-        {
-            EventEffects.Say(World, context.Officer, reason);
-            return;
-        }
-
-        if (!PayWork(scheme, kind, context))
-        {
-            EventEffects.Say(World, context.Officer, "비용을 치르지 못해 작업을 시작하지 못했습니다.");
-            return;
-        }
-
-        SaveSchemes(SchemeWorkshop.Start(state, scheme, kind, context));
-        EventEffects.Say(World, context.Officer,
-            $"{scheme.Name} {(kind == SchemeWorkKind.Research ? "연구" : "준비")}를 시작했습니다. " +
-            $"{SchemeWorkshop.CostOf(scheme, kind).Months}개월 뒤 끝납니다.");
     }
 
     // 도시 금과 장수 행동력을 치른다. 하나라도 그대로 적히지 않으면 둘 다 되돌리고 false.

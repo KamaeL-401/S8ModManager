@@ -1,0 +1,299 @@
+using S8.Scripting;
+
+namespace S8.Titles;
+
+// 난세의 암류: 임무지원 「고급 연구」 탭. 규칙은 SchemeResearch 에 있고, 여기서는 게임 값을 읽어 넘기고
+// 카드를 채우고 상태를 저장한다. 카드 0·1·2 가 비책·방책·기법 갈래다.
+public sealed partial class TitleMod
+{
+    private const string ResearchSaveKey = "s8.pungun.research.v1";
+    private const byte InventionSkill = 5; // 게임 특기 번호(SkillNames 의 순서)
+
+    private void RegisterSchemeResearch()
+    {
+        World.WorkResearchRequested += OnWorkResearch;
+        World.MonthChanged += AdvanceResearch;
+        World.DomesticActivityCompleted += OnResearchExecuted;
+        World.SceneEntered += OnResearchScene;
+    }
+
+    private void UnregisterSchemeResearch()
+    {
+        World.WorkResearchRequested -= OnWorkResearch;
+        World.MonthChanged -= AdvanceResearch;
+        World.DomesticActivityCompleted -= OnResearchExecuted;
+        World.SceneEntered -= OnResearchScene;
+    }
+
+    private static string TrackName(ResearchTrack track) => track switch
+    {
+        ResearchTrack.Scheme => "비책연구",
+        ResearchTrack.Guard => "방책연구",
+        _ => "기법연구",
+    };
+
+    private static string TrackCaption(ResearchTrack track) => track switch
+    {
+        ResearchTrack.Scheme => "research-scheme-caption.g1t",
+        ResearchTrack.Guard => "research-guard-caption.g1t",
+        _ => "research-technique-caption.g1t",
+    };
+
+    // 태수가 연구 카드의 「선택」으로 여는 장수 목록(게임의 기술 목록)의 제목.
+    private static string TrackListCaption(ResearchTrack track) => track switch
+    {
+        ResearchTrack.Scheme => "scheme-caption.g1t",
+        ResearchTrack.Guard => "guard-caption.g1t",
+        _ => "technique-caption.g1t",
+    };
+
+    // 주인공이 이번 분기에 연구를 맡았으면 공방의 「기술」 명령이 그 연구의 이름으로 열리고, 실행 창은 기술 수치
+    // 대신 연구의 진행(점수/목표, 한 번 실행의 점수)을 보인다.
+    private void UpdateResearchCommand(ResearchState state)
+    {
+        if (World.Protagonist?.GetComponent<OfficerComponent>()?.Id is not { } self ||
+            SchemeResearch.ProjectOf(state, self) is not { } project || ResearcherOf(self) is not { } researcher)
+        {
+            World.SetWorkResearchCommand(null);
+            return;
+        }
+        string picture = Asset(TrackCaption(project.Track));
+        World.SetWorkResearchCommand(new(TrackName(project.Track),
+            File.Exists(picture) ? File.ReadAllBytes(picture) : null, project.Points, project.Goal,
+            SchemeResearch.Execution(researcher), SchemeResearch.ExecutionRecord(researcher),
+            SchemeResearch.LinkBonus(researcher)));
+    }
+
+    private void OnResearchScene(GameScene scene) => UpdateResearchCommand(LoadResearch());
+
+    // 공방에서 연구 명령을 한 번 실행했다(게임에는 기술 실행이다).
+    private void OnResearchExecuted(DomesticActivityInfo activity)
+    {
+        if (activity.Kind != DomesticActivityKind.Technology ||
+            activity.Officer.GetComponent<OfficerComponent>() is not { } officer ||
+            ResearcherOf(officer.Id) is not { } researcher)
+            return;
+        var state = LoadResearch();
+        bool linked = researchLinked;
+        researchLinked = false;
+        var executed = SchemeResearch.Execute(state, researcher, linked);
+        if (ReferenceEquals(executed, state))
+            return;
+        SaveResearch(executed);
+        UpdateResearchCommand(executed);
+        if (SchemeResearch.ProjectOf(executed, officer.Id) is { } project)
+            ProbeSchemeBattle($"연구 실행: {project.Track} {project.Target} {project.Points}/{project.Goal}");
+    }
+
+    private ResearchState LoadResearch() => World.SaveData.Get<ResearchState>(ResearchSaveKey) ?? ResearchState.Empty;
+
+    private void SaveResearch(ResearchState state) => World.SaveData.Set(ResearchSaveKey, state);
+
+    private static bool IsGuard(SchemeDefinition scheme) =>
+        scheme.Id == SchemeOperations.InternalWatch || scheme.Name.EndsWith("방책");
+
+    // 기법은 아직 목록이 없다.
+    private static IEnumerable<SchemeDefinition> TrackSchemes(ResearchTrack track) => track switch
+    {
+        ResearchTrack.Scheme => Schemes.Where(scheme => !IsGuard(scheme)),
+        ResearchTrack.Guard => Schemes.Where(IsGuard),
+        _ => [],
+    };
+
+    private Researcher? ResearcherOf(ushort id)
+    {
+        if (World.TryGetOfficer(id) is not { } entity)
+            return null;
+        bool inventor = entity.GetComponent<OfficerTrainingComponent>()?.GetSkill(InventionSkill) is { } level &&
+                        level != TrainingLevel.Unlearned;
+        return new(id, World.Officer(id).Intelligence, inventor);
+    }
+
+    private int CityCount(byte force)
+    {
+        int count = 0;
+        for (ushort id = 1; id <= 51; ++id)
+            if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId == force)
+                ++count;
+        return count;
+    }
+
+    private IEnumerable<Researcher> CityResearchers(byte force, ushort city, ushort except)
+    {
+        for (ushort id = 1; id <= 5200; ++id)
+            if (id != except &&
+                World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is { } affiliation &&
+                affiliation.ForceId == force && affiliation.CityId == city && ResearcherOf(id) is { } researcher)
+                yield return researcher;
+    }
+
+    private static ResearchCandidate[] Candidates(ResearchTrack track, SchemeState known, byte force) =>
+        [.. TrackSchemes(track).Select(scheme => new ResearchCandidate(scheme.Id,
+            SchemeWorkshop.Knows(known, force, scheme.Id), SchemeWorkshop.ReservedStock(known, force, scheme.Id),
+            scheme.StockLimit))];
+
+    // 목표가 없는 갈래는 SchemeResearch.NextTarget 의 순서로 연구할 비책이나 준비할 비책을 목표로 삼는다. 주인공이
+    // 태수이면 임무명령 창의 돋보기로 바꿀 수 있다(ChooseTarget).
+    private ResearchState WithTargets(ResearchState state, WorkContext context)
+    {
+        var known = LoadSchemes();
+        int cities = CityCount(context.Force);
+        foreach (var track in Enum.GetValues<ResearchTrack>())
+        {
+            if (SchemeResearch.Find(state, context.Force, context.City, track) is not null)
+                continue;
+            if (SchemeResearch.NextTarget(Candidates(track, known, context.Force)) is not { } next)
+                continue;
+            var target = Schemes.First(scheme => scheme.Id == next.Scheme);
+            state = SchemeResearch.SetTarget(state, context.Force, context.City, track, target.Id,
+                (next.Prepare ? target.Prepare : target.Research).Months, cities, next.Prepare);
+        }
+        return state;
+    }
+
+    // 방금 실행한 연구에서 연계가 터졌다(실행 완료 알림이 바로 뒤따른다).
+    private bool researchLinked;
+
+    // 화면을 열 때의 연구. 태수가 목표를 돌려 보다가 원래 목표로 돌아오면 쌓인 점수를 되살린다.
+    private IReadOnlyList<ResearchProject> researchOpened = [];
+
+    // 태수가 카드의 「선택」으로 연 장수 목록에서 이 장수에게 연구를 명했다. 맡길 수 없으면 그대로 둔다(그러면
+    // 게임 쪽에서 그 장수의 임명이 풀린다).
+    private ResearchState AssignResearch(ResearchState state, WorkContext context, ResearchTrack track, ushort officer)
+    {
+        if (SchemeResearch.CheckApply(state, context.Force, context.City, track, officer, context.CityTechnology)
+            is not { } reason)
+            return SchemeResearch.Apply(state, context.Force, context.City, track, officer);
+        System.Diagnostics.Trace.WriteLine($"[풍운] 연구 임명 거절: {reason}");
+        ProbeSchemeBattle($"연구 임명 거절: {track} {officer} {reason}");
+        return state;
+    }
+
+    // 태수가 카드의 돋보기를 눌렀다: 그 갈래의 목표를 다음 것으로 바꾼다.
+    private ResearchState ChooseTarget(ResearchState state, WorkContext context, ResearchTrack track)
+    {
+        var current = SchemeResearch.Find(state, context.Force, context.City, track);
+        var choices = SchemeResearch.Choices(Candidates(track, LoadSchemes(), context.Force));
+        if (SchemeResearch.ChoiceAfter(choices, current?.Target, current?.Prepare == true) is not { } next)
+            return state;
+        var target = Schemes.First(scheme => scheme.Id == next.Scheme);
+        return SchemeResearch.Retarget(state, context.Force, context.City, track, target.Id,
+            (next.Prepare ? target.Prepare : target.Research).Months, CityCount(context.Force), next.Prepare,
+            researchOpened.FirstOrDefault(project =>
+                project.Force == context.Force && project.City == context.City && project.Track == track));
+    }
+
+    private void OnWorkResearch(WorkResearchRequest request)
+    {
+        if (request.Action == WorkResearchAction.Linked)
+        {
+            researchLinked = true;
+            return;
+        }
+        if (request.Action is WorkResearchAction.ListOpened or WorkResearchAction.ListClosed)
+        {
+            string picture = Asset(TrackListCaption((ResearchTrack)request.Card));
+            World.SetHeaderCaption(request.Action == WorkResearchAction.ListOpened && File.Exists(picture)
+                ? File.ReadAllBytes(picture) : null);
+            return;
+        }
+        if (SchemeContext() is not { } context)
+            return;
+        var before = LoadResearch();
+        var state = request.Action switch
+        {
+            WorkResearchAction.Describe => PrepareResearch(before, context),
+            WorkResearchAction.Apply => ToggleResearch(before, context, (ResearchTrack)request.Card),
+            WorkResearchAction.Choose => ChooseTarget(before, context, (ResearchTrack)request.Card),
+            WorkResearchAction.Assign => AssignResearch(before, context, (ResearchTrack)request.Card, request.Officer),
+            WorkResearchAction.Unassign => SchemeResearch.Withdraw(before, request.Officer),
+            _ => SchemeResearch.Withdraw(before, context.Officer),
+        };
+        if (request.Action == WorkResearchAction.Describe)
+            researchOpened = state.Projects;
+        if (!ReferenceEquals(state, before))
+            SaveResearch(state);
+        for (int card = 0; card < GameWorld.WorkResearchCards; ++card)
+            World.SetWorkResearchCard(card, DescribeResearch(state, context, (ResearchTrack)card));
+        UpdateResearchCommand(state);
+    }
+
+    // 화면이 열릴 때: 지난 분기의 지원을 비우고 목표를 채운다. 이번 분기에 아직 아무도 지원하지 않았으면 다른
+    // 장수들이 한 곳에 먼저 지원한다.
+    private ResearchState PrepareResearch(ResearchState state, WorkContext context)
+    {
+        if (World.Date is { } date)
+            state = SchemeResearch.StartPeriod(state, date.Year * 12 + date.Month);
+        state = WithTargets(state, context);
+        if (context.CityTechnology < SchemeWorkshop.RequiredTechnology ||
+            state.Projects.Any(project => project.City == context.City && project.Officers.Length > 0) ||
+            SchemeResearch.AutoApply(state, context.Force, context.City,
+                CityResearchers(context.Force, context.City, context.Officer)) is not { } pick)
+            return state;
+        foreach (ushort officer in pick.Officers)
+            state = SchemeResearch.Apply(state, context.Force, context.City, pick.Track, officer);
+        return state;
+    }
+
+    // 「지원」을 다시 누르면 거둔다. 다른 카드에 지원해 둔 것은 옮긴다. 지원할 수 없으면 그대로 둔다(이 화면 위로는
+    // 대사가 뜨지 않아, 이유는 카드의 목표 줄에 미리 적어 둔다).
+    private ResearchState ToggleResearch(ResearchState state, WorkContext context, ResearchTrack track)
+    {
+        bool applied = SchemeResearch.Find(state, context.Force, context.City, track)?.Officers
+            .Contains(context.Officer) == true;
+        var withdrawn = SchemeResearch.Withdraw(state, context.Officer);
+        if (applied)
+            return withdrawn;
+        if (SchemeResearch.CheckApply(withdrawn, context.Force, context.City, track, context.Officer,
+                context.CityTechnology, player: context.Officer) is not { } reason)
+            return SchemeResearch.Apply(withdrawn, context.Force, context.City, track, context.Officer);
+        System.Diagnostics.Trace.WriteLine($"[풍운] 연구 지원 거절: {reason}");
+        return state;
+    }
+
+    private WorkResearchCard DescribeResearch(ResearchState state, WorkContext context, ResearchTrack track)
+    {
+        if (SchemeResearch.Find(state, context.Force, context.City, track) is not { } project)
+            return new("목표 없음", "", 0, 1, false, []);
+        string name = Schemes.FirstOrDefault(scheme => scheme.Id == project.Target)?.Name ?? project.Target;
+        if (project.Prepare)
+            name += " 준비";
+        int forecast = SchemeResearch.PeriodForecast(project,
+            project.Officers.Select(ResearcherOf).OfType<Researcher>());
+        bool applied = project.Officers.Contains(context.Officer);
+        string line = context.CityTechnology < SchemeWorkshop.RequiredTechnology
+            ? $"기술 {SchemeWorkshop.RequiredTechnology} 필요"
+            : $"{name} {project.Points}/{project.Goal}";
+        return new(line, $"{forecast}(+{forecast - project.Points})", project.Points, project.Goal, applied,
+            project.Officers);
+    }
+
+    private void AdvanceResearch(MonthChangedInfo month)
+    {
+        var state = LoadResearch();
+        if (state.Projects.Count == 0)
+            return;
+        // 주인공은 공방에서 직접 실행해 점수를 올리므로 달마다 저절로 쌓이지 않는다.
+        ushort? self = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
+        var result = SchemeResearch.Advance(state, id => id == self ? null : ResearcherOf(id));
+        SaveResearch(result.State);
+        foreach (var project in result.State.Projects.Concat(result.Completed))
+            ProbeSchemeBattle($"연구: 도시 {project.City} {project.Track} {project.Target} {project.Points}/{project.Goal} " +
+                              $"지원 {string.Join(",", project.Officers)}");
+        if (result.Completed.Count == 0)
+            return;
+        var schemes = LoadSchemes();
+        foreach (var project in result.Completed)
+        {
+            schemes = project.Prepare
+                ? SchemeWorkshop.AddStock(schemes, project.Force, project.Target,
+                    Schemes.FirstOrDefault(scheme => scheme.Id == project.Target)?.StockLimit ?? 0)
+                : SchemeWorkshop.Learn(schemes, project.Force, project.Target);
+            System.Diagnostics.Trace.WriteLine(
+                $"[풍운] {(project.Prepare ? "준비" : "연구")} 완료: 세력 {project.Force} {project.Target}");
+            ProbeSchemeBattle($"{(project.Prepare ? "준비" : "연구")} 완료: {project.Target} 재고 " +
+                              $"{SchemeWorkshop.StockOf(schemes, project.Force, project.Target)}");
+        }
+        SaveSchemes(schemes);
+    }
+}

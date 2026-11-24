@@ -56,6 +56,8 @@ OptionRowState *option_row(const std::int32_t *entry) {
   return index < option_tab->rows.size() ? &option_tab->rows[index] : nullptr;
 }
 
+const wchar_t *const *work_tab_labels(void *owner, const wchar_t *const *labels, std::uintptr_t &count);
+
 // vt+0x238 of the tab group: (group, x, y, owner, labels, count, ...).
 std::uintptr_t options_set_tabs(void *group, std::uintptr_t x, std::uintptr_t y, void *owner,
                                 const wchar_t *const *labels, std::uintptr_t count, std::uintptr_t a7,
@@ -64,8 +66,10 @@ std::uintptr_t options_set_tabs(void *group, std::uintptr_t x, std::uintptr_t y,
                                      std::uintptr_t, std::uintptr_t, std::uintptr_t);
   const auto original = reinterpret_cast<SetTabs>(options_set_tabs_hook.original);
   if (reinterpret_cast<std::uintptr_t>(labels) != native_ui_module + options_tab_labels ||
-      static_cast<std::uint32_t>(count) != options_game_tabs || !is_title_options_screen(owner))
+      static_cast<std::uint32_t>(count) != options_game_tabs || !is_title_options_screen(owner)) {
+    labels = work_tab_labels(owner, labels, count); // the work-support screen adds its own tab
     return original(group, x, y, owner, labels, count, a7, a8);
+  }
   if (!ensure_application(true) || option_tab_order.empty())
     return original(group, x, y, owner, labels, count, a7, a8);
 

@@ -90,7 +90,8 @@ public enum ScriptEvent
     MarchEnded,
     BattleReplayStarting,
     MarchConfirmed,
-    UnitReturned
+    UnitReturned,
+    WorkResearchRequested
 }
 
 internal enum Operation
@@ -213,7 +214,9 @@ internal enum Operation
     SetAiEventRule,
     LimitMarchRelief,
     SetForceUnitCapacity,
-    AskConfirm
+    AskConfirm,
+    SetWorkResearchCard,
+    SetWorkResearchCommand
 }
 
 [StructLayout(LayoutKind.Sequential)]

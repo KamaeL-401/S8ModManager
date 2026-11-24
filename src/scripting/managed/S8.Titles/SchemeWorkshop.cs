@@ -48,6 +48,27 @@ public static class SchemeWorkshop
     public static int StockOf(SchemeState state, byte force, string scheme) =>
         state.Stock.GetValueOrDefault(StockKey(force, scheme));
 
+    // 연구를 마친 비책을 「아는 비책」에 넣는다. 이미 알면 그대로 돌려준다.
+    public static SchemeState Learn(SchemeState state, byte force, string scheme)
+    {
+        if (Knows(state, force, scheme))
+            return state;
+        var known = state.Known.ToDictionary(pair => pair.Key, pair => pair.Value);
+        known[force.ToString()] = [.. known.GetValueOrDefault(force.ToString()) ?? [], scheme];
+        return state with { Known = known };
+    }
+
+    // 준비를 마친 비책의 재고를 하나 늘린다. 상한에 닿아 있으면 그대로 돌려준다.
+    public static SchemeState AddStock(SchemeState state, byte force, string scheme, int limit)
+    {
+        int stock = StockOf(state, force, scheme);
+        if (stock >= limit)
+            return state;
+        var stocks = state.Stock.ToDictionary(pair => pair.Key, pair => pair.Value);
+        stocks[StockKey(force, scheme)] = stock + 1;
+        return state with { Stock = stocks };
+    }
+
     // 보유량에 준비 중인 예약량을 더한 값. 재고 상한은 이 값으로 잰다.
     public static int ReservedStock(SchemeState state, byte force, string scheme) =>
         StockOf(state, force, scheme) + state.Jobs.Count(job =>
