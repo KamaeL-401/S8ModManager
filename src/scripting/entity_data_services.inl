@@ -18,7 +18,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   const auto request = *static_cast<const Request *>(data);
   const bool reading = operation == Operation::ReadEntityValue;
   const bool adding = operation == Operation::AddEntityValue;
-  if (!request.session || request.session > INT64_MAX || request.kind > 16 ||
+  if (!request.session || request.session > INT64_MAX || request.kind > 17 ||
       (reading && request.value != 0) ||
       (adding && (request.value < INT32_MIN || request.value > INT32_MAX)) ||
       (!reading && !adding && (request.value < 0 || request.value > UINT32_MAX)))
@@ -148,6 +148,10 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
       return static_cast<int>(Status::InvalidApi);
     maximum = 4;
     break;
+  case 17: // The game's date (root +72D0: year, month << 16), read through any officer.
+    if (!reading || index)
+      return static_cast<int>(Status::InvalidApi);
+    break;
   case 11: // Adjacent city link 0..5 (CityData +20, see ai_services.inl); 0 when empty.
     if (!reading || index >= 6)
       return static_cast<int>(Status::InvalidApi);
@@ -215,6 +219,12 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     if (!reading)
       points = static_cast<std::uint8_t>(std::min(value, 15u));
     return points;
+  }
+
+  if (request.kind == 17) {
+    auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+    return root ? static_cast<int>(native_field<std::uint32_t>(root, 0x72D0) & 0xFFFFFF)
+                : static_cast<int>(Status::InvalidBinding);
   }
 
   if (request.kind == 16) {

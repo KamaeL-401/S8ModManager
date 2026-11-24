@@ -974,6 +974,7 @@ GameWorld(JewelCatalog jewelDefinitions = null/default, Assembly scriptAssembly 
 GameApplication Application { get; }
 IReadOnlyCollection<GameObject> Cities { get; }
 GameScene CurrentScene { get; }
+Nullable<GameDate> Date { get; }
 WorldEventRuntime Events { get; }
 IReadOnlyCollection<GameObject> Officers { get; }
 Officer PlayerOfficer { get; }

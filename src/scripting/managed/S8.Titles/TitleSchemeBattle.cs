@@ -82,6 +82,9 @@ public sealed partial class TitleMod
         if (words.Contains("lastpetition") && World.Protagonist?.GetComponent<OfficerComponent>() is { } petitioner &&
             World.Officer(petitioner.Id) is { Petitions: > 1 } left)
             left.Petitions = 1;
+        // nopoints: 주인공의 전략P 를 0 으로 둔다(전략P 없는 거절을 화면에서 보기 위한 시험용).
+        if (words.Contains("nopoints") && World.Protagonist?.GetComponent<OfficerComponent>() is { } pointless)
+            World.Officer(pointless.Id).StrategyPoints = 0;
     }
 
     private bool probeHurt;
@@ -91,7 +94,7 @@ public sealed partial class TitleMod
         if (!File.Exists(SchemeBattleProbe) ||
             File.ReadAllText(SchemeBattleProbe).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not ["grant", .. var words])
             return;
-        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege" or "lastpetition"))];
+        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege" or "lastpetition" or "nopoints"))];
         string[] ids = listed.Length > 0 ? listed : [SchemeEffects.Cutoff];
         var state = LoadSchemes();
         string key = force.ToString();

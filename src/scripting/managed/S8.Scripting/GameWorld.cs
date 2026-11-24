@@ -121,6 +121,18 @@ public sealed partial class GameWorld : IDisposable
 
     public GameObject? Protagonist { get; private set; }
 
+    // The game's current year and month, read from the game itself. Null outside a loaded game.
+    public GameDate? Date
+    {
+        get
+        {
+            if (SessionId == 0 || Protagonist?.GetComponent<OfficerComponent>() is not { } self)
+                return null;
+            long date = EntityData.Call(Operation.ReadEntityValue, self.Id, SessionId, EntityValueKind.Date);
+            return date > 0 ? new GameDate((ushort)(date & 0xFFFF), (byte)(date >> 16)) : null;
+        }
+    }
+
     public IReadOnlyCollection<GameObject> Officers => officers.Values;
 
     public IReadOnlyCollection<GameObject> Cities => cities.Values;

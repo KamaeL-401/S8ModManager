@@ -40,8 +40,10 @@ public sealed partial class TitleMod
 
     private SchemeOpsState LoadSchemeOps() => World.SaveData.Get<SchemeOpsState>(SchemeOpsKey) ?? SchemeOpsState.Empty;
 
-    // 게임 날짜를 바로 읽는 함수가 없어, 월이 바뀔 때 받은 달을 저장해 둔다.
-    private int SchemeMonth() => World.SaveData.Get<int?>(SchemeMonthKey) ?? 0;
+    // 월이 바뀔 때 받은 달을 저장해 둔다. 저장을 불러온 첫 달(새 게임 첫 달 포함)에는 아직 받은 달이 없어
+    // 게임 날짜를 읽는다. 이때 0 을 쓰면 그달에 건 기간 비책의 만료가 0 에서 세어져 다음 달에 바로 지워진다.
+    private int SchemeMonth() => World.SaveData.Get<int?>(SchemeMonthKey) ??
+        (World.Date is { } date ? SchemeOperations.MonthIndex(date.Year, date.Month) : 0);
 
     // 비책은 한 달에 한 번이다. 이번 달에 이미 썼으면 「비책」 칸을 꺼 둔다(다음 달에 다시 켜진다).
     private void RefreshSchemeListMenu()
@@ -58,6 +60,9 @@ public sealed partial class TitleMod
     // 작업 진행(AdvanceSchemeWork)이 먼저 등록돼 있으므로, 여기서는 그 뒤에 AI 판단을 한다.
     private void OnSchemeMonth(MonthChangedInfo month)
     {
+        // 받은 달이 아직 없으면(불러온 첫 달) 막 끝난 달을 적어 둔다. 날짜는 이미 새 달이라 읽으면 한 달 밀린다.
+        if (World.SaveData.Get<int?>(SchemeMonthKey) is null)
+            World.SaveData.Set<int?>(SchemeMonthKey, SchemeOperations.MonthIndex(month.Previous.Year, month.Previous.Month));
         // 달이 바뀔 때의 회복은 막 끝난 달의 몫이다. 그 달에 걸려 있던 효과로 셈하도록 달을 넘기기 전에 한다.
         RecoverWounded();
         int index = SchemeOperations.MonthIndex(month.Current.Year, month.Current.Month);
