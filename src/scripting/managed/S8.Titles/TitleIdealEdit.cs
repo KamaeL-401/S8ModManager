@@ -162,7 +162,7 @@ public sealed partial class TitleMod
         };
         list.Show(DialogKind.List, lineage.Name,
             titles.Select((title, index) => new UiRow(index, title.Name,
-                title.Name == shown ? $"{title.Rank + 1}단계 · 현재" : $"{title.Rank + 1}단계")).ToArray(),
+                title.Name == shown ? $"{title.Rank + 1}단계, 현재" : $"{title.Rank + 1}단계")).ToArray(),
             caption: "이상위명으로 둘 위명을 고르고 결정을 눌러 주십시오");
     }
 }

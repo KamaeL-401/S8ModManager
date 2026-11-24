@@ -786,7 +786,7 @@ public sealed partial class TitleMod : ScriptMod
         "진법" => $"수비 진영에서 부대 방어 +{FormationDefense}",
         "파죽" => $"공격 진영에서 부대 선공 +{MomentumInitiative}",
         "만용" => $"전의가 더 높은 적 부대를 상대할 때 부대 공격 +{RecklessAttackBonus}",
-        "사병훈련" => $"주점에서 사병을 훈련합니다. 사병 편성 부대는 훈련도에 비례해 공격·방어가 각각 최대 +{PrivateTrainingMaximumBonus} 오릅니다.",
+        "사병훈련" => $"주점에서 사병을 훈련합니다. 사병 편성 부대는 훈련도에 비례해 공격과 방어가 각각 최대 +{PrivateTrainingMaximumBonus} 오릅니다.",
         "모병" or "징병" => $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Standard:N0}명 모집할 수 있습니다.",
         "모병+" or "대량모병" or "대량모병+" or "징병+" or "징집" or "의용병모집" =>
             $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Improved:N0}명 모집할 수 있습니다.",
