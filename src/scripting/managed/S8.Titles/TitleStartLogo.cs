@@ -28,6 +28,7 @@ public sealed partial class TitleMod
     private byte[] reformInkShader = [], reformBloomShader = [];
     private int reformTreeFlow, reformTopFlow, reformPanelFlow;
     private int reformPanelInk, reformPanelBody;
+    private TitleMusic? reformMusic;
     private readonly Dictionary<int, (int Pane, int Image)> reformBranches = [];
     private readonly Dictionary<int, (int Muted, int MutedImage, int Ready, int ReadyImage)> reformMarkers = [];
     private int[]? reformGlowFrames;
@@ -236,6 +237,10 @@ public sealed partial class TitleMod
             return;
         ProbeSchemeBattle("평정 기법 화면 열림");
         reformCanvas = view;
+        // 기법 화면 동안만 삼국지 12 시작 화면 곡으로 바꾸고, 닫으면 게임 곡으로 돌린다.
+        reformMusic?.Dispose();
+        reformMusic = TitleMusic.Start(null, TitleEngineSound.Technique);
+        ProbeSchemeBattle($"기법 화면 곡 {(reformMusic is null ? "못 틈" : "틈")}");
         view.SetGlobalBarHidden(true);
         var force = PlayerForce();
         reformStock = force is byte id ? LoadResearch().Techniques.GetValueOrDefault(id) ?? new() : new();
@@ -831,6 +836,8 @@ public sealed partial class TitleMod
             if ((kind == ScriptEvent.Click && value is -1 or 1) || kind == ScriptEvent.Closing)
             {
                 reformCanvas = null;
+                reformMusic?.Dispose();
+                reformMusic = null;
                 reformBloom = -1;
                 reformPinned = -1;
                 reformDetails.Clear();

@@ -8,20 +8,21 @@ namespace S8.Titles;
 // back afterwards.
 internal sealed class TitleEngineSound : IDisposable
 {
-    public const int Music = 0, Ceremony = 1;
+    // Technique: 평정 기법 화면 곡(삼국지 12 시작 화면 곡, 처음부터 반복).
+    public const int Music = 0, Ceremony = 1, Technique = 2;
 
     private const string StreamFile = @"0002\data\0x272c6efb.file";
     private const long GameStreamFileSize = 76741720;
     private const int StreamBase = 0x48; // File offset the bank's stream offsets count from.
     private const uint TableMagic = 0x4D543853; // "S8TM", see tools/title-music/build_append.py.
-    private const int TableSize = 0x30;
+    private const int TableHead = 8, TableEntry = 16; // magic, count; then offset, size, samples, loop start.
 
     private const int StreamTree = 0xFE8; // Sound object: stream entries of every loaded bank by id.
     private const uint StreamEntry = 0x70CBCCC5, StreamInfo = 0x7D43D038;
     private const int SongSounds = 0x2C67484, AlternateSongSounds = 0x2C67634, SongStride = 12;
     private const int SongCount = 35;
     // Game tracks lent to the mod: looping ones for the music, the game's only one-shot for the ceremony.
-    private static readonly uint[][] Hosts = [[0xE3BD67D4, 0xCC504A12], [0xBA48E1CC]];
+    private static readonly uint[][] Hosts = [[0xE3BD67D4, 0xCC504A12], [0xBA48E1CC], [0xE3BD67D4, 0xCC504A12]];
     // Stopping a voice fades it out over a while. Borrowing the same stream again during the fade
     // makes the engine fail the request or carry on the fading voice, so a host just released is
     // skipped while another is free.
@@ -56,13 +57,13 @@ internal sealed class TitleEngineSound : IDisposable
     public static TitleEngineSound? Play(nint image, nint channel, nint sound, int track)
     {
         string path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, StreamFile);
-        uint[] table = new uint[TableSize / 4];
+        uint[] table = new uint[(TableHead + (track + 1) * TableEntry) / 4];
         long length;
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             length = file.Length;
-            if (length < GameStreamFileSize + TableSize)
+            if (length < GameStreamFileSize + table.Length * 4)
                 return null;
             file.Position = GameStreamFileSize;
             file.ReadExactly(MemoryMarshal.AsBytes(table.AsSpan()));
@@ -71,7 +72,7 @@ internal sealed class TitleEngineSound : IDisposable
         {
             return null;
         }
-        if (table[0] != TableMagic || table[1] <= track)
+        if (table[0] != TableMagic || table[1] <= track || track >= Hosts.Length)
             return null;
         uint offset = table[2 + track * 4], size = table[3 + track * 4];
         uint samples = table[4 + track * 4], loopStart = table[5 + track * 4];
@@ -136,7 +137,9 @@ internal sealed class TitleEngineSound : IDisposable
             Marshal.WriteInt32(request, 0x62);
             Marshal.WriteInt32(request + 4, (int)host);
             Marshal.WriteInt32(request + 8, 1);
-            Marshal.WriteInt32(request + 0xC, Marshal.ReadInt32(channel + 0x1C));
+            // +0xC is the fade-in in seconds; the game copies its last request's (channel + 0x1C, 1567806),
+            // which made the start of a track inaudible. The mod's tracks start at full volume.
+            Marshal.WriteInt32(request + 0xC, 0);
             Marshal.WriteInt32(request + 0x10, BitConverter.SingleToInt32Bits(1));
             Marshal.WriteInt32(request + 0x14, Marshal.ReadInt32(channel + 0xDC));
             Marshal.WriteInt32(request + 0x28, Marshal.ReadInt32(channel + 0xBC));

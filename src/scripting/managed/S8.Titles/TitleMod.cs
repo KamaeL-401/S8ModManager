@@ -249,6 +249,8 @@ public sealed partial class TitleMod : ScriptMod
     {
         fundingCanvas?.Close();
         startLogoCanvas?.Close();
+        reformMusic?.Dispose();
+        reformMusic = null;
         OfficerDetailsTab.Unregister();
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();
@@ -938,6 +940,15 @@ public sealed partial class TitleMod : ScriptMod
             {
                 battle.EndEvent();
             }
+            return;
+        }
+
+        if (kind == ScriptEvent.CouncilRecruitmentReported)
+        {
+            var line = councilShareLine;
+            councilShareLine = null;
+            if (line is not null)
+                EventEffects.Say(World, (ushort)value, line);
             return;
         }
 

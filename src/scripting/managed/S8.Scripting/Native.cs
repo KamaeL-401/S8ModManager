@@ -92,7 +92,8 @@ public enum ScriptEvent
     MarchConfirmed,
     UnitReturned,
     WorkResearchRequested,
-    RecruitmentConfirmed
+    RecruitmentConfirmed,
+    CouncilRecruitmentReported
 }
 
 internal enum Operation

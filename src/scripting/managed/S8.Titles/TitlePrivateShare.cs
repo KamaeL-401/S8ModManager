@@ -42,8 +42,13 @@ public sealed partial class TitleMod
         return Math.Max(0, room);
     }
 
+    // 마지막 징병에서 사병으로 나눈 내역 한 줄. 평정 징병의 결과 대사가 나온 뒤(CouncilRecruitmentReported) 보여 준다.
+    // 결과 대사는 나누기 전 합계를 말하므로 그 뒤에 덧붙인다. AI 징병은 그 알림이 오지 않으므로 다음 징병 때 지워진다.
+    private string? councilShareLine;
+
     private void SharePrivateRecruits(RecruitmentRequest request)
     {
+        councilShareLine = null;
         var recruiter = World.TryGetOfficer(request.OfficerId)?.GetComponent<OfficerAffiliationComponent>()?.Read();
         ProbeSchemeBattle($"징병 확정: 무장 {request.OfficerId} {request.Amount}명, 세력 {recruiter?.ForceId} 도시 {recruiter?.CityId}, " +
             $"사병 배분 {(recruiter?.ForceId is { } f ? TechniqueBonusOf(f)?.PrivateShare : null)}");
@@ -51,7 +56,10 @@ public sealed partial class TitleMod
                 { ForceId: { } force, CityId: { } city } ||
             TechniqueBonusOf(force)?.PrivateShare is not { Percent: > 0 } share ||
             World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) is not { } titles)
+        {
+            ProbeSchemeBattle("사병운용: 위명 기록을 읽지 못함");
             return;
+        }
 
         int month = CurrentMonthIndex;
         var rooms = new List<(ushort Id, int Room)>();
@@ -70,7 +78,7 @@ public sealed partial class TitleMod
         var given = PrivateShare.Split(request.Amount * share.Percent / 100, rooms);
         if (given.Count == 0)
         {
-            ProbeSchemeBattle($"사병운용: 받을 장수 없음(빈자리 있는 장수 {rooms.Count}명)");
+            ProbeSchemeBattle($"사병운용: 받을 장수 없음(위명 기록 {titles.Count}명, 빈자리 있는 장수 {rooms.Count}명)");
             return;
         }
         foreach (var (id, count) in given)
@@ -82,6 +90,8 @@ public sealed partial class TitleMod
             };
         World.SaveData.Set(SaveKey, titles);
         request.Taken = given.Values.Sum();
+        councilShareLine = $"그중 {request.Taken:N0}명을 사병으로 나눴습니다(" +
+            string.Join(", ", given.Select(pair => $"{OfficerName(pair.Key)} {pair.Value:N0}명")) + ").";
         ProbeSchemeBattle($"사병운용: 무장 {request.OfficerId} 징병 {request.Amount}명 중 {request.Taken}명을 " +
             string.Join(", ", given.Select(pair => $"{pair.Key}={pair.Value}")));
     }

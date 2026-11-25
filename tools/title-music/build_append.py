@@ -1,12 +1,16 @@
-"""Builds S8.Titles/files/bgm.append: the title mod's two tracks in the game's
+"""Builds S8.Titles/files/bgm.append: the title mod's tracks in the game's
 stream format (KOVS = Ogg Vorbis with the first 0x100 bytes XORed by index).
 
 The mod manager appends the result to 0002/data/0x272c6efb.file, the game's
-background music stream file. TitleEngineSound.cs reads the table at the start.
+background music stream file. TitleEngineSound.cs reads the table at the start
+(magic, track count, then offset/size/samples/loop start per track; offsets
+count from the table's start). Track numbers are TitleEngineSound's constants.
 
-  python build_append.py <13PK pk/bgm/BGM67.g1l> <title-acquisition.wav> <out>
+  python build_append.py <13PK pk/bgm/BGM67.g1l> <title-acquisition.wav> <technique audio> <out>
+  python build_append.py --extend <existing bgm.append> <audio> <out>
 
-Needs ffmpeg (libvorbis) on PATH for the wav.
+--extend keeps the existing tracks as they are and adds one looping track
+(the 13PK source of track 0 is not needed). Needs ffmpeg (libvorbis) on PATH.
 """
 import struct
 import subprocess
@@ -15,7 +19,6 @@ import tempfile
 from pathlib import Path
 
 MAGIC = b"S8TM"
-TABLE_SIZE = 0x30
 CHANNEL_MASK = 3
 NO_LOOP = 0xFFFFFFFF
 
@@ -40,6 +43,34 @@ def music_from_g1l(path: Path) -> tuple[bytes, int]:
     return ogg, loop_start
 
 
+def tracks_from_append(path: Path) -> list[tuple[bytes, int]]:
+    data = path.read_bytes()
+    magic, count = struct.unpack_from("<4sI", data, 0)
+    if magic != MAGIC:
+        raise SystemExit("not a bgm.append")
+    tracks = []
+    for index in range(count):
+        offset, size, _, loop = struct.unpack_from("<IIII", data, 8 + index * 16)
+        body = data[offset + 0x20:offset + size]
+        tracks.append((bytes(b ^ i for i, b in enumerate(body[:0x100])) + body[0x100:], loop))
+    return tracks
+
+
+def write_append(tracks: list[tuple[bytes, int]], out: Path) -> None:
+    table_size = -(-(8 + 16 * len(tracks)) // 0x10) * 0x10
+    table = bytearray(struct.pack("<4sI", MAGIC, len(tracks)))
+    body = bytearray()
+    for ogg, loop in tracks:
+        if not ogg.startswith(b"OggS"):
+            raise SystemExit("not an Ogg stream")
+        body += b"\0" * (-len(body) % 0x10)
+        blob = kovs(ogg, loop)
+        table += struct.pack("<IIII", table_size + len(body), len(blob), ogg_samples(ogg), loop)
+        body += blob
+    out.write_bytes(bytes(table).ljust(table_size, b"\0") + bytes(body))
+    print(f"{out}: {out.stat().st_size} bytes, tracks {[(len(o), l) for o, l in tracks]}")
+
+
 def ogg_from_wav(path: Path) -> bytes:
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "out.ogg"
@@ -49,21 +80,13 @@ def ogg_from_wav(path: Path) -> bytes:
 
 
 def main() -> None:
-    g1l, wav, out = (Path(arg) for arg in sys.argv[1:4])
+    if sys.argv[1] == "--extend":
+        existing, audio, out = (Path(arg) for arg in sys.argv[2:5])
+        write_append(tracks_from_append(existing) + [(ogg_from_wav(audio), 0)], out)
+        return
+    g1l, wav, technique, out = (Path(arg) for arg in sys.argv[1:5])
     music, loop_start = music_from_g1l(g1l)
-    tracks = [(music, loop_start), (ogg_from_wav(wav), NO_LOOP)]
-
-    table = bytearray(struct.pack("<4sI", MAGIC, len(tracks)))
-    body = bytearray()
-    for ogg, loop in tracks:
-        if not ogg.startswith(b"OggS"):
-            raise SystemExit("not an Ogg stream")
-        body += b"\0" * (-len(body) % 0x10)
-        blob = kovs(ogg, loop)
-        table += struct.pack("<IIII", TABLE_SIZE + len(body), len(blob), ogg_samples(ogg), loop)
-        body += blob
-    out.write_bytes(bytes(table).ljust(TABLE_SIZE, b"\0") + bytes(body))
-    print(f"{out}: {out.stat().st_size} bytes, tracks {[(len(o), l) for o, l in tracks]}")
+    write_append([(music, loop_start), (ogg_from_wav(wav), NO_LOOP), (ogg_from_wav(technique), 0)], out)
 
 
 if __name__ == "__main__":

@@ -13,17 +13,34 @@ thread_local bool recruitment_dispatching = false;
 thread_local std::int64_t recruitment_taken = 0;
 thread_local std::uint32_t recruitment_gain = 0;
 
+// 평정 징병 단계(상태 함수 1442B40, 단계 번호 +0x20, 분기표 1442E48). 1441BC0 이 1946BD0 을 부른 뒤 7 로 두고,
+// 7 은 화면 객체(+0x28)에 1A072D0 을 부르고 8 로, 8 은 1A07340 이 참인 동안 머문 뒤 9 로, 9 는 평정 메뉴(1)로
+// 돌아간다. 9 에 들어설 때는 게임의 결과 대사가 평정 기록에 이미 올라가 있어, 이때 띄운 대사가 그 아래에 붙는다.
+// 2026-11-26 실측: 징병 0.04초 뒤 9 에 들어섰고, 평정 기록에 결과 대사 → 보주 대사 → 모드 대사 순으로 남았다.
+ui_detail::Hook council_recruit_step_hook{};
+std::atomic<std::uint32_t> council_recruit_officer{0}; // 알림을 기다리는 평정 징병의 무장 번호 + 1, 없으면 0
+constexpr std::uintptr_t council_recruit_return = 0x1441D11;
+constexpr std::int32_t council_recruit_closed_step = 9;
+
+void step_council_recruit(void *state) {
+  if (read_native<std::int32_t>(static_cast<std::byte *>(state) + 0x20).value_or(0) == council_recruit_closed_step)
+    if (const auto officer = council_recruit_officer.exchange(0))
+      dispatch_mod_event(Event::CouncilRecruitmentReported, 0, static_cast<std::int32_t>(officer - 1));
+  reinterpret_cast<void (*)(void *)>(council_recruit_step_hook.original)(state);
+}
+
 // 원본을 부른 뒤 soldiers 칸이 before 보다 늘었으면 모드에 알리고, 모드가 덜어 간 만큼 그 칸에서 뺀다.
-void share_recruitment(void *officer, std::byte *soldiers, std::uint32_t before) {
+// 병사가 늘었으면 true.
+bool share_recruitment(void *officer, std::byte *soldiers, std::uint32_t before) {
   const auto after = read_native<std::uint32_t>(soldiers).value_or(before);
   if (trace_private_sortie)
     log_trait(L"recruitment officer=" + std::to_wstring(native_field<std::uint16_t>(officer, 8)) +
               L" before=" + std::to_wstring(before) + L" after=" + std::to_wstring(after));
   if (after <= before)
-    return;
+    return false;
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard)
-    return;
+    return true;
 
   recruitment_gain = after - before;
   recruitment_taken = 0;
@@ -33,6 +50,7 @@ void share_recruitment(void *officer, std::byte *soldiers, std::uint32_t before)
   recruitment_dispatching = false;
   if (const auto taken = static_cast<std::uint32_t>(std::clamp<std::int64_t>(recruitment_taken, 0, recruitment_gain)))
     *reinterpret_cast<std::uint32_t *>(soldiers) = after - taken;
+  return true;
 }
 
 // 병사 칸을 찾을 수 없거나 알림이 꺼져 있으면 nullptr.
@@ -61,8 +79,10 @@ std::uint64_t confirm_lord_recruitment(std::uint64_t amount, void *officer, std:
   const auto before = soldiers ? read_native<std::uint32_t>(soldiers).value_or(0) : 0;
   const auto result =
       reinterpret_cast<Original>(lord_recruitment_hook.original)(amount, officer, a3, a4, a5, a6, a7, a8);
-  if (soldiers)
-    share_recruitment(officer, soldiers, before);
+  const bool council =
+      reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module == council_recruit_return;
+  if (soldiers && share_recruitment(officer, soldiers, before) && council)
+    council_recruit_officer.store(native_field<std::uint16_t>(officer, 8) + 1u);
   return result;
 }
 
@@ -87,6 +107,12 @@ void install_recruitment(std::uintptr_t module) {
     lord_recruitment_hook = *hook;
     if (ui_detail::enable_hook(lord_recruitment_hook) != 0)
       lord_recruitment_hook = {};
+  }
+  if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1442B40),
+                                               reinterpret_cast<void *>(&step_council_recruit))) {
+    council_recruit_step_hook = *hook;
+    if (ui_detail::enable_hook(council_recruit_step_hook) != 0)
+      council_recruit_step_hook = {};
   }
 }
 

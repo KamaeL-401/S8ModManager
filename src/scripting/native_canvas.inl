@@ -15,7 +15,7 @@ struct NativeCanvas {
   struct HitArea { int x, y, width, height, action; };
   std::vector<HitArea> hit_areas;
   std::vector<HitArea> moving_hits;
-  int parallax_x{};
+  int parallax_x{}, parallax_y{};
   std::vector<Node> nodes;
   std::vector<Slider> sliders;
   std::vector<int> frames;
@@ -65,6 +65,10 @@ constexpr std::uintptr_t title_menu_layout_class = 0x26CDD40;
 std::unique_ptr<NativeCanvas> native_canvas;
 // 시차 칸이 화면 양옆으로 넘칠 수 있는 폭. 시점은 960 x 0.015 = 최대 15 화소 움직인다.
 constexpr int parallax_margin = 32;
+// 시점은 위로만 조금 올라간다(시차 칸이 아래로 내려간다): 마우스가 화면 위쪽(y 540 → 200)으로 갈수록 0 에서
+// parallax_lift 까지. 기법 화면 위쪽 노드가 제목과 겹치지 않게 하려는 것이다. 종이는 고정 칸이라 드러나는 곳은
+// 늘 한지이고, 아래로는 움직이지 않으므로 아래 가장자리는 비지 않는다.
+constexpr int parallax_lift = 40;
 scripting::NativeInputBuffer canvas_number_input;
 
 void set_canvas_global_bar_hidden(NativeCanvas &canvas, bool hidden) {
@@ -339,20 +343,24 @@ void update_native_canvas(void *city_layout) {
     return;
   if (!canvas.moving_hits.empty()) {
     const int offset = static_cast<int>(std::lround((960 - std::clamp<std::int64_t>(x, 0, 1920)) * 0.015));
-    if (offset != canvas.parallax_x) {
+    const int lift = static_cast<int>(std::lround(
+        (540 - std::clamp<std::int64_t>(y, 200, 540)) * static_cast<double>(parallax_lift) / 340));
+    if (offset != canvas.parallax_x || lift != canvas.parallax_y) {
       canvas.parallax_x = offset;
+      canvas.parallax_y = lift;
       for (const auto &node : canvas.nodes)
         if (node.parallax)
           reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
-              node.pane, static_cast<float>(node.x + offset), static_cast<float>(node.y));
+              node.pane, static_cast<float>(node.x + offset), static_cast<float>(node.y + lift));
     }
   }
   int action = -1;
   for (const auto &node : canvas.nodes) {
     const auto local_x = x - (node.parallax ? canvas.parallax_x : 0);
+    const auto local_y = y - (node.parallax ? canvas.parallax_y : 0);
     if (node.hidden || node.action < 0 ||
         (canvas.overlay_page >= 0 ? node.page != canvas.overlay_page : (node.page >= 0 && node.page != canvas.page)) ||
-        local_x < node.x || local_x >= node.x + node.width || y < node.y || y >= node.y + node.height)
+        local_x < node.x || local_x >= node.x + node.width || local_y < node.y || local_y >= node.y + node.height)
       continue;
     action = node.action;
     break;
@@ -367,12 +375,13 @@ void update_native_canvas(void *city_layout) {
   }
   if (action < 0) {
     const auto local_x = x - canvas.parallax_x;
+    const auto local_y = y - canvas.parallax_y;
     std::int64_t closest{};
     for (const auto &area : canvas.moving_hits) {
-      if (local_x < area.x || local_x >= area.x + area.width || y < area.y || y >= area.y + area.height)
+      if (local_x < area.x || local_x >= area.x + area.width || local_y < area.y || local_y >= area.y + area.height)
         continue;
       const auto dx = (local_x - area.x) * 2 - area.width;
-      const auto dy = (y - area.y) * 2 - area.height;
+      const auto dy = (local_y - area.y) * 2 - area.height;
       const auto distance = dx * dx + dy * dy;
       if (action < 0 || distance < closest) {
         action = area.action;
@@ -611,7 +620,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
         return -1;
       reserve_node();
       node =reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
-          layout, spec.x + (command == 36 ? canvas.parallax_x : 0), spec.y, spec.width, spec.height, 0x475);
+          layout, spec.x + (command == 36 ? canvas.parallax_x : 0), spec.y + (command == 36 ? canvas.parallax_y : 0),
+          spec.width, spec.height, 0x475);
       if (!node)
         return -8;
       auto *table = native_field<std::uintptr_t *>(node, 0);
@@ -849,7 +859,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     if (x < -margin || y < 0 || x > 1920 + margin - node.width || y > 1080 - node.height)
       return -1;
     reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
-        node.pane, static_cast<float>(x + (node.parallax ? canvas.parallax_x : 0)), static_cast<float>(y));
+        node.pane, static_cast<float>(x + (node.parallax ? canvas.parallax_x : 0)),
+        static_cast<float>(y + (node.parallax ? canvas.parallax_y : 0)));
     node.x = x;
     node.y = y;
     return 0;

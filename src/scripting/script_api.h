@@ -124,7 +124,10 @@ namespace s8::scripting {
     // 징병이 확정되어 병사가 들어왔다(군주 징병은 도시 병사, 장수에게 맡긴 징병은 세력 병사; 플레이어·AI 모두):
     // owner = 징병한 무장, value = 들어온 수.
     // TakeRecruits 로 그 가운데 일부를 덜어 갈 수 있다. WatchRecruitment(1) 뒤에만 온다.
-    RecruitmentConfirmed
+    RecruitmentConfirmed,
+    // 평정에서 한 군주 징병의 결과 대사(「…명을 징병」)가 평정 기록에 올라간 뒤. 이때 띄운 대사는 그 아래에 이어진다.
+    // 병사가 실제로 들어온 징병 뒤에만 온다: owner = 0, value = 징병한 무장. WatchRecruitment(1) 뒤에만 온다.
+    CouncilRecruitmentReported
   };
   enum class Operation : int {
     ShowDialog,

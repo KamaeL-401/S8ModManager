@@ -30,10 +30,12 @@ internal sealed class TitleMusic : IDisposable
     private readonly bool usesEngine;
     private readonly WavePlayback? playback; // Used when the game's stream file lacks the mod's tracks.
     private readonly float gain;
+    private readonly int track;
 
     private TitleMusic(SetVoicePause resume, nint image, nint channel, nint sound, int voice, int outgoingVoice,
-        TitleEngineSound? engine, WavePlayback? playback, float gain)
+        TitleEngineSound? engine, WavePlayback? playback, float gain, int track)
     {
+        this.track = track;
         this.resume = resume;
         this.image = image;
         this.channel = channel;
@@ -46,9 +48,10 @@ internal sealed class TitleMusic : IDisposable
         this.gain = gain;
     }
 
-    public static TitleMusic? Start(string path)
+    // path: 게임 스트림 파일에 모드 곡이 없을 때 대신 트는 wav. null 이면 대신 틀 곡이 없다.
+    public static TitleMusic? Start(string? path, int track = TitleEngineSound.Music)
     {
-        if (!File.Exists(path))
+        if (path is not null && !File.Exists(path))
             return null;
 
         using var process = Process.GetCurrentProcess();
@@ -86,9 +89,9 @@ internal sealed class TitleMusic : IDisposable
                 resume(sound, voice, 0);
             return null;
         }
-        var engine = TitleEngineSound.Play(image, channel, sound, TitleEngineSound.Music);
-        var playback = engine is null ? WavePlayback.Open(path, gain, LoopStartFrame) : null;
-        var music = new TitleMusic(resume, image, channel, sound, voice, outgoingVoice, engine, playback, gain);
+        var engine = TitleEngineSound.Play(image, channel, sound, track);
+        var playback = engine is null && path is not null ? WavePlayback.Open(path, gain, LoopStartFrame) : null;
+        var music = new TitleMusic(resume, image, channel, sound, voice, outgoingVoice, engine, playback, gain, track);
         if (engine is not null || playback?.Resume() == 0)
             return music;
         music.Dispose();
@@ -105,7 +108,7 @@ internal sealed class TitleMusic : IDisposable
     public void Resume()
     {
         if (usesEngine)
-            engine ??= TitleEngineSound.Play(image, channel, sound, TitleEngineSound.Music);
+            engine ??= TitleEngineSound.Play(image, channel, sound, track);
         playback?.Resume();
     }
 
