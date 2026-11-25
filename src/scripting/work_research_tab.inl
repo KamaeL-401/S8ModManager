@@ -207,10 +207,27 @@ void *work_officer(std::uint16_t id) {
   return world && id && id <= 5200 ? native_field<void *>(world, 0x21BDF0 + id * sizeof(void *)) : nullptr;
 }
 
+// The game's settings (685840 gives them, built once from the game's parameters) hold how many officers a city
+// may order in a quarter at +3B38 (default 10). Everything that counts orders reads it there: the work-order
+// window (1E9EFC0 greys 「결정」 past it, 1E9EBDF), the computer governor (1452461) and the rest (1357342,
+// 1E89E26, 1EA0883). Pungun allows 12. It is raised before anything that reads it, never lowered.
+constexpr int work_order_limit = 12;
+
+int &work_order_limit_field() {
+  auto *settings = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x685840)();
+  return native_field<int>(settings, 0x3B38);
+}
+
+void raise_work_order_limit() {
+  if (int &limit = work_order_limit_field(); limit < work_order_limit)
+    limit = work_order_limit;
+}
+
 // 1452380(?, city, 0): the computer governor hands out the quarter's works (officer +351) by ability, whatever
 // was applied for (+350). The other path of WorkGovernerDecideCompState (1E8E590) gives everyone what they
 // applied for. Either way a researcher ends with 기술, the work research rides on.
 std::uintptr_t native_work_assign(void *self, void *city, std::uintptr_t flag) {
+  raise_work_order_limit();
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, std::uintptr_t)>(
       work_assign_hook.original)(self, city, flag);
   for (const auto &card : work_researchers)
@@ -496,8 +513,11 @@ void native_work_apply(void *state, std::uint8_t kind) {
 
 // vf 0x290 of either window: the game's build, then our cards. Both builds hand their four arguments on to the
 // base's (1E9B740 reads edx, r8d and r9 for the layout), so all four go through.
+void trim_work_orders(void *window); // below
+
 std::uintptr_t build_work_research(void *window, std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, void *original,
                                    bool governor) {
+  raise_work_order_limit();
   work_research_window = nullptr;
   work_research_tab.store(-1, std::memory_order_release);
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
@@ -516,6 +536,8 @@ std::uintptr_t build_work_research(void *window, std::uintptr_t a, std::uintptr_
   work_research_describing = true;
   dispatch_mod_event(Event::WorkResearchRequested, 0);
   work_research_describing = false;
+  if (governor)
+    trim_work_orders(window);
   return result;
 }
 
@@ -670,6 +692,34 @@ void sync_work_researchers(void *window) {
   for (std::uint16_t id : joined)
     if (void *officer = work_officer(id); officer && !is_work_researcher(id))
       native_field<std::uint8_t>(officer, 0x351) = 0;
+}
+
+// The researchers the mod named are ordered 기술 when the work-order window opens (fill_work_candidates), on top
+// of the orders the game already gave from what the officers proposed. Past the limit the window shows 11/10
+// and its 「결정」 goes grey, so researchers beyond it are let go (action 6, the last named first): the orders
+// the game gave stay as they were.
+void trim_work_orders(void *window) {
+  const auto listed = work_listed(window, 0x2F0);
+  const auto ordered = [](void *officer) {
+    return native_field<std::uint8_t>(officer, 0x351) != 0 || native_field<std::uint8_t>(officer, 0x352) != 0;
+  };
+  auto count = static_cast<int>(std::count_if(listed.begin(), listed.end(), ordered));
+  const int limit = work_order_limit_field();
+  std::vector<std::uint16_t> dropped;
+  for (int card = work_research_cards - 1; card >= 0 && count > limit; --card)
+    for (int slot = static_cast<int>(std::size(work_researchers[card])) - 1; slot >= 0 && count > limit; --slot) {
+      const std::uint16_t id = work_researchers[card][slot];
+      void *officer = id ? work_officer(id) : nullptr;
+      if (!officer || std::find(listed.begin(), listed.end(), officer) == listed.end() ||
+          native_field<std::uint8_t>(officer, 0x351) != work_research_duty ||
+          native_field<std::uint8_t>(officer, 0x352) != 0)
+        continue;
+      native_field<std::uint8_t>(officer, 0x351) = 0;
+      dropped.push_back(id);
+      --count;
+    }
+  for (std::uint16_t id : dropped)
+    dispatch_mod_event(Event::WorkResearchRequested, 6 | (id << 16));
 }
 
 // vf 0x2D0 of the work-order window (1E9E3F0): the officers are dealt to the cards by their orders (+351,

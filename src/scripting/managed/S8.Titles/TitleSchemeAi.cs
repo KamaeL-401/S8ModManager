@@ -1,0 +1,135 @@
+using S8.Scripting;
+
+namespace S8.Titles;
+
+// AI 세력의 비책 판단에 넘길 형편을 지도에서 읽는다. 판단 규칙은 SchemeAi 에 있다.
+public sealed partial class TitleMod
+{
+    private ForceOutlook OutlookOf(byte force, IReadOnlyList<ushort> cities)
+    {
+        long gold = 0, grain = 0, troops = 0, border = 0;
+        foreach (ushort city in cities)
+        {
+            var handle = World.City(city);
+            gold += handle.Gold;
+            grain += handle.Grain;
+            troops += handle.Troops;
+            if (handle.AdjacentCityIds.Any(next => CityForce(next) is { } owner && owner != force))
+                border += handle.Troops;
+        }
+        long enemy = TargetsOf(force, cities).Select(target => target.TheirBorder).DefaultIfEmpty(0).Max();
+        byte[] harmed = [.. activeEffects.Where(effect => effect.Target == force && effect.Force != force)
+            .Select(effect => effect.Force).Distinct()];
+        return new(gold, grain, troops, cities.Count, WoundedOf(force), border, enemy, harmed);
+    }
+
+    // 우리 도시와 길로 이어진 다른 세력들의 형편.
+    private List<TargetOutlook> TargetsOf(byte force, IReadOnlyList<ushort> cities)
+    {
+        var schemes = LoadSchemes();
+        var targets = new List<TargetOutlook>();
+        foreach (byte other in NeighbourForces(force, cities))
+        {
+            var ours = cities.Where(city => World.City(city).AdjacentCityIds.Any(next => CityForce(next) == other)).ToList();
+            var theirs = ours.SelectMany(city => World.City(city).AdjacentCityIds)
+                .Where(next => CityForce(next) == other).Distinct().ToList();
+            targets.Add(new TargetOutlook(other, HostilityToward(ours[0], force, other),
+                theirs.Sum(city => World.City(city).Troops), ours.Sum(city => World.City(city).Troops), WoundedOf(other),
+                Schemes.Sum(scheme => SchemeWorkshop.StockOf(schemes, other, scheme.Id))));
+        }
+        return targets;
+    }
+
+    // AI 의 준비 연구: 군주 도시 말고 기술 2000 이상인 도시에, 형편에 맞는 비책의 재고를 만들게 한다.
+    // 플레이어 세력은 플레이어가 고르므로 건너뛴다.
+    private ResearchState WithAiPrepareResearch(ResearchState state)
+    {
+        byte? player = PlayerForce();
+        var schemes = LoadSchemes();
+        var byCity = new Dictionary<ushort, List<Researcher>>();
+        for (ushort id = 1; id <= 5200; ++id)
+            if (World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
+                    { ForceId: { } force, CityId: { } city } && force != player && ResearcherOf(id) is { } researcher)
+            {
+                if (!byCity.TryGetValue(city, out var list))
+                    byCity[city] = list = [];
+                list.Add(researcher);
+            }
+        var forces = Enumerable.Range(1, 51).Select(id => CityForce((ushort)id)).OfType<byte>()
+            .Concat(state.Projects.Where(project => project.Prepare).Select(project => project.Force))
+            .Where(force => force != player).Distinct().Order().ToList();
+        foreach (byte force in forces)
+        {
+            var cities = CitiesOf(force);
+            int count = cities.Count;
+            var order = SchemeAi.PrepareOrder(Schemes, OutlookOf(force, cities));
+            PrepareCity[] places = [.. cities.Where(city => World.City(city).Technology >= SchemeWorkshop.RequiredTechnology)
+                .Select(city => new PrepareCity(city, byCity.GetValueOrDefault(city) ?? []))];
+            var before = state;
+            state = SchemeAi.PlanPrepareResearch(state, schemes, force, order, places,
+                scheme => SchemeStockLimit(force, scheme),
+                scheme => SchemeResearch.Goal(scheme.Prepare.Months, count, PrepareGoalPercent(before, force, true)),
+                scheme => IsGuard(scheme) ? ResearchTrack.Guard : ResearchTrack.Scheme);
+        }
+        return state;
+    }
+
+    // 이번 달 AI 가 쓸 비책(이간·기간 비책)을 형편으로 골라 쓴다. 썼으면 true.
+    private bool UseAiPurposeful(byte force)
+    {
+        var cities = CitiesOf(force);
+        if (cities.Select(city => CityAffiliationOf(city).LordId).OfType<ushort>().FirstOrDefault() is not (> 0 and var lord) ||
+            World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is not { } lordCity)
+            return false;
+        var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
+        var schemes = LoadSchemes();
+        int month = SchemeMonth();
+        var self = OutlookOf(force, cities);
+        var targets = TargetsOf(force, cities);
+        byte? focus = SchemeAi.Focus(targets);
+        byte? threat = SchemeAi.Threat(targets);
+
+        var options = new List<SchemeOption>();
+        var alienations = new Dictionary<SchemeOption, AlienationCandidate>();
+        if (SchemeWorkshop.StockOf(schemes, force, SchemeOperations.Alienation) >= 1)
+            foreach (var candidate in AlienationCandidates(context, cities, OfficersByForce()).Where(each => each.Reason is null))
+            {
+                var option = new SchemeOption(SchemeOperations.Alienation, candidate.TargetForce, candidate.LaunchCity,
+                    candidate.Region.Count, SchemeOperations.Targets(candidate.Region).Count);
+                options.Add(option);
+                alienations[option] = candidate;
+            }
+        foreach (var scheme in SchemeEffects.All.Where(scheme => !SchemeEffects.BeforeBattle(scheme.Id) &&
+                                                                  SchemeWorkshop.StockOf(schemes, force, scheme.Id) >= 1))
+        {
+            if (scheme.Target == TimedTarget.Self)
+            {
+                if (CheckTimed(context, scheme, force, cities) is null)
+                    options.Add(new SchemeOption(scheme.Id, force, lordCity, cities.Count));
+                continue;
+            }
+            foreach (ushort launch in cities.Order())
+                foreach (byte target in World.City(launch).AdjacentCityIds.Select(CityForce).OfType<byte>()
+                             .Where(target => target != force).Distinct())
+                {
+                    var region = TimedCities(scheme, launch, force, target);
+                    if (CheckTimed(context, scheme, target, region) is null)
+                        options.Add(new SchemeOption(scheme.Id, target, launch, region.Count));
+                }
+        }
+
+        var chosen = SchemeAi.ChooseUse(options, option => SchemeAi.UseScore(option, force, self,
+            targets.FirstOrDefault(target => target.Force == option.Target), focus, threat, month, AiWoundedMinimum));
+        ProbeSchemeBattle($"AI 비책 판단: 세력 {force} 노림 {focus?.ToString() ?? "-"} 위협 {threat?.ToString() ?? "-"} " +
+                          $"후보 {options.Count} 고름 {chosen?.Scheme ?? "없음"}→{chosen?.Target.ToString() ?? "-"}");
+        if (chosen is null)
+            return false;
+        if (alienations.TryGetValue(chosen, out var alienation))
+        {
+            UseAlienation(context, alienation.LaunchCity, alienation.TargetForce);
+            return true;
+        }
+        UseTimed(context, SchemeEffects.Find(chosen.Scheme)!, chosen.LaunchCity, chosen.Target);
+        return true;
+    }
+}

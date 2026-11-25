@@ -42,6 +42,31 @@ public static class SchemeWorkshop
 {
     public const long RequiredTechnology = 2000;
     public const int JobsPerForce = 2;
+    // 재고를 만드는(공방 준비 작업이나 준비 연구가 있는) 도시는 세력마다 이만큼까지다.
+    public const int MaxProducingCities = 3;
+
+    // 재고를 만드는 도시: 공방의 준비 작업과 고급 연구의 준비 목표가 있는 도시.
+    public static IReadOnlySet<ushort> ProducingCities(SchemeState state, IEnumerable<ResearchProject> projects,
+        byte force) =>
+        state.Jobs.Where(job => job.Force == force && job.Kind == SchemeWorkKind.Prepare).Select(job => job.City)
+            .Concat(projects.Where(project => project.Force == force && project.Prepare).Select(project => project.City))
+            .ToHashSet();
+
+    // 이 도시에서 새로 재고를 만들 수 없으면 그 이유. 이미 만들고 있는 도시는 늘 된다.
+    // reserved 는 플레이어 세력에서 주인공이 있는 도시다: 그 도시 한 자리는 늘 비워 두고, 나머지 도시는
+    // MaxProducingCities - 1 곳까지다.
+    public static string? CheckProducingCity(IReadOnlySet<ushort> producing, ushort city, ushort? reserved = null)
+    {
+        if (producing.Contains(city) || city == reserved)
+            return null;
+        int others = producing.Count(each => each != reserved);
+        int limit = reserved is null ? MaxProducingCities : MaxProducingCities - 1;
+        if (others < limit)
+            return null;
+        return reserved is null
+            ? $"재고를 만드는 도시는 세력마다 {MaxProducingCities}곳까지입니다."
+            : $"재고를 만드는 도시는 주인공이 있는 도시 말고 {limit}곳까지입니다.";
+    }
 
     public static bool Knows(SchemeState state, byte force, string scheme) =>
         state.Known.TryGetValue(force.ToString(), out var known) && known.Contains(scheme);
@@ -75,8 +100,10 @@ public static class SchemeWorkshop
         StockOf(state, force, scheme) + state.Jobs.Count(job =>
             job.Force == force && job.Scheme == scheme && job.Kind == SchemeWorkKind.Prepare);
 
-    // 시작할 수 없으면 그 이유를, 할 수 있으면 null 을 돌려준다.
-    public static string? Check(SchemeState state, SchemeDefinition scheme, SchemeWorkKind kind, WorkContext context)
+    // 시작할 수 없으면 그 이유를, 할 수 있으면 null 을 돌려준다. producing 은 재고를 만드는 도시(ProducingCities)다.
+    // 없으면 공방 작업만으로 센다.
+    public static string? Check(SchemeState state, SchemeDefinition scheme, SchemeWorkKind kind, WorkContext context,
+        IReadOnlySet<ushort>? producing = null)
     {
         if (!context.HasAuthority)
             return "군주나 이 도시의 태수만 지시할 수 있습니다.";
@@ -104,6 +131,8 @@ public static class SchemeWorkshop
             int limit = scheme.StockLimit + context.StockBonus;
             if (ReservedStock(state, context.Force, scheme.Id) >= limit)
                 return $"재고는 준비 중인 것까지 {limit}개까지만 둘 수 있습니다.";
+            if (CheckProducingCity(producing ?? ProducingCities(state, [], context.Force), context.City) is { } full)
+                return full;
         }
 
         var cost = CostOf(scheme, kind);

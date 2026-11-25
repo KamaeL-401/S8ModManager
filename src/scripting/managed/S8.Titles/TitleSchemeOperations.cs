@@ -565,11 +565,10 @@ public sealed partial class TitleMod
         byte? player = PlayerForce();
         var forces = Enumerable.Range(1, 255).Select(id => CityForce((ushort)id))
             .OfType<byte>().Where(force => force != player).Distinct().Order().ToList();
-        var order = Schemes.OrderBy(scheme => scheme.Id == SchemeOperations.InternalWatch ? 0 :
-            scheme.Id is SchemeEffects.Seal or SchemeEffects.SealGuard ? 2 : 1).ToList();
         foreach (byte force in forces)
         {
-            StartAiWork(force, CitiesOf(force), order);
+            var cities = CitiesOf(force);
+            StartAiWork(force, cities, SchemeAi.PrepareOrder(Schemes, OutlookOf(force, cities)));
             if (!HasSchemeStock(force))
                 continue;
             aiSchemeUses.Enqueue(() => UseAiAlienation(force));
@@ -577,41 +576,35 @@ public sealed partial class TitleMod
         }
     }
 
-    // 평정실 차례에, 그 순간의 지도로 대상을 골라 이간을 건다. 쓸 수 없게 됐으면 다음 것으로 넘어간다.
+    // 평정실 차례에, 그 순간의 지도와 형편으로 이간·기간 비책 가운데 하나를 골라 쓴다(UseAiPurposeful).
+    // 쓸 것이 없으면 다음 것으로 넘어간다.
     private void UseAiAlienation(byte force)
     {
-        var cities = CitiesOf(force);
-        if (force != PlayerForce() &&
-            cities.Select(city => CityAffiliationOf(city).LordId).OfType<ushort>().FirstOrDefault() is > 0 and var lord &&
-            World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is { } lordCity &&
-            SchemeWorkshop.StockOf(LoadSchemes(), force, SchemeOperations.Alienation) >= 1)
-        {
-            var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
-            if (SchemeAi.ChooseAlienation(AlienationCandidates(context, cities, OfficersByForce())) is { } target)
-            {
-                UseAlienation(context, target.LaunchCity, target.TargetForce);
-                return;
-            }
-        }
-        if (force != PlayerForce() && UseAiTimed(force))
+        if (force != PlayerForce() && UseAiPurposeful(force))
             return;
         AskPendingCounter();
     }
 
-    // 태수가 있는 도시만 공방 작업을 맡긴다. 비용은 플레이어와 같다.
+    // 태수가 있는 도시만 공방 작업을 맡긴다. 비용은 플레이어와 같다. 빈 자리(JobsPerForce)가 있는 만큼
+    // 한 달에 여러 작업을 시작한다. 재고를 만드는 도시는 준비 연구와 합쳐 MaxProducingCities 까지다.
     private void StartAiWork(byte force, List<ushort> cities, IReadOnlyList<SchemeDefinition> order)
     {
-        var contexts = cities.Select(city => (city, governor: CityAffiliationOf(city).GovernorId))
-            .Where(pair => pair.governor is not null)
-            .Select(pair =>
-            {
-                var city = World.City(pair.city);
-                return new WorkContext(force, pair.city, pair.governor!.Value, true, city.Technology, city.Gold,
-                    World.Officer(pair.governor.Value).ActionPoints, SchemeStockBonus(force));
-            }).ToList();
-        var state = LoadSchemes();
-        if (SchemeAi.PlanWork(state, order, contexts) is { } plan && PayWork(plan.Scheme, plan.Kind, plan.Context))
+        var research = LoadResearch().Projects;
+        for (int slot = 0; slot < SchemeWorkshop.JobsPerForce; slot++)
         {
+            var contexts = cities.Select(city => (city, governor: CityAffiliationOf(city).GovernorId))
+                .Where(pair => pair.governor is not null)
+                .Select(pair =>
+                {
+                    var city = World.City(pair.city);
+                    return new WorkContext(force, pair.city, pair.governor!.Value, true, city.Technology, city.Gold,
+                        World.Officer(pair.governor.Value).ActionPoints, SchemeStockBonus(force));
+                }).ToList();
+            var state = LoadSchemes();
+            if (SchemeAi.PlanWork(state, order, contexts, SchemeWorkshop.ProducingCities(state, research, force),
+                    scheme => SchemeAi.ReservedWithResearch(state, research, force, scheme)) is not { } plan ||
+                !PayWork(plan.Scheme, plan.Kind, plan.Context))
+                return;
             SaveSchemes(SchemeWorkshop.Start(state, plan.Scheme, plan.Kind, plan.Context));
             System.Diagnostics.Trace.WriteLine(
                 $"[풍운] AI 비책 작업 시작: 세력 {force} {plan.Scheme.Id} {plan.Kind} 도시 {plan.Context.City}");

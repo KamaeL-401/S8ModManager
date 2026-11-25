@@ -92,7 +92,10 @@ void communicate_talk_step(void *state) {
   }
 }
 
+void raise_work_order_limit(); // work_research_tab.inl
+
 void month_advance(void *state) {
+  raise_work_order_limit(); // before the month's work: the computer governors deal their orders in it
   void *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
   const auto previous = native_field<std::uint32_t>(root, 0x72D0) & 0xFFFFFF;
   const bool ready = ensure_application();

@@ -138,10 +138,26 @@ public sealed partial class TitleMod
                 yield return researcher;
     }
 
-    private ResearchCandidate[] Candidates(ResearchTrack track, SchemeState known, byte force) =>
-        [.. TrackSchemes(track).Select(scheme => new ResearchCandidate(scheme.Id,
-            SchemeWorkshop.Knows(known, force, scheme.Id), SchemeWorkshop.ReservedStock(known, force, scheme.Id),
-            SchemeStockLimit(force, scheme)))];
+    // 플레이어 세력이면 주인공이 있는 도시(재고 만드는 자리 하나를 늘 비워 둔다). 다른 세력이면 null.
+    private ushort? ReservedProducingCity(byte force) =>
+        World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read() is { ForceId: { } own, CityId: { } city } &&
+        own == force ? city : null;
+
+    // 재고를 만드는 도시가 이미 꽉 찼고 이 도시가 그 안에 없으면 준비 목표는 빼고 연구 목표만 남긴다
+    // (아는 비책은 재고가 찬 것처럼 넘긴다).
+    private ResearchCandidate[] Candidates(ResearchTrack track, SchemeState known, byte force, ushort city,
+        ResearchState research)
+    {
+        bool prepare = SchemeWorkshop.CheckProducingCity(
+            SchemeWorkshop.ProducingCities(known, research.Projects, force), city, ReservedProducingCity(force)) is null;
+        return [.. TrackSchemes(track).Select(scheme =>
+        {
+            int limit = SchemeStockLimit(force, scheme);
+            bool knows = SchemeWorkshop.Knows(known, force, scheme.Id);
+            return new ResearchCandidate(scheme.Id, knows,
+                prepare || !knows ? SchemeWorkshop.ReservedStock(known, force, scheme.Id) : limit, limit);
+        })];
+    }
 
     // 목표가 없는 갈래는 SchemeResearch.NextTarget 의 순서로 연구할 비책이나 준비할 비책을 목표로 삼는다. 주인공이
     // 태수이면 임무명령 창의 「목표 선택」으로 바꿀 수 있다(OpenTargetList).
@@ -160,7 +176,7 @@ public sealed partial class TitleMod
                     "기법 개방서", SchemeResearch.BookPoints, points, [])] };
                 continue;
             }
-            if (SchemeResearch.NextTarget(Candidates(track, known, context.Force)) is not { } next)
+            if (SchemeResearch.NextTarget(Candidates(track, known, context.Force, context.City, state)) is not { } next)
                 continue;
             var target = Schemes.First(scheme => scheme.Id == next.Scheme);
             state = SchemeResearch.SetTarget(state, context.Force, context.City, track, target.Id,
@@ -195,7 +211,7 @@ public sealed partial class TitleMod
     private void OpenTargetList(WorkContext context, ResearchTrack track)
     {
         var known = LoadSchemes();
-        var choices = SchemeResearch.Choices(Candidates(track, known, context.Force));
+        var choices = SchemeResearch.Choices(Candidates(track, known, context.Force, context.City, LoadResearch()));
         if (choices.Count == 0)
             return;
         UiRow Row((string Scheme, bool Prepare) choice, int index)
@@ -416,7 +432,7 @@ public sealed partial class TitleMod
 
     private void AdvanceResearch(MonthChangedInfo month)
     {
-        var state = WithAiTechniqueResearch(LoadResearch());
+        var state = WithAiPrepareResearch(WithAiTechniqueResearch(LoadResearch()));
         bool councilMonth = month.Previous.Month % 3 == 1;
         if (state.Projects.Count == 0 && (!councilMonth || state.Techniques.Count == 0))
             return;
@@ -436,27 +452,35 @@ public sealed partial class TitleMod
             {
                 if (stock.Books == 0 || (player?.ForceId == force && self.HasValue && player.Value.LordId == self))
                     continue;
-                // 계통 세력은 대표 기법 자리가 고유 기법으로 바뀐 나무를 본다. 열 수 있으면 고유 기법을 먼저 연다.
-                // 창업 세력은 처음 열 수 있게 된 후보를 고른다. 고르면 나무가 바뀌므로 책마다 다시 본다.
+                // 계통 세력은 대표 기법 자리가 고유 기법으로 바뀐 나무를 본다. 고유 기법과 그 선행 길을 먼저 열고,
+                // 그 밖에는 세력의 형편(전쟁·위협·금·군량·치안)에 맞는 기법을 고른다(TechniqueAi).
+                // 고르면 나무가 바뀌므로 책마다 다시 본다.
+                var cities = CitiesOf(force);
+                var outlook = OutlookOf(force, cities);
+                int averageOrder = cities.Count == 0 ? 100 : (int)cities.Average(city => World.City(city).PublicOrder);
                 for (int book = 0; book < stock.Books; book++)
                 {
                     var current = advanced.Techniques.GetValueOrDefault(force) ?? stock;
                     var opened = (current.Opened ?? []).ToHashSet();
-                    var choice = ReformNodesFor(current)
-                        .Where(node => !opened.Contains(node.Key) && node.Requires.All(opened.Contains))
-                        .OrderBy(node => techniqueBalance.Techniques.GetValueOrDefault(node.Key)?.Lineage is null ? 1 : 0)
-                        .FirstOrDefault();
+                    var nodes = ReformNodesFor(current);
+                    string? unique = techniqueBalance.UniquesFor(current).Select(entry => entry.Key)
+                        .FirstOrDefault(key => nodes.Any(node => node.Key == key));
+                    string? key = TechniqueAi.Choose([.. nodes.Select(node => new TechniqueAi.Node(node.Key, node.Requires))],
+                        opened, unique, each => TechniqueAi.Score(techniqueBalance.Techniques.GetValueOrDefault(each),
+                            outlook, averageOrder));
+                    var choice = nodes.FirstOrDefault(node => node.Key == key);
                     if (choice is null)
                         break;
                     advanced = SchemeResearch.UnlockTechnique(advanced, force, choice.Key, choice.Requires,
                         techniqueBalance.Techniques.GetValueOrDefault(choice.Key)?.Lineage, techniqueBalance.RivalsOf(choice.Key));
-                    ProbeSchemeBattle($"군주 기법 개방: 세력 {force} {choice.Name}");
+                    ProbeSchemeBattle($"군주 기법 개방: 세력 {force} {choice.Name} (고유 {unique ?? "없음"} " +
+                        $"위협 {outlook.Threatened} 금부족 {outlook.GoldShort} 군량부족 {outlook.GrainShort} 치안 {averageOrder})");
                 }
             }
         }
         SaveResearch(advanced);
         foreach (var project in result.State.Projects.Concat(result.Completed))
-            ProbeSchemeBattle($"연구: 도시 {project.City} {project.Track} {project.Target} {project.Points}/{project.Goal} " +
+            ProbeSchemeBattle($"연구: 세력 {project.Force} 도시 {project.City} {project.Track} {project.Target} {project.Points}/{project.Goal} " +
                               $"지원 {string.Join(",", project.Officers)}");
         if (result.Completed.Count == 0)
             return;

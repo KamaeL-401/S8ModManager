@@ -260,10 +260,10 @@ public sealed partial class TitleMod
             $"군주 {CityAffiliationOf(march.OriginCity).LordId}→{CityAffiliationOf(march.TargetCity).LordId} 플레이어 세력 {PlayerForce()}");
         var use = UseAiCutoff(march, attacker, defender);
         if (use is null)
-            UseAiOwn(attacker, defender, attacking: true);
+            UseAiOwn(attacker, defender, attacking: true, march);
         // 플레이어가 편성창에서 출진을 접을 수 있는 동안에는 수비 쪽이 쓰지 않는다. 확정되면 쓴다.
         if (!march.AwaitsPlayer)
-            UseAiOwn(defender, attacker, attacking: false);
+            UseAiOwn(defender, attacker, attacking: false, march);
         int month = SchemeMonth();
         bool defenderCut = SchemeEffects.IsCutOff(activeEffects, defender, month);
         bool attackerCut = SchemeEffects.IsCutOff(activeEffects, attacker, month);
@@ -288,9 +288,19 @@ public sealed partial class TitleMod
     // 평정에서 직접 쓴다(주인공이 맡지 않은 다른 전선의 출진에서도 저절로 쓰지 않는다).
     private bool AiDecides(byte force) => force != PlayerForce();
 
+    // 전투 직전의 형편: 공격이면 나가는 도시 병력 대 맞는 도시 병력과 그 원군, 수비면 맞는 도시와 원군 도시의
+    // 병력 대 나가는 도시 병력.
+    private SchemeAi.BattleOdds OddsOf(MarchInfo march, byte attacker, byte defender, bool attacking)
+    {
+        long origin = World.City(march.OriginCity).Troops, target = World.City(march.TargetCity).Troops;
+        long relief = ReliefCities(march.TargetCity, defender).Sum(city => World.City(city).Troops);
+        return attacking ? new(origin, target, relief) : new(target + relief, origin);
+    }
+
     // 전투 직전에 AI 세력이 자기 세력용 비책(고무·용중)을 건다. 그달의 비책을 아직 쓰지 않았을 때만 쓰인다.
-    // 상대가 플레이어 세력이면 자기 세력용이 없을 때 상대에게 거는 비책(연환·무책)도 보고, 전령이 한 줄로 알린다.
-    private void UseAiOwn(byte force, byte opponent, bool attacking)
+    // 상대가 플레이어 세력이면 상대에게 거는 비책(연환·무책)도 함께 견준다. 쓸 수 있는 것 가운데 걸었을 때 이길
+    // 가능성이 가장 많이 오르는 것을 쓰고, 오르는 양이 작으면(뻔한 싸움) 아낀다(SchemeAi.ChooseBattleScheme).
+    private void UseAiOwn(byte force, byte opponent, bool attacking, MarchInfo march)
     {
         if (!AiDecides(force))
             return;
@@ -300,22 +310,30 @@ public sealed partial class TitleMod
             return;
         var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
         bool againstPlayer = opponent == PlayerForce();
-        foreach (var (id, target) in SchemeEffects.OwnBeforeBattle(attacking).Select(id => (id, force))
-                     .Concat(againstPlayer ? SchemeEffects.EnemyBeforeBattle.Select(id => (id, opponent)) : []))
-        {
-            var scheme = SchemeEffects.Find(id)!;
-            var cities = CitiesOf(target);
-            if (CheckTimed(context, scheme, target, cities, command: false) is not null ||
-                ResolveTimed(context, scheme, lordCity, target, cities, counter: false, 0, command: false) is null)
-                continue;
-            ProbeSchemeBattle($"{scheme.Name} 사용: 세력 {force}→{target} ({(attacking ? "공격" : "수비")})");
-            if (againstPlayer && target == force)
-                EventEffects.Say(World, MessengerOfficer,
-                    $"보고드립니다. {ForceName(force)}이(가) {scheme.Name}을 시행했습니다. 그 세력은 {TimedEffectText(scheme)}.");
-            else if (againstPlayer)
-                PresentEnemyScheme(scheme, force);
+        var usable = SchemeEffects.OwnBeforeBattle(attacking).Select(id => (id, target: force))
+            .Concat(againstPlayer ? SchemeEffects.EnemyBeforeBattle.Select(id => (id, target: opponent)) : [])
+            .Where(pair => CheckTimed(context, SchemeEffects.Find(pair.id)!, pair.target, CitiesOf(pair.target),
+                command: false) is null)
+            .ToList();
+        if (usable.Count == 0)
             return;
-        }
+        var odds = OddsOf(march, attacking ? force : opponent, attacking ? opponent : force, attacking);
+        string? chosen = SchemeAi.ChooseBattleScheme(usable.Select(pair => pair.id), odds);
+        ProbeSchemeBattle($"전투 직전 비책 견줌: 세력 {force} ({(attacking ? "공격" : "수비")}) 병력 {odds.Own} 대 " +
+            $"{odds.Enemy}+원군 {odds.EnemyRelief} 기대값 " +
+            string.Join(",", usable.Select(pair => $"{pair.id}:{SchemeAi.BattleGain(pair.id, odds)}")) + $" 고름 {chosen ?? "아낌"}");
+        if (chosen is null)
+            return;
+        var (id, target) = usable.First(pair => pair.id == chosen);
+        var scheme = SchemeEffects.Find(id)!;
+        if (ResolveTimed(context, scheme, lordCity, target, CitiesOf(target), counter: false, 0, command: false) is null)
+            return;
+        ProbeSchemeBattle($"{scheme.Name} 사용: 세력 {force}→{target} ({(attacking ? "공격" : "수비")})");
+        if (againstPlayer && target == force)
+            EventEffects.Say(World, MessengerOfficer,
+                $"보고드립니다. {ForceName(force)}이(가) {scheme.Name}을 시행했습니다. 그 세력은 {TimedEffectText(scheme)}.");
+        else if (againstPlayer)
+            PresentEnemyScheme(scheme, force);
     }
 
     // AI 가 전투 직전에 우리 세력에 건 비책(연환·무책): 발동 연출 → 전령의 보고(절도와 같은 차례).
@@ -353,6 +371,17 @@ public sealed partial class TitleMod
         var context = new WorkContext(attacker, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
         if (CheckTimed(context, scheme, defender, cities, command: false) is not null)
             return null;
+        // 원군을 묶어 이길 가능성이 오르는 양이 작거나, 고무·용중이 더 나으면 그쪽에 이달의 비책을 남긴다.
+        var odds = OddsOf(march, attacker, defender, attacking: true);
+        var schemes = LoadSchemes();
+        int gain = SchemeAi.BattleGain(scheme.Id, odds);
+        int own = SchemeEffects.OwnBeforeBattle(true).Where(id => SchemeWorkshop.StockOf(schemes, attacker, id) >= 1)
+            .Select(id => SchemeAi.BattleGain(id, odds)).DefaultIfEmpty(0).Max();
+        if (gain < SchemeAi.BattleGainMinimum || gain < own)
+        {
+            ProbeSchemeBattle($"절도 아낌: 세력 {attacker} 기대값 {gain} 고무·용중 {own}");
+            return null;
+        }
 
         var affiliation = CityAffiliationOf(cities[0]);
         int counterIntelligence = (affiliation.GovernorId ?? affiliation.LordId) is { } responder
@@ -398,7 +427,7 @@ public sealed partial class TitleMod
             attacker == defender)
             return;
         ProbeSchemeBattle($"출진 확정 {march.OriginCity}→{march.TargetCity}");
-        UseAiOwn(defender, attacker, attacking: false);
+        UseAiOwn(defender, attacker, attacking: false, march);
     }
 
     private void OnSchemeMarchEnded(MarchInfo march) =>

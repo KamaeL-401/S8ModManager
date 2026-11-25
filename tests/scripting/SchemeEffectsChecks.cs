@@ -228,12 +228,10 @@ internal static class SchemeEffectsChecks
             "독천이나 연환이 수입을 건드렸습니다.");
         checks += 5;
 
-        // AI: 봉인은 맨 뒤에 보고, 세력마다 넉 달에 한 번만 쓴다
-        Expect(SchemeAi.TimedOrder.Count == SchemeEffects.All.Count && SchemeAi.TimedOrder[^1].Id == SchemeEffects.Seal,
-            "AI 가 봉인을 맨 뒤에 보지 않습니다.");
+        // AI: 봉인은 세력마다 넉 달에 한 번만 쓴다(자기를 해치는 세력에 쓰는 것은 SchemeAiChecks)
         Expect(Enumerable.Range(Month, 12).Count(month => SchemeAi.MaySeal(Them, month)) == 3,
             "AI 가 봉인을 쓸 수 있는 달이 넉 달에 한 번이 아닙니다.");
-        checks += 2;
+        checks += 1;
 
         // 저장 왕복
         var loaded = JsonSerializer.Deserialize<SchemeEffectsState>(JsonSerializer.Serialize(plundered.Effects))!;
