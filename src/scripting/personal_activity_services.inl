@@ -113,6 +113,10 @@ void month_advance(void *state) {
 }
 
 extern std::atomic<bool> player_ready_requested;
+bool player_phase_idle(std::uintptr_t top_vtable);
+// PlayerReady 의 값: 어디서 답했는가(GameWorld.PlayerReadyPlace). AI 비책은 전쟁 재생 끝(War)과 평정실 입장
+// 보고 뒤(CouncilEntry)에만 보여 준다. 평정 명령 메뉴(CouncilMenu)와 도시 화면(City)은 플레이어의 차례다.
+enum class PlayerReadyPlace : int { City = 0, CouncilEntry = 1, War = 2, CouncilMenu = 3 };
 
 // The other forces' battles of the month run in MapWarStrategyPhaseGameState; its update (0x1BD96A0) is a
 // step machine at +0x478 whose step 8 ends the state. A waiting PlayerReady request is answered just
@@ -179,7 +183,7 @@ void map_war_update(void *state) {
       epoch = game_publication.epoch;
     }
     holding = true;
-    dispatch_personal_activity(Event::PlayerReady, 0, 0, epoch);
+    dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(PlayerReadyPlace::War), epoch);
     return;
   }
   holding = false;
@@ -198,9 +202,23 @@ void council_entry_step(void *state) {
 
   // A waiting PlayerReady request is answered here, once the game's own entrance reports have played
   // (a month with battles answers it earlier, in map_war_update): the command menu is not up yet, so a
-  // map shown now is not drawn over it.
-  if (ready && player_ready_requested.exchange(false, std::memory_order_acq_rel))
-    dispatch_personal_activity(Event::PlayerReady, 0, 0, epoch);
+  // map shown now is not drawn over it. As in map_war_update, the step (a one-shot move to the command
+  // state, 0x197A1F0 → 0xECA90) is held back while what a mod showed is up, and a mod that asks again from
+  // inside is answered here once that has closed; the command menu comes only after the last one.
+  static bool holding = false;
+  if (holding) {
+    if (!player_phase_idle(0x269D3D0)) // ConferenceGameState under a presentation, or something queued
+      return;
+    if (ready && player_ready_requested.exchange(false, std::memory_order_acq_rel)) {
+      dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(PlayerReadyPlace::CouncilEntry), epoch);
+      return;
+    }
+    holding = false;
+  } else if (ready && player_ready_requested.exchange(false, std::memory_order_acq_rel)) {
+    holding = true;
+    dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(PlayerReadyPlace::CouncilEntry), epoch);
+    return;
+  }
 
   reinterpret_cast<void (*)(void *)>(council_entry_hook.original)(state);
 
@@ -254,7 +272,8 @@ void raise_player_ready(std::uintptr_t top_vtable) {
     std::lock_guard lock(native_ui_mutex);
     epoch = game_publication.epoch;
   }
-  dispatch_personal_activity(Event::PlayerReady, 0, 0, epoch);
+  const auto place = top_vtable == 0x269D3D0 ? PlayerReadyPlace::CouncilMenu : PlayerReadyPlace::City; // ConferenceGameState
+  dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(place), epoch);
 }
 
 using CommandStep = std::uint64_t (*)(void *, void *, void *, void *);

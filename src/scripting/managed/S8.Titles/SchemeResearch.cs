@@ -230,6 +230,25 @@ public static class SchemeResearch
     private static int Boosted(int gain, ResearchProject project, Func<byte, ResearchTrack, int>? boost) =>
         boost is null ? gain : gain * (100 + boost(project.Force, project.Track)) / 100;
 
+    // AI 세력의 기법 연구를 달마다 다시 짠다. 세력마다 한 도시(city)에서만 연구하고, 그 도시 장수 가운데 다른 연구를
+    // 맡지 않은 기여 큰 장수(정원만큼)가 지원한다. 장수가 옮기거나 죽어도 다음 달에 바로 맞춰진다.
+    // city 가 null 이면(연구할 도시가 없으면) 그 세력의 기법 연구를 거둔다.
+    public static ResearchState AutoTechnique(ResearchState state, byte force, ushort? city,
+        IEnumerable<Researcher> candidates)
+    {
+        var others = state.Projects.Where(project => !(project.Force == force && project.Track == ResearchTrack.Technique))
+            .ToList();
+        if (city is not { } where)
+            return others.Count == state.Projects.Count ? state : state with { Projects = others };
+        var busy = others.SelectMany(project => project.Officers).ToHashSet();
+        ushort[] officers = [.. candidates.Where(candidate => !busy.Contains(candidate.Officer))
+            .OrderByDescending(Contribution).ThenBy(candidate => candidate.Officer)
+            .Take(MaxResearchers).Select(candidate => candidate.Officer)];
+        int points = state.Techniques.GetValueOrDefault(force)?.Points ?? 0;
+        return state with { Projects = [.. others,
+            new(force, where, ResearchTrack.Technique, "기법 개방서", BookPoints, points, officers)] };
+    }
+
     // AI 자동 지원: 남은 점수가 가장 적은 연구(같으면 갈래 순)에 기여가 큰 장수부터 넣는다. 연구가 없으면 null.
     public static ResearchPick? AutoApply(ResearchState state, byte force, ushort city,
         IEnumerable<Researcher> candidates)

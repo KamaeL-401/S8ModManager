@@ -17,6 +17,9 @@ public sealed partial class TitleMod
     // 월초 처리 안에서 띄운 창은 뒤이은 월초 화면 전환이 닫아 버린다. 대응을 물을 이간은 여기 모아 두고,
     // 타 세력 전투가 끝난 직후(전투가 없는 달은 평정실 입장 보고 뒤), 평정이 없는 달은 도시 화면이 한가해질 때 PlayerReady 로 하나씩 보여 준다.
     private readonly Queue<System.Action> pendingCounters = new();
+    // AI 세력의 비책(이간·기간 비책)은 AI 차례에만 보여 준다: 타 세력 전투 재생이 끝날 때, 전투가 없는 달은 평정실
+    // 입장 보고 뒤. 평정 명령 메뉴와 도시 화면은 플레이어의 차례라 쓰지 않고, 남은 것은 다음 달에 버린다.
+    private readonly Queue<System.Action> aiSchemeUses = new();
 
     private void RegisterSchemeOperations()
     {
@@ -37,6 +40,7 @@ public sealed partial class TitleMod
         UnregisterSchemeBattle();
         UnregisterWounded();
         pendingCounters.Clear();
+        aiSchemeUses.Clear();
         counterAsking = false;
     }
 
@@ -337,8 +341,7 @@ public sealed partial class TitleMod
         {
             if (ResolveAlienation(context, baseCity, targetForce, region, counter: true, counterIntelligence) is { } outcome)
                 PresentOutcome(context, targetForce, region, outcome);
-            if (pendingCounters.Count > 0)
-                World.RequestPlayerReady();
+            RequestNextPending();
             return;
         }
         if (targetForce != player)
@@ -373,8 +376,20 @@ public sealed partial class TitleMod
     // 창이 하나 닫히면 다음 것을 보여 준다(각 항목이 끝날 때 다시 부름).
     private void AskPendingCounter()
     {
-        if (!counterAsking && pendingCounters.TryDequeue(out var ask))
+        if (counterAsking)
+            return;
+        if (pendingCounters.TryDequeue(out var ask))
             ask();
+        else if (World.PlayerReadyPlace is PlayerReadyPlace.War or PlayerReadyPlace.CouncilEntry &&
+                 aiSchemeUses.TryDequeue(out var use))
+            use();
+    }
+
+    // 연출이 다 닫힌 뒤 줄 선 다음 것을 부른다. AI 비책만 남았으면 AI 차례에 답할 때만 쓰인다.
+    private void RequestNextPending()
+    {
+        if (pendingCounters.Count > 0 || aiSchemeUses.Count > 0)
+            World.RequestPlayerReady();
     }
 
     // 플레이어가 군주이거나, 이간당한 권역 도시의 태수 또는 그 도시가 속한 군단의 군단장일 때 플레이어가 대응을 정한다.
@@ -426,8 +441,7 @@ public sealed partial class TitleMod
         }
         PresentOutcome(context, targetForce, region, outcome);
         // 다음 것은 이 연출이 다 닫힌 뒤에 보여 준다. 바로 이어 부르면 앞 연출의 지도 위에 겹쳐 뜬다.
-        if (pendingCounters.Count > 0)
-            World.RequestPlayerReady();
+        RequestNextPending();
     }
 
     // 연출의 번개와 섬광을 원본 전기 연출(보라)과 구분되게 짙은 파랑으로 칠한 그림
@@ -547,6 +561,7 @@ public sealed partial class TitleMod
         World.SaveData.Set(SchemeOpsKey,
             ops with { LastUse = new Dictionary<string, int>(ops.LastUse) { [SchemeAiMonthKey] = month } });
 
+        aiSchemeUses.Clear();
         byte? player = PlayerForce();
         var forces = Enumerable.Range(1, 255).Select(id => CityForce((ushort)id))
             .OfType<byte>().Where(force => force != player).Distinct().Order().ToList();
@@ -557,7 +572,7 @@ public sealed partial class TitleMod
             StartAiWork(force, CitiesOf(force), order);
             if (!HasSchemeStock(force))
                 continue;
-            pendingCounters.Enqueue(() => UseAiAlienation(force));
+            aiSchemeUses.Enqueue(() => UseAiAlienation(force));
             World.RequestPlayerReady();
         }
     }

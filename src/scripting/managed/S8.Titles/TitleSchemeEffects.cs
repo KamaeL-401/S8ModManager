@@ -287,8 +287,7 @@ public sealed partial class TitleMod
             EventEffects.Say(World, MessengerOfficer, TimedReport(context, scheme, targetForce, cities, result));
         }
         // 다음 것은 이 연출이 다 닫힌 뒤에 보여 준다(FinishIncoming 과 같다).
-        if (pendingCounters.Count > 0)
-            World.RequestPlayerReady();
+        RequestNextPending();
     }
 
     // 결정 순간 다시 읽어 확인한다. 쓸 수 없게 됐으면 아무것도 치르지 않고 null 을 돌려준다.

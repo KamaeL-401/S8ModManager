@@ -65,6 +65,14 @@ public sealed partial class TitleMod
         if (!File.Exists(SchemeBattleProbe) || PlayerForce() is not { } force)
             return;
         string[] words = File.ReadAllText(SchemeBattleProbe).Split();
+        // reformclear: 시험 표식이 저장에 남긴 플레이어 세력의 기법(개방·책·점수)을 한 번 지운다.
+        if (!probeReformBook && words.Contains("reformclear"))
+        {
+            var cleared = LoadResearch();
+            SaveResearch(cleared with { Techniques = new(cleared.Techniques) { [force] = new TechniqueStock() } });
+            probeReformBook = true;
+            ProbeSchemeBattle($"시험용 기법 지움: 세력 {force}");
+        }
         if (!probeReformBook && (words.Contains("reformbook") || words.Contains("reformreference") || words.Contains("reformfull") || words.Contains("reformnear")))
         {
             var state = LoadResearch();
@@ -197,10 +205,10 @@ public sealed partial class TitleMod
             $"군주 {CityAffiliationOf(march.OriginCity).LordId}→{CityAffiliationOf(march.TargetCity).LordId} 플레이어 세력 {PlayerForce()}");
         var use = UseAiCutoff(march, attacker, defender);
         if (use is null)
-            UseAiOwn(march.OriginCity, attacker, defender, attacking: true);
+            UseAiOwn(attacker, defender, attacking: true);
         // 플레이어가 편성창에서 출진을 접을 수 있는 동안에는 수비 쪽이 쓰지 않는다. 확정되면 쓴다.
         if (!march.AwaitsPlayer)
-            UseAiOwn(march.TargetCity, defender, attacker, attacking: false);
+            UseAiOwn(defender, attacker, attacking: false);
         int month = SchemeMonth();
         bool defenderCut = SchemeEffects.IsCutOff(activeEffects, defender, month);
         bool attackerCut = SchemeEffects.IsCutOff(activeEffects, attacker, month);
@@ -221,15 +229,15 @@ public sealed partial class TitleMod
     private List<ushort> ReliefCities(ushort target, byte defender) =>
         [.. World.City(target).AdjacentCityIds.Distinct().Where(city => city != target && CityForce(city) == defender)];
 
-    // 그 도시의 일을 AI 가 정하는가: 플레이어 세력이 아니거나, 플레이어 세력이라도 주인공이 군주·도독·태수로서
-    // 맡은 도시가 아니다(플레이어 세력의 다른 전선).
-    private bool AiDecides(byte force, ushort city) => !PlayerDecidesCounter(force, [city]);
+    // 그 세력의 비책을 AI 가 정하는가: 플레이어 세력이 아닐 때만이다. 플레이어 세력의 비책 재고는 플레이어가
+    // 평정에서 직접 쓴다(주인공이 맡지 않은 다른 전선의 출진에서도 저절로 쓰지 않는다).
+    private bool AiDecides(byte force) => force != PlayerForce();
 
     // 전투 직전에 AI 세력이 자기 세력용 비책(고무·용중)을 건다. 그달의 비책을 아직 쓰지 않았을 때만 쓰인다.
     // 상대가 플레이어 세력이면 자기 세력용이 없을 때 상대에게 거는 비책(연환·무책)도 보고, 전령이 한 줄로 알린다.
-    private void UseAiOwn(ushort city, byte force, byte opponent, bool attacking)
+    private void UseAiOwn(byte force, byte opponent, bool attacking)
     {
-        if (!AiDecides(force, city))
+        if (!AiDecides(force))
             return;
         GrantForProbe(force);
         if (CitiesOf(force).Select(own => CityAffiliationOf(own).LordId).OfType<ushort>().FirstOrDefault() is not (> 0 and var lord) ||
@@ -274,7 +282,7 @@ public sealed partial class TitleMod
     // (플레이어가 평정에서 직접 건다). 당하는 쪽이 플레이어이고 방책이 있으면 쓸지 묻는다.
     private BattleSchemeUse? UseAiCutoff(MarchInfo march, byte attacker, byte defender)
     {
-        if (!AiDecides(attacker, march.OriginCity))
+        if (!AiDecides(attacker))
             return null;
         GrantForProbe(attacker);
         GrantForProbe(defender);
@@ -335,7 +343,7 @@ public sealed partial class TitleMod
             attacker == defender)
             return;
         ProbeSchemeBattle($"출진 확정 {march.OriginCity}→{march.TargetCity}");
-        UseAiOwn(march.TargetCity, defender, attacker, attacking: false);
+        UseAiOwn(defender, attacker, attacking: false);
     }
 
     private void OnSchemeMarchEnded(MarchInfo march) =>
@@ -359,8 +367,7 @@ public sealed partial class TitleMod
             EventEffects.Say(World, MessengerOfficer, BattleSchemeReport(use));
             ProbeSchemeBattle($"절도 연출 끝 {use.Origin}→{use.Target}: {BattleSchemeReport(use)}");
         }
-        if (pendingCounters.Count > 0)
-            World.RequestPlayerReady();
+        RequestNextPending();
     }
 
     // 전령이 읽는 결과. 우리가 당한 것과 남의 세력끼리의 일을 구분해 말한다(플레이어 세력은 평정에서 건다).

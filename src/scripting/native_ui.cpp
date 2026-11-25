@@ -1057,8 +1057,11 @@ namespace s8::scripting {
           void *nodes = static_cast<std::byte *>(scene) + 0x18;
 
           auto *nodes_vtable = native_field<std::uintptr_t *>(nodes, 0);
+          // Slot 0x60 adds that many entries to a 16-bit capacity (slot 0x20): add one only when full.
           const auto count = reinterpret_cast<std::size_t (*)(void *)>(nodes_vtable[0x18 / 8])(nodes);
-          reinterpret_cast<void (*)(void *, std::size_t)>(nodes_vtable[0x60 / 8])(nodes, count + 1);
+          const auto capacity = reinterpret_cast<std::uint16_t (*)(void *)>(nodes_vtable[0x20 / 8])(nodes);
+          if (count >= capacity)
+            reinterpret_cast<void (*)(void *, std::size_t)>(nodes_vtable[0x60 / 8])(nodes, 1);
         };
 
         if (!confirm) {

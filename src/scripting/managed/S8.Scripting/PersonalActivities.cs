@@ -22,6 +22,9 @@ public sealed record MonthChangedInfo(ulong SessionId, GameDate Previous, GameDa
 
 public sealed record CouncilEnteredInfo(ulong SessionId, GameDate Date);
 
+// CouncilEntry: after the council's entrance reports, before its command menu. CouncilMenu: the menu is up.
+public enum PlayerReadyPlace { City, CouncilEntry, War, CouncilMenu }
+
 // A march about to be carried out. TargetCity and Commander are 0 where the game gave none (the player's own
 // march comes without a commander; MarchEnded never carries one).
 // AwaitsPlayer: the player is still to settle its formation and may call it off there; MarchConfirmed follows if not.
@@ -71,6 +74,10 @@ public sealed partial class GameWorld
     // player's phase. A dialog shown inside MonthChanged is closed by the month's own
     // later screens; ask here instead.
     public event Action? PlayerReady;
+
+    // Where the last PlayerReady was answered: the city screen, the council room (entering or at its menu),
+    // or the end of the month's war map.
+    public PlayerReadyPlace PlayerReadyPlace { get; private set; }
 
     public unsafe void RequestPlayerReady() => Native.Call(Operation.RequestPlayerReady);
 
@@ -295,6 +302,7 @@ public sealed partial class GameWorld
             }
 
             case ScriptEvent.PlayerReady:
+                PlayerReadyPlace = Enum.IsDefined((PlayerReadyPlace)value) ? (PlayerReadyPlace)value : PlayerReadyPlace.City;
                 ModDispatch.Raise(PlayerReady, nameof(PlayerReady));
                 return true;
 

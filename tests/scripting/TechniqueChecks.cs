@@ -140,6 +140,25 @@ internal static class TechniqueChecks
                    .Where(effect => effect.Kind == TechniqueEffectKind.SoldierType).Select(effect => effect.Amount)
                    .Order().SequenceEqual([17, 18, 19, 20]), "배포 균형 표의 신병종이 넷이 아닙니다.");
         checks += 6;
+
+        // AI 기법 연구: 한 도시에 기여 큰 장수 둘, 다른 연구를 맡은 장수는 빼고, 다른 도시의 예전 기법 연구는 거둔다.
+        var busyState = ResearchState.Empty with
+        {
+            Projects = [new(3, 9, ResearchTrack.Scheme, "x", 100, 0, [30]), new(3, 8, ResearchTrack.Technique, "기법 개방서", 1000, 0, [40])],
+            Techniques = new() { [3] = new TechniqueStock(250) },
+        };
+        var ai = SchemeResearch.AutoTechnique(busyState, 3, 9,
+            [new(30, 99, false), new(31, 70, false), new(32, 60, true), new(33, 50, false)]);
+        var technique = ai.Projects.Single(project => project.Track == ResearchTrack.Technique);
+        Expect(technique is { City: 9, Points: 250, Goal: SchemeResearch.BookPoints } &&
+               technique.Officers.SequenceEqual(new ushort[] { 32, 31 }),
+            $"AI 기법 연구 지원이 다릅니다({string.Join(",", technique.Officers)}).");
+        Expect(ai.Projects.Any(project => project.Track == ResearchTrack.Scheme), "다른 연구를 지웠습니다.");
+        var month2 = SchemeResearch.Advance(ai, id => id switch { 31 => new Researcher(31, 70, false), 32 => new Researcher(32, 60, true), _ => null });
+        Expect(month2.State.Techniques[3].Points == 250 + 70 + 72, "AI 기법 연구 점수가 달마다 쌓이지 않았습니다.");
+        Expect(!SchemeResearch.AutoTechnique(ai, 3, null, []).Projects.Any(project => project.Track == ResearchTrack.Technique),
+            "연구할 도시가 없는데 기법 연구가 남았습니다.");
+        checks += 4;
         return checks;
     }
 }

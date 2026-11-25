@@ -37,7 +37,11 @@ constexpr const wchar_t *extra_soldier_type_descriptions[]{
     L"궁궐을 지키는 정예 궁병．풍운 기법 「징병 기간 연장」으로 편제",
     L"범과 표범 같은 정예 기병．풍운 기법 「마갑」으로 편제",
 };
-std::atomic<std::byte *> soldier_type_text_table{};
+// 우리 글자를 둔 자리와 그때의 표. 같은 표면 자리를 다시 쓴다(판을 불러오면 표 내용이 다시 읽혀 칸이 비기도 한다).
+std::byte *soldier_type_text_table{};
+std::byte *soldier_type_text_block{};
+// 목록 훅(게임 스레드)과 세력 허용 설정(스크립트 스레드)이 함께 부른다.
+std::mutex soldier_type_text_mutex;
 
 // 글자 표 시작보다 뒤, 4GB 안쪽에 글자를 둘 자리를 잡는다(위치가 u32 라서).
 std::byte *soldier_type_text_storage(std::byte *table, std::size_t bytes) {
@@ -50,8 +54,9 @@ std::byte *soldier_type_text_storage(std::byte *table, std::size_t bytes) {
 }
 
 void ensure_soldier_type_names() {
+  std::lock_guard lock(soldier_type_text_mutex);
   auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
-  if (!header || soldier_type_text_table.load() == header)
+  if (!header)
     return;
   const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
   const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
@@ -66,6 +71,9 @@ void ensure_soldier_type_names() {
   const auto *first = text_at(soldier_type_name_text + 1);
   if (!first || std::wstring_view(first) != L"경보병")
     return;
+  // 이름 칸이 채워져 있으면(이미 고쳤거나 다른 모드가 채웠으면) 할 일이 없다. 달마다·목록마다 불려도 싸다.
+  if (const auto *named = text_at(soldier_type_name_text + first_extra_soldier_type); named && *named)
+    return;
   std::wstring texts;
   std::array<std::size_t, 8> starts{};
   for (std::size_t i = 0; i < 4; ++i) {
@@ -76,10 +84,14 @@ void ensure_soldier_type_names() {
     starts[4 + i] = texts.size();
     texts.append(extra_soldier_type_descriptions[i]).push_back(L'\0');
   }
-  auto *storage = soldier_type_text_storage(table, texts.size() * sizeof(wchar_t));
-  if (!storage)
-    return;
-  std::memcpy(storage, texts.data(), texts.size() * sizeof(wchar_t));
+  if (soldier_type_text_table != table || !soldier_type_text_block) {
+    soldier_type_text_block = soldier_type_text_storage(table, texts.size() * sizeof(wchar_t));
+    soldier_type_text_table = table;
+    if (!soldier_type_text_block)
+      return;
+    std::memcpy(soldier_type_text_block, texts.data(), texts.size() * sizeof(wchar_t));
+  }
+  auto *storage = soldier_type_text_block;
   for (std::size_t i = 0; i < 8; ++i) {
     const auto type = first_extra_soldier_type + static_cast<std::uint32_t>(i % 4);
     const auto index = (i < 4 ? soldier_type_name_text : soldier_type_description_text) + type;
@@ -94,7 +106,6 @@ void ensure_soldier_type_names() {
       VirtualProtect(slot, sizeof(offset), old, &old);
     }
   }
-  soldier_type_text_table.store(header);
 }
 
 void soldier_type_list(std::byte *output, std::byte *person) {

@@ -112,8 +112,12 @@ public sealed partial class TitleMod
                 ProbeSchemeBattle($"시작 기법: 시나리오 {number}, 세력 {state.Techniques.Count}곳");
             }
             state = state with { StartChecked = true };
-            SaveResearch(state);
+            World.SaveData.Set(ResearchSaveKey, state);
         }
+        // 앞 판(같은 실행에서 불러온 다른 저장)의 신병종 허용이 남지 않게 새 판마다 비우고 다시 건다.
+        if (hidSoldierTypes)
+            World.ClearForceSoldierTypes();
+        soldierTypeForces.Clear();
         RefreshTechniqueBonuses(state);
     }
 

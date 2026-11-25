@@ -363,9 +363,58 @@ public sealed partial class TitleMod
         MemoryAccess.Write(slot, (short)Math.Min(MemoryAccess.Read<short>(slot) + amount, WorkRecordLimit));
     }
 
+    // AI 세력은 임무지원 화면이 없으니 달마다 기법 연구 지원을 짠다. 연구 도시는 군주가 있는 도시이고, 그 도시 기술이
+    // 모자라면 기술이 가장 높은 도시다(기술 2000 이상). 도시마다 지원하면 큰 세력이 너무 빨라 세력당 한 도시로 둔다.
+    private ResearchState WithAiTechniqueResearch(ResearchState state)
+    {
+        byte? player = PlayerForce();
+        ushort? self = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
+        var researchers = new Dictionary<(byte Force, ushort City), List<Researcher>>();
+        for (ushort id = 1; id <= 5200; ++id)
+            if (id != self &&
+                World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
+                    { ForceId: { } force, CityId: { } city } && force != player && ResearcherOf(id) is { } researcher)
+            {
+                if (!researchers.TryGetValue((force, city), out var list))
+                    researchers[(force, city)] = list = [];
+                list.Add(researcher);
+            }
+        var cities = new Dictionary<byte, List<(ushort City, long Technology)>>();
+        for (ushort id = 1; id <= 51; ++id)
+            if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId is { } force &&
+                force != player && World.City(id).Technology is var technology &&
+                technology >= SchemeWorkshop.RequiredTechnology)
+            {
+                if (!cities.TryGetValue(force, out var list))
+                    cities[force] = list = [];
+                list.Add((id, technology));
+            }
+        var rulers = CurrentRulers();
+        var forces = rulers.Keys.Where(force => force != player)
+            .Concat(state.Projects.Where(project => project.Track == ResearchTrack.Technique && project.Force != player)
+                .Select(project => project.Force))
+            .Distinct();
+        foreach (byte force in forces)
+        {
+            ushort? city = null;
+            if (cities.TryGetValue(force, out var owned))
+            {
+                ushort? lordCity = rulers.TryGetValue(force, out ushort lord)
+                    ? World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId
+                    : null;
+                city = owned.Any(each => each.City == lordCity)
+                    ? lordCity
+                    : owned.OrderByDescending(each => each.Technology).ThenBy(each => each.City).First().City;
+            }
+            state = SchemeResearch.AutoTechnique(state, force, city,
+                city is { } where ? researchers.GetValueOrDefault((force, where)) ?? [] : []);
+        }
+        return state;
+    }
+
     private void AdvanceResearch(MonthChangedInfo month)
     {
-        var state = LoadResearch();
+        var state = WithAiTechniqueResearch(LoadResearch());
         bool councilMonth = month.Previous.Month % 3 == 1;
         if (state.Projects.Count == 0 && (!councilMonth || state.Techniques.Count == 0))
             return;

@@ -398,6 +398,22 @@ std::uint64_t overlay_layout_update(void *layout, void *second, void *third, voi
 
 void *current_council_command_layout();
 
+// The layout's node list has a fixed capacity, and the game's node constructors fail when it is full
+// (the 51st picture node used to crash the game). Slot 0x60 adds that many entries (it does not grow
+// *to* a size), and the capacity (slot 0x20) is a 16-bit count. Keep a margin ahead of the count, so
+// that constructors that make several nodes at once (sliders, game sprites) also fit, without letting
+// the capacity wrap past 65535.
+void reserve_canvas_nodes(void *layout) {
+  constexpr std::size_t margin = 32;
+  auto *context = native_field<void *>(native_field<void *>(layout, 0x98), 0x10);
+  auto *nodes = static_cast<std::byte *>(context) + 0x18;
+  auto *table = native_field<std::uintptr_t *>(nodes, 0);
+  const auto count = reinterpret_cast<std::size_t (*)(void *)>(table[0x18 / 8])(nodes);
+  const std::size_t capacity = reinterpret_cast<std::uint16_t (*)(void *)>(table[0x20 / 8])(nodes);
+  if (count + margin > capacity && count + margin <= UINT16_MAX)
+    reinterpret_cast<void (*)(void *, std::size_t)>(table[0x60 / 8])(nodes, count + margin - capacity);
+}
+
 std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *data, std::uint32_t bytes) {
   if (!target || target > INT_MAX)
     return -1;
@@ -588,15 +604,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
       return -1;
 
     void *node;
-    // The layout's node list has a fixed capacity: grow it by one before every new node, picture or text.
-    // Without it the 51st picture node writes past the list and the game crashes.
-    auto reserve_node = [&] {
-      auto *context = native_field<void *>(native_field<void *>(layout, 0x98), 0x10);
-      auto *nodes = static_cast<std::byte *>(context) + 0x18;
-      auto *table = native_field<std::uintptr_t *>(nodes, 0);
-      auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(nodes);
-      reinterpret_cast<void (*)(void *, std::size_t)>(table[0x60 / 8])(nodes, count + 1);
-    };
+    auto reserve_node = [&] { reserve_canvas_nodes(layout); };
     if (spec.image >= 0) {
       if (bytes != sizeof(Spec) || static_cast<std::size_t>(spec.image) >= canvas.images.size() ||
           !canvas.images[spec.image].resource)
@@ -666,6 +674,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
         spec.y > 1080 - NativeSlider::arrow_size || spec.page < -1 || spec.minimum > spec.maximum)
       return -1;
     NativeCanvas::Slider slider{{}, spec.page};
+    reserve_canvas_nodes(layout);
     if (!create_native_slider(slider.control, layout, spec.x, spec.y, spec.width, spec.minimum, spec.maximum,
                               spec.value)) {
       set_native_slider_visible(slider.control, false);
@@ -968,6 +977,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
         spec.width <= 0 || spec.height <= 0 || spec.x > 1920 - spec.width ||
         spec.y > 1080 - spec.height || spec.action < -1)
       return -1;
+    reserve_canvas_nodes(layout);
     auto *node = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
         layout, spec.x, spec.y, spec.width, spec.height, spec.sprite);
     if (!node)
