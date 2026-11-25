@@ -8,7 +8,7 @@
     <ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" />
     <None Update="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 배포 폴더의 assets 는 종류별 하위 폴더로 나눈다. 코드는 TitleMod.Asset() 이 같은 규칙으로 찾는다. -->
-    <None Update="assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json"
+    <None Update="assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json;assets\technique-*.json"
           Link="assets\data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\resources\jewel_definitions.json" Link="assets\data\jewel_definitions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\*.g1t;assets\lineage-cost-digit-*.bin;assets\unique-title-art.zip;assets\lineage-battle-badges.zip"

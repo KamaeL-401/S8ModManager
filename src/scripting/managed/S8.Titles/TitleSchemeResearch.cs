@@ -15,6 +15,7 @@ public sealed partial class TitleMod
         World.MonthChanged += AdvanceResearch;
         World.DomesticActivityCompleted += OnResearchExecuted;
         World.SceneEntered += OnResearchScene;
+        RegisterTechniques();
     }
 
     private void UnregisterSchemeResearch()
@@ -23,6 +24,7 @@ public sealed partial class TitleMod
         World.MonthChanged -= AdvanceResearch;
         World.DomesticActivityCompleted -= OnResearchExecuted;
         World.SceneEntered -= OnResearchScene;
+        UnregisterTechniques();
     }
 
     private static string TrackName(ResearchTrack track) => track switch
@@ -76,7 +78,7 @@ public sealed partial class TitleMod
         var state = LoadResearch();
         bool linked = researchLinked;
         researchLinked = false;
-        var executed = SchemeResearch.Execute(state, researcher, linked);
+        var executed = SchemeResearch.Execute(state, researcher, linked, TechniqueResearchPercent);
         if (ReferenceEquals(executed, state))
             return;
         SaveResearch(executed);
@@ -87,7 +89,11 @@ public sealed partial class TitleMod
 
     private ResearchState LoadResearch() => World.SaveData.Get<ResearchState>(ResearchSaveKey) ?? ResearchState.Empty;
 
-    private void SaveResearch(ResearchState state) => World.SaveData.Set(ResearchSaveKey, state);
+    private void SaveResearch(ResearchState state)
+    {
+        World.SaveData.Set(ResearchSaveKey, state);
+        RefreshTechniqueBonuses(state);
+    }
 
     private static bool IsGuard(SchemeDefinition scheme) =>
         scheme.Id == SchemeOperations.InternalWatch || scheme.Name.EndsWith("방책");
@@ -365,7 +371,7 @@ public sealed partial class TitleMod
             return;
         // 주인공은 공방에서 직접 실행해 점수를 올리므로 달마다 저절로 쌓이지 않는다.
         ushort? self = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
-        var result = SchemeResearch.Advance(state, id => id == self ? null : ResearcherOf(id));
+        var result = SchemeResearch.Advance(state, id => id == self ? null : ResearcherOf(id), TechniqueResearchPercent);
         foreach (ushort id in state.Projects.SelectMany(project => project.Officers).Where(id => id != self))
             if (ResearcherOf(id) is { } researcher)
                 AddWorkRecord(id, month.Previous.Month, SchemeResearch.MonthlyRecord(researcher));

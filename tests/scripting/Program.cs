@@ -88,6 +88,7 @@ unsafe class Program
         checks += TitleRequestChecks.Run();
         checks += SchemeWorkshopChecks.Run();
         checks += SchemeResearchChecks.Run();
+        checks += TechniqueChecks.Run();
         checks += SchemeOperationsChecks.Run();
         checks += SchemeAiChecks.Run();
         checks += SchemeEffectsChecks.Run();

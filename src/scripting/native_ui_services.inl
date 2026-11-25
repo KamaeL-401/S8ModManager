@@ -259,6 +259,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_duel_service(operation, target, argument))
     return result;
+  if (const auto result = invoke_soldier_type_service(operation, target, argument))
+    return result;
   if (const auto result = invoke_action_cost_service(operation, target, argument))
     return result;
   if (const auto result = invoke_battle_stat_service(operation, target, argument, data, bytes))

@@ -1,0 +1,878 @@
+{
+  "limits": {
+    "gold": 40,
+    "grain": 40,
+    "troops": 30,
+    "salary": -30,
+    "grainUpkeep": -25,
+    "attack": 15,
+    "defense": 15,
+    "move": 20,
+    "research": 40,
+    "publicOrder": 3
+  },
+  "techniques": {
+    "3k_main_tech_earth_tier0_eunuch_secretaries": {
+      "name": "환관",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -4
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier0_mastery_of_ceremonies": {
+      "name": "천자 의례",
+      "effects": [
+        {
+          "kind": "publicOrder",
+          "amount": 1
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier0_register_of_land_and_population": {
+      "name": "호구 조사",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier1_bureau_of_banditry": {
+      "name": "적조",
+      "effects": [
+        {
+          "kind": "publicOrder",
+          "amount": 1
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier1_civil_service_recommendations": {
+      "name": "공직자 추천",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier1_eunuch_regional_inspectors": {
+      "name": "환관의 자사",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -4
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier1_regular_palace_attendants": {
+      "name": "중상시",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -4
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier2_application_of_five_punishments": {
+      "name": "오형",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier2_commissioners_of_passage": {
+      "name": "수송 관리관",
+      "effects": [
+        {
+          "kind": "publicOrder",
+          "amount": 1
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier2_iron_and_salt_agencies": {
+      "name": "염철관",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier2_merchant_tax_exemptions": {
+      "name": "상인 감세",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 7
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier2_metropolitan_superintendants": {
+      "name": "도시 내사",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier2_principles_of_wu_wei": {
+      "name": "무위의 도",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -10
+        },
+        {
+          "kind": "defense",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier2_selling_of_titles": {
+      "name": "지위 매각",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -12
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier3_coin_minting": {
+      "name": "화폐 주조",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 4
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier3_mandate_of_heaven": {
+      "name": "천명",
+      "effects": [
+        {
+          "kind": "publicOrder",
+          "amount": 1
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier3_officer_relocation": {
+      "name": "관리 재배치",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_earth_tier3_six_bureaus_of_bureaucracy": {
+      "name": "육조",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 2
+        },
+        {
+          "kind": "salary",
+          "percent": -4
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier0_regional_commissioners": {
+      "name": "지방관",
+      "effects": [
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier1_garrison_conscripts": {
+      "name": "징집 주둔군",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier1_military_markets": {
+      "name": "전장의 시장",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 3,
+          "side": "defending"
+        },
+        {
+          "kind": "grainUpkeep",
+          "percent": -4
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier1_provincial_military_forges": {
+      "name": "군 지역 군용 제련소",
+      "effects": [
+        {
+          "kind": "move",
+          "percent": 10
+        },
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier2_convict_drafts": {
+      "name": "죄수 동원",
+      "effects": [
+        {
+          "kind": "troops",
+          "percent": 6
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier2_regional_levy": {
+      "name": "지역 징병",
+      "effects": [
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier2_retainer_armies": {
+      "name": "사병",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 1,
+          "side": "defending"
+        },
+        {
+          "kind": "attack",
+          "percent": 2
+        },
+        {
+          "kind": "defense",
+          "percent": 3,
+          "troop": "infantry"
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier2_shock_warfare": {
+      "name": "충격 기병",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 3,
+          "side": "defending"
+        },
+        {
+          "kind": "soldierType",
+          "amount": 18
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier2_supply_canals": {
+      "name": "보급용 운하",
+      "effects": [
+        {
+          "kind": "troops",
+          "percent": 6
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier3_barded_mounts": {
+      "name": "마갑",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 3,
+          "troop": "cavalry"
+        },
+        {
+          "kind": "attack",
+          "percent": 4,
+          "troop": "cavalry"
+        },
+        {
+          "kind": "soldierType",
+          "amount": 20
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier3_extension_of_conscription_period": {
+      "name": "징병 기간 연장",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 3,
+          "troop": "archer"
+        },
+        {
+          "kind": "attack",
+          "percent": 4,
+          "troop": "archer"
+        },
+        {
+          "kind": "soldierType",
+          "amount": 19
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier3_green_dragon_supply_ships": {
+      "name": "청룡 보급선",
+      "effects": [
+        {
+          "kind": "move",
+          "percent": 15
+        },
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier3_hereditary_buqu": {
+      "name": "부곡 세습제",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 1,
+          "side": "defending"
+        },
+        {
+          "kind": "troops",
+          "percent": 3
+        },
+        {
+          "kind": "attack",
+          "percent": 4,
+          "troop": "infantry"
+        },
+        {
+          "kind": "soldierType",
+          "amount": 17
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier3_hierarchical_enfeoffments": {
+      "name": "권력 분배",
+      "effects": [
+        {
+          "kind": "grainUpkeep",
+          "percent": -4
+        },
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier3_strategic_fortresses": {
+      "name": "전략 요새",
+      "effects": [
+        {
+          "kind": "attack",
+          "percent": 2
+        },
+        {
+          "kind": "grainUpkeep",
+          "percent": -4
+        }
+      ]
+    },
+    "3k_main_tech_fire_tier3_swiftness_is_the_key_in_war": {
+      "name": "신속한 전쟁 수행",
+      "effects": [
+        {
+          "kind": "move",
+          "percent": 10
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier0_currency_based_economy": {
+      "name": "화폐 기반 경제",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier1_government_enterprises": {
+      "name": "국책 사업",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier1_guide_to_estate_management": {
+      "name": "장원 관리 지침",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier1_pottery_bricks": {
+      "name": "벽돌",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -3
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier1_slave_mobilisation": {
+      "name": "노예 동원",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier2_convict_workforce": {
+      "name": "죄수 노역",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 4
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier2_corvee_labour": {
+      "name": "부역 노동",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier2_mercantile_regulation": {
+      "name": "상업 규율",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier2_office_of_arts_and_crafts": {
+      "name": "예술 및 공예 공방",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier2_shaft_mining": {
+      "name": "갱도",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier2_tax_commutation": {
+      "name": "징세소",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier2_trade_associations": {
+      "name": "상업 조합",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 4
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier3_carburettor_chambers": {
+      "name": "기체 여과 시설",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 5
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier3_horse_magnates": {
+      "name": "말 시장",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        },
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier3_rammed_earth": {
+      "name": "항토 벽돌",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -3
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier3_state_blast_furnaces": {
+      "name": "국가 용광로",
+      "effects": [
+        {
+          "kind": "defense",
+          "percent": 2
+        },
+        {
+          "kind": "gold",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_metal_tier3_state_monopolies": {
+      "name": "국가 독점",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_water_tier0_foreign_envoys": {
+      "name": "각국 사신",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_water_tier0_private_tutors": {
+      "name": "개인 교습",
+      "effects": [
+        {
+          "kind": "research",
+          "percent": 5
+        }
+      ]
+    },
+    "3k_main_tech_water_tier1_annual_proficiency_reports": {
+      "name": "연례 실적 보고",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -5
+        }
+      ]
+    },
+    "3k_main_tech_water_tier1_diplomatic_missions": {
+      "name": "외교 사절단",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_water_tier1_masterful_disguise_techniques": {
+      "name": "완벽한 위장",
+      "effects": [
+        {
+          "kind": "research",
+          "percent": 9,
+          "track": "scheme"
+        }
+      ]
+    },
+    "3k_main_tech_water_tier2_dedicated_spy_network": {
+      "name": "첩보망",
+      "effects": [
+        {
+          "kind": "research",
+          "percent": 12,
+          "track": "scheme"
+        }
+      ]
+    },
+    "3k_main_tech_water_tier2_handbook_of_excellence": {
+      "name": "선비의 안내서",
+      "effects": [
+        {
+          "kind": "salary",
+          "percent": -5
+        },
+        {
+          "kind": "research",
+          "percent": 4
+        }
+      ]
+    },
+    "3k_main_tech_water_tier2_inns": {
+      "name": "육박",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_water_tier2_market_administration": {
+      "name": "시장 관리",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 6
+        }
+      ]
+    },
+    "3k_main_tech_water_tier2_sino-roman_embassy": {
+      "name": "중국-로마 대사관",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_water_tier3_divine_manipultation_of_threads": {
+      "name": "신묘한 첩자 운용",
+      "effects": [
+        {
+          "kind": "research",
+          "percent": 18,
+          "track": "scheme"
+        }
+      ]
+    },
+    "3k_main_tech_water_tier3_hostels": {
+      "name": "바둑",
+      "effects": [
+        {
+          "kind": "research",
+          "percent": 4
+        },
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_water_tier3_silk_road_expeditions": {
+      "name": "비단길 원정",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 6
+        }
+      ]
+    },
+    "3k_main_tech_water_tier3_trading": {
+      "name": "경제 활성화",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 5
+        }
+      ]
+    },
+    "3k_main_tech_water_tier3_treatise_on_human_beings": {
+      "name": "인간 연구론",
+      "effects": [
+        {
+          "kind": "research",
+          "percent": 5
+        },
+        {
+          "kind": "salary",
+          "percent": -4
+        }
+      ]
+    },
+    "3k_main_tech_water_tier3_way_of_great_peace": {
+      "name": "태평도",
+      "effects": [
+        {
+          "kind": "publicOrder",
+          "amount": 1
+        },
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier0_provincial_iron_tool_forges": {
+      "name": "군 지역 철제 도구 제련소",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier0_resettlement_incentives": {
+      "name": "재정착 지원",
+      "effects": [
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier1_agricultural_tax_relief": {
+      "name": "농업세 완화",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 3
+        },
+        {
+          "kind": "publicOrder",
+          "amount": 1
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier1_government_tool_distribution": {
+      "name": "조정의 공구 보관소",
+      "effects": [
+        {
+          "kind": "attack",
+          "percent": 2,
+          "troop": "infantry"
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier1_transverse_bulkheads": {
+      "name": "가로 격벽",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 5
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier1_winnowing_machines": {
+      "name": "풍구",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier2_disaster_relief_systems": {
+      "name": "재해 구호 체계",
+      "effects": [
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier2_government_controlled_granaries": {
+      "name": "상평창",
+      "effects": [
+        {
+          "kind": "grainUpkeep",
+          "percent": -2
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier2_irrigation_systems": {
+      "name": "관개 시설",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier2_junks": {
+      "name": "평저선",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 5
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier2_manual_of_farming_techniques": {
+      "name": "농업 전서",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier2_permission_to_forage": {
+      "name": "수렵 허가",
+      "effects": [
+        {
+          "kind": "grainUpkeep",
+          "percent": -2
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier2_sharecropping": {
+      "name": "소작농",
+      "effects": [
+        {
+          "kind": "troops",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier3_agricultural_garrisons": {
+      "name": "둔전병",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 6
+        },
+        {
+          "kind": "defense",
+          "percent": 3,
+          "troop": "infantry"
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier3_facilitation_of_landlord_exploitation": {
+      "name": "봉건 지주",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 3
+        }
+      ]
+    },
+    "3k_main_tech_wood_tier3_intensive_cultivation_techniques": {
+      "name": "집약 농업",
+      "effects": [
+        {
+          "kind": "gold",
+          "percent": 2
+        }
+      ]
+    }
+  }
+}

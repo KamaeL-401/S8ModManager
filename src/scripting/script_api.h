@@ -298,7 +298,9 @@ namespace s8::scripting {
     // has applied to it, data = WorkResearchCard. Returns 1, or 0 when the screen is not open.
     SetWorkResearchCard,
     // 공방의 「기술」 명령을 연구 명령으로 바꾼다. data = WorkResearchCommand, 없으면(bytes 0) 되돌린다.
-    SetWorkResearchCommand
+    SetWorkResearchCommand,
+    // 출진 편제 병종 목록에 붙일 추가 병종(17~20): target = 세력 번호(0 이면 모두 지운다), argument = 비트(병종 번호 - 1).
+    SetForceSoldierTypes
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

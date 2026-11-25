@@ -17,6 +17,9 @@ public sealed partial class TitleMod
     private int reformEntry = -1;
     private int reformDetail;
     private int reformStatus;
+    // 설명판의 효과 줄(technique-balance.json 에서 그 기법의 효과를 한 줄씩).
+    private readonly int[] reformEffectLines = new int[ReformEffectLineCount];
+    private const int ReformEffectLineCount = 3, ReformEffectLineHeight = 22;
     private int reformUnlockButton;
     private int[] reformUnlockImages = [];
     private int reformGlow;
@@ -258,6 +261,11 @@ public sealed partial class TitleMod
         view.SetVisible(reformDetail, false);
         reformStatus = view.Text(" ", 1697, 400, 210, 28, 17);
         view.SetVisible(reformStatus, false);
+        for (int line = 0; line < ReformEffectLineCount; line++)
+        {
+            reformEffectLines[line] = view.Text(" ", 1697, 400, 210, 24, 15);
+            view.SetVisible(reformEffectLines[line], false);
+        }
         int headingInk = view.LoadImage(File.ReadAllBytes(Path.Combine(folder, "heading-ink.g1t")));
         // 왼쪽 위 제목은 게임의 제목 칸에 「기법」 붓글씨를 얹는다(평정 화면에는 제목이 없어 올려 달라고 한다).
         string caption = Path.Combine(Context.ModDirectory, "assets", "textures", "technique-caption.g1t");
@@ -675,7 +683,22 @@ public sealed partial class TitleMod
                         ? ReformPanelDrop : 0;
                     view.SetPosition(reformPanelBody, ReformPanel[0], ReformPanel[1] + drop);
                     view.SetPosition(reformDetail, 1624, 64 + drop);
-                    view.SetPosition(reformStatus, 1697, 400 + node.DetailExtra + drop);
+                    // 신병종 효과는 hid.dll 신병종이 켜져 있을 때만 보인다(없으면 걸리지 않으므로).
+                    var effects = (techniqueBalance.Techniques.GetValueOrDefault(node.Key)?.Effects ?? [])
+                        .Where(effect => hidSoldierTypes || effect.Kind != TechniqueEffectKind.SoldierType).ToArray();
+                    int effectTop = 400 + node.DetailExtra + drop;
+                    for (int line = 0; line < ReformEffectLineCount; line++)
+                    {
+                        bool used = line < effects.Length;
+                        if (used)
+                        {
+                            view.SetPosition(reformEffectLines[line], 1697, effectTop + line * ReformEffectLineHeight);
+                            view.SetText(reformEffectLines[line], TechniqueText.Describe(effects[line]));
+                        }
+                        view.SetVisible(reformEffectLines[line], used);
+                    }
+                    int shown = Math.Min(effects.Length, ReformEffectLineCount);
+                    view.SetPosition(reformStatus, 1697, effectTop + shown * ReformEffectLineHeight + (shown > 0 ? 6 : 0));
                     view.SetText(reformStatus, status);
                     if (reformShowingDetail != index)
                         RevealReformPanel(view, index, image);
@@ -688,6 +711,9 @@ public sealed partial class TitleMod
                 view.SetVisible(reformPanelBody, showDetail);
                 view.SetVisible(reformGlow, glow);
                 view.SetVisible(reformStatus, showDetail);
+                if (!showDetail)
+                    foreach (int line in reformEffectLines)
+                        view.SetVisible(line, false);
             }
             if ((kind == ScriptEvent.Click && value is -1 or 1) || kind == ScriptEvent.Closing)
             {

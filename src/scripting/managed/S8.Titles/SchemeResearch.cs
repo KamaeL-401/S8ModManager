@@ -22,6 +22,8 @@ public sealed record TechniqueStock(int Points = 0, int Books = 0, string[]? Ope
 public sealed record ResearchState(IReadOnlyList<ResearchProject> Projects, int Period = 0)
 {
     public Dictionary<byte, TechniqueStock> Techniques { get; init; } = [];
+    // 시나리오 시작 기법을 넣을지 이미 살펴본 판인가(technique-start.json).
+    public bool StartChecked { get; init; }
     public static ResearchState Empty { get; } = new([]);
 }
 
@@ -143,11 +145,13 @@ public static class SchemeResearch
     public static int LinkBonus(Researcher researcher) => Execution(researcher) / 2;
 
     // 연구에 지원한 장수가 공방에서 한 번 실행했다. 지원한 연구가 없으면 같은 상태를 돌려준다.
-    public static ResearchState Execute(ResearchState state, Researcher researcher, bool linked = false)
+    // boost 는 세력·갈래마다 기법이 더하는 백분율이다(없으면 0).
+    public static ResearchState Execute(ResearchState state, Researcher researcher, bool linked = false,
+        Func<byte, ResearchTrack, int>? boost = null)
     {
         if (ProjectOf(state, researcher.Officer) is not { } project)
             return state;
-        int gain = Execution(researcher) + (linked ? LinkBonus(researcher) : 0);
+        int gain = Boosted(Execution(researcher) + (linked ? LinkBonus(researcher) : 0), project, boost);
         if (project.Track == ResearchTrack.Technique)
             return CreditTechnique(state, project.Force, gain);
         return state with { Projects = [.. state.Projects.Select(each =>
@@ -208,18 +212,23 @@ public static class SchemeResearch
         project.Points + MonthsPerPeriod * researchers.Sum(Contribution);
 
     // 한 달을 진행한다. 지원한 장수의 기여를 더한다. 지원은 그대로 둔다. lookup 이 null 을 주는 장수는 기여하지 않는다.
-    public static ResearchMonthResult Advance(ResearchState state, Func<ushort, Researcher?> lookup)
+    public static ResearchMonthResult Advance(ResearchState state, Func<ushort, Researcher?> lookup,
+        Func<byte, ResearchTrack, int>? boost = null)
     {
         foreach (var group in state.Projects.Where(p => p.Track == ResearchTrack.Technique).GroupBy(p => p.Force))
-            state = CreditTechnique(state, group.Key, group.SelectMany(p => p.Officers)
-                .Select(lookup).OfType<Researcher>().Sum(Contribution));
+            state = CreditTechnique(state, group.Key, Boosted(group.SelectMany(p => p.Officers)
+                .Select(lookup).OfType<Researcher>().Sum(Contribution), group.First(), boost));
         var advanced = state.Projects.Select(project => project.Track == ResearchTrack.Technique ? project : project with
         {
-            Points = Forecast(project, project.Officers.Select(lookup).OfType<Researcher>()),
+            Points = project.Points + Boosted(project.Officers.Select(lookup).OfType<Researcher>().Sum(Contribution),
+                project, boost),
         }).ToList();
         return new(state with { Projects = [.. advanced.Where(project => project.Points < project.Goal)] },
             [.. advanced.Where(project => project.Points >= project.Goal)]);
     }
+
+    private static int Boosted(int gain, ResearchProject project, Func<byte, ResearchTrack, int>? boost) =>
+        boost is null ? gain : gain * (100 + boost(project.Force, project.Track)) / 100;
 
     // AI 자동 지원: 남은 점수가 가장 적은 연구(같으면 갈래 순)에 기여가 큰 장수부터 넣는다. 연구가 없으면 null.
     public static ResearchPick? AutoApply(ResearchState state, byte force, ushort city,
