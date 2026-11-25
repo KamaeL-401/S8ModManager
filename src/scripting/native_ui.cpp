@@ -2030,6 +2030,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_soldier_type_table(module);
       install_domestic_gain(module);
       install_base_defense(module);
+      install_recruitment(module);
       install_work_research_tab(module);
       if (const auto chronicle = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1B8BA10),
                                                        reinterpret_cast<void *>(&complete_chronicle_stage))) {

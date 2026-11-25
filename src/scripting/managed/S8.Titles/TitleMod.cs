@@ -13,6 +13,9 @@ public sealed partial class TitleMod : ScriptMod
         public byte PrivateTraining { get; init; }
         public ushort PrivateSoldiersAssigned { get; init; }
         public PrivateTroopDeployment? DeployedPrivateTroops { get; init; }
+        // 마지막으로 사병을 얻은 달(연*12+월)과 방식. 같은 달에 개인 모집과 징병 배분을 함께 받지 못하게 한다(기획서 7.2).
+        public int PrivateMonth { get; init; }
+        public PrivateSource PrivateSource { get; init; }
 
         internal bool HasAcquired(string title) => Title == title || Unlocked?.Contains(title) == true;
     }
@@ -219,6 +222,7 @@ public sealed partial class TitleMod : ScriptMod
         World.SchemeRequested += ApplyTitleScheme;
         World.CityIncomeRequested += ApplyTitleIncome;
         World.BattleStatRequested += ApplyPrivateTroops;
+        World.RecruitmentConfirmed += SharePrivateRecruits;
         if (World.SessionId != 0)
         {
             OnTitleSessionStarted(World.SessionId);
@@ -271,6 +275,7 @@ public sealed partial class TitleMod : ScriptMod
         World.SchemeRequested -= ApplyTitleScheme;
         World.CityIncomeRequested -= ApplyTitleIncome;
         World.BattleStatRequested -= ApplyPrivateTroops;
+        World.RecruitmentConfirmed -= SharePrivateRecruits;
         titleBattleTraits.Clear();
         Close();
     }

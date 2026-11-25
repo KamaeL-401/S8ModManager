@@ -1055,6 +1055,15 @@ internal static class TitleBattleTraitChecks
                     throw new InvalidOperationException($"Wrong private troop deployment for officer {officer}.");
                 checks += 2;
             }
+            // AI 출진은 데려갈 수를 65535 로 넘겨, 부대장이 가진 사병을 모두 데려간다.
+            privateTitles[44] = privateTitles[44] with { DeployedPrivateTroops = null };
+            application.World.SaveData.Set(titleSaveKey, privateTitles);
+            formation.Self.Unit.Officers[0] = 44;
+            var aiDeployment = new BattleStatRequest(1, BattleStatKind.PrivateTroopDeployment, ushort.MaxValue, formation, true);
+            privateTroops.Invoke(mod, [aiDeployment]);
+            if (aiDeployment.Delta != 200)
+                throw new InvalidOperationException("AI march did not take every private soldier.");
+            ++checks;
             formation.Self.Unit.Officers[0] = 23;
             var deployment = new BattleStatRequest(1, BattleStatKind.PrivateTroopDeployment, 300, formation, true);
             privateTroops.Invoke(mod, [deployment]);

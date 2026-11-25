@@ -19,7 +19,7 @@ public sealed partial class TitleMod
     private int reformStatus;
     // 설명판의 효과 줄(technique-balance.json 에서 그 기법의 효과를 한 줄씩).
     private readonly int[] reformEffectLines = new int[ReformEffectLineCount];
-    private const int ReformEffectLineCount = 3, ReformEffectLineHeight = 22;
+    private const int ReformEffectLineCount = 8, ReformEffectLineHeight = 22;
     private int reformUnlockButton;
     private int[] reformUnlockImages = [];
     private int reformGlow;
@@ -72,14 +72,17 @@ public sealed partial class TitleMod
     // 원작 영상: 시행을 누르면 가지가 약 1초에 자식까지 번지고, 자식 표식은 약 2초 뒤 열린 색이 된다.
     private const float BranchUnlockRate = 35, ChildReadyDelay = 1.6f, MarkerFade = 0.3f;
     // 설명창 먹 칸(화면): 원화 1024x1200 비율 그대로 280 폭.
-    private static readonly int[] ReformPanel = [1600, 56, 320, 400];
+    // 판 아래쪽(판 안 x 약 97~177, y 약 478~557)은 11PK 특수 시설 건물 아이콘 자리로 비워 둔다(2026-11-26 결정).
+    // 설명 글은 그 위에서 끝나야 하고, 먹 그림(panel-ink.g1t)도 이 배치를 기준으로 그렸다.
+    private const int ReformPanelHeight = 600;
+    private static readonly int[] ReformPanel = [1600, 56, 320, ReformPanelHeight];
     // 개방서 권수 도장 (x, y, 한 변).
     private static readonly int[] BookSeal = [1018, 22, 54];
     private const int BookSealGap = 18;
     // 설명 글자 그림(364x450 을 0.813 배)의 화면 높이.
     private const int ReformDetailHeight = 366;
     // 설명창을 내릴 때의 거리: 아래 끝이 화면 아래에서 40 위에 오게.
-    private const int ReformPanelDrop = 1080 - 40 - 400 - 56;
+    private const int ReformPanelDrop = 1080 - 40 - ReformPanelHeight - 56;
     // 나무 그림(1920 폭)을 1952 폭으로 펴서 시점이 좌우로 움직여도(최대 15) 그림 가장자리가 보이지 않게 한다.
     // 움직이는 칸의 가로 좌표는 모두 이것으로 옮긴다.
     private static int Wx(int x) => (int)MathF.Round((x - 960) * (1952f / 1920f) + 960);
@@ -505,6 +508,37 @@ public sealed partial class TitleMod
             InkConstants(TreeInk, delay, mode: 2, rect: [MarkerFade, 0, 0, 0]));
 
     // 설명창 먹을 처음부터 다시 번지게 한다(다른 기법으로 바뀔 때마다).
+    private static IEnumerable<string> WrapReformEffect(string text)
+    {
+        // 210px pane, 15px font. Reserve a little room for punctuation and glyph bearings.
+        string line = "";
+        int width = 0;
+        foreach (char c in text)
+        {
+            int advance = c > 127 ? 16 : 9;
+            if (width + advance > 200)
+            {
+                int space = line.LastIndexOf(' ');
+                if (space > 0)
+                {
+                    yield return line[..space];
+                    line = line[(space + 1)..];
+                    width = line.Sum(ch => ch > 127 ? 16 : 9);
+                }
+                else
+                {
+                    yield return line;
+                    line = "";
+                    width = 0;
+                }
+            }
+            if (line.Length == 0 && c == ' ') continue;
+            line += c;
+            width += advance;
+        }
+        if (line.Length > 0) yield return line;
+    }
+
     private void RevealReformPanel(GameCanvas view, int index, int text)
     {
         view.RevealInk(reformPanelInk, reformPanelFlow, 60_000, reformInkShader, InkConstants(PanelInk), hold: true);
@@ -764,18 +798,19 @@ public sealed partial class TitleMod
                     var effects = (techniqueBalance.Techniques.GetValueOrDefault(node.Key)?.Effects ?? [])
                         .Where(effect => hidSoldierTypes || effect.Kind != TechniqueEffectKind.SoldierType ||
                                          !TechniqueText.IsHidSoldierType(effect.Amount)).ToArray();
+                    var effectRows = effects.SelectMany(effect => WrapReformEffect(TechniqueText.Describe(effect))).ToArray();
                     int effectTop = 400 + node.DetailExtra + drop;
                     for (int line = 0; line < ReformEffectLineCount; line++)
                     {
-                        bool used = line < effects.Length;
+                        bool used = line < effectRows.Length;
                         if (used)
                         {
                             view.SetPosition(reformEffectLines[line], 1697, effectTop + line * ReformEffectLineHeight);
-                            view.SetText(reformEffectLines[line], TechniqueText.Describe(effects[line]));
+                            view.SetText(reformEffectLines[line], effectRows[line]);
                         }
                         view.SetVisible(reformEffectLines[line], used);
                     }
-                    int shown = Math.Min(effects.Length, ReformEffectLineCount);
+                    int shown = Math.Min(effectRows.Length, ReformEffectLineCount);
                     view.SetPosition(reformStatus, 1697, effectTop + shown * ReformEffectLineHeight + (shown > 0 ? 6 : 0));
                     view.SetText(reformStatus, status);
                     if (reformShowingDetail != index)

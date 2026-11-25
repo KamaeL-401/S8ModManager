@@ -1,4 +1,4 @@
-using S8.Scripting;
+﻿using S8.Scripting;
 
 namespace S8.Titles;
 
@@ -112,6 +112,42 @@ public sealed partial class TitleMod
             probeFortified = true;
             ProbeSchemeBattle($"시험용 본진강화: 세력 {target.Key} ({fortify["fortify:".Length..]})");
         }
+        // army: 플레이어 세력에, armyall: 모든 세력에 사병운용을 연 것으로 한 번 둔다(징병 배분 시험용).
+        if (!probeArmy && (words.Contains("army") || words.Contains("armyall")))
+        {
+            const string key = "s8_unique_private_army";
+            var state = LoadResearch();
+            byte[] targets = words.Contains("armyall") ? [.. CurrentRulers().Keys] : [force];
+            foreach (byte armyForce in targets)
+            {
+                var stock = state.Techniques.GetValueOrDefault(armyForce) ?? new TechniqueStock();
+                var opened = stock.Opened ?? [];
+                if (!opened.Contains(key))
+                    state = state with { Techniques = new(state.Techniques) { [armyForce] = stock with { Opened = [.. opened, key] } } };
+            }
+            SaveResearch(state);
+            probeArmy = true;
+            ProbeSchemeBattle($"시험용 사병운용: 세력 {string.Join(",", targets)}, 주인공 " +
+                $"{World.Protagonist?.GetComponent<OfficerComponent>()?.Id}");
+        }
+        // privates: 다른 세력에서 사병을 거느릴 수 있는 위명 장수마다 사병 1,000명을 한 번 둔다(AI 출진 시험용).
+        if (!probePrivates && words.Contains("privates") &&
+            World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) is { } titles)
+        {
+            int given = 0;
+            foreach (var (id, title) in titles.ToArray())
+            {
+                if (title.Title is not { } name || !CanFieldPrivateTroops(referenceEffects[name]) ||
+                    World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is not { } owner ||
+                    owner == force)
+                    continue;
+                titles[id] = title with { PrivateSoldiers = 1000 };
+                ++given;
+            }
+            World.SaveData.Set(SaveKey, titles);
+            probePrivates = true;
+            ProbeSchemeBattle($"시험용 사병: AI 장수 {given}명에게 1000명씩");
+        }
         if (words.Contains("mine"))
             GrantForProbe(force);
         // hurt: 플레이어 세력의 첫 도시에 부상병 2,000명을 한 번 둔다(치유를 화면에서 보기 위한 시험용).
@@ -138,7 +174,7 @@ public sealed partial class TitleMod
     }
 
     private bool probeHurt;
-    private bool probeReformBook, probeFortified;
+    private bool probeReformBook, probeFortified, probePrivates, probeArmy;
 
     private void GrantForProbe(byte force)
     {

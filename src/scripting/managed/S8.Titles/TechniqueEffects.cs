@@ -10,10 +10,12 @@ namespace S8.Titles;
 // SchemeStock: 익힌 비책마다 재고 상한 +Amount. Mandate: 분기마다 세력 명분이 쌓이고, 명분에 따라 비책 준비 점수를 줄인다
 // (Percent 는 가장 많이 줄이는 백분율, 음수). OrderRecovery: 치안이 Amount 미만인 도시에서 치안 명령으로 오르는 양
 // +Percent%(더한 몫은 Amount 까지). BuildingGuard: 수비전에서 아군 방어시설이 받는 피해 -Percent%.
+// PrivateShare: 징병으로 확정된 병사의 Percent% 를 그 도시의 사병 위명 장수들에게 나눈다(총량 보존). 장수마다 사병 상한은
+// 그 장수 부대 병사 상한의 Amount%.
 public enum TechniqueEffectKind
 {
     Gold, Grain, Troops, Salary, GrainUpkeep, Attack, Defense, Move, Research, PublicOrder, SoldierType, SchemeStock, Mandate,
-    OrderRecovery, BuildingGuard,
+    OrderRecovery, BuildingGuard, PrivateShare,
 }
 public enum TechniqueTroop { All, Infantry, Cavalry, Archer, Ship }
 public enum TechniqueSide { Any, Defending, Attacking }
@@ -75,12 +77,14 @@ public sealed class TechniqueBalance
                     TechniqueEffectKind.Mandate => effect.Percent is >= 0 or < -50,
                     TechniqueEffectKind.OrderRecovery => effect.Percent is <= 0 or > 100 || effect.Amount is <= 0 or > 100,
                     TechniqueEffectKind.BuildingGuard => effect.Percent is <= 0 or > 90,
+                    TechniqueEffectKind.PrivateShare => effect.Percent is <= 0 or > 50 || effect.Amount is <= 0 or > 100,
                     _ => effect.Percent is < -90 or > 200 or 0,
                 };
                 if (bad)
                     throw new InvalidDataException($"{source}: 기법 {key} 의 {effect.Kind} 수치를 확인하세요 " +
                         "(치안은 amount 1~20, 병종은 표의 번호, 비책 재고는 amount 1~3, 명분은 percent -50~-1, " +
                         "치안 회복은 percent 1~100·amount(상한) 1~100, 방어시설은 percent 1~90, " +
+                        "사병 배분은 percent 1~50·amount(상한 %) 1~100, " +
                         "나머지는 percent -90~200, 0 제외).");
                 if (effect.Track is not null && effect.Kind != TechniqueEffectKind.Research)
                     throw new InvalidDataException($"{source}: 기법 {key} 의 track 은 research 에만 씁니다.");
@@ -250,6 +254,12 @@ public sealed class TechniqueBonus
         Math.Min(90, Clamp(TechniqueEffectKind.BuildingGuard, effects.Where(effect => effect.Kind == TechniqueEffectKind.BuildingGuard)
             .Sum(effect => effect.Percent)));
 
+    // 징병 사병 배분(배분 %, 사병 상한 = 부대 병사 상한의 %). 여러 개면 가장 큰 값. 없으면 (0, 0).
+    public (int Percent, int CapacityPercent) PrivateShare =>
+        effects.Where(effect => effect.Kind == TechniqueEffectKind.PrivateShare).ToArray() is { Length: > 0 } found
+            ? (found.Max(effect => effect.Percent), found.Max(effect => effect.Amount))
+            : (0, 0);
+
     private static bool Fits(TechniqueTroop wanted, byte troop) => wanted switch
     {
         TechniqueTroop.All => true,
@@ -334,6 +344,7 @@ public static class TechniqueText
             $"명분 {TechniqueBonus.MandateStep}마다 비책 준비 점수 -1%(최대 {effect.Percent}%)",
         TechniqueEffectKind.OrderRecovery => $"치안 {effect.Amount} 미만에서 치안 회복량 +{effect.Percent}%({effect.Amount}까지)",
         TechniqueEffectKind.BuildingGuard => $"수비전 아군 방어시설 피해 -{effect.Percent}%",
+        TechniqueEffectKind.PrivateShare => $"징병의 {effect.Percent}%를 사병 위명 장수에게 배분(부대 병력의 {effect.Amount}%까지)",
         _ => effect.Kind.ToString(),
     };
 }

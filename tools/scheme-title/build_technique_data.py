@@ -164,7 +164,8 @@ for record in records:
     techniques[key] = {"name": names[key], "effects": effects}
 
 # 세력 고유 기법(기획서 6.4). 계통 세력만 개방서 한 권으로 연다. 기법 화면 가지에는 없다.
-# 사병운용(sun)은 효과 훅을 검증한 뒤 더한다.
+# 사병운용(sun): 징병 확정(1826000)에서 확정된 수의 10%를 그 도시의 사병 위명 장수에게 나눈다(기획서 7.2).
+# 장수마다 사병 상한은 그 장수 부대 병사 상한(189DFC0)의 70%. 그림(art)이 생기기 전에는 기법 화면에 나오지 않는다.
 # 계통 세력에서는 replaces(계통의 대표 기법) 노드가 이 기법으로 바뀐다. 원소 계통은 대표 기법이 없어 「지역 징병」 자리를 쓴다.
 # art 는 기법 화면 그림 폴더(build_unique_nodes.py 가 reform-bloom/unique/<art> 에 만든다).
 unique = {
@@ -185,6 +186,10 @@ unique = {
                                   "art": "han-restoration", "effects": [{"kind": "mandate", "percent": -5}],
                                   "description": "한 황실을 다시 일으킨다는 대의로 사람을 모은다. 분기마다 세력 명분이 쌓이고, "
                                                  "명분이 높을수록 비책 준비가 빨라진다."},
+    "s8_unique_private_army": {"name": "사병운용", "lineage": "sun", "replaces": "3k_main_tech_fire_tier3_hereditary_buqu",
+                               "art": "private-army", "effects": [{"kind": "privateShare", "percent": 10, "amount": 70}],
+                               "description": "강동의 호족들이 거느린 부곡을 군의 일부로 삼는다. 징병한 병사의 일부가 "
+                                              "사병을 거느린 장수들에게 돌아간다."},
     # 창업 세력(시나리오 계통이 없는 세력)은 founder 후보 가운데 하나를 기법 화면에서 열어 고른다.
     # 건물 피해 계산(1E26A10)을 건물 공격 자리(1E19852)에서 부를 때만 줄인다. 수비측 건물, 목적 도시 주인 세력.
     "s8_unique_fortified_hq": {"name": "본진강화", "lineage": "founder",

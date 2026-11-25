@@ -389,3 +389,4 @@ std::optional<std::int64_t> invoke_officer_action_service(Operation operation, s
 #include "political_services.inl"
 #include "ai_services.inl"
 #include "march_services.inl"
+#include "recruitment_services.inl"

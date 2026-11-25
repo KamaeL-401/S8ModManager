@@ -935,6 +935,20 @@
       ],
       "description": "한 황실을 다시 일으킨다는 대의로 사람을 모은다. 분기마다 세력 명분이 쌓이고, 명분이 높을수록 비책 준비가 빨라진다."
     },
+    "s8_unique_private_army": {
+      "name": "사병운용",
+      "lineage": "sun",
+      "replaces": "3k_main_tech_fire_tier3_hereditary_buqu",
+      "art": "private-army",
+      "effects": [
+        {
+          "kind": "privateShare",
+          "percent": 10,
+          "amount": 70
+        }
+      ],
+      "description": "강동의 호족들이 거느린 부곡을 군의 일부로 삼는다. 징병한 병사의 일부가 사병을 거느린 장수들에게 돌아간다."
+    },
     "s8_unique_fortified_hq": {
       "name": "본진강화",
       "lineage": "founder",

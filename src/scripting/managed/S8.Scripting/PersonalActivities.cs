@@ -285,6 +285,10 @@ public sealed partial class GameWorld
                 return true;
             }
 
+            case ScriptEvent.RecruitmentConfirmed:
+                RaiseRecruitmentConfirmed((ushort)officerId, value);
+                return true;
+
             case ScriptEvent.MonthChanged:
             {
                 var month = new MonthChangedInfo(SessionId,

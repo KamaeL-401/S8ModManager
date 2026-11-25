@@ -18,7 +18,8 @@ public sealed partial class TitleMod
     private void ApplyPrivateTroops(BattleStatRequest request)
     {
         if (request.Kind is not (BattleStatKind.PrivateTroopDeployment or BattleStatKind.PrivateTroopSettlement
-            or BattleStatKind.PrivateTroopSettled or BattleStatKind.PrivateTroopCapacity))
+            or BattleStatKind.PrivateTroopSettled or BattleStatKind.PrivateTroopCapacity
+            or BattleStatKind.PrivateTroopReserve))
             return;
 
         ushort id = request.Self.Officers[0];
@@ -27,11 +28,23 @@ public sealed partial class TitleMod
         if (titles?.GetValueOrDefault(id) is not { } title)
             return;
 
+        if (request.Kind == BattleStatKind.PrivateTroopReserve)
+        {
+            if (title.DeployedPrivateTroops is null && title.Title is { } reserving &&
+                CanFieldPrivateTroops(referenceEffects[reserving]) &&
+                SharedPrivateReserve(id, title.PrivateSoldiers, (int)request.Amount) is > 0 and var reserve)
+            {
+                formedSortieCapacity[id] = (int)request.Amount;
+                request.Delta = -reserve;
+            }
+            return;
+        }
+
         if (request.Kind == BattleStatKind.PrivateTroopCapacity)
         {
             if (title.DeployedPrivateTroops is null && title.Title is { } equippedTitle &&
                 CanFieldPrivateTroops(referenceEffects[equippedTitle]))
-                request.Delta = Math.Min(title.PrivateSoldiers, ushort.MaxValue - (int)request.Self.Soldiers);
+                request.Delta = Math.Min(title.PrivateSoldiers, SortiePrivateRoom(id, request.Self.Soldiers));
             return;
         }
         if (request.Kind == BattleStatKind.PrivateTroopDeployment)
@@ -48,8 +61,10 @@ public sealed partial class TitleMod
                 !CanFieldPrivateTroops(referenceEffects[equipped]))
                 return;
 
-            int count = Math.Min(Math.Min(title.PrivateSoldiers, (int)request.Amount),
-                ushort.MaxValue - (int)regular);
+            int room = formedSortieCapacity.Remove(id, out int formed)
+                ? Math.Clamp(formed - (int)regular, 0, ushort.MaxValue - (int)regular)
+                : SortiePrivateRoom(id, regular);
+            int count = Math.Min(Math.Min(title.PrivateSoldiers, (int)request.Amount), room);
             if (count <= 0)
                 return;
 
@@ -182,16 +197,23 @@ public sealed partial class TitleMod
         var save = World.SaveData;
         var current = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(id);
         var effects = current?.Title is { } title ? referenceEffects[title] : [];
-        ushort capacity = effects.Any(effect => effect.TrimEnd('*') == "대영지")
-            ? (ushort)Math.Min(ushort.MaxValue, baseCapacity + LargeEstateCapacityBonus)
-            : baseCapacity;
+        // 「사병운용」 세력이면 사병 상한은 부대 병사 상한의 70%(기법 수치)다.
+        byte? force = World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId;
+        ushort capacity = (force is { } owner ? SharedPrivateCapacity(id, owner) : null) ??
+            (effects.Any(effect => effect.TrimEnd('*') == "대영지")
+                ? (ushort)Math.Min(ushort.MaxValue, baseCapacity + LargeEstateCapacityBonus)
+                : baseCapacity);
         int recruits = PrivateRecruitmentTier(effects) switch { 2 => improved, 1 => standard, _ => 0 };
+        int month = CurrentMonthIndex;
+        bool sharedThisMonth = current is not null &&
+            PrivateShare.Blocks(current.PrivateMonth, current.PrivateSource, month, PrivateSource.Personal);
 
         var resources = World.GetPlayer().Resources;
         int count = Math.Min(recruits, Math.Max(0, capacity - (current?.PrivateSoldiers ?? 0)));
-        if (count == 0 || resources.Money < cost)
+        if (count == 0 || resources.Money < cost || sharedThisMonth)
         {
             string reason = recruits == 0 ? "사병 모집 효과가 있는 위명을 착용해야 합니다."
+                : sharedThisMonth ? "이번 달은 징병에서 사병을 배분받아 개인 모집을 할 수 없습니다."
                 : count == 0 ? "사병 정원이 가득 찼습니다." : "소지금이 부족합니다.";
             EventEffects.Say(World, id, reason);
             return;
@@ -226,7 +248,12 @@ public sealed partial class TitleMod
                 return;
             }
 
-            titles[id] = latest with { PrivateSoldiers = (ushort)(latest.PrivateSoldiers + count) };
+            titles[id] = latest with
+            {
+                PrivateSoldiers = (ushort)(latest.PrivateSoldiers + count),
+                PrivateMonth = month,
+                PrivateSource = PrivateSource.Personal,
+            };
             bool saved = false;
             try
             {

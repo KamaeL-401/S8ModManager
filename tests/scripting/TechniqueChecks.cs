@@ -83,14 +83,15 @@ internal static class TechniqueChecks
             "없는 효과 종류를 받아들였습니다.");
         checks += 3;
 
-        // 배포하는 균형 표와 시작 표: 공통 기법 83종과 고유 기법 7종 모두 효과가 있고, 시작 표의 기법은 모두 균형 표에 있다.
+        // 배포하는 균형 표와 시작 표: 공통 기법 83종과 고유 기법 8종 모두 효과가 있고, 시작 표의 기법은 모두 균형 표에 있다.
         var shipped = TechniqueBalance.Load(Path.Combine(AppContext.BaseDirectory, "technique-balance.json"));
         Expect(shipped.Techniques.Count(entry => entry.Value.Lineage is null) == 83 &&
-               shipped.Techniques.Count(entry => entry.Value.Lineage is not null) == 7 &&
+               shipped.Techniques.Count(entry => entry.Value.Lineage is not null) == 8 &&
                shipped.Techniques.Values.All(each => each.Effects.Length > 0),
             "배포 균형 표의 기법 수나 효과가 다릅니다.");
         Expect(shipped.UniqueOf("cao")?.Value.Name == "둔전제" && shipped.UniqueOf("liang")?.Value.Name == "맹습돌격" &&
-               shipped.UniqueOf("liu")?.Value.Name == "한실부흥" && shipped.UniqueOf("sun") is null &&
+               shipped.UniqueOf("liu")?.Value.Name == "한실부흥" &&
+               shipped.UniqueOf("sun") is { Value: { Name: "사병운용", Effects: [{ Kind: TechniqueEffectKind.PrivateShare, Percent: 10, Amount: 70 }] } } &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "비책비축") &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "안민정치") &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "본진강화"),
@@ -219,6 +220,36 @@ internal static class TechniqueChecks
         Expect(TechniqueText.Describe(new(TechniqueEffectKind.BuildingGuard, 5)) == "수비전 아군 방어시설 피해 -5%",
             "방어시설 문구가 다릅니다.");
         checks += 3;
+
+        // 사병운용: 배분율·상한 % 를 읽고, 범위를 벗어나면 받지 않는다. 나누기는 기획서 7.2 의 예와 같다.
+        var privateArmy = TechniqueBalance.Parse(
+            """{"techniques":{"p":{"effects":[{"kind":"privateShare","percent":10,"amount":70}]}}}""", "시험");
+        Expect(new TechniqueBonus(privateArmy, ["p"]).PrivateShare == (10, 70) && new TechniqueBonus(privateArmy, []).PrivateShare == (0, 0),
+            "사병 배분 효과가 다릅니다.");
+        Rejects(() => TechniqueBalance.Parse("""{"techniques":{"p":{"effects":[{"kind":"privateShare","percent":10}]}}}""", "시험"),
+            "상한 없는 사병 배분을 받아들였습니다.");
+        var split = PrivateShare.Split(100, [(20, 80), (10, 30)]);
+        Expect(split.Count == 2 && split[10] == 30 && split[20] == 70, "빈자리 30·80 에 100 명을 30·70 으로 나누지 않았습니다.");
+        Expect(PrivateShare.Split(100, [(10, 30), (20, 30)]).Values.Sum() == 60, "빈자리보다 많이 나눴습니다.");
+        var even = PrivateShare.Split(7, [(30, 50), (10, 50), (20, 50)]);
+        Expect(even[10] == 3 && even[20] == 2 && even[30] == 2, "남는 몫을 장수 번호순으로 주지 않았습니다.");
+        Expect(PrivateShare.Split(0, [(1, 10)]).Count == 0 && PrivateShare.Split(5, [(1, 0)]).Count == 0,
+            "나눌 병사나 빈자리가 없는데 나눴습니다.");
+        // 같은 달 다른 방식은 막고, 같은 방식이나 다음 달은 허용한다.
+        Expect(PrivateShare.Blocks(100, PrivateSource.Shared, 100, PrivateSource.Personal) &&
+               PrivateShare.Blocks(100, PrivateSource.Personal, 100, PrivateSource.Shared) &&
+               !PrivateShare.Blocks(100, PrivateSource.Shared, 100, PrivateSource.Shared) &&
+               !PrivateShare.Blocks(99, PrivateSource.Shared, 100, PrivateSource.Personal) &&
+               !PrivateShare.Blocks(100, PrivateSource.None, 100, PrivateSource.Personal),
+            "같은 달 사병 방식 막기가 다릅니다.");
+        // 사병 먼저 싣기: 가진 사병만큼, 부대 상한의 70% 까지 정규군 자리를 비운다.
+        Expect(PrivateShare.Reserve(3000, 10000, 70) == 3000 &&
+               PrivateShare.Reserve(9000, 10000, 70) == 7000 &&
+               PrivateShare.Reserve(0, 10000, 70) == 0 &&
+               PrivateShare.Reserve(500, 1, 100) == 0 &&
+               PrivateShare.Reserve(500, 400, 100) == 399,
+            "사병 먼저 싣기의 정규군 자리 비우기가 다릅니다.");
+        checks += 8;
 
         // 계통 채우기와 멸망 세력 지우기.
         var lineageTable = TechniqueStartTable.Parse("""

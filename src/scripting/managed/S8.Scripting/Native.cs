@@ -91,7 +91,8 @@ public enum ScriptEvent
     BattleReplayStarting,
     MarchConfirmed,
     UnitReturned,
-    WorkResearchRequested
+    WorkResearchRequested,
+    RecruitmentConfirmed
 }
 
 internal enum Operation
@@ -219,7 +220,10 @@ internal enum Operation
     SetWorkResearchCommand,
     SetForceSoldierTypes,
     SetForcePublicOrderBonus,
-    SetForceBuildingGuard
+    SetForceBuildingGuard,
+    WatchRecruitment,
+    TakeRecruits,
+    ReadOfficerTroopCapacity
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -275,6 +279,7 @@ public static unsafe class Native
             Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory or Operation.SetJewelForceMask or
             Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or Operation.SetRaidLethalBonus or Operation.SetDuelCardFloor or Operation.SetForceSoldierTypes or Operation.SetForcePublicOrderBonus or Operation.SetForceBuildingGuard or
             Operation.WatchInspectionCost or Operation.AddInspectionCost or
+            Operation.WatchRecruitment or Operation.TakeRecruits or Operation.ReadOfficerTroopCapacity or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
             Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea
                 => NativeCapability.GameData,

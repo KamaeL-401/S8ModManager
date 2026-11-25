@@ -57,6 +57,50 @@ public sealed unsafe partial class GameWorld
     }
 }
 
+// 징병 확정: OfficerId 가 징병해 Amount 명이 들어왔다(군주 징병은 도시 병사, 장수에게 맡긴 징병은 세력 병사).
+// Taken 에 적은 만큼(합이 Amount 이하) 그 칸에서 덜어 간다. 덜어 간 병사를 어디에 둘지는 모드가 정한다(총량 보존은 모드의 몫).
+public sealed class RecruitmentRequest(ushort officerId, int amount)
+{
+    public ushort OfficerId { get; } = officerId;
+    public int Amount { get; } = amount;
+    public int Taken { get; set; }
+}
+
+public sealed unsafe partial class GameWorld
+{
+    private Action<RecruitmentRequest>? recruitmentConfirmed;
+
+    public event Action<RecruitmentRequest> RecruitmentConfirmed
+    {
+        add
+        {
+            if (recruitmentConfirmed == null)
+                Native.Call(Operation.WatchRecruitment, 1);
+            recruitmentConfirmed += value;
+        }
+        remove
+        {
+            if (recruitmentConfirmed == null)
+                return;
+            recruitmentConfirmed -= value;
+            if (recruitmentConfirmed == null)
+                Native.Call(Operation.WatchRecruitment);
+        }
+    }
+
+    internal void RaiseRecruitmentConfirmed(ushort officerId, int amount)
+    {
+        var request = new RecruitmentRequest(officerId, amount);
+        recruitmentConfirmed?.Invoke(request);
+        if (request.Taken > 0)
+            Native.Call(Operation.TakeRecruits, argument: Math.Min(request.Taken, amount));
+    }
+
+    // 장수 하나의 부대 병사 상한(부장 가산 없이). 게임 콜백 안에서만 부른다.
+    public int OfficerTroopCapacity(ushort officerId) =>
+        (int)Native.Call(Operation.ReadOfficerTroopCapacity, officerId, (long)SessionId);
+}
+
 public enum GameActionRequestStatus : int
 {
     Invoked = 1,

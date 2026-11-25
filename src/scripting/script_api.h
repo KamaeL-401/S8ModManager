@@ -120,7 +120,11 @@ namespace s8::scripting {
     // The work-support screen's research tab: owner = what (0 the cards are asked for, 1 the player pressed
     // 「지원」 on a card, 2 the player chose one of the game's own works instead) | card << 8.
     // Answer with SetWorkResearchCard.
-    WorkResearchRequested
+    WorkResearchRequested,
+    // 징병이 확정되어 병사가 들어왔다(군주 징병은 도시 병사, 장수에게 맡긴 징병은 세력 병사; 플레이어·AI 모두):
+    // owner = 징병한 무장, value = 들어온 수.
+    // TakeRecruits 로 그 가운데 일부를 덜어 갈 수 있다. WatchRecruitment(1) 뒤에만 온다.
+    RecruitmentConfirmed
   };
   enum class Operation : int {
     ShowDialog,
@@ -305,7 +309,14 @@ namespace s8::scripting {
     // 치안이 상한 미만일 때 오른 양에 비율만큼 더하되, 더한 몫은 상한을 넘지 않는다.
     SetForcePublicOrderBonus,
     // 수비전에서 그 세력의 방어시설이 받는 피해 감소: target = 세력 번호(0 이면 모두 지운다), argument = 감소율(0~90 %).
-    SetForceBuildingGuard
+    SetForceBuildingGuard,
+    // 징병 확정 알림(RecruitmentConfirmed)을 켜고 끈다: target 1 켬, 0 끔.
+    WatchRecruitment,
+    // RecruitmentConfirmed 중에만: 확정된 병사 가운데 argument 명을 병사가 들어간 칸(도시 병사 또는 세력 병사)에서
+    // 덜어 간다(합이 확정된 수 이하).
+    TakeRecruits,
+    // 장수 하나의 부대 병사 상한: target = 무장 번호, argument = 세션. 부장 가산은 빠진다.
+    ReadOfficerTroopCapacity
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

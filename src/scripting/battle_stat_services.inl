@@ -219,6 +219,57 @@ void *sortie_private_draft_owner = nullptr;
 // The UI and march run on different threads. Publish the officer ID and count together.
 std::atomic<std::uint32_t> sortie_private_draft{};
 thread_local bool player_march = false;
+// 194A050 안에서 AI 출진이 도는 동안 참. 이때 짜는 부대(공격군·원군·수비군 모두)는 부대장 사병을 데려간다.
+thread_local bool ai_march_running = false;
+// 전투 부대(0x70 바이트)는 1D5E280 이 전투 편 객체 안의 배열에 덧붙여 만든다. 배열이 늘면 통째로 옮겨지므로
+// 부대 주소는 정산 때까지 남지 않는다. 그래서 배열 머리(편 객체 안이라 옮겨지지 않는다)와 순번을 적어 둔다.
+struct PrivateUnit {
+  std::byte *header;  // [header] 가 배열 시작
+  std::ptrdiff_t index;
+  std::uint16_t officer;
+};
+thread_local struct {
+  void *unit;
+  std::byte *header;
+  std::ptrdiff_t index;
+} created_unit{};
+ui_detail::Hook unit_create_hook{};
+std::uintptr_t create_battle_unit(void *side, std::uintptr_t kind) {
+  const auto unit = reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t)>(unit_create_hook.original)(side, kind);
+  auto *header = static_cast<std::byte *>(side) + (kind & 0xFF) * 0x18 + 8;
+  const auto begin = read_native<std::uintptr_t>(header).value_or(0);
+  created_unit = {reinterpret_cast<void *>(unit), header,
+                  begin && unit >= begin ? static_cast<std::ptrdiff_t>((unit - begin) / 0x70) : -1};
+  return unit;
+}
+
+// 이번 출진에서 사병을 실은 전투 부대와 그 부대장. 진 수비군처럼 1E4E5B0 을 거치지 않고 1D5BB40·1D5BA80 으로
+// 바로 정산되는 부대를 결과 기록(부대 + 0x30)으로 찾는 데 쓴다. 정산은 출진과 다른 스레드에서 돌 수 있으므로
+// 공용으로 두고, 가장 바깥 출진이 시작할 때 비운다.
+std::mutex private_units_lock;
+std::vector<PrivateUnit> private_units;
+thread_local int march_depth = 0;
+
+bool private_unit_has_record(const PrivateUnit &unit, void *record) {
+  const auto begin = read_native<std::uintptr_t>(unit.header).value_or(0);
+  return begin && read_native<void *>(reinterpret_cast<std::byte *>(begin + unit.index * 0x70 + 0x30))
+                          .value_or(nullptr) == record;
+}
+
+// record 를 결과 기록으로 가진 사병 부대의 부대장. 없으면 nullopt.
+std::optional<std::uint16_t> private_unit_officer(void *record) {
+  std::lock_guard units(private_units_lock);
+  for (const auto &unit : private_units)
+    if (private_unit_has_record(unit, record))
+      return unit.officer;
+  return std::nullopt;
+}
+
+void forget_private_unit(void *record) {
+  std::lock_guard units(private_units_lock);
+  std::erase_if(private_units, [record](const auto &unit) { return private_unit_has_record(unit, record); });
+}
+thread_local bool settling_unit = false;
 bool trace_private_sortie = false;
 
 int sortie_private_troop_capacity(void *leader, std::uint32_t regular) {
@@ -451,6 +502,29 @@ std::atomic<int> relief_unit_capacity{};
 
 // A force's SetForceUnitCapacity percent is added first, up to 30000 (the leader is at the unit's + 0,
 // their force at + 0x18, its number at + 8); the relief limit then cuts whatever came out.
+// AI 출진의 편성(1462CC0·18FBB30·18F9420 이 모두 194A050 안에서 189DFC0 에 묻는다)에서 부대장이 실을 사병 몫을
+// 정규군 상한에서 비워 둔다(「사병운용」, 기획서 7.2). 병사는 편성이 끝난 뒤 도시를 떠나므로 비운 만큼의 정규군은
+// 도시에 남고, 사병은 1D5E3F0 에서 그 자리에 실린다. 주인공은 AI 출진에서 사병을 데려가지 않으므로 비우지 않는다.
+int reserve_private_troops(void *leader, int capacity) {
+  if (!ai_march_running || player_march || !leader || capacity <= 0 ||
+      !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
+    return 0;
+  auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root || leader == native_field<void *>(root, 0xE0))
+    return 0;
+  std::lock_guard guard(dispatch_lock);
+  BattleStatUnit request{};
+  request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
+  request.self.record.soldiers = static_cast<std::uint32_t>(capacity);
+  request.self.record.capacity = static_cast<std::uint32_t>(capacity);
+  const auto reserved = static_cast<int>(
+      std::clamp<std::int64_t>(-dispatch_battle_stat(44, capacity, request), 0, capacity - 1));
+  if (trace_private_sortie && reserved)
+    log_trait(L"private sortie reserve officer=" + std::to_wstring(request.self.record.officers[0]) +
+              L" capacity=" + std::to_wstring(capacity) + L" reserved=" + std::to_wstring(reserved));
+  return reserved;
+}
+
 int unit_capacity(void *unit) {
   int capacity = reinterpret_cast<int (*)(void *)>(unit_capacity_hook.original)(unit);
   const auto alive = [](void *object) {
@@ -464,7 +538,9 @@ int unit_capacity(void *unit) {
       percent > 0 && capacity > 0 && capacity < raised_limit)
     capacity = std::min(raised_limit, capacity + capacity * percent / 100);
   const int limit = relief_unit_capacity.load(std::memory_order_relaxed);
-  return limit > 0 ? std::min(capacity, limit) : capacity;
+  if (limit > 0)
+    capacity = std::min(capacity, limit);
+  return capacity - reserve_private_troops(leader, capacity);
 }
 
 void form_relief(void *request, void *formation, int units) {
@@ -497,6 +573,11 @@ bool march_with_private_troops(void *march) {
   }
   const int raised = raise_march_starting(march, player_sortie);
   const bool previous = std::exchange(player_march, player_sortie);
+  const bool previous_ai = std::exchange(ai_march_running, !player_sortie);
+  if (march_depth++ == 0) {
+    std::lock_guard units(private_units_lock);
+    private_units.clear();
+  }
   const auto original = reinterpret_cast<bool (*)(void *)>(private_troop_march_hook.original);
   march_awaiting_formation = player_sortie ? raised : 0;
   const auto result = march_around ? march_around(original, march) : original(march);
@@ -507,6 +588,13 @@ bool march_with_private_troops(void *march) {
   if (player_sortie && !previous)
     sortie_private_draft.store(0);
   player_march = previous;
+  ai_march_running = previous_ai;
+  if (--march_depth == 0 && trace_private_sortie) {
+    std::lock_guard units(private_units_lock);
+    for (const auto &unit : private_units)
+      log_trait(L"private sortie unsettled officer=" + std::to_wstring(unit.officer) +
+                L" index=" + std::to_wstring(unit.index));
+  }
   return result;
 }
 
@@ -517,14 +605,17 @@ void set_deployed_soldiers(void *formation, std::uint32_t soldiers) {
       battle_stat_watched.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
     auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
     auto *leader = native_field<void *>(formation, 8);
-    if (leader && root && leader == native_field<void *>(root, 0xE0) && soldiers < UINT16_MAX) {
+    const bool protagonist = leader && root && leader == native_field<void *>(root, 0xE0);
+    // AI 출진(145A1E8·145B31A 도 194A050 을 지나 여기로 온다)은 부대장이 가진 사병을 모두 데려간다.
+    // 플레이어 출진의 다른 부대장은 고를 화면이 없으므로 예전처럼 사병 없이 나간다.
+    if (leader && root && (protagonist || !player_march) && soldiers < UINT16_MAX) {
       std::lock_guard guard(dispatch_lock);
       BattleStatUnit request{};
       request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
       request.self.record.soldiers = soldiers;
       request.tactic = native_field<std::uint8_t>(formation, 0x68) | (caller == 0x194C8C9 ? 0x100 : 0);
-      int assigned = 0;
-      if (caller == 0x194C616 && player_march) {
+      int assigned = protagonist ? 0 : UINT16_MAX;
+      if (protagonist && caller == 0x194C616 && player_march) {
         auto draft = sortie_private_draft.load();
         if ((draft >> 16) == request.self.record.officers[0] &&
             sortie_private_draft.compare_exchange_strong(draft, 0))
@@ -540,21 +631,37 @@ void set_deployed_soldiers(void *formation, std::uint32_t soldiers) {
                   L" regular=" + std::to_wstring(soldiers) + L" added=" + std::to_wstring(added));
       }
       soldiers += added;
+      // 194C563 이 방금 1D5E280 으로 만든 부대다. 아니면(훅이 없을 때) 1E4E5B0 을 거치는 정산만 남는다.
+      const bool known = created_unit.unit == formation && created_unit.index >= 0;
+      if (added && known) {
+        std::lock_guard units(private_units_lock);
+        private_units.push_back({created_unit.header, created_unit.index, request.self.record.officers[0]});
+      }
+      if (added && trace_private_sortie)
+        log_trait(L"private sortie unit officer=" + std::to_wstring(request.self.record.officers[0]) +
+                  L" known=" + std::to_wstring(known) + L" index=" + std::to_wstring(created_unit.index));
     }
   }
   original(formation, soldiers);
 }
 
 std::uintptr_t settle_deployed_soldiers(void *result, void *city) {
-  const auto original = reinterpret_cast<std::uintptr_t (*)(void *, void *)>(private_troop_settlement_hook.original);
+  const auto inner = reinterpret_cast<std::uintptr_t (*)(void *, void *)>(private_troop_settlement_hook.original);
+  // 이 함수가 안에서 부르는 1D5BB40·1D5BA80 이 같은 부대를 두 번 정산하지 않게 한다.
+  const auto original = [inner](void *unit, void *target) {
+    const bool previous = std::exchange(settling_unit, true);
+    const auto returned = inner(unit, target);
+    settling_unit = previous;
+    return returned;
+  };
   if (!battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching || !result)
     return original(result, city);
 
   auto *record = native_field<void *>(result, 0x30);
   auto *leader = native_field<void *>(result, 8);
   auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
-  if (!record || !leader || !root || leader != native_field<void *>(root, 0xE0) ||
-      native_field<std::uint8_t>(record, 0xC))
+  // 사병을 데려간 부대장이면 누구든(AI 포함) 정산한다. 데려가지 않았으면 C# 쪽이 0 을 돌려준다.
+  if (!record || !leader || !root || native_field<std::uint8_t>(record, 0xC))
     return original(result, city);
 
   auto &deployed = native_field<std::uint32_t>(result, 0);
@@ -580,21 +687,76 @@ std::uintptr_t settle_deployed_soldiers(void *result, void *city) {
   survivors = living;
   if (native_field<std::uint8_t>(record, 0xC))
     dispatch_battle_stat(33, static_cast<int>(private_survivors), request);
+  if (trace_private_sortie)
+    log_trait(L"private sortie settle officer=" + std::to_wstring(request.self.record.officers[0]) +
+              L" total=" + std::to_wstring(total) + L" private=" + std::to_wstring(count) +
+              L" survivors=" + std::to_wstring(living) + L" private_survivors=" + std::to_wstring(private_survivors) +
+              L" settled=" + std::to_wstring(native_field<std::uint8_t>(record, 0xC)));
   return returned;
 }
 
 // 0x1D5BB40 hands a unit's soldiers back to a city when its battle is settled (1E4C450 and 1E4E5B0 call it
 // for the attacker's units, both sides' reliefs and a beaten garrison). record + 8 is how many are left of the
 // soldiers it took out (the third argument); a garrison that held its city does not come through here.
-ui_detail::Hook unit_return_hook{};
-void return_unit(void *record, void *city, std::uint32_t deployed, std::uint32_t percent, std::uint32_t other) {
+// 0x1D5BA80 is the same with the soldiers going to the force (16FCDF0) instead of a city: a beaten garrison
+// that falls back (1E4C450 calls both straight, without 1E4E5B0). Both mark record + 0xC and return 1 when done.
+ui_detail::Hook unit_return_hook{}, unit_fallback_hook{};
+using UnitReturn = std::uintptr_t (*)(void *, void *, std::uint32_t, std::uint32_t, std::uint32_t);
+
+// 1E4E5B0 을 거치지 않은 부대의 사병 몫을 떼고 돌려준다. 사병을 실은 부대가 아니면 그대로 부른다.
+std::uintptr_t return_private_share(UnitReturn original, void *record, void *city, std::uint32_t deployed,
+                                    std::uint32_t percent, std::uint32_t other) {
+  const auto plain = [&] { return original(record, city, deployed, percent, other); };
+  if (settling_unit || !record || battle_stat_dispatching ||
+      !battle_stat_watched.load(std::memory_order_relaxed) || native_field<std::uint8_t>(record, 0xC))
+    return plain();
+  const auto officer = private_unit_officer(record);
+  auto &survivors = native_field<std::uint32_t>(record, 8);
+  if (!officer || !deployed || deployed > UINT16_MAX || survivors > deployed)
+    return plain();
+
+  std::lock_guard guard(dispatch_lock);
+  BattleStatUnit request{};
+  request.self.record.officers[0] = *officer;
+  request.self.record.soldiers = deployed;
+  const auto count = dispatch_battle_stat(32, 0, request);
+  if (count <= 0 || count > deployed)
+    return plain();
+  const auto living = survivors;
+  const auto private_survivors = static_cast<std::uint32_t>(static_cast<std::uint64_t>(living) * count / deployed);
+  survivors -= private_survivors;
+  const auto returned = original(record, city, deployed - static_cast<std::uint32_t>(count), percent, other);
+  survivors = living;
+  const bool settled = native_field<std::uint8_t>(record, 0xC);
+  if (settled) {
+    dispatch_battle_stat(33, static_cast<int>(private_survivors), request);
+    forget_private_unit(record);
+  }
+  if (trace_private_sortie)
+    log_trait(L"private sortie return officer=" + std::to_wstring(request.self.record.officers[0]) +
+              L" total=" + std::to_wstring(deployed) + L" private=" + std::to_wstring(count) +
+              L" survivors=" + std::to_wstring(living) + L" private_survivors=" + std::to_wstring(private_survivors) +
+              L" settled=" + std::to_wstring(settled) +
+              L" fallback=" + std::to_wstring(original == reinterpret_cast<UnitReturn>(unit_fallback_hook.original)));
+  return returned;
+}
+
+std::uintptr_t fall_back_unit(void *record, void *force, std::uint32_t deployed, std::uint32_t percent,
+                              std::uint32_t other) {
+  return return_private_share(reinterpret_cast<UnitReturn>(unit_fallback_hook.original), record, force, deployed,
+                              percent, other);
+}
+
+std::uintptr_t return_unit(void *record, void *city, std::uint32_t deployed, std::uint32_t percent,
+                           std::uint32_t other) {
   const auto survivors = record ? native_field<std::uint32_t>(record, 8) : 0;
-  reinterpret_cast<void (*)(void *, void *, std::uint32_t, std::uint32_t, std::uint32_t)>(unit_return_hook.original)(
-      record, city, deployed, percent, other);
+  const auto returned = return_private_share(reinterpret_cast<UnitReturn>(unit_return_hook.original), record, city,
+                                             deployed, percent, other);
   if (const int number = march_city_number(city); number && deployed)
     dispatch_mod_event(Event::UnitReturned, number,
                        static_cast<int>(std::min<std::uint32_t>(survivors, 0xFFFF) |
                                         std::min<std::uint32_t>(deployed, 0xFFFF) << 16));
+  return returned;
 }
 
 void install_private_troop_hooks(std::uintptr_t module) {
@@ -627,6 +789,16 @@ void install_private_troop_hooks(std::uintptr_t module) {
           reinterpret_cast<void *>(&return_unit))) {
     unit_return_hook = *returned;
     ui_detail::enable_hook(unit_return_hook);
+  }
+  if (const auto created = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1D5E280),
+          reinterpret_cast<void *>(&create_battle_unit))) {
+    unit_create_hook = *created;
+    ui_detail::enable_hook(unit_create_hook);
+  }
+  if (const auto fallback = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1D5BA80),
+          reinterpret_cast<void *>(&fall_back_unit))) {
+    unit_fallback_hook = *fallback;
+    ui_detail::enable_hook(unit_fallback_hook);
   }
   if (const auto formation = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1431570),
           reinterpret_cast<void *>(&run_march_formation))) {
