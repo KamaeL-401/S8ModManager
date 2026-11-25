@@ -102,16 +102,35 @@ public sealed partial class TitleMod
 
     private int recruitmentMenu, trainingMenu, fundingMenu;
 
+    private bool UsesPrivateShare(byte force) => TechniqueBonusOf(force)?.PrivateShare is { Percent: > 0 };
+
     // 사병 모집·훈련, 도시 자금 지원 메뉴는 주인공 위명에 그 효과가 있을 때만 시설 메뉴에 띄운다.
+    // 「사병운용」 세력이면 사병 모집은 띄우되 고를 수 없게 한다(기획서 7.2, 징병 때 배분받으므로).
+    // 사병 수가 바뀌는 곳(모집·배분·출진·정산)에서도 다시 부른다.
     private void RefreshTitleMenus(Dictionary<ushort, OfficerTitle>? titles)
     {
         if (recruitmentMenu == 0) // 메뉴를 등록하기 전(게임 밖 시험 포함)
             return;
-        var effects = titles is not null && World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
-            titles.GetValueOrDefault(protagonist.Id)?.Title is { } title && referenceEffects.TryGetValue(title, out var found)
-                ? found : [];
-        SetMenuHidden(recruitmentMenu, PrivateRecruitmentTier(effects) == 0);
-        SetMenuHidden(trainingMenu, PrivateTrainingGain(effects) == 0);
+        var protagonist = World.Protagonist;
+        var record = titles is not null && protagonist?.GetComponent<OfficerComponent>() is { } officer
+            ? titles.GetValueOrDefault(officer.Id) : null;
+        var effects = record?.Title is { } title && referenceEffects.TryGetValue(title, out var found) ? found : [];
+        // 고를 수 없을 때는 마우스를 올리면 설명 띠에 까닭을 보인다.
+        if (PrivateRecruitmentTier(effects) == 0)
+            SetMenuHidden(recruitmentMenu, true);
+        else if (protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force && UsesPrivateShare(force))
+            SetMenuDisabled(recruitmentMenu, true, "「사병운용」 세력에서는 징병 때 사병을 배분받으므로 직접 모집할 수 없습니다");
+        else
+            SetMenuDisabled(recruitmentMenu, false);
+        // 사병 훈련은 훈련할 사병이 없거나 훈련도가 이미 최대면 띄우되 고를 수 없게 한다.
+        if (PrivateTrainingGain(effects) == 0)
+            SetMenuHidden(trainingMenu, true);
+        else if (record is not { PrivateSoldiers: > 0 })
+            SetMenuDisabled(trainingMenu, true, "훈련할 사병이 없습니다");
+        else if (record.PrivateTraining >= PrivateTrainingLimit)
+            SetMenuDisabled(trainingMenu, true, "사병 훈련도가 이미 최대입니다");
+        else
+            SetMenuDisabled(trainingMenu, false);
         SetMenuHidden(fundingMenu, !effects.Any(effect => effect.AsSpan().TrimEnd('*') is "사재조달" or "사재조달+" or "국고납입"));
     }
 
@@ -207,12 +226,16 @@ public sealed partial class TitleMod
         int month = CurrentMonthIndex;
         bool sharedThisMonth = current is not null &&
             PrivateShare.Blocks(current.PrivateMonth, current.PrivateSource, month, PrivateSource.Personal);
+        // 「사병운용」 세력의 위명은 배분형이라 개인 직접 모집을 하지 못한다(기획서 7.2).
+        // 세력이 기법을 얻거나 잃으면 그때부터 바로 바뀐다(전환은 즉시).
+        bool sharedMode = force is { } shareForce && UsesPrivateShare(shareForce);
 
         var resources = World.GetPlayer().Resources;
         int count = Math.Min(recruits, Math.Max(0, capacity - (current?.PrivateSoldiers ?? 0)));
-        if (count == 0 || resources.Money < cost || sharedThisMonth)
+        if (count == 0 || resources.Money < cost || sharedThisMonth || sharedMode)
         {
             string reason = recruits == 0 ? "사병 모집 효과가 있는 위명을 착용해야 합니다."
+                : sharedMode ? "「사병운용」 세력에서는 징병 때 사병을 배분받으므로 직접 모집할 수 없습니다."
                 : sharedThisMonth ? "이번 달은 징병에서 사병을 배분받아 개인 모집을 할 수 없습니다."
                 : count == 0 ? "사병 정원이 가득 찼습니다." : "소지금이 부족합니다.";
             EventEffects.Say(World, id, reason);
@@ -233,6 +256,8 @@ public sealed partial class TitleMod
             uint money = resources.Money;
             if (titles?.GetValueOrDefault(id) is not { } latest ||
                 latest.Title != current.Title || latest.PrivateSoldiers != before ||
+                World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } nowForce &&
+                UsesPrivateShare(nowForce) ||
                 money < cost)
             {
                 privateRecruitmentResult = (session, id, 0, "모집 조건이 달라져 사병을 모으지 못했습니다.");
@@ -259,6 +284,7 @@ public sealed partial class TitleMod
             {
                 save.Set(SaveKey, titles);
                 saved = true;
+                RefreshTitleMenus(titles);
                 privateRecruitmentResult = (session, id, (ushort)count, null);
             }
             finally

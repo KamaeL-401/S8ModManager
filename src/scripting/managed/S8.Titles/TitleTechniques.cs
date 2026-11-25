@@ -29,6 +29,7 @@ public sealed partial class TitleMod
             Asset("technique-start.json"), requires);
         World.SessionStarted += OnTechniqueSession;
         World.CityIncomeRequested += ApplyTechniqueIncome;
+        World.CityIncomeRequested += SharePrivateIncome;
         World.BattleStatRequested += ApplyTechniqueBattle;
         World.MonthChanged += ApplyTechniquePublicOrder;
         if (World.SessionId != 0)
@@ -39,6 +40,7 @@ public sealed partial class TitleMod
     {
         World.SessionStarted -= OnTechniqueSession;
         World.CityIncomeRequested -= ApplyTechniqueIncome;
+        World.CityIncomeRequested -= SharePrivateIncome;
         World.BattleStatRequested -= ApplyTechniqueBattle;
         World.MonthChanged -= ApplyTechniquePublicOrder;
         techniqueBonuses = new Dictionary<byte, TechniqueBonus>();
@@ -73,11 +75,18 @@ public sealed partial class TitleMod
 
     private void RefreshTechniqueBonuses(ResearchState state)
     {
-        var bonuses = state.Techniques
-            .Select(entry => (entry.Key, Bonus: new TechniqueBonus(techniqueBalance, entry.Value.Opened ?? [])))
+        var opened = state.Techniques.ToDictionary(entry => entry.Key, entry => (IEnumerable<string>)(entry.Value.Opened ?? []));
+        // 시험 표식에 shareall 이 있으면 도시를 가진 모든 세력이 「사병운용」을 연 것으로 친다(저장하지 않는다).
+        if (File.Exists(SchemeBattleProbe) && File.ReadAllText(SchemeBattleProbe).Split().Contains("shareall"))
+            foreach (byte force in CurrentRulers().Keys)
+                opened[force] = opened.GetValueOrDefault(force, []).Append("s8_unique_private_army");
+        var bonuses = opened
+            .Select(entry => (entry.Key, Bonus: new TechniqueBonus(techniqueBalance, entry.Value)))
             .Where(entry => !entry.Bonus.IsEmpty)
             .ToDictionary(entry => entry.Key, entry => entry.Bonus);
         techniqueBonuses = bonuses;
+        // 「사병운용」을 얻거나 잃으면 사병 모집 메뉴도 바로 바뀐다(기획서 7.2, 전환은 즉시).
+        RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey));
         // 신병종을 연 세력만 알리고, 더는 없는 세력은 지운다. hid.dll 병종(17~20)은 hid.dll 이 켜져 있을 때만 붙인다.
         var current = new HashSet<byte>();
         foreach (var (force, bonus) in bonuses)

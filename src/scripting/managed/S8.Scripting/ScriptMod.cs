@@ -61,9 +61,18 @@ public abstract class ScriptMod : IScriptModule
         Native.Call(Operation.SetMenuHidden, (ulong)action, hidden ? 1 : 0);
 
     // Keeps a menu added by AddMenu in its menu but greyed out (or lets it be chosen again), at once.
-    // Only the council's plot menu draws this; it also shows a menu that was hidden.
-    protected static unsafe void SetMenuDisabled(int action, bool disabled) =>
-        Native.Call(Operation.SetMenuHidden, (ulong)action, disabled ? 2 : 0);
+    // The council's plot menu and facility menus draw this; it also shows a menu that was hidden.
+    // A facility menu shows reason in its hover strip while it is greyed out.
+    protected static unsafe void SetMenuDisabled(int action, bool disabled, string? reason = null)
+    {
+        if (!disabled || string.IsNullOrEmpty(reason))
+        {
+            Native.Call(Operation.SetMenuHidden, (ulong)action, disabled ? 2 : 0);
+            return;
+        }
+        fixed (char* text = reason)
+            Native.Call(Operation.SetMenuHidden, (ulong)action, 2, text, checked((uint)(reason.Length * sizeof(char))));
+    }
 
     // From a window row's clicked callback: opens the game keypad over that edit window,
     // like the game's own value rows. completed receives (accepted, value).

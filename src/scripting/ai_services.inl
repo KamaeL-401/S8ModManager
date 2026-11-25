@@ -59,6 +59,29 @@ std::array<void *, 6> ai_neighbours(void *city) {
   return cities;
 }
 
+// 장수가 출진에 실을 수 있는 사병(풍운 「사병운용」, SetOfficerPrivates). 사병은 게임 밖 값이라 도시
+// 병사(+ C4)에 들어 있지 않다. 출진하면 사병부터 싣고(battle_stat_services.inl), 수비 부대도 싣고 나오므로 전력을
+// 견주는 곳은 도시 병사에 그 도시 장수들의 이 값을 더한 ai_city_soldiers 를 쓴다. 값을 주는 모드가 없으면 0 이다.
+// ai_officer_held_privates 는 장수가 가진 사병 전부(세력 무관)로, 도시정보 화면의 사병 줄이 쓴다.
+std::array<std::atomic<std::uint16_t>, 0x10000> ai_officer_privates{}, ai_officer_held_privates{};
+std::int64_t ai_city_soldiers(void *city);
+
+// argument = 출진 가능 사병 | 가진 사병 << 16.
+std::int64_t set_officer_privates(std::uint64_t officer, std::int64_t counts) {
+  if (officer > 0xFFFF || counts < 0 || counts > 0xFFFF'FFFF)
+    return static_cast<int>(Status::InvalidApi);
+  if (officer == 0) {
+    for (auto &each : ai_officer_privates)
+      each.store(0, std::memory_order_relaxed);
+    for (auto &each : ai_officer_held_privates)
+      each.store(0, std::memory_order_relaxed);
+  } else {
+    ai_officer_privates[officer].store(static_cast<std::uint16_t>(counts), std::memory_order_relaxed);
+    ai_officer_held_privates[officer].store(static_cast<std::uint16_t>(counts >> 16), std::memory_order_relaxed);
+  }
+  return 1;
+}
+
 // Stalled forces (item 5), our own. A force that has not marched for half a year
 // gets a better attack roll and a lower strength margin for its own decisions:
 // the two settings are raised around the game's decision call and put back after.
@@ -83,8 +106,8 @@ int ai_opportunism_roll(void *city) {
   void *target = native_field<void *>(city, 0xA8);
   if (!target)
     return 0;
-  const std::int64_t own = native_field<std::int32_t>(city, 0xC4);
-  const std::int64_t theirs = std::max(native_field<std::int32_t>(target, 0xC4), 1);
+  const std::int64_t own = ai_city_soldiers(city);
+  const std::int64_t theirs = std::max<std::int64_t>(ai_city_soldiers(target), 1);
   if (own >= theirs * 3)
     return 30;
   if (own >= theirs * 2)
@@ -101,8 +124,8 @@ int ai_opportunism_margin(void *city) {
   void *target = native_field<void *>(city, 0xA8);
   if (!target)
     return 0;
-  const std::int64_t own = native_field<std::int32_t>(city, 0xC4);
-  const std::int64_t theirs = std::max(native_field<std::int32_t>(target, 0xC4), 1);
+  const std::int64_t own = ai_city_soldiers(city);
+  const std::int64_t theirs = std::max<std::int64_t>(ai_city_soldiers(target), 1);
   if (own >= theirs * 3)
     return 100;
   if (own >= theirs * 2)
@@ -128,11 +151,11 @@ int ai_support_margin(void *city) {
       continue;
     void *owner = ai_force_of(other);
     if (owner == ours)
-      help += native_field<std::int32_t>(other, 0xC4);
+      help += ai_city_soldiers(other);
     else if (owner == theirs)
-      relief += native_field<std::int32_t>(other, 0xC4);
+      relief += ai_city_soldiers(other);
   }
-  if (relief >= native_field<std::int32_t>(city, 0xC4))
+  if (relief >= ai_city_soldiers(city))
     return 20;
   if (help > 0 && help >= relief * 2)
     return -15;
@@ -584,7 +607,7 @@ void *ai_other_target(void *city, void *force, std::uint8_t force_id, std::int32
         !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, other) ||
         ai_needs_full_army(city, other) || !ai_region_weight(force, other))
       continue;
-    if (!best || native_field<std::int32_t>(other, 0xC4) < native_field<std::int32_t>(best, 0xC4))
+    if (!best || ai_city_soldiers(other) < ai_city_soldiers(best))
       best = other;
   }
   return best;
@@ -686,9 +709,28 @@ template <class Visit> void ai_officers(void *city, Visit visit) {
   }
 }
 
-// A city's strength in the field: its soldiers, counted from half to one and a
-// half times by the better of leadership and war (officer + 39, 3A) of its best
-// three officers.
+std::int64_t ai_city_soldiers(void *city) {
+  std::int64_t soldiers = native_field<std::int32_t>(city, 0xC4);
+  ai_officers(city, [&](void *officer) {
+    if (ai_alive(officer))
+      soldiers += ai_officer_privates[native_field<std::uint16_t>(officer, 8)].load(std::memory_order_relaxed);
+  });
+  return soldiers;
+}
+
+// 도시정보 화면의 사병 줄: 그 도시 장수들이 가진 사병(출진 중인 몫 빼고)의 합.
+std::int64_t ai_city_held_privates(void *city) {
+  std::int64_t held = 0;
+  ai_officers(city, [&](void *officer) {
+    if (ai_alive(officer))
+      held += ai_officer_held_privates[native_field<std::uint16_t>(officer, 8)].load(std::memory_order_relaxed);
+  });
+  return held;
+}
+
+// A city's strength in the field: its soldiers (with the privates its officers can
+// take out), counted from half to one and a half times by the better of leadership
+// and war (officer + 39, 3A) of its best three officers.
 std::int64_t ai_city_power(void *city) {
   std::array<int, 3> best{};
   ai_officers(city, [&](void *officer) {
@@ -699,7 +741,7 @@ std::int64_t ai_city_power(void *city) {
       if (skill > kept)
         std::swap(skill, kept);
   });
-  return std::int64_t{native_field<std::int32_t>(city, 0xC4)} * (50 + (best[0] + best[1] + best[2]) / 3) / 100;
+  return ai_city_soldiers(city) * (50 + (best[0] + best[1] + best[2]) / 3) / 100;
 }
 
 std::int64_t ai_city_guard(void *city) {
@@ -805,7 +847,7 @@ std::int64_t ai_lead(void *city, std::int64_t power, void *target, void *holder,
     seen[count++] = other;
     void *theirs = ai_force_of(other);
     if (theirs && (theirs == holder || ai_allied(theirs, holder))) {
-      const std::int64_t soldiers = native_field<std::int32_t>(other, 0xC4);
+      const std::int64_t soldiers = ai_city_soldiers(other);
       if (next_door)
         beside += soldiers;
       for (std::int64_t held = soldiers; auto &slot : theirs_far)
@@ -848,7 +890,7 @@ int ai_home_reserve(void *city, void *target, void *, bool = false) {
 }
 
 std::int64_t ai_sortie_power(void *city, void *target, void *force, std::int64_t power) {
-  const int home = native_field<std::int32_t>(city, 0xC4);
+  const std::int64_t home = ai_city_soldiers(city); // 남기는 몫(ai_home_reserve)은 정규군에서만 뗀다
   return home > 0 ? power * (home - ai_home_reserve(city, target, force)) / home : 0;
 }
 
@@ -890,7 +932,7 @@ void *ai_city_strike(void *world, void *force, std::uint8_t id, std::int32_t now
     if (main_target && (!ai_next_to(main_target, enemy) || (owner != defender && !ai_allied(owner, defender))))
       continue;
     const std::int64_t ahead = ai_lead(city, ai_sortie_power(city, enemy, force, power), enemy, owner, nullptr, hammer);
-    const std::int64_t value = main_target ? std::int64_t{native_field<std::int32_t>(enemy, 0xC4)} * ahead :
+    const std::int64_t value = main_target ? ai_city_soldiers(enemy) * ahead :
                                  ai_city_worth(enemy, largest) * ahead / 100 * ai_weak_weight(world, owner) / 100 *
                                      ai_region_weight(force, enemy) / 100;
     if (ahead < ai_focus_least || value <= best)
@@ -1152,7 +1194,7 @@ AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now
       void *source = ai_city_strike(world, force, id, now, origin, odds, focus.target, focus.hammer);
       if (!source)
         continue;
-      const auto value = std::int64_t{native_field<std::int32_t>(source, 0xC4)} * odds;
+      const auto value = ai_city_soldiers(source) * odds;
       if (value <= best_feint)
         continue;
       const auto main_lead = ai_lead(focus.hammer, power, focus.target, holder, nullptr, origin);
@@ -1405,8 +1447,8 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
         focus.target = focus.hammer = focus.feint = nullptr;
         focus.needs_hammer = false;
       } else {
-        const int home = native_field<std::int32_t>(city, 0xC4);
-        const int available = home - ai_home_reserve(city, focus.target, force);
+        const std::int64_t home = ai_city_soldiers(city);
+        const std::int64_t available = home - ai_home_reserve(city, focus.target, force);
         const auto power = home > 0 ? ai_city_power(city) * available / home : 0;
         const auto ahead = ai_lead(city, power, focus.target, holder);
         const wchar_t *reason = !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, focus.target)
@@ -2321,6 +2363,8 @@ std::optional<std::int64_t> invoke_ai_service(Operation operation, std::uint64_t
     return set_ai_region_weight(target, argument);
   if (operation == Operation::SetAiEventRule)
     return set_ai_event_rule(target, argument);
+  if (operation == Operation::SetOfficerPrivates)
+    return set_officer_privates(target, argument);
   if (operation != Operation::ReadCityAttackCandidates)
     return std::nullopt;
 

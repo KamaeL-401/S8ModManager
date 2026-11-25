@@ -56,6 +56,8 @@ public sealed partial class TitleMod
 
     private void ProbeSchemeBattle(string line)
     {
+        if (Context is null) // 게임 밖 시험
+            return;
         if (File.Exists(SchemeBattleProbe))
             File.AppendAllText(SchemeBattleProbe + ".log", $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
     }

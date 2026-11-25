@@ -71,10 +71,31 @@ std::uint64_t confirm_recruitment(void *officer, std::uint64_t a2, std::uint64_t
   return result;
 }
 
+// 「사병운용」 세력의 도시는 정규군과 그 도시 장수들의 사병(ai_city_soldiers)을 합쳐 병사 상한(도시 + 100)에 센다.
+// 징병의 일부가 사병으로 빠져 정규군이 상한 밑으로 내려가면 다시 징병할 수 있어 합계가 상한을 넘기 때문이다
+// (기획서 7.1 분배형). 넘쳐 있으면 징병만 막고 사병은 건드리지 않는다(7.3). 사병을 알리지 않은 세력은 그대로다.
+std::uint64_t city_recruit_room(void *officer, std::uint64_t amount) {
+  void *city = officer ? read_native<void *>(static_cast<std::byte *>(officer) + 0x20).value_or(nullptr) : nullptr;
+  if (!ai_alive(city))
+    return amount;
+  const std::int64_t regular = native_field<std::int32_t>(city, 0xC4), total = ai_city_soldiers(city);
+  if (total <= regular)
+    return amount;
+  const std::int64_t room = std::max<std::int64_t>(0, std::int64_t{native_field<std::uint32_t>(city, 0x100)} - total);
+  const auto requested = static_cast<std::int64_t>(static_cast<std::int32_t>(amount));
+  if (requested <= room)
+    return amount;
+  log_trait(L"사병 포함 병사 상한: 징병 " + std::to_wstring(requested) + L" → " + std::to_wstring(room) + L" (정규군 " +
+            std::to_wstring(regular) + L", 사병 " + std::to_wstring(total - regular) + L", 상한 " +
+            std::to_wstring(native_field<std::uint32_t>(city, 0x100)) + L")");
+  return (amount & ~0xFFFF'FFFFull) | static_cast<std::uint32_t>(room);
+}
+
 std::uint64_t confirm_lord_recruitment(std::uint64_t amount, void *officer, std::uint64_t a3, std::uint64_t a4,
                                        std::uint64_t a5, std::uint64_t a6, std::uint64_t a7, std::uint64_t a8) {
   using Original = std::uint64_t (*)(std::uint64_t, void *, std::uint64_t, std::uint64_t, std::uint64_t,
                                      std::uint64_t, std::uint64_t, std::uint64_t);
+  amount = city_recruit_room(officer, amount);
   auto *soldiers = recruitment_slot(officer, 0x20, 0xC4);
   const auto before = soldiers ? read_native<std::uint32_t>(soldiers).value_or(0) : 0;
   const auto result =

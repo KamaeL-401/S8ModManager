@@ -5,7 +5,8 @@ struct MenuRegistration {
   std::wstring label;
   int owner;
   bool hidden = false; // SetMenuHidden: 등록은 두고 메뉴에서만 뺀다.
-  bool disabled = false; // SetMenuHidden 2: 메뉴에 두되 고를 수 없게 한다(평정 「계략」 칸만).
+  bool disabled = false; // SetMenuHidden 2: 메뉴에 두되 고를 수 없게 한다(평정 「계략」 칸과 시설 메뉴).
+  std::wstring reason;    // 고를 수 없는 까닭. 시설 메뉴는 마우스를 올리면 설명 띠에 보인다.
 };
 
 std::vector<MenuRegistration> menu_registrations;
@@ -23,6 +24,7 @@ struct NativeMenuControl {
 static_assert(sizeof(NativeMenuControl) == 0x60);
 ui_detail::Hook menu_factory_hook{}, title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
 ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, city_command_click_hook{};
+ui_detail::Hook city_command_hover_hook{};
 ui_detail::Hook city_command_update_hook{};
 ui_detail::Hook title_layout_update_hook{}, title_layout_hide_hook{};
 bool title_screen_announced = false;
@@ -538,6 +540,85 @@ void work_window_slots(void *pane, const void *slots, void *owner);
 bool work_card_slot_list(void *group, const NativeMenuControl *controls, void *owner);
 void refresh_work_research_command(void *layout);
 
+// 도시정보 「기본」 쪽(칸 표 2700508, 50칸). 2026-11-26 칸 표 기록으로 본 배치(쪽 좌표, 줄 간격 40):
+//   24 금 칸(금·계절수입·계절지출·계절수지), 12 군량 칸(y 570, 높이 182): 13·14 군량, 16·17 연수입, 18 구분선,
+//   19·20 연지출, 21 구분선, 22·23 연수지. 1 병사 칸(y 762, 높이 142): 2~5 병사 값(5 정규군, 4 「/」, 3 상한),
+//   6 머리 구분선, 7·8 병역인구, 9 구분선, 10·11 계절수입.
+// 연지출 줄을 빼고 연수지를 그 자리로 올려 군량 칸을 한 줄 줄이고, 병사 칸을 그만큼 올려 한 줄 늘린 뒤 맨 아래에
+// 사병 줄을 둔다. 게임은 값을 칸 번호로 써넣으므로 순서는 그대로 둔다. 칸 표 끝에 칸을 덧붙이면 만들어지지 않아
+// (2026-11-26 확인), 빠지는 연지출의 이름·값·구분선(19·20·21)을 사병 줄 자리로 옮겨 쓰고, 게임이 그 두 칸에
+// 연지출 글자를 쓸 때 사병 글자로 바꿔 쓴다(city_private_text).
+constexpr std::uintptr_t city_basic_page = 0x2700508;
+constexpr int city_basic_count = 50, city_basic_row = 40;
+constexpr int city_spent_label = 19, city_spent_value = 20, city_spent_rule = 21;
+struct CityPrivateRow {
+  void *page = nullptr, *label = nullptr, *value = nullptr;
+};
+CityPrivateRow city_private_row; // 도시정보는 한 번에 하나만 열린다
+void *ai_world();
+bool ai_is_city(void *world, void *candidate);
+std::int64_t ai_city_held_privates(void *city);
+
+template <class T> std::optional<T> menu_read(const void *address) {
+  T value{};
+  SIZE_T copied = 0;
+  if (!address || !ReadProcessMemory(GetCurrentProcess(), address, &value, sizeof(value), &copied) ||
+      copied != sizeof(value))
+    return std::nullopt;
+  return value;
+}
+
+void city_basic_controls(void *group, const NativeMenuControl *controls, int count, void *parent,
+                         void (*original)(void *, const NativeMenuControl *, int, void *)) {
+  std::array<NativeMenuControl, city_basic_count> laid;
+  std::copy_n(controls, laid.size(), laid.begin());
+  laid[12].height -= city_basic_row;
+  for (const int moved : {22, 23})
+    laid[moved].y -= city_basic_row;
+  laid[1].height += city_basic_row;
+  for (int i = 1; i <= 11; ++i)
+    laid[i].y -= city_basic_row;
+  // 계절수입 줄(9 구분선, 10·11) 아래 같은 모양 자리로. 연지출 칸들은 계절수입 칸들과 크기가 같다.
+  laid[city_spent_rule].y = laid[9].y + city_basic_row;
+  laid[city_spent_label].y = laid[10].y + city_basic_row;
+  laid[city_spent_value].y = laid[11].y + city_basic_row;
+  original(group, laid.data(), count, parent);
+
+  // 칸 묶음(1D13E60): +0 칸 표 사본, +8 만든 칸 목록, +0x10 칸 수. 칸 목록은 원본 안에서 다 채워진다.
+  city_private_row = {};
+  if (native_field<int>(group, 0x10) != count) {
+    log_trait(L"도시정보 사병 줄: 칸 수가 달라 붙이지 않음 " + std::to_wstring(native_field<int>(group, 0x10)));
+    return;
+  }
+  auto **panes = native_field<void **>(group, 0x8);
+  city_private_row = {parent, panes[city_spent_label], panes[city_spent_value]};
+}
+
+// 게임이 연지출 이름·값 칸에 글자를 쓰려 할 때 대신 쓸 사병 글자. 도시는 쪽 객체 안에서 찾는다.
+thread_local std::wstring city_private_written;
+// 첩보가 없는 도시면 게임이 값 칸에 「?」를 쓰므로 그대로 둔다(다른 줄과 같이 가린다).
+const wchar_t *city_private_text(void *pane, const wchar_t *text) {
+  const auto row = city_private_row;
+  if (!pane || (pane != row.label && pane != row.value) ||
+      menu_read<std::uintptr_t>(row.page).value_or(0) != native_ui_module + city_basic_page)
+    return nullptr;
+  if (pane == row.label)
+    return L"사병";
+  if (text && std::wcschr(text, L'?'))
+    return nullptr;
+  void *world = ai_world(), *city = nullptr;
+  for (std::size_t offset = 8; offset < 0x400 && !city; offset += 8)
+    if (auto *candidate = menu_read<void *>(static_cast<std::byte *>(row.page) + offset).value_or(nullptr);
+        ai_is_city(world, candidate))
+      city = candidate;
+  if (!city) {
+    log_trait(L"도시정보 사병 줄: 쪽 객체에서 도시를 찾지 못함");
+    return L"";
+  }
+  city_private_written = std::to_wstring(ai_city_held_privates(city));
+  return city_private_written.c_str();
+}
+
 void native_menu_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
   const auto original =
       reinterpret_cast<void (*)(void *, const NativeMenuControl *, int, void *)>(menu_factory_hook.original);
@@ -548,6 +629,10 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
   // Load mods with the first game menu (the title menu), before "resume" can load
   // a save: the trait mod must publish its custom traits before the save is read.
   const auto type = native_field<std::uintptr_t>(parent, 0) - native_ui_module;
+  if (type == city_basic_page && count == city_basic_count) {
+    city_basic_controls(group, controls, count, parent, original);
+    return;
+  }
   // The work-support window and the governor's work-order window get slots for their research cards.
   if ((type == 0x271AAD8 || type == 0x271B040) && count == 0x1F) {
     work_window_slots(group, controls, parent);
@@ -711,7 +796,7 @@ void append_facility_commands(void *layout, MenuSurface surface, int first_id) {
     }
 
     auto *vtable = native_field<std::uintptr_t *>(button, 0);
-    reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, true);
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, !item.disabled);
     reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(button, true);
   }
 }
@@ -822,6 +907,37 @@ std::uintptr_t native_city_facility_step(std::uintptr_t state, std::uintptr_t b,
     complete_title_request_command(id);
   return reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
       city_facility_step_hook.original)(state, b, c, d);
+}
+
+// 시설 명령 목록의 마우스 올림(16E830). 원본은 올린 버튼의 명령 번호를 목록 +0x2A8 의 글 함수에 넘겨 받은 글을
+// 설명 띠(목록 +0x1E0)에 쓰고 보이며, 글이 없으면 띠를 숨긴다. 모드 메뉴 번호(0xFF00~)는 글이 없어 숨겨지므로,
+// 고를 수 없게 한 모드 메뉴에 까닭이 있으면 원본 뒤에 그 글을 띠에 쓰고 보인다. 목록이 열리거나 닫히는
+// 중(+0xA8 상태 이름이 둘 중 하나)이면 원본처럼 건드리지 않는다.
+void native_city_command_hovered(void *callback, void **argument) {
+  reinterpret_cast<void (*)(void *, void **)>(city_command_hover_hook.original)(callback, argument);
+  void *button = argument ? *argument : nullptr;
+  auto *list = native_field<void *>(callback, 8);
+  void *strip = list ? native_field<void *>(list, 0x1E0) : nullptr;
+  if (!button || !strip)
+    return;
+  const auto same_state = reinterpret_cast<int (*)(void *, void *)>(native_ui_module + 0x1ED1040);
+  auto *state = static_cast<std::byte *>(list) + 0xA8;
+  if (same_state(state, native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2115B10), 0)) ||
+      same_state(state, native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2115B08), 0)))
+    return;
+  bool listed = false;
+  for (int slot = 0; slot < 8 && !listed; ++slot)
+    listed = native_field<void *>(list, 0x1A0 + slot * sizeof(void *)) == button;
+  if (!listed)
+    return;
+  const int command = native_field<std::uint16_t>(button, 0x288);
+  for (const auto &item : menu_registrations)
+    if (item.native_id == command && item.disabled && !item.reason.empty()) {
+      auto *vtable = native_field<std::uintptr_t *>(strip, 0);
+      reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x240 / 8])(strip, item.reason.c_str());
+      reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(strip, true);
+      return;
+    }
 }
 
 void native_city_command_clicked(void *callback, void **argument) {
@@ -1023,6 +1139,7 @@ bool install_native_menu_hooks() {
                            {0x1830470, reinterpret_cast<void *>(&native_recruitment_close), &recruitment_close_hook},
                            {0x19EEA70, reinterpret_cast<void *>(&native_sortie_detail_layout), &sortie_detail_layout_hook},
                            {0x16E7A0, reinterpret_cast<void *>(&native_city_command_clicked), &city_command_click_hook},
+                           {0x16E830, reinterpret_cast<void *>(&native_city_command_hovered), &city_command_hover_hook},
                            {0x1600E60, reinterpret_cast<void *>(&native_city_command_updated), &city_command_update_hook},
                            {0x1B3EB30, reinterpret_cast<void *>(&native_title_layout_updated), &title_layout_update_hook},
                            {0x1B3EBF0, reinterpret_cast<void *>(&native_title_layout_hidden), &title_layout_hide_hook},

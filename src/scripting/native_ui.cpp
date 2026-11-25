@@ -337,6 +337,8 @@ namespace s8::scripting {
     }
 
     // The list widget hands set_text the c_str of our NativeListRow strings; remember the pane.
+    const wchar_t *city_private_text(void *pane, const wchar_t *text);
+
     void native_ui_set_text(void *pane, const wchar_t *text) {
       if (pane && text && native_ui_active.load(std::memory_order_acquire))
         for (const auto &frame : native_ui_session.frames) {
@@ -352,6 +354,8 @@ namespace s8::scripting {
             }
           }
         }
+      if (const auto *replaced = city_private_text(pane, text))
+        text = replaced;
       reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_set_text_hook.original)(pane, text);
     }
 

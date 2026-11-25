@@ -204,6 +204,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterSchemeOperations();
         AddMenu(MenuSurface.TitleEdit, "이상위명 편집", OpenIdealEditor);
         World.MonthChanged += RefreshOtherOfficerTitles;
+        World.MonthChanged += PublishDeployablePrivatesOnMonthChange;
         World.MonthChanged += ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered += ApplySeasonalDefenseOnCouncilEntry;
         World.MonthChanged += ApplyJewelBoostOnMonthChange;
@@ -255,6 +256,7 @@ public sealed partial class TitleMod : ScriptMod
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();
         World.MonthChanged -= RefreshOtherOfficerTitles;
+        World.MonthChanged -= PublishDeployablePrivatesOnMonthChange;
         World.MonthChanged -= ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered -= ApplySeasonalDefenseOnCouncilEntry;
         World.MonthChanged -= ApplyJewelBoostOnMonthChange;

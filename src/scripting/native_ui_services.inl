@@ -342,13 +342,17 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   }
 
   if (operation == Operation::SetMenuHidden) {
-    if (data || bytes || argument < 0 || argument > 2)
+    // argument 2 may carry the reason (UTF-16, no terminator) a facility menu shows on hover.
+    if (argument < 0 || argument > 2 || (bytes && (argument != 2 || !data || bytes % sizeof(wchar_t) || bytes > 1024)))
       return -1;
+    const std::wstring reason = bytes ? std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))
+                                      : std::wstring();
     bool found = false, plot = false;
     for (auto &item : menu_registrations)
       if (item.action == static_cast<int>(target)) {
         item.hidden = argument == 1;
         item.disabled = argument == 2;
+        item.reason = reason;
         found = true;
         plot |= item.surface == MenuSurface::CouncilPlot || item.surface == MenuSurface::CouncilMilitary;
       }

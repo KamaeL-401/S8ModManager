@@ -91,7 +91,8 @@ internal static class TechniqueChecks
             "배포 균형 표의 기법 수나 효과가 다릅니다.");
         Expect(shipped.UniqueOf("cao")?.Value.Name == "둔전제" && shipped.UniqueOf("liang")?.Value.Name == "맹습돌격" &&
                shipped.UniqueOf("liu")?.Value.Name == "한실부흥" &&
-               shipped.UniqueOf("sun") is { Value: { Name: "사병운용", Effects: [{ Kind: TechniqueEffectKind.PrivateShare, Percent: 10, Amount: 70 }] } } &&
+               shipped.UniqueOf("sun") is { Value: { Name: "사병운용", Effects: [{ Kind: TechniqueEffectKind.PrivateShare, Percent: 10, Amount: 70 },
+                   { Kind: TechniqueEffectKind.PrivateIncomeShare, Percent: 10 }] } } &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "비책비축") &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "안민정치") &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "본진강화"),
@@ -228,6 +229,13 @@ internal static class TechniqueChecks
             "사병 배분 효과가 다릅니다.");
         Rejects(() => TechniqueBalance.Parse("""{"techniques":{"p":{"effects":[{"kind":"privateShare","percent":10}]}}}""", "시험"),
             "상한 없는 사병 배분을 받아들였습니다.");
+        // 계절 병사 수입 배분: 배분율만 읽고, 0 이나 50 을 넘으면 받지 않는다.
+        var incomeShare = TechniqueBalance.Parse(
+            """{"techniques":{"p":{"effects":[{"kind":"privateIncomeShare","percent":10}]}}}""", "시험");
+        Expect(new TechniqueBonus(incomeShare, ["p"]).PrivateIncomeShare == 10 && new TechniqueBonus(incomeShare, []).PrivateIncomeShare == 0,
+            "계절 수입 사병 배분 효과가 다릅니다.");
+        Rejects(() => TechniqueBalance.Parse("""{"techniques":{"p":{"effects":[{"kind":"privateIncomeShare","percent":60}]}}}""", "시험"),
+            "50% 를 넘는 계절 수입 배분을 받아들였습니다.");
         var split = PrivateShare.Split(100, [(20, 80), (10, 30)]);
         Expect(split.Count == 2 && split[10] == 30 && split[20] == 70, "빈자리 30·80 에 100 명을 30·70 으로 나누지 않았습니다.");
         Expect(PrivateShare.Split(100, [(10, 30), (20, 30)]).Values.Sum() == 60, "빈자리보다 많이 나눴습니다.");

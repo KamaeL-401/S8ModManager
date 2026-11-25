@@ -11,11 +11,12 @@ namespace S8.Titles;
 // (Percent 는 가장 많이 줄이는 백분율, 음수). OrderRecovery: 치안이 Amount 미만인 도시에서 치안 명령으로 오르는 양
 // +Percent%(더한 몫은 Amount 까지). BuildingGuard: 수비전에서 아군 방어시설이 받는 피해 -Percent%.
 // PrivateShare: 징병으로 확정된 병사의 Percent% 를 그 도시의 사병 위명 장수들에게 나눈다(총량 보존). 장수마다 사병 상한은
-// 그 장수 부대 병사 상한의 Amount%.
+// 그 장수 부대 병사 상한의 Amount%. PrivateIncomeShare: 계절 병사 수입의 Percent% 를 같은 규칙으로 나눈다(사병 상한은
+// PrivateShare 의 Amount 를 따른다).
 public enum TechniqueEffectKind
 {
     Gold, Grain, Troops, Salary, GrainUpkeep, Attack, Defense, Move, Research, PublicOrder, SoldierType, SchemeStock, Mandate,
-    OrderRecovery, BuildingGuard, PrivateShare,
+    OrderRecovery, BuildingGuard, PrivateShare, PrivateIncomeShare,
 }
 public enum TechniqueTroop { All, Infantry, Cavalry, Archer, Ship }
 public enum TechniqueSide { Any, Defending, Attacking }
@@ -78,6 +79,7 @@ public sealed class TechniqueBalance
                     TechniqueEffectKind.OrderRecovery => effect.Percent is <= 0 or > 100 || effect.Amount is <= 0 or > 100,
                     TechniqueEffectKind.BuildingGuard => effect.Percent is <= 0 or > 90,
                     TechniqueEffectKind.PrivateShare => effect.Percent is <= 0 or > 50 || effect.Amount is <= 0 or > 100,
+                    TechniqueEffectKind.PrivateIncomeShare => effect.Percent is <= 0 or > 50,
                     _ => effect.Percent is < -90 or > 200 or 0,
                 };
                 if (bad)
@@ -260,6 +262,11 @@ public sealed class TechniqueBonus
             ? (found.Max(effect => effect.Percent), found.Max(effect => effect.Amount))
             : (0, 0);
 
+    // 계절 병사 수입 사병 배분 %. 여러 개면 가장 큰 값. 없으면 0.
+    public int PrivateIncomeShare =>
+        effects.Where(effect => effect.Kind == TechniqueEffectKind.PrivateIncomeShare).Select(effect => effect.Percent)
+            .DefaultIfEmpty(0).Max();
+
     private static bool Fits(TechniqueTroop wanted, byte troop) => wanted switch
     {
         TechniqueTroop.All => true,
@@ -345,6 +352,7 @@ public static class TechniqueText
         TechniqueEffectKind.OrderRecovery => $"치안 {effect.Amount} 미만에서 치안 회복량 +{effect.Percent}%({effect.Amount}까지)",
         TechniqueEffectKind.BuildingGuard => $"수비전 아군 방어시설 피해 -{effect.Percent}%",
         TechniqueEffectKind.PrivateShare => $"징병의 {effect.Percent}%를 사병 위명 장수에게 배분(부대 병력의 {effect.Amount}%까지)",
+        TechniqueEffectKind.PrivateIncomeShare => $"계절 병사 수입의 {effect.Percent}%를 사병 위명 장수에게 배분",
         _ => effect.Kind.ToString(),
     };
 }

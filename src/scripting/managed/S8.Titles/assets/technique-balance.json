@@ -945,9 +945,13 @@
           "kind": "privateShare",
           "percent": 10,
           "amount": 70
+        },
+        {
+          "kind": "privateIncomeShare",
+          "percent": 10
         }
       ],
-      "description": "강동의 호족들이 거느린 부곡을 군의 일부로 삼는다. 징병한 병사의 일부가 사병을 거느린 장수들에게 돌아간다."
+      "description": "강동의 호족들이 거느린 부곡을 군의 일부로 삼는다. 징병한 병사와 계절마다 들어오는 병사의 일부가 사병을 거느린 장수들에게 돌아간다."
     },
     "s8_unique_fortified_hq": {
       "name": "본진강화",

@@ -74,6 +74,7 @@ public sealed partial class TitleMod
 
     private void OnTitleSessionStarted(ulong session)
     {
+        ResetDeployablePrivates();
         RefreshTitleBattleTraits(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? []);
         ApplyJewelBoost();
     }
@@ -113,6 +114,7 @@ public sealed partial class TitleMod
     {
         RefreshTitleMenus(titles);
         RefreshTacticBoosts(titles);
+        PublishDeployablePrivates(titles);
         Dictionary<ushort, TitleBonuses> bonuses = [];
         Dictionary<ushort, int> attackOrders = [];
         HashSet<ushort> firstAttackLords = [];

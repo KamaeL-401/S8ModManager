@@ -319,7 +319,11 @@ namespace s8::scripting {
     // 덜어 간다(합이 확정된 수 이하).
     TakeRecruits,
     // 장수 하나의 부대 병사 상한: target = 무장 번호, argument = 세션. 부장 가산은 빠진다.
-    ReadOfficerTroopCapacity
+    ReadOfficerTroopCapacity,
+    // 장수의 사병 수를 알린다: target = 무장 번호(0 이면 모두 지운다), argument = 출진 가능 사병 | 가진 사병 << 16
+    // (각 0~65535). AI 는 도시 병사에 그 도시 장수들의 출진 가능 사병을 더해 견주고(징병 상한도 같다), 도시정보
+    // 화면의 사병 줄은 가진 사병을 더해 보인다.
+    SetOfficerPrivates
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -505,7 +509,8 @@ namespace s8::scripting {
 
   // SetMenuHidden: target = a registered menu action, argument = 1 to leave it out of its
   // menu the next time the menu is built, 0 to show it again, 2 to show it but not let it be chosen
-  // (the council's plot menu only).
+  // (the council's plot menu and facility menus). With 2, data may hold the reason (UTF-16, no
+  // terminator, at most 512 characters) a facility menu shows in its hover strip.
 
   // IsGameFileReplaced: data = a "gameFiles" target path (UTF-16, no terminator). Returns 1
   // when an enabled mod replaced that game file in this run, otherwise 0.

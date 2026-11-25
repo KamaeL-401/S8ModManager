@@ -99,6 +99,12 @@ public sealed unsafe partial class GameWorld
     // 장수 하나의 부대 병사 상한(부장 가산 없이). 게임 콜백 안에서만 부른다.
     public int OfficerTroopCapacity(ushort officerId) =>
         (int)Native.Call(Operation.ReadOfficerTroopCapacity, officerId, (long)SessionId);
+
+    // 장수의 사병 수를 알린다. deployable 은 AI 전력 판단·징병 상한에, held 는 도시정보 화면의 사병 줄에 쓴다.
+    // officerId 0 이면 모두 지운다.
+    public void SetOfficerPrivates(ushort officerId, int deployable, int held) =>
+        Native.Call(Operation.SetOfficerPrivates, officerId,
+            Math.Clamp(deployable, 0, ushort.MaxValue) | (long)Math.Clamp(held, 0, ushort.MaxValue) << 16);
 }
 
 public enum GameActionRequestStatus : int
