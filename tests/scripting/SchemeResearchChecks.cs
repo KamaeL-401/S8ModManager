@@ -100,6 +100,9 @@ internal static class SchemeResearchChecks
         checks += 5;
 
         // 직접 실행: 지원한 연구에 기여의 1/3 이 쌓이고, 지원하지 않은 장수는 아무것도 바꾸지 않는다.
+        Expect(SchemeResearch.MonthlyRecord(new Researcher(100, 80, false)) == 10 &&
+               SchemeResearch.MonthlyRecord(new Researcher(100, 1, false)) == 1,
+            "a month of research earns a researcher a third of the quarter's goal at 지력 80");
         Expect(SchemeResearch.ExecutionRecord(new Researcher(100, 80, false)) == 8 &&
                SchemeResearch.ExecutionRecord(new Researcher(100, 1, false)) == 1,
             "한 번 실행의 임무실적이 초안과 다르거나 0 이 됩니다.");
@@ -180,14 +183,9 @@ internal static class SchemeResearchChecks
             "준비를 마친 재고가 하나 늘지 않았거나 상한을 넘었습니다.");
         checks += 3;
 
-        // 태수의 목표 지정: 고를 수 있는 것만 차례로 돌고, 바꾸면 장수는 남고 점수는 0, 되돌아오면 점수가 살아난다.
+        // 태수의 목표 지정: 고를 수 있는 것만 목록에 오르고, 바꾸면 장수는 남고 점수는 0, 되돌아오면 점수가 살아난다.
         var choices = SchemeResearch.Choices([new("a", true, 2, 2), new("b", false, 0, 2), new("c", true, 0, 2)]);
-        Expect(choices.SequenceEqual([("b", false), ("c", true)]) &&
-               SchemeResearch.ChoiceAfter(choices, "b", false) == ("c", true) &&
-               SchemeResearch.ChoiceAfter(choices, "c", true) == ("b", false) &&
-               SchemeResearch.ChoiceAfter(choices, "a", true) == ("b", false) &&
-               SchemeResearch.ChoiceAfter(choices, null, false) == ("b", false) &&
-               SchemeResearch.ChoiceAfter([], "b", false) is null,
+        Expect(choices.SequenceEqual([("b", false), ("c", true)]),
             "태수가 고를 목표의 차례가 틀립니다.");
         var opened = SchemeResearch.Execute(twoApplied, new Researcher(101, 80, true)).Projects.Single();
         var openedState = new ResearchState([opened]);
@@ -207,6 +205,37 @@ internal static class SchemeResearchChecks
         Expect(loaded.Projects.Single() is { Target: "test", Goal: 480, Officers.Length: 2 }, "저장 왕복에서 연구가 바뀌었습니다.");
         ++checks;
 
-        return checks;
+        var bookResearch = new ResearchState([
+            new(Force, City, ResearchTrack.Technique, "기법 개방서", 1000, 990, [101]),
+            new(Force, 11, ResearchTrack.Technique, "기법 개방서", 1000, 990, [102])])
+        { Techniques = new() { [Force] = new(990, 2) } };
+        var credited = SchemeResearch.Execute(bookResearch, new(101, 90, false));
+        Expect(credited.Techniques[Force] == new TechniqueStock(20, 3) &&
+            credited.Projects.All(p => p.Points == 20), "공방 개방서 발급과 도시 간 잔여 점수 공유 실패");
+        var monthly = SchemeResearch.Advance(credited, id => id == 102 ? new Researcher(id, 80, false) : null);
+        Expect(monthly.Completed.Count == 0 && monthly.State.Techniques[Force] == new TechniqueStock(100, 3) &&
+            monthly.State.Projects.All(p => p.Points == 100), "월간 기법 점수 중복 정산");
+        var savedBooks = JsonSerializer.Deserialize<ResearchState>(
+            JsonSerializer.Serialize(SchemeResearch.StartPeriod(monthly.State, 4)))!;
+        Expect(savedBooks.Techniques[Force] == new TechniqueStock(100, 3), "분기 변경 후 개방서 저장 실패");
+        var first = SchemeResearch.UnlockTechnique(savedBooks, Force, "first", []);
+        Expect(first.Techniques[Force] is { Books: 2, Points: 100 } &&
+            ReferenceEquals(first, SchemeResearch.UnlockTechnique(first, Force, "first", [])) &&
+            ReferenceEquals(first, SchemeResearch.UnlockTechnique(first, Force, "last", ["first", "second"])),
+            "중복 개방 또는 선행 기법 미충족 상태에서 개방서 소비");
+        var next = SchemeResearch.UnlockTechnique(first, Force, "second", ["first"]);
+        var retained = JsonSerializer.Deserialize<ResearchState>(JsonSerializer.Serialize(
+            SchemeResearch.Advance(next, _ => null).State))!;
+        Expect(retained.Techniques[Force].Opened!.SequenceEqual(["first", "second"]) &&
+            retained.Techniques[Force].Books == 1 &&
+            ReferenceEquals(retained, SchemeResearch.UnlockTechnique(retained, Force + 1, "first", [])),
+            "개방 기록 저장 또는 세력별 개방서 분리 실패");
+        var withoutBooks = bookResearch with { Techniques = new() { [Force] = new(990, 0) } };
+        var issued = SchemeResearch.Advance(withoutBooks, id => id == 102 ? new Researcher(id, 80, false) : null).State;
+        var spent = SchemeResearch.UnlockTechnique(issued, Force, "first", []);
+        Expect(issued.Techniques[Force] is { Points: 70, Books: 1 } &&
+            spent.Techniques[Force] is { Points: 70, Books: 0 } &&
+            spent.Projects.All(project => project.Points == 70), "월말 첫 개방서 발급·사용 뒤 잔여 점수 오류");
+        return checks + 6;
     }
 }

@@ -1,10 +1,10 @@
 // An independent CmnMenuLayout registered alongside the city's active layouts.
 struct NativeCanvas {
-  enum class Transition { None, Prepared, Darkening, Revealing };
+  enum class Transition { None, Prepared, Darkening, Revealing, Leaving };
   struct Node {
     void *pane;
     int x, y, width, height, page, action;
-    bool text, empty_width{};
+    bool text, empty_width{}, parallax{}, hidden{};
   };
   struct Image { void *atlas; void *resource; };
   struct AnimationLayer { int node; std::vector<int> frames; };
@@ -12,6 +12,10 @@ struct NativeCanvas {
   alignas(16) std::array<std::byte, 0x1D0> layout{};
   std::array<std::uintptr_t, 0x290 / sizeof(void *)> methods{};
   std::vector<Image> images;
+  struct HitArea { int x, y, width, height, action; };
+  std::vector<HitArea> hit_areas;
+  std::vector<HitArea> moving_hits;
+  int parallax_x{};
   std::vector<Node> nodes;
   std::vector<Slider> sliders;
   std::vector<int> frames;
@@ -32,12 +36,15 @@ struct NativeCanvas {
   std::uint32_t group{};
   bool left_down{}, back_down{}, restore_shrine{}, number_open{};
   // 시작 화면 위에 얹는 덧그림: 초점을 가져가지 않고 입력도 받지 않는다.
-  bool passive{}, passive_shown{true};
+  bool passive{}, passive_shown{true}, replay_key_down{};
   // 우리 대화창 위에 얹는 덧그림(열기 3): 그 대화창의 매 프레임 갱신이 이 판을 돌린다.
   // 묶음은 층마다 하나다(입력 객체 +0x10*(층+1)). 대화창은 6층에서 자기 아래 층을 모두 흐리게 덮으므로,
   // 이 판은 그 위층의 묶음에 등록한다. 다른 판처럼 3층 묶음(입력 +0x40)에 넣으면 흐림 아래에 깔린다.
   // 대화창의 배치 안에 칸을 직접 만드는 것은 안 된다(그림 칸의 바탕 자원이 없어 0x1ED5570 이 터진다).
   bool over_dialog{};
+  bool in_council{};
+  // 검게 덮고 닫은 판: 다 밝아질 때까지 붙들고 있다가 놓는다.
+  bool reveal_after_retire{};
   // 칸을 정해진 시간 동안 옮긴다(MoveNode). 처음과 끝이 느리다. sized 면 크기도 from_width x from_height
   // 에서 제 크기로 함께 바뀐다. end_image(-1 = 없음)는 다 옮긴 뒤에 끼우는 그림이다.
   struct Move {
@@ -56,6 +63,8 @@ struct NativeCanvas {
 constexpr std::uintptr_t title_menu_layout_class = 0x26CDD40;
 
 std::unique_ptr<NativeCanvas> native_canvas;
+// 시차 칸이 화면 양옆으로 넘칠 수 있는 폭. 시점은 960 x 0.015 = 최대 15 화소 움직인다.
+constexpr int parallax_margin = 32;
 scripting::NativeInputBuffer canvas_number_input;
 
 void set_canvas_global_bar_hidden(NativeCanvas &canvas, bool hidden) {
@@ -112,6 +121,7 @@ void retire_native_canvas() {
   void *layout = canvas.layout.data();
   set_canvas_global_bar_hidden(canvas, false);
   title_rim_output.store(nullptr);
+  clear_reform_ink();
   title_wheel_output.store(nullptr);
   title_ceremony_output.store(nullptr);
   if (canvas.effect) {
@@ -121,7 +131,7 @@ void retire_native_canvas() {
   }
   if (native_field<void *>(canvas_input(), 0x5C0) == layout) {
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDFB50)(layout);
-    canvas.restore_shrine = true;
+    canvas.restore_shrine = !canvas.in_council;
   }
   reinterpret_cast<void *(*)(void *, void *, std::uint32_t)>(native_ui_module + 0x10DD0)(
       reinterpret_cast<void *>(native_ui_module + 0x34C8620), canvas.entry, canvas.group);
@@ -140,6 +150,11 @@ void update_native_canvas(void *city_layout) {
       if (!native_field<void *>(canvas_input(), 0x5C0))
         reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(canvas.shrine, 0);
       canvas.restore_shrine = false;
+    }
+    if (canvas.reveal_after_retire) {
+      if (!reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)())
+        return;
+      canvas.reveal_after_retire = false;
     }
     // The removed layout no longer submits draw work. Keep its resources alive
     // for the drain interval used by the in-game layout test.
@@ -211,7 +226,18 @@ void update_native_canvas(void *city_layout) {
       return;
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
         native_field<void *>(canvas.layout.data(), 0xA0), true);
+    // 그림과 먹은 검은 동안 이미 걸려 있었다: 밝아지는 때를 시작으로 삼는다.
+    restart_reform_ink_clock();
+    canvas.frame_start = std::chrono::steady_clock::now();
     canvas.transition = NativeCanvas::Transition::Revealing;
+    return;
+  }
+  // 상관도처럼 검게 덮은 뒤 닫고, 아래 화면이 밝아지는 것은 닫힌 판이 마저 돌린다.
+  if (canvas.transition == NativeCanvas::Transition::Leaving) {
+    if (!reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFD20)())
+      return;
+    retire_native_canvas();
+    canvas.reveal_after_retire = true;
     return;
   }
   if (canvas.transition == NativeCanvas::Transition::Revealing) {
@@ -258,8 +284,32 @@ void update_native_canvas(void *city_layout) {
     }
   }
 
-  if (canvas.passive)
+  if (canvas.passive) {
+    if (!canvas.over_dialog && canvas.passive_shown && !canvas.nodes.empty() && canvas.nodes.front().action >= 0) {
+      DWORD pid{};
+      GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+      std::int64_t x{}, y{};
+      int hovered = -1;
+      if (pid == GetCurrentProcessId() && game_cursor(x, y)) {
+        for (const auto &node : canvas.nodes) {
+          if (!node.hidden && node.action >= 2 && x >= node.x && y >= node.y &&
+              x < node.x + node.width && y < node.y + node.height) {
+            hovered = node.action;
+            break;
+          }
+        }
+      }
+      if (hovered != std::exchange(canvas.hovered_action, hovered))
+        dispatch_mod_event(scripting::Event::Select, canvas.owner, hovered);
+      const bool down = pid == GetCurrentProcessId() && (GetAsyncKeyState(VK_F8) & 0x8000);
+      const bool pressed = down && !std::exchange(canvas.replay_key_down, down);
+      if (!down)
+        canvas.replay_key_down = false;
+      if (pressed)
+        dispatch_mod_event(scripting::Event::Click, canvas.owner, canvas.nodes.front().action);
+    }
     return;
+  }
   for (std::size_t index = 0; index < canvas.sliders.size(); ++index) {
     auto &slider = canvas.sliders[index];
     const bool shown = slider.page < 0 || slider.page == canvas.page || slider.page == canvas.overlay_page;
@@ -287,14 +337,48 @@ void update_native_canvas(void *city_layout) {
   std::int64_t x = 0, y = 0;
   if (!game_cursor(x, y))
     return;
+  if (!canvas.moving_hits.empty()) {
+    const int offset = static_cast<int>(std::lround((960 - std::clamp<std::int64_t>(x, 0, 1920)) * 0.015));
+    if (offset != canvas.parallax_x) {
+      canvas.parallax_x = offset;
+      for (const auto &node : canvas.nodes)
+        if (node.parallax)
+          reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
+              node.pane, static_cast<float>(node.x + offset), static_cast<float>(node.y));
+    }
+  }
   int action = -1;
   for (const auto &node : canvas.nodes) {
-    if (node.action < 0 ||
+    const auto local_x = x - (node.parallax ? canvas.parallax_x : 0);
+    if (node.hidden || node.action < 0 ||
         (canvas.overlay_page >= 0 ? node.page != canvas.overlay_page : (node.page >= 0 && node.page != canvas.page)) ||
-        x < node.x || x >= node.x + node.width || y < node.y || y >= node.y + node.height)
+        local_x < node.x || local_x >= node.x + node.width || y < node.y || y >= node.y + node.height)
       continue;
     action = node.action;
     break;
+  }
+  if (action < 0) {
+    for (const auto &area : canvas.hit_areas) {
+      if (x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height) {
+        action = area.action;
+        break;
+      }
+    }
+  }
+  if (action < 0) {
+    const auto local_x = x - canvas.parallax_x;
+    std::int64_t closest{};
+    for (const auto &area : canvas.moving_hits) {
+      if (local_x < area.x || local_x >= area.x + area.width || y < area.y || y >= area.y + area.height)
+        continue;
+      const auto dx = (local_x - area.x) * 2 - area.width;
+      const auto dy = (y - area.y) * 2 - area.height;
+      const auto distance = dx * dx + dy * dy;
+      if (action < 0 || distance < closest) {
+        action = area.action;
+        closest = distance;
+      }
+    }
   }
   if (action != std::exchange(canvas.hovered_action, action))
     dispatch_mod_event(scripting::Event::Select, canvas.owner, action);
@@ -312,35 +396,62 @@ std::uint64_t overlay_layout_update(void *layout, void *second, void *third, voi
   return result;
 }
 
+void *current_council_command_layout();
+
 std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *data, std::uint32_t bytes) {
   if (!target || target > INT_MAX)
     return -1;
   if (command == 0) {
     if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) < 1 ||
-                            *static_cast<int *>(data) > 3))
+                            *static_cast<int *>(data) > 5))
       return -1;
-    // 3 = over one of our dialogs: the one case where a dialog must be open.
-    if (native_canvas || native_ui_session.frames.empty() != (!data || *static_cast<int *>(data) != 3))
+    const int mode = data ? *static_cast<int *>(data) : 0;
+    const auto unavailable = [mode](const wchar_t *reason) -> std::int64_t {
+      if (mode >= 4)
+        log_background(std::wstring(L"평정 기법 화면 열기 실패: ") + reason);
       return -8;
+    };
+    // 3 = over one of our dialogs: the one case where a dialog must be open.
+    if (native_canvas)
+      return unavailable(L"기존 화면이 열려 있음");
+    if (native_ui_session.frames.empty() != (!data || *static_cast<int *>(data) != 3))
+      return unavailable(L"대화창 상태");
 
     void *input = canvas_input();
-    auto *shrine = native_field<void *>(input, 0x5C0);
+    auto *shrine = mode >= 4 ? current_council_command_layout() : native_field<void *>(input, 0x5C0);
     auto *group = native_field<const std::uint32_t *>(input, 0x40);
-    const int mode = data ? *static_cast<int *>(data) : 0;
     const auto shrine_class = mode == 2 ? title_menu_layout_class : 0x25E5250;
-    if (!group || !shrine ||
-        (mode != 3 && native_field<std::uintptr_t>(shrine, 0) != native_ui_module + shrine_class))
-      return -8;
+    if (!group)
+      return unavailable(L"그림을 올릴 묶음 없음");
+    if (!shrine)
+      return unavailable(L"입력을 받는 배치 없음");
+    if (
+        (mode < 3 && native_field<std::uintptr_t>(shrine, 0) != native_ui_module + shrine_class))
+      return unavailable(L"시작 명령 불일치");
 
     auto canvas = std::make_unique<NativeCanvas>();
     canvas->owner = static_cast<int>(target);
     canvas->shrine = shrine;
-    if (mode == 1)
+    // 5 = 평정 위 별도 화면: 1 처럼 숨겨 두었다가 RevealWithFade 로 검게 덮고 드러낸다.
+    if (mode == 1 || mode == 5)
       canvas->transition = NativeCanvas::Transition::Prepared;
-    canvas->passive = mode >= 2;
+    canvas->passive = mode == 2 || mode == 3;
+    canvas->in_council = mode >= 4;
     canvas->over_dialog = mode == 3;
     canvas->group = *group;
-    const int over_layer = native_ui_session.frames.empty() ? 0 : native_ui_session.frame().input_layer + 1;
+    int over_layer = native_ui_session.frames.empty() ? 0 : native_ui_session.frame().input_layer + 1;
+    // 5 = 별도 화면: 평정 화면(3층)의 알림 표시 등이 위에 비치지 않게 그보다 높은 층에 올린다.
+    // 대화창(6층)보다는 아래라 이 화면에서 띄운 확인창은 위에 온다.
+    if (mode == 5) {
+      over_layer = 0;
+      for (const int layer : {5, 4})
+        if (const auto *above = native_field<const std::uint32_t *>(input, 0x10 * (static_cast<std::size_t>(layer) + 1))) {
+          canvas->group = *above;
+          over_layer = layer;
+          break;
+        }
+      log_background(L"평정 기법 화면 층: " + std::to_wstring(over_layer));
+    }
     if (mode == 3) {
       const auto *above = over_layer < 0x1A ?
           native_field<const std::uint32_t *>(input, 0x10 * (static_cast<std::size_t>(over_layer) + 1)) : nullptr;
@@ -362,11 +473,11 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     if (!reinterpret_cast<int (*)(void *, int, int, int, int, void *, int)>(native_ui_module + 0x1EDF550)(
             layout, 0, 0, 1920, 1080, nullptr, 0)) {
       reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(layout);
-      return -8;
+      return unavailable(L"화면 배치 생성");
     }
     // 묶음 맨 뒤 배치의 영역이 마우스를 가져간다. 덧그림은 그리기만 하므로 영역을 1x1로 줄여
     // 시작 메뉴가 입력을 받게 한다(그림 위치에는 영향이 없다).
-    if (mode >= 2) {
+    if (canvas->passive) {
       native_field<int>(layout, 0x28) = 1;
       native_field<int>(layout, 0x2C) = 1;
     }
@@ -379,20 +490,20 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
         resources, canvas_resource_capacity);
     if (native_field<std::size_t>(resources, 0x28) < canvas_resource_capacity) {
       reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(layout);
-      return -8;
+      return unavailable(L"그림 자원 공간 확보");
     }
     canvas->entry = reinterpret_cast<void *(*)(void *, std::uint32_t, std::uint8_t)>(native_ui_module + 0x11050)(
         reinterpret_cast<void *>(native_ui_module + 0x34C8620), canvas->group, 1);
     if (!canvas->entry) {
       reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(layout);
-      return -8;
+      return unavailable(L"그림 묶음 등록");
     }
     native_field<void *>(canvas->entry, 0) = layout;
-    if (mode == 3)
+    if (mode == 3 || (mode == 5 && over_layer))
       reinterpret_cast<void (*)(void *, int)>(canvas->methods[0x80 / sizeof(void *)])(layout, over_layer);
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
-        native_field<void *>(layout, 0xA0), mode != 1);
-    if (mode < 2)
+        native_field<void *>(layout, 0xA0), mode != 1 && mode != 5);
+    if (!canvas->passive)
       reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(layout, 0);
     native_canvas = std::move(canvas);
     return 0;
@@ -403,6 +514,13 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     return command == 5 && !data && !bytes ? 0 : -8;
   auto &canvas = *native_canvas;
   void *layout = canvas.layout.data();
+
+  if (command == 35 || command == 37) {
+    if (!data || bytes != sizeof(NativeCanvas::HitArea))
+      return -1;
+    (command == 37 ? canvas.moving_hits : canvas.hit_areas).push_back(*static_cast<const NativeCanvas::HitArea *>(data));
+    return 0;
+  }
 
   if (command == 24) {
     if (!data || bytes != sizeof(int))
@@ -422,6 +540,13 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     if (data || bytes)
       return -1;
     retire_native_canvas();
+    return 0;
+  }
+
+  if (command == 39) {
+    if (data || bytes || canvas.transition != NativeCanvas::Transition::None)
+      return -1;
+    canvas.transition = NativeCanvas::Transition::Leaving;
     return 0;
   }
 
@@ -449,23 +574,36 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     return resource ? static_cast<std::int64_t>(canvas.images.size() - 1) : -8;
   }
 
-  if (command == 2) {
+  if (command == 2 || command == 36) {
     struct Spec { int x, y, width, height, page, action, image, font, palette; };
     if (!data || bytes < sizeof(Spec))
       return -1;
     const auto &spec = *static_cast<const Spec *>(data);
-    if (spec.x < 0 || spec.y < 0 || spec.width < 1 || spec.height < 1 ||
-        spec.width > 1920 || spec.height > 1080 || spec.x > 1920 - spec.width || spec.y > 1080 - spec.height ||
+    // 시차 칸은 좌우로 움직이므로 가장자리가 비지 않게 화면 양옆으로 parallax_margin 까지 넘칠 수 있다.
+    const int margin = command == 36 ? parallax_margin : 0;
+    if (spec.x < -margin || spec.y < 0 || spec.width < 1 || spec.height < 1 ||
+        spec.width > 1920 + 2 * margin || spec.height > 1080 || spec.x > 1920 + margin - spec.width ||
+        spec.y > 1080 - spec.height ||
         spec.page < -1 || spec.action < -1 || spec.image < -1 || spec.font < 0 || spec.font > 127)
       return -1;
 
     void *node;
+    // The layout's node list has a fixed capacity: grow it by one before every new node, picture or text.
+    // Without it the 51st picture node writes past the list and the game crashes.
+    auto reserve_node = [&] {
+      auto *context = native_field<void *>(native_field<void *>(layout, 0x98), 0x10);
+      auto *nodes = static_cast<std::byte *>(context) + 0x18;
+      auto *table = native_field<std::uintptr_t *>(nodes, 0);
+      auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(nodes);
+      reinterpret_cast<void (*)(void *, std::size_t)>(table[0x60 / 8])(nodes, count + 1);
+    };
     if (spec.image >= 0) {
       if (bytes != sizeof(Spec) || static_cast<std::size_t>(spec.image) >= canvas.images.size() ||
           !canvas.images[spec.image].resource)
         return -1;
-      node = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
-          layout, spec.x, spec.y, spec.width, spec.height, 0x475);
+      reserve_node();
+      node =reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
+          layout, spec.x + (command == 36 ? canvas.parallax_x : 0), spec.y, spec.width, spec.height, 0x475);
       if (!node)
         return -8;
       auto *table = native_field<std::uintptr_t *>(node, 0);
@@ -479,11 +617,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
       const auto length = (bytes - sizeof(Spec)) / sizeof(wchar_t);
       if (!length || bytes != sizeof(Spec) + length * sizeof(wchar_t) || text[length - 1] != L'\0')
         return -1;
-      auto *context = native_field<void *>(native_field<void *>(layout, 0x98), 0x10);
-      auto *nodes = static_cast<std::byte *>(context) + 0x18;
-      auto *table = native_field<std::uintptr_t *>(nodes, 0);
-      auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(nodes);
-      reinterpret_cast<void (*)(void *, std::size_t)>(table[0x60 / 8])(nodes, count + 1);
+      reserve_node();
       node = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(native_ui_module + 0x1EDAB20)(
           layout, spec.x, spec.y, spec.width, spec.height, text);
       if (!node)
@@ -494,7 +628,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     }
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
         node, spec.page < 0 || spec.page == canvas.page);
-    canvas.nodes.push_back({node, spec.x, spec.y, spec.width, spec.height, spec.page, spec.action, spec.image < 0});
+    canvas.nodes.push_back({node, spec.x, spec.y, spec.width, spec.height, spec.page, spec.action, spec.image < 0, false, command == 36});
     return static_cast<std::int64_t>(canvas.nodes.size() - 1);
   }
 
@@ -689,6 +823,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     const auto *request = static_cast<const int *>(data);
     if (request[0] < 0 || static_cast<std::size_t>(request[0]) >= canvas.nodes.size())
       return -1;
+    canvas.nodes[request[0]].hidden = request[1] == 0;
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
         canvas.nodes[request[0]].pane, request[1] != 0);
     return 0;
@@ -701,10 +836,11 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     if (index < 0 || static_cast<std::size_t>(index) >= canvas.nodes.size())
       return -1;
     auto &node = canvas.nodes[index];
-    if (x < 0 || y < 0 || x > 1920 - node.width || y > 1080 - node.height)
+    const int margin = node.parallax ? parallax_margin : 0;
+    if (x < -margin || y < 0 || x > 1920 + margin - node.width || y > 1080 - node.height)
       return -1;
     reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
-        node.pane, static_cast<float>(x), static_cast<float>(y));
+        node.pane, static_cast<float>(x + (node.parallax ? canvas.parallax_x : 0)), static_cast<float>(y));
     node.x = x;
     node.y = y;
     return 0;
@@ -726,6 +862,26 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
         pane, width != 0 && (image_node.page < 0 || image_node.page == canvas.page));
     return 0;
+  }
+  // A shader layer over one picture: image, second texture, milliseconds, hold, constant bytes, then the
+  // constants and the compute shader. The shader writes the picture's replacement each frame it is drawn.
+  if (command == 38) {
+    std::array<int, 5> request;
+    if (!data || bytes <= sizeof(request))
+      return -1;
+    std::memcpy(request.data(), data, sizeof(request));
+    const auto [image, flow, duration, hold, constant_bytes] = request;
+    if (image < 0 || flow < 0 || static_cast<std::size_t>(image) >= canvas.images.size() ||
+        static_cast<std::size_t>(flow) >= canvas.images.size() || duration <= 0 || constant_bytes < 0 ||
+        constant_bytes % 16 || static_cast<std::size_t>(constant_bytes) >= bytes - sizeof(request) ||
+        constant_bytes > 65536 - 16)
+      return -1;
+    auto *art = native_field<void *>(canvas.images[image].atlas, 0x28);
+    auto *map = native_field<void *>(canvas.images[flow].atlas, 0x28);
+    const auto *payload = static_cast<const std::byte *>(data) + sizeof(request);
+    return art && map && start_title_rim(art, duration,
+        {payload + constant_bytes, bytes - sizeof(request) - constant_bytes}, map,
+        {payload, static_cast<std::size_t>(constant_bytes)}, hold != 0) ? 1 : 0;
   }
   if (command == 18) {
     if (!data || bytes <= 2 * sizeof(int))
@@ -937,6 +1093,10 @@ void release_stale_canvas(bool in_game) {
   if (!native_canvas)
     return;
   auto &canvas = *native_canvas;
+  if (in_game && canvas.in_council) {
+    update_native_canvas(canvas.shrine);
+    return;
+  }
   if (canvas.retired != std::chrono::steady_clock::time_point{}) {
     update_native_canvas(nullptr);
     return;

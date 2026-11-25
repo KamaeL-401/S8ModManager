@@ -92,6 +92,11 @@ public sealed partial class TitleMod
     private static bool IsGuard(SchemeDefinition scheme) =>
         scheme.Id == SchemeOperations.InternalWatch || scheme.Name.EndsWith("방책");
 
+    // 화면에 적는 이름. 비책은 원작 표기대로 「…지책」이고, 방책은 정의의 이름 그대로다.
+    private static string TargetName(SchemeDefinition scheme) =>
+        IsGuard(scheme) ? scheme.Name
+        : SchemeEffects.All.FirstOrDefault(timed => timed.Id == scheme.Id)?.Name ?? scheme.Name + "지책";
+
     // 기법은 아직 목록이 없다.
     private static IEnumerable<SchemeDefinition> TrackSchemes(ResearchTrack track) => track switch
     {
@@ -133,7 +138,7 @@ public sealed partial class TitleMod
             scheme.StockLimit))];
 
     // 목표가 없는 갈래는 SchemeResearch.NextTarget 의 순서로 연구할 비책이나 준비할 비책을 목표로 삼는다. 주인공이
-    // 태수이면 임무명령 창의 돋보기로 바꿀 수 있다(ChooseTarget).
+    // 태수이면 임무명령 창의 「목표 선택」으로 바꿀 수 있다(OpenTargetList).
     private ResearchState WithTargets(ResearchState state, WorkContext context)
     {
         var known = LoadSchemes();
@@ -142,6 +147,13 @@ public sealed partial class TitleMod
         {
             if (SchemeResearch.Find(state, context.Force, context.City, track) is not null)
                 continue;
+            if (track == ResearchTrack.Technique)
+            {
+                int points = state.Techniques.GetValueOrDefault(context.Force)?.Points ?? 0;
+                state = state with { Projects = [.. state.Projects, new(context.Force, context.City, track,
+                    "기법 개방서", SchemeResearch.BookPoints, points, [])] };
+                continue;
+            }
             if (SchemeResearch.NextTarget(Candidates(track, known, context.Force)) is not { } next)
                 continue;
             var target = Schemes.First(scheme => scheme.Id == next.Scheme);
@@ -169,18 +181,79 @@ public sealed partial class TitleMod
         return state;
     }
 
-    // 태수가 카드의 돋보기를 눌렀다: 그 갈래의 목표를 다음 것으로 바꾼다.
-    private ResearchState ChooseTarget(ResearchState state, WorkContext context, ResearchTrack track)
+    // 태수가 카드의 「목표 선택」을 눌렀다: 그 갈래에서 고를 수 있는 목표를 목록으로 보인다. 비책 일람처럼 고른 줄의
+    // 카드가 표 왼쪽에 뜬다(그림이 없는 목표는 카드 없이). 줄을 누르면 고르기만 하고 결정을 눌러야 바뀐다.
+    private UiScene? researchScene;
+
+    private void OpenTargetList(WorkContext context, ResearchTrack track)
     {
-        var current = SchemeResearch.Find(state, context.Force, context.City, track);
-        var choices = SchemeResearch.Choices(Candidates(track, LoadSchemes(), context.Force));
-        if (SchemeResearch.ChoiceAfter(choices, current?.Target, current?.Prepare == true) is not { } next)
-            return state;
-        var target = Schemes.First(scheme => scheme.Id == next.Scheme);
-        return SchemeResearch.Retarget(state, context.Force, context.City, track, target.Id,
-            (next.Prepare ? target.Prepare : target.Research).Months, CityCount(context.Force), next.Prepare,
+        var known = LoadSchemes();
+        var choices = SchemeResearch.Choices(Candidates(track, known, context.Force));
+        if (choices.Count == 0)
+            return;
+        UiRow Row((string Scheme, bool Prepare) choice, int index)
+        {
+            var scheme = Schemes.First(each => each.Id == choice.Scheme);
+            int months = (choice.Prepare ? scheme.Prepare : scheme.Research).Months;
+            // 표의 칸은 비책 일람의 것이다: 재고, 기간, 설명. 아직 모르는 비책은 재고 자리에 「연구」라고 적는다.
+            string stock = choice.Prepare
+                ? $"{SchemeWorkshop.ReservedStock(known, context.Force, scheme.Id)}/{scheme.StockLimit}"
+                : "연구";
+            return new(index, TargetName(scheme),
+                $"{stock}\t{months}개월\t{scheme.Description.Replace('\n', ' ')}");
+        }
+
+        researchScene?.Dispose();
+        CloseSchemeCards();
+        researchScene = new UiScene();
+        var list = researchScene.Create("ResearchTargets");
+        var deck = choices.Select(choice => new SchemeCard(
+            SchemeEffects.All.FirstOrDefault(scheme => scheme.Id == choice.Scheme)?.Title ?? choice.Scheme)).ToArray();
+        int chosen = -1;
+        list.Hovered = index =>
+        {
+            if (index >= 0 && index < choices.Count)
+                ShowSchemeCard(deck, index);
+        };
+        list.Selected = index =>
+        {
+            if (index < 0 || index >= choices.Count)
+                return;
+            chosen = index;
+            ShowSchemeCard(deck, index);
+        };
+        list.Resumed = () =>
+        {
+            if (chosen >= 0)
+                ShowSchemeCard(deck, chosen);
+        };
+        list.Closing = (accepted, _) =>
+        {
+            CloseSchemeCards();
+            researchScene?.Dispose();
+            researchScene = null;
+            if (accepted && chosen >= 0 && chosen < choices.Count)
+                SetResearchTarget(track, choices[chosen]);
+        };
+        list.Show(DialogKind.List, TrackName(track), choices.Select(Row).ToArray(), false,
+            caption: "연구할 목표를 고르고 결정을 눌러 주십시오", cardColumns: true);
+    }
+
+    private void SetResearchTarget(ResearchTrack track, (string Scheme, bool Prepare) choice)
+    {
+        if (SchemeContext() is not { } context)
+            return;
+        var before = LoadResearch();
+        var target = Schemes.First(scheme => scheme.Id == choice.Scheme);
+        var state = SchemeResearch.Retarget(before, context.Force, context.City, track, target.Id,
+            (choice.Prepare ? target.Prepare : target.Research).Months, CityCount(context.Force), choice.Prepare,
             researchOpened.FirstOrDefault(project =>
                 project.Force == context.Force && project.City == context.City && project.Track == track));
+        if (!ReferenceEquals(state, before))
+            SaveResearch(state);
+        for (int card = 0; card < GameWorld.WorkResearchCards; ++card)
+            World.SetWorkResearchCard(card, DescribeResearch(state, context, (ResearchTrack)card));
+        UpdateResearchCommand(state);
     }
 
     private void OnWorkResearch(WorkResearchRequest request)
@@ -199,12 +272,16 @@ public sealed partial class TitleMod
         }
         if (SchemeContext() is not { } context)
             return;
+        if (request.Action == WorkResearchAction.Choose)
+        {
+            OpenTargetList(context, (ResearchTrack)request.Card);
+            return;
+        }
         var before = LoadResearch();
         var state = request.Action switch
         {
             WorkResearchAction.Describe => PrepareResearch(before, context),
             WorkResearchAction.Apply => ToggleResearch(before, context, (ResearchTrack)request.Card),
-            WorkResearchAction.Choose => ChooseTarget(before, context, (ResearchTrack)request.Card),
             WorkResearchAction.Assign => AssignResearch(before, context, (ResearchTrack)request.Card, request.Officer),
             WorkResearchAction.Unassign => SchemeResearch.Withdraw(before, request.Officer),
             _ => SchemeResearch.Withdraw(before, context.Officer),
@@ -255,7 +332,8 @@ public sealed partial class TitleMod
     {
         if (SchemeResearch.Find(state, context.Force, context.City, track) is not { } project)
             return new("목표 없음", "", 0, 1, false, []);
-        string name = Schemes.FirstOrDefault(scheme => scheme.Id == project.Target)?.Name ?? project.Target;
+        string name = Schemes.FirstOrDefault(scheme => scheme.Id == project.Target) is { } target
+            ? TargetName(target) : project.Target;
         if (project.Prepare)
             name += " 준비";
         int forecast = SchemeResearch.PeriodForecast(project,
@@ -263,20 +341,58 @@ public sealed partial class TitleMod
         bool applied = project.Officers.Contains(context.Officer);
         string line = context.CityTechnology < SchemeWorkshop.RequiredTechnology
             ? $"기술 {SchemeWorkshop.RequiredTechnology} 필요"
-            : $"{name} {project.Points}/{project.Goal}";
+            : name; // 점수와 목표치는 카드 머리에 나온다
         return new(line, $"{forecast}(+{forecast - project.Points})", project.Points, project.Goal, applied,
             project.Officers);
+    }
+
+    // 장수 기록 +FA 부터 낱말 셋이 분기의 달마다 하나인 임무실적이다(칸 = (월-1)%3). 분기 평가가 그 합을 공적으로 바꾼다.
+    // 지난달 칸에 쓴다: 게임은 달이 바뀔 때 새 달의 칸을 제 값으로 덮어쓰고, 분기 평가는 이 뒤에 온다.
+    private const int WorkRecordOffset = 0xFA, WorkRecordLimit = 30000;
+
+    private void AddWorkRecord(ushort officer, int month, int amount)
+    {
+        var slot = World.GetOfficer(officer).GetComponent<OfficerComponent>()!.Memory
+            .Offset((uint)(WorkRecordOffset + (month - 1) % 3 * sizeof(short)));
+        MemoryAccess.Write(slot, (short)Math.Min(MemoryAccess.Read<short>(slot) + amount, WorkRecordLimit));
     }
 
     private void AdvanceResearch(MonthChangedInfo month)
     {
         var state = LoadResearch();
-        if (state.Projects.Count == 0)
+        bool councilMonth = month.Previous.Month % 3 == 1;
+        if (state.Projects.Count == 0 && (!councilMonth || state.Techniques.Count == 0))
             return;
         // 주인공은 공방에서 직접 실행해 점수를 올리므로 달마다 저절로 쌓이지 않는다.
         ushort? self = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
         var result = SchemeResearch.Advance(state, id => id == self ? null : ResearcherOf(id));
-        SaveResearch(result.State);
+        foreach (ushort id in state.Projects.SelectMany(project => project.Officers).Where(id => id != self))
+            if (ResearcherOf(id) is { } researcher)
+                AddWorkRecord(id, month.Previous.Month, SchemeResearch.MonthlyRecord(researcher));
+        var advanced = result.State;
+        if (councilMonth && state.Techniques.Values.Any(stock => stock.Books > 0)
+            && File.Exists(Path.Combine(Context.ModDirectory, "reform-bloom", "nodes.json")))
+        {
+            // 군주는 평정 때 남겨 둔 책을 쓴다. 월말 정산으로 새로 발급한 책은 다음 평정에 건의할 수 있다.
+            var player = World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read();
+            var nodes = CouncilReformNodes();
+            foreach (var (force, stock) in state.Techniques)
+            {
+                if (stock.Books == 0 || (player?.ForceId == force && self.HasValue && player.Value.LordId == self))
+                    continue;
+                var opened = (stock.Opened ?? []).ToHashSet();
+                for (int book = 0; book < stock.Books; book++)
+                {
+                    var choice = nodes.FirstOrDefault(node => !opened.Contains(node.Key) && node.Requires.All(opened.Contains));
+                    if (choice is null)
+                        break;
+                    advanced = SchemeResearch.UnlockTechnique(advanced, force, choice.Key, choice.Requires);
+                    opened.Add(choice.Key);
+                    ProbeSchemeBattle($"군주 기법 개방: 세력 {force} {choice.Name}");
+                }
+            }
+        }
+        SaveResearch(advanced);
         foreach (var project in result.State.Projects.Concat(result.Completed))
             ProbeSchemeBattle($"연구: 도시 {project.City} {project.Track} {project.Target} {project.Points}/{project.Goal} " +
                               $"지원 {string.Join(",", project.Officers)}");

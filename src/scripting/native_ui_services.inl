@@ -292,11 +292,11 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     const int count = item.surface == MenuSurface::Function ? 13 : 6;
     const bool valid_placement = item.surface == MenuSurface::Palace || item.surface == MenuSurface::Shrine ||
                                  item.surface == MenuSurface::Tavern || item.surface == MenuSurface::Workshop ||
-                                 item.surface == MenuSurface::CouncilPlot
+                                 item.surface == MenuSurface::CouncilPlot || item.surface == MenuSurface::CouncilMilitary
                                      ? item.template_id == 0 && item.insert_after == 0
                                      : item.template_id >= 1 && item.template_id < count && item.insert_after >= 1 &&
                                            item.insert_after < count;
-    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilPlot || item.action < 0 ||
+    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilMilitary || item.action < 0 ||
         item.owner <= 0 || !valid_placement || !item.label || wcsnlen_s(item.label, 256) == 256)
       return -1;
     const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [&](const auto &value) {
@@ -342,7 +342,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
         item.hidden = argument == 1;
         item.disabled = argument == 2;
         found = true;
-        plot |= item.surface == MenuSurface::CouncilPlot;
+        plot |= item.surface == MenuSurface::CouncilPlot || item.surface == MenuSurface::CouncilMilitary;
       }
     // At once only from the council's main command step (a mod's PlayerReady): elsewhere the menu may be
     // gone or another thread's, and it is filled anew with this state the next time it is built.

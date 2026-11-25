@@ -65,6 +65,28 @@ public sealed partial class TitleMod
         if (!File.Exists(SchemeBattleProbe) || PlayerForce() is not { } force)
             return;
         string[] words = File.ReadAllText(SchemeBattleProbe).Split();
+        if (!probeReformBook && (words.Contains("reformbook") || words.Contains("reformreference") || words.Contains("reformfull") || words.Contains("reformnear")))
+        {
+            var state = LoadResearch();
+            var stock = state.Techniques.GetValueOrDefault(force) ?? new TechniqueStock();
+            if (words.Contains("reformnear"))
+                state = SchemeResearch.CreditTechnique(state, force, SchemeResearch.BookPoints - 10 - stock.Points);
+            stock = state.Techniques.GetValueOrDefault(force) ?? stock;
+            var prepared = words.Contains("reformfull")
+                ? stock with { Opened = CouncilReformNodes().Select(node => node.Key).ToArray() }
+                : stock with { Books = stock.Books + words.Count(word => word == "reformbook") };
+            if (words.Contains("reformreference"))
+                prepared = prepared with { Opened = [
+                    "3k_main_tech_fire_tier0_regional_commissioners",
+                    "3k_main_tech_fire_tier1_garrison_conscripts",
+                    "3k_main_tech_fire_tier1_military_markets",
+                    "3k_main_tech_fire_tier2_convict_drafts",
+                    "3k_main_tech_fire_tier2_retainer_armies"
+                ] };
+            SaveResearch(state with { Techniques = new(state.Techniques) { [force] = prepared } });
+            probeReformBook = true;
+            ProbeSchemeBattle($"시험용 기법 상태: 세력 {force}, 개방 {prepared.Opened?.Length ?? 0}개, 개방서 {prepared.Books}권, 공방 연구 {prepared.Points}점");
+        }
         if (words.Contains("mine"))
             GrantForProbe(force);
         // hurt: 플레이어 세력의 첫 도시에 부상병 2,000명을 한 번 둔다(치유를 화면에서 보기 위한 시험용).
@@ -91,13 +113,14 @@ public sealed partial class TitleMod
     }
 
     private bool probeHurt;
+    private bool probeReformBook;
 
     private void GrantForProbe(byte force)
     {
         if (!File.Exists(SchemeBattleProbe) ||
             File.ReadAllText(SchemeBattleProbe).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not ["grant", .. var words])
             return;
-        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege" or "lastpetition" or "nopoints" or "research" or "prepare"))];
+        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege" or "lastpetition" or "nopoints" or "research" or "prepare" or "reformbook" or "reformreference" or "reformfull" or "reformnear"))];
         string[] ids = listed.Length > 0 ? listed : [SchemeEffects.Cutoff];
         var state = LoadSchemes();
         string key = force.ToString();

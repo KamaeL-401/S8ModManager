@@ -1821,7 +1821,7 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 | `BattleReplayStarting` | 공격 도시·수비 도시·공격 쪽 승리 여부 | 그달 전투 가운데 몇 번째인지. 전투 지도가 뜨기 직전 |
 | `MarchConfirmed` | 떠나는 도시 | `MarchStarting`과 같음. `MarchInfo.AwaitsPlayer`였던 출진의 편성을 플레이어가 확정했을 때. 상대 군대는 아직 만들어지기 전 |
 | `UnitReturned` | 병사가 돌아간 도시 | 남은 병사와 데리고 나간 병사(각각 65535까지). 전투를 정산할 때 부대마다 한 번 |
-| `WorkResearchRequested` | 0 카드 내용을 물음(임무지원 창이 열릴 때), 1 「지원」을 누름, 2 게임 임무를 골라 연구 지원을 거둠, 3 방금 실행한 연구에서 연계가 터짐(`DomesticActivityCompleted`가 바로 뒤따름), 4 주인공이 태수라 임무명령 창이 떴고 카드의 돋보기를 누름(그 카드의 다음 목표를 물음), 5 태수가 카드의 「선택」으로 연 장수 목록에서 장수에게 연구를 맡김, 6 태수가 연구하던 장수의 기술 명령을 풂. 1·4·5일 때 둘째 바이트가 카드 번호(0~2), 5·6일 때 위 16비트가 무장 번호(`WorkResearchRequest.Officer`). 5를 받고 카드에 그 장수를 넣지 않으면 거절로 보고 명령을 거둔다. 7 카드의 「선택」이 장수 목록(게임의 기술 목록)을 엶(둘째 바이트가 카드 번호, `SetHeaderCaption`으로 제목을 얹을 때), 8 그 목록이 닫힘 | 없음. 처리기는 `SetWorkResearchCard`로 카드 셋을 채운다 |
+| `WorkResearchRequested` | 0 카드 내용을 물음(임무지원 창이 열릴 때), 1 「지원」을 누름, 2 게임 임무를 골라 연구 지원을 거둠, 3 방금 실행한 연구에서 연계가 터짐(`DomesticActivityCompleted`가 바로 뒤따름), 4 주인공이 태수라 임무명령 창이 떴고 카드의 「목표 선택」 단추를 누름(그 카드의 목표를 고르게 함, 처리기 안에서 대화 창을 열 수 있다), 5 태수가 카드의 「선택」으로 연 장수 목록에서 장수에게 연구를 맡김, 6 태수가 연구하던 장수의 기술 명령을 풂. 1·4·5일 때 둘째 바이트가 카드 번호(0~2), 5·6일 때 위 16비트가 무장 번호(`WorkResearchRequest.Officer`). 5를 받고 카드에 그 장수를 넣지 않으면 거절로 보고 명령을 거둔다. 7 카드의 「선택」이 장수 목록(게임의 기술 목록)을 엶(둘째 바이트가 카드 번호, `SetHeaderCaption`으로 제목을 얹을 때), 8 그 목록이 닫힘 | 없음. 처리기는 `SetWorkResearchCard`로 카드 셋을 채운다 |
 
 ### `ScriptMod`
 

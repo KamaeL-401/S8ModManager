@@ -4,11 +4,26 @@ namespace S8.Scripting;
 
 public sealed unsafe class GameCanvas
 {
-    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect }
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade }
 
     public int Owner { get; } = Native.NewUiId();
 
     public void Open() => Call(Command.Open);
+    public bool OpenCouncil()
+    {
+        int mode = 4;
+        return Call(Command.Open, &mode, sizeof(int)) == 0;
+    }
+
+    /// Opens over the council as a page of its own, hidden like OpenHidden: build it, then RevealWithFade
+    /// covers the council in black, shows this page and lifts the black (the way the council opens its
+    /// relationship chart). Close it with CloseWithFade.
+    public bool OpenCouncilPage()
+    {
+        int mode = 5;
+        return Call(Command.Open, &mode, sizeof(int)) == 0;
+    }
+
     public void OpenHidden()
     {
         int hidden = 1;
@@ -33,6 +48,28 @@ public sealed unsafe class GameCanvas
     }
 
     public void RevealWithFade() => Call(Command.RevealWithFade);
+    // A compute shader that redraws one picture each frame it is drawn: t0 the picture, t1 `flow`, u0 the
+    // replacement. Constant buffer b0: float4 (sine, cosine, elapsed / milliseconds, elapsed seconds), then
+    // `constants` (a multiple of 16 bytes). Restarting the same picture with the same shader keeps its GPU
+    // objects. hold: keep running after the time (ink that keeps flowing); otherwise the picture comes back.
+    public bool RevealInk(int image, int flow, int milliseconds, ReadOnlySpan<byte> shader,
+        ReadOnlySpan<byte> constants = default, bool hold = false)
+    {
+        if (constants.Length % 16 != 0)
+            throw new ArgumentException("Shader constants must be a multiple of 16 bytes.", nameof(constants));
+        byte[] request = new byte[checked(20 + constants.Length + shader.Length)];
+        var header = MemoryMarshal.Cast<byte, int>(request.AsSpan(0, 20));
+        header[0] = image;
+        header[1] = flow;
+        header[2] = milliseconds;
+        header[3] = hold ? 1 : 0;
+        header[4] = constants.Length;
+        constants.CopyTo(request.AsSpan(20));
+        shader.CopyTo(request.AsSpan(20 + constants.Length));
+        fixed (byte* data = request)
+            return Call(Command.RevealInk, data, request.Length) == 1;
+    }
+
     public bool PlayRotatingProjection(int image, int milliseconds, ReadOnlySpan<byte> shader)
     {
         byte[] request = new byte[checked(2 * sizeof(int) + shader.Length)];
@@ -44,6 +81,8 @@ public sealed unsafe class GameCanvas
             return Call(Command.PlayWheelRim, data, request.Length) == 1;
     }
     public void Close() => Call(Command.Close);
+    /// Covers the screen in black, closes, and lifts the black over what is beneath.
+    public void CloseWithFade() => Call(Command.CloseWithFade);
     public bool PlayParticleEffect(int markerImage, int sparkImage, int glowImage)
     {
         int* images = stackalloc int[] { markerImage, sparkImage, glowImage };
@@ -78,6 +117,27 @@ public sealed unsafe class GameCanvas
             text.AsSpan().CopyTo(new Span<char>(data + sizeof(NodeSpec), text.Length));
             return checked((int)Call(Command.AddNode, data, request.Length));
         }
+    }
+
+    public void HitArea(int x, int y, int width, int height, int action)
+    {
+        int* request = stackalloc int[] { x, y, width, height, action };
+        Call(Command.AddHitArea, request, 5 * sizeof(int));
+    }
+
+    public int ParallaxImage(int image, int x, int y, int width, int height, int page = -1)
+        => ParallaxImage(image, x, y, width, height, page, -1);
+
+    public int ParallaxImage(int image, int x, int y, int width, int height, int page, int action)
+    {
+        var spec = new NodeSpec(x, y, width, height, page, action, image, 0, 0);
+        return checked((int)Call(Command.AddParallaxImage, &spec, sizeof(NodeSpec)));
+    }
+
+    public void ParallaxHitArea(int x, int y, int width, int height, int action)
+    {
+        int* request = stackalloc int[] { x, y, width, height, action };
+        Call(Command.AddParallaxHitArea, request, 5 * sizeof(int));
     }
 
     public int NativeImage(int sprite, int x, int y, int width, int height, int action = -1)

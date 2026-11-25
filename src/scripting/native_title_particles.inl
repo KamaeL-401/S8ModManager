@@ -41,18 +41,68 @@ struct TitleRimOutput {
   ComPtr<ID3D11Buffer> parameters;
   std::chrono::steady_clock::time_point started;
   float seconds{};
+  ComPtr<ID3D11ShaderResourceView> flow;
+  UINT width{1920}, height{1080};
+  // A canvas shader layer (RevealInk) also carries the caller's constants after the 16-byte header and the
+  // code it was made from, so a restart on the same picture keeps the compiled shader and output texture.
+  // hold: keep running after `seconds` (ink that keeps flowing); otherwise the picture's own texture
+  // comes back once the time is up.
+  std::vector<std::byte> constants, code;
+  bool hold{};
 };
 
 std::atomic<std::shared_ptr<TitleRimOutput>> title_rim_output;
+// Canvas shader layers, one per source picture. Both views of the picture (linear and sRGB) are keys.
+std::mutex reform_ink_mutex;
+std::unordered_map<ID3D11ShaderResourceView *, std::shared_ptr<TitleRimOutput>> reform_ink_outputs;
+std::atomic<bool> reform_ink_active{};
+
+void clear_reform_ink() {
+  std::scoped_lock lock(reform_ink_mutex);
+  reform_ink_outputs.clear();
+  reform_ink_active = false;
+}
+
+// 화면이 검게 덮인 동안 시작한 먹은 밝아질 때 처음부터 번지게 한다.
+void restart_reform_ink_clock() {
+  std::scoped_lock lock(reform_ink_mutex);
+  const auto now = std::chrono::steady_clock::now();
+  for (auto &[view, ink] : reform_ink_outputs)
+    ink->started = now;
+}
+
+std::shared_ptr<TitleRimOutput> find_reform_ink(ID3D11ShaderResourceView *view) {
+  if (!reform_ink_active.load(std::memory_order_relaxed))
+    return {};
+  std::scoped_lock lock(reform_ink_mutex);
+  const auto found = reform_ink_outputs.find(view);
+  if (found == reform_ink_outputs.end())
+    return {};
+  auto ink = found->second;
+  if (!ink->hold &&
+      std::chrono::duration<float>(std::chrono::steady_clock::now() - ink->started).count() >= ink->seconds) {
+    reform_ink_outputs.erase(ink->source.Get());
+    if (ink->source_srgb)
+      reform_ink_outputs.erase(ink->source_srgb.Get());
+    reform_ink_active = !reform_ink_outputs.empty();
+    return {};
+  }
+  return ink;
+}
 
 void update_title_rim(ID3D11DeviceContext *context, const TitleRimOutput &rim) {
   const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - rim.started).count();
   const double angle = std::fmod(elapsed, rim.seconds) / rim.seconds * 6.283185307179586;
-  const float parameters[4]{static_cast<float>(std::sin(angle)), static_cast<float>(std::cos(angle)), 0, 0};
+  // Header: sine and cosine of the turn, progress (elapsed / seconds, not clamped) and elapsed seconds.
+  const float parameters[4]{static_cast<float>(std::sin(angle)), static_cast<float>(std::cos(angle)),
+                            static_cast<float>(elapsed / rim.seconds), static_cast<float>(elapsed)};
   D3D11_MAPPED_SUBRESOURCE mapped{};
   if (FAILED(context->Map(rim.parameters.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
     return;
   std::memcpy(mapped.pData, parameters, sizeof(parameters));
+  if (!rim.constants.empty())
+    std::memcpy(static_cast<std::byte *>(mapped.pData) + sizeof(parameters), rim.constants.data(),
+                rim.constants.size());
   context->Unmap(rim.parameters.Get(), 0);
   ID3D11ShaderResourceView *empty = nullptr;
   original_particle_bind(context, 0, 1, &empty);
@@ -60,12 +110,13 @@ void update_title_rim(ID3D11DeviceContext *context, const TitleRimOutput &rim) {
   ComPtr<ID3D11ComputeShader> shader;
   ID3D11ClassInstance *instances[256]{};
   UINT instance_count = 256;
-  ComPtr<ID3D11ShaderResourceView> view;
+  ComPtr<ID3D11ShaderResourceView> view, previous_flow;
   ComPtr<ID3D11UnorderedAccessView> target;
   ComPtr<ID3D11SamplerState> sampler;
   ComPtr<ID3D11Buffer> buffer;
   context->CSGetShader(&shader, instances, &instance_count);
   context->CSGetShaderResources(0, 1, &view);
+  if (rim.flow) context->CSGetShaderResources(1, 1, &previous_flow);
   context->CSGetUnorderedAccessViews(0, 1, &target);
   context->CSGetSamplers(0, 1, &sampler);
   context->CSGetConstantBuffers(0, 1, &buffer);
@@ -75,7 +126,9 @@ void update_title_rim(ID3D11DeviceContext *context, const TitleRimOutput &rim) {
   context->CSSetUnorderedAccessViews(0, 1, rim.target.GetAddressOf(), nullptr);
   context->CSSetSamplers(0, 1, rim.sampler.GetAddressOf());
   context->CSSetConstantBuffers(0, 1, rim.parameters.GetAddressOf());
-  context->Dispatch(120, 68, 1);
+  if (rim.flow) context->CSSetShaderResources(1, 1, rim.flow.GetAddressOf());
+  context->Dispatch((rim.width + 15) / 16, (rim.height + 15) / 16, 1);
+  if (rim.flow) context->CSSetShaderResources(1, 1, previous_flow.GetAddressOf());
 
   // Unbind the output before restoring so it can be read by the draw that follows.
   ID3D11UnorderedAccessView *no_target = nullptr;
@@ -193,7 +246,10 @@ void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context,
     return;
   }
   const auto output = title_particle_output.load();
-  const auto rim = title_rim_output.load();
+  auto rim = title_rim_output.load();
+  if (start == 0 && count && views && views[0])
+    if (auto ink = find_reform_ink(views[0]))
+      rim = std::move(ink);
   if (rim && context == rim->context.Get() && start == 0 && count != 0 &&
       count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && views && views[0] &&
       (views[0] == rim->source.Get() || views[0] == rim->source_srgb.Get())) {
@@ -300,20 +356,61 @@ bool install_title_render_hooks(ID3D11DeviceContext *context) {
   return true;
 }
 
-bool start_title_rim(void *texture, int milliseconds, std::span<const std::byte> code) {
+bool start_title_rim(void *texture, int milliseconds, std::span<const std::byte> code, void *flow_texture = nullptr,
+                     std::span<const std::byte> constants = {}, bool hold = false) {
   auto rim = std::make_shared<TitleRimOutput>();
   rim->source = native_field<ID3D11ShaderResourceView *>(texture, 0x08);
   rim->source_srgb = native_field<ID3D11ShaderResourceView *>(texture, 0x10);
   if (!rim->source)
     return false;
+  rim->seconds = milliseconds / 1000.0f;
+  rim->hold = hold;
+  rim->constants.assign(constants.begin(), constants.end());
+  rim->code.assign(code.begin(), code.end());
+  const auto buffer_size = static_cast<UINT>((16 + constants.size() + 15) / 16 * 16);
   ComPtr<ID3D11Device> device;
   rim->source->GetDevice(&device);
   device->GetImmediateContext(&rim->context);
-  if (FAILED(device->CreateComputeShader(code.data(), code.size(), nullptr, &rim->shader)))
+  if (flow_texture) {
+    rim->flow = native_field<ID3D11ShaderResourceView *>(flow_texture, 0x08);
+    if (!rim->flow)
+      return false;
+    // The same picture started again with the same shader keeps its shader and output texture.
+    std::shared_ptr<TitleRimOutput> previous;
+    {
+      std::scoped_lock lock(reform_ink_mutex);
+      if (const auto found = reform_ink_outputs.find(rim->source.Get()); found != reform_ink_outputs.end())
+        previous = found->second;
+    }
+    if (previous && previous->code == rim->code) {
+      rim->shader = previous->shader;
+      rim->image = previous->image;
+      rim->target = previous->target;
+      rim->sampler = previous->sampler;
+      rim->width = previous->width;
+      rim->height = previous->height;
+      D3D11_BUFFER_DESC existing{};
+      previous->parameters->GetDesc(&existing);
+      if (existing.ByteWidth == buffer_size)
+        rim->parameters = previous->parameters;
+    }
+  }
+  if (!rim->shader && FAILED(device->CreateComputeShader(code.data(), code.size(), nullptr, &rim->shader)))
     return false;
   D3D11_TEXTURE2D_DESC desc{};
-  desc.Width = 1920;
-  desc.Height = 1080;
+  if (flow_texture && !rim->image) {
+    ComPtr<ID3D11Resource> resource;
+    ComPtr<ID3D11Texture2D> image;
+    rim->source->GetResource(&resource);
+    if (FAILED(resource.As(&image)))
+      return false;
+    image->GetDesc(&desc);
+    rim->width = desc.Width;
+    rim->height = desc.Height;
+    desc = {};
+  }
+  desc.Width = rim->width;
+  desc.Height = rim->height;
   desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
   desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
   desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
@@ -322,21 +419,31 @@ bool start_title_rim(void *texture, int milliseconds, std::span<const std::byte>
   sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
   sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
   D3D11_BUFFER_DESC buffer{};
-  buffer.ByteWidth = 16;
+  buffer.ByteWidth = buffer_size;
   buffer.Usage = D3D11_USAGE_DYNAMIC;
   buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
   buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-  ComPtr<ID3D11Texture2D> projected;
-  if (FAILED(device->CreateTexture2D(&desc, nullptr, &projected)) ||
-      FAILED(device->CreateShaderResourceView(projected.Get(), nullptr, &rim->image)) ||
-      FAILED(device->CreateUnorderedAccessView(projected.Get(), nullptr, &rim->target)) ||
-      FAILED(device->CreateSamplerState(&sampler, &rim->sampler)) ||
-      FAILED(device->CreateBuffer(&buffer, nullptr, &rim->parameters)) ||
+  if (!rim->image) {
+    ComPtr<ID3D11Texture2D> projected;
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, &projected)) ||
+        FAILED(device->CreateShaderResourceView(projected.Get(), nullptr, &rim->image)) ||
+        FAILED(device->CreateUnorderedAccessView(projected.Get(), nullptr, &rim->target)) ||
+        FAILED(device->CreateSamplerState(&sampler, &rim->sampler)))
+      return false;
+  }
+  if ((!rim->parameters && FAILED(device->CreateBuffer(&buffer, nullptr, &rim->parameters))) ||
       !install_title_render_hooks(rim->context.Get()))
     return false;
-  rim->seconds = milliseconds / 1000.0f;
   rim->started = std::chrono::steady_clock::now();
-  title_rim_output.store(std::move(rim));
+  if (!flow_texture) {
+    title_rim_output.store(std::move(rim));
+    return true;
+  }
+  std::scoped_lock lock(reform_ink_mutex);
+  if (rim->source_srgb)
+    reform_ink_outputs[rim->source_srgb.Get()] = rim;
+  reform_ink_outputs[rim->source.Get()] = std::move(rim);
+  reform_ink_active = true;
   return true;
 }
 

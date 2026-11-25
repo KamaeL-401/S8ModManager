@@ -18,8 +18,10 @@ public sealed record ResearchProject(
 public readonly record struct ResearchCandidate(string Scheme, bool Known, int Stock, int StockLimit);
 
 // Period 는 지원을 마지막으로 받은 임무지원의 때(연*12+월)다.
+public sealed record TechniqueStock(int Points = 0, int Books = 0, string[]? Opened = null);
 public sealed record ResearchState(IReadOnlyList<ResearchProject> Projects, int Period = 0)
 {
+    public Dictionary<byte, TechniqueStock> Techniques { get; init; } = [];
     public static ResearchState Empty { get; } = new([]);
 }
 
@@ -31,6 +33,34 @@ public sealed record ResearchMonthResult(ResearchState State, IReadOnlyList<Rese
 
 public static class SchemeResearch
 {
+    public const int BookPoints = 1000;
+
+    public static ResearchState UnlockTechnique(ResearchState state, byte force, string key,
+        IReadOnlyList<string> prerequisites)
+    {
+        if (!state.Techniques.TryGetValue(force, out var stock) || stock.Books == 0)
+            return state;
+        var opened = stock.Opened ?? [];
+        if (opened.Contains(key) || prerequisites.Any(required => !opened.Contains(required)))
+            return state;
+        return state with { Techniques = new(state.Techniques)
+        {
+            [force] = stock with { Books = stock.Books - 1, Opened = [.. opened, key] },
+        } };
+    }
+
+    internal static ResearchState CreditTechnique(ResearchState state, byte force, int gain)
+    {
+        var stock = state.Techniques.GetValueOrDefault(force) ?? new TechniqueStock();
+        int total = stock.Points + gain;
+        int points = total % BookPoints;
+        return state with
+        {
+            Techniques = new(state.Techniques) { [force] = stock with { Points = points, Books = stock.Books + total / BookPoints } },
+            Projects = [.. state.Projects.Select(p => p.Track == ResearchTrack.Technique && p.Force == force
+                ? p with { Points = points } : p)],
+        };
+    }
     // 초안(2026-11-24): 지력 80 두 명이 한 달에 쌓는 점수를 예전 「1개월」로 본다.
     public const int PointsPerMonth = 160;
     public const int MaxResearchers = 2;
@@ -70,19 +100,6 @@ public static class SchemeResearch
     public static IReadOnlyList<(string Scheme, bool Prepare)> Choices(IReadOnlyList<ResearchCandidate> schemes) =>
         [.. schemes.Where(each => !each.Known || each.Stock < each.StockLimit).Select(each => (each.Scheme, each.Known))];
 
-    // 지금 목표의 다음 것. 끝이면 처음으로 돌고, 지금 목표가 목록에 없으면 처음 것이다. 고를 것이 없으면 null.
-    public static (string Scheme, bool Prepare)? ChoiceAfter(IReadOnlyList<(string Scheme, bool Prepare)> choices,
-        string? target, bool prepare)
-    {
-        if (choices.Count == 0)
-            return null;
-        int at = -1;
-        for (int index = 0; index < choices.Count; ++index)
-            if (choices[index] == (target, prepare))
-                at = index;
-        return choices[(at + 1) % choices.Count];
-    }
-
     // 태수가 목표를 바꾼다. 지원한 장수는 그대로 남고 점수는 0 에서 다시 쌓인다. kept(화면을 열 때의 연구)가 같은
     // 목표이면 되돌아온 것이므로 그 점수와 목표치를 되살린다.
     public static ResearchState Retarget(ResearchState state, byte force, ushort city, ResearchTrack track,
@@ -115,6 +132,10 @@ public static class SchemeResearch
     // 초안(2026-11-24): 한 번 실행이 임무실적에 더하는 값. 지력 80 이면 8, 분기 목표(30)는 네 번이면 찬다.
     public static int ExecutionRecord(Researcher researcher) => Math.Max(1, Execution(researcher) / 3);
 
+    // 초안(2026-11-24): 주인공이 아닌 연구자가 한 달에 얻는 임무실적. 연구하는 도시는 기술이 상한이라 게임이 주는
+    // 실적이 0 이므로 풍운이 채운다. 지력 80 이면 10, 석 달이면 분기 목표(30)가 찬다.
+    public static int MonthlyRecord(Researcher researcher) => Math.Max(1, Contribution(researcher) / 8);
+
     public static ResearchProject? ProjectOf(ResearchState state, ushort officer) =>
         state.Projects.FirstOrDefault(project => project.Officers.Contains(officer));
 
@@ -122,14 +143,16 @@ public static class SchemeResearch
     public static int LinkBonus(Researcher researcher) => Execution(researcher) / 2;
 
     // 연구에 지원한 장수가 공방에서 한 번 실행했다. 지원한 연구가 없으면 같은 상태를 돌려준다.
-    public static ResearchState Execute(ResearchState state, Researcher researcher, bool linked = false) =>
-        ProjectOf(state, researcher.Officer) is not { } project
-            ? state
-            : state with
-            {
-                Projects = [.. state.Projects.Select(each =>
-                    each == project ? each with { Points = each.Points + Execution(researcher) + (linked ? LinkBonus(researcher) : 0) } : each)],
-            };
+    public static ResearchState Execute(ResearchState state, Researcher researcher, bool linked = false)
+    {
+        if (ProjectOf(state, researcher.Officer) is not { } project)
+            return state;
+        int gain = Execution(researcher) + (linked ? LinkBonus(researcher) : 0);
+        if (project.Track == ResearchTrack.Technique)
+            return CreditTechnique(state, project.Force, gain);
+        return state with { Projects = [.. state.Projects.Select(each =>
+            each == project ? each with { Points = each.Points + gain } : each)] };
+    }
 
     public static bool IsResearcher(ResearchState state, ushort officer) =>
         state.Projects.Any(project => project.Officers.Contains(officer));
@@ -174,7 +197,7 @@ public static class SchemeResearch
     public static ResearchState StartPeriod(ResearchState state, int period) =>
         state.Period == period
             ? state
-            : new([.. state.Projects.Select(project => project with { Officers = [] })], period);
+            : state with { Projects = [.. state.Projects.Select(project => project with { Officers = [] })], Period = period };
 
     // 한 달 뒤의 점수.
     public static int Forecast(ResearchProject project, IEnumerable<Researcher> researchers) =>
@@ -187,7 +210,10 @@ public static class SchemeResearch
     // 한 달을 진행한다. 지원한 장수의 기여를 더한다. 지원은 그대로 둔다. lookup 이 null 을 주는 장수는 기여하지 않는다.
     public static ResearchMonthResult Advance(ResearchState state, Func<ushort, Researcher?> lookup)
     {
-        var advanced = state.Projects.Select(project => project with
+        foreach (var group in state.Projects.Where(p => p.Track == ResearchTrack.Technique).GroupBy(p => p.Force))
+            state = CreditTechnique(state, group.Key, group.SelectMany(p => p.Officers)
+                .Select(lookup).OfType<Researcher>().Sum(Contribution));
+        var advanced = state.Projects.Select(project => project.Track == ResearchTrack.Technique ? project : project with
         {
             Points = Forecast(project, project.Officers.Select(lookup).OfType<Researcher>()),
         }).ToList();

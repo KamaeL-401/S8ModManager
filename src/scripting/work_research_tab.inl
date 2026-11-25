@@ -12,7 +12,7 @@ constexpr std::uintptr_t work_suggest_vtable = 0x271AAD8, work_decide_vtable = 0
 constexpr std::size_t work_first_card = 0x1D8, work_last_card = 0x220; // 임무 1..5, then 단련 1..5
 
 ui_detail::Hook work_decide_tab_hook{}, work_decide_build_hook{}, work_select_hook{}, work_detail_callback_hook{},
-    work_detail_hook{}, work_refresh_hook{}, work_suggest_fill_hook{};
+    work_refresh_hook{}, work_suggest_fill_hook{};
 ui_detail::Hook work_tab_changed_hook{}, work_build_hook{}, work_apply_hook{}, work_callback_hook{}, work_assign_hook{}, work_exec_person_hook{},
     work_exec_exit_hook{}, work_name_hook{}, work_exec_name_hook{}, work_result_hook{}, work_forecast_hook{},
     work_coop_hook{};
@@ -84,6 +84,67 @@ void work_window_slots(void *pane, const void *slots, void *owner) {
       pane, extended, work_game_slots + work_research_cards, owner);
 }
 
+// A research card under a governing player carries one more button, 「목표 선택」, in the gap between the
+// candidates' names and the line above the forecast. Its slot is a copy of the 「선택」 button's (0x22), moved
+// up and made thinner; the card's own build (1E955F0) hands its 39 slots to the slot builder, whose hook asks here.
+constexpr int work_card_slots = 0x27, work_apply_slot = 0x22, work_target_rise = 141, work_target_height = 36;
+bool work_target_slot_wanted = false;
+NativeMenuControl work_target_control{};
+
+bool work_card_slot_list(void *group, const NativeMenuControl *controls, void *owner) {
+  if (!work_target_slot_wanted)
+    return false;
+  std::array<NativeMenuControl, work_card_slots + 1> extended;
+  std::copy_n(controls, work_card_slots, extended.begin());
+  auto &target = extended[work_card_slots] = controls[work_apply_slot];
+  target.y -= work_target_rise;
+  target.height = work_target_height;
+  work_target_control = target;
+  reinterpret_cast<void (*)(void *, const NativeMenuControl *, int, void *)>(menu_factory_hook.original)(
+      group, extended.data(), work_card_slots + 1, owner);
+  return true;
+}
+
+// The button is made as 1E98079..1E98154 makes the card's 「선택」 (a CtrlToggleButton: 0x1E8 bytes, base
+// constructor E8E00, table 25B63C0, 16945C0 with its place, then onto its slot). Pressing it asks the mod for
+// the card's targets (action 4).
+void add_work_target_button(void *card, int index) {
+  const auto module = native_ui_module;
+  auto *button = reinterpret_cast<void *(*)(std::size_t)>(module + 0xEE70)(0x1E8);
+  if (!button)
+    return;
+  std::memset(button, 0, 0x1E8);
+  reinterpret_cast<void *(*)(void *)>(module + 0xE8E00)(button);
+  native_field<std::uintptr_t>(button, 0) = module + 0x25B63C0;
+  const auto &place = work_target_control;
+  reinterpret_cast<void (*)(void *, int, int, int, int, void *)>(module + 0x16945C0)(
+      button, place.x, place.y, place.width, place.height, card);
+  auto *parts = reinterpret_cast<std::byte *>(card) + 0x140;
+  reinterpret_cast<void (*)(void *, int, void *, int, int, int)>(module + 0x1D16AA0)(parts, work_card_slots, button,
+                                                                                    0x14, 1, 0);
+  reinterpret_cast<void (*)(void *, int)>(module + 0x1D15610)(parts, work_card_slots);
+  native_field<int>(button, 0x8C) = 1;
+  native_field<int>(button, 0x88) = work_research_kind + index;
+  reinterpret_cast<void (*)(void *, const wchar_t *)>(native_field<std::uintptr_t *>(button, 0)[0x298 / 8])(
+      button, L"목표 선택");
+  // The mod answers with a dialog of its own, so the press opens a session as a menu's does (dispatch_menu_action).
+  std::function<void(void *)> clicked = [index](void *) {
+    if (!work_research_window || !work_research_governor || native_ui_active.load(std::memory_order_acquire))
+      return;
+    {
+      std::lock_guard lock(native_ui_mutex);
+      if (!native_ui_publication.ready)
+        return;
+      native_ui_session.source = native_ui_publication;
+    }
+    native_ui_active.store(true, std::memory_order_release);
+    dispatch_mod_event(Event::WorkResearchRequested, 4 | (index << 8));
+    if (native_ui_session.frames.empty())
+      native_ui_active.store(false, std::memory_order_release);
+  };
+  reinterpret_cast<void (*)(void *, int, void *)>(module + 0xEF40)(button, 0x7FFFFFFE, &clicked);
+}
+
 void show_work_card(void *card, bool visible) {
   reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(card, 0)[0x108 / 8])(card, visible);
 }
@@ -98,8 +159,11 @@ void *make_work_research_card(void *window, int index, bool governor) {
   if (!card)
     return nullptr;
   reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1E98C90)(card);
+  const bool choose_target = governor && index < 2;
+  work_target_slot_wanted = choose_target;
   reinterpret_cast<void (*)(void *, int, int, void *)>(native_ui_module + 0x1E955F0)(card, work_card_x[index],
                                                                                     work_card_y, window);
+  work_target_slot_wanted = false;
   reinterpret_cast<void (*)(void *, int, void *, int, int)>(native_ui_module + 0x1D16AA0)(
       reinterpret_cast<std::byte *>(window) + 0x140, work_game_slots + index, card, 0x14, 1);
   reinterpret_cast<void (*)(void *, std::uint8_t)>(native_ui_module + 0x1E92560)(card, 3);
@@ -118,8 +182,8 @@ void *make_work_research_card(void *window, int index, bool governor) {
   native_field<std::uint8_t>(card, 0x220) = static_cast<std::uint8_t>(work_research_kind + index);
   if (auto *apply = native_field<void *>(card, 0x1A0))
     native_field<int>(apply, 0x88) = work_research_kind + index;
-  if (auto *detail = native_field<void *>(card, 0x1A8)) // the 돋보기 hands over its own copy of the kind
-    native_field<int>(detail, 0x88) = work_research_kind + index;
+  if (choose_target)
+    add_work_target_button(card, index);
   show_work_card(card, false);
   return card;
 }
@@ -206,6 +270,9 @@ bool work_research_held() {
 
 // 175DBD0 and 17983F0 give a work's name (1..5) to the dialogue lines and to the execution window.
 const wchar_t *native_work_name(std::uint8_t kind) {
+  // The list a research card opened is 기술's own: there the work reads 「연구」.
+  if (kind == work_research_duty && work_research_listing)
+    return L"연구";
   if (kind == work_research_duty && work_research_held())
     return work_research_command.c_str();
   return reinterpret_cast<const wchar_t *(*)(std::uint8_t)>(work_name_hook.original)(kind);
@@ -377,9 +444,20 @@ std::optional<std::int64_t> invoke_work_research_service(Operation operation, st
   show(parts, 0x20, text.target && *text.target); // the line under 달성예측
   write(parts, 0x20, text.target ? text.target : L"", 1);
   write(parts, 0x1E, text.forecast ? text.forecast : L"", 1);
-  if (auto *gauge = native_field<void *>(card, 0x1B8))
+  // The head of the card, where the game's cards carry the city's value: points, 「/」, goal (slots 4..6, as
+  // 1E91F13 writes them) and the gauge (162EAC0 now, 162BE40 the forecast). A card with no target shows none.
+  const bool aimed = text.goal > 1;
+  for (int slot = 4; slot <= 6; ++slot)
+    show(parts, slot, aimed);
+  write(parts, 4, std::to_wstring(text.points).c_str(), 1);
+  write(parts, 6, std::to_wstring(text.goal).c_str(), 1);
+  if (auto *gauge = native_field<void *>(card, 0x1B8)) {
+    reinterpret_cast<void (*)(void *, int, int)>(native_ui_module + 0x162EAC0)(gauge, text.points,
+                                                                             std::max(text.goal, 1));
     reinterpret_cast<void (*)(void *, int, int)>(native_ui_module + 0x162BE40)(gauge, text.points,
                                                                              std::max(text.goal, 1));
+    reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(gauge, 0)[0x108 / 8])(gauge, aimed);
+  }
   work_research_applied[target] = argument != 0;
   if (auto *apply = native_field<void *>(card, 0x1A0))
     reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(apply, 0)[0x2E8 / 8])(
@@ -499,35 +577,14 @@ void native_work_select(void *function, const std::uint8_t *kind) {
   original(function, &work_research_duty);
 }
 
-// The 돋보기 of a research card under a governing player: the mod is asked for the card's next target
-// (action 4). The game's own call would open the list of candidates for a work it does not know.
-void native_work_detail(void *function, const std::uint8_t *kind) {
-  if (kind && work_research_window && work_research_governor && *kind >= work_research_kind) {
-    if (*kind < work_research_kind + work_research_cards)
-      dispatch_mod_event(Event::WorkResearchRequested, 4 | ((*kind - work_research_kind) << 8));
-    return;
-  }
-  reinterpret_cast<void (*)(void *, const std::uint8_t *)>(work_detail_hook.original)(function, kind);
-}
-
-// vf 0x2F0 of the window (1E9A8F0): like 1E9AAD0, for the function a card's 돋보기 calls (card +2D8). Its
-// caller is a small thunk of the state's own (the function's +38 is the callable, whose table's third entry it
-// is); the first one seen is hooked.
+// vf 0x2F0 of the window (1E9A8F0): like 1E9AAD0, for the function a card's 돋보기 calls (card +2D8). The
+// 돋보기 keeps the kind 기술 (its own copy at +88), so it opens that work's list of candidates as on the game's card.
 void native_work_detail_callback(void *window, void *function, std::uintptr_t a, std::uintptr_t b) {
-  if (window == work_research_window && work_research_governor && function) {
+  if (window == work_research_window && work_research_governor && function)
     for (void *card : work_research_card)
       if (card)
         reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x10830)(
             reinterpret_cast<std::byte *>(card) + 0x2D8, function);
-    void *callable = native_field<void *>(function, 0x38);
-    if (callable && !work_detail_hook.original)
-      if (const auto hook = ui_detail::create_hook(native_field<void **>(callable, 0)[2],
-                                                   reinterpret_cast<void *>(&native_work_detail))) {
-        work_detail_hook = *hook;
-        if (ui_detail::enable_hook(work_detail_hook) != 0)
-          work_detail_hook = {};
-      }
-  }
   reinterpret_cast<void (*)(void *, void *, std::uintptr_t, std::uintptr_t)>(work_detail_callback_hook.original)(
       window, function, a, b);
 }

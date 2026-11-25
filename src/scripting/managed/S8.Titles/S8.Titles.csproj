@@ -15,7 +15,7 @@
           Link="assets\textures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\*.mesh;assets\wheel-cell-masks.zip;assets\lineage-ceremony-*.zip"
           Link="assets\models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="assets\wheel-body.*.cso;assets\wheel-*.hlsl;assets\ceremony-mesh.hlsl"
+    <None Update="assets\wheel-body.*.cso;assets\wheel-*.hlsl;assets\ceremony-mesh.hlsl;assets\reform-*.hlsl;assets\reform-*.cso"
           Link="assets\shaders\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\lineage-music.wav;assets\title-acquisition.wav"
           Link="assets\sounds\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

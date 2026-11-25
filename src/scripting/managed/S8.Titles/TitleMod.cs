@@ -807,7 +807,7 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
-        if (HandleStartLogoEvent(kind, owner))
+        if (HandleStartLogoEvent(kind, owner, value))
             return;
         if (fundingCanvas?.Owner == owner)
         {

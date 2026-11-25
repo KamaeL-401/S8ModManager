@@ -535,6 +535,7 @@ bool ensure_application(bool refresh = false) {
 }
 
 void work_window_slots(void *pane, const void *slots, void *owner);
+bool work_card_slot_list(void *group, const NativeMenuControl *controls, void *owner);
 void refresh_work_research_command(void *layout);
 
 void native_menu_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
@@ -552,6 +553,9 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
     work_window_slots(group, controls, parent);
     return;
   }
+  // A research card of the work-order window gets a slot for its 「목표 선택」 button.
+  if (type == 0x271AE00 && count == 0x27 && work_card_slot_list(group, controls, parent))
+    return;
   if (opening_private_recruitment && type == 0x25E9878 && count == 18) {
     std::array<NativeMenuControl, 18> expanded;
     std::copy_n(controls, expanded.size(), expanded.begin());

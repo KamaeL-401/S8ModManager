@@ -88,7 +88,8 @@ public enum MenuSurface
     Shrine,
     Tavern,
     Workshop,
-    CouncilPlot // 평정 「계략」 소분류 끝 칸
+    CouncilPlot, // 평정 「계략」 소분류 끝 칸
+    CouncilMilitary // 평정 「군사」 소분류 끝 칸
 }
 
 public sealed unsafe class MenuExtensionComponent : Component

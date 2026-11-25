@@ -521,7 +521,7 @@ namespace s8::scripting {
     std::uint16_t effects[18];
   };
 
-  enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot };
+  enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot, CouncilMilitary };
 
   struct MenuItem {
     MenuSurface surface;

@@ -7,7 +7,7 @@ namespace S8.Scripting;
 // Withdraw: the player chose one of the game's own works, so an application to a card is given up.
 // Linked: a 연계 came off in the research the protagonist just ran; DomesticActivityCompleted follows.
 // The rest come when the protagonist governs the city, so that the screen is the work-order one (임무명령) and
-// a card's button reads 「선택」. Choose: Card's 돋보기 was pressed, which asks for the card's next target.
+// a card's button reads 「선택」. Choose: Card's 「목표 선택」 button was pressed, which asks the mod to let the governor pick the card's target.
 // Assign: through Card's 「선택」 the player ordered Officer to it. Unassign: Officer, a researcher, was ordered
 // something else or nothing. An officer the answer to Assign leaves off the card gets no order.
 // ListOpened: Card's 「선택」 opened the list of officers, which is the game's own for 기술 (SetHeaderCaption
