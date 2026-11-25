@@ -1,0 +1,51 @@
+{
+  "title": "창업 세력의 고유기법",
+  "instruction": "세력을 대표할 기법을 하나 선택하십시오.",
+  "note": "선택한 기법은 개방서 한 권으로 개방합니다.",
+  "cardSize": [
+    512,
+    768
+  ],
+  "textureSize": [
+    512,
+    1024
+  ],
+  "uv": [
+    0,
+    0,
+    1,
+    0.75
+  ],
+  "cards": [
+    {
+      "id": "fortified-hq",
+      "name": "본진강화",
+      "effect": "수비전에서 아군 방어시설이 받는 피해 5% 감소",
+      "states": {
+        "normal": "fortified-hq-normal.g1t",
+        "focus": "fortified-hq-focus.g1t",
+        "selected": "fortified-hq-selected.g1t"
+      }
+    },
+    {
+      "id": "stratagem-stockpile",
+      "name": "비책비축",
+      "effect": "습득한 비책마다 준비 재고 상한 1 증가",
+      "states": {
+        "normal": "stratagem-stockpile-normal.g1t",
+        "focus": "stratagem-stockpile-focus.g1t",
+        "selected": "stratagem-stockpile-selected.g1t"
+      }
+    },
+    {
+      "id": "benevolent-rule",
+      "name": "안민정치",
+      "effect": "치안 60 미만에서 치안 임무 회복량 20% 증가 (60까지)",
+      "states": {
+        "normal": "benevolent-rule-normal.g1t",
+        "focus": "benevolent-rule-focus.g1t",
+        "selected": "benevolent-rule-selected.g1t"
+      }
+    }
+  ]
+}

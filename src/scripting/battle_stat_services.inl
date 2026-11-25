@@ -402,6 +402,8 @@ int march_city_number(void *candidate) {
 // caller's and may be gone by then. Returns origin | destination << 8, 0 when nothing was raised.
 int raise_march_starting(void *march, bool player_formation) {
   auto **const packet = static_cast<void **>(march);
+  // 본진강화: 이 출진의 전투에서 건물을 지키는 쪽은 목적 도시의 주인이다(전투 전에 읽는다).
+  remember_battle_defender(packet && march_city_number(packet[1]) ? packet[1] : nullptr);
   const int origin = packet ? march_city_number(packet[3]) : 0;
   if (!origin)
     return 0;

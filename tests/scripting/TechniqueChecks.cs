@@ -83,10 +83,19 @@ internal static class TechniqueChecks
             "없는 효과 종류를 받아들였습니다.");
         checks += 3;
 
-        // 배포하는 균형 표와 시작 표: 기법 83종 모두 효과가 있고, 시작 표의 기법은 모두 균형 표에 있다.
+        // 배포하는 균형 표와 시작 표: 공통 기법 83종과 고유 기법 7종 모두 효과가 있고, 시작 표의 기법은 모두 균형 표에 있다.
         var shipped = TechniqueBalance.Load(Path.Combine(AppContext.BaseDirectory, "technique-balance.json"));
-        Expect(shipped.Techniques.Count == 83 && shipped.Techniques.Values.All(each => each.Effects.Length > 0),
+        Expect(shipped.Techniques.Count(entry => entry.Value.Lineage is null) == 83 &&
+               shipped.Techniques.Count(entry => entry.Value.Lineage is not null) == 7 &&
+               shipped.Techniques.Values.All(each => each.Effects.Length > 0),
             "배포 균형 표의 기법 수나 효과가 다릅니다.");
+        Expect(shipped.UniqueOf("cao")?.Value.Name == "둔전제" && shipped.UniqueOf("liang")?.Value.Name == "맹습돌격" &&
+               shipped.UniqueOf("liu")?.Value.Name == "한실부흥" && shipped.UniqueOf("sun") is null &&
+               shipped.FounderCandidates.Any(entry => entry.Value.Name == "비책비축") &&
+               shipped.FounderCandidates.Any(entry => entry.Value.Name == "안민정치") &&
+               shipped.FounderCandidates.Any(entry => entry.Value.Name == "본진강화"),
+            "배포 표의 계통별 고유 기법이 다릅니다.");
+        checks += 1;
         var flat = shipped.Techniques.Keys.ToDictionary(key => key, _ => Array.Empty<string>());
         var start = TechniqueStartTable.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "technique-start.json")),
             "시작 표", flat);
@@ -114,6 +123,117 @@ internal static class TechniqueChecks
             new Dictionary<string, string[]> { ["a"] = [], ["b"] = ["a"] }), "선행보다 앞에 적은 기법을 받아들였습니다.");
         checks += 4;
 
+        // 세력 고유 기법: 계통 세력만 열고, 대표 기법을 연 기록은 고유 기법으로 바뀌며, 전법 조건이 걸린다.
+        var uniques = TechniqueBalance.Parse("""
+            {"techniques":{"a":{"effects":[{"kind":"gold","percent":2}]},
+                           "u":{"lineage":"cao","replaces":"a","art":"x",
+                                "effects":[{"kind":"attack","percent":5,"troop":"cavalry","tactics":[4,7]}]}}}
+            """, "시험");
+        var lineageState = ResearchState.Empty with { Techniques = new()
+        {
+            [1] = new TechniqueStock(0, 1, ["a", "b"], "cao"),
+            [2] = new TechniqueStock(0, 1, [], "yuan"),
+        } };
+        Expect(SchemeResearch.UnlockTechnique(lineageState, 2, "u", [], "cao") == lineageState, "다른 계통이 고유 기법을 열었습니다.");
+        Expect(SchemeResearch.UnlockTechnique(lineageState, 1, "u", [], "cao").Techniques[1].Opened!.Contains("u"),
+            "계통 세력이 고유 기법을 열지 못했습니다.");
+        var swappedState = uniques.WithUniqueSwaps(lineageState);
+        Expect(swappedState.Techniques[1].Opened is ["u", "b"] && swappedState.Techniques[2] == lineageState.Techniques[2] &&
+               ReferenceEquals(uniques.WithUniqueSwaps(swappedState), swappedState), "대표 기법이 고유 기법으로 바뀌지 않았습니다.");
+        var charge = new TechniqueBonus(uniques, ["u"]);
+        Expect(charge.BattlePercent(TechniqueEffectKind.Attack, 6, false, 7) == 5 &&
+               charge.BattlePercent(TechniqueEffectKind.Attack, 6, false, 0) == 0 &&
+               charge.BattlePercent(TechniqueEffectKind.Attack, 2, false, 4) == 0, "전법 조건이 다르게 걸렸습니다.");
+        Expect(TechniqueText.Describe(uniques.Techniques["u"].Effects[0]) == "기병 맹돌/돌격 공격 +5%", "전법 효과 문구가 다릅니다.");
+        Rejects(() => TechniqueBalance.Parse("""{"techniques":{"u":{"lineage":"cao","effects":[{"kind":"gold","percent":2}]}}}""", "시험"),
+            "대체할 노드 없는 고유 기법을 받아들였습니다.");
+        checks += 6;
+
+        // 창업 세력: 고르기 전에는 고유 기법이 없고, 고르면 그것 하나만 보이며 바꿀 수 없다.
+        // AI 는 주인공이 군주인 세력을 건너뛰고 고르며, 고른 기법만 열 수 있다.
+        var founders = TechniqueBalance.Parse("""
+            {"techniques":{"a":{"effects":[{"kind":"gold","percent":2}]},"b":{"effects":[{"kind":"gold","percent":2}]},
+                           "s":{"lineage":"founder","replaces":"a","art":"x","effects":[{"kind":"schemeStock","amount":1}]},
+                           "t":{"lineage":"founder","replaces":"b","art":"y","effects":[{"kind":"gold","percent":3}]}}}
+            """, "시험");
+        var founderState = ResearchState.Empty with { Techniques = new() { [4] = new TechniqueStock(0, 2, []) } };
+        Expect(founders.NeedsFounding(founderState.Techniques[4]) && founders.UniquesFor(founderState.Techniques[4]).Count == 0 &&
+               founders.UniqueOf(TechniqueBalance.FounderLineage) is null && !founders.NeedsFounding(lineageState.Techniques[1]),
+            "고르기 전의 창업 세력 판정이 다릅니다.");
+        var picked = founders.WithFounding(founderState, 4, "s");
+        Expect(picked.Techniques[4].Founding == "s" &&
+               founders.UniquesFor(picked.Techniques[4]).Select(entry => entry.Key).SequenceEqual(["s"]) &&
+               ReferenceEquals(founders.WithFounding(picked, 4, "t"), picked) &&
+               ReferenceEquals(founders.WithFounding(lineageState, 1, "s"), lineageState),
+            "창업 고유 기법을 고르지 못했거나 바꿀 수 있습니다.");
+        var opened = SchemeResearch.UnlockTechnique(picked, 4, "s", [], "founder", founders.RivalsOf("s"));
+        Expect(opened.Techniques[4].Opened is ["s"] &&
+               SchemeResearch.UnlockTechnique(opened, 4, "t", [], "founder", founders.RivalsOf("t")) == opened &&
+               SchemeResearch.UnlockTechnique(lineageState, 1, "s", [], "founder") == lineageState,
+            "고른 창업 기법만 여는 규칙이 다릅니다.");
+        var aiFounded = founders.WithAiFoundings(ResearchState.Empty, [4, 5, 6], skip: 6);
+        Expect(aiFounded.Techniques[4].Founding == "s" && aiFounded.Techniques[5].Founding == "t" &&
+               !aiFounded.Techniques.ContainsKey(6),
+            "AI 의 창업 기법 선택이 다릅니다.");
+        Rejects(() => TechniqueBalance.Parse("""
+            {"techniques":{"a":{"effects":[{"kind":"gold","percent":2}]},
+                           "s":{"lineage":"founder","replaces":"a","art":"x","effects":[{"kind":"gold","percent":1}]},
+                           "t":{"lineage":"founder","replaces":"a","art":"y","effects":[{"kind":"gold","percent":1}]}}}
+            """, "시험"), "같은 노드를 차지하는 창업 후보 둘을 받아들였습니다.");
+        checks += 5;
+
+        // 비책비축과 한실부흥: 재고 상한 가산, 명분 20마다 준비 점수 1%(기법이 정한 만큼까지), 분기 첫 달에만 쌓인다.
+        Expect(new TechniqueBonus(founders, ["s"]).SchemeStock == 1 && new TechniqueBonus(founders, ["t"]).SchemeStock == 0,
+            "비책 재고 상한 가산이 다릅니다.");
+        var mandate = new TechniqueBonus(TechniqueBalance.Parse(
+            """{"techniques":{"m":{"effects":[{"kind":"mandate","percent":-5}]}}}""", "시험"), ["m"]);
+        Expect(mandate.MandatePercent(0) == 0 && mandate.MandatePercent(59) == -2 && mandate.MandatePercent(100) == -5 &&
+               new TechniqueBonus(founders, ["s"]).MandatePercent(100) == 0, "명분에 따른 준비 점수 감소가 다릅니다.");
+        Expect(SchemeResearch.Goal(3, 9, -5) == 456 && SchemeResearch.Goal(3, 9) == 480, "준비 목표치 감소가 다릅니다.");
+        Rejects(() => TechniqueBalance.Parse("""{"techniques":{"m":{"effects":[{"kind":"mandate","percent":5}]}}}""", "시험"),
+            "명분 효과의 양수 백분율을 받아들였습니다.");
+        Expect(TechniqueText.Describe(new(TechniqueEffectKind.SchemeStock, Amount: 1)) == "익힌 비책마다 재고 상한 +1",
+            "비책 재고 문구가 다릅니다.");
+        checks += 5;
+
+        // 안민정치: 비율은 더하고 상한은 가장 높은 것, 범위 밖 수치는 받지 않는다.
+        var recovery = new TechniqueBonus(TechniqueBalance.Parse(
+            """{"techniques":{"r":{"effects":[{"kind":"orderRecovery","percent":20,"amount":60}]}}}""", "시험"), ["r"]);
+        Expect(recovery.OrderRecovery == (20, 60) && new TechniqueBonus(founders, ["s"]).OrderRecovery == (0, 0),
+            "치안 회복 가산이 다릅니다.");
+        Rejects(() => TechniqueBalance.Parse(
+                """{"techniques":{"r":{"effects":[{"kind":"orderRecovery","percent":20}]}}}""", "시험"),
+            "상한 없는 치안 회복 효과를 받아들였습니다.");
+        Expect(TechniqueText.Describe(new(TechniqueEffectKind.OrderRecovery, 20, 60)) ==
+               "치안 60 미만에서 치안 회복량 +20%(60까지)", "치안 회복 문구가 다릅니다.");
+        checks += 3;
+
+        // 본진강화: 감소율은 더하고 90% 를 넘지 않는다. 0 이나 음수는 받지 않는다.
+        var fortified = TechniqueBalance.Parse(
+            """{"techniques":{"g":{"effects":[{"kind":"buildingGuard","percent":5}]},"h":{"effects":[{"kind":"buildingGuard","percent":8}]}}}""",
+            "시험");
+        Expect(new TechniqueBonus(fortified, ["g", "h"]).BuildingGuard == 13 && new TechniqueBonus(fortified, []).BuildingGuard == 0,
+            "방어시설 피해 감소가 다릅니다.");
+        Rejects(() => TechniqueBalance.Parse("""{"techniques":{"g":{"effects":[{"kind":"buildingGuard","percent":-5}]}}}""", "시험"),
+            "음수 방어시설 감소를 받아들였습니다.");
+        Expect(TechniqueText.Describe(new(TechniqueEffectKind.BuildingGuard, 5)) == "수비전 아군 방어시설 피해 -5%",
+            "방어시설 문구가 다릅니다.");
+        checks += 3;
+
+        // 계통 채우기와 멸망 세력 지우기.
+        var lineageTable = TechniqueStartTable.Parse("""
+            { "scenarios": { "200001": { "forces": { "521": { "opened": [], "lineage": "cao" } } },
+                             "190001": { "forces": { "522": { "opened": [], "lineage": "yuan" } } } } }
+            """, "시험", new Dictionary<string, string[]>());
+        var filled = lineageTable.FillLineages(ResearchState.Empty with { Techniques = new() { [1] = new TechniqueStock(5) } },
+            new Dictionary<byte, ushort> { [1] = 521, [2] = 522, [3] = 9 });
+        Expect(filled.LineageChecked && filled.Techniques[1] is { Points: 5, Lineage: "cao" } && filled.Techniques[2].Lineage == "yuan" &&
+               !filled.Techniques.ContainsKey(3), "군주로 계통을 채우지 못했습니다.");
+        var dropped = TechniqueStartTable.DropVanished(filled, [1]);
+        Expect(dropped.Techniques.Keys.SequenceEqual([(byte)1]) && ReferenceEquals(TechniqueStartTable.DropVanished(dropped, [1]), dropped),
+            "멸망 세력의 기록을 지우지 못했습니다.");
+        checks += 2;
+
         // 설명판 문구.
         Expect(TechniqueText.Describe(new(TechniqueEffectKind.Attack, 4, Troop: TechniqueTroop.Cavalry)) == "기병 공격 +4%" &&
                TechniqueText.Describe(new(TechniqueEffectKind.Salary, -4)) == "장수 봉록 -4%" &&
@@ -138,8 +258,10 @@ internal static class TechniqueChecks
             "신병종 문구가 다릅니다.");
         Expect(shipped.Techniques.Values.SelectMany(each => each.Effects)
                    .Where(effect => effect.Kind == TechniqueEffectKind.SoldierType).Select(effect => effect.Amount)
-                   .Order().SequenceEqual([17, 18, 19, 20]), "배포 균형 표의 신병종이 넷이 아닙니다.");
-        checks += 6;
+                   .Order().SequenceEqual([17, 18, 19, 20, 21]), "배포 균형 표의 신병종이 hid.dll 넷과 서량철기가 아닙니다.");
+        Expect(TechniqueText.IsHidSoldierType(20) && !TechniqueText.IsHidSoldierType(21) &&
+               guard.BattlePercent(TechniqueEffectKind.Attack, 21, false) == 4, "서량철기가 모드 병종의 기병이 아닙니다.");
+        checks += 7;
 
         // AI 기법 연구: 한 도시에 기여 큰 장수 둘, 다른 연구를 맡은 장수는 빼고, 다른 도시의 예전 기법 연구는 거둔다.
         var busyState = ResearchState.Empty with

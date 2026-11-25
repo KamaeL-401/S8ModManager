@@ -138,10 +138,10 @@ public sealed partial class TitleMod
                 yield return researcher;
     }
 
-    private static ResearchCandidate[] Candidates(ResearchTrack track, SchemeState known, byte force) =>
+    private ResearchCandidate[] Candidates(ResearchTrack track, SchemeState known, byte force) =>
         [.. TrackSchemes(track).Select(scheme => new ResearchCandidate(scheme.Id,
             SchemeWorkshop.Knows(known, force, scheme.Id), SchemeWorkshop.ReservedStock(known, force, scheme.Id),
-            scheme.StockLimit))];
+            SchemeStockLimit(force, scheme)))];
 
     // 목표가 없는 갈래는 SchemeResearch.NextTarget 의 순서로 연구할 비책이나 준비할 비책을 목표로 삼는다. 주인공이
     // 태수이면 임무명령 창의 「목표 선택」으로 바꿀 수 있다(OpenTargetList).
@@ -164,7 +164,8 @@ public sealed partial class TitleMod
                 continue;
             var target = Schemes.First(scheme => scheme.Id == next.Scheme);
             state = SchemeResearch.SetTarget(state, context.Force, context.City, track, target.Id,
-                (next.Prepare ? target.Prepare : target.Research).Months, cities, next.Prepare);
+                (next.Prepare ? target.Prepare : target.Research).Months, cities, next.Prepare,
+                PrepareGoalPercent(state, context.Force, next.Prepare));
         }
         return state;
     }
@@ -203,7 +204,7 @@ public sealed partial class TitleMod
             int months = (choice.Prepare ? scheme.Prepare : scheme.Research).Months;
             // 표의 칸은 비책 일람의 것이다: 재고, 기간, 설명. 아직 모르는 비책은 재고 자리에 「연구」라고 적는다.
             string stock = choice.Prepare
-                ? $"{SchemeWorkshop.ReservedStock(known, context.Force, scheme.Id)}/{scheme.StockLimit}"
+                ? $"{SchemeWorkshop.ReservedStock(known, context.Force, scheme.Id)}/{SchemeStockLimit(context.Force, scheme)}"
                 : "연구";
             return new(index, TargetName(scheme),
                 $"{stock}\t{months}개월\t{scheme.Description.Replace('\n', ' ')}");
@@ -254,7 +255,8 @@ public sealed partial class TitleMod
         var state = SchemeResearch.Retarget(before, context.Force, context.City, track, target.Id,
             (choice.Prepare ? target.Prepare : target.Research).Months, CityCount(context.Force), choice.Prepare,
             researchOpened.FirstOrDefault(project =>
-                project.Force == context.Force && project.City == context.City && project.Track == track));
+                project.Force == context.Force && project.City == context.City && project.Track == track),
+            PrepareGoalPercent(before, context.Force, choice.Prepare));
         if (!ReferenceEquals(state, before))
             SaveResearch(state);
         for (int card = 0; card < GameWorld.WorkResearchCards; ++card)
@@ -430,19 +432,24 @@ public sealed partial class TitleMod
         {
             // 군주는 평정 때 남겨 둔 책을 쓴다. 월말 정산으로 새로 발급한 책은 다음 평정에 건의할 수 있다.
             var player = World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read();
-            var nodes = CouncilReformNodes();
             foreach (var (force, stock) in state.Techniques)
             {
                 if (stock.Books == 0 || (player?.ForceId == force && self.HasValue && player.Value.LordId == self))
                     continue;
-                var opened = (stock.Opened ?? []).ToHashSet();
+                // 계통 세력은 대표 기법 자리가 고유 기법으로 바뀐 나무를 본다. 열 수 있으면 고유 기법을 먼저 연다.
+                // 창업 세력은 처음 열 수 있게 된 후보를 고른다. 고르면 나무가 바뀌므로 책마다 다시 본다.
                 for (int book = 0; book < stock.Books; book++)
                 {
-                    var choice = nodes.FirstOrDefault(node => !opened.Contains(node.Key) && node.Requires.All(opened.Contains));
+                    var current = advanced.Techniques.GetValueOrDefault(force) ?? stock;
+                    var opened = (current.Opened ?? []).ToHashSet();
+                    var choice = ReformNodesFor(current)
+                        .Where(node => !opened.Contains(node.Key) && node.Requires.All(opened.Contains))
+                        .OrderBy(node => techniqueBalance.Techniques.GetValueOrDefault(node.Key)?.Lineage is null ? 1 : 0)
+                        .FirstOrDefault();
                     if (choice is null)
                         break;
-                    advanced = SchemeResearch.UnlockTechnique(advanced, force, choice.Key, choice.Requires);
-                    opened.Add(choice.Key);
+                    advanced = SchemeResearch.UnlockTechnique(advanced, force, choice.Key, choice.Requires,
+                        techniqueBalance.Techniques.GetValueOrDefault(choice.Key)?.Lineage, techniqueBalance.RivalsOf(choice.Key));
                     ProbeSchemeBattle($"군주 기법 개방: 세력 {force} {choice.Name}");
                 }
             }
@@ -458,7 +465,8 @@ public sealed partial class TitleMod
         {
             schemes = project.Prepare
                 ? SchemeWorkshop.AddStock(schemes, project.Force, project.Target,
-                    Schemes.FirstOrDefault(scheme => scheme.Id == project.Target)?.StockLimit ?? 0)
+                    Schemes.FirstOrDefault(scheme => scheme.Id == project.Target) is { } prepared
+                        ? SchemeStockLimit(project.Force, prepared) : 0)
                 : SchemeWorkshop.Learn(schemes, project.Force, project.Target);
             System.Diagnostics.Trace.WriteLine(
                 $"[풍운] {(project.Prepare ? "준비" : "연구")} 완료: 세력 {project.Force} {project.Target}");

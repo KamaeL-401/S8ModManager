@@ -163,6 +163,52 @@ for record in records:
         raise SystemExit(f"효과가 없는 기법: {key} {names[key]}")
     techniques[key] = {"name": names[key], "effects": effects}
 
+# 세력 고유 기법(기획서 6.4). 계통 세력만 개방서 한 권으로 연다. 기법 화면 가지에는 없다.
+# 사병운용(sun)은 효과 훅을 검증한 뒤 더한다.
+# 계통 세력에서는 replaces(계통의 대표 기법) 노드가 이 기법으로 바뀐다. 원소 계통은 대표 기법이 없어 「지역 징병」 자리를 쓴다.
+# art 는 기법 화면 그림 폴더(build_unique_nodes.py 가 reform-bloom/unique/<art> 에 만든다).
+unique = {
+    "s8_unique_tuntian": {"name": "둔전제", "lineage": "cao", "replaces": "3k_main_tech_wood_tier3_agricultural_garrisons",
+                          "art": "tuntian", "effects": [{"kind": "grain", "percent": 5}],
+                          "description": "병사가 둔전을 일구어 스스로 먹을 것을 마련한다. 도시의 군량 수입이 늘어난다."},
+    "s8_unique_mobilization": {"name": "동원술", "lineage": "yuan", "replaces": "3k_main_tech_fire_tier2_regional_levy",
+                               "art": "mobilization", "effects": [{"kind": "troops", "percent": 5}],
+                               "description": "호족과 명문의 연줄로 장정을 모은다. 도시의 정기 병력 수입이 늘어난다."},
+    "s8_unique_fierce_charge": {"name": "맹습돌격", "lineage": "liang", "replaces": "3k_main_tech_fire_tier3_barded_mounts",
+                                "art": "shock-charge",
+                                "effects": [{"kind": "attack", "percent": 5, "troop": "cavalry", "tactics": [4, 7]},
+                                            # 모드가 넓힌 병종 표의 21번(hid.dll 없이 쓴다).
+                                            {"kind": "soldierType", "amount": 21}],
+                                "description": "서량 기병의 거친 돌격을 다듬는다. 기병이 맹돌과 돌격 전법을 쓸 때 공격치가 오른다."},
+    # 한실부흥: 명분은 분기마다 쌓이고, 명분 20마다 비책 준비 점수가 1%씩(최대 5%) 준다(TechniqueBonus 상수).
+    "s8_unique_han_restoration": {"name": "한실부흥", "lineage": "liu", "replaces": "3k_main_tech_earth_tier3_mandate_of_heaven",
+                                  "art": "han-restoration", "effects": [{"kind": "mandate", "percent": -5}],
+                                  "description": "한 황실을 다시 일으킨다는 대의로 사람을 모은다. 분기마다 세력 명분이 쌓이고, "
+                                                 "명분이 높을수록 비책 준비가 빨라진다."},
+    # 창업 세력(시나리오 계통이 없는 세력)은 founder 후보 가운데 하나를 기법 화면에서 열어 고른다.
+    # 건물 피해 계산(1E26A10)을 건물 공격 자리(1E19852)에서 부를 때만 줄인다. 수비측 건물, 목적 도시 주인 세력.
+    "s8_unique_fortified_hq": {"name": "본진강화", "lineage": "founder",
+                               "replaces": "3k_main_tech_fire_tier3_strategic_fortresses",
+                               "art": "fortified-hq", "effects": [{"kind": "buildingGuard", "percent": 5}],
+                               "description": "새로 일어선 세력은 근거지를 먼저 굳힌다. 성을 지킬 때 아군 방어시설이 "
+                                              "받는 피해가 줄어든다."},
+    "s8_unique_stratagem_stockpile": {"name": "비책비축", "lineage": "founder",
+                                      "replaces": "3k_main_tech_water_tier3_divine_manipultation_of_threads",
+                                      "art": "stratagem-stockpile", "effects": [{"kind": "schemeStock", "amount": 1}],
+                                      "description": "새로 일어선 세력이 쓸 꾀를 미리 쌓아 둔다. 익힌 비책마다 준비해 둘 수 있는 "
+                                                     "재고가 하나씩 늘어난다."},
+    # 치안 명령 결과 계산(1798550)에 세력 가산을 건다. 군주의 둔영과 AI 의 치안 명령이 같은 계산을 지난다.
+    "s8_unique_benevolent_rule": {"name": "안민정치", "lineage": "founder",
+                                  "replaces": "3k_main_tech_wood_tier1_agricultural_tax_relief",
+                                  "art": "benevolent-rule",
+                                  "effects": [{"kind": "orderRecovery", "percent": 20, "amount": 60}],
+                                  "description": "새로 일어선 세력은 먼저 백성을 안심시킨다. 치안이 낮은 도시에서 치안을 "
+                                                 "다스리면 더 빨리 회복된다."},
+}
+assert not set(unique) & set(techniques)
+assert all(u["replaces"] in techniques for u in unique.values())
+techniques.update(unique)
+
 (assets / "technique-balance.json").write_text(
     json.dumps({"limits": limits, "techniques": techniques}, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
 
@@ -186,6 +232,14 @@ preferences = {
     "사섭": (["water", "metal", "wood", "earth", "fire"], None),
     "맹획": (["fire", "wood", "earth", "metal", "water"], None),
     "하진": (["earth", "fire", "metal", "wood", "water"], None),
+}
+# 세력 고유 기법의 계통 표식(기획서 6.3): 시나리오 군주로 정하고, 같은 세력의 군주가 바뀌어도 잇는다.
+LINEAGE = {
+    **{n: "cao" for n in ("조조", "조비", "조예", "조방", "조모", "조환")},
+    **{n: "liu" for n in ("유비", "유선")},
+    **{n: "sun" for n in ("손견", "손책", "손권", "손량", "손휴", "손호")},
+    **{n: "yuan" for n in ("원소", "원상", "원담")},
+    **{n: "liang" for n in ("동탁", "이각", "여포", "마등", "마초")},
 }
 ROTATION = [["fire", "wood", "metal", "earth", "water"], ["earth", "metal", "wood", "water", "fire"],
             ["wood", "earth", "fire", "water", "metal"], ["metal", "water", "earth", "fire", "wood"]]
@@ -249,6 +303,8 @@ for line in Path(sys.argv[1]).read_text(encoding="utf8").splitlines():
             count = 0
         count = min(count, len(requires))
         forces[str(ruler["id"])] = {"lord": ruler["name"], "opened": pick(ruler["name"], ruler["id"], count)}
+        if ruler["name"] in LINEAGE:
+            forces[str(ruler["id"])]["lineage"] = LINEAGE[ruler["name"]]
     scenarios[str(number)] = {"name": f"{year}년 {month}월" + (" (가상)" if virtual else ""), "forces": forces}
 
 (assets / "technique-start.json").write_text(

@@ -2,12 +2,14 @@
 // 1·5·9 는 늘 넣고, 나머지는 부대장의 병종 적성 비트(PersonData +1E4, 16비트)로 거른다. 병종 표는
 // world + 5841B8 + 번호*8 에 1~20 까지 있지만, 적성 비트가 16비트라 17~20 은 원래 목록에 들 수 없다.
 // 같은 함수를 부대 상세(1433600)·출진 편제(142E4A0)·자동 편성(1462CC0)이 함께 쓴다.
-// 세력마다 허용한 추가 병종(17~20)을 원래 목록 뒤에 붙인다. 표 칸이 비어 있으면 붙이지 않는다.
+// 세력마다 허용한 추가 병종(hid.dll 의 17~20, 우리 21~29)을 원래 목록 뒤에 붙인다. 표 칸이 비어 있으면 붙이지 않는다.
 ui_detail::Hook soldier_type_list_hook{};
 
 constexpr unsigned first_extra_soldier_type = 17;
 constexpr unsigned last_extra_soldier_type = 20;
 constexpr std::size_t max_force_id = 120;
+// hid.dll 이 채우는 17~20 의 비트.
+constexpr std::uint32_t hid_soldier_type_mask = ((1u << last_extra_soldier_type) - 1) & ~((1u << (first_extra_soldier_type - 1)) - 1);
 // 세력 번호마다 붙일 병종 비트(병종 번호 - 1).
 std::array<std::atomic<std::uint32_t>, max_force_id + 1> force_soldier_types{};
 
@@ -43,14 +45,55 @@ std::byte *soldier_type_text_block{};
 // 목록 훅(게임 스레드)과 세력 허용 설정(스크립트 스레드)이 함께 부른다.
 std::mutex soldier_type_text_mutex;
 
+// [low, high) 안의 빈 영역(MEM_FREE)에 읽기·쓰기 메모리를 잡는다. upward 면 low 쪽부터, 아니면 high 쪽부터 찾는다.
+// 주소를 하나씩 찍어 보면 바로 위가 다른 할당으로 차 있을 때 모두 실패하므로 영역 목록을 따라간다.
+std::byte *allocate_free_region(std::uintptr_t low, std::uintptr_t high, std::size_t bytes, bool upward) {
+  constexpr std::uintptr_t granularity = 0x10000;
+  const auto size = (bytes + granularity - 1) & ~(granularity - 1);
+  MEMORY_BASIC_INFORMATION region{};
+  for (auto cursor = upward ? low : high - 1;
+       cursor >= low && cursor < high && VirtualQuery(reinterpret_cast<void *>(cursor), &region, sizeof(region));) {
+    const auto start = reinterpret_cast<std::uintptr_t>(region.BaseAddress), end = start + region.RegionSize;
+    if (region.State == MEM_FREE) {
+      const auto first = (std::max(start, low) + granularity - 1) & ~(granularity - 1);
+      const auto last = (std::min(end, high) - size) & ~(granularity - 1);
+      if (first + size <= std::min(end, high))
+        if (auto *memory = VirtualAlloc(reinterpret_cast<void *>(upward ? first : last), size, MEM_RESERVE | MEM_COMMIT,
+                                        PAGE_READWRITE))
+          return static_cast<std::byte *>(memory);
+    }
+    if (upward)
+      cursor = end;
+    else if (start == 0)
+      break;
+    else
+      cursor = start - 1;
+  }
+  return nullptr;
+}
+
 // 글자 표 시작보다 뒤, 4GB 안쪽에 글자를 둘 자리를 잡는다(위치가 u32 라서).
 std::byte *soldier_type_text_storage(std::byte *table, std::size_t bytes) {
-  constexpr std::uintptr_t granularity = 0x10000;
-  auto hint = (reinterpret_cast<std::uintptr_t>(table) + granularity) & ~(granularity - 1);
-  for (int attempt = 0; attempt < 0x4000; ++attempt, hint += granularity)
-    if (auto *memory = VirtualAlloc(reinterpret_cast<void *>(hint), bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE))
-      return static_cast<std::byte *>(memory);
-  return nullptr;
+  const auto origin = reinterpret_cast<std::uintptr_t>(table);
+  const auto high = origin + 0xFFFF0000;
+  // 표 위 4GB 는 게임 힙이 거의 다 채우고 있어 64KB 빈 영역이 없을 때가 많다. 같은 힙에서 받은 조각이
+  // 범위 안에 떨어지면 그것을 쓴다(돌려주지 않는다).
+  std::array<HANDLE, 64> heaps{};
+  const auto heap_count = std::min<DWORD>(GetProcessHeaps(static_cast<DWORD>(heaps.size()), heaps.data()),
+                                          static_cast<DWORD>(heaps.size()));
+  for (DWORD i = 0; i < heap_count; ++i) {
+    auto heap = heaps[i];
+    auto *block = static_cast<std::byte *>(HeapAlloc(heap, HEAP_ZERO_MEMORY, bytes));
+    const auto at = reinterpret_cast<std::uintptr_t>(block);
+    if (block && at > origin && at + bytes < high)
+      return block;
+    if (block)
+      HeapFree(heap, 0, block);
+  }
+  auto *memory = allocate_free_region(origin, high, bytes, true);
+  if (!memory)
+    log_trait(L"[병종 이름] 글자를 둘 자리를 얻지 못했습니다.");
+  return memory;
 }
 
 void ensure_soldier_type_names() {
@@ -108,6 +151,289 @@ void ensure_soldier_type_names() {
   }
 }
 
+// ── 넓힌 병종 표 ──
+// 원래 표는 세계 +5841B8 에 0~20 의 21칸으로 고정이고 바로 뒤(+584260)에 다른 표가 붙어 있다. 그래서
+// 세계에서 2GB 안에 칸이 더 많은 표를 새로 잡고, 번호로 표를 읽는 19곳의 변위(세계 기준)와 번호 검사
+// (번호-1 ≤ 0x13, 번호 < 0x15)를 새 표로 돌린다. 0~20 칸은 원래 표를 그대로 베끼므로 원래 기록과
+// hid.dll 이 고친 17~20 기록이 그대로 쓰인다. 원래 표를 통째로 도는 곳(만들기·지우기·저장)은 건드리지 않는다.
+// 21번부터는 우리가 가진 기록이다. 기록 +0xC 는 이름 글자 번호(19276 + 값)라 21~41 은 빈 이름 칸을 쓴다.
+constexpr unsigned soldier_type_capacity = 30;    // 0~29
+constexpr unsigned first_own_soldier_type = 21;
+constexpr std::size_t soldier_type_record_size = 0x28;
+constexpr std::uint32_t soldier_type_table_offset = 0x5841B8;
+constexpr unsigned original_soldier_type_count = 21;
+
+struct SoldierTypeSite {
+  std::uint32_t displacement, below, count; // 변위 4바이트, 0x13 한 바이트, 0x15 한 바이트(모듈 기준)
+};
+constexpr SoldierTypeSite soldier_type_sites[]{
+    {0x62F72F, 0x62F715, 0x62F71E},    {0x62F799, 0x62F77F, 0x62F788},    {0x129923D, 0x1299222, 0x129922B},
+    {0x1353251, 0x1353236, 0x135323F}, {0x1465BC1, 0x1465BA6, 0x1465BAF}, {0x16E22FD, 0x16E22E6, 0x16E22EF},
+    {0x16E79ED, 0x16E79D6, 0x16E79DF}, {0x16E7C68, 0x16E7C58, 0x16E7C61}, {0x170A60F, 0x170A5F8, 0x170A601},
+    {0x171DC89, 0x171DC6A, 0x171DC77}, {0x1CAEE5E, 0x1CAEE47, 0x1CAEE50}, {0x1D5B3C5, 0x1D5B3AA, 0x1D5B3B3},
+    {0x1D5E42F, 0x1D5E40B, 0x1D5E421}, {0x1DB5D3A, 0x1DB5D1B, 0x1DB5D28}, {0x1DD0A4A, 0x1DD0A2B, 0x1DD0A38},
+    {0x1DF9F1A, 0x1DF9EFB, 0x1DF9F08}, {0x1E056E0, 0x1E056C1, 0x1E056CE}, {0x1E3CEC6, 0x1E3CEAF, 0x1E3CEB8},
+    {0x1E40960, 0x1E40949, 0x1E40952},
+};
+
+// 우리 병종: 베낄 원본 병종 번호와 바꿀 값(편제금 +11, 공격 +15, 방어 +16)과 이름.
+struct OwnSoldierType {
+  std::uint8_t id, base, cost, attack, defense;
+  const wchar_t *name;
+};
+constexpr OwnSoldierType own_soldier_types[]{
+    {21, 5, 20, 125, 95, L"서량철기"},
+};
+
+// 우리 병종은 전용 모형이 없어 바탕 병종과 같은 병과의 정예 병종 모형을 빌린다.
+// 육상 병종은 병과마다 넷씩(보병 1~4, 기병 5~8, 궁병 9~12)이고 셋째가 정예(3·7·11)다.
+constexpr std::uint8_t elite_visual(std::uint8_t base) { return static_cast<std::uint8_t>((base - 1) / 4 * 4 + 3); }
+static_assert(elite_visual(1) == 3 && elite_visual(5) == 7 && elite_visual(12) == 11);
+
+ui_detail::Hook soldier_world_create_hook{}, soldier_world_clear_hook{}, soldier_data_load_hook{};
+std::mutex soldier_table_mutex;
+std::byte *soldier_table{};        // 새 표(soldier_type_capacity 칸)
+std::byte *soldier_table_world{};  // 지금 변위가 가리키는 세계(없으면 원래 변위 그대로)
+alignas(16) std::byte own_soldier_records[std::size(own_soldier_types)][soldier_type_record_size]{};
+
+std::byte *soldier_world() {
+  return read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8)).value_or(nullptr);
+}
+
+// 세계에서 변위(부호 있는 32비트) 안의 빈 영역에 표 자리를 잡는다. 위쪽부터, 없으면 아래쪽.
+std::byte *allocate_soldier_table(std::byte *world) {
+  constexpr std::uintptr_t reach = 0x7FF00000;
+  const auto origin = reinterpret_cast<std::uintptr_t>(world);
+  constexpr std::size_t bytes = soldier_type_capacity * sizeof(void *);
+  if (auto *memory = allocate_free_region(origin, origin + reach, bytes, true))
+    return memory;
+  return allocate_free_region(origin > reach ? origin - reach : 0x10000, origin, bytes, false);
+}
+
+// 19곳의 변위와 번호 검사를 이 세계의 새 표로 돌린다. 세계가 바뀌면 다시 돌린다.
+bool point_soldier_sites(std::byte *world) {
+  namespace pw = s8::platform::windows;
+  const auto old_displacement = soldier_table_world
+                                    ? static_cast<std::int32_t>(soldier_table - soldier_table_world)
+                                    : static_cast<std::int32_t>(soldier_type_table_offset);
+  const auto new_displacement = static_cast<std::int32_t>(soldier_table - world);
+  const std::uint8_t old_below = soldier_table_world ? soldier_type_capacity - 2 : 0x13;
+  const std::uint8_t old_count = soldier_table_world ? soldier_type_capacity : 0x15;
+  const std::uint8_t new_below = soldier_type_capacity - 2, new_count = soldier_type_capacity;
+  std::vector<pw::CodePatch> patches;
+  patches.reserve(std::size(soldier_type_sites) * 3);
+  for (const auto &site : soldier_type_sites) {
+    patches.push_back({native_ui_module + site.displacement, std::as_bytes(std::span(&old_displacement, 1)),
+                       std::as_bytes(std::span(&new_displacement, 1))});
+    patches.push_back({native_ui_module + site.below, std::as_bytes(std::span(&old_below, 1)),
+                       std::as_bytes(std::span(&new_below, 1))});
+    patches.push_back({native_ui_module + site.count, std::as_bytes(std::span(&old_count, 1)),
+                       std::as_bytes(std::span(&new_count, 1))});
+  }
+  // 병종 기록의 유효 검사(가상 함수 +48, 16F2280)도 번호-1 ≤ 0x13 이다. 출진 목록은 이게 거짓이면 「---」로 그린다.
+  // 세계와 상관없는 자리라 처음 한 번만 고친다.
+  constexpr std::uintptr_t valid_check = 0x16F2287;
+  constexpr std::uint8_t valid_old = 0x13, valid_new = soldier_type_capacity - 2;
+  if (!soldier_table_world)
+    patches.push_back({native_ui_module + valid_check, std::as_bytes(std::span(&valid_old, 1)),
+                       std::as_bytes(std::span(&valid_new, 1))});
+  const auto result = pw::commit_code_patches(patches);
+  if (!pw::code_patch_succeeded(result)) {
+    log_trait(L"[병종 표] 조회 자리 연결 실패 " + std::to_wstring(static_cast<int>(result)));
+    return false;
+  }
+  soldier_table_world = world;
+  log_trait(L"[병종 표] " + std::to_wstring(soldier_type_capacity) + L"칸으로 넓힘");
+  return true;
+}
+
+// 우리 병종 이름을 비어 있는 이름 칸(19276 + 번호)에 넣는다.
+void ensure_own_soldier_type_names() {
+  static std::byte *names_table{};
+  static std::byte *names_block{};
+  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  if (!header)
+    return;
+  const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
+  const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
+  if (!table_offset || stride < 4)
+    return;
+  std::byte *table = header + table_offset;
+  std::wstring texts;
+  std::vector<std::size_t> starts;
+  for (const auto &type : own_soldier_types) {
+    starts.push_back(texts.size());
+    texts.append(type.name).push_back(L'\0');
+  }
+  if (names_table != table || !names_block) {
+    names_block = soldier_type_text_storage(table, texts.size() * sizeof(wchar_t));
+    names_table = table;
+    if (!names_block)
+      return;
+    std::memcpy(names_block, texts.data(), texts.size() * sizeof(wchar_t));
+  }
+  for (std::size_t i = 0; i < std::size(own_soldier_types); ++i) {
+    auto *slot = table + std::size_t{soldier_type_name_text + own_soldier_types[i].id} * stride;
+    const auto current = read_native<std::uint32_t>(slot).value_or(0);
+    if (current && *reinterpret_cast<const wchar_t *>(table + current))
+      continue;
+    const auto offset = static_cast<std::uint32_t>(names_block + starts[i] * sizeof(wchar_t) - table);
+    DWORD old = 0;
+    if (VirtualProtect(slot, sizeof(offset), PAGE_READWRITE, &old)) {
+      std::memcpy(slot, &offset, sizeof(offset));
+      VirtualProtect(slot, sizeof(offset), old, &old);
+    }
+  }
+}
+
+// 새 표를 원래 표에 맞춘다. 세계를 만들거나 지우거나 병종 자료를 읽은 뒤, 그리고 목록을 만들 때 부른다.
+void sync_soldier_table() {
+  std::lock_guard lock(soldier_table_mutex);
+  auto *world = soldier_world();
+  if (!world)
+    return;
+  if (!soldier_table && !(soldier_table = allocate_soldier_table(world))) {
+    log_trait(L"[병종 표] 새 표 자리를 얻지 못했습니다.");
+    return;
+  }
+  const auto distance = soldier_table - world;
+  if (distance < -0x7FF00000LL || distance > 0x7FF00000LL) {
+    log_trait(L"[병종 표] 새 표가 세계에서 너무 멉니다.");
+    return;
+  }
+  auto **slots = reinterpret_cast<std::byte **>(soldier_table);
+  auto **original = reinterpret_cast<std::byte **>(world + soldier_type_table_offset);
+  std::copy_n(original, original_soldier_type_count, slots);
+  for (std::size_t i = 0; i < std::size(own_soldier_types); ++i) {
+    const auto &type = own_soldier_types[i];
+    std::byte *base = original[type.base];
+    // 원래 기록이 없거나 아직 읽히지 않았으면(공격 0) 우리 칸도 비워 둔다.
+    if (!base || !std::to_integer<int>(base[0x15])) {
+      slots[type.id] = nullptr;
+      continue;
+    }
+    auto *record = own_soldier_records[i];
+    std::memcpy(record, base, soldier_type_record_size);
+    record[0x8] = std::byte{type.id};
+    const std::uint32_t name = type.id;
+    std::memcpy(record + 0xC, &name, sizeof(name));
+    record[0x11] = std::byte{type.cost};
+    record[0x15] = std::byte{type.attack};
+    record[0x16] = std::byte{type.defense};
+    slots[type.id] = record;
+  }
+  if (soldier_table_world != world)
+    point_soldier_sites(world);
+  ensure_own_soldier_type_names();
+}
+
+// ── 전투 모형 ──
+// 전투는 부대의 병종 번호로 모형 칸(육상 1~12, 칸마다 0x2B0)을 고른다. 1D34DB0 은 번호가 1~12 가 아니면
+// 기본 칸을 주는데 21번에는 빈 칸이라 1D3BED2 에서 터진다. 1D3518C 는 「이 그림 병종을 쓰는 부대가 있나」를
+// 찾아 불러올 모형을 정한다. hid.dll 은 1D34DB0(22바이트)·1D3514B(14바이트)를 자기 코드로 바꿔 17~20 을
+// 그림용 번호로 돌린 뒤 원래 자리로 돌아온다. 그래서 그 뒤쪽(1D34DC6, 1D3518C)에서 21번 이후를 그림용
+// 번호로 바꾼다. hid.dll 이 있든 없든 같은 바이트다.
+void install_soldier_visual_sites(std::uintptr_t module) {
+  namespace pw = s8::platform::windows;
+  constexpr std::uint8_t first = first_own_soldier_type, last = soldier_type_capacity - 1;
+  std::array<std::uint8_t, soldier_type_capacity - first_own_soldier_type> visuals{};
+  for (const auto &type : own_soldier_types)
+    visuals[type.id - first] = elite_visual(type.base);
+  const auto pick = module + 0x1D34DC6, pick_back = module + 0x1D34DCF;
+  const auto scan = module + 0x1D3518C, scan_match = module + 0x1D35194, scan_skip = module + 0x1D35199;
+  constexpr std::uint8_t pick_expected[]{0x0F, 0xB6, 0xC2, 0x84, 0xC9, 0x41, 0x0F, 0x44, 0xC5};
+  constexpr std::uint8_t scan_expected[]{0x41, 0x8D, 0x41, 0xFF, 0x3C, 0x13, 0x77, 0x05};
+  // dl = 병종(hid.dll 이 바꾼 뒤), cl = 육상 1~12 인가. eax 는 곧 덮이므로 써도 된다.
+  std::uint8_t pick_code[]{
+      0x80, 0xFA, first,                         // cmp dl, 21
+      0x72, 0x16,                                // jb original
+      0x80, 0xFA, last,                          // cmp dl, 29
+      0x77, 0x11,                                // ja original
+      0x48, 0x8D, 0x05, 0, 0, 0, 0,              // lea rax, [rip + visuals]
+      0x0F, 0xB6, 0x54, 0x10, 0x100 - first,     // movzx edx, byte ptr [rax + rdx - 21]
+      0x84, 0xD2,                                // test dl, dl
+      0x0F, 0x95, 0xC1,                          // setne cl
+      0x0F, 0xB6, 0xC2,                          // original: movzx eax, dl
+      0x84, 0xC9,                                // test cl, cl
+      0x41, 0x0F, 0x44, 0xC5,                    // cmove eax, r13d
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] pick_back
+  };
+  // r9b = 병종(hid.dll 이 바꾼 뒤). 원래 검사 앞에서 21번 이후를 그림용 번호로 바꾼다. eax 는 원래도 덮인다.
+  std::uint8_t scan_code[]{
+      0x41, 0x80, 0xF9, first,                   // cmp r9b, 21
+      0x72, 0x13,                                // jb check
+      0x41, 0x80, 0xF9, last,                    // cmp r9b, 29
+      0x77, 0x0D,                                // ja check
+      0x48, 0x8D, 0x05, 0, 0, 0, 0,              // lea rax, [rip + visuals]
+      0x46, 0x0F, 0xB6, 0x4C, 0x08, 0x100 - first, // movzx r9d, byte ptr [rax + r9 - 21]
+      0x41, 0x8D, 0x41, 0xFF,                    // check: lea eax, [r9 - 1]
+      0x3C, 0x13,                                // cmp al, 0x13
+      0x77, 0x0E,                                // ja skip
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] scan_match
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // skip: jmp [rip] scan_skip
+  };
+  constexpr std::size_t pick_lea = 13, scan_lea = 15;
+  const auto bytes = sizeof(pick_code) + sizeof(scan_code) + visuals.size();
+  const auto stub = pw::allocate_code_near(pick, bytes);
+  if (!stub) {
+    log_trait(L"[병종 표] 전투 모형 연결: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  const auto scan_stub = stub + sizeof(pick_code), table = scan_stub + sizeof(scan_code);
+  const auto pick_rel = static_cast<std::int32_t>(table - (stub + pick_lea + 4));
+  const auto scan_rel = static_cast<std::int32_t>(table - (scan_stub + scan_lea + 4));
+  std::memcpy(pick_code + pick_lea, &pick_rel, sizeof(pick_rel));
+  std::memcpy(pick_code + sizeof(pick_code) - 8, &pick_back, sizeof(pick_back));
+  std::memcpy(scan_code + scan_lea, &scan_rel, sizeof(scan_rel));
+  std::memcpy(scan_code + sizeof(scan_code) - 22, &scan_match, sizeof(scan_match));
+  std::memcpy(scan_code + sizeof(scan_code) - 8, &scan_skip, sizeof(scan_skip));
+  std::memcpy(reinterpret_cast<void *>(stub), pick_code, sizeof(pick_code));
+  std::memcpy(reinterpret_cast<void *>(scan_stub), scan_code, sizeof(scan_code));
+  std::memcpy(reinterpret_cast<void *>(table), visuals.data(), visuals.size());
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), bytes);
+
+  std::uint8_t pick_jump[]{0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90};
+  std::uint8_t scan_jump[]{0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90};
+  const auto pick_jump_rel = static_cast<std::int32_t>(stub - (pick + 5));
+  const auto scan_jump_rel = static_cast<std::int32_t>(scan_stub - (scan + 5));
+  std::memcpy(pick_jump + 1, &pick_jump_rel, sizeof(pick_jump_rel));
+  std::memcpy(scan_jump + 1, &scan_jump_rel, sizeof(scan_jump_rel));
+  const pw::CodePatch patches[]{
+      {pick, std::as_bytes(std::span(pick_expected)), std::as_bytes(std::span(pick_jump))},
+      {scan, std::as_bytes(std::span(scan_expected)), std::as_bytes(std::span(scan_jump))},
+  };
+  const auto result = pw::commit_code_patches(patches);
+  if (pw::code_patch_succeeded(result)) {
+    log_trait(L"[병종 표] 전투 모형 연결 완료");
+  } else {
+    if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
+      pw::free_code(stub);
+    log_trait(L"[병종 표] 전투 모형 연결 실패 " + std::to_wstring(static_cast<int>(result)));
+  }
+}
+
+template <ui_detail::Hook &hook>
+std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
+  const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(hook.original)(a, b, c, d);
+  sync_soldier_table();
+  return result;
+}
+
+void install_soldier_type_table(std::uintptr_t module) {
+  const std::pair<std::uintptr_t, std::pair<void *, ui_detail::Hook *>> bindings[]{
+      {0x16C8DB0, {reinterpret_cast<void *>(&after_soldier_world_change<soldier_world_create_hook>), &soldier_world_create_hook}},
+      {0x16E39B0, {reinterpret_cast<void *>(&after_soldier_world_change<soldier_world_clear_hook>), &soldier_world_clear_hook}},
+      {0x16D7A60, {reinterpret_cast<void *>(&after_soldier_world_change<soldier_data_load_hook>), &soldier_data_load_hook}}};
+  for (const auto &[rva, binding] : bindings)
+    if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + rva), binding.first)) {
+      *binding.second = *hook;
+      if (ui_detail::enable_hook(*binding.second) != 0)
+        *binding.second = {};
+    }
+  install_soldier_visual_sites(module);
+  sync_soldier_table();
+}
+
 void soldier_type_list(std::byte *output, std::byte *person) {
   reinterpret_cast<void (*)(std::byte *, std::byte *)>(soldier_type_list_hook.original)(output, person);
   if (!output || !person)
@@ -116,14 +442,15 @@ void soldier_type_list(std::byte *output, std::byte *person) {
   const auto mask = force ? force_soldier_types[force].load(std::memory_order_relaxed) : 0;
   if (!mask)
     return;
-  ensure_soldier_type_names();
-  auto *world = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8)).value_or(nullptr);
-  if (!world)
+  if (mask & hid_soldier_type_mask)
+    ensure_soldier_type_names();
+  sync_soldier_table();
+  if (!soldier_table)
     return;
-  for (unsigned type = first_extra_soldier_type; type <= last_extra_soldier_type; ++type) {
+  for (unsigned type = first_extra_soldier_type; type < soldier_type_capacity; ++type) {
     if (!(mask & (1u << (type - 1))))
       continue;
-    void *entry = read_native<void *>(world + 0x5841B8 + type * sizeof(void *)).value_or(nullptr);
+    void *entry = read_native<void *>(soldier_table + type * sizeof(void *)).value_or(nullptr);
     if (!entry)
       continue;
     auto *begin = read_native<void **>(output).value_or(nullptr);
@@ -151,10 +478,12 @@ std::optional<std::int64_t> invoke_soldier_type_service(Operation operation, std
   }
   if (target > max_force_id)
     return static_cast<int>(Status::InvalidApi);
-  constexpr std::uint32_t allowed = ((1u << last_extra_soldier_type) - 1) & ~((1u << (first_extra_soldier_type - 1)) - 1);
+  constexpr std::uint32_t allowed = ((1u << (soldier_type_capacity - 1)) - 1) & ~((1u << (first_extra_soldier_type - 1)) - 1);
   force_soldier_types[target].store(static_cast<std::uint32_t>(argument) & allowed, std::memory_order_relaxed);
   // 이미 신병종 부대가 있는 저장을 불러왔을 때도 이름이 보이도록 미리 채운다.
-  if (argument & allowed)
+  if (argument & hid_soldier_type_mask)
     ensure_soldier_type_names();
+  if (argument & allowed & ~hid_soldier_type_mask)
+    sync_soldier_table();
   return 0;
 }

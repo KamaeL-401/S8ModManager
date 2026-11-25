@@ -329,9 +329,10 @@ std::uint64_t council_command_main_step(void *state, void *second, void *third, 
   if (council_main_step.left) {
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1979EA0)(state);
     show_council_frame(true);
-    // Entering sets which commands can be chosen by the game's own table, which turns a mod's off.
-    enable_council_plot();
   }
+  // Entering sets which commands can be chosen by the game's own table, which turns a mod's off. The
+  // original step enters too, so the mod's buttons are turned back on after every step, not only after a mod screen.
+  enable_council_plot();
   council_main_step = {};
   return result;
 }

@@ -1863,6 +1863,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "raid_services.inl"
 #include "duel_services.inl"
 #include "soldier_type_services.inl"
+#include "domestic_gain_services.inl"
+#include "base_defense_services.inl"
 #include "action_cost_services.inl"
 #include "personal_activity_services.inl"
 #include "save_services.inl"
@@ -2025,6 +2027,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_private_troop_hooks(module);
       install_loyalty_penalty_hook(module);
       install_council_plot_menu(module);
+      install_soldier_type_table(module);
+      install_domestic_gain(module);
+      install_base_defense(module);
       install_work_research_tab(module);
       if (const auto chronicle = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1B8BA10),
                                                        reinterpret_cast<void *>(&complete_chronicle_stage))) {

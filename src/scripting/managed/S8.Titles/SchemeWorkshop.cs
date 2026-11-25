@@ -27,9 +27,10 @@ public sealed record SchemeState(
         new(1, [], new Dictionary<string, string[]>(), new Dictionary<string, int>(), null);
 }
 
+// StockBonus: 세력 기법(비책비축)이 더하는 비책 재고 상한.
 public readonly record struct WorkContext(
     byte Force, ushort City, ushort Officer, bool HasAuthority, long CityTechnology, long CityGold,
-    int OfficerActionPoints);
+    int OfficerActionPoints, int StockBonus = 0);
 
 // 월이 바뀔 때 작업마다 호출하는 쪽이 판정해 넘긴다.
 public enum SchemeJobStatus { Active, Paused, Cancelled }
@@ -100,8 +101,9 @@ public static class SchemeWorkshop
         {
             if (!Knows(state, context.Force, scheme.Id))
                 return "먼저 연구를 마쳐야 합니다.";
-            if (ReservedStock(state, context.Force, scheme.Id) >= scheme.StockLimit)
-                return $"재고는 준비 중인 것까지 {scheme.StockLimit}개까지만 둘 수 있습니다.";
+            int limit = scheme.StockLimit + context.StockBonus;
+            if (ReservedStock(state, context.Force, scheme.Id) >= limit)
+                return $"재고는 준비 중인 것까지 {limit}개까지만 둘 수 있습니다.";
         }
 
         var cost = CostOf(scheme, kind);

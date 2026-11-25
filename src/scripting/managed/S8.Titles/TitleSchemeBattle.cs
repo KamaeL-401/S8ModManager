@@ -95,6 +95,23 @@ public sealed partial class TitleMod
             probeReformBook = true;
             ProbeSchemeBattle($"시험용 기법 상태: 세력 {force}, 개방 {prepared.Opened?.Length ?? 0}개, 개방서 {prepared.Books}권, 공방 연구 {prepared.Points}점");
         }
+        // fortify:군주이름 — 그 군주의 세력에 본진강화를 고르고 연 것으로 한 번 둔다(수비전 방어시설 피해 시험용).
+        if (!probeFortified && words.FirstOrDefault(word => word.StartsWith("fortify:")) is { } fortify &&
+            CurrentRulers().FirstOrDefault(pair => OfficerName(pair.Value) == fortify["fortify:".Length..]) is
+                { Value: > 0 } target)
+        {
+            const string key = "s8_unique_fortified_hq";
+            var state = LoadResearch();
+            var stock = state.Techniques.GetValueOrDefault(target.Key) ?? new TechniqueStock();
+            var opened = stock.Opened ?? [];
+            var fortified = state with { Techniques = new(state.Techniques)
+            {
+                [target.Key] = stock with { Founding = key, Opened = opened.Contains(key) ? opened : [.. opened, key] },
+            } };
+            SaveResearch(fortified);
+            probeFortified = true;
+            ProbeSchemeBattle($"시험용 본진강화: 세력 {target.Key} ({fortify["fortify:".Length..]})");
+        }
         if (words.Contains("mine"))
             GrantForProbe(force);
         // hurt: 플레이어 세력의 첫 도시에 부상병 2,000명을 한 번 둔다(치유를 화면에서 보기 위한 시험용).
@@ -121,7 +138,7 @@ public sealed partial class TitleMod
     }
 
     private bool probeHurt;
-    private bool probeReformBook;
+    private bool probeReformBook, probeFortified;
 
     private void GrantForProbe(byte force)
     {

@@ -134,7 +134,7 @@ public sealed partial class TitleMod
         var city = World.City(cityId);
         bool authority = self.LordId == officerId || cityAffiliation.GovernorId == officerId;
         return new WorkContext(force, cityId, officerId, authority, city.Technology, city.Gold,
-            World.Officer(officerId).ActionPoints);
+            World.Officer(officerId).ActionPoints, SchemeStockBonus(force));
     }
 
     // 도시 금과 장수 행동력을 치른다. 하나라도 그대로 적히지 않으면 둘 다 되돌리고 false.

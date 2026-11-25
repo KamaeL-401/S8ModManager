@@ -607,7 +607,7 @@ public sealed partial class TitleMod
             {
                 var city = World.City(pair.city);
                 return new WorkContext(force, pair.city, pair.governor!.Value, true, city.Technology, city.Gold,
-                    World.Officer(pair.governor.Value).ActionPoints);
+                    World.Officer(pair.governor.Value).ActionPoints, SchemeStockBonus(force));
             }).ToList();
         var state = LoadSchemes();
         if (SchemeAi.PlanWork(state, order, contexts) is { } plan && PayWork(plan.Scheme, plan.Kind, plan.Context))

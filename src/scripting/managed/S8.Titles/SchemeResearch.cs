@@ -18,12 +18,17 @@ public sealed record ResearchProject(
 public readonly record struct ResearchCandidate(string Scheme, bool Known, int Stock, int StockLimit);
 
 // Period 는 지원을 마지막으로 받은 임무지원의 때(연*12+월)다.
-public sealed record TechniqueStock(int Points = 0, int Books = 0, string[]? Opened = null);
+// Lineage 는 세력의 계통 표식(technique-start.json)이다. 같은 세력의 군주가 바뀌어도 이어진다. 없으면 창업 세력이다.
+// Mandate 는 한실부흥으로 쌓는 세력 명분(0~100)이다. Founding 은 창업 세력이 고른 고유 기법(기법 키)이다.
+public sealed record TechniqueStock(int Points = 0, int Books = 0, string[]? Opened = null, string? Lineage = null,
+    int Mandate = 0, string? Founding = null);
 public sealed record ResearchState(IReadOnlyList<ResearchProject> Projects, int Period = 0)
 {
     public Dictionary<byte, TechniqueStock> Techniques { get; init; } = [];
     // 시나리오 시작 기법을 넣을지 이미 살펴본 판인가(technique-start.json).
     public bool StartChecked { get; init; }
+    // 계통 표식을 이미 채운 판인가(계통 도입 전의 저장에 한 번 채운다).
+    public bool LineageChecked { get; init; }
     public static ResearchState Empty { get; } = new([]);
 }
 
@@ -37,13 +42,17 @@ public static class SchemeResearch
 {
     public const int BookPoints = 1000;
 
+    // lineage: 고유 기법이면 그 계통. 다른 계통 세력은 열 수 없다(계통이 없는 세력은 창업 세력 계통).
+    // rivals: 함께 열 수 없는 고유 기법(창업 세력의 다른 후보). 하나라도 열었으면 열지 않는다.
     public static ResearchState UnlockTechnique(ResearchState state, byte force, string key,
-        IReadOnlyList<string> prerequisites)
+        IReadOnlyList<string> prerequisites, string? lineage = null, IReadOnlyCollection<string>? rivals = null)
     {
-        if (!state.Techniques.TryGetValue(force, out var stock) || stock.Books == 0)
+        if (!state.Techniques.TryGetValue(force, out var stock) || stock.Books == 0 ||
+            (lineage is not null && TechniqueBalance.LineageOf(stock) != lineage))
             return state;
         var opened = stock.Opened ?? [];
-        if (opened.Contains(key) || prerequisites.Any(required => !opened.Contains(required)))
+        if (opened.Contains(key) || prerequisites.Any(required => !opened.Contains(required)) ||
+            rivals?.Any(opened.Contains) == true)
             return state;
         return state with { Techniques = new(state.Techniques)
         {
@@ -73,10 +82,12 @@ public static class SchemeResearch
     // 약소 보정: 도시가 적은 세력은 목표치가 낮다.
     public const int SmallForceCities = 2, MiddleForceCities = 5;
 
-    public static int Goal(int months, int cityCount)
+    // percent: 목표치 가감(한실부흥의 비책 준비 점수 감소 등, 음수면 줄인다).
+    public static int Goal(int months, int cityCount, int percent = 0)
     {
         int goal = months * PointsPerMonth;
-        return cityCount <= SmallForceCities ? goal / 2 : cityCount <= MiddleForceCities ? goal * 3 / 4 : goal;
+        goal = cityCount <= SmallForceCities ? goal / 2 : cityCount <= MiddleForceCities ? goal * 3 / 4 : goal;
+        return goal * (100 + percent) / 100;
     }
 
     public static int Contribution(Researcher researcher) =>
@@ -105,20 +116,20 @@ public static class SchemeResearch
     // 태수가 목표를 바꾼다. 지원한 장수는 그대로 남고 점수는 0 에서 다시 쌓인다. kept(화면을 열 때의 연구)가 같은
     // 목표이면 되돌아온 것이므로 그 점수와 목표치를 되살린다.
     public static ResearchState Retarget(ResearchState state, byte force, ushort city, ResearchTrack track,
-        string target, int months, int cityCount, bool prepare, ResearchProject? kept = null)
+        string target, int months, int cityCount, bool prepare, ResearchProject? kept = null, int goalPercent = 0)
     {
         var current = Find(state, force, city, track);
         if (current?.Target == target && current.Prepare == prepare)
             return state;
         bool back = kept is not null && kept.Target == target && kept.Prepare == prepare;
-        ResearchProject next = new(force, city, track, target, back ? kept!.Goal : Goal(months, cityCount),
+        ResearchProject next = new(force, city, track, target, back ? kept!.Goal : Goal(months, cityCount, goalPercent),
             back ? kept!.Points : 0, current?.Officers ?? [], prepare);
         return state with { Projects = [.. state.Projects.Where(project => project != current), next] };
     }
 
     // target 이 null 이면 그 갈래의 연구를 비운다. 같은 목표를 다시 지정하면 아무것도 바꾸지 않는다.
     public static ResearchState SetTarget(ResearchState state, byte force, ushort city, ResearchTrack track,
-        string? target, int months, int cityCount, bool prepare = false)
+        string? target, int months, int cityCount, bool prepare = false, int goalPercent = 0)
     {
         var current = Find(state, force, city, track);
         if (current?.Target == target && (target is null || current!.Prepare == prepare))
@@ -126,7 +137,8 @@ public static class SchemeResearch
         var others = state.Projects.Where(project => project != current);
         return target is null
             ? state with { Projects = [.. others] }
-            : state with { Projects = [.. others, new(force, city, track, target, Goal(months, cityCount), 0, [], prepare)] };
+            : state with { Projects = [.. others,
+                new(force, city, track, target, Goal(months, cityCount, goalPercent), 0, [], prepare)] };
     }
 
     public static int Execution(Researcher researcher) => Contribution(researcher) / ExecutionsPerMonth;

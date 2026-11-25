@@ -411,7 +411,8 @@ column_edges = [
 ]
 board = Image.new("RGB",(1120, ((len(records)+7)//8)*90),"#ebe8e0")
 board_draw = ImageDraw.Draw(board)
-colors={"earth":"#937137","fire":"#9c383b","metal":"#6c747d","water":"#416982","wood":"#507657"}
+# 토(행정 개혁, 환관 줄)는 금갈색이면 세력 고유 기법의 금빛 표식과 헷갈려 보라로 둔다.
+colors={"earth":"#6e4a8c","fire":"#9c383b","metal":"#6c747d","water":"#416982","wood":"#507657"}
 for index,(rec,node) in enumerate(zip(records,nodes.values())):
     suffix=f"{index:02}"
     tone=colors[rec["Key"].split("_tech_")[1].split("_")[0]]
@@ -511,7 +512,8 @@ for index,(rec,node) in enumerate(zip(records,nodes.values())):
     lettering(dr,(142,119),rec["Name"],22,"#ffefd0","lm")
     dr.line((90,156,343,156),fill="#ae8c61")
     lines=[]
-    for paragraph in [node["description"],*(e["description"].replace("%+n",f"{e['value']:+g}").replace("%n",str(e["value"])) for e in node.get("originalEffects",[]) if "[[" not in e["description"]), "선행 기법  "+(" · ".join(nodes[k]["name"] for k in rec["Requires"]) or "없음")]:
+    # 원작 효과 줄(설치물·마름쇠·연막 등)은 8 리메이크에 없으므로 싣지 않는다. 실제 효과는 화면이 따로 쓴다.
+    for paragraph in [node["description"], "선행 기법  "+(" · ".join(nodes[k]["name"] for k in rec["Requires"]) or "없음")]:
         line=""
         for char in paragraph:
             if measure(line+char,16)>250:

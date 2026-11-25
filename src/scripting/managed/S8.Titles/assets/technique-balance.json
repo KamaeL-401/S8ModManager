@@ -873,6 +873,107 @@
           "percent": 2
         }
       ]
+    },
+    "s8_unique_tuntian": {
+      "name": "둔전제",
+      "lineage": "cao",
+      "replaces": "3k_main_tech_wood_tier3_agricultural_garrisons",
+      "art": "tuntian",
+      "effects": [
+        {
+          "kind": "grain",
+          "percent": 5
+        }
+      ],
+      "description": "병사가 둔전을 일구어 스스로 먹을 것을 마련한다. 도시의 군량 수입이 늘어난다."
+    },
+    "s8_unique_mobilization": {
+      "name": "동원술",
+      "lineage": "yuan",
+      "replaces": "3k_main_tech_fire_tier2_regional_levy",
+      "art": "mobilization",
+      "effects": [
+        {
+          "kind": "troops",
+          "percent": 5
+        }
+      ],
+      "description": "호족과 명문의 연줄로 장정을 모은다. 도시의 정기 병력 수입이 늘어난다."
+    },
+    "s8_unique_fierce_charge": {
+      "name": "맹습돌격",
+      "lineage": "liang",
+      "replaces": "3k_main_tech_fire_tier3_barded_mounts",
+      "art": "shock-charge",
+      "effects": [
+        {
+          "kind": "attack",
+          "percent": 5,
+          "troop": "cavalry",
+          "tactics": [
+            4,
+            7
+          ]
+        },
+        {
+          "kind": "soldierType",
+          "amount": 21
+        }
+      ],
+      "description": "서량 기병의 거친 돌격을 다듬는다. 기병이 맹돌과 돌격 전법을 쓸 때 공격치가 오른다."
+    },
+    "s8_unique_han_restoration": {
+      "name": "한실부흥",
+      "lineage": "liu",
+      "replaces": "3k_main_tech_earth_tier3_mandate_of_heaven",
+      "art": "han-restoration",
+      "effects": [
+        {
+          "kind": "mandate",
+          "percent": -5
+        }
+      ],
+      "description": "한 황실을 다시 일으킨다는 대의로 사람을 모은다. 분기마다 세력 명분이 쌓이고, 명분이 높을수록 비책 준비가 빨라진다."
+    },
+    "s8_unique_fortified_hq": {
+      "name": "본진강화",
+      "lineage": "founder",
+      "replaces": "3k_main_tech_fire_tier3_strategic_fortresses",
+      "art": "fortified-hq",
+      "effects": [
+        {
+          "kind": "buildingGuard",
+          "percent": 5
+        }
+      ],
+      "description": "새로 일어선 세력은 근거지를 먼저 굳힌다. 성을 지킬 때 아군 방어시설이 받는 피해가 줄어든다."
+    },
+    "s8_unique_stratagem_stockpile": {
+      "name": "비책비축",
+      "lineage": "founder",
+      "replaces": "3k_main_tech_water_tier3_divine_manipultation_of_threads",
+      "art": "stratagem-stockpile",
+      "effects": [
+        {
+          "kind": "schemeStock",
+          "amount": 1
+        }
+      ],
+      "description": "새로 일어선 세력이 쓸 꾀를 미리 쌓아 둔다. 익힌 비책마다 준비해 둘 수 있는 재고가 하나씩 늘어난다."
+    },
+    "s8_unique_benevolent_rule": {
+      "name": "안민정치",
+      "lineage": "founder",
+      "replaces": "3k_main_tech_wood_tier1_agricultural_tax_relief",
+      "art": "benevolent-rule",
+      "effects": [
+        {
+          "kind": "orderRecovery",
+          "percent": 20,
+          "amount": 60
+        }
+      ],
+      "description": "새로 일어선 세력은 먼저 백성을 안심시킨다. 치안이 낮은 도시에서 치안을 다스리면 더 빨리 회복된다."
     }
   }
 }

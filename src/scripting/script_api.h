@@ -300,7 +300,12 @@ namespace s8::scripting {
     // 공방의 「기술」 명령을 연구 명령으로 바꾼다. data = WorkResearchCommand, 없으면(bytes 0) 되돌린다.
     SetWorkResearchCommand,
     // 출진 편제 병종 목록에 붙일 추가 병종(17~20): target = 세력 번호(0 이면 모두 지운다), argument = 비트(병종 번호 - 1).
-    SetForceSoldierTypes
+    SetForceSoldierTypes,
+    // 내정 치안 결과에 세력 가산: target = 세력 번호(0 이면 모두 지운다), argument = 비율(%) | 상한 << 8.
+    // 치안이 상한 미만일 때 오른 양에 비율만큼 더하되, 더한 몫은 상한을 넘지 않는다.
+    SetForcePublicOrderBonus,
+    // 수비전에서 그 세력의 방어시설이 받는 피해 감소: target = 세력 번호(0 이면 모두 지운다), argument = 감소율(0~90 %).
+    SetForceBuildingGuard
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

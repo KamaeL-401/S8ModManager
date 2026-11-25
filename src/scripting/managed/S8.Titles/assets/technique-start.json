@@ -32,7 +32,8 @@
     },
     "551": {
      "lord": "손견",
-     "opened": []
+     "opened": [],
+     "lineage": "sun"
     },
     "694": {
      "lord": "정원",
@@ -142,7 +143,8 @@
      "lord": "동탁",
      "opened": [
       "3k_main_tech_fire_tier0_regional_commissioners"
-     ]
+     ],
+     "lineage": "liang"
     }
    }
   },
@@ -164,7 +166,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "liang"
     },
     "65": {
      "lord": "구성",
@@ -190,7 +193,8 @@
      "lord": "손견",
      "opened": [
       "3k_main_tech_fire_tier0_regional_commissioners"
-     ]
+     ],
+     "lineage": "sun"
     },
     "601": {
      "lord": "장연",
@@ -210,7 +214,8 @@
      "lord": "동탁",
      "opened": [
       "3k_main_tech_fire_tier0_regional_commissioners"
-     ]
+     ],
+     "lineage": "liang"
     }
    }
   },
@@ -232,7 +237,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "liang"
     },
     "925": {
      "lord": "유언",
@@ -262,7 +268,8 @@
      "lord": "손견",
      "opened": [
       "3k_main_tech_fire_tier0_regional_commissioners"
-     ]
+     ],
+     "lineage": "sun"
     },
     "601": {
      "lord": "장연",
@@ -282,7 +289,8 @@
      "lord": "동탁",
      "opened": [
       "3k_main_tech_fire_tier0_regional_commissioners"
-     ]
+     ],
+     "lineage": "liang"
     },
     "932": {
      "lord": "유우",
@@ -301,7 +309,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "771": {
      "lord": "마등",
@@ -310,7 +319,8 @@
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "925": {
      "lord": "유언",
@@ -333,7 +343,8 @@
      "opened": [
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "90": {
      "lord": "하의",
@@ -377,7 +388,8 @@
      "opened": [
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "sun"
     },
     "601": {
      "lord": "장연",
@@ -422,7 +434,8 @@
      "opened": [
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liu"
     },
     "953": {
      "lord": "유표",
@@ -444,7 +457,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "771": {
      "lord": "마등",
@@ -453,7 +467,8 @@
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "925": {
      "lord": "유언",
@@ -485,7 +500,8 @@
      "opened": [
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "90": {
      "lord": "하의",
@@ -529,14 +545,16 @@
      "opened": [
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "cao"
     },
     "551": {
      "lord": "손견",
      "opened": [
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "sun"
     },
     "601": {
      "lord": "장연",
@@ -581,7 +599,8 @@
      "opened": [
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -596,7 +615,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "266": {
      "lord": "공손찬",
@@ -614,7 +634,8 @@
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "925": {
      "lord": "유언",
@@ -646,7 +667,8 @@
      "opened": [
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "90": {
      "lord": "하의",
@@ -679,14 +701,16 @@
      "opened": [
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "cao"
     },
     "551": {
      "lord": "손견",
      "opened": [
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "sun"
     },
     "601": {
      "lord": "장연",
@@ -731,7 +755,8 @@
      "opened": [
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -756,7 +781,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "925": {
      "lord": "유언",
@@ -792,7 +818,8 @@
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "90": {
      "lord": "하의",
@@ -834,7 +861,8 @@
       "3k_main_tech_wood_tier2_government_controlled_granaries",
       "3k_main_tech_wood_tier2_disaster_relief_systems",
       "3k_main_tech_wood_tier3_agricultural_garrisons"
-     ]
+     ],
+     "lineage": "cao"
     },
     "601": {
      "lord": "장연",
@@ -876,7 +904,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liang"
     },
     "932": {
      "lord": "유우",
@@ -890,7 +919,8 @@
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population"
-     ]
+     ],
+     "lineage": "liu"
     },
     "963": {
      "lord": "유요",
@@ -902,7 +932,8 @@
      "lord": "여포",
      "opened": [
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     }
    }
   },
@@ -918,7 +949,8 @@
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "liang"
     },
     "925": {
      "lord": "유언",
@@ -970,7 +1002,8 @@
       "3k_main_tech_wood_tier3_agricultural_garrisons",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "cao"
     },
     "893": {
      "lord": "이각",
@@ -980,7 +1013,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "35": {
      "lord": "원소",
@@ -988,7 +1022,8 @@
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "80": {
      "lord": "왕랑",
@@ -1070,7 +1105,8 @@
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population"
-     ]
+     ],
+     "lineage": "liu"
     },
     "963": {
      "lord": "유요",
@@ -1109,7 +1145,8 @@
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -1151,7 +1188,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "893": {
      "lord": "이각",
@@ -1161,7 +1199,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "80": {
      "lord": "왕랑",
@@ -1209,7 +1248,8 @@
       "3k_main_tech_wood_tier2_government_controlled_granaries",
       "3k_main_tech_wood_tier2_disaster_relief_systems",
       "3k_main_tech_wood_tier3_agricultural_garrisons"
-     ]
+     ],
+     "lineage": "cao"
     },
     "557": {
      "lord": "손책",
@@ -1217,7 +1257,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "sun"
     },
     "601": {
      "lord": "장연",
@@ -1253,7 +1294,8 @@
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population"
-     ]
+     ],
+     "lineage": "liu"
     },
     "963": {
      "lord": "유요",
@@ -1265,7 +1307,8 @@
      "lord": "여포",
      "opened": [
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     },
     "994": {
      "lord": "누규",
@@ -1298,7 +1341,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "771": {
      "lord": "마등",
@@ -1309,7 +1353,8 @@
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -1351,7 +1396,8 @@
       "3k_main_tech_wood_tier3_agricultural_garrisons",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "cao"
     },
     "893": {
      "lord": "이각",
@@ -1361,7 +1407,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "80": {
      "lord": "왕랑",
@@ -1403,7 +1450,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "sun"
     },
     "601": {
      "lord": "장연",
@@ -1433,7 +1481,8 @@
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population"
-     ]
+     ],
+     "lineage": "liu"
     },
     "963": {
      "lord": "유요",
@@ -1445,7 +1494,8 @@
      "lord": "여포",
      "opened": [
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     },
     "994": {
      "lord": "누규",
@@ -1480,7 +1530,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "521": {
      "lord": "조조",
@@ -1492,7 +1543,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "cao"
     },
     "953": {
      "lord": "유표",
@@ -1516,7 +1568,8 @@
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -1550,7 +1603,8 @@
       "3k_main_tech_fire_tier3_hereditary_buqu",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "sun"
     },
     "893": {
      "lord": "이각",
@@ -1561,7 +1615,8 @@
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_earth_tier0_eunuch_secretaries"
-     ]
+     ],
+     "lineage": "liang"
     },
     "80": {
      "lord": "왕랑",
@@ -1620,7 +1675,8 @@
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "liu"
     },
     "963": {
      "lord": "유요",
@@ -1634,7 +1690,8 @@
      "opened": [
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "liang"
     },
     "994": {
      "lord": "누규",
@@ -1659,7 +1716,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_wood_tier1_agricultural_tax_relief"
-     ]
+     ],
+     "lineage": "cao"
     },
     "35": {
      "lord": "원소",
@@ -1672,7 +1730,8 @@
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "32": {
      "lord": "원술",
@@ -1708,7 +1767,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_fire_tier1_garrison_conscripts"
-     ]
+     ],
+     "lineage": "sun"
     },
     "771": {
      "lord": "마등",
@@ -1720,7 +1780,8 @@
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -1754,7 +1815,8 @@
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population"
-     ]
+     ],
+     "lineage": "liang"
     },
     "268": {
      "lord": "공손도",
@@ -1813,7 +1875,8 @@
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "liu"
     },
     "963": {
      "lord": "유요",
@@ -1839,7 +1902,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_wood_tier1_agricultural_tax_relief",
       "3k_main_tech_wood_tier1_government_tool_distribution"
-     ]
+     ],
+     "lineage": "cao"
     },
     "35": {
      "lord": "원소",
@@ -1852,7 +1916,8 @@
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "953": {
      "lord": "유표",
@@ -1877,7 +1942,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_fire_tier1_garrison_conscripts"
-     ]
+     ],
+     "lineage": "sun"
     },
     "32": {
      "lord": "원술",
@@ -1901,7 +1967,8 @@
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -1983,7 +2050,8 @@
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "liu"
     },
     "958": {
      "lord": "유벽",
@@ -1997,7 +2065,8 @@
      "opened": [
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "liang"
     }
    }
   },
@@ -2016,7 +2085,8 @@
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "521": {
      "lord": "조조",
@@ -2030,7 +2100,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_wood_tier1_agricultural_tax_relief",
       "3k_main_tech_wood_tier1_government_tool_distribution"
-     ]
+     ],
+     "lineage": "cao"
     },
     "557": {
      "lord": "손책",
@@ -2043,7 +2114,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -2068,7 +2140,8 @@
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -2091,7 +2164,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     },
     "32": {
      "lord": "원술",
@@ -2186,7 +2260,8 @@
       "3k_main_tech_wood_tier1_transverse_bulkheads",
       "3k_main_tech_wood_tier1_winnowing_machines",
       "3k_main_tech_earth_tier0_eunuch_secretaries"
-     ]
+     ],
+     "lineage": "cao"
     },
     "35": {
      "lord": "원소",
@@ -2203,7 +2278,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_fire_tier1_military_markets"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "557": {
      "lord": "손책",
@@ -2218,7 +2294,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -2247,7 +2324,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -2334,7 +2412,8 @@
       "3k_main_tech_wood_tier1_transverse_bulkheads",
       "3k_main_tech_wood_tier1_winnowing_machines",
       "3k_main_tech_earth_tier0_eunuch_secretaries"
-     ]
+     ],
+     "lineage": "cao"
     },
     "35": {
      "lord": "원소",
@@ -2351,7 +2430,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_fire_tier1_military_markets"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "553": {
      "lord": "손권",
@@ -2366,7 +2446,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -2395,7 +2476,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -2462,7 +2544,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -2485,7 +2568,8 @@
       "3k_main_tech_wood_tier1_winnowing_machines",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "cao"
     },
     "34": {
      "lord": "원상",
@@ -2500,7 +2584,8 @@
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "553": {
      "lord": "손권",
@@ -2515,7 +2600,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -2544,7 +2630,8 @@
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "771": {
      "lord": "마등",
@@ -2558,7 +2645,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -2616,7 +2704,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -2639,7 +2728,8 @@
       "3k_main_tech_wood_tier1_winnowing_machines",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "cao"
     },
     "34": {
      "lord": "원상",
@@ -2654,7 +2744,8 @@
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "553": {
      "lord": "손권",
@@ -2669,7 +2760,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -2698,7 +2790,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -2725,7 +2818,8 @@
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "268": {
      "lord": "공손도",
@@ -2769,7 +2863,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -2792,7 +2887,8 @@
       "3k_main_tech_wood_tier1_winnowing_machines",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -2807,7 +2903,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -2836,7 +2933,8 @@
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "771": {
      "lord": "마등",
@@ -2850,7 +2948,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -2877,7 +2976,8 @@
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "268": {
      "lord": "공손도",
@@ -2921,7 +3021,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -2947,7 +3048,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_fire_tier1_military_markets"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -2964,7 +3066,8 @@
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -2997,7 +3100,8 @@
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_fire_tier1_garrison_conscripts"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "771": {
      "lord": "마등",
@@ -3013,7 +3117,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -3081,7 +3186,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -3107,7 +3213,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_fire_tier1_military_markets"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -3124,7 +3231,8 @@
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -3157,7 +3265,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -3188,7 +3297,8 @@
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "264": {
      "lord": "공손강",
@@ -3240,7 +3350,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -3267,7 +3378,8 @@
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_fire_tier1_military_markets",
       "3k_main_tech_metal_tier1_government_enterprises"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -3284,7 +3396,8 @@
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "sun"
     },
     "953": {
      "lord": "유표",
@@ -3317,7 +3430,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -3346,7 +3460,8 @@
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "264": {
      "lord": "공손강",
@@ -3398,7 +3513,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -3426,7 +3542,8 @@
       "3k_main_tech_fire_tier1_military_markets",
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -3443,7 +3560,8 @@
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "sun"
     },
     "771": {
      "lord": "마등",
@@ -3459,7 +3577,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -3571,7 +3690,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -3599,7 +3719,8 @@
       "3k_main_tech_fire_tier1_military_markets",
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -3617,7 +3738,8 @@
       "3k_main_tech_water_tier1_masterful_disguise_techniques",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -3633,7 +3755,8 @@
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_water_tier1_annual_proficiency_reports"
-     ]
+     ],
+     "lineage": "liu"
     },
     "771": {
      "lord": "마등",
@@ -3649,7 +3772,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -3733,7 +3857,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -3753,7 +3878,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -3771,7 +3897,8 @@
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques"
-     ]
+     ],
+     "lineage": "liu"
     },
     "771": {
      "lord": "마등",
@@ -3789,7 +3916,8 @@
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_wood_tier1_agricultural_tax_relief"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -3881,7 +4009,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -3901,7 +4030,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -3920,7 +4050,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_earth_tier3_six_bureaus_of_bureaucracy",
       "3k_main_tech_earth_tier3_mandate_of_heaven"
-     ]
+     ],
+     "lineage": "liu"
     },
     "769": {
      "lord": "마초",
@@ -3938,7 +4069,8 @@
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_wood_tier1_agricultural_tax_relief"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -4031,7 +4163,8 @@
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -4051,7 +4184,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -4070,7 +4204,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_earth_tier3_six_bureaus_of_bureaucracy",
       "3k_main_tech_earth_tier3_mandate_of_heaven"
-     ]
+     ],
+     "lineage": "liu"
     },
     "938": {
      "lord": "유장",
@@ -4162,7 +4297,8 @@
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier0_eunuch_secretaries"
-     ]
+     ],
+     "lineage": "liang"
     }
    }
   },
@@ -4191,7 +4327,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -4211,7 +4348,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -4230,7 +4368,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_earth_tier3_six_bureaus_of_bureaucracy",
       "3k_main_tech_earth_tier3_mandate_of_heaven"
-     ]
+     ],
+     "lineage": "liu"
     },
     "938": {
      "lord": "유장",
@@ -4322,7 +4461,8 @@
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier0_eunuch_secretaries"
-     ]
+     ],
+     "lineage": "liang"
     }
    }
   },
@@ -4352,7 +4492,8 @@
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation"
-     ]
+     ],
+     "lineage": "cao"
     },
     "952": {
      "lord": "유비",
@@ -4373,7 +4514,8 @@
       "3k_main_tech_earth_tier3_mandate_of_heaven",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "liu"
     },
     "553": {
      "lord": "손권",
@@ -4393,7 +4535,8 @@
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "sun"
     },
     "166": {
      "lord": "한수",
@@ -4485,7 +4628,8 @@
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -4508,7 +4652,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier2_supply_canals"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -4530,7 +4675,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -4596,7 +4742,8 @@
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -4619,7 +4766,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier2_supply_canals"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -4641,7 +4789,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -4707,7 +4856,8 @@
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -4730,7 +4880,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier2_supply_canals"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -4752,7 +4903,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -4818,7 +4970,8 @@
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -4841,7 +4994,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier2_supply_canals"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -4863,7 +5017,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -4929,7 +5084,8 @@
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "cao"
     },
     "952": {
      "lord": "유비",
@@ -4952,7 +5108,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "liu"
     },
     "553": {
      "lord": "손권",
@@ -4975,7 +5132,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier2_supply_canals"
-     ]
+     ],
+     "lineage": "sun"
     },
     "263": {
      "lord": "공손공",
@@ -5043,7 +5201,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_wood_tier2_irrigation_systems",
       "3k_main_tech_wood_tier2_junks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -5069,7 +5228,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -5093,7 +5253,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_water_tier1_annual_proficiency_reports"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -5165,7 +5326,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_wood_tier2_irrigation_systems",
       "3k_main_tech_wood_tier2_junks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -5191,7 +5353,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -5214,7 +5377,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -5286,7 +5450,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_wood_tier2_irrigation_systems",
       "3k_main_tech_wood_tier2_junks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -5312,7 +5477,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -5335,7 +5501,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -5407,7 +5574,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_wood_tier2_irrigation_systems",
       "3k_main_tech_wood_tier2_junks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -5433,7 +5601,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -5456,7 +5625,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -5547,7 +5717,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_wood_tier2_irrigation_systems",
       "3k_main_tech_wood_tier2_junks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -5573,7 +5744,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -5596,7 +5768,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "liu"
     },
     "845": {
      "lord": "맹획",
@@ -5689,7 +5862,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_wood_tier2_irrigation_systems",
       "3k_main_tech_wood_tier2_junks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -5715,7 +5889,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -5738,7 +5913,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "liu"
     },
     "845": {
      "lord": "맹획",
@@ -5831,7 +6007,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_wood_tier2_irrigation_systems",
       "3k_main_tech_wood_tier2_junks"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -5857,7 +6034,8 @@
       "3k_main_tech_metal_tier1_government_enterprises",
       "3k_main_tech_metal_tier1_guide_to_estate_management",
       "3k_main_tech_metal_tier1_pottery_bricks"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -5881,7 +6059,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors",
       "3k_main_tech_water_tier1_annual_proficiency_reports"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -5955,7 +6134,8 @@
       "3k_main_tech_wood_tier2_junks",
       "3k_main_tech_wood_tier2_manual_of_farming_techniques",
       "3k_main_tech_wood_tier2_permission_to_forage"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -5983,7 +6163,8 @@
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier2_dedicated_spy_network"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6009,7 +6190,8 @@
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques"
-     ]
+     ],
+     "lineage": "liu"
     },
     "263": {
      "lord": "공손공",
@@ -6065,7 +6247,8 @@
       "3k_main_tech_wood_tier2_irrigation_systems",
       "3k_main_tech_wood_tier2_junks",
       "3k_main_tech_wood_tier2_manual_of_farming_techniques"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6093,7 +6276,8 @@
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier2_dedicated_spy_network"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6120,7 +6304,8 @@
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges"
-     ]
+     ],
+     "lineage": "liu"
     },
     "262": {
      "lord": "공손연",
@@ -6177,7 +6362,8 @@
       "3k_main_tech_wood_tier2_junks",
       "3k_main_tech_wood_tier2_manual_of_farming_techniques",
       "3k_main_tech_wood_tier2_permission_to_forage"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6205,7 +6391,8 @@
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier2_dedicated_spy_network"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6231,7 +6418,8 @@
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques"
-     ]
+     ],
+     "lineage": "liu"
     },
     "262": {
      "lord": "공손연",
@@ -6288,7 +6476,8 @@
       "3k_main_tech_wood_tier2_junks",
       "3k_main_tech_wood_tier2_manual_of_farming_techniques",
       "3k_main_tech_wood_tier2_permission_to_forage"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6316,7 +6505,8 @@
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier2_dedicated_spy_network"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6342,7 +6532,8 @@
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques"
-     ]
+     ],
+     "lineage": "liu"
     },
     "262": {
      "lord": "공손연",
@@ -6399,7 +6590,8 @@
       "3k_main_tech_wood_tier2_junks",
       "3k_main_tech_wood_tier2_manual_of_farming_techniques",
       "3k_main_tech_wood_tier2_permission_to_forage"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6427,7 +6619,8 @@
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier2_dedicated_spy_network"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6453,7 +6646,8 @@
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques"
-     ]
+     ],
+     "lineage": "liu"
     },
     "262": {
      "lord": "공손연",
@@ -6510,7 +6704,8 @@
       "3k_main_tech_wood_tier2_junks",
       "3k_main_tech_wood_tier2_manual_of_farming_techniques",
       "3k_main_tech_wood_tier2_permission_to_forage"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6538,7 +6733,8 @@
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier2_dedicated_spy_network"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6564,7 +6760,8 @@
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques"
-     ]
+     ],
+     "lineage": "liu"
     },
     "262": {
      "lord": "공손연",
@@ -6621,7 +6818,8 @@
       "3k_main_tech_wood_tier2_junks",
       "3k_main_tech_wood_tier2_manual_of_farming_techniques",
       "3k_main_tech_wood_tier2_permission_to_forage"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6649,7 +6847,8 @@
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier2_dedicated_spy_network"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6675,7 +6874,8 @@
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques"
-     ]
+     ],
+     "lineage": "liu"
     },
     "262": {
      "lord": "공손연",
@@ -6732,7 +6932,8 @@
       "3k_main_tech_wood_tier2_junks",
       "3k_main_tech_wood_tier2_manual_of_farming_techniques",
       "3k_main_tech_wood_tier2_permission_to_forage"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6760,7 +6961,8 @@
       "3k_main_tech_metal_tier1_pottery_bricks",
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier2_dedicated_spy_network"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6786,7 +6988,8 @@
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions",
       "3k_main_tech_water_tier1_masterful_disguise_techniques"
-     ]
+     ],
+     "lineage": "liu"
     },
     "262": {
      "lord": "공손연",
@@ -6846,7 +7049,8 @@
       "3k_main_tech_wood_tier2_sharecropping",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6877,7 +7081,8 @@
       "3k_main_tech_water_tier2_handbook_of_excellence",
       "3k_main_tech_water_tier2_inns",
       "3k_main_tech_water_tier2_market_administration"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -6906,7 +7111,8 @@
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives",
       "3k_main_tech_earth_tier2_application_of_five_punishments"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -6947,7 +7153,8 @@
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "cao"
     },
     "553": {
      "lord": "손권",
@@ -6980,7 +7187,8 @@
       "3k_main_tech_water_tier2_market_administration",
       "3k_main_tech_water_tier2_sino-roman_embassy",
       "3k_main_tech_wood_tier1_agricultural_tax_relief"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -7011,7 +7219,8 @@
       "3k_main_tech_earth_tier2_application_of_five_punishments",
       "3k_main_tech_earth_tier2_commissioners_of_passage",
       "3k_main_tech_earth_tier2_merchant_tax_exemptions"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -7055,7 +7264,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier2_supply_canals"
-     ]
+     ],
+     "lineage": "cao"
     },
     "578": {
      "lord": "손량",
@@ -7091,7 +7301,8 @@
       "3k_main_tech_wood_tier1_government_tool_distribution",
       "3k_main_tech_wood_tier1_winnowing_machines",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -7125,7 +7336,8 @@
       "3k_main_tech_earth_tier2_selling_of_titles",
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liu"
     },
     "438": {
      "lord": "제갈탄",
@@ -7198,7 +7410,8 @@
       "3k_main_tech_fire_tier2_supply_canals",
       "3k_main_tech_metal_tier2_corvee_labour",
       "3k_main_tech_metal_tier2_mercantile_regulation"
-     ]
+     ],
+     "lineage": "cao"
     },
     "548": {
      "lord": "손휴",
@@ -7236,7 +7449,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants"
-     ]
+     ],
+     "lineage": "sun"
     },
     "945": {
      "lord": "유선",
@@ -7272,7 +7486,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_water_tier2_dedicated_spy_network",
       "3k_main_tech_water_tier2_handbook_of_excellence"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -7318,7 +7533,8 @@
       "3k_main_tech_fire_tier2_supply_canals",
       "3k_main_tech_metal_tier2_corvee_labour",
       "3k_main_tech_metal_tier2_mercantile_regulation"
-     ]
+     ],
+     "lineage": "cao"
     },
     "554": {
      "lord": "손호",
@@ -7356,7 +7572,8 @@
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations",
       "3k_main_tech_earth_tier1_regular_palace_attendants"
-     ]
+     ],
+     "lineage": "sun"
     },
     "406": {
      "lord": "종회",
@@ -7438,7 +7655,8 @@
       "3k_main_tech_fire_tier1_military_markets",
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier2_application_of_five_punishments"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "521": {
      "lord": "조조",
@@ -7456,7 +7674,8 @@
       "3k_main_tech_wood_tier1_winnowing_machines",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "cao"
     },
     "551": {
      "lord": "손견",
@@ -7474,7 +7693,8 @@
       "3k_main_tech_water_tier1_masterful_disguise_techniques",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -7491,7 +7711,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_water_tier1_annual_proficiency_reports",
       "3k_main_tech_water_tier1_diplomatic_missions"
-     ]
+     ],
+     "lineage": "liu"
     },
     "938": {
      "lord": "유장",
@@ -7524,7 +7745,8 @@
       "3k_main_tech_fire_tier1_garrison_conscripts",
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "liang"
     },
     "771": {
      "lord": "마등",
@@ -7540,7 +7762,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_earth_tier0_eunuch_secretaries",
       "3k_main_tech_earth_tier0_mastery_of_ceremonies"
-     ]
+     ],
+     "lineage": "liang"
     },
     "264": {
      "lord": "공손강",
@@ -7591,7 +7814,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_earth_tier1_bureau_of_banditry"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "266": {
      "lord": "공손찬",
@@ -7611,7 +7835,8 @@
       "3k_main_tech_wood_tier3_agricultural_garrisons",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "cao"
     },
     "551": {
      "lord": "손견",
@@ -7621,7 +7846,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier3_hereditary_buqu",
       "3k_main_tech_water_tier0_foreign_envoys"
-     ]
+     ],
+     "lineage": "sun"
     },
     "724": {
      "lord": "도겸",
@@ -7641,7 +7867,8 @@
       "3k_main_tech_fire_tier2_retainer_armies",
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier3_barded_mounts"
-     ]
+     ],
+     "lineage": "liang"
     },
     "925": {
      "lord": "유언",
@@ -7661,7 +7888,8 @@
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "liu"
     },
     "953": {
      "lord": "유표",
@@ -7767,7 +7995,8 @@
      "lord": "여포",
      "opened": [
       "3k_main_tech_metal_tier0_currency_based_economy"
-     ]
+     ],
+     "lineage": "liang"
     }
    }
   },
@@ -7780,7 +8009,8 @@
     },
     "35": {
      "lord": "원소",
-     "opened": []
+     "opened": [],
+     "lineage": "yuan"
     },
     "80": {
      "lord": "왕랑",
@@ -7860,11 +8090,13 @@
     },
     "521": {
      "lord": "조조",
-     "opened": []
+     "opened": [],
+     "lineage": "cao"
     },
     "551": {
      "lord": "손견",
-     "opened": []
+     "opened": [],
+     "lineage": "sun"
     },
     "601": {
      "lord": "장연",
@@ -7904,11 +8136,13 @@
     },
     "736": {
      "lord": "동탁",
-     "opened": []
+     "opened": [],
+     "lineage": "liang"
     },
     "771": {
      "lord": "마등",
-     "opened": []
+     "opened": [],
+     "lineage": "liang"
     },
     "826": {
      "lord": "포신",
@@ -7952,7 +8186,8 @@
     },
     "952": {
      "lord": "유비",
-     "opened": []
+     "opened": [],
+     "lineage": "liu"
     },
     "953": {
      "lord": "유표",
@@ -7964,7 +8199,8 @@
     },
     "987": {
      "lord": "여포",
-     "opened": []
+     "opened": [],
+     "lineage": "liang"
     }
    }
   },
@@ -8073,11 +8309,13 @@
     },
     "551": {
      "lord": "손견",
-     "opened": []
+     "opened": [],
+     "lineage": "sun"
     },
     "557": {
      "lord": "손책",
-     "opened": []
+     "opened": [],
+     "lineage": "sun"
     },
     "565": {
      "lord": "손상향",
@@ -8121,7 +8359,8 @@
     },
     "736": {
      "lord": "동탁",
-     "opened": []
+     "opened": [],
+     "lineage": "liang"
     },
     "740": {
      "lord": "답돈",
@@ -8129,7 +8368,8 @@
     },
     "769": {
      "lord": "마초",
-     "opened": []
+     "opened": [],
+     "lineage": "liang"
     },
     "781": {
      "lord": "반장",
@@ -8157,7 +8397,8 @@
     },
     "987": {
      "lord": "여포",
-     "opened": []
+     "opened": [],
+     "lineage": "liang"
     }
    }
   },
@@ -8262,7 +8503,8 @@
     },
     "526": {
      "lord": "조비",
-     "opened": []
+     "opened": [],
+     "lineage": "cao"
     },
     "582": {
      "lord": "손노반",
@@ -8386,7 +8628,8 @@
       "3k_main_tech_metal_tier1_slave_mobilisation",
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors"
-     ]
+     ],
+     "lineage": "cao"
     },
     "551": {
      "lord": "손견",
@@ -8410,7 +8653,8 @@
       "3k_main_tech_fire_tier2_shock_warfare",
       "3k_main_tech_fire_tier2_supply_canals",
       "3k_main_tech_metal_tier1_government_enterprises"
-     ]
+     ],
+     "lineage": "sun"
     },
     "952": {
      "lord": "유비",
@@ -8433,7 +8677,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_eunuch_regional_inspectors"
-     ]
+     ],
+     "lineage": "liu"
     }
    }
   },
@@ -8452,7 +8697,8 @@
       "3k_main_tech_metal_tier0_currency_based_economy",
       "3k_main_tech_wood_tier1_agricultural_tax_relief",
       "3k_main_tech_wood_tier1_government_tool_distribution"
-     ]
+     ],
+     "lineage": "cao"
     },
     "266": {
      "lord": "공손찬",
@@ -8490,7 +8736,8 @@
       "3k_main_tech_water_tier0_foreign_envoys",
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_fire_tier1_garrison_conscripts"
-     ]
+     ],
+     "lineage": "sun"
     },
     "771": {
      "lord": "마등",
@@ -8502,7 +8749,8 @@
       "3k_main_tech_fire_tier3_barded_mounts",
       "3k_main_tech_wood_tier0_provincial_iron_tool_forges",
       "3k_main_tech_wood_tier0_resettlement_incentives"
-     ]
+     ],
+     "lineage": "liang"
     },
     "938": {
      "lord": "유장",
@@ -8526,7 +8774,8 @@
       "3k_main_tech_water_tier0_private_tutors",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations"
-     ]
+     ],
+     "lineage": "liu"
     },
     "987": {
      "lord": "여포",
@@ -8538,7 +8787,8 @@
       "3k_main_tech_earth_tier0_mastery_of_ceremonies",
       "3k_main_tech_earth_tier0_register_of_land_and_population",
       "3k_main_tech_metal_tier1_government_enterprises"
-     ]
+     ],
+     "lineage": "liang"
     },
     "35": {
      "lord": "원소",
@@ -8549,7 +8799,8 @@
       "3k_main_tech_fire_tier0_regional_commissioners",
       "3k_main_tech_earth_tier1_bureau_of_banditry",
       "3k_main_tech_earth_tier1_civil_service_recommendations"
-     ]
+     ],
+     "lineage": "yuan"
     },
     "268": {
      "lord": "공손도",
