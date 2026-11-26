@@ -12,7 +12,13 @@ namespace S8.Scripting;
 // something else or nothing. An officer the answer to Assign leaves off the card gets no order.
 // ListOpened: Card's 「선택」 opened the list of officers, which is the game's own for 기술 (SetHeaderCaption
 // gives it a title). ListClosed: the window is back.
-public enum WorkResearchAction { Describe, Apply, Withdraw, Linked, Choose, Assign, Unassign, ListOpened, ListClosed }
+// Govern: a computer governor has just dealt the quarter's works in a city (Officer holds the city's number);
+// SetWorkOrder deals them again. The mod may also deal them at Describe, under a governing player.
+public enum WorkResearchAction { Describe, Apply, Withdraw, Linked, Choose, Assign, Unassign, ListOpened, ListClosed, Govern }
+
+// The game's works (officer +351) and 단련 (+352), as the work cards number them.
+public enum CityWork : byte { None, Farming, Commerce, Technology, Repair, PublicOrder }
+public enum WorkTraining : byte { None, Leadership, War, Intelligence, Politics, Charisma }
 
 public sealed class WorkResearchRequest(WorkResearchAction action, int card, ushort officer = 0)
 {
@@ -35,7 +41,7 @@ public sealed record WorkResearchCommand(
 
 public sealed unsafe partial class GameWorld
 {
-    public const int WorkResearchCards = 3;
+    public const int WorkResearchCards = 5;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeWorkResearchCard
@@ -96,6 +102,25 @@ public sealed unsafe partial class GameWorld
             Native.Call(Operation.SetWorkResearchCommand, 0, 0, &native, (uint)sizeof(NativeWorkResearchCommand));
         }
     }
+
+    // One run's gain of a work by this officer (the card's 달성예측 counts three a quarter); -1 if there is none.
+    public int ReadWorkGain(ushort officer, CityWork work) =>
+        (int)Native.Call(Operation.ReadWorkGain, officer, (long)work, null, 0);
+
+    // The city's forecast balance as the work cards show it, with gain more of 개발 (Farming: 군량, income less
+    // upkeep) or 상업 (Commerce: 금 income; the salaries are not taken off, see ReadOfficerSalary).
+    public int ReadCityWorkBalance(ushort city, CityWork work, int gain)
+    {
+        long answer = Native.Call(Operation.ReadCityWorkBalance, city,
+            (work == CityWork.Farming ? 1 : work == CityWork.Commerce ? 2 : 0) | ((long)Math.Max(gain, 0) << 8), null, 0);
+        return answer == 0 ? 0 : (int)(answer - (1L << 32)); // the balance comes up by 2^32: it may be below zero
+    }
+
+    public int ReadOfficerSalary(ushort officer) => (int)Native.Call(Operation.ReadOfficerSalary, officer, 0, null, 0);
+
+    // The officer's order for the quarter: a work or a 단련, not both.
+    public bool SetWorkOrder(ushort officer, CityWork work, WorkTraining training = WorkTraining.None) =>
+        Native.Call(Operation.SetWorkOrder, officer, (long)work | ((long)training << 8), null, 0) == 1;
 
     private bool DispatchWorkResearch(int owner)
     {

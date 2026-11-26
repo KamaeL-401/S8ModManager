@@ -141,17 +141,6 @@ internal static class SchemeResearchChecks
             "분기 달성예측이 석 달 기여를 더한 값이 아닙니다.");
         checks += 2;
 
-        // AI 자동 지원: 남은 점수가 가장 적은 연구에 기여가 큰 두 명.
-        var two = Target(month1.State, target: "guard", months: 1, track: ResearchTrack.Guard);
-        Researcher[] candidates = [new(1, 60, false), new(2, 90, false), new(3, 70, true), new(4, 50, false)];
-        var pick = SchemeResearch.AutoApply(two, Force, City, candidates);
-        Expect(pick is { Track: ResearchTrack.Guard } && pick.Value.Officers.SequenceEqual(new ushort[] { 2, 3 }),
-            "자동 지원이 가장 가까운 연구와 기여가 큰 두 명을 고르지 않았습니다.");
-        Expect(SchemeResearch.AutoApply(empty, Force, City, candidates) is null, "목표가 없는데 자동 지원했습니다.");
-        Expect(SchemeResearch.AutoApply(two, Force, City, [candidates[0]])!.Value.Officers.Length == 1,
-            "후보가 한 명이면 한 명만 지원해야 합니다.");
-        checks += 3;
-
         // 연구를 마친 비책은 공방 상태의 「아는 비책」에 들어간다.
         var learned = SchemeWorkshop.Learn(SchemeState.Empty, Force, "test");
         Expect(SchemeWorkshop.Knows(learned, Force, "test") &&
@@ -198,6 +187,17 @@ internal static class SchemeResearchChecks
                    10, opened.Prepare, opened), openedState),
             "태수가 목표를 바꿀 때 장수나 점수가 틀립니다.");
         checks += 2;
+
+        // 준비 갈래가 생기기 전의 저장: 비책·방책 연구 갈래의 준비 목표는 준비 갈래로 옮긴다.
+        var old = new ResearchState([new(Force, City, ResearchTrack.Scheme, "a", 160, 10, [], true),
+            new(Force, City, ResearchTrack.Guard, "b", 160, 0, [], true), new(Force, City, ResearchTrack.Scheme, "c", 480, 0, [])]);
+        var migrated = ResearchTracks.Migrated(old);
+        Expect(migrated.Projects.Select(project => project.Track).SequenceEqual(
+                   [ResearchTrack.SchemeStock, ResearchTrack.GuardStock, ResearchTrack.Scheme]) &&
+               migrated.Projects[0].Points == 10 && ReferenceEquals(ResearchTracks.Migrated(migrated), migrated) &&
+               ResearchTrack.GuardStock.Base() == ResearchTrack.Guard && ResearchTrack.Scheme.Stock() == ResearchTrack.SchemeStock,
+            "옛 저장의 준비 목표를 준비 갈래로 옮기지 못했습니다.");
+        ++checks;
 
         // 저장 왕복
         var json = JsonSerializer.Serialize(twoApplied);

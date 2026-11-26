@@ -218,7 +218,7 @@ public sealed partial class TitleMod
 
     // 고급 연구 점수 가산(SchemeResearch.Execute·Advance 에 넘긴다).
     private int TechniqueResearchPercent(byte force, ResearchTrack track) =>
-        TechniqueBonusOf(force)?.ResearchPercent(track) ?? 0;
+        TechniqueBonusOf(force)?.ResearchPercent(track.Base()) ?? 0;
 
     // 비책비축: 익힌 비책마다 더하는 재고 상한.
     private int SchemeStockBonus(byte force) => TechniqueBonusOf(force)?.SchemeStock ?? 0;

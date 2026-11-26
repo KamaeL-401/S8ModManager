@@ -159,8 +159,9 @@ namespace s8::scripting {
 
     // Columns 0 and 1 are every list's. 2 to 5 are the card list's (DialogSpec.padding = 1): a table
     // narrower by native_card_list_shift, which starts further right by as much (native_list_initialized)
-    // so that its left is free for a picture beside it.
-    std::array<NativeListColumn, 6> native_list_columns{
+    // so that its left is free for a picture beside it. 6 and 7 are the card list without 재고 (padding = 2):
+    // its row text two cells, 기간 and 설명.
+    std::array<NativeListColumn, 8> native_list_columns{
         {{0, 0, L"항목", 260, 1, native_list_label, nullptr, native_label_cell, nullptr, nullptr, nullptr, 0x10000FFFF,
           0},
          {1, 0, L"설명", 1140, 1, native_list_text, nullptr, native_text_cell, nullptr, nullptr, nullptr, 0x10000FFFF,
@@ -172,11 +173,16 @@ namespace s8::scripting {
          {4, 0, L"기간", 150, 1, native_card_text<1>, nullptr, native_card_cell<1>, nullptr, nullptr, nullptr,
           0x10000FFFF, 0},
          {5, 0, L"설명", 750, 1, native_card_text<2>, nullptr, native_card_cell<2>, nullptr, nullptr, nullptr,
+          0x10000FFFF, 0},
+         {6, 0, L"기간", 150, 1, native_card_text<0>, nullptr, native_card_cell<0>, nullptr, nullptr, nullptr,
+          0x10000FFFF, 0},
+         {7, 0, L"설명", 840, 1, native_card_text<1>, nullptr, native_card_cell<1>, nullptr, nullptr, nullptr,
           0x10000FFFF, 0}}};
     constexpr int native_card_list_shift = 190;
 
     const std::array<int, 3> native_column_order{0, 1, -1};
     const std::array<int, 5> native_card_column_order{2, 3, 4, 5, -1};
+    const std::array<int, 4> native_plain_card_column_order{2, 6, 7, -1};
 
     struct NativeListTab {
       const int *columns;
@@ -187,6 +193,7 @@ namespace s8::scripting {
     // The dialog resolves message IDs in-place; 0xFFFF keeps the supplied label.
     std::array<NativeListTab, 2> native_list_tabs{{{native_column_order.data(), L"기본", 0xFFFF}, {}}};
     std::array<NativeListTab, 2> native_card_tabs{{{native_card_column_order.data(), L"비책", 0xFFFF}, {}}};
+    std::array<NativeListTab, 2> native_plain_card_tabs{{{native_plain_card_column_order.data(), L"비책", 0xFFFF}, {}}};
 
     struct NativeUiPublication {
       domain::GameEpoch epoch{};
@@ -251,7 +258,10 @@ namespace s8::scripting {
       };
       std::vector<ListPane> list_panes;
       int hovered_row = -1; // List dialogs: the row under the mouse, see update_dialog_overlay
-      bool card_columns = false; // List dialogs: the card list's columns (DialogSpec.padding = 1)
+      int hovered_action = -1; // List dialogs: the action last sent with RowHovered
+      std::vector<int> list_order; // List dialogs: the order the rows were last seen in (native_list_order)
+      bool card_columns = false; // List dialogs: the card list's columns (DialogSpec.padding = 1 or 2)
+      bool card_stock = true;    // and they have 재고 (padding 1; 2 has not)
       int tab = 0;
 
       std::wstring title, caption, input_initial;
@@ -448,6 +458,25 @@ namespace s8::scripting {
         if (index >= 0 && static_cast<std::size_t>(index) < frame.visible.size())
           frame.selection_values.push_back(static_cast<int>(frame.visible[index].action));
       }
+    }
+
+    // The rows of a List dialog in the order it shows them (a column header sorts them): indices into
+    // frame.visible. Its core (dialog+0x250, then +0x140) holds pointers to our rows at +0x1D0, as many as +0x1D8.
+    std::vector<int> native_list_order(const NativeDialogFrame &frame) {
+      std::vector<int> order;
+      void *list = frame.dialog ? native_field<void *>(frame.dialog, 0x250) : nullptr;
+      void *core = list ? native_field<void *>(list, 0x140) : nullptr;
+      auto **rows = core ? native_field<NativeListRow **>(core, 0x1D0) : nullptr;
+      const int count = core ? native_field<int>(core, 0x1D8) : 0;
+      if (!rows || count != static_cast<int>(frame.visible.size()))
+        return order;
+      for (int at = 0; at < count; ++at) {
+        const auto row = rows[at] ? rows[at] - frame.visible.data() : -1;
+        if (row < 0 || row >= count)
+          return {};
+        order.push_back(static_cast<int>(row));
+      }
+      return order;
     }
 
     void native_ui_dialog_closed(void *dialog, int result) {
@@ -1285,7 +1314,8 @@ namespace s8::scripting {
       auto &frame = session.frame();
       frame.script_owner = spec.owner;
       frame.confirm_closes = spec.confirm_closes != 0;
-      frame.card_columns = page == NativeDialogStyle::List && spec.padding == 1;
+      frame.card_columns = page == NativeDialogStyle::List && (spec.padding == 1 || spec.padding == 2);
+      frame.card_stock = spec.padding != 2;
       frame.title = spec.title;
       frame.caption = spec.caption;
       if (spec.selection_count)
@@ -1409,7 +1439,8 @@ namespace s8::scripting {
       native_field<void *>(config.data(), 0) = session.frame().native_rows.data();
       native_field<const void *>(config.data(), 8) =
           !session.frame().tab_config.empty() ? session.frame().tab_config.data() :
-          session.frame().card_columns ? native_card_tabs.data() : native_list_tabs.data();
+          !session.frame().card_columns ? native_list_tabs.data() :
+          session.frame().card_stock ? native_card_tabs.data() : native_plain_card_tabs.data();
       native_field<int>(config.data(), 0x10) = static_cast<int>(session.frame().visible.size());
       native_field<const void *>(config.data(), 0x18) = native_list_columns.data();
       native_field<int>(config.data(), 0x20) = page == NativeDialogStyle::MultiSelect ? 2 : 1;

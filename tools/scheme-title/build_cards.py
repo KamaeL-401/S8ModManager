@@ -7,7 +7,9 @@ as it is for the card in front, and two darker, smaller ones for the cards behin
 The art is 1024x1536 (2:3). A G1T side is a power of two, so a card is stored 512x1024 (256x512 behind) and
 the game draws it whole on a 2:3 pane, which undoes the stretch.
 
-    python build_cards.py <card art folder> <S8.Titles assets folder> <folder for the lettered copies>
+    python build_cards.py <card art folder> <S8.Titles assets folder> <folder for the lettered copies> [card name ...]
+
+Card names (keys of SHIPPED) after the folders build only those cards.
 """
 
 from pathlib import Path
@@ -36,6 +38,14 @@ SHIPPED = {
     "poison": ("plan-dokcheon.png", "독천지책", 3, "적 세력의 부상병이\n낫지 못하고 죽는다"),
     "chain": ("plan-yeonhwan.png", "연환지책", 2, "적 세력 모든 부대의\n발을 묶는다"),
     "artless": ("plan-muchaek.png", "무책지책", 2, "적 세력 모든 부대의\n전법 횟수를 줄인다"),
+    # 방책: 원화는 같은 이름의 비책을 막는 장면(counter-*.png). 이름은 TitleSchemeWorkshop 의 정의 그대로이고,
+    # 상대가 비책을 쓰는 순간 막으므로 기간은 「즉시」다.
+    "guard-watch": ("counter-igan.png", "내부 단속", 0, "적의 이간을 당하는 순간\n확률로 막는다"),
+    "guard-seal": ("counter-bongin.png", "봉인 방책", 0, "적의 봉인을 당하는 순간\n확률로 막는다"),
+    "guard-plunder": ("counter-sutal.png", "수탈 방책", 0, "적의 수탈을 당하는 순간\n확률로 막는다"),
+    "guard-rabble": ("counter-ohap.png", "오합 방책", 0, "적의 오합을 당하는 순간\n확률로 막는다"),
+    "guard-cutoff": ("counter-jeoldo.png", "절도 방책", 0, "적의 절도를 당하는 순간\n확률로 막는다"),
+    "guard-poison": ("counter-dokcheon.png", "독천 방책", 0, "적의 독천을 당하는 순간\n확률로 막는다"),
 }
 
 # 뒤에 놓이는 카드: 파일 이름에 붙는 말 → (밝기, 크기).
@@ -71,9 +81,12 @@ def lettered(art: Image.Image, name: str, months: int, summary: str) -> Image.Im
 
 def main() -> None:
     art, assets, copies = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+    only = set(sys.argv[4:])
     copies.mkdir(parents=True, exist_ok=True)
     template = (assets / "lineage-ceremony-rim.g1t").read_bytes()
     for card_name, (file_name, name, months, summary) in SHIPPED.items():
+        if only and card_name not in only:
+            continue
         card = lettered(Image.open(art / file_name), name, months, summary)
         card.convert("RGB").save(copies / f"scheme-card-{card_name}.png")
         for suffix, (light, size) in SHADES.items():

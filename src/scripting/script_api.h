@@ -323,7 +323,22 @@ namespace s8::scripting {
     // 장수의 사병 수를 알린다: target = 무장 번호(0 이면 모두 지운다), argument = 출진 가능 사병 | 가진 사병 << 16
     // (각 0~65535). AI 는 도시 병사에 그 도시 장수들의 출진 가능 사병을 더해 견주고(징병 상한도 같다), 도시정보
     // 화면의 사병 줄은 가진 사병을 더해 보인다.
-    SetOfficerPrivates
+    SetOfficerPrivates,
+    // 임무(1~5: 개간·상업·기술·보수·치안)를 한 번 실행할 때 그 장수가 올릴 양(게임의 17A7D30, 카드 달성예측은 분기
+    // 세 번 몫을 더한다): target = 무장 번호, argument = 임무. 장수가 없으면 -1.
+    ReadWorkGain,
+    // 도시의 예측 수지(임무 카드 둘째 줄과 같은 계산): target = 도시 번호, argument = 종류 | 더 오를 양 << 8.
+    // 종류 1 군량수지(수입 - 유지), 2 금 수입(봉록은 빼지 않는다: ReadOfficerSalary). 음수가 될 수 있어 값에
+    // 2^32 를 더해 돌려준다. 도시가 없으면 0.
+    ReadCityWorkBalance,
+    // 장수 한 명의 봉록(170C350): target = 무장 번호. 없으면 0.
+    ReadOfficerSalary,
+    // 장수의 이번 분기 명령: target = 무장 번호, argument = 임무(0~5, +351) | 단련(0~5 통솔·무력·지력·정치·매력, +352) << 8.
+    // 플레이어가 태수인 임무명령 창이 열리는 동안(WorkResearchRequested Describe) 쓰면 창이 그 명령으로 다시 나눈다.
+    SetWorkOrder,
+    // List 대화상자가 지금 보이는 줄 순서(표 머리로 정렬하면 바뀐다): data 에 줄의 action 을 위에서부터 int 로 쓴다.
+    // target = 대화상자. 돌려주는 값은 줄 수.
+    ReadListOrder
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -434,6 +449,7 @@ namespace s8::scripting {
     const UiRow *rows;
     int count;
     int padding; // List: 1 = the card list: narrower and further right, its row text three cells with tabs between
+                 // (재고, 기간, 설명); 2 = the same without 재고, two cells (기간, 설명)
     const int *selection;
     int selection_count, selection_padding;
   };

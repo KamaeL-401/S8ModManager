@@ -1133,9 +1133,25 @@ void release_stale_canvas(bool in_game) {
 // update (0x28B10) does, every frame.
 //
 // It also tells a List dialog which row the mouse is over (Event::RowHovered, once when it comes over a
-// row). The list's rows are not buttons with a hover of their own, so this goes by where the game's list
-// dialog draws them on its 1920x1080 screen, measured: the first row's top at 290, 48 apart, twelve to a
-// page, from x 267 to 1659. A scrolled list is not followed (the first page is assumed).
+// row). The list's rows are not buttons with a hover of their own. Whether the mouse is over the rows goes by
+// where the game's list dialog draws them on its 1920x1080 screen, measured: the first row's top at 290, 48
+// apart, twelve to a page, from x 267 to 1659. Which row it is comes from the list itself: its core
+// (dialog+0x250, then +0x140) keeps the row it highlights at +0x88, an index into its rows (+0x1D0), which
+// follows the mouse and the scroll. A list of thirteen rows has a pane for each and only moves them when
+// scrolled, so the panes cannot tell the top row.
+int hovered_list_row(const NativeDialogFrame &frame) {
+  void *list = frame.dialog ? native_field<void *>(frame.dialog, 0x250) : nullptr;
+  void *core = list ? native_field<void *>(list, 0x140) : nullptr;
+  auto **rows = core ? native_field<NativeListRow **>(core, 0x1D0) : nullptr;
+  if (!rows)
+    return -1;
+  const int index = native_field<int>(core, 0x88);
+  if (index < 0 || static_cast<std::size_t>(index) >= frame.visible.size() || !rows[index])
+    return -1;
+  const auto row = rows[index] - frame.visible.data();
+  return row >= 0 && static_cast<std::size_t>(row) < frame.visible.size() ? static_cast<int>(row) : -1;
+}
+
 void update_dialog_overlay() {
   release_stale_canvas(false);
   if (native_canvas && native_canvas->over_dialog)
@@ -1149,11 +1165,20 @@ void update_dialog_overlay() {
   std::int64_t x = 0, y = 0;
   if (game_cursor(x, y)) {
     if (x >= left + (frame.card_columns ? native_card_list_shift : 0.0f) && x < right && y >= first_top && y < first_top + pitch * page_rows)
-      row = static_cast<int>((y - first_top) / pitch);
+      row = hovered_list_row(frame);
   }
   if (row >= static_cast<int>(frame.visible.size()))
     row = -1;
-  if (row != std::exchange(frame.hovered_row, row) && row >= 0)
-    dispatch_mod_event(scripting::Event::RowHovered, frame.script_owner,
-                       static_cast<int>(frame.visible[row].action));
+  // Sorted by a column header: the row last hovered is sent again, so the mod can lay its cards out in the new order.
+  auto order = native_list_order(frame);
+  const bool sorted = !frame.list_order.empty() && order != frame.list_order;
+  frame.list_order = std::move(order);
+  if (sorted)
+    frame.hovered_row = -1;
+  if (row != std::exchange(frame.hovered_row, row) && row >= 0) {
+    frame.hovered_action = static_cast<int>(frame.visible[row].action);
+    dispatch_mod_event(scripting::Event::RowHovered, frame.script_owner, frame.hovered_action);
+  } else if (sorted && row < 0 && frame.hovered_action >= 0) {
+    dispatch_mod_event(scripting::Event::RowHovered, frame.script_owner, frame.hovered_action);
+  }
 }

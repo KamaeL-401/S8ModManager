@@ -3,7 +3,7 @@ using S8.Scripting;
 namespace S8.Titles;
 
 // 비책 일람에서 마우스를 올린 비책의 카드를 일람 표 왼쪽에 보여 준다(12PK 의 비책 발동 화면처럼).
-// 카드는 일람의 차례대로 위아래로 겹친 묶음이다. 고른 카드가 맨 앞에 크게 놓이고, 앞 차례의 두 장은
+// 카드는 일람 표에 지금 보이는 차례대로(표 머리로 정렬하면 그 차례로) 위아래로 겹친 묶음이다. 고른 카드가 맨 앞에 크게 놓이고, 앞 차례의 두 장은
 // 그 위로, 뒤 차례의 두 장은 그 아래로 작고 어둡게 내민다. 줄을 옮기면 묶음이 한 칸 밀린다.
 // 이름·기간·설명은 그림에 박혀 있다(tools/scheme-title/build_cards.py).
 public sealed partial class TitleMod
@@ -39,8 +39,25 @@ public sealed partial class TitleMod
 
     private SchemeCardView? schemeCards;
 
-    private void ShowSchemeCard(IReadOnlyList<SchemeCard> deck, int index)
+    // 표에 지금 보이는 줄 차례(줄의 action = 묶음에서의 차례). 못 읽으면 묶음의 차례 그대로 둔다.
+    private static IReadOnlyList<int> ShownOrder(DialogComponent list)
     {
+        try
+        {
+            return list.ReadListOrder();
+        }
+        catch (EngineCallException)
+        {
+            return [];
+        }
+    }
+
+    // order = 표에 보이는 차례(ShownOrder). 고른 카드의 이웃은 그 차례에서 앞뒤 줄이다.
+    private void ShowSchemeCard(IReadOnlyList<SchemeCard> deck, int index, IReadOnlyList<int> order)
+    {
+        if (order.Count != deck.Count || !order.Contains(index))
+            order = [.. Enumerable.Range(0, deck.Count)];
+        int place = order.ToList().IndexOf(index);
         var cards = schemeCards ??= OpenSchemeCards(deck);
         if (cards is null)
             return;
@@ -54,7 +71,8 @@ public sealed partial class TitleMod
         for (int at = 0; at < CardSlots.Length; at++)
         {
             var slot = CardSlots[at];
-            int member = index + slot.Offset;
+            int row = place + slot.Offset;
+            int member = row >= 0 && row < order.Count ? order[row] : -1;
             bool shown = member >= 0 && member < deck.Count &&
                 cards.Images.ContainsKey(deck[member].Art + CardShades[slot.Shade]);
             cards.Members[at] = shown ? member : -1;
@@ -78,8 +96,15 @@ public sealed partial class TitleMod
     private SchemeCardView? OpenSchemeCards(IReadOnlyList<SchemeCard> deck)
     {
         var view = new GameCanvas();
-        if (!view.OpenOverDialog())
-            return null;
+        try
+        {
+            if (!view.OpenOverDialog())
+                return null;
+        }
+        catch (EngineCallException)
+        {
+            return null; // 다음 마우스 올림에 다시 연다
+        }
         var cards = new SchemeCardView(view);
         foreach (string name in deck.SelectMany(card => CardShades.Select(shade => card.Art + shade)).Distinct())
             if (File.Exists(Asset($"scheme-card-{name}.g1t")))

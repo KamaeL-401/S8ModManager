@@ -54,11 +54,6 @@ public sealed partial class TitleMod
     // 비책은 한 달에 한 번이다. 이번 달에 이미 썼으면 「비책」 칸을 꺼 둔다(다음 달에 다시 켜진다).
     private void RefreshSchemeListMenu()
     {
-        if (!DeveloperMode.IsOn(Context.GameDirectory))
-        {
-            SetMenuHidden(schemeListMenu, true);
-            return;
-        }
         SetMenuDisabled(schemeListMenu, PlayerForce() is { } force &&
             LoadSchemeOps().LastUse.TryGetValue(force.ToString(), out int used) && used == SchemeMonth());
     }
@@ -217,7 +212,7 @@ public sealed partial class TitleMod
         list.Hovered = index =>
         {
             if (index >= 0 && index < entries.Count)
-                ShowSchemeCard(deck, index);
+                ShowSchemeCard(deck, index, ShownOrder(list));
         };
         list.Selected = index =>
         {
@@ -226,7 +221,7 @@ public sealed partial class TitleMod
             if (index != chosen)
             {
                 chosen = index;
-                ShowSchemeCard(deck, index);
+                ShowSchemeCard(deck, index, ShownOrder(list));
                 return;
             }
             HideSchemeCards();
@@ -235,7 +230,7 @@ public sealed partial class TitleMod
         list.Resumed = () =>
         {
             if (chosen >= 0)
-                ShowSchemeCard(deck, chosen);
+                ShowSchemeCard(deck, chosen, ShownOrder(list));
         };
         // 결정을 누르면 고른 비책으로 넘어간다(고른 줄을 다시 누른 것과 같다).
         list.Closing = (accepted, _) =>

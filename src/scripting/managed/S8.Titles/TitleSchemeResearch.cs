@@ -31,6 +31,8 @@ public sealed partial class TitleMod
     {
         ResearchTrack.Scheme => "비책연구",
         ResearchTrack.Guard => "방책연구",
+        ResearchTrack.SchemeStock => "비책준비",
+        ResearchTrack.GuardStock => "방책준비",
         _ => "기법연구",
     };
 
@@ -38,11 +40,13 @@ public sealed partial class TitleMod
     {
         ResearchTrack.Scheme => "research-scheme-caption.g1t",
         ResearchTrack.Guard => "research-guard-caption.g1t",
+        ResearchTrack.SchemeStock => "research-scheme-stock-caption.g1t",
+        ResearchTrack.GuardStock => "research-guard-stock-caption.g1t",
         _ => "research-technique-caption.g1t",
     };
 
     // 태수가 연구 카드의 「선택」으로 여는 장수 목록(게임의 기술 목록)의 제목.
-    private static string TrackListCaption(ResearchTrack track) => track switch
+    private static string TrackListCaption(ResearchTrack track) => track.Base() switch
     {
         ResearchTrack.Scheme => "scheme-caption.g1t",
         ResearchTrack.Guard => "guard-caption.g1t",
@@ -87,7 +91,8 @@ public sealed partial class TitleMod
             ProbeSchemeBattle($"연구 실행: {project.Track} {project.Target} {project.Points}/{project.Goal}");
     }
 
-    private ResearchState LoadResearch() => World.SaveData.Get<ResearchState>(ResearchSaveKey) ?? ResearchState.Empty;
+    private ResearchState LoadResearch() =>
+        ResearchTracks.Migrated(World.SaveData.Get<ResearchState>(ResearchSaveKey) ?? ResearchState.Empty);
 
     private void SaveResearch(ResearchState state)
     {
@@ -103,8 +108,8 @@ public sealed partial class TitleMod
         IsGuard(scheme) ? scheme.Name
         : SchemeEffects.All.FirstOrDefault(timed => timed.Id == scheme.Id)?.Name ?? scheme.Name + "지책";
 
-    // 기법은 아직 목록이 없다.
-    private static IEnumerable<SchemeDefinition> TrackSchemes(ResearchTrack track) => track switch
+    // 기법은 아직 목록이 없다. 준비 갈래는 그 연구 갈래의 목록이다.
+    private static IEnumerable<SchemeDefinition> TrackSchemes(ResearchTrack track) => track.Base() switch
     {
         ResearchTrack.Scheme => Schemes.Where(scheme => !IsGuard(scheme)),
         ResearchTrack.Guard => Schemes.Where(IsGuard),
@@ -129,34 +134,24 @@ public sealed partial class TitleMod
         return count;
     }
 
-    private IEnumerable<Researcher> CityResearchers(byte force, ushort city, ushort except)
-    {
-        for (ushort id = 1; id <= 5200; ++id)
-            if (id != except &&
-                World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is { } affiliation &&
-                affiliation.ForceId == force && affiliation.CityId == city && ResearcherOf(id) is { } researcher)
-                yield return researcher;
-    }
-
     // 플레이어 세력이면 주인공이 있는 도시(재고 만드는 자리 하나를 늘 비워 둔다). 다른 세력이면 null.
     private ushort? ReservedProducingCity(byte force) =>
         World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read() is { ForceId: { } own, CityId: { } city } &&
         own == force ? city : null;
 
-    // 재고를 만드는 도시가 이미 꽉 찼고 이 도시가 그 안에 없으면 준비 목표는 빼고 연구 목표만 남긴다
-    // (아는 비책은 재고가 찬 것처럼 넘긴다).
+    // 연구 갈래는 아직 모르는 것만, 준비 갈래는 아는 것만 후보다. 재고를 만드는 도시가 이미 꽉 찼고 이 도시가
+    // 그 안에 없으면 준비 갈래에는 후보가 없다.
     private ResearchCandidate[] Candidates(ResearchTrack track, SchemeState known, byte force, ushort city,
         ResearchState research)
     {
-        bool prepare = SchemeWorkshop.CheckProducingCity(
-            SchemeWorkshop.ProducingCities(known, research.Projects, force), city, ReservedProducingCity(force)) is null;
-        return [.. TrackSchemes(track).Select(scheme =>
-        {
-            int limit = SchemeStockLimit(force, scheme);
-            bool knows = SchemeWorkshop.Knows(known, force, scheme.Id);
-            return new ResearchCandidate(scheme.Id, knows,
-                prepare || !knows ? SchemeWorkshop.ReservedStock(known, force, scheme.Id) : limit, limit);
-        })];
+        bool stock = track.IsStock();
+        if (stock && SchemeWorkshop.CheckProducingCity(SchemeWorkshop.ProducingCities(known,
+                research.Projects.Where(project => !(project.Force == force && project.City == city && project.Track == track)),
+                force), city, ReservedProducingCity(force)) is not null)
+            return [];
+        return [.. TrackSchemes(track).Where(scheme => SchemeWorkshop.Knows(known, force, scheme.Id) == stock)
+            .Select(scheme => new ResearchCandidate(scheme.Id, stock, SchemeWorkshop.ReservedStock(known, force, scheme.Id),
+                SchemeStockLimit(force, scheme)))];
     }
 
     // 목표가 없는 갈래는 SchemeResearch.NextTarget 의 순서로 연구할 비책이나 준비할 비책을 목표로 삼는다. 주인공이
@@ -214,41 +209,40 @@ public sealed partial class TitleMod
         var choices = SchemeResearch.Choices(Candidates(track, known, context.Force, context.City, LoadResearch()));
         if (choices.Count == 0)
             return;
+        bool stock = track.IsStock();
         UiRow Row((string Scheme, bool Prepare) choice, int index)
         {
             var scheme = Schemes.First(each => each.Id == choice.Scheme);
             int months = (choice.Prepare ? scheme.Prepare : scheme.Research).Months;
-            // 표의 칸은 비책 일람의 것이다: 재고, 기간, 설명. 아직 모르는 비책은 재고 자리에 「연구」라고 적는다.
-            string stock = choice.Prepare
-                ? $"{SchemeWorkshop.ReservedStock(known, context.Force, scheme.Id)}/{SchemeStockLimit(context.Force, scheme)}"
-                : "연구";
-            return new(index, TargetName(scheme),
-                $"{stock}\t{months}개월\t{scheme.Description.Replace('\n', ' ')}");
+            // 표의 칸은 비책 일람의 것이다. 준비 갈래는 재고(예약 포함/상한)·기간·설명, 연구 갈래는 재고 없이 기간·설명.
+            string line = $"{months}개월\t{scheme.Description.Replace('\n', ' ')}";
+            return new(index, TargetName(scheme), stock
+                ? $"{SchemeWorkshop.ReservedStock(known, context.Force, scheme.Id)}/{SchemeStockLimit(context.Force, scheme)}\t{line}"
+                : line);
         }
 
         researchScene?.Dispose();
         CloseSchemeCards();
         researchScene = new UiScene();
         var list = researchScene.Create("ResearchTargets");
-        var deck = choices.Select(choice => new SchemeCard(
-            SchemeEffects.All.FirstOrDefault(scheme => scheme.Id == choice.Scheme)?.Title ?? choice.Scheme)).ToArray();
+        var deck = choices.Select(choice => new SchemeCard(CardArt(choice.Scheme))).ToArray();
         int chosen = -1;
         list.Hovered = index =>
         {
             if (index >= 0 && index < choices.Count)
-                ShowSchemeCard(deck, index);
+                ShowSchemeCard(deck, index, ShownOrder(list));
         };
         list.Selected = index =>
         {
             if (index < 0 || index >= choices.Count)
                 return;
             chosen = index;
-            ShowSchemeCard(deck, index);
+            ShowSchemeCard(deck, index, ShownOrder(list));
         };
         list.Resumed = () =>
         {
             if (chosen >= 0)
-                ShowSchemeCard(deck, chosen);
+                ShowSchemeCard(deck, chosen, ShownOrder(list));
         };
         list.Closing = (accepted, _) =>
         {
@@ -259,8 +253,21 @@ public sealed partial class TitleMod
                 SetResearchTarget(track, choices[chosen]);
         };
         list.Show(DialogKind.List, TrackName(track), choices.Select(Row).ToArray(), false,
-            caption: "연구할 목표를 고르고 결정을 눌러 주십시오", cardColumns: true);
+            caption: stock ? "재고를 만들 목표를 고르고 결정을 눌러 주십시오" : "연구할 목표를 고르고 결정을 눌러 주십시오",
+            cardColumns: true, stockColumn: stock);
     }
+
+    // 카드 그림의 이름(scheme-card-<이름>.g1t). 비책은 발동 연출의 이름, 방책은 guard-<막는 비책>이다.
+    private static string CardArt(string scheme) => scheme switch
+    {
+        SchemeOperations.InternalWatch => "guard-watch",
+        SchemeEffects.SealGuard => "guard-seal",
+        SchemeEffects.PlunderGuard => "guard-plunder",
+        SchemeEffects.RabbleGuard => "guard-rabble",
+        SchemeEffects.CutoffGuard => "guard-cutoff",
+        SchemeEffects.PoisonGuard => "guard-poison",
+        _ => SchemeEffects.All.FirstOrDefault(each => each.Id == scheme)?.Title ?? scheme,
+    };
 
     private void SetResearchTarget(ResearchTrack track, (string Scheme, bool Prepare) choice)
     {
@@ -282,6 +289,11 @@ public sealed partial class TitleMod
 
     private void OnWorkResearch(WorkResearchRequest request)
     {
+        if (request.Action == WorkResearchAction.Govern)
+        {
+            PlanGovernedWork(request.Officer);
+            return;
+        }
         if (request.Action == WorkResearchAction.Linked)
         {
             researchLinked = true;
@@ -319,21 +331,16 @@ public sealed partial class TitleMod
         UpdateResearchCommand(state);
     }
 
-    // 화면이 열릴 때: 지난 분기의 지원을 비우고 목표를 채운다. 이번 분기에 아직 아무도 지원하지 않았으면 다른
-    // 장수들이 한 곳에 먼저 지원한다.
+    // 화면이 열릴 때: 지난 분기의 지원을 비우고 목표를 채운다. 이번 분기에 아직 아무도 지원하지 않았으면 도시
+    // 장수들의 임무를 풍운의 우선순위로 나눈다(TitleWorkPlan: 연구 몫은 갈래마다 고르게).
     private ResearchState PrepareResearch(ResearchState state, WorkContext context)
     {
         if (World.Date is { } date)
             state = SchemeResearch.StartPeriod(state, date.Year * 12 + date.Month);
         state = WithTargets(state, context);
-        if (context.CityTechnology < SchemeWorkshop.RequiredTechnology ||
-            state.Projects.Any(project => project.City == context.City && project.Officers.Length > 0) ||
-            SchemeResearch.AutoApply(state, context.Force, context.City,
-                CityResearchers(context.Force, context.City, context.Officer)) is not { } pick)
+        if (state.Projects.Any(project => project.City == context.City && project.Officers.Length > 0))
             return state;
-        foreach (ushort officer in pick.Officers)
-            state = SchemeResearch.Apply(state, context.Force, context.City, pick.Track, officer);
-        return state;
+        return PlanWindowWork(state, context);
     }
 
     // 「지원」을 다시 누르면 거둔다. 다른 카드에 지원해 둔 것은 옮긴다. 지원할 수 없으면 그대로 둔다(이 화면 위로는
@@ -355,7 +362,7 @@ public sealed partial class TitleMod
     private WorkResearchCard DescribeResearch(ResearchState state, WorkContext context, ResearchTrack track)
     {
         if (SchemeResearch.Find(state, context.Force, context.City, track) is not { } project)
-            return new("목표 없음", "", 0, 1, false, []);
+            return new(NoTargetReason(state, context, track), "", 0, 1, false, []);
         string name = Schemes.FirstOrDefault(scheme => scheme.Id == project.Target) is { } target
             ? TargetName(target) : project.Target;
         if (project.Prepare)
@@ -370,6 +377,22 @@ public sealed partial class TitleMod
             project.Officers);
     }
 
+    // 목표가 없는 까닭(카드의 목표 줄). 준비 갈래: 재고 만들 도시 자리가 없거나, 연구를 마친 것이 없거나, 재고가
+    // 모두 찼다. 연구 갈래: 모두 연구했다.
+    private string NoTargetReason(ResearchState state, WorkContext context, ResearchTrack track)
+    {
+        var known = LoadSchemes();
+        string kind = track.Base() == ResearchTrack.Guard ? "방책" : "비책";
+        if (!track.IsStock())
+            return TrackSchemes(track).All(scheme => SchemeWorkshop.Knows(known, context.Force, scheme.Id))
+                ? $"모든 {kind} 연구함" : "목표 없음";
+        if (Candidates(track, known, context.Force, context.City, state).Length > 0)
+            return "재고가 모두 찼음";
+        if (!TrackSchemes(track).Any(scheme => SchemeWorkshop.Knows(known, context.Force, scheme.Id)))
+            return $"연구를 마친 {kind} 없음";
+        return "재고 만들 도시 자리 없음";
+    }
+
     // 장수 기록 +FA 부터 낱말 셋이 분기의 달마다 하나인 임무실적이다(칸 = (월-1)%3). 분기 평가가 그 합을 공적으로 바꾼다.
     // 지난달 칸에 쓴다: 게임은 달이 바뀔 때 새 달의 칸을 제 값으로 덮어쓰고, 분기 평가는 이 뒤에 온다.
     private const int WorkRecordOffset = 0xFA, WorkRecordLimit = 30000;
@@ -381,8 +404,8 @@ public sealed partial class TitleMod
         MemoryAccess.Write(slot, (short)Math.Min(MemoryAccess.Read<short>(slot) + amount, WorkRecordLimit));
     }
 
-    // AI 세력은 임무지원 화면이 없으니 달마다 기법 연구 지원을 짠다. 연구 도시는 군주가 있는 도시이고, 그 도시 기술이
-    // 모자라면 기술이 가장 높은 도시다(기술 2000 이상). 도시마다 지원하면 큰 세력이 너무 빨라 세력당 한 도시로 둔다.
+    // AI 세력은 임무지원 화면이 없으니 달마다 기법 연구 지원을 짠다. 연구 도시는 기술 2000 이상인 도시 가운데 군주가
+    // 있는 도시를 먼저, 그다음 기술이 높은 차례로 세력당 세 곳까지다(SchemeResearch.MaxTechniqueCities).
     private ResearchState WithAiTechniqueResearch(ResearchState state)
     {
         byte? player = PlayerForce();
@@ -414,18 +437,19 @@ public sealed partial class TitleMod
             .Distinct();
         foreach (byte force in forces)
         {
-            ushort? city = null;
+            var chosen = new List<(ushort City, IReadOnlyList<Researcher> Candidates)>();
             if (cities.TryGetValue(force, out var owned))
             {
                 ushort? lordCity = rulers.TryGetValue(force, out ushort lord)
                     ? World.TryGetOfficer(lord)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId
                     : null;
-                city = owned.Any(each => each.City == lordCity)
-                    ? lordCity
-                    : owned.OrderByDescending(each => each.Technology).ThenBy(each => each.City).First().City;
+                chosen.AddRange(owned.OrderByDescending(each => each.City == lordCity)
+                    .ThenByDescending(each => each.Technology).ThenBy(each => each.City)
+                    .Take(SchemeResearch.MaxTechniqueCities)
+                    .Select(each => (each.City,
+                        (IReadOnlyList<Researcher>)(researchers.GetValueOrDefault((force, each.City)) ?? []))));
             }
-            state = SchemeResearch.AutoTechnique(state, force, city,
-                city is { } where ? researchers.GetValueOrDefault((force, where)) ?? [] : []);
+            state = SchemeResearch.AutoTechnique(state, force, chosen);
         }
         return state;
     }

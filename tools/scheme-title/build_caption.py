@@ -28,7 +28,8 @@ WIDEN = 1.1    # 원본 글씨가 더 넓적하다
 SCALE = 0.86
 TEXTURE = (1024, 256)
 CAPTIONS = {"비책": "scheme-caption", "비책연구": "research-scheme-caption", "방책연구": "research-guard-caption",
-            "기법연구": "research-technique-caption", "방책": "guard-caption", "기법": "technique-caption"}
+            "기법연구": "research-technique-caption", "방책": "guard-caption", "기법": "technique-caption",
+            "비책준비": "research-scheme-stock-caption", "방책준비": "research-guard-stock-caption"}
 
 
 def caption(font_path: str, text: str) -> Image.Image:

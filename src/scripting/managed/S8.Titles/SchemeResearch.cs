@@ -6,7 +6,36 @@ namespace S8.Titles;
 // 지원은 임무지원 화면이 열리는 분기 단위다. 분기 동안 유지되고 다음 임무지원 때 비운다.
 // 게임을 직접 읽지 않는다. 모든 함수는 바뀐 새 상태를 돌려준다.
 
-public enum ResearchTrack { Scheme, Guard, Technique }
+// 갈래 번호는 카드 번호이고 저장 자료에 남는다: 뒤에만 붙인다. 연구(Scheme·Guard)는 모르는 비책·방책을 배우고,
+// 준비(SchemeStock·GuardStock)는 아는 것의 재고를 하나 만든다.
+public enum ResearchTrack { Scheme, Guard, Technique, SchemeStock, GuardStock }
+
+public static class ResearchTracks
+{
+    public static bool IsStock(this ResearchTrack track) => track is ResearchTrack.SchemeStock or ResearchTrack.GuardStock;
+
+    // 준비 갈래가 만드는 것의 연구 갈래(비책준비 → 비책연구). 기법 보정·후보 목록은 이것으로 본다.
+    public static ResearchTrack Base(this ResearchTrack track) => track switch
+    {
+        ResearchTrack.SchemeStock => ResearchTrack.Scheme,
+        ResearchTrack.GuardStock => ResearchTrack.Guard,
+        _ => track,
+    };
+
+    public static ResearchTrack Stock(this ResearchTrack track) => track switch
+    {
+        ResearchTrack.Scheme => ResearchTrack.SchemeStock,
+        ResearchTrack.Guard => ResearchTrack.GuardStock,
+        _ => track,
+    };
+
+    // 준비 갈래가 생기기 전의 저장: 비책·방책 연구 갈래의 준비 목표를 준비 갈래로 옮긴다.
+    public static ResearchState Migrated(ResearchState state) =>
+        state.Projects.Any(project => project.Prepare && !project.Track.IsStock() && project.Track != ResearchTrack.Technique)
+            ? state with { Projects = [.. state.Projects.Select(project =>
+                project.Prepare && project.Track != ResearchTrack.Technique ? project with { Track = project.Track.Stock() } : project)] }
+            : state;
+}
 
 // Goal 은 목표를 지정한 순간의 세력 크기로 굳는다. Officers 는 이번 분기에 지원한 장수다.
 // Prepare 면 이미 아는 비책의 재고를 하나 만드는 일이고, 아니면 모르는 비책을 배우는 연구다.
@@ -34,7 +63,6 @@ public sealed record ResearchState(IReadOnlyList<ResearchProject> Projects, int 
 
 public readonly record struct Researcher(ushort Officer, int Intelligence, bool Inventor);
 
-public readonly record struct ResearchPick(ResearchTrack Track, ushort[] Officers);
 
 public sealed record ResearchMonthResult(ResearchState State, IReadOnlyList<ResearchProject> Completed);
 
@@ -245,33 +273,27 @@ public static class SchemeResearch
     // AI 세력의 기법 연구를 달마다 다시 짠다. 세력마다 한 도시(city)에서만 연구하고, 그 도시 장수 가운데 다른 연구를
     // 맡지 않은 기여 큰 장수(정원만큼)가 지원한다. 장수가 옮기거나 죽어도 다음 달에 바로 맞춰진다.
     // city 가 null 이면(연구할 도시가 없으면) 그 세력의 기법 연구를 거둔다.
-    public static ResearchState AutoTechnique(ResearchState state, byte force, ushort? city,
-        IEnumerable<Researcher> candidates)
+    // 기법 연구는 세력마다 이 수의 도시까지 한다(점수는 세력에 함께 쌓인다).
+    public const int MaxTechniqueCities = 3;
+
+    // AI 기법 연구: 앞선 도시부터 MaxTechniqueCities 곳까지, 도시마다 기여가 큰 장수 둘(다른 연구를 맡은 장수는 뺀다).
+    public static ResearchState AutoTechnique(ResearchState state, byte force,
+        IReadOnlyList<(ushort City, IReadOnlyList<Researcher> Candidates)> cities)
     {
         var others = state.Projects.Where(project => !(project.Force == force && project.Track == ResearchTrack.Technique))
             .ToList();
-        if (city is not { } where)
+        if (cities.Count == 0)
             return others.Count == state.Projects.Count ? state : state with { Projects = others };
         var busy = others.SelectMany(project => project.Officers).ToHashSet();
-        ushort[] officers = [.. candidates.Where(candidate => !busy.Contains(candidate.Officer))
-            .OrderByDescending(Contribution).ThenBy(candidate => candidate.Officer)
-            .Take(MaxResearchers).Select(candidate => candidate.Officer)];
         int points = state.Techniques.GetValueOrDefault(force)?.Points ?? 0;
-        return state with { Projects = [.. others,
-            new(force, where, ResearchTrack.Technique, "기법 개방서", BookPoints, points, officers)] };
-    }
-
-    // AI 자동 지원: 남은 점수가 가장 적은 연구(같으면 갈래 순)에 기여가 큰 장수부터 넣는다. 연구가 없으면 null.
-    public static ResearchPick? AutoApply(ResearchState state, byte force, ushort city,
-        IEnumerable<Researcher> candidates)
-    {
-        var project = state.Projects.Where(each => each.Force == force && each.City == city)
-            .OrderBy(each => each.Goal - each.Points).ThenBy(each => each.Track).FirstOrDefault();
-        if (project is null)
-            return null;
-        var officers = candidates.Where(candidate => !IsResearcher(state, candidate.Officer))
-            .OrderByDescending(Contribution).Take(MaxResearchers - project.Officers.Length)
-            .Select(candidate => candidate.Officer).ToArray();
-        return officers.Length == 0 ? null : new(project.Track, officers);
+        foreach (var (city, candidates) in cities.Take(MaxTechniqueCities))
+        {
+            ushort[] officers = [.. candidates.Where(candidate => !busy.Contains(candidate.Officer))
+                .OrderByDescending(Contribution).ThenBy(candidate => candidate.Officer)
+                .Take(MaxResearchers).Select(candidate => candidate.Officer)];
+            busy.UnionWith(officers);
+            others.Add(new(force, city, ResearchTrack.Technique, "기법 개방서", BookPoints, points, officers));
+        }
+        return state with { Projects = others };
     }
 }

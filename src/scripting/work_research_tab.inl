@@ -13,7 +13,7 @@ constexpr std::size_t work_first_card = 0x1D8, work_last_card = 0x220; // 임무
 
 ui_detail::Hook work_decide_tab_hook{}, work_decide_build_hook{}, work_select_hook{}, work_detail_callback_hook{},
     work_refresh_hook{}, work_suggest_fill_hook{};
-ui_detail::Hook work_tab_changed_hook{}, work_build_hook{}, work_apply_hook{}, work_callback_hook{}, work_assign_hook{}, work_exec_person_hook{},
+ui_detail::Hook work_reset_hook{}, work_tab_changed_hook{}, work_build_hook{}, work_apply_hook{}, work_callback_hook{}, work_assign_hook{}, work_exec_person_hook{},
     work_exec_exit_hook{}, work_name_hook{}, work_exec_name_hook{}, work_result_hook{}, work_forecast_hook{},
     work_coop_hook{};
 std::atomic<int> work_research_tab{-1}; // the tab's index in the window built last; the 단련 tab is not always there
@@ -30,7 +30,7 @@ const wchar_t *const *work_tab_labels(void *owner, const wchar_t *const *labels,
   if (!labels || count < 1 || count > 2 || !is_work_suggest_window(owner))
     return labels;
   std::copy_n(labels, count, extended);
-  extended[count] = L"고급 연구";
+  extended[count] = L"연구"; // two letters, as the game's 임무 and 단련
   work_research_tab.store(static_cast<int>(count), std::memory_order_release);
   ++count;
   return extended;
@@ -38,14 +38,20 @@ const wchar_t *const *work_tab_labels(void *owner, const wchar_t *const *labels,
 
 // The window's parts hang on 31 numbered slots (1D13E60, already hooked for menus, takes their 0x60-byte
 // descriptions) and every one is taken,
-// so three more are appended, copies of the slots of the 2nd to 4th 임무 cards: same place, same size.
-constexpr int work_game_slots = 0x1F, work_research_cards = 3, work_copied_slot = 16;
+// so five more are appended, copies of the slots of the five 임무 cards (15..19): same places, same size.
+// A card's number is the mod's research track (0 비책연구, 1 방책연구, 2 기법연구, 3 비책준비, 4 방책준비); on screen
+// each 준비 stands right of its 연구 and 기법연구 last.
+constexpr int work_game_slots = 0x1F, work_research_cards = 5, work_copied_slot = 15;
 constexpr std::size_t work_slot_size = 0x60, work_card_size = 0x2398;
-constexpr int work_card_x[work_research_cards]{462, 801, 1140}, work_card_y = 204; // table 2C4E1B0
-const wchar_t *const work_research_titles[work_research_cards]{L"비책연구", L"방책연구", L"기법연구"};
-// Pictures the game already has (part 9 of a card, 5C6 + kind): the 지력 and 정치 pictures of the 단련 tab, and the
-// 기술 card's own.
-constexpr int work_research_pictures[work_research_cards]{0x5CE, 0x5CF, 0x5C9};
+constexpr int work_card_column[work_research_cards]{0, 2, 4, 1, 3}; // which 임무 card's place each takes
+constexpr int work_card_x[work_research_cards]{123, 801, 1479, 462, 1140}, work_card_y = 204; // table 2C4E1B0
+const wchar_t *const work_research_titles[work_research_cards]{L"비책연구", L"방책연구", L"기법연구", L"비책준비",
+                                                               L"방책준비"};
+// Pictures the game already has (part 9 of a card, 5C6 + kind): the 지력 and 정치 pictures of the 단련 tab and the
+// 기술 card's own. A 준비 card shows the picture of its 연구.
+constexpr int work_research_pictures[work_research_cards]{0x5CE, 0x5CF, 0x5C9, 0x5CE, 0x5CF};
+constexpr int work_technique_card = 2; // the one card without 「목표 선택」
+void write_work_forecast(void *parts, std::wstring_view forecast); // below
 
 // A string of the game's message table, read the way the game's own code does (1E99249).
 const wchar_t *work_message(int id) {
@@ -66,7 +72,7 @@ bool work_research_listing = false;     // and that list is still up, with the t
 void *work_research_card[work_research_cards]{};
 bool work_research_applied[work_research_cards]{}; // as the mod last answered (SetWorkResearchCard)
 // The game's works are kinds 1..5 (the officer's +350 holds the one applied to); our cards' 「지원」 buttons
-// carry 6..8, which the game's code leaves alone wherever it checks the range.
+// carry 6..10, which the game's code leaves alone wherever it checks the range.
 constexpr std::uint8_t work_research_kind = 6;
 // Research rides on the game's 기술 work: an officer who applied to a research card has applied to 기술 as far
 // as the game knows (officer +350), so the governor's assignment and everything after it are the game's own.
@@ -77,9 +83,10 @@ constexpr std::uint8_t work_research_duty = 3;
 void work_window_slots(void *pane, const void *slots, void *owner) {
   std::byte extended[(work_game_slots + work_research_cards) * work_slot_size];
   std::memcpy(extended, slots, work_game_slots * work_slot_size);
-  std::memcpy(extended + work_game_slots * work_slot_size,
-              static_cast<const std::byte *>(slots) + work_copied_slot * work_slot_size,
-              work_research_cards * work_slot_size);
+  for (int card = 0; card < work_research_cards; ++card)
+    std::memcpy(extended + (work_game_slots + card) * work_slot_size,
+                static_cast<const std::byte *>(slots) + (work_copied_slot + work_card_column[card]) * work_slot_size,
+                work_slot_size);
   reinterpret_cast<void (*)(void *, const void *, int, void *)>(menu_factory_hook.original)(
       pane, extended, work_game_slots + work_research_cards, owner);
 }
@@ -159,7 +166,7 @@ void *make_work_research_card(void *window, int index, bool governor) {
   if (!card)
     return nullptr;
   reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1E98C90)(card);
-  const bool choose_target = governor && index < 2;
+  const bool choose_target = governor && index != work_technique_card;
   work_target_slot_wanted = choose_target;
   reinterpret_cast<void (*)(void *, int, int, void *)>(native_ui_module + 0x1E955F0)(card, work_card_x[index],
                                                                                     work_card_y, window);
@@ -178,7 +185,7 @@ void *make_work_research_card(void *window, int index, bool governor) {
   if (auto *apply = native_field<void *>(card, 0x1A0))
     reinterpret_cast<void (*)(void *, const wchar_t *)>(native_field<std::uintptr_t *>(apply, 0)[0x298 / 8])(
         apply, work_message(governor ? 0x1A : 0x355));
-  // From here on the card answers as kind 6..8: that is what it hands to the 「지원」 callback (card +258).
+  // From here on the card answers as kind 6..10: that is what it hands to the 「지원」 callback (card +258).
   native_field<std::uint8_t>(card, 0x220) = static_cast<std::uint8_t>(work_research_kind + index);
   if (auto *apply = native_field<void *>(card, 0x1A0))
     native_field<int>(apply, 0x88) = work_research_kind + index;
@@ -226,10 +233,15 @@ void raise_work_order_limit() {
 // 1452380(?, city, 0): the computer governor hands out the quarter's works (officer +351) by ability, whatever
 // was applied for (+350). The other path of WorkGovernerDecideCompState (1E8E590) gives everyone what they
 // applied for. Either way a researcher ends with 기술, the work research rides on.
+int work_city_number(void *city); // below
+
 std::uintptr_t native_work_assign(void *self, void *city, std::uintptr_t flag) {
   raise_work_order_limit();
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, std::uintptr_t)>(
       work_assign_hook.original)(self, city, flag);
+  // The mod deals the works again by its own order (action 9, the city in the officer's place).
+  if (const int number = work_city_number(city))
+    dispatch_mod_event(Event::WorkResearchRequested, 9 | (number << 16));
   for (const auto &card : work_researchers)
     for (std::uint16_t id : card)
       if (void *officer = work_officer(id); officer && native_field<std::uint8_t>(officer, 0x350) == work_research_duty)
@@ -422,9 +434,104 @@ void native_work_result(void *effect, const void *values) {
   original(effect, own);
 }
 
+// The mod deals the city's works itself (TitleWorkPlan): what it needs to weigh them, and the orders it gives.
+// 17A7D30(officer, work 1..5): one run's gain; the card's 달성예측 (1E909F0) counts three runs per officer.
+// The cards' second line (1E904A0) works the balances out with the gain still to come:
+// 군량 = 17A71B0(city, 개발 + gain, 치안, 1, 0) - 17A52B0(city +C4, city), 금 = 17A74B0(city, 상업 + gain, 1) less
+// the salaries (170C350) of the city's officers.
+void *work_city(std::uint64_t number) {
+  void *world = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  return world && number >= 1 && number <= 51 ? native_field<void *>(world, 0x546808 + number * 8) : nullptr;
+}
+
+int work_city_number(void *city) {
+  for (std::uint64_t number = 1; number <= 51; ++number)
+    if (city && work_city(number) == city)
+      return static_cast<int>(number);
+  return 0;
+}
+
+std::vector<void *> work_listed(void *owner, std::size_t offset); // below
+
+// A balance may be below zero, which an operation's answer cannot be (that is a refusal): it goes up by this.
+constexpr std::int64_t work_balance_bias = std::int64_t{1} << 32;
+
+// Orders the mod gives while the work-order window is being built wait here: the build hands the window no city
+// yet (a card's 달성예측, 1E909F0, reads it at +228), and the refresh with the city that follows (vf 0x298,
+// 1E9EB80) puts every order back to what the officers proposed. They are given after that refresh.
+std::vector<std::pair<std::uint16_t, std::uint16_t>> work_pending_orders; // officer, work | 단련 << 8
+
+// vf 0x2D0 of the work-order window deals the listed officers to the 임무 cards (third argument 1) and the 단련
+// cards (0) by their orders, vf 0x2D8 counts them; the game calls the three in this order after 일괄해제 (1E9EAA9).
+void redeal_work_orders(void *window) {
+  alignas(8) std::byte list[0x10]{};
+  reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x10AF0)(list);
+  const auto *number = native_field<std::uint32_t *>(list, 8);
+  for (void *officer : work_listed(window, 0x2F0))
+    if (auto **node = reinterpret_cast<void **(*)(void *, std::uint32_t, bool)>(native_ui_module + 0x11050)(
+            reinterpret_cast<void *>(native_ui_module + 0x34C8620), number ? *number : 0x14000, true))
+      *node = officer;
+  auto **table = native_field<std::uintptr_t **>(window, 0);
+  using Deal = void (*)(void *, void *, int);
+  reinterpret_cast<Deal>(table[0x2D0 / 8])(window, list, 1);
+  reinterpret_cast<Deal>(table[0x2D0 / 8])(window, list, 0);
+  reinterpret_cast<void (*)(void *)>(table[0x2D8 / 8])(window);
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x152F0)(list);
+}
+
+std::optional<std::int64_t> invoke_work_order_service(Operation operation, std::uint64_t target,
+                                                      std::int64_t argument) {
+  switch (operation) {
+  case Operation::ReadWorkGain: {
+    void *officer = work_officer(static_cast<std::uint16_t>(target));
+    if (!officer || target > 5200 || argument < 1 || argument > 5)
+      return -1;
+    return reinterpret_cast<std::int32_t (*)(void *, std::uint8_t)>(native_ui_module + 0x17A7D30)(
+        officer, static_cast<std::uint8_t>(argument));
+  }
+  case Operation::ReadCityWorkBalance: {
+    auto *city = static_cast<std::byte *>(work_city(target));
+    const int kind = static_cast<int>(argument & 0xFF), gain = static_cast<int>(argument >> 8);
+    if (!city || (kind != 1 && kind != 2))
+      return 0;
+    if (kind == 1) {
+      const int income = reinterpret_cast<std::int32_t (*)(void *, std::uint32_t, std::uint32_t, std::uint32_t,
+                                                           std::uint32_t)>(native_ui_module + 0x17A71B0)(
+          city, native_field<std::uint16_t>(city, 0xCE) + gain, native_field<std::uint8_t>(city, 0xDE), 1, 0);
+      const int upkeep = reinterpret_cast<std::int32_t (*)(std::uint32_t, void *)>(native_ui_module + 0x17A52B0)(
+          native_field<std::uint32_t>(city, 0xC4), city);
+      return work_balance_bias + income - upkeep;
+    }
+    return work_balance_bias + reinterpret_cast<std::int32_t (*)(void *, std::uint32_t, std::uint32_t)>(
+                                   native_ui_module + 0x17A74B0)(city, native_field<std::uint16_t>(city, 0xD2) + gain, 1);
+  }
+  case Operation::ReadOfficerSalary: {
+    void *officer = target <= 5200 ? work_officer(static_cast<std::uint16_t>(target)) : nullptr;
+    return officer ? reinterpret_cast<std::uint16_t (*)(void *)>(native_ui_module + 0x170C350)(officer) : 0;
+  }
+  case Operation::SetWorkOrder: {
+    void *officer = target <= 5200 ? work_officer(static_cast<std::uint16_t>(target)) : nullptr;
+    const int work = static_cast<int>(argument & 0xFF), train = static_cast<int>((argument >> 8) & 0xFF);
+    if (!officer || work > 5 || train > 5 || (work && train))
+      return -1;
+    if (work_research_describing && work_research_governor) {
+      work_pending_orders.emplace_back(static_cast<std::uint16_t>(target), static_cast<std::uint16_t>(argument));
+      return 1;
+    }
+    native_field<std::uint8_t>(officer, 0x351) = static_cast<std::uint8_t>(work);
+    native_field<std::uint8_t>(officer, 0x352) = static_cast<std::uint8_t>(train);
+    return 1;
+  }
+  default:
+    return std::nullopt;
+  }
+}
+
 // SetWorkResearchCard: the mod's answer for one card.
 std::optional<std::int64_t> invoke_work_research_service(Operation operation, std::uint64_t target,
                                                          std::int64_t argument, void *data, std::uint32_t bytes) {
+  if (const auto answer = invoke_work_order_service(operation, target, argument))
+    return answer;
   if (operation == Operation::SetWorkResearchCommand) {
     if (!bytes) {
       work_research_command.clear();
@@ -460,7 +567,7 @@ std::optional<std::int64_t> invoke_work_research_service(Operation operation, st
   fill_work_candidates(card, text.officers, std::size(text.officers)); // first: it redraws the card's lines
   show(parts, 0x20, text.target && *text.target); // the line under 달성예측
   write(parts, 0x20, text.target ? text.target : L"", 1);
-  write(parts, 0x1E, text.forecast ? text.forecast : L"", 1);
+  write_work_forecast(parts, text.forecast ? text.forecast : L"");
   // The head of the card, where the game's cards carry the city's value: points, 「/」, goal (slots 4..6, as
   // 1E91F13 writes them) and the gauge (162EAC0 now, 162BE40 the forecast). A card with no target shows none.
   const bool aimed = text.goal > 1;
@@ -480,6 +587,31 @@ std::optional<std::int64_t> invoke_work_research_service(Operation operation, st
     reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(apply, 0)[0x2E8 / 8])(
         apply, argument != 0);
   return 1;
+}
+
+// 달성예측 as the game's cards write it (1E90BF0..1E90D37): the gain 「(+n)」 in slot 0x1F, the total in slot 0x1E
+// moved right by (7 - the gain's length) * step / 4 + step (1D15070), step 55 or 60 by the language (2C51FB8 or
+// 2C59248, picked as 1E90C6C does), and both coloured 7 when there is a gain, 1 when not. The mod's forecast is
+// 「total(+gain)」; in one slot it was squeezed to fit.
+void write_work_forecast(void *parts, std::wstring_view forecast) {
+  const auto module = native_ui_module;
+  const auto open = forecast.find(L'(');
+  const std::wstring total(forecast.substr(0, open)),
+      gain(open == std::wstring_view::npos ? std::wstring_view{} : forecast.substr(open));
+  const auto write = reinterpret_cast<void (*)(void *, int, const wchar_t *, int)>(module + 0x1D17190);
+  const auto colour = reinterpret_cast<void (*)(void *, int, int)>(module + 0x1D17280);
+  const int shade = gain.empty() || gain == L"(+0)" ? 1 : 7;
+  write(parts, 0x1F, gain.c_str(), 1);
+  colour(parts, 0x1F, shade);
+  void *language = native_field<void *>(reinterpret_cast<void *>(module + 0x2E99C98), 0);
+  std::uint8_t kind = language ? native_field<std::uint8_t>(language, 0x188) : std::uint8_t{0xFF};
+  if (kind == 0xFF)
+    kind = reinterpret_cast<std::uint8_t (*)()>(module + 0x16AC280)();
+  const int step = native_field<std::int32_t>(reinterpret_cast<void *>(module + (kind == 1 ? 0x2C51FB8 : 0x2C59248)), 0);
+  const int x = step / 4 * (7 - static_cast<int>(gain.size())) + step;
+  reinterpret_cast<void (*)(void *, int, int, int)>(module + 0x1D15070)(parts, 0x1E, x, 1);
+  write(parts, 0x1E, total.c_str(), 1);
+  colour(parts, 0x1E, shade);
 }
 
 bool work_research_any_applied() {
@@ -534,6 +666,7 @@ std::uintptr_t build_work_research(void *window, std::uintptr_t a, std::uintptr_
   work_research_governor = governor;
   work_research_pending = -1;
   work_research_describing = true;
+  work_pending_orders.clear();
   dispatch_mod_event(Event::WorkResearchRequested, 0);
   work_research_describing = false;
   if (governor)
@@ -547,6 +680,23 @@ std::uintptr_t native_work_build(void *window, std::uintptr_t a, std::uintptr_t 
 
 std::uintptr_t native_work_decide_build(void *window, std::uintptr_t a, std::uintptr_t b, std::uintptr_t c) {
   return build_work_research(window, a, b, c, work_decide_build_hook.original, true);
+}
+
+// vf 0x298 of the work-order window (1E9EB80, the city in rdx): the refresh that follows the build. The orders the
+// mod gave while the window was built are given now, and the cards dealt again as after 일괄해제.
+std::uintptr_t native_work_reset(void *window, std::uintptr_t a, std::uintptr_t b, std::uintptr_t c) {
+  const auto result = reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+      work_reset_hook.original)(window, a, b, c);
+  if (window != work_research_window || !work_research_governor || work_pending_orders.empty())
+    return result;
+  for (const auto &[id, order] : std::exchange(work_pending_orders, {}))
+    if (void *officer = work_officer(id)) {
+      native_field<std::uint8_t>(officer, 0x351) = static_cast<std::uint8_t>(order & 0xFF);
+      native_field<std::uint8_t>(officer, 0x352) = static_cast<std::uint8_t>(order >> 8);
+    }
+  redeal_work_orders(window);
+  trim_work_orders(window);
+  return result;
 }
 
 // vf 0x308 of either window.
@@ -758,6 +908,7 @@ void install_work_research_tab(std::uintptr_t module) {
       {0x1E99190, {reinterpret_cast<void *>(&native_work_build), &work_build_hook}},
       {0x1E9E6E0, {reinterpret_cast<void *>(&native_work_decide_tab), &work_decide_tab_hook}},
       {0x1E9F3A0, {reinterpret_cast<void *>(&native_work_decide_build), &work_decide_build_hook}},
+      {0x1E9EB80, {reinterpret_cast<void *>(&native_work_reset), &work_reset_hook}},
       {0x764BE0, {reinterpret_cast<void *>(&native_work_select), &work_select_hook}},
       {0x1E9A8F0, {reinterpret_cast<void *>(&native_work_detail_callback), &work_detail_callback_hook}},
       {0x1E9E3F0, {reinterpret_cast<void *>(&native_work_refresh), &work_refresh_hook}},

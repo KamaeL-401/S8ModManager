@@ -154,7 +154,8 @@ public sealed unsafe class DialogComponent : Component
         IReadOnlyList<int>? initialSelection = null,
         ushort sourceCityId = 0,
         IReadOnlyList<string>? tabs = null,
-        bool cardColumns = false)
+        bool cardColumns = false,
+        bool stockColumn = true)
     {
         if (kind is not (DialogKind.Form or DialogKind.CompactForm) && rows.Any(row => !row.Enabled))
             throw new ArgumentException("Disabled rows require a form dialog.", nameof(rows));
@@ -199,8 +200,9 @@ public sealed unsafe class DialogComponent : Component
                     Caption = c,
                     Rows = r,
                     Count = rows.Count,
-                    // A List of 비책 and 설명, narrower and moved right: room for a picture on its left.
-                    Padding = cardColumns && kind == DialogKind.List ? 1 : 0,
+                    // A List of 비책 and 설명, narrower and moved right: room for a picture on its left. Without
+                    // the stock column its rows carry two cells, 기간 and 설명.
+                    Padding = cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
                     Selection = selected,
                     SelectionCount = selection.Length
                 };
@@ -253,6 +255,19 @@ public sealed unsafe class DialogComponent : Component
                 data: values, bytes: (uint)(selection.Length * sizeof(int))));
 
         return selection[..count];
+    }
+
+    // The actions of a List dialog's rows in the order it shows them now (a column header sorts them).
+    public int[] ReadListOrder()
+    {
+        var order = new int[1024];
+        int count;
+
+        fixed (int* values = order)
+            count = checked((int)Native.Call(Operation.ReadListOrder, (ulong)Owner,
+                data: values, bytes: (uint)(order.Length * sizeof(int))));
+
+        return order[..count];
     }
 
     public void Close(bool accepted = true) => Native.Call(Operation.CloseDialog, (ulong)Owner, accepted ? 1 : 0);

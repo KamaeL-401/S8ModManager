@@ -225,7 +225,12 @@ internal enum Operation
     WatchRecruitment,
     TakeRecruits,
     ReadOfficerTroopCapacity,
-    SetOfficerPrivates
+    SetOfficerPrivates,
+    ReadWorkGain,
+    ReadCityWorkBalance,
+    ReadOfficerSalary,
+    SetWorkOrder,
+    ReadListOrder
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -282,7 +287,8 @@ public static unsafe class Native
             Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or Operation.SetRaidLethalBonus or Operation.SetDuelCardFloor or Operation.SetForceSoldierTypes or Operation.SetForcePublicOrderBonus or Operation.SetForceBuildingGuard or
             Operation.WatchInspectionCost or Operation.AddInspectionCost or
             Operation.WatchRecruitment or Operation.TakeRecruits or Operation.ReadOfficerTroopCapacity or
-            Operation.SetOfficerPrivates or
+            Operation.SetOfficerPrivates or Operation.ReadWorkGain or Operation.ReadCityWorkBalance or
+            Operation.ReadOfficerSalary or Operation.SetWorkOrder or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
             Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea
                 => NativeCapability.GameData,

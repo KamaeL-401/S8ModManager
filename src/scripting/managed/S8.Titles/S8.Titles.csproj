@@ -19,6 +19,8 @@
           Link="assets\shaders\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\lineage-music.wav;assets\title-acquisition.wav"
           Link="assets\sounds\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 기법 화면 그림·노드 표: tools/scheme-title/build_reform_distribution.py 등이 만든 배포 폴더를 그대로 싣는다. -->
+    <None Include="..\..\..\..\out\reform-distribution\reform-bloom\**\*" Link="reform-bloom\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="files\*.append;files\root.records" CopyToOutputDirectory="PreserveNewest" />
     <None Update="files\story-messages.json" CopyToOutputDirectory="Always" />
     <!-- 생성 도구의 원본·중간 결과라 배포하지 않는다. -->

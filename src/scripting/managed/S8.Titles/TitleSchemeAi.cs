@@ -69,7 +69,7 @@ public sealed partial class TitleMod
             state = SchemeAi.PlanPrepareResearch(state, schemes, force, order, places,
                 scheme => SchemeStockLimit(force, scheme),
                 scheme => SchemeResearch.Goal(scheme.Prepare.Months, count, PrepareGoalPercent(before, force, true)),
-                scheme => IsGuard(scheme) ? ResearchTrack.Guard : ResearchTrack.Scheme);
+                scheme => IsGuard(scheme) ? ResearchTrack.GuardStock : ResearchTrack.SchemeStock);
         }
         return state;
     }

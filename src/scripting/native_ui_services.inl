@@ -404,6 +404,21 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return selection.size();
   }
 
+  if (operation == Operation::ReadListOrder) {
+    auto &session = native_ui_session;
+    if (session.frames.empty() || session.frame().script_owner != target ||
+        session.frame().page != NativeDialogStyle::List)
+      return -8;
+    const auto &frame = session.frame();
+    const auto order = native_list_order(frame);
+    if (!data || bytes % sizeof(int) || bytes < order.size() * sizeof(int))
+      return -1;
+    auto *out = static_cast<int *>(data);
+    for (std::size_t at = 0; at < order.size(); ++at)
+      out[at] = static_cast<int>(frame.visible[order[at]].action);
+    return order.size();
+  }
+
   // Restores the mod's persisted forced-effect mask; valid before a save is loaded.
   if (operation == Operation::SetJewelForceMask) {
     if (!data || bytes != sizeof(std::array<std::uint64_t, 8>))
