@@ -218,6 +218,8 @@ ui_detail::Hook private_troop_march_hook{};
 void *sortie_private_draft_owner = nullptr;
 // The UI and march run on different threads. Publish the officer ID and count together.
 std::atomic<std::uint32_t> sortie_private_draft{};
+// 그 편성 화면이 읽은 부대 병사 상한(부장 가산 포함). 출진 때 사병 몫을 이 상한 안에서 잰다.
+std::atomic<std::uint32_t> sortie_private_capacity{};
 thread_local bool player_march = false;
 // 194A050 안에서 AI 출진이 도는 동안 참. 이때 짜는 부대(공격군·원군·수비군 모두)는 부대장 사병을 데려간다.
 thread_local bool ai_march_running = false;
@@ -272,7 +274,8 @@ void forget_private_unit(void *record) {
 thread_local bool settling_unit = false;
 bool trace_private_sortie = false;
 
-int sortie_private_troop_capacity(void *leader, std::uint32_t regular) {
+// 주인공이 이 부대에 실을 수 있는 사병 수. regular 는 정규군 최소 편성 수, capacity 는 부대 병사 상한이다.
+int sortie_private_troop_capacity(void *leader, std::uint32_t regular, std::uint32_t capacity) {
   auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
   if (!leader || !root || leader != native_field<void *>(root, 0xE0) || regular > UINT16_MAX ||
       !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
@@ -282,8 +285,30 @@ int sortie_private_troop_capacity(void *leader, std::uint32_t regular) {
   BattleStatUnit request{};
   request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
   request.self.record.soldiers = regular;
+  request.self.record.capacity = capacity;
   return static_cast<int>(std::clamp<std::int64_t>(
       dispatch_battle_stat(34, 0, request), 0, UINT16_MAX - regular));
+}
+
+// 정규군과 사병의 합이 부대 병사 상한이 되게 게임의 정규군 막대(편성 화면 + 0x590)를 맞춘다. 막대의 단위(+ 0x1B0)로
+// 내려 맞추므로 합은 상한 이하다. 막대 값은 0x1695660 으로 넣고, 부대의 병사 수(+ 0x28)와 그 줄의 숫자(0x19EE2F0)도
+// 함께 바꾼다(1A1AC62 이 부대를 고를 때 막대를 같은 함수로 채운다).
+void fit_sortie_regular(void *scene, std::byte *unit, int capacity, int private_count) {
+  auto *bar = native_field<void *>(scene, 0x590);
+  if (!bar || capacity <= 0)
+    return;
+  const int minimum = std::max(0, native_field<int>(bar, 0x1A8));
+  const int maximum = std::max(minimum, native_field<int>(bar, 0x1A4));
+  const int step = std::max(1, native_field<int>(bar, 0x1B0));
+  const int target = std::clamp(std::max(0, capacity - private_count) / step * step, minimum, maximum);
+  if (native_field<std::uint32_t>(unit, 0x28) == static_cast<std::uint32_t>(target))
+    return;
+  reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1695660)(bar, target);
+  native_field<std::uint32_t>(unit, 0x28) = static_cast<std::uint32_t>(target);
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x19EE2F0)(scene);
+  if (trace_private_sortie)
+    log_trait(L"private sortie regular fitted capacity=" + std::to_wstring(capacity) + L" private=" +
+              std::to_wstring(private_count) + L" regular=" + std::to_wstring(target));
 }
 
 void update_sortie_private_troops(void *scene) {
@@ -314,6 +339,8 @@ void update_sortie_private_troops(void *scene) {
   static void *active_soldier_heading = nullptr;
   static void *active_leader = nullptr;
   static std::uint32_t active_regular = 0;
+  static int active_capacity = 0;
+  static int fitted_private = -1;
   constexpr int row_top = 794;
   // Left arrow corner and bar width, aligned with the sortie soldier row above.
   constexpr int slider_x = 307, slider_y = row_top + 14, bar_width = 232;
@@ -332,7 +359,7 @@ void update_sortie_private_troops(void *scene) {
   const auto count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
   const bool new_layout = active_scene != scene || active_soldier_heading != soldier_heading ||
                           (heading && count == 229);
-  if (new_layout || owner_changed || active_leader != leader || active_regular != regular) {
+  if (new_layout || owner_changed || active_leader != leader) {
     if (new_layout) {
       heading = nullptr;
       number = nullptr;
@@ -344,12 +371,29 @@ void update_sortie_private_troops(void *scene) {
     active_soldier_heading = soldier_heading;
     active_leader = leader;
     active_regular = regular;
-    const int maximum = sortie_private_troop_capacity(leader, regular);
+    // 사병 막대는 정규군을 최소 편성 수까지 줄였을 때 남는 자리까지 열고, 이 부대장을 처음 고르면 최대로 채운다.
+    // 정규군은 아래에서 사병에 맞춰 줄인다.
+    auto *regular_bar = native_field<void *>(scene, 0x590);
+    const int minimum_regular = regular_bar ? std::max(0, native_field<int>(regular_bar, 0x1A8)) : 0;
+    active_capacity = leader ? reinterpret_cast<int (*)(void *)>(native_ui_module + 0x189DFC0)(unit) : 0;
+    const int maximum = sortie_private_troop_capacity(leader, static_cast<std::uint32_t>(minimum_regular),
+                                                      static_cast<std::uint32_t>(std::max(0, active_capacity)));
     auto draft = sortie_private_draft.load();
     const bool selected = draft != 0 && (draft & 0xFFFF0000u) == officer_key;
-    set_native_slider_range(slider, 0, maximum, selected ? static_cast<std::uint16_t>(draft) : 0);
-    if (selected)
-      sortie_private_draft.compare_exchange_strong(draft, officer_key | static_cast<std::uint32_t>(slider.value));
+    set_native_slider_range(slider, 0, maximum, selected ? static_cast<std::uint16_t>(draft) : maximum);
+    fitted_private = -1;
+    if (maximum > 0) {
+      sortie_private_capacity.store(static_cast<std::uint32_t>(std::max(0, active_capacity)));
+      sortie_private_draft.store(officer_key | static_cast<std::uint32_t>(slider.value));
+    }
+  } else if (active_regular != regular) {
+    // 정규군 막대를 직접 움직였으면 합이 상한을 넘지 않게 사병을 줄인다.
+    active_regular = regular;
+    const int room = std::max(0, active_capacity - static_cast<int>(regular));
+    if (slider.maximum > 0 && slider.value > room) {
+      slider.value = std::max(slider.minimum, room);
+      sortie_private_draft.store(officer_key | static_cast<std::uint32_t>(slider.value));
+    }
   }
   const auto visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
   // With no listening mod there is no private troop feature, so the row stays hidden.
@@ -402,6 +446,12 @@ void update_sortie_private_troops(void *scene) {
       row_top + 10.0f - native_field<float>(scene, 0x24));
   set_native_slider_visible(slider, true);
   place_native_slider(slider, scene);
+  // 사병 수가 바뀔 때마다(처음 채울 때·막대·숫자판) 정규군을 상한에 맞춘다. 사병을 실을 수 없는 부대장은 건드리지 않는다.
+  if (slider.maximum > 0 && slider.value != fitted_private) {
+    fitted_private = slider.value;
+    fit_sortie_regular(scene, unit, active_capacity, slider.value);
+    active_regular = native_field<std::uint32_t>(unit, 0x28);
+  }
 
   const bool active = !pending && native_field<void *>(canvas_input(), 0x5C0) == scene;
   if (handle_native_slider_input(slider, active)) {
@@ -503,7 +553,7 @@ std::atomic<int> relief_unit_capacity{};
 // A force's SetForceUnitCapacity percent is added first, up to 30000 (the leader is at the unit's + 0,
 // their force at + 0x18, its number at + 8); the relief limit then cuts whatever came out.
 // AI 출진의 편성(1462CC0·18FBB30·18F9420 이 모두 194A050 안에서 189DFC0 에 묻는다)에서 부대장이 실을 사병 몫을
-// 정규군 상한에서 비워 둔다(「사병운용」, 기획서 7.2). 병사는 편성이 끝난 뒤 도시를 떠나므로 비운 만큼의 정규군은
+// 정규군 상한에서 비워 둔다(정규군과 사병의 합은 부대 병사 상한 이하). 병사는 편성이 끝난 뒤 도시를 떠나므로 비운 만큼의 정규군은
 // 도시에 남고, 사병은 1D5E3F0 에서 그 자리에 실린다. 주인공은 AI 출진에서 사병을 데려가지 않으므로 비우지 않는다.
 int reserve_private_troops(void *leader, int capacity) {
   if (!ai_march_running || player_march || !leader || capacity <= 0 ||
@@ -639,8 +689,10 @@ void set_deployed_soldiers(void *formation, std::uint32_t soldiers) {
       if (protagonist && caller == 0x194C616 && player_march) {
         auto draft = sortie_private_draft.load();
         if ((draft >> 16) == request.self.record.officers[0] &&
-            sortie_private_draft.compare_exchange_strong(draft, 0))
+            sortie_private_draft.compare_exchange_strong(draft, 0)) {
           assigned = static_cast<std::uint16_t>(draft);
+          request.self.record.capacity = sortie_private_capacity.load();
+        }
       }
       const auto added = static_cast<std::uint32_t>(std::clamp<std::int64_t>(
           dispatch_battle_stat(31, assigned, request), 0, UINT16_MAX - soldiers));

@@ -23,22 +23,26 @@ public sealed partial class TitleMod
     // 저장하지 않는다. 편성 후보로만 물어본 장수의 값은 다음 편성 때 덮어써진다.
     private readonly Dictionary<ushort, int> formedSortieCapacity = [];
 
-    // 「사병운용」 세력의 부대장이 AI 출진에서 정규군 대신 실을 사병 수. 그 밖에는 0.
-    private int SharedPrivateReserve(ushort officer, int privateSoldiers, int capacity) =>
-        World.TryGetOfficer(officer)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force &&
-        TechniqueBonusOf(force)?.PrivateShare is { Percent: > 0, CapacityPercent: var percent }
-            ? PrivateShare.Reserve(privateSoldiers, capacity, percent)
-            : 0;
+    // 부대장이 AI 출진에서 정규군 대신 실을 사병 수. 정규군과 사병의 합은 부대 병사 상한을 넘지 않으므로
+    // 사병만큼 정규군 자리를 비운다. 「사병운용」 세력은 상한의 CapacityPercent% 까지, 그 밖에는 상한 전부까지.
+    private int PrivateReserve(ushort officer, int privateSoldiers, int capacity)
+    {
+        int percent = World.TryGetOfficer(officer)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force &&
+            TechniqueBonusOf(force)?.PrivateShare is { Percent: > 0, CapacityPercent: var shared }
+                ? shared
+                : 100;
+        return PrivateShare.Reserve(privateSoldiers, capacity, percent);
+    }
 
-    // 출진 부대에 더 실을 수 있는 사병 수. 「사병운용」 세력은 정규군과 사병의 합이 부대 병사 상한을 넘지 않는다(기획서 7.2).
-    // 상한을 읽지 못하면(0) 예전처럼 16비트 한도만 지킨다.
-    private int SortiePrivateRoom(ushort officer, uint regular)
+    // 출진 부대에 더 실을 수 있는 사병 수. 정규군과 사병의 합은 부대 병사 상한을 넘지 않는다.
+    // capacity 는 편성 화면이 읽은 상한(부장 가산 포함)이고, 0 이면 장수 하나의 상한을 읽는다.
+    // 상한을 읽지 못하면(0) 16비트 한도만 지킨다.
+    private int SortiePrivateRoom(ushort officer, uint regular, uint capacity = 0)
     {
         int room = ushort.MaxValue - (int)regular;
-        if (World.TryGetOfficer(officer)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force &&
-            TechniqueBonusOf(force)?.PrivateShare is { Percent: > 0 } &&
-            World.OfficerTroopCapacity(officer) is > 0 and var capacity)
-            room = Math.Min(room, capacity - (int)regular);
+        int limit = capacity > 0 ? (int)capacity : World.OfficerTroopCapacity(officer);
+        if (limit > 0)
+            room = Math.Min(room, limit - (int)regular);
         return Math.Max(0, room);
     }
 

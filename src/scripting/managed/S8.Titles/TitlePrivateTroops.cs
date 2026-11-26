@@ -32,7 +32,7 @@ public sealed partial class TitleMod
         {
             if (title.DeployedPrivateTroops is null && title.Title is { } reserving &&
                 CanFieldPrivateTroops(referenceEffects[reserving]) &&
-                SharedPrivateReserve(id, title.PrivateSoldiers, (int)request.Amount) is > 0 and var reserve)
+                PrivateReserve(id, title.PrivateSoldiers, (int)request.Amount) is > 0 and var reserve)
             {
                 formedSortieCapacity[id] = (int)request.Amount;
                 request.Delta = -reserve;
@@ -44,7 +44,7 @@ public sealed partial class TitleMod
         {
             if (title.DeployedPrivateTroops is null && title.Title is { } equippedTitle &&
                 CanFieldPrivateTroops(referenceEffects[equippedTitle]))
-                request.Delta = Math.Min(title.PrivateSoldiers, SortiePrivateRoom(id, request.Self.Soldiers));
+                request.Delta = Math.Min(title.PrivateSoldiers, SortiePrivateRoom(id, request.Self.Soldiers, request.Self.Capacity));
             return;
         }
         if (request.Kind == BattleStatKind.PrivateTroopDeployment)
@@ -63,7 +63,7 @@ public sealed partial class TitleMod
 
             int room = formedSortieCapacity.Remove(id, out int formed)
                 ? Math.Clamp(formed - (int)regular, 0, ushort.MaxValue - (int)regular)
-                : SortiePrivateRoom(id, regular);
+                : SortiePrivateRoom(id, regular, request.Self.Capacity);
             int count = Math.Min(Math.Min(title.PrivateSoldiers, (int)request.Amount), room);
             if (count <= 0)
                 return;
