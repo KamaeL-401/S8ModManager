@@ -132,6 +132,10 @@ CodePatchResult prepare_threads(PeerThreads& peers) {
             THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
 
         if (!handle) {
+            // A thread that ended after the snapshot was taken runs nothing any more.
+            if (GetLastError() == ERROR_INVALID_PARAMETER) {
+                continue;
+            }
             result = CodePatchResult::ThreadAccessFailed;
             break;
         }
@@ -146,11 +150,20 @@ CodePatchResult prepare_threads(PeerThreads& peers) {
     return result;
 }
 
+// A thread that ended between being listed and being suspended has nothing left to run.
+bool ended(HANDLE thread) {
+    DWORD code = 0;
+    return GetExitCodeThread(thread, &code) && code != STILL_ACTIVE;
+}
+
 CodePatchResult suspend_threads(PeerThreads& peers, std::span<const PreparedPatch> patches) {
     for (std::size_t index = 0; index < peers.count; ++index) {
         PeerThread& peer = peers.entries[index];
 
         if (SuspendThread(peer.handle) == static_cast<DWORD>(-1)) {
+            if (ended(peer.handle)) {
+                continue;
+            }
             return CodePatchResult::ThreadSuspendFailed;
         }
         peer.suspended = true;
@@ -159,6 +172,9 @@ CodePatchResult suspend_threads(PeerThreads& peers, std::span<const PreparedPatc
 
         context.ContextFlags = CONTEXT_CONTROL;
         if (!GetThreadContext(peer.handle, &context)) {
+            if (ended(peer.handle)) {
+                continue;
+            }
             return CodePatchResult::ThreadContextFailed;
         }
         for (const PreparedPatch& patch : patches) {
