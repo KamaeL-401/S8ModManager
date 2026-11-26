@@ -92,7 +92,7 @@ internal static class TechniqueChecks
         Expect(shipped.UniqueOf("cao")?.Value.Name == "둔전제" && shipped.UniqueOf("liang")?.Value.Name == "맹습돌격" &&
                shipped.UniqueOf("liu")?.Value.Name == "한실부흥" &&
                shipped.UniqueOf("sun") is { Value: { Name: "사병운용", Effects: [{ Kind: TechniqueEffectKind.PrivateShare, Percent: 10, Amount: 70 },
-                   { Kind: TechniqueEffectKind.PrivateIncomeShare, Percent: 10 }] } } &&
+                   { Kind: TechniqueEffectKind.PrivateIncomeShare, Percent: 10 }, { Kind: TechniqueEffectKind.SoldierType, Amount: 24 }] } } &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "비책비축") &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "안민정치") &&
                shipped.FounderCandidates.Any(entry => entry.Value.Name == "본진강화"),
@@ -297,10 +297,14 @@ internal static class TechniqueChecks
             "신병종 문구가 다릅니다.");
         Expect(shipped.Techniques.Values.SelectMany(each => each.Effects)
                    .Where(effect => effect.Kind == TechniqueEffectKind.SoldierType).Select(effect => effect.Amount)
-                   .Order().SequenceEqual([17, 18, 19, 20, 21]), "배포 균형 표의 신병종이 hid.dll 넷과 서량철기가 아닙니다.");
+                   .Order().SequenceEqual([17, 18, 19, 20, 21, 22, 23, 24, 25, 26]),
+            "배포 균형 표의 신병종이 hid.dll 넷과 모드 병종 여섯이 아닙니다.");
         Expect(TechniqueText.IsHidSoldierType(20) && !TechniqueText.IsHidSoldierType(21) &&
                guard.BattlePercent(TechniqueEffectKind.Attack, 21, false) == 4, "서량철기가 모드 병종의 기병이 아닙니다.");
-        checks += 7;
+        Expect(guard.BattlePercent(TechniqueEffectKind.Attack, 25, false) == 4 &&
+               guard.BattlePercent(TechniqueEffectKind.Attack, 22, false) == 4 &&
+               guard.BattlePercent(TechniqueEffectKind.Attack, 26, false) == 0, "새 모드 병종의 병과 가산이 다릅니다.");
+        checks += 8;
 
         // AI 기법 연구: 한 도시에 기여 큰 장수 둘, 다른 연구를 맡은 장수는 빼고, 다른 도시의 예전 기법 연구는 거둔다.
         var busyState = ResearchState.Empty with

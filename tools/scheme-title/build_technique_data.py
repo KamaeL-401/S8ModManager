@@ -170,26 +170,34 @@ for record in records:
 # art 는 기법 화면 그림 폴더(build_unique_nodes.py 가 reform-bloom/unique/<art> 에 만든다).
 unique = {
     "s8_unique_tuntian": {"name": "둔전제", "lineage": "cao", "replaces": "3k_main_tech_wood_tier3_agricultural_garrisons",
-                          "art": "tuntian", "effects": [{"kind": "grain", "percent": 5}],
-                          "description": "병사가 둔전을 일구어 스스로 먹을 것을 마련한다. 도시의 군량 수입이 늘어난다."},
+                          "art": "tuntian", "effects": [{"kind": "grain", "percent": 5}, {"kind": "soldierType", "amount": 22}],
+                          "description": "병사가 둔전을 일구어 스스로 먹을 것을 마련한다. 도시의 군량 수입이 늘어난다. "
+                                         "청주 황건의 항복병으로 '청주병'을 편제할 수 있다."},
     "s8_unique_mobilization": {"name": "동원술", "lineage": "yuan", "replaces": "3k_main_tech_fire_tier2_regional_levy",
-                               "art": "mobilization", "effects": [{"kind": "troops", "percent": 5}],
-                               "description": "호족과 명문의 연줄로 장정을 모은다. 도시의 정기 병력 수입이 늘어난다."},
+                               "art": "mobilization",
+                               "effects": [{"kind": "troops", "percent": 5}, {"kind": "soldierType", "amount": 23},
+                                           {"kind": "soldierType", "amount": 25}],
+                               "description": "호족과 명문의 연줄로 장정을 모은다. 도시의 정기 병력 수입이 늘어난다. "
+                                              "큰 극을 든 '대극사'와 북방의 '오환돌기'를 편제할 수 있다."},
     "s8_unique_fierce_charge": {"name": "맹습돌격", "lineage": "liang", "replaces": "3k_main_tech_fire_tier3_barded_mounts",
                                 "art": "shock-charge",
                                 "effects": [{"kind": "attack", "percent": 5, "troop": "cavalry", "tactics": [4, 7]},
                                             # 모드가 넓힌 병종 표의 21번(hid.dll 없이 쓴다).
                                             {"kind": "soldierType", "amount": 21}],
-                                "description": "서량 기병의 거친 돌격을 다듬는다. 기병이 맹돌과 돌격 전법을 쓸 때 공격치가 오른다."},
+                                "description": "서량 기병의 거친 돌격을 다듬는다. 기병이 맹돌과 돌격 전법을 쓸 때 공격치가 오른다. "
+                                               "서량의 '서량철기'를 편제할 수 있다."},
     # 한실부흥: 명분은 분기마다 쌓이고, 명분 20마다 비책 준비 점수가 1%씩(최대 5%) 준다(TechniqueBonus 상수).
     "s8_unique_han_restoration": {"name": "한실부흥", "lineage": "liu", "replaces": "3k_main_tech_earth_tier3_mandate_of_heaven",
-                                  "art": "han-restoration", "effects": [{"kind": "mandate", "percent": -5}],
+                                  "art": "han-restoration",
+                                  "effects": [{"kind": "mandate", "percent": -5}, {"kind": "soldierType", "amount": 26}],
                                   "description": "한 황실을 다시 일으킨다는 대의로 사람을 모은다. 분기마다 세력 명분이 쌓이고, "
-                                                 "명분이 높을수록 비책 준비가 빨라진다."},
+                                                 "명분이 높을수록 비책 준비가 빨라진다. 연발 쇠뇌를 든 '원융노병'을 편제할 수 있다."},
     "s8_unique_private_army": {"name": "사병운용", "lineage": "sun", "replaces": "3k_main_tech_fire_tier3_hereditary_buqu",
-                               "art": "private-army", "effects": [{"kind": "privateShare", "percent": 10, "amount": 70}],
+                               "art": "private-army",
+                               "effects": [{"kind": "privateShare", "percent": 10, "amount": 70},
+                                           {"kind": "soldierType", "amount": 24}],
                                "description": "강동의 호족들이 거느린 부곡을 군의 일부로 삼는다. 징병한 병사의 일부가 "
-                                              "사병을 거느린 장수들에게 돌아간다."},
+                                              "사병을 거느린 장수들에게 돌아간다. 단양 출신 정예 '단양병'을 편제할 수 있다."},
     # 창업 세력(시나리오 계통이 없는 세력)은 founder 후보 가운데 하나를 기법 화면에서 열어 고른다.
     # 건물 피해 계산(1E26A10)을 건물 공격 자리(1E19852)에서 부를 때만 줄인다. 수비측 건물, 목적 도시 주인 세력.
     "s8_unique_fortified_hq": {"name": "본진강화", "lineage": "founder",

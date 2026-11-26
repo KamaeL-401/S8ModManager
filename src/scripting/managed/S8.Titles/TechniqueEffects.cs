@@ -270,10 +270,11 @@ public sealed class TechniqueBonus
     private static bool Fits(TechniqueTroop wanted, byte troop) => wanted switch
     {
         TechniqueTroop.All => true,
-        // 17~20 은 hid.dll 신병종이다(17 근위병 보병, 18 친위대·20 호표기 기병, 19 금위궁 궁병). 21 서량철기는 기병.
-        TechniqueTroop.Infantry => troop is >= 1 and <= 4 or 17,
-        TechniqueTroop.Cavalry => troop is >= 5 and <= 8 or 18 or 20 or 21,
-        TechniqueTroop.Archer => troop is >= 9 and <= 12 or 19,
+        // 17~20 은 hid.dll 신병종이다(17 근위병 보병, 18 친위대·20 호표기 기병, 19 금위궁 궁병). 21 부터는 모드 병종:
+        // 21 서량철기·25 오환돌기 기병, 22 청주병·23 대극사·24 단양병 보병, 26 원융노병 궁병.
+        TechniqueTroop.Infantry => troop is >= 1 and <= 4 or 17 or 22 or 23 or 24,
+        TechniqueTroop.Cavalry => troop is >= 5 and <= 8 or 18 or 20 or 21 or 25,
+        TechniqueTroop.Archer => troop is >= 9 and <= 12 or 19 or 26,
         TechniqueTroop.Ship => troop is >= 13 and <= 16,
         _ => false,
     };
@@ -287,7 +288,7 @@ public static class TechniqueText
     public static readonly IReadOnlyDictionary<int, string> SoldierTypeNames = new Dictionary<int, string>
     {
         [17] = "근위병", [18] = "친위대", [19] = "금위궁", [20] = "호표기",
-        [21] = "서량철기",
+        [21] = "서량철기", [22] = "청주병", [23] = "대극사", [24] = "단양병", [25] = "오환돌기", [26] = "원융노병",
     };
 
     // hid.dll 이 채우는 병종(17~20). 21 부터는 모드가 직접 넣는 병종이라 hid.dll 없이도 쓴다.
