@@ -2,7 +2,7 @@
   "id": "s8.ai",
   "name": "전략 인공지능",
   "author": "여름의 미사곡",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "apiVersion": 22,
   "runtime": "jit",
   "entry": "S8.AiMod.dll",

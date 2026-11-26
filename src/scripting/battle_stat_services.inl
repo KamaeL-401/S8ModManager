@@ -547,8 +547,29 @@ void form_relief(void *request, void *formation, int units) {
   const auto original = reinterpret_cast<void (*)(void *, void *, int)>(relief_formation_hook.original);
   const auto side = request ? native_field<std::uint32_t>(request, 0x30) : 0;
   auto &limit = march_relief;
-  if (!limit.soldiers || !formation || !((side == 4 && (limit.sides & 1)) || (side == 2 && (limit.sides & 2))))
-    return original(request, formation, units);
+  if (limit.soldiers && formation)
+    log_trait(L"원군 편성 쪽 " + std::to_wstring(side) + L" 남은 부대 " + std::to_wstring(limit.units) + L" 한도 쪽 " +
+              std::to_wstring(limit.sides));
+  if (!limit.soldiers || !formation || !((side == 4 && (limit.sides & 1)) || (side == 2 && (limit.sides & 2)))) {
+    original(request, formation, units);
+    // Where the group comes from: its first leader's city (officer + 20), the officers still at home here.
+    void *leader = formation ? native_field<void *>(formation, 0x30) : nullptr;
+    void *from = leader ? native_field<void *>(leader, 0x20) : nullptr;
+    if (from) {
+      int formed = 0;
+      for (int index = 0; index < 10; ++index)
+        formed += native_field<void *>(static_cast<std::byte *>(formation) + 0x30 + index * 0x48, 0) ? 1 : 0;
+      log_trait(L"원군 편성 쪽 " + std::to_wstring(side) + L" 출발 도시 " + std::to_wstring(native_field<std::uint8_t>(from, 8)) +
+                L" 부대 " + std::to_wstring(formed));
+    }
+    return;
+  }
+  // The game's formation takes 0 units as no limit: with none left the group is left empty the way 18FBB30 itself
+  // starts one (189BCE0), and the march adds no empty group (189BE90).
+  if (limit.units <= 0) {
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x189BCE0)(formation);
+    return;
+  }
   relief_unit_capacity.store(limit.soldiers);
   original(request, formation, units < 0 || units > limit.units ? limit.units : units);
   relief_unit_capacity.store(0);
