@@ -318,8 +318,8 @@ constexpr std::int32_t ai_event_grace = 6;
 // historical AI lets go and the forces play on their own.
 constexpr std::uint16_t ai_history_last_event = 925;
 
-// The month an event's history happened in: before it the event's conditions do not
-// hold (the hook on 1B41930), whoever asks. 0 for none.
+// The month an event's history happened in: before it the historical AI does not wait
+// for the event. The player may run it whenever the game's own conditions hold. 0 for none.
 std::array<std::int32_t, 0x4B1> ai_event_floor{};
 
 bool ai_history_on() { return ai_decision_items[5] && !ai_history_released; }
@@ -2818,20 +2818,6 @@ bool ai_ensure_support_hooks() {
          ai_ensure_hook(ai_relief_choice_ready, ai_relief_choice_hook, 0x145DCC0, &ai_relief_choice);
 }
 
-// An event does not come before its history (ai_event_floor). REA 1B41930 (event)
-// says whether an event's conditions hold; the event's number is at +8.
-using AiEventReady = bool (*)(void *);
-ui_detail::Hook ai_event_ready_hook{};
-bool ai_event_ready_ready = false;
-
-bool ai_event_ready(void *event) {
-  void *world = ai_decision_items[5] && ai_alive(event) ? ai_world() : nullptr;
-  const std::uint16_t number = world ? native_field<std::uint16_t>(event, 8) : std::uint16_t{};
-  if (number && number < ai_event_floor.size() && ai_month(world) < ai_event_floor[number])
-    return false;
-  return reinterpret_cast<AiEventReady>(ai_event_ready_hook.original)(event);
-}
-
 // No AI force surrenders to another AI force. REA 19525C0 (officer, officer of the
 // one side, officer of the other, flag) merges a force into another once a call to
 // surrender has succeeded: the AI's comes from 18D72FA, the player's turning point
@@ -2894,7 +2880,6 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
     case 16:
       done = set_ai_decision_item(5, on) &&
              (!on || (ai_ensure_hook(ai_event_member_ready, ai_event_member_hook, 0x1B6D9A0, &ai_event_member) &&
-                      ai_ensure_hook(ai_event_ready_ready, ai_event_ready_hook, 0x1B41930, &ai_event_ready) &&
                       ai_ensure_hook(ai_surrender_ready, ai_surrender_hook, 0x19525C0, &ai_surrender) &&
                       ai_ensure_support_hooks()));
       break;
