@@ -89,7 +89,9 @@ public enum MenuSurface
     Tavern,
     Workshop,
     CouncilPlot, // 평정 「계략」 소분류 끝 칸
-    CouncilMilitary // 평정 「군사」 소분류 끝 칸
+    CouncilMilitary, // 평정 「군사」 소분류 끝 칸
+    // 평정 「방침」 소분류 끝 칸. 등록되어 있으면 방침 대분류가 누구에게나 보이고, 권한 없는 원래 방침 명령은 꺼진다.
+    CouncilPolicy
 }
 
 public sealed unsafe class MenuExtensionComponent : Component

@@ -29,15 +29,54 @@ void step_council_recruit(void *state) {
   reinterpret_cast<void (*)(void *)>(council_recruit_step_hook.original)(state);
 }
 
-// 원본을 부른 뒤 soldiers 칸이 before 보다 늘었으면 모드에 알리고, 모드가 덜어 간 만큼 그 칸에서 뺀다.
-// 병사가 늘었으면 true.
-bool share_recruitment(void *officer, std::byte *soldiers, std::uint32_t before) {
-  const auto after = read_native<std::uint32_t>(soldiers).value_or(before);
+// 구주의 번영 도시 군사 가산(SetCityMilitaryBonus): 도시 번호마다 종류별 비율(%).
+enum CityMilitaryKind : int { MilitaryRecruit, MilitaryCavalryCost, MilitaryShipCost, MilitaryKindCount };
+constexpr int max_military_city = 63;
+std::array<std::array<std::atomic<std::uint8_t>, MilitaryKindCount>, max_military_city + 1> city_military_bonus{};
+std::atomic<bool> city_military_any{false};
+
+// 장수가 있는 도시(무장 +0x20)의 그 종류 비율. 없으면 0.
+int officer_city_military(void *officer, CityMilitaryKind kind) {
+  if (!officer || !city_military_any.load(std::memory_order_relaxed))
+    return 0;
+  auto *city = read_native<std::byte *>(static_cast<std::byte *>(officer) + 0x20).value_or(nullptr);
+  const auto number = city ? read_native<std::uint16_t>(city + 8).value_or(0) : 0;
+  return number > 0 && number <= max_military_city ? city_military_bonus[number][kind].load(std::memory_order_relaxed)
+                                                   : 0;
+}
+
+// 징병 가산: 확정된 수의 비율만큼 그 칸에 더 넣는다(사병 배분 전, 한 번). 도시 병사 칸이면 도시 병사 상한(+0x100)까지.
+std::uint32_t add_recruit_bonus(void *officer, std::byte *soldiers, std::uint32_t before, std::uint32_t after,
+                                bool city_slot) {
+  const int percent = officer_city_military(officer, MilitaryRecruit);
+  if (!percent || after <= before)
+    return after;
+  std::int64_t extra = std::int64_t{after - before} * percent / 100;
+  if (city_slot) {
+    auto *city = read_native<std::byte *>(static_cast<std::byte *>(officer) + 0x20).value_or(nullptr);
+    const std::int64_t limit = city ? read_native<std::uint32_t>(city + 0x100).value_or(after) : after;
+    extra = std::min(extra, std::max<std::int64_t>(0, limit - after));
+  }
+  if (extra <= 0)
+    return after;
+  const auto raised = static_cast<std::uint32_t>(after + extra);
+  *reinterpret_cast<std::uint32_t *>(soldiers) = raised;
+  log_trait(L"도시 징병 가산: " + std::to_wstring(after - before) + L" +" + std::to_wstring(extra));
+  return raised;
+}
+
+// 원본을 부른 뒤 soldiers 칸이 before 보다 늘었으면 도시 징병 가산을 더하고 모드에 알린 뒤, 모드가 덜어 간 만큼
+// 그 칸에서 뺀다. 병사가 늘었으면 true.
+bool share_recruitment(void *officer, std::byte *soldiers, std::uint32_t before, bool city_slot) {
+  const auto after = add_recruit_bonus(officer, soldiers, before,
+                                       read_native<std::uint32_t>(soldiers).value_or(before), city_slot);
   if (trace_private_sortie)
     log_trait(L"recruitment officer=" + std::to_wstring(native_field<std::uint16_t>(officer, 8)) +
               L" before=" + std::to_wstring(before) + L" after=" + std::to_wstring(after));
   if (after <= before)
     return false;
+  if (!recruitment_watched.load(std::memory_order_relaxed))
+    return true;
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard)
     return true;
@@ -53,9 +92,10 @@ bool share_recruitment(void *officer, std::byte *soldiers, std::uint32_t before)
   return true;
 }
 
-// 병사 칸을 찾을 수 없거나 알림이 꺼져 있으면 nullptr.
+// 병사 칸을 찾을 수 없거나, 알림도 도시 징병 가산도 꺼져 있으면 nullptr.
 std::byte *recruitment_slot(void *officer, std::ptrdiff_t holder, std::ptrdiff_t field) {
-  if (!officer || !recruitment_watched.load(std::memory_order_relaxed) || recruitment_dispatching)
+  if (!officer || recruitment_dispatching ||
+      !recruitment_watched.load(std::memory_order_relaxed) && !officer_city_military(officer, MilitaryRecruit))
     return nullptr;
   auto *owner = read_native<std::byte *>(static_cast<std::byte *>(officer) + holder).value_or(nullptr);
   return owner ? owner + field : nullptr;
@@ -67,7 +107,7 @@ std::uint64_t confirm_recruitment(void *officer, std::uint64_t a2, std::uint64_t
   const auto before = soldiers ? read_native<std::uint32_t>(soldiers).value_or(0) : 0;
   const auto result = reinterpret_cast<Original>(recruitment_hook.original)(officer, a2, a3, a4);
   if (soldiers)
-    share_recruitment(officer, soldiers, before);
+    share_recruitment(officer, soldiers, before, false);
   return result;
 }
 
@@ -102,7 +142,8 @@ std::uint64_t confirm_lord_recruitment(std::uint64_t amount, void *officer, std:
       reinterpret_cast<Original>(lord_recruitment_hook.original)(amount, officer, a3, a4, a5, a6, a7, a8);
   const bool council =
       reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module == council_recruit_return;
-  if (soldiers && share_recruitment(officer, soldiers, before) && council)
+  if (soldiers && share_recruitment(officer, soldiers, before, true) && council &&
+      recruitment_watched.load(std::memory_order_relaxed))
     council_recruit_officer.store(native_field<std::uint16_t>(officer, 8) + 1u);
   return result;
 }
@@ -116,7 +157,53 @@ std::int64_t officer_troop_capacity(void *officer) {
   return reinterpret_cast<std::int32_t (*)(void *)>(native_ui_module + 0x189DFC0)(entry.data());
 }
 
+// 부대 하나의 편제금(1898BF0, 편성 묶음 0x48 바이트): 병종 몫(+0x18 병종의 +0x11 × 부대장 할인 × 병사 단위 수)과
+// 함선 몫(+0x20)·병기 몫(+0x30)을 더해 돌려준다. 묶음 +0 은 부대장, +0x28 은 병사 수. 출진 편제 합산(189C540, 편성
+// 화면 1431DCD·1434A2C 등)과 전투 준비(194A050)가 부른다. 2026-11-27 역어셈블로 확인.
+// 몫을 나누려고 묶음을 베껴 병기, 다음에 함선까지 비운 채 원본을 다시 부른다(원본은 읽기만 한다).
+ui_detail::Hook formation_cost_hook{};
+constexpr std::size_t formation_entry_size = 0x48;
+
+std::int32_t formation_cost(void *entry) {
+  using Original = std::int32_t (*)(void *);
+  const auto original = reinterpret_cast<Original>(formation_cost_hook.original);
+  const auto total = original(entry);
+  auto *officer = entry ? read_native<void *>(entry).value_or(nullptr) : nullptr;
+  const int cavalry = officer_city_military(officer, MilitaryCavalryCost);
+  const int ship = officer_city_military(officer, MilitaryShipCost);
+  if (total <= 0 || !cavalry && !ship)
+    return total;
+  alignas(16) std::array<std::byte, formation_entry_size> copy{};
+  std::memcpy(copy.data(), entry, copy.size());
+  std::memset(copy.data() + 0x30, 0, sizeof(void *));
+  const auto without_weapon = original(copy.data());
+  std::memset(copy.data() + 0x20, 0, sizeof(void *));
+  const auto soldier_part = original(copy.data());
+  std::int64_t cut = 0;
+  auto *type = read_native<std::byte *>(static_cast<std::byte *>(entry) + 0x18).value_or(nullptr);
+  const auto type_id = type ? read_native<std::uint8_t>(type + 8).value_or(0) : 0;
+  if (cavalry && type_id >= 5 && type_id <= 8) // 원래 기병만. 특수 병종(17~)은 깎지 않는다(기획서)
+    cut += std::int64_t{soldier_part} * cavalry / 100;
+  if (ship)
+    cut += std::int64_t{std::max(0, without_weapon - soldier_part)} * ship / 100;
+  if (cut > 0) {
+    // 편성 화면은 같은 부대를 자주 묻는다: 값이 바뀔 때만 남긴다.
+    static thread_local std::int64_t last_total = -1, last_cut = -1;
+    if (std::exchange(last_total, total) != total | std::exchange(last_cut, cut) != cut)
+      log_trait(L"도시 편제금 할인: 병종 " + std::to_wstring(type_id) + L" 합계 " + std::to_wstring(total) + L" 병종 몫 " +
+                std::to_wstring(soldier_part) + L" 함선 몫 " + std::to_wstring(without_weapon - soldier_part) + L" -" +
+                std::to_wstring(cut));
+  }
+  return cut > 0 ? static_cast<std::int32_t>(std::max<std::int64_t>(0, total - cut)) : total;
+}
+
 void install_recruitment(std::uintptr_t module) {
+  if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1898BF0),
+                                               reinterpret_cast<void *>(&formation_cost))) {
+    formation_cost_hook = *hook;
+    if (ui_detail::enable_hook(formation_cost_hook) != 0)
+      formation_cost_hook = {};
+  }
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1826000),
                                                reinterpret_cast<void *>(&confirm_recruitment))) {
     recruitment_hook = *hook;
@@ -139,6 +226,22 @@ void install_recruitment(std::uintptr_t module) {
 
 std::optional<std::int64_t> invoke_recruitment_service(Operation operation, std::uint64_t target,
                                                        std::int64_t argument) {
+  if (operation == Operation::SetCityMilitaryBonus) {
+    if (target == 0) {
+      for (auto &city : city_military_bonus)
+        for (auto &each : city)
+          each.store(0, std::memory_order_relaxed);
+      city_military_any.store(false, std::memory_order_relaxed);
+      return 0;
+    }
+    const int kind = static_cast<int>(argument & 0xFF), percent = static_cast<int>((argument >> 8) & 0xFF);
+    if (target > max_military_city || argument < 0 || kind >= MilitaryKindCount || percent > 100)
+      return static_cast<int>(Status::InvalidApi);
+    city_military_bonus[target][kind].store(static_cast<std::uint8_t>(percent), std::memory_order_relaxed);
+    if (percent)
+      city_military_any.store(true, std::memory_order_relaxed);
+    return 0;
+  }
   if (operation == Operation::WatchRecruitment) {
     recruitment_watched.store(target != 0, std::memory_order_relaxed);
     return 0;

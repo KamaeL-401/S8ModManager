@@ -6,11 +6,12 @@ namespace S8.Titles;
 // 1. 치안: 95 가 될 때까지 붙인다(급하면 여럿).
 // 2. 상업 → 개간: 예측 금수지·군량수지가 적자면 흑자가 될 때까지 붙인다(금이 있어야 군량도 사므로 상업이 먼저).
 //    보수가 1000 이하면 이 자리에 보수가 먼저 온다(보수를 1000 넘게).
-// 3. 기술: 2000 이 될 때까지.
-// 4. 고급 연구: 열린 갈래에 한 명씩 돌아가며 고르게 붙인다.
-// 5. 보수(급하지 않으면 3명까지).
-// 6. 흑자인 상업 → 개간(각 3명까지).
-// 7. 남은 장수는 단련: 그 장수의 가장 낮은 능력(같으면 카드 왼쪽, 통솔부터).
+// 3. 건설: 공사 중인 건설 카드에 한 명씩 돌아가며, 정치가 높은 장수부터(카드마다 정원까지).
+// 4. 기술: 고급 연구가 열리는 기술(rules.json research.requiredTechnology, 기본 2000)이 될 때까지.
+// 5. 고급 연구: 열린 갈래에 한 명씩 돌아가며 고르게 붙인다.
+// 6. 보수(급하지 않으면 3명까지).
+// 7. 흑자인 상업 → 개간(각 3명까지).
+// 8. 남은 장수는 단련: 그 장수의 가장 낮은 능력(같으면 카드 왼쪽, 통솔부터).
 // 임명은 단련까지 합쳐 도시 한도(12)를 넘지 않는다. 한도 밖의 장수는 명령이 없다.
 // 장수 한 명의 예측은 게임의 카드처럼 분기 세 번 실행 몫이고, 값의 상한을 넘겨 셈하지 않는다.
 public sealed record WorkOfficer(ushort Id, IReadOnlyList<int> Gains, IReadOnlyList<int> Stats, int Research);
@@ -18,17 +19,22 @@ public sealed record WorkOfficer(ushort Id, IReadOnlyList<int> Gains, IReadOnlyL
 // Values·Limits 는 CityWork 번호(1~5) 차례, Gains·Stats 와 같이 0 번은 비운다(Stats 는 0~4 통솔·무력·지력·정치·매력).
 // GoldBalance·GrainBalance 는 상업·개발이 그만큼 더 오를 때의 예측 수지다. ResearchRooms 는 갈래마다 더 붙일 수 있는 수.
 // UrgentStock 은 재고가 바닥난 것을 만드는 준비 갈래다: 연구보다 먼저 장수를 받는다.
+// ConstructionRooms 는 공사 중인 건설 카드(0~4)마다 더 붙일 수 있는 수.
 public sealed record WorkCity(
     IReadOnlyList<int> Values, IReadOnlyList<int> Limits, Func<int, int> GoldBalance, Func<int, int> GrainBalance,
     int OrderLimit, IReadOnlyDictionary<ResearchTrack, int> ResearchRooms,
-    IReadOnlySet<ResearchTrack>? UrgentStock = null);
+    IReadOnlySet<ResearchTrack>? UrgentStock = null, IReadOnlyDictionary<int, int>? ConstructionRooms = null);
 
+// Research·Construction 몫은 게임에는 기술 임무다(연구·건설이 그 임무에 얹힌다).
 public readonly record struct WorkAssignment(ushort Officer, CityWork Work, WorkTraining Training,
-    ResearchTrack? Research = null);
+    ResearchTrack? Research = null, int? Construction = null);
 
 public static class WorkPlan
 {
-    public const int OrderTarget = 95, TechnologyTarget = 2000, RepairLow = 1000, QuarterRuns = 3, CalmCap = 3;
+    public const int OrderTarget = 95, RepairLow = 1000, QuarterRuns = 3, CalmCap = 3;
+
+    // 연구 문턱 설정을 따른다: 낮추면 기술 대신 연구로 일찍 가고, 높이면 그 문턱까지 기술을 올려 연구가 열린다.
+    public static long TechnologyTarget => SchemeWorkshop.RequiredTechnology;
 
     public static IReadOnlyList<WorkAssignment> Plan(WorkCity city, IReadOnlyList<WorkOfficer> officers)
     {
@@ -70,6 +76,20 @@ public static class WorkPlan
             Fill(CityWork.Repair, () => Reached(CityWork.Repair) <= RepairLow);
         Fill(CityWork.Commerce, () => city.GoldBalance(planned[(int)CityWork.Commerce]) < 0);
         Fill(CityWork.Farming, () => city.GrainBalance(planned[(int)CityWork.Farming]) < 0);
+        var builds = (city.ConstructionRooms ?? new Dictionary<int, int>()).Where(room => room.Value > 0)
+            .ToDictionary(room => room.Key, room => room.Value);
+        while (builds.Count > 0 && Open())
+            foreach (int card in builds.Keys.Order().ToArray())
+            {
+                if (!Open())
+                    break;
+                var best = free.OrderByDescending(officer => officer.Stats[3]).ThenBy(officer => officer.Id).First();
+                free.Remove(best);
+                result.Add(new(best.Id, CityWork.Technology, WorkTraining.None, Construction: card));
+                if (--builds[card] == 0)
+                    builds.Remove(card);
+            }
+
         Fill(CityWork.Technology, () => Reached(CityWork.Technology) < TechnologyTarget);
 
         // 고급 연구: 바닥난 재고의 준비 → 연구(비책·방책·기법) → 준비 차례로, 같은 차례 안에서는 갈래를 돌며

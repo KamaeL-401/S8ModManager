@@ -381,6 +381,7 @@ public sealed partial class TitleMod
         reformInfoLines = new[] { view.Text("기법 정보", 1700, 148, 200, 34, 24) }
             .Concat(Enumerable.Range(0, 5).Select(line => view.Text(" ", 1676, 212 + line * 32, 228, 28, 19))).ToArray();
         ShowReformInfo(view, false);
+        CreateReformFacility(view, hit, folder);
         // 000_cmn 조각: 000_btn_sys_info_0·1(0x176·0x177), 000_btn_sys_help_0·1(0x170·0x171).
         reformAcademyButton = GameButton(view, 0x176, 1786, 14, 56, 56, reformNodes.Length + 3);
         reformHelpButton = GameButton(view, 0x170, 1850, 14, 56, 56, reformNodes.Length + 2);
@@ -583,6 +584,8 @@ public sealed partial class TitleMod
         }
         if (HandleFoundingEvent(kind, owner, value))
             return true;
+        if (HandleConstructionEvent(kind, owner, value))
+            return true;
         if (reformCanvas is { } view && view.Owner == owner)
         {
             if (kind == ScriptEvent.CanvasAnimationEnded && value == reformEntry && reformEntry >= 0)
@@ -702,6 +705,9 @@ public sealed partial class TitleMod
                 LightButton(view, reformAcademyButton, academy || reformAcademyOpen);
                 LightButton(view, reformBackButton, back);
                 view.SetImage(reformUnlockButton, reformUnlockImages[unlock ? 1 : 0]);
+                // 설명창의 시설 아이콘 위면 설명창을 그대로 두고 말풍선만 띄운다.
+                if (HoverReformFacility(view, value))
+                    return true;
                 if (reformPinned >= 0 && value != reformPinned)
                     return true;
                 bool showDetail = value >= 2 && !unlock && !help && !academy && !reformHelpOpen && !reformAcademyOpen;
@@ -799,6 +805,7 @@ public sealed partial class TitleMod
                         ? ReformPanelDrop : 0;
                     view.SetPosition(reformPanelBody, ReformPanel[0], ReformPanel[1] + drop);
                     view.SetPosition(reformDetail, 1624, 64 + drop);
+                    ShowReformFacility(view, node.Key, drop);
                     // hid.dll 신병종(17~20) 효과는 hid.dll 신병종이 켜져 있을 때만 보인다(없으면 걸리지 않으므로).
                     var effects = (techniqueBalance.Techniques.GetValueOrDefault(node.Key)?.Effects ?? [])
                         .Where(effect => hidSoldierTypes || effect.Kind != TechniqueEffectKind.SoldierType ||
@@ -830,8 +837,11 @@ public sealed partial class TitleMod
                 view.SetVisible(reformGlow, glow);
                 view.SetVisible(reformStatus, showDetail);
                 if (!showDetail)
+                {
                     foreach (int line in reformEffectLines)
                         view.SetVisible(line, false);
+                    HideReformFacility(view);
+                }
             }
             if ((kind == ScriptEvent.Click && value is -1 or 1) || kind == ScriptEvent.Closing)
             {
@@ -851,6 +861,8 @@ public sealed partial class TitleMod
                 reformLinks.Clear();
                 reformLinkPath.Clear();
                 reformGlowFrames = null;
+                facilityImages.Clear();
+                facilityShown = [];
                 World.SetHeaderCaption(null);
                 if (kind == ScriptEvent.Click)
                     view.CloseWithFade();

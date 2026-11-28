@@ -8,8 +8,8 @@ namespace S8.Titles;
 // back afterwards.
 internal sealed class TitleEngineSound : IDisposable
 {
-    // Technique: 평정 기법 화면 곡(삼국지 12 시작 화면 곡, 처음부터 반복).
-    public const int Music = 0, Ceremony = 1, Technique = 2;
+    // Technique: 평정 기법 화면 곡(삼국지 12 시작 화면 곡, 처음부터 반복). Construction: 평정 건설 화면 곡(반복).
+    public const int Music = 0, Ceremony = 1, Technique = 2, Construction = 3;
 
     private const string StreamFile = @"0002\data\0x272c6efb.file";
     private const long GameStreamFileSize = 76741720;
@@ -22,7 +22,8 @@ internal sealed class TitleEngineSound : IDisposable
     private const int SongSounds = 0x2C67484, AlternateSongSounds = 0x2C67634, SongStride = 12;
     private const int SongCount = 35;
     // Game tracks lent to the mod: looping ones for the music, the game's only one-shot for the ceremony.
-    private static readonly uint[][] Hosts = [[0xE3BD67D4, 0xCC504A12], [0xBA48E1CC], [0xE3BD67D4, 0xCC504A12]];
+    private static readonly uint[][] Hosts = [[0xE3BD67D4, 0xCC504A12], [0xBA48E1CC], [0xE3BD67D4, 0xCC504A12],
+        [0xE3BD67D4, 0xCC504A12]];
     // Stopping a voice fades it out over a while. Borrowing the same stream again during the fade
     // makes the engine fail the request or carry on the fading voice, so a host just released is
     // skipped while another is free.

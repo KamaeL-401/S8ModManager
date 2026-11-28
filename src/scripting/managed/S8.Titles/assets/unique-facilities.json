@@ -1,0 +1,28 @@
+{
+  "facilities": [
+    { "city": 18, "key": "unique-luoyang", "folder": "낙양", "name": "황도 관청", "kind": "gold", "percent": 25,
+      "effect": "계절 금 수입 +25%" },
+    { "city": 27, "key": "unique-chengdu", "folder": "성도", "name": "촉금 공방", "kind": "commerce", "percent": 25,
+      "effect": "상업 내정 성과 +25%" },
+    { "city": 25, "key": "unique-hanzhong", "folder": "한중", "name": "한중 군량창", "kind": "grain", "percent": 25,
+      "effect": "군량 수입 +25%" },
+    { "city": 20, "key": "unique-changan", "folder": "장안", "name": "관중 수리청", "kind": "development", "percent": 25,
+      "effect": "개발 내정 성과 +25%" },
+    { "city": 15, "key": "unique-xuchang", "folder": "허창", "name": "둔전 관리소", "kind": "development", "percent": 25,
+      "effect": "개발 내정 성과 +25%" },
+    { "city": 34, "key": "unique-xiangyang", "folder": "양양", "name": "형북 방비청", "kind": "defense", "percent": 25,
+      "effect": "보수 내정 성과 +25%" },
+    { "city": 46, "key": "unique-kuaiji", "folder": "회계", "name": "회계 공방", "kind": "commerce", "percent": 25,
+      "effect": "상업 내정 성과 +25%" },
+    { "city": 51, "key": "unique-jiaozhi", "folder": "교지", "name": "남해 교역소", "kind": "gold", "percent": 25,
+      "effect": "계절 금 수입 +25%" },
+    { "city": 22, "key": "unique-wuwei", "folder": "무위", "name": "하서 목장", "kind": "cavalry", "percent": 25,
+      "effect": "이 도시 출진 기병 편제금 -25%" },
+    { "city": 3, "key": "unique-ji", "folder": "계", "name": "유주 기마장", "kind": "cavalry", "percent": 25,
+      "effect": "이 도시 출진 기병 편제금 -25%" },
+    { "city": 5, "key": "unique-ye", "folder": "업", "name": "하북 모병청", "kind": "recruit", "percent": 25,
+      "effect": "징병 인원 +25%" },
+    { "city": 44, "key": "unique-moling", "folder": "말릉(건업)", "name": "장강 조선소", "kind": "ship", "percent": 25,
+      "effect": "이 도시 출진 함선 편제금 -25%" }
+  ]
+}

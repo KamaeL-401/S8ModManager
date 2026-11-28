@@ -7,6 +7,7 @@ namespace S8.Titles;
 // - 주인공이 태수인 임무명령 창이 열릴 때(고급 연구 Describe): 주인공을 뺀 장수들에게 명령을 쓰고, 연구 몫은 그 도시의
 //   연구 카드에 넣는다. 주인공이 태수가 아니면(임무지원 창) 연구 몫만 지원시킨다. 나머지는 태수가 나눈다(아래).
 // - 컴퓨터 태수가 나눈 직후(Govern): 그 도시의 연구 장수는 기술(연구가 얹히는 임무)에 두고, 나머지를 다시 나눈다.
+// - 건설 몫(공사 중인 건설 카드)은 두 쪽 모두 넣는다: AI 장수도 건설에 지원한다(ConstructionDuty).
 public sealed partial class TitleMod
 {
     // 도시 하나가 분기에 명할 수 있는 장수 수(네이티브 work_order_limit 과 같다).
@@ -45,7 +46,8 @@ public sealed partial class TitleMod
     }
 
     private WorkCity WorkCityOf(ushort cityId, IReadOnlyList<ushort> everyone, int orderLimit,
-        IReadOnlyDictionary<ResearchTrack, int> rooms, IReadOnlySet<ResearchTrack>? urgent = null)
+        IReadOnlyDictionary<ResearchTrack, int> rooms, IReadOnlySet<ResearchTrack>? urgent = null,
+        IReadOnlyDictionary<int, int>? builds = null)
     {
         var city = World.City(cityId);
         int salaries = everyone.Sum(id => World.ReadOfficerSalary(id));
@@ -53,7 +55,7 @@ public sealed partial class TitleMod
         int[] limits = [0, (int)city.DevelopmentLimit, (int)city.CommerceLimit, (int)city.TechnologyLimit, (int)city.DefenseLimit, 100];
         return new(values, limits,
             gain => World.ReadCityWorkBalance(cityId, CityWork.Commerce, gain) - salaries,
-            gain => World.ReadCityWorkBalance(cityId, CityWork.Farming, gain), orderLimit, rooms, urgent);
+            gain => World.ReadCityWorkBalance(cityId, CityWork.Farming, gain), orderLimit, rooms, urgent, builds);
     }
 
     // 임무명령·임무지원 창이 열릴 때. 연구 목표가 정해진 state 를 받아 연구 몫을 넣은 state 를 돌려준다.
@@ -78,11 +80,15 @@ public sealed partial class TitleMod
             .Select(project => project.Track).ToHashSet();
         var leaders = CityLeaders(context.City);
         var officers = everyone.Where(id => id != context.Officer && !leaders.Contains(id)).Select(WorkOfficerOf).ToList();
-        var plan = WorkPlan.Plan(WorkCityOf(context.City, everyone, WorkOrdersFor(everyone, leaders), rooms, urgent),
-            officers);
+        var duty = LoadConstructionDuty();
+        var plan = WorkPlan.Plan(WorkCityOf(context.City, everyone, WorkOrdersFor(everyone, leaders), rooms, urgent,
+            ConstructionRooms(duty, context.City)), officers);
         foreach (var assignment in plan)
             if (assignment.Research is { } track)
                 state = SchemeResearch.Apply(state, context.Force, context.City, track, assignment.Officer);
+            else if (assignment.Construction is { } card)
+                duty = ConstructionDuties.Apply(duty, context.City, card, assignment.Officer);
+        SaveConstructionDuty(duty);
         if (governor)
             GiveWorkOrders(officers.Select(officer => officer.Id).Concat(everyone.Where(leaders.Contains)), plan);
         System.Diagnostics.Trace.WriteLine($"[풍운] [임무 배정] 도시 {context.City} {(governor ? "태수 창" : "지원 창")}: {DescribePlan(plan)}");
@@ -95,8 +101,10 @@ public sealed partial class TitleMod
         if (CityAffiliationOf(cityId).ForceId is not { } force)
             return;
         var research = LoadResearch();
+        var duty = ConstructionDuties.StartPeriod(LoadConstructionDuty(), ConstructionMonth);
         var researchers = research.Projects.Where(project => project.Force == force && project.City == cityId)
-            .SelectMany(project => project.Officers).ToHashSet();
+            .SelectMany(project => project.Officers)
+            .Concat(duty.Duties.Where(each => each.City == cityId).SelectMany(each => each.Officers)).ToHashSet();
         var everyone = CityOfficers(force, cityId);
         var leaders = CityLeaders(cityId);
         researchers.ExceptWith(leaders);
@@ -107,7 +115,13 @@ public sealed partial class TitleMod
             .Select(WorkOfficerOf).ToList();
         int held = everyone.Count(researchers.Contains);
         var plan = WorkPlan.Plan(WorkCityOf(cityId, everyone, Math.Max(WorkOrdersFor(everyone, leaders) - held, 0),
-            new Dictionary<ResearchTrack, int>()), officers);
+            new Dictionary<ResearchTrack, int>(), builds: ConstructionRooms(duty, cityId)), officers);
+        foreach (var assignment in plan)
+            if (assignment.Construction is { } card)
+                duty = ConstructionDuties.Apply(duty, cityId, card, assignment.Officer);
+        SaveConstructionDuty(duty);
+        foreach (var each in duty.Duties.Where(each => each.City == cityId))
+            ProbeSchemeBattle($"컴퓨터 태수 건설 배정: 도시 {cityId} 카드 {each.Index} 장수 {string.Join(",", each.Officers)}");
         foreach (ushort id in everyone.Where(researchers.Contains))
             World.SetWorkOrder(id, CityWork.Technology);
         GiveWorkOrders(officers.Select(officer => officer.Id).Concat(everyone.Where(leaders.Contains)), plan);
@@ -127,6 +141,7 @@ public sealed partial class TitleMod
     private static string DescribePlan(IReadOnlyList<WorkAssignment> plan) =>
         string.Join(" ", plan.Select(assignment => assignment.Research is { } track
             ? $"{assignment.Officer}:연구{(int)track}"
+            : assignment.Construction is { } card ? $"{assignment.Officer}:건설{card}"
             : assignment.Work != CityWork.None ? $"{assignment.Officer}:{assignment.Work}"
             : $"{assignment.Officer}:단련{assignment.Training}"));
 }

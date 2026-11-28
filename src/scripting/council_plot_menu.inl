@@ -3,14 +3,27 @@
 // +0x264 다. 0x167F990 이 대분류마다 명령 표를 돌며 칸을 채운다. 칸의 명령 번호는 공용 표
 // *(모듈+0x2E99460) 의 (대분류+6+7*방식)*9+칸 자리에 적히고, 단추를 누르면 0x621220 이 그 번호를
 // 꺼내 0x19D2A30 으로 실행한다. 우리 칸의 번호는 0xFFFF 로 두고 누름 콜백에서 가로챈다.
+//
+// 「방침」 빌리기(구주의 번영 「건설」): 대분류는 0x1680810 이 종류 [1 인사, 2 군사, 4 계략, 3 외교, 0 방침, 5 첩보,
+// 0x2E 보주] 를 차례로 돌며 권한 검사 0x1D09D70(계급, 종류, 방식)을 통과한 것만 앞에서부터 빈칸 없이 단추 칸
+// (+0x1D8 + 칸*8)에 놓고, 공용 표 +0x50 + (방식*7+칸)*2 에 종류를 적는다. 0x167F990 도 같은 순서로 소분류를 채운다.
+// 권한 검사를 부르는 곳은 이 둘뿐이라, 방침(종류 0)에 「건설」이 등록되어 있으면 종류 0 검사를 참으로 돌려
+// 계급 없는 태수에게도 방침 단추가 생기게 한다. 그 소분류에는 원래 방침 명령 다섯(6~10)을 권한대로 켜고 끈 채 다시
+// 놓고 끝에 「건설」을 붙인다. 권한 없는 명령은 꺼 두고, 눌림이 와도 실행하지 않는다.
 struct CouncilCommand {
-  int category;
+  std::atomic<int> category;
   MenuSurface surface;
   std::atomic<int> slot{-1};
   std::atomic<void *> list{nullptr};
 };
-CouncilCommand council_commands[]{{2, MenuSurface::CouncilPlot}, {1, MenuSurface::CouncilMilitary}};
-ui_detail::Hook council_fill_hook{}, council_decide_hook{};
+CouncilCommand council_commands[]{
+    {2, MenuSurface::CouncilPlot}, {1, MenuSurface::CouncilMilitary}, {-1, MenuSurface::CouncilPolicy}};
+CouncilCommand &council_policy = council_commands[2];
+constexpr std::uint16_t council_policy_kind = 0;
+constexpr std::uint16_t council_policy_works[]{6, 7, 8, 9, 10};
+// 방침 소분류 칸마다 원래 권한이 있었는지(칸 번호 < 5).
+std::atomic<std::uint32_t> council_policy_allowed{0};
+ui_detail::Hook council_fill_hook{}, council_decide_hook{}, council_permit_hook{};
 
 MenuRegistration *council_registration(MenuSurface surface) {
   const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [surface](const auto &item) {
@@ -21,13 +34,16 @@ MenuRegistration *council_registration(MenuSurface surface) {
 
 void append_council_command(std::byte *owner, CouncilCommand &command) {
   command.slot.store(-1, std::memory_order_release);
+  const int category = command.category.load(std::memory_order_acquire);
+  if (category < 0)
+    return;
   for (auto &item : menu_registrations)
     if (item.surface == command.surface)
       item.native_id = -1;
   auto *item = council_registration(command.surface);
   if (!item || !owner || !ensure_application(true))
     return;
-  auto *list = native_field<std::byte *>(owner, 0x210 + command.category * sizeof(void *));
+  auto *list = native_field<std::byte *>(owner, 0x210 + category * sizeof(void *));
   if (!list)
     return;
   const int count = native_field<int>(list, 0x264);
@@ -43,11 +59,12 @@ void append_council_command(std::byte *owner, CouncilCommand &command) {
   reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x298 / 8])(button, item->label.c_str());
   if (const int mode = native_field<int>(owner, 0x3D4); mode >= 0 && mode < 2)
     if (auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460))
-      table[(command.category + 6 + 7 * mode) * 9 + count] = 0xFFFF;
+      table[(category + 6 + 7 * mode) * 9 + count] = 0xFFFF;
   // 원본 0x167E130 은 단추를 켜지(vf 0x110) 않는다. 원본 칸은 다른 곳에서 켜지므로 우리 칸만 직접 켠다.
   reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, !item->disabled);
   native_field<int>(list, 0x264) = count + 1;
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1679860)(list);
+  native_field<bool>(owner, 0x3C1 + category) = true;
   item->native_id = count;
   command.list.store(list, std::memory_order_release);
   command.slot.store(count, std::memory_order_release);
@@ -66,31 +83,98 @@ void enable_council_command(const CouncilCommand &command) {
                                                                                                   !item->disabled);
 }
 
+// 방침 소분류의 원래 명령 칸을 원래 권한대로 켜고 끈다(원본이 다른 곳에서 모두 켤 수 있어 칸을 켤 때마다 다시 한다).
+void enable_council_policy_works() {
+  auto *list = council_policy.list.load(std::memory_order_acquire);
+  if (!list || council_policy.slot.load(std::memory_order_acquire) < 0)
+    return;
+  const auto allowed = council_policy_allowed.load(std::memory_order_acquire);
+  for (std::size_t index = 0; index < std::size(council_policy_works); ++index)
+    if (void *button = native_field<void *>(list, 0x1D0 + index * sizeof(void *)))
+      reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x110 / 8])(
+          button, (allowed >> index & 1) != 0);
+}
+
 void enable_council_plot() {
   for (const auto &command : council_commands)
     enable_council_command(command);
+  enable_council_policy_works();
+}
+
+// 방침이 놓인 대분류 칸. 0x1680810 이 적은 공용 표에서 찾는다. 없으면 -1.
+int council_policy_category(std::byte *owner) {
+  const int mode = native_field<int>(owner, 0x3D4);
+  auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460);
+  if (mode < 0 || mode >= 2 || !table)
+    return -1;
+  for (int category = 0; category < 7; ++category)
+    if (native_field<void *>(owner, 0x1D8 + category * sizeof(void *)) &&
+        table[0x50 / 2 + mode * 7 + category] == council_policy_kind)
+      return category;
+  return -1;
+}
+
+// 방침 소분류를 원래 명령 다섯으로 다시 채운다. 원본이 권한 있는 것만 넣었으므로 그 칸들로 권한을 읽는다.
+void refill_council_policy(std::byte *owner, int category) {
+  auto *list = native_field<std::byte *>(owner, 0x210 + category * sizeof(void *));
+  const int mode = native_field<int>(owner, 0x3D4);
+  auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460);
+  if (!list || !table)
+    return;
+  const int had = native_field<int>(list, 0x264);
+  std::uint32_t allowed = 0;
+  for (int slot = 0; slot < had && slot < 9; ++slot)
+    for (std::size_t index = 0; index < std::size(council_policy_works); ++index)
+      if (table[(category + 6 + 7 * mode) * 9 + slot] == council_policy_works[index])
+        allowed |= 1u << index;
+  for (std::size_t index = 0; index < std::size(council_policy_works); ++index)
+    reinterpret_cast<void (*)(void *, unsigned, unsigned, std::uint16_t, unsigned)>(native_ui_module + 0x167E130)(
+        owner, static_cast<unsigned>(category), static_cast<unsigned>(index), council_policy_works[index],
+        static_cast<unsigned>(mode));
+  native_field<int>(list, 0x264) = static_cast<int>(std::size(council_policy_works));
+  council_policy_allowed.store(allowed, std::memory_order_release);
 }
 
 void native_council_fill(void *owner) {
   reinterpret_cast<void (*)(void *)>(council_fill_hook.original)(owner);
   council_menu = {static_cast<std::byte *>(owner), owner ? native_field<std::uintptr_t>(owner, 0) : 0, false};
+  auto *layout = static_cast<std::byte *>(owner);
+  council_policy.category.store(-1, std::memory_order_release);
+  if (layout && council_registration(MenuSurface::CouncilPolicy) && ensure_application(true))
+    if (const int category = council_policy_category(layout); category >= 0) {
+      refill_council_policy(layout, category);
+      council_policy.category.store(category, std::memory_order_release);
+    }
   for (auto &command : council_commands)
-    append_council_command(static_cast<std::byte *>(owner), command);
+    append_council_command(layout, command);
+  enable_council_policy_works();
+}
+
+// 권한 검사. 「건설」이 등록되어 있으면 방침 대분류(종류 0)를 누구에게나 연다. 명령(6 이상)은 원래대로.
+bool native_council_permit(char rank, std::uint16_t kind, int mode) {
+  if (kind == council_policy_kind && council_registration(MenuSurface::CouncilPolicy))
+    return true;
+  return reinterpret_cast<bool (*)(char, std::uint16_t, int)>(council_permit_hook.original)(rank, kind, mode);
 }
 
 thread_local bool dispatching_council_command = false;
 void *current_council_command_layout() { return dispatching_council_command ? council_menu.owner : nullptr; }
 
 void native_council_decide(void *functor, unsigned *slot, unsigned *mode) {
+  // 권한 없는 방침 명령은 꺼 두었지만, 눌림이 와도 실행하지 않는다.
+  if (const int policy = council_policy.category.load(std::memory_order_acquire);
+      policy >= 0 && slot && *slot < std::size(council_policy_works) && native_field<int>(functor, 0x10) == policy &&
+      !(council_policy_allowed.load(std::memory_order_acquire) >> *slot & 1))
+    return;
   for (const auto &command : council_commands) {
     const int ours = command.slot.load(std::memory_order_acquire);
     auto *state = native_field<std::byte *>(functor, 8);
     if (ours >= 0 && slot && static_cast<int>(*slot) == ours && state && !native_field<std::uint8_t>(state, 0x1F0) &&
-        native_field<int>(functor, 0x10) == command.category) {
+        native_field<int>(functor, 0x10) == command.category.load(std::memory_order_acquire)) {
       dispatching_council_command = true;
       bool handled = false;
-      if (command.surface == MenuSurface::CouncilMilitary) {
-        // 기법은 평정 화면에 직접 열린다. 목록 대화창의 준비 상태에 의존하지 않는다.
+      if (command.surface == MenuSurface::CouncilMilitary || command.surface == MenuSurface::CouncilPolicy) {
+        // 기법·건설은 평정 화면에 직접 열린다. 목록 대화창의 준비 상태에 의존하지 않는다.
         if (const auto *item = council_registration(command.surface); item && !item->disabled) {
           dispatch_mod_event(Event::MenuClick, 0, item->action);
           handled = true;
@@ -116,7 +200,8 @@ void native_council_decide(void *functor, unsigned *slot, unsigned *mode) {
 void install_council_plot_menu(std::uintptr_t module) {
   const std::pair<std::uintptr_t, std::pair<void *, ui_detail::Hook *>> bindings[]{
       {0x167F990, {reinterpret_cast<void *>(&native_council_fill), &council_fill_hook}},
-      {0x621220, {reinterpret_cast<void *>(&native_council_decide), &council_decide_hook}}};
+      {0x621220, {reinterpret_cast<void *>(&native_council_decide), &council_decide_hook}},
+      {0x1D09D70, {reinterpret_cast<void *>(&native_council_permit), &council_permit_hook}}};
   for (const auto &[rva, binding] : bindings)
     if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + rva), binding.first)) {
       *binding.second = *hook;

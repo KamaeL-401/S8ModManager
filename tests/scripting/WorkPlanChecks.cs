@@ -21,7 +21,7 @@ internal static class WorkPlanChecks
             gain => gold + gain, gain => grain + gain, limit, rooms ?? [], urgent);
 
     private static int Count(IReadOnlyList<WorkAssignment> plan, CityWork work) =>
-        plan.Count(assignment => assignment.Research is null && assignment.Work == work);
+        plan.Count(assignment => assignment.Research is null && assignment.Construction is null && assignment.Work == work);
 
     public static int Run()
     {
@@ -45,6 +45,17 @@ internal static class WorkPlanChecks
         var low = WorkPlan.Plan(City(repair: 950, gold: -10), officers);
         Expect(low.TakeWhile(assignment => assignment.Work == CityWork.Repair).Count() == 2 && low[2].Work == CityWork.Commerce,
             "보수가 낮은데 상업이 먼저이거나, 보수를 1000 넘게 붙이지 않았습니다.");
+        checks += 1;
+
+        // 건설: 적자 메우기 다음, 기술보다 먼저 공사 중인 카드에 한 명씩 돌아가며, 정치 높은 장수부터.
+        var politicians = Enumerable.Range(1, 8).Select(id => Officer((ushort)id, stats: [70, 70, 70, id * 10, 70])).ToList();
+        var building = WorkPlan.Plan(City(gold: -10, technology: 1940) with
+            { ConstructionRooms = new Dictionary<int, int> { [0] = 2, [3] = 1 } }, politicians);
+        var builders = building.Where(assignment => assignment.Construction is not null).ToArray();
+        Expect(building[0].Work == CityWork.Commerce && building[1].Construction == 0 && building[2].Construction == 3 &&
+               building[3].Construction == 0 && builders.Length == 3 &&
+               builders.All(assignment => assignment.Work == CityWork.Technology) && builders[0].Officer == 8,
+            "건설 몫의 차례·수·임무가 다릅니다.");
         checks += 1;
 
         // 기술 2000 미만이면 2000 까지.

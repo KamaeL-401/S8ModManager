@@ -26,6 +26,7 @@ public sealed partial class TitleMod
         if (Directory.Exists(Path.Combine(Context.ModDirectory, "reform-bloom")))
             AddMenu(MenuSurface.CouncilMilitary, "기법", OpenCouncilReforms, templateId: 0, insertAfter: 0);
         schemeListMenu = AddMenu(MenuSurface.CouncilPlot, "비책", OpenSchemeList, templateId: 0, insertAfter: 0);
+        RegisterConstruction();
         RefreshSchemeListMenu();
         World.MonthChanged += OnSchemeMonth;
         World.PlayerReady += AskPendingCounter;

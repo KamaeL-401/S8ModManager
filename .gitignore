@@ -26,3 +26,4 @@ docs/research/city-facility/*.zip
 docs/research/city-facility/market-states/
 docs/research/romance-events/evdump.json
 *.pyc
+docs/research/city-facility/*.g1t
