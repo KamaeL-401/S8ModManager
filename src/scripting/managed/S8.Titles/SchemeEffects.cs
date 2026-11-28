@@ -44,14 +44,15 @@ public static class SchemeEffects
     // 둘 다 화면에서 치르는 전투에만 듣고(지도에서 셈하는 전투에는 이동도 전법도 없다) 막는 방책이 없다.
     public const string Chain = "chain", Artless = "artless";
 
-    public const int PlunderPercent = 20;
-    public const int RabblePercent = 50;
-    public const int WealthPercent = 10;
-    public const int GranaryPercent = 20;
-    public const int ThrongPercent = 20;
-    public const int RallyPercent = 10;
+    // 수치는 rules.json(PungunRules)에서 읽는다.
+    public static int PlunderPercent => PungunRules.Current.Schemes.PlunderPercent;
+    public static int RabblePercent => PungunRules.Current.Schemes.RabblePercent;
+    public static int WealthPercent => PungunRules.Current.Schemes.WealthPercent;
+    public static int GranaryPercent => PungunRules.Current.Schemes.GranaryPercent;
+    public static int ThrongPercent => PungunRules.Current.Schemes.ThrongPercent;
+    public static int RallyPercent => PungunRules.Current.Schemes.RallyPercent;
     // 70 이면 이동 예산 60 이 18 로 줄어 위임한 부대가 30일 동안 한 칸도 못 움직였다. 초안은 절반.
-    public const int ChainPercent = 50;
+    public static int ChainPercent => PungunRules.Current.Schemes.ChainPercent;
 
     public static IReadOnlyList<TimedScheme> All { get; } =
     [

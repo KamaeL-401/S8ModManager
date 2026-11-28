@@ -40,10 +40,11 @@ public sealed record SchemeMonthResult(SchemeState State, IReadOnlyList<SchemeJo
 
 public static class SchemeWorkshop
 {
-    public const long RequiredTechnology = 2000;
-    public const int JobsPerForce = 2;
+    // 수치는 rules.json(PungunRules)에서 읽는다.
+    public static long RequiredTechnology => PungunRules.Current.Research.RequiredTechnology;
+    public static int JobsPerForce => PungunRules.Current.Workshop.JobsPerForce;
     // 재고를 만드는(공방 준비 작업이나 준비 연구가 있는) 도시는 세력마다 이만큼까지다.
-    public const int MaxProducingCities = 3;
+    public static int MaxProducingCities => PungunRules.Current.Workshop.MaxProducingCities;
 
     // 재고를 만드는 도시: 공방의 준비 작업과 고급 연구의 준비 목표가 있는 도시.
     public static IReadOnlySet<ushort> ProducingCities(SchemeState state, IEnumerable<ResearchProject> projects,

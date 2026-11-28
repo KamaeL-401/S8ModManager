@@ -1,0 +1,55 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace S8.Titles;
+
+// 난세의 암류의 연구·공방·비책 수치(rules.json). 환경설정 「풍운」 탭에서 고친 값은 settings.user.json 이 덮는다.
+// 게임의 계산 콜백(작업자 스레드)에서도 읽으므로 통째로 바꿔 끼우고, 만든 뒤에는 고치지 않는다.
+public sealed record PungunRules(PungunRules.ResearchRules Research, PungunRules.WorkshopRules Workshop,
+    PungunRules.SchemeRules Schemes)
+{
+    public sealed record ResearchRules(long RequiredTechnology = 2000, int PointsPerMonth = 160, int MaxResearchers = 2,
+        int MaxTechniqueCities = 3, int InventorBonusPercent = 20);
+
+    public sealed record WorkshopRules(int MaxProducingCities = 3, int JobsPerForce = 2);
+
+    public sealed record SchemeRules(int PlunderPercent = 20, int RabblePercent = 50, int WealthPercent = 10,
+        int GranaryPercent = 20, int ThrongPercent = 20, int RallyPercent = 10, int ChainPercent = 50,
+        int ReuseMonths = 3, int LoyaltyLoss = 3);
+
+    public static PungunRules Default { get; } = new(new(), new(), new());
+
+    private static volatile PungunRules current = Default;
+    public static PungunRules Current { get => current; set => current = value; }
+
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+    };
+
+    public static PungunRules Parse(string json, string source)
+    {
+        PungunRules? rules;
+        try
+        {
+            rules = JsonSerializer.Deserialize<PungunRules>(json, Options);
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException($"{source}: {error.Message}", error);
+        }
+        if (rules?.Research is not { } research || rules.Workshop is not { } workshop || rules.Schemes is not { } schemes)
+            throw new InvalidDataException($"{source}: research, workshop, schemes 가 모두 있어야 합니다.");
+        if (research is not { RequiredTechnology: >= 0 and <= 2000, PointsPerMonth: > 0, MaxResearchers: > 0, MaxTechniqueCities: > 0,
+                InventorBonusPercent: >= 0 })
+            throw new InvalidDataException($"{source}: 연구 수치를 확인하세요.");
+        if (workshop is not { MaxProducingCities: > 0, JobsPerForce: > 0 })
+            throw new InvalidDataException($"{source}: 공방 수치를 확인하세요.");
+        int[] percents = [schemes.PlunderPercent, schemes.RabblePercent, schemes.WealthPercent, schemes.GranaryPercent,
+            schemes.ThrongPercent, schemes.RallyPercent, schemes.ChainPercent];
+        if (percents.Any(percent => percent is < 0 or > 100) || schemes.ReuseMonths < 1 || schemes.LoyaltyLoss is < 0 or > 100)
+            throw new InvalidDataException($"{source}: 비책 수치를 확인하세요(비율 0~100, 재사용 1개월 이상).");
+        return rules;
+    }
+}

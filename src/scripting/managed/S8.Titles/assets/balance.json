@@ -46,7 +46,8 @@
     "cost": 500,
     "standard": 300,
     "improved": 500,
-    "capacity": 3000
+    "capacity": 3000,
+    "actionPoints": 40
   },
   "idealTitles": {
     "1": {"name": "아회남", "baseTitle": "만부부당"},

@@ -10,7 +10,9 @@ internal sealed class TitleBalance
     public Dictionary<int, ChronicleFame> ChronicleFameByGroup { get; init; } = [];
     public Recruitment PrivateRecruitment { get; init; } = new(500, 300, 500, 3000);
 
-    internal sealed record Recruitment(uint Cost, ushort Standard, ushort Improved, ushort Capacity);
+    // ActionPoints 는 사병 모집과 사병 훈련이 한 번에 치르는 행동력이다.
+    internal sealed record Recruitment(uint Cost, ushort Standard, ushort Improved, ushort Capacity,
+        byte ActionPoints = 40);
     internal sealed record ChronicleFame(int Points, Dictionary<int, int> Endings);
     internal sealed record HistoricalTitle(string Name, string BaseTitle, int AfterYear, int OriginalId = 0);
     // Name 은 표를 손으로 고칠 때 장수를 알아보기 위한 표기이고 동작에는 쓰이지 않는다.
@@ -26,9 +28,11 @@ internal sealed class TitleBalance
         return entry is null ? default : (entry.Name, entry.BaseTitle);
     }
 
-    internal static TitleBalance Load(string path)
+    internal static TitleBalance Load(string path) => Parse(File.ReadAllText(path), path);
+
+    internal static TitleBalance Parse(string json, string path)
     {
-        var balance = JsonSerializer.Deserialize<TitleBalance>(File.ReadAllText(path),
+        var balance = JsonSerializer.Deserialize<TitleBalance>(json,
             new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
                 UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,

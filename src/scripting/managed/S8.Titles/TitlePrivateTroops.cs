@@ -115,13 +115,19 @@ public sealed partial class TitleMod
         var record = titles is not null && protagonist?.GetComponent<OfficerComponent>() is { } officer
             ? titles.GetValueOrDefault(officer.Id) : null;
         var effects = record?.Title is { } title && referenceEffects.TryGetValue(title, out var found) ? found : [];
-        // 고를 수 없을 때는 마우스를 올리면 설명 띠에 까닭을 보인다.
+        // 마우스를 올리면 설명 띠에 드는 값을, 고를 수 없을 때는 그 까닭을 보인다.
+        var (cost, _, _, _, actionCost) = balance.PrivateRecruitment;
+        bool tired = record is not null && protagonist?.GetComponent<OfficerComponent>()?.Id is { } actor &&
+            World.Officer(actor).ActionPoints < actionCost;
+        string shortage = $"행동력이 부족합니다(필요 {actionCost})";
         if (PrivateRecruitmentTier(effects) == 0)
             SetMenuHidden(recruitmentMenu, true);
         else if (protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force && UsesPrivateShare(force))
             SetMenuDisabled(recruitmentMenu, true, "「사병운용」 세력에서는 징병 때 사병을 배분받으므로 직접 모집할 수 없습니다");
+        else if (tired)
+            SetMenuDisabled(recruitmentMenu, true, shortage);
         else
-            SetMenuDisabled(recruitmentMenu, false);
+            SetMenuDisabled(recruitmentMenu, false, $"금 {cost:N0}과 행동력 {actionCost}을 들여 사병을 모집합니다");
         // 사병 훈련은 훈련할 사병이 없거나 훈련도가 이미 최대면 띄우되 고를 수 없게 한다.
         if (PrivateTrainingGain(effects) == 0)
             SetMenuHidden(trainingMenu, true);
@@ -129,8 +135,10 @@ public sealed partial class TitleMod
             SetMenuDisabled(trainingMenu, true, "훈련할 사병이 없습니다");
         else if (record.PrivateTraining >= PrivateTrainingLimit)
             SetMenuDisabled(trainingMenu, true, "사병 훈련도가 이미 최대입니다");
+        else if (tired)
+            SetMenuDisabled(trainingMenu, true, shortage);
         else
-            SetMenuDisabled(trainingMenu, false);
+            SetMenuDisabled(trainingMenu, false, $"행동력 {actionCost}을 들여 사병을 훈련합니다");
         SetMenuHidden(fundingMenu, !effects.Any(effect => effect.AsSpan().TrimEnd('*') is "사재조달" or "사재조달+" or "국고납입"));
     }
 
@@ -171,6 +179,13 @@ public sealed partial class TitleMod
             return;
         }
 
+        int actionCost = balance.PrivateRecruitment.ActionPoints;
+        if (World.Officer(id).ActionPoints < actionCost)
+        {
+            EventEffects.Say(World, id, "행동력이 부족합니다.");
+            return;
+        }
+
         int drillBonus = 0;
         foreach (string effect in effects)
             drillBonus = Math.Max(drillBonus, effect.AsSpan().TrimEnd('*') switch
@@ -190,11 +205,21 @@ public sealed partial class TitleMod
                 return;
 
             var titles = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey);
+            var actor = World.Officer(id);
+            int points = actor.ActionPoints;
             if (titles?.GetValueOrDefault(id) is not { } latest ||
                 latest.Title != title || latest.PrivateSoldiers != current.PrivateSoldiers ||
-                latest.PrivateTraining != current.PrivateTraining)
+                latest.PrivateTraining != current.PrivateTraining || points < actionCost)
             {
                 privateRecruitmentResult = (session, id, 0, "훈련 조건이 달라져 사병을 훈련하지 못했습니다.");
+                return;
+            }
+
+            actor.ActionPoints = points - actionCost;
+            if (actor.ActionPoints != points - actionCost)
+            {
+                actor.ActionPoints = points;
+                privateRecruitmentResult = (session, id, 0, "행동력을 치르지 못해 사병을 훈련하지 못했습니다.");
                 return;
             }
 
@@ -210,7 +235,7 @@ public sealed partial class TitleMod
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } officer)
             return;
 
-        var (cost, standard, improved, baseCapacity) = balance.PrivateRecruitment;
+        var (cost, standard, improved, baseCapacity, actionCost) = balance.PrivateRecruitment;
         ulong session = World.SessionId;
         ushort id = officer.Id;
         var save = World.SaveData;
@@ -232,12 +257,14 @@ public sealed partial class TitleMod
 
         var resources = World.GetPlayer().Resources;
         int count = Math.Min(recruits, Math.Max(0, capacity - (current?.PrivateSoldiers ?? 0)));
-        if (count == 0 || resources.Money < cost || sharedThisMonth || sharedMode)
+        bool tired = World.Officer(id).ActionPoints < actionCost;
+        if (count == 0 || resources.Money < cost || sharedThisMonth || sharedMode || tired)
         {
             string reason = recruits == 0 ? "사병 모집 효과가 있는 위명을 착용해야 합니다."
                 : sharedMode ? "「사병운용」 세력에서는 징병 때 사병을 배분받으므로 직접 모집할 수 없습니다."
                 : sharedThisMonth ? "이번 달은 징병에서 사병을 배분받아 개인 모집을 할 수 없습니다."
-                : count == 0 ? "사병 정원이 가득 찼습니다." : "소지금이 부족합니다.";
+                : count == 0 ? "사병 정원이 가득 찼습니다."
+                : resources.Money < cost ? "소지금이 부족합니다." : "행동력이 부족합니다.";
             EventEffects.Say(World, id, reason);
             return;
         }
@@ -254,7 +281,9 @@ public sealed partial class TitleMod
 
             var titles = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey);
             uint money = resources.Money;
-            if (titles?.GetValueOrDefault(id) is not { } latest ||
+            var actor = World.Officer(id);
+            int points = actor.ActionPoints;
+            if (titles?.GetValueOrDefault(id) is not { } latest || points < actionCost ||
                 latest.Title != current.Title || latest.PrivateSoldiers != before ||
                 World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } nowForce &&
                 UsesPrivateShare(nowForce) ||
@@ -270,6 +299,15 @@ public sealed partial class TitleMod
                 if (remaining != money)
                     resources.SetMoney(money);
                 privateRecruitmentResult = (session, id, 0, "군자금을 지불하지 못해 사병을 모으지 못했습니다.");
+                return;
+            }
+
+            actor.ActionPoints = points - actionCost;
+            if (actor.ActionPoints != points - actionCost)
+            {
+                actor.ActionPoints = points;
+                resources.SetMoney(money);
+                privateRecruitmentResult = (session, id, 0, "행동력을 치르지 못해 사병을 모으지 못했습니다.");
                 return;
             }
 
@@ -290,7 +328,10 @@ public sealed partial class TitleMod
             finally
             {
                 if (!saved)
+                {
                     resources.SetMoney(money);
+                    actor.ActionPoints = points;
+                }
             }
         };
     }

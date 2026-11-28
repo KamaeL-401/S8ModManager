@@ -8,7 +8,9 @@ public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, T
     MapAttack, MapDefense,
     // AI 출진에서 부대를 짤 때 부대장의 정규군 상한(Amount, Self.Capacity). Delta 를 음수로 주면 그만큼 정규군 자리를 비워 둔다.
     // 비운 정규군은 도시에 남고, 그 자리는 PrivateTroopDeployment 에서 사병으로 채운다.
-    PrivateTroopReserve }
+    PrivateTroopReserve,
+    // 출진 부대 상세 화면 「능력」 패널의 공격·방어 표시 값(Amount). 부대장·병종(Self.Troop)·병사 수만 안다. Delta 를 더해 보인다.
+    UnitPanelAttack, UnitPanelDefense }
 
 public enum TacticAreaPattern { ThroughTarget = 3, AroundTarget = 9 }
 public enum BattleStatusSource { Direct, Trap, SelfTriggered, BattleEvent }

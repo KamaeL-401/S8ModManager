@@ -10,6 +10,7 @@ internal static class TitleBattleTraitChecks
     private static byte[] seasonalSave = [];
     private static long resultFame;
     private static (uint Soldiers, uint Before, uint After) trainingPreview;
+    private static long actionPoints = 100;
     private static BattleUnitRecord[] openingUnits = [];
     private static ulong actingUnit;
     private static readonly Dictionary<ulong, int> openingMorale = [];
@@ -92,6 +93,12 @@ internal static class TitleBattleTraitChecks
             case Operation.ReadEntityValue:
             case Operation.SetEntityValue:
             case Operation.AddEntityValue:
+                if ((EntityValueKind)((uint*)data)[2] == EntityValueKind.ActionPoints)
+                {
+                    if (operation == (int)Operation.SetEntityValue)
+                        actionPoints = ((long*)data)[2];
+                    return actionPoints;
+                }
                 if (seasonalCities is { } cities)
                 {
                     var key = (target, (CityValue)((uint*)data)[3]);
@@ -679,12 +686,22 @@ internal static class TitleBattleTraitChecks
             onEvent.Invoke(mod, [ScriptEvent.PrivateRecruitmentConfirmed, 0, -1]);
             if (save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)![1].PrivateTraining != 95)
                 throw new InvalidOperationException("Cancelling training changed the saved training level.");
+            if (actionPoints != 100)
+                throw new InvalidOperationException("Cancelling training spent action points.");
+            actionPoints = 39;
+            trainingPreview = default;
+            train.Invoke(mod, null);
+            if (trainingPreview != default)
+                throw new InvalidOperationException("Training opened without enough action points.");
+            actionPoints = 100;
             train.Invoke(mod, null);
             onEvent.Invoke(mod, [ScriptEvent.PrivateRecruitmentConfirmed, 0, 0]);
             if (save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)![1]
                 is not { PrivateTraining: 100, PrivateSoldiers: 200 })
                 throw new InvalidOperationException("Confirming training did not save the previewed improvement.");
-            checks += 3;
+            if (actionPoints != 60)
+                throw new InvalidOperationException("Confirming training did not spend 40 action points.");
+            checks += 6;
             BattleStatUnitRecord trainedFormation = default;
             trainedFormation.Self.Unit.Officers[0] = 1;
             trainedFormation.Self.Unit.Soldiers = 1000;

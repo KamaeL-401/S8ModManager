@@ -1,0 +1,24 @@
+{
+  "research": {
+    "requiredTechnology": 2000,
+    "pointsPerMonth": 160,
+    "maxResearchers": 2,
+    "maxTechniqueCities": 3,
+    "inventorBonusPercent": 20
+  },
+  "workshop": {
+    "maxProducingCities": 3,
+    "jobsPerForce": 2
+  },
+  "schemes": {
+    "plunderPercent": 20,
+    "rabblePercent": 50,
+    "wealthPercent": 10,
+    "granaryPercent": 20,
+    "throngPercent": 20,
+    "rallyPercent": 10,
+    "chainPercent": 50,
+    "reuseMonths": 3,
+    "loyaltyLoss": 3
+  }
+}

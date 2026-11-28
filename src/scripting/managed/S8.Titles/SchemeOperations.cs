@@ -28,10 +28,10 @@ public static class SchemeOperations
     public const string InternalWatch = "internal-watch";
     // 발동은 평정의 명령 하나다: 전략P 하나.
     public const int UseStrategyPoints = 1;
-    public const int ReuseMonths = 3;
+    public static int ReuseMonths => PungunRules.Current.Schemes.ReuseMonths;
     public const int OfficersPerCity = 2;
     public const int OfficersPerRegion = 6;
-    public const int LoyaltyLoss = 3;
+    public static int LoyaltyLoss => PungunRules.Current.Schemes.LoyaltyLoss;
     public const int DefaultDefenderIntelligence = 70;
 
     public static int MonthIndex(int year, int month) => year * 12 + month - 1;
