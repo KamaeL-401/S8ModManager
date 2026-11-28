@@ -47,6 +47,15 @@ public sealed unsafe class GameCanvas
         return Call(Command.Open, &over, sizeof(int)) == 0;
     }
 
+    /// Opens as a picture layer behind the dialogs and windows that follow, without taking focus or input:
+    /// the backdrop ChronicleScript puts behind its list and result window. Only while no dialog of this mod
+    /// is open; false when it cannot open. It stays until Close.
+    public bool OpenBackdrop()
+    {
+        int backdrop = 6;
+        return Call(Command.Open, &backdrop, sizeof(int)) == 0;
+    }
+
     public void RevealWithFade() => Call(Command.RevealWithFade);
     // A compute shader that redraws one picture each frame it is drawn: t0 the picture, t1 `flow`, u0 the
     // replacement. Constant buffer b0: float4 (sine, cosine, elapsed / milliseconds, elapsed seconds), then

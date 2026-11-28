@@ -17,8 +17,8 @@
 // manager apart from other xinput1_4.dll files. Exported so the linker keeps it.
 #define S8_STR2(x) #x
 #define S8_STR(x) S8_STR2(x)
-static_assert(s8::scripting::api_version == 22, "update the marker below");
-extern "C" __declspec(dllexport) const char S8ModManagerMarker[] = "S8-MOD-MANAGER api" S8_STR(22);
+static_assert(s8::scripting::api_version == 23, "update the marker below");
+extern "C" __declspec(dllexport) const char S8ModManagerMarker[] = "S8-MOD-MANAGER api" S8_STR(23);
 
 // The mod manager enters the game as xinput1_4.dll, independently of the cheat
 // proxies (hid/dxgi/dinput8). The game imports XInput by ordinal (2 and 3), so

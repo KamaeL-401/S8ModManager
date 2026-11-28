@@ -253,6 +253,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_work_research_service(operation, target, argument, data, bytes))
     return result;
+  if (const auto result = invoke_city_facility_service(operation, target, argument, data, bytes))
+    return result;
   if (const auto result = invoke_scheme_service(operation, target))
     return result;
   if (const auto result = invoke_raid_service(operation, target))
@@ -270,6 +272,18 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   if (const auto result = invoke_action_cost_service(operation, target, argument))
     return result;
   if (const auto result = invoke_battle_stat_service(operation, target, argument, data, bytes))
+    return result;
+  if (const auto result = invoke_battle_group_service(operation, target, data, bytes))
+    return result;
+  if (const auto result = invoke_chronicle_event_service(operation, target, argument, data, bytes))
+    return result;
+  if (operation == Operation::PlayChronicleScene)
+    return play_chronicle_scene(target, argument, data, bytes);
+  if (operation == Operation::ShowChronicleResult)
+    return show_chronicle_result_window(target, argument, data, bytes);
+  if (operation == Operation::HoldChronicleScreen)
+    return hold_chronicle_screen(target, argument);
+  if (const auto result = invoke_event_talk_service(operation, argument, data, bytes))
     return result;
   if (const auto result = invoke_background_service(operation, target))
     return result;
@@ -300,11 +314,11 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     const int count = item.surface == MenuSurface::Function ? 13 : 6;
     const bool valid_placement = item.surface == MenuSurface::Palace || item.surface == MenuSurface::Shrine ||
                                  item.surface == MenuSurface::Tavern || item.surface == MenuSurface::Workshop ||
-                                 item.surface == MenuSurface::CouncilPlot || item.surface == MenuSurface::CouncilMilitary
+                                 item.surface >= MenuSurface::CouncilPlot
                                      ? item.template_id == 0 && item.insert_after == 0
                                      : item.template_id >= 1 && item.template_id < count && item.insert_after >= 1 &&
                                            item.insert_after < count;
-    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilMilitary || item.action < 0 ||
+    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilPolicy || item.action < 0 ||
         item.owner <= 0 || !valid_placement || !item.label || wcsnlen_s(item.label, 256) == 256)
       return -1;
     const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [&](const auto &value) {
@@ -342,8 +356,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   }
 
   if (operation == Operation::SetMenuHidden) {
-    // argument 2 may carry the reason (UTF-16, no terminator) a facility menu shows on hover.
-    if (argument < 0 || argument > 2 || (bytes && (argument != 2 || !data || bytes % sizeof(wchar_t) || bytes > 1024)))
+    // argument 0 or 2 may carry the text (UTF-16, no terminator) a facility menu shows on hover.
+    if (argument < 0 || argument > 2 || (bytes && (argument == 1 || !data || bytes % sizeof(wchar_t) || bytes > 1024)))
       return -1;
     const std::wstring reason = bytes ? std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))
                                       : std::wstring();
@@ -354,7 +368,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
         item.disabled = argument == 2;
         item.reason = reason;
         found = true;
-        plot |= item.surface == MenuSurface::CouncilPlot || item.surface == MenuSurface::CouncilMilitary;
+        plot |= item.surface >= MenuSurface::CouncilPlot;
       }
     // At once only from the council's main command step (a mod's PlayerReady): elsewhere the menu may be
     // gone or another thread's, and it is filled anew with this state the next time it is built.

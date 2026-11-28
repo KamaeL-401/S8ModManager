@@ -6,6 +6,7 @@
 
 #include <Windows.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <map>
@@ -31,6 +32,32 @@ namespace {
   // The mod whose load or event callback is running, so a call can be checked
   // against the mod that made it.
   thread_local const std::string *calling_mod = nullptr;
+
+  // Mod calls are serialized by the native dispatch scope. Store manifest IDs,
+  // since a settings rescan moves and reorders LoadedMod objects.
+  std::array<std::string, 5> chronicle_owners;
+
+  std::int64_t invoke_chronicle(Operation operation, std::uint64_t slot, std::int64_t argument,
+                                void *data, std::uint32_t bytes) {
+    if (slot >= chronicle_owners.size())
+      return static_cast<int>(Status::InvalidApi);
+    auto &owner = chronicle_owners[slot];
+    if (!owner.empty() && (!calling_mod || owner != *calling_mod))
+      return static_cast<int>(Status::InvalidBinding);
+
+    const bool clear = operation == Operation::SetChronicleEvent && !bytes;
+    if (calling_mod && clear && owner.empty())
+      return 0;
+    // Rearm can precede Set immediately after a save loads. It queues a native
+    // change, so it must acquire the same ownership as registration.
+    const bool claim = calling_mod && owner.empty() && !clear && operation != Operation::ReadChronicleEventDone;
+    if (claim)
+      owner = *calling_mod;
+    const auto status = current->invoke(operation, slot, argument, data, bytes);
+    if ((claim && status != 0) || (clear && status == 0))
+      owner.clear();
+    return status;
+  }
 
   bool save_state(const std::filesystem::path &path, const ModState &state);
   std::int64_t read_mod_list(void *data, std::uint32_t bytes);
@@ -73,6 +100,10 @@ namespace {
                       std::uint32_t bytes) {
     if (!current)
       return -1;
+
+    if (operation == Operation::SetChronicleEvent || operation == Operation::RearmChronicleEvent ||
+        operation == Operation::ReadChronicleEventDone)
+      return invoke_chronicle(operation, target, argument, data, bytes);
 
     if (operation == Operation::SetEffectShare || operation == Operation::ReadEffectShare)
       return share_effects(operation, target, argument, data, bytes);
@@ -511,10 +542,15 @@ namespace {
     auto aot_api = *api;
     if (mod.manifest.api != 0)
       aot_api.version = mod.manifest.api;
+    const auto *caller = std::exchange(calling_mod, &mod.manifest.id);
     const int status = mod.aot ? mod.aot_unload(&aot_api) : host.managed_unload(api, mod.handle);
     if (status != 0)
       log(mod.manifest.directory.wstring() + L": 모드를 내리는 중 오류가 있었습니다.");
     mod.active = false;
+    for (std::size_t slot = 0; slot < chronicle_owners.size(); ++slot)
+      if (chronicle_owners[slot] == mod.manifest.id)
+        invoke_chronicle(Operation::SetChronicleEvent, slot, 0, nullptr, 0);
+    calling_mod = caller;
     return true;
   }
 
@@ -619,7 +655,8 @@ namespace {
   }
 } // namespace
 
-// Every active mod receives each event. The first failing status is reported,
+// Chronicle run notifications belong to the registering mod. Other events go
+// to every active mod. The first failing status is reported,
 // but one mod's failure does not stop delivery to the others.
 // Exported only so the smoke test can check the rejection paths outside the game.
 extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::EngineApi *api, s8::scripting::Event event, int page,
@@ -663,9 +700,14 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
 
   int result = 0;
   bool configured = false;
+  const bool chronicle_run = event == Event::ChronicleEventRun;
+  const std::string chronicle_owner = chronicle_run && static_cast<unsigned>(page) < chronicle_owners.size()
+                                          ? chronicle_owners[page] : std::string{};
   ++host.walking;
   for (const auto &mod : host.mods) {
     if (!mod.active || mod.manifest.runtime == ModRuntime::Native) // no S8 API, receives no events
+      continue;
+    if (chronicle_run && (chronicle_owner.empty() || mod.manifest.id != chronicle_owner))
       continue;
     const auto *caller = std::exchange(calling_mod, &mod.manifest.id);
     auto aot_api = facade;

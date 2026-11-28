@@ -2,7 +2,7 @@
 #include <cstdint>
 
 namespace s8::scripting {
-  inline constexpr std::uint32_t api_version = 22;
+  inline constexpr std::uint32_t api_version = 23;
   inline constexpr std::uint64_t ui_capability = 1, data_capability = 2, memory_capability = 4;
   enum class Status : int {
     Ready = 0,
@@ -127,7 +127,16 @@ namespace s8::scripting {
     RecruitmentConfirmed,
     // 평정에서 한 군주 징병의 결과 대사(「…명을 징병」)가 평정 기록에 올라간 뒤. 이때 띄운 대사는 그 아래에 이어진다.
     // 병사가 실제로 들어온 징병 뒤에만 온다: owner = 0, value = 징병한 무장. WatchRecruitment(1) 뒤에만 온다.
-    CouncilRecruitmentReported
+    CouncilRecruitmentReported,
+    // 출진 부대 상세 화면에서 부대장 이름 아래 전투단 명판을 눌렀다: owner = 부대장 무장 번호.
+    BattleGroupPlaqueClicked,
+    // 플레이어가 연의전 화면에서 모드 연의전 사건(SetChronicleEvent)을 실행했다: owner = 칸(0~4). 사건은 이미 완료로
+    // 적혔다. 이 안에서 창을 띄울 수 있다.
+    ChronicleEventRun,
+    ChronicleSceneClosed,
+    // 시설 메뉴(궁성·사당·주점·공방)에 모드 메뉴를 붙이기 직전: value = MenuSurface. 여기서 SetMenuHidden 으로
+    // 바꾼 상태가 지금 열리는 메뉴에 바로 쓰인다.
+    FacilityMenuOpening
   };
   enum class Operation : int {
     ShowDialog,
@@ -304,7 +313,8 @@ namespace s8::scripting {
     // A card of the work-support screen's research tab: target = card (0..2), argument = 1 when the player
     // has applied to it, data = WorkResearchCard. Returns 1, or 0 when the screen is not open.
     SetWorkResearchCard,
-    // 공방의 「기술」 명령을 연구 명령으로 바꾼다. data = WorkResearchCommand, 없으면(bytes 0) 되돌린다.
+    // 공방 「연구」 명령의 연구. data = WorkResearchCommand, 없으면(bytes 0) 맡은 연구가 없다. target 1 이면 공방에
+    // 「연구」 단추를 둔다(맡은 연구가 없으면 흐림). 「기술」 명령은 게임 그대로다.
     SetWorkResearchCommand,
     // 출진 편제 병종 목록에 붙일 추가 병종(17~20): target = 세력 번호(0 이면 모두 지운다), argument = 비트(병종 번호 - 1).
     SetForceSoldierTypes,
@@ -338,7 +348,45 @@ namespace s8::scripting {
     SetWorkOrder,
     // List 대화상자가 지금 보이는 줄 순서(표 머리로 정렬하면 바뀐다): data 에 줄의 action 을 위에서부터 int 로 쓴다.
     // target = 대화상자. 돌려주는 값은 줄 수.
-    ReadListOrder
+    ReadListOrder,
+    // 도시 화면 시설 아이콘 한 벌을 열쇠로 등록한다: data = CityFacilityIconData(g1t 여덟 조각). 같은 열쇠는 처음 것을 둔다.
+    SetCityFacilityIcon,
+    // 도시 화면 시설 한 자리: target = 도시 << 8 | 시설(1 빈 판, 2~10), data = CityFacilitySiteData. bytes 0 이면 그 자리를
+    // 지운다(target 0 이면 모두). 빈 판(1)은 자리가 있을 때만 보인다.
+    SetCityFacilitySite,
+    // WorkResearchRequested ConstructionRun 의 답: data = WorkResearchCommand(그 실행 값), bytes 0 이면 실행하지 않는다.
+    SetConstructionRun,
+    SetCityDomesticBonus,
+    // 임무결정·임무표창 표에서 기술(3) 임무를 맡은 장수의 이름표: target = 무장 번호(0 이면 모두 지운다),
+    // argument 1 「연구」, 2 「건설」, 0 은 그 장수를 지운다. 임무 창 카드가 정한 이름표보다 앞선다.
+    SetWorkDutyLabel,
+    // 구주의 번영 도시 군사 가산: target = 도시 번호(0 이면 모두 지운다), argument = 종류 | 비율(%) << 8.
+    // 종류 0 징병(그 도시 장수의 징병으로 들어온 병사 +비율, 사병 배분 전), 1 기병 편제금(원래 기병 5~8 의 병종 몫
+    // -비율), 2 함선 편제금(함선 몫 -비율). 편제금은 부대장이 그 도시에 있을 때다.
+    SetCityMilitaryBonus,
+    // 출진 부대 상세 화면의 전투단 명판: target = 부대장 무장 번호(0xFFFF 는 붙인 것이 없는 부대장 모두),
+    // data = u32 그림 크기, G1T, 이름(UTF-16, 끝 0). data 가 없으면 target 0xFFFFFFFF 는 모두 지우고(명판을 감춘다),
+    // 무장 번호는 그 장수 것만 지운다.
+    SetBattleGroupPlaque,
+    // Slots 0..4 correspond to groups 284..288 and events 1100..1104. Two NUL-terminated UTF-16 titles.
+    // Flags: bit 0 available; bit 1 prefixes six u16s (version=1, three officer IDs, year, month);
+    // bit 2 appends one NUL-terminated result preview. Kind at bits 8..15, description GameMsg key at bits 32..63.
+    // An empty payload clears the owner's slot. Native completion precedes ChronicleEventRun.
+    SetChronicleEvent,
+    // 모드 연의전 사건 칸(target 0~4)이 완료됐는가: 1 완료, 0 아님.
+    ReadChronicleEventDone,
+    // 모드 연의전 사건 칸(target 0~4)의 완료를 지워 다시 실행할 수 있게 한다. 다음에 연의전 목록을 만들 때 적용된다.
+    RearmChronicleEvent,
+    // ABI-compatible named-speaker modal pages: the payload is [left, right, side, speaker, face, length, text...] (u16).
+    // Queue from ChronicleEventRun, Resume, or the current dialog's Closing. Returns on scheduling.
+    PlayEventTalk,
+    PlayChronicleScene,
+    // 연의전 결과창(원작이 장면 끝에 띄우는 것). target = SDK 가 준 UI 번호, argument = 칸(0~4),
+    // data = 널로 끝나는 UTF-16 줄들(1~16줄, 줄당 279자). 닫히면 ChronicleSceneClosed(owner, 1).
+    ShowChronicleResult,
+    // 모드 각본이 도는 동안 연의전 화면이 목록으로 돌아가지 않게 붙든다: target = 칸, argument 1 붙듦·0 놓음.
+    // 붙든 채 판이 바뀌면 저절로 풀린다.
+    HoldChronicleScreen
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -563,7 +611,8 @@ namespace s8::scripting {
     std::uint16_t effects[18];
   };
 
-  enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot, CouncilMilitary };
+  enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot, CouncilMilitary,
+                                 CouncilPolicy };
 
   struct MenuItem {
     MenuSurface surface;
@@ -584,9 +633,10 @@ namespace s8::scripting {
     const wchar_t *forecast; // the 달성예측 line
     std::int32_t points, goal;
     std::uint16_t officers[4]; // 후보무장 faces, 0 = none (the card shows three)
+    const wchar_t *title;      // the card's head; null keeps the title it was built with
   };
 
-  static_assert(sizeof(WorkResearchCard) == 32);
+  static_assert(sizeof(WorkResearchCard) == 40);
 
   // The research the protagonist runs at the workshop in place of 기술: the name every 기술 text carries,
   // the title picture (g1t) of the execution window, and the numbers that window shows instead of the city's
@@ -600,6 +650,24 @@ namespace s8::scripting {
   };
 
   static_assert(sizeof(WorkResearchCommand) == 40);
+
+  // 시설 아이콘 조각 여덟: 글자 보통·강조·흐림, 원판 보통·강조·흐림, 빛 테두리 금빛·흰빛(g1t).
+  struct CityFacilityIconData {
+    const char *key; // null terminated
+    const void *pieces[8];
+    std::uint32_t sizes[8];
+  };
+
+  static_assert(sizeof(CityFacilityIconData) == 104);
+
+  // icon: 등록한 아이콘 열쇠(null 이면 게임 그림). menu: 0 원래 명령, 1 「건설」, 2 「건설」 흐림(reason 이 까닭), 3 명령 없음.
+  struct CityFacilitySiteData {
+    const char *icon;
+    const wchar_t *reason;
+    std::uint8_t menu;
+  };
+
+  static_assert(sizeof(CityFacilitySiteData) == 24);
 
   struct TreeNode {
     std::uint16_t id;

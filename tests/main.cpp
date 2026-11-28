@@ -6,6 +6,7 @@ void mod_selection();
 void game_files();
 void koei_archive();
 void game_messages();
+void event_talk();
 void scenario_tab_bridge();
 void mod_state_and_order();
 
@@ -21,6 +22,7 @@ int main() {
   game_files();
   koei_archive();
   game_messages();
+  event_talk();
   scenario_tab_bridge();
   mod_state_and_order();
   std::puts("mod manager checks passed");

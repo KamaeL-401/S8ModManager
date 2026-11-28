@@ -62,16 +62,17 @@ public abstract class ScriptMod : IScriptModule
 
     // Keeps a menu added by AddMenu in its menu but greyed out (or lets it be chosen again), at once.
     // The council's plot menu and facility menus draw this; it also shows a menu that was hidden.
-    // A facility menu shows reason in its hover strip while it is greyed out.
+    // A facility menu shows reason in its hover strip: why it is greyed out, or what it does while it can be chosen.
     protected static unsafe void SetMenuDisabled(int action, bool disabled, string? reason = null)
     {
-        if (!disabled || string.IsNullOrEmpty(reason))
+        if (string.IsNullOrEmpty(reason))
         {
             Native.Call(Operation.SetMenuHidden, (ulong)action, disabled ? 2 : 0);
             return;
         }
         fixed (char* text = reason)
-            Native.Call(Operation.SetMenuHidden, (ulong)action, 2, text, checked((uint)(reason.Length * sizeof(char))));
+            Native.Call(Operation.SetMenuHidden, (ulong)action, disabled ? 2 : 0, text,
+                checked((uint)(reason.Length * sizeof(char))));
     }
 
     // From a window row's clicked callback: opens the game keypad over that edit window,
@@ -148,6 +149,8 @@ public abstract class ScriptMod : IScriptModule
     private void DispatchCore(ScriptEvent kind, int owner, int value)
     {
         World.RefreshSession();
+        if (kind == ScriptEvent.ChronicleEventRun && World.Events.DispatchChronicleRun(owner))
+            return;
         if (kind == ScriptEvent.NumberInput && owner < 0 && windowNumbers.Remove(-owner, out var number))
         {
             number(value >= 0, value);

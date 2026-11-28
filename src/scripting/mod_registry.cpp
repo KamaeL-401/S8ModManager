@@ -291,7 +291,7 @@ namespace s8::scripting {
       if (entry != state.mods.end() && !entry->enabled)
         skip(std::move(mod), L"mods.json에서 꺼진 모드입니다.");
       else if (host_api != 0 && mod.api != 0 && mod.api != host_api &&
-               !(host_api == 22 && mod.api == 21 &&
+               !(host_api == 23 && mod.api == 21 &&
                  ((mod.id == "finridori.season-bg" && mod.version == ModVersion{0, 4, 1}) ||
                   ((mod.id == "s8.sortie-preview" || mod.id == "s8.traitslots") &&
                    mod.version == ModVersion{0, 1, 0}))))

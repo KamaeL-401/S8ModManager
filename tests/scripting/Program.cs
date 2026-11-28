@@ -69,6 +69,12 @@ unsafe class Program
 
     static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--battle-group-story")
+        {
+            Console.WriteLine($"Battle group story checks passed: {FoundingEventChecks.Run()}");
+            return 0;
+        }
+
         if (args.Length == 1 && args[0] == "--trait-configuration")
         {
             Console.WriteLine($"Trait configuration checks passed: {TraitConfigurationChecks.Run()}");
@@ -89,11 +95,14 @@ unsafe class Program
         checks += SchemeWorkshopChecks.Run();
         checks += SchemeResearchChecks.Run();
         checks += TechniqueChecks.Run();
+        checks += RulesChecks.Run();
         checks += SchemeOperationsChecks.Run();
         checks += SchemeAiChecks.Run();
         checks += SchemeEffectsChecks.Run();
         checks += WoundedChecks.Run();
         checks += WorkPlanChecks.Run();
+        checks += ConstructionChecks.Run();
+        checks += BattleGroupChecks.Run();
         checks += EntityDataChecks.Run();
         checks += PersonalActivityChecks.Run();
         checks += BattleLifetimeChecks.Run();

@@ -1,5 +1,6 @@
 #include "native_ui.h"
 #include "native_ui_input.h"
+#include "chronicle_result_preview.h"
 #include "script_api.h"
 #include "engine_services.h"
 #include "game_files.h"
@@ -217,6 +218,7 @@ namespace s8::scripting {
     ui_detail::Hook native_ui_set_text_hook{};
 
     enum class NativeDialogStyle { List, Form, CompactForm, Text, MultilineText, Message, GemTree, MultiSelect, CityMap };
+    constexpr int owned_event_page_flag = 1 << 8;
 
     struct NativeDialogFrame {
       std::vector<NativeListRow> visible;
@@ -241,8 +243,12 @@ namespace s8::scripting {
       int script_owner = 0;
       int input_layer = 6;
       bool confirm_closes = true;
+      bool owned_event_page = false;
+      bool owner_detached = false;
       bool hide_form_decoration = false;
       bool close_requested = false;
+      // A native-owned talk page may advance only after its modal has been removed.
+      std::function<void(bool)> after_close;
 
       // Form tabs: the dialog's own list tab bar, with rows grouped by tab.
       std::vector<std::wstring> tab_labels;
@@ -785,6 +791,16 @@ namespace s8::scripting {
       }
     }
 
+    // An event may detach before layout construction or while a child modal covers it.
+    // Close only the current, initialized frame, using the same cancel status as its footer.
+    void cancel_detached_event_page(NativeDialogFrame &frame) {
+      if (!frame.owner_detached || !frame.dialog || frame.close_requested)
+        return;
+      frame.close_requested = true;
+      auto *methods = native_field<std::uintptr_t *>(frame.dialog, 0);
+      reinterpret_cast<void (*)(void *, int)>(methods[0x2C8 / 8])(frame.dialog, 0x7FFFFFFE);
+    }
+
     void native_ui_dialog_initialized(void *dialog, void *config) {
       reinterpret_cast<void (*)(void *, void *)>(native_ui_dialog_hook.original)(dialog, config);
       refresh_scene_backgrounds_if_stale(); // a loaded or new game, before its first scene
@@ -894,11 +910,14 @@ namespace s8::scripting {
         void *current_config = native_field<void *>(dialog, 0x290);
 
         const int confirm_id = native_field<int>(current_config, 0x98) != 0 ? 1 : 0;
-        const bool confirmed = native_field<int>(button, 0x88) == confirm_id;
+        bool confirmed = native_field<int>(button, 0x88) == confirm_id;
         auto &current = native_ui_session;
 
-        if (confirmed && current.frame().page == NativeDialogStyle::List && !current.frame().selection)
-          return;
+        if (confirmed && current.frame().page == NativeDialogStyle::List && !current.frame().selection) {
+          if (!current.frame().owned_event_page)
+            return;
+          confirmed = false;
+        }
 
         if (confirmed && !current.frame().confirm_closes) {
           if (current.frame().selection)
@@ -921,6 +940,7 @@ namespace s8::scripting {
         if (session.frame().card_columns)
           narrow_card_list_frame(dialog);
         reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x38550)(dialog, true);
+        cancel_detached_event_page(session.frame());
         return;
       }
 
@@ -1157,6 +1177,8 @@ namespace s8::scripting {
 
       if (session.frame().page == NativeDialogStyle::Text || session.frame().page == NativeDialogStyle::MultilineText)
         begin_native_ui_text_input(dialog);
+      else if (session.frame().page == NativeDialogStyle::Message)
+        cancel_detached_event_page(session.frame());
     }
 
     void native_ui_selected(void *dialog, void *control) {
@@ -1182,6 +1204,8 @@ namespace s8::scripting {
 
         auto *handle = native_field<const std::uint32_t *>(core, 0x168);
 
+        if (session.frame().owned_event_page)
+          session.frame().selection.reset();
         if (handle) {
           auto **heads = *reinterpret_cast<void ***>(native_ui_module + 0x3B94AC0);
           void *node = heads[*handle];
@@ -1189,13 +1213,16 @@ namespace s8::scripting {
           if (node) {
             const int index = native_field<int>(node, 0);
             auto **data = native_field<NativeListRow **>(core, 0x1D0);
-            session.frame().selection = data[index]->action;
+            if (index >= 0 && static_cast<std::size_t>(index) < session.frame().visible.size() && data && data[index])
+              session.frame().selection = data[index]->action;
           }
         }
 
         if (session.frame().selection) {
           const std::size_t action = *session.frame().selection;
           dispatch_mod_event(scripting::Event::Select, session.frame().script_owner, static_cast<int>(action));
+        } else if (session.frame().owned_event_page) {
+          dispatch_mod_event(scripting::Event::Select, session.frame().script_owner, -1);
         }
 
         return;
@@ -1207,7 +1234,10 @@ namespace s8::scripting {
     void finish_native_dialog(void *state) {
       auto &session = native_ui_session;
       auto &frame = session.frame();
-      const bool accepted = native_field<int>(state, 8) == 0x7FFFFFFD;
+      if (frame.owned_event_page)
+        frame.close_requested = true;
+      const bool accepted = native_field<int>(state, 8) == 0x7FFFFFFD && !frame.owner_detached &&
+                            !(frame.owned_event_page && frame.page == NativeDialogStyle::List && !frame.selection);
 
       if (frame.page == NativeDialogStyle::GemTree) {
         // Native tree construction pushes its caption; Exit only destroys layouts.
@@ -1245,8 +1275,10 @@ namespace s8::scripting {
         }
       }
 
-      dispatch_mod_event(scripting::Event::Closing, frame.script_owner,
-                         accepted ? static_cast<int>(frame.selection.value_or(0)) : -1);
+      if (frame.script_owner >= 0)
+        dispatch_mod_event(scripting::Event::Closing, frame.script_owner,
+                           accepted ? static_cast<int>(frame.selection.value_or(0)) : -1);
+      auto after_close = std::move(frame.after_close);
       if (frame.page == NativeDialogStyle::CityMap) {
         for (auto &list : frame.city_lists) {
           auto *vtable = reinterpret_cast<std::uintptr_t *>(list[0]);
@@ -1259,6 +1291,11 @@ namespace s8::scripting {
       session.frames.pop_back();
 
       if (session.frames.empty()) {
+        if (after_close && !council_exit_requested()) {
+          after_close(accepted);
+          if (!session.frames.empty())
+            return;
+        }
         // Owner zero resumes deferred event choices after the closed frame is gone.
         if (!council_exit_requested())
           dispatch_mod_event(scripting::Event::Resume, 0);
@@ -1278,7 +1315,16 @@ namespace s8::scripting {
         native_tree_view.shown = false;
       }
 
-      if (parent.script_owner)
+      if (after_close && !council_exit_requested()) {
+        after_close(accepted);
+        if (&session.frame() != &parent)
+          return;
+      }
+      if (parent.owner_detached) {
+        cancel_detached_event_page(parent);
+        return;
+      }
+      if (parent.script_owner > 0)
         dispatch_mod_event(scripting::Event::Resume, parent.script_owner);
 
       if (parent.input_limit)
@@ -1314,6 +1360,9 @@ namespace s8::scripting {
       auto &frame = session.frame();
       frame.script_owner = spec.owner;
       frame.confirm_closes = spec.confirm_closes != 0;
+      // DialogSpec.Padding bit 8 is reserved for the SDK's ordered world-event pages.
+      frame.owned_event_page = (page == NativeDialogStyle::List || page == NativeDialogStyle::Message) &&
+                               spec.padding == owned_event_page_flag;
       frame.card_columns = page == NativeDialogStyle::List && (spec.padding == 1 || spec.padding == 2);
       frame.card_stock = spec.padding != 2;
       frame.title = spec.title;
@@ -1786,9 +1835,18 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       reinterpret_cast<void (*)(void *)>(tavern_list_hook.original)(state);
     }
 
+    std::uint32_t mod_chronicle_message_key(std::uint32_t key); // chronicle_event_services.inl
+    bool copy_mod_chronicle_result_preview(std::uint16_t event, wchar_t *buffer, std::size_t capacity);
+
     // 완료 함수가 찾는 두 줄(청부 번호*2 + 0x10291B, +1)을 모드 의뢰의 현장·완료 대사로 돌린다.
+    // 모드 연의전 사건의 설명 줄도 여기서 모드가 준 글 칸으로 돌린다.
+    const wchar_t *chronicle_scene_line(std::uint32_t key);
     void *title_tavern_dialog(void *messages, std::uint32_t key) {
+      key = mod_chronicle_message_key(key);
       const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+      if (caller == 0x1B875E4)
+        if (const auto *text = chronicle_scene_line(key))
+          return const_cast<wchar_t *>(text);
       const std::uint32_t line = caller == 0x175F2A5 ? 0 : caller == 0x175F402 ? 1 : 2;
       if (line < 2 && key >= tavern_source_dialog + line && (key - tavern_source_dialog - line) % 2 == 0) {
         const auto mission = (key - tavern_source_dialog - line) / 2;
@@ -1826,7 +1884,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         }
       }
       const auto previous = std::exchange(chronicle_display_fame, points);
-      original(layout, stage_id, results);
+      const auto copy_rows = reinterpret_cast<chronicle_preview::CopyRows>(native_ui_module + 0x5B3500);
+      if (!chronicle_preview::show_authored(layout, stage_id, results, caller, copy_mod_chronicle_result_preview,
+                                            copy_rows, original))
+        original(layout, stage_id, results);
       chronicle_display_fame = previous;
     }
 
@@ -1888,6 +1949,19 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
           (native_field<std::uint8_t>(state, offset) & mask) != 0)
         dispatch_mod_event(Event::TavernMissionCompleted, 0, id);
     }
+    // The overlay cheat (hid.dll beside the game) checks the game's own bytes at each of
+    // its 「추가 기재」 sites and turns the whole feature down at the first that differs.
+    // Where our hooks share those sites we never take them first while it is loaded.
+    HMODULE overlay_cheat() {
+      std::array<wchar_t, MAX_PATH> path{};
+      const DWORD length = GetModuleFileNameW(nullptr, path.data(), MAX_PATH);
+      if (!length || length >= MAX_PATH)
+        return nullptr;
+      std::wstring name(path.data(), length);
+      name = name.substr(0, name.find_last_of(L'\\') + 1) + L"hid.dll";
+      return GetModuleHandleW(name.c_str());
+    }
+
 #include "native_slider.inl"
 #include "native_canvas.inl"
 #include "native_menus.inl"
@@ -1906,11 +1980,86 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "loyalty_services.inl"
 #include "council_plot_menu.inl"
 #include "work_research_tab.inl"
+#include "city_facility_sites.inl"
 #include "native_options.inl"
 #include "battle_stat_services.inl"
+#include "battle_group_services.inl"
+    struct ChronicleConditionRow;
+    void assign_chronicle_conditions(void *destination, const ChronicleConditionRow *first, const ChronicleConditionRow *last) {
+      using Assign = void (*)(void *, const ChronicleConditionRow *, const ChronicleConditionRow *);
+      reinterpret_cast<Assign>(native_ui_module + 0x648FE0)(destination, first, last);
+    }
+    void assign_chronicle_results(void *destination, const chronicle_preview::Rows *source) {
+      using Assign = void (*)(void *, const chronicle_preview::Rows *);
+      reinterpret_cast<Assign>(native_ui_module + 0x5B3390)(destination, source);
+    }
+#include "chronicle_event_services.inl"
+#include "event_talk_services.inl"
+#include "chronicle_scene_services.inl"
 #include "native_ui_services.inl"
 
   } // namespace
+
+  // Function heads the cheat's 「추가 기재」 also hooks. With the cheat loaded each waits
+  // until the cheat's jump is there, then goes on top of it (MinHook follows that jump),
+  // so both run; without the cheat they are taken on the first tick.
+  struct DeferredHook {
+    std::uintptr_t rva;
+    void *detour;
+    ui_detail::Hook *hook;
+    const wchar_t *name;
+    bool installed = false, wait_logged = false;
+  };
+
+  DeferredHook deferred_hooks[]{
+      {0x1E25D00, reinterpret_cast<void *>(&normal_attack_range), &normal_attack_range_hook, L"일반 공격 사거리"},
+      {0x1D6DA30, reinterpret_cast<void *>(&apply_tactic_effect<abnormal_state_end_hook>), &abnormal_state_end_hook,
+       L"상태 이상 종료"},
+      {0x1D6EB80, reinterpret_cast<void *>(&create_tactic_effect), &tactic_effect_factory_hook, L"전법 효과 생성"},
+      {0x1E11330, reinterpret_cast<void *>(&check_tactic_recipient), &tactic_recipient_hook, L"전법 대상 판정"},
+      {0x1E2A110, reinterpret_cast<void *>(&ambush_status), &ambush_status_hook, L"복병 상태"},
+      {0x1392070, reinterpret_cast<void *>(&show_trap_detection), &trap_detect_hook, L"함정 간파 표시"},
+      {0x1392230, reinterpret_cast<void *>(&check_trap_immunity), &trap_immunity_hook, L"함정 면역"},
+      {0x1E0F3D0, reinterpret_cast<void *>(&prepare_tactic_effects), &tactic_prepare_hook, L"전법 효과 준비"},
+      {0x1E108D0, reinterpret_cast<void *>(&check_tactic_environment<tactic_target_check_hook>),
+       &tactic_target_check_hook, L"전법 대상 환경"},
+      {0x1394C10, reinterpret_cast<void *>(&battle_move_cost), &move_cost_hook, L"이동 비용"},
+      {0x1E11A90, reinterpret_cast<void *>(&build_tactic_range), &tactic_range_hook, L"전법 범위"},
+  };
+
+  void tick_deferred_hooks(std::uintptr_t module) {
+    if (!module)
+      return;
+    bool cheat = overlay_cheat() != nullptr;
+    // Once the cheat has taken one of these heads its 「추가 기재」 is in; the heads it
+    // left alone are not its sites, so they are taken now.
+    if (cheat)
+      for (const auto &entry : deferred_hooks)
+        if (entry.installed && reinterpret_cast<const std::uint8_t *>(module + entry.rva)[0] == 0xE9 &&
+            entry.wait_logged)
+          cheat = false;
+    for (auto &entry : deferred_hooks) {
+      if (entry.installed)
+        continue;
+      const auto target = reinterpret_cast<const std::uint8_t *>(module + entry.rva);
+      const bool on_cheat = cheat && target[0] == 0xE9;
+      if (cheat && !on_cheat) {
+        if (!entry.wait_logged)
+          log_trait(std::wstring(entry.name) + L": 통합 치트가 먼저 걸도록 기다림");
+        entry.wait_logged = true;
+        continue;
+      }
+      entry.installed = true;
+      const auto hook = ui_detail::create_hook(const_cast<std::uint8_t *>(target), entry.detour);
+      if (!hook || ui_detail::enable_hook(*hook) != 0) {
+        log_trait(std::wstring(entry.name) + L" 연결 실패");
+        continue;
+      }
+      *entry.hook = *hook;
+      if (on_cheat)
+        log_trait(std::wstring(entry.name) + L": 통합 치트 연결 위에 얹음");
+    }
+  }
 
   bool install_native_ui_hooks(std::uintptr_t module) {
     native_ui_module = module;
@@ -1928,9 +2077,6 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x16E6860, reinterpret_cast<void *>(&load_scenario_save), &archive_scenario_save_hook},
         {0x1BDC950, reinterpret_cast<void *>(&month_advance), &month_advance_hook},
         {0x1BD96A0, reinterpret_cast<void *>(&map_war_update), &map_war_update_hook},
-        {0x1848AD0, reinterpret_cast<void *>(&city_command_main_step), &city_command_main_hook},
-        {0x19798F0, reinterpret_cast<void *>(&council_command_main_step), &council_command_main_hook},
-        {0x19797C0, reinterpret_cast<void *>(&council_command_main_update), &council_command_update_hook},
         {0x1C76E50, reinterpret_cast<void *>(&settlement_step), &settlement_hook},
         {0x17A74B0, reinterpret_cast<void *>(&gold_income), &gold_income_hook},
         {0x17A71B0, reinterpret_cast<void *>(&grain_income), &grain_income_hook},
@@ -1961,20 +2107,23 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1D85B60, reinterpret_cast<void *>(&battle_select_unit), &battle_select_hook},
         {0x751130, reinterpret_cast<void *>(&battle_state_machine_destroy), &battle_destroy_hook},
         {0x1E2D5D0, reinterpret_cast<void *>(&battle_stat), &battle_stat_hook},
+        {0x1DECB40, reinterpret_cast<void *>(&fill_unit_panel), &unit_panel_fill_hook},
+        {0x755F70, reinterpret_cast<void *>(&set_unit_panel_row), &unit_panel_row_hook},
+        {0x1B16A30, reinterpret_cast<void *>(&register_chronicles), &chronicle_register_hook},
+        {0x1B17080, reinterpret_cast<void *>(&build_chronicle_bar_list), &chronicle_bar_hook},
+        {0x1B8E720, reinterpret_cast<void *>(&run_chronicle_event), &chronicle_run_hook},
+        {0x17D4030, reinterpret_cast<void *>(&chronicle_command_step), &chronicle_command_hook},
         {0x1E1C610, reinterpret_cast<void *>(&complete_battle_action), &action_completed_hook},
         {0x1D85AC0, reinterpret_cast<void *>(&next_battle_action_state), &next_action_state_hook},
         {0x1D79C50, reinterpret_cast<void *>(&battle_command_auto_wait), &command_auto_wait_hook},
         {0x1E19C50, reinterpret_cast<void *>(&execute_normal_attack), &normal_attack_hook},
         {0x1E1F740, reinterpret_cast<void *>(&preview_normal_attack), &normal_attack_preview_hook},
-        {0x1E25D00, reinterpret_cast<void *>(&normal_attack_range), &normal_attack_range_hook},
         {0x1E17300, reinterpret_cast<void *>(&normal_attack_context), &normal_attack_context_hook},
         {0x1E491A0, reinterpret_cast<void *>(&apply_unit_burn), &burn_unit_hook},
         {0x1D68C70, reinterpret_cast<void *>(&apply_tactic_effect<soldier_heal_hook>), &soldier_heal_hook},
-        {0x1D6DA30, reinterpret_cast<void *>(&apply_tactic_effect<abnormal_state_end_hook>), &abnormal_state_end_hook},
         {0x1D6D9D0, reinterpret_cast<void *>(&check_treatment_target), &treatment_target_hook},
         {0x1D69DB0, reinterpret_cast<void *>(&apply_tactic_effect<morale_tactic_hook>), &morale_tactic_hook},
         {0x1E0E0B0, reinterpret_cast<void *>(&initialize_tactic_list), &tactic_list_hook},
-        {0x1D6EB80, reinterpret_cast<void *>(&create_tactic_effect), &tactic_effect_factory_hook},
         {0x1D6BA80, reinterpret_cast<void *>(&check_tactic_effect_environment<tactic_terrain_hook>), &tactic_terrain_hook},
         {0x1D6CF40, reinterpret_cast<void *>(&check_tactic_effect_environment<tactic_fire_terrain_hook>), &tactic_fire_terrain_hook},
         {0x1D6B890, reinterpret_cast<void *>(&check_tactic_effect_environment<tactic_wind_hook>), &tactic_wind_hook},
@@ -1982,29 +2131,21 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1E10C30, reinterpret_cast<void *>(&check_tactic_environment<tactic_environment_hook>), &tactic_environment_hook},
         {0x1E123A0, reinterpret_cast<void *>(&check_tactic_environment<tactic_target_environment_hook, void *>), &tactic_target_environment_hook},
         {0x1E10570, reinterpret_cast<void *>(&check_tactic_environment<tactic_targets_hook, void *>), &tactic_targets_hook},
-        {0x1E108D0, reinterpret_cast<void *>(&check_tactic_environment<tactic_target_check_hook>), &tactic_target_check_hook},
         {0x1E1A700, reinterpret_cast<void *>(&tactic_affected_cells), &tactic_affected_cells_hook},
         {0x1E120A0, reinterpret_cast<void *>(&tactic_area), &tactic_area_hook},
-        {0x1E11330, reinterpret_cast<void *>(&check_tactic_recipient), &tactic_recipient_hook},
-        {0x1E11A90, reinterpret_cast<void *>(&build_tactic_range), &tactic_range_hook},
         {0x1E129C0, reinterpret_cast<void *>(&check_tactic_deployment), &tactic_deployment_hook},
         {0x1E19580, reinterpret_cast<void *>(&advance_tactic_command<tactic_command_hook, 0x1E19649, bool>),
          &tactic_command_hook},
         {0x1E21180, reinterpret_cast<void *>(&advance_tactic_command<tactic_command_step_hook, 0x1E213E7, void>),
          &tactic_command_step_hook},
         {0x1E0ED90, reinterpret_cast<void *>(&apply_tactic_hit), &tactic_hit_hook},
-        {0x1E0F3D0, reinterpret_cast<void *>(&prepare_tactic_effects), &tactic_prepare_hook},
         {0x1D79760, reinterpret_cast<void *>(&tactic_status_chance), &tactic_status_chance_hook},
-        {0x1E2A110, reinterpret_cast<void *>(&ambush_status), &ambush_status_hook},
         {0x1DF0790, reinterpret_cast<void *>(&forecast_ambush_status), &ambush_forecast_hook},
         {0x1E3C8F0, reinterpret_cast<void *>(&ambush_forecast_chance), &ambush_forecast_chance_hook},
         {0x1E2BC20, reinterpret_cast<void *>(&check_status_eligibility), &status_eligibility_hook},
         {0x1E2C050, reinterpret_cast<void *>(&find_status_to_extend), &status_extension_hook},
         {0x1D789B0, reinterpret_cast<void *>(&move_budget), &move_budget_hook},
-        {0x1394C10, reinterpret_cast<void *>(&battle_move_cost), &move_cost_hook},
         {0x1465F60, reinterpret_cast<void *>(&check_trap_approach), &trap_preview_hook},
-        {0x1392070, reinterpret_cast<void *>(&show_trap_detection), &trap_detect_hook},
-        {0x1392230, reinterpret_cast<void *>(&check_trap_immunity), &trap_immunity_hook},
         {0x1E43020, reinterpret_cast<void *>(&apply_trap_morale), &trap_morale_hook},
         {0x3C190, reinterpret_cast<void *>(&native_ui_selected), &native_ui_select_hook},
         {0x1631F60, reinterpret_cast<void *>(&native_ui_button_hover), &native_ui_button_hover_hook},
@@ -2041,6 +2182,31 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       *binding.hook = *hook;
     }
 
+    // These state steps are taken through their vtable slots, not their code: the cheat's 편집기 확장
+    // checks the original bytes of 1846C40, 1848AD0, 19797C0 and 19798F0 and gives up the whole extension on a mismatch.
+    const struct {
+      std::uintptr_t slot, function;
+      void *callback;
+      ui_detail::Hook *hook;
+    } slot_bindings[]{
+        {0x2699028, 0x1846C40, reinterpret_cast<void *>(&native_city_facility_step), &city_facility_step_hook},
+        {0x2699020, 0x1848AD0, reinterpret_cast<void *>(&city_command_main_step), &city_command_main_hook},
+        {0x26A7B28, 0x19798F0, reinterpret_cast<void *>(&council_command_main_step), &council_command_main_hook},
+        {0x26A7B30, 0x19797C0, reinterpret_cast<void *>(&council_command_main_update), &council_command_update_hook},
+    };
+    for (const auto &binding : slot_bindings) {
+      auto **slot = reinterpret_cast<void **>(module + binding.slot);
+      DWORD old = 0;
+      if (*slot != reinterpret_cast<void *>(module + binding.function) ||
+          !VirtualProtect(slot, sizeof(*slot), PAGE_READWRITE, &old)) {
+        log_trait(L"상태 단계 가상 함수 표 칸을 바꾸지 못함");
+        return false;
+      }
+      *binding.hook = {slot, *slot};
+      *slot = binding.callback;
+      VirtualProtect(slot, sizeof(*slot), old, &old);
+    }
+
     std::size_t enabled = 0;
     for (const auto &binding : bindings) {
       if (ui_detail::enable_hook(*binding.hook) != 0)
@@ -2067,6 +2233,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_base_defense(module);
       install_recruitment(module);
       install_work_research_tab(module);
+      install_city_facility_sites(module);
       if (const auto chronicle = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1B8BA10),
                                                        reinterpret_cast<void *>(&complete_chronicle_stage))) {
         chronicle_completion_hook = *chronicle;
@@ -2182,6 +2349,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     }
     // Outside the UI lock: applying the trait catalog may install hooks or write the trait table.
     tick_trait_catalog(root, epoch);
+    if (ui_hooks_installed)
+      tick_deferred_hooks(native_ui_module);
   }
 
 } // namespace s8::scripting

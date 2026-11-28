@@ -42,6 +42,10 @@ struct NativeCanvas {
   // 이 판은 그 위층의 묶음에 등록한다. 다른 판처럼 3층 묶음(입력 +0x40)에 넣으면 흐림 아래에 깔린다.
   // 대화창의 배치 안에 칸을 직접 만드는 것은 안 된다(그림 칸의 바탕 자원이 없어 0x1ED5570 이 터진다).
   bool over_dialog{};
+  // 6 = 뒷배경: 연의전 각본의 일람·결과창 뒤에 그림만 깐다. 초점·입력을 받지 않고, 연 쪽이 닫을 때까지 남는다.
+  bool backdrop{};
+  // 우리 대화창(일람표 등)이 화면 위에 떠 있었다: 닫히면 초점을 화면에 돌려준다.
+  bool dialog_above{false};
   bool in_council{};
   // 검게 덮고 닫은 판: 다 밝아질 때까지 붙들고 있다가 놓는다.
   bool reveal_after_retire{};
@@ -142,6 +146,24 @@ void retire_native_canvas() {
   canvas.retired = std::chrono::steady_clock::now();
 }
 
+// 화면 누름 처리에서 대화창(일람표 등)을 열 수 있게, 메뉴 누름(native_menus.inl)처럼 대화창 원천을 싣고
+// 우리 처리 깃발을 켠다. 깃발이 꺼진 채 연 일람표는 줄 누름이 게임 원래 처리로 가서 곧바로 「결정」으로 닫힌다.
+void dispatch_canvas_click(int owner, int action) {
+  const bool active = native_ui_active.load(std::memory_order_acquire);
+  if (!active) {
+    std::lock_guard lock(native_ui_mutex);
+    if (native_ui_publication.ready)
+      native_ui_session.source = native_ui_publication;
+    native_ui_active.store(true, std::memory_order_release);
+  }
+  dispatch_mod_event(scripting::Event::Click, owner, action);
+  // 대화창이 떠 있는 동안에는 화면 갱신이 불리지 않을 수 있어 여기서 표시해 둔다(닫히면 초점을 돌려준다).
+  if (!native_ui_session.frames.empty() && native_canvas && native_canvas->owner == owner)
+    native_canvas->dialog_above = true;
+  if (!active && native_ui_session.frames.empty() && !council_room_active())
+    native_ui_active.store(false, std::memory_order_release);
+}
+
 void update_native_canvas(void *city_layout) {
   if (!native_canvas)
     return;
@@ -176,7 +198,7 @@ void update_native_canvas(void *city_layout) {
     return;
   }
 
-  if (canvas.number_open)
+  if (canvas.number_open || canvas.backdrop)
     return;
   if (!canvas.moves.empty()) {
     const auto now = std::chrono::steady_clock::now();
@@ -218,6 +240,18 @@ void update_native_canvas(void *city_layout) {
       canvas.passive_shown = focused;
     }
   } else if (native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data()) {
+    // 우리 대화창(일람표 등)이 위에 뜨면 초점이 그리로 가지만 화면은 남긴다. 닫히면 단추를 뗀 뒤 초점을 돌려준다.
+    if (!native_ui_session.frames.empty()) {
+      canvas.dialog_above = true;
+      return;
+    }
+    if (canvas.dialog_above) {
+      if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
+        return;
+      canvas.dialog_above = false;
+      reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(canvas.layout.data(), 0);
+      return;
+    }
     const int owner = canvas.owner;
     retire_native_canvas();
     dispatch_mod_event(scripting::Event::Closing, owner, -1);
@@ -392,7 +426,7 @@ void update_native_canvas(void *city_layout) {
   if (action != std::exchange(canvas.hovered_action, action))
     dispatch_mod_event(scripting::Event::Select, canvas.owner, action);
   if (click && action >= 0)
-    dispatch_mod_event(scripting::Event::Click, canvas.owner, action);
+    dispatch_canvas_click(canvas.owner, action);
 }
 
 // The update of an overlay's own layout (CmnMenuLayout slot 0x20), see Open.
@@ -428,11 +462,11 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     return -1;
   if (command == 0) {
     if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) < 1 ||
-                            *static_cast<int *>(data) > 5))
+                            *static_cast<int *>(data) > 6))
       return -1;
     const int mode = data ? *static_cast<int *>(data) : 0;
     const auto unavailable = [mode](const wchar_t *reason) -> std::int64_t {
-      if (mode >= 4)
+      if (mode == 4 || mode == 5)
         log_background(std::wstring(L"평정 기법 화면 열기 실패: ") + reason);
       return -8;
     };
@@ -443,12 +477,12 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
       return unavailable(L"대화창 상태");
 
     void *input = canvas_input();
-    auto *shrine = mode >= 4 ? current_council_command_layout() : native_field<void *>(input, 0x5C0);
+    auto *shrine = mode == 4 || mode == 5 ? current_council_command_layout() : native_field<void *>(input, 0x5C0);
     auto *group = native_field<const std::uint32_t *>(input, 0x40);
     const auto shrine_class = mode == 2 ? title_menu_layout_class : 0x25E5250;
     if (!group)
       return unavailable(L"그림을 올릴 묶음 없음");
-    if (!shrine)
+    if (!shrine && mode != 6)
       return unavailable(L"입력을 받는 배치 없음");
     if (
         (mode < 3 && native_field<std::uintptr_t>(shrine, 0) != native_ui_module + shrine_class))
@@ -460,8 +494,9 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     // 5 = 평정 위 별도 화면: 1 처럼 숨겨 두었다가 RevealWithFade 로 검게 덮고 드러낸다.
     if (mode == 1 || mode == 5)
       canvas->transition = NativeCanvas::Transition::Prepared;
-    canvas->passive = mode == 2 || mode == 3;
-    canvas->in_council = mode >= 4;
+    canvas->passive = mode == 2 || mode == 3 || mode == 6;
+    canvas->backdrop = mode == 6;
+    canvas->in_council = mode == 4 || mode == 5;
     canvas->over_dialog = mode == 3;
     canvas->group = *group;
     int over_layer = native_ui_session.frames.empty() ? 0 : native_ui_session.frame().input_layer + 1;
@@ -477,6 +512,13 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
         }
       log_background(L"평정 기법 화면 층: " + std::to_wstring(over_layer));
     }
+    // 6 = 뒷배경: 게임 창의 단추(결과창 「다음」 등)가 가려지지 않게 가장 아래 층에 깐다(3층에 깔면 가렸다).
+    if (mode == 6)
+      for (const int layer : {0, 1, 2})
+        if (const auto *below = native_field<const std::uint32_t *>(input, 0x10 * (static_cast<std::size_t>(layer) + 1))) {
+          canvas->group = *below;
+          break;
+        }
     if (mode == 3) {
       const auto *above = over_layer < 0x1A ?
           native_field<const std::uint32_t *>(input, 0x10 * (static_cast<std::size_t>(over_layer) + 1)) : nullptr;
@@ -1122,7 +1164,7 @@ void release_stale_canvas(bool in_game) {
     update_native_canvas(nullptr);
     return;
   }
-  if (in_game && canvas.passive && !canvas.over_dialog && native_field<void *>(canvas_input(), 0x5C0) != canvas.shrine) {
+  if (in_game && canvas.passive && !canvas.over_dialog && !canvas.backdrop && native_field<void *>(canvas_input(), 0x5C0) != canvas.shrine) {
     const int owner = canvas.owner;
     retire_native_canvas();
     dispatch_mod_event(scripting::Event::Closing, owner, -1);

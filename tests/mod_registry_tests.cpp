@@ -180,12 +180,12 @@ void mod_state_and_order() {
   auto slots = manifest("s8.traitslots", {0, 1, 0}, ModRuntime::Aot, L"slots");
   auto council = manifest("s8.council-strategy", {0, 0, 1}, ModRuntime::Jit, L"council");
   season.api = sortie.api = slots.api = council.api = 21;
-  auto compatible = select_mods({season, sortie, slots, council}, {}, 22);
+  auto compatible = select_mods({season, sortie, slots, council}, {}, 23);
   assert(compatible.active.size() == 3 && compatible.skipped.size() == 1 &&
          compatible.skipped[0].manifest.id == council.id);
-  assert(select_mods({season}, {}, 23).active.empty());
+  assert(select_mods({season}, {}, 24).active.empty());
   season.version.patch++;
-  assert(select_mods({season}, {}, 22).active.empty());
+  assert(select_mods({season}, {}, 23).active.empty());
 
   // A game build mismatch is skipped only when both sides declare one, and it cascades.
   auto pinned = manifest("pinned", {1, 0, 0}, ModRuntime::Jit, L"p");

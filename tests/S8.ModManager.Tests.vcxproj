@@ -30,6 +30,7 @@
     <ClCompile Include="game_files_tests.cpp" />
     <ClCompile Include="koei_archive_tests.cpp" />
     <ClCompile Include="game_messages_tests.cpp" />
+    <ClCompile Include="event_talk_tests.cpp" />
     <ClCompile Include="scenario_tab_bridge_tests.cpp" />
     <ClCompile Include="..\src\scripting\scenario_tab_bridge.cpp" />
     <ClCompile Include="..\src\scripting\game_messages.cpp" />

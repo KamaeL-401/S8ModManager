@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text;
 
-// docs/Mod_API_22.md 의 「관리 코드 형식과 구성원 전체 목록」에 들어가는 형식별 목록을 S8.Scripting.dll 에서 뽑는다.
+// docs/Mod_API_23.md 의 「관리 코드 형식과 구성원 전체 목록」에 들어가는 형식별 목록을 S8.Scripting.dll 에서 뽑는다.
 // 쓰는 법: dotnet run --project tools/api-doc -- out/x64/Release/scripts/S8.Scripting.dll > 목록.md
 // 문서의 나머지(설명 글, 사건 표, 연산 표)는 손으로 쓴 것이라 이 도구가 만들지 않는다.
 

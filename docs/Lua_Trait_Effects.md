@@ -152,7 +152,7 @@ effect "부상병 회복2" {
   "id": "my.effects",
   "name": "내 기재 효과",
   "version": "0.1.0",
-  "apiVersion": 22,
+  "apiVersion": 23,
   "runtime": "jit",
   "entry": "S8.LuaHost.dll",
   "type": "S8.LuaHost.LuaMod"

@@ -171,7 +171,7 @@ public static unsafe class Entry
             var sdk = typeof(IScriptModule).Assembly.GetName();
             var reference = loaded.GetReferencedAssemblies().FirstOrDefault(candidate => candidate.Name == sdk.Name);
 
-            bool compatible = sdk.Version?.Major == 22 && reference?.Version == new Version(21, 0, 0, 0) &&
+            bool compatible = sdk.Version?.Major == 23 && reference?.Version == new Version(21, 0, 0, 0) &&
                 Id is "finridori.season-bg" or "s8.sortie-preview" or "s8.traitslots";
             if (reference?.Version != sdk.Version && !compatible)
             {

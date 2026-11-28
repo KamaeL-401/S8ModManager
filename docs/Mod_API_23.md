@@ -1,8 +1,8 @@
-# [삼국지8 리메이크] 모드 매니저 API 전체 사양 (호출 규약 22)
+# [삼국지8 리메이크] 모드 매니저 API 전체 사양 (호출 규약 23)
 
-> 모드 매니저 0.0.3 배포본 기준 · 2026-11-17 배포 DLL에서 다시 뽑음 · 작성: 여름의 미사곡
+> 호출 규약 23 작업본 기준 · 2026-11-28 빌드한 DLL에서 다시 뽑음 · 작성: 여름의 미사곡
 
-대상은 모드 매니저 0.0.3과 호출 규약 22입니다. 0.0.3은 0.0.2·0.0.2a에 호출을 더하기만 했으므로 이전 판용 모드도 그대로 동작합니다. 설치와 첫 모드 작성은 「모드 제작 안내」, Lua 기재 효과는 「Lua로 나만의 기재 효과 만들기」와 「Lua API 사전」을 참고하세요. 이 문서는 편집 가능한 값, 판정에 개입할 수 있는 시점, 호출에 필요한 인자와 반환값을 찾기 위한 참고서입니다.
+대상은 호출 규약 23입니다. 규약 22에 연의전 사건 등록·각본(`ChronicleScript`)·장면 재생, 전투단 명판, 도시 시설 자리, 공방 「연구」 명령 호출을 더했습니다. 매니저는 `apiVersion`이 자기 규약과 같은 모드만 올리므로, 규약 22용 모드는 `apiVersion`을 23으로 고치고 새 `S8.Scripting.dll`(어셈블리 판 23.0.0.0)로 다시 빌드해야 합니다. 규약 21의 계절 배경 0.4.1, 출진 편성 미리보기 0.1.0, 기재 3슬롯 0.1.0 설치본만 예외로 계속 올립니다. 설치와 첫 모드 작성은 「모드 제작 안내」, Lua 기재 효과는 「Lua로 나만의 기재 효과 만들기」와 「Lua API 사전」을 참고하세요. 이 문서는 편집 가능한 값, 판정에 개입할 수 있는 시점, 호출에 필요한 인자와 반환값을 찾기 위한 참고서입니다.
 
 ## 편집 가능 범위
 
@@ -87,6 +87,12 @@
 - `TraitCatalog.Publish`는 기재 번호 1–254를 번호에서 1을 뺀 배열 위치로 받습니다. 효과는 최대 6칸이며 각 칸은 종류·값·조건입니다. 이름·설명 등 선택 값의 미지정 상태와 게임 원래 값의 유지 여부는 정의 형식에 따릅니다.
 - `BattleWorld`는 전투 사건과 부대 상태를 조회합니다. `BattleStatRequest`의 `Delta`, `PreventLoss`, `Area`, `StartingUses`, `StartingUsesLimit`는 대응되는 판정에서만 적용됩니다. `QueueActivation`은 실제 실행 문맥에서 쓰며 같은 행동에서 같은 고유 기재 보유자의 중복 연출을 모읍니다.
 - `GameUi`와 `UiScene`은 게임 창과 등록 자원의 소유권을 관리합니다. `SetOptionsTab`은 제목 화면의 모드 관리 탭에 쓰이며 등록 권한은 관리 모드에 있습니다. 등록한 선택·메뉴 식별자는 다른 모드와 섞이지 않도록 매니저가 발급합니다.
+- `ChronicleEvents.Set(slot, definition, available)`으로 모드 소유의 연의전 슬롯 0~4에 사건을 올립니다. 정의에는 종류·묶음명·사건명·설명 메시지 키·대표무장(최대 3명)·마지막 실행 가능 연월을 지정합니다. 정의의 `Conditions`(최대 32개, 문구와 충족 여부)는 상세 화면의 조건 칸에 보이고, 하나라도 미충족이면 실행할 수 없습니다. `ResultPreview`(150자까지)는 실행 전 결과 칸에 보입니다. 조건이 변하면 `available`을 갱신합니다. 게임은 실행을 수락할 때 완료를 기록하고 해당 슬롯을 등록한 모드에 `ChronicleEventRun`을 보냅니다. 보상 확정 전에 취소한 경우 `Rearm`으로 다음 목록 생성 시 완료를 해제합니다.
+- 연의전에서 두 인물이 대화하는 장면은 `WorldEventContext.PlayChronicleScene(slot, lines, place, music, completed)`로 엽니다. 등록한 연의전 칸(0~4), 좌우 인물과 각 줄의 화자·대사·표정, 장소와 배경음 번호를 전달합니다. 한 장면은 1~10줄이고 한 줄에 UTF-16 코드 단위 150개까지 입력할 수 있습니다. 마지막 줄까지 표시했으면 종료 콜백의 두 번째 인자가 참입니다. 후보 선택은 이 콜백에서 열 수 있습니다.
+- 연결되는 대사와 선택은 현재 세션의 `WorldEventContext.ShowMessage`와 `ChooseConfirmed`로 작성합니다. 확인·취소 결과는 창이 제거된 뒤 새 컨텍스트로 전달됩니다. 후보를 강조한 상태에서 「결정」을 눌러야 선택한 동작 번호가 전달되며, 취소는 -1입니다. 보상은 이 콜백에서 현재 저장 상태를 다시 확인하고 적용합니다. `EventTalk.Play`는 화자 이름과 대사를 모드 메시지 창에 한 줄씩 표시하는 호환 호출입니다.
+- 연의전 하나를 통째로 쓸 때는 `ChronicleScript`를 상속해 `world.Events.Attach`로 붙입니다. `Describe`가 목록 정보를, `IsComplete`가 저장 상태로 본 완료 여부를 돌려주고, `Run`은 `yield return`으로 장면(`ChronicleStage.Play`)과 확정 선택(`ChronicleChoice<T>`)을 차례로 내놓습니다. 앞 단계가 닫혀야 다음 줄이 이어집니다. 월·평정·주인공이 바뀌면 조건을 스스로 갱신하고, 그 밖의 변화에는 `Refresh()`를 부릅니다. 같은 칸을 두 각본이 잡으면 두 번째 등록이 예외로 실패합니다. 배경과 음악은 `ChronicleBackground`·`ChronicleMusic`의 이름으로, 인물은 `SceneActor`로 고릅니다. 작성 순서는 「C#으로 연의전 작성하기」(`Chronicle_Authoring.md`)에 있습니다.
+- 원작 연의전이 사건 끝에 띄우는 결과창은 각본에서 `yield return new ChronicleResult(줄, …)`로, 저수준에서는 `WorldEventContext.ShowChronicleResult(slot, lines, completed)`로 엽니다. 줄은 1~16개, 한 줄에 UTF-16 코드 단위 279개까지이고 제어 문자는 넣을 수 없습니다. `ChronicleText.Format`의 글자색 표기를 그대로 쓸 수 있습니다. 창 머리에는 등록한 묶음 이름과 사건 이름이 뜨고, 「다음」을 누르면 다음 줄이 이어집니다. 결과창은 보여 주기만 하므로 보상은 그 앞에서 저장합니다. `ChronicleScript`는 `Run`이 도는 동안 연의전 화면을 붙들어 두었다가 끝나면 목록과 도시 화면으로 돌려놓습니다. `Backdrop`을 재정의해 1920x1080 그림(g1t 바이트)을 주면 첫 선택 일람이나 결과창부터 각본이 끝날 때까지 그 뒤에 깔립니다. 직접 깔 때는 `GameCanvas.OpenBackdrop()`을 씁니다. 입력을 받지 않는 맨 아래 층 그림이고 `Close`로 닫습니다.
+- `ChronicleDialogue.Read`·`Write`는 게임의 XL 대화 자원(머리 60바이트, 줄마다 78바이트)을 줄 단위로 읽고 씁니다. 대사 없는 제어 줄도 그대로 다룹니다.
 - `MemoryAccess`의 주소는 세션과 함께 검사합니다. 한 호출은 64키비바이트까지이며 실행 코드 쓰기는 이 경로에서 거부합니다. `GameCode`와 `CodePatchSet`은 별도 호출이며 지원 게임 빌드와 확인 바이트를 사용해야 합니다.
 - `MarchRequest`, `OfficerActions` 계열의 명령은 게임의 실행 가능 조건을 따릅니다. `WorldSaveData`는 모드 전용 자료를 저장하며 게임 저장 형식을 임의로 편집하는 기능과는 구분됩니다.
 
@@ -239,9 +245,7 @@ String ToString()
 
 ### `BattleStatKind`
 
-`Attack = 0`, `Defense = 1`, `Move = 2`, `BurnDamage = 3`, `TacticReceive = 4`, `TacticUses = 5`, `TacticEnvironment = 6`, `BurnMorale = 7`, `TacticArea = 8`, `TacticHit = 9`, `TacticRange = 10`, `TacticImmunity = 11`, `TacticEquipment = 12`, `TacticSiegeUnitPower = 13`, `TacticDeployment = 14`, `RepeatAttack = 15`, `StatusChance = 16`, `TacticSelfTarget = 17`, `TacticExtinguish = 18`, `NormalAttackRange = 19`, `StatusReceive = 20`, `TacticGrant = 21`, `Initiative = 22`, `AmbushDetection = 23`, `MoveCost = 24`, `DailyRecovery = 25`, `NearbyAttack = 26`, `NearbyDefense = 27`, `TrapPreview = 28`, `TrapDetection = 29`, `TrapMorale = 30`, `PrivateTroopDeployment = 31`, `PrivateTroopSettlement = 32`, `PrivateTroopSettled = 33`, `PrivateTroopCapacity = 34`, `TacticCommitted = 35`, `NormalAttackCommitted = 36`, `BowTacticAvailability = 37`, `TacticDefenseCommitted = 38`, `MoraleLoss = 39`, `AmbushPanicSucceeded = 40`, `TacticPower = 41`, `MapAttack = 42`, `MapDefense = 43`
-
-31번부터는 C# 모드 전용 판정입니다. Lua `battle_stat` 에는 전달되지 않습니다. `MoraleLoss`는 `BurnDamage`·`BurnMorale`처럼 `PreventLoss`로 손실을 막을 수 있습니다. `MapAttack`·`MapDefense`는 화면 없이 지도에서 셈하는 전투의 공격·방어 보정이며 `Delta`는 백분율입니다. 예전 SDK로 묶은 C# 모드에도 이 번호가 그대로 가므로, 모르는 종류는 건드리지 않게 씁니다.
+`Attack = 0`, `Defense = 1`, `Move = 2`, `BurnDamage = 3`, `TacticReceive = 4`, `TacticUses = 5`, `TacticEnvironment = 6`, `BurnMorale = 7`, `TacticArea = 8`, `TacticHit = 9`, `TacticRange = 10`, `TacticImmunity = 11`, `TacticEquipment = 12`, `TacticSiegeUnitPower = 13`, `TacticDeployment = 14`, `RepeatAttack = 15`, `StatusChance = 16`, `TacticSelfTarget = 17`, `TacticExtinguish = 18`, `NormalAttackRange = 19`, `StatusReceive = 20`, `TacticGrant = 21`, `Initiative = 22`, `AmbushDetection = 23`, `MoveCost = 24`, `DailyRecovery = 25`, `NearbyAttack = 26`, `NearbyDefense = 27`, `TrapPreview = 28`, `TrapDetection = 29`, `TrapMorale = 30`, `PrivateTroopDeployment = 31`, `PrivateTroopSettlement = 32`, `PrivateTroopSettled = 33`, `PrivateTroopCapacity = 34`, `TacticCommitted = 35`, `NormalAttackCommitted = 36`, `BowTacticAvailability = 37`, `TacticDefenseCommitted = 38`, `MoraleLoss = 39`, `AmbushPanicSucceeded = 40`, `TacticPower = 41`, `MapAttack = 42`, `MapDefense = 43`, `PrivateTroopReserve = 44`, `UnitPanelAttack = 45`, `UnitPanelDefense = 46`
 
 ### `BattleStatRequest`
 
@@ -345,6 +349,298 @@ Void Bind(DialogComponent dialog, Int32 actionId)
 Void OnDisable()
 ```
 
+### `ChronicleActor`
+
+```csharp
+ChronicleActor(UInt16 Id, UInt16 Flag)
+UInt16 Flag { get; set; }
+UInt16 Id { get; set; }
+Void Deconstruct(out UInt16 Id, out UInt16 Flag)
+Boolean Equals(Object obj)
+Boolean Equals(ChronicleActor other)
+Int32 GetHashCode()
+static Boolean op_Equality(ChronicleActor left, ChronicleActor right)
+static Boolean op_Inequality(ChronicleActor left, ChronicleActor right)
+String ToString()
+```
+
+### `ChronicleBackground`
+
+```csharp
+static ChronicleBackground Alley { get; }
+static ChronicleBackground AudienceHall { get; }
+static ChronicleBackground Autumn { get; }
+static ChronicleBackground BambooGate { get; }
+static ChronicleBackground Banquet { get; }
+static ChronicleBackground BattleStandards { get; }
+static ChronicleBackground Bedchamber { get; }
+static ChronicleBackground BedchamberNight { get; }
+static ChronicleBackground BluePavilion { get; }
+static ChronicleBackground BurningBattlefield { get; }
+static ChronicleBackground Camp { get; }
+static ChronicleBackground CampNight { get; }
+static ChronicleBackground Caravan { get; }
+static ChronicleBackground CityGate { get; }
+static ChronicleBackground CommandRoom { get; }
+static ChronicleBackground CommandTent { get; }
+static ChronicleBackground Cottage { get; }
+static ChronicleBackground CottageNight { get; }
+static ChronicleBackground Courtyard { get; }
+static ChronicleBackground CourtyardNight { get; }
+static ChronicleBackground CurtainedHall { get; }
+static ChronicleBackground Farmland { get; }
+static ChronicleBackground Fleet { get; }
+static ChronicleBackground ForestNight { get; }
+static ChronicleBackground ForestPath { get; }
+static ChronicleBackground GardenResidence { get; }
+static ChronicleBackground GateNight { get; }
+static ChronicleBackground Gathering { get; }
+static ChronicleBackground HallNight { get; }
+static ChronicleBackground ImperialPalace { get; }
+static ChronicleBackground Inferno { get; }
+static ChronicleBackground LakesidePavilion { get; }
+static ChronicleBackground LanternStreet { get; }
+static ChronicleBackground Mansion { get; }
+static ChronicleBackground Market { get; }
+static ChronicleBackground MarketDusk { get; }
+static ChronicleBackground MoonWindow { get; }
+static ChronicleBackground MoonlitRoom { get; }
+static ChronicleBackground MountainHut { get; }
+static ChronicleBackground MountainPass { get; }
+static ChronicleBackground MountedTroops { get; }
+String Name { get; }
+static ChronicleBackground NightSky { get; }
+static ChronicleBackground PeachAltar { get; }
+static ChronicleBackground Plain { get; }
+static ChronicleBackground PlainNight { get; }
+static ChronicleBackground Prison { get; }
+static ChronicleBackground RedCourtyard { get; }
+static ChronicleBackground RedGate { get; }
+static ChronicleBackground RedHall { get; }
+static ChronicleBackground RoyalPalace { get; }
+static ChronicleBackground Ruins { get; }
+static ChronicleBackground Siege { get; }
+static ChronicleBackground SpearRanks { get; }
+static ChronicleBackground Spring { get; }
+static ChronicleBackground Stockade { get; }
+static ChronicleBackground Study { get; }
+static ChronicleBackground Summer { get; }
+static ChronicleBackground Tavern { get; }
+String Texture { get; }
+static ChronicleBackground ThroneHall { get; }
+static ChronicleBackground TiledHouse { get; }
+static ChronicleBackground WalledResidence { get; }
+static ChronicleBackground WarCouncil { get; }
+static ChronicleBackground Warship { get; }
+static ChronicleBackground Watchtower { get; }
+static ChronicleBackground Winter { get; }
+```
+
+### `ChronicleChoice<T>`
+
+바탕 형식과 구현 약속 `ChronicleStep`
+
+```csharp
+ChronicleChoice(String title, IEnumerable<ChronicleOption<T>> options, String caption)
+Boolean TryGetSelection(out T value)
+```
+
+### `ChronicleCommand`
+
+```csharp
+ChronicleCommand(UInt16 Kind, UInt16 Argument)
+UInt16 Argument { get; set; }
+UInt16 Kind { get; set; }
+Void Deconstruct(out UInt16 Kind, out UInt16 Argument)
+Boolean Equals(Object obj)
+Boolean Equals(ChronicleCommand other)
+Int32 GetHashCode()
+static Boolean op_Equality(ChronicleCommand left, ChronicleCommand right)
+static Boolean op_Inequality(ChronicleCommand left, ChronicleCommand right)
+String ToString()
+```
+
+### `ChronicleCondition`
+
+```csharp
+ChronicleCondition(String Text, Boolean Met)
+Boolean Met { get; set; }
+String Text { get; set; }
+ChronicleCondition <Clone>$()
+Void Deconstruct(out String Text, out Boolean Met)
+Boolean Equals(Object obj)
+Boolean Equals(ChronicleCondition other)
+Int32 GetHashCode()
+static Boolean op_Equality(ChronicleCondition left, ChronicleCondition right)
+static Boolean op_Inequality(ChronicleCondition left, ChronicleCondition right)
+String ToString()
+```
+
+### `ChronicleDefinition`
+
+```csharp
+ChronicleDefinition(ChronicleKind Kind, String GroupTitle, String Title, UInt32 Description = 0, IReadOnlyList<UInt16> Representatives = null/default, Nullable<GameDate> Deadline = null/default, String ResultPreview = null/default)
+IReadOnlyList<ChronicleCondition> Conditions { get; set; }
+Nullable<GameDate> Deadline { get; set; }
+UInt32 Description { get; set; }
+String GroupTitle { get; set; }
+ChronicleKind Kind { get; set; }
+IReadOnlyList<UInt16> Representatives { get; set; }
+String ResultPreview { get; set; }
+String Title { get; set; }
+ChronicleDefinition <Clone>$()
+Void Deconstruct(out ChronicleKind Kind, out String GroupTitle, out String Title, out UInt32 Description, out IReadOnlyList<UInt16> Representatives, out Nullable<GameDate> Deadline, out String ResultPreview)
+Boolean Equals(Object obj)
+Boolean Equals(ChronicleDefinition other)
+Int32 GetHashCode()
+static Boolean op_Equality(ChronicleDefinition left, ChronicleDefinition right)
+static Boolean op_Inequality(ChronicleDefinition left, ChronicleDefinition right)
+String ToString()
+```
+
+### `ChronicleDialogue`
+
+```csharp
+static ChronicleDialogueRow[] Read(ReadOnlySpan<Byte> resource)
+static Byte[] Write(IReadOnlyList<ChronicleDialogueRow> rows)
+```
+
+### `ChronicleDialogueRow`
+
+```csharp
+ChronicleDialogueRow(UInt16 Place, ChronicleActor Left, ChronicleActor Center, ChronicleActor Right, UInt16 SpeakingSide, UInt16 Speaker, UInt16 Message, UInt16 Face, ChronicleCommand[] Commands, UInt16[] Inserts, ChronicleCommand[] ExtraCommands, UInt32 Tail)
+ChronicleActor Center { get; set; }
+ChronicleCommand[] Commands { get; set; }
+ChronicleCommand[] ExtraCommands { get; set; }
+UInt16 Face { get; set; }
+UInt16[] Inserts { get; set; }
+ChronicleActor Left { get; set; }
+UInt16 Message { get; set; }
+UInt16 Place { get; set; }
+ChronicleActor Right { get; set; }
+UInt16 Speaker { get; set; }
+UInt16 SpeakingSide { get; set; }
+UInt32 Tail { get; set; }
+ChronicleDialogueRow <Clone>$()
+Void Deconstruct(out UInt16 Place, out ChronicleActor Left, out ChronicleActor Center, out ChronicleActor Right, out UInt16 SpeakingSide, out UInt16 Speaker, out UInt16 Message, out UInt16 Face, out ChronicleCommand[] Commands, out UInt16[] Inserts, out ChronicleCommand[] ExtraCommands, out UInt32 Tail)
+Boolean Equals(Object obj)
+Boolean Equals(ChronicleDialogueRow other)
+Int32 GetHashCode()
+static Boolean op_Equality(ChronicleDialogueRow left, ChronicleDialogueRow right)
+static Boolean op_Inequality(ChronicleDialogueRow left, ChronicleDialogueRow right)
+String ToString()
+```
+
+### `ChronicleEvents`
+
+```csharp
+const Int32 Slots = 5
+static Void Clear(Int32 slot)
+static Boolean IsDone(Int32 slot)
+static Void Rearm(Int32 slot)
+static Boolean Set(Int32 slot, ChronicleKind kind, String groupTitle, String title, Boolean available, UInt32 description = 0)
+static Boolean Set(Int32 slot, ChronicleDefinition definition, Boolean available)
+```
+
+### `ChronicleKind`
+
+`History = 1`, `Exchange = 2`, `Request = 3`, `Goal = 4`, `Unique = 5`, `Guidance = 6`, `Ending = 7`
+
+### `ChronicleMusic`
+
+```csharp
+static ChronicleMusic BanditHunt { get; }
+static ChronicleMusic BeautyScheme { get; }
+static ChronicleMusic BorderBandits { get; }
+static ChronicleMusic JingConquest { get; }
+static ChronicleMusic MartialTraining { get; }
+static ChronicleMusic Revenge { get; }
+String Source { get; }
+UInt32 StreamKey { get; }
+static ChronicleMusic WarriorFinale { get; }
+static ChronicleMusic WaterMirror { get; }
+```
+
+### `ChronicleOption<T>`
+
+```csharp
+ChronicleOption(T Value, String Label, String Description)
+String Description { get; set; }
+String Label { get; set; }
+T Value { get; set; }
+ChronicleOption<T> <Clone>$()
+Void Deconstruct(out T Value, out String Label, out String Description)
+Boolean Equals(Object obj)
+Boolean Equals(ChronicleOption<T> other)
+Int32 GetHashCode()
+static Boolean op_Equality(ChronicleOption<T> left, ChronicleOption<T> right)
+static Boolean op_Inequality(ChronicleOption<T> left, ChronicleOption<T> right)
+String ToString()
+```
+
+### `ChronicleResult`
+
+바탕 형식과 구현 약속 `ChronicleStep`
+
+```csharp
+ChronicleResult(String[] lines)
+```
+
+### `ChronicleScene`
+
+바탕 형식과 구현 약속 `ChronicleStep`
+
+```csharp
+Boolean AllLinesShown { get; }
+```
+
+### `ChronicleScript`
+
+바탕 형식과 구현 약속 `WorldEvent`
+
+```csharp
+ChronicleScript(String id, Int32 slot)
+protected ReadOnlyMemory<Byte> Backdrop { get; }
+Int32 Slot { get; }
+protected ChronicleDefinition Describe(GameWorld world)
+Void Execute(WorldEventContext context)
+protected Boolean IsComplete(GameWorld world)
+Void OnAttached()
+Void OnDetached()
+Void Refresh()
+protected IEnumerable<ChronicleStep> Run(GameWorld world)
+```
+
+### `ChronicleSpeech`
+
+```csharp
+Boolean Equals(Object obj)
+Boolean Equals(ChronicleSpeech other)
+Int32 GetHashCode()
+static Boolean op_Equality(ChronicleSpeech left, ChronicleSpeech right)
+static Boolean op_Inequality(ChronicleSpeech left, ChronicleSpeech right)
+String ToString()
+```
+
+### `ChronicleStage`
+
+```csharp
+ChronicleStage(ChronicleBackground background, ChronicleMusic music, SceneActor left, SceneActor right)
+ChronicleSpeech Left(String text)
+ChronicleScene Play(ChronicleSpeech[] lines)
+ChronicleSpeech Right(String text)
+```
+
+### `ChronicleStep`
+
+공개 구성원 없음
+
+### `ChronicleText`
+
+```csharp
+static String Format(String text)
+```
+
 ### `City`
 
 ```csharp
@@ -368,6 +664,7 @@ Int64 Technology { get; set; }
 Int64 TechnologyLimit { get; }
 Int64 TroopLimit { get; set; }
 Int64 Troops { get; set; }
+Boolean AlliedWith(UInt16 otherCityId)
 Int32 DistrictSentiment(Byte districtId)
 Boolean Equals(City other)
 Boolean Equals(Object obj)
@@ -395,11 +692,13 @@ UInt32 Set(CityValue field, UInt32 value)
 
 ```csharp
 CityAffiliation(Nullable<Byte> ForceId, Nullable<UInt16> LordId, Nullable<UInt16> GovernorId, Nullable<UInt64> DistrictNumber, Nullable<UInt16> DistrictLeaderId = null/default)
+CityAffiliation(Nullable<Byte> ForceId, Nullable<UInt16> LordId, Nullable<UInt16> GovernorId, Nullable<UInt64> DistrictNumber)
 Nullable<UInt16> DistrictLeaderId { get; set; }
 Nullable<UInt64> DistrictNumber { get; set; }
 Nullable<Byte> ForceId { get; set; }
 Nullable<UInt16> GovernorId { get; set; }
 Nullable<UInt16> LordId { get; set; }
+Void Deconstruct(out Nullable<Byte> ForceId, out Nullable<UInt16> LordId, out Nullable<UInt16> GovernorId, out Nullable<UInt64> DistrictNumber)
 Void Deconstruct(out Nullable<Byte> ForceId, out Nullable<UInt16> LordId, out Nullable<UInt16> GovernorId, out Nullable<UInt64> DistrictNumber, out Nullable<UInt16> DistrictLeaderId)
 Boolean Equals(Object obj)
 Boolean Equals(CityAffiliation other)
@@ -445,6 +744,42 @@ String Name { get; }
 Void OnDisable()
 ```
 
+### `CityFacilityIcon`
+
+```csharp
+CityFacilityIcon(String Key, IReadOnlyList<Byte[]> Pieces)
+String Key { get; set; }
+IReadOnlyList<Byte[]> Pieces { get; set; }
+CityFacilityIcon <Clone>$()
+Void Deconstruct(out String Key, out IReadOnlyList<Byte[]> Pieces)
+Boolean Equals(Object obj)
+Boolean Equals(CityFacilityIcon other)
+Int32 GetHashCode()
+static Boolean op_Equality(CityFacilityIcon left, CityFacilityIcon right)
+static Boolean op_Inequality(CityFacilityIcon left, CityFacilityIcon right)
+String ToString()
+```
+
+### `CityFacilityMenu`
+
+`Original = 0`, `Construction = 1`, `ConstructionDisabled = 2`, `None = 3`, `Operate = 4`, `OperateDisabled = 5`
+
+### `CityFacilitySite`
+
+```csharp
+CityFacilitySite(String Icon, CityFacilityMenu Menu, String Reason = null/default)
+String Icon { get; set; }
+CityFacilityMenu Menu { get; set; }
+String Reason { get; set; }
+Void Deconstruct(out String Icon, out CityFacilityMenu Menu, out String Reason)
+Boolean Equals(Object obj)
+Boolean Equals(CityFacilitySite other)
+Int32 GetHashCode()
+static Boolean op_Equality(CityFacilitySite left, CityFacilitySite right)
+static Boolean op_Inequality(CityFacilitySite left, CityFacilitySite right)
+String ToString()
+```
+
 ### `CityIncomeRequest`
 
 ```csharp
@@ -454,10 +789,12 @@ Byte CityId { get; }
 Int64 Delta { get; set; }
 IncomeKind Kind { get; }
 UInt64 SessionId { get; }
-Boolean Settling { get; init; }
+Boolean Settling { get; set; }
 ```
 
-`Settling` 은 분기 정산이 이 수입을 실제로 치르는 중이면 참, 예상치(도시 화면, 평정, AI)면 거짓입니다.
+### `CityMilitary`
+
+`Recruit = 0`, `CavalryCost = 1`, `ShipCost = 2`
 
 ### `CityStrategyGoal`
 
@@ -483,6 +820,10 @@ String ToString()
 ### `CityValue`
 
 `Gold = 0`, `Grain = 1`, `Troops = 2`, `Development = 3`, `Commerce = 4`, `Defense = 5`, `Technology = 6`, `DevelopmentLimit = 7`, `CommerceLimit = 8`, `DefenseLimit = 9`, `TechnologyLimit = 10`, `TroopLimit = 11`, `Revolt = 12`, `PublicOrder = 13`, `Harvest = 14`, `Conscripts = 15`
+
+### `CityWork`
+
+`None = 0`, `Farming = 1`, `Commerce = 2`, `Technology = 3`, `Repair = 4`, `PublicOrder = 5`
 
 ### `CodeBase`
 
@@ -696,13 +1037,16 @@ Void EditNumber(Int32 initial, Int32 minimum = 0, Int32 maximum = 65535)
 Void EditText(String initial, Int32 maximumCharacters, Boolean multiline = false)
 Void HideFormDecoration()
 Void OnDisable()
+Int32[] ReadListOrder()
 Int32[] ReadSelection()
 Void SetButtonBounds(Int32 action, Int32 x, Int32 y, Int32 width, Int32 height)
 Void SetButtonIcon(Int32 action, Int32 resource, Int32 x, Int32 y, Int32 size)
 Void SetButtonLabel(Int32 action, Int32 x, Int32 y, Int32 fontSize)
 Void SetRow(UiRow row)
 Void SetRowBadge(Int32 action, Int32 resource, Int32 width, Int32 height, Int32 palette)
-Void Show(DialogKind kind, String title, IReadOnlyList<UiRow> rows, Boolean confirmCloses = true, String caption = "항목을 선택해 주십시오", IReadOnlyList<Int32> initialSelection = null/default, UInt16 sourceCityId = 0, IReadOnlyList<String> tabs = null/default, Boolean cardColumns = false)
+Void Show(DialogKind kind, String title, IReadOnlyList<UiRow> rows, Boolean confirmCloses, String caption, IReadOnlyList<Int32> initialSelection, UInt16 sourceCityId, IReadOnlyList<String> tabs)
+Void Show(DialogKind kind, String title, IReadOnlyList<UiRow> rows, Boolean confirmCloses, String caption, IReadOnlyList<Int32> initialSelection, UInt16 sourceCityId, IReadOnlyList<String> tabs, Boolean cardColumns)
+Void Show(DialogKind kind, String title, IReadOnlyList<UiRow> rows, Boolean confirmCloses = true, String caption = "항목을 선택해 주십시오", IReadOnlyList<Int32> initialSelection = null/default, UInt16 sourceCityId = 0, IReadOnlyList<String> tabs = null/default, Boolean cardColumns = false, Boolean stockColumn = true)
 ```
 
 ### `DialogKind`
@@ -813,6 +1157,34 @@ static Boolean ShowRecruitmentResult(GameWorld world, UInt16 count)
 static Void ShowTavernFameReward(Int32 points)
 ```
 
+### `EventTalk`
+
+```csharp
+const Int32 MaxLines = 64
+const Int32 MaxText = 150
+const UInt16 Protagonist = 9051
+static UInt16[] Encode(IReadOnlyList<EventTalkLine> lines)
+static Void Play(IReadOnlyList<EventTalkLine> lines, UInt16 place, UInt16 music = 24)
+```
+
+### `EventTalkLine`
+
+```csharp
+EventTalkLine(UInt16 Left, UInt16 Right, Boolean LeftSpeaks, String Text, UInt16 Face = 65535)
+UInt16 Face { get; set; }
+UInt16 Left { get; set; }
+Boolean LeftSpeaks { get; set; }
+UInt16 Right { get; set; }
+String Text { get; set; }
+Void Deconstruct(out UInt16 Left, out UInt16 Right, out Boolean LeftSpeaks, out String Text, out UInt16 Face)
+Boolean Equals(Object obj)
+Boolean Equals(EventTalkLine other)
+Int32 GetHashCode()
+static Boolean op_Equality(EventTalkLine left, EventTalkLine right)
+static Boolean op_Inequality(EventTalkLine left, EventTalkLine right)
+String ToString()
+```
+
 ### `GameActionRequestStatus`
 
 `Invoked = 1`, `ActionUnavailable = 2`, `TargetUnavailable = 3`
@@ -832,8 +1204,6 @@ Void Initialize()
 
 ### `GameCanvas`
 
-모드가 직접 그리는 전체 화면 창입니다. 만들 때 `Owner`를 발급받고, 사건의 `owner`로 자기 창을 구분합니다. 그림·글·막대는 노드 번호를 돌려주며 이후 호출에 그 번호를 씁니다. `page`가 -1이면 모든 쪽에 보이고, `action`이 -1이 아니면 눌렀을 때 그 번호로 `Click` 사건이 옵니다.
-
 ```csharp
 GameCanvas()
 Boolean IsAnimating { get; }
@@ -842,8 +1212,10 @@ Void AnimateImage(Int32 node, Int32 frameMilliseconds, ReadOnlySpan<Int32> frame
 Void AnimateImage(Int32 node, Int32 frameMilliseconds, ReadOnlySpan<Int32> frames, Boolean loop)
 Void Blink(Int32 node, Int32 milliseconds)
 Void Close()
+Void CloseWithFade()
 Void EditSliderNumber(Int32 slider)
 Void FadeCeremony()
+Void HitArea(Int32 x, Int32 y, Int32 width, Int32 height, Int32 action)
 Int32 Image(Int32 image, Int32 x, Int32 y, Int32 width, Int32 height, Int32 page = -1, Int32 action = -1)
 Int32 LoadAnimationFrame(ReadOnlySpan<Byte> bytes)
 Int32 LoadImage(ReadOnlySpan<Byte> bytes)
@@ -853,11 +1225,18 @@ Void MoveNode(Int32 node, Int32 x, Int32 y, Int32 milliseconds, ValueTuple<Int32
 Int32 NativeImage(Int32 sprite, Int32 x, Int32 y, Int32 width, Int32 height, Int32 action = -1)
 ValueTuple<Int32, Int32, Int32, Int32> NodeRect(Int32 node)
 Void Open()
+Boolean OpenBackdrop()
+Boolean OpenCouncil()
+Boolean OpenCouncilPage()
 Void OpenHidden()
 Boolean OpenOverDialog()
 Void OpenPassive()
+Void ParallaxHitArea(Int32 x, Int32 y, Int32 width, Int32 height, Int32 action)
+Int32 ParallaxImage(Int32 image, Int32 x, Int32 y, Int32 width, Int32 height, Int32 page = -1)
+Int32 ParallaxImage(Int32 image, Int32 x, Int32 y, Int32 width, Int32 height, Int32 page, Int32 action)
 Boolean PlayParticleEffect(Int32 markerImage, Int32 sparkImage, Int32 glowImage)
 Boolean PlayRotatingProjection(Int32 image, Int32 milliseconds, ReadOnlySpan<Byte> shader)
+Boolean RevealInk(Int32 image, Int32 flow, Int32 milliseconds, ReadOnlySpan<Byte> shader, ReadOnlySpan<Byte> constants = null/default, Boolean hold = false)
 Void RevealWithFade()
 Void SetGlobalBarHidden(Boolean hidden)
 Void SetImage(Int32 node, Int32 image)
@@ -877,21 +1256,6 @@ Boolean StartCeremony(Int32 marker, Int32 rim, Int32 center, Int32 board, Byte[]
 Void SyncAnimation(Int32 node, ReadOnlySpan<Int32> frames)
 Int32 Text(String text, Int32 x, Int32 y, Int32 width, Int32 height, Int32 font, Int32 page = -1, Int32 palette = 0)
 ```
-
-| 호출 | 설명 |
-| --- | --- |
-| `Open` / `OpenHidden` | 창을 열고 입력을 가져옴. `OpenHidden`은 그려지지 않은 채로 열고 `RevealWithFade`로 서서히 드러냄 |
-| `OpenPassive` | 제목 메뉴 위에 초점·입력을 뺏지 않고 엶. `TitleScreenShown` 사건 처리 중에만 유효하고, 제목 메뉴가 숨으면 함께 닫힘 |
-| `SetOverlayPage` | 기본 쪽 위에 다른 쪽을 겹쳐 보임 |
-| `SetGlobalBarHidden` | 화면 위쪽 공용 정보 막대를 숨기거나 되돌림 |
-| `LoadImage` / `LoadAnimationFrame` | 그림 파일 바이트를 올리고 그림 번호를 돌려줌. 애니메이션 칸은 `AnimateImage`·`SyncAnimation`에 씀 |
-| `NativeImage` | 게임에 이미 있는 그림 조각 번호로 노드를 만듦 |
-| `SetImage(…, independent: true)` | 같은 그림을 쓰는 다른 노드와 묶이지 않게 바꿈 |
-| `AnimateImage` | 칸 목록을 정해진 간격으로 넘김. 끝나면 `CanvasAnimationEnded`, `loop`이면 반복 |
-| `Slider` | 출진 화면 병사 줄과 같은 화살표·막대 부품. `(x, y)`는 왼쪽 화살표의 왼쪽 위, 폭은 `barWidth + 77`, 높이 32. 범위 끝 화살표와 최소=최대인 부품은 회색. 움직이면 `SliderChanged` |
-| `SetSlider` | 범위와 값을 사건 없이 바꾸고 범위에 맞춘 값을 돌려줌 |
-| `EditSliderNumber` | 막대 값을 숫자 입력으로 고치게 함 |
-| `PlayParticleEffect` 외 투영·의식 호출 | 보주 바퀴·위명 의식처럼 셰이더를 쓰는 연출. 셰이더 바이트는 `ShaderBytecode.Load`로 만듦. `LoadMeshProjection`의 재질 수는 13, 37, 39 가운데 하나 |
 
 ### `GameCode`
 
@@ -922,8 +1286,6 @@ String ToString()
 ```csharp
 static Boolean IsReplaced(String target)
 ```
-
-켜진 모드가 이번 실행에서 `mod.json`의 `gameFiles` 대상 경로 `target`을 통째로 바꿨으면 `true`입니다.
 
 ### `GameObject`
 
@@ -978,9 +1340,14 @@ Nullable<GameDate> Date { get; }
 WorldEventRuntime Events { get; }
 IReadOnlyCollection<GameObject> Officers { get; }
 Officer PlayerOfficer { get; }
+PlayerReadyPlace PlayerReadyPlace { get; }
 GameObject Protagonist { get; }
 WorldSaveData SaveData { get; }
 UInt64 SessionId { get; }
+const UInt16 BattleGroupDefaultPlaque = 65535
+const Int32 CityFacilityIconPieces = 8
+const Int32 WorkConstructionCards = 5
+const Int32 WorkResearchCards = 5
 event Action<BackgroundRequest> BackgroundRequested
 event Action<BattleReplayInfo> BattleReplayStarting
 event Action<BattleStatRequest> BattleStatRequested
@@ -994,6 +1361,7 @@ event Action<MarchInfo> MarchStarting
 event Action<MonthChangedInfo> MonthChanged
 event Action PlayerReady
 event Action<GameObject> ProtagonistChanged
+event Action<RecruitmentRequest> RecruitmentConfirmed
 event Action<GameScene> SceneEntered
 event Action<GameScene> SceneExited
 event Action<SchemeRequest> SchemeRequested
@@ -1010,6 +1378,15 @@ Nullable<Boolean> AskConfirm(String text)
 Void BeginSession(UInt64 id, Nullable<UInt16> protagonistId = null/default)
 Boolean ChooseForce(IReadOnlyCollection<Byte> forceIds, String caption, Action<Nullable<Byte>> chosen, Boolean overCouncilMenu = false)
 City City(UInt16 id)
+Void ClearBattleGroupPlaque(UInt16 officer)
+Void ClearBattleGroupPlaques()
+Void ClearCityDomesticBonuses()
+Void ClearCityFacilitySites()
+Void ClearCityMilitaryBonuses()
+Void ClearForceBuildingGuard()
+Void ClearForcePublicOrderBonus()
+Void ClearForceSoldierTypes()
+Void ClearWorkDutyLabels()
 Boolean Confirm(String text, Action<Boolean> answered)
 Boolean DispatchActivity(ScriptEvent kind, Int32 officerId, Int32 value)
 Void Dispose()
@@ -1024,13 +1401,32 @@ Void LeaveScene()
 Void LimitMarchRelief(UInt16 soldiersPerUnit, Byte units, Boolean defender, Boolean attacker)
 Void ObserveProtagonist(UInt16 id)
 Officer Officer(UInt16 id)
+Int32 OfficerTroopCapacity(UInt16 officerId)
+Int32 ReadCityWorkBalance(UInt16 city, CityWork work, Int32 gain)
+Int32 ReadOfficerSalary(UInt16 officer)
+Int32 ReadWorkGain(UInt16 officer, CityWork work)
 Void RefreshSession()
 Void RequestPlayerReady()
 Void SetActivationPictures(IReadOnlyDictionary<String, Byte[]> pictures)
+Boolean SetBattleGroupPlaque(UInt16 officer, Byte[] picture, String name)
+Boolean SetCityDomesticBonus(UInt16 city, CityValue value, Int32 percent, Int64 ceiling)
+Boolean SetCityFacilityIcon(CityFacilityIcon icon)
+Boolean SetCityFacilitySite(UInt16 city, Byte facility, Nullable<CityFacilitySite> site)
+Boolean SetCityMilitaryBonus(UInt16 city, CityMilitary kind, Int32 percent)
+Void SetConstructionRun(WorkResearchCommand command)
 Void SetDuelCardFloor(UInt16 officerId, Int32 floor)
+Void SetForceBuildingGuard(Byte forceId, Int32 percent)
+Void SetForcePublicOrderBonus(Byte forceId, Int32 percent, Int32 ceiling)
+Void SetForceSoldierTypes(Byte forceId, IEnumerable<Int32> soldierTypes)
 Void SetForceUnitCapacity(Nullable<Byte> force, Int32 percent)
 Boolean SetHeaderCaption(Byte[] picture, Boolean raise = false)
+Void SetOfficerPrivates(UInt16 officerId, Int32 deployable, Int32 held)
 Void SetRaidLethalBonus(Int32 percent)
+Boolean SetWorkDutyLabel(UInt16 officer, Boolean construction)
+Boolean SetWorkOrder(UInt16 officer, CityWork work, WorkTraining training = None)
+Boolean SetWorkResearchCard(Int32 card, WorkResearchCard value)
+Void SetWorkResearchCommand(WorkResearchCommand command)
+Void SetWorkResearchCommand(WorkResearchCommand command, Boolean button = false)
 Boolean ShowActivation(IReadOnlyList<Byte[]> titlePictures, String name, String description, Boolean lingers = false, Action closed = null/default, Boolean overCouncilMenu = false)
 Boolean ShowCityMap(IReadOnlyCollection<UInt16> cityIds, Boolean overCouncilMenu = false)
 Void ShowPersonality(UInt16 officerId, UInt16 personalityId, String speech)
@@ -1207,12 +1603,14 @@ String ToString()
 
 ```csharp
 MarchInfo(UInt64 SessionId, Byte OriginCity, Byte TargetCity, UInt16 Commander = 0, Boolean AwaitsPlayer = false)
+MarchInfo(UInt64 SessionId, Byte OriginCity, Byte TargetCity, UInt16 Commander)
 Boolean AwaitsPlayer { get; set; }
 UInt16 Commander { get; set; }
 Byte OriginCity { get; set; }
 UInt64 SessionId { get; set; }
 Byte TargetCity { get; set; }
 MarchInfo <Clone>$()
+Void Deconstruct(out UInt64 SessionId, out Byte OriginCity, out Byte TargetCity, out UInt16 Commander)
 Void Deconstruct(out UInt64 SessionId, out Byte OriginCity, out Byte TargetCity, out UInt16 Commander, out Boolean AwaitsPlayer)
 Boolean Equals(Object obj)
 Boolean Equals(MarchInfo other)
@@ -1324,9 +1722,7 @@ static Void SetWindowDirty(Int32 window, Boolean dirty)
 
 ### `MenuSurface`
 
-`TitleEdit = 0`, `InGameEdit = 1`, `Function = 2`, `Palace = 3`, `Shrine = 4`, `Tavern = 5`, `Workshop = 6`, `CouncilPlot = 7`
-
-Lua `menu.add`는 앞의 넷(`title_edit`, `in_game_edit`, `function`, `palace`)만 받습니다. `Shrine`(사당)·`Tavern`(주점)·`Workshop`(공방)·`CouncilPlot`(평정의 계략 메뉴)은 C# 모드에서만 씁니다. `CouncilPlot`의 줄은 `ScriptMod.SetMenuDisabled`로 보이되 고르지 못하게 할 수 있습니다.
+`TitleEdit = 0`, `InGameEdit = 1`, `Function = 2`, `Palace = 3`, `Shrine = 4`, `Tavern = 5`, `Workshop = 6`, `CouncilPlot = 7`, `CouncilMilitary = 8`, `CouncilPolicy = 9`
 
 ### `ModCatalog`
 
@@ -1483,9 +1879,9 @@ Boolean Equals(Officer other)
 Boolean Equals(Object obj)
 Int32 GetHashCode()
 Int32 InspectionCost(Byte actionId)
-Void SpendPrivilege()
 static Boolean op_Equality(Officer left, Officer right)
 static Boolean op_Inequality(Officer left, Officer right)
+Void SpendPrivilege()
 String ToString()
 ```
 
@@ -1553,8 +1949,6 @@ Void OnEnable()
 
 ### `OfficerDetailsTab`
 
-무장 정보 화면에 모드 탭을 하나 더합니다. 탭이 열리면 `OfficerDetailsRequested` 사건이 `value`에 무장 번호를 담아 오고, 그 처리기 안에서 `Show`·`ShowBadge`로 내용을 채웁니다.
-
 ```csharp
 static Void Register(String label)
 static Void RegisterBasicRow(String label)
@@ -1565,10 +1959,6 @@ static Int32 ShowBadge(Int32 slot, String description, ReadOnlySpan<Byte> image)
 static Void Unregister()
 static Void UnregisterBasicRow()
 ```
-
-`Show`의 각 문자열은 한 칸이며 줄바꿈으로 제목과 본문을 나눕니다. 다섯째 칸은 비우면 표시하지 않습니다. `ShowBadge`는 `slot` 자리에 그림과 설명 배지를 놓습니다.
-
-`RegisterBasicRow`는 무장 정보 기본 탭에 `label` 이름의 줄 하나를 더합니다. 탭이 채워질 때 `OfficerBasicRowRequested` 사건이 `value`에 무장 번호를 담아 오고, 그 처리기 안에서 `SetBasicRow`로 값을 씁니다. 빈 문자열이면 그 무장에게는 줄을 숨깁니다.
 
 ### `OfficerFame`
 
@@ -1692,6 +2082,10 @@ PlayerJewelsComponent()
 Void OnEnable()
 ```
 
+### `PlayerReadyPlace`
+
+`City = 0`, `CouncilEntry = 1`, `War = 2`, `CouncilMenu = 3`
+
 ### `PlayerResources`
 
 ```csharp
@@ -1715,6 +2109,15 @@ ProtagonistComponent()
 OfficerComponent Officer { get; }
 ```
 
+### `RecruitmentRequest`
+
+```csharp
+RecruitmentRequest(UInt16 officerId, Int32 amount)
+Int32 Amount { get; }
+UInt16 OfficerId { get; }
+Int32 Taken { get; set; }
+```
+
 ### `ScenarioSelectionTab`
 
 ```csharp
@@ -1723,8 +2126,6 @@ Void Dispose()
 static ScenarioSelectionTab Register(ScenarioTabOptions options)
 Void Update(ScenarioTabOptions options)
 ```
-
-시나리오 선택 화면에 모드 탭을 하나 등록합니다. `Register`로 등록하고, 모드가 꺼질 때 `Dispose`로 해제합니다. `State`가 `Applied`가 아니면 게임 판이 맞지 않거나(`UnsupportedVersion`, `CodeMismatch`) 다른 모드와 겹친(`Conflict`) 것입니다.
 
 ### `ScenarioTabOptions`
 
@@ -1752,6 +2153,16 @@ String ToString()
 ### `ScenarioTabState`
 
 `Pending = 0`, `Applied = 1`, `UnsupportedVersion = 2`, `CodeMismatch = 3`, `Conflict = 4`, `Disabled = 5`
+
+### `SceneActor`
+
+```csharp
+static SceneActor CivilOfficer { get; }
+static SceneActor Protagonist { get; }
+static SceneActor SimaHui { get; }
+static SceneActor Soldier { get; }
+static SceneActor FromOfficer(OfficerComponent officer)
+```
 
 ### `SchemeKind`
 
@@ -1800,28 +2211,7 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 
 ### `ScriptEvent`
 
-`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`, `PlayerReady = 42`, `ConfirmAnswered = 43`, `RowHovered = 44`, `MarchStarting = 45`, `MarchEnded = 46`, `BattleReplayStarting = 47`, `MarchConfirmed = 48`, `UnitReturned = 49`, `WorkResearchRequested = 50`
-
-| 사건 | `owner` | `value` |
-| --- | --- | --- |
-| `CanvasAnimationEnded` | 창 소유 번호 | 애니메이션이 끝난 노드 |
-| `OfficerDetailsRequested` | 0 | 무장 번호. 처리기 안에서 `OfficerDetailsTab.Show` |
-| `TavernMissionCompleted` | 0 | 끝난 모드 의뢰 번호. 처리기 안에서 `EventEffects.ShowTavernFameReward` |
-| `ChronicleEventCompleted` | 연의전 묶음 번호 | 단계 번호. 처리하지 않으면 게임 기본 동작 |
-| `ChronicleResultRequested` | 연의전 묶음 번호 | 단계 번호. 처리기 안에서 `EventEffects.SetChronicleResultFame` |
-| `PrivateRecruitmentConfirmed` | 0 | 0이면 확정, -1이면 창을 닫음 |
-| `SliderChanged` | 창 소유 번호 | 막대 번호. 값은 `GameCanvas.SliderValue` |
-| `TitleScreenShown` | 0 | 0. 제목 메뉴가 보이고 열린 창이 없을 때. `GameCanvas.OpenPassive`는 여기서 부름 |
-| `OfficerBasicRowRequested` | 0 | 무장 번호. 처리기 안에서 `OfficerDetailsTab.SetBasicRow` |
-| `PlayerReady` | 0 | 0. `World.RequestPlayerReady` 뒤, 플레이어 차례에 도시 명령 화면이 한가해졌을 때 한 번 |
-| `ConfirmAnswered` | 0 | 1이면 예, 0이면 아니요. `World.Confirm`·`ChooseForce`·`ShowActivation`의 창이 닫혔을 때 |
-| `RowHovered` | 창 소유 번호 | 목록 창에서 마우스가 올라간 줄의 번호. `DialogComponent.Hovered` |
-| `MarchStarting` | 떠나는 도시 | 가는 도시와 총대장. 출진이 치러지기 직전, 군대가 만들어지기 전. `World.MarchStarting` |
-| `MarchEnded` | 떠나는 도시 | `MarchStarting`과 같음. 그 출진이 돌아왔을 때(플레이어가 지휘하는 전투는 아직 남음) |
-| `BattleReplayStarting` | 공격 도시·수비 도시·공격 쪽 승리 여부 | 그달 전투 가운데 몇 번째인지. 전투 지도가 뜨기 직전 |
-| `MarchConfirmed` | 떠나는 도시 | `MarchStarting`과 같음. `MarchInfo.AwaitsPlayer`였던 출진의 편성을 플레이어가 확정했을 때. 상대 군대는 아직 만들어지기 전 |
-| `UnitReturned` | 병사가 돌아간 도시 | 남은 병사와 데리고 나간 병사(각각 65535까지). 전투를 정산할 때 부대마다 한 번 |
-| `WorkResearchRequested` | 0 카드 내용을 물음(임무지원 창이 열릴 때), 1 「지원」을 누름, 2 게임 임무를 골라 연구 지원을 거둠, 3 방금 실행한 연구에서 연계가 터짐(`DomesticActivityCompleted`가 바로 뒤따름), 4 주인공이 태수라 임무명령 창이 떴고 카드의 「목표 선택」 단추를 누름(그 카드의 목표를 고르게 함, 처리기 안에서 대화 창을 열 수 있다), 5 태수가 카드의 「선택」으로 연 장수 목록에서 장수에게 연구를 맡김, 6 태수가 연구하던 장수의 기술 명령을 풂. 1·4·5일 때 둘째 바이트가 카드 번호(0~2), 5·6일 때 위 16비트가 무장 번호(`WorkResearchRequest.Officer`). 5를 받고 카드에 그 장수를 넣지 않으면 거절로 보고 명령을 거둔다. 7 카드의 「선택」이 장수 목록(게임의 기술 목록)을 엶(둘째 바이트가 카드 번호, `SetHeaderCaption`으로 제목을 얹을 때), 8 그 목록이 닫힘 | 없음. 처리기는 `SetWorkResearchCard`로 카드 셋을 채운다 |
+`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`, `PlayerReady = 42`, `ConfirmAnswered = 43`, `RowHovered = 44`, `MarchStarting = 45`, `MarchEnded = 46`, `BattleReplayStarting = 47`, `MarchConfirmed = 48`, `UnitReturned = 49`, `WorkResearchRequested = 50`, `RecruitmentConfirmed = 51`, `CouncilRecruitmentReported = 52`, `BattleGroupPlaqueClicked = 53`, `ChronicleEventRun = 54`, `ChronicleSceneClosed = 55`
 
 ### `ScriptMod`
 
@@ -1843,12 +2233,10 @@ protected Void OnEvent(ScriptEvent kind, Int32 owner, Int32 value)
 protected Void OnLoad()
 protected Void OnUiClosed()
 protected Void OnUnload()
-protected static Void SetMenuDisabled(Int32 action, Boolean disabled)
+protected static Void SetMenuDisabled(Int32 action, Boolean disabled, String reason = null/default)
 protected static Void SetMenuHidden(Int32 action, Boolean hidden)
 protected Void SetOptionsTab(String label, IReadOnlyList<OptionRow> rows, Action<Int32, Int32> changed)
 ```
-
-`AddMenu`는 메뉴 번호를 돌려줍니다. `SetMenuHidden`에 그 번호를 주면 다음에 메뉴를 열 때부터 그 줄을 빼거나(`true`) 되돌립니다(`false`).
 
 ### `ScriptedTraitComponent`
 
@@ -1877,8 +2265,6 @@ Void Execute(WorldEventContext context)
 ```csharp
 static Byte[] Load(String sourcePath, String entryPoint, String profile, String cacheDirectory)
 ```
-
-`d3dcompiler_47.dll`로 HLSL 원본을 번역하고 결과를 `cacheDirectory`에 원본 해시 이름으로 보관합니다. 같은 원본이면 다시 번역하지 않습니다. 번역 실패는 진단 문구를 담은 `InvalidDataException`입니다.
 
 ### `StrategicAi`
 
@@ -1944,17 +2330,6 @@ static Boolean Register(IReadOnlyList<TavernRequest> requests, Int32 offers, UIn
 static Boolean SetOffers(IReadOnlyList<UInt16> ids)
 static Void Unregister()
 ```
-
-주점 청부 목록에 모드 의뢰를 더합니다. 실행마다 한 번만 받습니다.
-
-- `Id`는 게임이 쓰지 않는 청부 기록 574–600 가운데 하나이며 오름차순으로 줍니다.
-- `Command`는 의뢰 단추가 생길 시설 명령 번호(게임 의뢰가 쓰는 번호), `Client`는 현장·완료 대사를 말하는 인물, `Title`은 64자 이하 단추 이름입니다.
-- 게임 문구에는 의뢰마다 수락·현장·완료 세 줄이 `dialogBase`부터 등록 순서대로 있어야 합니다. 수락 대사는 `host`가 말합니다.
-- 매달 `offers`개까지 목록에 뜨고 수락에 행동력 `cost`가 듭니다. 의뢰를 마치면 `TavernMissionCompleted` 사건이 `value`에 의뢰 번호를 담아 옵니다.
-- 도시 목록 칸은 다섯 개입니다. 모드 의뢰는 빈 칸에만 들어가 원작 의뢰를 밀어내지 않습니다. `MayEvict = true`인 의뢰만 빈 칸이 없을 때 원작 의뢰 칸을 차지합니다.
-
-
-이번 달 목록에 올릴 의뢰 번호를 모드가 정합니다. 등록한 번호만, `offers`개까지 받습니다. 달이 바뀌면 효력이 끝나 매니저가 스스로 고르므로 `World.MonthChanged`와 `World.SessionStarted`에서 다시 부릅니다. 빈 목록이면 매니저 고르기로 돌아갑니다. 같은 시설 명령의 의뢰를 함께 내면 단추 하나를 두고 겹치니 피합니다.
 
 ### `TextInputComponent`
 
@@ -2096,6 +2471,65 @@ static Boolean op_Inequality(UnitReturnInfo left, UnitReturnInfo right)
 String ToString()
 ```
 
+### `WorkResearchAction`
+
+`Describe = 0`, `Apply = 1`, `Withdraw = 2`, `Linked = 3`, `Choose = 4`, `Assign = 5`, `Unassign = 6`, `ListOpened = 7`, `ListClosed = 8`, `Govern = 9`, `Committed = 10`, `Evaluating = 11`, `Evaluated = 12`, `Run = 13`, `RunEnded = 14`, `Ran = 15`, `ConstructionRun = 16`, `ConstructionRan = 17`, `ConstructionRunEnded = 18`, `ConstructionLinked = 19`
+
+### `WorkResearchCard`
+
+```csharp
+WorkResearchCard(String Target, String Forecast, Int32 Points, Int32 Goal, Boolean Applied, IReadOnlyList<UInt16> Officers = null/default, String Title = null/default)
+WorkResearchCard(String Target, String Forecast, Int32 Points, Int32 Goal, Boolean Applied, IReadOnlyList<UInt16> Officers)
+Boolean Applied { get; set; }
+String Forecast { get; set; }
+Int32 Goal { get; set; }
+IReadOnlyList<UInt16> Officers { get; set; }
+Int32 Points { get; set; }
+String Target { get; set; }
+String Title { get; set; }
+Void Deconstruct(out String Target, out String Forecast, out Int32 Points, out Int32 Goal, out Boolean Applied, out IReadOnlyList<UInt16> Officers, out String Title)
+Boolean Equals(Object obj)
+Boolean Equals(WorkResearchCard other)
+Int32 GetHashCode()
+static Boolean op_Equality(WorkResearchCard left, WorkResearchCard right)
+static Boolean op_Inequality(WorkResearchCard left, WorkResearchCard right)
+String ToString()
+```
+
+### `WorkResearchCommand`
+
+```csharp
+WorkResearchCommand(String Label, Byte[] Picture, Int32 Points, Int32 Goal, Int32 Gain, Int32 Record, Int32 Link)
+Int32 Gain { get; set; }
+Int32 Goal { get; set; }
+String Label { get; set; }
+Int32 Link { get; set; }
+Byte[] Picture { get; set; }
+Int32 Points { get; set; }
+Int32 Record { get; set; }
+WorkResearchCommand <Clone>$()
+Void Deconstruct(out String Label, out Byte[] Picture, out Int32 Points, out Int32 Goal, out Int32 Gain, out Int32 Record, out Int32 Link)
+Boolean Equals(Object obj)
+Boolean Equals(WorkResearchCommand other)
+Int32 GetHashCode()
+static Boolean op_Equality(WorkResearchCommand left, WorkResearchCommand right)
+static Boolean op_Inequality(WorkResearchCommand left, WorkResearchCommand right)
+String ToString()
+```
+
+### `WorkResearchRequest`
+
+```csharp
+WorkResearchRequest(WorkResearchAction action, Int32 card, UInt16 officer = 0)
+WorkResearchAction Action { get; }
+Int32 Card { get; }
+UInt16 Officer { get; }
+```
+
+### `WorkTraining`
+
+`None = 0`, `Leadership = 1`, `War = 2`, `Intelligence = 3`, `Politics = 4`, `Charisma = 5`
+
 ### `WorldEvent`
 
 ```csharp
@@ -2124,11 +2558,15 @@ String Trigger { get; }
 GameWorld World { get; }
 Void Choose(String title, IReadOnlyList<UiRow> choices, Action<WorldEventContext, Int32> completed)
 Void ChooseCity(String title, UInt16 sourceCityId, IReadOnlyList<UInt16> cityIds, Action<WorldEventContext, Int32> completed)
+Void ChooseConfirmed(String title, IReadOnlyList<UiRow> rows, Action<WorldEventContext, Int32> completed, String caption = "항목을 선택해 주십시오")
 Void ChooseMenu(String title, String caption, IReadOnlyList<UiRow> choices, Action<WorldEventContext, Int32> completed)
 Void ChooseMenu(String title, String caption, IReadOnlyList<UiRow> choices, Action<WorldEventContext, Int32> completed, Action<DialogComponent> configure)
 Void CloseCouncil()
 Void Message(String title, String text, Action<WorldEventContext, Int32> completed = null/default)
 Void OpenCouncilRoom(Boolean hidePalaceControls, Action<WorldEventContext> ready = null/default)
+Void PlayChronicleScene(Int32 slot, IReadOnlyList<EventTalkLine> lines, UInt16 place, UInt16 music, Action<WorldEventContext, Boolean> completed)
+Void ShowChronicleResult(Int32 slot, IReadOnlyList<String> lines, Action<WorldEventContext> completed)
+Void ShowMessage(String title, String body, Action<WorldEventContext, Boolean> completed)
 Void Signal(String name, Object payload = null/default)
 ```
 
@@ -2158,6 +2596,7 @@ const String SceneEntered = world.scene.entered
 const String SceneExited = world.scene.exited
 const String SessionStarted = world.session.started
 const String TalkCompleted = communicate.talk.completed
+static String ChronicleRun(Int32 slot)
 ```
 
 ### `WorldSaveData`
@@ -2305,4 +2744,11 @@ Void Dispose()
 | 118 | `AskConfirm` | 게임의 예·아니요 창을 띄우고 답을 기다림. `MarchStarting` 처리기 안에서만. 2 예, 1 아니요, 0이면 여기서는 기다릴 수 없음 |
 | 119 | `SetWorkResearchCard` | 임무지원 「고급 연구」 탭의 카드(대상 0~2)를 채움. 인자는 지원 여부, 자료는 `WorkResearchCard`(목표 줄, 달성예측 글, 점수, 목표치, 후보무장 장수 번호 넷). 1 성공, 0 창이 없음, -1 잘못된 인자 |
 | 120 | `SetWorkResearchCommand` | 주인공이 이번 분기에 맡은 「기술」을 연구로 바꿈. 자료는 `WorkResearchCommand`(이름, 실행 창 제목 그림 g1t, 점수, 목표치, 한 번 실행의 점수, 한 번 실행이 임무실적에 더하는 값, 연계가 터지면 더 붙는 점수). 실행 뒤 「결과」와 연계후보 줄도 이 숫자를 보인다. 공방의 기술 명령·대사·실행 창이 그 이름과 진행률을 보이고, 실행하면 임무실적에 더해진다. 자료 없이 부르면 되돌림. 1 성공, -1 잘못된 인자 |
+| 140 | `SetChronicleEvent` | 대상은 슬롯 0~4. 실행 가능 비트 0, 종류는 비트 8~15, 설명 GameMsg 키는 상위 32비트. UTF-16 묶음명과 사건명은 각각 널 종료 및 64자 이하. 비트 1이 켜지면 앞에 u16 6개(버전 1, 대표무장 3칸, 기한 연도, 월)를 보냅니다. 0/0은 무기한. 비트 2가 켜지면 제목 뒤에 널 종료한 결과 미리보기 한 줄(최대 150자)을 추가합니다. 비트 3이 켜지면 그 뒤에 조건을 [충족 여부 u16(1·0), 널 종료 문구(279자까지)] 꼴로 32개까지 잇습니다. 빈 페이로드는 등록 해제 실행 가능하면 연의전 창뿐 아니라 도시 화면 연의전 띠의 「실행가능」 숫자에도 셉니다. |
+| 141 | `ReadChronicleEventDone` | 그 칸 사건이 이 판에서 완료됐으면 1, 아니면 0 |
+| 142 | `RearmChronicleEvent` | 그 칸 사건의 완료를 지워 다시 실행하게 함. 다음 연의전 목록을 만들 때 적용 |
+| 143 | `PlayEventTalk` | 화자 이름과 대사를 모드 메시지 창에 표시하도록 예약하고 반환합니다. ChronicleEventRun·Resume 및 닫히는 창의 Closing에서 사용합니다. 기존 u16 줄 형식, 64줄·줄당 150자 한도를 유지합니다. 배경·음악·표정 인자는 메시지 창 렌더링에 적용하지 않습니다. 진행 불가 상태는 -8 |
+| 144 | `PlayChronicleScene` | 원작 EventView에 두 인물 장면을 예약합니다. 대상은 SDK가 배정한 UI 번호이며 종료 시 `ChronicleSceneClosed`(owner = 그 번호, 값 1이면 모든 줄을 보임)로 돌아옵니다. 인자는 장소 \| 배경음 << 16 \| 칸 << 32, 자료는 `PlayEventTalk`과 같은 u16 줄 형식입니다. 1~10줄, 줄당 150자, 인물 번호는 1~5199 또는 9051(주인공). 잘못된 인자는 -1 |
+| 145 | `ShowChronicleResult` | 원작 연의전 결과창(0x681510)을 예약합니다. 대상은 SDK가 배정한 UI 번호, 인자는 칸(0~4), 자료는 NUL로 끝나는 UTF-16 줄 1~16개(줄당 279자)입니다. 닫히면 `ChronicleSceneClosed`(owner = 그 번호, 값 1)로 돌아옵니다. 잘못된 인자는 -1 |
+| 146 | `HoldChronicleScreen` | 대상 칸의 각본이 도는 동안 연의전 화면(걸음 함수 0x17D4030)의 단계 4를 붙듭니다. 인자 1이면 붙들고 도시 화면을 끄며, 0이면 놓고 도시 화면을 되살립니다. 판이 바뀌면 스스로 풀립니다. 판 밖이면 -2 |
 

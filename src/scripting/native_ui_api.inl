@@ -199,6 +199,24 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     return session.input_result.size();
   }
 
+  if (operation == Operation::CloseDialog && argument == -1) {
+    if (!target || target > INT32_MAX || data || bytes)
+      return -1;
+    // Detach can be raised by another owner's Closing callback. A buried or
+    // still-constructing page is cancelled when it next owns the input layer.
+    for (const auto &page : session.frames) {
+      if (page->script_owner != static_cast<int>(target))
+        continue;
+      if (!page->owned_event_page)
+        return -8;
+      page->owner_detached = true;
+      if (page.get() == &session.frame())
+        cancel_detached_event_page(*page);
+      break;
+    }
+    return 0;
+  }
+
   if (script_callback_event == scripting::Event::Closing || script_callback_event == scripting::Event::Closed)
     return -8;
 
@@ -226,10 +244,29 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
   }
 
   if (operation == Operation::ShowDialog) {
-    if (!data || bytes != sizeof(scripting::DialogSpec) || session.frames.size() >= 16 || session.text_input_open)
+    if (!data || bytes != sizeof(scripting::DialogSpec))
       return -1;
-
     const auto &spec = *static_cast<const scripting::DialogSpec *>(data);
+    if (spec.padding == owned_event_page_flag) {
+      // A logic callback can run while a different thread owns an open modal.
+      // Only UI entry/interaction or the post-pop continuation can enqueue its successor.
+      using enum scripting::Event;
+      switch (script_callback_event) {
+      case ChronicleEventRun: case ChronicleSceneClosed: case Resume: case CouncilRoomReady: case Open: case MenuClick:
+      case WindowClick: case Click: case Select: case TreeClick: case BattleGroupPlaqueClicked:
+        break;
+      default:
+        return -8;
+      }
+      if (!native_ui_active.load(std::memory_order_acquire))
+        return -8;
+    }
+    if (session.frames.size() >= 16 || session.text_input_open)
+      return -1;
+    // The state is enqueued before its native layout is constructed. A second
+    // Show in the same callback cannot suspend that parent until it has a dialog.
+    if (!session.frames.empty() && !session.frame().dialog)
+      return -8;
 
     if (spec.owner <= 0 || static_cast<int>(spec.kind) < 0 || static_cast<int>(spec.kind) > 8 || spec.count < 0 ||
         spec.count > ((spec.kind == DialogKind::List || spec.kind == DialogKind::MultiSelect) ? 8192 : 64) ||

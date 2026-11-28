@@ -2,7 +2,7 @@
   "id": "s8.pungun",
   "name": "풍운",
   "version": "1.1.0",
-  "apiVersion": 22,
+  "apiVersion": 23,
   "runtime": "jit",
   "entry": "S8.Titles.dll",
   "type": "S8.Titles.TitleMod",

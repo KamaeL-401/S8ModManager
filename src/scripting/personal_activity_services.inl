@@ -10,9 +10,22 @@ void dispatch_personal_activity(Event event, int officer, int value, std::uint64
       return;
   }
 
+  // PlayerReady 는 모드가 창을 열라고 보내는 신호다. 메뉴 누름처럼 UI 모임을 켜 두어야 일람표가 줄 고르기·결정을 받는다
+  // (안 켜면 줄을 누르는 즉시 닫히고 결과가 오지 않는다, 2026-11-28 평정 진입 전투단 창설에서 확인).
+  bool opened_session = false;
+  if (event == Event::PlayerReady && !native_ui_active.load(std::memory_order_acquire)) {
+    std::lock_guard lock(native_ui_mutex);
+    if (native_ui_publication.ready) {
+      native_ui_session.source = native_ui_publication;
+      native_ui_active.store(true, std::memory_order_release);
+      opened_session = true;
+    }
+  }
   LARGE_INTEGER started{}, finished{}, frequency{};
   QueryPerformanceCounter(&started);
   const bool success = dispatch_mod_event(event, officer, value);
+  if (opened_session && native_ui_session.frames.empty() && !council_room_active())
+    native_ui_active.store(false, std::memory_order_release);
   QueryPerformanceCounter(&finished);
   QueryPerformanceFrequency(&frequency);
 
@@ -30,12 +43,13 @@ void dispatch_personal_activity(Event event, int officer, int value, std::uint64
 // The player's domestic actions: 개간 1, 상업 11, 성문 보수 21, 치안 31, 기술 41. Each was
 // measured to finish here and return to CityStateCommandMain; AI officers' actions use
 // the same execution function but never this state.
-void add_work_research_record(void *officer, int category);
-void end_work_research_run();
 
 bool is_domestic_activity(int category) {
   return category == 1 || category == 11 || category == 21 || category == 31 || category == 41;
 }
+
+void add_work_research_record(void *officer, int category);
+void end_work_research_run();
 
 void domestic_activity_step(void *state) {
   void *activity = native_field<void *>(state, 0x20);

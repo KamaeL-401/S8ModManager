@@ -35,6 +35,7 @@ thread_local bool opening_private_recruitment = false;
 void *private_recruitment_scene = nullptr;
 
 void update_sortie_private_troops(void *scene);
+void update_sortie_battle_group(void *scene);
 
 void native_sortie_detail_layout(void *scene, void *argument) {
   reinterpret_cast<void (*)(void *, void *)>(sortie_detail_layout_hook.original)(scene, argument);
@@ -83,6 +84,7 @@ void native_sortie_detail_layout(void *scene, void *argument) {
     move(panes[117], 342.0f, 738.0f);
   }
   update_sortie_private_troops(scene);
+  update_sortie_battle_group(scene);
 }
 
 void native_recruitment_update(void *scene) {
@@ -539,6 +541,20 @@ bool ensure_application(bool refresh = false) {
 void work_window_slots(void *pane, const void *slots, void *owner);
 bool work_card_slot_list(void *group, const NativeMenuControl *controls, void *owner);
 void refresh_work_research_command(void *layout);
+extern bool work_research_button;
+constexpr std::uint16_t work_research_button_id = 0xFF20; // 공방 「연구」, outside the mod menus' 0xFF00~0xFF1F
+bool work_research_assigned();
+void label_work_research_button(void *button);
+void launch_work_research(void *callback, void (*original)(void *, void **));
+void work_command_pressed();
+// 구주의 번영 공사 중인 시설의 「건설」과 빈 판(city_facility_sites.inl).
+constexpr std::uint16_t construction_button_id = 0xFF21;
+void launch_construction_run(void *callback, void **argument, void (*original)(void *, void **));
+const wchar_t *construction_reason(void *button);
+std::uint8_t construction_menu(void *button);
+void steer_city_spare(void *panel);
+void refresh_city_site(void *layout);
+extern void *city_updating;
 
 // 도시정보 「기본」 쪽(칸 표 2700508, 50칸). 2026-11-26 칸 표 기록으로 본 배치(쪽 좌표, 줄 간격 40):
 //   24 금 칸(금·계절수입·계절지출·계절수지), 12 군량 칸(y 570, 높이 182): 13·14 군량, 16·17 연수입, 18 구분선,
@@ -752,9 +768,49 @@ void hide_ui_part(std::byte *group, int id) {
   }
 }
 
-void append_facility_commands(void *layout, MenuSurface surface, int first_id) {
+// Puts a mod command on a free CityUILayoutCommandListBtn: its id, its label, nothing of another facility's.
+void claim_facility_button(void *button, int id, const wchar_t *label, bool enabled) {
+  // Reserved command IDs stay outside the engine's action/cost/availability tables.
+  native_field<std::uint16_t>(button, 0x288) = static_cast<std::uint16_t>(id);
+  native_field<int>(button, 0x298) = 0;
+  auto *group = static_cast<std::byte *>(button) + 0x140;
+  reinterpret_cast<void (*)(void *, int, const wchar_t *, bool)>(native_ui_module + 0x1D17190)(group, 0x17, label,
+                                                                                                 true);
+  const auto lookup = reinterpret_cast<void *(*)(void *, int)>(native_ui_module + 0x1D15440);
+  void *caption = lookup(group, 0x17);
+  if (caption)
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(caption, 0x32);
+
+  // A reused slot may still contain costs or a condition badge from another facility.
+  for (const int part : {0x18, 0x19, 0x1A})
+    hide_ui_part(group, part);
+  if (void *badge = native_field<void *>(button, 0x290)) {
+    auto *vtable = native_field<std::uintptr_t *>(badge, 0);
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(badge, false);
+  }
+
+  auto *vtable = native_field<std::uintptr_t *>(button, 0);
+  reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, enabled);
+  reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(button, true);
+}
+
+// The next free button at or after slot (the facility builder's own commands are below 0xA6), or 8.
+int free_facility_slot(void *layout, int slot, void **button) {
+  for (; slot < 8; ++slot) {
+    *button = native_field<void *>(layout, 0x1A0 + slot * sizeof(void *));
+    if (*button && native_field<std::uint16_t>(*button, 0x288) >= 0xA6)
+      break;
+  }
+  return slot;
+}
+
+// Returns the slot after the last one it claimed.
+int append_facility_commands(void *layout, MenuSurface surface, int first_id) {
   if (!ensure_application(true))
-    return;
+    return 0;
+
+  // 행동력처럼 수시로 바뀌는 값으로 메뉴를 흐리게 할 수 있게, 붙이기 전에 모드에 알린다.
+  dispatch_mod_event(Event::FacilityMenuOpening, 0, static_cast<int>(surface));
 
   // CityUILayoutCommandList owns eight pre-created CityUILayoutCommandListBtn objects.
   // The facility builder has filled the original commands; only unused slots are claimed.
@@ -767,38 +823,14 @@ void append_facility_commands(void *layout, MenuSurface surface, int first_id) {
     if (item.hidden)
       continue;
     void *button = nullptr;
-    for (; slot < 8; ++slot) {
-      button = native_field<void *>(layout, 0x1A0 + slot * sizeof(void *));
-      if (button && native_field<std::uint16_t>(button, 0x288) >= 0xA6)
-        break;
-    }
+    slot = free_facility_slot(layout, slot, &button);
     if (slot == 8)
       continue;
 
-    // Reserved command IDs stay outside the engine's action/cost/availability tables.
     item.native_id = first_id + slot++;
-    native_field<std::uint16_t>(button, 0x288) = static_cast<std::uint16_t>(item.native_id);
-    native_field<int>(button, 0x298) = 0;
-    auto *group = static_cast<std::byte *>(button) + 0x140;
-    reinterpret_cast<void (*)(void *, int, const wchar_t *, bool)>(native_ui_module + 0x1D17190)(
-        group, 0x17, item.label.c_str(), true);
-    const auto lookup = reinterpret_cast<void *(*)(void *, int)>(native_ui_module + 0x1D15440);
-    void *caption = lookup(group, 0x17);
-    if (caption)
-      reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(caption, 0x32);
-
-    // A reused slot may still contain costs or a condition badge from another facility.
-    for (const int id : {0x18, 0x19, 0x1A})
-      hide_ui_part(group, id);
-    if (void *badge = native_field<void *>(button, 0x290)) {
-      auto *vtable = native_field<std::uintptr_t *>(badge, 0);
-      reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(badge, false);
-    }
-
-    auto *vtable = native_field<std::uintptr_t *>(button, 0);
-    reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, !item.disabled);
-    reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(button, true);
+    claim_facility_button(button, item.native_id, item.label.c_str(), !item.disabled);
   }
+  return slot;
 }
 
 void native_palace_commands(void *layout, void *city) {
@@ -824,13 +856,22 @@ void native_tavern_commands(void *layout, void *city) {
 // 공방(시설 6). Scripted_World_Events.md 의 시설 번호표 참조.
 void native_workshop_commands(void *layout, void *city) {
   reinterpret_cast<void (*)(void *, void *)>(workshop_menu_hook.original)(layout, city);
-  append_facility_commands(layout, MenuSurface::Workshop, 0xFF18);
+  const int slot = append_facility_commands(layout, MenuSurface::Workshop, 0xFF18);
+  // 풍운의 「연구」: 맡은 연구에 따라 그 연구를 실행한다(work_research_tab.inl).
+  void *button = nullptr;
+  if (work_research_button && free_facility_slot(layout, slot, &button) < 8) {
+    claim_facility_button(button, work_research_button_id, L"연구", work_research_assigned());
+    label_work_research_button(button);
+  }
 }
 
 // 시설 명령 단추에 번호와 이름을 넣는 게임 함수. 모드 의뢰의 단추는 장면 이름 대신 의뢰 제목을 쓴다.
 ui_detail::Hook facility_command_label_hook{};
+void *workshop_label_context = nullptr; // what the workshop's builder hands its 기술 button (rdx), kept for 「연구」
 void native_facility_command_label(void *button, void *unused, std::uint16_t id, const wchar_t *text,
                                    std::uint8_t command) {
+  if (id == 0x53)
+    workshop_label_context = unused;
   const TavernRequestEntry *request = nullptr;
   if (title_request_slot(id, &request) >= 0)
     text = request->title.c_str();
@@ -911,7 +952,7 @@ std::uintptr_t native_city_facility_step(std::uintptr_t state, std::uintptr_t b,
 
 // 시설 명령 목록의 마우스 올림(16E830). 원본은 올린 버튼의 명령 번호를 목록 +0x2A8 의 글 함수에 넘겨 받은 글을
 // 설명 띠(목록 +0x1E0)에 쓰고 보이며, 글이 없으면 띠를 숨긴다. 모드 메뉴 번호(0xFF00~)는 글이 없어 숨겨지므로,
-// 고를 수 없게 한 모드 메뉴에 까닭이 있으면 원본 뒤에 그 글을 띠에 쓰고 보인다. 목록이 열리거나 닫히는
+// 모드 메뉴에 설명 글(고를 수 없을 때는 그 까닭)이 있으면 원본 뒤에 그 글을 띠에 쓰고 보인다. 목록이 열리거나 닫히는
 // 중(+0xA8 상태 이름이 둘 중 하나)이면 원본처럼 건드리지 않는다.
 void native_city_command_hovered(void *callback, void **argument) {
   reinterpret_cast<void (*)(void *, void **)>(city_command_hover_hook.original)(callback, argument);
@@ -931,8 +972,27 @@ void native_city_command_hovered(void *callback, void **argument) {
   if (!listed)
     return;
   const int command = native_field<std::uint16_t>(button, 0x288);
+  if (command == construction_button_id) {
+    const bool enabled = (native_field<std::uint32_t>(button, 0x40) & 4) != 0;
+    const wchar_t *reason = construction_reason(button);
+    auto *vtable = native_field<std::uintptr_t *>(strip, 0);
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x240 / 8])(
+        strip, reason && *reason && (!enabled || construction_menu(button) == 4)
+                   ? reason
+                   : L"이 시설의 공사를 진행합니다. 정치가 높을수록 많이 나아갑니다.");
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(strip, true);
+    return;
+  }
+  if (command == work_research_button_id) {
+    auto *vtable = native_field<std::uintptr_t *>(strip, 0);
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x240 / 8])(
+        strip, work_research_assigned() ? L"이번 분기에 맡은 연구를 실행합니다."
+                                        : L"이번 분기에 맡은 연구가 없습니다. 임무지원의 고급 연구에 지원하십시오.");
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(strip, true);
+    return;
+  }
   for (const auto &item : menu_registrations)
-    if (item.native_id == command && item.disabled && !item.reason.empty()) {
+    if (item.native_id == command && !item.reason.empty()) {
       auto *vtable = native_field<std::uintptr_t *>(strip, 0);
       reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x240 / 8])(strip, item.reason.c_str());
       reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(strip, true);
@@ -947,6 +1007,18 @@ void native_city_command_clicked(void *callback, void **argument) {
     return;
   }
   const auto id = native_field<std::uint16_t>(button, 0x288);
+  work_command_pressed();
+  if (id == construction_button_id) {
+    if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
+      launch_construction_run(callback, argument,
+                              reinterpret_cast<void (*)(void *, void **)>(city_command_click_hook.original));
+    return;
+  }
+  if (id == work_research_button_id) {
+    if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
+      launch_work_research(callback, reinterpret_cast<void (*)(void *, void **)>(city_command_click_hook.original));
+    return;
+  }
   if (title_request_slot(id) >= 0) {
     void *menu = native_field<void *>(callback, 8);
     facility_menu_held.store(menu, std::memory_order_release);
@@ -1042,7 +1114,10 @@ void native_title_layout_hidden(void *layout) {
 }
 
 void native_city_command_updated(void *layout) {
+  steer_city_spare(layout);
   reinterpret_cast<void (*)(void *)>(city_command_update_hook.original)(layout);
+  city_updating = nullptr;
+  refresh_city_site(layout);
   void *held = facility_menu_held.load(std::memory_order_acquire);
   if (held && native_field<void *>(layout, 0x1D8) == held &&
       native_field<std::uintptr_t>(layout, 0) == native_ui_module + 0x25E5250) {
@@ -1145,8 +1220,6 @@ bool install_native_menu_hooks() {
                            {0x1B3EBF0, reinterpret_cast<void *>(&native_title_layout_hidden), &title_layout_hide_hook},
                            {0x160B490, reinterpret_cast<void *>(&native_facility_command_label),
                             &facility_command_label_hook},
-                           {0x1846C40, reinterpret_cast<void *>(&native_city_facility_step),
-                            &city_facility_step_hook},
                            {0x1D04F90, reinterpret_cast<void *>(&native_menu_navigation), &navigation_hook},
                            {0x1614780, reinterpret_cast<void *>(&native_officer_tabs), &officer_tabs_hook},
                            {0x173A10, reinterpret_cast<void *>(&native_officer_tab_changed), &officer_tab_changed_hook},

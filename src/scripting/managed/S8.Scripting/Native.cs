@@ -93,7 +93,14 @@ public enum ScriptEvent
     UnitReturned,
     WorkResearchRequested,
     RecruitmentConfirmed,
-    CouncilRecruitmentReported
+    CouncilRecruitmentReported,
+    BattleGroupPlaqueClicked,
+    // 플레이어가 연의전 화면에서 모드 연의전 사건을 실행했다: owner = 칸(0~4). ChronicleEvents 를 보라.
+    ChronicleEventRun,
+    ChronicleSceneClosed,
+    // 시설 메뉴(궁성·사당·주점·공방)에 모드 메뉴를 붙이기 직전: value = MenuSurface.
+    // 여기서 SetMenuHidden·SetMenuDisabled 로 바꾼 상태가 지금 열리는 메뉴에 바로 쓰인다.
+    FacilityMenuOpening
 }
 
 internal enum Operation
@@ -230,7 +237,21 @@ internal enum Operation
     ReadCityWorkBalance,
     ReadOfficerSalary,
     SetWorkOrder,
-    ReadListOrder
+    ReadListOrder,
+    SetCityFacilityIcon,
+    SetCityFacilitySite,
+    SetConstructionRun,
+    SetCityDomesticBonus,
+    SetWorkDutyLabel,
+    SetCityMilitaryBonus,
+    SetBattleGroupPlaque,
+    SetChronicleEvent,
+    ReadChronicleEventDone,
+    RearmChronicleEvent,
+    PlayEventTalk,
+    PlayChronicleScene,
+    ShowChronicleResult,
+    HoldChronicleScreen
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -265,7 +286,7 @@ public static unsafe class Native
         {
             Operation.ShowBattlePersonality or Operation.ShowPersonality or Operation.QueueTacticActivation
                 => NativeCapability.GameData | NativeCapability.Ui,
-            Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult => NativeCapability.GameData | NativeCapability.Ui,
+            Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene or Operation.ShowChronicleResult or Operation.HoldChronicleScreen => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
             Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
             Operation.AddFriendshipTokens => NativeCapability.GameData,
@@ -284,7 +305,7 @@ public static unsafe class Native
             Operation.InspectMemory or Operation.ReadMemory or Operation.WriteMemory or Operation.GetSession
                 => NativeCapability.Memory,
             Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory or Operation.SetJewelForceMask or
-            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or Operation.SetRaidLethalBonus or Operation.SetDuelCardFloor or Operation.SetForceSoldierTypes or Operation.SetForcePublicOrderBonus or Operation.SetForceBuildingGuard or
+            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or Operation.SetRaidLethalBonus or Operation.SetDuelCardFloor or Operation.SetForceSoldierTypes or Operation.SetForcePublicOrderBonus or Operation.SetCityDomesticBonus or Operation.SetCityMilitaryBonus or Operation.SetBattleGroupPlaque or Operation.SetChronicleEvent or Operation.ReadChronicleEventDone or Operation.RearmChronicleEvent or Operation.SetForceBuildingGuard or
             Operation.WatchInspectionCost or Operation.AddInspectionCost or
             Operation.WatchRecruitment or Operation.TakeRecruits or Operation.ReadOfficerTroopCapacity or
             Operation.SetOfficerPrivates or Operation.ReadWorkGain or Operation.ReadCityWorkBalance or

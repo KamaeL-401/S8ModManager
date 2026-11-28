@@ -8,11 +8,15 @@
     <ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" />
     <None Update="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 배포 폴더의 assets 는 종류별 하위 폴더로 나눈다. 코드는 TitleMod.Asset() 이 같은 규칙으로 찾는다. -->
-    <None Update="assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json;assets\technique-*.json"
+    <None Update="assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json;assets\technique-*.json;assets\unique-facilities.json;assets\battle-groups.json;assets\battle-group-story.json;assets\rules.json"
           Link="assets\data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\resources\jewel_definitions.json" Link="assets\data\jewel_definitions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\*.g1t;assets\lineage-cost-digit-*.bin;assets\unique-title-art.zip;assets\lineage-battle-badges.zip"
           Link="assets\textures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 도시 화면 시설 아이콘(tools/scheme-title/build_city_icons.py): 열쇠마다 폴더 하나. -->
+    <None Remove="assets\city-icons\**" />
+    <None Include="assets\city-icons\**\*.g1t"
+          Link="assets\textures\city-icons\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\*.mesh;assets\wheel-cell-masks.zip;assets\lineage-ceremony-*.zip"
           Link="assets\models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\wheel-body.*.cso;assets\wheel-*.hlsl;assets\ceremony-mesh.hlsl;assets\reform-*.hlsl;assets\reform-*.cso"

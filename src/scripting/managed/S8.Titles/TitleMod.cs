@@ -137,7 +137,9 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnLoad()
     {
-        balance = TitleBalance.Load(Asset("balance.json"));
+        LoadUserSettings();
+        LoadSettingFiles();
+        RegisterSettingsTab();
         LoadIdealOverrides();
         RegisterTitleRequests();
         conditions = TitleCondition.Load(Asset("title-conditions.csv"));
@@ -252,6 +254,10 @@ public sealed partial class TitleMod : ScriptMod
         startLogoCanvas?.Close();
         reformMusic?.Dispose();
         reformMusic = null;
+        constructionMusic?.Dispose();
+        constructionMusic = null;
+        UnregisterConstructionSites();
+        UnregisterBattleGroups();
         OfficerDetailsTab.Unregister();
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();
@@ -816,8 +822,15 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
+        if (kind == ScriptEvent.Configure)
+            RegisterSettingsTab();
         if (HandleStartLogoEvent(kind, owner, value))
             return;
+        if (kind == ScriptEvent.BattleGroupPlaqueClicked)
+        {
+            OpenBattleGroupChoice((ushort)owner);
+            return;
+        }
         if (fundingCanvas?.Owner == owner)
         {
             if (kind == ScriptEvent.Closing)
@@ -951,6 +964,14 @@ public sealed partial class TitleMod : ScriptMod
             councilShareLine = null;
             if (line is not null)
                 EventEffects.Say(World, (ushort)value, line);
+            return;
+        }
+
+        // 행동력은 수시로 바뀌므로 주점 메뉴가 열릴 때마다 사병 모집·훈련의 흐림을 다시 정한다.
+        if (kind == ScriptEvent.FacilityMenuOpening)
+        {
+            if (value == (int)MenuSurface.Tavern)
+                RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey));
             return;
         }
 

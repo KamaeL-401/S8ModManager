@@ -3,7 +3,7 @@
   "name": "기재 3슬롯",
   "author": "여름의 미사곡",
   "version": "0.1.0",
-  "apiVersion": 22,
+  "apiVersion": 23,
   "runtime": "aot",
   "entry": "S8.TraitSlots.dll"
 }
