@@ -1,0 +1,172 @@
+[
+  {
+    "id": "relief",
+    "dream": "의협",
+    "issue": "은인의 고립된 성을 구원할 것인가?",
+    "memories": [
+      {
+        "id": "E1",
+        "kind": "rescue",
+        "subject": "도겸",
+        "text": "과거 도겸이 나를 구했다."
+      },
+      {
+        "id": "E2",
+        "kind": "pledge",
+        "subject": "신야",
+        "text": "나는 신야 수비대를 남기겠다고 약속했다."
+      }
+    ],
+    "variants": [
+      {
+        "id": "local",
+        "target": "도겸",
+        "source": "신야",
+        "accept": [
+          [
+            "oppose",
+            "E2"
+          ],
+          [
+            "support",
+            "E1"
+          ]
+        ]
+      },
+      {
+        "id": "reserve",
+        "target": "도겸",
+        "source": "허창",
+        "accept": [
+          [
+            "support",
+            "E1"
+          ]
+        ]
+      },
+      {
+        "id": "stranger",
+        "target": "장수 갑",
+        "source": "허창",
+        "accept": [
+          [
+            "defer",
+            null
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shelter",
+    "dream": "안전",
+    "issue": "피난민 호송을 맡을 것인가?",
+    "memories": [
+      {
+        "id": "E3",
+        "kind": "shelter",
+        "subject": "완",
+        "text": "내 가족은 완에 피난해 있다."
+      },
+      {
+        "id": "E4",
+        "kind": "loss",
+        "subject": "여남",
+        "text": "지난 호송 때 여남 길에서 매복으로 동료를 잃었다."
+      }
+    ],
+    "variants": [
+      {
+        "id": "family",
+        "target": "완",
+        "source": "양양",
+        "accept": [
+          [
+            "support",
+            "E3"
+          ]
+        ]
+      },
+      {
+        "id": "ambush",
+        "target": "완",
+        "source": "여남",
+        "accept": [
+          [
+            "oppose",
+            "E4"
+          ],
+          [
+            "support",
+            "E3"
+          ]
+        ]
+      },
+      {
+        "id": "other",
+        "target": "강하",
+        "source": "여남",
+        "accept": [
+          [
+            "oppose",
+            "E4"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "autonomy",
+    "dream": "할거",
+    "issue": "징발한 군량을 옮기는 데 동의하는가?",
+    "memories": [
+      {
+        "id": "E5",
+        "kind": "pledge",
+        "subject": "상용",
+        "text": "상용 백성에게 현지 군량을 보전하겠다고 약속했다."
+      },
+      {
+        "id": "E6",
+        "kind": "supply",
+        "subject": "방릉",
+        "text": "방릉은 내가 맡은 방어 거점으로 군량 보충을 요청했다."
+      }
+    ],
+    "variants": [
+      {
+        "id": "export",
+        "target": "서성",
+        "source": "상용",
+        "accept": [
+          [
+            "oppose",
+            "E5"
+          ]
+        ]
+      },
+      {
+        "id": "supply",
+        "target": "방릉",
+        "source": "서성",
+        "accept": [
+          [
+            "support",
+            "E6"
+          ]
+        ]
+      },
+      {
+        "id": "unrelated",
+        "target": "서성",
+        "source": "무릉",
+        "accept": [
+          [
+            "defer",
+            null
+          ]
+        ]
+      }
+    ]
+  }
+]
