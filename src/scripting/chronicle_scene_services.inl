@@ -13,6 +13,7 @@ struct ChronicleScenePlayback {
   std::uint64_t epoch{};
   unsigned seen{};
   int owner{};
+  std::uint32_t fade_result{};
 };
 
 std::mutex scene_mutex;
@@ -65,20 +66,24 @@ void finish_chronicle_scene(const std::shared_ptr<ChronicleScenePlayback> &scene
     if (native_ui_publication.ready)
       native_ui_session.source = native_ui_publication;
   }
-  // Original script callers lift EventView's full-screen fade when it closes.
-  // An independently queued scene must release it before displaying its successor.
-  auto *fade = reinterpret_cast<void *(*)()>(native_ui_module + 0xF740)();
-  const int before = native_field<int>(fade, 8);
-  reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
-  wchar_t trace[120]{};
-  swprintf_s(trace, L"[ChronicleScene] owner=%d lines=%u fade=%d->%d", scene->owner, scene->seen, before, native_field<int>(fade, 8));
-  log_trait(trace);
   const bool active = native_ui_active.exchange(true);
   dispatch_mod_event(Event::ChronicleSceneClosed, scene->owner, read ? 1 : 0);
   log_trait(L"[ChronicleScene] close continuation returned");
+  // EventView 는 닫힐 때 화면을 검게 덮은 채로 둔다. 각본이 바로 다음 장면을 이었으면 그대로 두고(사이에 빈 하늘이
+  // 비치지 않게), 일람·결과창으로 넘어갔거나 끝났을 때만 원작 호출자처럼 밝힌다.
+  bool chained = false;
+  {
+    std::lock_guard lock(scene_mutex);
+    chained = playing_scene != nullptr;
+  }
+  if (!chained)
+    reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
   if (!active && native_ui_session.frames.empty() && !council_room_active())
     native_ui_active.store(false);
 }
+
+std::atomic<std::uint64_t> chronicle_hold_epoch{0}; // 붙든 판의 번호, 0 이면 안 붙듦
+void show_city_view(bool visible);
 
 std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, const void *data, size_t bytes) {
   if (!owner || owner > INT_MAX || (argument >> 32) >= mod_chronicle_slots || !data || !bytes || bytes % 2)
@@ -169,10 +174,46 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
     void *context;
     std::uint32_t first, second;
   } request{static_cast<std::uint16_t>(mod_chronicle_first_event + (argument >> 32)), 0, scene_xl, 3, 0, nullptr, 0, 1};
-  std::function<void()> closed = [scene] { finish_chronicle_scene(scene); };
-  static_assert(sizeof(closed) == 0x40 && offsetof(ViewRequest, context) == 0x10);
-  using QueueView = void (*)(void *, void *, ViewRequest *, std::function<void()> *);
-  reinterpret_cast<QueueView>(native_ui_module + 0x669200)(state_manager, nullptr, &request, &closed);
+  static_assert(sizeof(std::function<void()>) == 0x40 && offsetof(ViewRequest, context) == 0x10);
+  auto open = [scene, request]() mutable {
+    {
+      std::lock_guard lock(scene_mutex);
+      if (scene != playing_scene)
+        return;
+    }
+    // 도시 화면은 검게 덮인 뒤에 끈다. 먼저 끄면 덮이는 동안 빈 하늘이 보인다.
+    if (chronicle_hold_epoch.load())
+      show_city_view(false);
+    std::function<void()> closed = [scene] { finish_chronicle_scene(scene); };
+    using QueueView = void (*)(void *, void *, ViewRequest *, std::function<void()> *);
+    auto *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+    reinterpret_cast<QueueView>(native_ui_module + 0x669200)(manager, nullptr, &request, &closed);
+  };
+  // 원작 사건 실행 함수(0x1B966C0)는 장면을 열기 전에 화면을 0.2초 동안 검게 덮는다(0x127430). EventView 는 그 안에서
+  // 배경과 인물을 읽고 한꺼번에 밝힌다. 덮지 않고 열면 글이 먼저 나오고 인물은 2~3초 뒤에야 뜬다.
+  // 0x127430 은 논리 스레드를 멈춰 기다리므로, 어둡게 하기와 기다림 상태 예약(0x127690)만 따로 부른다.
+  constexpr unsigned fade_ms = 200;
+  auto *fade = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0xF740)();
+  const auto fade_state = fade ? native_field<std::uint32_t>(fade, 8) : 4u;
+  if (fade_state == 4 || fade_state <= 1) {
+    open();
+    return 0;
+  }
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1D0F360)(fade);
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1D0F2D0)(fade);
+  auto *screen = native_field<std::byte *>(fade, 0);
+  auto *level = reinterpret_cast<std::uint32_t *>(screen + 0x1C0);
+  reinterpret_cast<void (*)(void *, unsigned, std::uint32_t *)>(native_ui_module + 0x1629440)(screen, fade_ms, level);
+  native_field<std::uint32_t>(fade, 8) = *level == 0 ? 1 : 0;
+  struct WaitRequest {
+    std::uint32_t ms, pad;
+    std::uint32_t *result;
+    std::uint32_t mode, pad2;
+  } wait{fade_ms, 0, &scene->fade_result, 0, 0};
+  std::function<void()> faded = open;
+  using QueueWait = void (*)(void *, const char *, WaitRequest *, std::function<void()> *);
+  reinterpret_cast<QueueWait>(native_ui_module + 0x127690)(
+      state_manager, reinterpret_cast<const char *>(native_ui_module + 0x25C3AD0), &wait, &faded);
   return 0;
 }
 
@@ -181,7 +222,6 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
 // 각본은 장면·일람을 하나씩 화면 차례에 넣어서 그 사이마다 연의전 화면이 맨 위가 된다. 그 틈에 넘어가면 다음 장면
 // 위로 「연의전」 제목이 뜨고 화면 정리가 꼬인다(2026-11-28 시험). 그래서 각본이 끝날 때까지 단계 4 를 붙든다.
 ui_detail::Hook chronicle_command_hook{};
-std::atomic<std::uint64_t> chronicle_hold_epoch{0}; // 붙든 판의 번호, 0 이면 안 붙듦
 
 // 원작 장면 실행기(0x1B966C0)는 사건 앞에서 도시 화면을 감추고(0x1808E40(view, 0), 0x1B96BA7) 끝에서
 // view->vt[0x20]() 뒤 다시 켠다(0x1B9717C). 장면 창만 직접 띄우면 도시가 꺼진 채 남아 안개만 보인다.
@@ -191,6 +231,8 @@ void show_city_view(bool visible) {
     return;
   // 끄면 0x1808E40 이 객체를 관리자 +0 에서 +8 로 옮겨 둔다. 되살릴 때는 거기서 꺼낸다.
   auto *view = native_field<void *>(manager, 0);
+  if (view && visible)
+    return; // 끈 적이 없다
   if (!view && visible)
     view = native_field<void *>(manager, 8);
   if (!view)
@@ -211,8 +253,9 @@ std::int64_t hold_chronicle_screen(std::uint64_t slot, std::int64_t held) {
     if (held)
       epoch = game_publication.epoch;
   }
-  if (held || chronicle_hold_epoch.load())
-    show_city_view(!held);
+  // 붙들 때는 도시 화면을 그대로 둔다. 장면이 열릴 때 검게 덮인 뒤에 끈다(play_chronicle_scene).
+  if (!held && chronicle_hold_epoch.load())
+    show_city_view(true);
   chronicle_hold_epoch.store(epoch);
   return 0;
 }
