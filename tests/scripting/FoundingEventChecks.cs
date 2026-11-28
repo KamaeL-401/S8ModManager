@@ -14,12 +14,21 @@ internal static unsafe class FoundingEventChecks
     private static int nextOwner, grants, rearms, rawTalkCalls, rejectedPages;
     private static bool inForce, done, rejectNextPage, sawProtagonistRegistration, sawResultPreview;
     private static bool sampleDone, sampleListed, held;
+    private static GameWorld? live;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long Invoke(int op, ulong target, long argument, void* data, uint bytes)
     {
         switch ((Operation)op)
         {
+            case Operation.GetWorldContext:
+                // 게임처럼 지금 판을 그대로 알려 준다. 0 을 돌려주면 도시를 찾는 코드가 판이 끝난 줄 안다.
+                if (data != null && bytes >= 16 && live is { SessionId: not 0 } current)
+                {
+                    *(ulong*)data = current.SessionId;
+                    ((ushort*)data)[4] = 254;
+                }
+                return 0;
             case Operation.NewUiId:
                 return ++nextOwner;
             case Operation.ResolveOfficer:
@@ -136,6 +145,7 @@ internal static unsafe class FoundingEventChecks
         var register = type.GetMethod("RegisterProtagonistBattleGroupEvent", hidden)!.CreateDelegate<Action>(mod);
         var unregister = type.GetMethod("UnregisterProtagonistBattleGroupEvent", hidden)!.CreateDelegate<Action>(mod);
         var world = application.World;
+        live = world;
         var events = world.Events;
         void Start() { done = true; Check(events.DispatchChronicleRun(0), "No session listener for founding slot 0."); }
         void Close(int value)

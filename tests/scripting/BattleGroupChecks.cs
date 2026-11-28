@@ -124,6 +124,17 @@ internal static class BattleGroupChecks
             "가진 고유 시설 도시의 전투단만 나와야 합니다.");
         checks += 1;
 
+        // AI 세력: 병과가 맞고 아직 안 쥐인 첫 전투단만 쥐다.
+        var aiOwned = BattleGroups.UniqueGroupsOf(table, [3, 5, 44]).ToArray();
+        var aiClaims = new HashSet<string>();
+        Expect(BattleGroups.AiChoice(aiOwned, 5, group => aiClaims.Add(group.Key))?.Name == "백마의종", "AI 기병은 백마의종을 쥐어야 합니다.");
+        Expect(BattleGroups.AiChoice(aiOwned, 5, group => aiClaims.Add(group.Key)) is null, "같은 전투단을 두 AI 부대가 쥐면 안 됩니다.");
+        Expect(BattleGroups.AiChoice(aiOwned, 1, group => aiClaims.Add(group.Key))?.Name == "선등사", "AI 보병은 선등사를 쥐어야 합니다.");
+        Expect(BattleGroups.AiChoice(aiOwned, 13, group => aiClaims.Add(group.Key))?.Name == "금범적" && aiClaims.Count == 3,
+            "AI 함선은 금범적을 쥐어야 합니다.");
+        Expect(BattleGroups.AiChoice([hefei], 5, _ => true) is null, "AI 는 주인공 전투단을 쓰지 않습니다.");
+        checks += 5;
+
         // 주인공 고르기는 한 번만, 강화는 ★3 까지.
         var chosen = BattleGroups.ChooseProtagonist(new BattleGroupState(), hefei);
         Expect(chosen.ProtagonistKey == "hefei" && chosen.ProtagonistLevel == 1, "고르면 ★1 이어야 합니다.");

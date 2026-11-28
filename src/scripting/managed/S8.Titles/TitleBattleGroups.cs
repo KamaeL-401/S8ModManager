@@ -22,6 +22,7 @@ public sealed partial class TitleMod
         World.BattleStatRequested += ApplyBattleGroups;
         World.SessionStarted += RefreshBattleGroupsOnSession;
         World.MonthChanged += RefreshBattleGroupsOnMonth;
+        World.MarchStarting += RefreshAiBattleGroupsOnMarch;
         RegisterBattleGroupWorkshop();
         RegisterProtagonistBattleGroupEvent();
         if (World.Date is not null)
@@ -33,6 +34,7 @@ public sealed partial class TitleMod
         World.BattleStatRequested -= ApplyBattleGroups;
         World.SessionStarted -= RefreshBattleGroupsOnSession;
         World.MonthChanged -= RefreshBattleGroupsOnMonth;
+        World.MarchStarting -= RefreshAiBattleGroupsOnMarch;
         UnregisterProtagonistBattleGroupEvent();
         World.ClearBattleGroupPlaques();
         battleGroupScene?.Dispose();
@@ -73,9 +75,46 @@ public sealed partial class TitleMod
                 units[leader] = (group, table.UniqueLevel);
         }
         battleGroupUnits = units;
+        RefreshAiBattleGroups();
         RefreshBattleGroupChronicle();
         PushBattleGroupPlaques(units);
         RefreshBattleGroupWorkshopMenu(table, state);
+    }
+
+    // AI 세력의 고유 시설 전투단(사용자 결정 2026-11-28). 플레이어 세력은 출진 화면에서 직접 붙이므로 뺀다.
+    // 세력 → 그 세력이 가진 도시의 전투단. 출진이 시작될 때마다 다시 세고, 그 출진에서 누가 무엇을 쥐었는지를 비운다.
+    private volatile IReadOnlyDictionary<byte, BattleGroupDefinition[]> aiBattleGroups = new Dictionary<byte, BattleGroupDefinition[]>();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ushort> aiBattleGroupClaims = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, BattleGroupDefinition> aiBattleGroupUnits = new();
+
+    private void RefreshAiBattleGroupsOnMarch(MarchInfo _) => RefreshAiBattleGroups();
+
+    private void RefreshAiBattleGroups()
+    {
+        aiBattleGroupClaims.Clear();
+        aiBattleGroupUnits.Clear();
+        if (GroupTable() is not { } table)
+            return;
+        byte? player = PlayerForce();
+        aiBattleGroups = table.Groups.Where(group => !group.Protagonist)
+            .Select(group => (Group: group, Force: CityForce(group.City)))
+            .Where(entry => entry.Force is { } force && force != player)
+            .GroupBy(entry => entry.Force!.Value)
+            .ToDictionary(owned => owned.Key, owned => owned.Select(entry => entry.Group).ToArray());
+    }
+
+    // 이 AI 부대장이 이번 출진에서 쓰는 전투단. 병종을 아는 첫 판정에서 쥐고, 그 출진이 끝날 때까지 그대로 둔다.
+    private BattleGroupDefinition? AiBattleGroupOf(BattleStatRequest request, ushort leader)
+    {
+        if (aiBattleGroupUnits.TryGetValue(leader, out var held))
+            return held;
+        var owned = aiBattleGroups;
+        if (owned.Count == 0 || request.Self.Troop == 0 || SchemeUnitForce(request) is not { } force ||
+            !owned.TryGetValue(force, out var groups) ||
+            BattleGroups.AiChoice(groups, request.Self.Troop, group => aiBattleGroupClaims.TryAdd(group.Key, leader)) is not { } pick)
+            return null;
+        ProbeSchemeBattle($"AI 전투단: 세력 {force} 부대장 {leader} {pick.Name}");
+        return aiBattleGroupUnits[leader] = pick;
     }
 
     // 부대장 → 마지막으로 본 병종. 전투 스레드와 화면 스레드가 함께 쓴다.
@@ -83,8 +122,14 @@ public sealed partial class TitleMod
 
     private void ApplyBattleGroups(BattleStatRequest request)
     {
-        if (request.Self.Officers.Count == 0 || !battleGroupUnits.TryGetValue(request.Self.Officers[0], out var unit))
+        if (request.Self.Officers.Count == 0)
             return;
+        if (!battleGroupUnits.TryGetValue(request.Self.Officers[0], out var unit))
+        {
+            if (GroupTable() is not { } table || AiBattleGroupOf(request, request.Self.Officers[0]) is not { } given)
+                return;
+            unit = (given, table.UniqueLevel);
+        }
         // 전법 목록을 만들 때(TacticGrant)는 장수만 알고 병종을 모른다. 같은 부대장의 앞선 판정(출진 상세 화면 포함)에서
         // 본 병종을 쓴다.
         ushort leader = request.Self.Officers[0];

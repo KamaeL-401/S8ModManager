@@ -175,6 +175,17 @@ public static class BattleGroups
     public static IEnumerable<BattleGroupDefinition> UniqueGroupsOf(BattleGroupTable table, IEnumerable<ushort> ownedCities) =>
         ownedCities.Select(table.OfCity).OfType<BattleGroupDefinition>();
 
+    // AI 세력의 부대가 쓸 고유 시설 전투단: 그 세력 것 가운데 병과가 맞고 아직 다른 부대가 쥐지 않은 첫 번째.
+    // 맞지 않는 병과에는 붙이지 않는다(절반 효과로 자리를 차지하지 않게). claim 은 쥐었으면 참을 돌려준다.
+    public static BattleGroupDefinition? AiChoice(IEnumerable<BattleGroupDefinition> owned, byte troop,
+        Func<BattleGroupDefinition, bool> claim)
+    {
+        foreach (var group in owned)
+            if (!group.Protagonist && Fits(group, troop) && claim(group))
+                return group;
+        return null;
+    }
+
     // 부대장에게 붙일 수 있는가: 주인공 전투단은 주인공 부대장만, 고유 시설 전투단은 그 세력 것이면 누구나.
     // 같은 전투단은 출진 한 번에 한 부대만(이미 다른 부대장에게 붙어 있으면 안 된다).
     public static string? Refusal(BattleGroupDefinition group, ushort leader, ushort? protagonist, bool forceOwns,
