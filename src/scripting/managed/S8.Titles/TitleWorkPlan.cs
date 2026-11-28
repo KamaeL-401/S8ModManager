@@ -13,6 +13,9 @@ public sealed partial class TitleMod
     // 도시 하나가 분기에 명할 수 있는 장수 수(네이티브 work_order_limit 과 같다).
     private const int WorkOrderLimit = 12;
 
+    // 임명 한 건의 도시 금(게임 설정 685840() +0x26C 의 기본값. 창의 1E9EFC0 이 임명 수 × 이 값을 도시 금과 견준다).
+    private const int WorkOrderCost = 50;
+
     private static readonly CityWork[] CityWorks =
         [CityWork.Farming, CityWork.Commerce, CityWork.Technology, CityWork.Repair, CityWork.PublicOrder];
 
@@ -81,8 +84,11 @@ public sealed partial class TitleMod
         var leaders = CityLeaders(context.City);
         var officers = everyone.Where(id => id != context.Officer && !leaders.Contains(id)).Select(WorkOfficerOf).ToList();
         var duty = LoadConstructionDuty();
-        var plan = WorkPlan.Plan(WorkCityOf(context.City, everyone, WorkOrdersFor(everyone, leaders), rooms, urgent,
-            ConstructionRooms(duty, context.City)), officers);
+        // 임명 한 건마다 도시 금이 든다. 금이 모자라면 창이 한도를 금 ÷ 임명비로 줄이고 「결정」을 막으므로,
+        // 낼 수 있는 수까지만 나눈다(우선순위 뒤쪽부터 빠진다).
+        int affordable = (int)Math.Min(World.City(context.City).Gold / WorkOrderCost, WorkOrderLimit);
+        var plan = WorkPlan.Plan(WorkCityOf(context.City, everyone, Math.Min(WorkOrdersFor(everyone, leaders), affordable),
+            rooms, urgent, ConstructionRooms(duty, context.City)), officers);
         foreach (var assignment in plan)
             if (assignment.Research is { } track)
                 state = SchemeResearch.Apply(state, context.Force, context.City, track, assignment.Officer);
