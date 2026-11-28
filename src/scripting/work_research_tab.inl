@@ -405,6 +405,8 @@ const wchar_t *native_officer_work_name(void *officer) {
   return reinterpret_cast<const wchar_t *(*)(void *)>(officer_work_name_hook.original)(officer);
 }
 
+void sync_city_spare_for_run(); // city_facility_sites.inl
+
 // 17983F0 numbers the works its own way: 기술 is 5 (15B6760 maps category 0x29 to it).
 const wchar_t *native_work_exec_name(std::uint8_t kind) {
   if (work_borrowed_kind(kind) && work_research_running())
@@ -417,7 +419,8 @@ const wchar_t *native_work_exec_name(std::uint8_t kind) {
 // those show its points instead of the city's 기술.
 void native_work_exec_person(void *window, void *officer, std::uint8_t category) {
   reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(work_exec_person_hook.original)(window, officer, category);
-  work_exec_open = true;
+  if (!std::exchange(work_exec_open, true) && construction_running)
+    sync_city_spare_for_run(); // 「건설」 실행 창이 떴다: 빈 판을 숨긴다
   if (!work_borrowed_category(category) || !window || officer != work_protagonist() || !work_research_running())
     return;
   auto *parts = static_cast<std::byte *>(window) + 0x140;
@@ -453,6 +456,8 @@ std::uintptr_t native_work_exec_exit(void *state, void *b, void *c, void *d) {
   if (std::exchange(work_research_caption, false))
     set_header_caption(nullptr, 0, false);
   work_exec_open = false;
+  if (construction_running)
+    sync_city_spare_for_run(); // 실행 창이 닫혔다: 숨겨 둔 빈 판을 되살린다
   // 결정을 누르면 실행(17A8B10)이 이 화면을 닫고 나서 값을 매긴다: 그 안에서는 아직 빌린 실행이므로 실행이 끝날 때
   // (end_work_research_run) 마친다. 취소로 닫히면 바로 마친다.
   if (work_research_run)

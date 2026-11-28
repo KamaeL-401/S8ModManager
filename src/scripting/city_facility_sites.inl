@@ -154,7 +154,8 @@ void dress_city_spare(void *panel, void *city, bool entered = false) {
   city_spare_dressing = 0;
   native_field<std::uint8_t>(panel, 0x294) = 1;
   if (entered) {
-    show_city_panel(panel, true);
+    // 「건설」 실행 창이 떠 있는 동안에는 숨긴다: 보이면 판의 아이콘과 명령이 실행 창 위에 겹쳐 남는다.
+    show_city_panel(panel, !(construction_running && work_exec_open));
     return;
   }
   native_field<std::int32_t>(panel, 0x290) = city_spare_idle;
@@ -400,6 +401,9 @@ const wchar_t *construction_reason(void *button) {
   const auto site = city_facility_sites.find(found->second);
   return site == city_facility_sites.end() ? nullptr : site->second.reason.c_str();
 }
+
+// 「건설」 실행 창이 열리고 닫힐 때 빈 판을 숨기고 되살린다(work_research_tab.inl 이 부른다).
+void sync_city_spare_for_run() { sync_city_spare(); }
 
 // 「건설」을 눌렀다: 모드에 묻고(WorkResearchRequested 16, 카드 = 시설, 장수 자리 = 도시), 실행 값을 받으면 그 단추를
 // 잠시 기술(0x53)로 바꿔 게임의 기술 실행에 들어간다. 실행 화면이 닫히면 end_work_research_launch 가 연구 값을 되돌린다.
