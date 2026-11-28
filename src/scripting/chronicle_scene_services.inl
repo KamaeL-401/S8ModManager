@@ -45,6 +45,9 @@ const wchar_t *chronicle_scene_line(std::uint32_t key) {
   return result.c_str();
 }
 
+std::atomic<std::uint64_t> chronicle_hold_epoch{0}; // 붙든 판의 번호, 0 이면 안 붙듦
+void show_city_view(bool visible);
+
 void finish_chronicle_scene(const std::shared_ptr<ChronicleScenePlayback> &scene) {
   bool read = false;
   {
@@ -76,14 +79,15 @@ void finish_chronicle_scene(const std::shared_ptr<ChronicleScenePlayback> &scene
     std::lock_guard lock(scene_mutex);
     chained = playing_scene != nullptr;
   }
-  if (!chained)
+  if (!chained) {
+    // 일람·결과창 뒤가 빈 하늘이 되지 않게, 밝히기 전에 도시 화면을 되살린다. 다음 장면이 열릴 때 다시 끈다.
+    if (chronicle_hold_epoch.load())
+      show_city_view(true);
     reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
+  }
   if (!active && native_ui_session.frames.empty() && !council_room_active())
     native_ui_active.store(false);
 }
-
-std::atomic<std::uint64_t> chronicle_hold_epoch{0}; // 붙든 판의 번호, 0 이면 안 붙듦
-void show_city_view(bool visible);
 
 std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, const void *data, size_t bytes) {
   if (!owner || owner > INT_MAX || (argument >> 32) >= mod_chronicle_slots || !data || !bytes || bytes % 2)

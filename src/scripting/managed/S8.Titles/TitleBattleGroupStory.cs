@@ -71,10 +71,6 @@ public sealed partial class TitleMod
                 ]
             };
 
-        // 일람과 결과창 뒤에는 건설 화면과 같은 바탕 그림을 깐다.
-        protected override ReadOnlyMemory<byte> Backdrop =>
-            File.Exists(mod.Asset("construction-landscape.g1t")) ? File.ReadAllBytes(mod.Asset("construction-landscape.g1t")) : default;
-
         protected override IEnumerable<ChronicleStep> Run(GameWorld world)
         {
             if (world.Protagonist?.GetComponent<OfficerComponent>() is not { } hero)

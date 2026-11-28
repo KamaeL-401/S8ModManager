@@ -80,6 +80,8 @@
     <Copy SourceFiles="$(MSBuildThisFileDirectory)managed\S8.ManagerMod\mod.json" DestinationFolder="$(S8ManagerModDir)" />
     <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\resources\effect_definitions.json" DestinationFolder="$(S8EditorsModDir)assets" />
     <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\resources\jewel_definitions.json" DestinationFolder="$(S8EditorsModDir)assets" />
+    <!-- 연의전 각본의 기본 뒷배경(건설 화면 바탕 그림). 자산은 저장소에 없으므로 있을 때만 넣는다. -->
+    <Copy Condition="Exists('$(MSBuildThisFileDirectory)managed\S8.Titles\assets\construction-landscape.g1t')" SourceFiles="$(MSBuildThisFileDirectory)managed\S8.Titles\assets\construction-landscape.g1t" DestinationFiles="$(OutDir)scripts\chronicle-backdrop.g1t" SkipUnchangedFiles="true" />
     <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.Scripting.Host\S8.Scripting.Host.csproj&quot; -c $(Configuration) -o &quot;$(OutDir)scripts&quot; --nologo" />
     <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.GameScripts\S8.GameScripts.csproj&quot; -c $(Configuration) -o &quot;$(S8EditorsModDir.TrimEnd('\'))&quot; --nologo" />
     <Exec Command="dotnet build &quot;$(MSBuildThisFileDirectory)managed\S8.ManagerMod\S8.ManagerMod.csproj&quot; -c $(Configuration) -o &quot;$(S8ManagerModDir.TrimEnd('\'))&quot; --nologo" />

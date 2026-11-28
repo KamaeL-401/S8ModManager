@@ -114,8 +114,16 @@ public abstract class ChronicleScript(string id, int slot) : WorldEvent(id, Worl
     protected abstract IEnumerable<ChronicleStep> Run(GameWorld world);
 
     /// <summary>A 1920x1080 picture (g1t bytes) shown behind this script's choice lists and result window,
-    /// from the first of them until the script ends. Empty leaves the game's own background.</summary>
-    protected virtual ReadOnlyMemory<byte> Backdrop => default;
+    /// from the first of them until the script ends. The default is the SDK's own picture
+    /// (scripts\chronicle-backdrop.g1t, the construction screen's landscape). Empty leaves the city view.</summary>
+    protected virtual ReadOnlyMemory<byte> Backdrop => DefaultBackdrop.Value;
+
+    private static readonly Lazy<ReadOnlyMemory<byte>> DefaultBackdrop = new(() =>
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "scripts", "chronicle-backdrop.g1t");
+        try { return File.Exists(path) ? File.ReadAllBytes(path) : default(ReadOnlyMemory<byte>); }
+        catch (IOException) { return default; }
+    });
 
     public sealed override void OnAttached()
     {
