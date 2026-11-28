@@ -30,7 +30,10 @@ void step_council_recruit(void *state) {
 }
 
 // 구주의 번영 도시 군사 가산(SetCityMilitaryBonus): 도시 번호마다 종류별 비율(%).
-enum CityMilitaryKind : int { MilitaryRecruit, MilitaryCavalryCost, MilitaryShipCost, MilitaryKindCount };
+enum CityMilitaryKind : int {
+  MilitaryRecruit, MilitaryCavalryCost, MilitaryShipCost, MilitarySiegeCost, MilitaryDiplomacyGift,
+  MilitaryTavernReward, MilitaryKindCount
+};
 constexpr int max_military_city = 63;
 std::array<std::array<std::atomic<std::uint8_t>, MilitaryKindCount>, max_military_city + 1> city_military_bonus{};
 std::atomic<bool> city_military_any{false};
@@ -43,6 +46,13 @@ int officer_city_military(void *officer, CityMilitaryKind kind) {
   const auto number = city ? read_native<std::uint16_t>(city + 8).value_or(0) : 0;
   return number > 0 && number <= max_military_city ? city_military_bonus[number][kind].load(std::memory_order_relaxed)
                                                    : 0;
+}
+
+// 주점 증축: 그 도시에서 끝낸 주점 의뢰의 금 보수 가산(native_ui.cpp complete_tavern_mission_boosted).
+int city_tavern_reward_percent(std::byte *city) {
+  const auto number = city ? read_native<std::uint16_t>(city + 8).value_or(0) : 0;
+  return number > 0 && number <= max_military_city
+             ? city_military_bonus[number][MilitaryTavernReward].load(std::memory_order_relaxed) : 0;
 }
 
 // 징병 가산: 확정된 수의 비율만큼 그 칸에 더 넣는다(사병 배분 전, 한 번). 도시 병사 칸이면 도시 병사 상한(+0x100)까지.
@@ -171,7 +181,8 @@ std::int32_t formation_cost(void *entry) {
   auto *officer = entry ? read_native<void *>(entry).value_or(nullptr) : nullptr;
   const int cavalry = officer_city_military(officer, MilitaryCavalryCost);
   const int ship = officer_city_military(officer, MilitaryShipCost);
-  if (total <= 0 || !cavalry && !ship)
+  const int siege = officer_city_military(officer, MilitarySiegeCost);
+  if (total <= 0 || !cavalry && !ship && !siege)
     return total;
   alignas(16) std::array<std::byte, formation_entry_size> copy{};
   std::memcpy(copy.data(), entry, copy.size());
@@ -186,18 +197,73 @@ std::int32_t formation_cost(void *entry) {
     cut += std::int64_t{soldier_part} * cavalry / 100;
   if (ship)
     cut += std::int64_t{std::max(0, without_weapon - soldier_part)} * ship / 100;
+  if (siege)
+    cut += std::int64_t{std::max(0, total - without_weapon)} * siege / 100;
   if (cut > 0) {
     // 편성 화면은 같은 부대를 자주 묻는다: 값이 바뀔 때만 남긴다.
     static thread_local std::int64_t last_total = -1, last_cut = -1;
     if (std::exchange(last_total, total) != total | std::exchange(last_cut, cut) != cut)
       log_trait(L"도시 편제금 할인: 병종 " + std::to_wstring(type_id) + L" 합계 " + std::to_wstring(total) + L" 병종 몫 " +
-                std::to_wstring(soldier_part) + L" 함선 몫 " + std::to_wstring(without_weapon - soldier_part) + L" -" +
+                std::to_wstring(soldier_part) + L" 함선 몫 " + std::to_wstring(without_weapon - soldier_part) + L" 병기 몫 " +
+                std::to_wstring(total - without_weapon) + L" -" +
                 std::to_wstring(cut));
   }
   return cut > 0 ? static_cast<std::int32_t>(std::max<std::int64_t>(0, total - cut)) : total;
 }
 
+// 외교 예물(구주의 번영 외교부): 외교 제안이 받아들여지면 정산 함수 둘(18E6A90 동맹 등, 18EF0C0 친선 등)이 세력 금 증감
+// 1772F70(세력, {증감, …})을 두 번 부른다. 먼저 받는 세력에 +금, 다음에 주는 세력에 -금(돌아올 자리 18E70B5·18EF7AD).
+// 주는 쪽은 그 안에서 도시 금 증감 1785B60(도시, {증감, …})으로 수도에서 빠진다. 그 도시에 가산이 있으면 내는 금만
+// 깎는다: 받는 금과, 그 앞에서 금액으로 매긴 성사 판정(18D6570)은 그대로다.
+// 2026-11-28 게임에서 친선 금 1000 으로 확인: 세력 쪽 돌아올 자리 18EF7AD, 도시 쪽은 수도(광릉 23)가 받는다.
+ui_detail::Hook force_gold_hook{};
+ui_detail::Hook city_gold_hook{};
+thread_local bool diplomacy_gift_paying = false;
+
+void change_force_gold(void *force, std::int32_t *request) {
+  using Original = void (*)(void *, std::int32_t *);
+  const auto original = reinterpret_cast<Original>(force_gold_hook.original);
+  const auto back = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+  if (!request || *request >= 0 || back != 0x18E70B5 && back != 0x18EF7AD)
+    return original(force, request);
+  diplomacy_gift_paying = true;
+  original(force, request);
+  diplomacy_gift_paying = false;
+}
+
+void change_city_gold(void *city, std::int32_t *request) {
+  using Original = void (*)(void *, std::int32_t *);
+  const auto original = reinterpret_cast<Original>(city_gold_hook.original);
+  if (!diplomacy_gift_paying || !city || !request || *request >= 0 ||
+      !city_military_any.load(std::memory_order_relaxed))
+    return original(city, request);
+  const auto number = read_native<std::uint16_t>(static_cast<std::byte *>(city) + 8).value_or(0);
+  const int percent = number > 0 && number <= max_military_city
+                          ? city_military_bonus[number][MilitaryDiplomacyGift].load(std::memory_order_relaxed) : 0;
+  if (!percent)
+    return original(city, request);
+  std::array<std::int32_t, 8> copy{}; // 원본이 읽는 칸은 +0x18 까지
+  std::memcpy(copy.data(), request, sizeof(copy));
+  const std::int64_t gift = -std::int64_t{copy[0]};
+  copy[0] = static_cast<std::int32_t>(-(gift - gift * percent / 100));
+  log_trait(L"외교 예물 할인: 도시 " + std::to_wstring(number) + L" 금 " + std::to_wstring(gift) + L" → " +
+            std::to_wstring(-copy[0]));
+  original(city, copy.data());
+}
+
 void install_recruitment(std::uintptr_t module) {
+  if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1785B60),
+                                               reinterpret_cast<void *>(&change_city_gold))) {
+    city_gold_hook = *hook;
+    if (ui_detail::enable_hook(city_gold_hook) != 0)
+      city_gold_hook = {};
+  }
+  if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1772F70),
+                                               reinterpret_cast<void *>(&change_force_gold))) {
+    force_gold_hook = *hook;
+    if (ui_detail::enable_hook(force_gold_hook) != 0)
+      force_gold_hook = {};
+  }
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1898BF0),
                                                reinterpret_cast<void *>(&formation_cost))) {
     formation_cost_hook = *hook;

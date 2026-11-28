@@ -1,7 +1,7 @@
 {
   "_source": "구주의 번영 기획서 v0.2 「건설형 특수 시설의 기법 노드별 증축 해금표」·「시설 계열 10종과 레벨별 효과 초안」·「건설비와 공기」·「기존 도시 시설 7종의 기법 연동 증축」(2026-11-27). 수치는 기획서의 초안 값이다.",
   "facilities": [
-    { "key": "drill-1", "line": "연병장", "tier": 1, "name": "연병장", "previous": "", "effect": "훈련 내정 성과 +10%", "gold": 500, "work": 2, "nodes": [] },
+    { "key": "drill-1", "line": "연병장", "tier": 1, "name": "연병장", "previous": "", "effect": "이 도시 부대의 전투 첫날 전의 +3", "gold": 500, "work": 2, "nodes": [] },
     { "key": "guard-1", "line": "수비대영", "tier": 1, "name": "수비대영", "previous": "", "effect": "치안 내정 성과 +10%", "gold": 500, "work": 2, "nodes": [] },
     { "key": "farm-1", "line": "농정소", "tier": 1, "name": "농정소", "previous": "", "effect": "농업 내정 성과 +8%", "gold": 400, "work": 2, "nodes": [] },
     { "key": "trade-1", "line": "교역소", "tier": 1, "name": "교역소", "previous": "", "effect": "상업 내정 성과 +8%", "gold": 400, "work": 2, "nodes": [] },
@@ -9,10 +9,10 @@
     { "key": "barracks-1", "line": "병영", "tier": 1, "name": "모병소", "previous": "", "effect": "모병 명령 총 충원 인원 +5%", "gold": 500, "work": 2, "nodes": [] },
     { "key": "research-1", "line": "연구 공방", "tier": 1, "name": "공방", "previous": "", "effect": "비책 연구 배정 성과 +10%", "gold": 650, "work": 2, "nodes": [] },
     { "key": "plot-1", "line": "계략부", "tier": 1, "name": "계략소", "previous": "", "effect": "방책 연구 배정 성과 +10%", "gold": 650, "work": 2, "nodes": [] },
-    { "key": "diplomacy-1", "line": "외교부", "tier": 1, "name": "접빈관", "previous": "", "effect": "외교 명령 기본 도시 금 비용 -5%", "gold": 650, "work": 2, "nodes": [] },
+    { "key": "diplomacy-1", "line": "외교부", "tier": 1, "name": "접빈관", "previous": "", "effect": "수도일 때 외교 예물로 내는 금 -5%", "gold": 650, "work": 2, "nodes": [] },
     { "key": "siege-1", "line": "공성공방", "tier": 1, "name": "병기소", "previous": "", "effect": "이 도시 출진의 공성 병기 편제금 -5%", "gold": 650, "work": 2, "nodes": [] },
-    { "key": "drill-2", "line": "연병장", "tier": 2, "name": "군영", "previous": "연병장", "effect": "훈련 내정 성과 +15%", "gold": 900, "work": 3, "nodes": ["3k_main_tech_fire_tier2_retainer_armies"] },
-    { "key": "drill-3", "line": "연병장", "tier": 3, "name": "대연병장", "previous": "군영", "effect": "훈련 내정 성과 +20%", "gold": 1500, "work": 4, "nodes": ["3k_main_tech_fire_tier3_extension_of_conscription_period"] },
+    { "key": "drill-2", "line": "연병장", "tier": 2, "name": "군영", "previous": "연병장", "effect": "이 도시 부대의 전투 첫날 전의 +5", "gold": 900, "work": 3, "nodes": ["3k_main_tech_fire_tier2_retainer_armies"] },
+    { "key": "drill-3", "line": "연병장", "tier": 3, "name": "대연병장", "previous": "군영", "effect": "이 도시 부대의 전투 첫날 전의 +8", "gold": 1500, "work": 4, "nodes": ["3k_main_tech_fire_tier3_extension_of_conscription_period"] },
     { "key": "guard-2", "line": "수비대영", "tier": 2, "name": "순찰소", "previous": "수비대영", "effect": "치안 내정 성과 +15%", "gold": 900, "work": 3, "nodes": ["3k_main_tech_earth_tier1_bureau_of_banditry"] },
     { "key": "guard-3", "line": "수비대영", "tier": 3, "name": "치안부", "previous": "순찰소", "effect": "치안 내정 성과 +20%", "gold": 1500, "work": 4, "nodes": ["3k_main_tech_earth_tier2_metropolitan_superintendants", "s8_unique_benevolent_rule"] },
     { "key": "farm-2", "line": "농정소", "tier": 2, "name": "수리소", "previous": "농정소", "effect": "농업 내정 성과 +12%", "gold": 750, "work": 3, "nodes": ["3k_main_tech_wood_tier2_irrigation_systems"] },
@@ -27,8 +27,8 @@
     { "key": "research-3", "line": "연구 공방", "tier": 3, "name": "대연구공방", "previous": "연구공방", "effect": "비책 연구 배정 성과 +20%", "gold": 1800, "work": 4, "nodes": ["3k_main_tech_water_tier3_treatise_on_human_beings", "s8_unique_stratagem_stockpile"] },
     { "key": "plot-2", "line": "계략부", "tier": 2, "name": "계략부", "previous": "계략소", "effect": "방책 연구 배정 성과 +15%", "gold": 1100, "work": 3, "nodes": ["3k_main_tech_water_tier2_dedicated_spy_network"] },
     { "key": "plot-3", "line": "계략부", "tier": 3, "name": "방책원", "previous": "계략부", "effect": "방책 연구 배정 성과 +20%", "gold": 1800, "work": 4, "nodes": ["3k_main_tech_water_tier3_divine_manipultation_of_threads"] },
-    { "key": "diplomacy-2", "line": "외교부", "tier": 2, "name": "외교부", "previous": "접빈관", "effect": "외교 명령 기본 도시 금 비용 -10%", "gold": 1100, "work": 3, "nodes": ["3k_main_tech_water_tier1_diplomatic_missions"] },
-    { "key": "diplomacy-3", "line": "외교부", "tier": 3, "name": "외교원", "previous": "외교부", "effect": "외교 명령 기본 도시 금 비용 -15%", "gold": 1800, "work": 4, "nodes": ["3k_main_tech_water_tier2_sino-roman_embassy"] },
+    { "key": "diplomacy-2", "line": "외교부", "tier": 2, "name": "외교부", "previous": "접빈관", "effect": "수도일 때 외교 예물로 내는 금 -10%", "gold": 1100, "work": 3, "nodes": ["3k_main_tech_water_tier1_diplomatic_missions"] },
+    { "key": "diplomacy-3", "line": "외교부", "tier": 3, "name": "외교원", "previous": "외교부", "effect": "수도일 때 외교 예물로 내는 금 -15%", "gold": 1800, "work": 4, "nodes": ["3k_main_tech_water_tier2_sino-roman_embassy"] },
     { "key": "siege-2", "line": "공성공방", "tier": 2, "name": "공성공방", "previous": "병기소", "effect": "이 도시 출진의 공성 병기 편제금 -10%", "gold": 1100, "work": 3, "nodes": ["3k_main_tech_fire_tier1_provincial_military_forges"] },
     { "key": "siege-3", "line": "공성공방", "tier": 3, "name": "병기감", "previous": "공성공방", "effect": "이 도시 출진의 공성 병기 편제금 -15%", "gold": 1800, "work": 4, "nodes": ["3k_main_tech_metal_tier3_state_blast_furnaces"] },
     { "key": "gate-2", "line": "성문", "tier": 2, "name": "성루", "previous": "성문", "effect": "보수 1회당 방어 증가량 +10%", "gold": 900, "work": 3, "nodes": ["3k_main_tech_metal_tier1_pottery_bricks"], "existing": true },
@@ -37,13 +37,13 @@
     { "key": "camp-3", "line": "둔영", "tier": 3, "name": "도독영", "previous": "수비영", "effect": "치안 1회당 치안 증가량 +20%", "gold": 1500, "work": 4, "nodes": ["3k_main_tech_fire_tier2_regional_levy"], "existing": true, "feature": "경계 순찰" },
     { "key": "market-2", "line": "시장", "tier": 2, "name": "장시", "previous": "시장", "effect": "상업 1회당 상업 증가량 +10%", "gold": 750, "work": 3, "nodes": ["3k_main_tech_metal_tier0_currency_based_economy"], "existing": true },
     { "key": "market-3", "line": "시장", "tier": 3, "name": "대시장", "previous": "장시", "effect": "상업 1회당 상업 증가량 +20%", "gold": 1200, "work": 4, "nodes": ["3k_main_tech_metal_tier2_trade_associations"], "existing": true, "feature": "장시 개최" },
-    { "key": "tavern-2", "line": "주점", "tier": 2, "name": "객잔", "previous": "주점", "effect": "주점 의뢰 완료 금전 보수 +10% (연동 후보)", "gold": 750, "work": 3, "nodes": ["3k_main_tech_water_tier0_foreign_envoys"], "existing": true },
-    { "key": "tavern-3", "line": "주점", "tier": 3, "name": "대객잔", "previous": "객잔", "effect": "주점 의뢰 완료 금전 보수 +20% (연동 후보)", "gold": 1200, "work": 4, "nodes": ["3k_main_tech_water_tier2_dedicated_spy_network"], "existing": true, "feature": "소문 수집" },
+    { "key": "tavern-2", "line": "주점", "tier": 2, "name": "객잔", "previous": "주점", "effect": "주점 의뢰 완료 금전 보수 +10%", "gold": 750, "work": 3, "nodes": ["3k_main_tech_water_tier0_foreign_envoys"], "existing": true },
+    { "key": "tavern-3", "line": "주점", "tier": 3, "name": "대객잔", "previous": "객잔", "effect": "주점 의뢰 완료 금전 보수 +20%", "gold": 1200, "work": 4, "nodes": ["3k_main_tech_water_tier2_dedicated_spy_network"], "existing": true, "feature": "소문 수집" },
     { "key": "workshop-2", "line": "공방", "tier": 2, "name": "장인방", "previous": "공방", "effect": "기술 1회당 기술 증가량 +10%", "gold": 1100, "work": 3, "nodes": ["3k_main_tech_metal_tier2_office_of_arts_and_crafts"], "existing": true },
     { "key": "workshop-3", "line": "공방", "tier": 3, "name": "대제련소", "previous": "장인방", "effect": "기술 1회당 기술 증가량 +20%", "gold": 1800, "work": 4, "nodes": ["3k_main_tech_metal_tier3_state_blast_furnaces"], "existing": true, "feature": "병기 정비" },
     { "key": "village-2", "line": "농촌", "tier": 2, "name": "농장", "previous": "농촌", "effect": "개간 1회당 농업 증가량 +10%", "gold": 750, "work": 3, "nodes": ["3k_main_tech_wood_tier1_winnowing_machines"], "existing": true },
     { "key": "village-3", "line": "농촌", "tier": 3, "name": "관개 농장", "previous": "농장", "effect": "개간 1회당 농업 증가량 +20%", "gold": 1200, "work": 4, "nodes": ["3k_main_tech_wood_tier2_irrigation_systems"], "existing": true, "feature": "수로 준설" },
-    { "key": "palace-2", "line": "궁성", "tier": 2, "name": "정청", "previous": "궁성", "effect": "평정 내정 배정 중 지정 임무 하나의 성과 +5% (연동 후보)", "gold": 1100, "work": 3, "nodes": ["3k_main_tech_earth_tier1_civil_service_recommendations"], "existing": true },
-    { "key": "palace-3", "line": "궁성", "tier": 3, "name": "대정전", "previous": "정청", "effect": "평정 내정 배정 중 지정 임무 하나의 성과 +10% (연동 후보)", "gold": 1800, "work": 4, "nodes": ["3k_main_tech_earth_tier3_six_bureaus_of_bureaucracy"], "existing": true, "feature": "중점 내정" }
+    { "key": "palace-2", "line": "궁성", "tier": 2, "name": "정청", "previous": "궁성", "effect": "이 도시의 모든 내정 성과 +5%", "gold": 1100, "work": 3, "nodes": ["3k_main_tech_earth_tier1_civil_service_recommendations"], "existing": true },
+    { "key": "palace-3", "line": "궁성", "tier": 3, "name": "대정전", "previous": "정청", "effect": "이 도시의 모든 내정 성과 +10%", "gold": 1800, "work": 4, "nodes": ["3k_main_tech_earth_tier3_six_bureaus_of_bureaucracy"], "existing": true, "feature": "중점 내정" }
   ]
 }

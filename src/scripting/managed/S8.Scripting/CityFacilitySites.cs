@@ -95,11 +95,13 @@ public sealed unsafe partial class GameWorld
 
     // 도시 시설의 군사 가산. Recruit: 그 도시 장수의 징병으로 들어온 병사에 percent% 를 더한다(사병 배분 전, 도시 병사
     // 상한까지). CavalryCost·ShipCost: 부대장이 그 도시에 있는 부대의 원래 기병(5~8) 병종 몫·함선 몫 편제금을
-    // percent% 깎는다. 표시와 실제 차감이 같이 바뀐다. percent 0 은 끈다.
+    // percent% 깎는다. SiegeCost: 같은 부대의 공성 병기 몫을 깎는다. 표시와 실제 차감이 같이 바뀐다. percent 0 은 끈다.
+    // DiplomacyGift: 그 도시가 수도인 세력이 외교 예물로 내는 금을 깎는다(받는 금·성사 판정은 그대로).
+    // TavernReward: 그 도시에서 끝낸 게임 주점 의뢰의 금 보수를 늘린다.
     public bool SetCityMilitaryBonus(ushort city, CityMilitary kind, int percent) =>
         Native.Call(Operation.SetCityMilitaryBonus, city, (long)kind | (long)Math.Clamp(percent, 0, 100) << 8) == 0;
 
     public void ClearCityMilitaryBonuses() => Native.Call(Operation.SetCityMilitaryBonus, 0, 0);
 }
 
-public enum CityMilitary { Recruit, CavalryCost, ShipCost }
+public enum CityMilitary { Recruit, CavalryCost, ShipCost, SiegeCost, DiplomacyGift, TavernReward }

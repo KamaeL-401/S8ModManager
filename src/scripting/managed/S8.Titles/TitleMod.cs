@@ -897,8 +897,11 @@ public sealed partial class TitleMod : ScriptMod
         {
             var moraleOrders = firstDayMoraleOrders;
             var battleTraits = titleBattleTraits;
-            bool openingDay = value == 1;
-            if (!(openingDay && moraleOrders.Count != 0) &&
+            // 차례 시작 사건은 1일째에는 오지 않고 2일째부터 온다(시험 게임에서 확인). 첫 사건을 첫날로 본다:
+            // 부대마다 한 번만 주는 것은 openingMoraleApplied 가 지킨다.
+            bool openingDay = value <= 2;
+            var drilled = drillOpeningMorale;
+            if (!(openingDay && (moraleOrders.Count != 0 || drilled.Count != 0)) &&
                 !battleTraits.Values.Any(trait => (openingDay && trait.OpeningRecovery != 0) || trait.RecoverNeighbors ||
                     trait.WoundedRelief || trait.DesperateRecovery || trait.RestRecovery || trait.WoundedDefense))
                 return;
@@ -938,17 +941,24 @@ public sealed partial class TitleMod : ScriptMod
                                 if (ally.Defending == unit.Defending && unit.DistanceTo(ally) == 1)
                                     rallied.Add(ally.Id);
                     }
-                    if (moraleOrders.Count != 0 &&
+                    if ((moraleOrders.Count != 0 || drilled.Count != 0) &&
                         World.TryGetOfficer(leader)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
-                            { ForceId: not null, LordId: { } lord })
-                        morale += moraleOrders.GetValueOrDefault(lord);
+                            { ForceId: not null } affiliation)
+                    {
+                        if (affiliation.LordId is { } lord)
+                            morale += moraleOrders.GetValueOrDefault(lord);
+                        if (affiliation.CityId is { } city)
+                            morale += drilled.GetValueOrDefault(city);
+                    }
                     opening.Add((unit, morale));
                 }
                 foreach (var (unit, morale) in opening)
                 {
                     int recovery = morale + (rallied.Contains(unit.Id) ? 5 : 0);
+                    int before = unit.Morale;
                     if (recovery != 0)
                         unit.AddMorale(recovery);
+                    ProbeSchemeBattle($"첫날 전의: 부대장 {unit.Officers[0].Id} 가산 {recovery} 전의 {before}→{unit.Morale} 연병장 도시 {string.Join(",", drilled.Keys)}");
                 }
             }
             finally

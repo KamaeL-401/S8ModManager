@@ -20,11 +20,12 @@ public enum OperationValue { Development, Commerce, PublicOrder, Defense, Techno
 
 // 완공 시설이 올리는 항목: 내정 다섯 값(그 도시 내정 실행의 오른 양)과 그 도시 비책(Scheme)·방책(Guard) 연구의 배정 진척.
 // GrainUpkeep 은 거꾸로 그 도시 주둔 병력의 군량 소비를 그만큼 줄인다(군량고). Recruit 는 그 도시 장수의 징병 인원,
-// CavalryCost·ShipCost 는 그 도시 부대장 부대의 기병·함선 편제금 할인이다.
+// CavalryCost·ShipCost·SiegeCost 는 그 도시 부대장 부대의 기병·함선·공성 병기 편제금 할인이다.
+// OpeningMorale 은 비율이 아니라 그 도시 부대장 부대가 전투 첫날에 얻는 전의다(연병장, 11PK 의 훈련·기력을 옮긴 것).
 public enum FacilityBoost
 {
     Development, Commerce, PublicOrder, Defense, Technology, SchemeResearch, GuardResearch, GrainUpkeep, Recruit,
-    CavalryCost, ShipCost,
+    CavalryCost, ShipCost, SiegeCost, OpeningMorale, DiplomacyGift, TavernReward,
 }
 
 // 도시 고유 시설(unique-facilities.json 한 줄). Kind 의 값에 Percent% 를 더한다: 금·군량은 그 도시 수입,
@@ -156,7 +157,10 @@ public static class Construction
     // ── 완공 시설의 효과(기획서 v0.2 「시설 계열 10종」·「기존 도시 시설 7종」) ──
     // 효과는 지금 완공 단계의 값이다(증축 중에는 앞 단계 그대로, Lv.3 은 Lv.2 를 대체). 기존 시설 Lv.1 은 효과가 없다.
     // 같은 도시에서 같은 항목에 걸리는 시설 가산은 합쳐 BoostCap 까지(고유 시설도 나중에 이 합에 든다).
-    // 훈련·외교 비용·공성 병기 편제금, 주점·궁성(연동 후보)은 게임 쪽 계산 자리를 확인하기 전이라 아직 없다.
+    // 궁성: 기획서의 「지정 임무 하나」 대신 그 도시의 내정 다섯 값 모두에 건다(2026-11-28 사용자 결정, AllDomestic).
+    // 외교부: 이 게임의 외교 금은 기본 비용이 아니라 상대에게 건네는 예물뿐이다(수도가 낸다). 그래서 그 도시가 내는
+    // 예물 금만 깎고, 상대가 받는 금과 성사 판정은 그대로 둔다(2026-11-28 사용자 지시로 구현, recruitment_services.inl).
+    // 연병장: 이 게임에는 훈련 내정이 없어 전투 첫날 전의로 옮겼다(2026-11-28 사용자 결정, 값 3·5·8 은 초안).
     public const int BoostCap = 20;
 
     private static readonly Dictionary<string, (FacilityBoost Kind, int[] Percent)> Boosts = new()
@@ -168,12 +172,24 @@ public static class Construction
         ["trade"] = (FacilityBoost.Commerce, [8, 12, 16]),
         ["research"] = (FacilityBoost.SchemeResearch, [10, 15, 20]),
         ["plot"] = (FacilityBoost.GuardResearch, [10, 15, 20]),
+        ["siege"] = (FacilityBoost.SiegeCost, [5, 10, 15]),
+        ["drill"] = (FacilityBoost.OpeningMorale, [3, 5, 8]),
+        ["diplomacy"] = (FacilityBoost.DiplomacyGift, [5, 10, 15]),
+        ["tavern"] = (FacilityBoost.TavernReward, [0, 10, 20]),
         ["gate"] = (FacilityBoost.Defense, [0, 10, 20]),
         ["camp"] = (FacilityBoost.PublicOrder, [0, 10, 20]),
         ["market"] = (FacilityBoost.Commerce, [0, 10, 20]),
         ["workshop"] = (FacilityBoost.Technology, [0, 10, 20]),
         ["village"] = (FacilityBoost.Development, [0, 10, 20]),
     };
+
+    private static readonly Dictionary<string, int[]> AllDomestic = new() { ["palace"] = [0, 5, 10] };
+
+    private static readonly FacilityBoost[] DomesticKinds =
+    [
+        FacilityBoost.Development, FacilityBoost.Commerce, FacilityBoost.PublicOrder, FacilityBoost.Defense,
+        FacilityBoost.Technology,
+    ];
 
     // 카드의 완공 단계 시설(공사 중이면 그 앞 단계). 기존 시설 Lv.1 처럼 표에 없으면 null.
     public static TechniqueFacility? Built(ConstructionSlot slot, int index, IReadOnlyList<TechniqueFacility> facilities) =>
@@ -187,14 +203,23 @@ public static class Construction
         IReadOnlyList<TechniqueFacility> facilities)
     {
         var sums = new Dictionary<FacilityBoost, int>();
+        void Add(FacilityBoost kind, int percent)
+        {
+            if (percent > 0)
+                sums[kind] = Math.Min(BoostCap, sums.GetValueOrDefault(kind) + percent);
+        }
         for (int index = 0; index < slots.Count; ++index)
-            if (Built(slots[index], index, facilities) is { } facility &&
-                Boosts.TryGetValue(facility.Key.Split('-')[0], out var boost))
-            {
-                int percent = boost.Percent[Math.Clamp(facility.Tier, 1, 3) - 1];
-                if (percent > 0)
-                    sums[boost.Kind] = Math.Min(BoostCap, sums.GetValueOrDefault(boost.Kind) + percent);
-            }
+        {
+            if (Built(slots[index], index, facilities) is not { } facility)
+                continue;
+            string line = facility.Key.Split('-')[0];
+            int tier = Math.Clamp(facility.Tier, 1, 3) - 1;
+            if (Boosts.TryGetValue(line, out var boost))
+                Add(boost.Kind, boost.Percent[tier]);
+            if (AllDomestic.TryGetValue(line, out int[]? every))
+                foreach (var kind in DomesticKinds)
+                    Add(kind, every[tier]);
+        }
         return sums;
     }
 

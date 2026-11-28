@@ -135,7 +135,38 @@ internal static class ConstructionChecks
                Construction.UniqueBoost(UniqueFacilityKind.Ship) == FacilityBoost.ShipCost &&
                Construction.UniqueBoost(UniqueFacilityKind.Recruit) == FacilityBoost.Recruit,
             "병영은 징병 인원을, 기병·함선 고유 시설은 편제금 할인을 걸어야 합니다.");
-        checks += 5;
+        TechniqueFacility[] sieges = [Special("siege", 1), Special("siege", 3)];
+        Expect(Construction.CityBoosts([new("siege", 1), new(), new(), new(), new()], sieges)[FacilityBoost.SiegeCost] == 5 &&
+               Construction.CityBoosts([new("siege", 3), new(), new(), new(), new()], sieges)[FacilityBoost.SiegeCost] == 15,
+            "공성공방은 단계마다 공성 병기 편제금을 5·15% 깎아야 합니다.");
+        TechniqueFacility[] drills = [Special("drill", 1), Special("drill", 3)];
+        Expect(Construction.CityBoosts([new("drill", 1), new(), new(), new(), new()], drills)[FacilityBoost.OpeningMorale] == 3 &&
+               Construction.CityBoosts([new("drill", 3), new(), new(), new(), new()], drills)[FacilityBoost.OpeningMorale] == 8,
+            "연병장은 단계마다 전투 시작 전의를 3·8 올려야 합니다.");
+        TechniqueFacility[] envoys = [Special("diplomacy", 1), Special("diplomacy", 3)];
+        Expect(Construction.CityBoosts([new("diplomacy", 1), new(), new(), new(), new()], envoys)[FacilityBoost.DiplomacyGift] == 5 &&
+               Construction.CityBoosts([new("diplomacy", 3), new(), new(), new(), new()], envoys)[FacilityBoost.DiplomacyGift] == 15,
+            "외교부는 단계마다 외교 예물로 내는 금을 5·15% 깎아야 합니다.");
+        TechniqueFacility[] taverns =
+        [
+            new("tavern-2", "주점", 2, "객잔", "주점", "", 750, 3, [], Existing: true),
+            new("tavern-3", "주점", 3, "대객잔", "객잔", "", 1200, 4, [], Existing: true),
+        ];
+        Expect(Construction.CityBoosts([new(), new("주점", 2), new(), new(), new()], taverns)[FacilityBoost.TavernReward] == 10 &&
+               Construction.CityBoosts([new(), new("주점", 3), new(), new(), new()], taverns)[FacilityBoost.TavernReward] == 20,
+            "주점 증축은 단계마다 의뢰 금 보수를 10·20% 늘려야 합니다.");
+        TechniqueFacility[] halls =
+        [
+            new("palace-2", "궁성", 2, "정청", "궁성", "", 1100, 3, [], Existing: true),
+            new("palace-3", "궁성", 3, "대정전", "정청", "", 1800, 4, [], Existing: true),
+            new("market-3", "시장", 3, "대시장", "장시", "", 1200, 4, [], Existing: true),
+        ];
+        var hall = Construction.CityBoosts([new(), new("궁성", 2), new(), new(), new()], halls);
+        var grand = Construction.CityBoosts([new(), new("궁성", 3), new("시장", 3), new(), new()], halls);
+        Expect(hall.Count == 5 && hall[FacilityBoost.Development] == 5 && hall[FacilityBoost.Technology] == 5 &&
+               grand[FacilityBoost.PublicOrder] == 10 && grand[FacilityBoost.Commerce] == Construction.BoostCap,
+            "궁성 증축은 내정 다섯 값 모두에 5·10% 를 더하고, 같은 항목의 합은 한도를 넘지 않아야 합니다.");
+        checks += 10;
 
         // 건설 임무: 공사 중이고 목표치 전인 카드에만, 카드마다 정원까지(주인공은 세지 않음), 한 장수는 한 곳.
         var duty = ConstructionDutyState.Empty;

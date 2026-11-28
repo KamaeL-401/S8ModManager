@@ -1924,6 +1924,25 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       }
     }
 
+    int city_tavern_reward_percent(std::byte *city); // recruitment_services.inl
+
+    // 구주의 번영 주점 증축: 완료 함수(175F0F0)는 청부 기록의 보수 두 칸(+0x78·+0x7C 종류, +0x7A·+0x7E 양)을
+    // 차례로 준다. 종류 4 가 금(17AFC10, 주인공 소지금)이다. 지금 도시의 가산만큼 그 양을 부르는 동안만 늘린다.
+    void complete_tavern_mission_boosted(void (*original)(void *, void *), void *mission, void *city) {
+      auto *const here = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x179B430)();
+      const int percent = mission && here ? city_tavern_reward_percent(here) : 0;
+      std::array<std::int16_t, 2> saved{};
+      for (int slot = 0; percent && slot < 2; ++slot) {
+        auto &amount = native_field<std::int16_t>(mission, 0x7A + slot * 4);
+        saved[slot] = amount;
+        if (native_field<std::uint8_t>(mission, 0x78 + slot * 4) == 4 && amount > 0)
+          amount = static_cast<std::int16_t>(std::min<int>(INT16_MAX, amount + amount * percent / 100));
+      }
+      original(mission, city);
+      for (int slot = 0; percent && slot < 2; ++slot)
+        native_field<std::int16_t>(mission, 0x7A + slot * 4) = saved[slot];
+    }
+
     void complete_tavern_mission(void *mission, void *city) {
       using Original = void (*)(void *, void *);
       const auto original = reinterpret_cast<Original>(tavern_mission_hook.original);
@@ -1943,7 +1962,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       const auto offset = 0x1EBD86 + (id - 1) / 8;
       const auto mask = 1u << ((id - 1) % 8);
       const bool was_completed = (native_field<std::uint8_t>(state, offset) & mask) != 0;
-      original(mission, city);
+      complete_tavern_mission_boosted(original, mission, city);
       if (!was_completed &&
           state == *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8) &&
           (native_field<std::uint8_t>(state, offset) & mask) != 0)

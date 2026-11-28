@@ -1,8 +1,8 @@
 # [삼국지8 리메이크] 모드 매니저 API 전체 사양 (호출 규약 23)
 
-> 호출 규약 23 작업본 기준 · 2026-11-28 빌드한 DLL에서 다시 뽑음 · 작성: 여름의 미사곡
+> 모드매니저 v1.0.0 · 한국어 PK v1.1.3 · 배포 SDK 23.0.0.0 기준 · 작성: 여름의 미사곡
 
-대상은 호출 규약 23입니다. 규약 22에 연의전 사건 등록·각본(`ChronicleScript`)·장면 재생, 전투단 명판, 도시 시설 자리, 공방 「연구」 명령 호출을 더했습니다. 매니저는 `apiVersion`이 자기 규약과 같은 모드만 올리므로, 규약 22용 모드는 `apiVersion`을 23으로 고치고 새 `S8.Scripting.dll`(어셈블리 판 23.0.0.0)로 다시 빌드해야 합니다. 규약 21의 계절 배경 0.4.1, 출진 편성 미리보기 0.1.0, 기재 3슬롯 0.1.0 설치본만 예외로 계속 올립니다. 설치와 첫 모드 작성은 「모드 제작 안내」, Lua 기재 효과는 「Lua로 나만의 기재 효과 만들기」와 「Lua API 사전」을 참고하세요. 이 문서는 편집 가능한 값, 판정에 개입할 수 있는 시점, 호출에 필요한 인자와 반환값을 찾기 위한 참고서입니다.
+대상은 호출 규약 23입니다. 규약 22에 연의전 사건 등록·각본(`ChronicleScript`)·장면 재생, 전투단 명판, 도시 시설 자리, 공방 「연구」 명령 호출을 더했습니다. 매니저는 `apiVersion`이 자기 규약과 같은 모드만 올리므로, 규약 22용 모드는 `apiVersion`을 23으로 고치고 새 `S8.Scripting.dll`(어셈블리 판 23.0.0.0)로 다시 빌드해야 합니다. 규약 21의 계절 배경 0.4.1, 출진 편성 미리보기 0.1.0, 기재 3슬롯 0.1.0 설치본만 예외로 계속 올립니다. 설치와 빌드는 [모드 제작 안내](Mod_Authoring.md), 사건 등록부터 결과창까지는 [연의전 작성 안내](Chronicle_Authoring.md)를 참고하세요. Lua 기재 효과에는 [작성 예제](Lua_Trait_Effects.md)와 [Lua API 사전](Lua_API.md)이 있습니다. 이 문서는 편집 가능한 값, 판정에 개입할 수 있는 시점, 호출에 필요한 인자와 반환값을 찾기 위한 참고서입니다.
 
 ## 편집 가능 범위
 
@@ -18,6 +18,19 @@
 | 낮은 수준의 접근 | 현재 세션의 메모리와 지원되는 게임 코드 | 허용된 메모리 쓰기와 확인 바이트를 갖춘 코드 패치 |
 
 일반 편집 호출은 게임 연결과 현재 세션을 전제로 합니다. 사건에서 받은 부대 참조는 해당 호출 안에서 사용합니다. 전투 예상은 실제 실행보다 자주 호출될 수 있으므로 예상 판정에서 병력 변경이나 연출을 실행하지 마세요. 임의 주소의 게임 함수 호출은 제작용 인터페이스에 포함되지 않습니다. 아래의 평정·도시 인공지능 항목은 규약에 공개된 호출이며, 별도 평정·인공지능 모드는 0.0.2 배포에서 제외됐습니다.
+
+## 도시 시설과 전투단 표시 (C#)
+
+아래 메서드는 현재 세션의 `GameWorld`에서 호출합니다.
+
+| 게임에서 보이는 것 | 호출과 동작 |
+|---|---|
+| 출진 부대 상세의 전투단 명판 | `SetBattleGroupPlaque(officer, picture, name)`으로 부대장에게 G1T 명판과 이름을 지정합니다. 공통 명판은 `GameWorld.BattleGroupDefaultPlaque`에 지정합니다. 명판을 누르면 `BattleGroupPlaqueClicked`의 `owner`로 부대장 번호가 옵니다. |
+| 전투맵 부대 번호표와 정보판 | `SetBattleGroupMark(officer, numberFrame, panelOrnament)`에 번호표 테두리(128×128 G1T)와 정보판 장식(512×512 G1T)을 전달합니다. 부대장 한 명의 표시를 지울 때는 `ClearBattleGroupMark(officer)`를 씁니다. |
+| 도시 화면 시설 아이콘과 메뉴 | `SetCityFacilityIcon`으로 G1T 8조각을 이름에 등록하고, `SetCityFacilitySite(city, facility, site)`에서 그 이름과 `CityFacilityMenu`를 지정합니다. 1은 새 시설 자리, 2~10은 기존 시설입니다. `site`에 `null`을 주면 해당 자리 설정을 지웁니다. |
+| 시설 메뉴를 열 때 | `ScriptEvent.FacilityMenuOpening`의 `value`로 이번에 여는 `MenuSurface`가 전달됩니다. 예를 들어 `MenuSurface.Tavern`이면 현재 행동력을 읽어 주점 명령의 활성 상태를 갱신할 수 있습니다. |
+| 공방 「연구」 | `SetWorkResearchCommand(command, button: true)`로 버튼에 연구명·현재 진척·목표·1회 진척을 연결합니다. 주인공의 연구가 없으면 `command`에 `null`을 주어 버튼을 흐리게 표시합니다. |
+| 도시별 비용·보수 | `SetCityMilitaryBonus(city, kind, percent)`로 0~100%를 지정하고 0으로 해제합니다. `Recruit`는 징병 인원, `TavernReward`는 해당 도시 주점 의뢰의 금 보수를 늘립니다. `CavalryCost`, `ShipCost`, `SiegeCost`는 각각 기병·함선·공성 병기의 편제금을 줄입니다. `DiplomacyGift`는 해당 도시를 수도로 둔 세력이 지불하는 외교 예물 금액에 적용됩니다. |
 
 ## 루아 공개 호출
 
@@ -87,10 +100,10 @@
 - `TraitCatalog.Publish`는 기재 번호 1–254를 번호에서 1을 뺀 배열 위치로 받습니다. 효과는 최대 6칸이며 각 칸은 종류·값·조건입니다. 이름·설명 등 선택 값의 미지정 상태와 게임 원래 값의 유지 여부는 정의 형식에 따릅니다.
 - `BattleWorld`는 전투 사건과 부대 상태를 조회합니다. `BattleStatRequest`의 `Delta`, `PreventLoss`, `Area`, `StartingUses`, `StartingUsesLimit`는 대응되는 판정에서만 적용됩니다. `QueueActivation`은 실제 실행 문맥에서 쓰며 같은 행동에서 같은 고유 기재 보유자의 중복 연출을 모읍니다.
 - `GameUi`와 `UiScene`은 게임 창과 등록 자원의 소유권을 관리합니다. `SetOptionsTab`은 제목 화면의 모드 관리 탭에 쓰이며 등록 권한은 관리 모드에 있습니다. 등록한 선택·메뉴 식별자는 다른 모드와 섞이지 않도록 매니저가 발급합니다.
-- `ChronicleEvents.Set(slot, definition, available)`으로 모드 소유의 연의전 슬롯 0~4에 사건을 올립니다. 정의에는 종류·묶음명·사건명·설명 메시지 키·대표무장(최대 3명)·마지막 실행 가능 연월을 지정합니다. 정의의 `Conditions`(최대 32개, 문구와 충족 여부)는 상세 화면의 조건 칸에 보이고, 하나라도 미충족이면 실행할 수 없습니다. `ResultPreview`(150자까지)는 실행 전 결과 칸에 보입니다. 조건이 변하면 `available`을 갱신합니다. 게임은 실행을 수락할 때 완료를 기록하고 해당 슬롯을 등록한 모드에 `ChronicleEventRun`을 보냅니다. 보상 확정 전에 취소한 경우 `Rearm`으로 다음 목록 생성 시 완료를 해제합니다.
+- `ChronicleEvents.Set(slot, definition, available)`으로 모드들이 공유하는 연의전 슬롯 0~4 중 한 곳에 사건을 올립니다. 정의에는 종류·묶음명·사건명·설명 메시지 키·대표무장(최대 3명)·마지막 실행 가능 연월을 지정합니다. 정의의 `Conditions`(최대 32개, 문구와 충족 여부)는 상세 화면의 조건 칸에 보이고, 하나라도 미충족이면 실행할 수 없습니다. `ResultPreview`(150자까지)는 실행 전 결과 칸에 보입니다. 조건이 변하면 `available`을 갱신합니다. 게임은 실행을 수락할 때 완료를 기록하고 해당 슬롯을 등록한 모드에 `ChronicleEventRun`을 보냅니다. 보상 확정 전에 취소한 경우 `Rearm`으로 다음 목록 생성 시 완료를 해제합니다.
 - 연의전에서 두 인물이 대화하는 장면은 `WorldEventContext.PlayChronicleScene(slot, lines, place, music, completed)`로 엽니다. 등록한 연의전 칸(0~4), 좌우 인물과 각 줄의 화자·대사·표정, 장소와 배경음 번호를 전달합니다. 한 장면은 1~10줄이고 한 줄에 UTF-16 코드 단위 150개까지 입력할 수 있습니다. 마지막 줄까지 표시했으면 종료 콜백의 두 번째 인자가 참입니다. 후보 선택은 이 콜백에서 열 수 있습니다.
 - 연결되는 대사와 선택은 현재 세션의 `WorldEventContext.ShowMessage`와 `ChooseConfirmed`로 작성합니다. 확인·취소 결과는 창이 제거된 뒤 새 컨텍스트로 전달됩니다. 후보를 강조한 상태에서 「결정」을 눌러야 선택한 동작 번호가 전달되며, 취소는 -1입니다. 보상은 이 콜백에서 현재 저장 상태를 다시 확인하고 적용합니다. `EventTalk.Play`는 화자 이름과 대사를 모드 메시지 창에 한 줄씩 표시하는 호환 호출입니다.
-- 연의전 하나를 통째로 쓸 때는 `ChronicleScript`를 상속해 `world.Events.Attach`로 붙입니다. `Describe`가 목록 정보를, `IsComplete`가 저장 상태로 본 완료 여부를 돌려주고, `Run`은 `yield return`으로 장면(`ChronicleStage.Play`)과 확정 선택(`ChronicleChoice<T>`)을 차례로 내놓습니다. 앞 단계가 닫혀야 다음 줄이 이어집니다. 월·평정·주인공이 바뀌면 조건을 스스로 갱신하고, 그 밖의 변화에는 `Refresh()`를 부릅니다. 같은 칸을 두 각본이 잡으면 두 번째 등록이 예외로 실패합니다. 배경과 음악은 `ChronicleBackground`·`ChronicleMusic`의 이름으로, 인물은 `SceneActor`로 고릅니다. 작성 순서는 「C#으로 연의전 작성하기」(`Chronicle_Authoring.md`)에 있습니다.
+- 연의전 하나를 통째로 쓸 때는 `ChronicleScript`를 상속해 `world.Events.Attach`로 붙입니다. `Describe`가 목록 정보를, `IsComplete`가 저장 상태로 본 완료 여부를 돌려주고, `Run`은 `yield return`으로 장면(`ChronicleStage.Play`)과 확정 선택(`ChronicleChoice<T>`)을 차례로 내놓습니다. 앞 단계가 닫혀야 다음 줄이 이어집니다. 월·평정·주인공이 바뀌면 조건을 스스로 갱신하고, 그 밖의 변화에는 `Refresh()`를 부릅니다. 같은 칸을 두 각본이 잡으면 두 번째 등록이 예외로 실패합니다. 배경과 음악은 `ChronicleBackground`·`ChronicleMusic`의 이름으로, 인물은 `SceneActor`로 고릅니다. 선택 취소와 보상 저장 예제는 [연의전 작성 안내](Chronicle_Authoring.md)에 있습니다.
 - 원작 연의전이 사건 끝에 띄우는 결과창은 각본에서 `yield return new ChronicleResult(줄, …)`로, 저수준에서는 `WorldEventContext.ShowChronicleResult(slot, lines, completed)`로 엽니다. 줄은 1~16개, 한 줄에 UTF-16 코드 단위 279개까지이고 제어 문자는 넣을 수 없습니다. `ChronicleText.Format`의 글자색 표기를 그대로 쓸 수 있습니다. 창 머리에는 등록한 묶음 이름과 사건 이름이 뜨고, 「다음」을 누르면 다음 줄이 이어집니다. 결과창은 보여 주기만 하므로 보상은 그 앞에서 저장합니다. `ChronicleScript`는 `Run`이 도는 동안 연의전 화면을 붙들어 두었다가 끝나면 목록과 도시 화면으로 돌려놓습니다. `Backdrop`을 재정의해 1920x1080 그림(g1t 바이트)을 주면 첫 선택 일람이나 결과창부터 각본이 끝날 때까지 그 뒤에 깔립니다. 직접 깔 때는 `GameCanvas.OpenBackdrop()`을 씁니다. 입력을 받지 않는 맨 아래 층 그림이고 `Close`로 닫습니다.
 - `ChronicleDialogue.Read`·`Write`는 게임의 XL 대화 자원(머리 60바이트, 줄마다 78바이트)을 줄 단위로 읽고 씁니다. 대사 없는 제어 줄도 그대로 다룹니다.
 - `MemoryAccess`의 주소는 세션과 함께 검사합니다. 한 호출은 64키비바이트까지이며 실행 코드 쓰기는 이 경로에서 거부합니다. `GameCode`와 `CodePatchSet`은 별도 호출이며 지원 게임 빌드와 확인 바이트를 사용해야 합니다.
@@ -794,7 +807,7 @@ Boolean Settling { get; set; }
 
 ### `CityMilitary`
 
-`Recruit = 0`, `CavalryCost = 1`, `ShipCost = 2`
+`Recruit = 0`, `CavalryCost = 1`, `ShipCost = 2`, `SiegeCost = 3`, `DiplomacyGift = 4`, `TavernReward = 5`
 
 ### `CityStrategyGoal`
 
@@ -1378,8 +1391,8 @@ Nullable<Boolean> AskConfirm(String text)
 Void BeginSession(UInt64 id, Nullable<UInt16> protagonistId = null/default)
 Boolean ChooseForce(IReadOnlyCollection<Byte> forceIds, String caption, Action<Nullable<Byte>> chosen, Boolean overCouncilMenu = false)
 City City(UInt16 id)
-Void ClearBattleGroupPlaque(UInt16 officer)
 Void ClearBattleGroupMark(UInt16 officer)
+Void ClearBattleGroupPlaque(UInt16 officer)
 Void ClearBattleGroupPlaques()
 Void ClearCityDomesticBonuses()
 Void ClearCityFacilitySites()
@@ -2213,7 +2226,7 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 
 ### `ScriptEvent`
 
-`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`, `PlayerReady = 42`, `ConfirmAnswered = 43`, `RowHovered = 44`, `MarchStarting = 45`, `MarchEnded = 46`, `BattleReplayStarting = 47`, `MarchConfirmed = 48`, `UnitReturned = 49`, `WorkResearchRequested = 50`, `RecruitmentConfirmed = 51`, `CouncilRecruitmentReported = 52`, `BattleGroupPlaqueClicked = 53`, `ChronicleEventRun = 54`, `ChronicleSceneClosed = 55`
+`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`, `PlayerReady = 42`, `ConfirmAnswered = 43`, `RowHovered = 44`, `MarchStarting = 45`, `MarchEnded = 46`, `BattleReplayStarting = 47`, `MarchConfirmed = 48`, `UnitReturned = 49`, `WorkResearchRequested = 50`, `RecruitmentConfirmed = 51`, `CouncilRecruitmentReported = 52`, `BattleGroupPlaqueClicked = 53`, `ChronicleEventRun = 54`, `ChronicleSceneClosed = 55`, `FacilityMenuOpening = 56`
 
 ### `ScriptMod`
 
@@ -2746,7 +2759,26 @@ Void Dispose()
 | 118 | `AskConfirm` | 게임의 예·아니요 창을 띄우고 답을 기다림. `MarchStarting` 처리기 안에서만. 2 예, 1 아니요, 0이면 여기서는 기다릴 수 없음 |
 | 119 | `SetWorkResearchCard` | 임무지원 「고급 연구」 탭의 카드(대상 0~2)를 채움. 인자는 지원 여부, 자료는 `WorkResearchCard`(목표 줄, 달성예측 글, 점수, 목표치, 후보무장 장수 번호 넷). 1 성공, 0 창이 없음, -1 잘못된 인자 |
 | 120 | `SetWorkResearchCommand` | 주인공이 이번 분기에 맡은 「기술」을 연구로 바꿈. 자료는 `WorkResearchCommand`(이름, 실행 창 제목 그림 g1t, 점수, 목표치, 한 번 실행의 점수, 한 번 실행이 임무실적에 더하는 값, 연계가 터지면 더 붙는 점수). 실행 뒤 「결과」와 연계후보 줄도 이 숫자를 보인다. 공방의 기술 명령·대사·실행 창이 그 이름과 진행률을 보이고, 실행하면 임무실적에 더해진다. 자료 없이 부르면 되돌림. 1 성공, -1 잘못된 인자 |
-| 140 | `SetChronicleEvent` | 대상은 슬롯 0~4. 실행 가능 비트 0, 종류는 비트 8~15, 설명 GameMsg 키는 상위 32비트. UTF-16 묶음명과 사건명은 각각 널 종료 및 64자 이하. 비트 1이 켜지면 앞에 u16 6개(버전 1, 대표무장 3칸, 기한 연도, 월)를 보냅니다. 0/0은 무기한. 비트 2가 켜지면 제목 뒤에 널 종료한 결과 미리보기 한 줄(최대 150자)을 추가합니다. 비트 3이 켜지면 그 뒤에 조건을 [충족 여부 u16(1·0), 널 종료 문구(279자까지)] 꼴로 32개까지 잇습니다. 빈 페이로드는 등록 해제 실행 가능하면 연의전 창뿐 아니라 도시 화면 연의전 띠의 「실행가능」 숫자에도 셉니다. |
+| 121 | `SetForceSoldierTypes` | 세력 번호와 병종 마스크로 추가 병종(17~29)을 지정합니다. |
+| 122 | `SetForcePublicOrderBonus` | 세력의 치안 내정 증가분에 가산율과 적용 상한을 지정합니다. |
+| 123 | `SetForceBuildingGuard` | 수비전에서 세력 방어시설이 받는 피해의 감소율(0~90%)을 지정합니다. |
+| 124 | `WatchRecruitment` | 징병 확정 알림을 구독하거나 해제합니다. |
+| 125 | `TakeRecruits` | 징병 확정 처리 중 방금 들어온 병사에서 모드가 인수한 인원을 덜어냅니다. |
+| 126 | `ReadOfficerTroopCapacity` | 현재 세션에서 부장 가산을 제외한 장수의 부대 병사 상한을 읽습니다. |
+| 127 | `SetOfficerPrivates` | 장수의 출진 가능 사병 수와 보유 사병 수를 전달합니다. |
+| 128 | `ReadWorkGain` | 장수와 내정 종류로 임무 한 번의 성과를 읽습니다. 해당 성과가 없으면 -1입니다. |
+| 129 | `ReadCityWorkBalance` | 도시와 개간·상업 예상 성과로 군량·금 수지를 읽습니다. 관리 SDK가 부호 있는 수지로 변환합니다. |
+| 130 | `ReadOfficerSalary` | 장수의 봉록을 읽습니다. |
+| 131 | `SetWorkOrder` | 장수에게 해당 분기의 내정 임무 또는 단련을 지정합니다. |
+| 132 | `ReadListOrder` | 일람 창에 현재 표시된 순서대로 행의 동작 번호를 읽습니다. |
+| 133 | `SetCityFacilityIcon` | 시설 아이콘 키에 글자·원판·강조 테두리 G1T 8조각을 등록합니다. |
+| 134 | `SetCityFacilitySite` | 도시와 시설 번호에 아이콘·메뉴·비활성 사유를 지정합니다. 해당 자리의 자료를 비우면 설정을 지웁니다. |
+| 135 | `SetConstructionRun` | 건설 실행 요청에 제목·진척·목표·성과를 전달합니다. 자료가 비면 실행하지 않습니다. |
+| 136 | `SetCityDomesticBonus` | 도시의 개발·상업·치안·기술·방어 중 한 항목에 내정 가산율과 상한을 지정합니다. |
+| 137 | `SetWorkDutyLabel` | 기술 임무를 맡은 장수의 임무결정·표창 이름표에 연구 또는 건설을 표시합니다. |
+| 138 | `SetCityMilitaryBonus` | 도시 번호와 CityMilitary 종류에 징병·편제금·외교 예물·주점 보수 보정률을 지정합니다. |
+| 139 | `SetBattleGroupPlaque` | 부대장 번호에 출진 명판(종류 0), 전투맵 번호표 테두리(1), 정보판 장식(2)을 지정합니다. |
+| 140 | `SetChronicleEvent` | 대상은 슬롯 0~4. 실행 가능 비트 0, 종류는 비트 8~15, 설명 GameMsg 키는 상위 32비트. UTF-16 묶음명과 사건명은 각각 널 종료 및 64자 이하. 비트 1이 켜지면 앞에 u16 6개(버전 1, 대표무장 3칸, 기한 연도, 월)를 보냅니다. 0/0은 무기한. 비트 2가 켜지면 제목 뒤에 널 종료한 결과 미리보기 한 줄(최대 150자)을 추가합니다. 비트 3이 켜지면 그 뒤에 조건을 [충족 여부 u16(1·0), 널 종료 문구(279자까지)] 꼴로 32개까지 잇습니다. 빈 페이로드는 등록을 해제합니다. 실행 가능한 사건은 도시 화면 연의전 띠의 「실행가능」 개수에도 포함됩니다. |
 | 141 | `ReadChronicleEventDone` | 그 칸 사건이 이 판에서 완료됐으면 1, 아니면 0 |
 | 142 | `RearmChronicleEvent` | 그 칸 사건의 완료를 지워 다시 실행하게 함. 다음 연의전 목록을 만들 때 적용 |
 | 143 | `PlayEventTalk` | 화자 이름과 대사를 모드 메시지 창에 표시하도록 예약하고 반환합니다. ChronicleEventRun·Resume 및 닫히는 창의 Closing에서 사용합니다. 기존 u16 줄 형식, 64줄·줄당 150자 한도를 유지합니다. 배경·음악·표정 인자는 메시지 창 렌더링에 적용하지 않습니다. 진행 불가 상태는 -8 |

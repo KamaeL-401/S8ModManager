@@ -10,6 +10,8 @@ public sealed partial class TitleMod
 {
     private Dictionary<ushort, UniqueFacility>? uniqueFacilities;
     private volatile IReadOnlyDictionary<ushort, int> grainUpkeepCut = new Dictionary<ushort, int>();
+    // 연병장: 도시 번호 → 그 도시 부대장 부대가 전투 첫날에 얻는 전의.
+    private volatile IReadOnlyDictionary<ushort, int> drillOpeningMorale = new Dictionary<ushort, int>();
 
     // 시험 표식에 uniquehere-<종류>(gold·cavalry·ship 등)가 있으면 주인공이 있는 도시(모르면 영안 28)에 그 종류 고유
     // 시설을 하나 더 둔다(주인공 도시에서 아이콘·운용·가산을 시험하려는 것이다).

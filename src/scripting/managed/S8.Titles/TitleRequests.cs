@@ -81,7 +81,12 @@ public sealed partial class TitleMod
     private FameStory? CompleteTitleRequest(int mission)
     {
         var hard = HardRequests.Contains(mission);
-        World.GetPlayer().Resources.AddMoney(hard ? 500 : 300);
+        int gold = hard ? 500 : 300;
+        // 주점 증축: 주인공 소속 도시의 금전 보수 가산.
+        if (World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is { } city &&
+            LoadConstruction().TryGetValue(city, out var slots))
+            gold += gold * Construction.CityBoosts(slots, FacilityTable()).GetValueOrDefault(FacilityBoost.TavernReward) / 100;
+        World.GetPlayer().Resources.AddMoney(gold);
         return new FameStory($"request.{mission}", hard ? 6 : 4);
     }
 }

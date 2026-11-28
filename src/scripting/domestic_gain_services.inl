@@ -14,6 +14,8 @@ constexpr std::uint8_t public_order_value = 5;
 // 오른 양의 원본(시설·기법 가산 전)에 곱한다. 세력 치안 가산(안민정치)과는 따로 더한다(기획서: 서로 곱하지 않는다).
 constexpr int max_city_id = 63, first_value_kind = 3, last_value_kind = 7;
 std::array<std::array<std::atomic<std::uint64_t>, last_value_kind + 1>, max_city_id + 1> city_domestic_bonus{};
+// 내림으로 버린 가산의 나머지(백분의 일 단위, 100 미만). 저장하지 않는다: 잃어도 값 1 에 못 미친다.
+std::array<std::array<std::atomic<std::uint32_t>, last_value_kind + 1>, max_city_id + 1> city_domestic_carry{};
 
 int work_city_number(void *city); // work_research_tab.inl
 
@@ -62,12 +64,45 @@ std::uint64_t domestic_result(void *city, std::uint64_t kind, std::uint64_t thir
                             ? city_domestic_bonus[number][value_kind].load(std::memory_order_relaxed) : 0;
   const int percent = static_cast<int>(facility & 0xFF);
   const auto ceiling = static_cast<std::int64_t>(facility >> 8);
-  if (percent) // 기획서: 시설 가산분은 내림
-    after += static_cast<int>(std::max<std::int64_t>(0, std::min<std::int64_t>(gain * percent / 100, ceiling - after)));
+  if (percent) {
+    // 기획서: 시설 가산분은 내림. 다만 분기 임무는 한 번에 2~16 씩 오르므로(2026-11-29 건녕에서 잼) 그때마다 버리면
+    // 5~10% 가산이 통째로 0 이 된다. 버린 나머지를 도시·값 종류마다 쌓아 다음 실행에 얹는다.
+    auto &carry = city_domestic_carry[number][value_kind];
+    const std::int64_t scaled = std::int64_t{gain} * percent + carry.load(std::memory_order_relaxed);
+    const auto add = std::max<std::int64_t>(0, std::min<std::int64_t>(scaled / 100, ceiling - after));
+    after += static_cast<int>(add);
+    // 실제 실행(17A8B10 안의 17A9A84)만 나머지를 남긴다. 예측 화면이 부를 때는 건드리지 않는다.
+    if (reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module == 0x17A9A89)
+      carry.store(add < scaled / 100 ? 0 : static_cast<std::uint32_t>(scaled % 100), std::memory_order_relaxed);
+  }
   return after != original ? (result & ~0xFFFFFFFFull) | static_cast<std::uint32_t>(after) : result;
 }
 
+// 분기 임무의 한 달 예측(17A7D30, 임무 1 개간 2 상업 3 기술 4 보수 5 치안). 임무명령 창(1E90B08)과 컴퓨터의 배정
+// 평가(1452DE0)가 장수마다 불러 3 을 곱한다. 실제 실행(domestic_result)과 따로 계산하므로 시설 가산을 여기에도 붙인다.
+// 실제는 실행마다 내림하고 나머지를 쌓지만 예측은 장수 한 명분이라 반올림한다: 합계가 실제와 한두 점 다를 수 있다.
+ui_detail::Hook work_forecast_hook{};
+
+std::int32_t work_forecast(void *officer, std::uint8_t work) {
+  const auto gain = reinterpret_cast<std::int32_t (*)(void *, std::uint8_t)>(work_forecast_hook.original)(officer, work);
+  static constexpr std::uint8_t commands[] = {0, 1, 0xB, 0x29, 0x15, 0x1F};
+  if (gain <= 0 || !officer || work < 1 || work > 5)
+    return gain;
+  const auto value_kind = reinterpret_cast<std::uint8_t (*)(std::uint32_t)>(native_ui_module + 0x17859D0)(commands[work]);
+  const int number = work_city_number(native_field<void *>(officer, 0x20));
+  if (number <= 0 || number > max_city_id || value_kind < first_value_kind || value_kind > last_value_kind)
+    return gain;
+  const int percent = static_cast<int>(city_domestic_bonus[number][value_kind].load(std::memory_order_relaxed) & 0xFF);
+  return gain + (gain * percent + 50) / 100;
+}
+
 void install_domestic_gain(std::uintptr_t module) {
+  if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x17A7D30),
+                                               reinterpret_cast<void *>(&work_forecast))) {
+    work_forecast_hook = *hook;
+    if (ui_detail::enable_hook(work_forecast_hook) != 0)
+      work_forecast_hook = {};
+  }
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1798550),
                                                reinterpret_cast<void *>(&domestic_result))) {
     domestic_result_hook = *hook;

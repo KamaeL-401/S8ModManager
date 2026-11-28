@@ -81,7 +81,8 @@ public sealed partial class TitleMod
     private static readonly (FacilityBoost Boost, CityMilitary Kind)[] MilitaryBoosts =
     [
         (FacilityBoost.Recruit, CityMilitary.Recruit), (FacilityBoost.CavalryCost, CityMilitary.CavalryCost),
-        (FacilityBoost.ShipCost, CityMilitary.ShipCost),
+        (FacilityBoost.ShipCost, CityMilitary.ShipCost), (FacilityBoost.SiegeCost, CityMilitary.SiegeCost),
+        (FacilityBoost.DiplomacyGift, CityMilitary.DiplomacyGift), (FacilityBoost.TavernReward, CityMilitary.TavernReward),
     ];
 
     // 완공 시설의 내정·군사 가산을 도시마다 네이티브에 건다(한도는 지금 도시 한도, 치안은 100). 달마다 다시 건다.
@@ -92,11 +93,14 @@ public sealed partial class TitleMod
         World.ClearCityMilitaryBonuses();
         var facilities = FacilityTable();
         var upkeep = new Dictionary<ushort, int>();
+        var morale = new Dictionary<ushort, int>();
         foreach (ushort city in all.Keys.Union(UniqueFacilities().Keys))
         {
             var boosts = new Dictionary<FacilityBoost, int>(Construction.CityBoosts(Construction.SlotsOf(all, city), facilities));
             if (boosts.TryGetValue(FacilityBoost.GrainUpkeep, out int cut))
                 upkeep[city] = cut;
+            if (boosts.TryGetValue(FacilityBoost.OpeningMorale, out int drilled))
+                morale[city] = drilled;
             if (UniqueFacilityOf(city) is { } unique && Construction.UniqueBoost(unique.Kind) is { } kind &&
                 CityAffiliationOf(city).ForceId is not null)
                 boosts[kind] = boosts.GetValueOrDefault(kind) + unique.Percent;
@@ -116,6 +120,7 @@ public sealed partial class TitleMod
                     });
         }
         grainUpkeepCut = upkeep; // 수입 사건은 다른 스레드에서도 오므로 통째로 바꾼다
+        drillOpeningMorale = morale;
     }
 
     // 비책(준비 포함)·방책 연구가 진행되는 도시의 연구 공방·계략부 가산.
