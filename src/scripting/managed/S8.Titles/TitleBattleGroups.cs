@@ -92,6 +92,9 @@ public sealed partial class TitleMod
     private void RefreshAiBattleGroups()
     {
         aiBattleGroupClaims.Clear();
+        foreach (ushort leader in aiBattleGroupUnits.Keys)
+            if (!battleGroupUnits.ContainsKey(leader))
+                World.ClearBattleGroupMark(leader);
         aiBattleGroupUnits.Clear();
         if (GroupTable() is not { } table)
             return;
@@ -114,6 +117,8 @@ public sealed partial class TitleMod
             BattleGroups.AiChoice(groups, request.Self.Troop, group => aiBattleGroupClaims.TryAdd(group.Key, leader)) is not { } pick)
             return null;
         ProbeSchemeBattle($"AI 전투단: 세력 {force} 부대장 {leader} {pick.Name}");
+        if (aiBattleGroupMark is { } mark)
+            World.SetBattleGroupMark(leader, mark.Number, mark.Panel);
         return aiBattleGroupUnits[leader] = pick;
     }
 
@@ -166,9 +171,25 @@ public sealed partial class TitleMod
         if (BattleGroupPicture("empty") is not { } empty)
             return;
         World.SetBattleGroupPlaque(GameWorld.BattleGroupDefaultPlaque, empty, "전투단");
+        aiBattleGroupMark = BattleGroupPicture("number-normal-2") is { } frame && BattleGroupPicture("panel-normal-2") is { } ornament
+            ? (frame, ornament) : null;
         foreach (var (leader, (group, level)) in units)
+        {
             if (BattleGroupPicture(group.Protagonist ? $"rare-{level}" : "normal") is { } picture)
                 World.SetBattleGroupPlaque(leader, picture, group.Name);
+            // 전투맵: 번호표 테두리와 정보판 용 장식(직속 ★1~★3, 도시 고유 ★2).
+            string mark = group.Protagonist ? $"rare-{level}" : "normal-2";
+            if (BattleGroupPicture($"number-{mark}") is { } number && BattleGroupPicture($"panel-{mark}") is { } panel)
+                World.SetBattleGroupMark(leader, number, panel);
+        }
+    }
+
+    // AI 부대장에게 붙일 전투맵 표시(도시 고유 ★2). 전투 스레드가 읽으므로 화면 쪽에서 미리 읽어 둔다.
+    private volatile Tuple<byte[], byte[]>? aiBattleGroupMarkBox;
+    private (byte[] Number, byte[] Panel)? aiBattleGroupMark
+    {
+        get => aiBattleGroupMarkBox is { } box ? (box.Item1, box.Item2) : null;
+        set => aiBattleGroupMarkBox = value is { } mark ? Tuple.Create(mark.Number, mark.Panel) : null;
     }
 
     private static string DescribeBattleGroup(BattleGroupDefinition group, int level) => BattleGroups.Describe(group, level);

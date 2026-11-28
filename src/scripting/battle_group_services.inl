@@ -6,6 +6,7 @@ struct BattleGroupPlaque {
   std::shared_ptr<std::vector<std::byte>> picture;
   void *atlas = nullptr; // 화면 스레드에서 처음 쓸 때 읽는다
   std::wstring name;
+  std::uint16_t face = 0xFFFF; // 전투맵 표시만: 그 부대장의 얼굴 번호(부대 표시 + 0x200 과 맞춘다)
 };
 
 std::mutex battle_group_plaque_mutex;
@@ -14,9 +15,11 @@ constexpr std::uint32_t battle_group_default_plaque = 0xFFFF;
 
 // 명판 자리(화면 좌표, 부대장 이름 칸 안). 그림은 512 x 256 을 줄여 그린다.
 constexpr int plaque_x = 310, plaque_y = 178, plaque_width = 156, plaque_height = 78;
-// 그림의 글자 창(512 x 256 에서 x 75..437, y 95..170)에 맞춘 이름 칸.
-constexpr int plaque_text_x = plaque_x + 23, plaque_text_y = plaque_y + 28, plaque_text_width = 110,
-              plaque_text_height = 24;
+// 그림의 타원 글자 창(512 x 256 에서 x 75..437, y 100..166)에 그대로 맞춘 이름 칸. 글자는 칸의 가로·세로 한가운데에 둔다.
+// 양식 값(1D13550)의 아래 아홉 비트는 3 x 3 정렬이다: 1 왼쪽 위, 2 가운데 위, 4 오른쪽 위, 8 왼쪽 가운데, 0x10 한가운데 …
+constexpr std::uint64_t plaque_font = 15, plaque_text_middle = 0x10;
+constexpr int plaque_text_x = plaque_x + 23, plaque_text_y = plaque_y + 30, plaque_text_width = 110,
+              plaque_text_height = 21;
 
 void update_sortie_battle_group(void *scene) {
   static void *active_scene = nullptr;
@@ -78,7 +81,7 @@ void update_sortie_battle_group(void *scene) {
       image_pane = text_pane = nullptr;
       return;
     }
-    constexpr std::uint64_t font = 20, centred = 2;
+    constexpr std::uint64_t font = plaque_font, centred = plaque_text_middle;
     reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(text_pane, font << 25 | centred);
     reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(text_pane, 0);
   }
@@ -129,16 +132,35 @@ void update_sortie_battle_group(void *scene) {
     native_ui_active.store(false, std::memory_order_release);
 }
 
-std::optional<std::int64_t> invoke_battle_group_service(Operation operation, std::uint64_t target, const void *data,
-                                                        std::size_t bytes) {
+std::uint16_t officer_face(std::uint64_t officer); // native_ui_services.inl
+
+// 전투맵 표시: 인자 1 은 지도 위 부대 번호표의 테두리, 2 는 선택 부대 정보판 오른쪽의 용 장식. 형식은 명판과 같고 이름은 비운다.
+std::unordered_map<std::uint32_t, BattleGroupPlaque> battle_group_marks[2];
+
+std::optional<std::int64_t> invoke_battle_group_service(Operation operation, std::uint64_t target, std::int64_t argument,
+                                                        const void *data, std::size_t bytes) {
   if (operation != Operation::SetBattleGroupPlaque)
     return std::nullopt;
+  if (argument < 0 || argument > 2)
+    return static_cast<int>(Status::InvalidApi);
+  // 전투맵의 부대 표시는 부대장을 얼굴 번호(장수 기록 + 0x2E)로만 안다. 표시를 받을 때 그 번호를 같이 적어 둔다.
+  unsigned face = 0xFFFF;
+  if (argument && bytes) {
+    face = officer_face(target);
+    if (face == 0xFFFF)
+      return static_cast<int>(Status::InvalidBinding);
+  }
   std::lock_guard lock(battle_group_plaque_mutex);
+  auto &plaques = argument ? battle_group_marks[argument - 1] : battle_group_plaques;
   if (!bytes) {
-    if (target == 0xFFFFFFFFu)
-      battle_group_plaques.clear();
-    else if (target <= battle_group_default_plaque)
-      battle_group_plaques.erase(static_cast<std::uint32_t>(target));
+    if (target == 0xFFFFFFFFu) {
+      plaques.clear();
+      if (!argument) {
+        battle_group_marks[0].clear();
+        battle_group_marks[1].clear();
+      }
+    } else if (target <= battle_group_default_plaque)
+      plaques.erase(static_cast<std::uint32_t>(target));
     else
       return static_cast<int>(Status::InvalidApi);
     return 0;
@@ -160,7 +182,7 @@ std::optional<std::int64_t> invoke_battle_group_service(Operation operation, std
   // 같은 그림은 한 번만 읽는다(부대장마다 같은 명판을 쓰는 일이 많다).
   std::shared_ptr<std::vector<std::byte>> picture;
   void *atlas = nullptr;
-  for (const auto &[_, each] : battle_group_plaques)
+  for (const auto &[_, each] : plaques)
     if (each.picture && each.picture->size() == size && std::memcmp(each.picture->data(), raw + 4, size) == 0) {
       picture = each.picture;
       atlas = each.atlas;
@@ -168,7 +190,9 @@ std::optional<std::int64_t> invoke_battle_group_service(Operation operation, std
     }
   if (!picture)
     picture = std::make_shared<std::vector<std::byte>>(raw + 4, raw + 4 + size);
-  battle_group_plaques[static_cast<std::uint32_t>(target)] = {picture, atlas, std::move(name)};
+  auto &entry = plaques[static_cast<std::uint32_t>(target)] = {picture, atlas, std::move(name)};
+  if (argument)
+    entry.face = static_cast<std::uint16_t>(face);
   return 0;
 }
 
@@ -211,4 +235,105 @@ void set_unit_panel_row(void *panel, int row, int value, int compare) {
     }
   }
   reinterpret_cast<decltype(&set_unit_panel_row)>(unit_panel_row_hook.original)(panel, row, value, compare);
+}
+
+// 전투맵의 전투단 표시(tools/scheme-title/battle-group-hud/README.md). 지도 위 부대 표시는 ui::war::UnitLayout(크기 106 x 94,
+// 화면 뿌리 WarUIRootLayout + 0x1C8 의 UnitRootLayout 이 40 개를 가진다)이고 매 프레임 1D947C0 으로 갱신된다. 표시는
+// 부대장을 얼굴 번호(+ 0x200, 장수 기록 + 0x2E 와 같은 값)로만 가진다.
+ui_detail::Hook war_unit_layout_hook{}, war_unit_root_hook{}, war_root_layout_hook{};
+
+struct WarMarkPane {
+  std::uint32_t officer = battle_group_default_plaque;
+  void *pane = nullptr;
+  void *atlas = nullptr;
+  bool failed = false;
+};
+std::unordered_map<void *, WarMarkPane> war_mark_panes; // 화면 스레드에서만 만진다
+std::uint16_t war_active_face = 0xFFFF;
+
+// 번호표 가운데는 표시 안에서 (16, 39), 테두리는 37 x 41. 정보판 오른쪽 꼭짓점은 정보판 안에서 (545, 115), 흰 판 높이는
+// 약 125. 용 장식은 위아래 몸통이 꼭짓점의 두 빗면을 감싸도록 240 x 240 이고, 꼭짓점이 용의 벌어진 안쪽으로 들어가도록 그림 안 (280, 256)이
+// 꼭짓점에 온다. 더 왼쪽으로 당기면 위쪽 구름이 공격 수치(꼭짓점에서 왼쪽 88, 위 36~54)를 덮는다.
+constexpr int war_number_x = -3, war_number_y = 18, war_number_width = 37, war_number_height = 41;
+constexpr int war_panel_x = 414, war_panel_y = -5, war_panel_size = 240;
+
+void show_war_mark(void *layout, int kind, std::uint16_t face, int x, int y, int width, int height) {
+  void *atlas = nullptr;
+  if (face != 0xFFFF) {
+    std::lock_guard lock(battle_group_plaque_mutex);
+    for (auto &[officer, mark] : battle_group_marks[kind])
+      if (mark.face == face) {
+        if (!mark.atlas && mark.picture)
+          mark.atlas = load_turning_point_picture(*mark.picture);
+        atlas = mark.atlas;
+        break;
+      }
+  }
+  if (!atlas && !war_mark_panes.contains(layout))
+    return;
+  auto &state = war_mark_panes[layout];
+  state.officer = face;
+  const auto visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
+  if (!atlas) {
+    if (state.pane)
+      visible(state.pane, false);
+    return;
+  }
+  auto *resource = native_field<void *>(layout, 0x98);
+  if (!state.pane) {
+    if (state.failed || !resource)
+      return;
+    auto *nodes = static_cast<std::byte *>(native_field<void *>(resource, 0x10)) + 0x18;
+    const auto *methods = native_field<std::uintptr_t *>(nodes, 0);
+    const auto count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
+    reinterpret_cast<void (*)(void *, std::size_t)>(methods[12])(nodes, count + 1);
+    state.pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
+        layout, x, y, width, height, 0x93);
+    wchar_t line[160];
+    swprintf_s(line, L"war_mark kind=%d layout=%p officer=%u pane=%p nodes=%zu", kind, layout, state.officer, state.pane,
+               count);
+    log_background(line);
+    if (!state.pane) {
+      state.failed = true;
+      return;
+    }
+  }
+  if (state.atlas != atlas) {
+    void *picture = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
+        native_field<void *>(resource, 0x10), kind ? "s8_battle_group_panel" : "s8_battle_group_number",
+        static_cast<std::byte *>(atlas) + 0x28, 1);
+    auto *table = native_field<std::uintptr_t *>(state.pane, 0);
+    void *drawable = picture ? reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(state.pane, 0, 0) : nullptr;
+    if (drawable) {
+      table = native_field<std::uintptr_t *>(drawable, 0);
+      reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, picture);
+      state.atlas = atlas;
+    }
+  }
+  visible(state.pane, true);
+}
+
+void war_unit_root_init(void *root, void *a2, void *a3, void *a4) {
+  war_mark_panes.clear(); // 새 전투 화면: 앞 전투의 표시 객체는 모두 사라졌다
+  reinterpret_cast<decltype(&war_unit_root_init)>(war_unit_root_hook.original)(root, a2, a3, a4);
+}
+
+void war_unit_layout_update(void *layout, void *argument) {
+  reinterpret_cast<decltype(&war_unit_layout_update)>(war_unit_layout_hook.original)(layout, argument);
+  show_war_mark(layout, 0, native_field<std::uint16_t>(layout, 0x200), war_number_x, war_number_y, war_number_width,
+                war_number_height);
+  if (native_field<std::uint8_t>(layout, 0x1E8) & 1)
+    war_active_face = native_field<std::uint16_t>(layout, 0x200);
+}
+
+// 선택 부대 정보판은 ui::war::ActiveUnitLayout(화면 뿌리 + 0x1B8 의 묶음 + 0x1B8, 자리 0,802 크기 556 x 278)이고 부대를
+// 따로 담아 두지 않는다. 지금 행동하는 부대의 표시만 + 0x1E8 의 첫 비트가 켜지므로, 그 표시의 얼굴 번호를 쓴다.
+
+void war_root_layout_update(void *layout, void *argument) {
+  reinterpret_cast<decltype(&war_root_layout_update)>(war_root_layout_hook.original)(layout, argument);
+  const auto face = std::exchange(war_active_face, std::uint16_t{0xFFFF});
+  auto *group = native_field<void *>(layout, 0x1B8);
+  auto *panel = group ? native_field<void *>(group, 0x1B8) : nullptr;
+  if (panel && native_field<std::uintptr_t>(panel, 0) == native_ui_module + 0x2713480)
+    show_war_mark(panel, 1, face, war_panel_x, war_panel_y, war_panel_size, war_panel_size);
 }

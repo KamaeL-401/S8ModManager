@@ -96,7 +96,7 @@ public sealed partial class TitleMod
 
             mod.ProbeSchemeBattle($"전투단 창설 후보: {string.Join(", ", choices.Select(group => group.Name))}");
             var choice = new ChronicleChoice<BattleGroupDefinition>(story.Title, choices.Select(group =>
-                new ChronicleOption<BattleGroupDefinition>(group, ChronicleText.Format($"<force>{group.Name}</force>"),
+                new ChronicleOption<BattleGroupDefinition>(group, group.Name,
                     DescribeBattleGroup(group, 1))), ChronicleText.Format(story.Caption));
             yield return choice;
             if (!choice.TryGetSelection(out var selected))

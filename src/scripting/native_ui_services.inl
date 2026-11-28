@@ -273,7 +273,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_battle_stat_service(operation, target, argument, data, bytes))
     return result;
-  if (const auto result = invoke_battle_group_service(operation, target, data, bytes))
+  if (const auto result = invoke_battle_group_service(operation, target, argument, data, bytes))
     return result;
   if (const auto result = invoke_chronicle_event_service(operation, target, argument, data, bytes))
     return result;
@@ -552,4 +552,19 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   }
 
   return std::nullopt;
+}
+
+// 장수 기록의 얼굴 번호(+ 0x2E). 전투맵의 부대 표시가 부대장을 이 번호로만 가진다. 판 밖이거나 없는 장수면 0xFFFF.
+std::uint16_t officer_face(std::uint64_t officer) {
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    epoch = native_ui_publication.epoch.value;
+  }
+  WorldEntityBinding binding{};
+  const auto status =
+      invoke_world_service(Operation::ResolveOfficer, officer, static_cast<std::int64_t>(epoch), &binding, sizeof(binding));
+  if (!status || *status <= 0)
+    return 0xFFFF;
+  return native_field<std::uint16_t>(reinterpret_cast<void *>(binding.memory.address), 0x2E);
 }
