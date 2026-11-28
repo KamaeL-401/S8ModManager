@@ -261,7 +261,7 @@ public sealed partial class TitleMod
         long now = OperationValueOf(handle, first);
         long limit = OperationLimitOf(handle, first) ?? now + amount;
         int gain = (int)Math.Max(0, Math.Min(amount, limit - now));
-        string picture = Asset("construction-caption.g1t");
+        string picture = Asset("operate-caption.g1t");
         constructionRun = (city, index, 0, 0, operation);
         World.SetConstructionRun(new("운용", File.Exists(picture) ? File.ReadAllBytes(picture) : null,
             (int)Math.Min(now, int.MaxValue), (int)Math.Min(Math.Max(limit, 1), int.MaxValue), gain, 0, 0));

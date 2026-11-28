@@ -79,6 +79,8 @@ def main() -> None:
         raw_g1t(add_button(colors=ADD_DISABLED), (ADD_SIZE, ADD_SIZE)))
     # 제목판은 게임이 칸 전체에 펴 그리므로 다른 제목판처럼 1024×256 에 맞춘다(압축만 하지 않는다).
     (assets / "construction-caption.g1t").write_bytes(raw_g1t(caption(font, "건설"), TEXTURE))
+    # 완공한 특수 시설의 「운용」 실행 창 제목.
+    (assets / "operate-caption.g1t").write_bytes(raw_g1t(caption(font, "운용"), TEXTURE))
 
 
 if __name__ == "__main__":
