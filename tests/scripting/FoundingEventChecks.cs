@@ -161,7 +161,8 @@ internal static unsafe class FoundingEventChecks
                 pages[^1].Labels.SequenceEqual(new[] { "병사", "주인공", "병사", "주인공" }), "Missing camp testimony.");
             Close(0);
             Check(pages[^1].Kind == DialogKind.List && pages[^1].Body.Contains("^0D창설한 뒤에는 바꿀 수 없습니다^00.") &&
-                pages[^1].Labels.SequenceEqual(new[] { $"^0B{exclusive}^00", "^0B무난영^00", "^0B호분위^00" }),
+                pages[^1].Labels.SequenceEqual(new[] { $"^0B{exclusive}^00", "^0B무난영^00", "^0B호분위^00",
+                    "^0B사사영^00", "^0B돌기영^00", "^0B누선영^00", "^0B막부 참군^00" }),
                 "The protagonist's candidate list changed.");
         }
 

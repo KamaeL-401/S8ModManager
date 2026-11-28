@@ -31,20 +31,29 @@ internal static class BattleGroupChecks
     {
         int checks = 0;
         var table = BattleGroupTable.Load(Path.Combine(AppContext.BaseDirectory, "battle-groups.json"));
-        Expect(table.Groups.Count(group => !group.Protagonist) == 12 && table.ProtagonistChoices.Count() == 4,
-            "고유 시설 전투단 열둘과 주인공 전투단 넷이어야 합니다.");
+        Expect(table.Groups.Count(group => !group.Protagonist) == 12 && table.ProtagonistChoices.Count() == 20,
+            "고유 시설 전투단 열둘과 주인공 전투단 스물이어야 합니다.");
+        Expect(table.Groups.Select(group => group.Key).Distinct().Count() == table.Groups.Length, "전투단 열쇠가 겹칩니다.");
+        ++checks;
         Expect(table.Groups.Where(group => !group.Protagonist).Select(group => group.City).Distinct().Count() == 12,
             "고유 시설 전투단은 도시마다 하나여야 합니다.");
         Expect(table.UniqueLevel == 2 && table.MaxLevel == 3 && table.UpgradeCostFrom(1) == 4000 &&
                table.UpgradeCostFrom(2) == 10000 && table.UpgradeCostFrom(3) is null, "단계는 셋, 강화 값은 4,000·10,000 이어야 합니다.");
         checks += 3;
 
-        // 연의전 사건 후보: 함진영은 고순(254), 합비 팔백은 장료(663)만, 무난영·호분위는 누구나.
+        // 연의전 사건 후보: 특정 무장 전투단은 그 무장이 주인공일 때만, 나머지 여섯은 누구나.
         string Keys(ushort officer) => string.Join(",", table.ProtagonistChoicesFor(officer).Select(group => group.Key));
-        Expect(Keys(254) == "xianzhen,wunan,hufen", "고순은 함진영과 누구나 고르는 둘이어야 합니다.");
-        Expect(Keys(663) == "hefei,wunan,hufen", "장료는 합비 팔백과 누구나 고르는 둘이어야 합니다.");
-        Expect(Keys(565) == "wunan,hufen", "다른 주인공은 무난영·호분위만이어야 합니다.");
-        checks += 3;
+        const string Open = "wunan,hufen,sisi,tuji,louchuan,mufu";
+        Expect(Keys(254) == "xianzhen," + Open, "고순은 함진영과 누구나 고르는 여섯이어야 합니다.");
+        Expect(Keys(663) == "hefei," + Open, "장료는 합비 팔백과 누구나 고르는 여섯이어야 합니다.");
+        Expect(Keys(565) == Open, "다른 주인공은 누구나 고르는 여섯만이어야 합니다.");
+        // 고유 시설 전투단과 이름이 같은 것: 그 무장이 주인공이면 도시 없이도 고른다(공손찬 266 백마의종).
+        var own = table.Find("baima-lord")!;
+        Expect(Keys(266) == "baima-lord," + Open && own.Protagonist && own.City == 0 && own.Name == table.OfCity(3)!.Name,
+            "공손찬은 도시 없이 백마의종을 고를 수 있어야 합니다.");
+        Expect(table.ProtagonistChoices.Where(group => group.Officer != 0).Select(group => group.Officer).Distinct().Count() == 14,
+            "특정 무장 전투단은 무장마다 하나여야 합니다.");
+        checks += 5;
 
         // 설명 문구: 주인공 ★1 은 특성이 닫힌 것으로, ★3 은 달라진 특성으로, 네 계통 모두면 「모든 부대」로 보인다.
         var described = table.Find("wunan")!;

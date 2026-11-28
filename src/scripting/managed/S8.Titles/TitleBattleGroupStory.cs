@@ -120,6 +120,19 @@ public sealed partial class TitleMod
                     "hefei" => (ChronicleBackground.MountedTroops, ChronicleMusic.BanditHunt),
                     "wunan" => (ChronicleBackground.ForestPath, ChronicleMusic.WaterMirror),
                     "hufen" => (ChronicleBackground.BattleStandards, ChronicleMusic.JingConquest),
+                    "bingzhou" or "feixiong-lord" => (ChronicleBackground.MountedTroops, ChronicleMusic.Revenge),
+                    "jiaodao" => (ChronicleBackground.SpearRanks, ChronicleMusic.MartialTraining),
+                    "yanyun" => (ChronicleBackground.PlainNight, ChronicleMusic.BanditHunt),
+                    "baiqi" => (ChronicleBackground.CampNight, ChronicleMusic.BorderBandits),
+                    "huwei" => (ChronicleBackground.Winter, ChronicleMusic.JingConquest),
+                    "huochuan" or "louchuan" => (ChronicleBackground.Fleet, ChronicleMusic.JingConquest),
+                    "baima-lord" or "tuji" => (ChronicleBackground.Plain, ChronicleMusic.BanditHunt),
+                    "xiandeng-lord" => (ChronicleBackground.Siege, ChronicleMusic.MartialTraining),
+                    "wudang-lord" => (ChronicleBackground.MountainPass, ChronicleMusic.WaterMirror),
+                    "baier-lord" => (ChronicleBackground.BattleStandards, ChronicleMusic.MartialTraining),
+                    "jiefan-lord" => (ChronicleBackground.Warship, ChronicleMusic.WaterMirror),
+                    "sisi" => (ChronicleBackground.CityGate, ChronicleMusic.MartialTraining),
+                    "mufu" => (ChronicleBackground.CommandRoom, ChronicleMusic.WaterMirror),
                     _ => (ChronicleBackground.Camp, ChronicleMusic.MartialTraining)
                 };
                 yield return Scene(place, music, drill, name, selected.Name);

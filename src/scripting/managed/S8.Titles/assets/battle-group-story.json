@@ -111,6 +111,294 @@
         "speaker": "protagonist",
         "text": "그 녀석을 내게 보내라. <force>호분위</force>의 첫 기수는\n제가 무엇을 지켰는지나 알고 밥을 먹어야지."
       }
+    ],
+    "bingzhou": [
+      {
+        "speaker": "soldier",
+        "text": "말들이 여물통을 두고도 안 먹습니다.\n장군 말이 먼저 입을 대야 먹는답니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "버릇을 누가 그리 들였느냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "병주에서부터 그랬습니다. 앞선 놈이 달리면\n뒤는 묻지도 않고 따라 뜁니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "그럼 내가 맨 앞에 서면 되겠구나.\n<force>병주 낭기</force>는 오늘부터 내 말 꼬리만 보고 달려라."
+      }
+    ],
+    "jiaodao": [
+      {
+        "speaker": "soldier",
+        "text": "칼을 오백 자루 갈았는데 숫돌이 석 장 남았습니다.\n다들 제 칼은 제가 갈겠다고 줄을 섰지요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "남의 손에 맡기는 자는 없더냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "하나 있었습니다. 손을 다친 녀석인데,\n옆 사람이 제 칼보다 먼저 갈아 줬습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "그 둘을 맨 앞줄에 나란히 세워라.\n<force>교도수</force>는 옆 사람 칼날부터 살피는 자들이다."
+      }
+    ],
+    "yanyun": [
+      {
+        "speaker": "soldier",
+        "text": "열여덟을 뽑으랬더니 열아홉이 왔습니다.\n아무리 세어도 누가 남는지 모르겠습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "세는 놈이 저를 빼먹었겠지. 다시 세어 봐라."
+      },
+      {
+        "speaker": "soldier",
+        "text": "……그래도 열아홉입니다. 저까지 넣으면 스물이고요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "됐다, 술은 스무 잔 따라라. 이름은 그냥 <force>연운십팔기</force>다.\n적이 수를 잘못 세면 더 좋지."
+      }
+    ],
+    "baiqi": [
+      {
+        "speaker": "soldier",
+        "text": "백 명만 데려가신다기에 제비를 뽑았습니다.\n떨어진 놈들이 제비를 도로 물러 달라고 난리입니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "붙은 놈들은 뭐라더냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "돌아오면 술을 사겠다고 큰소리칩니다.\n떨어진 놈들은 그 술을 미리 마시고 있고요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "그럼 외상값 갚으러라도 다 살아 와야겠구나.\n<force>백기 결사</force>, 갈 때 백이면 올 때도 백이다."
+      }
+    ],
+    "huwei": [
+      {
+        "speaker": "soldier",
+        "text": "막사 앞을 지키랬더니 밤새 한 걸음도 안 움직였습니다.\n아침에 보니 발밑에만 눈이 안 쌓였더군요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "춥지는 않더냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "뒤에 계신 분이 주무시는 소리가 들려서 괜찮았습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "오늘은 내가 그 자리에 서 보마. 들어가 자거라.\n<force>호위군</force>이 무엇을 등지고 서는지 나도 알아야지."
+      }
+    ],
+    "huochuan": [
+      {
+        "speaker": "soldier",
+        "text": "마른 풀을 실은 배에 누가 타겠느냐 물으니,\n헤엄 잘 치는 놈들만 손을 들었습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "헤엄 못 치는 자는?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "노를 젓겠답니다. 불 붙이는 놈을 건져 올 배가\n따로 있어야 한다면서요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "앞 배와 뒷 배를 한 줄로 묶어라.\n<force>화선대</force>는 불을 놓고 돌아오는 것까지가 한 번이다."
+      }
+    ],
+    "baima-lord": [
+      {
+        "speaker": "soldier",
+        "text": "흰 말만 골라 오랬더니 서른 필이 모자랍니다.\n몇 놈은 제 말에 횟가루를 바르고 있습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "비가 오면 어쩌려고?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "그때쯤이면 적이 이미 달아났을 거랍니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "횟가루는 털어 내라. 흰 말은 내가 구해 오마.\n<force>백마의종</force>은 씻어도 흰 말을 타야 한다."
+      }
+    ],
+    "xiandeng-lord": [
+      {
+        "speaker": "soldier",
+        "text": "방패 밑에 엎드려 있으랬더니 다들 곯아떨어졌습니다.\n말발굽 소리가 나야 일어나는 놈들입니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "얼마나 가까이 와야 일어나느냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "코앞입니다. 쇠뇌 줄을 당기고도 하품을 합니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "깨우지 마라. 잘 때 자는 놈이 설 때 선다.\n<force>선등사</force>는 먼저 오르는 자들이지, 먼저 놀라지 않는다."
+      }
+    ],
+    "feixiong-lord": [
+      {
+        "speaker": "soldier",
+        "text": "갑옷이 무거워 말이 주저앉았습니다.\n사람이 내려서 말을 달래고 있습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "갑옷을 덜면 되지 않느냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "그 말을 했더니, 말보다 사람이 먼저 화를 냈습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "여물을 곱으로 주어라. 갑옷은 그대로 둔다.\n<force>비웅군</force>이 지나간 자리에는 발굽 자국이 깊어야 한다."
+      }
+    ],
+    "wudang-lord": [
+      {
+        "speaker": "soldier",
+        "text": "산길에서 활을 쏘랬더니 다들 나무 위로 올라갔습니다.\n내려오라니까 거기가 더 편하답니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "밥은 어찌 먹느냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "밧줄로 올려 줍니다. 한 놈은 위에서 솥까지 걸었습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "그럼 나도 올라가 한술 얻어먹어야겠다.\n<force>무당비군</force>은 길이 없는 데서 밥을 짓는 자들이구나."
+      }
+    ],
+    "baier-lord": [
+      {
+        "speaker": "soldier",
+        "text": "흰 깃털을 투구에 꽂으랬더니 닭장이 비었습니다.\n닭 주인이 값을 받으러 왔습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "값은 치렀느냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "제 석 달 치 녹봉으로 냈습니다.\n깃털 하나는 그 어른께 드렸고요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "닭 주인에게 술도 한 병 보내라.\n<force>백이병</force>의 흰 깃은 빼앗아 꽂은 적이 없어야 한다."
+      }
+    ],
+    "jiefan-lord": [
+      {
+        "speaker": "soldier",
+        "text": "장사꾼 옷을 입혀 배에 태웠더니 진짜로 팔고 왔습니다.\n본전보다 서 푼 남겼답니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "노 밑에 숨긴 칼은?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "그대로 있습니다. 값을 깎던 손님이 하도 끈질겨\n뽑을 뻔했다더군요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "남긴 돈으로 흰 옷을 더 지어라.\n<force>해번영</force>은 들킬 때까지 장사꾼이어야 한다."
+      }
+    ],
+    "sisi": [
+      {
+        "speaker": "soldier",
+        "text": "돌아오지 못해도 좋다는 자만 나오랬더니,\n다들 집에 보낼 편지부터 썼습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "편지는 부쳤느냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "아닙니다. 돌아와서 제 손으로 찢겠다며\n품에 넣어 갔습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "한 장도 부치게 두지 않겠다.\n<force>사사영</force>의 편지는 쓴 사람이 도로 찢는 것이다."
+      }
+    ],
+    "tuji": [
+      {
+        "speaker": "soldier",
+        "text": "고삐를 놓고 달리랬더니 반이 떨어졌습니다.\n떨어진 놈들이 제일 먼저 다시 올라탔고요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "말은 다치지 않았느냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "말은 멀쩡합니다. 사람 엉덩이가 문제지요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "내일은 안장에 짚을 한 겹 더 깔아 주어라.\n<force>돌기영</force>은 떨어져 본 놈이 고삐를 제일 늦게 당긴다."
+      }
+    ],
+    "louchuan": [
+      {
+        "speaker": "soldier",
+        "text": "배 꼭대기에서 망을 보랬더니 멀미로 다 내려왔습니다.\n남은 건 뱃사공 아들 하나뿐입니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "그 아이는 괜찮으냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "땅에 내려오면 오히려 어지럽답니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "그 아이에게 깃발을 맡겨라. 나머지는 노부터 익힌다.\n<force>누선영</force>은 흔들리는 데서 먼저 서는 자가 길잡이다."
+      }
+    ],
+    "mufu": [
+      {
+        "speaker": "soldier",
+        "text": "지도를 펴 놓고 밤을 샜는데, 아침에 보니\n다들 말로 쓰던 돌을 베고 자고 있었습니다."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "그래서 계책은 나왔느냐?"
+      },
+      {
+        "speaker": "soldier",
+        "text": "세 가지 나왔습니다.\n셋 다 서로 틀렸다고 싸우다 잠들었고요."
+      },
+      {
+        "speaker": "protagonist",
+        "text": "싸운 차례대로 내게 다 말해 보아라.\n<force>막부 참군</force>은 틀린 계책을 먼저 버려 주는 자들이다."
+      }
     ]
   },
   "outro": [
