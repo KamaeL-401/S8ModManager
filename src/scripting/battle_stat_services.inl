@@ -427,7 +427,9 @@ void update_sortie_private_troops(void *scene) {
     reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(heading, caption_font << 25 | centred);
     reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(heading, 14);
     number_plate = image(scene, 629, row_top + 6, 152, 48, 0x93);
-    number = create(scene, 629, row_top + 6, 152, 48, L"");
+    // 크기를 정하지 않으면 글자가 칸 높이에 꽉 차게 그려진다(「0」 한 글자가 판을 넘친다): 위 병사 수와 같은 크기로 둔다.
+    number = create(scene, 629, row_top + 16, 152, 28, L"");
+    reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(number, caption_font << 25 | centred);
     if (!heading_band || !create_native_slider(slider, scene, slider_x, slider_y, bar_width, slider.minimum, slider.maximum,
                               slider.value)) {
       parts_failed = true;
