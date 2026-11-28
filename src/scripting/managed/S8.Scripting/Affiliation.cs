@@ -10,7 +10,15 @@ public readonly record struct OfficerAffiliation(
 
 // DistrictLeaderId: the commander of the corps (군단) this city belongs to.
 public readonly record struct CityAffiliation(
-    byte? ForceId, ushort? LordId, ushort? GovernorId, ulong? DistrictNumber, ushort? DistrictLeaderId = null);
+    byte? ForceId, ushort? LordId, ushort? GovernorId, ulong? DistrictNumber, ushort? DistrictLeaderId = null)
+{
+    // Four-field shape from SDK 0.0.2/0.0.3, kept so mods built against it still bind at run time.
+    public CityAffiliation(byte? ForceId, ushort? LordId, ushort? GovernorId, ulong? DistrictNumber)
+        : this(ForceId, LordId, GovernorId, DistrictNumber, null) { }
+
+    public void Deconstruct(out byte? ForceId, out ushort? LordId, out ushort? GovernorId, out ulong? DistrictNumber) =>
+        (ForceId, LordId, GovernorId, DistrictNumber) = (this.ForceId, this.LordId, this.GovernorId, this.DistrictNumber);
+}
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct AffiliationRecord

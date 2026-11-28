@@ -1509,6 +1509,40 @@ void *apply_burn_morale(void *context, void *result, void *unit, int change) {
   return original(context, result, unit, change);
 }
 
+// Behind the overlay cheat's 「추가 기재」: it rewrites the burn call at 1E493B2 and comes
+// back to 1E493B7 with its own loss in r14d. The loss is only used after this point, so it
+// is adjusted here; the two game instructions it replaces run at the end of the stub.
+void install_burn_after_cheat(std::uintptr_t module) {
+  const auto at = module + 0x1E493B7;
+  constexpr std::uint8_t expected[]{0x44, 0x0F, 0xB6, 0xE0, 0x48, 0x8B, 0x33}; // movzx r12d, al; mov rsi, [rbx]
+  std::uint8_t code[]{
+      0x50,                                           // push rax (the call's result)
+      0x48, 0x83, 0xEC, 0x28,                         // sub rsp, 28h
+      0x48, 0x8B, 0xCF,                               // mov rcx, rdi
+      0x41, 0x8B, 0xD6,                               // mov edx, r14d
+      0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,             // mov rax, adjust_burn_loss<3>
+      0xFF, 0xD0,                                     // call rax
+      0x44, 0x8B, 0xF0,                               // mov r14d, eax
+      0x48, 0x83, 0xC4, 0x28,                         // add rsp, 28h
+      0x58,                                           // pop rax
+      0x44, 0x0F, 0xB6, 0xE0,                         // movzx r12d, al
+      0x48, 0x8B, 0x33,                               // mov rsi, [rbx]
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1E493BE
+  };
+  const auto callback = reinterpret_cast<std::uintptr_t>(&adjust_burn_loss<3>);
+  const std::uint64_t back = module + 0x1E493BE;
+  std::memcpy(code + 13, &callback, 8);
+  std::memcpy(code + sizeof(code) - 8, &back, 8);
+  const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
+  if (!stub) {
+    log_trait(L"염상 병력: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
+  log_trait(patch_jump(at, expected, stub) ? L"염상 병력: 통합 치트 뒤에 연결" : L"염상 병력: 통합 치트 뒤 연결 실패");
+}
+
 void install_burn_loss_sites(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
   // The burn roll has ended. RCX/RDI is the unit and R14D is the rolled loss.
@@ -1549,12 +1583,16 @@ void install_burn_loss_sites(std::uintptr_t module) {
   std::memcpy(soldiers_call + 1, &soldiers_relative, sizeof(soldiers_relative));
   std::memcpy(morale_call + 1, &morale_relative, sizeof(morale_relative));
   const pw::CodePatch patches[]{
-      {soldiers_site, std::as_bytes(std::span(soldiers_expected)), std::as_bytes(std::span(soldiers_call))},
       {morale_site, std::as_bytes(std::span(morale_expected)), std::as_bytes(std::span(morale_call))},
+      {soldiers_site, std::as_bytes(std::span(soldiers_expected)), std::as_bytes(std::span(soldiers_call))},
   };
-  const auto result = pw::commit_code_patches(patches);
+  // The soldiers call is one of the cheat's 「추가 기재」 sites; with the cheat loaded it keeps it.
+  const bool cheat = overlay_cheat() != nullptr;
+  const auto result = pw::commit_code_patches(std::span(patches, cheat ? 1 : 2));
+  if (cheat)
+    install_burn_after_cheat(module);
   if (pw::code_patch_succeeded(result)) {
-    log_trait(L"염상 피해 연결 완료");
+    log_trait(cheat ? L"염상 피해 연결 완료(병력 자리는 통합 치트에 양보)" : L"염상 피해 연결 완료");
   } else {
     if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
       pw::free_code(stub);
@@ -1574,6 +1612,11 @@ int adjust_battle_initiative(void *actor, int score) {
 }
 
 void install_full_leadership_initiative(std::uintptr_t module) {
+  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
+  if (overlay_cheat()) {
+    log_trait(L"선공치 통솔 잘림 수정: 통합 치트에 양보");
+    return;
+  }
   namespace pw = s8::platform::windows;
   const auto save_site = module + 0x1E205F7;
   const auto load_site = module + 0x1E20648;
@@ -1620,7 +1663,45 @@ void install_full_leadership_initiative(std::uintptr_t module) {
   }
 }
 
+// Behind the overlay cheat's 「추가 기재」: it rewrites 1E2064F, stores its own score at
+// [r14-9] and comes back to 1E20656 with rax the actor's table and rcx the actor. The
+// score is adjusted there, then the two game instructions it replaces run.
+void install_initiative_after_cheat(std::uintptr_t module) {
+  const auto at = module + 0x1E20656;
+  constexpr std::uint8_t expected[]{0xFF, 0x50, 0x30, 0x66, 0x41, 0x89, 0x46, 0xFD}; // call [rax+30h]; mov [r14-3], ax
+  std::uint8_t code[]{
+      0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51,       // push rax, rcx, rdx, r8, r9
+      0x48, 0x83, 0xEC, 0x28,                         // sub rsp, 28h
+      0x41, 0x8B, 0x56, 0xF7,                         // mov edx, [r14-9]
+      0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,             // mov rax, adjust_battle_initiative
+      0xFF, 0xD0,                                     // call rax
+      0x41, 0x89, 0x46, 0xF7,                         // mov [r14-9], eax
+      0x48, 0x83, 0xC4, 0x28,                         // add rsp, 28h
+      0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x58,       // pop r9, r8, rdx, rcx, rax
+      0xFF, 0x50, 0x30,                               // call [rax+30h]
+      0x66, 0x41, 0x89, 0x46, 0xFD,                   // mov [r14-3], ax
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1E2065E
+  };
+  const auto callback = reinterpret_cast<std::uintptr_t>(&adjust_battle_initiative);
+  const std::uint64_t back = module + 0x1E2065E;
+  std::memcpy(code + 17, &callback, 8);
+  std::memcpy(code + sizeof(code) - 8, &back, 8);
+  const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
+  if (!stub) {
+    log_trait(L"선공치: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
+  log_trait(patch_jump(at, expected, stub) ? L"선공치: 통합 치트 뒤에 연결" : L"선공치: 통합 치트 뒤 연결 실패");
+}
+
 void install_battle_initiative_site(std::uintptr_t module) {
+  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded the adjustment moves behind its code.
+  if (overlay_cheat()) {
+    install_initiative_after_cheat(module);
+    return;
+  }
   namespace pw = s8::platform::windows;
   const auto site = module + 0x1E2064F;
   constexpr std::uint8_t expected[]{
@@ -1740,6 +1821,11 @@ void recover_daily_battle_soldiers(void *actor) {
 }
 
 void install_daily_battle_recovery_site(std::uintptr_t module) {
+  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
+  if (overlay_cheat()) {
+    log_trait(L"일일 병력 회복 연결: 통합 치트에 양보");
+    return;
+  }
   namespace pw = s8::platform::windows;
   const auto site = module + 0x1396233;
   constexpr std::uint8_t expected[]{0xFF, 0x90, 0x10, 0x01, 0, 0};
@@ -1796,6 +1882,11 @@ bool allow_ambush_execution(void *state) {
 }
 
 void install_ambush_detection_site(std::uintptr_t module) {
+  // Its four sites are 「추가 기재」 sites of the overlay cheat; with the cheat loaded it keeps them.
+  if (overlay_cheat()) {
+    log_trait(L"복병 간파 연결: 통합 치트에 양보");
+    return;
+  }
   namespace pw = s8::platform::windows;
   const auto site = module + 0x1E19B26;
   const auto undetected = module + 0x1E19B46;
@@ -1952,6 +2043,11 @@ bool check_trap_immunity(void *target) {
 
 void install_trap_immunity_sites(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
+  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
+  if (overlay_cheat()) {
+    log_trait(L"함정 간파 연결: 통합 치트에 양보");
+    return;
+  }
   struct Site {
     std::uintptr_t address, scan, no_immunity;
     std::uint8_t stock_opcode, bypass_operand;
@@ -2057,6 +2153,11 @@ bool bypass_tactic_immunity(void *caster, void *recipient, void *tactic) {
 
 void install_tactic_immunity_site(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
+  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
+  if (overlay_cheat()) {
+    log_trait(L"전법 무효 판정 연결: 통합 치트에 양보");
+    return;
+  }
   const auto site = module + 0x139B253;
   const auto immune = module + 0x139B29C;
   const auto next = module + 0x139B278;

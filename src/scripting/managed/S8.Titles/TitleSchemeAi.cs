@@ -74,6 +74,10 @@ public sealed partial class TitleMod
         return state;
     }
 
+    // 동맹·연합 세력에는 비책을 쓰지 않는다. 출발 도시의 주인과 대상 세력의 첫 도시로 판정한다.
+    private bool AlliedWithForce(ushort launchCity, byte target) =>
+        CitiesOf(target).FirstOrDefault() is > 0 and var theirs && World.City(launchCity).AlliedWith(theirs);
+
     // 이번 달 AI 가 쓸 비책(이간·기간 비책)을 형편으로 골라 쓴다. 썼으면 true.
     private bool UseAiPurposeful(byte force)
     {
@@ -92,7 +96,8 @@ public sealed partial class TitleMod
         var options = new List<SchemeOption>();
         var alienations = new Dictionary<SchemeOption, AlienationCandidate>();
         if (SchemeWorkshop.StockOf(schemes, force, SchemeOperations.Alienation) >= 1)
-            foreach (var candidate in AlienationCandidates(context, cities, OfficersByForce()).Where(each => each.Reason is null))
+            foreach (var candidate in AlienationCandidates(context, cities, OfficersByForce()).Where(each => each.Reason is null &&
+                         !AlliedWithForce(each.LaunchCity, each.TargetForce)))
             {
                 var option = new SchemeOption(SchemeOperations.Alienation, candidate.TargetForce, candidate.LaunchCity,
                     candidate.Region.Count, SchemeOperations.Targets(candidate.Region).Count);
@@ -110,7 +115,7 @@ public sealed partial class TitleMod
             }
             foreach (ushort launch in cities.Order())
                 foreach (byte target in World.City(launch).AdjacentCityIds.Select(CityForce).OfType<byte>()
-                             .Where(target => target != force).Distinct())
+                             .Where(target => target != force && !AlliedWithForce(launch, target)).Distinct())
                 {
                     var region = TimedCities(scheme, launch, force, target);
                     if (CheckTimed(context, scheme, target, region) is null)

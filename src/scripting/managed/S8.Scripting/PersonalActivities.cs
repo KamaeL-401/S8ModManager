@@ -29,7 +29,15 @@ public enum PlayerReadyPlace { City, CouncilEntry, War, CouncilMenu }
 // march comes without a commander; MarchEnded never carries one).
 // AwaitsPlayer: the player is still to settle its formation and may call it off there; MarchConfirmed follows if not.
 public sealed record MarchInfo(ulong SessionId, byte OriginCity, byte TargetCity, ushort Commander = 0,
-    bool AwaitsPlayer = false);
+    bool AwaitsPlayer = false)
+{
+    // Four-field shape from before AwaitsPlayer, kept so mods built against it still bind at run time.
+    public MarchInfo(ulong SessionId, byte OriginCity, byte TargetCity, ushort Commander)
+        : this(SessionId, OriginCity, TargetCity, Commander, false) { }
+
+    public void Deconstruct(out ulong SessionId, out byte OriginCity, out byte TargetCity, out ushort Commander) =>
+        (SessionId, OriginCity, TargetCity, Commander) = (this.SessionId, this.OriginCity, this.TargetCity, this.Commander);
+}
 
 // A unit's soldiers going back to a city as its battle is settled: Deployed went out, Survivors are left.
 public sealed record UnitReturnInfo(ulong SessionId, byte City, int Deployed, int Survivors);

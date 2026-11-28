@@ -20,7 +20,6 @@ public sealed partial class TitleMod
 
     private void RegisterTechniques()
     {
-        techniqueBalance = TechniqueBalance.Load(Asset("technique-balance.json"));
         hidSoldierTypes = HidSoldierTypesEnabled(Context.GameDirectory);
         var requires = CouncilReformNodes().ToDictionary(node => node.Key, node => node.Requires);
         foreach (string key in requires.Keys.Where(key => !techniqueBalance.Techniques.ContainsKey(key)))

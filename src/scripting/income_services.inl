@@ -191,7 +191,27 @@ void salary_site(SavedRegisters *registers, std::uint64_t index) noexcept {
   }
 }
 
-std::vector<std::byte> salary_stub(std::uint64_t index, std::uintptr_t back) {
+// Behind the overlay cheat's 「추가 기재」: two pay sites it rewrites (1C728F9, 166E041) jump
+// back to fixed places in the game. There the cheat's salary is already in the register,
+// so the stub there adjusts that value instead of the rank's.
+enum class SalaryAfterCheat : std::uint64_t { Pay, Sum };
+
+void salary_after_cheat(SavedRegisters *registers, std::uint64_t which) noexcept {
+  if (static_cast<SalaryAfterCheat>(which) == SalaryAfterCheat::Pay) {
+    registers->r8 = adjusted_salary(reinterpret_cast<void *>(registers->r14), static_cast<std::uint16_t>(registers->r8));
+    return;
+  }
+  const auto stack = reinterpret_cast<std::uintptr_t>(registers) + sizeof(SavedRegisters);
+  auto *officer = **reinterpret_cast<void ***>(stack + 0x38);
+  const auto base = static_cast<std::uint16_t>(registers->rax);
+  const auto adjusted = adjusted_salary(officer, base);
+  registers->rdi = static_cast<std::uint32_t>(registers->rdi - base + adjusted);
+  registers->rax = adjusted;
+}
+
+std::vector<std::byte> salary_stub(std::uint64_t index, std::uintptr_t back,
+                                   void (*callback)(SavedRegisters *, std::uint64_t) noexcept = &salary_site,
+                                   std::span<const std::uint8_t> tail = {}) {
   std::vector<std::byte> code;
   const auto emit = [&](std::initializer_list<int> bytes) {
     for (int b : bytes)
@@ -213,16 +233,81 @@ std::vector<std::byte> salary_stub(std::uint64_t index, std::uintptr_t back) {
   emit({0x48, 0xBA});                                               // mov rdx, index
   emit64(index);
   emit({0x48, 0xB8}); // mov rax, salary_site
-  emit64(reinterpret_cast<std::uint64_t>(&salary_site));
+  emit64(reinterpret_cast<std::uint64_t>(callback));
   emit({0xFF, 0xD0}); // call rax
   for (int i = 0; i < 6; ++i)
     emit({0xF3, 0x0F, 0x6F, 0x44 | (i << 3), 0x24, 0x20 + i * 16}); // movdqu xmm_i, [rsp+20+i*16]
   emit({0x48, 0x89, 0xEC});                                         // mov rsp, rbp
   emit({0x9D, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5F,
         0x5E, 0x5D, 0x5B, 0x5A, 0x59, 0x58});
+  if (!tail.empty()) {
+    for (auto b : tail)
+      code.push_back(static_cast<std::byte>(b));
+    return code;
+  }
   emit({0xFF, 0x25, 0x00, 0x00, 0x00, 0x00}); // jmp [rip]
   emit64(back);
   return code;
+}
+
+// Puts a jump at at (length bytes, the rest nop) to stub, if at still holds expected.
+bool patch_jump(std::uintptr_t at, std::span<const std::uint8_t> expected, std::uintptr_t stub) {
+  namespace pw = s8::platform::windows;
+  std::array<std::uint8_t, 16> jump{};
+  std::fill(jump.begin(), jump.end(), std::uint8_t{0x90});
+  jump[0] = 0xE9;
+  const auto relative = static_cast<std::int32_t>(static_cast<std::intptr_t>(stub) - static_cast<std::intptr_t>(at + 5));
+  std::memcpy(&jump[1], &relative, 4);
+  const pw::CodePatch patch{at, std::as_bytes(expected), std::as_bytes(std::span(jump.data(), expected.size()))};
+  auto result = pw::commit_code_patches(std::span(&patch, 1));
+  for (int retry = 0; retry < 200 && (result == pw::CodePatchResult::Busy ||
+                                      result == pw::CodePatchResult::ThreadAccessFailed ||
+                                      result == pw::CodePatchResult::ThreadSuspendFailed ||
+                                      result == pw::CodePatchResult::ThreadContextFailed);
+       ++retry) {
+    Sleep(10);
+    result = pw::commit_code_patches(std::span(&patch, 1));
+  }
+  return pw::code_patch_succeeded(result);
+}
+
+void install_salary_after_cheat(std::uintptr_t module, std::uintptr_t memory) {
+  // 1C72901: jg 1C729B9, right after the cheat's cmp r8d,r13d.
+  constexpr std::uint8_t pay_expected[]{0x0F, 0x8F, 0xB2, 0x00, 0x00, 0x00};
+  // 166E047: a nine-byte nop after the cheat's add edi,eax.
+  constexpr std::uint8_t sum_expected[]{0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00};
+  const auto pay_at = module + 0x1C72901, sum_at = module + 0x166E047;
+
+  std::uint8_t pay_tail[]{
+      0x45, 0x39, 0xE8,                         // cmp r8d, r13d
+      0x7E, 0x0E,                               // jle next
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1C729B9
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // next: jmp [rip] 1C72907
+  };
+  const std::uint64_t taken = module + 0x1C729B9, next = module + 0x1C72907;
+  std::memcpy(pay_tail + 11, &taken, 8);
+  std::memcpy(pay_tail + 25, &next, 8);
+
+  struct Site {
+    std::uintptr_t at;
+    std::span<const std::uint8_t> expected;
+    std::vector<std::byte> code;
+    const wchar_t *name;
+  } sites[]{
+      {pay_at, pay_expected,
+       salary_stub(static_cast<std::uint64_t>(SalaryAfterCheat::Pay), 0, &salary_after_cheat, pay_tail), L"정산"},
+      {sum_at, sum_expected,
+       salary_stub(static_cast<std::uint64_t>(SalaryAfterCheat::Sum), module + 0x166E050, &salary_after_cheat),
+       L"합계"},
+  };
+  for (std::size_t i = 0; i < std::size(sites); ++i) {
+    auto &site = sites[i];
+    const auto stub = memory + i * 0x100;
+    std::memcpy(reinterpret_cast<void *>(stub), site.code.data(), site.code.size());
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), site.code.size());
+    log_trait(std::wstring(L"봉급 ") + site.name +
+              (patch_jump(site.at, site.expected, stub) ? L": 통합 치트 뒤에 연결" : L": 통합 치트 뒤 연결 실패"));
+  }
 }
 
 bool is_game_salary_code(const std::uint8_t *b, SalarySiteKind kind) {
@@ -249,12 +334,15 @@ bool is_game_salary_code(const std::uint8_t *b, SalarySiteKind kind) {
 void install_salary_sites(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
   constexpr std::size_t stub_size = 0x100;
-  const auto memory = pw::allocate_code_near(module + 0x1000000, stub_size * std::size(salary_sites));
+  const auto memory = pw::allocate_code_near(module + 0x1000000, stub_size * (std::size(salary_sites) + 2));
   if (!memory) {
     log_trait(L"봉급 자리: 코드 공간을 얻지 못했습니다.");
     return;
   }
   int applied = 0;
+  const bool cheat = overlay_cheat() != nullptr;
+  if (cheat)
+    install_salary_after_cheat(module, memory + stub_size * std::size(salary_sites));
   for (std::size_t i = 0; i < std::size(salary_sites); ++i) {
     const auto &site = salary_sites[i];
     const auto at = module + site.rva;
@@ -263,6 +351,13 @@ void install_salary_sites(std::uintptr_t module) {
     std::array<std::byte, 11> expected{};
     std::memcpy(expected.data(), reinterpret_cast<const void *>(at), length);
     wchar_t line[96];
+    // Two of these the cheat's 「추가 기재」 rewrites too; with the cheat loaded it keeps them
+    // and the adjustment moves behind its code (install_salary_after_cheat).
+    if (cheat && (site.rva == 0x166E041 || site.rva == 0x1C728F9)) {
+      swprintf_s(line, L"봉급 자리 %llX: 통합 치트에 양보", static_cast<unsigned long long>(site.rva));
+      log_trait(line);
+      continue;
+    }
     if (!is_game_salary_code(reinterpret_cast<const std::uint8_t *>(expected.data()), site.kind)) {
       swprintf_s(line, L"봉급 자리 %llX: 원래 바이트가 아니라 건너뜀", static_cast<unsigned long long>(site.rva));
       log_trait(line);

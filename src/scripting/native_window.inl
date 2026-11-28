@@ -8,7 +8,7 @@ struct WindowRegistration {
 struct WindowBinding {
   int id = 0;
   void *window = nullptr, *state = nullptr;
-  bool dirty = false, pending = true;
+  bool dirty = false, pending = true, settled = false;
   std::vector<void *> rows;
   std::vector<int> slots;
 };
@@ -47,10 +47,14 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
     if (native_field<std::uintptr_t>(child, 0) != native_ui_module + 0x258E050)
       continue;
 
-    if (slot++ == registration.slot) {
-      row = child;
-      break;
-    }
+    // The slot is the first spare row we may use. Rows another module already shows (the cheat's
+    // 편집기 확장 fills spare rows itself) and rows we took are skipped, so ours always go below theirs.
+    // Visibility is bit 0 of +0x40, the bit the row's set-visible (vtable +0x108, 1EDE560) writes.
+    if (slot++ < registration.slot || (native_field<std::uint32_t>(child, 0x40) & 1) ||
+        std::find(binding.rows.begin(), binding.rows.end(), child) != binding.rows.end())
+      continue;
+    row = child;
+    break;
   }
 
   if (!row)
@@ -160,6 +164,11 @@ void update_native_window(void *window, void *event) {
   }
   if (!binding.pending)
     return;
+  // Bind on the second update: the cheat's rows are shown by then, so the free rows are known.
+  if (!binding.settled) {
+    binding.settled = true;
+    return;
+  }
   for (const auto &registration : window_registrations)
     if (std::find(binding.slots.begin(), binding.slots.end(), registration.slot) == binding.slots.end())
       bind_native_window_row(window, binding, registration);

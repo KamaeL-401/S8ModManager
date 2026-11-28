@@ -149,6 +149,10 @@ public readonly struct City : IEquatable<City>
     public int ForceFriendship(byte forceId) => checked((int)EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.ForceFriendship, forceId));
 
+    // 이 도시의 주인 세력이 도시 otherCityId 의 주인 세력과 한편인가(같은 세력·동맹·연합). 주인이 없으면 false.
+    public bool AlliedWith(ushort otherCityId) => EntityData.Call(Operation.ReadEntityValue,
+        Id, Session, EntityValueKind.Allied, otherCityId) == 1;
+
     public int DistrictSentiment(byte districtId) => checked((int)EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.DistrictSentiment, districtId));
 

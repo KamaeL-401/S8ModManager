@@ -152,6 +152,10 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     if (!reading || index)
       return static_cast<int>(Status::InvalidApi);
     break;
+  case 18: // Whether this city's force stands with the force owning city `index` (ai_allied: one force, ally or coalition). Read only.
+    if (!reading || index < 1 || index > 51)
+      return static_cast<int>(Status::InvalidApi);
+    break;
   case 11: // Adjacent city link 0..5 (CityData +20, see ai_services.inl); 0 when empty.
     if (!reading || index >= 6)
       return static_cast<int>(Status::InvalidApi);
@@ -164,7 +168,8 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     return static_cast<int>(Status::InvalidApi);
 
   WorldEntityBinding binding{};
-  const auto status = invoke_world_service(request.kind == 7 || request.kind == 8 || request.kind == 11 || request.kind == 13
+  const auto status = invoke_world_service(request.kind == 7 || request.kind == 8 || request.kind == 11 || request.kind == 13 ||
+                                               request.kind == 18
                                                ? Operation::ResolveCity : Operation::ResolveOfficer,
                                            target, static_cast<std::int64_t>(request.session), &binding, sizeof(binding));
   if (*status <= 0)
@@ -209,6 +214,16 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   if (request.kind == 13) {
     auto *force = reinterpret_cast<std::byte *(*)(void *)>(native_ui_module + 0x17121D0)(record);
     return force ? native_field<std::uint8_t>(force, 0xD0 + index) : 0;
+  }
+
+  if (request.kind == 18) {
+    void *ai_world();
+    void *ai_force_of(void *city);
+    bool ai_allied(void *one, void *other);
+    void *world = ai_world();
+    void *other = world ? native_field<void *>(world, 0x546808 + static_cast<std::size_t>(index) * 8) : nullptr;
+    void *ours = ai_force_of(record), *theirs = other ? ai_force_of(other) : nullptr;
+    return ours && theirs && ai_allied(ours, theirs) ? 1 : 0;
   }
 
   if (request.kind == 14) {
