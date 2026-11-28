@@ -168,9 +168,10 @@ std::int64_t officer_troop_capacity(void *officer) {
 }
 
 // 부대 하나의 편제금(1898BF0, 편성 묶음 0x48 바이트): 병종 몫(+0x18 병종의 +0x11 × 부대장 할인 × 병사 단위 수)과
-// 함선 몫(+0x20)·병기 몫(+0x30)을 더해 돌려준다. 묶음 +0 은 부대장, +0x28 은 병사 수. 출진 편제 합산(189C540, 편성
+// 병기 몫(+0x20)·함선 몫(+0x30)을 더해 돌려준다. 묶음 +0 은 부대장, +0x28 은 병사 수. 출진 편제 합산(189C540, 편성
 // 화면 1431DCD·1434A2C 등)과 전투 준비(194A050)가 부른다. 2026-11-27 역어셈블로 확인.
-// 몫을 나누려고 묶음을 베껴 병기, 다음에 함선까지 비운 채 원본을 다시 부른다(원본은 읽기만 한다).
+// 두 칸을 거꾸로 알고 있었다: 2026-11-29 건녕 편성 화면에서 +0x20 쪽 할인을 100 으로 올리자 운제(600) 네 대 값이 빠졌다.
+// 몫을 나누려고 묶음을 베껴 함선, 다음에 병기까지 비운 채 원본을 다시 부른다(원본은 읽기만 한다).
 ui_detail::Hook formation_cost_hook{};
 constexpr std::size_t formation_entry_size = 0x48;
 
@@ -187,25 +188,26 @@ std::int32_t formation_cost(void *entry) {
   alignas(16) std::array<std::byte, formation_entry_size> copy{};
   std::memcpy(copy.data(), entry, copy.size());
   std::memset(copy.data() + 0x30, 0, sizeof(void *));
-  const auto without_weapon = original(copy.data());
+  const auto without_ship = original(copy.data());
   std::memset(copy.data() + 0x20, 0, sizeof(void *));
   const auto soldier_part = original(copy.data());
+  const int ship_part = std::max(0, total - without_ship), weapon_part = std::max(0, without_ship - soldier_part);
   std::int64_t cut = 0;
   auto *type = read_native<std::byte *>(static_cast<std::byte *>(entry) + 0x18).value_or(nullptr);
   const auto type_id = type ? read_native<std::uint8_t>(type + 8).value_or(0) : 0;
   if (cavalry && type_id >= 5 && type_id <= 8) // 원래 기병만. 특수 병종(17~)은 깎지 않는다(기획서)
     cut += std::int64_t{soldier_part} * cavalry / 100;
   if (ship)
-    cut += std::int64_t{std::max(0, without_weapon - soldier_part)} * ship / 100;
+    cut += std::int64_t{ship_part} * ship / 100;
   if (siege)
-    cut += std::int64_t{std::max(0, total - without_weapon)} * siege / 100;
+    cut += std::int64_t{weapon_part} * siege / 100;
   if (cut > 0) {
     // 편성 화면은 같은 부대를 자주 묻는다: 값이 바뀔 때만 남긴다.
     static thread_local std::int64_t last_total = -1, last_cut = -1;
     if (std::exchange(last_total, total) != total | std::exchange(last_cut, cut) != cut)
       log_trait(L"도시 편제금 할인: 병종 " + std::to_wstring(type_id) + L" 합계 " + std::to_wstring(total) + L" 병종 몫 " +
-                std::to_wstring(soldier_part) + L" 함선 몫 " + std::to_wstring(without_weapon - soldier_part) + L" 병기 몫 " +
-                std::to_wstring(total - without_weapon) + L" -" +
+                std::to_wstring(soldier_part) + L" 함선 몫 " + std::to_wstring(ship_part) + L" 병기 몫 " +
+                std::to_wstring(weapon_part) + L" -" +
                 std::to_wstring(cut));
   }
   return cut > 0 ? static_cast<std::int32_t>(std::max<std::int64_t>(0, total - cut)) : total;
