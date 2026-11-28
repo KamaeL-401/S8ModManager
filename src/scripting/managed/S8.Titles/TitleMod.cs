@@ -897,9 +897,9 @@ public sealed partial class TitleMod : ScriptMod
         {
             var moraleOrders = firstDayMoraleOrders;
             var battleTraits = titleBattleTraits;
-            // 차례 시작 사건은 1일째에는 오지 않고 2일째부터 온다(시험 게임에서 확인). 첫 사건을 첫날로 본다:
-            // 부대마다 한 번만 주는 것은 openingMoraleApplied 가 지킨다.
-            bool openingDay = value <= 2;
+            // 1일째 차례 시작은 네이티브가 첫 부대 고르기에서 보낸다(battle_services.inl battle_select_unit).
+            // 2일째에 도착한 원군은 받지 않는다. 부대마다 한 번만 주는 것은 openingMoraleApplied 가 지킨다.
+            bool openingDay = value == 1;
             var drilled = drillOpeningMorale;
             if (!(openingDay && (moraleOrders.Count != 0 || drilled.Count != 0)) &&
                 !battleTraits.Values.Any(trait => (openingDay && trait.OpeningRecovery != 0) || trait.RecoverNeighbors ||

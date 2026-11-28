@@ -376,9 +376,18 @@ void battle_turn_step(void *state) {
   }
 }
 
+// 1일째는 차례 상태(1D86520)를 거치지 않고 곧장 부대 행동 상태로 들어간다: 차례 상태는 1일째 끝에 처음 돌며
+// 날짜(root+0x28)를 2 로 올린다(2026-11-29 시험 게임에서 cdb 로 확인). 그래서 1일째 「차례 시작」은 첫 고르기에서 보낸다.
+void *battle_day_one_manager = nullptr;
+
 void battle_select_unit(void *state) {
   void *manager = native_field<void *>(state, 0x10);
   void *root = native_field<void *>(native_field<void *>(state, 0x18), 0);
+
+  if (native_field<int>(root, 0x28) == 1 && manager != battle_day_one_manager) {
+    battle_day_one_manager = manager;
+    dispatch_battle_event(root, manager, Event::BattleTurnStarted);
+  }
 
   reinterpret_cast<void (*)(void *)>(battle_select_hook.original)(state);
 
@@ -411,6 +420,8 @@ bool battle_unit_action_end(void *state) {
 void *battle_state_machine_destroy(void *manager, unsigned flags) {
   if (manager == battle_session_manager)
     reset_battle_session();
+  if (manager == battle_day_one_manager)
+    battle_day_one_manager = nullptr;
 
   return reinterpret_cast<void *(*)(void *, unsigned)>(battle_destroy_hook.original)(manager, flags);
 }

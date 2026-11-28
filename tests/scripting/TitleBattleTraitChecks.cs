@@ -753,13 +753,13 @@ internal static class TitleBattleTraitChecks
                 [40] = new(60, "비장군"),
                 [41] = new(60, "효장")
             }]);
-            // 게임은 차례 시작 사건을 2일째부터 보낸다: 첫 사건(2일째)이 첫날 몫이고, 3일째에는 걸리지 않는다.
-            onEvent.Invoke(mod, [ScriptEvent.BattleTurnStarted, 0, 3]);
+            // 첫날 몫은 1일째 차례 시작에서만 건다: 2일째(원군 도착 등)에는 걸리지 않는다.
+            onEvent.Invoke(mod, [ScriptEvent.BattleTurnStarted, 0, 2]);
             if (openingMorale.Count != 0)
-                throw new InvalidOperationException("Opening morale applied on the third day.");
+                throw new InvalidOperationException("Opening morale applied on the second day.");
             ++checks;
-            onEvent.Invoke(mod, [ScriptEvent.BattleTurnStarted, 0, 2]);
-            onEvent.Invoke(mod, [ScriptEvent.BattleTurnStarted, 0, 2]);
+            onEvent.Invoke(mod, [ScriptEvent.BattleTurnStarted, 0, 1]);
+            onEvent.Invoke(mod, [ScriptEvent.BattleTurnStarted, 0, 1]);
             if (openingMorale.Count != 2 || openingMorale.GetValueOrDefault(1UL) != 5 ||
                 openingMorale.GetValueOrDefault(2UL) != 10)
                 throw new InvalidOperationException("Opening morale and the adjacent rally did not apply exactly once.");

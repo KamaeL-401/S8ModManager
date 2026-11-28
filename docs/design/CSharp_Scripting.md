@@ -206,7 +206,7 @@ script_api.h의 직접 의존은 native_ui.cpp / script_host.cpp / game_binding.
 
 | 컴포넌트 이벤트 | 처리 경계 | 판정·연결 상태 |
 | --- | --- | --- |
-| BattleTurnStarted / IBattleTurnStartEffect.OnBattleTurnStarted | WarTurnEndState(상태5)의 stage14 원본 반환 후, WarUnitActState(상태6) 전환 요청 직후 | 사용자 관찰로 턴 시작 판정. 현재 연결된 이벤트 |
+| BattleTurnStarted / IBattleTurnStartEffect.OnBattleTurnStarted | 2일째부터: WarTurnEndState(상태5)의 stage14 원본 반환 후, WarUnitActState(상태6) 전환 요청 직후. 1일째: 전투가 상태5 없이 곧장 상태6으로 시작하므로 첫 부대 고르기(1D85B60) 원본 호출 전에 한 번 | 사용자 관찰로 턴 시작 판정. 1일째 경로는 2026-11-29 cdb 로 확인. 현재 연결된 이벤트 |
 | BattleUnitActionEnded | WarUnitActEndState(상태16)의 행동 정리 완료 후 다음 상태 요청 경계 | 정적 분석 후보. 아직 바인딩하지 않음 |
 | BattleTurnEnding | WarUnitActState(상태6)에서 다음 행동 부대가 없다고 판정하고 상태5로 전환하는 경계 | 정적 분석 후보. 아직 바인딩하지 않음 |
 | BattleTurnEnded | 종료 처리와 건물 공격 등 후속 처리가 끝난 별도 경계 | 독립 경계는 미확정. 현재 이벤트로 제공하지 않음 |
