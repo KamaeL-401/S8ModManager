@@ -11,3 +11,18 @@ src/scripting/managed/S8.Titles/assets/*
 !src/scripting/managed/S8.Titles/assets/*.json
 !src/scripting/managed/S8.Titles/assets/ceremony-mesh.hlsl
 __pycache__/
+# 시안·갈무리·지도 같은 자산은 저장소에 두지 않는다
+docs/design/*.zip
+docs/design/*.png
+docs/design/battle-group-ui/
+docs/design/callup-ui/
+docs/design/construction-ui/
+resources/maps/
+tools/scheme-title/preview/
+docs/research/battle-ai/shots/
+docs/research/battle-ai/tools/ghidra/
+docs/research/city-facility/*.png
+docs/research/city-facility/*.zip
+docs/research/city-facility/market-states/
+docs/research/romance-events/evdump.json
+*.pyc
