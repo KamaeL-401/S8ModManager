@@ -13,6 +13,10 @@ public static class WorldEventTriggers
     public const string TalkCompleted = "communicate.talk.completed";
     public const string MonthChanged = "world.month.changed";
     public const string CouncilEntered = "council.entered";
+
+    /// <summary>Raised when the player runs the mod's registered chronicle slot.</summary>
+    public static string ChronicleRun(int slot) =>
+        slot is >= 0 and < ChronicleEvents.Slots ? $"chronicle.run.{slot}" : throw new ArgumentOutOfRangeException(nameof(slot));
 }
 
 // One instance belongs to one loaded session. Fields in derived events retain
@@ -38,6 +42,7 @@ public abstract class WorldEvent(string id, params string[] triggers)
     internal bool Running;
 
     internal bool Attached;
+    internal DialogComponent? OwnedPage;
 
     public virtual bool CanExecute(WorldEventContext context) => true;
 
@@ -177,6 +182,46 @@ public sealed class WorldEventContext
         runtime.Choose(source, title, [new UiRow(0, "OK", text)], completed);
     }
 
+    // A row selection is provisional until the player confirms it in the footer.
+    // Closing without a selection and cancelling both return -1 after the page is popped.
+    // Open from a UI-owned phase such as ChronicleRun, a menu click, or a post-pop continuation.
+    public void ChooseConfirmed(string title, IReadOnlyList<UiRow> rows, Action<WorldEventContext, int> completed,
+        string caption = "항목을 선택해 주십시오")
+    {
+        RequireActive();
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(completed);
+        UiRow[] choices = rows.ToArray();
+        if (choices.Length == 0 || choices.Any(row => !row.Enabled || row.Action is < 0 or > ushort.MaxValue) ||
+            choices.Select(row => row.Action).Distinct().Count() != choices.Length)
+            throw new ArgumentException("A confirmed list needs enabled rows with unique actions in 0..65535.", nameof(rows));
+        runtime.Choose(source, title, choices, completed, DialogKind.List, caption, owned: true);
+    }
+
+    /// <summary>Play up to ten lines in the registered chronicle's native scene. The callback receives a fresh context after it closes.</summary>
+    public void PlayChronicleScene(int slot, IReadOnlyList<EventTalkLine> lines, ushort place, ushort music,
+        Action<WorldEventContext, bool> completed)
+    {
+        RequireActive();
+        runtime.PlayChronicleScene(source, slot, lines, place, music, completed);
+    }
+
+    /// <summary>Show the game's chronicle result window (the one stock events open after their scenes) with
+    /// one to sixteen lines of up to 279 characters. The callback receives a fresh context after it closes.</summary>
+    public void ShowChronicleResult(int slot, IReadOnlyList<string> lines, Action<WorldEventContext> completed)
+    {
+        RequireActive();
+        runtime.ShowChronicleResult(source, slot, lines, completed);
+    }
+
+    public void ShowMessage(string title, string body, Action<WorldEventContext, bool> completed)
+    {
+        RequireActive();
+        ArgumentNullException.ThrowIfNull(completed);
+        runtime.Choose(source, title, [new UiRow(0, "", body, Height: 300)],
+            (context, result) => completed(context, result >= 0), DialogKind.Message, "", owned: true);
+    }
+
     public void ChooseMenu(string title, string caption, IReadOnlyList<UiRow> choices,
         Action<WorldEventContext, int> completed)
     {
@@ -243,6 +288,22 @@ public sealed class WorldEventRuntime
 
     public IReadOnlyCollection<WorldEvent> Events => events.Values;
 
+    internal bool DispatchChronicleRun(int slot)
+    {
+        if (slot is < 0 or >= ChronicleEvents.Slots || World.SessionId == 0)
+            return false;
+        string trigger = WorldEventTriggers.ChronicleRun(slot);
+        if (!listeners.ContainsKey(trigger))
+            return false;
+        // A native dialogue may pump UI callbacks while an outer world event is
+        // waiting on another thread. The chronicle's modal scope ends on return.
+        if (dispatching)
+            Deliver(trigger, null, null, World.SessionId);
+        else
+            Publish(trigger);
+        return true;
+    }
+
     public T Attach<T>(T instance, GameObject? owner = null) where T : WorldEvent
     {
         if (World.SessionId == 0)
@@ -253,6 +314,11 @@ public sealed class WorldEventRuntime
             instance.Triggers.Distinct(StringComparer.Ordinal).Count() != instance.Triggers.Count ||
             (owner != null && (owner.World != World || owner.Scene != null)))
             throw new ArgumentException("An event needs unique triggers and a world-owned entity.", nameof(instance));
+
+        foreach (string trigger in instance.Triggers)
+            if (listeners.TryGetValue(trigger, out var registered) &&
+                (instance is ChronicleScript || registered.Any(listener => listener is ChronicleScript)))
+                throw new InvalidOperationException($"Chronicle trigger {trigger} already has a listener.");
 
         events.Add(instance.Id, instance);
         instance.World = World;
@@ -266,7 +332,12 @@ public sealed class WorldEventRuntime
             group.Add(instance);
         }
 
-        instance.OnAttached();
+        try { instance.OnAttached(); }
+        catch
+        {
+            Detach(instance.Id);
+            throw;
+        }
         return instance;
     }
 
@@ -283,9 +354,25 @@ public sealed class WorldEventRuntime
                 listeners.Remove(trigger);
         }
 
+        if (scene?.Source == instance) scene = null;
         instance.Attached = false;
+        instance.AwaitingChoice = false;
+        CancelOwnedPage(instance);
         instance.OnDetached();
         return true;
+    }
+
+    private void CancelOwnedPage(WorldEvent source)
+    {
+        if (source.OwnedPage is not { } page)
+            return;
+        source.OwnedPage = null;
+        source.AwaitingChoice = false;
+        if (!ui.ContainsOwner(page.Owner))
+            return; // Closing already removed the dialog. Its queued continuation checks ownership.
+        try { page.CancelOwnedPage(); }
+        catch (InvalidOperationException error) { ModDispatch.Report($"Cancel event dialog {source.Id}", error); }
+        finally { ui.Discard(page.Owner); }
     }
 
     public void Signal(string trigger, object? payload = null)
@@ -353,6 +440,11 @@ public sealed class WorldEventRuntime
                         ++instance.ExecutionCount;
                     }
                 }
+                catch
+                {
+                    CancelOwnedPage(instance);
+                    throw;
+                }
                 finally
                 {
                     context.Expire();
@@ -386,52 +478,160 @@ public sealed class WorldEventRuntime
 
     internal void Choose(WorldEvent source, string title, IReadOnlyList<UiRow> choices,
         Action<WorldEventContext, int>? completed, DialogKind kind = DialogKind.List,
-        string caption = "항목을 선택해 주십시오", ushort sourceCityId = 0, Action<DialogComponent>? configure = null)
+        string caption = "항목을 선택해 주십시오", ushort sourceCityId = 0, Action<DialogComponent>? configure = null,
+        bool owned = false)
     {
         if (source.AwaitingChoice)
             throw new InvalidOperationException("The event already has a pending choice.");
         ulong session = World.SessionId;
         var dialog = ui.Create($"Event:{source.Id}");
+        dialog.OwnedByEvent = owned;
         int menuChoice = -1;
-        dialog.Selected = action =>
+        if (owned && kind == DialogKind.List)
         {
-            menuChoice = action;
-            dialog.Close();
-        };
-        dialog.Clicked = action =>
+            dialog.Selected = action => menuChoice = action;
+        }
+        else if (!owned)
         {
-            menuChoice = action;
-            dialog.Close();
-        };
+            dialog.Selected = dialog.Clicked = action =>
+            {
+                menuChoice = action;
+                dialog.Close();
+            };
+        }
         dialog.Closing = (accepted, choice) =>
         {
+            int result = kind == DialogKind.Form ? menuChoice : choice;
+            if (owned && kind == DialogKind.List &&
+                (menuChoice != choice || !choices.Any(row => row.Action == choice)))
+                result = -1;
             // Closing runs before the native frame is popped. Opening its successor
             // is admitted only by Resume(owner=0), after native cleanup has finished.
             uiContinuations.Enqueue(() =>
             {
+                if (owned)
+                {
+                    if (source.OwnedPage != dialog)
+                        return;
+                    source.OwnedPage = null;
+                }
                 source.AwaitingChoice = false;
                 if (!source.Attached || !source.Enabled || World.SessionId != session || completed == null)
                     return;
 
                 var context = new WorldEventContext(this, source, "ui.choice.completed", null, null);
+                bool wasRunning = source.Running;
+                if (owned)
+                    source.Running = true;
                 try
                 {
-                    int result = kind == DialogKind.Form ? menuChoice : choice;
                     completed(context, accepted ? result : -1);
+                }
+                catch
+                {
+                    CancelOwnedPage(source);
+                    throw;
                 }
                 finally
                 {
+                    source.Running = wasRunning;
                     context.Expire();
                 }
             });
         };
-        dialog.Show(kind, title, choices, caption: caption, sourceCityId: sourceCityId);
         source.AwaitingChoice = true;
+        if (owned)
+            source.OwnedPage = dialog;
+        try
+        {
+            dialog.Show(kind, title, choices, caption: caption, sourceCityId: sourceCityId);
+        }
+        catch
+        {
+            source.AwaitingChoice = false;
+            source.OwnedPage = null;
+            ui.Discard(dialog.Owner);
+            throw;
+        }
         configure?.Invoke(dialog);
+    }
+
+    private (int Owner, WorldEvent Source, ulong Session, Action<WorldEventContext, bool> Finished)? scene;
+
+    internal unsafe void PlayChronicleScene(WorldEvent source, int slot, IReadOnlyList<EventTalkLine> lines, ushort place,
+        ushort music, Action<WorldEventContext, bool> completed)
+    {
+        ArgumentNullException.ThrowIfNull(completed);
+        if (scene.HasValue || source.AwaitingChoice)
+            throw new InvalidOperationException("An event presentation is already pending.");
+        if ((uint)slot >= ChronicleEvents.Slots) throw new ArgumentOutOfRangeException(nameof(slot));
+        ArgumentNullException.ThrowIfNull(lines);
+        if (lines.Count > 10)
+            throw new ArgumentOutOfRangeException(nameof(lines));
+        ushort[] payload = EventTalk.Encode(lines);
+        int owner = Native.NewUiId();
+        scene = (owner, source, World.SessionId, completed);
+        source.AwaitingChoice = true;
+        try
+        {
+            fixed (ushort* buffer = payload)
+                Native.Call(Operation.PlayChronicleScene, (ulong)owner, place | ((long)music << 16) | ((long)slot << 32),
+                    buffer, checked((uint)(payload.Length * sizeof(ushort))));
+        }
+        catch
+        {
+            source.AwaitingChoice = false;
+            scene = null;
+            throw;
+        }
+    }
+
+    internal unsafe void ShowChronicleResult(WorldEvent source, int slot, IReadOnlyList<string> lines,
+        Action<WorldEventContext> completed)
+    {
+        ArgumentNullException.ThrowIfNull(completed);
+        ArgumentNullException.ThrowIfNull(lines);
+        if (scene.HasValue || source.AwaitingChoice)
+            throw new InvalidOperationException("An event presentation is already pending.");
+        if ((uint)slot >= ChronicleEvents.Slots) throw new ArgumentOutOfRangeException(nameof(slot));
+        if (lines.Count is < 1 or > 16 || lines.Any(line => string.IsNullOrEmpty(line) || line.Length > 279 ||
+            line.Any(char.IsControl)))
+            throw new ArgumentException("A result window takes 1 to 16 single lines of up to 279 characters.", nameof(lines));
+        string payload = string.Concat(lines.Select(line => line + ' '));
+        int owner = Native.NewUiId();
+        scene = (owner, source, World.SessionId, (context, _) => completed(context));
+        source.AwaitingChoice = true;
+        try
+        {
+            fixed (char* buffer = payload)
+                Native.Call(Operation.ShowChronicleResult, (ulong)owner, slot, buffer,
+                    checked((uint)(payload.Length * sizeof(char))));
+        }
+        catch
+        {
+            source.AwaitingChoice = false;
+            scene = null;
+            throw;
+        }
     }
 
     public bool DispatchUi(ScriptEvent kind, int owner, int value)
     {
+        if (kind == ScriptEvent.ChronicleSceneClosed)
+        {
+            if (scene is not { } request || request.Owner != owner)
+                return false;
+            scene = null;
+            var source = request.Source;
+            source.AwaitingChoice = false;
+            if (source.Attached && source.Enabled && request.Session == World.SessionId)
+            {
+                var context = new WorldEventContext(this, source, "chronicle.scene.closed", null, null);
+                try { request.Finished(context, value > 0); }
+                finally { context.Expire(); }
+            }
+            return true;
+        }
         if (kind == ScriptEvent.CouncilRoomReady)
         {
             var pending = councilRoomReady;
@@ -454,8 +654,11 @@ public sealed class WorldEventRuntime
         if (kind == ScriptEvent.Resume && owner == 0 && uiContinuations.Count != 0)
         {
             int count = uiContinuations.Count;
-            for (int index = 0; index < count; ++index)
-                uiContinuations.Dequeue()();
+            for (int index = 0; index < count && uiContinuations.TryDequeue(out var next); ++index)
+            {
+                try { next(); }
+                catch (Exception error) { ModDispatch.Report("World event dialog continuation", error); }
+            }
             return true;
         }
         if (!ui.ContainsOwner(owner))
@@ -466,11 +669,15 @@ public sealed class WorldEventRuntime
 
     internal void Clear()
     {
-        ui.Dispose();
+        scene = null;
         councilRoomReady = null;
-        uiContinuations.Clear();
         signals.Clear();
         foreach (string id in events.Keys.ToArray())
-            Detach(id);
+        {
+            try { Detach(id); }
+            catch (Exception error) { ModDispatch.Report($"Detach world event {id}", error); }
+        }
+        ui.Dispose();
+        uiContinuations.Clear();
     }
 }

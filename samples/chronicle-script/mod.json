@@ -1,0 +1,9 @@
+{
+  "id": "sample.courtyard",
+  "name": "연의전 저작 예제 · 서재 방문",
+  "version": "1.0.0",
+  "apiVersion": 23,
+  "runtime": "jit",
+  "entry": "ChronicleSample.dll",
+  "type": "ChronicleSample.SampleMod"
+}

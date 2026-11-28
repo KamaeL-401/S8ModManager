@@ -1,0 +1,152 @@
+{
+  "기본판": {
+    "source_sha256": {
+      "0010/fixdata.bin": "41da63134b7bc75782febd9fab6672078061fe66a4a7d54eef9b09c8eb4251be",
+      "0001_KR/data_msg.bin": "d906785be0f4a8f131ad5f44d310438b5192a52502e14f591e2abc57c4951351",
+      "0001_KR/GameMsg.bin": "f755289f7d684eeae9f4606d6f660e03fa6e05e9b148d70c7ebc093fc7492047"
+    },
+    "events": 373,
+    "unlinked_slots": 828,
+    "groups_with_linked_events": 180,
+    "events_per_kind": {
+      "0": 101,
+      "1": 140,
+      "2": 43,
+      "3": 38,
+      "4": 14,
+      "6": 14,
+      "7": 23
+    },
+    "groups_per_kind_with_events": {
+      "0": 57,
+      "1": 72,
+      "2": 13,
+      "3": 14,
+      "4": 8,
+      "6": 5,
+      "7": 11
+    },
+    "event_table_start": 144583,
+    "event_stride": 35,
+    "tale_table_start": 438048,
+    "tale_stride": 25,
+    "event_title_base": 15408,
+    "tale_title_base": 17810
+  },
+  "PK": {
+    "source_sha256": {
+      "0010_PK/fixdata.bin": "ed7d043ee075d6e24c159b240eecea7fa4364398ebb4a3480f7089985fd2fb77",
+      "0001_PK_KR/data_msg.bin": "14645fe7f3994109e83ef88e8a9e84cefb9604fd7928186f1520d2235db8373b",
+      "0001_PK_KR/GameMsg.bin": "7e45fc0d6f80b273fa60cef3ac0649cef3b4ce37bfcfe8fb71a78ef5f2deaae3"
+    },
+    "events": 406,
+    "unlinked_slots": 795,
+    "groups_with_linked_events": 198,
+    "events_per_kind": {
+      "0": 86,
+      "1": 176,
+      "2": 47,
+      "3": 38,
+      "4": 21,
+      "6": 14,
+      "7": 24
+    },
+    "groups_per_kind_with_events": {
+      "0": 53,
+      "1": 86,
+      "2": 14,
+      "3": 14,
+      "4": 14,
+      "6": 5,
+      "7": 12
+    },
+    "event_table_start": 154092,
+    "event_stride": 36,
+    "tale_table_start": 456279,
+    "tale_stride": 25,
+    "event_title_base": 15730,
+    "tale_title_base": 18132,
+    "snapshot_cross_check": {
+      "sha256": "4ef7568931db0c3e890c68fe88a204dcf84363ab5db4c78e1662571cf8db7b7d",
+      "event_parent_slots_checked": 1201,
+      "group_kind_and_child_lists_checked": 301
+    }
+  },
+  "PK_added_linked_event_ids": [
+    906,
+    907,
+    908,
+    909,
+    910,
+    911,
+    912,
+    913,
+    914,
+    915,
+    916,
+    917,
+    918,
+    919,
+    920,
+    921,
+    922,
+    923,
+    924,
+    925,
+    926,
+    927,
+    928,
+    929,
+    930,
+    931,
+    932,
+    933,
+    934,
+    935,
+    936,
+    937,
+    938
+  ],
+  "PK_removed_linked_event_ids": [],
+  "common_event_changed_ids_by_field": {
+    "사건명": [
+      835
+    ],
+    "묶음_ID": [],
+    "묶음명": [],
+    "종류값": [
+      675,
+      676,
+      677,
+      678,
+      680,
+      681,
+      683,
+      684,
+      808,
+      809,
+      810,
+      833,
+      834,
+      835,
+      864,
+      865
+    ],
+    "사건_유형값": [],
+    "설명문": [],
+    "217_같은칸_문구": [],
+    "대표무장1_ID": [],
+    "대표무장2_ID": [],
+    "대표무장3_ID": [],
+    "관련사건_1": [],
+    "관련사건_2": [],
+    "관련사건_3": [],
+    "관련사건_4": [
+      670,
+      683
+    ],
+    "관련사건_5": [],
+    "관련사건_6": [],
+    "관련임무_ID": []
+  }
+}

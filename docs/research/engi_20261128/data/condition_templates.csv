@@ -1,0 +1,840 @@
+﻿opcode,handler_rva,source_rva,instruction_rvas,message_key,group,cell,template_ko,evidence
+1,0x660a10,,,,,,,no immediate match
+5,0x6608e0,,,,,,,no immediate match
+7,0x660770,,,,,,,no immediate match
+9,0x6606f0,0x1b818c0,0x1b81b13,200012,10,12,보다 많다,direct callee immediate
+9,0x6606f0,0x1b818c0,0x1b81b09,200013,10,13,이상,direct callee immediate
+9,0x6606f0,0x1b818c0,0x1b81aff,200014,10,14,이다,direct callee immediate
+9,0x6606f0,0x1b818c0,0x1b81af1,200015,10,15,이하,direct callee immediate
+9,0x6606f0,0x1b818c0,0x1b81ae7,200016,10,16,미만,direct callee immediate
+9,0x6606f0,0x1b818c0,0x1b819f0,200338,10,338,"{0}, 새로이 전법 또는 특기를 습득",direct callee immediate
+9,0x6606f0,0x1b818c0,0x1b81b67,200340,10,340,{0}와(과) {1} 관계를 쌓은 무장이 {-10}명 {2},direct callee immediate
+10,0x660670,0x1b813b0,0x1b8173e,200109,10,109,「{0}」의뢰를 달성함,direct callee immediate
+10,0x660670,0x1b813b0,0x1b8174c,200332,10,332,연의전 진행에 필요한 의뢰를 달성,direct callee immediate
+20,0x660400,,,,,,,no immediate match
+50,0x660370,,,,,,,no immediate match
+55,0x6602e0,,,,,,,no immediate match
+60,0x660250,,,,,,,no immediate match
+100,0x65ffd0,0x65ffd0,0x6600b7,200039,10,39,있다,handler immediate
+100,0x65ffd0,0x65ffd0,0x6600c1,200040,10,40,있지 않다,handler immediate
+100,0x65ffd0,0x65ffd0,0x660110,200111,10,111,개시한 지 {-10}개월 이상 경과해 {0},handler immediate
+110,0x65fe80,0x1b80b50,0x1b80d87 0x1b80d8e,200217,10,217,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+110,0x65fe80,0x1b80b50,0x1b80d66,200218,10,218,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+110,0x65fe80,0x1b80b50,0x1b80d80,200219,10,219,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+115,0x65fca0,0x1b806f0,0x1b80928,200217,10,217,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+115,0x65fca0,0x1b806f0,0x1b8090d,200218,10,218,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+115,0x65fca0,0x1b806f0,0x1b80921,200219,10,219,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+116,0x65fac0,0x1b80290,0x1b804bb,200217,10,217,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+116,0x65fac0,0x1b80290,0x1b804a0,200218,10,218,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+116,0x65fac0,0x1b80290,0x1b804b4,200219,10,219,「{0}」연의전 완료 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+120,0x65f8f0,0x1b7fe40,0x1b80072,200144,10,144,이벤트 「{0}」실행 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+120,0x65f8f0,0x1b7fe40,0x1b80057,200145,10,145,이벤트 「{0}」실행 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+120,0x65f8f0,0x1b7fe40,0x1b8006b,200146,10,146,이벤트 「{0}」실행 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+121,0x65f720,0x1b7f9e0,0x1b7fc0b,200144,10,144,이벤트 「{0}」실행 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+121,0x65f720,0x1b7f9e0,0x1b7fbf0,200145,10,145,이벤트 「{0}」실행 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+121,0x65f720,0x1b7f9e0,0x1b7fc04,200146,10,146,이벤트 「{0}」실행 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+125,0x65f550,0x1b7f540,0x1b7f74b,200001,10,1,보다 크다,direct callee immediate
+125,0x65f550,0x1b7f540,0x1b7f755,200002,10,2,보다 많다,direct callee immediate
+125,0x65f550,0x1b7f540,0x1b7f741,200003,10,3,이상,direct callee immediate
+125,0x65f550,0x1b7f540,0x1b7f737,200004,10,4,이다,direct callee immediate
+125,0x65f550,0x1b7f540,0x1b7f72d,200005,10,5,이하,direct callee immediate
+125,0x65f550,0x1b7f540,0x1b7f720,200006,10,6,미만,direct callee immediate
+125,0x65f550,0x1b7f540,0x1b7f7b0,200144,10,144,이벤트 「{0}」실행 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+126,0x65f370,0x1b7f090,0x1b7f293,200001,10,1,보다 크다,direct callee immediate
+126,0x65f370,0x1b7f090,0x1b7f29d,200002,10,2,보다 많다,direct callee immediate
+126,0x65f370,0x1b7f090,0x1b7f289,200003,10,3,이상,direct callee immediate
+126,0x65f370,0x1b7f090,0x1b7f27f,200004,10,4,이다,direct callee immediate
+126,0x65f370,0x1b7f090,0x1b7f275,200005,10,5,이하,direct callee immediate
+126,0x65f370,0x1b7f090,0x1b7f268,200006,10,6,미만,direct callee immediate
+126,0x65f370,0x1b7f090,0x1b7f2f8,200144,10,144,이벤트 「{0}」실행 후 {-10}개월 {1}(현재：{-9}개월),direct callee immediate
+130,0x65f190,0x1b7ecd0,0x1b7ee6e,200150,10,150,현재 날짜가 {-10}년 {1} {0},direct callee immediate
+131,0x65ee30,0x65ee30,0x65ef52,200151,10,151,현재 날짜가 {0},handler immediate
+133,0x65edb0,0x1b7e750,0x1b7e91c,200152,10,152,시나리오 개시가 {-10}년 {1}{0},direct callee immediate
+135,0x65ec10,0x1b7e440,0x1b7e569,200153,10,153,「{0}」시나리오로 시작했다,direct callee immediate
+140,0x65eb10,0x1b7e110,0x1b7e282,200039,10,39,있다,direct callee immediate
+140,0x65eb10,0x1b7e110,0x1b7e289,200040,10,40,있지 않다,direct callee immediate
+140,0x65eb10,0x1b7e110,0x1b7e2d6,200315,10,315,「{0}」연의전이 해금되어 {1},direct callee immediate
+150,0x65ea90,0x1b7de50,0x1b7dfb6,200039,10,39,있다,direct callee immediate
+150,0x65ea90,0x1b7de50,0x1b7dfbd,200040,10,40,있지 않다,direct callee immediate
+150,0x65ea90,0x1b7de50,0x1b7e00a,200147,10,147,「{0}」연의전을 완료해 {1},direct callee immediate
+155,0x65e890,0x1b7d940,0x1b7dab6,200045,10,45,이다,direct callee immediate
+155,0x65e890,0x1b7d940,0x1b7dac0,200046,10,46,이지 않다,direct callee immediate
+155,0x65e890,0x1b7d940,0x1b7db29,200334,10,334,「{0}」이벤트가 실행 완료{1},direct callee immediate
+155,0x65e890,0x1b7d940,0x1b7db1f,200335,10,335,「{0}」이벤트가 발생 완료{1},direct callee immediate
+157,0x65e720,0x1b7d5e0,0x1b7d71e,200045,10,45,이다,direct callee immediate
+157,0x65e720,0x1b7d5e0,0x1b7d725,200046,10,46,이지 않다,direct callee immediate
+157,0x65e720,0x1b7d5e0,0x1b7d772,200335,10,335,「{0}」이벤트가 발생 완료{1},direct callee immediate
+160,0x65e5e0,0x1b7d2f0,0x1b7d3ec,200045,10,45,이다,direct callee immediate
+160,0x65e5e0,0x1b7d2f0,0x1b7d3f3,200046,10,46,이지 않다,direct callee immediate
+160,0x65e5e0,0x1b7d2f0,0x1b7d440,200147,10,147,「{0}」연의전을 완료해 {1},direct callee immediate
+170,0x65e560,0x1b7d0a0,0x1b7d199,200037,10,37,한다,direct callee immediate
+170,0x65e560,0x1b7d0a0,0x1b7d1a3,200038,10,38,하지 않는다,direct callee immediate
+170,0x65e560,0x1b7d0a0,0x1b7d17a,200043,10,43,이다,direct callee immediate
+170,0x65e560,0x1b7d0a0,0x1b7d184,200044,10,44,이지 않다,direct callee immediate
+170,0x65e560,0x1b7d0a0,0x1b7d1f0,200243,10,243,의뢰 항목이 공백{0},direct callee immediate
+171,0x65e4e0,0x1b7ccc0,0x1b7cf8e,200414,10,414,이벤트에 의한 의뢰가 {0}의 {1}에 나와 있지 않다,direct callee immediate
+180,0x65e460,0x1b7c9f0,0x1b7cb5a,200043,10,43,이다,direct callee immediate
+180,0x65e460,0x1b7c9f0,0x1b7cb61,200044,10,44,이지 않다,direct callee immediate
+180,0x65e460,0x1b7c9f0,0x1b7cbae,200413,10,413,{0}의 전기가 발동 중{1},direct callee immediate
+190,0x65e3e0,,,,,,,no immediate match
+192,0x65e360,,,,,,,no immediate match
+200,0x65e2e0,0x1b7b5c0,0x1b7bbbf,200037,10,37,한다,direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7bbc6,200038,10,38,하지 않는다,direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7bda0,200154,10,154,군주가 {1}인 세력이 존재{0},direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7bd8c,200155,10,155,군주가 {1}인 세력이 존재{0},direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7bd96,200156,10,156,군주가 {1}인 세력이 존재{0},direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7be68,200157,10,157,다음 무장이 군주인 세력이 존재{0},direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7be37,200158,10,158,다음 무장이 군주인 세력이 존재{0},direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7be3e,200159,10,159,다음 무장이 군주인 세력이 존재{0},direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7bca9,200160,10,160,"　{1}, {2}",direct callee immediate
+200,0x65e2e0,0x1b7b5c0,0x1b7be84,200342,10,342,(방랑군을 포함),direct callee immediate
+202,0x65e1b0,0x1b7a620,0x1b7aa99,200037,10,37,한다,direct callee immediate
+202,0x65e1b0,0x1b7a620,0x1b7aaa0,200038,10,38,하지 않는다,direct callee immediate
+202,0x65e1b0,0x1b7a620,0x1b7ab84,200260,10,260,군주가 {2}인 세력이 존재{0},direct callee immediate
+205,0x65e080,0x1b79be0,0x1b79d37,200012,10,12,보다 많다,direct callee immediate
+205,0x65e080,0x1b79be0,0x1b79d2c,200013,10,13,이상,direct callee immediate
+205,0x65e080,0x1b79be0,0x1b79d21,200014,10,14,이다,direct callee immediate
+205,0x65e080,0x1b79be0,0x1b79d16,200015,10,15,이하,direct callee immediate
+205,0x65e080,0x1b79be0,0x1b79d08,200016,10,16,미만,direct callee immediate
+205,0x65e080,0x1b79be0,0x1b79d93,200207,10,207,세력의 수가 {-10} {0},direct callee immediate
+210,0x65e000,0x1b798d0,0x1b79ad0,200167,10,167,{0}의 지배도시가 {-10} {1}(현재：{-9}),direct callee immediate
+210,0x65e000,0x1b798d0,0x1b79ac2,200168,10,168,{0}의 지배도시가 {-10} {1}(현재：{-9}),direct callee immediate
+210,0x65e000,0x1b798d0,0x1b79ac9,200169,10,169,{0}의 지배도시가 {-10} {1}(현재：{-9}),direct callee immediate
+212,0x65de70,0x1b79320,0x1b795e5,200012,10,12,보다 많다,direct callee immediate
+212,0x65de70,0x1b79320,0x1b795db,200013,10,13,이상,direct callee immediate
+212,0x65de70,0x1b79320,0x1b795d1,200014,10,14,이다,direct callee immediate
+212,0x65de70,0x1b79320,0x1b795c7,200015,10,15,이하,direct callee immediate
+212,0x65de70,0x1b79320,0x1b795bd,200016,10,16,미만,direct callee immediate
+212,0x65de70,0x1b79320,0x1b796db,200274,10,274,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+212,0x65de70,0x1b79320,0x1b796b8,200275,10,275,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+212,0x65de70,0x1b79320,0x1b796bf,200276,10,276,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+212,0x65de70,0x1b79320,0x1b796c6,200277,10,277,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+212,0x65de70,0x1b79320,0x1b796cd,200278,10,278,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+212,0x65de70,0x1b79320,0x1b796d4,200279,10,279,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b78ff7,200012,10,12,보다 많다,direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b78fed,200013,10,13,이상,direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b78fe3,200014,10,14,이다,direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b78fd9,200015,10,15,이하,direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b78fcf,200016,10,16,미만,direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b79129,200274,10,274,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b79106,200275,10,275,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b7910d,200276,10,276,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b79114,200277,10,277,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b7911b,200278,10,278,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+213,0x65dce0,0x1b78d60,0x1b79122,200279,10,279,{0}이(가) 지배하는 {2}의 도시가 {-10} {1}(현재：{-9}),direct callee immediate
+215,0x65db50,0x1b78860,0x1b78adc,200002,10,2,보다 많다,direct callee immediate
+215,0x65db50,0x1b78860,0x1b78ad2,200003,10,3,이상,direct callee immediate
+215,0x65db50,0x1b78860,0x1b78ac8,200004,10,4,이다,direct callee immediate
+215,0x65db50,0x1b78860,0x1b78abe,200005,10,5,이하,direct callee immediate
+215,0x65db50,0x1b78860,0x1b78ab4,200006,10,6,미만,direct callee immediate
+215,0x65db50,0x1b78860,0x1b78b64,200231,10,231,{0}의 지배도시 수가 {1} {2},direct callee immediate
+215,0x65db50,0x1b78860,0x1b78b49,200232,10,232,{0}의 지배도시 수가 {1}{2},direct callee immediate
+215,0x65db50,0x1b78860,0x1b78b5d,200233,10,233,{0}의 지배도시 수가 {1} {2},direct callee immediate
+220,0x65d980,0x1b78120,0x1b7834e,200039,10,39,있다,direct callee immediate
+220,0x65d980,0x1b78120,0x1b78355,200040,10,40,있지 않다,direct callee immediate
+220,0x65d980,0x1b78120,0x1b78568,200192,10,192,{1}이(가) {2} 땅을 지배하고 {0},direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77ccd,200012,10,12,보다 많다,direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77cc3,200013,10,13,이상,direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77cb9,200014,10,14,이다,direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77caf,200015,10,15,이하,direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77ca5,200016,10,16,미만,direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77c1a,200039,10,39,있다,direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77c21,200040,10,40,있지 않다,direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77e56,200269,10,269,"다음 도시 중 {0}의 지배도시가 {-10} {1}
+　{2}, {3}",direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77eab,200270,10,270,"다음 도시 중 {0}의 지배도시가 {-10} {1}
+　{2}, {3}, {4}",direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77ea4,200271,10,271,"다음 도시 중 {0}의 지배도시가 {-10} {1}
+　{2}, {3}, {4}, {5}",direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77e9d,200272,10,272,"다음 도시 중 {0}의 지배도시가 {-10} {1}
+　{2}, {3}, {4}, {5}, {6}",direct callee immediate
+222,0x65d7b0,0x1b77960,0x1b77e96,200273,10,273,"다음 도시 중 {0}의 지배도시가 {-10} {1}
+　{2}, {3}, {4}, {5}, {6}, {7}",direct callee immediate
+224,0x65d590,0x1b76e60,0x1b77498,200039,10,39,있다,direct callee immediate
+224,0x65d590,0x1b76e60,0x1b7749f,200040,10,40,있지 않다,direct callee immediate
+224,0x65d590,0x1b76e60,0x1b775f3,200319,10,319,{0}이(가) {2} 외의 도시를 지배하고 {1},direct callee immediate
+225,0x65d3c0,0x1b76900,0x1b76bdc,200039,10,39,있다,direct callee immediate
+225,0x65d3c0,0x1b76900,0x1b76be3,200040,10,40,있지 않다,direct callee immediate
+225,0x65d3c0,0x1b76900,0x1b76c36,200228,10,228,{0}이(가) {1}의 어느 한 인접도시를 지배하고 {2},direct callee immediate
+225,0x65d3c0,0x1b76900,0x1b76c44,200229,10,229,{0}이(가) {1} 또는 그 인접도시를 지배하고 {2},direct callee immediate
+226,0x65d1f0,0x1b760f0,0x1b7649a,200039,10,39,있다,direct callee immediate
+226,0x65d1f0,0x1b760f0,0x1b764a1,200040,10,40,있지 않다,direct callee immediate
+226,0x65d1f0,0x1b760f0,0x1b76560,200282,10,282,{1}이(가) {2}의 도시를 모두 지배하고 {0},direct callee immediate
+227,0x65d0b0,0x1b75c50,0x1b75e84,200039,10,39,있다,direct callee immediate
+227,0x65d0b0,0x1b75c50,0x1b75e8b,200040,10,40,있지 않다,direct callee immediate
+227,0x65d0b0,0x1b75c50,0x1b75f48,200259,10,259,{1}이(가) {2}의 어느 한 도시를 지배하고 {0},direct callee immediate
+228,0x65cf70,0x1b75720,0x1b759d7,200039,10,39,있다,direct callee immediate
+228,0x65cf70,0x1b75720,0x1b759de,200040,10,40,있지 않다,direct callee immediate
+228,0x65cf70,0x1b75720,0x1b759f8,200045,10,45,이다,direct callee immediate
+228,0x65cf70,0x1b75720,0x1b759ff,200046,10,46,이지 않다,direct callee immediate
+228,0x65cf70,0x1b75720,0x1b75aa5,200208,10,208,"{0}, {1}의 지배도시가 인접해 {2}",direct callee immediate
+228,0x65cf70,0x1b75720,0x1b75a97,200209,10,209,"{0}, {1}의 지배도시가 인접해 {2}",direct callee immediate
+228,0x65cf70,0x1b75720,0x1b75a9e,200210,10,210,"{0}, {1}의 지배도시가 인접해 {2}",direct callee immediate
+229,0x65cdd0,0x1b750a0,0x1b75413,200037,10,37,한다,direct callee immediate
+229,0x65cdd0,0x1b750a0,0x1b7541a,200038,10,38,하지 않는다,direct callee immediate
+229,0x65cdd0,0x1b750a0,0x1b753f2,200043,10,43,이다,direct callee immediate
+229,0x65cdd0,0x1b750a0,0x1b753f9,200044,10,44,이지 않다,direct callee immediate
+229,0x65cdd0,0x1b750a0,0x1b75459,200230,10,230,"{0}, {1}의 인접도시가 공통{2}",direct callee immediate
+230,0x65cc30,0x1b749d0,0x1b74dc2,200012,10,12,보다 많다,direct callee immediate
+230,0x65cc30,0x1b749d0,0x1b74db8,200013,10,13,이상,direct callee immediate
+230,0x65cc30,0x1b749d0,0x1b74dae,200014,10,14,이다,direct callee immediate
+230,0x65cc30,0x1b749d0,0x1b74da4,200015,10,15,이하,direct callee immediate
+230,0x65cc30,0x1b749d0,0x1b74d9a,200016,10,16,미만,direct callee immediate
+230,0x65cc30,0x1b749d0,0x1b74e27,200202,10,202,{0}이(가) 지배 중인 주가 {-10} {1}(현재：{-9}),direct callee immediate
+250,0x65caa0,0x1b74210,0x1b747d6,200412,10,412,{0}이(가) {1}의 임명이 가능한 상태이다,direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b73f3a 0x1b7403c,200012,10,12,보다 많다,direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b73f30 0x1b74032,200013,10,13,이상,direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b73f26 0x1b74028,200014,10,14,이다,direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b73f1c 0x1b7401e,200015,10,15,이하,direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b73f12 0x1b74014,200016,10,16,미만,direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b740b6,200027,10,27,이지 않다,direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b73fd3,200125,10,125,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b73fdd,200126,10,126,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+300,0x65ca20,0x1b73d20,0x1b740e3,200415,10,415,{0}의 위세가 {-10} {1}(현재：{-9}),direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73ab8,200022,10,22,보다 높다,direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73aae,200023,10,23,이상,direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73aa4,200024,10,24,이다,direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73a97,200025,10,25,이하,direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73a88,200026,10,26,미만,direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73b1f,200027,10,27,이지 않다,direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73b96,200199,10,199,{0}의 관작이 {1}{2},direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73b81,200200,10,200,{0}의 관작이 {1}{2},direct callee immediate
+330,0x65c8d0,0x1b73820,0x1b73b88,200201,10,201,{0}의 관작이 {1} {2},direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b73439,200022,10,22,보다 높다,direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b7342f,200023,10,23,이상,direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b73425,200024,10,24,이다,direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b73418,200025,10,25,이하,direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b73409,200026,10,26,미만,direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b734a0,200027,10,27,이지 않다,direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b7351f,200199,10,199,{0}의 관작이 {1}{2},direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b7350a,200200,10,200,{0}의 관작이 {1}{2},direct callee immediate
+332,0x65c7f0,0x1b731c0,0x1b73511,200201,10,201,{0}의 관작이 {1} {2},direct callee immediate
+335,0x65c710,0x1b72a00,0x1b72c07,200037,10,37,한다,direct callee immediate
+335,0x65c710,0x1b72a00,0x1b72c0e,200038,10,38,하지 않는다,direct callee immediate
+335,0x65c710,0x1b72a00,0x1b72d76,200046,10,46,이지 않다,direct callee immediate
+335,0x65c710,0x1b72a00,0x1b72c4d,200184,10,184,"{0}에 다음에 해당하는 도시가 존재{1}
+　●태수의 신분이 군주, 도독이 아니다",direct callee immediate
+335,0x65c710,0x1b72a00,0x1b72e4c,200185,10,185,　●{0}이(가) {1}{2},direct callee immediate
+340,0x65c5d0,0x1b72660,0x1b727f5,200012,10,12,보다 많다,direct callee immediate
+340,0x65c5d0,0x1b72660,0x1b727ea,200013,10,13,이상,direct callee immediate
+340,0x65c5d0,0x1b72660,0x1b727df,200014,10,14,이다,direct callee immediate
+340,0x65c5d0,0x1b72660,0x1b727d4,200015,10,15,이하,direct callee immediate
+340,0x65c5d0,0x1b72660,0x1b727c6,200016,10,16,미만,direct callee immediate
+340,0x65c5d0,0x1b72660,0x1b7287b,200179,10,179,{0}의 군단 수가 {-10} {1},direct callee immediate
+340,0x65c5d0,0x1b72660,0x1b72866,200180,10,180,{0}의 군단 수가 {-10} {1},direct callee immediate
+340,0x65c5d0,0x1b72660,0x1b7286d,200181,10,181,{0}의 군단 수가 {-10} {1},direct callee immediate
+345,0x65c440,0x1b72250,0x1b72399,200045,10,45,이다,direct callee immediate
+345,0x65c440,0x1b72250,0x1b723a0,200046,10,46,이지 않다,direct callee immediate
+345,0x65c440,0x1b72250,0x1b7246b,200333,10,333,{2}의 국호가 「{1}」{0},direct callee immediate
+348,0x65c300,0x1b71e30,0x1b7204e,200037,10,37,한다,direct callee immediate
+348,0x65c300,0x1b71e30,0x1b72047,200038,10,38,하지 않는다,direct callee immediate
+348,0x65c300,0x1b71e30,0x1b72015,200043,10,43,이다,direct callee immediate
+348,0x65c300,0x1b71e30,0x1b7200e,200044,10,44,이지 않다,direct callee immediate
+348,0x65c300,0x1b71e30,0x1b7209b,200281,10,281,「{0}」국호를 칭한 세력이 존재 중{1},direct callee immediate
+350,0x65c280,0x1b71b50,0x1b71c97,200037,10,37,한다,direct callee immediate
+350,0x65c280,0x1b71b50,0x1b71c9e,200038,10,38,하지 않는다,direct callee immediate
+350,0x65c280,0x1b71b50,0x1b71c77,200039,10,39,있다,direct callee immediate
+350,0x65c280,0x1b71b50,0x1b71c7e,200040,10,40,있지 않다,direct callee immediate
+350,0x65c280,0x1b71b50,0x1b71d2a,200177,10,177,{1}의 지배도시에 따른 왕위가 비어 {0},direct callee immediate
+355,0x65c140,0x1b717e0,0x1b71927,200037,10,37,한다,direct callee immediate
+355,0x65c140,0x1b717e0,0x1b7192e,200038,10,38,하지 않는다,direct callee immediate
+355,0x65c140,0x1b717e0,0x1b71907,200039,10,39,있다,direct callee immediate
+355,0x65c140,0x1b717e0,0x1b7190e,200040,10,40,있지 않다,direct callee immediate
+355,0x65c140,0x1b717e0,0x1b719ba,200178,10,178,{1}의 지배도시에 따른 공위가 비어 {0},direct callee immediate
+360,0x65c000,0x1b713d0,0x1b714fa,200037,10,37,한다,direct callee immediate
+360,0x65c000,0x1b713d0,0x1b71501,200038,10,38,하지 않는다,direct callee immediate
+360,0x65c000,0x1b713d0,0x1b71642,200316,10,316,관작이 {1}인 세력이 존재{0},direct callee immediate
+360,0x65c000,0x1b713d0,0x1b71626,200317,10,317,관작이 {1}인 세력이 존재{0},direct callee immediate
+360,0x65c000,0x1b713d0,0x1b7162d,200318,10,318,관작이 {1}인 세력이 존재{0},direct callee immediate
+380,0x65bf80,0x1b71130,0x1b7127d,200045,10,45,이다,direct callee immediate
+380,0x65bf80,0x1b71130,0x1b71284,200046,10,46,이지 않다,direct callee immediate
+380,0x65bf80,0x1b71130,0x1b712d1,200203,10,203,{0}의 소속세력이 황건세력{1},direct callee immediate
+385,0x65bf00,0x1b70da0,0x1b70fb3,200037,10,37,한다,direct callee immediate
+385,0x65bf00,0x1b70da0,0x1b70fc1,200038,10,38,하지 않는다,direct callee immediate
+385,0x65bf00,0x1b70da0,0x1b70f9c,200039,10,39,있다,direct callee immediate
+385,0x65bf00,0x1b70da0,0x1b70faa,200040,10,40,있지 않다,direct callee immediate
+385,0x65bf00,0x1b70da0,0x1b7100e,200280,10,280,{0}의 혈연세력이 단독으로 존재{1},direct callee immediate
+390,0x65be50,0x1b70a40,0x1b70c2a,200045,10,45,이다,direct callee immediate
+390,0x65be50,0x1b70a40,0x1b70c31,200046,10,46,이지 않다,direct callee immediate
+390,0x65be50,0x1b70a40,0x1b70bcb,200053,10,53,한조부흥,direct callee immediate
+390,0x65be50,0x1b70a40,0x1b70bc4,200054,10,54,한조이용,direct callee immediate
+390,0x65be50,0x1b70a40,0x1b70c7e,200205,10,205,{0}의 한조방침이 {1}{2},direct callee immediate
+395,0x65bcd0,0x1b70660,0x1b707e6,200039,10,39,있다,direct callee immediate
+395,0x65bcd0,0x1b70660,0x1b707ed,200040,10,40,있지 않다,direct callee immediate
+395,0x65bcd0,0x1b70660,0x1b7083a,200206,10,206,"{0}, 후한황제를 보호하고 {2}",direct callee immediate
+398,0x65bb90,0x1b702f0,0x1b70472,200045,10,45,이다,direct callee immediate
+398,0x65bb90,0x1b702f0,0x1b70479,200046,10,46,이지 않다,direct callee immediate
+398,0x65bb90,0x1b702f0,0x1b704c6,200245,10,245,{0}이 황건세력{1},direct callee immediate
+400,0x65b8a0,,,,,,,no immediate match
+420,0x65b760,0x1b6fc10,0x1b6fe75,200022,10,22,보다 높다,direct callee immediate
+420,0x65b760,0x1b6fc10,0x1b6fe6a,200023,10,23,이상,direct callee immediate
+420,0x65b760,0x1b6fc10,0x1b6fe5f,200024,10,24,이다,direct callee immediate
+420,0x65b760,0x1b6fc10,0x1b6fe54,200025,10,25,이하,direct callee immediate
+420,0x65b760,0x1b6fc10,0x1b6fe46,200026,10,26,미만,direct callee immediate
+420,0x65b760,0x1b6fc10,0x1b6ff03,200211,10,211,"{0}, {1}의 우호가 {-10} {2}",direct callee immediate
+420,0x65b760,0x1b6fc10,0x1b6feee,200212,10,212,"{0}, {1}의 우호가 {-10} {2}",direct callee immediate
+420,0x65b760,0x1b6fc10,0x1b6fef5,200213,10,213,"{0}, {1}의 우호가 {-10} {2}",direct callee immediate
+425,0x65b550,0x1b6f6b0,0x1b6f8e7,200022,10,22,보다 높다,direct callee immediate
+425,0x65b550,0x1b6f6b0,0x1b6f8dc,200023,10,23,이상,direct callee immediate
+425,0x65b550,0x1b6f6b0,0x1b6f8d1,200024,10,24,이다,direct callee immediate
+425,0x65b550,0x1b6f6b0,0x1b6f8c3,200025,10,25,이하,direct callee immediate
+425,0x65b550,0x1b6f6b0,0x1b6f8b3,200026,10,26,미만,direct callee immediate
+425,0x65b550,0x1b6f6b0,0x1b6f96d,200329,10,329,"{0}, {1}의 우호가 {2} {3}",direct callee immediate
+425,0x65b550,0x1b6f6b0,0x1b6f958,200330,10,330,"{0}, {1}의 우호가 {2} {3}",direct callee immediate
+425,0x65b550,0x1b6f6b0,0x1b6f95f,200331,10,331,"{0}, {1}의 우호가 {2} {3}",direct callee immediate
+440,0x65b340,0x1b6f1d0,0x1b6f3b1,200045,10,45,이다,direct callee immediate
+440,0x65b340,0x1b6f1d0,0x1b6f3b8,200046,10,46,이지 않다,direct callee immediate
+440,0x65b340,0x1b6f1d0,0x1b6f422,200214,10,214,"{0}와(과) {1}, 동맹관계{2}",direct callee immediate
+440,0x65b340,0x1b6f1d0,0x1b6f414,200215,10,215,"{0}와(과) {1}, 동맹관계{2}",direct callee immediate
+440,0x65b340,0x1b6f1d0,0x1b6f41b,200216,10,216,"{0}와(과) {1}, 동맹관계{2}",direct callee immediate
+450,0x65b1a0,0x1b6ed90,0x1b6ef1d,200037,10,37,한다,direct callee immediate
+450,0x65b1a0,0x1b6ed90,0x1b6ef24,200038,10,38,하지 않는다,direct callee immediate
+450,0x65b1a0,0x1b6ed90,0x1b6efd7,200247,10,247,공격대상이 {0}인 연합이 존재{1},direct callee immediate
+450,0x65b1a0,0x1b6ed90,0x1b6efbb,200248,10,248,공격대상이 {0}인 연합이 존재{1},direct callee immediate
+450,0x65b1a0,0x1b6ed90,0x1b6efc2,200249,10,249,공격대상이 {0}인 연합이 존재{1},direct callee immediate
+455,0x65b060,0x1b6e9d0,0x1b6eb58,200039,10,39,있다,direct callee immediate
+455,0x65b060,0x1b6e9d0,0x1b6eb5f,200040,10,40,있지 않다,direct callee immediate
+455,0x65b060,0x1b6e9d0,0x1b6ebeb,200250,10,250,"{2}, 공격대상이 {0}인 연합에 참가하고 {1}",direct callee immediate
+500,0x65aec0,,,,,,,no immediate match
+501,0x65ad20,,,,,,,no immediate match
+502,0x65abe0,,,,,,,no immediate match
+600,0x65a9c0,,,,,,,no immediate match
+625,0x65a940,0x1b6d9a0,0x1b6dc03,200039,10,39,있다,direct callee immediate
+625,0x65a940,0x1b6d9a0,0x1b6dc0a,200040,10,40,있지 않다,direct callee immediate
+625,0x65a940,0x1b6d9a0,0x1b6dc23,200045,10,45,이다,direct callee immediate
+625,0x65a940,0x1b6d9a0,0x1b6dc2a,200046,10,46,이지 않다,direct callee immediate
+625,0x65a940,0x1b6d9a0,0x1b6dd18,200140,10,140,{0}이(가) {1}에 소속하고 {2},direct callee immediate
+630,0x65a710,0x1b6d4c0,0x1b6d6b6,200039,10,39,있다,direct callee immediate
+630,0x65a710,0x1b6d4c0,0x1b6d6bd,200040,10,40,있지 않다,direct callee immediate
+630,0x65a710,0x1b6d4c0,0x1b6d6d6,200045,10,45,이다,direct callee immediate
+630,0x65a710,0x1b6d4c0,0x1b6d6dd,200046,10,46,이지 않다,direct callee immediate
+630,0x65a710,0x1b6d4c0,0x1b6d72e,200136,10,136,{0}이(가) 세력에 소속하고 {1},direct callee immediate
+630,0x65a710,0x1b6d4c0,0x1b6d735,200137,10,137,{0}이(가) 세력에 소속하고 {1}(방랑군제외),direct callee immediate
+635,0x65a5d0,0x1b6cf30,0x1b6d1f4,200039,10,39,있다,direct callee immediate
+635,0x65a5d0,0x1b6cf30,0x1b6d1fb,200040,10,40,있지 않다,direct callee immediate
+635,0x65a5d0,0x1b6cf30,0x1b6d215,200045,10,45,이다,direct callee immediate
+635,0x65a5d0,0x1b6cf30,0x1b6d21c,200046,10,46,이지 않다,direct callee immediate
+635,0x65a5d0,0x1b6cf30,0x1b6d269,200255,10,255,"{0}, {1}와(과) 같은 세력에 소속하고 {2}",direct callee immediate
+650,0x65a430,0x1b6cac0,0x1b6ccca,200045,10,45,이다,direct callee immediate
+650,0x65a430,0x1b6cac0,0x1b6ccd1,200046,10,46,이지 않다,direct callee immediate
+650,0x65a430,0x1b6cac0,0x1b6cd1e,200135,10,135,{0}이(가) {1}{2},direct callee immediate
+660,0x65a220,0x1b6c520,0x1b6c7f4,200022,10,22,보다 높다,direct callee immediate
+660,0x65a220,0x1b6c520,0x1b6c7e9,200023,10,23,이상,direct callee immediate
+660,0x65a220,0x1b6c520,0x1b6c7de,200024,10,24,이다,direct callee immediate
+660,0x65a220,0x1b6c520,0x1b6c7d0,200025,10,25,이하,direct callee immediate
+660,0x65a220,0x1b6c520,0x1b6c7c5,200026,10,26,미만,direct callee immediate
+660,0x65a220,0x1b6c520,0x1b6c87b,200326,10,326,{0}의 계급이 {1}{2},direct callee immediate
+660,0x65a220,0x1b6c520,0x1b6c866,200327,10,327,{0}의 계급이 {1}{2},direct callee immediate
+660,0x65a220,0x1b6c520,0x1b6c86d,200328,10,328,{0}의 계급이 {1} {2},direct callee immediate
+670,0x65a0e0,0x1b6bf20,0x1b6c1d5,200039,10,39,있다,direct callee immediate
+670,0x65a0e0,0x1b6bf20,0x1b6c1dc,200040,10,40,있지 않다,direct callee immediate
+670,0x65a0e0,0x1b6bf20,0x1b6c1f6,200045,10,45,이다,direct callee immediate
+670,0x65a0e0,0x1b6bf20,0x1b6c1fd,200046,10,46,이지 않다,direct callee immediate
+670,0x65a0e0,0x1b6bf20,0x1b6c24a,200112,10,112,{0}이(가) {1}에 {2},direct callee immediate
+675,0x659fa0,0x1b6bab0,0x1b6bd0e,200039,10,39,있다,direct callee immediate
+675,0x659fa0,0x1b6bab0,0x1b6bd15,200040,10,40,있지 않다,direct callee immediate
+675,0x659fa0,0x1b6bab0,0x1b6bd2e,200045,10,45,이다,direct callee immediate
+675,0x659fa0,0x1b6bab0,0x1b6bd35,200046,10,46,이지 않다,direct callee immediate
+675,0x659fa0,0x1b6bab0,0x1b6bd95,200138,10,138,{0}이(가) {1}의 인접도시에 {2},direct callee immediate
+675,0x659fa0,0x1b6bab0,0x1b6bd87,200139,10,139,{0}이(가) {1} 또는 그 인접도시에 {2},direct callee immediate
+680,0x659e60,0x1b6b480,0x1b6b71c,200039,10,39,있다,direct callee immediate
+680,0x659e60,0x1b6b480,0x1b6b723,200040,10,40,있지 않다,direct callee immediate
+680,0x659e60,0x1b6b480,0x1b6b73d,200045,10,45,이다,direct callee immediate
+680,0x659e60,0x1b6b480,0x1b6b744,200046,10,46,이지 않다,direct callee immediate
+680,0x659e60,0x1b6b480,0x1b6b791,200251,10,251,{0}이(가) {1}에 소속하고 {2},direct callee immediate
+685,0x659d20,0x1b6af80,0x1b6b272,200039,10,39,있다,direct callee immediate
+685,0x659d20,0x1b6af80,0x1b6b279,200040,10,40,있지 않다,direct callee immediate
+685,0x659d20,0x1b6af80,0x1b6b293,200045,10,45,이다,direct callee immediate
+685,0x659d20,0x1b6af80,0x1b6b29a,200046,10,46,이지 않다,direct callee immediate
+685,0x659d20,0x1b6af80,0x1b6b2e7,200257,10,257,"{0}, {1}와(과) 같은 도시에 소속하고 {2}",direct callee immediate
+688,0x659b80,0x1b6aa90,0x1b6ad0f,200039,10,39,있다,direct callee immediate
+688,0x659b80,0x1b6aa90,0x1b6ad16,200040,10,40,있지 않다,direct callee immediate
+688,0x659b80,0x1b6aa90,0x1b6ad2f,200045,10,45,이다,direct callee immediate
+688,0x659b80,0x1b6aa90,0x1b6ad36,200046,10,46,이지 않다,direct callee immediate
+688,0x659b80,0x1b6aa90,0x1b6ad83,200267,10,267,{0}이(가) {1}에 {2},direct callee immediate
+690,0x659a40,0x1b6a570,0x1b6a8ab,200045,10,45,이다,direct callee immediate
+690,0x659a40,0x1b6a570,0x1b6a8b2,200046,10,46,이지 않다,direct callee immediate
+690,0x659a40,0x1b6a570,0x1b6a8ff,200234,10,234,"{0}, {1}이(가) {2}{3}",direct callee immediate
+691,0x6598a0,0x1b6a050,0x1b6a332,200045,10,45,이다,direct callee immediate
+691,0x6598a0,0x1b6a050,0x1b6a33d,200046,10,46,이지 않다,direct callee immediate
+691,0x6598a0,0x1b6a050,0x1b6a368,200234,10,234,"{0}, {1}이(가) {2}{3}",direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69eb5,200022,10,22,보다 높다,direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69eaa,200023,10,23,이상,direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69e9f,200024,10,24,이다,direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69e91,200025,10,25,이하,direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69e81,200026,10,26,미만,direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69f43,200303,10,303,"{0}, {1}의 친밀이 {2}{3}",direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69f35,200304,10,304,"{0}, {1}의 친밀이 {2}{3}",direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69f3c,200305,10,305,"{0}, {1}의 친밀이 {2} {3}",direct callee immediate
+695,0x659820,0x1b69bc0,0x1b69f2e,200306,10,306,"{0}, {1}의 친밀이 {2}{3}",direct callee immediate
+696,0x659610,0x1b69450,0x1b697a4 0x1b6983c,200012,10,12,보다 많다,direct callee immediate
+696,0x659610,0x1b69450,0x1b6979a 0x1b69832,200013,10,13,이상,direct callee immediate
+696,0x659610,0x1b69450,0x1b69790 0x1b69828,200014,10,14,이다,direct callee immediate
+696,0x659610,0x1b69450,0x1b69786 0x1b6981b,200015,10,15,이하,direct callee immediate
+696,0x659610,0x1b69450,0x1b6977c 0x1b69811,200016,10,16,미만,direct callee immediate
+696,0x659610,0x1b69450,0x1b69930,200307,10,307,{0}와(과)의 친밀이 {1}인 무장이 {-10}명 {3}(현재：{-9}명),direct callee immediate
+696,0x659610,0x1b69450,0x1b698ff,200308,10,308,{0}와(과)의 친밀이 {1}인 무장이 {-10}명 {3}(현재：{-9}명),direct callee immediate
+696,0x659610,0x1b69450,0x1b6991b,200309,10,309,{0}와(과)의 친밀이 {1}인 무장이 {-10}명 {3}(현재：{-9}명),direct callee immediate
+700,0x659390,,,,,,,no immediate match
+703,0x6591f0,0x1b689b0,0x1b68bef,200037,10,37,한다,direct callee immediate
+703,0x6591f0,0x1b689b0,0x1b68bf6,200038,10,38,하지 않는다,direct callee immediate
+703,0x6591f0,0x1b689b0,0x1b68bcf,200043,10,43,이다,direct callee immediate
+703,0x6591f0,0x1b689b0,0x1b68bd6,200044,10,44,이지 않다,direct callee immediate
+703,0x6591f0,0x1b689b0,0x1b68c44,200235,10,235,{0}의 의형제 항목이 공백{1},direct callee immediate
+703,0x6591f0,0x1b689b0,0x1b68c51,200236,10,236,{0}의 의형제 항목에 공백이 {-10} 이상{1},direct callee immediate
+705,0x659170,0x1b685a0,0x1b687fe,200037,10,37,한다,direct callee immediate
+705,0x659170,0x1b685a0,0x1b68805,200038,10,38,하지 않는다,direct callee immediate
+705,0x659170,0x1b685a0,0x1b687de,200043,10,43,이다,direct callee immediate
+705,0x659170,0x1b685a0,0x1b687e5,200044,10,44,이지 않다,direct callee immediate
+705,0x659170,0x1b685a0,0x1b68844,200237,10,237,{0}의 배우자 항목이 공백{1},direct callee immediate
+706,0x6590f0,0x1b68220,0x1b683e8,200039,10,39,있다,direct callee immediate
+706,0x6590f0,0x1b68220,0x1b683ef,200040,10,40,있지 않다,direct callee immediate
+706,0x6590f0,0x1b68220,0x1b6842e,200258,10,258,{0}에게 배우자가 {1},direct callee immediate
+707,0x658ef0,,,,,,,no immediate match
+710,0x658d60,0x1b67d00,0x1b67e43,200045,10,45,이다,direct callee immediate
+710,0x658d60,0x1b67d00,0x1b67e4a,200046,10,46,이지 않다,direct callee immediate
+710,0x658d60,0x1b67d00,0x1b67e97,200244,10,244,{0}의 성별이 {1}{2},direct callee immediate
+715,0x658b60,,,,,,,no immediate match
+720,0x658ae0,0x1b67770,0x1b679d1 0x1b67a3a,200115,10,115,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+720,0x658ae0,0x1b67770,0x1b67a25,200116,10,116,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+720,0x658ae0,0x1b67770,0x1b67a2c,200117,10,117,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+725,0x658a00,,,,,,,no immediate match
+726,0x6587f0,,,,,,,no immediate match
+728,0x658710,,,,,,,no immediate match
+730,0x658630,0x1b65ff0,0x1b66364,200022,10,22,보다 높다,direct callee immediate
+730,0x658630,0x1b65ff0,0x1b6635a,200023,10,23,이상,direct callee immediate
+730,0x658630,0x1b65ff0,0x1b66350,200024,10,24,이다,direct callee immediate
+730,0x658630,0x1b65ff0,0x1b66343,200025,10,25,이하,direct callee immediate
+730,0x658630,0x1b65ff0,0x1b66334,200026,10,26,미만,direct callee immediate
+730,0x658630,0x1b65ff0,0x1b6640f,200406,10,406,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+730,0x658630,0x1b65ff0,0x1b66401,200407,10,407,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+730,0x658630,0x1b65ff0,0x1b663fa 0x1b66408,200408,10,408,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+740,0x658460,0x1b65b30,0x1b65d12,200022,10,22,보다 높다,direct callee immediate
+740,0x658460,0x1b65b30,0x1b65d07,200023,10,23,이상,direct callee immediate
+740,0x658460,0x1b65b30,0x1b65cfc,200024,10,24,이다,direct callee immediate
+740,0x658460,0x1b65b30,0x1b65cee,200025,10,25,이하,direct callee immediate
+740,0x658460,0x1b65b30,0x1b65cde,200026,10,26,미만,direct callee immediate
+740,0x658460,0x1b65b30,0x1b65d70,200118,10,118,{0}의 공적이 {-10} {1}(현재：{-9}),direct callee immediate
+745,0x6580f0,,,,,,,no immediate match
+750,0x657f80,0x1b65230,0x1b65571,200045,10,45,이다,direct callee immediate
+750,0x657f80,0x1b65230,0x1b6557f,200046,10,46,이지 않다,direct callee immediate
+750,0x657f80,0x1b65230,0x1b65601,200186,10,186,{0}의 건강상태가 {1}{2},direct callee immediate
+750,0x657f80,0x1b65230,0x1b6562a,200187,10,187,{0}의 건강상태가 {1} 또는 {3}{2},direct callee immediate
+750,0x657f80,0x1b65230,0x1b655f3,200188,10,188,{0}의 건강상태가 {1}{2},direct callee immediate
+750,0x657f80,0x1b65230,0x1b655fa,200189,10,189,{0}의 건강상태가 {1}{2},direct callee immediate
+750,0x657f80,0x1b65230,0x1b6561c,200190,10,190,{0}의 건강상태가 {1} 또는 {3}{2},direct callee immediate
+750,0x657f80,0x1b65230,0x1b65623,200191,10,191,{0}의 건강상태가 {1} 또는 {3}{2},direct callee immediate
+760,0x657f00,,,,,,,no immediate match
+770,0x657a50,,,,,,,no immediate match
+900,0x657920,0x1b63eb0,0x1b640f5,200039,10,39,있다,direct callee immediate
+900,0x657920,0x1b63eb0,0x1b640fc,200040,10,40,있지 않다,direct callee immediate
+900,0x657920,0x1b63eb0,0x1b64115,200045,10,45,이다,direct callee immediate
+900,0x657920,0x1b63eb0,0x1b6411c,200046,10,46,이지 않다,direct callee immediate
+900,0x657920,0x1b63eb0,0x1b641a0,200148,10,148,{0}이(가) {1}에 소속하고 {2},direct callee immediate
+900,0x657920,0x1b63eb0,0x1b64238,200149,10,149,{0}이(가) {1}의 혈연세력에 소속하고 {2},direct callee immediate
+905,0x6577e0,0x1b63ad0,0x1b63cbb,200037,10,37,한다,direct callee immediate
+905,0x6577e0,0x1b63ad0,0x1b63cb4,200038,10,38,하지 않는다,direct callee immediate
+905,0x6577e0,0x1b63ad0,0x1b63c9b,200043,10,43,이다,direct callee immediate
+905,0x6577e0,0x1b63ad0,0x1b63c94,200044,10,44,이지 않다,direct callee immediate
+905,0x6577e0,0x1b63ad0,0x1b63d08,200246,10,246,어느 세력이 {0}을(를) 지배 중{1},direct callee immediate
+910,0x657600,,,,,,,no immediate match
+915,0x657580,,,,,,,no immediate match
+920,0x6573a0,,,,,,,no immediate match
+930,0x657320,0x1b63090,0x1b6335f,200022,10,22,보다 높다,direct callee immediate
+930,0x657320,0x1b63090,0x1b63354,200023,10,23,이상,direct callee immediate
+930,0x657320,0x1b63090,0x1b63349,200024,10,24,이다,direct callee immediate
+930,0x657320,0x1b63090,0x1b6333b,200025,10,25,이하,direct callee immediate
+930,0x657320,0x1b63090,0x1b6332b,200026,10,26,미만,direct callee immediate
+930,0x657320,0x1b63090,0x1b6340a,200124,10,124,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+930,0x657320,0x1b63090,0x1b633fc,200125,10,125,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+930,0x657320,0x1b63090,0x1b633f5 0x1b63403,200126,10,126,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+940,0x6572a0,0x1b62c00,0x1b62ecf,200022,10,22,보다 높다,direct callee immediate
+940,0x6572a0,0x1b62c00,0x1b62ec4,200023,10,23,이상,direct callee immediate
+940,0x6572a0,0x1b62c00,0x1b62eb9,200024,10,24,이다,direct callee immediate
+940,0x6572a0,0x1b62c00,0x1b62eab,200025,10,25,이하,direct callee immediate
+940,0x6572a0,0x1b62c00,0x1b62e9b,200026,10,26,미만,direct callee immediate
+940,0x6572a0,0x1b62c00,0x1b62f7a,200124,10,124,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+940,0x6572a0,0x1b62c00,0x1b62f6c,200125,10,125,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+940,0x6572a0,0x1b62c00,0x1b62f65 0x1b62f73,200126,10,126,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+950,0x657220,0x1b62770,0x1b62a3f,200022,10,22,보다 높다,direct callee immediate
+950,0x657220,0x1b62770,0x1b62a34,200023,10,23,이상,direct callee immediate
+950,0x657220,0x1b62770,0x1b62a29,200024,10,24,이다,direct callee immediate
+950,0x657220,0x1b62770,0x1b62a1b,200025,10,25,이하,direct callee immediate
+950,0x657220,0x1b62770,0x1b62a0b,200026,10,26,미만,direct callee immediate
+950,0x657220,0x1b62770,0x1b62aea,200124,10,124,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+950,0x657220,0x1b62770,0x1b62adc,200125,10,125,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+950,0x657220,0x1b62770,0x1b62ad5 0x1b62ae3,200126,10,126,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+955,0x6571a0,0x1b622e0,0x1b625af,200022,10,22,보다 높다,direct callee immediate
+955,0x6571a0,0x1b622e0,0x1b625a4,200023,10,23,이상,direct callee immediate
+955,0x6571a0,0x1b622e0,0x1b62599,200024,10,24,이다,direct callee immediate
+955,0x6571a0,0x1b622e0,0x1b6258b,200025,10,25,이하,direct callee immediate
+955,0x6571a0,0x1b622e0,0x1b6257b,200026,10,26,미만,direct callee immediate
+955,0x6571a0,0x1b622e0,0x1b6265a,200124,10,124,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+955,0x6571a0,0x1b622e0,0x1b6264c,200125,10,125,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+955,0x6571a0,0x1b622e0,0x1b62645 0x1b62653,200126,10,126,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+960,0x657120,0x1b61ee0,0x1b62123,200022,10,22,보다 높다,direct callee immediate
+960,0x657120,0x1b61ee0,0x1b62118,200023,10,23,이상,direct callee immediate
+960,0x657120,0x1b61ee0,0x1b6210d,200024,10,24,이다,direct callee immediate
+960,0x657120,0x1b61ee0,0x1b620ff,200025,10,25,이하,direct callee immediate
+960,0x657120,0x1b61ee0,0x1b620ef,200026,10,26,미만,direct callee immediate
+960,0x657120,0x1b61ee0,0x1b621d1,200124,10,124,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+960,0x657120,0x1b61ee0,0x1b621c3,200125,10,125,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+960,0x657120,0x1b61ee0,0x1b621bc 0x1b621ca,200126,10,126,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+970,0x6570a0,0x1b61870,0x1b619ff,200022,10,22,보다 높다,direct callee immediate
+970,0x6570a0,0x1b61870,0x1b619f4,200023,10,23,이상,direct callee immediate
+970,0x6570a0,0x1b61870,0x1b619e6,200024,10,24,이다,direct callee immediate
+970,0x6570a0,0x1b61870,0x1b619db,200025,10,25,이하,direct callee immediate
+970,0x6570a0,0x1b61870,0x1b619cd,200026,10,26,미만,direct callee immediate
+970,0x6570a0,0x1b61870,0x1b61dbd,200132,10,132,{0}의 민심 합계가 {-10} {1}(현재：{-9}),direct callee immediate
+980,0x656f90,,,,,,,no immediate match
+981,0x656e60,,,,,,,no immediate match
+1080,0x656cf0,,,,,,,no immediate match
+1100,0x656c70,0x1b61220,0x1b6135a,200045,10,45,이다,direct callee immediate
+1100,0x656c70,0x1b61220,0x1b61350,200046,10,46,이지 않다,direct callee immediate
+1100,0x656c70,0x1b61220,0x1b613a7,200133,10,133,{0}이(가) 주인공무장{1},direct callee immediate
+1110,0x656b30,0x1b60d30,0x1b60f7e,200039,10,39,있다,direct callee immediate
+1110,0x656b30,0x1b60d30,0x1b60f85,200040,10,40,있지 않다,direct callee immediate
+1110,0x656b30,0x1b60d30,0x1b60f9f,200045,10,45,이다,direct callee immediate
+1110,0x656b30,0x1b60d30,0x1b60fa6,200046,10,46,이지 않다,direct callee immediate
+1110,0x656b30,0x1b60d30,0x1b60fec,200140,10,140,{0}이(가) {1}에 소속하고 {2},direct callee immediate
+1110,0x656b30,0x1b60d30,0x1b61085,200141,10,141,{0}이(가) {1}의 혈연세력에 소속하고 {2},direct callee immediate
+1114,0x6569f0,0x1b60a00,0x1b60b50,200045,10,45,이다,direct callee immediate
+1114,0x6569f0,0x1b60a00,0x1b60b57,200046,10,46,이지 않다,direct callee immediate
+1114,0x6569f0,0x1b60a00,0x1b60ba4,200310,10,310,{0}의 성이 「{1}」{2},direct callee immediate
+1115,0x656970,0x1b606c0,0x1b608a6,200045,10,45,이다,direct callee immediate
+1115,0x656970,0x1b606c0,0x1b608ad,200046,10,46,이지 않다,direct callee immediate
+1115,0x656970,0x1b606c0,0x1b608fa,200204,10,204,{0}의 소속세력 군주의 성이 「{1}」{2},direct callee immediate
+1120,0x6568f0,0x1b602b0,0x1b60533,200039,10,39,있다,direct callee immediate
+1120,0x6568f0,0x1b602b0,0x1b6053a,200040,10,40,있지 않다,direct callee immediate
+1120,0x6568f0,0x1b602b0,0x1b60554,200045,10,45,이다,direct callee immediate
+1120,0x6568f0,0x1b602b0,0x1b6055b,200046,10,46,이지 않다,direct callee immediate
+1120,0x6568f0,0x1b602b0,0x1b605a8,200112,10,112,{0}이(가) {1}에 {2},direct callee immediate
+1122,0x656870,0x1b5fef0,0x1b6012b,200039,10,39,있다,direct callee immediate
+1122,0x656870,0x1b5fef0,0x1b60132,200040,10,40,있지 않다,direct callee immediate
+1122,0x656870,0x1b5fef0,0x1b6014c,200045,10,45,이다,direct callee immediate
+1122,0x656870,0x1b5fef0,0x1b60153,200046,10,46,이지 않다,direct callee immediate
+1122,0x656870,0x1b5fef0,0x1b601a0,200256,10,256,"{0}, {1}와(과) 같은 도시에 {2}",direct callee immediate
+1125,0x6567f0,0x1b5fc80,0x1b5fd95,200045,10,45,이다,direct callee immediate
+1125,0x6567f0,0x1b5fc80,0x1b5fd9c,200046,10,46,이지 않다,direct callee immediate
+1125,0x6567f0,0x1b5fc80,0x1b5fde9,200134,10,134,{0}이(가) 방문 중{1},direct callee immediate
+1126,0x656700,,,,,,,no immediate match
+1128,0x656680,0x1b5f850,0x1b5fa4b,200022,10,22,보다 높다,direct callee immediate
+1128,0x656680,0x1b5f850,0x1b5fa40,200023,10,23,이상,direct callee immediate
+1128,0x656680,0x1b5f850,0x1b5fa35,200024,10,24,이다,direct callee immediate
+1128,0x656680,0x1b5f850,0x1b5fa27,200025,10,25,이하,direct callee immediate
+1128,0x656680,0x1b5f850,0x1b5fa17,200026,10,26,미만,direct callee immediate
+1128,0x656680,0x1b5f850,0x1b5fae6,200115,10,115,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+1128,0x656680,0x1b5f850,0x1b5fad8,200116,10,116,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+1128,0x656680,0x1b5f850,0x1b5fad1 0x1b5fadf,200117,10,117,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+1130,0x656600,0x1b5f360,0x1b5f697,200022,10,22,보다 높다,direct callee immediate
+1130,0x656600,0x1b5f360,0x1b5f68d,200023,10,23,이상,direct callee immediate
+1130,0x656600,0x1b5f360,0x1b5f683,200024,10,24,이다,direct callee immediate
+1130,0x656600,0x1b5f360,0x1b5f676,200025,10,25,이하,direct callee immediate
+1130,0x656600,0x1b5f360,0x1b5f667,200026,10,26,미만,direct callee immediate
+1130,0x656600,0x1b5f360,0x1b5f742,200406,10,406,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+1130,0x656600,0x1b5f360,0x1b5f734,200407,10,407,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+1130,0x656600,0x1b5f360,0x1b5f72d 0x1b5f73b,200408,10,408,{0}의 {1}이(가) {-10} {2}(현재：{-9}),direct callee immediate
+1135,0x6564c0,,,,,,,no immediate match
+1140,0x656440,0x1b5ef80,0x1b5f146,200022,10,22,보다 높다,direct callee immediate
+1140,0x656440,0x1b5ef80,0x1b5f13b,200023,10,23,이상,direct callee immediate
+1140,0x656440,0x1b5ef80,0x1b5f130,200024,10,24,이다,direct callee immediate
+1140,0x656440,0x1b5ef80,0x1b5f125,200025,10,25,이하,direct callee immediate
+1140,0x656440,0x1b5ef80,0x1b5f117,200026,10,26,미만,direct callee immediate
+1140,0x656440,0x1b5ef80,0x1b5f17e,200118,10,118,{0}의 공적이 {-10} {1}(현재：{-9}),direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5edd5,200012,10,12,보다 많다,direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5edcb,200013,10,13,이상,direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5edc1,200014,10,14,이다,direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5edb7,200015,10,15,이하,direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5edaa,200016,10,16,미만,direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5ee74,200238,10,238,{0}의 소지금이 {-10} {1}(현재：{-9}),direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5ee58,200239,10,239,{0}의 소지금이 {-10} {1}(현재：{-9}),direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5ee5f,200240,10,240,{0}의 소지금이 {-10} {1}(현재：{-9}),direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5ee66,200241,10,241,{0}의 소지금이 {-10} {1}(현재：{-9}),direct callee immediate
+1145,0x6563c0,0x1b5ec20,0x1b5ee6d,200242,10,242,{0}의 소지금이 {-10} {1}(현재：{-9}),direct callee immediate
+1150,0x656270,,,,,,,no immediate match
+1153,0x656010,,,,,,,no immediate match
+1155,0x655e60,,,,,,,no immediate match
+1163,0x655de0,0x1b5e480,0x1b5e62e,200001,10,1,보다 크다,direct callee immediate
+1163,0x655de0,0x1b5e480,0x1b5e638,200002,10,2,보다 많다,direct callee immediate
+1163,0x655de0,0x1b5e480,0x1b5e624,200003,10,3,이상,direct callee immediate
+1163,0x655de0,0x1b5e480,0x1b5e613,200004,10,4,이다,direct callee immediate
+1163,0x655de0,0x1b5e480,0x1b5e609,200005,10,5,이하,direct callee immediate
+1163,0x655de0,0x1b5e480,0x1b5e5fc,200006,10,6,미만,direct callee immediate
+1163,0x655de0,0x1b5e480,0x1b5e693,200110,10,110,의형제가 {-10}명{0}(현재：{-9}명),direct callee immediate
+1165,0x655d60,0x1b5e0f0,0x1b5e2ad,200001,10,1,보다 크다,direct callee immediate
+1165,0x655d60,0x1b5e0f0,0x1b5e2b7,200002,10,2,보다 많다,direct callee immediate
+1165,0x655d60,0x1b5e0f0,0x1b5e2a3,200003,10,3,이상,direct callee immediate
+1165,0x655d60,0x1b5e0f0,0x1b5e299,200004,10,4,이다,direct callee immediate
+1165,0x655d60,0x1b5e0f0,0x1b5e28f,200005,10,5,이하,direct callee immediate
+1165,0x655d60,0x1b5e0f0,0x1b5e285,200006,10,6,미만,direct callee immediate
+1165,0x655d60,0x1b5e0f0,0x1b5e316,200110,10,110,의형제가 {-10}명{0}(현재：{-9}명),direct callee immediate
+1175,0x655ce0,0x1b5dcf0,0x1b5df9c,200037,10,37,한다,direct callee immediate
+1175,0x655ce0,0x1b5dcf0,0x1b5dfa3,200038,10,38,하지 않는다,direct callee immediate
+1175,0x655ce0,0x1b5dcf0,0x1b5df7c,200043,10,43,이다,direct callee immediate
+1175,0x655ce0,0x1b5dcf0,0x1b5df83,200044,10,44,이지 않다,direct callee immediate
+1175,0x655ce0,0x1b5dcf0,0x1b5dff0,200142,10,142,"{0}, {1}와(과) 면식이 {2}",direct callee immediate
+1180,0x655c60,0x1b5d760,0x1b5db6e,200022,10,22,보다 높다,direct callee immediate
+1180,0x655c60,0x1b5d760,0x1b5db63,200023,10,23,이상,direct callee immediate
+1180,0x655c60,0x1b5d760,0x1b5db58,200024,10,24,이다,direct callee immediate
+1180,0x655c60,0x1b5d760,0x1b5db4d,200025,10,25,이하,direct callee immediate
+1180,0x655c60,0x1b5d760,0x1b5db3f,200026,10,26,미만,direct callee immediate
+1180,0x655c60,0x1b5d760,0x1b5dbca,200336,10,336,"{0}, {1}의 공명이 {-10} {2}",direct callee immediate
+1180,0x655c60,0x1b5d760,0x1b5dbd3,200337,10,337,{0}와(과) 공명이 {-10} {2}인 무장이 있다,direct callee immediate
+1200,0x655b00,,,,,,,no immediate match
+1210,0x655a80,0x1b5d290,0x1b5d4ed,200022,10,22,보다 높다,direct callee immediate
+1210,0x655a80,0x1b5d290,0x1b5d4e2,200023,10,23,이상,direct callee immediate
+1210,0x655a80,0x1b5d290,0x1b5d4d7,200024,10,24,이다,direct callee immediate
+1210,0x655a80,0x1b5d290,0x1b5d4cc,200025,10,25,이하,direct callee immediate
+1210,0x655a80,0x1b5d290,0x1b5d4be,200026,10,26,미만,direct callee immediate
+1210,0x655a80,0x1b5d290,0x1b5d549,200410,10,410,{0}이(가) 개방한 보주가 {-10} {1}(현재：{-9}),direct callee immediate
+1211,0x655a00,0x1b5ce80,0x1b5d12b,200022,10,22,보다 높다,direct callee immediate
+1211,0x655a00,0x1b5ce80,0x1b5d120,200023,10,23,이상,direct callee immediate
+1211,0x655a00,0x1b5ce80,0x1b5d115,200024,10,24,이다,direct callee immediate
+1211,0x655a00,0x1b5ce80,0x1b5d10a,200025,10,25,이하,direct callee immediate
+1211,0x655a00,0x1b5ce80,0x1b5d0fc,200026,10,26,미만,direct callee immediate
+1211,0x655a00,0x1b5ce80,0x1b5d187,200411,10,411,{0}이(가) 모두 개방한 보주의 계통 수가 {-10} {1}(현재：{-9}),direct callee immediate
+1260,0x6558c0,,,,,,,no immediate match
+1270,0x655840,0x1b5ca80,0x1b5cc10,200012,10,12,보다 많다,direct callee immediate
+1270,0x655840,0x1b5ca80,0x1b5cc05,200013,10,13,이상,direct callee immediate
+1270,0x655840,0x1b5ca80,0x1b5cbfa,200014,10,14,이다,direct callee immediate
+1270,0x655840,0x1b5ca80,0x1b5cbef,200015,10,15,이하,direct callee immediate
+1270,0x655840,0x1b5ca80,0x1b5cbe1,200016,10,16,미만,direct callee immediate
+1270,0x655840,0x1b5ca80,0x1b5cc73,200182,10,182,{0}의 전투승리 수가 {-10}회 {1}(현재：{-9}회),direct callee immediate
+1275,0x6557c0,0x1b5c770,0x1b5c91a,200022,10,22,보다 높다,direct callee immediate
+1275,0x6557c0,0x1b5c770,0x1b5c90f,200023,10,23,이상,direct callee immediate
+1275,0x6557c0,0x1b5c770,0x1b5c904,200024,10,24,이다,direct callee immediate
+1275,0x6557c0,0x1b5c770,0x1b5c8f9,200025,10,25,이하,direct callee immediate
+1275,0x6557c0,0x1b5c770,0x1b5c8eb,200026,10,26,미만,direct callee immediate
+1275,0x6557c0,0x1b5c770,0x1b5c976,200183,10,183,{0}의 전투 승률이 {-10}%% {1}(현재：{-9}%%),direct callee immediate
+1280,0x655740,0x1b5c050,0x1b5c5a1,200293,10,293,"{0}, 「{1}」류 명품을 {-10}개 이상 입수(현재：{-9})",direct callee immediate
+1281,0x6556c0,0x1b5bcf0,0x1b5bed4,200012,10,12,보다 많다,direct callee immediate
+1281,0x6556c0,0x1b5bcf0,0x1b5beca,200013,10,13,이상,direct callee immediate
+1281,0x6556c0,0x1b5bcf0,0x1b5bec0,200014,10,14,이다,direct callee immediate
+1281,0x6556c0,0x1b5bcf0,0x1b5beb3,200015,10,15,이하,direct callee immediate
+1281,0x6556c0,0x1b5bcf0,0x1b5bea4,200016,10,16,미만,direct callee immediate
+1281,0x6556c0,0x1b5bcf0,0x1b5bf32,200302,10,302,모든 시설의 민심이 최대가 된 도시 수가 {-10} {0}(현재：{-9}),direct callee immediate
+1288,0x655490,0x655490,0x655572,200143,10,143,행동력이 {-10} 이상(현재：{-9}),handler immediate
+1290,0x655210,0x655210,0x65535c,200143,10,143,행동력이 {-10} 이상(현재：{-9}),handler immediate
+1291,0x655190,0x1b5b280,0x1b5b549,200039,10,39,있다,direct callee immediate
+1291,0x655190,0x1b5b280,0x1b5b550,200040,10,40,있지 않다,direct callee immediate
+1291,0x655190,0x1b5b280,0x1b5b6cb,200284,10,284,{10} 측이 {0} 「{2}」을(를) 습득하고 {1},direct callee immediate
+1292,0x655110,0x1b5af10,0x1b5b0fd,200039,10,39,있다,direct callee immediate
+1292,0x655110,0x1b5af10,0x1b5b108,200040,10,40,있지 않다,direct callee immediate
+1292,0x655110,0x1b5af10,0x1b5b168,200292,10,292,{0} 측이 모든 {1}을(를) 습득하고 {2},direct callee immediate
+1292,0x655110,0x1b5af10,0x1b5b156,200339,10,339,"{0}, 모든 {1}을(를) 최대LV로 습득하고 {2}",direct callee immediate
+1293,0x655090,0x1b5a8c0,0x1b5ab89,200039,10,39,있다,direct callee immediate
+1293,0x655090,0x1b5a8c0,0x1b5ab90,200040,10,40,있지 않다,direct callee immediate
+1293,0x655090,0x1b5a8c0,0x1b5ad0b,200284,10,284,{10} 측이 {0} 「{2}」을(를) 습득하고 {1},direct callee immediate
+1294,0x655010,0x1b5a540,0x1b5a737,200039,10,39,있다,direct callee immediate
+1294,0x655010,0x1b5a540,0x1b5a742,200040,10,40,있지 않다,direct callee immediate
+1294,0x655010,0x1b5a540,0x1b5a7a2,200292,10,292,{0} 측이 모든 {1}을(를) 습득하고 {2},direct callee immediate
+1294,0x655010,0x1b5a540,0x1b5a790,200339,10,339,"{0}, 모든 {1}을(를) 최대LV로 습득하고 {2}",direct callee immediate
+1295,0x654f90,0x1b5a2d0,0x1b5a424,200283,10,283,{0}의 {1} 승리 수가 {-10}회 이상(현재：{-9}회),direct callee immediate
+1297,0x654f10,0x1b5a060,0x1b5a1b4,200283,10,283,{0}의 {1} 승리 수가 {-10}회 이상(현재：{-9}회),direct callee immediate
+1299,0x654e90,,,,,,,no immediate match
+1300,0x654d50,0x1b59980,0x1b59c12,200039,10,39,있다,direct callee immediate
+1300,0x654d50,0x1b59980,0x1b59c19,200040,10,40,있지 않다,direct callee immediate
+1300,0x654d50,0x1b59980,0x1b59c58,200170,10,170,"{0}, {1}이(가) 소지하고 {2}",direct callee immediate
+1305,0x654c10,0x1b595b0,0x1b59787,200039,10,39,있다,direct callee immediate
+1305,0x654c10,0x1b595b0,0x1b5978e,200040,10,40,있지 않다,direct callee immediate
+1305,0x654c10,0x1b595b0,0x1b597db,200170,10,170,"{0}, {1}이(가) 소지하고 {2}",direct callee immediate
+1307,0x654ad0,0x1b59240,0x1b593a1,200037,10,37,한다,direct callee immediate
+1307,0x654ad0,0x1b59240,0x1b593a8,200038,10,38,하지 않는다,direct callee immediate
+1307,0x654ad0,0x1b59240,0x1b59381,200039,10,39,있다,direct callee immediate
+1307,0x654ad0,0x1b59240,0x1b59388,200040,10,40,있지 않다,direct callee immediate
+1307,0x654ad0,0x1b59240,0x1b59412,200252,10,252,{0} 소지 중인 무장이 {2},direct callee immediate
+1307,0x654ad0,0x1b59240,0x1b59404,200253,10,253,{0} 소지 중인 무장이 {2},direct callee immediate
+1307,0x654ad0,0x1b59240,0x1b5940b,200254,10,254,{0} 소지 중인 무장이 {2},direct callee immediate
+1310,0x654960,,,,,,,no immediate match
+1315,0x654850,,,,,,,no immediate match
+1320,0x654710,,,,,,,no immediate match
+1325,0x654590,,,,,,,no immediate match
+1330,0x654510,0x1b58a70,0x1b58bf6,200039,10,39,있다,direct callee immediate
+1330,0x654510,0x1b58a70,0x1b58c01,200040,10,40,있지 않다,direct callee immediate
+1330,0x654510,0x1b58a70,0x1b58c16 0x1b58ce9,200045,10,45,이다,direct callee immediate
+1330,0x654510,0x1b58a70,0x1b58c21 0x1b58cf4,200046,10,46,이지 않다,direct callee immediate
+1330,0x654510,0x1b58a70,0x1b58ccc,200171,10,171,후한황제가 재위하고 {0},direct callee immediate
+1330,0x654510,0x1b58a70,0x1b58cb8,200172,10,172,후한황제가 재위하고 {0},direct callee immediate
+1330,0x654510,0x1b58a70,0x1b58cc2,200173,10,173,후한황제가 재위하고 {0},direct callee immediate
+1330,0x654510,0x1b58a70,0x1b58d67,200174,10,174,후한황제가 {1}{0},direct callee immediate
+1331,0x6543d0,0x1b584e0,0x1b586c3 0x1b587d8,200039,10,39,있다,direct callee immediate
+1331,0x6543d0,0x1b584e0,0x1b586ce 0x1b587e3,200040,10,40,있지 않다,direct callee immediate
+1331,0x6543d0,0x1b584e0,0x1b586e3,200045,10,45,이다,direct callee immediate
+1331,0x6543d0,0x1b584e0,0x1b586ee,200046,10,46,이지 않다,direct callee immediate
+1331,0x6543d0,0x1b584e0,0x1b587bb,200226,10,226,후한황제가 {1}에 {0},direct callee immediate
+1331,0x6543d0,0x1b584e0,0x1b588e4,200227,10,227,{2}이(가) {1}에 {0},direct callee immediate
+1332,0x654290,0x1b580a0,0x1b5826f,200039,10,39,있다,direct callee immediate
+1332,0x654290,0x1b580a0,0x1b5827a,200040,10,40,있지 않다,direct callee immediate
+1332,0x654290,0x1b580a0,0x1b58301,200175,10,175,"{1}, 후한황제를 옹립해 {0}",direct callee immediate
+1332,0x654290,0x1b580a0,0x1b5833c,200176,10,176,"{1}, {2}을(를) 옹립해 {0}",direct callee immediate
+1350,0x653ff0,,,,,,,no immediate match
+1351,0x653e80,,,,,,,no immediate match
+1352,0x653d10,,,,,,,no immediate match
+1353,0x653ba0,,,,,,,no immediate match
+1354,0x653a30,,,,,,,no immediate match
+1400,0x6537f0,,,,,,,no immediate match
+1405,0x653770,0x1b574b0,0x1b576fd,200098,10,98,●{0}이지 않다,direct callee immediate
+1410,0x6536f0,0x1b571b0,0x1b57338,200045,10,45,이다,direct callee immediate
+1410,0x6536f0,0x1b571b0,0x1b57346,200046,10,46,이지 않다,direct callee immediate
+1410,0x6536f0,0x1b571b0,0x1b57321,200047,10,47,이다,direct callee immediate
+1410,0x6536f0,0x1b571b0,0x1b5732f,200048,10,48,이지 않다,direct callee immediate
+1410,0x6536f0,0x1b571b0,0x1b57393,200059,10,59,●{0}{1},direct callee immediate
+1415,0x653670,0x1b56730,0x1b56cfb,200045,10,45,이다,direct callee immediate
+1415,0x653670,0x1b56730,0x1b56d02,200046,10,46,이지 않다,direct callee immediate
+1415,0x653670,0x1b56730,0x1b56ce8,200047,10,47,이다,direct callee immediate
+1415,0x653670,0x1b56730,0x1b56cef,200048,10,48,이지 않다,direct callee immediate
+1415,0x653670,0x1b56730,0x1b56ee1,200059,10,59,●{0}{1},direct callee immediate
+1430,0x6535f0,0x1b563c0,0x1b564e7,200043,10,43,이다,direct callee immediate
+1430,0x6535f0,0x1b563c0,0x1b564ee,200044,10,44,이지 않다,direct callee immediate
+1430,0x6535f0,0x1b563c0,0x1b56558,200085,10,85,●{0}와(과) 면식이 {1},direct callee immediate
+1430,0x6535f0,0x1b563c0,0x1b5654a,200086,10,86,●{0}와(과) 면식이 {1},direct callee immediate
+1430,0x6535f0,0x1b563c0,0x1b56551,200087,10,87,●{0}와(과) 면식이 {1},direct callee immediate
+1435,0x653570,0x1b56060,0x1b5616e,200043,10,43,이다,direct callee immediate
+1435,0x653570,0x1b56060,0x1b56175,200044,10,44,이지 않다,direct callee immediate
+1435,0x653570,0x1b56060,0x1b561df,200085,10,85,●{0}와(과) 면식이 {1},direct callee immediate
+1435,0x653570,0x1b56060,0x1b561d1,200086,10,86,●{0}와(과) 면식이 {1},direct callee immediate
+1435,0x653570,0x1b56060,0x1b561d8,200087,10,87,●{0}와(과) 면식이 {1},direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55db2,200001,10,1,보다 크다,direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55dbd,200002,10,2,보다 많다,direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55da0,200003,10,3,이상,direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55d95,200004,10,4,이다,direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55d87,200005,10,5,이하,direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55d77,200006,10,6,미만,direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55cf3 0x1b55e1d,200045,10,45,이다,direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55cfa 0x1b55e24,200046,10,46,이지 않다,direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55d6a,200067,10,67,●{0}와(과)의 친밀이 {1}{2},direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55d56,200068,10,68,●{0}와(과)의 친밀이 {1}{2},direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55d60,200069,10,69,●{0}와(과)의 친밀이 {1}{2},direct callee immediate
+1440,0x6534f0,0x1b55b80,0x1b55e63,200070,10,70,●{0}와(과)의 친밀이 {1} {2}{3},direct callee immediate
+1445,0x653470,0x1b556e0,0x1b558f9,200001,10,1,보다 크다,direct callee immediate
+1445,0x653470,0x1b556e0,0x1b55904,200002,10,2,보다 많다,direct callee immediate
+1445,0x653470,0x1b556e0,0x1b558e7,200003,10,3,이상,direct callee immediate
+1445,0x653470,0x1b556e0,0x1b558dc,200004,10,4,이다,direct callee immediate
+1445,0x653470,0x1b556e0,0x1b558ce,200005,10,5,이하,direct callee immediate
+1445,0x653470,0x1b556e0,0x1b558be,200006,10,6,미만,direct callee immediate
+1445,0x653470,0x1b556e0,0x1b5583a 0x1b55964,200045,10,45,이다,direct callee immediate
+1445,0x653470,0x1b556e0,0x1b55841 0x1b5596b,200046,10,46,이지 않다,direct callee immediate
+1445,0x653470,0x1b556e0,0x1b558b1,200067,10,67,●{0}와(과)의 친밀이 {1}{2},direct callee immediate
+1445,0x653470,0x1b556e0,0x1b5589d,200068,10,68,●{0}와(과)의 친밀이 {1}{2},direct callee immediate
+1445,0x653470,0x1b556e0,0x1b558a7,200069,10,69,●{0}와(과)의 친밀이 {1}{2},direct callee immediate
+1445,0x653470,0x1b556e0,0x1b559aa,200070,10,70,●{0}와(과)의 친밀이 {1} {2}{3},direct callee immediate
+1450,0x6533f0,0x1b553a0,0x1b55520,200039,10,39,있다,direct callee immediate
+1450,0x6533f0,0x1b553a0,0x1b55527,200040,10,40,있지 않다,direct callee immediate
+1450,0x6533f0,0x1b553a0,0x1b55540,200045,10,45,이다,direct callee immediate
+1450,0x6533f0,0x1b553a0,0x1b55547,200046,10,46,이지 않다,direct callee immediate
+1450,0x6533f0,0x1b553a0,0x1b555b9,200071,10,71,●{0}에 소속하고 {1},direct callee immediate
+1450,0x6533f0,0x1b553a0,0x1b555ab,200072,10,72,●{0}에 소속하고 {1},direct callee immediate
+1450,0x6533f0,0x1b553a0,0x1b555b2,200073,10,73,●{0}에 소속하고 {1},direct callee immediate
+1453,0x653200,,,,,,,no immediate match
+1455,0x653180,0x1b54e20,0x1b55013,200039,10,39,있다,direct callee immediate
+1455,0x653180,0x1b54e20,0x1b5501a,200040,10,40,있지 않다,direct callee immediate
+1455,0x653180,0x1b54e20,0x1b54fae,200041,10,41,있다,direct callee immediate
+1455,0x653180,0x1b54e20,0x1b54fb9,200042,10,42,있지 않다,direct callee immediate
+1455,0x653180,0x1b54e20,0x1b5504b,200045,10,45,이다,direct callee immediate
+1455,0x653180,0x1b54e20,0x1b55052,200046,10,46,이지 않다,direct callee immediate
+1455,0x653180,0x1b54e20,0x1b5509f,200093,10,93,●{0}와(과) 같은 세력에 소속되어 {1},direct callee immediate
+1457,0x653100,0x1b54a60,0x1b54c53,200039,10,39,있다,direct callee immediate
+1457,0x653100,0x1b54a60,0x1b54c5a,200040,10,40,있지 않다,direct callee immediate
+1457,0x653100,0x1b54a60,0x1b54bee,200041,10,41,있다,direct callee immediate
+1457,0x653100,0x1b54a60,0x1b54bf9,200042,10,42,있지 않다,direct callee immediate
+1457,0x653100,0x1b54a60,0x1b54c8b,200045,10,45,이다,direct callee immediate
+1457,0x653100,0x1b54a60,0x1b54c92,200046,10,46,이지 않다,direct callee immediate
+1457,0x653100,0x1b54a60,0x1b54cdf,200096,10,96,●{0}와(과) 같은 도시에 소속되어 {1},direct callee immediate
+1458,0x653080,0x1b545f0,0x1b547c1,200039,10,39,있다,direct callee immediate
+1458,0x653080,0x1b545f0,0x1b547c8,200040,10,40,있지 않다,direct callee immediate
+1458,0x653080,0x1b545f0,0x1b5475c,200041,10,41,있다,direct callee immediate
+1458,0x653080,0x1b545f0,0x1b54767,200042,10,42,있지 않다,direct callee immediate
+1458,0x653080,0x1b545f0,0x1b547f9,200045,10,45,이다,direct callee immediate
+1458,0x653080,0x1b545f0,0x1b54800,200046,10,46,이지 않다,direct callee immediate
+1458,0x653080,0x1b545f0,0x1b5484d,200097,10,97,●{0}와(과) 동맹관계에 있는 세력에 소속하고 {1},direct callee immediate
+1460,0x653000,0x1b54270,0x1b5446b,200039,10,39,있다,direct callee immediate
+1460,0x653000,0x1b54270,0x1b54472,200040,10,40,있지 않다,direct callee immediate
+1460,0x653000,0x1b54270,0x1b543ce,200041,10,41,있다,direct callee immediate
+1460,0x653000,0x1b54270,0x1b543d9,200042,10,42,있지 않다,direct callee immediate
+1460,0x653000,0x1b54270,0x1b54433,200045,10,45,이다,direct callee immediate
+1460,0x653000,0x1b54270,0x1b5443a,200046,10,46,이지 않다,direct callee immediate
+1460,0x653000,0x1b54270,0x1b544bf,200074,10,74,●{0}에 {1},direct callee immediate
+1470,0x652f80,0x1b53e40,0x1b5403a,200039,10,39,있다,direct callee immediate
+1470,0x652f80,0x1b53e40,0x1b54041,200040,10,40,있지 않다,direct callee immediate
+1470,0x652f80,0x1b53e40,0x1b53f9d,200041,10,41,있다,direct callee immediate
+1470,0x652f80,0x1b53e40,0x1b53fa8,200042,10,42,있지 않다,direct callee immediate
+1470,0x652f80,0x1b53e40,0x1b54002,200045,10,45,이다,direct callee immediate
+1470,0x652f80,0x1b53e40,0x1b54009,200046,10,46,이지 않다,direct callee immediate
+1470,0x652f80,0x1b53e40,0x1b540a1,200075,10,75,●{0}의 인접도시에 {1},direct callee immediate
+1470,0x652f80,0x1b53e40,0x1b54093,200076,10,76,●{0} 또는 그 인접도시에 {1},direct callee immediate
+1500,0x652f00,0x1b53940,0x1b53b55 0x1b53c7f,200045,10,45,이다,direct callee immediate
+1500,0x652f00,0x1b53940,0x1b53b63 0x1b53c8d,200046,10,46,이지 않다,direct callee immediate
+1500,0x652f00,0x1b53940,0x1b53b3e 0x1b53c68,200047,10,47,이다,direct callee immediate
+1500,0x652f00,0x1b53940,0x1b53b4c 0x1b53c76,200048,10,48,이지 않다,direct callee immediate
+1500,0x652f00,0x1b53940,0x1b53ba2,200077,10,77,●{0}와(과) {1}{2},direct callee immediate
+1500,0x652f00,0x1b53940,0x1b53ccc,200078,10,78,●{0}이(가) 배우자{1},direct callee immediate
+1501,0x652e80,0x1b53460,0x1b5374c 0x1b537d3,200045,10,45,이다,direct callee immediate
+1501,0x652e80,0x1b53460,0x1b53745 0x1b537cc,200046,10,46,이지 않다,direct callee immediate
+1501,0x652e80,0x1b53460,0x1b5378b,200077,10,77,●{0}와(과) {1}{2},direct callee immediate
+1501,0x652e80,0x1b53460,0x1b53812,200078,10,78,●{0}이(가) 배우자{1},direct callee immediate
+1502,0x652c30,0x652c30,0x652d40,200099,10,99,●{0}의 혈연이다,handler immediate
+1504,0x652bb0,,,,,,,no immediate match
+1505,0x652b30,,,,,,,no immediate match
+1507,0x652ab0,,,,,,,no immediate match
+1510,0x652a30,,,,,,,no immediate match
+1515,0x6529b0,,,,,,,no immediate match
+1520,0x652790,0x652790,0x65281f,200043,10,43,이다,handler immediate
+1520,0x652790,0x652790,0x652829,200044,10,44,이지 않다,handler immediate
+1520,0x652790,0x652790,0x652876,200079,10,79,●동행자{0},handler immediate
+1530,0x652710,0x1b52030,0x1b52223,200045,10,45,이다,direct callee immediate
+1530,0x652710,0x1b52030,0x1b52231,200046,10,46,이지 않다,direct callee immediate
+1530,0x652710,0x1b52030,0x1b52213,200047,10,47,이다,direct callee immediate
+1530,0x652710,0x1b52030,0x1b5221a,200048,10,48,이지 않다,direct callee immediate
+1530,0x652710,0x1b52030,0x1b5225c,200080,10,80,●{0}와(과)의 숙명이 {1}{2},direct callee immediate
+1531,0x652690,0x1b51ac0,0x1b51e04,200045,10,45,이다,direct callee immediate
+1531,0x652690,0x1b51ac0,0x1b51dfd,200046,10,46,이지 않다,direct callee immediate
+1531,0x652690,0x1b51ac0,0x1b51e51,200080,10,80,●{0}와(과)의 숙명이 {1}{2},direct callee immediate
+1535,0x6525e0,,,,,,,no immediate match
+1540,0x652560,,,,,,,no immediate match
+1543,0x6524e0,0x1b51740,0x1b51824,200045,10,45,이다,direct callee immediate
+1543,0x6524e0,0x1b51740,0x1b51832,200046,10,46,이지 않다,direct callee immediate
+1543,0x6524e0,0x1b51740,0x1b5180d,200047,10,47,이다,direct callee immediate
+1543,0x6524e0,0x1b51740,0x1b5181b,200048,10,48,이지 않다,direct callee immediate
+1543,0x6524e0,0x1b51740,0x1b5187f,200088,10,88,●성별이 {0}{1},direct callee immediate
+1544,0x652380,,,,,,,no immediate match
+1545,0x652300,0x1b51250,0x1b513bd,200081,10,81,●{0}이(가) {-10} {1},direct callee immediate
+1545,0x652300,0x1b51250,0x1b513a8,200082,10,82,●{0}이(가) {-10} {1},direct callee immediate
+1545,0x652300,0x1b51250,0x1b513af,200083,10,83,●{0}이(가) {-10} {1},direct callee immediate
+1548,0x652190,,,,,,,no immediate match
+1550,0x651fd0,0x651fd0,0x65205b,200084,10,84,●등장 후이며 사망 상태가 아님,handler immediate
+1552,0x651f50,,,,,,,no immediate match
+1553,0x651ed0,,,,,,,no immediate match
+1555,0x651e50,0x1b50960,0x1b509f4,200045,10,45,이다,direct callee immediate
+1555,0x651e50,0x1b50960,0x1b509fe,200046,10,46,이지 않다,direct callee immediate
+1555,0x651e50,0x1b50960,0x1b50bf8,200089,10,89,●{1}{0},direct callee immediate
+1555,0x651e50,0x1b50960,0x1b50c26,200090,10,90,●{1} 또는 {2}{0},direct callee immediate
+1555,0x651e50,0x1b50960,0x1b50c18,200091,10,91,●{1} 또는 {2}{0},direct callee immediate
+1555,0x651e50,0x1b50960,0x1b50c1f,200092,10,92,●{1} 또는 {2}{0},direct callee immediate
+1560,0x651c90,0x651c90,0x651d1b,200094,10,94,●임종이 가깝다,handler immediate
+1569,0x651b30,,,,,,,no immediate match
+1573,0x651ab0,,,,,,,no immediate match
+1575,0x6518f0,0x6518f0,0x65197e,200095,10,95,●연명하지 않았다,handler immediate
+1600,0x651870,,,,,,,no immediate match
+1615,0x651780,,,,,,,no immediate match
+1620,0x651700,,,,,,,no immediate match
+1625,0x651680,,,,,,,no immediate match
+1627,0x651580,,,,,,,no immediate match
+1628,0x651500,,,,,,,no immediate match
+1629,0x6513f0,,,,,,,no immediate match
+1630,0x651370,,,,,,,no immediate match
+1640,0x6512f0,,,,,,,no immediate match
+1680,0x651270,,,,,,,no immediate match
+1690,0x6511e0,,,,,,,no immediate match
+99980,0x651040,,,,,,,no immediate match
+99985,0x650be0,,,,,,,no immediate match
+99990,0x650310,,,,,,,no immediate match
+99992,0x650790,,,,,,,no immediate match
+99995,0x64ff80,0x1b4d6b0,0x1b4d7b0,200012,10,12,보다 많다,direct callee immediate
+99995,0x64ff80,0x1b4d6b0,0x1b4d7a6,200013,10,13,이상,direct callee immediate
+99995,0x64ff80,0x1b4d6b0,0x1b4d79c,200014,10,14,이다,direct callee immediate
+99995,0x64ff80,0x1b4d6b0,0x1b4d792,200015,10,15,이하,direct callee immediate
+99995,0x64ff80,0x1b4d6b0,0x1b4d788,200016,10,16,미만,direct callee immediate
+99995,0x64ff80,0x1b4d6b0,0x1b4d81d,200058,10,58,다음 조건을 모두 충족하는 무장이 {-10}명 {0},direct callee immediate
+99997,0x64ff00,0x1b4d140,0x1b4d1fb,200057,10,57,다음 조건을 모두 충족하는 무장이 있다,direct callee immediate
+99998,0x64fe80,0x1b4ce60,0x1b4cf19,200055,10,55,다음 조건을 모두 달성,direct callee immediate
+99999,0x64fae0,0x1b4c820,0x1b4c8d0,200056,10,56,다음 조건 중 하나를 달성,direct callee immediate

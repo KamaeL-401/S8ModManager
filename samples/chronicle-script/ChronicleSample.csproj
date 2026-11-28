@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/scripting/managed/S8.Scripting/S8.Scripting.csproj"
+                      Condition="Exists('../../src/scripting/managed/S8.Scripting/S8.Scripting.csproj')" />
+    <Reference Include="S8.Scripting" Condition="!Exists('../../src/scripting/managed/S8.Scripting/S8.Scripting.csproj')">
+      <HintPath>../sdk/S8.Scripting.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <None Update="mod.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

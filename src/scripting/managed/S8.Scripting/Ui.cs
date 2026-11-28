@@ -88,10 +88,11 @@ public sealed class UiScene : IDisposable
 
     public DialogComponent Create(string name)
     {
+        int owner = Native.NewUiId();
         var gameObject = CreateObject(name);
         var dialog = gameObject.AddComponent<DialogComponent>();
 
-        dialog.Owner = Native.NewUiId();
+        dialog.Owner = owner;
         dialogs.Add(dialog.Owner, dialog);
         owners.Add(dialog.Owner, (this, Dispatching));
         return dialog;
@@ -109,13 +110,17 @@ public sealed class UiScene : IDisposable
         finally
         {
             if (kind == ScriptEvent.Closing)
-            {
-                dialogs.Remove(owner);
-                owners.Remove(owner);
-                objects.Remove(dialog.GameObject);
-                dialog.GameObject.Dispose();
-            }
+                Discard(owner);
         }
+    }
+
+    internal void Discard(int owner)
+    {
+        if (!dialogs.Remove(owner, out var dialog))
+            return;
+        owners.Remove(owner);
+        objects.Remove(dialog.GameObject);
+        dialog.GameObject.Dispose();
     }
 
     public void Dispose()
@@ -132,6 +137,11 @@ public sealed class UiScene : IDisposable
 
 public sealed unsafe class DialogComponent : Component
 {
+    // DialogSpec.Padding bit 8 marks a session-owned message or confirmed list.
+    private const int OwnedEventPage = 1 << 8;
+    internal bool OwnedByEvent { get; set; }
+    internal void CancelOwnedPage() => Native.Call(Operation.CloseDialog, (ulong)Owner, -1);
+
     public int Owner { get; internal set; }
 
     public Action<int>? Selected, Clicked;
@@ -144,6 +154,16 @@ public sealed unsafe class DialogComponent : Component
     public Action<int>? TabChanged;
     // List dialogs: the mouse came over the row with this action.
     public Action<int>? Hovered;
+
+    // Older signatures kept so mods built against earlier SDKs still bind at run time.
+    public void Show(DialogKind kind, string title, IReadOnlyList<UiRow> rows, bool confirmCloses,
+        string caption, IReadOnlyList<int>? initialSelection, ushort sourceCityId, IReadOnlyList<string>? tabs) =>
+        Show(kind, title, rows, confirmCloses, caption, initialSelection, sourceCityId, tabs, false, true);
+
+    public void Show(DialogKind kind, string title, IReadOnlyList<UiRow> rows, bool confirmCloses,
+        string caption, IReadOnlyList<int>? initialSelection, ushort sourceCityId, IReadOnlyList<string>? tabs,
+        bool cardColumns) =>
+        Show(kind, title, rows, confirmCloses, caption, initialSelection, sourceCityId, tabs, cardColumns, true);
 
     public void Show(
         DialogKind kind,
@@ -202,7 +222,7 @@ public sealed unsafe class DialogComponent : Component
                     Count = rows.Count,
                     // A List of 비책 and 설명, narrower and moved right: room for a picture on its left. Without
                     // the stock column its rows carry two cells, 기간 and 설명.
-                    Padding = cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
+                    Padding = OwnedByEvent ? OwnedEventPage : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
                     Selection = selected,
                     SelectionCount = selection.Length
                 };

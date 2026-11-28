@@ -88,6 +88,6 @@ internal static class WorldEventChecks
         world.EndSession();
         Check(world.Events.Events.Count == 0 && story.DetachCount == 1,
             "Session exit releases every event once");
-        return checks;
+        return checks + WorldEventDialogChecks.Run();
     }
 }
