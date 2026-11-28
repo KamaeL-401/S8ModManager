@@ -101,12 +101,12 @@ public static class SchemeResearch
         };
     }
     // 초안(2026-11-24): 지력 80 두 명이 한 달에 쌓는 점수를 예전 「1개월」로 본다.
-    public const int PointsPerMonth = 160;
-    public const int MaxResearchers = 2;
+    public static int PointsPerMonth => PungunRules.Current.Research.PointsPerMonth;
+    public static int MaxResearchers => PungunRules.Current.Research.MaxResearchers;
     public const int MonthsPerPeriod = 3;
     // 초안(2026-11-24): 주인공은 공방에서 직접 실행한다. 세 번 실행이 다른 장수의 한 달 기여와 같다.
     public const int ExecutionsPerMonth = 3;
-    public const int InventorBonusPercent = 20;
+    public static int InventorBonusPercent => PungunRules.Current.Research.InventorBonusPercent;
     // 약소 보정: 도시가 적은 세력은 목표치가 낮다.
     public const int SmallForceCities = 2, MiddleForceCities = 5;
 
@@ -252,8 +252,9 @@ public static class SchemeResearch
         project.Points + MonthsPerPeriod * researchers.Sum(Contribution);
 
     // 한 달을 진행한다. 지원한 장수의 기여를 더한다. 지원은 그대로 둔다. lookup 이 null 을 주는 장수는 기여하지 않는다.
+    // facility 는 연구하는 도시의 시설 가산(%, 구주의 번영 연구 공방·계략부)이다. 기법 가산과 합쳐 한 번 곱한다.
     public static ResearchMonthResult Advance(ResearchState state, Func<ushort, Researcher?> lookup,
-        Func<byte, ResearchTrack, int>? boost = null)
+        Func<byte, ResearchTrack, int>? boost = null, Func<ushort, ResearchTrack, int>? facility = null)
     {
         foreach (var group in state.Projects.Where(p => p.Track == ResearchTrack.Technique).GroupBy(p => p.Force))
             state = CreditTechnique(state, group.Key, Boosted(group.SelectMany(p => p.Officers)
@@ -261,20 +262,24 @@ public static class SchemeResearch
         var advanced = state.Projects.Select(project => project.Track == ResearchTrack.Technique ? project : project with
         {
             Points = project.Points + Boosted(project.Officers.Select(lookup).OfType<Researcher>().Sum(Contribution),
-                project, boost),
+                project, boost, facility),
         }).ToList();
         return new(state with { Projects = [.. advanced.Where(project => project.Points < project.Goal)] },
             [.. advanced.Where(project => project.Points >= project.Goal)]);
     }
 
-    private static int Boosted(int gain, ResearchProject project, Func<byte, ResearchTrack, int>? boost) =>
-        boost is null ? gain : gain * (100 + boost(project.Force, project.Track)) / 100;
+    private static int Boosted(int gain, ResearchProject project, Func<byte, ResearchTrack, int>? boost,
+        Func<ushort, ResearchTrack, int>? facility = null) =>
+        boost is null && facility is null
+            ? gain
+            : gain * (100 + (boost?.Invoke(project.Force, project.Track) ?? 0) +
+                      (facility?.Invoke(project.City, project.Track) ?? 0)) / 100;
 
     // AI 세력의 기법 연구를 달마다 다시 짠다. 세력마다 한 도시(city)에서만 연구하고, 그 도시 장수 가운데 다른 연구를
     // 맡지 않은 기여 큰 장수(정원만큼)가 지원한다. 장수가 옮기거나 죽어도 다음 달에 바로 맞춰진다.
     // city 가 null 이면(연구할 도시가 없으면) 그 세력의 기법 연구를 거둔다.
     // 기법 연구는 세력마다 이 수의 도시까지 한다(점수는 세력에 함께 쌓인다).
-    public const int MaxTechniqueCities = 3;
+    public static int MaxTechniqueCities => PungunRules.Current.Research.MaxTechniqueCities;
 
     // AI 기법 연구: 앞선 도시부터 MaxTechniqueCities 곳까지, 도시마다 기여가 큰 장수 둘(다른 연구를 맡은 장수는 뺀다).
     public static ResearchState AutoTechnique(ResearchState state, byte force,

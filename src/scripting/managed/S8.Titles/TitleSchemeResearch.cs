@@ -13,6 +13,8 @@ public sealed partial class TitleMod
     {
         World.WorkResearchRequested += OnWorkResearch;
         World.MonthChanged += AdvanceResearch;
+        World.SessionStarted += DetachLoadedResearchers;
+        World.MonthChanged += RedetachResearchers;
         World.DomesticActivityCompleted += OnResearchExecuted;
         World.SceneEntered += OnResearchScene;
         RegisterTechniques();
@@ -22,8 +24,11 @@ public sealed partial class TitleMod
     {
         World.WorkResearchRequested -= OnWorkResearch;
         World.MonthChanged -= AdvanceResearch;
+        World.SessionStarted -= DetachLoadedResearchers;
+        World.MonthChanged -= RedetachResearchers;
         World.DomesticActivityCompleted -= OnResearchExecuted;
         World.SceneEntered -= OnResearchScene;
+        World.SetWorkResearchCommand(null);
         UnregisterTechniques();
     }
 
@@ -53,35 +58,35 @@ public sealed partial class TitleMod
         _ => "technique-caption.g1t",
     };
 
-    // 주인공이 이번 분기에 연구를 맡았으면 공방의 「기술」 명령이 그 연구의 이름으로 열리고, 실행 창은 기술 수치
-    // 대신 연구의 진행(점수/목표, 한 번 실행의 점수)을 보인다.
+    // 공방의 「연구」 명령: 주인공이 이번 분기에 연구를 맡았으면 켜지고, 누르면 게임의 기술 실행 화면이 그 연구로
+    // 열린다(실행 창은 기술 수치 대신 점수/목표와 한 번 실행의 점수를 보인다). 맡지 않았으면 흐리다.
     private void UpdateResearchCommand(ResearchState state)
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>()?.Id is not { } self ||
             SchemeResearch.ProjectOf(state, self) is not { } project || ResearcherOf(self) is not { } researcher)
         {
-            World.SetWorkResearchCommand(null);
+            World.SetWorkResearchCommand(null, button: true);
             return;
         }
         string picture = Asset(TrackCaption(project.Track));
         World.SetWorkResearchCommand(new(TrackName(project.Track),
             File.Exists(picture) ? File.ReadAllBytes(picture) : null, project.Points, project.Goal,
             SchemeResearch.Execution(researcher), SchemeResearch.ExecutionRecord(researcher),
-            SchemeResearch.LinkBonus(researcher)));
+            SchemeResearch.LinkBonus(researcher)), button: true);
     }
 
     private void OnResearchScene(GameScene scene) => UpdateResearchCommand(LoadResearch());
 
-    // 공방에서 연구 명령을 한 번 실행했다(게임에는 기술 실행이다).
+    // 공방 「연구」로 한 번 실행했다(게임에는 기술 실행이다). 「기술」로 한 실행은 연구가 아니다.
     private void OnResearchExecuted(DomesticActivityInfo activity)
     {
-        if (activity.Kind != DomesticActivityKind.Technology ||
+        bool ran = researchRan, linked = researchLinked;
+        researchRan = researchLinked = false;
+        if (!ran || activity.Kind != DomesticActivityKind.Technology ||
             activity.Officer.GetComponent<OfficerComponent>() is not { } officer ||
             ResearcherOf(officer.Id) is not { } researcher)
             return;
         var state = LoadResearch();
-        bool linked = researchLinked;
-        researchLinked = false;
         var executed = SchemeResearch.Execute(state, researcher, linked, TechniqueResearchPercent);
         if (ReferenceEquals(executed, state))
             return;
@@ -90,6 +95,9 @@ public sealed partial class TitleMod
         if (SchemeResearch.ProjectOf(executed, officer.Id) is { } project)
             ProbeSchemeBattle($"연구 실행: {project.Track} {project.Target} {project.Points}/{project.Goal}");
     }
+
+    // 방금 끝난 실행에서 연계가 터졌다, 그 실행이 「연구」였다(실행 완료 알림이 바로 뒤따른다).
+    private bool researchLinked, researchRan;
 
     private ResearchState LoadResearch() =>
         ResearchTracks.Migrated(World.SaveData.Get<ResearchState>(ResearchSaveKey) ?? ResearchState.Empty);
@@ -180,9 +188,6 @@ public sealed partial class TitleMod
         }
         return state;
     }
-
-    // 방금 실행한 연구에서 연계가 터졌다(실행 완료 알림이 바로 뒤따른다).
-    private bool researchLinked;
 
     // 화면을 열 때의 연구. 태수가 목표를 돌려 보다가 원래 목표로 돌아오면 쌓인 점수를 되살린다.
     private IReadOnlyList<ResearchProject> researchOpened = [];
@@ -289,6 +294,11 @@ public sealed partial class TitleMod
 
     private void OnWorkResearch(WorkResearchRequest request)
     {
+        if (request.Action >= WorkResearchAction.ConstructionRun)
+        {
+            OnConstructionRun(request);
+            return;
+        }
         if (request.Action == WorkResearchAction.Govern)
         {
             PlanGovernedWork(request.Officer);
@@ -299,15 +309,34 @@ public sealed partial class TitleMod
             researchLinked = true;
             return;
         }
+        if (request.Action == WorkResearchAction.Ran)
+        {
+            researchRan = true;
+            return;
+        }
+        if (request.Action is WorkResearchAction.Committed or WorkResearchAction.Evaluating
+            or WorkResearchAction.Evaluated or WorkResearchAction.Run or WorkResearchAction.RunEnded)
+        {
+            OnResearchDuty(request);
+            return;
+        }
         if (request.Action is WorkResearchAction.ListOpened or WorkResearchAction.ListClosed)
         {
-            string picture = Asset(TrackListCaption((ResearchTrack)request.Card));
+            string picture = Asset(request.Card >= ConstructionDuties.FirstCard
+                ? "construction-caption.g1t" : TrackListCaption((ResearchTrack)request.Card));
             World.SetHeaderCaption(request.Action == WorkResearchAction.ListOpened && File.Exists(picture)
                 ? File.ReadAllBytes(picture) : null);
             return;
         }
         if (SchemeContext() is not { } context)
             return;
+        if (IsConstructionCard(request))
+        {
+            OnConstructionDuty(request, context);
+            return;
+        }
+        if (request.Action == WorkResearchAction.Describe)
+            PrepareConstructionDuty();
         if (request.Action == WorkResearchAction.Choose)
         {
             OpenTargetList(context, (ResearchTrack)request.Card);
@@ -326,6 +355,22 @@ public sealed partial class TitleMod
             researchOpened = state.Projects;
         if (!ReferenceEquals(state, before))
             SaveResearch(state);
+        // 연구에 지원했거나 임무에서 빠진 장수는 건설 지원도 거둔다.
+        if (request.Action == WorkResearchAction.Apply && SchemeResearch.ProjectOf(state, context.Officer) is not null)
+            WithdrawConstruction(context.Officer);
+        else if (request.Action == WorkResearchAction.Unassign)
+            WithdrawConstruction(request.Officer);
+        else if (request.Action == WorkResearchAction.Withdraw)
+            WithdrawConstruction(context.Officer);
+        for (int card = 0; card < GameWorld.WorkResearchCards; ++card)
+            World.SetWorkResearchCard(card, DescribeResearch(state, context, (ResearchTrack)card));
+        UpdateResearchCommand(state);
+        DescribeConstructionCards(context);
+    }
+
+    private void RefreshResearchCards(WorkContext context)
+    {
+        var state = LoadResearch();
         for (int card = 0; card < GameWorld.WorkResearchCards; ++card)
             World.SetWorkResearchCard(card, DescribeResearch(state, context, (ResearchTrack)card));
         UpdateResearchCommand(state);
@@ -338,7 +383,8 @@ public sealed partial class TitleMod
         if (World.Date is { } date)
             state = SchemeResearch.StartPeriod(state, date.Year * 12 + date.Month);
         state = WithTargets(state, context);
-        if (state.Projects.Any(project => project.City == context.City && project.Officers.Length > 0))
+        if (state.Projects.Any(project => project.City == context.City && project.Officers.Length > 0) ||
+            HasConstructionDuty(context.City))
             return state;
         return PlanWindowWork(state, context);
     }
@@ -462,7 +508,8 @@ public sealed partial class TitleMod
             return;
         // 주인공은 공방에서 직접 실행해 점수를 올리므로 달마다 저절로 쌓이지 않는다.
         ushort? self = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
-        var result = SchemeResearch.Advance(state, id => id == self ? null : ResearcherOf(id), TechniqueResearchPercent);
+        var result = SchemeResearch.Advance(state, id => id == self ? null : ResearcherOf(id), TechniqueResearchPercent,
+            ResearchFacilityPercent);
         foreach (ushort id in state.Projects.SelectMany(project => project.Officers).Where(id => id != self))
             if (ResearcherOf(id) is { } researcher)
                 AddWorkRecord(id, month.Previous.Month, SchemeResearch.MonthlyRecord(researcher));
