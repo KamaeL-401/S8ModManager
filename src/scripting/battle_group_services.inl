@@ -1,0 +1,214 @@
+// 전투단 명판(docs/design/Battle_Group.md): 출진 부대 상세 화면(배치 229)의 부대장 이름 아래에 그림 한 장과 이름 글자를
+// 얹는다. 그림·이름은 관리 쪽이 부대장마다(없으면 기본 하나) SetBattleGroupPlaque 로 준다. 누르면
+// Event::BattleGroupPlaqueClicked(부대장)를 보낸다. 칸을 만들고 그림을 얹는 방식은 사병 막대(update_sortie_private_troops)와
+// 화면 제목 그림(put_header_lettering)을 따른다.
+struct BattleGroupPlaque {
+  std::shared_ptr<std::vector<std::byte>> picture;
+  void *atlas = nullptr; // 화면 스레드에서 처음 쓸 때 읽는다
+  std::wstring name;
+};
+
+std::mutex battle_group_plaque_mutex;
+std::unordered_map<std::uint32_t, BattleGroupPlaque> battle_group_plaques; // 부대장 → 명판, battle_group_default_plaque 는 기본
+constexpr std::uint32_t battle_group_default_plaque = 0xFFFF;
+
+// 명판 자리(화면 좌표, 부대장 이름 칸 안). 그림은 512 x 256 을 줄여 그린다.
+constexpr int plaque_x = 310, plaque_y = 178, plaque_width = 156, plaque_height = 78;
+// 그림의 글자 창(512 x 256 에서 x 75..437, y 95..170)에 맞춘 이름 칸.
+constexpr int plaque_text_x = plaque_x + 23, plaque_text_y = plaque_y + 28, plaque_text_width = 110,
+              plaque_text_height = 24;
+
+void update_sortie_battle_group(void *scene) {
+  static void *active_scene = nullptr;
+  static void *image_pane = nullptr;
+  static void *text_pane = nullptr;
+  static void *shown_atlas = nullptr;
+  static std::wstring shown_name;
+  static std::uint32_t shown_officer = battle_group_default_plaque;
+  static bool parts_failed = false;
+  static bool left_down = false;
+
+  const int index = native_field<int>(scene, 0x250);
+  if (index < 0 || index >= 10)
+    return;
+  auto *unit = static_cast<std::byte *>(scene) + 0x288 + index * 0x48;
+  auto *leader = native_field<void *>(unit, 0);
+  const std::uint32_t officer = leader ? native_field<std::uint16_t>(leader, 8) : battle_group_default_plaque;
+
+  BattleGroupPlaque plaque;
+  {
+    std::lock_guard lock(battle_group_plaque_mutex);
+    if (battle_group_plaques.empty())
+      return; // 전투단을 쓰는 모드가 없다
+    auto found = battle_group_plaques.find(officer);
+    if (found == battle_group_plaques.end())
+      found = battle_group_plaques.find(battle_group_default_plaque);
+    if (found == battle_group_plaques.end())
+      return;
+    if (!found->second.atlas && found->second.picture)
+      found->second.atlas = load_turning_point_picture(*found->second.picture);
+    plaque = found->second;
+  }
+  if (!plaque.atlas)
+    return;
+
+  if (active_scene != scene) {
+    active_scene = scene;
+    image_pane = text_pane = shown_atlas = nullptr;
+    shown_name.clear();
+    shown_officer = battle_group_default_plaque;
+    parts_failed = false;
+    left_down = false;
+  }
+  auto *resource = native_field<void *>(scene, 0x98);
+  if (!image_pane) {
+    if (parts_failed || !resource)
+      return;
+    auto *nodes = static_cast<std::byte *>(native_field<void *>(resource, 0x10)) + 0x18;
+    const auto *methods = native_field<std::uintptr_t *>(nodes, 0);
+    const auto count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
+    reinterpret_cast<void (*)(void *, std::size_t)>(methods[12])(nodes, count + 2);
+    // 게임 그림 번호(0x93, 숫자판)로 그림 칸을 만들고, 그 위에 우리 그림을 얹는다.
+    image_pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
+        scene, plaque_x, plaque_y, plaque_width, plaque_height, 0x93);
+    text_pane = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(native_ui_module + 0x1EDAB20)(
+        scene, plaque_text_x, plaque_text_y, plaque_text_width, plaque_text_height, L"");
+    if (!image_pane || !text_pane) {
+      parts_failed = true;
+      image_pane = text_pane = nullptr;
+      return;
+    }
+    constexpr std::uint64_t font = 20, centred = 2;
+    reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(text_pane, font << 25 | centred);
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(text_pane, 0);
+  }
+  if (shown_atlas != plaque.atlas) {
+    void *picture = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
+        native_field<void *>(resource, 0x10), "s8_battle_group_plaque", static_cast<std::byte *>(plaque.atlas) + 0x28, 1);
+    auto *table = native_field<std::uintptr_t *>(image_pane, 0);
+    void *drawable = picture ? reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(image_pane, 0, 0) : nullptr;
+    if (drawable) {
+      table = native_field<std::uintptr_t *>(drawable, 0);
+      reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, picture);
+      shown_atlas = plaque.atlas;
+    }
+  }
+  if (shown_name != plaque.name) {
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0)(text_pane, plaque.name.c_str());
+    // 같은 부대장의 전투단이 바뀌었으면 「능력」 패널을 다시 채운다(게임은 부대를 고르거나 병사 수를 바꿀 때만 채운다).
+    // 1A1A160 이 부르는 그대로: 패널(+ 0x598), 부대 칸, + 0x558.
+    const bool changed = !shown_name.empty() && shown_officer == officer;
+    shown_name = plaque.name;
+    auto *panel = native_field<void *>(scene, 0x598);
+    if (changed && panel)
+      reinterpret_cast<void (*)(void *, void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+          native_ui_module + 0x1DECB40)(panel, unit, native_field<std::uintptr_t>(scene, 0x558), 0, 0);
+  }
+  shown_officer = officer;
+  const auto visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
+  visible(image_pane, true);
+  visible(text_pane, true);
+
+  const bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+  const bool clicked = !down && left_down;
+  left_down = down;
+  std::int64_t x{}, y{};
+  if (!clicked || !leader || native_field<void *>(canvas_input(), 0x5C0) != scene || !game_cursor(x, y) ||
+      x < plaque_x || x >= plaque_x + plaque_width || y < plaque_y || y >= plaque_y + plaque_height)
+    return;
+  // 관리 쪽이 여는 일람표가 우리 대화창으로 이어지게(줄 고르기 사건이 오게) 캔버스 누름처럼 UI 모임을 켜고 보낸다.
+  const bool ui_active = native_ui_active.load(std::memory_order_acquire);
+  if (!ui_active) {
+    std::lock_guard lock(native_ui_mutex);
+    if (native_ui_publication.ready)
+      native_ui_session.source = native_ui_publication;
+    native_ui_active.store(true, std::memory_order_release);
+  }
+  dispatch_mod_event(Event::BattleGroupPlaqueClicked, static_cast<int>(officer));
+  if (!ui_active && native_ui_session.frames.empty() && !council_room_active())
+    native_ui_active.store(false, std::memory_order_release);
+}
+
+std::optional<std::int64_t> invoke_battle_group_service(Operation operation, std::uint64_t target, const void *data,
+                                                        std::size_t bytes) {
+  if (operation != Operation::SetBattleGroupPlaque)
+    return std::nullopt;
+  std::lock_guard lock(battle_group_plaque_mutex);
+  if (!bytes) {
+    if (target == 0xFFFFFFFFu)
+      battle_group_plaques.clear();
+    else if (target <= battle_group_default_plaque)
+      battle_group_plaques.erase(static_cast<std::uint32_t>(target));
+    else
+      return static_cast<int>(Status::InvalidApi);
+    return 0;
+  }
+  if (!data || target > battle_group_default_plaque || bytes < 4)
+    return static_cast<int>(Status::InvalidApi);
+  const auto *raw = static_cast<const std::byte *>(data);
+  std::uint32_t size{};
+  std::memcpy(&size, raw, 4);
+  const std::size_t rest = bytes - 4;
+  if (size < 8 || size > rest || (rest - size) % sizeof(wchar_t) || rest - size < sizeof(wchar_t) ||
+      std::memcmp(raw + 4, "GT1G", 4) != 0)
+    return static_cast<int>(Status::InvalidApi);
+  std::wstring name((rest - size) / sizeof(wchar_t), L'\0');
+  std::memcpy(name.data(), raw + 4 + size, rest - size);
+  if (name.back() != L'\0')
+    return static_cast<int>(Status::InvalidApi);
+  name.pop_back();
+  // 같은 그림은 한 번만 읽는다(부대장마다 같은 명판을 쓰는 일이 많다).
+  std::shared_ptr<std::vector<std::byte>> picture;
+  void *atlas = nullptr;
+  for (const auto &[_, each] : battle_group_plaques)
+    if (each.picture && each.picture->size() == size && std::memcmp(each.picture->data(), raw + 4, size) == 0) {
+      picture = each.picture;
+      atlas = each.atlas;
+      break;
+    }
+  if (!picture)
+    picture = std::make_shared<std::vector<std::byte>>(raw + 4, raw + 4 + size);
+  battle_group_plaques[static_cast<std::uint32_t>(target)] = {picture, atlas, std::move(name)};
+  return 0;
+}
+
+// 출진 부대 상세 화면 오른쪽 「능력」 패널. 1DECB40(패널, 부대 칸 0x48, …) 이 줄마다 755F70(패널, 줄, 값, 비교 값)을
+// 부른다. 1번 줄이 공격(1E3CE30 종류 7), 2번 줄이 방어(종류 8)이고 비교 값이 음수면 비교하지 않는다. 패널을 채우는
+// 동안 부대 칸을 적어 두고 그 두 줄의 값에 관리 쪽 가산(UnitPanelAttack 45, UnitPanelDefense 46)을 더한다. 요청에는
+// 부대장·병종·병사 수만 있다(상대·지형 없음).
+ui_detail::Hook unit_panel_fill_hook{}, unit_panel_row_hook{};
+thread_local std::byte *unit_panel_entry = nullptr;
+
+void fill_unit_panel(void *panel, std::byte *entry, std::uintptr_t a3, std::uintptr_t a4, std::uintptr_t a5) {
+  const auto previous = std::exchange(unit_panel_entry, entry);
+  reinterpret_cast<decltype(&fill_unit_panel)>(unit_panel_fill_hook.original)(panel, entry, a3, a4, a5);
+  unit_panel_entry = previous;
+}
+
+void set_unit_panel_row(void *panel, int row, int value, int compare) {
+  auto *entry = unit_panel_entry;
+  if (entry && (row == 1 || row == 2) && battle_stat_watched.load(std::memory_order_relaxed) &&
+      !battle_stat_dispatching) {
+    if (auto *leader = native_field<void *>(entry, 0)) {
+      BattleStatUnit request{};
+      request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
+      request.self.record.officers[1] = request.self.record.officers[2] = 0xFFFF;
+      request.self.record.soldiers = native_field<std::uint32_t>(entry, 0x28);
+      if (auto *troop = native_field<void *>(entry, 0x18))
+        request.self.troop = native_field<std::uint8_t>(troop, 8);
+      request.self.present = 1;
+      const int kind = row == 1 ? 45 : 46;
+      std::unique_lock guard(dispatch_lock, std::try_to_lock);
+      const auto adjust = [&](int amount) {
+        if (amount < 0)
+          return amount;
+        return static_cast<int>(std::clamp<std::int64_t>(amount + dispatch_battle_stat(kind, amount, request), 0, INT32_MAX));
+      };
+      if (guard) {
+        value = adjust(value);
+        compare = adjust(compare);
+      }
+    }
+  }
+  reinterpret_cast<decltype(&set_unit_panel_row)>(unit_panel_row_hook.original)(panel, row, value, compare);
+}

@@ -45,13 +45,19 @@ assert [r[0] for r in REQUESTS] == list(range(574, 601))
 DIALOG_FIRST = 977  # 블록 53의 원본 항목 수. 의뢰 대사는 이 뒤에 붙는다.
 
 
+CHRONICLE_BATTLE_GROUP = '세력에 속해 있고 ^0C직속 전투단^00이 없는 주인공이\n끝까지 따르겠다는 병사들을 모아 전투단을 세운다.'
+
+
 def cells() -> dict[str, dict[str, str]]:
     titles, places, rewards, dialog = {}, {}, {}, {}
     for order, (mission, title, place, reward, *lines) in enumerate(REQUESTS):
         titles[str(mission)], places[str(mission)], rewards[str(mission)] = title, place, reward
         for line, text in enumerate(lines):
             dialog[str(DIALOG_FIRST + 3 * order + line)] = text
-    return {'53': dialog, '54': titles, '56': places, '57': rewards}
+    # 블록 216 은 연의전 사건 설명(사건 번호 - 499, 원본 440칸). 뒤에 붙인 440번이 모드 연의전 「전투단 창설」의 설명이다
+    # (TitleBattleGroupStory.cs 의 BattleGroupChronicleDescription = 216*20000 + 440).
+    chronicles = {'440': CHRONICLE_BATTLE_GROUP}
+    return {'53': dialog, '54': titles, '56': places, '57': rewards, '216': chronicles}
 
 
 def main(dst: str) -> None:
