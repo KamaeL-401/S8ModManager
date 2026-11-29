@@ -60,6 +60,8 @@ public sealed partial class TitleMod
             "【비책 재사용 대기】\n같은 비책을 다시 쓰기까지 기다리는 달 수입니다.", [1, 2, 3, 4, 5, 6], "개월"),
         new(RulesFile, ["schemes", "loyaltyLoss"], "이간 충성 하락",
             "【이간 충성 하락】\n이간지책이 통했을 때 떨어지는 충성입니다.", [1, 2, 3, 4, 5, 6, 8, 10]),
+        new(RulesFile, ["schemes", "loyaltyRecoveryMonths"], "이간 감점 회복",
+            "【이간 감점 회복】\n이간지책으로 떨어진 충성이 1씩 되돌아오는 간격입니다.", [1, 2, 3, 4, 6, 12], "개월"),
         new(TechniqueFile, ["limits", "gold"], "기법 상한: 금 수입",
             "【기법 상한: 금 수입】\n여러 기법을 합친 금 수입 증가의 최대치입니다.", [20, 30, 40, 50, 60, 80, 100], "%"),
         new(TechniqueFile, ["limits", "grain"], "기법 상한: 군량 수입",

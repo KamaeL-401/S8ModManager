@@ -89,12 +89,30 @@ public sealed partial class TitleMod
                 World.Officer(id).LoyaltyPenalty = penalty;
     }
 
+    // 이간 감점은 회복 간격마다 1씩 풀린다. 다 풀린 장수는 게임 칸을 0 으로 되돌리고 표에서 뺀다.
+    private void RecoverLoyaltyPenalties(MonthChangedInfo month)
+    {
+        var penalties = World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey);
+        if (penalties is not { Count: > 0 })
+            return;
+        var recovered = SchemeOperations.RecoverPenalties(penalties,
+            SchemeOperations.MonthIndex(month.Current.Year, month.Current.Month), SchemeOperations.LoyaltyRecoveryMonths);
+        if (ReferenceEquals(recovered, penalties))
+            return;
+        foreach (var (id, penalty) in recovered)
+            if (World.TryGetOfficer(id) is not null)
+                World.Officer(id).LoyaltyPenalty = penalty;
+        World.SaveData.Set(LoyaltyPenaltyKey, recovered.Where(pair => pair.Value > 0)
+            .ToDictionary(pair => pair.Key, pair => pair.Value));
+    }
+
     private SchemeState LoadSchemes() => World.SaveData.Get<SchemeState>(SchemeSaveKey) ?? SchemeState.Empty;
 
     private void SaveSchemes(SchemeState state) => World.SaveData.Set(SchemeSaveKey, state);
 
     private void AdvanceSchemeWork(MonthChangedInfo month)
     {
+        RecoverLoyaltyPenalties(month);
         var state = LoadSchemes();
         if (state.Jobs.Count == 0)
             return;

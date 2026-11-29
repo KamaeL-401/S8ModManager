@@ -19,6 +19,7 @@
     "rallyPercent": 10,
     "chainPercent": 50,
     "reuseMonths": 3,
-    "loyaltyLoss": 3
+    "loyaltyLoss": 3,
+    "loyaltyRecoveryMonths": 3
   }
 }

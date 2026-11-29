@@ -34,7 +34,17 @@ public static class SchemeOperations
     public static int LoyaltyLoss => PungunRules.Current.Schemes.LoyaltyLoss;
     public const int DefaultDefenderIntelligence = 70;
 
+    public static int LoyaltyRecoveryMonths => PungunRules.Current.Schemes.LoyaltyRecoveryMonths;
+
     public static int MonthIndex(int year, int month) => year * 12 + month - 1;
+
+    // 회복 달(월 번호가 간격으로 나눠떨어지는 달)이면 모든 감점을 1씩 줄인 새 표를 돌려준다. 0 이 된 장수도 0 으로 남겨
+    // 부르는 쪽이 게임 칸을 0 으로 되돌릴 수 있게 한다. 회복 달이 아니면 같은 표를 그대로 돌려준다.
+    public static IReadOnlyDictionary<ushort, int> RecoverPenalties(IReadOnlyDictionary<ushort, int> penalties,
+        int month, int interval) =>
+        month % interval != 0
+            ? penalties
+            : penalties.ToDictionary(pair => pair.Key, pair => Math.Max(0, pair.Value - 1));
 
     public static int Chance(int executorIntelligence, int defenderIntelligence) =>
         Math.Clamp(65 + executorIntelligence - defenderIntelligence, 35, 90);
