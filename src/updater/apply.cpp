@@ -10,6 +10,9 @@ namespace {
 
 namespace fs = std::filesystem;
 
+// Suffix for in-use files moved aside during an update; only files with it are cleaned up later.
+constexpr wchar_t kAsideSuffix[] = L".s8old";
+
 std::wstring widen(const std::string &text) {
     return fs::path(std::u8string(text.begin(), text.end())).wstring();
 }
@@ -96,9 +99,19 @@ std::expected<void, std::wstring> place(const fs::path &source, const fs::path &
     } else {
         journal.created.push_back(target);
     }
-    if (!fs::copy_file(source, target, fs::copy_options::overwrite_existing, error))
-        return std::unexpected(L"덮어쓰지 못했습니다: " + target.wstring() + L" (" + widen(error.message()) + L")");
-    return {};
+    if (fs::copy_file(source, target, fs::copy_options::overwrite_existing, error))
+        return {};
+    // A DLL the game already loaded (nethost.dll, a mod's own) cannot be overwritten but can be renamed;
+    // move it aside and put the new file in its place. remove_stale_self clears the leftovers next start.
+    const auto copy_error = error;
+    auto aside = target;
+    aside += kAsideSuffix;
+    if (fs::exists(target) && MoveFileExW(target.c_str(), aside.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        journal.renamed.emplace_back(target, aside);
+        if (fs::copy_file(source, target, fs::copy_options::overwrite_existing, error))
+            return {};
+    }
+    return std::unexpected(L"덮어쓰지 못했습니다: " + target.wstring() + L" (" + widen(copy_error.message()) + L")");
 }
 
 // Keeps only the newest backup of one mod: each update or removal backs up a whole mod folder
@@ -196,6 +209,15 @@ void remove_stale_self(const fs::path &game) {
     old += L".old";
     std::error_code error;
     fs::remove(old, error);
+    // In-use files moved aside by place(); a file still loaded fails to delete and waits for the next start.
+    const auto sweep = [&](const fs::directory_entry &entry) {
+        if (entry.is_regular_file(error) && entry.path().native().ends_with(kAsideSuffix))
+            fs::remove(entry.path(), error);
+    };
+    for (const auto &entry : fs::directory_iterator(game, error))
+        sweep(entry);
+    for (const auto &entry : fs::recursive_directory_iterator(game / L"scripts", error))
+        sweep(entry);
 }
 
 } // namespace s8::updater
