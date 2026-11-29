@@ -4,6 +4,8 @@
            UpgradeCode="bc4f3d57-67de-45e2-b90e-fe90a013b230" Scope="perMachine" Codepage="949" Language="1042">
     <MajorUpgrade DowngradeErrorMessage="더 새로운 모드매니저가 이미 설치되어 있습니다." />
     <MediaTemplate EmbedCab="yes" />
+    <!-- 손으로 깔았던 예전 판 파일(판 정보 없는 디엘엘·json)도 날짜와 상관없이 덮는다. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
 
     <!-- 스팀이 적어 둔 게임 위치를 처음 고른 폴더로 쓴다. 없으면 스팀 기본 위치. -->
     <Property Id="GAMEDIR">
