@@ -1,0 +1,69 @@
+:root{color-scheme:light;--paper:#f7f4ec;--ink:#242821;--green:#193e35;--rule:#d5d1c4;--red:#994728;--serif:"Nanum Myeongjo","Batang","AppleMyungjo",serif;--sans:"Source Sans 3","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+*{box-sizing:border-box}
+html{scroll-padding-top:1.5rem}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.85 var(--sans);word-break:keep-all;overflow-wrap:anywhere}
+a{color:var(--green);text-underline-offset:.23em}
+a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid var(--red);outline-offset:4px}
+.frame{width:min(1160px,calc(100% - 4rem));margin:auto}
+.skip{position:absolute;transform:translateY(-130%);background:white;padding:.5rem;z-index:3}
+.skip:focus{transform:none}
+.mast{background:var(--green);color:#fcf7e9}
+.mast .frame,footer .frame{display:flex;align-items:center;gap:1.3rem}
+.mast .frame{height:4rem;font-size:.86rem}
+.mast a{color:inherit;text-decoration:none}
+.brand{font:700 1.8rem var(--serif);letter-spacing:.1em}
+.mast .post{margin-left:auto;border-bottom:1px solid #a4b5a7}
+.hero{display:grid;grid-template-columns:0.86fr 1.48fr;gap:clamp(2rem,5vw,5.5rem);align-items:center;padding-block:clamp(2.5rem,6vw,5.3rem);border-bottom:1px solid var(--rule)}
+.edition,figcaption,caption{color:#595c50;font-size:.84rem}
+.edition{color:var(--red);font-weight:700;margin:0 0 1rem}
+h1,h2,h3{font-family:var(--serif);line-height:1.35;margin:0;color:var(--green)}
+h1{font-size:clamp(2.85rem,5.1vw,4.9rem);letter-spacing:-.07em;line-height:1.13}
+.intro>p:not(.edition){max-width:27em;margin:1.2rem 0 1.5rem}
+.button{display:inline-flex;align-items:center;gap:1.5rem;background:var(--green);color:white;text-decoration:none;padding:.55rem 1.1rem;font-weight:700}
+figure{margin:1.65rem 0}
+figure img{width:100%;height:auto;display:block;border:1px solid var(--rule)}
+.cover{margin:0}
+.cover img{border:0}
+figcaption{margin-top:.45rem;line-height:1.6}
+.layout{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,780px);gap:clamp(2rem,6vw,6rem);align-items:start}
+nav{position:sticky;top:1.5rem;padding-top:2rem}
+.navinner{border-left:2px solid var(--green);padding-left:1rem}
+nav h2{font:700 1rem var(--sans);margin-bottom:.55rem}
+nav a{display:block;width:fit-content;text-decoration:none;padding:.2rem 0;font-size:.92rem}
+article{min-width:0}
+section{padding:2.7rem 0;border-bottom:1px solid var(--rule)}
+section:last-child{border-bottom:none}
+h2{font-size:clamp(1.65rem,3.1vw,2.35rem);letter-spacing:-.045em}
+h3{font-size:1.28rem;margin-top:1.65rem}
+p{margin:.85rem 0}
+ol{padding-left:1.55rem}
+li{padding-left:.3rem;margin:.6rem 0}
+li::marker{font-weight:bold;color:var(--red)}
+table{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.95rem;line-height:1.65}
+caption{text-align:left;font-weight:700;margin-bottom:.35rem}
+th,td{padding:.7rem .8rem;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+thead{background:#e9ece2;color:var(--green)}
+tbody th{width:24%}
+aside{margin:1.4rem 0;background:#ececde;border-left:3px solid var(--green);padding:1rem 1.3rem}
+aside p{margin:.25rem 0 0}
+.links{display:flex;gap:.7rem 1.3rem;flex-wrap:wrap;font-weight:700}
+details{border-bottom:1px solid var(--rule);padding:.85rem 0}
+summary{color:var(--green);font-weight:700;cursor:pointer}
+footer{background:var(--green);color:#f2f1df;padding:1.3rem 0;font-size:.85rem}
+footer a{color:inherit}
+footer a:last-child{margin-left:auto}
+@media(max-width:780px){
+  .frame{width:min(100% - 2.3rem,650px)}
+  .hero,.layout{grid-template-columns:1fr;gap:1.4rem}
+  .hero{padding:2.5rem 0 1.6rem}
+  h1 br{display:none} h1 br::after{content:" "}
+  .layout{gap:0}
+  nav{position:static;padding:1.3rem 0;border-bottom:1px solid var(--rule)}
+  .navinner{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem 1rem}
+  nav h2{width:100%;margin:0}
+  section{padding:2rem 0}
+  th,td{padding:.55rem .4rem}
+  footer .frame{flex-wrap:wrap;gap:.6rem 1rem}
+}
+@media print{.mast,.button,nav,footer,.links,.skip{display:none}.hero,.layout{display:block}.frame{width:100%}.cover{max-width:60%}section{padding:1rem 0}figure,table,aside{break-inside:avoid}details>p{display:block}}
