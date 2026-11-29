@@ -2403,6 +2403,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_daily_battle_recovery_site(module);
       install_trap_immunity_sites(module);
       install_private_troop_hooks(module);
+      install_resume_frame_guard(module);
       install_loyalty_penalty_hook(module);
       install_council_plot_menu(module);
       install_soldier_type_table(module);

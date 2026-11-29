@@ -2472,6 +2472,38 @@ template <std::size_t Site> std::uint64_t ai_turn_step(void *a, void *b, void *c
   return result;
 }
 
+// The game's own crash on 「직전에서 시작하기」: a save made during another force's turn resumes
+// straight into 1BD5220, which hides the strategy frame's header (module + 2E99460, + 20 and + 28)
+// without checking that the frame exists. Resuming runs it before the frame is built, so the read at
+// 1BD5270 faults. The read now goes through a stub that skips the hiding when there is no frame.
+void install_resume_frame_guard(std::uintptr_t module) {
+  const auto at = module + 0x1BD5269;
+  // mov rax, [2E99460]; mov rcx, [rax+20h]
+  constexpr std::uint8_t expected[]{0x48, 0x8B, 0x05, 0xF0, 0x41, 0x2C, 0x01, 0x48, 0x8B, 0x48, 0x20};
+  std::uint8_t code[]{
+      0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,             // mov rax, module + 2E99460
+      0x48, 0x8B, 0x00,                               // mov rax, [rax]
+      0x48, 0x85, 0xC0,                               // test rax, rax
+      0x74, 0x12,                                     // jz no_frame
+      0x48, 0x8B, 0x48, 0x20,                         // mov rcx, [rax+20h]
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1BD5274
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // no_frame: jmp [rip] 1BD5299
+  };
+  const std::uint64_t frame = module + 0x2E99460, back = module + 0x1BD5274, skip = module + 0x1BD5299;
+  std::memcpy(code + 2, &frame, 8);
+  std::memcpy(code + 28, &back, 8);
+  std::memcpy(code + 42, &skip, 8);
+  const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
+  if (!stub) {
+    log_trait(L"이어하기 화면 틀 검사: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
+  if (!patch_jump(at, expected, stub))
+    log_trait(L"이어하기 화면 틀 검사: 연결 실패");
+}
+
 bool set_ai_turn_order(bool enabled) {
   if (enabled && !ai_turn_ready) {
     const std::array<AiTurnStep, 4> detours{&ai_turn_step<0>, &ai_turn_step<1>, &ai_turn_step<2>, &ai_turn_step<3>};
