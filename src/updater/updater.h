@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include <windows.h>
+
 // Launcher-time updater (docs/design/Auto_Update.md). Loaded into S8R_Launcher.exe as XINPUT1_3.dll,
 // it reads the latest GitHub release's signed manifest, asks the player, downloads our mods' archives
 // and writes them over the game folder before the game starts.
@@ -55,6 +57,13 @@ using Progress = std::function<bool(std::uint64_t done, std::uint64_t total)>; /
 std::expected<std::vector<std::uint8_t>, std::wstring> http_get(const std::wstring &url, std::uint64_t limit);
 std::expected<void, std::wstring> http_download(const std::wstring &url, const std::filesystem::path &file,
                                                 std::uint64_t expected_size, const Progress &progress);
+
+struct HttpReply {
+    int status = 0;
+    std::string body;
+};
+// Any status comes back as a reply; only a failure to talk to the server is an error.
+std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, const std::string &body);
 
 // --- verify.cpp (Windows CNG)
 bool verify_signature(std::span<const std::uint8_t> data, std::span<const std::uint8_t> signature);
@@ -127,5 +136,10 @@ void start_launcher_button();
 // at the next game start (game_files.json).
 std::expected<void, std::wstring> remove_mod(const std::filesystem::path &game, const std::string &id,
                                              const Version &installed);
+
+// --- report.cpp
+// The 「버그 신고」 window: the player writes what happened, sees the masked logs, and sends them as a
+// GitHub issue through our relay (tools/bug-report-worker); no login is needed.
+void open_report(HWND owner);
 
 } // namespace s8::updater

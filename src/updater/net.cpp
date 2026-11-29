@@ -29,7 +29,11 @@ struct Request {
     std::uint64_t length = 0; // 0 when the server did not say
 };
 
-std::expected<Request, std::wstring> open(const std::wstring &url) {
+constexpr wchar_t get_headers[] = L"Accept: application/vnd.github+json, application/octet-stream\r\n";
+
+// GET by default; a POST passes its headers and body and reads every status itself.
+std::expected<Request, std::wstring> open(const std::wstring &url, const wchar_t *method = L"GET",
+                                          const wchar_t *request_headers = get_headers, std::string_view body = {}) {
     URL_COMPONENTS parts{sizeof(parts)};
     wchar_t host[256]{}, path[2048]{};
     parts.lpszHostName = host;
@@ -54,12 +58,13 @@ std::expected<Request, std::wstring> open(const std::wstring &url) {
     if (!result.connection)
         return std::unexpected(last_error(L"WinHttpConnect"));
     const std::wstring object = std::wstring(path) + extra;
-    result.request.reset(WinHttpOpenRequest(result.connection.get(), L"GET", object.c_str(), nullptr,
+    result.request.reset(WinHttpOpenRequest(result.connection.get(), method, object.c_str(), nullptr,
                                             WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
     if (!result.request)
         return std::unexpected(last_error(L"WinHttpOpenRequest"));
-    constexpr wchar_t headers[] = L"Accept: application/vnd.github+json, application/octet-stream\r\n";
-    if (!WinHttpSendRequest(result.request.get(), headers, static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+    auto *data = body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char *>(body.data());
+    const auto size_of_body = static_cast<DWORD>(body.size());
+    if (!WinHttpSendRequest(result.request.get(), request_headers, static_cast<DWORD>(-1L), data, size_of_body, size_of_body, 0) ||
         !WinHttpReceiveResponse(result.request.get(), nullptr))
         return std::unexpected(last_error(L"요청"));
 
@@ -71,7 +76,7 @@ std::expected<Request, std::wstring> open(const std::wstring &url) {
     if (WinHttpQueryHeaders(result.request.get(), WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, length,
                             &size, WINHTTP_NO_HEADER_INDEX))
         result.length = std::wcstoull(length, nullptr, 10);
-    if (result.status != 200)
+    if (result.status != 200 && method == std::wstring_view(L"GET"))
         return std::unexpected(L"응답 " + std::to_wstring(result.status) + L": " + url);
     return result;
 }
@@ -93,6 +98,25 @@ std::expected<std::vector<std::uint8_t>, std::wstring> http_get(const std::wstri
         if (body.size() + read > limit)
             return std::unexpected(L"응답이 너무 큽니다: " + url);
         body.insert(body.end(), buffer, buffer + read);
+    }
+}
+
+std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, const std::string &body) {
+    constexpr wchar_t headers[] = L"Content-Type: application/json; charset=utf-8\r\nX-S8-Client: S8ModManager\r\n";
+    auto request = open(url, L"POST", headers, body);
+    if (!request)
+        return std::unexpected(request.error());
+    HttpReply reply{static_cast<int>(request->status), {}};
+    for (;;) {
+        char buffer[4096];
+        DWORD read = 0;
+        if (!WinHttpReadData(request->request.get(), buffer, sizeof(buffer), &read))
+            return std::unexpected(last_error(L"읽기"));
+        if (read == 0)
+            return reply;
+        if (reply.body.size() + read > 64 * 1024)
+            return std::unexpected(std::wstring(L"응답이 너무 큽니다."));
+        reply.body.append(buffer, read);
     }
 }
 

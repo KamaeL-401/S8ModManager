@@ -1,0 +1,12 @@
+name = "s8-bug-report"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+GITHUB_REPO = "KamaeL-401/S8ModManager"
+
+# 한 주소(IP)에서 1분에 3번까지만 받는다.
+[[ratelimits]]
+name = "REPORT_LIMIT"
+namespace_id = "8401"
+simple = { limit = 3, period = 60 }

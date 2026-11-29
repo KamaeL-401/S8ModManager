@@ -27,6 +27,7 @@
   <ItemGroup>
     <ClCompile Include="entry.cpp" />
     <ClCompile Include="net.cpp" />
+    <ClCompile Include="report.cpp" />
     <ClCompile Include="verify.cpp" />
     <ClCompile Include="manifest.cpp" />
     <ClCompile Include="apply.cpp" />

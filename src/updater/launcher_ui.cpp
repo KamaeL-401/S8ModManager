@@ -25,7 +25,7 @@ constexpr wchar_t list_class[] = L"S8ModsList";
 // Small, in the launcher's bottom-left corner (the user's choice, 2026-11-29).
 constexpr int button_width = 160, button_height = 36, corner_margin = 8;
 constexpr UINT loaded_message = WM_APP + 10, done_message = WM_APP + 11;
-constexpr int id_list = 301, id_install = 302, id_update = 303, id_remove = 304, id_close = 305, id_status = 306;
+constexpr int id_list = 301, id_install = 302, id_update = 303, id_remove = 304, id_close = 305, id_status = 306, id_report = 307;
 
 HMODULE self_module() {
     HMODULE module = nullptr;
@@ -410,6 +410,9 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
             }
             LOWORD(wparam) == id_install ? on_install(state) : LOWORD(wparam) == id_update ? on_update(state) : on_remove(state);
             return 0;
+        case id_report:
+            open_report(window);
+            return 0;
         case id_close:
             if (!state.busy)
                 DestroyWindow(window);
@@ -488,6 +491,7 @@ void open_list(HWND owner) {
     state.install = add(state.window, L"BUTTON", L"설치", BS_PUSHBUTTON, 12, height - 70, 100, 30, id_install);
     state.update = add(state.window, L"BUTTON", L"업데이트", BS_PUSHBUTTON, 120, height - 70, 100, 30, id_update);
     state.remove = add(state.window, L"BUTTON", L"제거", BS_PUSHBUTTON, 228, height - 70, 100, 30, id_remove);
+    add(state.window, L"BUTTON", L"버그 신고", BS_PUSHBUTTON, width - 236, height - 70, 100, 30, id_report);
     add(state.window, L"BUTTON", L"닫기", BS_PUSHBUTTON, width - 128, height - 70, 100, 30, id_close);
     refresh_buttons(state);
     list_open = true;
