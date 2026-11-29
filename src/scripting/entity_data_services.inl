@@ -18,7 +18,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   const auto request = *static_cast<const Request *>(data);
   const bool reading = operation == Operation::ReadEntityValue;
   const bool adding = operation == Operation::AddEntityValue;
-  if (!request.session || request.session > INT64_MAX || request.kind > 17 ||
+  if (!request.session || request.session > INT64_MAX || request.kind > 18 ||
       (reading && request.value != 0) ||
       (adding && (request.value < INT32_MIN || request.value > INT32_MAX)) ||
       (!reading && !adding && (request.value < 0 || request.value > UINT32_MAX)))
@@ -217,9 +217,6 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   }
 
   if (request.kind == 18) {
-    void *ai_world();
-    void *ai_force_of(void *city);
-    bool ai_allied(void *one, void *other);
     void *world = ai_world();
     void *other = world ? native_field<void *>(world, 0x546808 + static_cast<std::size_t>(index) * 8) : nullptr;
     void *ours = ai_force_of(record), *theirs = other ? ai_force_of(other) : nullptr;

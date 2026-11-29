@@ -385,6 +385,11 @@ std::optional<std::int64_t> invoke_officer_action_service(Operation operation, s
   return 0;
 }
 
+// Defined in ai_services.inl; declared here so entity_data_services.inl links to the same functions.
+void *ai_world();
+void *ai_force_of(void *city);
+bool ai_allied(void *one, void *other);
+
 #include "entity_data_services.inl"
 #include "political_services.inl"
 #include "ai_services.inl"
