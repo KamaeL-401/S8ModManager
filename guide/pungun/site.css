@@ -1,0 +1,34 @@
+.mast .bar { min-height: 4rem; height: auto; justify-content: space-between; }
+.global { display: flex; flex-wrap: wrap; gap: .3rem 1.6rem; position: static; align-items: center; padding: 0; border: 0; }
+.global a { color: #faf6ea; padding: .45rem 0; }
+.global a[aria-current] { text-decoration: underline; text-underline-offset: .48em; text-decoration-color: #f4cf84; text-decoration-thickness: 2px; }
+.global a:hover, .global a:focus-visible { text-decoration: underline; }
+.home h1 span { color: #887047; font-size: .67em; }
+.home .links { align-items: center; }
+.overview { padding-bottom: 3rem; }
+.overview section { padding-block: 2.4rem; }
+.pagehead { padding-block: clamp(2.5rem,6vw,5rem) 2.3rem; border-bottom: 1px solid var(--rule); }
+.pagehead > p:last-child { max-width: 46rem; font-size: 1.08rem; margin: 1rem 0 0; }
+.pagehead a { color: inherit; }
+.entries { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: 1rem 2rem; margin-top: 1.3rem; }
+.entry { display: block; padding: .95rem 0 .4rem; border-top: 2px solid #a7ae9b; text-decoration: none; }
+.entry strong { display: block; font: 700 1.4rem/1.5 var(--serif); }
+.entry span { color: var(--red); font: 1rem var(--sans); }
+.entry small { display: block; color: #444c44; font-size: .98rem; margin-top: .4rem; }
+.entry:hover { border-color: var(--green); }
+.releasebar { margin: 1rem 0; padding: .9rem 1.1rem; background: #e8ecdf; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+.detail { padding-bottom: 2rem; }
+.navinner [aria-current] { font-weight: bold; text-decoration: underline; text-decoration-color: var(--red); }
+.tablewrap { overflow-x: auto; }
+.tablewrap th, .tablewrap td { width: auto; }
+.tablewrap tbody th { min-width: 5rem; }
+details summary small { font-weight: normal; }
+@media(max-width:780px) {
+  .mast .bar { gap: .5rem 1rem; flex-wrap: wrap; padding-block: .55rem; }
+  .global { gap: .1rem .9rem; }
+  .global a { font-size: .87rem; }
+  .tablewrap th, .tablewrap td { padding: .6rem .4rem; }
+  .tablewrap table:has(th:nth-child(5)) { min-width: 33rem; }
+  .pagehead h1 { font-size: 2.8rem; }
+}
+@media print { .global { display: none; } .tablewrap { overflow: visible; } }
