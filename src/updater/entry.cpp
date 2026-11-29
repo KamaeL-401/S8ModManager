@@ -156,7 +156,7 @@ std::wstring percent_text(const Offer &offer, std::uint64_t done, std::uint64_t 
 
 // Downloads, checks and writes every offer; stops at the first failure (earlier mods stay applied,
 // each one is whole on its own).
-void download_and_apply(const fs::path &game, const ReleaseAssets &release, const std::vector<Offer> &offers) {
+std::wstring download_and_apply(const fs::path &game, const ReleaseAssets &release, const std::vector<Offer> &offers) {
     ProgressWindow window;
     const auto folder = game / L"scripts" / L"update" / L"download";
     std::error_code error;
@@ -193,6 +193,7 @@ void download_and_apply(const fs::path &game, const ReleaseAssets &release, cons
     applying = false;
     log(result);
     window.finish(result);
+    return result;
 }
 
 void run() {
@@ -247,6 +248,14 @@ DWORD WINAPI worker(void *) {
 
 } // namespace
 
+std::optional<Manifest> fetch_latest(ReleaseAssets &release) { return fetch_manifest(release); }
+
+std::wstring install_offers(const fs::path &game, const ReleaseAssets &release, const std::vector<Offer> &offers) {
+    return download_and_apply(game, release, offers);
+}
+
+bool is_game_running(const fs::path &game) { return game_running(game); }
+
 fs::path game_folder() {
     wchar_t path[MAX_PATH]{};
     GetModuleFileNameW(nullptr, path, MAX_PATH);
@@ -287,6 +296,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (_wcsicmp(std::filesystem::path(path).filename().c_str(), L"S8R_Launcher.exe") != 0)
         return TRUE;
     s8::updater::hook_launch();
+    s8::updater::start_launcher_button();
     if (HANDLE thread = CreateThread(nullptr, 0, s8::updater::worker, nullptr, 0, nullptr))
         CloseHandle(thread);
     return TRUE;

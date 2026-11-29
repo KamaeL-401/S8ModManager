@@ -79,6 +79,7 @@ switch ($Command) {
                 sha256     = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
                 summary    = [string]$summary[$mod.id]
                 remove     = @()
+                requires   = @(@($mod.dependencies) | Where-Object { $_ } | ForEach-Object { if ($_ -is [string]) { $_ } else { $_.id } })
             }
             $entry
         }

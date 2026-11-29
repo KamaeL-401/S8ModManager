@@ -1,0 +1,6 @@
+#include "resource.h"
+
+IDB_MODS_NORMAL BITMAP "res\\mods_U.bmp"
+IDB_MODS_HOVER BITMAP "res\\mods_F.bmp"
+IDB_MODS_PRESSED BITMAP "res\\mods_D.bmp"
+IDB_MODS_DISABLED BITMAP "res\\mods_X.bmp"

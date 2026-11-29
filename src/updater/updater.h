@@ -32,6 +32,7 @@ struct ManifestMod {
     std::string sha256; // lower-case hex
     std::wstring summary;
     std::vector<std::string> remove; // game-folder relative paths to delete
+    std::vector<std::string> needs; // ids that must be installed with this mod
 };
 
 struct Manifest {
@@ -113,5 +114,18 @@ private:
 
 // --- entry.cpp
 std::filesystem::path game_folder();
+std::optional<Manifest> fetch_latest(ReleaseAssets &release);
+// Downloads and applies in order with a progress window; returns the message shown at the end.
+std::wstring install_offers(const std::filesystem::path &game, const ReleaseAssets &release,
+                            const std::vector<Offer> &offers);
+bool is_game_running(const std::filesystem::path &game);
+
+// --- launcher_ui.cpp
+// Adds the 「모드 매니저」 button to the launcher (its own thread) and opens the mod list on click.
+void start_launcher_button();
+// Deletes one installed mod folder after backing it up; the manager undoes its game-file changes
+// at the next game start (game_files.json).
+std::expected<void, std::wstring> remove_mod(const std::filesystem::path &game, const std::string &id,
+                                             const Version &installed);
 
 } // namespace s8::updater

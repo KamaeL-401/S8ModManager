@@ -150,6 +150,29 @@ std::expected<void, std::wstring> apply_archive(const fs::path &game, const Offe
     return {};
 }
 
+std::expected<void, std::wstring> remove_mod(const fs::path &game, const std::string &id, const Version &installed) {
+    if (id == "s8.manager")
+        return std::unexpected(std::wstring(L"모드매니저는 지울 수 없습니다."));
+    const auto wid = widen(id);
+    const auto folder = game / L"scripts" / L"mods" / wid;
+    std::error_code error;
+    if (!fs::is_directory(folder, error) || !inside(game / L"scripts" / L"mods", folder))
+        return std::unexpected(L"설치된 폴더가 없습니다: " + wid);
+    const auto backup = game / L"scripts" / L"update" / L"backup" / (wid + L"-removed-" + widen(to_string(installed)));
+    fs::remove_all(backup, error);
+    fs::create_directories(backup, error);
+    fs::copy(folder, backup, fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
+    if (error)
+        return std::unexpected(L"백업하지 못해 지우지 않았습니다: " + widen(error.message()));
+    fs::remove_all(folder, error);
+    if (error) {
+        fs::copy(backup, folder, fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
+        return std::unexpected(std::wstring(L"지우지 못했습니다. 게임이나 다른 프로그램이 파일을 쓰고 있지 않은지 확인해 주십시오."));
+    }
+    log(L"제거: " + wid + L" " + widen(to_string(installed)) + L" (백업 " + backup.wstring() + L")");
+    return {};
+}
+
 void remove_stale_self(const fs::path &game) {
     // Only the updater's own renamed copy; other .old files are not ours.
     auto old = game / self_path().filename();

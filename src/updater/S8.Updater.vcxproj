@@ -31,6 +31,9 @@
     <ClCompile Include="manifest.cpp" />
     <ClCompile Include="apply.cpp" />
     <ClCompile Include="dialog.cpp" />
+    <ClCompile Include="launcher_ui.cpp" />
+    <ResourceCompile Include="updater.rc" />
+    <ClInclude Include="resource.h" />
     <ClCompile Include="..\platform\windows\hook.cpp" />
     <ClInclude Include="updater.h" />
     <ClInclude Include="release_key.h" />

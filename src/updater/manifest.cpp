@@ -90,6 +90,10 @@ std::expected<Manifest, std::wstring> parse_manifest(std::span<const std::uint8_
             for (const auto &path : item["remove"])
                 if (path.is_string())
                     mod.remove.push_back(path.get<std::string>());
+        if (item.contains("requires") && item["requires"].is_array())
+            for (const auto &id : item["requires"])
+                if (id.is_string() && safe_id(id.get<std::string>()))
+                    mod.needs.push_back(id.get<std::string>());
         manifest.mods.push_back(std::move(mod));
     }
     return manifest;
