@@ -19,6 +19,7 @@
 #include <cstring>
 #include <deque>
 #include <cwchar>
+#include <cwctype>
 #include <cstdio>
 #include <expected>
 #include <filesystem>
@@ -43,12 +44,19 @@
 #include <psapi.h>
 #include <bcrypt.h>
 #include <d3d11.h>
+#include <d3d11_1.h>
 #include <d3dcompiler.h>
+#include <d2d1.h>
+#include <dwrite.h>
+#include <imm.h>
 #include <wrl/client.h>
 #include <CommCtrl.h>
 #include <intrin.h>
 
 #pragma comment(lib, "Comctl32.lib")
+#pragma comment(lib, "d2d1.lib")
+#pragma comment(lib, "dwrite.lib")
+#pragma comment(lib, "imm32.lib")
 
 extern "C" int S8ScriptDispatch(const s8::scripting::EngineApi *, s8::scripting::Event, int, int);
 
@@ -2106,17 +2114,21 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return;
     }
     const auto hook = ui_detail::create_hook(target, reinterpret_cast<void *>(&cheat_monthly_apply));
-    if (!hook || ui_detail::enable_hook(*hook) != 0) {
+    if (hook)
+      cheat_monthly_apply_hook = *hook; // 켜기 전에: 치트 창 스레드가 곧바로 부를 수 있다
+    if (!hook || ui_detail::enable_hook(cheat_monthly_apply_hook) != 0) {
       log_trait(L"매월 평정 적용 함수 연결 실패");
       return;
     }
-    cheat_monthly_apply_hook = *hook;
     log_trait(L"매월 평정 적용 함수 연결");
   }
+
+#include "palette_overlay.inl"
 
   void tick_deferred_hooks(std::uintptr_t module) {
     if (!module)
       return;
+    tick_palette_overlay();
     if (!cheat_monthly_apply_tried)
       install_cheat_monthly_apply();
     bool cheat = overlay_cheat() != nullptr;
@@ -2144,11 +2156,12 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       }
       entry.installed = true;
       const auto hook = ui_detail::create_hook(const_cast<std::uint8_t *>(target), entry.detour);
-      if (!hook || ui_detail::enable_hook(*hook) != 0) {
+      if (hook)
+        *entry.hook = *hook; // 켜기 전에: 다른 스레드가 곧바로 부를 수 있다
+      if (!hook || ui_detail::enable_hook(*entry.hook) != 0) {
         log_trait(std::wstring(entry.name) + L" 연결 실패");
         continue;
       }
-      *entry.hook = *hook;
       if (on_cheat)
         log_trait(std::wstring(entry.name) + L": 통합 치트 연결 위에 얹음");
     }
