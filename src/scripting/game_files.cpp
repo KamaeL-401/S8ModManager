@@ -534,6 +534,19 @@ namespace s8::scripting {
           usable = false;
         } else if (owner != applied.end() && is_ours(mod, change)) {
           continue;
+        } else if (owner != applied.end() && fs::is_regular_file(mod.directory / change.file) && restore(*owner)) {
+          // An earlier version of this mod changed the file differently (the mod was updated):
+          // the game's own state is back, so the new version applies as on a first run.
+          log(wide(mod.id) + L": " + change.target.wstring() + L" 을(를) 예전 판에서 되돌리고 새 판으로 다시 바꿉니다.");
+          applied.erase(owner);
+          save_applied(applied);
+          if (is_games(mod, change)) {
+            missing.push_back(&change);
+          } else {
+            log(wide(mod.id) + L": " + change.target.wstring() +
+                L" 이(가) 게임 원본 상태가 아니거나 모드 파일이 없습니다. 스팀 무결성 검사 뒤 다시 켜십시오.");
+            usable = false;
+          }
         } else if (!fs::is_regular_file(mod.directory / change.file) || !is_games(mod, change)) {
           log(wide(mod.id) + L": " + change.target.wstring() +
               L" 이(가) 게임 원본 상태가 아니거나 모드 파일이 없습니다. 스팀 무결성 검사 뒤 다시 켜십시오.");

@@ -133,6 +133,10 @@ std::vector<Installed> read_installed(const std::filesystem::path &game, const M
     return installed;
 }
 
+bool wants_update(const ManifestMod &mod, const Installed &have) {
+    return mod.version > have.version || (mod.version == have.version && mod.api != have.api);
+}
+
 std::vector<Offer> choose_offers(const Manifest &manifest, const std::vector<Installed> &installed,
                                  const std::vector<std::pair<std::string, std::string>> &skipped) {
     const auto find_installed = [&](const std::string &id) {
@@ -150,7 +154,7 @@ std::vector<Offer> choose_offers(const Manifest &manifest, const std::vector<Ins
     std::vector<Offer> offers;
     for (const auto &mod : manifest.mods) {
         const auto have = find_installed(mod.id);
-        if (have == installed.end() || !(mod.version > have->version))
+        if (have == installed.end() || !wants_update(mod, *have))
             continue;
         if (mod.api != api) {
             log(L"규약이 맞지 않아 넘김: " + widen(mod.id) + L" 규약 " + std::to_wstring(mod.api));

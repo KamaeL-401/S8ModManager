@@ -83,6 +83,9 @@ struct Installed {
     Version version;
     int api = 0;
 };
+// True when the release's copy should replace the installed one: a higher version, or the same version
+// rebuilt for another API (11-28 rebuilt several mods at API 23 without raising their numbers).
+bool wants_update(const ManifestMod &mod, const Installed &have);
 std::vector<Installed> read_installed(const std::filesystem::path &game, const Manifest &manifest);
 // Applies the API rules (5장 4): returns the offers to show, or an empty list with a reason in the log.
 std::vector<Offer> choose_offers(const Manifest &manifest, const std::vector<Installed> &installed,

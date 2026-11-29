@@ -265,6 +265,7 @@ void fill_rows(ListState &state) {
                      latest = version_text(row.mod.version);
         std::wstring status = !row.installed ? L"설치 안 됨"
                               : row.mod.version > row.installed->version ? L"새 판 있음"
+                              : wants_update(row.mod, *row.installed)     ? L"다시 받아야 함"
                                                                           : L"최신";
         LVITEMW item{LVIF_TEXT};
         item.iItem = index;
@@ -285,7 +286,7 @@ const Row *selected(const ListState &state) {
 void refresh_buttons(ListState &state) {
     const Row *row = state.busy ? nullptr : selected(state);
     EnableWindow(state.install, row && !row->installed);
-    EnableWindow(state.update, row && row->installed && row->mod.version > row->installed->version);
+    EnableWindow(state.update, row && row->installed && wants_update(row->mod, *row->installed));
     EnableWindow(state.remove, row && row->installed && row->mod.id != "s8.manager");
 }
 
