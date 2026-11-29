@@ -229,7 +229,8 @@ void *work_officer(std::uint16_t id) {
 // The game's settings (685840 gives them, built once from the game's parameters) hold how many officers a city
 // may order in a quarter at +3B38 (default 10). Everything that counts orders reads it there: the work-order
 // window (1E9EFC0 greys 「결정」 past it, 1E9EBDF), the computer governor (1452461) and the rest (1357342,
-// 1E89E26, 1EA0883). Pungun allows 12. It is raised before anything that reads it, never lowered.
+// 1E89E26, 1EA0883). Pungun allows 12. It is raised before anything that reads it, never lowered: a cheat that
+// sets it higher keeps its value, and the mod deals up to it (ReadWorkOrderLimit).
 constexpr int work_order_limit = 12;
 
 int &work_order_limit_field() {
@@ -737,6 +738,9 @@ std::optional<std::int64_t> invoke_work_order_service(Operation operation, std::
     return work_balance_bias + reinterpret_cast<std::int32_t (*)(void *, std::uint32_t, std::uint32_t)>(
                                    native_ui_module + 0x17A74B0)(city, native_field<std::uint16_t>(city, 0xD2) + gain, 1);
   }
+  case Operation::ReadWorkOrderLimit:
+    raise_work_order_limit();
+    return work_order_limit_field();
   case Operation::ReadOfficerSalary: {
     void *officer = target <= 5200 ? work_officer(static_cast<std::uint16_t>(target)) : nullptr;
     return officer ? reinterpret_cast<std::uint16_t (*)(void *)>(native_ui_module + 0x170C350)(officer) : 0;
@@ -1201,9 +1205,9 @@ void install_work_research_tab(std::uintptr_t module) {
       {0x138D6B0, {reinterpret_cast<void *>(&native_work_result), &work_result_hook}},
       {0x15B3620, {reinterpret_cast<void *>(&native_work_coop), &work_coop_hook}},
       {0x1796340, {reinterpret_cast<void *>(&native_work_facility), &work_facility_hook}},
-      {0x17963C0, {reinterpret_cast<void *>(&native_work_rate), &work_rate_hook}},
-      {0x1726190, {reinterpret_cast<void *>(&native_work_commit), &work_commit_hook}},
-      {0x1C80A90, {reinterpret_cast<void *>(&native_work_evaluate), &work_evaluate_hook}}};
+      {0x17963C0, {reinterpret_cast<void *>(&native_work_rate), &work_rate_hook}}};
+  // 1726190(native_work_commit)·1C80A90(native_work_evaluate) are taken in tick_deferred_hooks: the cheat's
+  // 「매월 평정」 checks and takes those two heads, so with it on they wait for the cheat to go first.
   for (const auto &[rva, binding] : bindings)
     if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + rva), binding.first)) {
       *binding.second = *hook;

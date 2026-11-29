@@ -172,6 +172,9 @@ public sealed unsafe partial class GameWorld
         return answer == 0 ? 0 : (int)(answer - (1L << 32)); // the balance comes up by 2^32: it may be below zero
     }
 
+    // 도시 하나가 분기에 명할 수 있는 장수 수. 기본 12, 치트가 더 키웠으면 그 값.
+    public int ReadWorkOrderLimit() => (int)Native.Call(Operation.ReadWorkOrderLimit, 0, 0, null, 0);
+
     public int ReadOfficerSalary(ushort officer) => (int)Native.Call(Operation.ReadOfficerSalary, officer, 0, null, 0);
 
     // The officer's order for the quarter: a work or a 단련, not both.

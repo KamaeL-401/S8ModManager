@@ -12,6 +12,7 @@ namespace s8::scripting {
     int (*create)(void *target, void *detour, void **original);
     int (*enable)(void *target);
     int (*disable)(void *target);
+    int (*remove)(void *target); // disables if needed and forgets the hook, so it can be created again
   };
 
   struct UiPublication {

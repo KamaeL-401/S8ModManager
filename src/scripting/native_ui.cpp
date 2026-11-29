@@ -80,6 +80,10 @@ namespace s8::scripting {
     int disable_hook(const Hook &hook) {
       return hooks.disable(hook.target);
     }
+
+    int remove_hook(const Hook &hook) {
+      return hooks.remove ? hooks.remove(hook.target) : -1;
+    }
   } // namespace ui_detail
 
   namespace {
@@ -1981,6 +1985,18 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return GetModuleHandleW(name.c_str());
     }
 
+    // The cheat's 「매월 평정」 setting, kept in monthly_council.ini beside it ([Council] Monthly=1 is on).
+    bool cheat_monthly_council() {
+      std::array<wchar_t, MAX_PATH> path{};
+      const HMODULE cheat = overlay_cheat();
+      const DWORD length = cheat ? GetModuleFileNameW(cheat, path.data(), MAX_PATH) : 0;
+      if (!length || length >= MAX_PATH)
+        return false;
+      std::wstring name(path.data(), length);
+      name = name.substr(0, name.find_last_of(L'\\') + 1) + L"monthly_council.ini";
+      return GetPrivateProfileIntW(L"Council", L"Monthly", 0, name.c_str()) != 0;
+    }
+
 #include "native_slider.inl"
 #include "native_canvas.inl"
 #include "native_menus.inl"
@@ -2022,11 +2038,14 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
   // Function heads the cheat's 「추가 기재」 also hooks. With the cheat loaded each waits
   // until the cheat's jump is there, then goes on top of it (MinHook follows that jump),
   // so both run; without the cheat they are taken on the first tick.
+  // A monthly head belongs to the cheat's 「매월 평정」 instead: it waits only while that setting is on, and
+  // the 「추가 기재」 heads going in do not let it go.
   struct DeferredHook {
     std::uintptr_t rva;
     void *detour;
     ui_detail::Hook *hook;
     const wchar_t *name;
+    bool monthly = false;
     bool installed = false, wait_logged = false;
   };
 
@@ -2044,25 +2063,80 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
        &tactic_target_check_hook, L"전법 대상 환경"},
       {0x1394C10, reinterpret_cast<void *>(&battle_move_cost), &move_cost_hook, L"이동 비용"},
       {0x1E11A90, reinterpret_cast<void *>(&build_tactic_range), &tactic_range_hook, L"전법 범위"},
+      {0x1726190, reinterpret_cast<void *>(&native_work_commit), &work_commit_hook, L"임무 확정", true},
+      {0x1C80A90, reinterpret_cast<void *>(&native_work_evaluate), &work_evaluate_hook, L"임무 분기 평가", true},
   };
+
+  // The cheat's 「매월 평정 실시」 checkbox calls its apply (hid.dll +145330, cl = on) the moment it is ticked, and
+  // that checks the two monthly heads before patching or restoring them. Our hooks come off just before, so it
+  // finds the game's own bytes; the next tick puts them back (on top of its jump when it is on).
+  constexpr std::uintptr_t cheat_monthly_apply_rva = 0x145330;
+  constexpr std::uint8_t cheat_monthly_apply_head[]{0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x56, 0x41,
+                                                    0x57, 0x48, 0x8D, 0x6C, 0x24, 0xD1, 0x48, 0x81};
+  ui_detail::Hook cheat_monthly_apply_hook{};
+  bool cheat_monthly_apply_tried = false;
+  std::atomic<bool> cheat_monthly_applying = false; // the ticks leave the monthly heads alone meanwhile
+  std::atomic<bool> cheat_monthly_applied = false; // once it has run, the heads are as it left them: no more waiting
+
+  std::uintptr_t cheat_monthly_apply(std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+    cheat_monthly_applying.store(true, std::memory_order_release);
+    for (auto &entry : deferred_hooks)
+      if (entry.monthly && entry.installed) {
+        if (entry.hook->target && ui_detail::remove_hook(*entry.hook) != 0)
+          log_trait(std::wstring(entry.name) + L": 매월 평정 적용 전 떼기 실패");
+        *entry.hook = {};
+        entry.installed = entry.wait_logged = false;
+      }
+    const auto result =
+        reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+            cheat_monthly_apply_hook.original)(a, b, c, d);
+    cheat_monthly_applied.store(true, std::memory_order_release);
+    cheat_monthly_applying.store(false, std::memory_order_release);
+    return result;
+  }
+
+  void install_cheat_monthly_apply() {
+    cheat_monthly_apply_tried = true;
+    const auto cheat = reinterpret_cast<const std::uint8_t *>(overlay_cheat());
+    if (!cheat)
+      return;
+    auto *target = const_cast<std::uint8_t *>(cheat + cheat_monthly_apply_rva);
+    if (!std::equal(std::begin(cheat_monthly_apply_head), std::end(cheat_monthly_apply_head), target)) {
+      log_trait(L"매월 평정 적용 함수: 치트 판이 달라 걸지 않음");
+      return;
+    }
+    const auto hook = ui_detail::create_hook(target, reinterpret_cast<void *>(&cheat_monthly_apply));
+    if (!hook || ui_detail::enable_hook(*hook) != 0) {
+      log_trait(L"매월 평정 적용 함수 연결 실패");
+      return;
+    }
+    cheat_monthly_apply_hook = *hook;
+    log_trait(L"매월 평정 적용 함수 연결");
+  }
 
   void tick_deferred_hooks(std::uintptr_t module) {
     if (!module)
       return;
+    if (!cheat_monthly_apply_tried)
+      install_cheat_monthly_apply();
     bool cheat = overlay_cheat() != nullptr;
     // Once the cheat has taken one of these heads its 「추가 기재」 is in; the heads it
     // left alone are not its sites, so they are taken now.
     if (cheat)
       for (const auto &entry : deferred_hooks)
-        if (entry.installed && reinterpret_cast<const std::uint8_t *>(module + entry.rva)[0] == 0xE9 &&
-            entry.wait_logged)
+        if (!entry.monthly && entry.installed &&
+            reinterpret_cast<const std::uint8_t *>(module + entry.rva)[0] == 0xE9 && entry.wait_logged)
           cheat = false;
+    std::optional<bool> monthly;
     for (auto &entry : deferred_hooks) {
-      if (entry.installed)
+      if (entry.installed || (entry.monthly && cheat_monthly_applying.load(std::memory_order_acquire)))
         continue;
+      if (entry.monthly && !monthly)
+        monthly = !cheat_monthly_applied.load(std::memory_order_acquire) && overlay_cheat() && cheat_monthly_council();
+      const bool waits = entry.monthly ? *monthly : cheat;
       const auto target = reinterpret_cast<const std::uint8_t *>(module + entry.rva);
-      const bool on_cheat = cheat && target[0] == 0xE9;
-      if (cheat && !on_cheat) {
+      const bool on_cheat = waits && target[0] == 0xE9;
+      if (waits && !on_cheat) {
         if (!entry.wait_logged)
           log_trait(std::wstring(entry.name) + L": 통합 치트가 먼저 걸도록 기다림");
         entry.wait_logged = true;

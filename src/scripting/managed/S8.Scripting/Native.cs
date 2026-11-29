@@ -251,7 +251,8 @@ internal enum Operation
     PlayEventTalk,
     PlayChronicleScene,
     ShowChronicleResult,
-    HoldChronicleScreen
+    HoldChronicleScreen,
+    ReadWorkOrderLimit
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -309,7 +310,7 @@ public static unsafe class Native
             Operation.WatchInspectionCost or Operation.AddInspectionCost or
             Operation.WatchRecruitment or Operation.TakeRecruits or Operation.ReadOfficerTroopCapacity or
             Operation.SetOfficerPrivates or Operation.ReadWorkGain or Operation.ReadCityWorkBalance or
-            Operation.ReadOfficerSalary or Operation.SetWorkOrder or
+            Operation.ReadOfficerSalary or Operation.SetWorkOrder or Operation.ReadWorkOrderLimit or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
             Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea
                 => NativeCapability.GameData,

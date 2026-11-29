@@ -386,7 +386,9 @@ namespace s8::scripting {
     ShowChronicleResult,
     // 모드 각본이 도는 동안 연의전 화면이 목록으로 돌아가지 않게 붙든다: target = 칸, argument 1 붙듦·0 놓음.
     // 붙든 채 판이 바뀌면 저절로 풀린다.
-    HoldChronicleScreen
+    HoldChronicleScreen,
+    // 도시 하나가 분기에 명할 수 있는 장수 수(게임 설정 +3B38). 12 아래면 12로 올린 뒤 돌려준다(치트가 키운 값은 그대로).
+    ReadWorkOrderLimit
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

@@ -131,6 +131,7 @@ namespace {
       return status;
     };
     hooks.disable = [](void *target) { return s8::platform::windows::disable_hook({target, nullptr}); };
+    hooks.remove = [](void *target) { return s8::platform::windows::remove_hook({target, nullptr}); };
     return attach_native_ui(hooks);
   }
 

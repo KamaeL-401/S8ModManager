@@ -10,8 +10,8 @@ namespace S8.Titles;
 // - 건설 몫(공사 중인 건설 카드)은 두 쪽 모두 넣는다: AI 장수도 건설에 지원한다(ConstructionDuty).
 public sealed partial class TitleMod
 {
-    // 도시 하나가 분기에 명할 수 있는 장수 수(네이티브 work_order_limit 과 같다).
-    private const int WorkOrderLimit = 12;
+    // 도시 하나가 분기에 명할 수 있는 장수 수: 게임 설정값(풍운은 12 로 올리고, 치트가 더 키웠으면 그 값).
+    private int WorkOrderLimit => World.ReadWorkOrderLimit();
 
     // 임명 한 건의 도시 금(게임 설정 685840() +0x26C 의 기본값. 창의 1E9EFC0 이 임명 수 × 이 값을 도시 금과 견준다).
     private const int WorkOrderCost = 50;
