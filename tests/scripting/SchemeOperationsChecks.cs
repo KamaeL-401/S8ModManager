@@ -45,6 +45,14 @@ internal static class SchemeOperationsChecks
         var empty = SchemeOpsState.Empty;
         var ready = Ready();
 
+        // 감점 회복: 간격으로 나눠떨어지는 달에만 1씩, 0 아래로는 안 내려간다.
+        var penalties = new Dictionary<ushort, int> { [201] = 3, [202] = 1, [203] = 0 };
+        Expect(ReferenceEquals(SchemeOperations.RecoverPenalties(penalties, 2401, 3), penalties), "회복 달이 아닌데 감점이 바뀝니다.");
+        var recovered = SchemeOperations.RecoverPenalties(penalties, 2400, 3);
+        Expect(recovered[201] == 2 && recovered[202] == 0 && recovered[203] == 0, "감점이 1씩 풀리지 않습니다.");
+        Expect(penalties[201] == 3, "감점 회복이 원래 표를 바꿉니다.");
+        checks += 3;
+
         // 사용 조건
         Expect(Check(ready, empty) is null, "조건을 갖췄는데 이간을 쓸 수 없습니다.");
         Expect(Check(ready, empty, authority: false) is not null, "권한 없이 이간을 쓸 수 있습니다.");
