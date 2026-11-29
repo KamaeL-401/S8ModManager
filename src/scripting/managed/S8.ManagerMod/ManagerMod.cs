@@ -18,6 +18,7 @@ public sealed class ManagerMod : ScriptMod
     private ModCatalog catalog = null!;
     private const int DeveloperRow = 0x7000;
     private const int UpdateRow = 0x7001;
+    private const int CheatLinkRow = 0x7002;
 
     protected override void OnLoad() => Refresh();
 
@@ -37,6 +38,9 @@ public sealed class ManagerMod : ScriptMod
         rows.Insert(1, new OptionRow(UpdateRow, "자동 업데이트",
             "【자동 업데이트】\n켜 두면 런처를 켤 때 설치된 우리 모드의 새 판을 확인해\n묻지 않고 받아 적용합니다. 받는 동안 진행 창이 뜹니다.\n\n끄면 확인하지 않습니다. 설치·제거는 런처의 모드 매니저 단추에서 합니다.",
             Toggle, UpdateCheck.IsOn(Context.GameDirectory) ? 1 : 0));
+        rows.Insert(2, new OptionRow(CheatLinkRow, "통합치트 연결",
+            "【통합치트 연결】\n켜 두면 명령 팔레트(컨트롤+F)에서 통합치트의 설정도 찾아 바꿉니다.\n이를 위해 통합치트의 그리기 함수(평정 설정 창 포함)에 연결합니다.\n\n끊김이 느껴지면 꺼 보십시오. 바꾼 값은 게임을 다시 켤 때 적용됩니다.",
+            Toggle, CheatLink.IsOn(Context.GameDirectory) ? 1 : 0));
         SetOptionsTab("모드", rows, Changed);
     }
 
@@ -68,6 +72,11 @@ public sealed class ManagerMod : ScriptMod
         if (action == UpdateRow)
         {
             UpdateCheck.Set(Context.GameDirectory, choice == 1);
+            return;
+        }
+        if (action == CheatLinkRow)
+        {
+            CheatLink.Set(Context.GameDirectory, choice == 1);
             return;
         }
         var mod = catalog.Mods[action];

@@ -1553,7 +1553,6 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       script_callback_event = event;
 
       const auto status = static_cast<scripting::Status>(S8ScriptDispatch(&api, event, owner, action));
-
       const bool success = status == scripting::Status::Ready;
       script_callback_event = previous;
 
@@ -2054,23 +2053,30 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     ui_detail::Hook *hook;
     const wchar_t *name;
     bool monthly = false;
+    // Taken only while an enabled mod subscribes to this event; a disabled mod never does,
+    // so the cheat keeps the game's own bytes at its 「추가 기재」 code check.
+    const std::atomic<unsigned> *watchers = nullptr, *other_watchers = nullptr;
     bool installed = false, wait_logged = false;
+    // Taken off for the cheat's code check: goes back only on top of its jump, or after a while.
+    std::atomic<std::uint64_t> yielded_until{0};
   };
 
   DeferredHook deferred_hooks[]{
       {0x1E25D00, reinterpret_cast<void *>(&normal_attack_range), &normal_attack_range_hook, L"일반 공격 사거리"},
       {0x1D6DA30, reinterpret_cast<void *>(&apply_tactic_effect<abnormal_state_end_hook>), &abnormal_state_end_hook,
-       L"상태 이상 종료"},
-      {0x1D6EB80, reinterpret_cast<void *>(&create_tactic_effect), &tactic_effect_factory_hook, L"전법 효과 생성"},
-      {0x1E11330, reinterpret_cast<void *>(&check_tactic_recipient), &tactic_recipient_hook, L"전법 대상 판정"},
+       L"상태 이상 종료", false, &tactic_receive_watchers, &tactic_area_watchers},
+      {0x1D6EB80, reinterpret_cast<void *>(&create_tactic_effect), &tactic_effect_factory_hook, L"전법 효과 생성", false,
+       &tactic_environment_watchers},
+      {0x1E11330, reinterpret_cast<void *>(&check_tactic_recipient), &tactic_recipient_hook, L"전법 대상 판정", false,
+       &tactic_receive_watchers},
       {0x1E2A110, reinterpret_cast<void *>(&ambush_status), &ambush_status_hook, L"복병 상태"},
       {0x1392070, reinterpret_cast<void *>(&show_trap_detection), &trap_detect_hook, L"함정 간파 표시"},
       {0x1392230, reinterpret_cast<void *>(&check_trap_immunity), &trap_immunity_hook, L"함정 면역"},
       {0x1E0F3D0, reinterpret_cast<void *>(&prepare_tactic_effects), &tactic_prepare_hook, L"전법 효과 준비"},
       {0x1E108D0, reinterpret_cast<void *>(&check_tactic_environment<tactic_target_check_hook>),
-       &tactic_target_check_hook, L"전법 대상 환경"},
+       &tactic_target_check_hook, L"전법 대상 환경", false, &tactic_environment_watchers},
       {0x1394C10, reinterpret_cast<void *>(&battle_move_cost), &move_cost_hook, L"이동 비용"},
-      {0x1E11A90, reinterpret_cast<void *>(&build_tactic_range), &tactic_range_hook, L"전법 범위"},
+      {0x1E11A90, reinterpret_cast<void *>(&build_tactic_range), &tactic_range_hook, L"전법 범위", false, &tactic_area_watchers},
       {0x1726190, reinterpret_cast<void *>(&native_work_commit), &work_commit_hook, L"임무 확정", true},
       {0x1C80A90, reinterpret_cast<void *>(&native_work_evaluate), &work_evaluate_hook, L"임무 분기 평가", true},
   };
@@ -2078,7 +2084,6 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
   // The cheat's 「매월 평정 실시」 checkbox calls its apply (hid.dll +145330, cl = on) the moment it is ticked, and
   // that checks the two monthly heads before patching or restoring them. Our hooks come off just before, so it
   // finds the game's own bytes; the next tick puts them back (on top of its jump when it is on).
-  constexpr std::uintptr_t cheat_monthly_apply_rva = 0x145330;
   constexpr std::uint8_t cheat_monthly_apply_head[]{0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x56, 0x41,
                                                     0x57, 0x48, 0x8D, 0x6C, 0x24, 0xD1, 0x48, 0x81};
   ui_detail::Hook cheat_monthly_apply_hook{};
@@ -2103,12 +2108,14 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     return result;
   }
 
+#include "palette_cheat.inl"
+
   void install_cheat_monthly_apply() {
     cheat_monthly_apply_tried = true;
-    const auto cheat = reinterpret_cast<const std::uint8_t *>(overlay_cheat());
+    const auto cheat = cheat_palette::known_module();
     if (!cheat)
       return;
-    auto *target = const_cast<std::uint8_t *>(cheat + cheat_monthly_apply_rva);
+    auto *target = cheat->base + cheat->layout->monthly_apply;
     if (!std::equal(std::begin(cheat_monthly_apply_head), std::end(cheat_monthly_apply_head), target)) {
       log_trait(L"매월 평정 적용 함수: 치트 판이 달라 걸지 않음");
       return;
@@ -2123,14 +2130,68 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     log_trait(L"매월 평정 적용 함수 연결");
   }
 
+  // The cheat's 「추가 기재」 checks each head it patches (hid.dll +174510 on V1.14) and refuses
+  // the whole setting when our hook is there. A head of ours it is about to check comes off
+  // first; the tick puts it back on top of the cheat's jump.
+  constexpr std::uint8_t cheat_save_original_head[]{0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41,
+                                                    0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0x6C};
+  constexpr std::uint64_t cheat_yield_ms = 5000;
+  ui_detail::Hook cheat_save_original_hook{};
+  bool cheat_save_original_tried = false;
+  std::mutex deferred_hooks_lock;
+
+  std::uintptr_t cheat_save_original(std::uintptr_t list, std::uintptr_t address, std::uintptr_t expected,
+                                     std::uintptr_t base) {
+    {
+      std::lock_guard guard(deferred_hooks_lock);
+      for (auto &entry : deferred_hooks)
+        if (entry.installed && native_ui_module + entry.rva == address) {
+          if (entry.hook->target && ui_detail::remove_hook(*entry.hook) != 0) {
+            log_trait(std::wstring(entry.name) + L": 통합 치트 검사 전 떼기 실패");
+            continue;
+          }
+          *entry.hook = {};
+          entry.installed = entry.wait_logged = false;
+          entry.yielded_until.store(GetTickCount64() + cheat_yield_ms, std::memory_order_release);
+          log_trait(std::wstring(entry.name) + L": 통합 치트 검사 전에 뗌");
+        }
+    }
+    return reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+        cheat_save_original_hook.original)(list, address, expected, base);
+  }
+
+  void install_cheat_save_original() {
+    cheat_save_original_tried = true;
+    const auto cheat = cheat_palette::known_module();
+    if (!cheat || !cheat->layout->save_original)
+      return;
+    auto *target = cheat->base + cheat->layout->save_original;
+    if (!std::equal(std::begin(cheat_save_original_head), std::end(cheat_save_original_head), target)) {
+      log_trait(L"추가 기재 검사 함수: 치트 판이 달라 걸지 않음");
+      return;
+    }
+    const auto hook = ui_detail::create_hook(target, reinterpret_cast<void *>(&cheat_save_original));
+    if (hook)
+      cheat_save_original_hook = *hook;
+    if (!hook || ui_detail::enable_hook(cheat_save_original_hook) != 0) {
+      log_trait(L"추가 기재 검사 함수 연결 실패");
+      return;
+    }
+    log_trait(L"추가 기재 검사 함수 연결");
+  }
+
 #include "palette_overlay.inl"
 
   void tick_deferred_hooks(std::uintptr_t module) {
     if (!module)
       return;
+    cheat_palette::initialize();
     tick_palette_overlay();
     if (!cheat_monthly_apply_tried)
       install_cheat_monthly_apply();
+    if (!cheat_save_original_tried)
+      install_cheat_save_original();
+    std::lock_guard guard(deferred_hooks_lock);
     bool cheat = overlay_cheat() != nullptr;
     // Once the cheat has taken one of these heads its 「추가 기재」 is in; the heads it
     // left alone are not its sites, so they are taken now.
@@ -2141,12 +2202,19 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
           cheat = false;
     std::optional<bool> monthly;
     for (auto &entry : deferred_hooks) {
-      if (entry.installed || (entry.monthly && cheat_monthly_applying.load(std::memory_order_acquire)))
+      if (entry.installed || (entry.monthly && cheat_monthly_applying.load(std::memory_order_acquire)) ||
+          (entry.watchers && entry.watchers->load(std::memory_order_relaxed) == 0 &&
+           (!entry.other_watchers || entry.other_watchers->load(std::memory_order_relaxed) == 0)))
         continue;
       if (entry.monthly && !monthly)
-        monthly = !cheat_monthly_applied.load(std::memory_order_acquire) && overlay_cheat() && cheat_monthly_council();
-      const bool waits = entry.monthly ? *monthly : cheat;
+        monthly = !cheat_monthly_applied.load(std::memory_order_acquire) && cheat_palette::known_module() && cheat_monthly_council();
       const auto target = reinterpret_cast<const std::uint8_t *>(module + entry.rva);
+      if (const auto until = entry.yielded_until.load(std::memory_order_acquire)) {
+        if (target[0] != 0xE9 && GetTickCount64() < until)
+          continue; // the cheat checked this head and is about to patch it
+        entry.yielded_until.store(0, std::memory_order_release);
+      }
+      const bool waits = entry.monthly ? *monthly : cheat;
       const bool on_cheat = waits && target[0] == 0xE9;
       if (waits && !on_cheat) {
         if (!entry.wait_logged)

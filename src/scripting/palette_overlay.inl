@@ -135,6 +135,10 @@ void apply_palette_changes() {
     pending.swap(palette_list.pending);
   }
   for (const auto &change : pending) {
+    if (change.owner == cheat_palette::owner) {
+      cheat_palette::request(change.action, change.value);
+      continue;
+    }
     const auto tab = std::ranges::find_if(option_tab_order, [&](const auto *t) { return t->owner == change.owner; });
     if (tab == option_tab_order.end())
       continue;
@@ -165,6 +169,27 @@ void refresh_palette_items() {
       item.initials = palette_initials(item.name);
       items.push_back(std::move(item));
     }
+  if (cheat_palette::bound.load(std::memory_order_acquire)) {
+    cheat_palette::Values values;
+    {
+      std::lock_guard lock(cheat_palette::state_lock);
+      values = cheat_palette::latest;
+    }
+    for (size_t i = 0; i < values.size(); ++i) {
+      if (values[i] < 0)
+        continue;
+      PaletteItem item;
+      item.owner = cheat_palette::owner;
+      item.action = static_cast<int>(i);
+      item.current = values[i];
+      item.name = cheat_palette::settings[i].name;
+      item.source = cheat_palette::source_name;
+      item.choices = {L"꺼짐", L"켜짐"};
+      item.key = palette_fold(item.name + item.source) + L"종합치트hid.dll";
+      item.initials = palette_initials(item.name);
+      items.push_back(std::move(item));
+    }
+  }
   std::lock_guard guard(palette.text_lock);
   if (!palette_list.pending.empty())
     return; // 아직 알리지 않은 바꾸기가 있으면 다음 틱에 베낀다
@@ -700,6 +725,10 @@ void draw_palette(IDXGISwapChain *chain) {
 
 HRESULT STDMETHODCALLTYPE palette_present(IDXGISwapChain *chain, UINT interval, UINT flags) {
   poll_palette_keys();
+  static std::atomic<bool> was_open = false;
+  const bool open = palette.open.load(std::memory_order_acquire);
+  if (!was_open.exchange(open) && open)
+    cheat_palette::scan();
   if (!palette.window.load(std::memory_order_acquire)) {
     DXGI_SWAP_CHAIN_DESC desc{};
     if (SUCCEEDED(chain->GetDesc(&desc)))

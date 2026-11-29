@@ -116,6 +116,13 @@ bool set_secondary_jewels(const domain::SecondaryJewelMask& mask, std::uintptr_t
             return false;
         }
         installed = true;
+    } else {
+        // No forced jewel: the game's own bytes go back, so the cheat's code check at this
+        // head finds them again. The hook stays created and is enabled again when needed.
+        const auto status = any ? platform::windows::enable_hook(hook) : platform::windows::disable_hook(hook);
+        if (status != MH_OK && status != (any ? MH_ERROR_ENABLED : MH_ERROR_DISABLED)) {
+            return false;
+        }
     }
     game_base_address.store(game_base_pointer, std::memory_order_release);
     reset_secondary_jewel_cache();
