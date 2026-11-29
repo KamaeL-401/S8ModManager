@@ -69,13 +69,21 @@ public static class HistoricalRegions
         return weights;
     }
 
-    // Reads the file again on every call, so an edit takes effect the next time the
+    private static (bool, long, DateTime)? applied;
+
+    // Reads the file again when it changed, so an edit takes effect the next time the
     // options are opened. What the file gets wrong is written beside the mod, in
     // historical-regions.problems.txt, which is removed when there is nothing to say.
     public static void Apply(ModContext context)
     {
         string path = Path.Combine(context.AssetDirectory, "historical-regions.json");
         string report = Path.Combine(context.ModDirectory, "historical-regions.problems.txt");
+        // 새로 고침마다 불린다. 파일이 그대로면 넣어 둔 규칙도 그대로이니 다시 읽지 않는다.
+        var file = new FileInfo(path);
+        var stamp = (file.Exists, file.Exists ? file.Length : 0, file.Exists ? file.LastWriteTimeUtc : default);
+        if (stamp == applied)
+            return;
+        applied = stamp;
         StrategicAi.ClearRegionWeights();
         if (!File.Exists(path))
             return;

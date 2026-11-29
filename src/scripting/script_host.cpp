@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <mutex>
 #include <utility>
 #include <coreclr_delegates.h>
@@ -448,20 +449,40 @@ namespace {
     }
     // The 8리 scenario generator's DLL borrows one of these names and marks itself
     // with "S8R-USERTAB-DLL v<version> / ..." inside the file.
+    // Reading these whole costs tens of milliseconds, and the list is rebuilt on every menu refresh
+    // (several times each time a facility menu opens), so a file is read again only once it changed.
+    struct Scanned {
+      std::uintmax_t size = 0;
+      std::filesystem::file_time_type written{};
+      std::optional<std::string> version;
+    };
+    static std::map<std::filesystem::path, Scanned> scanned;
     for (const auto *file : {L"d3dcompiler_47.dll", L"dinput8.dll", L"xinput1_4.dll", L"XAudio2_8.dll", L"version.dll"}) {
       const auto path = directory / file;
-      std::ifstream stream(path, std::ios::binary);
-      if (!stream)
+      std::error_code error;
+      const auto size = std::filesystem::file_size(path, error);
+      if (error)
         continue;
-      const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-      // Assembled at run time: the generator treats any file holding this text as its own
-      // DLL and deletes it, so the manager's xinput1_4.dll must not contain it whole.
-      const std::string marker = std::string("S8R-") + "USERTAB-" + "DLL v";
-      const auto at = bytes.find(marker);
-      if (at == std::string::npos)
+      const auto written = std::filesystem::last_write_time(path, error);
+      auto &entry = scanned[path];
+      if (error || entry.size != size || entry.written != written) {
+        std::ifstream stream(path, std::ios::binary);
+        if (!stream)
+          continue;
+        const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+        // Assembled at run time: the generator treats any file holding this text as its own
+        // DLL and deletes it, so the manager's xinput1_4.dll must not contain it whole.
+        const std::string marker = std::string("S8R-") + "USERTAB-" + "DLL v";
+        const auto at = bytes.find(marker);
+        entry = {size, written, std::nullopt};
+        if (at != std::string::npos) {
+          const auto start = at + marker.size();
+          entry.version = bytes.substr(start, bytes.find_first_not_of("0123456789.", start) - start);
+        }
+      }
+      if (!entry.version)
         continue;
-      const auto start = at + marker.size();
-      const auto version = bytes.substr(start, bytes.find_first_not_of("0123456789.", start) - start);
+      const auto &version = *entry.version;
       const bool running = GetModuleHandleW(path.c_str()) != nullptr;
       lines += std::wstring(L"external.s8r-usertab\t8리 유저 시나리오 DLL (") + file + L")\t" +
                std::wstring(version.begin(), version.end()) + L"\texternal\t1\t" +

@@ -130,12 +130,20 @@ public static class HistoricalEvents
         }
     }
 
-    // Read again on every call, like the regions. What the file gets wrong is written
+    private static (bool, long, DateTime)? applied;
+
+    // Read again when it changed, like the regions. What the file gets wrong is written
     // beside the mod, in historical-events.problems.txt.
     public static void Apply(ModContext context)
     {
         string path = Path.Combine(context.AssetDirectory, "historical-events.json");
         string report = Path.Combine(context.ModDirectory, "historical-events.problems.txt");
+        // 새로 고침마다 불린다. 파일이 그대로면 넣어 둔 규칙도 그대로이니 다시 읽지 않는다.
+        var file = new FileInfo(path);
+        var stamp = (file.Exists, file.Exists ? file.Length : 0, file.Exists ? file.LastWriteTimeUtc : default);
+        if (stamp == applied)
+            return;
+        applied = stamp;
         StrategicAi.ClearEventRules();
         if (!File.Exists(path))
             return;
