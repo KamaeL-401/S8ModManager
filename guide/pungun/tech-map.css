@@ -12,15 +12,25 @@
 .map-zoom { margin-bottom: .4rem; padding: .32rem .65rem; border: 1px solid #929b87; color: var(--green); background: transparent; font: inherit; font-size: .86rem; cursor: pointer; }
 .map-wrap.zoomed #tech-map { width: max(155%, 1000px); }
 .map-label { fill: #202b23; stroke: #f0f1e8; stroke-width: 8px; paint-order: stroke; text-anchor: middle; font: 700 32px var(--sans); pointer-events: none; }
-.axes { fill: #4e5d4f; font: 600 27px var(--sans); text-anchor: middle; }
-.dot { fill: var(--node); stroke: white; stroke-width: 3; }
-.dot:hover, .dot:focus-visible { stroke: #121b15; stroke-width: 7; }
+.axes { fill: #24332a; stroke: #faf6e9; stroke-width: 5px; paint-order: stroke; font: 600 27px var(--sans); text-anchor: middle; }
+.axes, .grid-layer { display: none; pointer-events: none; }
+.with-grid .axes, .with-grid .grid-layer { display: block; }
+.dot { cursor: pointer; }
+.dot circle { fill: transparent; stroke: transparent; stroke-width: 4px; }
+.dot:hover circle, .dot:focus-visible circle { stroke: #815714; fill: #f2d4837a; }
+.stamp { pointer-events: none; overflow: hidden; }
+#focus-ring { stroke: #ffe399; stroke-width: 5px; filter: drop-shadow(0 0 2px #38230d) drop-shadow(0 0 3px #442a0e); }
+.tree-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .6rem; }
+.tree-controls button, .tree-controls select { border: 1px solid #929b87; border-radius: 3px; color: var(--green); background: #fffdf5; font: inherit; font-size: .9rem; padding: .35rem .6rem; margin: 0; cursor: pointer; }
+.tree-controls label { font-size: .9rem; }
 .water { --node: #236786; }
 .wood { --node: #467042; }
 .metal { --node: #726036; }
 .fire { --node: #a0473c; }
 .earth { --node: #73538b; }
-#prior-lines { stroke: #38463d; stroke-dasharray: 9 7; stroke-width: 4; pointer-events: none; }
+#prior-lines { pointer-events: none; }
+#prior-lines image { display: none; }
+#prior-lines .visible-route { display: block; }
 .legend { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; margin-block: .8rem .4rem; font-size: .88rem; }
 .legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--node); margin-right: .3rem; }
 .map-caption { color: #51594e; font-size: .88rem; }

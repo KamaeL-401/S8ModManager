@@ -15,28 +15,76 @@
   caption.setAttribute("aria-hidden", "true");
   map.append(caption);
   const wrapper = map.parentElement;
+  const controls = document.createElement("div");
+  controls.className = "tree-controls";
+  wrapper.before(controls);
+  const lineage = document.createElement("select");
+  lineage.setAttribute("aria-label", "세력별 기법 표식");
+  const lineageLabel = document.createElement("label");
+  lineageLabel.append("세력별 표식 ", lineage);
+  controls.append(lineageLabel);
+  for (const [value, name] of Object.entries({
+    common: "공통 기법", cao: "조씨 · 둔전제", yuan: "원씨 · 동원술", liang: "양주 · 맹습돌격",
+    liu: "유씨 · 한실부흥", "unique-fortified-hq": "창업 · 본진강화",
+    "unique-stratagem-stockpile": "창업 · 비책비축", "unique-benevolent-rule": "창업 · 안민정치"
+  })) lineage.add(new Option(name, value));
+  const variants = Array.from(entries.values()).filter(entry => entry.dataset.lineage);
+  function paintLineage() {
+    for (const variant of variants) {
+      const marker = markers.get(variant.dataset.base);
+      const active = variant.dataset.lineage === lineage.value;
+      const entry = active ? variant : entries.get("node-" + variant.dataset.base);
+      marker.querySelector(".stamp").setAttribute("viewBox", active ? variant.dataset.view : marker.dataset.view);
+      marker.setAttribute("href", "#" + entry.id);
+      marker.setAttribute("aria-label", entry.dataset.name + " " + entry.dataset.grid);
+      marker.querySelector("title").textContent = entry.dataset.name;
+    }
+  }
+  lineage.addEventListener("change", () => {
+    paintLineage();
+    const variant = variants.find(entry => entry.dataset.lineage === lineage.value);
+    const base = map.querySelector("[aria-current=true]").dataset.marker;
+    const entry = variant || entries.get("node-" + base);
+    history.pushState(null, "", "#" + entry.id);
+    show(entry);
+  });
+  const grid = document.createElement("button");
+  grid.type = "button";
+  grid.textContent = "격자 표시";
+  grid.setAttribute("aria-pressed", "false");
+  grid.addEventListener("click", () => {
+    const visible = map.classList.toggle("with-grid");
+    grid.setAttribute("aria-pressed", String(visible));
+    grid.textContent = visible ? "격자 숨기기" : "격자 표시";
+  });
+  controls.append(grid);
   const zoom = document.createElement("button");
   zoom.type = "button";
   zoom.className = "map-zoom";
   zoom.setAttribute("aria-pressed", "false");
   zoom.textContent = "위치도 확대";
-  wrapper.before(zoom);
+  controls.append(zoom);
   function centerSelection() {
     if (wrapper.classList.contains("zoomed")) {
       const scale = map.getBoundingClientRect().width / 1920;
       wrapper.scrollLeft = Number(ring.getAttribute("cx")) * scale - wrapper.clientWidth / 2;
     }
   }
-  zoom.addEventListener("click", () => {
-    const active = wrapper.classList.toggle("zoomed");
+  function setZoom(active) {
+    wrapper.classList.toggle("zoomed", active);
     zoom.setAttribute("aria-pressed", String(active));
     zoom.textContent = active ? "전체 위치도 보기" : "위치도 확대";
     centerSelection();
-  });
+  }
+  zoom.addEventListener("click", () => setZoom(!wrapper.classList.contains("zoomed")));
+  setZoom(window.matchMedia("(max-width: 630px)").matches);
   const coordinates = circle => ["cx", "cy"].map(attr => circle.getAttribute(attr));
   const normalize = value => value.normalize("NFC").replace(/\s+/g, "").toLowerCase();
 
   function show(entry) {
+    if (entry.dataset.lineage) lineage.value = entry.dataset.lineage;
+    else if (variants.some(variant => variant.dataset.base === entry.dataset.base && variant.dataset.lineage === lineage.value)) lineage.value = "common";
+    paintLineage();
     for (const marker of markers.values()) marker.removeAttribute("aria-current");
     const marker = markers.get(entry.dataset.base);
     marker.setAttribute("aria-current", "true");
@@ -46,19 +94,21 @@
     ring.setAttribute("visibility", "visible");
     caption.setAttribute("x", Math.max(215, Math.min(1705, Number(x))));
     caption.setAttribute("y", Number(y) < 95 ? Number(y) + 65 : Number(y) - 39);
-    caption.textContent = entry.dataset.name + " · " + entry.dataset.grid;
+    caption.textContent = entry.dataset.name;
     centerSelection();
-    lines.replaceChildren();
-    for (const key of entry.dataset.priors.split(" ").filter(Boolean)) {
-      const [px, py] = coordinates(markers.get(key).querySelector("circle"));
-      const line = document.createElementNS(map.namespaceURI, "line");
-      for (const [attr, value] of Object.entries({x1: px, y1: py, x2: x, y2: y})) {
-        line.setAttribute(attr, value);
-      }
-      lines.append(line);
+    for (const route of lines.children) {
+      route.classList.toggle("visible-route", route.dataset.route === entry.dataset.base);
     }
     const detail = entry.cloneNode(true);
     detail.removeAttribute("id");
+    for (const link of detail.querySelectorAll('a[href^="#node-"]')) {
+      const base = link.getAttribute("href").slice(6);
+      const variant = variants.find(item => item.dataset.base === base && item.dataset.lineage === lineage.value);
+      if (variant && variant.id !== entry.id) {
+        link.href = "#" + variant.id;
+        link.textContent = variant.dataset.name;
+      }
+    }
     const heading = document.createElement("h3");
     heading.append(...detail.querySelector("h4").childNodes);
     detail.querySelector("h4").replaceWith(heading);
