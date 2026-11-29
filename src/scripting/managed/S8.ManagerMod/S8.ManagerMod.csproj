@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.1.2</Version>
+    <Version>1.1.3</Version>
     <DefineConstants Condition="'$(PublishAot)'=='true'">$(DefineConstants);S8_AOT</DefineConstants>
     <NativeLib Condition="'$(PublishAot)'=='true'">Shared</NativeLib>
   </PropertyGroup>
