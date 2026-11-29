@@ -55,7 +55,27 @@ std::wstring log_tail(const fs::path &file) {
 }
 
 // Player names show up in paths (C:\Users\<name>\OneDrive\...); they never leave the machine.
+// The game folder may sit under a folder named after the player (D:\홍길동\SAN8R), outside C:\Users.
+void mask_game_folder(std::wstring &text) {
+    auto folder = game_folder().wstring();
+    while (!folder.empty() && (folder.back() == L'\\' || folder.back() == L'/'))
+        folder.pop_back();
+    if (folder.size() < 4)
+        return;
+    const auto lower = [](std::wstring value) {
+        CharLowerBuffW(value.data(), static_cast<DWORD>(value.size()));
+        return value;
+    };
+    const auto needle = lower(folder);
+    auto haystack = lower(text);
+    for (std::size_t at = haystack.find(needle); at != std::wstring::npos; at = haystack.find(needle, at + 1)) {
+        text.replace(at, folder.size(), L"<게임 폴더>");
+        haystack.replace(at, folder.size(), L"<게임 폴더>");
+    }
+}
+
 std::wstring mask(std::wstring text) {
+    mask_game_folder(text);
     static const std::wregex users(LR"(([A-Za-z]:\\Users\\)[^\\\r\n]+)", std::regex::icase);
     text = std::regex_replace(text, users, L"$1<사용자>");
     wchar_t name[256]{};
@@ -233,7 +253,7 @@ void open_report(HWND owner) {
     state.owner = owner;
     read_report(state, game_folder());
 
-    constexpr int width = 640, height = 560;
+    constexpr int width = 640, height = 690;
     RECT owner_rect{};
     GetWindowRect(owner, &owner_rect);
     state.window = CreateWindowExW(WS_EX_DLGMODALFRAME, report_class, L"버그 신고", WS_CAPTION | WS_SYSMENU,
@@ -248,15 +268,25 @@ void open_report(HWND owner) {
     constexpr int inner = width - 40;
     control(state.window, L"STATIC", L"무슨 일이 있었는지 적어 주십시오. 어느 화면에서 무엇을 눌렀는지 적어 주시면 찾기 쉽습니다.",
             SS_LEFT, {12, 12, inner, 20});
+    control(state.window, L"STATIC", L"이름·연락처·카페나 스팀 계정 같은 개인정보는 적지 마십시오. 쓴 글은 그대로 공개됩니다.",
+            SS_LEFT, {12, 32, inner, 20});
     state.text = control(state.window, L"EDIT", L"", ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER | WS_TABSTOP,
-                         {12, 36, inner, 120}, id_text);
+                         {12, 56, inner, 110}, id_text);
     SendMessageW(state.text, EM_SETLIMITTEXT, 4000, 0);
     control(state.window, L"STATIC",
-            L"아래 내용이 함께 깃허브 이슈로 공개됩니다. 사용자 이름이 든 경로는 <사용자> 로 가렸습니다.", SS_LEFT,
-            {12, 166, inner, 20});
+            L"아래 내용이 함께 보내집니다. 사용자 이름이 든 경로와 게임 폴더 경로는 가렸습니다.", SS_LEFT,
+            {12, 176, inner, 20});
     control(state.window, L"EDIT", preview(state).c_str(),
-            ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_HSCROLL | WS_BORDER, {12, 190, inner, 270},
+            ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_HSCROLL | WS_BORDER, {12, 200, inner, 240},
             id_preview);
+    // 개인정보 수집·이용과 국외 이전 고지. 「보내기」가 동의다.
+    control(state.window, L"STATIC",
+            L"「보내기」를 누르면 위의 글·모드 목록·로그를 버그를 고치는 데 쓰도록 보내는 데 동의하는 것입니다.\n"
+            L"내용은 미국의 클라우드플레어 서버를 거쳐 깃허브(KamaeL-401/S8ModManager) 이슈로 누구나 볼 수 있게 "
+            L"올라가며, 지울 때까지 남습니다.\n"
+            L"보낼 때의 IP 주소는 너무 잦은 신고를 막는 데만 잠깐 쓰고 저장하지 않습니다.\n"
+            L"지우고 싶으시면 이슈 번호와 함께 카페 쪽지로 알려 주십시오.",
+            SS_LEFT, {12, 450, inner, 140});
     state.send = control(state.window, L"BUTTON", L"보내기", BS_DEFPUSHBUTTON | WS_TABSTOP, {width - 236, height - 80, 100, 30}, id_send);
     control(state.window, L"BUTTON", L"취소", BS_PUSHBUTTON | WS_TABSTOP, {width - 128, height - 80, 100, 30}, id_cancel);
     EnableWindow(owner, FALSE);
