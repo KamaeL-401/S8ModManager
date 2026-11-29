@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals"><ProjectGuid>{6B0F3B2E-6E64-4C7A-9C3B-2F8E5B1D7A41}</ProjectGuid><WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType><PlatformToolset>v145</PlatformToolset><VCToolsVersion>14.51.36231</VCToolsVersion><CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries><UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\build\S8.Cpp23.props" />
+  <PropertyGroup>
+    <!-- Loaded only by S8R_Launcher.exe (docs/design/Auto_Update.md). -->
+    <TargetName>XINPUT1_3</TargetName>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\out\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\..\out\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)..\..\third_party\nlohmann_json\single_include;$(MSBuildThisFileDirectory)..\..\third_party\minhook\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link><AdditionalDependencies>winhttp.lib;bcrypt.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="entry.cpp" />
+    <ClCompile Include="net.cpp" />
+    <ClCompile Include="verify.cpp" />
+    <ClCompile Include="manifest.cpp" />
+    <ClCompile Include="apply.cpp" />
+    <ClCompile Include="dialog.cpp" />
+    <ClCompile Include="..\platform\windows\hook.cpp" />
+    <ClInclude Include="updater.h" />
+    <ClInclude Include="release_key.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\platform\windows\S8.MinHook.vcxproj"><Project>{CFD9C034-41D1-4619-8D9C-2539C7F19F4C}</Project></ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

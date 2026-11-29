@@ -1,0 +1,117 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+// Launcher-time updater (docs/design/Auto_Update.md). Loaded into S8R_Launcher.exe as XINPUT1_3.dll,
+// it reads the latest GitHub release's signed manifest, asks the player, downloads our mods' archives
+// and writes them over the game folder before the game starts.
+namespace s8::updater {
+
+struct Version {
+    int major = 0, minor = 0, patch = 0;
+    auto operator<=>(const Version &) const = default;
+};
+std::optional<Version> parse_version(std::string_view text);
+std::string to_string(const Version &version);
+
+struct ManifestMod {
+    std::string id;
+    std::wstring name;
+    Version version;
+    int api = 0;
+    std::string asset;
+    std::uint64_t size = 0;
+    std::string sha256; // lower-case hex
+    std::wstring summary;
+    std::vector<std::string> remove; // game-folder relative paths to delete
+};
+
+struct Manifest {
+    std::vector<ManifestMod> mods;
+    std::wstring notice;
+};
+
+// One update the player can take: what is installed and what the release offers.
+struct Offer {
+    ManifestMod mod;
+    Version installed;
+};
+
+// --- log.cpp
+void log(const std::wstring &line);
+void set_log_folder(const std::filesystem::path &folder);
+
+// --- net.cpp (WinHTTP, follows redirects, HTTPS only)
+using Progress = std::function<bool(std::uint64_t done, std::uint64_t total)>; // false cancels
+std::expected<std::vector<std::uint8_t>, std::wstring> http_get(const std::wstring &url, std::uint64_t limit);
+std::expected<void, std::wstring> http_download(const std::wstring &url, const std::filesystem::path &file,
+                                                std::uint64_t expected_size, const Progress &progress);
+
+// --- verify.cpp (Windows CNG)
+bool verify_signature(std::span<const std::uint8_t> data, std::span<const std::uint8_t> signature);
+std::expected<std::string, std::wstring> sha256_file(const std::filesystem::path &file);
+
+// --- manifest.cpp
+std::expected<Manifest, std::wstring> parse_manifest(std::span<const std::uint8_t> bytes);
+struct ReleaseAssets {
+    std::wstring tag;
+    std::wstring manifest_url, signature_url;
+    std::vector<std::pair<std::string, std::wstring>> assets; // name -> download url
+};
+std::expected<ReleaseAssets, std::wstring> parse_release(std::span<const std::uint8_t> bytes);
+// Our installed mods' versions and engine API, read from scripts\mods\<id>\mod.json.
+struct Installed {
+    std::string id;
+    Version version;
+    int api = 0;
+};
+std::vector<Installed> read_installed(const std::filesystem::path &game, const Manifest &manifest);
+// Applies the API rules (5장 4): returns the offers to show, or an empty list with a reason in the log.
+std::vector<Offer> choose_offers(const Manifest &manifest, const std::vector<Installed> &installed,
+                                 const std::vector<std::pair<std::string, std::string>> &skipped);
+
+// --- apply.cpp
+std::expected<void, std::wstring> apply_archive(const std::filesystem::path &game, const Offer &offer,
+                                                const std::filesystem::path &archive);
+void remove_stale_self(const std::filesystem::path &game);
+
+// --- state.cpp (scripts\update\state.json)
+struct State {
+    bool enabled = true;
+    std::vector<std::pair<std::string, std::string>> skipped; // id -> version skipped by the player
+};
+State read_state(const std::filesystem::path &game);
+void write_state(const std::filesystem::path &game, const State &state);
+
+// --- dialog.cpp
+enum class Choice { Download, Skip, Later };
+Choice ask(const std::vector<Offer> &offers);
+// Progress window; the callbacks run on the dialog's thread.
+class ProgressWindow {
+public:
+    ProgressWindow();
+    ~ProgressWindow();
+    void set(const std::wstring &text, int percent);
+    bool cancelled() const;
+    void finish(const std::wstring &message);
+
+    ProgressWindow(const ProgressWindow &) = delete;
+    ProgressWindow &operator=(const ProgressWindow &) = delete;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+// --- entry.cpp
+std::filesystem::path game_folder();
+
+} // namespace s8::updater

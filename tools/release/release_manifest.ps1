@@ -1,0 +1,112 @@
+# 자동 업데이트용 릴리스 목록 만들기·서명·확인 (docs/design/Auto_Update.md 5·6장).
+#
+#   pwsh tools/release/release_manifest.ps1 new-key
+#       서명 키 쌍을 만든다. 비밀 키는 $KeyDir 에, 사본은 $BackupDir 에 둔다. 공개 키를 C++ 배열로 찍는다.
+#   pwsh tools/release/release_manifest.ps1 build -Release out/release -Assets a.zip,b.zip [-Notice url] [-Summaries json]
+#       압축들에서 mod.json 을 읽어 manifest.json 을 만들고 서명(manifest.json.sig)한다.
+#   pwsh tools/release/release_manifest.ps1 verify -Release out/release
+#       manifest.json 의 서명과 압축 해시를 확인한다.
+#
+# 서명: ECDSA P-256 + SHA-256, 서명값은 r||s 64바이트(IEEE P1363). 업데이트 디엘엘은 이것을 BCryptVerifySignature 로 본다.
+param(
+    [Parameter(Mandatory, Position = 0)][ValidateSet('new-key', 'build', 'verify', 'public-key')][string]$Command,
+    [string]$Release = 'out/release',
+    [string[]]$Assets = @(),
+    [string]$Notice = '',
+    [string]$Summaries = '',
+    [string]$KeyDir = (Join-Path $HOME '.s8-release'),
+    [string]$BackupDir = 'D:\S8ModManager-release-key'
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$keyName = 'release-signing.pem'
+
+function Read-PrivateKey {
+    $path = Join-Path $KeyDir $keyName
+    if (-not (Test-Path $path)) { throw "서명 키가 없습니다: $path (new-key 로 만들거나 백업에서 되살리십시오)" }
+    $key = [System.Security.Cryptography.ECDsa]::Create()
+    $key.ImportFromPem((Get-Content $path -Raw))
+    return $key
+}
+
+function Show-PublicKey([System.Security.Cryptography.ECDsa]$key) {
+    $p = $key.ExportParameters($false)
+    $bytes = $p.Q.X + $p.Q.Y
+    $hex = ($bytes | ForEach-Object { '0x{0:X2}' -f $_ }) -join ', '
+    Write-Output "공개 키(X||Y, 64바이트) — src/updater/release_key.h 에 넣는다:"
+    Write-Output $hex
+}
+
+function Get-ModJson([string]$zipPath) {
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        $entries = $zip.Entries | Where-Object { $_.FullName -match '^scripts/mods/[^/]+/mod\.json$' }
+        if (@($entries).Count -ne 1) { throw "$zipPath 에 mod.json 이 하나가 아닙니다." }
+        $reader = [System.IO.StreamReader]::new(@($entries)[0].Open())
+        try { return $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+    } finally { $zip.Dispose() }
+}
+
+switch ($Command) {
+    'new-key' {
+        $path = Join-Path $KeyDir $keyName
+        if (Test-Path $path) { throw "이미 키가 있습니다: $path. 덮어쓰면 배포된 매니저가 새 릴리스를 거부합니다." }
+        New-Item -ItemType Directory -Force $KeyDir, $BackupDir | Out-Null
+        $key = [System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve+NamedCurves]::nistP256)
+        $pem = $key.ExportPkcs8PrivateKeyPem()
+        Set-Content -Path $path -Value $pem -NoNewline -Encoding ascii
+        Set-Content -Path (Join-Path $BackupDir $keyName) -Value $pem -NoNewline -Encoding ascii
+        Write-Output "비밀 키: $path"
+        Write-Output "백업: $(Join-Path $BackupDir $keyName)"
+        Show-PublicKey $key
+    }
+    'public-key' { Show-PublicKey (Read-PrivateKey) }
+    'build' {
+        # pwsh -File 은 쉼표 목록을 한 문자열로 넘긴다.
+        $Assets = @($Assets | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+        if (-not $Assets) { throw '-Assets 로 압축 파일 이름을 주십시오.' }
+        $summary = if ($Summaries) { Get-Content $Summaries -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
+        $mods = foreach ($asset in $Assets) {
+            $file = Join-Path $Release $asset
+            $mod = Get-ModJson $file
+            $entry = [ordered]@{
+                id         = $mod.id
+                name       = $mod.name
+                version    = $mod.version
+                apiVersion = $mod.apiVersion
+                asset      = $asset
+                size       = (Get-Item $file).Length
+                sha256     = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+                summary    = [string]$summary[$mod.id]
+                remove     = @()
+            }
+            $entry
+        }
+        $manifest = [ordered]@{
+            format    = 1
+            published = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')
+            notice    = $Notice
+            mods      = @($mods)
+        }
+        $json = $manifest | ConvertTo-Json -Depth 5
+        $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes($json)
+        [System.IO.File]::WriteAllBytes((Join-Path $Release 'manifest.json'), $bytes)
+        $signature = (Read-PrivateKey).SignData($bytes, [System.Security.Cryptography.HashAlgorithmName]::SHA256)
+        [System.IO.File]::WriteAllBytes((Join-Path $Release 'manifest.json.sig'), $signature)
+        Write-Output "manifest.json: 모드 $(@($mods).Count)개, 서명 $($signature.Length)바이트"
+    }
+    'verify' {
+        $bytes = [System.IO.File]::ReadAllBytes((Join-Path $Release 'manifest.json'))
+        $signature = [System.IO.File]::ReadAllBytes((Join-Path $Release 'manifest.json.sig'))
+        if (-not (Read-PrivateKey).VerifyData($bytes, $signature, [System.Security.Cryptography.HashAlgorithmName]::SHA256)) {
+            throw '서명이 맞지 않습니다.'
+        }
+        $manifest = [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+        foreach ($mod in $manifest.mods) {
+            $hash = (Get-FileHash (Join-Path $Release $mod.asset) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -ne $mod.sha256) { throw "$($mod.asset) 해시가 다릅니다." }
+            Write-Output "확인: $($mod.id) $($mod.version) $($mod.asset)"
+        }
+        Write-Output '서명과 해시가 모두 맞습니다.'
+    }
+}

@@ -17,6 +17,7 @@ public sealed class ManagerMod : ScriptMod
 
     private ModCatalog catalog = null!;
     private const int DeveloperRow = 0x7000;
+    private const int UpdateRow = 0x7001;
 
     protected override void OnLoad() => Refresh();
 
@@ -33,6 +34,9 @@ public sealed class ManagerMod : ScriptMod
         rows.Insert(0, new OptionRow(DeveloperRow, "개발 모드",
             "【개발 모드】\n켜 두면 게임을 켠 채로 Lua 모드의 .lua 파일을 저장했을 때\n그 모드를 다음 사건 때 다시 불러옵니다.\n\n모드를 만들 때만 켜십시오. 끄면 파일을 살피지 않습니다.",
             Toggle, DeveloperMode.IsOn(Context.GameDirectory) ? 1 : 0));
+        rows.Insert(1, new OptionRow(UpdateRow, "업데이트 확인",
+            "【업데이트 확인】\n켜 두면 런처를 켤 때 모드매니저와 풍운 등 우리 모드의 새 판을 확인하고,\n있으면 받을지 묻습니다.\n\n받은 판은 게임을 시작할 때 바로 적용됩니다. 끄면 확인하지 않습니다.",
+            Toggle, UpdateCheck.IsOn(Context.GameDirectory) ? 1 : 0));
         SetOptionsTab("모드", rows, Changed);
     }
 
@@ -59,6 +63,11 @@ public sealed class ManagerMod : ScriptMod
         if (action == DeveloperRow)
         {
             DeveloperMode.Set(Context.GameDirectory, choice == 1);
+            return;
+        }
+        if (action == UpdateRow)
+        {
+            UpdateCheck.Set(Context.GameDirectory, choice == 1);
             return;
         }
         var mod = catalog.Mods[action];
