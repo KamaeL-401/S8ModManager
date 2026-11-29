@@ -1,0 +1,62 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- 게임 폴더(SAN8RPK.exe·S8R_Launcher.exe 가 있는 곳)에 매니저 파일을 놓는다. -->
+  <Package Name="삼국지8 리메이크 모드매니저" Manufacturer="여름의 미사곡" Version="$(ManagerVersion)"
+           UpgradeCode="bc4f3d57-67de-45e2-b90e-fe90a013b230" Scope="perMachine" Codepage="949" Language="1042">
+    <MajorUpgrade DowngradeErrorMessage="더 새로운 모드매니저가 이미 설치되어 있습니다." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- 스팀이 적어 둔 게임 위치를 처음 고른 폴더로 쓴다. 없으면 스팀 기본 위치. -->
+    <Property Id="GAMEDIR">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 2288150"
+                      Name="InstallLocation" Type="directory" Bitness="always64" />
+    </Property>
+    <SetDirectory Id="INSTALLFOLDER" Value="[GAMEDIR]" Condition="GAMEDIR" Sequence="first" />
+
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <ui:WixUI Id="WixUI_InstallDir" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <Feature Id="Manager" Title="모드매니저">
+      <ComponentGroupRef Id="ManagerFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="SteamDir" Name="Steam">
+        <Directory Id="SteamAppsDir" Name="steamapps">
+          <Directory Id="CommonDir" Name="common">
+            <Directory Id="INSTALLFOLDER" Name="SAN8R">
+              <Directory Id="ScriptsDir" Name="scripts">
+                <Directory Id="ModsDir" Name="mods">
+                  <Directory Id="ManagerModDir" Name="s8.manager" />
+                </Directory>
+              </Directory>
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="ManagerFiles">
+      <Component Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\XINPUT1_3.dll" /></Component>
+      <Component Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\xinput1_4.dll" /></Component>
+      <Component Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\nethost.dll" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\Microsoft.CodeAnalysis.CSharp.dll" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\Microsoft.CodeAnalysis.dll" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.deps.json" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.dll" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.runtimeconfig.json" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.deps.json" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.dll" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\chronicle-backdrop.g1t" /></Component>
+      <Component Directory="ManagerModDir"><File Id="ManagerDeps" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.ManagerMod.deps.json" /></Component>
+      <Component Directory="ManagerModDir"><File Source="$(PayloadDir)\scripts\mods\s8.manager\S8.ManagerMod.dll" /></Component>
+      <Component Directory="ManagerModDir"><File Id="ManagerScriptingDeps" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.Scripting.deps.json" /></Component>
+      <Component Directory="ManagerModDir"><File Id="ManagerScripting" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.Scripting.dll" /></Component>
+      <Component Directory="ManagerModDir"><File Source="$(PayloadDir)\scripts\mods\s8.manager\mod.json" /></Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
