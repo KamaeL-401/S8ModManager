@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cwctype>
 
 namespace s8::updater {
 namespace {
@@ -100,6 +101,20 @@ std::expected<void, std::wstring> place(const fs::path &source, const fs::path &
     return {};
 }
 
+// Keeps only the newest backup of one mod: each update or removal backs up a whole mod folder
+// (풍운 is about 190MB), and only the version just replaced is worth going back to.
+void prune_backups(const fs::path &backups, const std::wstring &id, const fs::path &keep) {
+    std::error_code error;
+    for (const auto &entry : fs::directory_iterator(backups, error)) {
+        const auto name = entry.path().filename().wstring();
+        if (!entry.is_directory() || entry.path() == keep || !name.starts_with(id + L"-"))
+            continue;
+        const auto rest = name.substr(id.size() + 1);
+        if (!rest.empty() && (std::iswdigit(rest[0]) || rest.starts_with(L"removed-")))
+            fs::remove_all(entry.path(), error);
+    }
+}
+
 } // namespace
 
 std::expected<void, std::wstring> apply_archive(const fs::path &game, const Offer &offer, const fs::path &archive) {
@@ -145,6 +160,7 @@ std::expected<void, std::wstring> apply_archive(const fs::path &game, const Offe
         }
     }
     fs::remove_all(staging, error);
+    prune_backups(update / L"backup", id, backup);
     log(L"적용: " + id + L" " + widen(to_string(offer.installed)) + L" → " + widen(to_string(offer.mod.version)) +
         L", 파일 " + std::to_wstring(files.size()) + L"개");
     return {};
@@ -169,6 +185,7 @@ std::expected<void, std::wstring> remove_mod(const fs::path &game, const std::st
         fs::copy(backup, folder, fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
         return std::unexpected(std::wstring(L"지우지 못했습니다. 게임이나 다른 프로그램이 파일을 쓰고 있지 않은지 확인해 주십시오."));
     }
+    prune_backups(game / L"scripts" / L"update" / L"backup", wid, backup);
     log(L"제거: " + wid + L" " + widen(to_string(installed)) + L" (백업 " + backup.wstring() + L")");
     return {};
 }
