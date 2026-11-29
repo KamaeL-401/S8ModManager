@@ -124,7 +124,8 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     maximum = 100;
     break;
   case 12: // Mod loyalty penalty 0..100, taken off the game's loyalty calculation (loyalty_services.inl).
-    if (index != 0 || (!reading && !loyalty_calculation_hook.original))
+    // index 1 = restore a saved penalty: the saved loyalty already has it taken off, so leave loyalty alone.
+    if (index > 1 || (reading && index) || (!reading && !loyalty_calculation_hook.original))
       return static_cast<int>(Status::InvalidApi);
     maximum = 100;
     break;
@@ -291,6 +292,8 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     const int previous = loyalty_penalty(binding.id);
     if (!reading && static_cast<int>(value) != previous) {
       set_loyalty_penalty(binding.id, static_cast<int>(value));
+      if (index == 1)
+        return loyalty_penalty(binding.id);
       // Show it now instead of at the game's next recalculation.
       const int current = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1711CE0)(record);
       if (current > 0)

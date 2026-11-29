@@ -70,6 +70,11 @@ public readonly struct Officer : IEquatable<Officer>
         set => Write(EntityValueKind.LoyaltyPenalty, 0, Clamp(value, 100));
     }
 
+    // Puts back a penalty the mod saved, after a save loads. Unlike the setter it leaves loyalty as it
+    // is: the game saved loyalty with the penalty already taken off, so taking it off again would
+    // lower loyalty once more on every load.
+    public void RestoreLoyaltyPenalty(int value) => Write(EntityValueKind.LoyaltyPenalty, 1, Clamp(value, 100));
+
     public int InspectionCost(byte actionId) => checked((int)Read(EntityValueKind.InspectionCost, actionId));
 
     public int CivilFame { get => Fame(OfficerFame.Civil); set => SetFame(OfficerFame.Civil, value); }

@@ -82,11 +82,12 @@ public sealed partial class TitleMod
     }
 
     // 게임은 감점을 저장하지 않는다. 세션마다 풍운 저장에서 다시 넣는다.
+    // 저장된 충성에는 감점이 이미 빠져 있으므로 충성은 건드리지 않는다(이슈 7: 불러올 때마다 또 빠졌다).
     private void RestoreLoyaltyPenalties()
     {
         foreach (var (id, penalty) in World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey) ?? [])
             if (World.TryGetOfficer(id) is not null)
-                World.Officer(id).LoyaltyPenalty = penalty;
+                World.Officer(id).RestoreLoyaltyPenalty(penalty);
     }
 
     // 이간 감점은 회복 간격마다 1씩 풀린다. 다 풀린 장수는 게임 칸을 0 으로 되돌리고 표에서 뺀다.
