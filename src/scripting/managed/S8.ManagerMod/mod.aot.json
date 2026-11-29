@@ -2,7 +2,7 @@
   "id": "s8.manager",
   "name": "모드 관리",
   "author": "여름의 미사곡",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apiVersion": 23,
   "runtime": "aot",
   "entry": "S8.ManagerMod.dll"
