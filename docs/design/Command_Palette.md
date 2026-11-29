@@ -95,7 +95,7 @@ DLL이 없거나 등록한 판과 다르면 해당 세션에서는 치트 설정
   닫을 때 되돌린다.
 - 게임 마우스·키는 `DINPUT8.dll` 이 속에서 원시 입력(`GetRawInputData`)으로 읽는다(11-29 호출 수·부르는 모듈로
   확인). 창 메시지나 DirectInput 장치 함수(`GetDeviceData`)를 비워서는 클릭이 새었다. 그래서 열린 동안 창 메시지는
-  `WM_GETMESSAGE` 훅으로 `WM_NULL` 로 바꾸고, `GetRawInputData` 결과에서 단추·휠·키를 비운다(움직임은 남긴다).
+  `WH_GETMESSAGE` 훅으로 `WM_NULL` 로 바꾸고, `GetRawInputData` 결과에서 단추·휠·키를 비운다(움직임은 남긴다).
 - 한글 확정 글자는 다음 글자를 시작할 때 큐로 오는 `WM_IME_COMPOSITION` 에 실려 온다. 큐에서 지우기 전에 읽는다.
 - Space 는 값 바꾸기라 검색칸에 띄어쓰기를 넣지 않는다. 대신 찾을 때 띄어쓰기를 무시한다(「매월평정」→ 매월 평정).
 

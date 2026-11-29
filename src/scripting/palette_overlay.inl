@@ -36,10 +36,14 @@ struct PaletteOverlay {
 // 보낸다. 모드 알림은 게임 스레드에서만 보낸다.
 struct PaletteItem {
   int owner = 0, action = 0, current = 0;
+  int draft = -1; // ←→ 로 고른 값(-1 은 없음). Enter/Space 를 눌러야 적용한다
   std::wstring name, source, description;
   std::vector<std::wstring> choices;
   std::wstring key, initials; // 찾기용: 띄어쓰기를 뺀 이름·출처·설명, 이름 초성
   std::uint64_t changed_at = 0; // 팔레트에서 바꾼 순서(빈 검색칸에서 최근 것이 위로)
+  // 줄 순서에 쓰는 값. 열 때와 검색이 바뀔 때만 changed_at 을 옮긴다: 열린 채 적용한 줄이 위로 뛰면 고른 자리가
+  // 다른 줄을 가리켜 잘못 바꾸게 된다.
+  std::uint64_t shown_at = 0;
 };
 
 struct PaletteChange {
@@ -92,27 +96,46 @@ std::vector<int> palette_filtered() {
       found.push_back(i);
   if (query.empty())
     std::ranges::stable_sort(found, std::greater{}, [](int i) {
-      return palette_list.items[static_cast<std::size_t>(i)].changed_at;
+      return palette_list.items[static_cast<std::size_t>(i)].shown_at;
     });
   return found;
 }
 
-// 고른 줄의 값을 옮긴다(step 0 은 다음 값으로 돌기). 게임 창 스레드에서 부른다.
-void change_palette_value(int step) {
-  std::lock_guard guard(palette.text_lock);
+// 고른 줄. text_lock 안에서 부른다.
+PaletteItem *selected_palette_item() {
   const auto found = palette_filtered();
   if (palette_list.selected < 0 || palette_list.selected >= static_cast<int>(found.size()))
+    return nullptr;
+  return &palette_list.items[static_cast<std::size_t>(found[static_cast<std::size_t>(palette_list.selected)])];
+}
+
+void drop_palette_drafts() {
+  for (auto &item : palette_list.items)
+    item.draft = -1;
+}
+
+// ←→: 고른 줄의 값을 고르기만 한다(적용은 Enter/Space). 게임 창 스레드에서 부른다.
+void pick_palette_value(int step) {
+  std::lock_guard guard(palette.text_lock);
+  auto *item = selected_palette_item();
+  if (!item || item->choices.size() < 2)
     return;
-  auto &item = palette_list.items[static_cast<std::size_t>(found[static_cast<std::size_t>(palette_list.selected)])];
-  const int count = static_cast<int>(item.choices.size());
-  if (count < 2)
+  const int from = item->draft >= 0 ? item->draft : item->current;
+  const int value = std::clamp(from + step, 0, static_cast<int>(item->choices.size()) - 1);
+  item->draft = value == item->current ? -1 : value;
+  ++palette.text_version;
+}
+
+// Enter/Space: 고른 값을 적용한다. 고른 값이 없으면 아무것도 하지 않는다.
+void commit_palette_value() {
+  std::lock_guard guard(palette.text_lock);
+  auto *item = selected_palette_item();
+  if (!item || item->draft < 0 || item->draft == item->current)
     return;
-  const int value = step == 0 ? (item.current + 1) % count : std::clamp(item.current + step, 0, count - 1);
-  if (value == item.current)
-    return;
-  item.current = value;
-  item.changed_at = ++palette_list.change_count;
-  palette_list.pending.push_back({item.owner, item.action, value});
+  item->current = item->draft;
+  item->draft = -1;
+  item->changed_at = ++palette_list.change_count;
+  palette_list.pending.push_back({item->owner, item->action, item->current});
   ++palette.text_version;
 }
 
@@ -122,7 +145,10 @@ void move_palette_selection(int step) {
   if (count == 0)
     return;
   auto &selected = palette_list.selected;
-  selected = std::clamp(selected + step, 0, count - 1);
+  const int moved = std::clamp(selected + step, 0, count - 1);
+  if (moved != selected)
+    drop_palette_drafts(); // 다른 줄로 가면 적용하지 않은 값은 버린다
+  selected = moved;
   palette_list.scroll = std::clamp(palette_list.scroll, std::max(0, selected - palette_visible_rows + 1), selected);
   ++palette.text_version;
 }
@@ -202,7 +228,10 @@ void refresh_palette_items() {
   for (auto &item : items) // 바꾼 순서는 이어 간다
     for (const auto &old : palette_list.items)
       if (old.owner == item.owner && old.action == item.action)
+      {
         item.changed_at = old.changed_at;
+        item.shown_at = old.shown_at;
+      }
   palette_list.items = std::move(items);
   palette_list.selected = std::min(palette_list.selected, std::max(0, static_cast<int>(palette_list.items.size()) - 1));
   ++palette.text_version;
@@ -223,6 +252,9 @@ void edit_palette_text(const auto &change) {
   std::lock_guard guard(palette.text_lock);
   change(palette.query, palette.composition);
   palette_list.selected = palette_list.scroll = 0; // 검색이 바뀌면 맨 윗줄부터
+  drop_palette_drafts();
+  for (auto &item : palette_list.items)
+    item.shown_at = item.changed_at;
   ++palette.text_version;
 }
 
@@ -322,14 +354,14 @@ void take_palette_key(const MSG &message) {
       move_palette_selection(palette_visible_rows);
       break;
     case VK_LEFT:
-      change_palette_value(-1);
+      pick_palette_value(-1);
       break;
     case VK_RIGHT:
-      change_palette_value(1);
+      pick_palette_value(1);
       break;
     case VK_RETURN:
     case VK_SPACE:
-      change_palette_value(0);
+      commit_palette_value();
       break;
     default:
       break;
@@ -467,11 +499,16 @@ void poll_palette_keys() {
   }
   const bool f_down = (GetAsyncKeyState('F') & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000);
   const bool escape_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-  if (f_down && !f_was_down && palette.open.exchange(true, std::memory_order_acq_rel))
-    edit_palette_text([](std::wstring &query, std::wstring &composition) { // 이미 열려 있으면 검색칸을 비운다
-      query.clear();
-      composition.clear();
+  if (f_down && !f_was_down) {
+    // 이미 열려 있으면 검색칸을 비운다. 새로 열 때도 같은 길로 줄 순서를 최근 바꾼 것 위로 다시 맞춘다.
+    const bool was_open = palette.open.exchange(true, std::memory_order_acq_rel);
+    edit_palette_text([was_open](std::wstring &query, std::wstring &composition) {
+      if (was_open) {
+        query.clear();
+        composition.clear();
+      }
     });
+  }
   if (escape_down && !escape_was_down && palette.open.load(std::memory_order_acquire))
     close_palette();
   f_was_down = f_down;
@@ -594,7 +631,7 @@ void palette_text(std::wstring_view text, IDWriteTextFormat *format, D2D1_RECT_F
 }
 
 std::wstring palette_value_text(const PaletteItem &item) {
-  const auto &value = item.choices[static_cast<std::size_t>(item.current)];
+  const auto &value = item.choices[static_cast<std::size_t>(item.draft >= 0 ? item.draft : item.current)];
   return item.choices.size() == 2 ? L"[ " + value + L" ]" : L"◀ " + value + L" ▶";
 }
 
@@ -626,13 +663,14 @@ void paint_palette_text(ID3D11DeviceContext *context) {
   const RECT bounds{0, 0, canvas.width, canvas.height};
   if (FAILED(canvas.target->BindDC(canvas.dc, &bounds)))
     return;
-  Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> ink, dim, frame, mark;
+  Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> ink, dim, frame, mark, pick;
   canvas.target->BeginDraw();
   canvas.target->Clear(D2D1::ColorF(0.08f, 0.08f, 0.10f));
   canvas.target->CreateSolidColorBrush(D2D1::ColorF(0.95f, 0.95f, 0.95f), ink.GetAddressOf());
   canvas.target->CreateSolidColorBrush(D2D1::ColorF(0.55f, 0.55f, 0.6f), dim.GetAddressOf());
   canvas.target->CreateSolidColorBrush(D2D1::ColorF(0.35f, 0.35f, 0.42f), frame.GetAddressOf());
   canvas.target->CreateSolidColorBrush(D2D1::ColorF(0.20f, 0.24f, 0.34f), mark.GetAddressOf());
+  canvas.target->CreateSolidColorBrush(D2D1::ColorF(0.98f, 0.80f, 0.35f), pick.GetAddressOf());
 
   // 검색칸
   const bool empty = query.empty() && composition.empty();
@@ -665,7 +703,7 @@ void paint_palette_text(ID3D11DeviceContext *context) {
     palette_text(row.name, canvas.format.Get(), D2D1::RectF(pad, top, width * 0.5f, top + line), ink.Get());
     palette_text(row.source, canvas.note_format.Get(), D2D1::RectF(width * 0.5f, top, width * 0.7f, top + line), dim.Get());
     palette_text(palette_value_text(row), canvas.format.Get(), D2D1::RectF(width * 0.7f, top, width - pad, top + line),
-                 ink.Get(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                 row.draft >= 0 ? pick.Get() : ink.Get(), DWRITE_TEXT_ALIGNMENT_TRAILING); // 고르기만 한 값은 노랗게
   }
   if (rows.empty())
     top += line;
@@ -674,7 +712,7 @@ void paint_palette_text(ID3D11DeviceContext *context) {
     top += line;
   }
   canvas.target->DrawLine(D2D1::Point2F(0, top), D2D1::Point2F(width, top), frame.Get());
-  const std::wstring hint = L"↑↓ 고르기 · Enter/Space 바꾸기 · ←→ 값 고르기 · Esc 닫기" +
+  const std::wstring hint = L"↑↓ 줄 · ←→ 값 고르기 · Enter/Space 적용 · Esc 닫기" +
                             (total > palette_visible_rows ? L"   (" + std::to_wstring(total) + L"개)" : std::wstring());
   palette_text(hint, canvas.note_format.Get(), D2D1::RectF(pad, top, width - pad, top + line), dim.Get());
   canvas.used_height = static_cast<LONG>(top + line);
