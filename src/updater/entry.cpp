@@ -219,20 +219,8 @@ void run() {
         log(L"게임이 이미 실행 중이라 이번에는 받지 않습니다.");
         return;
     }
-    switch (ask(offers)) {
-    case Choice::Download:
-        download_and_apply(game, release, offers);
-        break;
-    case Choice::Skip:
-        for (const auto &offer : offers) {
-            std::erase_if(state.skipped, [&](const auto &entry) { return entry.first == offer.mod.id; });
-            state.skipped.emplace_back(offer.mod.id, to_string(offer.mod.version));
-        }
-        write_state(game, state);
-        break;
-    case Choice::Later:
-        break;
-    }
+    // 자동 업데이트가 켜져 있으면 묻지 않고 받는다(2026-11-29 사용자 결정). 진행 창은 그대로 띄운다.
+    download_and_apply(game, release, offers);
 }
 
 DWORD WINAPI worker(void *) {
