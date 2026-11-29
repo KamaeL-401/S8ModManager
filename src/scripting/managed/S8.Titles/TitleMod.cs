@@ -980,7 +980,8 @@ public sealed partial class TitleMod : ScriptMod
         // 행동력은 수시로 바뀌므로 주점 메뉴가 열릴 때마다 사병 모집·훈련의 흐림을 다시 정한다.
         if (kind == ScriptEvent.FacilityMenuOpening)
         {
-            if (value == (int)MenuSurface.Tavern)
+            // 판을 불러오는 도중에도 메뉴가 열릴 수 있다(이슈 6). 그때는 저장 자료가 없다.
+            if (value == (int)MenuSurface.Tavern && World.SessionId != 0)
                 RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey));
             return;
         }
