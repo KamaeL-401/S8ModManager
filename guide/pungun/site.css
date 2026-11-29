@@ -23,6 +23,10 @@
 .tablewrap th, .tablewrap td { width: auto; }
 .tablewrap tbody th { min-width: 5rem; }
 details summary small { font-weight: normal; }
+#pungun-history article { max-width: 59rem; margin-block: 2rem; padding: 1.6rem 0 0; border-top: 1px solid var(--rule); }
+#pungun-history article h3 { margin: 0 0 1.1rem; font-size: clamp(1.45rem,3vw,2rem); }
+#pungun-history article h4 { margin: 1.65rem 0 .5rem; color: var(--green); font-size: 1.12rem; }
+#pungun-history article > p:last-child { font-size: .9rem; }
 @media(max-width:780px) {
   .mast .bar { gap: .5rem 1rem; flex-wrap: wrap; padding-block: .55rem; }
   .global { gap: .1rem .9rem; }
