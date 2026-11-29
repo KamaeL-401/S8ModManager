@@ -192,7 +192,8 @@ public sealed partial class TitleMod
             LoadSettingFiles();
             System.Diagnostics.Trace.WriteLine($"[풍운] 설정을 바꾸지 못했습니다: {error.Message}");
         }
-        RegisterSettingsTab();
+        // 탭은 Configure·Open 때만 다시 등록할 수 있다(바뀜 알림 중에는 매니저가 InvalidApi 로 거절한다).
+        // 되돌린 값은 다음에 설정 화면을 열 때 바르게 보인다.
     }
 
     // 배포 파일과 같은 값이면 개인값에서 지운다.
