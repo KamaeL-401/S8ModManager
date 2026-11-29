@@ -30,6 +30,9 @@ void update_sortie_battle_group(void *scene) {
   static std::uint32_t shown_officer = battle_group_default_plaque;
   static bool parts_failed = false;
   static bool left_down = false;
+  // 칸을 만든 뒤의 칸 수. 부장을 바꾸거나 부대를 빼면 게임이 같은 화면 안에서 칸 목록을 새로 짜서 칸 수가
+  // 이보다 줄어든다(사병 막대가 229 로 알아채는 것과 같은 일). 그때 옛 칸은 지워졌으니 다시 만든다.
+  static std::size_t built_count = 0;
 
   const int index = native_field<int>(scene, 0x250);
   if (index < 0 || index >= 10)
@@ -55,7 +58,11 @@ void update_sortie_battle_group(void *scene) {
   if (!plaque.atlas)
     return;
 
-  if (active_scene != scene) {
+  auto *resource = native_field<void *>(scene, 0x98);
+  auto *nodes = resource ? static_cast<std::byte *>(native_field<void *>(resource, 0x10)) + 0x18 : nullptr;
+  const auto *methods = nodes ? native_field<std::uintptr_t *>(nodes, 0) : nullptr;
+  const auto count = methods ? reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes) : 0;
+  if (active_scene != scene || (image_pane && count < built_count)) {
     active_scene = scene;
     image_pane = text_pane = shown_atlas = nullptr;
     shown_name.clear();
@@ -63,13 +70,9 @@ void update_sortie_battle_group(void *scene) {
     parts_failed = false;
     left_down = false;
   }
-  auto *resource = native_field<void *>(scene, 0x98);
   if (!image_pane) {
     if (parts_failed || !resource)
       return;
-    auto *nodes = static_cast<std::byte *>(native_field<void *>(resource, 0x10)) + 0x18;
-    const auto *methods = native_field<std::uintptr_t *>(nodes, 0);
-    const auto count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
     reinterpret_cast<void (*)(void *, std::size_t)>(methods[12])(nodes, count + 2);
     // 게임 그림 번호(0x93, 숫자판)로 그림 칸을 만들고, 그 위에 우리 그림을 얹는다.
     image_pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
@@ -84,6 +87,7 @@ void update_sortie_battle_group(void *scene) {
     constexpr std::uint64_t font = plaque_font, centred = plaque_text_middle;
     reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(text_pane, font << 25 | centred);
     reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(text_pane, 0);
+    built_count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
   }
   if (shown_atlas != plaque.atlas) {
     void *picture = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
