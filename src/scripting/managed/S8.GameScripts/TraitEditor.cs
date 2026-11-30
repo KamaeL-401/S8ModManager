@@ -484,40 +484,65 @@ public sealed class TraitEditorModule : IDisposable
         var scripts = Array.Empty<ScriptEffectDefinition>();
 #endif
         var dialog = scene!.Create("EffectSelection");
+        // 값 창의 결정이 곧 효과 선택의 결정이다. 값 창이 닫히는 도중에는 목록을 닫을 수 없어서, 목록이 다시 앞에 설 때 닫는다.
+        bool decided = false;
+        dialog.Resumed = () =>
+        {
+            if (decided)
+                dialog.Close();
+        };
 
         dialog.Selected = id =>
         {
             if (id >= 1000)
             {
-                // A scripted effect takes one value, shown where "{value}" is in its description.
                 var chosen = scripts[id - 1000];
-                var previous = script;
                 var held = script?.Id == chosen.Id ? script.Value : new EffectSlot(chosen.Id, 0);
                 var valueForm = scene.Create("ScriptEffectValue");
                 var valuePad = valueForm.GameObject.AddComponent<NumberInputComponent>();
 
-                script = held;
-                working = default;
                 valuePad.Bind(valueForm);
                 UiRow ValueRow() => new(0, "값", $"{held.Value}  ({EffectCatalog.Render(held)})");
-                valueForm.Clicked = _ =>
+                UiRow ParameterRow() => new(1, "P", held.Parameter?.ToString() ?? "미지정");
+                // P 는 설명에 {param} 을 적은 효과만 쓴다. 등록 정보에는 P 를 쓰는지가 없어서 설명으로 가린다.
+                bool usesParameter = chosen.Description.Contains("{param}");
+                if (!usesParameter)
+                    held = held with { Parameter = null };
+                void Refresh()
                 {
+                    valueForm.SetRow(ValueRow());
+                    if (usesParameter)
+                        valueForm.SetRow(ParameterRow());
+                }
+
+                valueForm.Clicked = field =>
+                {
+                    if (field == 2)
+                    {
+                        held = held with { Parameter = null };
+                        Refresh();
+                        return;
+                    }
                     valuePad.Completed = (confirmed, value) =>
                     {
                         if (!confirmed)
                             return;
-                        held = held with { Value = value };
-                        script = held;
-                        valueForm.SetRow(ValueRow());
+                        held = field == 0 ? held with { Value = value } : held with { Parameter = value };
+                        Refresh();
                     };
-                    valuePad.Show(held.Value);
+                    valuePad.Show(field == 0 ? held.Value : held.Parameter ?? 0);
                 };
                 valueForm.Closing = (confirmed, _) =>
                 {
                     if (!confirmed)
-                        script = previous;
+                        return;
+                    script = held;
+                    working = default;
+                    decided = true;
                 };
-                valueForm.Show(DialogKind.CompactForm, chosen.Name, [ValueRow()]);
+                valueForm.Show(DialogKind.CompactForm, chosen.Name, usesParameter
+                    ? [ValueRow(), ParameterRow(), new(2, "P 초기화", "미지정으로 되돌립니다.")]
+                    : [ValueRow()]);
                 return;
             }
 
@@ -533,15 +558,17 @@ public sealed class TraitEditorModule : IDisposable
 
             script = null;
 
-            working = working with
-            {
-                Id = checked((ushort)id)
-            };
+            // 다른 효과로 바꾸면 값·P 는 0 부터 시작한다. 앞 효과의 값이 새 효과에 맞을 까닭이 없다.
+            working = working.Id == id ? working : new PersonalityEffect(checked((ushort)id), 0, 0);
             var parameters = scene.Create("EffectParameters");
             var keypad = parameters.GameObject.AddComponent<NumberInputComponent>();
+            definitions.TryGetValue(working.Id, out var definition);
 
             keypad.Bind(parameters);
-            UiRow[] Rows() => [new(0, "값", working.Value.ToString()), new(1, "P", working.Parameter.ToString())];
+            static string Named(Dictionary<int, string>? names, ushort number) =>
+                names?.GetValueOrDefault(number) is { } name ? $"{number} ({name})" : number.ToString();
+            UiRow[] Rows() => [new(0, "값", Named(definition?.Values, working.Value)),
+                new(1, "P", Named(definition?.Parameters, working.Parameter))];
             parameters.Clicked = field =>
             {
                 keypad.Completed = (confirmed, value) =>
@@ -568,7 +595,9 @@ public sealed class TraitEditorModule : IDisposable
                 {
                     working = before;
                     script = beforeScript;
+                    return;
                 }
+                decided = true;
             };
             parameters.Show(DialogKind.CompactForm, "효과 매개변수", Rows());
         };

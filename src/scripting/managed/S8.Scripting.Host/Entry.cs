@@ -43,6 +43,13 @@ public static unsafe class Entry
             return (int)ConnectionStatus.InvalidApi;
 
         var slot = slots[handle];
+        // A mod reloads its saved .lua on its own next event, which comes after the mods before it in
+        // this round: the trait editor would list the effects as they were. So every mod whose scripts
+        // changed reloads first. Only Lua mods have scripts, and they claim no chronicle slots (the one
+        // thing the manager owns by the calling mod).
+        foreach (var other in slots)
+            if (!ReferenceEquals(other, slot) && other.ScriptsChanged())
+                ModDispatch.Run(api, () => { other.Resolve(-1); });
         return ModDispatch.Run(api, () => slot.Resolve(kind), kind, owner, value);
     }
 
@@ -103,6 +110,10 @@ public static unsafe class Entry
         }
 
         public string Id { get; } = id;
+
+        // A running mod's .lua files were saved since it loaded (developer mode only).
+        public bool ScriptsChanged() => module != null && loadedScripts is { Length: > 0 } && DeveloperModeOn() &&
+            ScriptStamp() != loadedScripts;
 
         public void Unload()
         {
