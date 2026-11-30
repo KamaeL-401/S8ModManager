@@ -1,0 +1,119 @@
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_14134f840(longlong param_1)
+
+{
+  undefined4 uVar1;
+  int iVar2;
+  int iVar3;
+  int iVar4;
+  longlong *plVar5;
+  code *pcVar6;
+  longlong *plVar7;
+  longlong *plVar8;
+  char cVar9;
+  undefined1 uVar10;
+  longlong lVar11;
+  longlong lVar12;
+  undefined8 *puVar13;
+  undefined8 uVar14;
+  uint uVar15;
+  longlong *plVar16;
+  undefined1 auStack_b8 [32];
+  longlong *plStack_98;
+  longlong *plStack_90;
+  longlong *plStack_80;
+  undefined8 uStack_78;
+  ulonglong auStack_68 [10];
+  ulonglong uStack_18;
+  
+  uStack_78 = 0xfffffffffffffffe;
+  uStack_18 = _DAT_142c03448 ^ (ulonglong)auStack_b8;
+  plVar16 = *(longlong **)(param_1 + 8);
+  plVar5 = (longlong *)plVar16[1];
+  lVar11 = plVar16[6];
+  plStack_80 = plVar5;
+  if ((((byte)((char)plVar16[2] - 1U) < 10) &&
+      ((((cVar9 = (**(code **)(*plVar16 + 0x50))(plVar16), cVar9 == '\0' || ((int)plVar16[5] != 0))
+        && ((char)lVar11 == '\x01')) &&
+       ((lVar11 = FUN_141d5b1e0(*(undefined8 *)(*(longlong *)(param_1 + 8) + 8),1),
+        lVar11 != *(longlong *)(param_1 + 8) && (cVar9 = FUN_141d5b080(lVar11), cVar9 != '\0'))))))
+     && (uVar15 = *(uint *)(*plVar5 + 0x28), lVar11 = FUN_140685840(),
+        *(uint *)(lVar11 + 0x1894) <= uVar15)) {
+    FUN_1414972c0(&plStack_98,*(undefined8 *)(param_1 + 8));
+    if (plStack_98 == plStack_90) {
+      if (plStack_98 != (longlong *)0x0) {
+        lVar11 = FUN_140014ed0();
+        (**(code **)(**(longlong **)(lVar11 + 0x28) + 0x58))
+                  (*(longlong **)(lVar11 + 0x28),plStack_98);
+      }
+    }
+    else {
+      lVar11 = *(longlong *)(*(longlong *)(*plVar5 + 0x50) + 0x18);
+      lVar12 = FUN_140685840();
+      uVar1 = *(undefined4 *)(lVar12 + 0x1898);
+      FUN_14124e4c0(auStack_68,0,0x50);
+      FUN_14134fd40(auStack_68,*(undefined8 *)(param_1 + 8),uVar1);
+      puVar13 = (undefined8 *)FUN_141e69580(&plStack_80,0);
+      plVar5 = (longlong *)puVar13[1];
+      for (plVar16 = (longlong *)*puVar13; plVar7 = plStack_98, plVar8 = plStack_98,
+          plVar16 != plVar5; plVar16 = plVar16 + 1) {
+        lVar12 = *plVar16;
+        cVar9 = FUN_141e40b00(lVar12,1);
+        if (cVar9 != '\0') {
+          lVar12 = *(longlong *)(lVar12 + 8);
+          iVar2 = *(int *)(lVar12 + 0x48);
+          if (((-1 < iVar2) && (iVar2 < *(int *)(lVar11 + 400))) &&
+             ((iVar3 = *(int *)(lVar12 + 0x4c), -1 < iVar3 &&
+              (iVar4 = *(int *)(lVar11 + 0x194), iVar3 < iVar4)))) {
+            uVar15 = iVar2 * iVar4 + iVar3;
+            if (599 < uVar15) {
+              FUN_140010f40();
+              pcVar6 = (code *)swi(3);
+              (*pcVar6)();
+              return;
+            }
+            if ((auStack_68[uVar15 >> 6] >> (ulonglong)((byte)uVar15 & 0x3f) & 1) != 0) {
+              if (plStack_98 != (longlong *)0x0) {
+                lVar11 = FUN_140014ed0();
+                (**(code **)(**(longlong **)(lVar11 + 0x28) + 0x58))
+                          (*(longlong **)(lVar11 + 0x28),plStack_98);
+              }
+              goto LAB_14134faaa;
+            }
+          }
+        }
+      }
+      for (; plVar7 != plStack_90; plVar7 = plVar7 + 1) {
+        plVar16 = (longlong *)*plVar7;
+        if (plVar16 == (longlong *)0x0) {
+          uVar14 = 0;
+        }
+        else {
+          uVar14 = *(undefined8 *)(*plVar16 + 8);
+        }
+        plStack_98 = plVar8;
+        cVar9 = FUN_141e435b0(uVar14,1,0);
+        if (cVar9 == '\0') {
+          uVar14 = *(undefined8 *)((*(longlong **)(*plVar16 + 8))[1] + 0x10);
+          uVar10 = (**(code **)(**(longlong **)(*plVar16 + 8) + 0x78))();
+          uVar14 = FUN_141d5b1e0(uVar14,uVar10);
+          cVar9 = FUN_141496eb0(plVar16,uVar14);
+          if (cVar9 != '\0') {
+            *(uint *)(*plVar16 + 0x4f4) = *(uint *)(*plVar16 + 0x4f4) | 1;
+          }
+        }
+        plVar8 = plStack_98;
+      }
+      if (plVar8 != (longlong *)0x0) {
+        lVar11 = FUN_140014ed0();
+        (**(code **)(**(longlong **)(lVar11 + 0x28) + 0x58))(*(longlong **)(lVar11 + 0x28),plVar8);
+      }
+    }
+  }
+LAB_14134faaa:
+  FUN_1412286e0(uStack_18 ^ (ulonglong)auStack_b8);
+  return;
+}
+

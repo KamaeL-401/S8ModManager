@@ -1,0 +1,685 @@
+{
+  "sha256": "0ac2c64f079d044c7267059b1989aa6660bd11ad34cfe7972f3531170ff0ecd7",
+  "registration_rva": "0x6000",
+  "registration_end": "0x867f",
+  "entries": [
+    {
+      "name": "BonusExtreme",
+      "game_rva": "0x144bb60",
+      "hid_instruction_rva": "0x6040"
+    },
+    {
+      "name": "BonusAggressive",
+      "game_rva": "0x144bc8b",
+      "hid_instruction_rva": "0x60b3"
+    },
+    {
+      "name": "BonusStandard",
+      "game_rva": "0x144bd2b",
+      "hid_instruction_rva": "0x6124"
+    },
+    {
+      "name": "Behavior",
+      "game_rva": "0x17a5814",
+      "hid_instruction_rva": "0x6195"
+    },
+    {
+      "name": "Chance",
+      "game_rva": "0x145b250",
+      "hid_instruction_rva": "0x6206"
+    },
+    {
+      "name": "RulerPenalty",
+      "game_rva": "0x145b701",
+      "hid_instruction_rva": "0x6280"
+    },
+    {
+      "name": "VacantBan",
+      "game_rva": "0x145bb22",
+      "hid_instruction_rva": "0x6300"
+    },
+    {
+      "name": "UpperRatio",
+      "game_rva": "0x145b1cb",
+      "hid_instruction_rva": "0x6380"
+    },
+    {
+      "name": "PenaltyPredicate",
+      "game_rva": "0x145b6fa",
+      "hid_instruction_rva": "0x6400"
+    },
+    {
+      "name": "VacantPredicate",
+      "game_rva": "0x145bb1b",
+      "hid_instruction_rva": "0x6480"
+    },
+    {
+      "name": "CandidateFilter",
+      "game_rva": "0x144d248",
+      "hid_instruction_rva": "0x6500"
+    },
+    {
+      "name": "CandidateScore",
+      "game_rva": "0x144d263",
+      "hid_instruction_rva": "0x6580"
+    },
+    {
+      "name": "RefusalRecord",
+      "game_rva": "0x1451ee5",
+      "hid_instruction_rva": "0x6600"
+    },
+    {
+      "name": "AttackGrace",
+      "game_rva": "0x145be6b",
+      "hid_instruction_rva": "0x6680"
+    },
+    {
+      "name": "VacantSelectedGrace",
+      "game_rva": "0x145b59b",
+      "hid_instruction_rva": "0x6700"
+    },
+    {
+      "name": "VacantFallbackGrace",
+      "game_rva": "0x145bb04",
+      "hid_instruction_rva": "0x6780"
+    },
+    {
+      "name": "FirstMonthAI",
+      "game_rva": "0x145d6b5",
+      "hid_instruction_rva": "0x6800"
+    },
+    {
+      "name": "Aggression",
+      "game_rva": "0x17ea634",
+      "hid_instruction_rva": "0x6880"
+    },
+    {
+      "name": "EventEligible",
+      "game_rva": "0x132e340",
+      "hid_instruction_rva": "0x6900"
+    },
+    {
+      "name": "EventActivate",
+      "game_rva": "0x132e920",
+      "hid_instruction_rva": "0x6980"
+    },
+    {
+      "name": "AttemptBase",
+      "game_rva": "0x145b5fb",
+      "hid_instruction_rva": "0x6a00"
+    },
+    {
+      "name": "VacantMinimumH",
+      "game_rva": "0x145bd11",
+      "hid_instruction_rva": "0x6a80"
+    },
+    {
+      "name": "WeakForceFactor",
+      "game_rva": "0x144bb87",
+      "hid_instruction_rva": "0x6b00"
+    },
+    {
+      "name": "FormationBudget",
+      "game_rva": "0x14633c6",
+      "hid_instruction_rva": "0x6b80"
+    },
+    {
+      "name": "DefenseSupport",
+      "game_rva": "0x145b1a7",
+      "hid_instruction_rva": "0x6c00"
+    },
+    {
+      "name": "MinimumGate",
+      "game_rva": "0x145b228",
+      "hid_instruction_rva": "0x6c80"
+    },
+    {
+      "name": "FinalizeArmy",
+      "game_rva": "0x194a554",
+      "hid_instruction_rva": "0x6d00"
+    },
+    {
+      "name": "RivalrySafety",
+      "game_rva": "0x145b161",
+      "hid_instruction_rva": "0x6d80"
+    },
+    {
+      "name": "LowerRatio",
+      "game_rva": "0x145b232",
+      "hid_instruction_rva": "0x6e00"
+    },
+    {
+      "name": "SkipEmptyWeaponSlots",
+      "game_rva": "0x145ac88",
+      "hid_instruction_rva": "0x6e80"
+    },
+    {
+      "name": "ForceSkipEmptyWeaponSlots",
+      "game_rva": "0x145a1af",
+      "hid_instruction_rva": "0x6f00"
+    },
+    {
+      "name": "CityWeaponBattlefieldMask",
+      "game_rva": "0x145ac6d",
+      "hid_instruction_rva": "0x6f80"
+    },
+    {
+      "name": "ForceWeaponBattlefieldMask",
+      "game_rva": "0x145a197",
+      "hid_instruction_rva": "0x7000"
+    },
+    {
+      "name": "IncomeFoodScope",
+      "game_rva": "0x17a728b",
+      "hid_instruction_rva": "0x7080"
+    },
+    {
+      "name": "IncomeGoldScope",
+      "game_rva": "0x17a7577",
+      "hid_instruction_rva": "0x7100"
+    },
+    {
+      "name": "IncomeTroopsScope",
+      "game_rva": "0x17af1b3",
+      "hid_instruction_rva": "0x7180"
+    },
+    {
+      "name": "EventUpperReduction",
+      "game_rva": "0x145b219",
+      "hid_instruction_rva": "0x7200"
+    },
+    {
+      "name": "EventAttemptBonus",
+      "game_rva": "0x145b6e9",
+      "hid_instruction_rva": "0x7280"
+    },
+    {
+      "name": "StrategyDispatcher",
+      "game_rva": "0x145c052",
+      "hid_instruction_rva": "0x7300"
+    },
+    {
+      "name": "StrategyPreparation",
+      "game_rva": "0x145a6f1",
+      "hid_instruction_rva": "0x7380"
+    },
+    {
+      "name": "AttackFoodDays",
+      "game_rva": "0x145abf2",
+      "hid_instruction_rva": "0x7400"
+    },
+    {
+      "name": "RearFoodNumerator",
+      "game_rva": "0x17a6540",
+      "hid_instruction_rva": "0x7480"
+    },
+    {
+      "name": "RearFoodDenominator",
+      "game_rva": "0x17a654b",
+      "hid_instruction_rva": "0x7500"
+    },
+    {
+      "name": "RearTroopNumerator",
+      "game_rva": "0x17a6608",
+      "hid_instruction_rva": "0x7580"
+    },
+    {
+      "name": "RearTroopDenominator",
+      "game_rva": "0x17a6613",
+      "hid_instruction_rva": "0x7600"
+    },
+    {
+      "name": "FrontOfficersOne",
+      "game_rva": "0x14517e6",
+      "hid_instruction_rva": "0x7680"
+    },
+    {
+      "name": "RearOfficersGoal",
+      "game_rva": "0x1451808",
+      "hid_instruction_rva": "0x7700"
+    },
+    {
+      "name": "FrontOfficersThree",
+      "game_rva": "0x14517f2",
+      "hid_instruction_rva": "0x7780"
+    },
+    {
+      "name": "OfficerMoveBudget",
+      "game_rva": "0x14517ba",
+      "hid_instruction_rva": "0x7800"
+    },
+    {
+      "name": "FrontFoodTarget",
+      "game_rva": "0x17a6233",
+      "hid_instruction_rva": "0x7880"
+    },
+    {
+      "name": "StrategyVacantDispatcher",
+      "game_rva": "0x145c05e",
+      "hid_instruction_rva": "0x7900"
+    },
+    {
+      "name": "ForceAttackFoodDays",
+      "game_rva": "0x145a145",
+      "hid_instruction_rva": "0x7980"
+    },
+    {
+      "name": "GoldDemand",
+      "game_rva": "0x17a6190",
+      "hid_instruction_rva": "0x7a00"
+    },
+    {
+      "name": "GoldSupply",
+      "game_rva": "0x17a6430",
+      "hid_instruction_rva": "0x7a80"
+    },
+    {
+      "name": "WeaponReserve",
+      "game_rva": "0x1464375",
+      "hid_instruction_rva": "0x7b00"
+    },
+    {
+      "name": "WeaponReserveReturn",
+      "game_rva": "0x14645ee",
+      "hid_instruction_rva": "0x7b80"
+    },
+    {
+      "name": "WeaponBudgetPick",
+      "game_rva": "0x146470a",
+      "hid_instruction_rva": "0x7c00"
+    },
+    {
+      "name": "WeaponResult",
+      "game_rva": "0x1464752",
+      "hid_instruction_rva": "0x7c80"
+    },
+    {
+      "name": "CandidateCommandQuality",
+      "game_rva": "0x1463869",
+      "hid_instruction_rva": "0x7d00"
+    },
+    {
+      "name": "OriginalTargetRetryOne",
+      "game_rva": "0x145b504",
+      "hid_instruction_rva": "0x7d80"
+    },
+    {
+      "name": "OriginalTargetRetryTwo",
+      "game_rva": "0x145b738",
+      "hid_instruction_rva": "0x7e00"
+    },
+    {
+      "name": "CityDecisionIdentity",
+      "game_rva": "0x145bddf",
+      "hid_instruction_rva": "0x7e65",
+      "original_hex": "488b8a90000000"
+    },
+    {
+      "name": "FormationIdentity",
+      "game_rva": "0x1462d1a",
+      "hid_instruction_rva": "0x7e86",
+      "original_hex": "4d8bf04c8bfa"
+    },
+    {
+      "name": "BattleProcessEnd",
+      "game_rva": "0x194ccae",
+      "hid_instruction_rva": "0x7ea7",
+      "original_hex": "4c8d9c2490a40000"
+    },
+    {
+      "name": "BattleProcessBegin",
+      "game_rva": "0x194a16c",
+      "hid_instruction_rva": "0x7ec8",
+      "original_hex": "498b5f0848895c2478"
+    },
+    {
+      "name": "ManualWinnerCapture",
+      "game_rva": "0x1e64cdb",
+      "hid_instruction_rva": "0x7ee9",
+      "original_hex": "4883c438415f"
+    },
+    {
+      "name": "AutoWinnerCapture",
+      "game_rva": "0x13a19e4",
+      "hid_instruction_rva": "0x7f0a",
+      "original_hex": "4883c438415f"
+    },
+    {
+      "name": "TargetSelectionBegin46",
+      "game_rva": "0x144d19f",
+      "hid_instruction_rva": "0x7f2b",
+      "original_hex": "c6442420014c8bce"
+    },
+    {
+      "name": "TransportPoolBuilt",
+      "game_rva": "0x145d364",
+      "hid_instruction_rva": "0x7f4c",
+      "original_hex": "4c8d4d204c8d45e8"
+    },
+    {
+      "name": "TransportBefore",
+      "game_rva": "0x145d374",
+      "hid_instruction_rva": "0x7f6d",
+      "original_hex": "4c8d4d204c8d45e8"
+    },
+    {
+      "name": "TransportAfter",
+      "game_rva": "0x145d384",
+      "hid_instruction_rva": "0x7f8e",
+      "original_hex": "4c8d4d204c8d45e8"
+    },
+    {
+      "name": "TransportScenario",
+      "game_rva": "0x14583d6",
+      "hid_instruction_rva": "0x7faf",
+      "original_hex": "e86516eeff"
+    },
+    {
+      "name": "TransportActorEligibility",
+      "game_rva": "0x14613c7",
+      "hid_instruction_rva": "0x7fd0",
+      "original_hex": "e8741f4d00"
+    },
+    {
+      "name": "TransportActorSelected",
+      "game_rva": "0x145857e",
+      "hid_instruction_rva": "0x7ff1",
+      "original_hex": "488bf84885c0"
+    },
+    {
+      "name": "TransportDistrictDestination",
+      "game_rva": "0x1458701",
+      "hid_instruction_rva": "0x8012",
+      "original_hex": "488bd84885c0"
+    },
+    {
+      "name": "TransportCityDestination",
+      "game_rva": "0x145872a",
+      "hid_instruction_rva": "0x8033",
+      "original_hex": "488bd84885db"
+    },
+    {
+      "name": "TransportFallbackDestination",
+      "game_rva": "0x1458751",
+      "hid_instruction_rva": "0x8054",
+      "original_hex": "488bd84885db"
+    },
+    {
+      "name": "TransportRequest",
+      "game_rva": "0x145884a",
+      "hid_instruction_rva": "0x8075",
+      "original_hex": "c644243000"
+    },
+    {
+      "name": "TransportProtected",
+      "game_rva": "0x14583e6",
+      "hid_instruction_rva": "0x8096",
+      "original_hex": "e8d5d13400"
+    },
+    {
+      "name": "TransportNextActor",
+      "game_rva": "0x1458949",
+      "hid_instruction_rva": "0x80b7",
+      "original_hex": "488bf84885c0"
+    },
+    {
+      "name": "TransportSupplyMask",
+      "game_rva": "0x17a6480",
+      "hid_instruction_rva": "0x80d8",
+      "original_hex": "4d85ff7432"
+    },
+    {
+      "name": "TransportActorBusyState",
+      "game_rva": "0x146138c",
+      "hid_instruction_rva": "0x80f9",
+      "original_hex": "f6832003000001"
+    },
+    {
+      "name": "RecruitIncomeScope",
+      "game_rva": "0x1459410",
+      "hid_instruction_rva": "0x811a",
+      "original_hex": "e89b013600"
+    },
+    {
+      "name": "FirstRearOfficerProtection",
+      "game_rva": "0x145183b",
+      "hid_instruction_rva": "0x813b",
+      "original_hex": "41b901000000"
+    },
+    {
+      "name": "ForceGoldIncomeScope",
+      "game_rva": "0x17a6f71",
+      "hid_instruction_rva": "0x815c",
+      "original_hex": "e83a260100"
+    },
+    {
+      "name": "ForceFoodIncomeScope",
+      "game_rva": "0x179539b",
+      "hid_instruction_rva": "0x817d",
+      "original_hex": "e810420200"
+    },
+    {
+      "name": "RecruitTransportActorReserve",
+      "game_rva": "0x145950f",
+      "hid_instruction_rva": "0x819e",
+      "original_hex": "e85c7f0000"
+    },
+    {
+      "name": "FrontAdministrativePoolReserve",
+      "game_rva": "0x1460f22",
+      "hid_instruction_rva": "0x81bf",
+      "original_hex": "e819244d00"
+    },
+    {
+      "name": "DeputyPairBaseline",
+      "game_rva": "0x1463d78",
+      "hid_instruction_rva": "0x81e0",
+      "original_hex": "440fb6f033f6"
+    },
+    {
+      "name": "DeputyPairCandidate",
+      "game_rva": "0x1463dfb",
+      "hid_instruction_rva": "0x8201",
+      "original_hex": "0fb6c8413bce"
+    },
+    {
+      "name": "InitiativeOrder410",
+      "game_rva": "0x1bd3c6d",
+      "hid_instruction_rva": "0x8222",
+      "original_hex": "488bd90fb690a8730000"
+    },
+    {
+      "name": "SupportAdmission410",
+      "game_rva": "0x145e316",
+      "hid_instruction_rva": "0x8243",
+      "original_hex": "498bcfe802e2bbfe"
+    },
+    {
+      "name": "SupportQualification410",
+      "game_rva": "0x145e0f9",
+      "hid_instruction_rva": "0x8264",
+      "original_hex": "e8a2f8ffff"
+    },
+    {
+      "name": "SupportPoolBuilt410",
+      "game_rva": "0x145df84",
+      "hid_instruction_rva": "0x8285",
+      "original_hex": "e8b73e0000"
+    },
+    {
+      "name": "SupportCityRelation410",
+      "game_rva": "0x146281b",
+      "hid_instruction_rva": "0x82a6",
+      "original_hex": "e870c83400"
+    },
+    {
+      "name": "SupportCityRoster410",
+      "game_rva": "0x1462871",
+      "hid_instruction_rva": "0x82c7",
+      "original_hex": "e88a11ccfe"
+    },
+    {
+      "name": "SupportCityResult410",
+      "game_rva": "0x1462a36",
+      "hid_instruction_rva": "0x82e8",
+      "original_hex": "488b7f084885ff"
+    },
+    {
+      "name": "PlayerCityReview4103",
+      "game_rva": "0x145c046",
+      "hid_instruction_rva": "0x8309",
+      "original_hex": "f68120030000017514"
+    },
+    {
+      "name": "SupportBudgetPrecheck",
+      "game_rva": "0x145e2bc",
+      "hid_instruction_rva": "0x832a",
+      "original_hex": "442bf0787f"
+    },
+    {
+      "name": "DestinationEmpty413",
+      "game_rva": "0x145877d",
+      "hid_instruction_rva": "0x834b",
+      "original_hex": "0f84e3010000"
+    },
+    {
+      "name": "DestinationMismatch413",
+      "game_rva": "0x14587fa",
+      "hid_instruction_rva": "0x836c",
+      "original_hex": "0f8466010000"
+    },
+    {
+      "name": "DriverBegin413",
+      "game_rva": "0x145d29f",
+      "hid_instruction_rva": "0x838d",
+      "original_hex": "e81cebffff"
+    },
+    {
+      "name": "DriverEnd413",
+      "game_rva": "0x145d600",
+      "hid_instruction_rva": "0x83ae",
+      "original_hex": "4c8d5c2450"
+    },
+    {
+      "name": "FoodEvidence413",
+      "game_rva": "0x145ac0b",
+      "hid_instruction_rva": "0x83cf",
+      "original_hex": "e830ac22ff"
+    },
+    {
+      "name": "TransferCompleted413",
+      "game_rva": "0x1458862",
+      "hid_instruction_rva": "0x83f0",
+      "original_hex": "e819704f00"
+    },
+    {
+      "name": "ResourcesProcessed413",
+      "game_rva": "0x145d39f",
+      "hid_instruction_rva": "0x8411",
+      "original_hex": "e81c91ffff"
+    },
+    {
+      "name": "QuotaEligibility414A",
+      "game_rva": "0x144f688",
+      "hid_instruction_rva": "0x8432",
+      "original_hex": "e883893500"
+    },
+    {
+      "name": "QuotaEligibility414B",
+      "game_rva": "0x144eda3",
+      "hid_instruction_rva": "0x8453",
+      "original_hex": "e868923500"
+    },
+    {
+      "name": "QuotaEligibility414C",
+      "game_rva": "0x144e738",
+      "hid_instruction_rva": "0x8474",
+      "original_hex": "e8d3983500"
+    },
+    {
+      "name": "TransportGovernorEmptyPool419",
+      "game_rva": "0x1458434",
+      "hid_instruction_rva": "0x8495",
+      "original_hex": "0f84ae050000"
+    },
+    {
+      "name": "EmployGovernorEmptyPool419",
+      "game_rva": "0x145424d",
+      "hid_instruction_rva": "0x84b6",
+      "original_hex": "0f84e4100000"
+    },
+    {
+      "name": "EmployOriginalActor419",
+      "game_rva": "0x1454c97",
+      "hid_instruction_rva": "0x84d7",
+      "original_hex": "e8d4c70000"
+    },
+    {
+      "name": "EmployOriginalExecution419",
+      "game_rva": "0x1454f56",
+      "hid_instruction_rva": "0x84f8",
+      "original_hex": "e845514e00"
+    },
+    {
+      "name": "ConditionalReserve420",
+      "game_rva": "0x146351a",
+      "hid_instruction_rva": "0x8519",
+      "original_hex": "2bb068040000"
+    },
+    {
+      "name": "FreeBattle422",
+      "game_rva": "0x145a1e8",
+      "hid_instruction_rva": "0x853a",
+      "original_hex": "e863fe4e00"
+    },
+    {
+      "name": "FreeMoveRoll422",
+      "game_rva": "0x1453ead",
+      "hid_instruction_rva": "0x855b",
+      "original_hex": "e8ee1bcdfe"
+    },
+    {
+      "name": "FreeMoveCandidate422",
+      "game_rva": "0x14540ea",
+      "hid_instruction_rva": "0x857c",
+      "original_hex": "4c8b33eb07"
+    },
+    {
+      "name": "FreeDefense422",
+      "game_rva": "0x145a00d",
+      "hid_instruction_rva": "0x859d",
+      "original_hex": "e85ea03400"
+    },
+    {
+      "name": "FreeMoved422",
+      "game_rva": "0x1454182",
+      "hid_instruction_rva": "0x85be",
+      "original_hex": "e8e9a54f00"
+    },
+    {
+      "name": "FreePool433",
+      "game_rva": "0x1453fbc",
+      "hid_instruction_rva": "0x85df",
+      "original_hex": "c644242001"
+    },
+    {
+      "name": "ResidualObservation436",
+      "game_rva": "0x145af4a",
+      "hid_instruction_rva": "0x8600",
+      "original_hex": "410fafdcb81f85eb51"
+    },
+    {
+      "name": "LoadInvalidation436",
+      "game_rva": "0x173e730",
+      "hid_instruction_rva": "0x8621",
+      "original_hex": "40534881ec80000000"
+    }
+  ],
+  "comparison": {
+    "old_entries": 122,
+    "current_entries": 122,
+    "added": [],
+    "changed": [],
+    "missing": []
+  }
+}

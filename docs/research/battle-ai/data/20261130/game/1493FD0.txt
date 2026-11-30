@@ -1,0 +1,65 @@
+
+undefined8 FUN_141493fd0(longlong param_1)
+
+{
+  undefined1 uVar1;
+  char cVar2;
+  undefined8 uVar3;
+  int iVar4;
+  longlong lVar5;
+  uint uStack_28;
+  undefined4 uStack_24;
+  longlong lStack_20;
+  longlong lStack_18;
+  undefined8 uStack_10;
+  
+  lStack_20 = FUN_141493b10();
+  if (lStack_20 != 0) {
+    uStack_28 = CONCAT31(uStack_28._1_3_,1);
+    lStack_18 = 0;
+    uStack_10 = 0;
+    uVar3 = FUN_141496290(param_1,&uStack_28);
+    return uVar3;
+  }
+  FUN_141e68590(&uStack_28,
+                *(undefined8 *)
+                 (*(longlong *)(*(longlong *)(**(longlong **)(param_1 + 0x10) + 8) + 8) + 0x10),
+                **(longlong **)(param_1 + 0x10) + 0x88);
+  lVar5 = 0;
+  if ((char)uStack_28 == '\x02') {
+    lVar5 = lStack_18;
+  }
+  if (lVar5 == 0) {
+    cVar2 = FUN_141487d00(**(longlong **)(param_1 + 0x10) + 0xb8);
+    if (cVar2 != '\0') goto LAB_1414940af;
+  }
+  else {
+    uVar1 = FUN_1414964a0(*(longlong **)(param_1 + 0x10),lVar5);
+    uVar3 = FUN_141491f80(*(undefined8 *)(param_1 + 0x10),lVar5,uVar1);
+    lVar5 = *(longlong *)(*(longlong *)(**(longlong **)(param_1 + 0x10) + 8) + 8);
+    if ((((int)uVar3 != -0x80000000) &&
+        (iVar4 = (int)((ulonglong)uVar3 >> 0x20), iVar4 != -0x80000000)) &&
+       (((int)uVar3 != *(int *)(lVar5 + 0x48) || (iVar4 != *(int *)(lVar5 + 0x4c))))) {
+LAB_1414940af:
+      uStack_28 = uStack_28 & 0xffffff00;
+      lStack_20 = 0;
+      lStack_18 = 0;
+      lVar5 = **(longlong **)(param_1 + 0x10);
+      uStack_10 = 0;
+      *(uint *)(lVar5 + 0x90) = uStack_28;
+      *(undefined4 *)(lVar5 + 0x94) = uStack_24;
+      *(undefined4 *)(lVar5 + 0x98) = 0;
+      *(undefined4 *)(lVar5 + 0x9c) = 0;
+      *(undefined4 *)(lVar5 + 0xa0) = 0;
+      *(undefined4 *)(lVar5 + 0xa4) = 0;
+      *(undefined4 *)(lVar5 + 0xa8) = 0;
+      *(undefined4 *)(lVar5 + 0xac) = 0;
+      *(undefined8 *)(**(longlong **)(param_1 + 0x10) + 0xb0) = 0;
+      FUN_140129800(**(longlong **)(param_1 + 0x10) + 0x10,CONCAT71((int7)((ulonglong)lVar5 >> 8),4)
+                   );
+      return 1;
+    }
+  }
+  return 0;
+}
+

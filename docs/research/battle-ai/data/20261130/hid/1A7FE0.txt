@@ -1,0 +1,77 @@
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_1801a7fe0(longlong param_1)
+
+{
+  longlong lVar1;
+  ulonglong uVar2;
+  char cVar3;
+  int iVar4;
+  longlong *plVar5;
+  undefined1 auStack_118 [32];
+  longlong lStack_f8;
+  undefined *puStack_f0;
+  ulonglong uStack_e8;
+  undefined *apuStack_e0 [21];
+  longlong alStack_38 [4];
+  
+  alStack_38[2] = _DAT_18050a040 ^ (ulonglong)auStack_118;
+  alStack_38[0] = 0;
+  alStack_38[1] = 0;
+  cVar3 = FUN_1801a6130(param_1 + 0x1d86d58,alStack_38,8);
+  if ((cVar3 == '\0') || (iVar4 = func_0x000180233128(alStack_38,&UNK_1802beca0,8), iVar4 != 0)) {
+    alStack_38[0] = 0;
+    alStack_38[1] = 0;
+    cVar3 = FUN_1801a6130(param_1 + 0x1d86d58,alStack_38,8);
+    if ((cVar3 == '\0') || (iVar4 = func_0x000180233128(alStack_38,&UNK_1802bec98,8), iVar4 != 0)) {
+      FUN_1801d6350(&UNK_180466900);
+      goto LAB_1801a8228;
+    }
+  }
+  puStack_f0 = &UNK_1802bec80;
+  plVar5 = &lStack_f8;
+  lStack_f8 = 0x1d86585;
+  apuStack_e0[0] = &UNK_180466430;
+  apuStack_e0[2] = &UNK_1802becb0;
+  apuStack_e0[4] = &UNK_180466428;
+  apuStack_e0[6] = &UNK_1802beca8;
+  apuStack_e0[8] = &UNK_18046648c;
+  apuStack_e0[10] = &UNK_1802bec88;
+  apuStack_e0[0xc] = &UNK_1804668f4;
+  apuStack_e0[0xe] = &UNK_1802becb8;
+  apuStack_e0[0x10] = &UNK_180466970;
+  apuStack_e0[0x12] = &UNK_1802bec90;
+  apuStack_e0[0x14] = &UNK_180466958;
+  uStack_e8 = 5;
+  apuStack_e0[1] = (undefined *)0x1d86c51;
+  apuStack_e0[3] = (undefined *)0x5;
+  apuStack_e0[5] = (undefined *)0x1d86c60;
+  apuStack_e0[7] = (undefined *)0x5;
+  apuStack_e0[9] = (undefined *)0x1e38305;
+  apuStack_e0[0xb] = (undefined *)0x5;
+  apuStack_e0[0xd] = (undefined *)0x1e37c24;
+  apuStack_e0[0xf] = (undefined *)0x5;
+  apuStack_e0[0x11] = (undefined *)0x1e41891;
+  apuStack_e0[0x13] = (undefined *)0x7;
+  do {
+    lVar1 = plVar5[1];
+    alStack_38[0] = 0;
+    alStack_38[1] = 0;
+    if ((((lVar1 == 0) || (uVar2 = plVar5[2], 0x10 < uVar2)) ||
+        (cVar3 = FUN_1801a6130(*plVar5 + param_1,alStack_38,uVar2), cVar3 == '\0')) ||
+       (iVar4 = func_0x000180233128(alStack_38,lVar1,uVar2), iVar4 != 0)) {
+      FUN_1801d6350(&UNK_1804669d0,plVar5[3],*plVar5);
+      goto LAB_1801a8228;
+    }
+    plVar5 = plVar5 + 4;
+  } while (plVar5 != alStack_38);
+  cVar3 = FUN_1800817c0(param_1 + 0x1d76440,1);
+  if ((cVar3 == '\0') || (cVar3 = FUN_1800817c0(param_1 + 0x1e41810,1), cVar3 == '\0')) {
+    FUN_1801d6350(&UNK_180466980);
+  }
+LAB_1801a8228:
+  FUN_180231d20(alStack_38[2] ^ (ulonglong)auStack_118);
+  return;
+}
+

@@ -1,0 +1,33 @@
+
+ulonglong FUN_141488000(undefined8 *param_1,undefined8 param_2)
+
+{
+  longlong *plVar1;
+  ulonglong uVar2;
+  longlong lVar3;
+  
+  uVar2 = *(ulonglong *)
+           (*(longlong *)
+             (*(longlong *)
+               (**(longlong **)(*(longlong *)(*(longlong *)(*(longlong *)*param_1 + 8) + 8) + 0x10)
+               + 0x50) + 0x108) + 0x58);
+  lVar3 = uVar2 + 0x20;
+  if (uVar2 == 0) {
+    lVar3 = 0;
+  }
+  if ((*(char *)(param_1 + 1) != '\0') && (lVar3 != 0)) {
+    uVar2 = FUN_141e25fe0(lVar3);
+    if (((char)uVar2 != '\0') &&
+       (uVar2 = *(ulonglong *)(*(longlong *)*param_1 + 8), *(ulonglong *)(lVar3 + 8) == uVar2)) {
+      uVar2 = FUN_141e262b0(lVar3,param_2);
+      if ((char)uVar2 != '\0') {
+        FUN_141e26300(lVar3,param_2);
+        plVar1 = (longlong *)*param_1;
+        *(undefined1 *)(*plVar1 + 0x4f0) = 1;
+        return CONCAT71((int7)((ulonglong)plVar1 >> 8),1);
+      }
+    }
+  }
+  return uVar2 & 0xffffffffffffff00;
+}
+

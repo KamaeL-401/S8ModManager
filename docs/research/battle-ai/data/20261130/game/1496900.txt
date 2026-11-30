@@ -1,0 +1,77 @@
+
+ulonglong FUN_141496900(longlong *param_1)
+
+{
+  uint uVar1;
+  char cVar2;
+  char cVar3;
+  undefined1 uVar4;
+  ulonglong uVar5;
+  longlong *plVar6;
+  undefined8 uVar7;
+  longlong *plVar8;
+  char cVar9;
+  longlong *plVar10;
+  char acStack_28 [16];
+  longlong *plStack_18;
+  
+  cVar2 = (**(code **)(**(longlong **)(*param_1 + 8) + 0x78))();
+  plVar10 = (longlong *)0x0;
+  plVar8 = (longlong *)(*param_1 + 0x58);
+  if (*(char *)(*param_1 + 0x70) == '\0') {
+    plVar8 = plVar10;
+  }
+  if (plVar8 == (longlong *)0x0) {
+    cVar9 = '\0';
+  }
+  else {
+    cVar9 = (char)plVar8[1];
+  }
+  cVar3 = (**(code **)(*plVar8 + 8))();
+  if (cVar3 == '\0') {
+    if (cVar2 != '\0') {
+      if ((cVar9 != '\x03') || (cVar2 = FUN_1414974c0(param_1), cVar2 == '\0')) {
+        uVar5 = FUN_141495890(param_1);
+        return uVar5;
+      }
+LAB_141496a4d:
+      uVar1 = *(uint *)(*param_1 + 0x4f4);
+      *(uint *)(*param_1 + 0x4f4) = uVar1 | 1;
+      return CONCAT71((uint7)(uint3)(uVar1 >> 8),1);
+    }
+  }
+  else {
+    plVar8 = *(longlong **)(*param_1 + 8);
+    cVar2 = FUN_141e435b0(plVar8,1,0);
+    if ((cVar2 == '\0') && (cVar2 = (**(code **)(*plVar8 + 0x78))(plVar8), cVar2 == '\x01')) {
+      plVar6 = (longlong *)(*param_1 + 0x58);
+      if (*(char *)(*param_1 + 0x70) == '\0') {
+        plVar6 = plVar10;
+      }
+      if ((plVar6 != (longlong *)0x0) && ((char)plVar6[1] == '\x03')) {
+        plVar6 = (longlong *)FUN_141d5b1e0(*(undefined8 *)(plVar8[1] + 0x10),1);
+        FUN_141e68590(acStack_28,
+                      *(undefined8 *)(*(longlong *)(*(longlong *)(*param_1 + 8) + 8) + 0x10),
+                      *param_1 + 0x88);
+        if (acStack_28[0] == '\x02') {
+          plVar10 = plStack_18;
+        }
+        if ((plVar10 != plVar6) &&
+           (cVar2 = FUN_141496c30(*(undefined8 *)(plVar8[1] + 0x10),1), cVar2 != '\0')) {
+          uVar7 = *(undefined8 *)((*(longlong **)(*param_1 + 8))[1] + 0x10);
+          uVar4 = (**(code **)(**(longlong **)(*param_1 + 8) + 0x78))();
+          uVar7 = FUN_141d5b1e0(uVar7,uVar4);
+          cVar2 = FUN_141496eb0(param_1,uVar7);
+          if (cVar2 != '\0') goto LAB_141496a4d;
+        }
+      }
+    }
+    uVar5 = FUN_141494320(param_1);
+    if ((char)uVar5 == '\0') {
+      return uVar5 & 0xffffffffffffff00;
+    }
+  }
+  uVar5 = FUN_141495a10(param_1,&DAT_141ff84e8);
+  return uVar5;
+}
+

@@ -1,0 +1,36 @@
+
+undefined8 FUN_141496f90(longlong *param_1,byte param_2)
+
+{
+  int iVar1;
+  int iVar2;
+  int iVar3;
+  longlong lVar4;
+  int iVar5;
+  longlong *plVar6;
+  int iVar7;
+  
+  if (param_2 < 2) {
+    plVar6 = (longlong *)(*param_1 + ((ulonglong)param_2 + 2) * 8);
+  }
+  else {
+    plVar6 = (longlong *)0x0;
+  }
+  iVar1 = *(int *)(*plVar6 + 0x28);
+  iVar3 = FUN_141e62340();
+  iVar5 = iVar3;
+  if (iVar3 < 2) {
+    iVar5 = 1;
+  }
+  iVar3 = iVar3 + iVar1 + -1;
+  iVar7 = iVar3 / iVar5;
+  lVar4 = *param_1;
+  iVar1 = *(int *)(lVar4 + 0x2c);
+  iVar2 = *(int *)(lVar4 + 0x28);
+  lVar4 = FUN_140685840(lVar4,(longlong)iVar3 % (longlong)iVar5 & 0xffffffff);
+  if ((iVar7 < iVar1 - iVar2) && (iVar7 <= *(int *)(lVar4 + 0x1864))) {
+    return 0;
+  }
+  return 1;
+}
+
