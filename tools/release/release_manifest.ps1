@@ -2,7 +2,7 @@
 #
 #   pwsh tools/release/release_manifest.ps1 new-key
 #       서명 키 쌍을 만든다. 비밀 키는 $KeyDir 에, 사본은 $BackupDir 에 둔다. 공개 키를 C++ 배열로 찍는다.
-#   pwsh tools/release/release_manifest.ps1 build -Release out/release -Assets a.zip,b.zip [-Notice url] [-Summaries json]
+#   pwsh tools/release/release_manifest.ps1 build -Release out/release -Assets a.zip,b.zip [-Notice url] [-Summaries json] [-Removes json]
 #       압축들에서 mod.json 을 읽어 manifest.json 을 만들고 서명(manifest.json.sig)한다.
 #   pwsh tools/release/release_manifest.ps1 verify -Release out/release
 #       manifest.json 의 서명과 압축 해시를 확인한다.
@@ -14,6 +14,7 @@ param(
     [string[]]$Assets = @(),
     [string]$Notice = '',
     [string]$Summaries = '',
+    [string]$Removes = '',
     [string]$KeyDir = (Join-Path $HOME '.s8-release'),
     [string]$BackupDir = 'D:\S8ModManager-release-key'
 )
@@ -65,6 +66,8 @@ switch ($Command) {
         # pwsh -File 은 쉼표 목록을 한 문자열로 넘긴다.
         $Assets = @($Assets | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
         if (-not $Assets) { throw '-Assets 로 압축 파일 이름을 주십시오.' }
+        # -Removes: { 모드 id: [게임 폴더 기준 경로...] } — 새 판에서 빠진 지난 판 파일을 받는 쪽에서 지운다.
+        $removal = if ($Removes) { Get-Content $Removes -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
         $summary = if ($Summaries) { Get-Content $Summaries -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
         $mods = foreach ($asset in $Assets) {
             $file = Join-Path $Release $asset
@@ -78,7 +81,7 @@ switch ($Command) {
                 size       = (Get-Item $file).Length
                 sha256     = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
                 summary    = [string]$summary[$mod.id]
-                remove     = @()
+                remove     = @($removal[$mod.id] | Where-Object { $_ })
                 requires   = @(@($mod.dependencies) | Where-Object { $_ } | ForEach-Object { if ($_ -is [string]) { $_ } else { $_.id } })
             }
             $entry
