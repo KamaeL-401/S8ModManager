@@ -262,6 +262,18 @@ std::uintptr_t native_work_assign(void *self, void *city, std::uintptr_t flag) {
   return result;
 }
 
+// 1E90D90 skips the player's officer (the game object 2E98BC8 holds it at +E0): the game's 임무 cards never
+// carry the player. A research card does when the player joined it, so the player is hidden only for the fill.
+void draw_work_faces(void *card, void *list) {
+  auto *game = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  void *player = game ? native_field<void *>(game, 0xE0) : nullptr;
+  if (player)
+    native_field<void *>(game, 0xE0) = nullptr;
+  reinterpret_cast<void (*)(void *, void *, bool)>(native_ui_module + 0x1E90D90)(card, list, true);
+  if (player)
+    native_field<void *>(game, 0xE0) = player;
+}
+
 // 후보무장: the game's own fill (1E90D90(card, list, 임무 card)) puts the faces and names of a list of
 // officers on a card and silhouettes on the rest. The list is the game's pooled list: 10AF0 makes one (+8 points
 // at its number), 11050(pool 34C8620, number, at the end) gives a node whose first word is the officer, 152F0
@@ -284,7 +296,7 @@ void fill_work_candidates(void *card, const std::uint16_t *officers, std::size_t
             reinterpret_cast<void *>(native_ui_module + 0x34C8620), number ? *number : 0x14000, true))
       *node = officer;
   }
-  reinterpret_cast<void (*)(void *, void *, bool)>(native_ui_module + 0x1E90D90)(card, list, true);
+  draw_work_faces(card, list);
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x152F0)(list);
 }
 

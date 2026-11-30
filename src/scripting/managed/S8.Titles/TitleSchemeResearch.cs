@@ -201,8 +201,9 @@ public sealed partial class TitleMod
     // 게임 쪽에서 그 장수의 임명이 풀린다).
     private ResearchState AssignResearch(ResearchState state, WorkContext context, ResearchTrack track, ushort officer)
     {
-        if (SchemeResearch.CheckApply(state, context.Force, context.City, track, officer, context.CityTechnology)
-            is not { } reason)
+        // 플레이어 장수는 정원에 세지 않는다(스스로 지원할 때와 같다). 빠뜨리면 플레이어가 든 카드에 한 명밖에 못 넣는다.
+        if (SchemeResearch.CheckApply(state, context.Force, context.City, track, officer, context.CityTechnology,
+                player: context.Officer) is not { } reason)
             return SchemeResearch.Apply(state, context.Force, context.City, track, officer);
         System.Diagnostics.Trace.WriteLine($"[풍운] 연구 임명 거절: {reason}");
         ProbeSchemeBattle($"연구 임명 거절: {track} {officer} {reason}");
