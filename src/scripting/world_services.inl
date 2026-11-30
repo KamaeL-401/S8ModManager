@@ -104,6 +104,8 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
       void *speaker;
       void *subject;
     } presentation{0x43, officer, officer};
+    // Waits until the player closes the line; the city menu rebuilds meanwhile and dispatches.
+    const DispatchYield yield;
     reinterpret_cast<void (*)(std::uint16_t, void *, const void *)>(native_ui_module + 0x5960A0)(
         id, scene, &presentation);
     return 1;
