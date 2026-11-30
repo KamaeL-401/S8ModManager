@@ -394,7 +394,10 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
                                     [&](const auto &value) { return value.slot == row.slot; });
     WindowRegistration registration{row.slot, row.action, row.label, row.button, row.owner};
     if (found == window_registrations.end())
-      window_registrations.push_back(std::move(registration));
+      // Kept in slot order: rows are filled in this order (bind_native_window_row), not at the slot itself.
+      window_registrations.insert(std::upper_bound(window_registrations.begin(), window_registrations.end(),
+                                                   row.slot, [](int slot, const auto &value) { return slot < value.slot; }),
+                                  std::move(registration));
     else
       *found = std::move(registration);
     return 0;

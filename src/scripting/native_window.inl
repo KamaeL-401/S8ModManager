@@ -39,7 +39,6 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
   const auto index = native_field<std::uint32_t>(handle, 0);
   auto **heads = *reinterpret_cast<void ***>(native_ui_module + 0x34C8630);
   void *row = nullptr;
-  int slot = 0;
 
   for (void *node = heads[index]; node; node = native_field<void *>(node, 8)) {
     void *child = native_field<void *>(node, 0);
@@ -47,10 +46,10 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
     if (native_field<std::uintptr_t>(child, 0) != native_ui_module + 0x258E050)
       continue;
 
-    // The slot is the first spare row we may use. Rows another module already shows (the cheat's
-    // 편집기 확장 fills spare rows itself) and rows we took are skipped, so ours always go below theirs.
+    // Ours take the first spare rows in slot order, with no gap. Rows another module already shows
+    // (the cheat's 편집기 확장 fills spare rows itself) and rows we took are skipped, so ours go below theirs.
     // Visibility is bit 0 of +0x40, the bit the row's set-visible (vtable +0x108, 1EDE560) writes.
-    if (slot++ < registration.slot || (native_field<std::uint32_t>(child, 0x40) & 1) ||
+    if ((native_field<std::uint32_t>(child, 0x40) & 1) ||
         std::find(binding.rows.begin(), binding.rows.end(), child) != binding.rows.end())
       continue;
     row = child;
@@ -62,6 +61,10 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
 
   binding.rows.push_back(row);
   binding.slots.push_back(registration.slot);
+  // +0x218 is the row's game item (kind at +0x18: 0 금, 1, 2, 3 친밀). The cheat's 편집기 확장 leaves its
+  // item there when it is turned off, so the window's redraw (vtable +0x2C0, 12CAC10) would make our row
+  // a 「금」 row reading the freed item, and a click on it (vtable +0x2A0) follows it and crashes.
+  native_field<void *>(row, 0x218) = nullptr;
   void *button = native_field<void *>(row, 0x1B8);
   // The spare row has the game's value-edit callback but no backing value.
   // Keep its hover cursor and replace that callback with ours (bound below).
