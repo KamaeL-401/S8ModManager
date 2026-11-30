@@ -2,7 +2,7 @@
   "id": "finridori.season-bg",
   "name": "계절·신분 배경",
   "author": "핀리도리",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "apiVersion": 23,
   "runtime": "jit",
   "entry": "S8.LuaHost.dll",
