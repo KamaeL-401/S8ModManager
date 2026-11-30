@@ -107,6 +107,8 @@ namespace {
     return true;
   }
 
+  std::atomic<bool> batching_hooks{false};
+
   bool attach() {
     const auto initialized = s8::platform::windows::initialize_hooks();
     if (initialized != MH_OK && initialized != MH_ERROR_ALREADY_INITIALIZED)
@@ -125,14 +127,29 @@ namespace {
       return 0;
     };
     hooks.enable = [](void *target) {
-      const int status = s8::platform::windows::enable_hook({target, nullptr});
+      const int status = batching_hooks.load() ? s8::platform::windows::queue_enable_hook({target, nullptr})
+                                               : s8::platform::windows::enable_hook({target, nullptr});
       if (status != 0)
         record_failure("enable", target, status);
       return status;
     };
-    hooks.disable = [](void *target) { return s8::platform::windows::disable_hook({target, nullptr}); };
+    hooks.disable = [](void *target) {
+      return batching_hooks.load() ? s8::platform::windows::queue_disable_hook({target, nullptr})
+                                   : s8::platform::windows::disable_hook({target, nullptr});
+    };
     hooks.remove = [](void *target) { return s8::platform::windows::remove_hook({target, nullptr}); };
-    return attach_native_ui(hooks);
+
+    // MH_EnableHook suspends every game thread on each call; with ~200 hooks that
+    // took about 30 s and ran past the logo movie. Queue them and apply once.
+    batching_hooks.store(true);
+    const bool attached = attach_native_ui(hooks);
+    batching_hooks.store(false);
+    const int applied = s8::platform::windows::apply_queued_hooks();
+    if (applied != MH_OK) {
+      record_failure("apply", nullptr, applied);
+      return false;
+    }
+    return attached;
   }
 
   bool in_game = false; // set in DllMain: the executable is SAN8RPK.exe

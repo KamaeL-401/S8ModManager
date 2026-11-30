@@ -24,6 +24,18 @@ int disable_hook(const Hook& hook) {
     return static_cast<int>(MH_DisableHook(hook.target));
 }
 
+int queue_enable_hook(const Hook& hook) {
+    return static_cast<int>(MH_QueueEnableHook(hook.target));
+}
+
+int queue_disable_hook(const Hook& hook) {
+    return static_cast<int>(MH_QueueDisableHook(hook.target));
+}
+
+int apply_queued_hooks() {
+    return static_cast<int>(MH_ApplyQueued());
+}
+
 int remove_hook(const Hook& hook) {
     return static_cast<int>(MH_RemoveHook(hook.target));
 }

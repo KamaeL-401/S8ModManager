@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using S8.Scripting;
 
 namespace S8.Titles;
@@ -17,8 +20,45 @@ public sealed partial class TitleMod
         constructionRun;
     private bool constructionLinked;
 
+    // 판 시작에 보낼 아이콘 조각을 모드를 읽을 때 뒤쪽에서 미리 풀어 둔다(게임은 그동안 로고 영상 전 준비 중이다).
+    // 판이 먼저 시작하면 SendCityIcon 이 지금처럼 직접 읽는다.
+    private readonly ConcurrentDictionary<string, byte[][]> preloadedCityIcons = new();
+
+    private void PreloadCityIcons()
+    {
+        string table = Asset("unique-facilities.json");
+        Task.Run(() =>
+        {
+            try
+            {
+                var keys = OriginalIcons.Select(each => each.Icon).ToList();
+                if (File.Exists(table))
+                    keys.AddRange(JsonSerializer.Deserialize<UniqueFacilityTable>(File.ReadAllText(table),
+                            new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } })!
+                        .Facilities.Select(facility => facility.Key));
+                foreach (string key in keys)
+                    if (ReadCityIcon(key) is { } pieces)
+                        preloadedCityIcons.TryAdd(key, pieces);
+            }
+            // 다 읽기 전에 모드를 내렸거나 파일이 상했다. 미리 읽기는 덤이라 여기서는 넘기고, 판 시작에
+            // SendCityIcon 이 같은 파일을 직접 읽다가 같은 오류를 제 자리에서 낸다.
+            catch (Exception error) when (error is ObjectDisposedException or IOException or InvalidDataException or JsonException)
+            {
+            }
+        });
+    }
+
+    private byte[][]? ReadCityIcon(string key)
+    {
+        string folder = CityIconFolder(key);
+        return CityIconPieces.All(piece => textures.Exists(Path.Combine(folder, piece + ".g1t")))
+            ? CityIconPieces.Select(piece => textures.Read(Path.Combine(folder, piece + ".g1t"))).ToArray()
+            : null;
+    }
+
     private void RegisterConstructionSites()
     {
+        PreloadCityIcons();
         World.SessionStarted += OnConstructionSession;
         World.MonthChanged += CompleteConstruction;
         World.CityIncomeRequested += ApplyUniqueIncome;
@@ -55,11 +95,9 @@ public sealed partial class TitleMod
     {
         if (cityIconsSent.Contains(key))
             return true;
-        string folder = CityIconFolder(key);
-        if (!CityIconPieces.All(piece => textures.Exists(Path.Combine(folder, piece + ".g1t"))))
-            return false;
-        var pieces = CityIconPieces.Select(piece => textures.Read(Path.Combine(folder, piece + ".g1t"))).ToArray();
-        if (!World.SetCityFacilityIcon(new(key, pieces)))
+        // 보낸 바이트는 네이티브가 복사해 두므로 미리 읽은 것은 꺼내며 버린다.
+        var pieces = preloadedCityIcons.TryRemove(key, out var ready) ? ready : ReadCityIcon(key);
+        if (pieces is null || !World.SetCityFacilityIcon(new(key, pieces)))
             return false;
         cityIconsSent.Add(key);
         return true;

@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using S8.Scripting;
 using static S8.Titles.TitleLineages;
@@ -137,8 +139,49 @@ public sealed partial class TitleMod : ScriptMod
 
     private TitleTextures textures = null!;
 
+    // 판 시작 처리기들은 첫 판에서만 450ms 쯤 걸리고 두 번째 판부터는 16ms 였다(2026-11-30 측정): 거의 처음
+    // 컴파일하는 값이다. 게임은 모드를 올린 뒤에도 로고 영상까지 20초쯤 제 준비를 하므로, 그동안 뒤쪽에서
+    // 이 모드와 공용 SDK 의 메서드를 미리 컴파일해 둔다. 제네릭·추상 메서드는 따로 컴파일할 수 없어 건너뛴다.
+    // World.SaveData.Get/Set 으로 다루는 형식. 새 저장 형식을 더하면 여기에도 넣는다(빠져도 처음 읽을 때 느릴 뿐이다).
+    private static readonly Type[] SavedTypes =
+    [
+        typeof(BattleGroupState), typeof(ConstructionDutyState), typeof(Dictionary<ushort, ConstructionSlot[]>),
+        typeof(Dictionary<ushort, int>), typeof(Dictionary<ushort, OfficerTitle>), typeof(int), typeof(int?),
+        typeof(List<ushort>), typeof(ResearchState), typeof(SchemeEffectsState), typeof(SchemeOpsState),
+        typeof(SchemeState), typeof(WoundedState),
+    ];
+
+    private static void PrecompileCode() => Task.Run(() =>
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance |
+                                 BindingFlags.Static | BindingFlags.DeclaredOnly;
+        foreach (var assembly in new[] { typeof(TitleMod).Assembly, typeof(GameWorld).Assembly })
+            foreach (var type in assembly.GetTypes())
+            {
+                if (type.ContainsGenericParameters)
+                    continue;
+                foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
+                {
+                    if (method.IsAbstract || method.ContainsGenericParameters || method.MethodImplementationFlags.HasFlag(MethodImplAttributes.InternalCall))
+                        continue;
+                    try
+                    {
+                        RuntimeHelpers.PrepareMethod(method.MethodHandle);
+                    }
+                    catch (Exception error) when (error is ArgumentException or NotSupportedException or BadImageFormatException or TypeLoadException)
+                    {
+                        // 이 메서드만 미리 못 했다. 처음 부를 때 평소처럼 컴파일된다.
+                    }
+                }
+            }
+        // 저장 자료는 기본 JSON 설정으로 읽고 쓴다(WorldSaveData). 형식마다 처음 한 번 만드는 메타데이터를 미리 채운다.
+        foreach (var saved in SavedTypes)
+            JsonSerializerOptions.Default.GetTypeInfo(saved);
+    });
+
     protected override void OnLoad()
     {
+        PrecompileCode();
         textures = new TitleTextures(Context.ModDirectory);
         LoadUserSettings();
         LoadSettingFiles();
