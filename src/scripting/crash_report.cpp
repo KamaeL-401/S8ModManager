@@ -1,0 +1,184 @@
+#include "crash_report.h"
+
+#include <windows.h>
+
+#include <dbghelp.h>
+
+#include <atomic>
+#include <cstdio>
+#include <cwchar>
+
+// A crash in game code leaves no managed exception in mod_manager.log, so a player's
+// report says only "it crashed". This writes where it crashed, as module+offset with
+// the return addresses found on the stack, and a small dump next to the log.
+namespace s8::scripting {
+  namespace {
+    using MiniDumpWrite = BOOL(WINAPI *)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION,
+                                         PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
+
+    constexpr int max_logged_faults = 4;
+    constexpr int stack_words_scanned = 512;
+    constexpr int max_stack_frames = 16;
+
+    wchar_t scripts_folder[MAX_PATH]{};
+    MiniDumpWrite write_dump = nullptr;
+    LPTOP_LEVEL_EXCEPTION_FILTER previous_filter = nullptr;
+    std::atomic<int> logged_faults{0};
+    std::atomic<bool> dumped{false};
+
+    bool fatal(DWORD code) {
+      switch (code) {
+      case EXCEPTION_ACCESS_VIOLATION:
+      case EXCEPTION_ILLEGAL_INSTRUCTION:
+      case EXCEPTION_PRIV_INSTRUCTION:
+      case EXCEPTION_INT_DIVIDE_BY_ZERO:
+      case EXCEPTION_STACK_OVERFLOW:
+      case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:
+      case EXCEPTION_IN_PAGE_ERROR:
+        return true;
+      default:
+        return false;
+      }
+    }
+
+    // "SAN8RPK.exe+1392230"; false when the address is in no loaded image (JIT code).
+    bool describe(std::uintptr_t address, char *out, std::size_t size) {
+      HMODULE module = nullptr;
+      if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR>(address), &module) ||
+          !module)
+        return false;
+      wchar_t path[MAX_PATH]{};
+      GetModuleFileNameW(module, path, MAX_PATH);
+      const wchar_t *name = wcsrchr(path, L'\\');
+      sprintf_s(out, size, "%ls+%llX", name ? name + 1 : path,
+                static_cast<unsigned long long>(address - reinterpret_cast<std::uintptr_t>(module)));
+      return true;
+    }
+
+    // The runtime turns null references in managed code into access violations it
+    // handles itself; only faults inside a loaded image other than the runtime count.
+    bool runtime_module(std::uintptr_t address) {
+      HMODULE module = nullptr;
+      if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR>(address), &module) ||
+          !module)
+        return true;
+      wchar_t path[MAX_PATH]{};
+      GetModuleFileNameW(module, path, MAX_PATH);
+      const wchar_t *name = wcsrchr(path, L'\\');
+      name = name ? name + 1 : path;
+      return _wcsicmp(name, L"coreclr.dll") == 0 || _wcsicmp(name, L"clrjit.dll") == 0 ||
+             _wcsicmp(name, L"ntdll.dll") == 0 || _wcsicmp(name, L"KERNELBASE.dll") == 0;
+    }
+
+    void append_log(const char *text) {
+      wchar_t path[MAX_PATH]{};
+      swprintf_s(path, L"%lsmod_manager.log", scripts_folder);
+      const HANDLE file =
+          CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, 0, nullptr);
+      if (file == INVALID_HANDLE_VALUE)
+        return;
+      DWORD written = 0;
+      WriteFile(file, text, static_cast<DWORD>(strlen(text)), &written, nullptr);
+      CloseHandle(file);
+    }
+
+    // Return addresses on the stack: words that point into a loaded image just after a call.
+    void append_stack(const CONTEXT &context, char *line, std::size_t size) {
+      const auto *stack = reinterpret_cast<const std::uintptr_t *>(context.Rsp);
+      int frames = 0;
+      for (int index = 0; index < stack_words_scanned && frames < max_stack_frames; ++index) {
+        std::uintptr_t word = 0;
+        SIZE_T copied = 0;
+        if (!ReadProcessMemory(GetCurrentProcess(), stack + index, &word, sizeof(word), &copied))
+          break;
+        std::uint8_t before[6]{};
+        if (word < 0x10000 ||
+            !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(word - 6), before, 6, &copied))
+          continue;
+        // call rel32 (E8), call [rip+x] (FF 15), call reg/[reg] (FF D0..D7, FF 10..17)
+        const bool after_call = before[1] == 0xE8 || (before[0] == 0xFF && before[1] == 0x15) ||
+                                (before[4] == 0xFF && ((before[5] & 0xF8) == 0xD0 || (before[5] & 0xF8) == 0x10));
+        char where[160]{};
+        if (!after_call || !describe(word, where, sizeof(where)))
+          continue;
+        strcat_s(line, size, frames ? " " : "\r\n  stack ");
+        strcat_s(line, size, where);
+        ++frames;
+      }
+    }
+
+    void write_minidump(EXCEPTION_POINTERS *pointers) {
+      if (!write_dump || dumped.exchange(true))
+        return;
+      SYSTEMTIME now{};
+      GetLocalTime(&now);
+      wchar_t path[MAX_PATH]{};
+      swprintf_s(path, L"%lscrash-%04u%02u%02u-%02u%02u%02u.dmp", scripts_folder, now.wYear, now.wMonth, now.wDay,
+                 now.wHour, now.wMinute, now.wSecond);
+      const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+      if (file == INVALID_HANDLE_VALUE)
+        return;
+      MINIDUMP_EXCEPTION_INFORMATION exception{GetCurrentThreadId(), pointers, FALSE};
+      const bool written = write_dump(GetCurrentProcess(), GetCurrentProcessId(), file,
+                                      static_cast<MINIDUMP_TYPE>(MiniDumpWithIndirectlyReferencedMemory |
+                                                                 MiniDumpScanMemory),
+                                      &exception, nullptr, nullptr);
+      CloseHandle(file);
+      char name[MAX_PATH * 3]{}; // the game folder may hold Hangul: UTF-8, like the rest of the log
+      WideCharToMultiByte(CP_UTF8, 0, path, -1, name, sizeof(name), nullptr, nullptr);
+      char line[MAX_PATH * 3 + 64]{};
+      sprintf_s(line, written ? "[튕김] 덤프 %s\r\n" : "[튕김] 덤프를 쓰지 못함 %s\r\n", name);
+      append_log(line);
+    }
+
+    // First chance: the game may still be caught by an outer handler, so this only
+    // writes the place; the dump waits for the unhandled filter below.
+    LONG CALLBACK on_exception(EXCEPTION_POINTERS *pointers) {
+      const auto &record = *pointers->ExceptionRecord;
+      const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
+      if (!fatal(record.ExceptionCode) || runtime_module(address) || logged_faults.fetch_add(1) >= max_logged_faults)
+        return EXCEPTION_CONTINUE_SEARCH;
+      char where[160]{};
+      describe(address, where, sizeof(where));
+      char line[4096]{};
+      SYSTEMTIME now{};
+      GetLocalTime(&now);
+      sprintf_s(line, "[튕김] %02u:%02u:%02u 예외 %08lX 자리 %s", now.wHour, now.wMinute, now.wSecond,
+                record.ExceptionCode, where);
+      if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
+        char access[80]{};
+        sprintf_s(access, " %s %llX", record.ExceptionInformation[0] == 1 ? "쓰기" : "읽기",
+                  static_cast<unsigned long long>(record.ExceptionInformation[1]));
+        strcat_s(line, access);
+      }
+      const CONTEXT &context = *pointers->ContextRecord;
+      char registers[400]{};
+      sprintf_s(registers,
+                "\r\n  rax %llX rbx %llX rcx %llX rdx %llX rsi %llX rdi %llX r8 %llX r9 %llX rsp %llX",
+                context.Rax, context.Rbx, context.Rcx, context.Rdx, context.Rsi, context.Rdi, context.R8, context.R9,
+                context.Rsp);
+      strcat_s(line, registers);
+      if (record.ExceptionCode != EXCEPTION_STACK_OVERFLOW)
+        append_stack(context, line, sizeof(line));
+      strcat_s(line, "\r\n");
+      append_log(line);
+      return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    LONG WINAPI on_unhandled(EXCEPTION_POINTERS *pointers) {
+      write_minidump(pointers);
+      return previous_filter ? previous_filter(pointers) : EXCEPTION_CONTINUE_SEARCH;
+    }
+  } // namespace
+
+  void install_crash_report(const wchar_t *game_folder) {
+    swprintf_s(scripts_folder, L"%ls\\scripts\\", game_folder);
+    // Loaded now: a crashing process may not be able to load a library.
+    if (const HMODULE dbghelp = LoadLibraryW(L"dbghelp.dll"))
+      write_dump = reinterpret_cast<MiniDumpWrite>(GetProcAddress(dbghelp, "MiniDumpWriteDump"));
+    AddVectoredExceptionHandler(0, &on_exception);
+    previous_filter = SetUnhandledExceptionFilter(&on_unhandled);
+  }
+} // namespace s8::scripting

@@ -1,3 +1,4 @@
+#include "crash_report.h"
 #include "game_files.h"
 #include "native_ui.h"
 #include "script_api.h"
@@ -160,6 +161,7 @@ namespace {
     if (in_game) {
       wchar_t image[MAX_PATH]{};
       GetModuleFileNameW(nullptr, image, MAX_PATH);
+      install_crash_report(std::filesystem::path(image).parent_path().c_str());
       load_native_mods(std::filesystem::path(image).parent_path());
     }
     const auto module = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
