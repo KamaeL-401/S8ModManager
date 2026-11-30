@@ -23,7 +23,8 @@ struct NativeMenuControl {
 
 static_assert(sizeof(NativeMenuControl) == 0x60);
 ui_detail::Hook menu_factory_hook{}, title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
-ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, city_command_click_hook{};
+ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, city_command_click_hook{},
+    facility_pad_links_hook{}, facility_pad_first_hook{}, facility_pad_panes_hook{};
 ui_detail::Hook city_command_hover_hook{};
 ui_detail::Hook city_command_update_hook{};
 ui_detail::Hook title_layout_update_hook{}, title_layout_hide_hook{};
@@ -1086,6 +1087,42 @@ void rebuild_facility_commands(void *layout) {
   hide_ui_part(static_cast<std::byte *>(icon) + 0x140, 0x2A); // 아이콘 위의 두루마리
 }
 
+// 시설 화면의 패드 칸 연결(0x16009D0, 시설 배치). 원본은 명령 단추 8개 중 번호가 0xA5 이하인 것만 위아래로 잇고
+// 0xA6 이상은 빈 칸으로 보고 건너뛴다. 모드 칸(0xFF00~0xFF21: 모드 메뉴·공방 「연구」·「건설」)도 그래서 패드로 갈 수
+// 없으므로, 원본이 도는 동안만 그 번호를 0xA5 로 바꿔 두었다가 되돌린다. 원본은 이 동안 번호를 읽기만 한다.
+// 판의 패드 함수 셋(연결 0x16009D0, 첫 칸 0x1600910, 칸 모으기 0x1600BE0)은 번호 0xA5 이하인 단추만 친다. 모드 단추
+// (0xFF00~)를 부르는 동안만 0xA5 로 보이게 한다. 빈 판처럼 모드 단추뿐인 메뉴는 첫 칸이 없어 패드가 들어가지 못한다.
+std::uintptr_t call_with_mod_pad_buttons(const ui_detail::Hook &hook, void *layout, void *second, void *third,
+                                         void *fourth) {
+  auto *menu = native_field<void *>(layout, 0x1D8);
+  std::array<std::uint16_t, 8> saved{};
+  for (int slot = 0; menu && slot < 8; ++slot)
+    if (void *button = native_field<void *>(menu, 0x1A0 + slot * sizeof(void *))) {
+      auto &id = native_field<std::uint16_t>(button, 0x288);
+      saved[slot] = id;
+      if (id >= 0xFF00 && id <= construction_button_id)
+        id = 0xA5;
+    }
+  const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(hook.original)(
+      layout, second, third, fourth);
+  for (int slot = 0; menu && slot < 8; ++slot)
+    if (void *button = native_field<void *>(menu, 0x1A0 + slot * sizeof(void *)))
+      native_field<std::uint16_t>(button, 0x288) = saved[slot];
+  return result;
+}
+
+void native_facility_pad_links(void *layout, void *second, void *third, void *fourth) {
+  call_with_mod_pad_buttons(facility_pad_links_hook, layout, second, third, fourth);
+}
+
+std::uintptr_t native_facility_pad_first(void *layout, void *second, void *third, void *fourth) {
+  return call_with_mod_pad_buttons(facility_pad_first_hook, layout, second, third, fourth);
+}
+
+std::uintptr_t native_facility_pad_panes(void *layout, void *second, void *third, void *fourth) {
+  return call_with_mod_pad_buttons(facility_pad_panes_hook, layout, second, third, fourth);
+}
+
 // 시작 화면 메뉴 배치: 매 프레임 갱신(가상 함수 표 +0x20)과 숨김(+0x50).
 void native_title_layout_updated(void *layout) {
   reinterpret_cast<void (*)(void *)>(title_layout_update_hook.original)(layout);
@@ -1215,6 +1252,9 @@ bool install_native_menu_hooks() {
                            {0x19EEA70, reinterpret_cast<void *>(&native_sortie_detail_layout), &sortie_detail_layout_hook},
                            {0x16E7A0, reinterpret_cast<void *>(&native_city_command_clicked), &city_command_click_hook},
                            {0x16E830, reinterpret_cast<void *>(&native_city_command_hovered), &city_command_hover_hook},
+                           {0x16009D0, reinterpret_cast<void *>(&native_facility_pad_links), &facility_pad_links_hook},
+                           {0x1600910, reinterpret_cast<void *>(&native_facility_pad_first), &facility_pad_first_hook},
+                           {0x1600BE0, reinterpret_cast<void *>(&native_facility_pad_panes), &facility_pad_panes_hook},
                            {0x1600E60, reinterpret_cast<void *>(&native_city_command_updated), &city_command_update_hook},
                            {0x1B3EB30, reinterpret_cast<void *>(&native_title_layout_updated), &title_layout_update_hook},
                            {0x1B3EBF0, reinterpret_cast<void *>(&native_title_layout_hidden), &title_layout_hide_hook},

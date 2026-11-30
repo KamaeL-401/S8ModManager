@@ -39,7 +39,8 @@ public sealed class ChronicleScene : ChronicleStep
     internal ChronicleScene(ChronicleBackground background, ChronicleMusic music, EventTalkLine[] lines) =>
         (this.background, this.music, this.lines) = (background, music, lines);
 
-    /// <summary>After yielding this scene, whether EventView requested every line of text.</summary>
+    /// <summary>After yielding this scene, whether EventView requested every line of text. False when the player
+    /// skipped it, or when the script was already skipping and the scene was not opened at all.</summary>
     public bool AllLinesShown { get; private set; }
 
     internal override void Open(WorldEventContext context, int slot, Action<WorldEventContext> resume) =>
@@ -105,6 +106,11 @@ public abstract class ChronicleScript(string id, int slot) : WorldEvent(id, Worl
     private static readonly ChronicleScript?[] claims = new ChronicleScript?[ChronicleEvents.Slots];
     private IEnumerator<ChronicleStep>? program;
     private GameCanvas? backdrop;
+    // 건너뛰기(원작 연의전과 같다). 선택 일람과 결과창은 늘 연다.
+    // - 확인창의 「결과」로 실행했으면 끝까지 대화 장면을 열지 않는다(resultOnly).
+    // - 대화 중에 건너뛰었으면(장면의 줄을 다 보지 않음) 다음 선택 일람까지만 대화를 열지 않는다(toChoice).
+    //   선택 뒤의 대화는 다시 보이고, 거기서 또 건너뛰면 그다음 선택(없으면 결과창)까지 건너뛴다.
+    private bool resultOnly, toChoice;
     public int Slot { get; } = slot;
 
     protected abstract ChronicleDefinition Describe(GameWorld world);
@@ -159,6 +165,7 @@ public abstract class ChronicleScript(string id, int slot) : WorldEvent(id, Worl
     public sealed override void Execute(WorldEventContext context)
     {
         var world = context.World;
+        bool asResult = ChronicleEvents.TakeResultOnly(Slot);
         if (program is not null || IsComplete(world))
             return;
         var definition = Describe(world);
@@ -170,6 +177,7 @@ public abstract class ChronicleScript(string id, int slot) : WorldEvent(id, Worl
         try
         {
             program = Run(world).GetEnumerator();
+            (resultOnly, toChoice) = (asResult, false);
         }
         catch
         {
@@ -191,8 +199,14 @@ public abstract class ChronicleScript(string id, int slot) : WorldEvent(id, Worl
             return;
         try
         {
-            if (current.MoveNext())
+            if (current.Current is ChronicleScene { AllLinesShown: false })
+                toChoice = true;
+            bool more;
+            while ((more = current.MoveNext()) && (resultOnly || toChoice) && current.Current is ChronicleScene) { }
+            if (more)
             {
+                if (current.Current is not ChronicleScene)
+                    toChoice = false; // 선택 일람(또는 결과창)에 닿았다
                 if (current.Current.ShowsBackdrop && backdrop is null && Backdrop is { Length: > 0 } picture)
                 {
                     var view = new GameCanvas();
@@ -218,6 +232,7 @@ public abstract class ChronicleScript(string id, int slot) : WorldEvent(id, Worl
     {
         var current = program;
         program = null;
+        (resultOnly, toChoice) = (false, false);
         try { current?.Dispose(); }
         finally
         {

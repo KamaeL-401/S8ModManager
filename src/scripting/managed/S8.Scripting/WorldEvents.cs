@@ -288,13 +288,14 @@ public sealed class WorldEventRuntime
 
     public IReadOnlyCollection<WorldEvent> Events => events.Values;
 
-    internal bool DispatchChronicleRun(int slot)
+    internal bool DispatchChronicleRun(int slot, bool resultOnly)
     {
         if (slot is < 0 or >= ChronicleEvents.Slots || World.SessionId == 0)
             return false;
         string trigger = WorldEventTriggers.ChronicleRun(slot);
         if (!listeners.ContainsKey(trigger))
             return false;
+        ChronicleEvents.MarkResultOnly(slot, resultOnly);
         // A native dialogue may pump UI callbacks while an outer world event is
         // waiting on another thread. The chronicle's modal scope ends on return.
         if (dispatching)

@@ -82,17 +82,10 @@ public sealed partial class TitleMod
 
             mod.ProbeSchemeBattle($"전투단 창설 시작: 주인공 {id}");
             if (story.Intro.Length > 0)
-            {
-                var intro = Scene(ChronicleBackground.GateNight, ChronicleMusic.BorderBandits, story.Intro, name);
-                yield return intro;
-                if (!intro.AllLinesShown) yield break;
-            }
+                yield return Scene(ChronicleBackground.GateNight, ChronicleMusic.BorderBandits, story.Intro, name);
             if (story.Muster is { Length: > 0 } muster)
-            {
-                var gathering = Scene(ChronicleBackground.Camp, ChronicleMusic.WaterMirror, muster, name);
-                yield return gathering;
-                if (!gathering.AllLinesShown) yield break;
-            }
+                yield return Scene(ChronicleBackground.Camp, ChronicleMusic.WaterMirror, muster, name);
+            // 대화를 건너뛰어도 고르기 일람은 뜬다(ChronicleScript 가 남은 대화만 건너뛴다).
 
             mod.ProbeSchemeBattle($"전투단 창설 후보: {string.Join(", ", choices.Select(group => group.Name))}");
             var choice = new ChronicleChoice<BattleGroupDefinition>(story.Title, choices.Select(group =>

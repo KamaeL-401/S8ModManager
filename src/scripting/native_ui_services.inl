@@ -364,6 +364,11 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     bool found = false, plot = false;
     for (auto &item : menu_registrations)
       if (item.action == static_cast<int>(target)) {
+        // 시설 메뉴는 다시 만들 차례(facility_command_generation)가 바뀔 때만 다시 채워지므로, 열린 메뉴의 칸이
+        // 숨김·흐림을 바꾸면 차례를 올린다. 바뀌지 않으면 올리지 않는다: 메뉴를 채우며 모드에 묻기 때문에 올리면 매 틀 다시 채운다.
+        if (item.surface >= MenuSurface::Palace && item.surface <= MenuSurface::Workshop &&
+            (item.hidden != (argument == 1) || item.disabled != (argument == 2)))
+          ++facility_command_generation;
         item.hidden = argument == 1;
         item.disabled = argument == 2;
         item.reason = reason;

@@ -31,7 +31,8 @@ std::unordered_map<std::uint32_t, CityFacilitySite> city_facility_sites;
 constexpr int city_inn_facility = 11;
 unsigned city_site_generation = 1;
 ui_detail::Hook city_icon_hook{}, city_commands_hook{}, city_fill_hook{}, city_locator_hook{}, city_point_hook{},
-    city_scene_hook{}, city_decide_hook{}, city_run_enter_hook{};
+    city_scene_hook{}, city_decide_hook{}, city_run_enter_hook{}, city_pad_links_hook{}, city_pad_focus_hook{},
+    city_select_hook{}, city_pad_activate_hook{};
 
 const CityFacilitySite *city_site(void *city, int facility) {
   const int number = work_city_number(city);
@@ -453,6 +454,101 @@ std::uintptr_t native_city_run_enter(void *state, std::uintptr_t b, std::uintptr
   return result;
 }
 
+// 0x1577510(배치): 도시 화면의 패드 이동 표(배치 +0x1A8, 한 칸 {출발 아이콘, 도착 아이콘, 방향, 깃발})를 도시 모형
+// 종류별로 손으로 잇는다(방향 0 위, 1 오른쪽, 2 아래, 3 왼쪽. 깃발 1 은 끝에서 반대편으로 넘어가는 연결). 빈 판은 그 표에
+// 없어 패드로 닿지 않는다. 빈 판은 농촌과 궁성 가운데에 서므로 그 둘 사이에 끼우고, 아래는 시장으로 잇는다.
+struct CityPadLink {
+  void *from, *to;
+  std::uint32_t direction;
+  std::uint8_t wrap;
+};
+static_assert(sizeof(CityPadLink) == 0x18);
+
+std::uintptr_t native_city_pad_links(void *layout, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  const auto result = reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+      city_pad_links_hook.original)(layout, b, c, d);
+  void *owner = reinterpret_cast<void *(*)()>(native_ui_module + 0x184ED70)();
+  void *city = city_of_owner(owner);
+  if (!city || !city_site(city, 1))
+    return result;
+  const auto icon = [&](int facility) -> void * {
+    void *panel = native_field<void *>(owner, 0x210 + (facility - 1) * sizeof(void *));
+    return panel ? native_field<void *>(panel, 0x1E0) : nullptr;
+  };
+  void *spare = icon(1), *palace = icon(2), *farm = icon(3), *market = icon(4);
+  if (!spare || !palace || !farm)
+    return result;
+  auto *&begin = native_field<CityPadLink *>(layout, 0x1A8);
+  auto *&end = native_field<CityPadLink *>(layout, 0x1B0);
+  const auto set = [&](void *from, std::uint32_t direction, void *to) {
+    for (auto *link = begin; link != end; ++link)
+      if (link->from == from && link->direction == direction) {
+        link->to = to;
+        link->wrap = 0;
+        return;
+      }
+    CityPadLink link{from, to, direction, 0};
+    if (end != native_field<CityPadLink *>(layout, 0x1B8))
+      *end++ = link;
+    else // 0x16009D0 이 하는 대로: 꽉 찼으면 게임의 늘려 넣기
+      reinterpret_cast<void (*)(void *, CityPadLink *, const CityPadLink *)>(native_ui_module + 0x347A0)(
+          &begin, end, &link);
+  };
+  // 궁성에서 농촌 쪽으로 가는 방향: 표에 있으면 그대로, 없으면 왼쪽.
+  std::uint32_t toward_farm = 3;
+  for (auto *link = begin; link != end; ++link)
+    if (link->from == palace && link->to == farm && !link->wrap)
+      toward_farm = link->direction;
+  const std::uint32_t toward_palace = (toward_farm + 2) % 4;
+  set(palace, toward_farm, spare);
+  set(farm, toward_palace, spare);
+  set(spare, toward_farm, farm);
+  set(spare, toward_palace, palace);
+  if (market)
+    set(spare, 2, market);
+  return result;
+}
+
+// 빈 판의 시설 안은 농촌 장면을 빌리므로 게임은 그 시설을 농촌(3)으로 안다. 패드 초점 맞추기(0x1845880: 고른 시설의
+// 아이콘으로 커서를 옮긴다)와 시설 고르기(0x1611390: 그 시설의 판을 고른 판으로 삼는다)가 농촌 판을 집어 빈 판의 메뉴에
+// 패드가 닿지 않는다. 빈 판에 들어가 있는 동안만 주인의 판 자리에서 빈 판과 농촌 판을 바꿔 보인다.
+struct CitySpareAsFarm {
+  void **slots = nullptr;
+  explicit CitySpareAsFarm(void *owner) {
+    if (owner && owner == city_owner && city_spare_panel && city_spare_clicked) {
+      slots = &native_field<void *>(owner, 0x210);
+      std::swap(slots[0], slots[2]);
+    }
+  }
+  ~CitySpareAsFarm() {
+    if (slots)
+      std::swap(slots[0], slots[2]);
+  }
+};
+
+std::uintptr_t native_city_pad_focus(void *state, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  const CitySpareAsFarm swapped(state ? native_field<void *>(state, 0x20) : nullptr);
+  return reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+      city_pad_focus_hook.original)(state, b, c, d);
+}
+
+std::uintptr_t native_city_select(void *owner, std::uintptr_t facility, std::uintptr_t c, std::uintptr_t d) {
+  const CitySpareAsFarm swapped(owner);
+  return reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+      city_select_hook.original)(owner, facility, c, d);
+}
+
+// 0x1EDEDD0(배치, 처음부터): 배치를 활성 패드 배치(입력 관리자 +0x5C0)로 켜고 패드 커서를 그 첫 칸으로 옮긴다. 빈 판의
+// 시설에 들어가면 빈 판과 농촌 판이 둘 다 메뉴를 열며 자기를 켜는데 순서가 때마다 달라서, 농촌 판이 나중이면 쉬는 판이
+// 켜진 채 남아 패드 초점이 사라진다. 내정 실행(「운용」·「건설」)에서 돌아올 때는 농촌 판만 켜진다. 빈 판 안에서는
+// 농촌 판 대신 빈 판을 켠다.
+std::uintptr_t native_city_pad_activate(void *layout, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  if (layout && city_spare_clicked && city_spare_panel && city_owner &&
+      layout == native_field<void *>(city_owner, 0x210 + (3 - 1) * sizeof(void *)))
+    layout = city_spare_panel;
+  return reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
+      city_pad_activate_hook.original)(layout, b, c, d);
+}
 void install_city_facility_sites(std::uintptr_t module) {
   const std::pair<std::uintptr_t, std::pair<void *, ui_detail::Hook *>> bindings[]{
       {0x1603870, {reinterpret_cast<void *>(&native_city_icon), &city_icon_hook}},
@@ -462,6 +558,10 @@ void install_city_facility_sites(std::uintptr_t module) {
       {0x16B04B0, {reinterpret_cast<void *>(&native_city_point), &city_point_hook}},
       {0x16E400, {reinterpret_cast<void *>(&native_city_scene), &city_scene_hook}},
       {0x1840E40, {reinterpret_cast<void *>(&native_city_run_enter), &city_run_enter_hook}},
+      {0x1577510, {reinterpret_cast<void *>(&native_city_pad_links), &city_pad_links_hook}},
+      {0x1845880, {reinterpret_cast<void *>(&native_city_pad_focus), &city_pad_focus_hook}},
+      {0x1611390, {reinterpret_cast<void *>(&native_city_select), &city_select_hook}},
+      {0x1EDEDD0, {reinterpret_cast<void *>(&native_city_pad_activate), &city_pad_activate_hook}},
       {0x15FF210, {reinterpret_cast<void *>(&native_city_decide), &city_decide_hook}}};
   for (const auto &[rva, binding] : bindings)
     if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + rva), binding.first)) {

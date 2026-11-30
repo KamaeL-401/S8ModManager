@@ -31,6 +31,16 @@ public static unsafe class ChronicleEvents
 {
     public const int Slots = 5;
 
+    // 칸마다 이번 실행이 확인창의 「결과」(연출 건너뛰기)였는가. 실행 알림이 적고 ChronicleScript 가 실행을 시작할 때 꺼내 간다.
+    private static readonly bool[] resultOnly = new bool[Slots];
+    internal static void MarkResultOnly(int slot, bool value) => resultOnly[slot] = value;
+    internal static bool TakeResultOnly(int slot)
+    {
+        bool value = resultOnly[slot];
+        resultOnly[slot] = false;
+        return value;
+    }
+
     // 칸을 등록하거나 고친다. available 이 거짓이면 목록에 보이되 「실행」이 흐리다. description 은 오른쪽 설명 칸에 보일
     // 글의 GameMsg 키(그룹*20000+칸, 모드 gameFiles "messages" 로 넣은 칸)이고 0 이면 설명이 비어 보인다.
     public static bool Set(int slot, ChronicleKind kind, string groupTitle, string title, bool available, uint description = 0)

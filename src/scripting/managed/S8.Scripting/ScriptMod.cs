@@ -149,7 +149,7 @@ public abstract class ScriptMod : IScriptModule
     private void DispatchCore(ScriptEvent kind, int owner, int value)
     {
         World.RefreshSession();
-        if (kind == ScriptEvent.ChronicleEventRun && World.Events.DispatchChronicleRun(owner))
+        if (kind == ScriptEvent.ChronicleEventRun && World.Events.DispatchChronicleRun(owner, value != 0))
             return;
         if (kind == ScriptEvent.NumberInput && owner < 0 && windowNumbers.Remove(-owner, out var number))
         {

@@ -481,7 +481,13 @@ std::uint64_t run_chronicle_event(std::uint16_t event_id, std::uint64_t flag) {
       native_ui_session.source = native_ui_publication;
     native_ui_active.store(true, std::memory_order_release);
   }
-  dispatch_mod_event(Event::ChronicleEventRun, static_cast<int>(slot));
+  // 확인창에서 「결과」를 골랐으면 연의전 화면(0x17D41D0)이 0x2E9A58A 를 1 로 세운다. 원작 장면 실행기(0x1B96AA6)가
+  // 이것을 보고 연출을 건너뛰며, 화면은 실행 함수가 돌아온 뒤 지운다(0x17D43C2). 모드 각본도 같이 건너뛰게 넘긴다.
+  // 모드 각본은 이 함수 안에서 고르기 일람 같은 창을 기다릴 수 있다. 그동안 판을 불러오면 화면이 사라져 지우지 못하고,
+  // 남은 1 때문에 다음 원작 사건(의뢰 등)의 대화가 건너뛰어진다. 그래서 읽은 즉시 지운다(원작 실행기는 이미 돌았다).
+  auto &result_flag = native_field<std::uint8_t>(reinterpret_cast<void *>(native_ui_module + 0x2E9A58A), 0);
+  const bool result_only = std::exchange(result_flag, std::uint8_t{0}) != 0;
+  dispatch_mod_event(Event::ChronicleEventRun, static_cast<int>(slot), result_only ? 1 : 0);
   if (!ui_active && native_ui_session.frames.empty() && !council_room_active())
     native_ui_active.store(false, std::memory_order_release);
   return result;
