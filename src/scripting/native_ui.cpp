@@ -1993,6 +1993,20 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return GetModuleHandleW(name.c_str());
     }
 
+    // Our first ticks can run before the game has loaded hid.dll: the file being there is enough
+    // to wait, or the heads are taken on the game's own bytes and the cheat's 「추가 기재」 fails.
+    bool overlay_cheat_present() {
+      if (overlay_cheat())
+        return true;
+      std::array<wchar_t, MAX_PATH> path{};
+      const DWORD length = GetModuleFileNameW(nullptr, path.data(), MAX_PATH);
+      if (!length || length >= MAX_PATH)
+        return false;
+      std::wstring name(path.data(), length);
+      name = name.substr(0, name.find_last_of(L'\\') + 1) + L"hid.dll";
+      return GetFileAttributesW(name.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
+
     // The cheat's 「매월 평정」 setting, kept in monthly_council.ini beside it ([Council] Monthly=1 is on).
     bool cheat_monthly_council() {
       std::array<wchar_t, MAX_PATH> path{};
@@ -2058,6 +2072,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     // so the cheat keeps the game's own bytes at its 「추가 기재」 code check.
     const std::atomic<unsigned> *watchers = nullptr, *other_watchers = nullptr;
     bool installed = false, wait_logged = false;
+    bool over_cheat = false; // installed on top of the cheat's jump, not on the original head
     // Taken off for the cheat's code check: goes back only on top of its jump, or after a while.
     std::atomic<std::uint64_t> yielded_until{0};
   };
@@ -2099,7 +2114,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         if (entry.hook->target && ui_detail::remove_hook(*entry.hook) != 0)
           log_trait(std::wstring(entry.name) + L": 매월 평정 적용 전 떼기 실패");
         *entry.hook = {};
-        entry.installed = entry.wait_logged = false;
+        entry.installed = entry.wait_logged = entry.over_cheat = false;
       }
     const auto result =
         reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
@@ -2152,7 +2167,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
             continue;
           }
           *entry.hook = {};
-          entry.installed = entry.wait_logged = false;
+          entry.installed = entry.wait_logged = entry.over_cheat = false;
           entry.yielded_until.store(GetTickCount64() + cheat_yield_ms, std::memory_order_release);
           log_trait(std::wstring(entry.name) + L": 통합 치트 검사 전에 뗌");
         }
@@ -2193,13 +2208,14 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     if (!cheat_save_original_tried)
       install_cheat_save_original();
     std::lock_guard guard(deferred_hooks_lock);
-    bool cheat = overlay_cheat() != nullptr;
+    bool cheat = overlay_cheat_present();
     // Once the cheat has taken one of these heads its 「추가 기재」 is in; the heads it
-    // left alone are not its sites, so they are taken now.
+    // left alone are not its sites, so they are taken now. Only a head we put on top of the
+    // cheat's jump counts: our own hooks write E9 too, and counting those took the cheat's
+    // heads before it did, so its 「추가 기재」 failed to restore (기재 코드 불일치).
     if (cheat)
       for (const auto &entry : deferred_hooks)
-        if (!entry.monthly && entry.installed &&
-            reinterpret_cast<const std::uint8_t *>(module + entry.rva)[0] == 0xE9 && entry.wait_logged)
+        if (!entry.monthly && entry.over_cheat)
           cheat = false;
     std::optional<bool> monthly;
     for (auto &entry : deferred_hooks) {
@@ -2231,6 +2247,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         log_trait(std::wstring(entry.name) + L" 연결 실패");
         continue;
       }
+      entry.over_cheat = on_cheat;
       if (on_cheat)
         log_trait(std::wstring(entry.name) + L": 통합 치트 연결 위에 얹음");
     }

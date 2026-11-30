@@ -1589,7 +1589,7 @@ void install_burn_loss_sites(std::uintptr_t module) {
       {soldiers_site, std::as_bytes(std::span(soldiers_expected)), std::as_bytes(std::span(soldiers_call))},
   };
   // The soldiers call is one of the cheat's 「추가 기재」 sites; with the cheat loaded it keeps it.
-  const bool cheat = overlay_cheat() != nullptr;
+  const bool cheat = overlay_cheat_present();
   const auto result = pw::commit_code_patches(std::span(patches, cheat ? 1 : 2));
   if (cheat)
     install_burn_after_cheat(module);
@@ -1615,7 +1615,7 @@ int adjust_battle_initiative(void *actor, int score) {
 
 void install_full_leadership_initiative(std::uintptr_t module) {
   // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
-  if (overlay_cheat()) {
+  if (overlay_cheat_present()) {
     log_trait(L"선공치 통솔 잘림 수정: 통합 치트에 양보");
     return;
   }
@@ -1700,7 +1700,7 @@ void install_initiative_after_cheat(std::uintptr_t module) {
 
 void install_battle_initiative_site(std::uintptr_t module) {
   // A 「추가 기재」 site of the overlay cheat; with the cheat loaded the adjustment moves behind its code.
-  if (overlay_cheat()) {
+  if (overlay_cheat_present()) {
     install_initiative_after_cheat(module);
     return;
   }
@@ -1824,7 +1824,7 @@ void recover_daily_battle_soldiers(void *actor) {
 
 void install_daily_battle_recovery_site(std::uintptr_t module) {
   // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
-  if (overlay_cheat()) {
+  if (overlay_cheat_present()) {
     log_trait(L"일일 병력 회복 연결: 통합 치트에 양보");
     return;
   }
@@ -1885,7 +1885,7 @@ bool allow_ambush_execution(void *state) {
 
 void install_ambush_detection_site(std::uintptr_t module) {
   // Its four sites are 「추가 기재」 sites of the overlay cheat; with the cheat loaded it keeps them.
-  if (overlay_cheat()) {
+  if (overlay_cheat_present()) {
     log_trait(L"복병 간파 연결: 통합 치트에 양보");
     return;
   }
@@ -2046,7 +2046,7 @@ bool check_trap_immunity(void *target) {
 void install_trap_immunity_sites(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
   // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
-  if (overlay_cheat()) {
+  if (overlay_cheat_present()) {
     log_trait(L"함정 간파 연결: 통합 치트에 양보");
     return;
   }
@@ -2156,7 +2156,7 @@ bool bypass_tactic_immunity(void *caster, void *recipient, void *tactic) {
 void install_tactic_immunity_site(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
   // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
-  if (overlay_cheat()) {
+  if (overlay_cheat_present()) {
     log_trait(L"전법 무효 판정 연결: 통합 치트에 양보");
     return;
   }

@@ -340,7 +340,7 @@ void install_salary_sites(std::uintptr_t module) {
     return;
   }
   int applied = 0;
-  const bool cheat = overlay_cheat() != nullptr;
+  const bool cheat = overlay_cheat_present();
   if (cheat)
     install_salary_after_cheat(module, memory + stub_size * std::size(salary_sites));
   for (std::size_t i = 0; i < std::size(salary_sites); ++i) {
