@@ -43,6 +43,7 @@ namespace s8::scripting {
     std::filesystem::path index;  // records only, optional
     std::uint64_t size = 0; // append: the game's own size
     std::string md5;        // replace: the game's own MD5, lowercase hex
+    std::uint64_t unpacked_size = 0; // appendLz4: decoded byte count; md5 covers those bytes
   };
 
   struct ModManifest {

@@ -1,4 +1,4 @@
-using S8.Scripting;
+﻿using S8.Scripting;
 
 namespace S8.Titles;
 
@@ -24,7 +24,11 @@ public sealed partial class TitleMod
     private void RegisterSchemeOperations()
     {
         if (Directory.Exists(Path.Combine(Context.ModDirectory, "reform-bloom")))
-            AddMenu(MenuSurface.CouncilMilitary, "기법", OpenCouncilReforms, templateId: 0, insertAfter: 0);
+        {
+            int reformMenu = AddMenu(MenuSurface.CouncilMilitary, "기법", OpenCouncilReforms, templateId: 0, insertAfter: 0);
+            // 평정 설명띠에 뜨는 글(마우스를 올리거나 패드로 골랐을 때).
+            SetMenuDisabled(reformMenu, false, "기법 개방서로 세력의 기법을 엽니다.\n연 기법은 세력의 모든 도시와 부대에 효과를 냅니다.");
+        }
         schemeListMenu = AddMenu(MenuSurface.CouncilPlot, "비책", OpenSchemeList, templateId: 0, insertAfter: 0);
         RegisterConstruction();
         RefreshSchemeListMenu();
@@ -53,10 +57,14 @@ public sealed partial class TitleMod
         (World.Date is { } date ? SchemeOperations.MonthIndex(date.Year, date.Month) : 0);
 
     // 비책은 한 달에 한 번이다. 이번 달에 이미 썼으면 「비책」 칸을 꺼 둔다(다음 달에 다시 켜진다).
+    // 글은 평정 설명띠에 뜬다(마우스를 올리거나 패드로 골랐을 때).
     private void RefreshSchemeListMenu()
     {
-        SetMenuDisabled(schemeListMenu, PlayerForce() is { } force &&
-            LoadSchemeOps().LastUse.TryGetValue(force.ToString(), out int used) && used == SchemeMonth());
+        bool used = PlayerForce() is { } force &&
+            LoadSchemeOps().LastUse.TryGetValue(force.ToString(), out int month) && month == SchemeMonth();
+        SetMenuDisabled(schemeListMenu, used, used
+            ? "이번 달에는 이미 비책을 썼습니다.\n비책은 한 달에 한 번, 다음 달에 다시 쓸 수 있습니다."
+            : "공방에서 준비한 비책과 공작을 씁니다.\n비책은 세력마다 한 달에 한 번 쓸 수 있습니다.");
     }
 
     // 작업 진행(AdvanceSchemeWork)이 먼저 등록돼 있으므로, 여기서는 그 뒤에 AI 판단을 한다.
@@ -276,7 +284,7 @@ public sealed partial class TitleMod
     private void ShowSchemeCaption(bool shown, bool raise = false)
     {
         string picture = Asset("scheme-caption.g1t");
-        World.SetHeaderCaption(shown && File.Exists(picture) ? File.ReadAllBytes(picture) : null, raise);
+        World.SetHeaderCaption(shown && textures.Exists(picture) ? textures.Read(picture) : null, raise);
     }
 
     // 일람에서 고른 비책을 쓸 수 없는 까닭을 말한다. 일람이 닫히는 도중에 띄운 대사는 화면에 나오지 않으므로
@@ -408,7 +416,7 @@ public sealed partial class TitleMod
     private byte[][]? alienationTitle;
 
     private byte[][] AlienationTitle() => alienationTitle ??= new[] { "name", "white", "blur", "mask" }
-        .Select(layer => File.ReadAllBytes(Asset($"scheme-title-alienation-{layer}.g1t"))).ToArray();
+        .Select(layer => textures.Read(Asset($"scheme-title-alienation-{layer}.g1t"))).ToArray();
 
     // 대응할 수 있는 방책과 막을 확률을 보여 주고 원본 「예 / 아니요」 창으로 발동 여부를 묻는다.
     private void AskCounter(WorkContext context, ushort baseCity, byte targetForce, IReadOnlyList<RegionCity> region,
@@ -451,8 +459,8 @@ public sealed partial class TitleMod
             return;
         effectsSet = true;
         string folder = Path.GetDirectoryName(Asset(EffectPrefix + "x.g1t")) ?? "";
-        World.SetActivationPictures(Directory.GetFiles(folder, EffectPrefix + "*.g1t").ToDictionary(
-            file => Path.GetFileNameWithoutExtension(file)[EffectPrefix.Length..], File.ReadAllBytes));
+        World.SetActivationPictures(textures.Find(folder, EffectPrefix).ToDictionary(
+            file => Path.GetFileNameWithoutExtension(file)[EffectPrefix.Length..], textures.Read));
     }
 
     // 원본 전기 발동 연출(비책 이름과 설명) → 발동한 장수의 대사 → 효과가 미치는 권역 지도 → 전령의 결과 보고.
@@ -495,6 +503,7 @@ public sealed partial class TitleMod
             region, month, seed, counter, counterIntelligence);
         SaveSchemes(result.Schemes);
         World.SaveData.Set(SchemeOpsKey, result.Ops);
+        RefreshSchemeListMenu(); // 지도에서 고른 뒤라 일람을 닫을 때의 새로 고침보다 늦다.
 
         var penalties = World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey) ?? [];
         var lowered = new List<string>();

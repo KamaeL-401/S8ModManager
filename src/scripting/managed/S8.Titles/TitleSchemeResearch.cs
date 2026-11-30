@@ -7,12 +7,16 @@ namespace S8.Titles;
 public sealed partial class TitleMod
 {
     private const string ResearchSaveKey = "s8.pungun.research.v1";
+    // 실제로 평정에 들어간 마지막 달(연*12+월). hid.dll 의 「매월 평정」을 켜면 달마다 평정이 열리므로,
+    // 평정에 묶인 정산(군주의 개방서 사용)은 달력의 분기 첫 달과 함께 이것으로도 판정한다.
+    private const string CouncilMonthSaveKey = "s8.pungun.council-month.v1";
     private const byte InventionSkill = 5; // 게임 특기 번호(SkillNames 의 순서)
 
     private void RegisterSchemeResearch()
     {
         World.WorkResearchRequested += OnWorkResearch;
         World.MonthChanged += AdvanceResearch;
+        World.CouncilEntered += RememberCouncilMonth;
         World.SessionStarted += DetachLoadedResearchers;
         World.MonthChanged += RedetachResearchers;
         World.DomesticActivityCompleted += OnResearchExecuted;
@@ -24,6 +28,7 @@ public sealed partial class TitleMod
     {
         World.WorkResearchRequested -= OnWorkResearch;
         World.MonthChanged -= AdvanceResearch;
+        World.CouncilEntered -= RememberCouncilMonth;
         World.SessionStarted -= DetachLoadedResearchers;
         World.MonthChanged -= RedetachResearchers;
         World.DomesticActivityCompleted -= OnResearchExecuted;
@@ -70,7 +75,7 @@ public sealed partial class TitleMod
         }
         string picture = Asset(TrackCaption(project.Track));
         World.SetWorkResearchCommand(new(TrackName(project.Track),
-            File.Exists(picture) ? File.ReadAllBytes(picture) : null, project.Points, project.Goal,
+            textures.Exists(picture) ? textures.Read(picture) : null, project.Points, project.Goal,
             SchemeResearch.Execution(researcher), SchemeResearch.ExecutionRecord(researcher),
             SchemeResearch.LinkBonus(researcher)), button: true);
     }
@@ -324,8 +329,8 @@ public sealed partial class TitleMod
         {
             string picture = Asset(request.Card >= ConstructionDuties.FirstCard
                 ? "construction-caption.g1t" : TrackListCaption((ResearchTrack)request.Card));
-            World.SetHeaderCaption(request.Action == WorkResearchAction.ListOpened && File.Exists(picture)
-                ? File.ReadAllBytes(picture) : null);
+            World.SetHeaderCaption(request.Action == WorkResearchAction.ListOpened && textures.Exists(picture)
+                ? textures.Read(picture) : null);
             return;
         }
         if (SchemeContext() is not { } context)
@@ -500,10 +505,15 @@ public sealed partial class TitleMod
         return state;
     }
 
+    private void RememberCouncilMonth(CouncilEnteredInfo council) =>
+        World.SaveData.Set(CouncilMonthSaveKey, council.Date.Year * 12 + council.Date.Month);
+
     private void AdvanceResearch(MonthChangedInfo month)
     {
         var state = WithAiPrepareResearch(WithAiTechniqueResearch(LoadResearch()));
-        bool councilMonth = month.Previous.Month % 3 == 1;
+        // 끝난 달에 평정이 있었는가: 실제로 들어간 평정이거나, 재야처럼 평정에 들 수 없을 때를 위해 분기 첫 달.
+        bool councilMonth = month.Previous.Month % 3 == 1 ||
+            World.SaveData.Get<int>(CouncilMonthSaveKey) == month.Previous.Year * 12 + month.Previous.Month;
         if (state.Projects.Count == 0 && (!councilMonth || state.Techniques.Count == 0))
             return;
         // 주인공은 공방에서 직접 실행해 점수를 올리므로 달마다 저절로 쌓이지 않는다.

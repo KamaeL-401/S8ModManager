@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -51,7 +52,7 @@ internal sealed class TitleMusic : IDisposable
     // path: 게임 스트림 파일에 모드 곡이 없을 때 대신 트는 wav. null 이면 대신 틀 곡이 없다.
     public static TitleMusic? Start(string? path, int track = TitleEngineSound.Music)
     {
-        if (path is not null && !File.Exists(path))
+        if (path is not null && !File.Exists(Path.ChangeExtension(path, ".flac")) && !File.Exists(path))
             return null;
 
         using var process = Process.GetCurrentProcess();
@@ -188,6 +189,20 @@ internal sealed class TitleMusic : IDisposable
 
         public static WavePlayback? Open(string path, float gain, int? loopStartFrame)
         {
+            string flac = Path.ChangeExtension(path, ".flac");
+            if (File.Exists(flac))
+            {
+                byte[]? samples = DecodeFlac(flac);
+                int? loop = loopStartFrame * FrameBytes;
+                if (samples is not null && (loop is null || samples.Length > loop))
+                {
+                    var flacFormat = new WaveFormat { Tag = 1, Channels = 2, SampleRate = 48000,
+                        BytesPerSecond = 48000 * FrameBytes, BlockAlign = FrameBytes, Bits = 16 };
+                    return PlayPcm(flacFormat, samples, gain, loop);
+                }
+            }
+            if (!File.Exists(path))
+                return null;
             using var reader = new BinaryReader(File.OpenRead(path));
             if (reader.BaseStream.Length < 12 || reader.ReadUInt32() != 0x46464952)
                 return null;
@@ -224,26 +239,61 @@ internal sealed class TitleMusic : IDisposable
                         length > int.MaxValue || length % FrameBytes != 0)
                         return null;
                     byte[] pcm = reader.ReadBytes((int)length);
-                    Span<short> values = MemoryMarshal.Cast<byte, short>(pcm.AsSpan());
-                    gain = Math.Clamp(gain, 0, 1);
-                    for (int i = 0; i < values.Length; i++)
-                        values[i] = (short)(values[i] * gain);
-
-                    if (WaveOutOpen(out nint device, uint.MaxValue, in format, 0, 0, 0) != 0)
-                        return null;
-                    var player = new WavePlayback(device, pcm, start);
-                    if (player.Pause() == 0 &&
-                        WaveOutPrepareHeader(device, player.intro, HeaderSize) == 0 &&
-                        WaveOutWrite(device, player.intro, HeaderSize) == 0 &&
-                        (player.loop == 0 ||
-                         (WaveOutPrepareHeader(device, player.loop, HeaderSize) == 0 &&
-                          WaveOutWrite(device, player.loop, HeaderSize) == 0)))
-                        return player;
-                    player.Dispose();
-                    return null;
+                    return pcm.Length == length ? PlayPcm(format, pcm, gain, start) : null;
                 }
                 reader.BaseStream.Position = next;
             }
+            return null;
+        }
+
+        private static byte[]? DecodeFlac(string path)
+        {
+            Span<byte> header = stackalloc byte[42];
+            using (var file = File.OpenRead(path))
+            {
+                if (file.Length < header.Length)
+                    return null;
+                file.ReadExactly(header);
+            }
+            if (!header[..4].SequenceEqual("fLaC"u8) ||
+                (BinaryPrimitives.ReadUInt32BigEndian(header[4..]) & 0x7fffffff) != 34)
+                return null;
+            ulong info = BinaryPrimitives.ReadUInt64BigEndian(header[18..]);
+            ulong frames = info & 0xfffffffffUL;
+            if ((info >> 36) != ((48000UL << 8) | (1 << 5) | 15) || frames is 0 or > int.MaxValue / FrameBytes)
+                return null;
+            var pcm = new byte[checked((int)frames * FrameBytes)];
+            try
+            {
+                return S8DecodeFlac(path, pcm, pcm.Length) != 0 ? pcm : null;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return null;
+            }
+        }
+
+        [DllImport("xinput1_4.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        private static extern int S8DecodeFlac(string path, [Out] byte[] pcm, int bytes);
+
+        private static WavePlayback? PlayPcm(WaveFormat format, byte[] pcm, float gain, int? start)
+        {
+            Span<short> values = MemoryMarshal.Cast<byte, short>(pcm.AsSpan());
+            gain = Math.Clamp(gain, 0, 1);
+            for (int i = 0; i < values.Length; i++)
+                values[i] = (short)(values[i] * gain);
+
+            if (WaveOutOpen(out nint device, uint.MaxValue, in format, 0, 0, 0) != 0)
+                return null;
+            var player = new WavePlayback(device, pcm, start);
+            if (player.Pause() == 0 &&
+                WaveOutPrepareHeader(device, player.intro, HeaderSize) == 0 &&
+                WaveOutWrite(device, player.intro, HeaderSize) == 0 &&
+                (player.loop == 0 ||
+                 (WaveOutPrepareHeader(device, player.loop, HeaderSize) == 0 &&
+                  WaveOutWrite(device, player.loop, HeaderSize) == 0)))
+                return player;
+            player.Dispose();
             return null;
         }
 

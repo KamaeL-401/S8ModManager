@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -17,6 +18,7 @@
 // Every record carries its own size at +0x08 and is padded to 4 bytes.
 namespace s8::scripting {
   using Bytes = std::vector<std::uint8_t>;
+  std::optional<Bytes> decode_lz4_block(const Bytes &block, std::size_t size);
 
   // What root.rdb must learn after a list file is rewritten: the list's own entry.
   struct IndexUpdate {

@@ -135,7 +135,7 @@ internal static unsafe class CouncilStrategyChecks
             world.DispatchActivity(ScriptEvent.CouncilEntered, 0, (8 << 16) | 212);
             Check(proposal.Status == ProposalStatus.Completed &&
                 proposal.Result?.Status == MarchRequestStatus.RejectedByGame, "Native rejection is retained");
-            Check(councils == 1, "Nonquarterly boundary does not emit quarterly council");
+            Check(councils == 2, "Every council entered is delivered (monthly council cheat)");
 
             world.DispatchActivity(ScriptEvent.MonthChanged, (8 << 16) | 212, (9 << 16) | 212);
             Check(requests == 3, "New month evaluates delegated player city and enemy city");

@@ -8,7 +8,7 @@
   "entry": "S8.LuaHost.dll",
   "type": "S8.LuaHost.LuaMod",
   "gameFiles": [
-    { "target": "0002/0x98561b5c.fdata", "append": "files/seasons.bin", "size": 74431859 },
+    { "target": "0002/0x98561b5c.fdata", "appendLz4": "files/seasons.bin.lz4", "size": 74431859, "unpackedSize": 142611245, "md5": "bebd0e36039b729eec8c503ab6e2191c" },
     { "target": "0002/root.rdb", "records": "files/root.records" },
     { "target": "0002/0xe2bf41b0.fdata", "records": "files/list.records", "index": "0002/root.rdb" }
   ]

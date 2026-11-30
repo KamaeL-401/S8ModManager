@@ -7,7 +7,7 @@ using S8.Scripting;
 
 namespace S8.Titles;
 
-internal sealed class WheelHighlights(GameCanvas canvas, string directory, string maskPath, int frameCount, int titleCount) : IDisposable
+internal sealed class WheelHighlights(GameCanvas canvas, TitleTextures textures, string directory, string maskPath, int frameCount, int titleCount) : IDisposable
 {
     private const int Width = 1024;
     private const int Height = 512;
@@ -79,7 +79,7 @@ internal sealed class WheelHighlights(GameCanvas canvas, string directory, strin
                     cellBounds[i] = box;
                 }
                 var data = new byte[HeaderSize + Width * Height * sizeof(uint)];
-                File.ReadAllBytes(Path.Combine(directory, "lineage-path-hidden.g1t"))
+                textures.Read(Path.Combine(directory, "lineage-path-hidden.g1t"))
                     .AsSpan(0, HeaderSize).CopyTo(data);
                 data[38] = 0x9a;
                 BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), data.Length);

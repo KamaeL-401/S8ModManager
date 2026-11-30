@@ -4,11 +4,11 @@
 바뀐 노드는 자리·꽃 송이는 그대로 두고, 표식·이름표·설명판·꽃 가운데 표식만 고유 기법 것으로 바꾼다.
 
 입력:
-- 표식 묶음 폴더(unique-node-markers.zip 을 푼 곳): <art>/available·focus·ready·muted.g1t, <art>/bloom-marker.png(49x49)
+- resources/unique-techniques/<art>.png (고유 문양 원화)
 - out/reform-distribution/reform-bloom/nodes.json 과 검토원화/변환전/bloom-NN.png (build_reform_distribution.py 결과)
 - 게임 글꼴(SAN8R_GAME_DIR, build_reform_distribution.py 와 같은 곳)
 
-  python build_unique_nodes.py <표식 묶음 폴더>
+  python build_unique_nodes.py [생성할 표식 폴더]
 
 출력: out/reform-distribution/reform-bloom/unique/<art>/ 에 그림과 layout.json.
 """
@@ -24,6 +24,7 @@ import lz4.block
 from PIL import Image, ImageDraw
 
 from build_titles import g1t
+from pack_reform_icons import pack_icons, unique_icon_faces
 
 root = Path(__file__).resolve().parents[2]
 distribution = root / "out/reform-distribution/reform-bloom"
@@ -31,7 +32,7 @@ before = root / "out/reform-distribution/검토원화/변환전"
 header = (root / "src/scripting/managed/S8.Titles/assets/lineage-ceremony-rim.g1t").read_bytes()[:56]
 balance = json.loads((root / "src/scripting/managed/S8.Titles/assets/technique-balance.json").read_text(encoding="utf8"))
 records = json.loads((distribution / "nodes.json").read_text(encoding="utf8"))
-markers = Path(sys.argv[1])
+markers = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 
 # 게임 글꼴(build_reform_distribution.py 와 같은 방법으로 읽는다).
 game = Path(os.environ.get("SAN8R_GAME_DIR", "C:/Program Files (x86)/Steam/steamapps/common/SAN8R"))
@@ -101,9 +102,8 @@ for key, unique in balance["techniques"].items():
     if "lineage" not in unique:
         continue
     art = unique["art"]
-    source = markers / art
-    if not source.is_dir():
-        print(f"표식 없음: {art} ({unique['name']}) — 건너뜀")
+    source = root / "resources/unique-techniques" / (art + ".png")
+    if not source.is_file() or (markers is not None and not (markers / art).is_dir()):
         continue
     index = next(i for i, r in enumerate(records) if r["Key"] == unique["replaces"])
     rec = records[index]
@@ -112,10 +112,10 @@ for key, unique in balance["techniques"].items():
     suffix = f"{index:02}"
     name = unique["name"]
 
-    # 표식 넷은 묶음 그대로.
-    for prefix in ("available", "focus", "ready", "muted"):
-        shutil.copyfile(source / f"{prefix}.g1t", folder / f"{prefix}.g1t")
-    marker = Image.open(source / "bloom-marker.png").convert("RGBA")
+    faces = dict(unique_icon_faces(source))
+    for state, picture in faces.items():
+        write(folder, state, picture, lettered=True)
+    marker = faces["available"]
 
     # 이름표(build_reform_distribution.py 와 같은 모양).
     for prefix, fg, bg in [("label", "#fbf3dd", "#302b29"), ("label-inactive", "#595654", "#e6e1d8")]:
@@ -143,7 +143,7 @@ for key, unique in balance["techniques"].items():
         full.alpha_composite(kit.crop((psx + 4 * pw, psy, psx + 5 * pw, psy + ph)), (px, py))
     full.alpha_composite(piece, (x, y))
     write(folder, "bloom", kit)
-    write(folder, "open", full)
+    write(folder, "open", full, lettered=True)  # 작은 표식이라 압축하지 않는다(배포 그림과 같게).
 
     # 설명판: 표식·이름·설명·선행. 효과 줄은 화면이 technique-balance.json 에서 글자로 얹는다.
     detail = blank(364, 450)
@@ -202,3 +202,5 @@ if (founding_source / "cards.json").exists():
     print("창업 선택 카드", len(cards["cards"]), "장")
 else:
     print("창업 선택 카드 없음:", founding_source)
+
+pack_icons()

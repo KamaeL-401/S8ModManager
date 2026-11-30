@@ -161,7 +161,7 @@ public sealed partial class TitleMod
         if (battleGroupPictures.TryGetValue(name, out var cached))
             return cached;
         string path = Asset($"battle-group-{name}.g1t");
-        return File.Exists(path) ? battleGroupPictures[name] = File.ReadAllBytes(path) : null;
+        return textures.Exists(path) ? battleGroupPictures[name] = textures.Read(path) : null;
     }
 
     // 명판: 붙인 것이 없는 부대장은 회색 「전투단」, 고유 시설 전투단은 초록, 주인공 전투단은 보라(구슬 = 단계).

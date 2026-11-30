@@ -23,7 +23,7 @@ constexpr std::uint16_t council_policy_kind = 0;
 constexpr std::uint16_t council_policy_works[]{6, 7, 8, 9, 10};
 // 방침 소분류 칸마다 원래 권한이 있었는지(칸 번호 < 5).
 std::atomic<std::uint32_t> council_policy_allowed{0};
-ui_detail::Hook council_fill_hook{}, council_decide_hook{}, council_permit_hook{};
+ui_detail::Hook council_fill_hook{}, council_decide_hook{}, council_permit_hook{}, council_describe_hook{};
 
 MenuRegistration *council_registration(MenuSurface surface) {
   const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [surface](const auto &item) {
@@ -32,8 +32,12 @@ MenuRegistration *council_registration(MenuSurface surface) {
   return found == menu_registrations.end() ? nullptr : &*found;
 }
 
+void release_council_button(std::size_t index);
+
 void append_council_command(std::byte *owner, CouncilCommand &command) {
   command.slot.store(-1, std::memory_order_release);
+  // 칸을 새로 채우면 그 단추에 원본 명령이 들어갈 수 있으므로 잠금 사본을 먼저 뗀다.
+  release_council_button(&command - council_commands);
   const int category = command.category.load(std::memory_order_acquire);
   if (category < 0)
     return;
@@ -70,6 +74,48 @@ void append_council_command(std::byte *owner, CouncilCommand &command) {
   command.slot.store(count, std::memory_order_release);
 }
 
+// 원본은 우리가 매 프레임 끈 뒤에도 같은 프레임 안에서 칸을 다시 켠다(vf 0x110). 그래서 잠긴 칸의 단추에는
+// 함수표 사본을 물려, 그 칸이 잠긴 동안에는 누가 켜려 해도 꺼진 채로 둔다.
+struct CouncilButtonLock {
+  void *button{};
+  const std::uintptr_t *original{};
+  std::array<std::uintptr_t, 0x80> methods{};
+  bool disabled{};
+};
+std::array<CouncilButtonLock, std::size(council_commands)> council_button_locks{};
+
+void set_council_button_enabled(void *button, bool enabled) {
+  for (const auto &lock : council_button_locks)
+    if (lock.button == button) {
+      reinterpret_cast<void (*)(void *, bool)>(lock.original[0x110 / 8])(button, enabled && !lock.disabled);
+      return;
+    }
+}
+
+void release_council_button(std::size_t index) {
+  auto &lock = council_button_locks[index];
+  // 평정을 나가면 단추가 풀려 있을 수 있다. 아직 우리 사본을 물고 있을 때만 되돌린다.
+  std::uintptr_t current = 0;
+  if (lock.button && guarded_copy(&current, lock.button, sizeof(current)) &&
+      current == reinterpret_cast<std::uintptr_t>(lock.methods.data()))
+    native_field<const std::uintptr_t *>(lock.button, 0) = lock.original;
+  lock.button = nullptr;
+}
+
+void lock_council_button(std::size_t index, void *button, bool disabled) {
+  auto &lock = council_button_locks[index];
+  if (lock.button != button ||
+      native_field<const std::uintptr_t *>(button, 0) != lock.methods.data()) {
+    release_council_button(index);
+    lock.button = button;
+    lock.original = native_field<const std::uintptr_t *>(button, 0);
+    std::memcpy(lock.methods.data(), lock.original, sizeof(lock.methods));
+    lock.methods[0x110 / 8] = reinterpret_cast<std::uintptr_t>(&set_council_button_enabled);
+    native_field<const std::uintptr_t *>(button, 0) = lock.methods.data();
+  }
+  lock.disabled = disabled;
+}
+
 void enable_council_command(const CouncilCommand &command) {
   auto *list = command.list.load(std::memory_order_acquire);
   const int slot = command.slot.load(std::memory_order_acquire);
@@ -78,9 +124,10 @@ void enable_council_command(const CouncilCommand &command) {
   if (!item || !list || slot < 0 || !council_menu.owner || !guarded_copy(&vtable, council_menu.owner, sizeof(vtable)) ||
       vtable != council_menu.vtable)
     return;
-  if (void *button = native_field<void *>(list, 0x1D0 + slot * sizeof(void *)))
-    reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x110 / 8])(button,
-                                                                                                  !item->disabled);
+  if (void *button = native_field<void *>(list, 0x1D0 + slot * sizeof(void *))) {
+    lock_council_button(&command - council_commands, button, item->disabled);
+    set_council_button_enabled(button, !item->disabled);
+  }
 }
 
 // 방침 소분류의 원래 명령 칸을 원래 권한대로 켜고 끈다(원본이 다른 곳에서 모두 켤 수 있어 칸을 켤 때마다 다시 한다).
@@ -197,11 +244,28 @@ void native_council_decide(void *functor, unsigned *slot, unsigned *mode) {
   reinterpret_cast<void (*)(void *, unsigned *, unsigned *)>(council_decide_hook.original)(functor, slot, mode);
 }
 
+// 소분류 칸에 마우스를 올리거나 패드로 고르면 단추 아래 말풍선의 글을 0x61FB70(평정 메뉴 +0x3B8 콜백의 호출
+// 함수)이 만든다. (대분류, 칸, 방식)으로 공용 표에서 명령 번호를 꺼내 0x19D1930 으로 설명 글을 받는다. 우리 칸은
+// 번호가 0xFFFF 라 빈 글이 와 말풍선이 뜨지 않으므로, 우리 칸이면 모드가 준 설명(SetMenuDisabled 의 reason)을 돌려준다.
+const wchar_t *native_council_describe(void *functor, const int *category, const int *slot, const int *mode,
+                                        void *button) {
+  for (const auto &command : council_commands) {
+    const auto *item = council_registration(command.surface);
+    if (category && slot && command.list.load(std::memory_order_acquire) &&
+        *category == command.category.load(std::memory_order_acquire) &&
+        *slot == command.slot.load(std::memory_order_acquire) && item && !item->reason.empty())
+      return item->reason.c_str();
+  }
+  return reinterpret_cast<const wchar_t *(*)(void *, const int *, const int *, const int *, void *)>(
+      council_describe_hook.original)(functor, category, slot, mode, button);
+}
+
 void install_council_plot_menu(std::uintptr_t module) {
   const std::pair<std::uintptr_t, std::pair<void *, ui_detail::Hook *>> bindings[]{
       {0x167F990, {reinterpret_cast<void *>(&native_council_fill), &council_fill_hook}},
       {0x621220, {reinterpret_cast<void *>(&native_council_decide), &council_decide_hook}},
-      {0x1D09D70, {reinterpret_cast<void *>(&native_council_permit), &council_permit_hook}}};
+      {0x1D09D70, {reinterpret_cast<void *>(&native_council_permit), &council_permit_hook}},
+      {0x61FB70, {reinterpret_cast<void *>(&native_council_describe), &council_describe_hook}}};
   for (const auto &[rva, binding] : bindings)
     if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + rva), binding.first)) {
       *binding.second = *hook;

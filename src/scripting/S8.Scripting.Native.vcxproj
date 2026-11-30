@@ -44,6 +44,7 @@
     <ClCompile Include="mod_entry.cpp" />
     <ClCompile Include="mod_registry.cpp" />
     <ClCompile Include="game_files.cpp" />
+    <ClCompile Include="flac_audio.cpp" />
     <ClCompile Include="game_messages.cpp" />
     <ClCompile Include="scenario_tab_bridge.cpp" />
     <ClInclude Include="scenario_tab_bridge.h" />

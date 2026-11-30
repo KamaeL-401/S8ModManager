@@ -135,8 +135,11 @@ public sealed partial class TitleMod : ScriptMod
 
     public override bool CanReload => canvas is null;
 
+    private TitleTextures textures = null!;
+
     protected override void OnLoad()
     {
+        textures = new TitleTextures(Context.ModDirectory);
         LoadUserSettings();
         LoadSettingFiles();
         RegisterSettingsTab();
@@ -254,6 +257,8 @@ public sealed partial class TitleMod : ScriptMod
         startLogoCanvas?.Close();
         reformMusic?.Dispose();
         reformMusic = null;
+        reformIcons?.Dispose();
+        reformIcons = null;
         constructionMusic?.Dispose();
         constructionMusic = null;
         UnregisterConstructionSites();
@@ -288,6 +293,7 @@ public sealed partial class TitleMod : ScriptMod
         World.RecruitmentConfirmed -= SharePrivateRecruits;
         titleBattleTraits.Clear();
         Close();
+        textures.Dispose();
     }
 
     private void RefreshOtherOfficerTitles(MonthChangedInfo month)
@@ -452,7 +458,7 @@ public sealed partial class TitleMod : ScriptMod
             orbReady = Load("lineage-orb-ready");
             orbOwned = Load("lineage-orb-owned");
             costImages.Clear();
-            byte[] costTemplate = File.ReadAllBytes(Asset("lineage-orb-ready.g1t"));
+            byte[] costTemplate = textures.Read(Asset("lineage-orb-ready.g1t"));
             byte[][] digits = Enumerable.Range(0, 10).Select(i =>
                 File.ReadAllBytes(Asset($"lineage-cost-digit-{i}.bin"))).ToArray();
             foreach (int cost in All.SelectMany(lineage => lineage.Titles).Select(BaseCost).Where(cost => cost > 0).Distinct())
@@ -518,7 +524,7 @@ public sealed partial class TitleMod : ScriptMod
             wheelNode = Image(wheelImages[0], 0, 0, 1920, 1080, wheelPage);
             wheelAcquiredNode = view.Image(hiddenLink, 0, 0, 1920, 1080, wheelPage);
             wheelEquippedNode = view.Image(hiddenLink, 0, 0, 1920, 1080, wheelPage);
-            wheelHighlights = new WheelHighlights(view, Path.Combine(Context.AssetDirectory, "textures"), Asset("wheel-cell-masks.zip"), wheelImages.Length,
+            wheelHighlights = new WheelHighlights(view, textures, Path.Combine(Context.AssetDirectory, "textures"), Asset("wheel-cell-masks.zip"), wheelImages.Length,
                 All.Sum(lineage => lineage.Titles.Length));
             int selectionImage = Load("lineage-wheel-selection");
             openingStep = "전계통 및 탭 배치";
@@ -706,7 +712,7 @@ public sealed partial class TitleMod : ScriptMod
             int Load(string name, bool animationFrame = false)
             {
                 openingStep = name + ".g1t 불러오기";
-                byte[] picture = File.ReadAllBytes(Asset(name + ".g1t"));
+                byte[] picture = textures.Read(Asset(name + ".g1t"));
                 return animationFrame ? view.LoadAnimationFrame(picture) : view.LoadImage(picture);
             }
 
@@ -1063,9 +1069,9 @@ public sealed partial class TitleMod : ScriptMod
             for (int i = 0; i < battle.Tactics.Length; i++)
                 if (!ShowBadge(i + 1, battle.Tactics[i], "tactic"))
                     missingTactics.Add(battle.Tactics[i]);
-            byte[] normalPlate = File.ReadAllBytes(Asset("lineage-wheel-effect-row.g1t"));
-            byte[] featuredPlate = File.ReadAllBytes(Asset("lineage-wheel-effect-row-bright.g1t"));
-            byte[] titlePlate = File.ReadAllBytes(Asset("officer-title-badge.g1t"));
+            byte[] normalPlate = textures.Read(Asset("lineage-wheel-effect-row.g1t"));
+            byte[] featuredPlate = textures.Read(Asset("lineage-wheel-effect-row-bright.g1t"));
+            byte[] titlePlate = textures.Read(Asset("officer-title-badge.g1t"));
             int titleBadge = OfficerDetailsTab.ShowBadge(10, $"{titleName}\n{string.Join(" ", referenceDescriptions[title])}", titlePlate);
             if (titleBadge != 0)
                 badgeFailures.Add($"{titleName}: {titleBadge}");
@@ -1682,7 +1688,7 @@ public sealed partial class TitleMod : ScriptMod
                     {
                         try
                         {
-                            var picture = File.ReadAllBytes(Asset($"lineage-acquired-{lineageIndex}-{i}.g1t"));
+                            var picture = textures.Read(Asset($"lineage-acquired-{lineageIndex}-{i}.g1t"));
                             view.SetImage(effectPanel, view.LoadAnimationFrame(picture), independent: true);
                             acquiredEffectBound[lineageIndex][i] = true;
                         }
@@ -1726,7 +1732,7 @@ public sealed partial class TitleMod : ScriptMod
                     {
                         if (orbProgress[progressFrame] < 0)
                         {
-                            var picture = File.ReadAllBytes(Asset($"lineage-orb-progress-{progressFrame}.g1t"));
+                            var picture = textures.Read(Asset($"lineage-orb-progress-{progressFrame}.g1t"));
                             orbProgress[progressFrame] = view.LoadImage(picture);
                         }
                         view.SetImage(orb, orbProgress[progressFrame], independent: true);

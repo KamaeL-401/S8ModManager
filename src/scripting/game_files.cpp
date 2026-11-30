@@ -33,6 +33,7 @@ namespace s8::scripting {
       std::uint64_t size = 0; // append: the game's own size
       fs::path backup;        // replace: the game's own file; records: a copy of the records
       fs::path index;         // records: the root.rdb that lists the target
+      std::string append_md5; // verified decoded content of a compressed append
     };
 
     constexpr const char *kind_names[]{"append", "replace", "records", "messages"};
@@ -140,9 +141,19 @@ namespace s8::scripting {
       std::uint64_t length_ = 0;
     };
 
-    std::optional<std::string> md5_of(const fs::path &path) {
+    std::string md5_hex(Md5 &md5) {
+      std::string text;
+      for (const auto byte : md5.finish()) {
+        constexpr char digits[] = "0123456789abcdef";
+        text += digits[byte >> 4];
+        text += digits[byte & 15];
+      }
+      return text;
+    }
+
+    std::optional<std::string> md5_of(const fs::path &path, std::uint64_t offset = 0) {
       std::ifstream file(path, std::ios::binary);
-      if (!file)
+      if (!file || (offset && !file.seekg(static_cast<std::streamoff>(offset))))
         return std::nullopt;
       Md5 md5;
       std::vector<char> buffer(1 << 20);
@@ -152,13 +163,7 @@ namespace s8::scripting {
       }
       if (!file.eof())
         return std::nullopt;
-      std::string text;
-      for (const auto byte : md5.finish()) {
-        constexpr char digits[] = "0123456789abcdef";
-        text += digits[byte >> 4];
-        text += digits[byte & 15];
-      }
-      return text;
+      return md5_hex(md5);
     }
 
     std::uint64_t size_of(const fs::path &path) {
@@ -189,6 +194,7 @@ namespace s8::scripting {
         entry.kind = static_cast<GameFileKind>(known - std::begin(kind_names));
         entry.index = wide(item.value("index", ""));
         entry.size = item.value("size", std::uint64_t{0});
+        entry.append_md5 = item.value("appendMd5", std::string{});
         entry.backup = wide(item.value("backup", ""));
         applied.push_back(std::move(entry));
       }
@@ -202,6 +208,7 @@ namespace s8::scripting {
                            {"target", narrow(entry.target)},
                            {"kind", kind_names[static_cast<int>(entry.kind)]},
                            {"size", entry.size},
+                           {"appendMd5", entry.append_md5},
                            {"backup", narrow(entry.backup)},
                            {"index", narrow(entry.index)}});
       const auto temporary = state_file().wstring() + L".tmp";
@@ -218,6 +225,31 @@ namespace s8::scripting {
       output << input.rdbuf();
       output.flush();
       return static_cast<bool>(output);
+    }
+
+    // Legacy LZ4 frame: little-endian magic and independent blocks of up to 8 MiB.
+    bool append_lz4(const fs::path &target, const fs::path &source, const GameFileChange &change) {
+      std::ifstream input(source, std::ios::binary);
+      std::uint32_t word = 0;
+      if (!input.read(reinterpret_cast<char *>(&word), sizeof(word)) || word != 0x184C2102)
+        return false;
+      std::ofstream output(target, std::ios::binary | std::ios::app);
+      constexpr std::uint64_t block_size = 8 * 1024 * 1024;
+      Md5 md5;
+      for (auto remaining = change.unpacked_size; remaining > 0;) {
+        const auto size = static_cast<std::size_t>(std::min(remaining, block_size));
+        if (!input.read(reinterpret_cast<char *>(&word), sizeof(word)) || word == 0 || word > size + size / 255 + 16)
+          return false;
+        Bytes block(word);
+        if (!input.read(reinterpret_cast<char *>(block.data()), word))
+          return false;
+        auto decoded = decode_lz4_block(block, size);
+        if (!decoded || !output.write(reinterpret_cast<const char *>(decoded->data()), size))
+          return false;
+        md5.update(decoded->data(), size);
+        remaining -= size;
+      }
+      return input.peek() == std::char_traits<char>::eof() && !input.bad() && output.flush() && md5_hex(md5) == change.md5;
     }
 
     std::optional<Bytes> read_bytes(const fs::path &path) {
@@ -349,7 +381,7 @@ namespace s8::scripting {
       const auto target = game_folder / change.target, source = mod.directory / change.file;
       switch (change.kind) {
       case GameFileKind::Append:
-        return size_of(target) == change.size + size_of(source);
+        return size_of(target) == change.size + (change.unpacked_size ? change.unpacked_size : size_of(source));
       case GameFileKind::Records:
         return records_now(mod, change) == RecordsState::Present;
       case GameFileKind::Messages: {
@@ -391,10 +423,20 @@ namespace s8::scripting {
       Applied entry{mod.id, change.target, change.kind, change.size, {}, change.index};
       std::error_code error;
       if (change.kind == GameFileKind::Append) {
-        if (!append_file(target, source) || size_of(target) != change.size + size_of(source)) {
+        if (change.unpacked_size) {
+          const fs::path temporary = target.wstring() + L".s8append-" + std::to_wstring(GetCurrentProcessId());
+          if (!fs::copy_file(target, temporary, fs::copy_options::overwrite_existing, error) ||
+              size_of(temporary) != change.size || !append_lz4(temporary, source, change) ||
+              size_of(temporary) != change.size + change.unpacked_size || size_of(target) != change.size ||
+              !ReplaceFileW(target.c_str(), temporary.c_str(), nullptr, 0, nullptr, nullptr)) {
+            fs::remove(temporary, error);
+            return std::nullopt;
+          }
+        } else if (!append_file(target, source) || !is_ours(mod, change)) {
           fs::resize_file(target, change.size, error);
           return std::nullopt;
         }
+        entry.append_md5 = change.md5;
         return entry;
       }
       auto backup = fs::path(L"scripts") / L"game_files_backup" / wide(mod.id) / change.target;
@@ -532,7 +574,17 @@ namespace s8::scripting {
         if (owner != applied.end() && owner->mod != mod.id) {
           log(wide(mod.id) + L": " + change.target.wstring() + L" 은(는) 이미 " + wide(owner->mod) + L" 이(가) 쓰고 있습니다.");
           usable = false;
-        } else if (owner != applied.end() && is_ours(mod, change)) {
+        } else if (owner == applied.end() && change.unpacked_size && is_ours(mod, change) &&
+                   md5_of(game_folder / change.target, change.size) == change.md5) {
+          // An interruption after the atomic replacement can precede the state-file write.
+          applied.push_back({mod.id, change.target, change.kind, change.size, {}, {}, change.md5});
+          save_applied(applied);
+        } else if (owner != applied.end() && is_ours(mod, change) &&
+                   (!change.unpacked_size || owner->append_md5 == change.md5 ||
+                    md5_of(game_folder / change.target, change.size) == change.md5)) {
+          // A previously appended raw file can already contain exactly this payload.
+          if (change.unpacked_size)
+            owner->append_md5 = change.md5;
           continue;
         } else if (owner != applied.end() && fs::is_regular_file(mod.directory / change.file) && restore(*owner)) {
           // An earlier version of this mod changed the file differently (the mod was updated):

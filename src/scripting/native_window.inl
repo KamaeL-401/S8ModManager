@@ -64,7 +64,7 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
   binding.slots.push_back(registration.slot);
   void *button = native_field<void *>(row, 0x1B8);
   // The spare row has the game's value-edit callback but no backing value.
-  // Keep its hover cursor and let only our button handle activation.
+  // Keep its hover cursor and replace that callback with ours (bound below).
   void *row_events = native_field<void *>(row, 0x80);
 
   if (row_events) {
@@ -99,6 +99,12 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(panes[id], id == 0 || id == 14 || id == 9);
   reinterpret_cast<void (*)(void *, int, const wchar_t *, int)>(native_ui_module + 0x1D17190)(
       static_cast<std::byte *>(row) + 0x140, 14, registration.label.c_str(), 0);
+
+  // A row the game never bound does not hand the pad's focus to its button, so the pad's decide
+  // reaches nothing. These are the values the game's and the cheat's bound rows carry.
+  native_field<std::int32_t>(row, 0x164) = 2;
+  native_field<std::int32_t>(row, 0x190) = 1;
+  native_field<std::int32_t>(row, 0x208) = 1;
 
   auto *row_vtable = native_field<std::uintptr_t *>(row, 0);
   reinterpret_cast<void (*)(void *, bool)>(row_vtable[0x108 / 8])(row, true);
@@ -144,6 +150,21 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
   }
 
   reinterpret_cast<void (*)(void *, int, void *)>(native_ui_module + 0xEF40)(button, 0x7FFFFFFE, &clicked);
+  // The pad's decide activates the focused row, not its button. A mouse click that reaches both
+  // opens only once: the second call finds native_ui_active already set. Rows the game never bound
+  // have no event list (+0x80 null); registering creates it.
+  reinterpret_cast<void (*)(void *, int, void *)>(native_ui_module + 0xEF40)(row, 0x7FFFFFFE, &clicked);
+
+  // The list's pad cursor stops at +0x1D8 rows, set when the window was built; count ours in.
+  std::int32_t shown = 0;
+  for (void *node = heads[index]; node; node = native_field<void *>(node, 8)) {
+    void *child = native_field<void *>(node, 0);
+    if (native_field<std::uintptr_t>(child, 0) == native_ui_module + 0x258E050 &&
+        (native_field<std::uint32_t>(child, 0x40) & 1))
+      ++shown;
+  }
+  auto &cursor_rows = *reinterpret_cast<std::int32_t *>(static_cast<std::byte *>(list) + 0x1D8);
+  cursor_rows = std::max(cursor_rows, shown);
 }
 
 void update_native_window(void *window, void *event) {

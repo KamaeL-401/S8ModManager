@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from build_titles import g1t
+from pack_reform_icons import pack_icons
 
 root = Path(__file__).resolve().parents[2]
 out = root / "out/reform-distribution/reform-bloom"
@@ -50,6 +51,8 @@ def measure(value,size):
 
 def write(name, picture, size=None):
     lettered = name.startswith(("label-", "detail-", "unlock-", "book-seal", "link-")) or name=="reform-guide"
+    # 기법 표식은 48칸에 그려지는 작은 그림이라 압축(DXT5)하면 무늬가 뭉개진다. 글자 그림처럼 원본 화소로 싣는다.
+    raw = lettered or name.startswith(("available-", "focus-", "ready-", "muted-", "open-", "hover-"))
     if lettered:
         display = review / "표시비율"
         display.mkdir(exist_ok=True)
@@ -58,7 +61,7 @@ def write(name, picture, size=None):
         picture = picture.resize(size, Image.Resampling.LANCZOS)
     picture.save(textures / (name+".png"))
     picture = picture.convert("RGBA")
-    if not lettered:
+    if not raw:
         (out / (name + ".g1t")).write_bytes(g1t(picture, header))
         return
     # 글자가 든 그림과 가는 연결선은 압축(DXT5)하면 둘레에 붉고 누런 점이 생긴다. 원본 화소 그대로(BGRA) 싣는다.
@@ -601,6 +604,7 @@ for i,rec in enumerate(records):
         links.append([int(x0),int(y0),w,h])
     rec["Links"]=links
 (out/"nodes.json").write_text(json.dumps(records,ensure_ascii=False),encoding="utf8")
+pack_icons()
 
 board.save(review/'기법표식-83종.png')
 

@@ -176,6 +176,10 @@ namespace s8::scripting {
     }
   } // namespace
 
+  std::optional<Bytes> decode_lz4_block(const Bytes &block, std::size_t size) {
+    return lz4(block.data(), block.size(), size);
+  }
+
   std::expected<RecordsState, std::wstring> records_state(const Bytes &file, const Bytes &records) {
     auto parsed = parse(file);
     if (!parsed)

@@ -61,7 +61,7 @@ public sealed partial class TitleMod
             return title;
         var files = new[] { "name", "white", "blur", "mask" }
             .Select(layer => Asset($"scheme-title-{scheme.Title}-{layer}.g1t")).ToArray();
-        return timedTitles[scheme.Id] = files.All(File.Exists) ? [.. files.Select(File.ReadAllBytes)] : [];
+        return timedTitles[scheme.Id] = files.All(textures.Exists) ? [.. files.Select(textures.Read)] : [];
     }
 
     private List<ushort> TimedCities(TimedScheme scheme, ushort launchCity, byte force, byte targetForce) =>
@@ -311,6 +311,8 @@ public sealed partial class TitleMod
         SaveSchemes(result.Schemes);
         World.SaveData.Set(SchemeOpsKey, result.Ops);
         World.SaveData.Set(SchemeEffectsKey, result.Effects);
+        // 지도에서 대상을 고른 비책은 일람을 닫을 때(RunFromMenu)보다 늦게 여기 오므로, 쓴 자리에서 「비책」 칸을 잠근다.
+        RefreshSchemeListMenu();
         RefreshSchemeEffects();
         if (scheme.Id == SchemeEffects.Heal)
             HealWounded(context.Force);

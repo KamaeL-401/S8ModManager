@@ -6,11 +6,13 @@ background music stream file. TitleEngineSound.cs reads the table at the start
 (magic, track count, then offset/size/samples/loop start per track; offsets
 count from the table's start). Track numbers are TitleEngineSound's constants.
 
-  python build_append.py <13PK pk/bgm/BGM67.g1l> <title-acquisition.wav> <technique audio> <out>
+  python build_append.py <13PK pk/bgm/BGM67.g1l> <title-acquisition.wav> <12PK SND/BGM/Common/BGM01.kvs> <out>
   python build_append.py --extend <existing bgm.append> <audio> <out>
 
 --extend keeps the existing tracks as they are and adds one looping track
 (the 13PK source of track 0 is not needed). Needs ffmpeg (libvorbis) on PATH.
+The original technique KVS carries the loop point. A replacement supplied as
+plain audio loops from its beginning.
 """
 import struct
 import subprocess
@@ -34,7 +36,7 @@ def kovs(ogg: bytes, loop_start: int) -> bytes:
     return head + scrambled
 
 
-def music_from_g1l(path: Path) -> tuple[bytes, int]:
+def music_from_kovs(path: Path) -> tuple[bytes, int]:
     data = path.read_bytes()
     start = data.index(b"KOVS")
     size, loop_start = struct.unpack_from("<II", data, start + 4)
@@ -85,8 +87,9 @@ def main() -> None:
         write_append(tracks_from_append(existing) + [(ogg_from_wav(audio), 0)], out)
         return
     g1l, wav, technique, out = (Path(arg) for arg in sys.argv[1:5])
-    music, loop_start = music_from_g1l(g1l)
-    write_append([(music, loop_start), (ogg_from_wav(wav), NO_LOOP), (ogg_from_wav(technique), 0)], out)
+    technique_track = (music_from_kovs(technique) if technique.suffix.lower() == ".kvs"
+                       else (ogg_from_wav(technique), 0))
+    write_append([music_from_kovs(g1l), (ogg_from_wav(wav), NO_LOOP), technique_track], out)
 
 
 if __name__ == "__main__":

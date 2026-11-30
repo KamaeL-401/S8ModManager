@@ -56,9 +56,9 @@ public sealed partial class TitleMod
         if (cityIconsSent.Contains(key))
             return true;
         string folder = CityIconFolder(key);
-        if (!CityIconPieces.All(piece => File.Exists(Path.Combine(folder, piece + ".g1t"))))
+        if (!CityIconPieces.All(piece => textures.Exists(Path.Combine(folder, piece + ".g1t"))))
             return false;
-        var pieces = CityIconPieces.Select(piece => File.ReadAllBytes(Path.Combine(folder, piece + ".g1t"))).ToArray();
+        var pieces = CityIconPieces.Select(piece => textures.Read(Path.Combine(folder, piece + ".g1t"))).ToArray();
         if (!World.SetCityFacilityIcon(new(key, pieces)))
             return false;
         cityIconsSent.Add(key);
@@ -226,7 +226,7 @@ public sealed partial class TitleMod
         string picture = Asset("construction-caption.g1t");
         constructionRun = (city, index, gain, link, null);
         // 이름은 실행 창의 값 이름 칸(「개발」 자리, 두 글자)에도 들어가므로 짧게 둔다.
-        World.SetConstructionRun(new("건설", File.Exists(picture) ? File.ReadAllBytes(picture) : null,
+        World.SetConstructionRun(new("건설", textures.Exists(picture) ? textures.Read(picture) : null,
             slots[index].Points, Construction.Goal(facility), gain, 0, link));
         ProbeSchemeBattle($"건설 실행: 도시 {city} 카드 {index} {facility.Key} {slots[index].Points}/{Construction.Goal(facility)} +{gain}");
     }
@@ -268,7 +268,7 @@ public sealed partial class TitleMod
         int gain = (int)Math.Max(0, Math.Min(amount, limit - now));
         string picture = Asset("operate-caption.g1t");
         constructionRun = (city, index, 0, 0, operation);
-        World.SetConstructionRun(new("운용", File.Exists(picture) ? File.ReadAllBytes(picture) : null,
+        World.SetConstructionRun(new("운용", textures.Exists(picture) ? textures.Read(picture) : null,
             (int)Math.Min(now, int.MaxValue), (int)Math.Min(Math.Max(limit, 1), int.MaxValue), gain, 0, 0));
         ProbeSchemeBattle($"운용 실행: 도시 {city} {key} " +
                           string.Join(", ", operation.Select(part => $"{part.Value} +{part.Amount}")));

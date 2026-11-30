@@ -155,20 +155,20 @@ namespace s8::scripting {
     }
     if (const auto files = root.find("gameFiles"); files != root.end()) {
       const wchar_t *shape =
-          L"gameFiles는 {\"target\", \"append\"+\"size\", \"replace\"+\"md5\", \"records\" 또는 \"messages\"} 배열이어야 합니다.";
+          L"gameFiles는 {\"target\", \"append\"+\"size\", \"appendLz4\"+\"size\"+\"unpackedSize\"+\"md5\", \"replace\"+\"md5\", \"records\" 또는 \"messages\"} 배열이어야 합니다.";
       if (!files->is_array())
         return std::unexpected(shape);
       for (const auto &item : *files) {
         if (!item.is_object() || !item.contains("target") || !item["target"].is_string())
           return std::unexpected(shape);
         GameFileChange change;
-        const int kinds =
-            item.contains("append") + item.contains("replace") + item.contains("records") + item.contains("messages");
-        change.kind = item.contains("append")     ? GameFileKind::Append
+        const bool packed = item.contains("appendLz4");
+        const int kinds = packed + item.contains("append") + item.contains("replace") + item.contains("records") + item.contains("messages");
+        change.kind = (packed || item.contains("append")) ? GameFileKind::Append
                       : item.contains("records")  ? GameFileKind::Records
                       : item.contains("messages") ? GameFileKind::Messages
                                                   : GameFileKind::Replace;
-        const char *source = change.kind == GameFileKind::Append     ? "append"
+        const char *source = packed ? "appendLz4" : change.kind == GameFileKind::Append ? "append"
                              : change.kind == GameFileKind::Records  ? "records"
                              : change.kind == GameFileKind::Messages ? "messages"
                                                                      : "replace";
@@ -180,6 +180,15 @@ namespace s8::scripting {
           if (!item.contains("size") || !item["size"].is_number_unsigned() || item["size"].get<std::uint64_t>() == 0)
             return std::unexpected(shape);
           change.size = item["size"].get<std::uint64_t>();
+          if (packed) {
+            if (!item.contains("unpackedSize") || !item["unpackedSize"].is_number_unsigned() ||
+                !item.contains("md5") || !item["md5"].is_string() || !md5_text(item["md5"].get<std::string>()))
+              return std::unexpected(shape);
+            change.unpacked_size = item["unpackedSize"].get<std::uint64_t>();
+            if (!change.unpacked_size || change.unpacked_size > UINT64_MAX - change.size)
+              return std::unexpected(shape);
+            change.md5 = item["md5"].get<std::string>();
+          }
         } else if (change.kind == GameFileKind::Replace) {
           if (!item.contains("md5") || !item["md5"].is_string() || !md5_text(item["md5"].get<std::string>()))
             return std::unexpected(L"gameFiles의 md5는 소문자 16진수 32자여야 합니다.");

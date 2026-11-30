@@ -337,7 +337,36 @@ bool leave_council_main_step() {
   return true;
 }
 
+// The main command step last run, for a canvas that hides its 진행 button while open.
+void *last_council_main_step = nullptr;
+void *council_proceed_hidden = nullptr;
+
+// The 진행 button's shortcut is the pad's B: pressed on a canvas, it ended the council once the canvas closed.
+// The step's update (0x19798F0) goes to 진행 (0x19793D0) only while the button is shown and enabled
+// (+0x40 low two bits), so the button alone is hidden under the canvas. It is the part the step's leave
+// (0x19797C0) hides: step +0x18 -> +0 -> +0x60 -> +0x10 -> +0x1B0. Leaving and entering the whole step
+// instead left every menu shut afterwards.
+void leave_council_step_under_canvas(bool leave) {
+  void *button = nullptr;
+  if (!leave) {
+    button = std::exchange(council_proceed_hidden, nullptr);
+  } else if (void *state = last_council_main_step;
+             !council_proceed_hidden && state &&
+             native_field<std::uintptr_t>(state, 0) == native_ui_module + 0x26A7B18) {
+    void *owner = native_field<void *>(native_field<void *>(native_field<void *>(state, 0x18), 0), 0x60);
+    void *bar = owner ? native_field<void *>(owner, 0x10) : nullptr;
+    button = bar ? native_field<void *>(bar, 0x1B0) : nullptr;
+    council_proceed_hidden = button;
+  }
+  if (!button) return;
+  // +0x1F0 is the button's pressed mark. The step's update reads it whether or not the button is shown and
+  // asks to end the council, so a B pressed while the step was paused under the canvas must not survive.
+  if (!leave) native_field<std::uint8_t>(button, 0x1F0) = 0;
+  reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x108 / 8])(button, !leave);
+}
+
 std::uint64_t council_command_main_step(void *state, void *second, void *third, void *fourth) {
+  last_council_main_step = state;
   const auto result = reinterpret_cast<CommandStep>(council_command_main_hook.original)(state, second, third, fourth);
   // An overlay closed in the council has no city or title layout to finish its release.
   release_stale_canvas(true);
@@ -357,6 +386,9 @@ std::uint64_t council_command_main_step(void *state, void *second, void *third, 
 std::uint64_t council_command_main_update(void *state, void *second, void *third, void *fourth) {
   const auto result = reinterpret_cast<CommandStep>(council_command_update_hook.original)(state, second, third, fourth);
   raise_player_ready(0x269D3D0);
+  // A mod may grey out or enable its command in PlayerReady (a scheme used from the map, say) while the main step
+  // goes on; the step's enter is not run again, so the buttons are set again every frame of the step.
+  enable_council_plot();
   return result;
 }
 
@@ -471,6 +503,44 @@ void show_council_menu(bool visible) {
     return;
   reinterpret_cast<void (*)(void *, bool)>(reinterpret_cast<std::uintptr_t *>(vtable)[0x108 / 8])(menu.owner, visible);
   menu.hidden = !visible;
+}
+
+// A game command such as 수송 comes back with the submenu it was chosen from shut; ours came back with it
+// open. It is shut as a press on its category button does (0x1680D50(menu, button), the button's +0x88 is
+// its category): that also tells the council through the menu's +0x2B8 callback, and hiding the sub-list
+// alone (0x167E970) without telling it left every menu unable to open.
+// Closes the open submenu and gives the pad's focus back to its category button (군사 for 기법 and 수송), as the
+// game does after 수송; left alone, the focus went to the jewel panel. Slot 0x288 chooses the button and puts the
+// pad cursor on it (docs/research/pad-navigation.md).
+void close_council_submenu(std::byte *owner) {
+  void *open = nullptr;
+  for (int category = 0; category < 7; ++category) {
+    void *button = native_field<void *>(owner, 0x1D8 + category * sizeof(void *));
+    if (!button || native_field<int>(button, 0x88) != category ||
+        !reinterpret_cast<bool (*)(void *, unsigned)>(native_ui_module + 0x167E910)(owner, category))
+      continue;
+    reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x1680D50)(owner, button);
+    open = button;
+  }
+  if (!open)
+    return;
+  reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(owner, 0);
+  reinterpret_cast<void (*)(void *, void *)>(native_field<std::uintptr_t *>(owner, 0)[0x288 / 8])(owner, open);
+}
+
+// The council's command menu taken away under a canvas, as the map does above, but without leaving the
+// main command step: the canvas is opened from a command and the step must go on running under it.
+// Hidden, the menu cannot take the pad's focus from the canvas.
+void hide_council_menu_under_canvas(bool hidden) {
+  auto &menu = council_menu;
+  std::uintptr_t vtable = 0;
+  if (menu.hidden == hidden || !menu.owner || !guarded_copy(&vtable, menu.owner, sizeof(vtable)) ||
+      vtable != menu.vtable)
+    return;
+  reinterpret_cast<void (*)(void *, bool)>(reinterpret_cast<std::uintptr_t *>(vtable)[0x108 / 8])(menu.owner, !hidden);
+  menu.hidden = hidden;
+  if (!hidden)
+    close_council_submenu(menu.owner);
 }
 
 // Swaps the council's 상주 command row for the 통상 one, as the game's tab switch (1636320) does after it

@@ -52,7 +52,7 @@ public sealed partial class TitleMod
             FacilityIconSize, FacilityIconSize, action: FacilityIconAction + index)).ToArray();
         foreach (int icon in facilityIcons)
             view.SetVisible(icon, false);
-        int tipArt = view.LoadImage(File.ReadAllBytes(Path.Combine(folder, "reform-info.g1t")));
+        int tipArt = view.LoadImage(textures.Read(Path.Combine(folder, "reform-info.g1t")));
         facilityTip = view.Image(tipArt, 0, 0, FacilityTipWidth, FacilityTipHeight);
         facilityTipTitle = view.Text(" ", 0, 0, 200, 34, 24);
         facilityTipLines = Enumerable.Range(0, FacilityTipLineCount)
@@ -108,8 +108,8 @@ public sealed partial class TitleMod
     {
         if (!facilityImages.TryGetValue(facility.Key, out var images))
         {
-            images = (view.LoadImage(File.ReadAllBytes(Asset($"technique-facility-{facility.Key}-normal.g1t"))),
-                view.LoadImage(File.ReadAllBytes(Asset($"technique-facility-{facility.Key}-hover.g1t"))));
+            images = (view.LoadImage(textures.Read(Asset($"technique-facility-{facility.Key}-normal.g1t"))),
+                view.LoadImage(textures.Read(Asset($"technique-facility-{facility.Key}-hover.g1t"))));
             facilityImages[facility.Key] = images;
         }
         return images;

@@ -183,7 +183,7 @@ public sealed partial class TitleMod
         if (!File.Exists(SchemeBattleProbe) ||
             File.ReadAllText(SchemeBattleProbe).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not ["grant", .. var words])
             return;
-        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege" or "lastpetition" or "nopoints" or "research" or "prepare" or "reformbook" or "reformreference" or "reformfull" or "reformnear"))];
+        string[] listed = [.. words.Where(word => word is not ("ask" or "mine" or "eager" or "hurt" or "noprivilege" or "lastpetition" or "nopoints" or "research" or "prepare" or "reformbook" or "reformreference" or "reformfull" or "reformnear" or "buildall" or "buildfast" or "buildother"))];
         string[] ids = listed.Length > 0 ? listed : [SchemeEffects.Cutoff];
         var state = LoadSchemes();
         string key = force.ToString();

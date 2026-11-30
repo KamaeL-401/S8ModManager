@@ -205,8 +205,8 @@ public sealed class CouncilStrategyComponent : Component,
     {
         date = council.Date;
         RefreshResults();
-        if (council.Date.Month is 1 or 4 or 7 or 10)
-            QuarterlyCouncil?.Invoke(council.Date);
+        // 실제로 들어간 평정마다 알린다: hid.dll 의 「매월 평정」이면 달마다 온다.
+        QuarterlyCouncil?.Invoke(council.Date);
         Persist();
     }
 

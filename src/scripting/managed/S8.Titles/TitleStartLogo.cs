@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using S8.Scripting;
 
 namespace S8.Titles;
@@ -13,7 +14,6 @@ public sealed partial class TitleMod
     private GameCanvas? startLogoCanvas;
     private GameCanvas? reformCanvas;
     private int reformBloom = -1;
-    private (ushort Speaker, string Line)[] reformPendingSay = [];
     private int reformEntry = -1;
     private int reformDetail;
     private int reformStatus;
@@ -30,7 +30,8 @@ public sealed partial class TitleMod
     private int reformPanelInk, reformPanelBody;
     private TitleMusic? reformMusic;
     private readonly Dictionary<int, (int Pane, int Image)> reformBranches = [];
-    private readonly Dictionary<int, (int Muted, int MutedImage, int Ready, int ReadyImage)> reformMarkers = [];
+    private readonly Dictionary<int, int> reformMarkers = [];
+    private ZipArchive? reformIcons;
     private int[]? reformGlowFrames;
     private TechniqueStock reformStock = new();
     private string? reformAction;
@@ -43,6 +44,7 @@ public sealed partial class TitleMod
     private readonly HashSet<(int Index, int Require)> reformLinkPath = [];
     private int reformFocused = -1;
     private int reformPinned = -1;
+    private int reformHovered = -1;
     // tools/scheme-title/build_reform_preview.py 가 쓰는 nodes.json 한 줄.
     // Parts: 송이마다 [칸 안 x, y, 너비, 높이, 모음 x, y, 시작 크기, 시작 시각, 중심 x, y, 나타나기, 사인 상한].
     // Order: 나무 먹이 이 기법에 닿는 순서(0~1). Branch·BranchOrder: 이 기법으로 오는 가지 조각의 화면 칸과 순서 구간.
@@ -132,11 +134,11 @@ public sealed partial class TitleMod
     }
 
     // 꽃 셰이더 상수(reform-bloom.hlsl 의 Info, Kit, Rect[40], Cell[40], Shape[40]).
-    private static byte[] BloomConstants(ReformNode node, float delay)
+    private static byte[] BloomConstants(ReformNode node, float delay, bool separateStamp)
     {
         const int MaxParts = 40;
         var values = new float[8 + MaxParts * 12];
-        values[0] = node.Parts.Length;
+        values[0] = node.Parts.Length - (separateStamp ? 1 : 0);
         values[1] = node.Bloom[2];
         values[2] = node.Bloom[3];
         values[3] = delay;
@@ -217,6 +219,22 @@ public sealed partial class TitleMod
         ? Path.Combine(Context.ModDirectory, "reform-bloom", "unique", art, prefix + ".g1t")
         : Path.Combine(Context.ModDirectory, "reform-bloom", $"{prefix}-{index:00}.g1t");
 
+    private byte[] ReadReformIcon(string state, int index)
+    {
+        string entry = reformNodes[index].Art is { } art
+            ? $"unique/{art}/{state}.g1t" : $"{state}-{index:00}.g1t";
+        return reformIcons?.GetEntry(entry) is { } icon
+            ? ReadPackedTexture(icon) : textures.Read(ReformArt(state, index));
+    }
+
+    private static byte[] ReadPackedTexture(ZipArchiveEntry entry)
+    {
+        var bytes = new byte[checked((int)entry.Length)];
+        using var stream = entry.Open();
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
     private void OpenCouncilReforms()
     {
         string folder = Path.Combine(Context.ModDirectory, "reform-bloom");
@@ -237,6 +255,10 @@ public sealed partial class TitleMod
             return;
         ProbeSchemeBattle("평정 기법 화면 열림");
         reformCanvas = view;
+        reformHovered = -1;
+        reformIcons?.Dispose();
+        string iconPack = Path.Combine(folder, "node-icons.zip");
+        reformIcons = File.Exists(iconPack) ? ZipFile.OpenRead(iconPack) : null;
         // 기법 화면 동안만 삼국지 12 시작 화면 곡으로 바꾸고, 닫으면 게임 곡으로 돌린다.
         reformMusic?.Dispose();
         reformMusic = TitleMusic.Start(null, TitleEngineSound.Technique);
@@ -255,7 +277,7 @@ public sealed partial class TitleMod
             else if (city.GovernorId == context.Officer || city.DistrictLeaderId == context.Officer)
                 reformAction = "주군에게 건의 가능";
         }
-        byte[] Read(string name) => File.ReadAllBytes(Path.Combine(folder, name));
+        byte[] Read(string name) => textures.Read(Path.Combine(folder, name));
         string shaders = Path.Combine(Context.ModDirectory, "assets", "shaders");
         reformInkShader = File.ReadAllBytes(Path.Combine(shaders, "reform-ink.cs.cso"));
         reformBloomShader = File.ReadAllBytes(Path.Combine(shaders, "reform-bloom.cs.cso"));
@@ -297,9 +319,9 @@ public sealed partial class TitleMod
         for (int index = 0; index < reformNodes.Length; index++)
         {
             var node = reformNodes[index];
-            if (node.Art is null || !File.Exists(glowPath))
+            if (node.Art is null || !textures.Exists(glowPath))
                 continue;
-            view.ParallaxImage(view.LoadImage(File.ReadAllBytes(glowPath)), Wx(node.Position[0]) + 17 - UniqueGlowSize / 2,
+            view.ParallaxImage(view.LoadImage(textures.Read(glowPath)), Wx(node.Position[0]) + 17 - UniqueGlowSize / 2,
                 node.Position[1] + 17 - UniqueGlowSize / 2, UniqueGlowSize, UniqueGlowSize);
         }
         // 표식은 먹 앞선이 닿을 때 나타난다. 열린 기법은 그 뒤에 꽃이 핀다.
@@ -313,25 +335,21 @@ public sealed partial class TitleMod
                 continue;
             }
             var (x, y, w, h) = Grown(Wx(node.Position[0]) - 15, node.Position[1] - 7, 64, 64);
-            int readyImage = view.LoadImage(File.ReadAllBytes(ReformArt("ready", index)));
-            int mutedImage = view.LoadImage(File.ReadAllBytes(ReformArt("muted", index)));
-            int muted = view.ParallaxImage(mutedImage, x, y, w, h);
-            int ready = view.ParallaxImage(readyImage, x, y, w, h);
-            reformMarkers[index] = (muted, mutedImage, ready, readyImage);
             bool reachable = node.Requires.All(opened.Contains);
-            view.SetVisible(reachable ? muted : ready, false);
-            RevealMarker(view, reachable ? readyImage : mutedImage, arrival);
+            int markerImage = view.LoadImage(ReadReformIcon(reachable ? "ready" : "muted", index));
+            reformMarkers[index] = view.ParallaxImage(markerImage, x, y, w, h);
+            RevealMarker(view, markerImage, arrival);
             if (reachable && reformStock.Books > 0 && reformAction is not null)
                 AddAvailableReform(view, index, arrival);
         }
         ProbeSchemeBattle("기법 나무 그림 배치");
-        int hit = view.LoadImage(File.ReadAllBytes(Path.Combine(folder, "hit.g1t")));
+        int hit = view.LoadImage(textures.Read(Path.Combine(folder, "hit.g1t")));
         var glowSize = Grown(0, 0, 48, 48);
         reformGlow = view.ParallaxImage(hit, 0, 0, glowSize.W, glowSize.H, page: 0);
         view.SetVisible(reformGlow, false);
         string role = reformAction == "개방 가능" ? "ruler" : "governor";
         reformUnlockImages = new[] { "active", "hover", "down" }.Select(face =>
-            view.LoadImage(File.ReadAllBytes(Path.Combine(folder, $"unlock-{role}-{face}.g1t")))).ToArray();
+            view.LoadImage(textures.Read(Path.Combine(folder, $"unlock-{role}-{face}.g1t")))).ToArray();
         reformUnlockButton = view.ParallaxImage(reformUnlockImages[0], 0, 0, 130, 40, 0, reformNodes.Length + 5);
         view.SetVisible(reformUnlockButton, false);
         reformShowingDetail = -1;
@@ -348,14 +366,14 @@ public sealed partial class TitleMod
             reformEffectLines[line] = view.Text(" ", 1697, 400, 210, 24, 15);
             view.SetVisible(reformEffectLines[line], false);
         }
-        int headingInk = view.LoadImage(File.ReadAllBytes(Path.Combine(folder, "heading-ink.g1t")));
+        int headingInk = view.LoadImage(textures.Read(Path.Combine(folder, "heading-ink.g1t")));
         // 왼쪽 위 제목은 게임의 제목 칸에 「기법」 붓글씨를 얹는다(평정 화면에는 제목이 없어 올려 달라고 한다).
         string caption = Path.Combine(Context.ModDirectory, "assets", "textures", "technique-caption.g1t");
-        if (File.Exists(caption))
-            World.SetHeaderCaption(File.ReadAllBytes(caption), raise: true);
+        if (textures.Exists(caption))
+            World.SetHeaderCaption(textures.Read(caption), raise: true);
         if (force.HasValue)
         {
-            int seal = view.LoadImage(File.ReadAllBytes(Path.Combine(folder, "book-seal.g1t")));
+            int seal = view.LoadImage(textures.Read(Path.Combine(folder, "book-seal.g1t")));
             // 개방서 판: 공방 연구가 네 자리/네 자리가 되어도 먹 안에 들도록 넉넉히 둔다.
             // 글자 묶음(가장 긴 줄 「공방 연구  1000/1000」 폭)과 도장을 한 덩어리로 판 가운데(972)에 놓는다.
             // 글자 폭은 화면에서 잰 값: 「기법 개방서」(21) 102, 「공방 연구  」(14) 79 + 숫자·빗금 한 자 6.7.
@@ -372,10 +390,10 @@ public sealed partial class TitleMod
             PlaceBookCount(view, reformStock.Books);
         }
         reformHelpOpen = false;
-        reformGuide = view.Image(view.LoadImage(File.ReadAllBytes(Path.Combine(folder, "reform-guide.g1t"))), 1660, 124, 260, 342);
+        reformGuide = view.Image(view.LoadImage(textures.Read(Path.Combine(folder, "reform-guide.g1t"))), 1660, 124, 260, 342);
         view.SetVisible(reformGuide, false);
         reformAcademyOpen = false;
-        reformInfo = view.Image(view.LoadImage(File.ReadAllBytes(Path.Combine(folder, "reform-info.g1t"))), 1660, 124, 260, 342);
+        reformInfo = view.Image(view.LoadImage(textures.Read(Path.Combine(folder, "reform-info.g1t"))), 1660, 124, 260, 342);
         view.SetVisible(reformInfo, false);
         // 창 그림(512 정사각을 260×342 로 보인다)의 제목 칸 붉은 막대 오른쪽, 구분선(화면 198) 아래.
         reformInfoLines = new[] { view.Text("기법 정보", 1700, 148, 200, 34, 24) }
@@ -465,8 +483,8 @@ public sealed partial class TitleMod
     private void AddAvailableReform(GameCanvas view, int index, float delay)
     {
         var node = reformNodes[index];
-        int image = view.LoadImage(File.ReadAllBytes(ReformArt("available", index)));
-        int focus = view.LoadAnimationFrame(File.ReadAllBytes(ReformArt("focus", index)));
+        int image = view.LoadImage(ReadReformIcon("available", index));
+        int focus = view.LoadAnimationFrame(ReadReformIcon("focus", index));
         // 다른 표식(64 칸에 40 화소)과 같은 40 화소로: 그림이 128 칸 중 106 이라 48 칸에 그린다.
         var spot = Grown(Wx(node.Position[0]) - 7, node.Position[1] - 7, 48, 48);
         reformAvailable[index] = (view.ParallaxImage(image, spot.X, spot.Y, spot.W, spot.H), image, focus);
@@ -479,13 +497,24 @@ public sealed partial class TitleMod
     {
         var node = reformNodes[index];
         var bounds = node.Bloom;
-        int image = view.LoadImage(File.ReadAllBytes(ReformArt("open", index)));
-        int sprites = view.LoadAnimationFrame(File.ReadAllBytes(ReformArt("bloom", index)));
+        var petals = reformIcons?.GetEntry($"flowers-{index:00}.g1t");
+        int image = view.LoadImage(petals is null
+            ? textures.Read(ReformArt("open", index)) : ReadPackedTexture(petals));
+        int sprites = view.LoadAnimationFrame(textures.Read(ReformArt("bloom", index)));
         var spot = Grown(Wx(bounds[0] + bounds[2] / 2) - bounds[2] / 2, bounds[1], bounds[2], bounds[3]);
         int pane = view.ParallaxImage(image, spot.X, spot.Y, spot.W, spot.H);
         if (!view.RevealInk(image, sprites, (int)((delay + 0.5f) * 1000) + 50, reformBloomShader,
-                BloomConstants(node, delay)))
+                BloomConstants(node, delay, petals is not null)))
             ProbeSchemeBattle("기법 꽃 재질 시작 실패");
+        if (petals is not null)
+        {
+            // The ready face has the neutral paper (or unique gold) seal and the same
+            // transparent margins as the tree marker. Petals identify it as complete.
+            var stamp = Grown(Wx(node.Position[0]) - 15, node.Position[1] - 7, 64, 64);
+            int icon = view.LoadImage(ReadReformIcon("ready", index));
+            view.ParallaxImage(icon, stamp.X, stamp.Y, stamp.W, stamp.H);
+            RevealMarker(view, icon, delay);
+        }
         return (pane, image);
     }
 
@@ -562,7 +591,7 @@ public sealed partial class TitleMod
         try
         {
             view.OpenPassive();
-            int logo = view.LoadImage(File.ReadAllBytes(Asset("title-start-logo.g1t")));
+            int logo = view.LoadImage(textures.Read(Asset("title-start-logo.g1t")));
             view.Image(logo, 1920 - StartLogoRightMargin - StartLogoWidth, 1080 - StartLogoBottomMargin - StartLogoHeight,
                 StartLogoWidth, StartLogoHeight);
             startLogoCanvas = view;
@@ -588,6 +617,8 @@ public sealed partial class TitleMod
             return true;
         if (reformCanvas is { } view && view.Owner == owner)
         {
+            if (kind == ScriptEvent.Select)
+                reformHovered = value;
             if (kind == ScriptEvent.CanvasAnimationEnded && value == reformEntry && reformEntry >= 0)
             {
                 reformEntry = -1;
@@ -603,11 +634,13 @@ public sealed partial class TitleMod
             if (kind == ScriptEvent.CanvasAnimationEnded && reformBloom >= 0 && value == reformBloom)
             {
                 // 꽃과 가지가 다 번지고 자식 표식이 열린 뒤에야 다음 개방과 강조 표시를 받는다.
+                // 연 기법의 고정도 푼다: 고정된 채면 다른 기법 위에서 이름표가 뜨지 않았다.
                 reformBloom = -1;
+                reformPinned = -1;
                 RefreshAvailableReforms(view, (reformStock.Opened ?? []).ToHashSet());
-                foreach (var (speaker, line) in reformPendingSay)
-                    EventEffects.Say(World, speaker, line);
-                reformPendingSay = [];
+                // A stationary cursor sends no new Select after the pinned node is released.
+                kind = ScriptEvent.Select;
+                value = reformHovered;
             }
             bool unlock = value == reformNodes.Length + 5;
             bool back = value == 1;
@@ -653,12 +686,12 @@ public sealed partial class TitleMod
                     string action = ruler ? "개방하시겠습니까?" : "개방을 주군께 건의하시겠습니까?";
                     if (after != before && World.AskConfirm($"기법 개방서 한 권으로 「{node.Name}」 {action}") == true)
                     {
-                        // 대화창이 떠 있는 동안 개방 애니메이션이 뒤에서 끝나 버리므로, 건의 대화는 애니메이션 뒤에 띄운다.
+                        // 건의 대화를 먼저 띄운다. 대화는 닫힐 때까지 돌아오지 않으므로, 개방 애니메이션은 대화가 끝난 뒤에 핀다.
                         if (!ruler && city.LordId is ushort lord)
-                            reformPendingSay = [
-                                (context.Officer, $"「{node.Name}」 기법을 들이고 싶네. 주군께 허가를 청해 주게."),
-                                ((ushort)5014, $"{OfficerName(lord)} 님께서 승낙하셨습니다. 이제 「{node.Name}」 기법을 쓸 수 있습니다."),
-                            ];
+                        {
+                            EventEffects.Say(World, context.Officer, $"「{node.Name}」 기법을 들이고 싶네. 주군께 허가를 청해 주게.");
+                            EventEffects.Say(World, 5014, $"{OfficerName(lord)} 님께서 승낙하셨습니다. 이제 「{node.Name}」 기법을 쓸 수 있습니다.");
+                        }
                         view.SetVisible(reformUnlockButton, false);
                         SaveResearch(after);
                         if (reformGlowFrames is { } glowFrames)
@@ -672,10 +705,7 @@ public sealed partial class TitleMod
                         foreach (var available in reformAvailable.Values)
                             view.SetVisible(available.Pane, false);
                         if (reformMarkers.Remove(opening, out var marker))
-                        {
-                            view.SetVisible(marker.Muted, false);
-                            view.SetVisible(marker.Ready, false);
-                        }
+                            view.SetVisible(marker, false);
                         // 원작처럼: 꽃이 0.5초 동안 피고, 같은 때 자식으로 가는 가지가 번지며, 자식 표식은 뒤에 열린다.
                         var flowers = ShowReformFlowers(view, opening, 0);
                         reformBloom = flowers.Pane;
@@ -686,8 +716,9 @@ public sealed partial class TitleMod
                                 !reformMarkers.TryGetValue(child, out var childMarker))
                                 continue;
                             RevealBranch(view, child, unlocking: true);
-                            view.SetVisible(childMarker.Ready, true);
-                            RevealMarker(view, childMarker.ReadyImage, ChildReadyDelay);
+                            int ready = view.LoadImage(ReadReformIcon("ready", child));
+                            view.SetImage(childMarker, ready);
+                            RevealMarker(view, ready, ChildReadyDelay);
                         }
                         // 같은 그림 두 장: 그림은 그대로 두고 끝 알림만 받는다(꽃 셰이더가 이 그림에 걸려 있다).
                         view.AnimateImage(reformBloom, (int)((ChildReadyDelay + MarkerFade) * 1000),
@@ -710,7 +741,7 @@ public sealed partial class TitleMod
                     return true;
                 if (reformPinned >= 0 && value != reformPinned)
                     return true;
-                bool showDetail = value >= 2 && !unlock && !help && !academy && !reformHelpOpen && !reformAcademyOpen;
+                bool showDetail = value >= 2 && value < reformNodes.Length + 2 && !reformHelpOpen && !reformAcademyOpen;
                 if (reformFocused >= 0)
                 {
                     var previous = reformAvailable[reformFocused];
@@ -729,7 +760,7 @@ public sealed partial class TitleMod
                     int index = value - 2;
                     if (!reformDetails.TryGetValue(index, out int image))
                     {
-                        image = view.LoadAnimationFrame(File.ReadAllBytes(ReformArt("detail", index)));
+                        image = view.LoadAnimationFrame(textures.Read(ReformArt("detail", index)));
                         reformDetails[index] = image;
                     }
                     var node = reformNodes[index];
@@ -754,7 +785,7 @@ public sealed partial class TitleMod
                             view.SetVisible(label, true);
                         else
                         {
-                            int art = view.LoadImage(File.ReadAllBytes(ReformArt(active ? "label" : "label-inactive", i)));
+                            int art = view.LoadImage(textures.Read(ReformArt(active ? "label" : "label-inactive", i)));
                             reformLabels[state] = view.ParallaxImage(art, Wx(item.Position[0])-75+item.LabelShift, item.Position[1]-7, 64, 48);
                         }
                         foreach (string key in item.Requires)
@@ -772,7 +803,7 @@ public sealed partial class TitleMod
                         else
                         {
                             var spot = links[require];
-                            int art = view.LoadImage(File.ReadAllBytes(Path.Combine(Context.ModDirectory, "reform-bloom", $"link-{i:00}-{require}.g1t")));
+                            int art = view.LoadImage(textures.Read(Path.Combine(Context.ModDirectory, "reform-bloom", $"link-{i:00}-{require}.g1t")));
                             reformLinks[(i, require)] = view.ParallaxImage(art, Wx(spot[0]), spot[1], Wx(spot[0] + spot[2]) - Wx(spot[0]), spot[3]);
                         }
                         return true;
@@ -780,7 +811,7 @@ public sealed partial class TitleMod
                     var position = node.Position;
                     var opened = reformStock.Opened ?? [];
                     int missing = node.Requires.Count(key => !opened.Contains(key));
-                    glow = reformEntry < 0 && reformStock.Books > 0 && reformAction is not null &&
+                    glow = reformEntry < 0 && reformBloom < 0 && reformStock.Books > 0 && reformAction is not null &&
                         !opened.Contains(node.Key) && missing == 0;
                     if (glow)
                     {
@@ -788,7 +819,7 @@ public sealed partial class TitleMod
                         view.SetImage(focused.Pane, focused.Focus);
                         reformFocused = index;
                         reformGlowFrames ??= Enumerable.Range(0, 40).Select(frame =>
-                            view.LoadAnimationFrame(File.ReadAllBytes(Path.Combine(Context.ModDirectory,
+                            view.LoadAnimationFrame(textures.Read(Path.Combine(Context.ModDirectory,
                                 "reform-bloom", $"hover-{frame:00}.g1t")))).ToArray();
                         var glowSpot = Grown(Wx(position[0]) - 7, position[1] - 7, 48, 48);
                         view.SetPosition(reformGlow, glowSpot.X, glowSpot.Y);
@@ -846,6 +877,8 @@ public sealed partial class TitleMod
             if ((kind == ScriptEvent.Click && value is -1 or 1) || kind == ScriptEvent.Closing)
             {
                 reformCanvas = null;
+                reformIcons?.Dispose();
+                reformIcons = null;
                 reformMusic?.Dispose();
                 reformMusic = null;
                 reformBloom = -1;
@@ -853,7 +886,6 @@ public sealed partial class TitleMod
                 reformDetails.Clear();
                 reformBranches.Clear();
                 reformMarkers.Clear();
-                reformPendingSay = [];
                 reformFocused = -1;
                 reformAvailable.Clear();
                 reformLabels.Clear();

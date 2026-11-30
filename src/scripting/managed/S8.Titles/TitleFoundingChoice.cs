@@ -40,11 +40,11 @@ public sealed partial class TitleMod
             return false;
         foundingCanvas = view;
         view.SetGlobalBarHidden(true);
-        view.Image(view.LoadImage(File.ReadAllBytes(Path.Combine(Context.ModDirectory, "reform-bloom", "paper.g1t"))),
+        view.Image(view.LoadImage(textures.Read(Path.Combine(Context.ModDirectory, "reform-bloom", "paper.g1t"))),
             0, 0, 1920, 1080);
         string caption = Path.Combine(Context.ModDirectory, "assets", "textures", "technique-caption.g1t");
-        if (File.Exists(caption))
-            World.SetHeaderCaption(File.ReadAllBytes(caption), raise: true);
+        if (textures.Exists(caption))
+            World.SetHeaderCaption(textures.Read(caption), raise: true);
         // 글자 칸은 왼쪽 맞춤이라 글자 수로 가운데를 맞춘다(한 자 폭은 글자 크기의 약 0.95배).
         // 밝은 종이 위라 기본 흰 글자는 묻힌다. 어두운 글자(팔레트 1)로 쓴다.
         void Centered(string text, int y, int size) =>
@@ -60,7 +60,7 @@ public sealed partial class TitleMod
         for (int index = 0; index < cards.Cards.Length; index++)
         {
             var card = cards.Cards[index];
-            int Load(string name) => view.LoadImage(File.ReadAllBytes(Path.Combine(folder, name)));
+            int Load(string name) => view.LoadImage(textures.Read(Path.Combine(folder, name)));
             int normal = Load(card.States.Normal), focus = Load(card.States.Focus), selected = Load(card.States.Selected);
             string? key = candidates.FirstOrDefault(entry => entry.Value.Art == card.Id).Key;
             int x = left + index * (FoundingCardWidth + FoundingCardGap);

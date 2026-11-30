@@ -1,6 +1,12 @@
 // An independent CmnMenuLayout registered alongside the city's active layouts.
+// Escape or the right mouse button backs out of a canvas, as in the game's own screens.
+inline bool back_held() {
+  return (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0 || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0;
+}
+
 struct NativeCanvas {
   enum class Transition { None, Prepared, Darkening, Revealing, Leaving };
+  std::chrono::steady_clock::time_point leaving_since{}; // when the close (B) began
   struct Node {
     void *pane;
     int x, y, width, height, page, action;
@@ -32,6 +38,12 @@ struct NativeCanvas {
   std::chrono::steady_clock::time_point retired{};
   int owner{}, page{}, overlay_page{-1};
   int hovered_action{-1};
+  // Pad: the left stick moves the game's own cursor, the way the map does (0x164B270); see update_native_canvas.
+  int stick_frames{};
+  bool pad_cursor_shown{};
+  // The pad cursor's place, kept here: the game's own (input +0x588) is moved by its menu code on decide (to the
+  // chosen pane's centre, 0,0 on a canvas), which dragged the cursor to the corner on A.
+  int pad_x{-1}, pad_y{-1};
   Transition transition{};
   std::uint32_t group{};
   bool left_down{}, back_down{}, restore_shrine{}, number_open{};
@@ -96,6 +108,10 @@ void *canvas_input() {
   return reinterpret_cast<void *(*)()>(native_ui_module + 0xF410)();
 }
 
+void push_council_guard();
+void hide_council_menu_under_canvas(bool hidden);
+void leave_council_step_under_canvas(bool leave);
+void *council_guard = nullptr; // the state pushed by push_council_guard while it is on the stack
 bool set_canvas_image(NativeCanvas &canvas, int node, int image, const char *animation_name = nullptr) {
   const auto &picture = canvas.images[image];
   void *resource = picture.resource;
@@ -121,6 +137,7 @@ bool set_canvas_image(NativeCanvas &canvas, int node, int image, const char *ani
   return true;
 }
 
+void show_game_cursor(bool show);
 void retire_native_canvas() {
   auto &canvas = *native_canvas;
   if (canvas.retired != std::chrono::steady_clock::time_point{})
@@ -143,6 +160,8 @@ void retire_native_canvas() {
   }
   reinterpret_cast<void *(*)(void *, void *, std::uint32_t)>(native_ui_module + 0x10DD0)(
       reinterpret_cast<void *>(native_ui_module + 0x34C8620), canvas.entry, canvas.group);
+  if (std::exchange(canvas.pad_cursor_shown, false))
+    show_game_cursor(false);
   canvas.retired = std::chrono::steady_clock::now();
 }
 
@@ -164,6 +183,85 @@ void dispatch_canvas_click(int owner, int action) {
     native_ui_active.store(false, std::memory_order_release);
 }
 
+// The game's "pressed this frame" for decide and cancel, with the option that swaps them (input +0x5F8).
+bool pad_pressed(bool cancel) {
+  void *state = reinterpret_cast<void *(*)()>(native_ui_module + 0xCFCA0)();
+  const int button = cancel ? reinterpret_cast<int (*)()>(native_ui_module + 0x17ED4E0)()
+                            : 4 + (native_field<int>(canvas_input(), 0x5F8) != 0);
+  return state && reinterpret_cast<bool (*)(void *, int)>(native_ui_module + 0x17ED480)(state, button);
+}
+// The game's software cursor (0x1ED8AB0 +0x08). Mouse play uses the Windows cursor and keeps it hidden; in pad
+// play here it is shown at the pad cursor, as the map shows its own arrow there. The game puts it at the mouse
+// state every frame (0x16ABFC2, its slot 0x90); writing the mouse state made the game take it for mouse input
+// and flip between pad and mouse each frame. So while shown, the layout gets a copy of its methods whose slot
+// 0x90 puts it at the canvas's pad cursor (pad_x, pad_y) instead.
+std::array<std::uintptr_t, 0x80> pad_cursor_methods{};
+const std::uintptr_t *pad_cursor_original{};
+void *pad_cursor_layout{};
+void place_at_pad_cursor(void *layout, int, int) {
+  const bool ours = native_canvas && native_canvas->pad_x >= 0;
+  reinterpret_cast<void (*)(void *, int, int)>(pad_cursor_original[0x90 / 8])(
+      layout, ours ? native_canvas->pad_x : 960, ours ? native_canvas->pad_y : 540);
+}
+// In pad play the game skips the software cursor's per-frame update (slot 0x28, at 0x16AC01C and 0x1ED4310)
+// while 0x2C7C4DC is set, so it is never drawn even when shown. The canvas layout's own slot 0x28 gets the same
+// frame argument; it runs the cursor's update too while the pad cursor is shown.
+std::uint64_t canvas_layout_tick(void *layout, void *second, void *third, void *fourth) {
+  const auto original = *reinterpret_cast<std::uintptr_t *>(native_ui_module + 0x271C670 + 0x28);
+  const auto result =
+      reinterpret_cast<std::uint64_t (*)(void *, void *, void *, void *)>(original)(layout, second, third, fourth);
+  if (pad_cursor_layout && native_canvas && native_canvas->layout.data() == layout)
+    reinterpret_cast<void (*)(void *, void *, void *, void *)>(pad_cursor_original[0x28 / 8])(
+        pad_cursor_layout, second, third, fourth);
+  return result;
+}void show_game_cursor(bool show) {
+  void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0x1ED8AB0)();
+  void *layout = manager ? native_field<void *>(manager, 0x08) : nullptr;
+  if (pad_cursor_layout && (!show || pad_cursor_layout != layout)) {
+    native_field<const std::uintptr_t *>(pad_cursor_layout, 0) = pad_cursor_original;
+    pad_cursor_layout = nullptr;
+  }
+  if (show && layout && !pad_cursor_layout) {
+    pad_cursor_original = native_field<const std::uintptr_t *>(layout, 0);
+    std::memcpy(pad_cursor_methods.data(), pad_cursor_original, sizeof(pad_cursor_methods));
+    pad_cursor_methods[0x90 / 8] = reinterpret_cast<std::uintptr_t>(&place_at_pad_cursor);
+    native_field<const std::uintptr_t *>(layout, 0) = pad_cursor_methods.data();
+    pad_cursor_layout = layout;
+  }
+  if (manager)
+    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1ED8B20)(manager, show);
+}
+// Pad play: the left stick moves the canvas's pad cursor (layout units) the way the map moves its own (0x588)
+// (0x164B270): the stick is the pad state's [state + index*16 + 0x44/0x48] (floats, up is positive) and the
+// step grows the longer it is held.
+void move_pad_cursor(NativeCanvas &canvas, std::int64_t &x, std::int64_t &y) {
+  if (canvas.pad_x < 0) {
+    // First pad frame: start where the mouse was.
+    std::int64_t mx = 960, my = 540;
+    game_cursor(mx, my);
+    canvas.pad_x = static_cast<int>(std::clamp<std::int64_t>(mx, 0, 1919));
+    canvas.pad_y = static_cast<int>(std::clamp<std::int64_t>(my, 0, 1079));
+  }
+  int &cursor_x = canvas.pad_x, &cursor_y = canvas.pad_y;
+  if (auto *state = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0xCFCA0)()) {
+    const auto index = *reinterpret_cast<std::uint32_t *>(state);
+    const float sx = *reinterpret_cast<float *>(state + index * 16 + 0x44);
+    const float sy = *reinterpret_cast<float *>(state + index * 16 + 0x48);
+    constexpr float dead_zone = 0.2f;
+    if (std::abs(sx) >= dead_zone || std::abs(sy) >= dead_zone) {
+      constexpr int longest_hold = 20;
+      canvas.stick_frames = std::min(canvas.stick_frames + 1, longest_hold);
+      const double step = 6.0 + canvas.stick_frames * 0.8; // 6 at first, up to 22 when held
+      cursor_x = std::clamp(cursor_x + static_cast<int>(std::lround(sx * step)), 0, 1919);
+      cursor_y = std::clamp(cursor_y - static_cast<int>(std::lround(sy * step)), 0, 1079);
+    } else {
+      canvas.stick_frames = 0;
+    }
+  }
+
+  x = cursor_x;
+  y = cursor_y;
+}
 void update_native_canvas(void *city_layout) {
   if (!native_canvas)
     return;
@@ -171,8 +269,8 @@ void update_native_canvas(void *city_layout) {
   if (canvas.retired != std::chrono::steady_clock::time_point{}) {
     const auto elapsed = std::chrono::steady_clock::now() - canvas.retired;
     if (canvas.restore_shrine && city_layout == canvas.shrine &&
-        elapsed >= std::chrono::milliseconds(75) &&
-        (GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0 && (GetAsyncKeyState(VK_ESCAPE) & 0x8000) == 0) {
+        elapsed >= std::chrono::milliseconds(15) &&
+        (GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0 && !back_held()) {
       if (!native_field<void *>(canvas_input(), 0x5C0))
         reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(canvas.shrine, 0);
       canvas.restore_shrine = false;
@@ -239,7 +337,8 @@ void update_native_canvas(void *city_layout) {
           native_field<void *>(canvas.layout.data(), 0xA0), focused);
       canvas.passive_shown = focused;
     }
-  } else if (native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data()) {
+  } else if (canvas.transition != NativeCanvas::Transition::Leaving &&
+             native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data()) {
     // 우리 대화창(일람표 등)이 위에 뜨면 초점이 그리로 가지만 화면은 남긴다. 닫히면 단추를 뗀 뒤 초점을 돌려준다.
     if (!native_ui_session.frames.empty()) {
       canvas.dialog_above = true;
@@ -249,6 +348,12 @@ void update_native_canvas(void *city_layout) {
       if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
         return;
       canvas.dialog_above = false;
+      reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(canvas.layout.data(), 0);
+      return;
+    }
+    // In the council the pad moves the focus to the command button list behind (CmnCommandButtonListLayout).
+    // While the council's state is held under ours that list does nothing, so the focus is taken back.
+    if (council_guard) {
       reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(canvas.layout.data(), 0);
       return;
     }
@@ -283,7 +388,7 @@ void update_native_canvas(void *city_layout) {
       return;
     canvas.transition = NativeCanvas::Transition::None;
     canvas.left_down = false;
-    canvas.back_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+    canvas.back_down = back_held();
   }
   if (!canvas.frames.empty()) {
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -363,17 +468,27 @@ void update_native_canvas(void *city_layout) {
     return;
 
   const bool left = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-  const bool back = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-  const bool click = !left && canvas.left_down;
-  const bool cancel = back && !canvas.back_down;
+  const bool back = back_held();
+  bool click = !left && canvas.left_down;
+  bool cancel = back && !canvas.back_down;
   canvas.left_down = left;
   canvas.back_down = back;
+  const bool pad = native_field<int>(canvas_input(), 0x550) == 1;
+  cancel = cancel || pad_pressed(true);
+  if (pad)
+    click = pad_pressed(false);
+  // Shown again every pad frame: the decide button hides it.
+  if (pad || std::exchange(canvas.pad_cursor_shown, false))
+    show_game_cursor(pad);
+  canvas.pad_cursor_shown = pad;
   if (cancel) {
     dispatch_mod_event(scripting::Event::Click, canvas.owner, -1);
     return;
   }
   std::int64_t x = 0, y = 0;
-  if (!game_cursor(x, y))
+  if (pad)
+    move_pad_cursor(canvas, x, y);
+  else if (!game_cursor(x, y))
     return;
   if (!canvas.moving_hits.empty()) {
     const int offset = static_cast<int>(std::lround((960 - std::clamp<std::int64_t>(x, 0, 1920)) * 0.015));
@@ -527,12 +642,13 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
       canvas->group = *above;
     }
     canvas->left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-    canvas->back_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+    canvas->back_down = back_held();
     void *layout = canvas->layout.data();
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDF000)(layout);
     std::memcpy(canvas->methods.data(), reinterpret_cast<const void *>(native_ui_module + 0x271C670),
                 sizeof(canvas->methods));
     canvas->methods[0x278 / sizeof(void *)] = native_ui_module + 0xB8E0;
+    canvas->methods[0x28 / sizeof(void *)] = reinterpret_cast<std::uintptr_t>(&canvas_layout_tick);
     // Over a dialog nothing else runs every frame for this canvas: its own layout's update (slot 0x20) does.
     if (mode == 3)
       canvas->methods[0x20 / sizeof(void *)] = reinterpret_cast<std::uintptr_t>(&overlay_layout_update);
@@ -572,7 +688,10 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
         native_field<void *>(layout, 0xA0), mode != 1 && mode != 5);
     if (!canvas->passive)
       reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(layout, 0);
+    const bool guard = canvas->in_council && !canvas->passive;
     native_canvas = std::move(canvas);
+    if (guard)
+      push_council_guard();
     return 0;
   }
 
@@ -614,6 +733,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     if (data || bytes || canvas.transition != NativeCanvas::Transition::None)
       return -1;
     canvas.transition = NativeCanvas::Transition::Leaving;
+    canvas.leaving_since = std::chrono::steady_clock::now();
     return 0;
   }
 
@@ -1010,7 +1130,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
           auto &view = *native_canvas;
           view.number_open = false;
           view.left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-          view.back_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+          view.back_down = back_held();
           reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(view.layout.data(), 0);
           if (accepted) {
             auto &control = view.sliders[index].control;
@@ -1169,6 +1289,64 @@ void release_stale_canvas(bool in_game) {
     retire_native_canvas();
     dispatch_mod_event(scripting::Event::Closing, owner, -1);
   }
+}
+
+// While a canvas is open in the council, a game state sits on top of the council's so that the council's
+// update (which reads the pad) skips its work: every state's update begins by checking that it is the
+// state manager's top (docs/research/game-state-stack.md). The state is the game's CTimeWaitState, pushed by
+// the game's own 0x5B3DD0, with a copy of its method table whose update (slot 6) drives the canvas instead
+// (the council's command step, which drives it otherwise, no longer runs) and pops the state once the
+// canvas is gone. Slot 3 (exit) forgets it, whoever pops it.
+std::array<std::uintptr_t, 21> council_guard_methods{};
+
+void *state_manager() { return reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)(); }
+
+void council_guard_update(void *self) {
+  void *manager = state_manager();
+  const auto count = native_field<std::size_t>(manager, 0x10);
+  if (!count || native_field<void **>(manager, 0x20)[count - 1] != self)
+    return;
+  // Closing: the council gets its input back 30 ms after B, while the screen darkens and the canvas goes.
+  const bool closing = native_canvas && native_canvas->transition == NativeCanvas::Transition::Leaving &&
+                       std::chrono::steady_clock::now() - native_canvas->leaving_since >= std::chrono::milliseconds(15);
+  if (!closing && native_canvas && native_canvas->retired == std::chrono::steady_clock::time_point{}) {
+    release_stale_canvas(true);
+    if (native_canvas && native_canvas->retired == std::chrono::steady_clock::time_point{})
+      return;
+  }
+  if (std::exchange(council_guard, nullptr) == self)
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0xF150)(manager);
+}
+
+void council_guard_exit(void *self) {
+  if (council_guard == self)
+    council_guard = nullptr;
+  hide_council_menu_under_canvas(false);
+  leave_council_step_under_canvas(false);
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0xD90D0)(self);
+}
+
+void push_council_guard() {
+  if (council_guard)
+    return;
+  const auto *original = reinterpret_cast<const std::uintptr_t *>(native_ui_module + 0x268EEF0);
+  std::copy_n(original - 1, council_guard_methods.size(), council_guard_methods.begin());
+  council_guard_methods[1 + 3] = reinterpret_cast<std::uintptr_t>(&council_guard_exit);
+  council_guard_methods[1 + 6] = reinterpret_cast<std::uintptr_t>(&council_guard_update);
+
+  void *manager = state_manager();
+  std::uint64_t forever = ~std::uint64_t{} >> 1;
+  alignas(16) std::array<void *, 8> no_callback{};
+  reinterpret_cast<void (*)(void *, void *, void *, void *)>(native_ui_module + 0x5B3DD0)(
+      manager, nullptr, &forever, no_callback.data());
+  const auto queued = native_field<std::size_t>(manager, 0x30);
+  if (!queued)
+    return;
+  void *state = native_field<void *>(native_field<std::byte *>(manager, 0x40) + (queued - 1) * 16, 8);
+  native_field<const std::uintptr_t *>(state, 0) = council_guard_methods.data() + 1;
+  council_guard = state;
+  hide_council_menu_under_canvas(true);
+  leave_council_step_under_canvas(true);
 }
 
 // The overlay over one of our dialogs has no layout of the city or the title to drive it: the dialog's own
