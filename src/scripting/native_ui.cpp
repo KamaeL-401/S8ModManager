@@ -4,6 +4,7 @@
 #include "script_api.h"
 #include "engine_services.h"
 #include "game_files.h"
+#include "game_messages.h"
 #include "scenario_tab_bridge.h"
 #include "../domain/city_management.h"
 #include "../domain/ids.h"

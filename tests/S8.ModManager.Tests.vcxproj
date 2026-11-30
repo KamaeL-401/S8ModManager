@@ -23,8 +23,12 @@
     <OutDir>$(MSBuildThisFileDirectory)..\out\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)..\out\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
+  <ItemDefinitionGroup>
+    <Link><AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="mod_save_tests.cpp" />
     <ClCompile Include="mod_registry_tests.cpp" />
     <ClCompile Include="..\src\scripting\mod_registry.cpp" />
     <ClCompile Include="game_files_tests.cpp" />

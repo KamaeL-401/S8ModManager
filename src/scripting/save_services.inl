@@ -8,6 +8,7 @@ constexpr std::size_t MAX_WORLD_SAVE_BYTES = 1024 * 1024;
 
 struct ModSaveHeader {
   std::uint32_t magic = 0x3153384D, version = 1, bytes = 0;
+  // bytes는 복원 크기이며 state_hash는 파일에 기록된 본문을 검사한다.
   std::array<unsigned char, 32> game_hash{}, state_hash{};
 };
 static_assert(sizeof(ModSaveHeader) == 76);
@@ -84,21 +85,23 @@ void complete_archive_save(void *archive) {
   if (path.empty())
     return;
   ModSaveHeader header;
+  header.version = 2;
   header.bytes = static_cast<std::uint32_t>(snapshot.size());
+  const auto packed = zlib_pack(reinterpret_cast<const std::uint8_t *>(snapshot.data()), snapshot.size());
   std::ifstream game_file(path, std::ios::binary);
-  std::istringstream state_stream(snapshot);
+  std::istringstream state_stream(std::string(reinterpret_cast<const char *>(packed.data()), packed.size()));
   if (!game_file || !hash_save_bytes(game_file, header.game_hash) ||
       !hash_save_bytes(state_stream, header.state_hash)) {
     OutputDebugStringA("[S8 saves] Could not hash completed game save.\n");
     return;
   }
   auto sidecar = path;
-  sidecar += L".s8mods";
+  sidecar += L".s8mods.bin";
   auto temporary = sidecar;
   temporary += L".tmp";
   std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
   file.write(reinterpret_cast<const char *>(&header), sizeof(header));
-  file.write(snapshot.data(), static_cast<std::streamsize>(snapshot.size()));
+  file.write(reinterpret_cast<const char *>(packed.data()), static_cast<std::streamsize>(packed.size()));
   file.close();
   if (!file || !MoveFileExW(temporary.c_str(), sidecar.c_str(),
                            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
@@ -117,19 +120,37 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
   std::string restored;
   if (!game_path.empty()) {
     auto sidecar = game_path;
-    sidecar += L".s8mods";
-    std::ifstream file(sidecar, std::ios::binary);
+    sidecar += L".s8mods.bin";
+    std::ifstream file(sidecar, std::ios::binary | std::ios::ate);
+    if (!file.is_open()) {
+      sidecar = game_path;
+      sidecar += L".s8mods";
+      file.open(sidecar, std::ios::binary | std::ios::ate);
+    }
+    const auto file_bytes = file.tellg();
+    file.seekg(0);
     ModSaveHeader header;
-    if (file.read(reinterpret_cast<char *>(&header), sizeof(header)) &&
-        header.magic == 0x3153384D && header.version == 1 && header.bytes <= MAX_WORLD_SAVE_BYTES) {
-      std::string candidate(header.bytes, '\0');
+    if (file_bytes >= static_cast<std::streamoff>(sizeof(header)) &&
+        file_bytes <= static_cast<std::streamoff>(sizeof(header) + 2 * MAX_WORLD_SAVE_BYTES + 64) &&
+        file.read(reinterpret_cast<char *>(&header), sizeof(header)) &&
+        header.magic == 0x3153384D && (header.version == 1 || header.version == 2) &&
+        header.bytes <= MAX_WORLD_SAVE_BYTES) {
+      std::string candidate(static_cast<std::size_t>(file_bytes) - sizeof(header), '\0');
       std::array<unsigned char, 32> game_hash{}, state_hash{};
       std::ifstream game_file(game_path, std::ios::binary);
-      if (file.read(candidate.data(), header.bytes) && file.peek() == std::char_traits<char>::eof() && game_file) {
+      if (file.read(candidate.data(), static_cast<std::streamsize>(candidate.size())) && game_file) {
         std::istringstream state_stream(candidate);
         if (hash_save_bytes(game_file, game_hash) && hash_save_bytes(state_stream, state_hash) &&
-            game_hash == header.game_hash && state_hash == header.state_hash)
-          restored = std::move(candidate);
+            game_hash == header.game_hash && state_hash == header.state_hash) {
+          if (header.version == 1 && candidate.size() == header.bytes)
+            restored = std::move(candidate);
+          else if (header.version == 2) {
+            const auto unpacked = zlib_unpack(reinterpret_cast<const std::uint8_t *>(candidate.data()),
+                                              candidate.size(), header.bytes);
+            if (unpacked && unpacked->size() == header.bytes)
+              restored.assign(reinterpret_cast<const char *>(unpacked->data()), unpacked->size());
+          }
+        }
         else
           OutputDebugStringA("[S8 saves] Mod sidecar hash mismatch; using empty mod state.\n");
       }

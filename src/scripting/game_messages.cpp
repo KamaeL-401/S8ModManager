@@ -236,22 +236,25 @@ namespace s8::scripting {
       return (b << 16) | a;
     }
 
-    std::optional<Bytes> zlib_unpack(const std::uint8_t *data, std::size_t size, std::size_t limit) {
-      if (size < 6 || (data[0] & 0x0f) != 8 || ((data[0] << 8) | data[1]) % 31 != 0 || (data[1] & 0x20))
-        return std::nullopt;
-      Inflater inflater(data + 2, size - 6, limit);
-      auto out = inflater.run();
-      if (!out)
-        return std::nullopt;
-      const std::size_t end = 2 + inflater.consumed();
-      if (end + 4 > size)
-        return std::nullopt;
-      const std::uint32_t stored = (data[end] << 24) | (data[end + 1] << 16) | (data[end + 2] << 8) | data[end + 3];
-      if (stored != adler32(out->data(), out->size()))
-        return std::nullopt;
-      return out;
-    }
+  } // namespace
 
+  std::optional<Bytes> zlib_unpack(const std::uint8_t *data, std::size_t size, std::size_t limit) {
+    if (size < 6 || (data[0] & 0x0f) != 8 || ((data[0] << 8) | data[1]) % 31 != 0 || (data[1] & 0x20))
+      return std::nullopt;
+    Inflater inflater(data + 2, size - 6, limit);
+    auto out = inflater.run();
+    if (!out)
+      return std::nullopt;
+    const std::size_t end = 2 + inflater.consumed();
+    if (end + 4 > size)
+      return std::nullopt;
+    const std::uint32_t stored = (data[end] << 24) | (data[end + 1] << 16) | (data[end + 2] << 8) | data[end + 3];
+    if (stored != adler32(out->data(), out->size()))
+      return std::nullopt;
+    return out;
+  }
+
+  namespace {
     class BitWriter {
     public:
       explicit BitWriter(Bytes &out) : out_(out) {}
@@ -295,72 +298,75 @@ namespace s8::scripting {
     // One fixed-Huffman block with greedy LZ77 matching. The game's reader holds a
     // compressed chunk in a buffer no larger than the chunk itself, so stored
     // (uncompressed) blocks, which are slightly larger, crash it.
-    Bytes zlib_pack(const std::uint8_t *data, std::size_t size) {
-      constexpr std::size_t window = 32768, min_match = 3, max_match = 258, chain_limit = 64;
-      constexpr std::uint32_t hash_bits = 15;
-      Bytes out{0x78, 0x01};
-      BitWriter bits(out);
-      bits.put(1, 1); // last block
-      bits.put(1, 2); // fixed codes
-      std::vector<std::int64_t> head(std::size_t{1} << hash_bits, -1), previous(window, -1);
-      const auto hash = [&](std::size_t at) {
-        return ((data[at] << 10) ^ (data[at + 1] << 5) ^ data[at + 2]) & ((1u << hash_bits) - 1);
-      };
-      const auto insert = [&](std::size_t at) {
-        if (at + min_match > size)
-          return;
-        const auto key = hash(at);
-        previous[at % window] = head[key];
-        head[key] = static_cast<std::int64_t>(at);
-      };
-      for (std::size_t at = 0; at < size;) {
-        std::size_t best = 0, distance = 0;
-        if (at + min_match <= size) {
-          auto candidate = head[hash(at)];
-          for (std::size_t tries = 0; candidate >= 0 && tries < chain_limit; ++tries) {
-            const auto from = static_cast<std::size_t>(candidate);
-            if (at - from > window - 1)
-              break;
-            const auto limit = std::min(max_match, size - at);
-            std::size_t length = 0;
-            while (length < limit && data[from + length] == data[at + length])
-              ++length;
-            if (length > best) {
-              best = length;
-              distance = at - from;
-              if (length == limit)
-                break;
-            }
-            candidate = previous[from % window];
-          }
-        }
-        if (best < min_match) {
-          literal(bits, data[at]);
-          insert(at++);
-          continue;
-        }
-        int code = 28;
-        while (length_base[code] > static_cast<int>(best))
-          --code;
-        literal(bits, 257 + code);
-        bits.put(static_cast<std::uint32_t>(best - length_base[code]), length_extra[code]);
-        code = 29;
-        while (distance_base[code] > static_cast<int>(distance))
-          --code;
-        bits.code(code, 5);
-        bits.put(static_cast<std::uint32_t>(distance - distance_base[code]), distance_extra[code]);
-        for (std::size_t i = 0; i < best; ++i)
-          insert(at + i);
-        at += best;
-      }
-      literal(bits, 256);
-      bits.flush();
-      const auto check = adler32(data, size);
-      for (int shift = 24; shift >= 0; shift -= 8)
-        out.push_back(static_cast<std::uint8_t>(check >> shift));
-      return out;
-    }
+  } // namespace
 
+  Bytes zlib_pack(const std::uint8_t *data, std::size_t size) {
+    constexpr std::size_t window = 32768, min_match = 3, max_match = 258, chain_limit = 64;
+    constexpr std::uint32_t hash_bits = 15;
+    Bytes out{0x78, 0x01};
+    BitWriter bits(out);
+    bits.put(1, 1); // last block
+    bits.put(1, 2); // fixed codes
+    std::vector<std::int64_t> head(std::size_t{1} << hash_bits, -1), previous(window, -1);
+    const auto hash = [&](std::size_t at) {
+      return ((data[at] << 10) ^ (data[at + 1] << 5) ^ data[at + 2]) & ((1u << hash_bits) - 1);
+    };
+    const auto insert = [&](std::size_t at) {
+      if (at + min_match > size)
+        return;
+      const auto key = hash(at);
+      previous[at % window] = head[key];
+      head[key] = static_cast<std::int64_t>(at);
+    };
+    for (std::size_t at = 0; at < size;) {
+      std::size_t best = 0, distance = 0;
+      if (at + min_match <= size) {
+        auto candidate = head[hash(at)];
+        for (std::size_t tries = 0; candidate >= 0 && tries < chain_limit; ++tries) {
+          const auto from = static_cast<std::size_t>(candidate);
+          if (at - from > window - 1)
+            break;
+          const auto limit = std::min(max_match, size - at);
+          std::size_t length = 0;
+          while (length < limit && data[from + length] == data[at + length])
+            ++length;
+          if (length > best) {
+            best = length;
+            distance = at - from;
+            if (length == limit)
+              break;
+          }
+          candidate = previous[from % window];
+        }
+      }
+      if (best < min_match) {
+        literal(bits, data[at]);
+        insert(at++);
+        continue;
+      }
+      int code = 28;
+      while (length_base[code] > static_cast<int>(best))
+        --code;
+      literal(bits, 257 + code);
+      bits.put(static_cast<std::uint32_t>(best - length_base[code]), length_extra[code]);
+      code = 29;
+      while (distance_base[code] > static_cast<int>(distance))
+        --code;
+      bits.code(code, 5);
+      bits.put(static_cast<std::uint32_t>(distance - distance_base[code]), distance_extra[code]);
+      for (std::size_t i = 0; i < best; ++i)
+        insert(at + i);
+      at += best;
+    }
+    literal(bits, 256);
+    bits.flush();
+    const auto check = adler32(data, size);
+    for (int shift = 24; shift >= 0; shift -= 8)
+      out.push_back(static_cast<std::uint8_t>(check >> shift));
+    return out;
+  }
+
+  namespace {
     Bytes text_entry(const std::u16string &text) {
       Bytes entry{7, 7, 1};
       for (const char16_t unit : text) {

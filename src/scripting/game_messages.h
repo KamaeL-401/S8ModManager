@@ -18,6 +18,9 @@
 // (u32 offset, u32 size) per group, groups 4-byte aligned; a group is u32 entry
 // count, u32 offset per entry (from the group start), entries back to back.
 namespace s8::scripting {
+  Bytes zlib_pack(const std::uint8_t *data, std::size_t size);
+  std::optional<Bytes> zlib_unpack(const std::uint8_t *data, std::size_t size, std::size_t limit);
+
   struct MessageFile {
     std::vector<std::vector<Bytes>> groups;
     std::uint32_t chunk = 0;
