@@ -9,6 +9,15 @@ public sealed class AiMod : ScriptMod
 {
     protected override void OnLoad() => Refresh();
 
+    protected override void OnDisabled()
+    {
+        for (int policy = 1; policy <= 23; ++policy)
+            StrategicAi.SetPolicy(policy, false);
+        for (int parameter = 1; parameter <= 40; ++parameter)
+            StrategicAi.SetParameter(parameter, null);
+        HidAi.RestoreAll(Context.GameDirectory);
+    }
+
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
         if (kind == ScriptEvent.Configure)
@@ -18,7 +27,6 @@ public sealed class AiMod : ScriptMod
     // Again on every Configure: the game may not have filled its settings on load.
     private void Refresh()
     {
-        HidAi.ApplySaved(Context.GameDirectory);
         AiProfile.Apply(Context.GameDirectory);
         HistoricalRegions.Apply(Context);
         HistoricalEvents.Apply(Context);

@@ -1,0 +1,11 @@
+{
+  "hid_sha256": "0ac2c64f079d044c7267059b1989aa6660bd11ad34cfe7972f3531170ff0ecd7",
+  "game_sha256": "f47c1112dfa1fa4067fde43ad2e4fd906bbba341d47fda4f6ef1724be4df43c1",
+  "builder_rva": "207930",
+  "extension_offset": "F0000",
+  "dispatch_offset": "F6610",
+  "hex_fragments": 33,
+  "blob_bytes": 28896,
+  "blob_sha256": "c83988e2ba30f8c30365d18b7b83ac8cbcb99aa9691bd9f07d378535990b349f",
+  "analysis": "focused -noanalysis; synthetic memory at 1800F0000; no game execution"
+}

@@ -1,0 +1,891 @@
+{
+  "sha256": "0ac2c64f079d044c7267059b1989aa6660bd11ad34cfe7972f3531170ff0ecd7",
+  "entries": [
+    {
+      "rva": "0x2991d0",
+      "size": 399,
+      "hex": "49bb1111111111111111f049ff034885c90f846c010000498b55104885d20f845f0100004839d10f84470100004883ec2048b82222222222222222ffd04883c42084c00f852b010000488b8790000000488b4010493b45307419488b4718493b4538740f49bb1111111111111111f049ff43084889fa4889f14883ec2048b83333333333333333ffd04883c4204d8b45104c8b8f900000004d8b491049ba1111111111111111410fb640083d960000000f8784000000c1e0054d8d9402000100004d390275744d394a08756e48b85555555555555555488b0049394210755b488b88e00000004885c974064c39411874490fb790d07200006bd20c0fb680d272000001c2413b52187230413b521c732ab89a99993f660f6ec80f2fc1721cb80000a040660f6ec8f30f59c149bb1111111111111111f049ff4350488b8790000000488b4010493b4530750db8cdcc8c3f660f6ec8f30f59c10f2fc676260f28f04989ff49bb1111111111111111f049ff4310eb0f49bb1111111111111111f049ff431848b84444444444444444ffe0",
+      "instructions": [
+        {
+          "offset": "0x0",
+          "instruction": "movabs r11, 0x1111111111111111"
+        },
+        {
+          "offset": "0xa",
+          "instruction": "lock inc qword ptr [r11]"
+        },
+        {
+          "offset": "0xe",
+          "instruction": "test rcx, rcx"
+        },
+        {
+          "offset": "0x11",
+          "instruction": "je 0x183"
+        },
+        {
+          "offset": "0x17",
+          "instruction": "mov rdx, qword ptr [r13 + 0x10]"
+        },
+        {
+          "offset": "0x1b",
+          "instruction": "test rdx, rdx"
+        },
+        {
+          "offset": "0x1e",
+          "instruction": "je 0x183"
+        },
+        {
+          "offset": "0x24",
+          "instruction": "cmp rcx, rdx"
+        },
+        {
+          "offset": "0x27",
+          "instruction": "je 0x174"
+        },
+        {
+          "offset": "0x2d",
+          "instruction": "sub rsp, 0x20"
+        },
+        {
+          "offset": "0x31",
+          "instruction": "movabs rax, 0x2222222222222222"
+        },
+        {
+          "offset": "0x3b",
+          "instruction": "call rax"
+        },
+        {
+          "offset": "0x3d",
+          "instruction": "add rsp, 0x20"
+        },
+        {
+          "offset": "0x41",
+          "instruction": "test al, al"
+        },
+        {
+          "offset": "0x43",
+          "instruction": "jne 0x174"
+        },
+        {
+          "offset": "0x49",
+          "instruction": "mov rax, qword ptr [rdi + 0x90]"
+        },
+        {
+          "offset": "0x50",
+          "instruction": "mov rax, qword ptr [rax + 0x10]"
+        },
+        {
+          "offset": "0x54",
+          "instruction": "cmp rax, qword ptr [r13 + 0x30]"
+        },
+        {
+          "offset": "0x58",
+          "instruction": "je 0x73"
+        },
+        {
+          "offset": "0x5a",
+          "instruction": "mov rax, qword ptr [rdi + 0x18]"
+        },
+        {
+          "offset": "0x5e",
+          "instruction": "cmp rax, qword ptr [r13 + 0x38]"
+        },
+        {
+          "offset": "0x62",
+          "instruction": "je 0x73"
+        },
+        {
+          "offset": "0x64",
+          "instruction": "movabs r11, 0x1111111111111111"
+        },
+        {
+          "offset": "0x6e",
+          "instruction": "lock inc qword ptr [r11 + 8]"
+        },
+        {
+          "offset": "0x73",
+          "instruction": "mov rdx, rdi"
+        },
+        {
+          "offset": "0x76",
+          "instruction": "mov rcx, rsi"
+        },
+        {
+          "offset": "0x79",
+          "instruction": "sub rsp, 0x20"
+        },
+        {
+          "offset": "0x7d",
+          "instruction": "movabs rax, 0x3333333333333333"
+        },
+        {
+          "offset": "0x87",
+          "instruction": "call rax"
+        },
+        {
+          "offset": "0x89",
+          "instruction": "add rsp, 0x20"
+        },
+        {
+          "offset": "0x8d",
+          "instruction": "mov r8, qword ptr [r13 + 0x10]"
+        },
+        {
+          "offset": "0x91",
+          "instruction": "mov r9, qword ptr [rdi + 0x90]"
+        },
+        {
+          "offset": "0x98",
+          "instruction": "mov r9, qword ptr [r9 + 0x10]"
+        },
+        {
+          "offset": "0x9c",
+          "instruction": "movabs r10, 0x1111111111111111"
+        },
+        {
+          "offset": "0xa6",
+          "instruction": "movzx eax, byte ptr [r8 + 8]"
+        },
+        {
+          "offset": "0xab",
+          "instruction": "cmp eax, 0x96"
+        },
+        {
+          "offset": "0xb0",
+          "instruction": "ja 0x13a"
+        },
+        {
+          "offset": "0xb6",
+          "instruction": "shl eax, 5"
+        },
+        {
+          "offset": "0xb9",
+          "instruction": "lea r10, [r10 + rax + 0x100]"
+        },
+        {
+          "offset": "0xc1",
+          "instruction": "cmp qword ptr [r10], r8"
+        },
+        {
+          "offset": "0xc4",
+          "instruction": "jne 0x13a"
+        },
+        {
+          "offset": "0xc6",
+          "instruction": "cmp qword ptr [r10 + 8], r9"
+        },
+        {
+          "offset": "0xca",
+          "instruction": "jne 0x13a"
+        },
+        {
+          "offset": "0xcc",
+          "instruction": "movabs rax, 0x5555555555555555"
+        },
+        {
+          "offset": "0xd6",
+          "instruction": "mov rax, qword ptr [rax]"
+        },
+        {
+          "offset": "0xd9",
+          "instruction": "cmp qword ptr [r10 + 0x10], rax"
+        },
+        {
+          "offset": "0xdd",
+          "instruction": "jne 0x13a"
+        },
+        {
+          "offset": "0xdf",
+          "instruction": "mov rcx, qword ptr [rax + 0xe0]"
+        },
+        {
+          "offset": "0xe6",
+          "instruction": "test rcx, rcx"
+        },
+        {
+          "offset": "0xe9",
+          "instruction": "je 0xf1"
+        },
+        {
+          "offset": "0xeb",
+          "instruction": "cmp qword ptr [rcx + 0x18], r8"
+        },
+        {
+          "offset": "0xef",
+          "instruction": "je 0x13a"
+        },
+        {
+          "offset": "0xf1",
+          "instruction": "movzx edx, word ptr [rax + 0x72d0]"
+        },
+        {
+          "offset": "0xf8",
+          "instruction": "imul edx, edx, 0xc"
+        },
+        {
+          "offset": "0xfb",
+          "instruction": "movzx eax, byte ptr [rax + 0x72d2]"
+        },
+        {
+          "offset": "0x102",
+          "instruction": "add edx, eax"
+        },
+        {
+          "offset": "0x104",
+          "instruction": "cmp edx, dword ptr [r10 + 0x18]"
+        },
+        {
+          "offset": "0x108",
+          "instruction": "jb 0x13a"
+        },
+        {
+          "offset": "0x10a",
+          "instruction": "cmp edx, dword ptr [r10 + 0x1c]"
+        },
+        {
+          "offset": "0x10e",
+          "instruction": "jae 0x13a"
+        },
+        {
+          "offset": "0x110",
+          "instruction": "mov eax, 0x3f99999a"
+        },
+        {
+          "offset": "0x115",
+          "instruction": "movd xmm1, eax"
+        },
+        {
+          "offset": "0x119",
+          "instruction": "comiss xmm0, xmm1"
+        },
+        {
+          "offset": "0x11c",
+          "instruction": "jb 0x13a"
+        },
+        {
+          "offset": "0x11e",
+          "instruction": "mov eax, 0x40a00000"
+        },
+        {
+          "offset": "0x123",
+          "instruction": "movd xmm1, eax"
+        },
+        {
+          "offset": "0x127",
+          "instruction": "mulss xmm0, xmm1"
+        },
+        {
+          "offset": "0x12b",
+          "instruction": "movabs r11, 0x1111111111111111"
+        },
+        {
+          "offset": "0x135",
+          "instruction": "lock inc qword ptr [r11 + 0x50]"
+        },
+        {
+          "offset": "0x13a",
+          "instruction": "mov rax, qword ptr [rdi + 0x90]"
+        },
+        {
+          "offset": "0x141",
+          "instruction": "mov rax, qword ptr [rax + 0x10]"
+        },
+        {
+          "offset": "0x145",
+          "instruction": "cmp rax, qword ptr [r13 + 0x30]"
+        },
+        {
+          "offset": "0x149",
+          "instruction": "jne 0x158"
+        },
+        {
+          "offset": "0x14b",
+          "instruction": "mov eax, 0x3f8ccccd"
+        },
+        {
+          "offset": "0x150",
+          "instruction": "movd xmm1, eax"
+        },
+        {
+          "offset": "0x154",
+          "instruction": "mulss xmm0, xmm1"
+        },
+        {
+          "offset": "0x158",
+          "instruction": "comiss xmm0, xmm6"
+        },
+        {
+          "offset": "0x15b",
+          "instruction": "jbe 0x183"
+        },
+        {
+          "offset": "0x15d",
+          "instruction": "movaps xmm6, xmm0"
+        },
+        {
+          "offset": "0x160",
+          "instruction": "mov r15, rdi"
+        },
+        {
+          "offset": "0x163",
+          "instruction": "movabs r11, 0x1111111111111111"
+        },
+        {
+          "offset": "0x16d",
+          "instruction": "lock inc qword ptr [r11 + 0x10]"
+        },
+        {
+          "offset": "0x172",
+          "instruction": "jmp 0x183"
+        },
+        {
+          "offset": "0x174",
+          "instruction": "movabs r11, 0x1111111111111111"
+        },
+        {
+          "offset": "0x17e",
+          "instruction": "lock inc qword ptr [r11 + 0x18]"
+        },
+        {
+          "offset": "0x183",
+          "instruction": "movabs rax, 0x4444444444444444"
+        },
+        {
+          "offset": "0x18d",
+          "instruction": "jmp rax"
+        }
+      ]
+    },
+    {
+      "rva": "0x299500",
+      "size": 334,
+      "hex": "4883ec604c89f948b86666666666666666ffd04989c14d8b46104d85c00f840a0100004d85c90f84010100004d39c80f84f800000048b85555555555555555488b004885c00f84e2000000488b88e00000004885c9740a4c3941180f84cc0000004c894424204c894c242848894424304c89c94c89c248b82222222222222222ffd084c00f85a300000049bb1111111111111111f049ff4338b96400000031d24531c048b8aaaaaaaaaaaaaaaaffd083f85f73794c8b4424204c8b4c2428410fb640083d960000007763c1e00549ba11111111111111114d8d940200010000488b4424300fb790d07200006bd20c0fb688d272000001ca4d894a08498942104189521883c2034189521c4d890249bb1111111111111111f049ff434031c94c89f248b8bbbbbbbbbbbbbbbbffd04883c46085ed7408664109bf20010000498b5e1049bb888888888888888841ffe3",
+      "instructions": [
+        {
+          "offset": "0x0",
+          "instruction": "sub rsp, 0x60"
+        },
+        {
+          "offset": "0x4",
+          "instruction": "mov rcx, r15"
+        },
+        {
+          "offset": "0x7",
+          "instruction": "movabs rax, 0x6666666666666666"
+        },
+        {
+          "offset": "0x11",
+          "instruction": "call rax"
+        },
+        {
+          "offset": "0x13",
+          "instruction": "mov r9, rax"
+        },
+        {
+          "offset": "0x16",
+          "instruction": "mov r8, qword ptr [r14 + 0x10]"
+        },
+        {
+          "offset": "0x1a",
+          "instruction": "test r8, r8"
+        },
+        {
+          "offset": "0x1d",
+          "instruction": "je 0x12d"
+        },
+        {
+          "offset": "0x23",
+          "instruction": "test r9, r9"
+        },
+        {
+          "offset": "0x26",
+          "instruction": "je 0x12d"
+        },
+        {
+          "offset": "0x2c",
+          "instruction": "cmp r8, r9"
+        },
+        {
+          "offset": "0x2f",
+          "instruction": "je 0x12d"
+        },
+        {
+          "offset": "0x35",
+          "instruction": "movabs rax, 0x5555555555555555"
+        },
+        {
+          "offset": "0x3f",
+          "instruction": "mov rax, qword ptr [rax]"
+        },
+        {
+          "offset": "0x42",
+          "instruction": "test rax, rax"
+        },
+        {
+          "offset": "0x45",
+          "instruction": "je 0x12d"
+        },
+        {
+          "offset": "0x4b",
+          "instruction": "mov rcx, qword ptr [rax + 0xe0]"
+        },
+        {
+          "offset": "0x52",
+          "instruction": "test rcx, rcx"
+        },
+        {
+          "offset": "0x55",
+          "instruction": "je 0x61"
+        },
+        {
+          "offset": "0x57",
+          "instruction": "cmp qword ptr [rcx + 0x18], r8"
+        },
+        {
+          "offset": "0x5b",
+          "instruction": "je 0x12d"
+        },
+        {
+          "offset": "0x61",
+          "instruction": "mov qword ptr [rsp + 0x20], r8"
+        },
+        {
+          "offset": "0x66",
+          "instruction": "mov qword ptr [rsp + 0x28], r9"
+        },
+        {
+          "offset": "0x6b",
+          "instruction": "mov qword ptr [rsp + 0x30], rax"
+        },
+        {
+          "offset": "0x70",
+          "instruction": "mov rcx, r9"
+        },
+        {
+          "offset": "0x73",
+          "instruction": "mov rdx, r8"
+        },
+        {
+          "offset": "0x76",
+          "instruction": "movabs rax, 0x2222222222222222"
+        },
+        {
+          "offset": "0x80",
+          "instruction": "call rax"
+        },
+        {
+          "offset": "0x82",
+          "instruction": "test al, al"
+        },
+        {
+          "offset": "0x84",
+          "instruction": "jne 0x12d"
+        },
+        {
+          "offset": "0x8a",
+          "instruction": "movabs r11, 0x1111111111111111"
+        },
+        {
+          "offset": "0x94",
+          "instruction": "lock inc qword ptr [r11 + 0x38]"
+        },
+        {
+          "offset": "0x99",
+          "instruction": "mov ecx, 0x64"
+        },
+        {
+          "offset": "0x9e",
+          "instruction": "xor edx, edx"
+        },
+        {
+          "offset": "0xa0",
+          "instruction": "xor r8d, r8d"
+        },
+        {
+          "offset": "0xa3",
+          "instruction": "movabs rax, 0xaaaaaaaaaaaaaaaa"
+        },
+        {
+          "offset": "0xad",
+          "instruction": "call rax"
+        },
+        {
+          "offset": "0xaf",
+          "instruction": "cmp eax, 0x5f"
+        },
+        {
+          "offset": "0xb2",
+          "instruction": "jae 0x12d"
+        },
+        {
+          "offset": "0xb4",
+          "instruction": "mov r8, qword ptr [rsp + 0x20]"
+        },
+        {
+          "offset": "0xb9",
+          "instruction": "mov r9, qword ptr [rsp + 0x28]"
+        },
+        {
+          "offset": "0xbe",
+          "instruction": "movzx eax, byte ptr [r8 + 8]"
+        },
+        {
+          "offset": "0xc3",
+          "instruction": "cmp eax, 0x96"
+        },
+        {
+          "offset": "0xc8",
+          "instruction": "ja 0x12d"
+        },
+        {
+          "offset": "0xca",
+          "instruction": "shl eax, 5"
+        },
+        {
+          "offset": "0xcd",
+          "instruction": "movabs r10, 0x1111111111111111"
+        },
+        {
+          "offset": "0xd7",
+          "instruction": "lea r10, [r10 + rax + 0x100]"
+        },
+        {
+          "offset": "0xdf",
+          "instruction": "mov rax, qword ptr [rsp + 0x30]"
+        },
+        {
+          "offset": "0xe4",
+          "instruction": "movzx edx, word ptr [rax + 0x72d0]"
+        },
+        {
+          "offset": "0xeb",
+          "instruction": "imul edx, edx, 0xc"
+        },
+        {
+          "offset": "0xee",
+          "instruction": "movzx ecx, byte ptr [rax + 0x72d2]"
+        },
+        {
+          "offset": "0xf5",
+          "instruction": "add edx, ecx"
+        },
+        {
+          "offset": "0xf7",
+          "instruction": "mov qword ptr [r10 + 8], r9"
+        },
+        {
+          "offset": "0xfb",
+          "instruction": "mov qword ptr [r10 + 0x10], rax"
+        },
+        {
+          "offset": "0xff",
+          "instruction": "mov dword ptr [r10 + 0x18], edx"
+        },
+        {
+          "offset": "0x103",
+          "instruction": "add edx, 3"
+        },
+        {
+          "offset": "0x106",
+          "instruction": "mov dword ptr [r10 + 0x1c], edx"
+        },
+        {
+          "offset": "0x10a",
+          "instruction": "mov qword ptr [r10], r8"
+        },
+        {
+          "offset": "0x10d",
+          "instruction": "movabs r11, 0x1111111111111111"
+        },
+        {
+          "offset": "0x117",
+          "instruction": "lock inc qword ptr [r11 + 0x40]"
+        },
+        {
+          "offset": "0x11c",
+          "instruction": "xor ecx, ecx"
+        },
+        {
+          "offset": "0x11e",
+          "instruction": "mov rdx, r14"
+        },
+        {
+          "offset": "0x121",
+          "instruction": "movabs rax, 0xbbbbbbbbbbbbbbbb"
+        },
+        {
+          "offset": "0x12b",
+          "instruction": "call rax"
+        },
+        {
+          "offset": "0x12d",
+          "instruction": "add rsp, 0x60"
+        },
+        {
+          "offset": "0x131",
+          "instruction": "test ebp, ebp"
+        },
+        {
+          "offset": "0x133",
+          "instruction": "je 0x13d"
+        },
+        {
+          "offset": "0x135",
+          "instruction": "or word ptr [r15 + 0x120], di"
+        },
+        {
+          "offset": "0x13d",
+          "instruction": "mov rbx, qword ptr [r14 + 0x10]"
+        },
+        {
+          "offset": "0x141",
+          "instruction": "movabs r11, 0x8888888888888888"
+        },
+        {
+          "offset": "0x14b",
+          "instruction": "jmp r11"
+        }
+      ]
+    },
+    {
+      "rva": "0x2997b0",
+      "size": 271,
+      "hex": "4883ec6048894c242048895424284c894424304c894c243848894424404c89f948b86666666666666666ffd04989c14d8b46104d85c00f84990000004d85c90f849000000049ba1111111111111111410fb640083d96000000777ac1e0054d8d9402000100004d3902756a4d394a08756448b85555555555555555488b00493942107551488b88e00000004885c974064c394118743f0fb790d07200006bd20c0fb680d272000001c2413b52187226413b521c732049bb1111111111111111f049ff43484883c46049bb999999999999999941ffe3488b4c2420488b5424284c8b4424304c8b4c2438488b4424404883c460c644242000440fb6cd4d8b879800000049bb777777777777777741ffe3",
+      "instructions": [
+        {
+          "offset": "0x0",
+          "instruction": "sub rsp, 0x60"
+        },
+        {
+          "offset": "0x4",
+          "instruction": "mov qword ptr [rsp + 0x20], rcx"
+        },
+        {
+          "offset": "0x9",
+          "instruction": "mov qword ptr [rsp + 0x28], rdx"
+        },
+        {
+          "offset": "0xe",
+          "instruction": "mov qword ptr [rsp + 0x30], r8"
+        },
+        {
+          "offset": "0x13",
+          "instruction": "mov qword ptr [rsp + 0x38], r9"
+        },
+        {
+          "offset": "0x18",
+          "instruction": "mov qword ptr [rsp + 0x40], rax"
+        },
+        {
+          "offset": "0x1d",
+          "instruction": "mov rcx, r15"
+        },
+        {
+          "offset": "0x20",
+          "instruction": "movabs rax, 0x6666666666666666"
+        },
+        {
+          "offset": "0x2a",
+          "instruction": "call rax"
+        },
+        {
+          "offset": "0x2c",
+          "instruction": "mov r9, rax"
+        },
+        {
+          "offset": "0x2f",
+          "instruction": "mov r8, qword ptr [r14 + 0x10]"
+        },
+        {
+          "offset": "0x33",
+          "instruction": "test r8, r8"
+        },
+        {
+          "offset": "0x36",
+          "instruction": "je 0xd5"
+        },
+        {
+          "offset": "0x3c",
+          "instruction": "test r9, r9"
+        },
+        {
+          "offset": "0x3f",
+          "instruction": "je 0xd5"
+        },
+        {
+          "offset": "0x45",
+          "instruction": "movabs r10, 0x1111111111111111"
+        },
+        {
+          "offset": "0x4f",
+          "instruction": "movzx eax, byte ptr [r8 + 8]"
+        },
+        {
+          "offset": "0x54",
+          "instruction": "cmp eax, 0x96"
+        },
+        {
+          "offset": "0x59",
+          "instruction": "ja 0xd5"
+        },
+        {
+          "offset": "0x5b",
+          "instruction": "shl eax, 5"
+        },
+        {
+          "offset": "0x5e",
+          "instruction": "lea r10, [r10 + rax + 0x100]"
+        },
+        {
+          "offset": "0x66",
+          "instruction": "cmp qword ptr [r10], r8"
+        },
+        {
+          "offset": "0x69",
+          "instruction": "jne 0xd5"
+        },
+        {
+          "offset": "0x6b",
+          "instruction": "cmp qword ptr [r10 + 8], r9"
+        },
+        {
+          "offset": "0x6f",
+          "instruction": "jne 0xd5"
+        },
+        {
+          "offset": "0x71",
+          "instruction": "movabs rax, 0x5555555555555555"
+        },
+        {
+          "offset": "0x7b",
+          "instruction": "mov rax, qword ptr [rax]"
+        },
+        {
+          "offset": "0x7e",
+          "instruction": "cmp qword ptr [r10 + 0x10], rax"
+        },
+        {
+          "offset": "0x82",
+          "instruction": "jne 0xd5"
+        },
+        {
+          "offset": "0x84",
+          "instruction": "mov rcx, qword ptr [rax + 0xe0]"
+        },
+        {
+          "offset": "0x8b",
+          "instruction": "test rcx, rcx"
+        },
+        {
+          "offset": "0x8e",
+          "instruction": "je 0x96"
+        },
+        {
+          "offset": "0x90",
+          "instruction": "cmp qword ptr [rcx + 0x18], r8"
+        },
+        {
+          "offset": "0x94",
+          "instruction": "je 0xd5"
+        },
+        {
+          "offset": "0x96",
+          "instruction": "movzx edx, word ptr [rax + 0x72d0]"
+        },
+        {
+          "offset": "0x9d",
+          "instruction": "imul edx, edx, 0xc"
+        },
+        {
+          "offset": "0xa0",
+          "instruction": "movzx eax, byte ptr [rax + 0x72d2]"
+        },
+        {
+          "offset": "0xa7",
+          "instruction": "add edx, eax"
+        },
+        {
+          "offset": "0xa9",
+          "instruction": "cmp edx, dword ptr [r10 + 0x18]"
+        },
+        {
+          "offset": "0xad",
+          "instruction": "jb 0xd5"
+        },
+        {
+          "offset": "0xaf",
+          "instruction": "cmp edx, dword ptr [r10 + 0x1c]"
+        },
+        {
+          "offset": "0xb3",
+          "instruction": "jae 0xd5"
+        },
+        {
+          "offset": "0xb5",
+          "instruction": "movabs r11, 0x1111111111111111"
+        },
+        {
+          "offset": "0xbf",
+          "instruction": "lock inc qword ptr [r11 + 0x48]"
+        },
+        {
+          "offset": "0xc4",
+          "instruction": "add rsp, 0x60"
+        },
+        {
+          "offset": "0xc8",
+          "instruction": "movabs r11, 0x9999999999999999"
+        },
+        {
+          "offset": "0xd2",
+          "instruction": "jmp r11"
+        },
+        {
+          "offset": "0xd5",
+          "instruction": "mov rcx, qword ptr [rsp + 0x20]"
+        },
+        {
+          "offset": "0xda",
+          "instruction": "mov rdx, qword ptr [rsp + 0x28]"
+        },
+        {
+          "offset": "0xdf",
+          "instruction": "mov r8, qword ptr [rsp + 0x30]"
+        },
+        {
+          "offset": "0xe4",
+          "instruction": "mov r9, qword ptr [rsp + 0x38]"
+        },
+        {
+          "offset": "0xe9",
+          "instruction": "mov rax, qword ptr [rsp + 0x40]"
+        },
+        {
+          "offset": "0xee",
+          "instruction": "add rsp, 0x60"
+        },
+        {
+          "offset": "0xf2",
+          "instruction": "mov byte ptr [rsp + 0x20], 0"
+        },
+        {
+          "offset": "0xf7",
+          "instruction": "movzx r9d, bpl"
+        },
+        {
+          "offset": "0xfb",
+          "instruction": "mov r8, qword ptr [r15 + 0x98]"
+        },
+        {
+          "offset": "0x102",
+          "instruction": "movabs r11, 0x7777777777777777"
+        },
+        {
+          "offset": "0x10c",
+          "instruction": "jmp r11"
+        }
+      ]
+    }
+  ],
+  "scope": "Resident historical templates matching the manager implementation; active binding of the current HID option is not established by these bytes."
+}

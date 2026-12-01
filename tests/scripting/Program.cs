@@ -176,6 +176,7 @@ unsafe class Program
 
         if (File.Exists(config))
             File.Delete(config);
+        File.Delete(Path.Combine(mod, "san8r_script_traits.json"));
 
         api.Connection.Status = ConnectionStatus.CodeMismatch;
         Check(Send(ScriptEvent.Open) == (int)ConnectionStatus.CodeMismatch, "C# rejects failed connection");
@@ -244,6 +245,7 @@ unsafe class Program
         Check(BitConverter.ToUInt16(memory, 0x30) == 0, "Managed editor does not write voice directly");
         Check(publishedTraits is { } published && published.Present == 1 && published.Voice == 3 && published.Name == "대덕",
             "Saved trait is published to the native trait runtime");
+        CheckScriptEffectParameter(catalog, mod);
         int menu = views.Last(v => v.Rows.Any(r => r.Label == "기재 삭제")).Owner;
         Check(Send(ScriptEvent.Select, menu, 3) == 0 && views[^1].Kind == DialogKind.MultiSelect, "Reset list is a multi-select");
         selectedJewels = [0];
@@ -607,6 +609,65 @@ unsafe class Program
         public int Count, Padding;
         public int* Selection;
         public int SelectionCount, SelectionPadding;
+    }
+
+    static void CheckScriptEffectParameter(int catalog, string mod)
+    {
+        const string id = "test.parameter";
+        var owner = new object();
+        EffectCatalog.Define(owner, new(id, "조건 효과", "전의 {param} 이상일 때 보정 {value}"));
+        try
+        {
+            (View Detail, View List, View Form) Open()
+            {
+                Send(ScriptEvent.Select, catalog, 0);
+                var detail = views[^1];
+                Send(ScriptEvent.Click, detail.Owner, 2);
+                var list = views[^1];
+                Send(ScriptEvent.Select, list.Owner, list.Rows.Single(row => row.Label == "조건 효과").Action);
+                return (detail, list, views[^1]);
+            }
+
+            void Close((View Detail, View List, View Form) edit, bool acceptForm)
+            {
+                Send(ScriptEvent.Closing, edit.Form.Owner, acceptForm ? 0 : -1);
+                Send(ScriptEvent.Closing, edit.List.Owner, 0);
+                Send(ScriptEvent.Closing, edit.Detail.Owner, 0);
+            }
+
+            var edit = Open();
+            Check(edit.Form.Rows.Single(row => row.Label == "P").Text == "미지정", "New Lua parameter starts unset");
+            Send(ScriptEvent.Click, edit.Form.Owner, 0);
+            Send(ScriptEvent.NumberInput, edit.Form.Owner, 12);
+            Send(ScriptEvent.Click, edit.Form.Owner, 1);
+            Send(ScriptEvent.NumberInput, edit.Form.Owner, -1);
+            Check(edit.Form.Rows[1].Text == "미지정", "Canceling the keypad preserves an unset parameter");
+            Send(ScriptEvent.Click, edit.Form.Owner, 1);
+            Send(ScriptEvent.NumberInput, edit.Form.Owner, 0);
+            Check(edit.Form.Rows[0].Text.Contains("전의 0 이상일 때 보정 12"), "Preview updates both Lua fields");
+            Close(edit, true);
+            string path = Path.Combine(mod, "san8r_script_traits.json");
+            using (var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)))
+                Check(saved.RootElement.GetProperty("traits").GetProperty("1")[0].GetProperty("param").GetInt32() == 0,
+                    "Explicit zero is written to the bindings file");
+
+            edit = Open();
+            Check(edit.Form.Rows[1].Text == "0", "Reopening preserves explicit zero");
+            Send(ScriptEvent.Click, edit.Form.Owner, 2);
+            Close(edit, false);
+            edit = Open();
+            Check(edit.Form.Rows[1].Text == "0", "Canceling the form discards the reset");
+            Send(ScriptEvent.Click, edit.Form.Owner, 2);
+            Close(edit, true);
+            using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            var slot = file.RootElement.GetProperty("traits").GetProperty("1")[0];
+            Check(slot.GetProperty("id").GetString() == id && slot.GetProperty("value").GetInt32() == 12 &&
+                  !slot.TryGetProperty("param", out _), "Reset saves an absent parameter and keeps the effect value");
+        }
+        finally
+        {
+            EffectCatalog.Withdraw(owner);
+        }
     }
 
     sealed record View(int Owner, DialogKind Kind, List<UiRow> Rows);

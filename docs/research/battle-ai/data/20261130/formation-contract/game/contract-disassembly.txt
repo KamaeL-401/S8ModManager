@@ -1,0 +1,47 @@
+145AC6D b9a41ba000 mov ecx, 0xa01ba4
+145AC72 0fa3c1 bt ecx, eax
+145AC75 7340 jae 0x14145acb7
+145AC77 418bdd mov ebx, r13d
+145AC7A 83fb0a cmp ebx, 0xa
+145AC7D 7209 jb 0x14145ac88
+145AC7F 488d8db8000000 lea rcx, [rbp + 0xb8]
+145AC86 eb0e jmp 0x14145ac96
+145AC88 8bc3 mov eax, ebx
+145AC8A 488d0cc0 lea rcx, [rax + rax*8]
+145AC8E 488d8ccdb8000000 lea rcx, [rbp + rcx*8 + 0xb8]
+145AC96 488b09 mov rcx, qword ptr [rcx]
+145AC99 4885c9 test rcx, rcx
+145AC9C 0f841c030000 je 0x14145afbe
+145ACA2 488b01 mov rax, qword ptr [rcx]
+145ACA5 ff5048 call qword ptr [rax + 0x48]
+145ACA8 84c0 test al, al
+145ACAA 0f840e030000 je 0x14145afbe
+145ACB0 ffc3 inc ebx
+145ACB2 83fb0a cmp ebx, 0xa
+145ACB5 72d1 jb 0x14145ac88
+146454E 488bc8 mov rcx, rax
+1464551 8bc7 mov eax, edi
+1464553 99 cdq 
+1464554 f7b920050000 idiv dword ptr [rcx + 0x520]
+146455A 660f6ec0 movd xmm0, eax
+146455E f30fe6c0 cvtdq2pd xmm0, xmm0
+1464562 e8a9d4dfff call 0x141261a10
+1464567 f2480f2cc0 cvttsd2si rax, xmm0
+146456C 0faff0 imul esi, eax
+14646F4 cf iretd 
+14646F5 e846974300 call 0x14189de40
+14646FA 488bc8 mov rcx, rax
+14646FD 4533c9 xor r9d, r9d
+1464700 4c8bc7 mov r8, rdi
+1464703 33d2 xor edx, edx
+1464705 e8c6703500 call 0x1417bb7d0
+146470A 413bc4 cmp eax, r12d
+146470D 7709 ja 0x141464718
+146470F 3bf0 cmp esi, eax
+
+New empty-slot stub (relative fields are zero before relocation):
+0 8bc3 mov eax, ebx
+2 488d0cc0 lea rcx, [rax + rax*8]
+6 4883bccd9800000000 cmp qword ptr [rbp + rcx*8 + 0x98], 0
+F 0f8400000000 je 0x15
+15 e900000000 jmp 0x1a

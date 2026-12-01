@@ -360,6 +360,8 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
   battle_context = previous_context;
 }
 
+void ai_retry_policies();
+
 void battle_turn_step(void *state) {
   const auto stage = native_field<unsigned>(state, 0x20);
   void *manager = native_field<void *>(state, 0x10);
@@ -371,8 +373,10 @@ void battle_turn_step(void *state) {
   // does not establish completion: wait for the manager to own WarUnitActState.
   if (stage == 14) {
     void *next = native_field<void *>(manager, 0x30);
-    if (native_field<std::uintptr_t>(next, 0) == native_ui_module + 0x27079A0)
+    if (native_field<std::uintptr_t>(next, 0) == native_ui_module + 0x27079A0) {
+      ai_retry_policies();
       dispatch_battle_event(root, manager, Event::BattleTurnStarted);
+    }
   }
 }
 
@@ -381,6 +385,7 @@ void battle_turn_step(void *state) {
 void *battle_day_one_manager = nullptr;
 
 void battle_select_unit(void *state) {
+  ai_retry_policies();
   void *manager = native_field<void *>(state, 0x10);
   void *root = native_field<void *>(native_field<void *>(state, 0x18), 0);
 

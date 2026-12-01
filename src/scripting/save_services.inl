@@ -6,6 +6,10 @@ std::string world_save_blob;
 std::unordered_map<void *, std::string> archive_save_snapshots;
 constexpr std::size_t MAX_WORLD_SAVE_BYTES = 1024 * 1024;
 
+// 불러오기 도중에 인공지능 기록을 바로 지우면 게임이 「DATA ERROR」를 낸다(2026-11-30 시험).
+// 기억한 세계만 지워 두면 다음 판단의 sync_ai_runtime 이 원본 처리 밖에서 초기화한다.
+extern void *ai_runtime_world;
+
 struct ModSaveHeader {
   std::uint32_t magic = 0x3153384D, version = 1, bytes = 0;
   // bytes는 복원 크기이며 state_hash는 파일에 기록된 본문을 검사한다.
@@ -117,6 +121,7 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
       archive_load_save_hook.original)(archive, slot, path, automatic);
   if (result != 0)
     return result;
+  ai_runtime_world = nullptr;
   std::string restored;
   if (!game_path.empty()) {
     auto sidecar = game_path;
@@ -166,13 +171,16 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
 // Scenario replacement also runs before a disk load. A successful disk load
 // subsequently installs its own verified sidecar; a new scenario starts empty.
 void load_scenario_save(void *root, int scenario) {
-  if (root == *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8)) {
+  const bool replacing_world = root == *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
+  if (replacing_world) {
     std::lock_guard lock(native_ui_mutex);
     world_save_blob.clear();
     archive_save_snapshots.clear();
     ++world_save_generation;
   }
   reinterpret_cast<void (*)(void *, int)>(archive_scenario_save_hook.original)(root, scenario);
+  if (replacing_world)
+    ai_runtime_world = nullptr;
 }
 
 std::optional<std::int64_t> invoke_save_service(Operation operation, std::uint64_t session,

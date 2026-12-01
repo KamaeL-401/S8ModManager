@@ -1613,13 +1613,29 @@ int adjust_battle_initiative(void *actor, int score) {
       static_cast<std::int64_t>(INT32_MIN) - score, static_cast<std::int64_t>(INT32_MAX) - score));
 }
 
+game::NativePatchGroup full_leadership_patch{};
+bool full_leadership_inspection_ready = false;
+ULONGLONG full_leadership_retry_after = 0;
+
+void yield_full_leadership_patch(std::uintptr_t address) {
+  if (address != native_ui_module + 0x1E205F7 && address != native_ui_module + 0x1E20648)
+    return;
+  full_leadership_retry_after = GetTickCount64() + 5000;
+  if ((full_leadership_patch.applied || full_leadership_patch.uncertain) &&
+      !game::set_native_patch_group(full_leadership_patch, false))
+    log_trait(L"선공치 통솔 잘림 수정: 치트 검사 전 복원 실패");
+}
+
 void install_full_leadership_initiative(std::uintptr_t module) {
-  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
-  if (overlay_cheat_present()) {
-    log_trait(L"선공치 통솔 잘림 수정: 통합 치트에 양보");
+  if ((overlay_cheat() && !full_leadership_inspection_ready) ||
+      (full_leadership_patch.applied && !full_leadership_patch.uncertain) ||
+      GetTickCount64() < full_leadership_retry_after)
+    return;
+  namespace pw = s8::platform::windows;
+  if (full_leadership_patch.uncertain && !game::set_native_patch_group(full_leadership_patch, false)) {
+    full_leadership_retry_after = GetTickCount64() + 1000;
     return;
   }
-  namespace pw = s8::platform::windows;
   const auto save_site = module + 0x1E205F7;
   const auto load_site = module + 0x1E20648;
   constexpr std::uint8_t save_original[]{0x41, 0x88, 0x46, 0xFF, 0x48, 0x8B, 0xCF};
@@ -1629,8 +1645,12 @@ void install_full_leadership_initiative(std::uintptr_t module) {
   if (std::memcmp(load, load_full, sizeof(load_full)) == 0)
     return; // A compatible fix already preserves the full value.
   if (std::memcmp(reinterpret_cast<const void *>(save_site), save_original, sizeof(save_original)) != 0 ||
-      std::memcmp(load, load_original, sizeof(load_original)) != 0) {
-    log_trait(L"선공치 통솔 잘림 수정: 원본 명령 불일치");
+      std::memcmp(load, load_original, sizeof(load_original)) != 0)
+    return;
+
+  if (full_leadership_patch.count) {
+    if (!game::set_native_patch_group(full_leadership_patch, true))
+      full_leadership_retry_after = GetTickCount64() + 1000;
     return;
   }
 
@@ -1653,15 +1673,19 @@ void install_full_leadership_initiative(std::uintptr_t module) {
   std::uint8_t jump[]{0xE9, 0, 0, 0, 0, 0x90, 0x90};
   const auto relative = static_cast<std::int32_t>(stub - (save_site + 5));
   std::memcpy(jump + 1, &relative, sizeof(relative));
-  const pw::CodePatch patches[]{
-      {save_site, std::as_bytes(std::span(save_original)), std::as_bytes(std::span(jump))},
-      {load_site, std::as_bytes(std::span(load_original)), std::as_bytes(std::span(load_full))},
-  };
-  const auto result = pw::commit_code_patches(patches);
-  if (!pw::code_patch_succeeded(result)) {
-    if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
-      pw::free_code(stub);
-    log_trait(L"선공치 통솔 잘림 수정 실패 " + std::to_wstring(static_cast<int>(result)));
+  game::NativePatchGroup patch{};
+  if (!game::append_native_patch(patch, save_site, std::as_bytes(std::span(save_original)),
+                                std::as_bytes(std::span(jump))) ||
+      !game::append_native_patch(patch, load_site, std::as_bytes(std::span(load_original)),
+                                std::as_bytes(std::span(load_full)))) {
+    pw::free_code(stub);
+    return;
+  }
+  full_leadership_patch = patch;
+  if (!game::set_native_patch_group(full_leadership_patch, true)) {
+    full_leadership_retry_after = GetTickCount64() + 1000;
+    log_trait(L"선공치 통솔 잘림 수정 실패 " +
+              std::to_wstring(static_cast<int>(full_leadership_patch.last_result)));
   }
 }
 

@@ -5,6 +5,14 @@
 #include <algorithm>
 
 namespace s8::game {
+bool reset_ai_war_history(AiWarPolicy& state) {
+    if (!state.cave)
+        return true;
+    // 1000..2FFF는 판단 통계와 세력별 권고 기록이다. 3000부터의 수락 판정 코드는 건드리지 않는다.
+    const std::array<std::byte, 0x2000> empty{};
+    return platform::windows::write_code_memory(state.cave + 0x1000, empty);
+}
+
 namespace {
 
 // Provenance: WOOSEOK99/S8RPKCheats@068ca1d881edf870f7cf06f935cf50e286004af8,

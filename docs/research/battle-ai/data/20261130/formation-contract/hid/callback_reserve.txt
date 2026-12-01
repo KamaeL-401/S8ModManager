@@ -1,0 +1,141 @@
+
+longlong f_callback_reserve(longlong param_1,longlong param_2,longlong *param_3)
+
+{
+  longlong *plVar1;
+  ushort uVar2;
+  longlong lVar3;
+  longlong lVar4;
+  longlong lVar5;
+  char cVar6;
+  longlong lVar7;
+  longlong lVar8;
+  longlong *plVar9;
+  int iVar10;
+  longlong lVar11;
+  int iVar12;
+  int iVar13;
+  uint uVar14;
+  int iVar15;
+  int iStackX_10;
+  int iStack_78;
+  uint uStack_70;
+  
+  if (param_3[0xa5f] == param_2 + 0x145aa46) {
+    plVar9 = (longlong *)*param_3;
+    lVar3 = *plVar9;
+    lVar4 = plVar9[2];
+    lVar7 = func_0x000180126910();
+    iVar10 = 0;
+    if (lVar7 != 0) {
+      *(longlong *)(lVar7 + 0x38) = lVar4;
+      if (*(longlong *)(lVar7 + 0x28) == 0) {
+        LOCK();
+        plVar1 = (longlong *)(param_1 + 0x1650);
+        lVar8 = *plVar1;
+        *plVar1 = *plVar1 + 1;
+        UNLOCK();
+        *(longlong *)(lVar7 + 0x28) = lVar8 + 1;
+      }
+      *(undefined4 *)(lVar7 + 0x58) = *(undefined4 *)(lVar3 + 0xbc);
+      *(int *)(lVar7 + 0x74) = (int)param_3[3];
+      *(int *)(lVar7 + 0x78) = (int)param_3[3];
+      *(undefined8 *)(lVar7 + 0x8c) = 0;
+      *(undefined4 *)(lVar7 + 0xd8) = 0;
+      *(undefined4 *)(lVar7 + 0xe0) = 0;
+      iVar13 = iVar10;
+      do {
+        iVar15 = iVar13;
+        if ((*(longlong *)((longlong)plVar9 + (longlong)iVar10 + 0x30) != 0) &&
+           (iVar15 = iVar13 + 1, *(int *)((longlong)plVar9 + (longlong)iVar10 + 0x58) < 1)) {
+          iVar15 = iVar13;
+        }
+        iVar13 = iVar15;
+        iVar10 = iVar10 + 0x48;
+      } while (iVar10 != 0x2d0);
+      *(int *)(lVar7 + 0x88) = iVar13;
+      lVar8 = (*(code *)(param_2 + 0x189de40))(plVar9);
+      if ((lVar8 == 0) || (lVar5 = *(longlong *)(param_2 + 0x2e98bc8), lVar5 == 0)) {
+        iVar10 = -1;
+        iVar12 = 0;
+        iVar15 = 5;
+      }
+      else {
+        uVar2 = *(ushort *)(lVar8 + 0x1e8);
+        iVar12 = 0;
+        *(uint *)(lVar7 + 0x84) = (uint)uVar2;
+        iVar10 = -1;
+        iStackX_10 = 0;
+        *(undefined4 *)(lVar7 + 0x304) = 0;
+        iVar15 = 1;
+        do {
+          iStack_78 = -1;
+          uStack_70 = 1;
+          if ((((uVar2 >> (iVar15 - 1U & 0x1f) & 1) != 0) &&
+              (plVar9 = *(longlong **)(lVar5 + 0x588e48 + (longlong)(iVar15 * 8)),
+              plVar9 != (longlong *)0x0)) &&
+             (cVar6 = (**(code **)(*plVar9 + 0x48))(), iVar12 = iStackX_10, cVar6 != '\0')) {
+            iStack_78 = (*(code *)(param_2 + 0x17bb7d0))(lVar8,0,plVar9,0);
+            uStack_70 = iStack_78 >> 0x1f & 2;
+            if ((-1 < iStack_78) &&
+               ((iStackX_10 = iStackX_10 + 1, iVar12 = iStackX_10, iVar10 < 0 ||
+                (iStack_78 < iVar10)))) {
+              iVar10 = iStack_78;
+            }
+          }
+          lVar11 = (longlong)(iVar15 * 0xc);
+          *(int *)(lVar7 + 0xf4 + lVar11) = iVar15;
+          iVar15 = iVar15 + 1;
+          *(int *)(lVar7 + 0xf8 + lVar11) = iStack_78;
+          *(uint *)(lVar7 + 0xfc + lVar11) = uStack_70;
+        } while (iVar15 < 0x15);
+        iVar15 = 4 - (uint)(uVar2 != 0);
+        if (iVar12 != 0) {
+          iVar15 = (iVar10 != 0) + 1;
+        }
+      }
+      uVar14 = 0xffffffff;
+      *(int *)(lVar7 + 0x308) = iVar12;
+      *(int *)(lVar7 + 0x80) = iVar10;
+      *(int *)(lVar7 + 0x304) = iVar15;
+      iVar15 = iVar10;
+      if (iVar10 < 0) {
+        iVar15 = 0;
+      }
+      iVar15 = iVar15 * iVar13;
+      *(int *)(lVar7 + 0x7c) = iVar15;
+      if (((lVar3 != 0) && (lVar4 != 0)) &&
+         ((plVar9 = (longlong *)(*(code *)(param_2 + 0x17a5940))(lVar3,lVar4,0),
+          plVar9 != (longlong *)0x0 && (cVar6 = (**(code **)(*plVar9 + 0x48))(), cVar6 != '\0')))) {
+        uVar14 = (uint)*(byte *)(plVar9 + 1);
+      }
+      iVar12 = 0;
+      *(uint *)(lVar7 + 0xf0) = uVar14;
+      iVar13 = 0;
+      if ((((*(int *)(param_1 + 0x1130) != 0) && (iVar13 = iVar12, uVar14 < 0x18)) &&
+          (((-(uint)((*(uint *)(param_1 + 0x1040) & 0x400) != 0) & 0x400000) + 0xa01ba4 >>
+            (uVar14 & 0x1f) & 1) != 0)) && (0 < iVar10)) {
+        iVar10 = (int)param_3[3];
+        iVar13 = iVar15;
+        if (iVar10 < iVar15) {
+          iVar13 = iVar10;
+        }
+        iVar10 = iVar10 - iVar13;
+        if (iVar10 < 0) {
+          iVar10 = 0;
+        }
+        param_3[3] = (longlong)iVar10;
+      }
+      iVar15 = iVar15 - *(int *)(lVar7 + 0x74);
+      *(int *)(lVar7 + 0xf4) = iVar13;
+      *(int *)(lVar7 + 0x30c) = iVar13;
+      if (iVar15 < 0) {
+        iVar15 = 0;
+      }
+      *(int *)(lVar7 + 0x310) = iVar15;
+      func_0x0001801239a8(param_1,lVar7,3);
+    }
+  }
+  return param_2 + 0x1464375;
+}
+

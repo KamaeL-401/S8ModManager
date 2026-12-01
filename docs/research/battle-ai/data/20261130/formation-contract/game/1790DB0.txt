@@ -1,0 +1,61 @@
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+uint FUN_141790db0(longlong *param_1,longlong *param_2,longlong *param_3,longlong *param_4)
+
+{
+  longlong *plVar1;
+  longlong *plVar2;
+  char cVar3;
+  byte bVar4;
+  uint uVar5;
+  uint uVar6;
+  longlong *plVar7;
+  
+  if ((((param_1 != (longlong *)0x0) && (cVar3 = (**(code **)(*param_1 + 0x48))(), cVar3 != '\0'))
+      && (param_2 != (longlong *)0x0)) &&
+     (cVar3 = (**(code **)(*param_2 + 0x48))(param_2), cVar3 != '\0')) {
+    if (*(byte *)(param_2 + 1) < 0x97) {
+      bVar4 = *(byte *)((ulonglong)*(byte *)(param_2 + 1) + 0x1cf + (longlong)param_1);
+    }
+    else {
+      bVar4 = 0;
+    }
+    plVar7 = (longlong *)0x0;
+    uVar6 = 0;
+    uVar5 = 0;
+    cVar3 = (**(code **)(*param_1 + 0x48))(param_1);
+    if ((cVar3 != '\0') && (cVar3 = (**(code **)(*param_2 + 0x48))(param_2), cVar3 != '\0')) {
+      plVar2 = plVar7;
+      uVar5 = uVar6;
+      if (((uint *)param_1[0x6c] != (uint *)0x0) && (_DAT_1434c8628 != 0)) {
+        uVar6 = *(uint *)param_1[0x6c];
+        if ((_DAT_1434c8630 != 0) && (uVar6 < _DAT_1434c8660)) {
+          plVar2 = *(longlong **)(_DAT_1434c8630 + (ulonglong)uVar6 * 8);
+        }
+      }
+      for (; plVar2 != (longlong *)0x0; plVar2 = (longlong *)plVar2[1]) {
+        plVar1 = (longlong *)*plVar2;
+        if ((((plVar1 != (longlong *)0x0) &&
+             (cVar3 = (**(code **)(*plVar1 + 0x48))(plVar1), cVar3 != '\0')) && (plVar1 != param_4))
+           && ((((longlong *)plVar1[6] == param_1 && ((longlong *)plVar1[3] == param_2)) &&
+               ((uint)plVar7 < (uint)*(byte *)(plVar1 + 4))))) {
+          plVar7 = (longlong *)(ulonglong)*(byte *)(plVar1 + 4);
+        }
+        uVar5 = (uint)plVar7;
+      }
+      if (((param_3 != (longlong *)0x0) &&
+          (cVar3 = (**(code **)(*param_3 + 0x48))(param_3), cVar3 != '\0')) &&
+         (((longlong *)param_3[3] == param_2 && (uVar5 < *(byte *)(param_3 + 4))))) {
+        uVar5 = (uint)*(byte *)(param_3 + 4);
+      }
+    }
+    uVar6 = uVar5 + bVar4;
+    if (3 < uVar5 + bVar4) {
+      uVar6 = 3;
+    }
+    return uVar6;
+  }
+  return 0;
+}
+

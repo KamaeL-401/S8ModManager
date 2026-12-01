@@ -4,8 +4,18 @@
 game::AiWarPolicy ai_war_policy;
 std::mutex ai_war_policy_mutex;
 std::atomic<std::uint32_t> ai_policy_pending{0};
+std::atomic<std::uint32_t> ai_policy_restore_pending{0};
 // Set while ai_take_vacant marches on a vacant city (see there).
 thread_local bool ai_forming_vacant = false;
+
+void *ai_runtime_world = nullptr;
+void reset_ai_runtime();
+void ai_note_free_march(void *packet, bool succeeded);
+
+void sync_ai_runtime(void *world) {
+  if (world != ai_runtime_world)
+    reset_ai_runtime();
+}
 
 // What the items below read. World (module + 2E98BC8): + E0 the player's officer
 // (+ 18 its force), + 72D0 year, + 72D2 month, + 7360 the forces in turn order, +
@@ -1376,6 +1386,8 @@ std::int32_t ai_officer_share(void *city, void *force, void *hammer, void *targe
   return (ai_faces_enemy(city, force) ? ai_front_officers : ai_rear_officers) + vacants;
 }
 
+#include "ai_transport_services.inl"
+
 void ai_rebalance(void *self, void *force) {
   void *world = ai_world();
   if (!world || !ai_alive(force))
@@ -1412,13 +1424,14 @@ void ai_rebalance(void *self, void *force) {
     if (!ai_alive(city) || ai_force_of(city) != force)
       continue;
     const std::int32_t share = ai_officer_share(city, force, hammer, target, second);
+    ai_transport_refresh_administrator(city);
     std::vector<void *> movable;
     std::int32_t had = 0;
     ai_officers(city, [&](void *officer) {
       if (!ai_alive(officer))
         return;
       ++had;
-      if (ai_movable(officer, city))
+      if (ai_movable(officer, city) && !ai_transport_administrator_reserved(officer, city))
         movable.push_back(officer);
     });
     std::stable_sort(movable.begin(), movable.end(),
@@ -1481,6 +1494,7 @@ void ai_rebalance(void *self, void *force) {
 }
 
 void ai_posting(void *self, void *corps) {
+  sync_ai_runtime(ai_world());
   void *const outer = std::exchange(ai_posting_corps, ai_focus_enabled ? corps : nullptr);
   const bool outer_own = ai_posting_own;
   void *force = ai_alive(corps) ? native_field<void *>(corps, 0x10) : nullptr;
@@ -1500,6 +1514,7 @@ void ai_post(void *self, void *cities, std::int32_t wanted, std::int32_t kept, s
 }
 
 bool ai_march(bool (*original)(void *), void *march) {
+  sync_ai_runtime(ai_world());
   auto **const packet = static_cast<void **>(march);
   void *world = (ai_decision_items[3] || ai_resupply_enabled || ai_focus_enabled) && packet ? ai_world() : nullptr;
   // Seen in a demo play: packet[0] is the commanding officer, packet[1] the city the
@@ -1576,6 +1591,7 @@ bool ai_march(bool (*original)(void *), void *march) {
   }
   const int arrived_before = origin_before >= 0 && ai_alive(destination) ? ai_officer_count(destination) : -1;
   const bool result = original(march);
+  ai_note_free_march(march, result);
   if (origin_before >= 0)
     log_trait(L"인공지능 빈 도시 행군 출발 장수 " + std::to_wstring(origin_before) + L"→" +
               std::to_wstring(ai_officer_count(origin)) + L" 도착 장수 " + std::to_wstring(arrived_before) + L"→" +
@@ -1887,6 +1903,7 @@ std::uint64_t ai_take_vacants(void *world, void *city, void *force, AiVacant vac
 }
 
 std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *city, bool attack) {
+  sync_ai_runtime(ai_world());
   ai_retry_policies();
   void *world = ai_world();
   const bool any = ai_decision_items[0] || ai_decision_items[1] || ai_decision_items[2] || ai_decision_items[3] ||
@@ -2200,6 +2217,9 @@ void ai_keep_command(void *army) {
     adviser = nullptr;
 }
 
+#include "ai_free_services.inl"
+#include "ai_formation_services.inl"
+
 std::uint8_t ai_formation(void *self, void *army, void *extra, std::int32_t limit) {
   const auto original = reinterpret_cast<AiFormation>(ai_formation_hook.original);
   const auto from = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
@@ -2312,33 +2332,6 @@ std::uint8_t ai_formation(void *self, void *army, void *extra, std::int32_t limi
     }
   }
 
-  if (ai_history_on() && ai_alive(target) && ai_needs_full_army(city, target)) {
-    int led = 0, held = 0;
-    std::uintptr_t kind = 0;
-    for (std::size_t slot = 0; slot < 10; ++slot) {
-      led += ai_alive(native_field<void *>(army, 0x30 + slot * 0x48)) ? 1 : 0;
-      if (void *thing = native_field<void *>(army, 0x50 + slot * 0x48); ai_alive(thing)) {
-        ++held;
-        kind = native_field<std::uintptr_t>(thing, 0) - native_ui_module;
-      }
-    }
-    // The thing is a siege weapon (san8r::WeaponData), and the game marches this way only
-    // with one in each of the ten slots. The historical AI goes with the one it has in all.
-    void *weapon = nullptr;
-    for (std::size_t slot = 0; slot < 10 && !weapon; ++slot)
-      if (void *thing = native_field<void *>(army, 0x50 + slot * 0x48); ai_alive(thing))
-        weapon = thing;
-    for (std::size_t slot = 0; slot < 10 && weapon; ++slot)
-      if (auto &thing = native_field<void *>(army, 0x50 + slot * 0x48); !ai_alive(thing))
-        thing = weapon;
-    void *between = reinterpret_cast<void *(*)(void *, void *, std::uint8_t)>(native_ui_module + 0x17A5940)(city, target, 0);
-    wchar_t text[160];
-    swprintf_s(text, L"인공지능 편성 제한 도시 %d→%d 사이 %d 부대 %d 채움 %d 종류 %llx", native_field<std::uint8_t>(city, 8),
-               native_field<std::uint8_t>(target, 8), native_field<std::uint8_t>(between, 8), led, held,
-               static_cast<unsigned long long>(kind));
-    log_trait(text);
-  }
-
   // The historical AI (item 16) fits its army to the food however little that is: the
   // count below still gives up an army too small to win.
   const bool historical = ai_history_on() && sortie;
@@ -2399,6 +2392,9 @@ std::uint8_t ai_formation(void *self, void *army, void *extra, std::int32_t limi
     }
   }
 
+  if (ai_formation_enabled && !ai_refine_formation(army))
+    return 0;
+
   if (measure && home > 0 && total > 0) {
     const std::int64_t final_total = reinterpret_cast<std::int32_t (*)(void *)>(native_ui_module + 0x189D160)(army);
     std::int64_t weighted = 0;
@@ -2455,6 +2451,7 @@ std::array<ui_detail::Hook, 4> ai_turn_hooks{};
 bool ai_turn_ready = false;
 
 template <std::size_t Site> std::uint64_t ai_turn_step(void *a, void *b, void *c, void *d) {
+  sync_ai_runtime(ai_world());
   const auto original = reinterpret_cast<AiTurnStep>(ai_turn_hooks[Site].original);
   void *world = ai_turn_enabled ? ai_world() : nullptr;
   if (!world)
@@ -2815,6 +2812,8 @@ std::uintptr_t ai_step_cities(void *out, void *b, void *c, void *city, std::uint
 // The choice of support. REA 145DCC0 (out, b, c, battle city, e, f, g, h, i): it gathers the cities (1461E40),
 // ranks their governors by their city's strength (17A3CF0) and puts up to two in `out` (20 when ranged), an
 // allied one costing gold (194CCE0) the battle's city must have (+ BC). Nine arguments, all passed on as they came.
+#include "ai_relief_services.inl"
+
 using AiReliefChoice = std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, void *, std::uintptr_t, std::uintptr_t,
                                           std::uintptr_t, std::uintptr_t, std::uintptr_t);
 ui_detail::Hook ai_relief_choice_hook{};
@@ -2824,7 +2823,11 @@ std::uintptr_t ai_relief_choice(void *out, std::uintptr_t b, std::uintptr_t c, v
                                 std::uintptr_t f, std::uintptr_t g, std::uintptr_t h, std::uintptr_t i) {
   void *const outer_far = std::exchange(ai_support_far, nullptr);
   const bool outer_traced = std::exchange(ai_support_traced, false);
+  void *const outer_budget = std::exchange(ai_relief_budget_city,
+      !static_cast<std::uint32_t>(h) && !static_cast<std::uint32_t>(i) &&
+      (ai_focus_enabled || ai_decision_items[5]) && ai_alive(city) ? city : nullptr);
   const auto result = reinterpret_cast<AiReliefChoice>(ai_relief_choice_hook.original)(out, b, c, city, e, f, g, h, i);
+  ai_relief_budget_city = outer_budget;
   if (ai_support_traced) {
     std::wstring chosen;
     bool far_chosen = false;
@@ -2847,7 +2850,8 @@ std::uintptr_t ai_relief_choice(void *out, std::uintptr_t b, std::uintptr_t c, v
 bool ai_ensure_support_hooks() {
   return ai_ensure_hook(ai_step_cities_ready, ai_step_cities_hook, 0x17B6070, &ai_step_cities) &&
          ai_ensure_hook(ai_support_cities_ready, ai_support_cities_hook, 0x1461E40, &ai_support_cities) &&
-         ai_ensure_hook(ai_relief_choice_ready, ai_relief_choice_hook, 0x145DCC0, &ai_relief_choice);
+         ai_ensure_hook(ai_relief_choice_ready, ai_relief_choice_hook, 0x145DCC0, &ai_relief_choice) &&
+         ai_ensure_relief_budget_hook();
 }
 
 // No AI force surrenders to another AI force. REA 19525C0 (officer, officer of the
@@ -2873,13 +2877,44 @@ std::uintptr_t ai_surrender(void *actor, void *one, void *other, std::uintptr_t 
   return reinterpret_cast<AiSurrender>(ai_surrender_hook.original)(actor, one, other, flag);
 }
 
+#include "battle_ai_services.inl"
+#include "ai_governor_services.inl"
+
+// 저장·시나리오 교체의 원본 처리가 끝난 게임 호출 경계에서만 비운다.
+// 지역·사건 정의와 사용자가 선택한 정책은 설정이므로 유지한다.
+void reset_ai_runtime() {
+  std::scoped_lock lock(ai_war_policy_mutex, ai_region_mutex);
+  ai_last_march = {};
+  ai_defeats.clear();
+  ai_city_fought = {};
+  ai_region_open_of = {};
+  ai_event_due = {};
+  ai_history_month = -1;
+  ai_history_released = false;
+  ai_event_guard = {};
+  ai_focus = {};
+  ai_press_until = {};
+  ai_spearhead = {};
+  ai_probes = {};
+  ai_reclaims.clear();
+  ai_posted_month = {};
+  ai_vacant_noted = {};
+  reset_ai_battle_runtime();
+  reset_ai_free_runtime();
+  reset_ai_transport_runtime();
+  if (!game::reset_ai_war_history(ai_war_policy))
+    log_trait(L"인공지능 권고 기록 초기화 실패");
+  ai_runtime_world = ai_world();
+}
+
 // Items: 1..4 and 10 change the game's bytes (ai_war_policy), the rest are hooks.
 // 1 march decisions, 2 honor and surrender, 3 peaceful rulers, 4 two-tigers check,
 // 5 stalled forces, 6 weak points, 7 city work, 8 army to fit the food, 9 support,
 // 10 a governor carries, 11 turn order, 12 repeated defeats, 13 resupply after a
 // battle, 14 income by office, 15 main effort, 16 historical regions.
+// 17 수비측 자동 부대의 전체 시야, 18 전장 역할과 목표 판단, 19 원군 즉시 행동, 20 수비 원군 배치.
 std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
-  if (item < 1 || item > 16 || (enabled != 0 && enabled != 1))
+  if (item < 1 || item > 23 || (enabled != 0 && enabled != 1))
     return static_cast<int>(Status::InvalidApi);
   std::lock_guard lock(ai_war_policy_mutex);
   const bool on = enabled != 0;
@@ -2890,13 +2925,18 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
     case 6: done = set_ai_decision_item(1, on); break;
     case 7: done = set_ai_city_work(on); break;
     case 8:
-      done = !on || ai_ensure_hook(ai_formation_ready, ai_formation_hook, 0x1462CC0, &ai_formation);
-      if (done)
+      done = (!on || ai_ensure_hook(ai_formation_ready, ai_formation_hook, 0x1462CC0, &ai_formation)) &&
+             set_ai_formation_equipment(on);
+      if (done || !on)
         ai_formation_enabled = on;
       break;
     case 9: done = set_ai_decision_item(2, on); break;
     case 11: done = set_ai_turn_order(on); break;
-    case 12: done = set_ai_decision_item(3, on); break;
+    case 12:
+      done = set_ai_free_retry(on) && set_ai_decision_item(3, on);
+      if (!done && on)
+        set_ai_free_retry(false);
+      break;
     case 13: done = set_ai_resupply(on); break;
     case 15:
       // Rides on the decision hooks (made by any decision item), the march hook, the demand hook
@@ -2915,7 +2955,26 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
                       ai_ensure_hook(ai_surrender_ready, ai_surrender_hook, 0x19525C0, &ai_surrender) &&
                       ai_ensure_support_hooks()));
       break;
+    case 17: done = set_ai_battle_sight(on); break;
+    case 18: done = set_ai_battle_tactics(on); break;
+    case 19: done = set_ai_battle_arrival(on); break;
+    case 20: done = set_ai_battle_placement(on); break;
+    case 21: done = set_ai_governor_employ(on); break;
+    case 22: done = set_ai_governor_schemes(on); break;
+    case 23: done = set_ai_transport(on); break;
     default: done = set_ai_income(on); break;
+    }
+    if (item == 8 || item == 21 || item == 22) {
+      const auto &group = item == 8 ? ai_formation_equipment_patches
+                         : item == 21 ? ai_governor_employ_patches : ai_governor_schemes_patches;
+      if (!done && on && group.last_result == platform::windows::CodePatchResult::Busy)
+        ai_policy_pending |= 1u << item;
+      if (done || !on)
+        ai_policy_pending &= ~(1u << item);
+      if (done || on)
+        ai_policy_restore_pending &= ~(1u << item);
+      else if (group.applied || group.uncertain)
+        ai_policy_restore_pending |= 1u << item;
     }
     if (!done)
       log_trait(L"인공지능 판단 훅 실패 " + std::to_wstring(item));
@@ -2923,12 +2982,12 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
   }
   const auto war_item = item == 10 ? game::AiWarItem::GovernorCarries : static_cast<game::AiWarItem>(item);
   const bool done = game::set_ai_war_policy(ai_war_policy, native_ui_module, war_item, on);
-  if (!done) {
-    const auto &group = item == 1   ? ai_war_policy.decisions
+  const auto &group = item == 1   ? ai_war_policy.decisions
                         : item == 2 ? ai_war_policy.surrender
                         : item == 3 ? ai_war_policy.rulers
                         : item == 4 ? ai_war_policy.rivalry
                                     : ai_war_policy.governor;
+  if (!done) {
     log_trait(L"인공지능 항목 " + std::to_wstring(item) + (enabled ? L" 켜기" : L" 끄기") + L" 실패 " +
               std::to_wstring(static_cast<int>(group.last_result)));
     if (on && group.last_result == platform::windows::CodePatchResult::Busy)
@@ -2936,33 +2995,50 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
   }
   if (done || !on)
     ai_policy_pending &= ~(1u << item);
+  if (done || on)
+    ai_policy_restore_pending &= ~(1u << item);
+  else if (group.applied || group.uncertain)
+    ai_policy_restore_pending |= 1u << item;
   return done ? 1 : 0;
 }
 
 void ai_retry_policies() {
-  if (!ai_policy_pending.load())
+  retry_ai_battle_arrival();
+  if (!(ai_policy_pending.load() | ai_policy_restore_pending.load()))
     return;
   std::lock_guard lock(ai_war_policy_mutex);
   // Why a retry failed, logged once for each new reason (the retry runs at every city's decision).
-  static std::array<int, 11> last_failure{};
-  for (std::uint32_t item : {1u, 2u, 3u, 4u, 10u}) {
-    if (!(ai_policy_pending & (1u << item)))
+  static std::array<int, 23> last_failure{};
+  for (std::uint32_t item : {1u, 2u, 3u, 4u, 8u, 10u, 21u, 22u}) {
+    if (!((ai_policy_pending.load() | ai_policy_restore_pending.load()) & (1u << item)))
       continue;
+    const bool enabled = (ai_policy_pending & (1u << item)) != 0;
     const auto war_item = item == 10 ? game::AiWarItem::GovernorCarries : static_cast<game::AiWarItem>(item);
-    if (!game::set_ai_war_policy(ai_war_policy, native_ui_module, war_item, true)) {
+    const bool done = item == 8 ? set_ai_formation_equipment(enabled)
+                    : item == 21 ? set_ai_governor_employ(enabled)
+                    : item == 22 ? set_ai_governor_schemes(enabled)
+                                 : game::set_ai_war_policy(ai_war_policy, native_ui_module, war_item, enabled);
+    if (!done) {
       const auto &group = item == 1   ? ai_war_policy.decisions
                           : item == 2 ? ai_war_policy.surrender
                           : item == 3 ? ai_war_policy.rulers
                           : item == 4 ? ai_war_policy.rivalry
+                          : item == 8 ? ai_formation_equipment_patches
+                          : item == 21 ? ai_governor_employ_patches
+                          : item == 22 ? ai_governor_schemes_patches
                                       : ai_war_policy.governor;
       const int reason = static_cast<int>(group.last_result);
       if (std::exchange(last_failure[item], reason) != reason)
-        log_trait(L"인공지능 항목 " + std::to_wstring(item) + L" 다시 켜기 실패 " + std::to_wstring(reason));
+        log_trait(L"인공지능 항목 " + std::to_wstring(item) +
+                  (enabled ? L" 다시 켜기 실패 " : L" 복원 재시도 실패 ") + std::to_wstring(reason));
       continue;
     }
     last_failure[item] = 0;
+    if (item == 8)
+      ai_formation_enabled = enabled;
     ai_policy_pending &= ~(1u << item);
-    log_trait(L"인공지능 항목 " + std::to_wstring(item) + L" 다시 켬");
+    ai_policy_restore_pending &= ~(1u << item);
+    log_trait(L"인공지능 항목 " + std::to_wstring(item) + (enabled ? L" 다시 켬" : L" 원본 복원"));
   }
 }
 

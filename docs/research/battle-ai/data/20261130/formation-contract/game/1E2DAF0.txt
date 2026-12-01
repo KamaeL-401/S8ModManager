@@ -1,0 +1,125 @@
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+int FUN_141e2daf0(byte param_1,longlong *param_2,longlong *param_3)
+
+{
+  byte bVar1;
+  float fVar2;
+  float fVar3;
+  char cVar4;
+  byte bVar5;
+  int iVar6;
+  int iVar7;
+  int iVar8;
+  int iVar9;
+  int iVar10;
+  int iVar11;
+  longlong lVar12;
+  longlong lVar13;
+  longlong *plVar14;
+  ulonglong uVar15;
+  int iVar16;
+  ulonglong uVar18;
+  uint uVar19;
+  ulonglong uVar20;
+  float fVar21;
+  int iStack_68;
+  ulonglong uVar17;
+  
+  if ((param_2 != (longlong *)0x0) &&
+     (cVar4 = (**(code **)(*param_2 + 0x48))(param_2), cVar4 != '\0')) {
+    bVar1 = *(byte *)((longlong)param_2 + 0x119);
+    lVar12 = FUN_140685840();
+    fVar3 = _DAT_1427aace8;
+    fVar2 = _DAT_1427aa48c;
+    if ((byte)(param_1 - 1) < 5) {
+      bVar5 = *(byte *)((ulonglong)param_1 + 0xa9 + (longlong)param_2);
+    }
+    else {
+      bVar5 = 0;
+    }
+    fVar21 = (float)bVar5 * (_DAT_1427aace8 - (float)*(int *)(lVar12 + 0x2d90) * (float)bVar1) *
+             _DAT_1427aa48c;
+    iVar6 = FUN_141795f20(param_2,param_1,0,0);
+    iVar7 = FUN_14175c360(param_2,param_1,0);
+    iVar8 = FUN_14175c6a0(param_2,param_1);
+    uVar17 = 0;
+    iVar16 = 0;
+    iVar9 = 0;
+    if (param_1 == 1) {
+      iVar9 = FUN_14175c1b0(param_2);
+    }
+    iVar9 = iVar9 + iVar8 + iVar7 + iVar6 + (int)fVar21;
+    if (iVar9 < 2) {
+      iVar9 = 1;
+    }
+    uVar15 = 0;
+    uVar18 = uVar17;
+    uVar20 = uVar17;
+    iStack_68 = iVar9;
+    iVar6 = iVar9;
+    if (param_3[1] != 0) {
+      do {
+        lVar12 = *(longlong *)(uVar20 + *param_3);
+        if (lVar12 != 0) {
+          bVar1 = *(byte *)(lVar12 + 0x119);
+          lVar13 = FUN_140685840();
+          iVar6 = *(int *)(lVar13 + 0x2d90);
+          if ((byte)(param_1 - 1) < 5) {
+            bVar5 = *(byte *)((ulonglong)param_1 + 0xa9 + lVar12);
+          }
+          else {
+            bVar5 = 0;
+          }
+          iVar8 = FUN_141795f20(lVar12,param_1,0,0);
+          iVar10 = FUN_14175c360(lVar12,param_1);
+          iVar11 = FUN_14175c6a0(lVar12,param_1);
+          iVar7 = 0;
+          if (param_1 == 1) {
+            iVar7 = FUN_14175c1b0(lVar12);
+          }
+          iVar7 = iVar11 + iVar7 + iVar10 + iVar8 +
+                  (int)((float)bVar5 * (fVar3 - (float)iVar6 * (float)bVar1) * fVar2);
+          if (iVar7 < 2) {
+            iVar7 = 1;
+          }
+          iVar6 = iStack_68;
+          if (iStack_68 < iVar7) {
+            iStack_68 = iVar7;
+            iVar6 = iVar7;
+          }
+        }
+        uVar15 = param_3[1];
+        uVar19 = (int)uVar18 + 1;
+        uVar18 = (ulonglong)uVar19;
+        uVar20 = uVar20 + 8;
+      } while ((ulonglong)(longlong)(int)uVar19 < uVar15);
+    }
+    uVar18 = uVar17;
+    uVar20 = uVar17;
+    if (uVar15 != 0) {
+      do {
+        plVar14 = *(longlong **)(uVar18 + *param_3);
+        if (((((plVar14 != (longlong *)0x0) &&
+              (cVar4 = (**(code **)(*param_2 + 0x48))(param_2), cVar4 != '\0')) &&
+             (plVar14 != (longlong *)0x0)) &&
+            ((cVar4 = (**(code **)(*plVar14 + 0x48))(plVar14), cVar4 != '\0' &&
+             (plVar14 = (longlong *)FUN_1416c4790(_DAT_142e98bc8,param_2,plVar14),
+             plVar14 != (longlong *)0x0)))) &&
+           ((cVar4 = (**(code **)(*plVar14 + 0x48))(plVar14), cVar4 != '\0' &&
+            (((*(byte *)((longlong)plVar14 + 0x19) & 1) == 0 && ((char)plVar14[3] == '\x02')))))) {
+          uVar17 = (ulonglong)((int)uVar17 + 1);
+        }
+        iVar16 = (int)uVar17;
+        uVar19 = (int)uVar20 + 1;
+        uVar18 = uVar18 + 8;
+        uVar20 = (ulonglong)uVar19;
+      } while ((ulonglong)(longlong)(int)uVar19 < (ulonglong)param_3[1]);
+    }
+    lVar12 = FUN_140685840();
+    return *(int *)(lVar12 + 0x2454) * iVar16 + (iVar9 + iVar6) / 2;
+  }
+  return 0;
+}
+

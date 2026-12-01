@@ -4,77 +4,147 @@ using S8.Scripting;
 
 namespace S8.AiMod;
 
-// The "인공지능" tab's switch for hid.dll's own AI patches. hid.dll reads its
-// choices from S8RPK_cheat_config.json in the game folder; while the switch is on
-// every "ai_combat_*" choice there is kept false, so hid.dll leaves the AI sites to
-// this mod. The choices as they were are kept in scripts/ai_hid_choices.txt and
-// put back when the switch goes off. Nothing else in that file is touched.
+// 겹치는 본항목과 독립 태수 기능의 소유권을 나눈다. 보관 파일은 현재 억제 중인 선택만 가진다.
 public static partial class HidAi
 {
     public const int Row = 900;
 
-    private static readonly string[] Toggle = ["그대로", "끔"];
-    private static readonly string[] Missing = ["hid.dll 없음"];
-
-    // The file is rewritten byte for byte around the edited words.
+    private const string SharedKey = "shared";
+    private const string EmployKey = "ai_combat_governor_employ";
+    private const string SchemesKey = "ai_combat_governor_schemes";
+    private static readonly string[] Toggle = ["그대로", "중복 방지"];
+    private static readonly string[] Missing = ["설정 없음"];
     private static readonly Encoding Bytes = Encoding.Latin1;
+    private static readonly HashSet<string> SharedChoices = new(StringComparer.Ordinal)
+    {
+        "ai_combat_attack_candidates", "ai_combat_attack_thresholds", "ai_combat_player_exceptions",
+        "ai_combat_vacant_ruler_restriction", "ai_combat_refusal_response", "ai_combat_honor_surrender",
+        "ai_combat_formation_budget", "ai_combat_officer_placement", "ai_combat_resource_transport",
+        "ai_combat_governor_transport_fallback", "ai_combat_support_assessment", "ai_combat_stagnation_response",
+        "ai_combat_coordinated_planning", "ai_combat_initiative_rotation", "ai_combat_event_attack_adjustment",
+        "ai_combat_rivalry_safety", "ai_combat_free_force_routes", "ai_combat_income_jurisdiction",
+    };
 
     [GeneratedRegex("(\"ai_combat_(?!legacy_)[a-z_]+\"\\s*:\\s*)(true|false)")]
     private static partial Regex Choice();
 
     private static string ConfigOf(string gameDirectory) => Path.Combine(gameDirectory, "S8RPK_cheat_config.json");
-
     private static string KeptOf(string gameDirectory) => Path.Combine(gameDirectory, "scripts", "ai_hid_choices.txt");
 
-    public static bool IsOn(string gameDirectory) => File.Exists(KeptOf(gameDirectory));
-
-    // hid.dll writes its file again when a choice changes there, so the switch is
-    // applied again whenever the manager loads or refreshes.
-    public static void ApplySaved(string gameDirectory)
+    private static Dictionary<string, string>? ReadKept(string path)
     {
-        if (IsOn(gameDirectory))
-            Rewrite(gameDirectory, _ => "false");
+        if (!File.Exists(path))
+            return null;
+        var choices = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string line in File.ReadAllLines(path))
+        {
+            int split = line.IndexOf('=');
+            if (split < 1)
+                continue;
+            string key = line[..split].Trim();
+            string value = line[(split + 1)..].Trim();
+            if ((key == SharedKey || key.StartsWith("ai_combat_", StringComparison.Ordinal) &&
+                    !key.StartsWith("ai_combat_legacy_", StringComparison.Ordinal)) && value is "true" or "false")
+                choices[key] = value;
+        }
+        return choices;
     }
 
-    public static void Set(string gameDirectory, bool on)
+    public static bool IsOn(string gameDirectory) =>
+        ReadKept(KeptOf(gameDirectory)) is { } kept && kept.GetValueOrDefault(SharedKey) != "false";
+
+    public static void ApplySaved(string gameDirectory, IReadOnlyDictionary<string, string> saved,
+        bool? shared = null, bool governorsEnabled = true)
     {
-        if (!File.Exists(ConfigOf(gameDirectory)) || on == IsOn(gameDirectory))
+        string configPath = ConfigOf(gameDirectory);
+        if (!File.Exists(configPath))
             return;
-        if (on)
+        string keptPath = KeptOf(gameDirectory);
+        var original = ReadKept(keptPath);
+        // 예전 보관 파일에는 표식이 없다. 그 파일은 기존의 공유 기능 차단 요청으로 해석한다.
+        bool blockShared = shared ?? (original is not null && original.GetValueOrDefault(SharedKey) != "false");
+        bool employ = governorsEnabled && AiProfile.IsOn(saved, AiProfile.Items.First(item => item.Policy == 21));
+        bool schemes = governorsEnabled && AiProfile.IsOn(saved, AiProfile.Items.First(item => item.Policy == 22));
+        var pending = original is null ? new Dictionary<string, string>(StringComparer.Ordinal) :
+            new Dictionary<string, string>(original, StringComparer.Ordinal);
+        pending[SharedKey] = blockShared ? "true" : "false";
+        var next = new Dictionary<string, string>(pending, StringComparer.Ordinal);
+        string text = Bytes.GetString(File.ReadAllBytes(configPath));
+        // 같은 키가 여러 번 있으면 치트가 읽는 마지막 값을 한 번만 선택한다.
+        var current = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (Match match in Choice().Matches(text))
+            current[match.Groups[1].Value.Split('"')[1]] = match.Groups[2].Value;
+        var replacements = new Dictionary<string, string>(current, StringComparer.Ordinal);
+        foreach (var (key, value) in current)
         {
-            var kept = Choice().Matches(Bytes.GetString(File.ReadAllBytes(ConfigOf(gameDirectory))))
-                .Select(match => match.Groups[1].Value.Split('"')[1] + "=" + match.Groups[2].Value);
-            File.WriteAllLines(KeptOf(gameDirectory), kept);
-            Rewrite(gameDirectory, _ => "false");
+            bool suppress = blockShared && SharedChoices.Contains(key) || key == EmployKey && employ ||
+                            key == SchemesKey && schemes;
+            if (suppress)
+            {
+                if (!pending.TryGetValue(key, out string? kept))
+                    pending[key] = kept = value;
+                next[key] = kept;
+                replacements[key] = "false";
+            }
+            // 공동 집중과 독립 기능을 예전 구현이 껐더라도 보관 선택을 한 번 복구하고 소유권을 놓는다.
+            else if (next.Remove(key, out string? restored))
+                replacements[key] = restored;
+        }
+        string edited = Choice().Replace(text, match =>
+            match.Groups[1].Value + replacements[match.Groups[1].Value.Split('"')[1]]);
+
+        // 새로 억제할 선택을 먼저 보관한다. 복구 완료된 선택은 설정 쓰기가 성공한 뒤에만 보관에서 뺀다.
+        StoreKept(keptPath, pending, original);
+        if (edited != text)
+            WriteCompleteFile(configPath, Bytes.GetBytes(edited));
+        StoreKept(keptPath, next, pending);
+    }
+
+    private static void StoreKept(string path, Dictionary<string, string> choices,
+        IReadOnlyDictionary<string, string>? previous)
+    {
+        if (choices.Count == 1 && choices[SharedKey] == "false")
+        {
+            if (previous is not null)
+                File.Delete(path);
             return;
         }
-
-        var choices = File.ReadAllLines(KeptOf(gameDirectory)).Select(line => line.Split('='))
-            .Where(parts => parts.Length == 2 && parts[1] is "true" or "false")
-            .ToDictionary(parts => parts[0], parts => parts[1]);
-        Rewrite(gameDirectory, key => choices.GetValueOrDefault(key));
-        File.Delete(KeptOf(gameDirectory));
+        if (previous is not null && previous.Count == choices.Count &&
+            choices.All(pair => previous.TryGetValue(pair.Key, out var value) && value == pair.Value))
+            return;
+        string text = string.Join(Environment.NewLine, choices.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => pair.Key + "=" + pair.Value)) + Environment.NewLine;
+        WriteCompleteFile(path, Encoding.UTF8.GetBytes(text));
     }
+
+    private static void WriteCompleteFile(string path, byte[] bytes)
+    {
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            file.Write(bytes);
+            file.Flush(flushToDisk: true);
+        }
+        // 완전히 기록한 같은 폴더의 파일로 교체한다. 쓰기가 실패하면 기존 파일은 그대로 남는다.
+        if (File.Exists(path))
+            File.Replace(temporary, path, null);
+        else
+            File.Move(temporary, path);
+    }
+
+    public static void Set(string gameDirectory, bool on) => ApplySaved(gameDirectory, AiProfile.Read(gameDirectory), on);
+
+    public static void RestoreAll(string gameDirectory) =>
+        ApplySaved(gameDirectory, AiProfile.Read(gameDirectory), shared: false, governorsEnabled: false);
 
     public static OptionRow RowOf(string gameDirectory) => File.Exists(ConfigOf(gameDirectory))
-        ? new OptionRow(Row, "hid.dll의 AI 전투 빈도 기능",
-            "【hid.dll의 AI 전투 빈도 기능】\n「끔」으로 두면 hid.dll 설정 파일의 AI 전투 빈도 항목을 모두 꺼 둡니다.\n" +
-            "같은 자리를 두 곳에서 고치지 않게 하려는 것으로, 이 탭의 항목을 쓰려면 꺼 두는 편이 좋습니다.\n" +
-            "hid.dll의 다른 기능은 건드리지 않습니다. 「그대로」로 돌리면 원래 선택을 되살립니다.\n\n" +
-            "게임을 다시 켜야 적용됩니다.", Toggle, IsOn(gameDirectory) ? 1 : 0)
-        : new OptionRow(Row, "hid.dll의 AI 전투 빈도 기능",
-            "【hid.dll의 AI 전투 빈도 기능】\n게임 폴더에 hid.dll 설정 파일이 없습니다.", Missing);
-
-    // value: the word for a key, or null to leave that choice as it is.
-    private static void Rewrite(string gameDirectory, Func<string, string?> value)
-    {
-        string path = ConfigOf(gameDirectory);
-        if (!File.Exists(path))
-            return;
-        string text = Bytes.GetString(File.ReadAllBytes(path));
-        string edited = Choice().Replace(text,
-            match => match.Groups[1].Value + (value(match.Groups[1].Value.Split('"')[1]) ?? match.Groups[2].Value));
-        if (edited != text)
-            File.WriteAllBytes(path, Bytes.GetBytes(edited));
-    }
+        ? new OptionRow(Row, "치트의 공유 인공지능 기능",
+            "【치트의 공유 인공지능 기능】\n「중복 방지」는 같은 판단을 함께 수정하는 치트 본항목 18개를 꺼 둡니다.\n" +
+            "우리 모드가 그 기능을 전부 똑같이 대체한다는 뜻은 아닙니다.\n" +
+            "공동 전후방 집중의 요청값은 보존합니다. 치트의 무장 배정·수송 항목이 꺼져 있으면 공동 집중도 작동하지 않습니다.\n" +
+            "독립 태수 등용·계략은 아래의 우리 해당 항목을 켰을 때만 끄고, 끄면 보관한 선택으로 복원합니다.\n" +
+            "「그대로」는 공유 본항목의 원래 선택을 복원합니다. 독립 태수 기능의 제어는 유지됩니다.\n\n" +
+            "치트 설정 변경은 게임을 다시 켜야 적용됩니다.", Toggle, IsOn(gameDirectory) ? 1 : 0)
+        : new OptionRow(Row, "치트의 공유 인공지능 기능",
+            "【치트의 공유 인공지능 기능】\n게임 폴더에 치트 설정 파일이 없습니다.", Missing);
 }

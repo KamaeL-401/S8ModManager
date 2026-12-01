@@ -1,11 +1,14 @@
 namespace S8.Scripting;
 
 // The strategic (map) AI policy items the manager can switch. Item numbers are the
-// native side's, 1..15, listed above set_ai_policy in ai_services.inl.
+// native side's, 1..23, listed above set_ai_policy in ai_services.inl.
+// 17..20은 전장 시야·전술·원군 처리다.
+// 21·22는 태수 등용·계략의 담당 후보 보강이다.
+// 23은 수송 담당 보전과 목적지·운반량 재판단이다.
 public static class StrategicAi
 {
-    // False when the item's sites no longer hold the game's own bytes (another mod
-    // changed them first) or the write failed; nothing is changed then.
+    // False when the policy request could not be completed. Owned byte patches
+    // awaiting a safe apply/restore boundary keep their pending request.
     public static unsafe bool SetPolicy(int item, bool enabled) =>
         Native.Call(Operation.SetAiPolicy, (ulong)item, enabled ? 1 : 0) == 1;
 

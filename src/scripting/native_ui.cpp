@@ -2160,6 +2160,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
                                      std::uintptr_t base) {
     {
       std::lock_guard guard(deferred_hooks_lock);
+      yield_full_leadership_patch(address);
       for (auto &entry : deferred_hooks)
         if (entry.installed && native_ui_module + entry.rva == address) {
           if (entry.hook->target && ui_detail::remove_hook(*entry.hook) != 0) {
@@ -2193,6 +2194,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       log_trait(L"추가 기재 검사 함수 연결 실패");
       return;
     }
+    full_leadership_inspection_ready = true;
     log_trait(L"추가 기재 검사 함수 연결");
   }
 
@@ -2208,6 +2210,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     if (!cheat_save_original_tried)
       install_cheat_save_original();
     std::lock_guard guard(deferred_hooks_lock);
+    install_full_leadership_initiative(module);
     bool cheat = overlay_cheat_present();
     // Once the cheat has taken one of these heads its 「추가 기재」 is in; the heads it
     // left alone are not its sites, so they are taken now. Only a head we put on top of the

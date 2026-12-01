@@ -1,0 +1,81 @@
+129831 lea eax, [r13 - 0x15]
+129835 cmp eax, 0xd
+129838 ja 0x129842
+12983A mov r8d, r13d
+12983D call 0x12828c
+129842 cmp r13d, 0x15
+129846 jne 0x129964
+12984C xor r12d, r12d
+12984F cmp dword ptr [rbp + 0x11a4], r12d
+129856 je 0x129964
+12985C mov r8, qword ptr [r14 + 0x58]
+129860 mov rdx, r15
+129863 mov rcx, rbp
+129866 call 0x1205e8
+12986B mov r9, rax
+12986E test rax, rax
+129871 je 0x129964
+
+1292C8 push rbx
+1292CA push rbp
+1292CB push rsi
+1292CC push rdi
+1292CD push r12
+1292CF push r13
+1292D1 push r14
+1292D3 push r15
+1292D5 sub rsp, 0x48
+1292D9 mov r13d, r8d
+1292DC mov r14, r9
+1292DF mov r8d, 0x26
+1292E5 mov r15, rdx
+1292E8 mov rbp, rcx
+1292EB cmp r13d, r8d
+1292EE ja 0x12967d
+1292F4 je 0x129670
+
+12828C push rbx
+12828E push rbp
+12828F push rsi
+128290 push rdi
+128291 push r12
+128293 push r14
+128295 push r15
+128297 sub rsp, 0x50
+12829B xor r12d, r12d
+12829E mov r14, r9
+1282A1 mov esi, r8d
+1282A4 mov rbp, rdx
+1282A7 mov rdi, rcx
+1282AA cmp dword ptr [rcx + 0x118c], r12d
+1282B1 je 0x128aee
+1282B7 lea eax, [r8 - 0x15]
+1282BB cmp eax, 2
+1282BE jbe 0x1286db
+1282C4 cmp r8d, 0x19
+1282C8 je 0x1282d3
+1282CA cmp r8d, 0x22
+1282CE mov r8d, r12d
+1282D1 jne 0x1282d7
+1282D3 mov r8, qword ptr [r9 + 8]
+1282D7 call 0x127940
+1282DC mov rbx, rax
+
+1278F8 sub rsp, 0x48
+1278FC mov r10, qword ptr [rcx + 0x1540]
+127903 test r10, r10
+127906 jne 0x12790c
+127908 xor eax, eax
+12790A jmp 0x12793a
+12790C mov rax, qword ptr [rsp + 0x70]
+127911 mov qword ptr [rsp + 0x28], rax
+127916 mov rax, qword ptr [rsp + 0x78]
+12791B mov qword ptr [rsp + 0x30], rax
+127920 mov rax, qword ptr [rsp + 0x80]
+127928 mov qword ptr [rsp + 0x20], r9
+12792D lea r9, [rsp + 0x20]
+127932 mov qword ptr [rsp + 0x38], rax
+127937 call r10
+12793A add rsp, 0x48
+12793E ret 
+12793F int3 

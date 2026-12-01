@@ -1,0 +1,12 @@
+import pefile, capstone
+p = pefile.PE(HID_COPY_PATH, fast_load=True)
+c = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+c.detail = True
+blob = b''
+for i in c.disasm(p.get_data(0x1e86d2, 0x20a), 0x1801e86d2):
+    if i.mnemonic == 'lea' and i.op_str.startswith('rax, [rip'):
+        rva = i.address + i.size + i.operands[1].mem.disp - 0x180000000
+        text = p.get_data(rva, 5000).split(b'\0')[0]
+        blob += bytes.fromhex(text.decode())
+# 45 chunks, 0x9ca7 bytes. Load at extension + 0x120000.
+# Dispatcher begins at extension + 0x1292c8.

@@ -1,0 +1,358 @@
+BUILDER 205350
+TEMPLATE 4BEF80
+0 pushfq 
+1 push rax
+2 movabs rax, 0x1133557700000002
+C lock inc qword ptr [rax]
+10 pop rax
+11 popfq 
+12 call qword ptr [rip + 2]
+18 jmp 0x22
+1A adc eax, dword ptr [rax]
+1C add byte ptr [rax], al
+1E ja 0x75
+20 xor edx, dword ptr [rcx]
+22 pushfq 
+23 push rax
+24 push rcx
+25 push rdx
+26 push rbx
+27 push rbp
+28 push rsi
+29 push rdi
+2A push r8
+2C push r9
+2E push r10
+30 push r11
+32 push r12
+34 push r13
+36 push r14
+38 push r15
+3A sub rsp, 0x90
+41 movdqu xmmword ptr [rsp + 0x20], xmm0
+47 movdqu xmmword ptr [rsp + 0x30], xmm1
+4D movdqu xmmword ptr [rsp + 0x40], xmm2
+53 movdqu xmmword ptr [rsp + 0x50], xmm3
+59 movdqu xmmword ptr [rsp + 0x60], xmm4
+5F movdqu xmmword ptr [rsp + 0x70], xmm5
+65 movabs rcx, 0x1133557700000003
+6F movabs rdx, 0x1133557700000004
+79 mov r8d, 0x1d
+7F lea r9, [rsp + 0x90]
+87 movabs rax, 0x1133557700000014
+91 call rax
+93 movabs rax, 0x1133557700000002
+9D lock dec qword ptr [rax]
+A1 movdqu xmm0, xmmword ptr [rsp + 0x20]
+A7 movdqu xmm1, xmmword ptr [rsp + 0x30]
+AD movdqu xmm2, xmmword ptr [rsp + 0x40]
+B3 movdqu xmm3, xmmword ptr [rsp + 0x50]
+B9 movdqu xmm4, xmmword ptr [rsp + 0x60]
+BF movdqu xmm5, xmmword ptr [rsp + 0x70]
+C5 add rsp, 0x90
+CC pop r15
+CE pop r14
+D0 pop r13
+D2 pop r12
+D4 pop r11
+D6 pop r10
+D8 pop r9
+DA pop r8
+DC pop rdi
+DD pop rsi
+DE pop rbp
+DF pop rbx
+E0 pop rdx
+E1 pop rcx
+E2 pop rax
+E3 popfq 
+E4 jmp qword ptr [rip]
+EA adc eax, 0x77000000
+EF push rbp
+F0 xor edx, dword ptr [rcx]
+BUILDER 2059F0
+TEMPLATE 4BED90
+0 pushfq 
+1 push rax
+2 movabs rax, 0x1133557700000002
+C lock inc qword ptr [rax]
+10 pop rax
+11 popfq 
+12 call qword ptr [rip + 2]
+18 jmp 0x22
+BUILDER 206090
+TEMPLATE 4BC7C0
+0 pushfq 
+1 push rax
+2 movabs rax, 0x1133557700000002
+C lock inc qword ptr [rax]
+10 pop rax
+11 popfq 
+12 mov r14, qword ptr [rbx]
+15 pushfq 
+16 push rax
+17 push rcx
+18 push rdx
+19 push rbx
+1A push rbp
+1B push rsi
+1C push rdi
+1D push r8
+1F push r9
+21 push r10
+23 push r11
+25 push r12
+27 push r13
+29 push r14
+2B push r15
+2D sub rsp, 0x90
+34 movdqu xmmword ptr [rsp + 0x20], xmm0
+3A movdqu xmmword ptr [rsp + 0x30], xmm1
+40 movdqu xmmword ptr [rsp + 0x40], xmm2
+46 movdqu xmmword ptr [rsp + 0x50], xmm3
+4C movdqu xmmword ptr [rsp + 0x60], xmm4
+52 movdqu xmmword ptr [rsp + 0x70], xmm5
+58 movabs rcx, 0x1133557700000003
+62 movabs rdx, 0x1133557700000004
+6C mov r8d, 0x1f
+72 lea r9, [rsp + 0x90]
+7A movabs rax, 0x1133557700000014
+84 call rax
+86 movabs rax, 0x1133557700000002
+90 lock dec qword ptr [rax]
+94 movdqu xmm0, xmmword ptr [rsp + 0x20]
+9A movdqu xmm1, xmmword ptr [rsp + 0x30]
+A0 movdqu xmm2, xmmword ptr [rsp + 0x40]
+A6 movdqu xmm3, xmmword ptr [rsp + 0x50]
+AC movdqu xmm4, xmmword ptr [rsp + 0x60]
+B2 movdqu xmm5, xmmword ptr [rsp + 0x70]
+B8 add rsp, 0x90
+BF pop r15
+C1 pop r14
+C3 pop r13
+C5 pop r12
+C7 pop r11
+C9 pop r10
+CB pop r9
+CD pop r8
+CF pop rdi
+D0 pop rsi
+D1 pop rbp
+D2 pop rbx
+D3 pop rdx
+D4 pop rcx
+D5 pop rax
+D6 popfq 
+D7 jmp qword ptr [rip]
+DD sbb byte ptr [rax], al
+DF add byte ptr [rax], al
+E1 ja 0x138
+E3 xor edx, dword ptr [rcx]
+BUILDER 206640
+TEMPLATE 4BC5D0
+0 pushfq 
+1 push rax
+2 movabs rax, 0x1133557700000002
+C lock inc qword ptr [rax]
+10 pop rax
+11 popfq 
+12 call qword ptr [rip + 2]
+18 jmp 0x22
+1A sbb dword ptr [rax], eax
+1C add byte ptr [rax], al
+1E ja 0x75
+20 xor edx, dword ptr [rcx]
+22 pushfq 
+23 push rax
+24 push rcx
+25 push rdx
+26 push rbx
+27 push rbp
+28 push rsi
+29 push rdi
+2A push r8
+2C push r9
+2E push r10
+30 push r11
+32 push r12
+34 push r13
+36 push r14
+38 push r15
+3A sub rsp, 0x90
+41 movdqu xmmword ptr [rsp + 0x20], xmm0
+47 movdqu xmmword ptr [rsp + 0x30], xmm1
+4D movdqu xmmword ptr [rsp + 0x40], xmm2
+53 movdqu xmmword ptr [rsp + 0x50], xmm3
+59 movdqu xmmword ptr [rsp + 0x60], xmm4
+5F movdqu xmmword ptr [rsp + 0x70], xmm5
+65 movabs rcx, 0x1133557700000003
+6F movabs rdx, 0x1133557700000004
+79 mov r8d, 0x20
+7F lea r9, [rsp + 0x90]
+87 movabs rax, 0x1133557700000014
+91 call rax
+93 movabs rax, 0x1133557700000002
+9D lock dec qword ptr [rax]
+A1 movdqu xmm0, xmmword ptr [rsp + 0x20]
+A7 movdqu xmm1, xmmword ptr [rsp + 0x30]
+AD movdqu xmm2, xmmword ptr [rsp + 0x40]
+B3 movdqu xmm3, xmmword ptr [rsp + 0x50]
+B9 movdqu xmm4, xmmword ptr [rsp + 0x60]
+BF movdqu xmm5, xmmword ptr [rsp + 0x70]
+C5 add rsp, 0x90
+CC pop r15
+CE pop r14
+D0 pop r13
+D2 pop r12
+D4 pop r11
+D6 pop r10
+D8 pop r9
+DA pop r8
+DC pop rdi
+DD pop rsi
+DE pop rbp
+DF pop rbx
+E0 pop rdx
+E1 pop rcx
+E2 pop rax
+E3 popfq 
+E4 jmp qword ptr [rip]
+EA sbb al, byte ptr [rax]
+EC add byte ptr [rax], al
+EE ja 0x145
+F0 xor edx, dword ptr [rcx]
+BUILDER 206CE0
+TEMPLATE 4BC3E0
+0 pushfq 
+1 push rax
+2 movabs rax, 0x1133557700000002
+C lock inc qword ptr [rax]
+10 pop rax
+11 popfq 
+12 call qword ptr [rip + 2]
+18 jmp 0x22
+1A sbb eax, dword ptr [rax]
+1C add byte ptr [rax], al
+1E ja 0x75
+20 xor edx, dword ptr [rcx]
+22 pushfq 
+23 push rax
+24 push rcx
+25 push rdx
+26 push rbx
+27 push rbp
+28 push rsi
+29 push rdi
+2A push r8
+2C push r9
+2E push r10
+30 push r11
+32 push r12
+34 push r13
+36 push r14
+38 push r15
+3A sub rsp, 0x90
+41 movdqu xmmword ptr [rsp + 0x20], xmm0
+47 movdqu xmmword ptr [rsp + 0x30], xmm1
+4D movdqu xmmword ptr [rsp + 0x40], xmm2
+53 movdqu xmmword ptr [rsp + 0x50], xmm3
+59 movdqu xmmword ptr [rsp + 0x60], xmm4
+5F movdqu xmmword ptr [rsp + 0x70], xmm5
+65 movabs rcx, 0x1133557700000003
+6F movabs rdx, 0x1133557700000004
+79 mov r8d, 0x21
+7F lea r9, [rsp + 0x90]
+87 movabs rax, 0x1133557700000014
+91 call rax
+93 movabs rax, 0x1133557700000002
+9D lock dec qword ptr [rax]
+A1 movdqu xmm0, xmmword ptr [rsp + 0x20]
+A7 movdqu xmm1, xmmword ptr [rsp + 0x30]
+AD movdqu xmm2, xmmword ptr [rsp + 0x40]
+B3 movdqu xmm3, xmmword ptr [rsp + 0x50]
+B9 movdqu xmm4, xmmword ptr [rsp + 0x60]
+BF movdqu xmm5, xmmword ptr [rsp + 0x70]
+C5 add rsp, 0x90
+CC pop r15
+CE pop r14
+D0 pop r13
+D2 pop r12
+D4 pop r11
+D6 pop r10
+D8 pop r9
+DA pop r8
+DC pop rdi
+DD pop rsi
+DE pop rbp
+DF pop rbx
+E0 pop rdx
+E1 pop rcx
+E2 pop rax
+E3 popfq 
+E4 jmp qword ptr [rip]
+EA sbb al, 0
+EC add byte ptr [rax], al
+EE ja 0x145
+F0 xor edx, dword ptr [rcx]
+BUILDER 207380
+TEMPLATE 4BC220
+0 pushfq 
+1 push rax
+2 push rcx
+3 push rdx
+4 push rbx
+5 push rbp
+6 push rsi
+7 push rdi
+8 push r8
+A push r9
+C push r10
+E push r11
+10 push r12
+12 push r13
+14 push r14
+16 push r15
+18 sub rsp, 0x90
+1F movdqu xmmword ptr [rsp + 0x20], xmm0
+25 movdqu xmmword ptr [rsp + 0x30], xmm1
+2B movdqu xmmword ptr [rsp + 0x40], xmm2
+31 movdqu xmmword ptr [rsp + 0x50], xmm3
+37 movdqu xmmword ptr [rsp + 0x60], xmm4
+3D movdqu xmmword ptr [rsp + 0x70], xmm5
+43 movabs rax, 0x1133557700000002
+4D lock inc qword ptr [rax]
+51 movabs rcx, 0x1133557700000003
+5B movabs rdx, 0x1133557700000004
+65 mov r8d, 0x22
+6B lea r9, [rsp + 0x90]
+73 movabs rax, 0x1133557700000014
+7D call rax
+7F movabs rax, 0x1133557700000002
+89 lock dec qword ptr [rax]
+8D movdqu xmm0, xmmword ptr [rsp + 0x20]
+93 movdqu xmm1, xmmword ptr [rsp + 0x30]
+99 movdqu xmm2, xmmword ptr [rsp + 0x40]
+9F movdqu xmm3, xmmword ptr [rsp + 0x50]
+A5 movdqu xmm4, xmmword ptr [rsp + 0x60]
+AB movdqu xmm5, xmmword ptr [rsp + 0x70]
+B1 add rsp, 0x90
+B8 pop r15
+BA pop r14
+BC pop r13
+BE pop r12
+C0 pop r11
+C2 pop r10
+C4 pop r9
+C6 pop r8
+C8 pop rdi
+C9 pop rsi
+CA pop rbp
+CB pop rbx
+CC pop rdx
+CD pop rcx
+CE pop rax
+CF popfq 
+D0 jmp qword ptr [rip]
+D6 sbb eax, 0x77000000
+DB push rbp
+DC xor edx, dword ptr [rcx]

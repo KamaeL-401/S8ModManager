@@ -45,4 +45,7 @@ struct AiWarPolicy {
 // them) or the write failed; the group's last_result tells which.
 bool set_ai_war_policy(AiWarPolicy& state, std::uintptr_t module_base, AiWarItem item, bool enabled);
 
+// 새 세계에서 과거 권고 실패 기록과 계수를 사용하지 않는다. 설치된 코드는 유지한다.
+bool reset_ai_war_history(AiWarPolicy& state);
+
 } // namespace s8::game

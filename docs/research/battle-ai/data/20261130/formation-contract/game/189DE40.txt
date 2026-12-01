@@ -1,0 +1,28 @@
+
+longlong FUN_14189de40(longlong *param_1)
+
+{
+  longlong lVar1;
+  longlong *plVar2;
+  char cVar3;
+  
+  if (((longlong *)*param_1 == (longlong *)0x0) ||
+     (cVar3 = (**(code **)(*(longlong *)*param_1 + 0x48))(), cVar3 == '\0')) {
+    if (((longlong *)param_1[1] != (longlong *)0x0) &&
+       (cVar3 = (**(code **)(*(longlong *)param_1[1] + 0x48))(), cVar3 != '\0')) {
+      return param_1[1];
+    }
+    return 0;
+  }
+  lVar1 = *param_1;
+  plVar2 = *(longlong **)(lVar1 + 0x90);
+  if (plVar2 == (longlong *)0x0) {
+    return 0;
+  }
+  cVar3 = (**(code **)(*plVar2 + 0x48))();
+  if (cVar3 == '\0') {
+    return 0;
+  }
+  return *(longlong *)(*(longlong *)(lVar1 + 0x90) + 0x10);
+}
+
