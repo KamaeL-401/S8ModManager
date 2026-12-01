@@ -58,6 +58,8 @@ namespace s8::scripting {
 
     // The runtime turns null references in managed code into access violations it
     // handles itself; only faults inside a loaded image other than the runtime count.
+    // The integrated cheat (hid.dll) probes memory under its own handler: four of those
+    // at once used up the log and hid the real crash that followed (issues 13, 14).
     bool runtime_module(std::uintptr_t address) {
       HMODULE module = nullptr;
       if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -69,7 +71,7 @@ namespace s8::scripting {
       const wchar_t *name = wcsrchr(path, L'\\');
       name = name ? name + 1 : path;
       return _wcsicmp(name, L"coreclr.dll") == 0 || _wcsicmp(name, L"clrjit.dll") == 0 ||
-             _wcsicmp(name, L"ntdll.dll") == 0 || _wcsicmp(name, L"KERNELBASE.dll") == 0;
+             _wcsicmp(name, L"ntdll.dll") == 0 || _wcsicmp(name, L"KERNELBASE.dll") == 0 || _wcsicmp(name, L"hid.dll") == 0;
     }
 
     void append_log(const char *text) {
