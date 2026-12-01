@@ -2501,6 +2501,39 @@ void install_resume_frame_guard(std::uintptr_t module) {
     log_trait(L"이어하기 화면 틀 검사: 연결 실패");
 }
 
+// The game's own crash after a sortie: 14541F0 (called from the transport driver 145D1D0) checks
+// that the officer pool is not empty, then filters it (14618C0, kind 5) and reads the first node
+// without checking again. When the filter leaves the pool empty the read at 145499C faults on 0.
+// The read now goes through a stub that leaves by the function's own empty-pool exit (1455222).
+void install_transport_pool_guard(std::uintptr_t module) {
+  const auto at = module + 0x1454999;
+  // mov r9, r12; mov rdx, [rdx]; call 1939C70
+  constexpr std::uint8_t expected[]{0x4D, 0x8B, 0xCC, 0x48, 0x8B, 0x12, 0xE8, 0xCC, 0x52, 0x4E, 0x00};
+  std::uint8_t code[]{
+      0x4D, 0x8B, 0xCC,                               // mov r9, r12
+      0x48, 0x85, 0xD2,                               // test rdx, rdx
+      0x74, 0x1D,                                     // jz empty
+      0x48, 0x8B, 0x12,                               // mov rdx, [rdx]
+      0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,             // mov rax, module + 1939C70
+      0xFF, 0xD0,                                     // call rax
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 14549A4
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // empty: jmp [rip] 1455222
+  };
+  const std::uint64_t callee = module + 0x1939C70, back = module + 0x14549A4, empty = module + 0x1455222;
+  std::memcpy(code + 13, &callee, 8);
+  std::memcpy(code + 29, &back, 8);
+  std::memcpy(code + 43, &empty, 8);
+  const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
+  if (!stub) {
+    log_trait(L"수송 장수 목록 검사: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
+  if (!patch_jump(at, expected, stub))
+    log_trait(L"수송 장수 목록 검사: 연결 실패");
+}
+
 bool set_ai_turn_order(bool enabled) {
   if (enabled && !ai_turn_ready) {
     const std::array<AiTurnStep, 4> detours{&ai_turn_step<0>, &ai_turn_step<1>, &ai_turn_step<2>, &ai_turn_step<3>};
