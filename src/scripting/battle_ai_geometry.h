@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <array>
@@ -46,6 +47,79 @@ struct AiBattleTiles {
 
 inline bool ai_battle_leaves_guard(int current, int next, int radius) {
   return current != INT32_MAX && next != INT32_MAX && next > radius && next >= current;
+}
+
+inline bool ai_battle_keep_post(int assigned, int today, bool engaged) {
+  return assigned == today || (assigned >= 0 && assigned == today - 1 && engaged);
+}
+
+struct AiBattleDefenseLine {
+  std::int64_t peak = 0;
+  int inner_depth = 0, threatened_day = -1;
+
+  // 붕괴·돌파 후에는 같은 날 또는 재배치 중에 바깥 전선으로 되돌아가지 않는다.
+  void update(int day, int nearest, int outer, int inner, std::int64_t strength, bool moving) {
+    if (!inner_depth)
+      peak = std::max(peak, strength);
+    if (nearest < outer || (!inner_depth && strength * 100 < peak * 60)) {
+      const int depth = std::clamp(nearest - 1, 2, inner);
+      inner_depth = inner_depth ? std::min(inner_depth, depth) : depth;
+      threatened_day = day;
+    } else if (inner_depth && day > threatened_day && !moving) {
+      inner_depth = 0;
+      peak = 0;
+    }
+  }
+};
+
+inline bool ai_battle_hold_reserve(bool regroup, bool has_reserve, bool reserve_self,
+                                   bool outmatched, bool contact, bool danger) {
+  return !regroup && (!has_reserve || reserve_self || (outmatched && !contact) || danger);
+}
+
+inline bool ai_battle_join_defense(int policy, bool tactics, bool commander, bool regroup) {
+  return policy == 1 && tactics && !commander && regroup;
+}
+
+// 깊이는 거점에서 지형을 따라 센 걸음 수다. 짝 궁병은 선두보다 거점 쪽에 선다.
+inline bool ai_battle_rear_step(int depth, int line_depth, int leader_depth) {
+  return depth < line_depth && depth < leader_depth;
+}
+
+// 이미 선두 밖에 있는 궁병은 합류 경로의 중간 칸도 쓸 수 있다.
+// 후보 중 목표까지의 경로가 짧아지는 칸만 front_step에서 선택한다.
+inline bool ai_battle_rear_approach(int current, int next, int line, int leader, bool regroup) {
+  return ai_battle_rear_step(next, line, leader) ||
+         (regroup && current != INT32_MAX && next <= current &&
+          !ai_battle_rear_step(current, line, leader));
+}
+
+inline bool ai_battle_retry_move(int action, bool joining, bool fresh, bool attempted) {
+  return joining && fresh && !attempted && (action == 2 || action == 6);
+}
+
+// 비용이 양수인 빈 칸만 후보로 받는다. 같은 거리면 이동 비용이 낮은 칸을 쓴다.
+template <class Cost, class Distance>
+int ai_battle_front_step(int count, int start, int target, Cost cost, Distance distance) {
+  if (start < 0 || start >= count || target < 0 || target >= count || start == target)
+    return -1;
+  if (cost(target) > 0)
+    return target;
+  int best = -1, remaining = distance(start), best_cost = 0;
+  if (remaining == INT32_MAX)
+    return -1;
+  for (int i = 0; i < count; ++i) {
+    const int spent = cost(i);
+    if (spent <= 0)
+      continue;
+    const int steps = distance(i);
+    if (steps < remaining || (steps == remaining && spent < best_cost)) {
+      best = i;
+      remaining = steps;
+      best_cost = spent;
+    }
+  }
+  return best;
 }
 
 // 지형 연결은 전투별로 보관하고, 통행 비용과 점유는 부대 판단 때 읽는다.

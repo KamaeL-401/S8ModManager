@@ -94,6 +94,81 @@ void installed_battlefields(const std::filesystem::path &game) {
 } // namespace
 
 void battle_ai_geometry() {
+  assert(ai_battle_keep_post(4, 4, false)); // Reinforcements cannot reshuffle today's pairs.
+  assert(ai_battle_keep_post(3, 4, true));
+  assert(!ai_battle_keep_post(3, 4, false));
+  assert(!ai_battle_keep_post(2, 4, true));
+  // Slot 6. The enemy broke through on day 5 while the defenders were outmatched.
+  AiBattleDefenseLine castle;
+  castle.update(4, 10, 10, 6, 70727, false);
+  assert(!castle.inner_depth);
+  castle.update(5, 8, 10, 6, 3481, false);
+  assert(castle.inner_depth == 6);
+  assert(!ai_battle_hold_reserve(true, true, true, true, false, false));
+  assert(ai_battle_join_defense(1, true, false, true));
+  assert(!ai_battle_join_defense(1, true, true, true));
+  assert(!ai_battle_join_defense(1, false, false, true));
+  assert(!ai_battle_join_defense(1, true, false, false));
+  // Day 6. Unit 14 moving out of the core must not cancel its new post.
+  castle.update(6, 2, 10, 6, 19737, true);
+  assert(castle.inner_depth == 2);
+  assert(!ai_battle_hold_reserve(true, false, false, true, false, true));
+  assert(ai_battle_hold_reserve(false, false, false, true, false, true));
+  castle.update(6, 11, 10, 6, 39453, false);
+  assert(castle.inner_depth == 2);
+  castle.update(7, 11, 10, 6, 39453, true);
+  assert(castle.inner_depth == 2);
+  castle.update(7, 11, 10, 6, 39453, false);
+  assert(!castle.inner_depth && !castle.peak);
+  // Losses alone can trigger regrouping. Another stronghold is unaffected.
+  AiBattleDefenseLine camp;
+  camp.update(1, INT32_MAX, 5, 4, 100, false);
+  camp.update(2, 6, 5, 4, 60, false);
+  assert(!camp.inner_depth);
+  camp.update(2, 6, 5, 4, 59, false);
+  assert(camp.inner_depth == 4 && !castle.inner_depth);
+  assert(ai_battle_rear_step(9, 10, 10));
+  assert(!ai_battle_rear_step(10, 10, 10));
+  assert(!ai_battle_rear_step(12, 10, 10));
+  assert(!ai_battle_rear_step(9, 10, 8)); // Lead is still approaching.
+  assert(!ai_battle_rear_step(INT32_MAX, 10, 10));
+  // Unit 13 starts outside the new inner line. A reachable intermediate
+  // cell need not be behind the leader yet, but cannot advance farther out.
+  const int rear_depth[] = {7, 1, 6, 8, 7};
+  const int remaining[] = {8, 0, 6, 4, 9};
+  const auto approach = [&](bool joining) {
+    return ai_battle_front_step(5, 0, 1, [&](int i) {
+      return i >= 2 && ai_battle_rear_approach(7, rear_depth[i], 2, 2, joining) ? 1 : 0;
+    }, [&](int i) { return remaining[i]; });
+  };
+  assert(approach(true) == 2);
+  assert(approach(false) == -1);
+  assert(!ai_battle_rear_approach(1, 2, 2, 2, true));
+  assert(!ai_battle_rear_approach(7, INT32_MAX, 2, 2, true));
+  // Unit 16 attacked without a move request. Never replace an existing
+  // move, a special action, or an attack after moving or reaching the post.
+  for (int action = 0; action <= 6; ++action)
+    assert(ai_battle_retry_move(action, true, true, false) == (action == 2 || action == 6));
+  assert(!ai_battle_retry_move(2, false, true, false));
+  assert(!ai_battle_retry_move(2, true, false, false));
+  assert(!ai_battle_retry_move(2, true, true, true));
+  // Unit 18 can spend its entire move on the post. If blocked, choose the
+  // nearest reachable approach, skipping occupied/reserved cells (cost 0).
+  int costs[] = {0, 60, 48, 32, 0, 12};
+  int steps[] = {6, 0, 2, 2, 1, 5};
+  const auto pick = [&] {
+    return ai_battle_front_step(6, 0, 1, [&](int i) { return costs[i]; }, [&](int i) { return steps[i]; });
+  };
+  assert(pick() == 1);
+  costs[1] = 0;
+  assert(pick() == 3);
+  costs[3] = 0;
+  assert(pick() == 2);
+  steps[0] = 2;
+  assert(pick() == -1);
+  steps[0] = INT32_MAX;
+  assert(pick() == -1);
+
   constexpr AiBattlePoint positions[] = {
       // Day 1: buildings, attackers, defenders.
       {23, 13}, {2, 16}, {11, 17},
