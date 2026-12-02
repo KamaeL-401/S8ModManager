@@ -255,6 +255,7 @@ public sealed class TraitEditorModule : IDisposable
             source,
             NameOf(source),
             store.BaseDescription(source.Id, DescriptionOf(source)));
+        draft.VoiceOverride = store.ReadVoice(source.Id);
 #if S8_EXPERIMENTAL
         draft.ScriptEffects = ScriptedTraits.GetSlots(source.Id);
 
@@ -423,7 +424,7 @@ public sealed class TraitEditorModule : IDisposable
         dialog.Closing = (confirmed, id) =>
         {
             if (confirmed)
-                draft!.Voice = checked((ushort)id);
+                draft!.VoiceOverride = checked((ushort)id);
         };
         dialog.Show(
             DialogKind.List,
@@ -665,7 +666,8 @@ public sealed class TraitEditorModule : IDisposable
 
         public string Name = name, Description = description;
         public PersonalityEffect[] Effects = source.Effects.ToArray();
-        public ushort Voice = source.Voice;
+        public ushort? VoiceOverride;
+        public ushort Voice => VoiceOverride ?? Source.Voice;
         public ushort Grade;
         public EffectSlot?[] ScriptEffects = new EffectSlot?[6];
     }
@@ -730,7 +732,8 @@ public sealed class TraitEditorModule : IDisposable
             entry["desc"] = draft.Description;
             entry.Remove("scriptDesc");
             entry["grade"] = draft.Grade;
-            entry["voice"] = draft.Voice;
+            if (draft.VoiceOverride is ushort voice)
+                entry["voice"] = voice;
             string content = next.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
             Write(path, content);
@@ -777,5 +780,8 @@ public sealed class TraitEditorModule : IDisposable
 
         public ushort ReadGrade(ushort id, ushort fallback) =>
             root["customNames"]?[(id - 1).ToString()]?["grade"]?.GetValue<ushort>() ?? fallback;
+
+        public ushort? ReadVoice(ushort id) =>
+            root["customNames"]?[(id - 1).ToString()]?["voice"]?.GetValue<ushort>();
     }
 }
