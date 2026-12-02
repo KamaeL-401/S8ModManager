@@ -1,0 +1,169 @@
+#include "city_save.h"
+
+#include "city_bitmask.h"
+#include "force_cities.h"
+
+#include <Windows.h>
+
+#include <MinHook.h>
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace s8::pungun::cities {
+namespace {
+
+constexpr std::uintptr_t COMPLETE_SAVE = 0x16D04C0;
+constexpr std::uintptr_t LOAD_SAVE = 0x16CCC70;
+constexpr std::uintptr_t SAVE_PATH_OF_SLOT = 0x1791110;
+constexpr int WAIT_STEP_MS = 200;
+constexpr int WAIT_LIMIT_MS = 120000;
+constexpr std::array<char, 8> MAGIC{'S', '8', 'C', 'I', 'T', 'Y', '0', '1'};
+
+std::uintptr_t module_base = 0;
+Log write_log;
+
+std::filesystem::path utf8_path(std::string_view text) {
+    return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
+
+// 저장 객체의 경로 문자열(std::string: +0x58 자리, +0x68 길이, +0x70 용량).
+std::filesystem::path archive_path(std::uintptr_t archive) {
+    const auto length = *reinterpret_cast<const std::size_t*>(archive + 0x68);
+    const auto capacity = *reinterpret_cast<const std::size_t*>(archive + 0x70);
+    const char* text = capacity > 15 ? *reinterpret_cast<const char* const*>(archive + 0x58)
+                                     : reinterpret_cast<const char*>(archive + 0x58);
+    if (length == 0 || length > 32767)
+        return {};
+    return utf8_path(std::string_view(text, length));
+}
+
+std::size_t nonzero(std::span<std::uint8_t> bytes) {
+    return static_cast<std::size_t>(std::count_if(bytes.begin(), bytes.end(), [](std::uint8_t b) { return b != 0; }));
+}
+
+std::filesystem::path sidecar_of(std::filesystem::path game) {
+    game += L".cities.bin";
+    return game;
+}
+
+void write_sidecar(const std::filesystem::path& game) {
+    const auto force = force_city_array_bytes();
+    const auto bits = city_bitmask_bytes();
+    const auto path = sidecar_of(game);
+    auto temporary = path;
+    temporary += L".tmp";
+    {
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        const auto force_size = static_cast<std::uint32_t>(force.size());
+        const auto bits_size = static_cast<std::uint32_t>(bits.size());
+        file.write(MAGIC.data(), MAGIC.size());
+        file.write(reinterpret_cast<const char*>(&force_size), 4);
+        file.write(reinterpret_cast<const char*>(&bits_size), 4);
+        file.write(reinterpret_cast<const char*>(force.data()), force.size());
+        file.write(reinterpret_cast<const char*>(bits.data()), bits.size());
+        if (!file) {
+            write_log("더한 도시 곁 파일을 쓰지 못했습니다: " + path.filename().string());
+            return;
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        write_log("더한 도시 곁 파일을 바꾸지 못했습니다: " + error.message());
+        return;
+    }
+    write_log("더한 도시 곁 파일을 썼습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65번 비트 "
+        + std::to_string(nonzero(bits)) + "개): " + path.filename().string());
+}
+
+// 읽은 크기가 지금 배열과 같을 때만 채운다. 아니면 둘 다 비운다.
+void read_sidecar(const std::filesystem::path& game) {
+    const auto force = force_city_array_bytes();
+    const auto bits = city_bitmask_bytes();
+    std::ifstream file(sidecar_of(game), std::ios::binary);
+    std::array<char, 8> magic{};
+    std::uint32_t force_size = 0, bits_size = 0;
+    if (file && file.read(magic.data(), magic.size()) && magic == MAGIC
+        && file.read(reinterpret_cast<char*>(&force_size), 4) && file.read(reinterpret_cast<char*>(&bits_size), 4)
+        && force_size == force.size() && bits_size == bits.size()) {
+        std::vector<char> data(force_size + bits_size);
+        if (file.read(data.data(), static_cast<std::streamsize>(data.size()))) {
+            std::memcpy(force.data(), data.data(), force_size);
+            std::memcpy(bits.data(), data.data() + force_size, bits_size);
+            write_log("더한 도시 곁 파일을 읽었습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65번 비트 "
+                + std::to_string(nonzero(bits)) + "개).");
+            return;
+        }
+    }
+    std::fill(force.begin(), force.end(), std::uint8_t{0});
+    std::fill(bits.begin(), bits.end(), std::uint8_t{0});
+    write_log("더한 도시 곁 파일이 없거나 형식이 달라 비웠습니다.");
+}
+
+using CompleteFn = void (*)(std::uintptr_t);
+CompleteFn original_complete = nullptr;
+void complete_save(std::uintptr_t archive) {
+    original_complete(archive);
+    if (*reinterpret_cast<const std::uint32_t*>(archive + 8) != 0) // 저장 실패
+        return;
+    if (const auto path = archive_path(archive); !path.empty())
+        write_sidecar(path);
+}
+
+using LoadFn = std::uint32_t (*)(std::uintptr_t, int, const char*, int);
+LoadFn original_load = nullptr;
+std::uint32_t load_save(std::uintptr_t archive, int slot, const char* path, int automatic) {
+    const char* resolved = path && *path ? path
+        : reinterpret_cast<const char* (*)(int, const char*, int)>(module_base + SAVE_PATH_OF_SLOT)(slot, nullptr, automatic);
+    const auto game = resolved ? utf8_path(resolved) : std::filesystem::path();
+    const std::uint32_t result = original_load(archive, slot, path, automatic);
+    if (result == 0 && !game.empty())
+        read_sidecar(game);
+    return result;
+}
+
+// 스크립트 확장도 같은 두 함수에 훅을 걸되 나중에 한꺼번에 켠다. 먼저 걸면 그 켜기가 우리 점프를 덮으므로,
+// 두 함수 첫머리가 점프(E9)로 바뀌기를 기다렸다가 그 위에 건다. 끝내 안 바뀌면(스크립트 확장 없음) 그냥 건다.
+DWORD WINAPI install_later(void*) {
+    const auto* complete = reinterpret_cast<const std::uint8_t*>(module_base + COMPLETE_SAVE);
+    const auto* load = reinterpret_cast<const std::uint8_t*>(module_base + LOAD_SAVE);
+    for (int waited = 0; waited < WAIT_LIMIT_MS && !(*complete == 0xE9 && *load == 0xE9); waited += WAIT_STEP_MS)
+        Sleep(WAIT_STEP_MS);
+    const MH_STATUS init = MH_Initialize();
+    if ((init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED)
+        || MH_CreateHook(reinterpret_cast<void*>(module_base + COMPLETE_SAVE), reinterpret_cast<void*>(&complete_save),
+               reinterpret_cast<void**>(&original_complete)) != MH_OK
+        || MH_CreateHook(reinterpret_cast<void*>(module_base + LOAD_SAVE), reinterpret_cast<void*>(&load_save),
+               reinterpret_cast<void**>(&original_load)) != MH_OK) {
+        write_log("더한 도시 곁 파일 훅을 만들지 못했습니다.");
+        return 0;
+    }
+    MH_EnableHook(reinterpret_cast<void*>(module_base + COMPLETE_SAVE));
+    MH_EnableHook(reinterpret_cast<void*>(module_base + LOAD_SAVE));
+    write_log(std::string("더한 도시 곁 파일 훅을 걸었습니다")
+        + (*complete == 0xE9 ? "." : "(스크립트 확장 훅을 기다리다 그냥 걸었습니다)."));
+    return 0;
+}
+
+} // namespace
+
+bool install_city_save(std::uintptr_t module, const Log& log) {
+    module_base = module;
+    write_log = log;
+    const HANDLE thread = CreateThread(nullptr, 0, install_later, nullptr, 0, nullptr);
+    if (!thread) {
+        log("더한 도시 곁 파일 훅 스레드를 띄우지 못했습니다.");
+        return false;
+    }
+    CloseHandle(thread);
+    return true;
+}
+
+} // namespace s8::pungun::cities

@@ -2,6 +2,8 @@
 
 #include "city_expansion.h"
 
+#include <span>
+
 namespace s8::pungun::cities {
 
 // 세력(ForceData, 0x998 바이트씩 이어진 배열) +0x24E 의 도시별 바이트 배열은 51번까지만 자리가 있다(+0x284 부터 다른 칸).
@@ -11,5 +13,8 @@ bool install_force_city_array(std::uintptr_t module, const Log& log);
 
 // 새 시나리오를 연 뒤 부른다. 곁 배열을 0 으로 비운다(곁 배열은 저장되지 않는다).
 void reset_force_city_array();
+
+// 저장·불러오기용: 곁 배열(세력 256 × 16바이트). 설치 전이면 빈 칸.
+std::span<std::uint8_t> force_city_array_bytes();
 
 } // namespace s8::pungun::cities

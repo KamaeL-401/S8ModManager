@@ -125,6 +125,10 @@ bool install_force_city_array(std::uintptr_t module, const Log& log) {
     return true;
 }
 
+std::span<std::uint8_t> force_city_array_bytes() {
+    return side ? std::span<std::uint8_t>(side, FORCE_LIMIT * SIDE_STRIDE) : std::span<std::uint8_t>();
+}
+
 void reset_force_city_array() {
     if (side)
         std::memset(side, 0, FORCE_LIMIT * SIDE_STRIDE);

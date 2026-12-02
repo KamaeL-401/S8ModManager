@@ -80,6 +80,10 @@ bool install_city_bitmask(std::uintptr_t module, const Log& log) {
     return true;
 }
 
+std::span<std::uint8_t> city_bitmask_bytes() {
+    return bits;
+}
+
 void reset_city_bitmask() {
     bits.fill(0);
 }

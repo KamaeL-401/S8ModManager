@@ -47,6 +47,7 @@
     <ClCompile Include="city_map.cpp" />
     <ClCompile Include="force_cities.cpp" />
     <ClCompile Include="city_bitmask.cpp" />
+    <ClCompile Include="city_save.cpp" />
     <ClCompile Include="mid_hook.cpp" />
     <ClCompile Include="..\..\..\third_party\minhook\src\buffer.c"><CompileAs>CompileAsC</CompileAs><WarningLevel>Level3</WarningLevel></ClCompile>
     <ClCompile Include="..\..\..\third_party\minhook\src\hook.c"><CompileAs>CompileAsC</CompileAs><WarningLevel>Level3</WarningLevel></ClCompile>
@@ -59,6 +60,7 @@
     <ClInclude Include="city_map.h" />
     <ClInclude Include="force_cities.h" />
     <ClInclude Include="city_bitmask.h" />
+    <ClInclude Include="city_save.h" />
     <ClInclude Include="mid_hook.h" />
     <None Include="city_tables.inl" />
   </ItemGroup>

@@ -20,6 +20,7 @@
 #include "city_links.h"
 #include "city_bitmask.h"
 #include "city_map.h"
+#include "city_save.h"
 #include "force_cities.h"
 
 namespace cities = s8::pungun::cities;
@@ -110,6 +111,7 @@ DWORD WINAPI watch_game(void*) {
         return 0;
     if (with_map)
         cities::enable_city_map();
+    cities::install_city_save(module, write_log);
     // 함수 첫머리 훅(16E91A0)이 경계 자리(16E91A4)를 덮으므로 경계를 고친 뒤에 건다.
     if (signboards.size() >= 14 && !cities::install_city_bitmask(module, write_log))
         write_log("65번 도시는 비트 묶음(뿌리+0x1E4A10)에서 빠집니다.");

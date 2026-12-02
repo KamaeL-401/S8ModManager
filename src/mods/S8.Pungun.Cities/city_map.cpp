@@ -1,4 +1,4 @@
-// 중간 지도 창의 더한 도시. 시험 스크립트 tools/city52-test/middle-map.js 를 도시 여럿으로 넓혀 옮겼다.
+﻿// 중간 지도 창의 더한 도시. 시험 스크립트 tools/city52-test/middle-map.js 를 도시 여럿으로 넓혀 옮겼다.
 // 게임 판 1.0.1.17109 주소.
 #include "city_map.h"
 
@@ -10,6 +10,7 @@
 #include <MinHook.h>
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -44,22 +45,21 @@ constexpr std::uintptr_t CREATE_ATLAS = 0x78E8D0, ATLAS_OWNER = 0x2EA6880, STREA
 constexpr std::uintptr_t REGISTER_PICTURE = 0xAADB20;
 constexpr std::uintptr_t CREATE_IMAGE = 0x1ED5570, CREATE_PANE = 0x1ED8200, REPARENT = 0xAA9690;
 constexpr std::uintptr_t POSITION = 0x1D12640, SET_PROPERTY = 0xAAB2E0, SET_VISIBLE = 0x1D15BC0;
-constexpr std::uintptr_t FLAG_CONSTRUCT = 0x1539110, FLAG_PLACE = 0x1538690, FLAG_CITY = 0x1538610;
-constexpr std::uintptr_t ADD_CHILD = 0x1D16AA0, ADD_HANDLER = 0x1EDDC90, APPEND_CITY = 0x11050;
+constexpr std::uintptr_t APPEND_CITY = 0x11050;
 constexpr std::uintptr_t CITY_POOL = 0x34C8620, POOL_LOCK_FLAG = 0x2E9A6EC, POOL_MUTEX = 0x2E9A720;
 constexpr std::uintptr_t LOCK_FN = 0x1FC2610, UNLOCK_FN = 0x1FC2618;
 // 훅 자리
 constexpr std::uintptr_t BUILD_MAP = 0x1656160, CLEAR_MAP = 0x1656D10, AREA_SLOT = 0x1654320, CURSOR_SLOT = 0x16541F0;
 constexpr std::uintptr_t MAP_CTOR = 0x16570E0, WAR_CTOR = 0x1648B50, WAR_PHASE = 0x16479F0;
 constexpr std::uintptr_t LIST_SHOW = 0x164F990, LIST_SHOW_CALLER = 0x1BD94F1;
-constexpr std::uintptr_t WAR_FLAG_CALLER = 0x1648CEE;
+constexpr std::uintptr_t WAR_BIND_RETURN = 0x1648D8E;
 constexpr std::uintptr_t TINT = 0x164FCA0, SHOW_AREA = 0x164FC60;
 constexpr std::uintptr_t OCCUPY_BEGIN = 0x1DEAC29, OCCUPY_PAINT = 0x1DEAC9B, OCCUPY_POSITION = 0x1646FB9;
 // lea reg,[rip+표]: 출진 연출(16479FD, 1647C75)은 깃발 사각형 표, 영역 표(1653C2F, 1655CFA)
 constexpr std::uintptr_t AREA_RECTS = 0x2C11870, WAR_RECTS = 0x2C11860;
 constexpr std::uint32_t WAR_PREFIX = 0x360;
 constexpr std::array<std::uintptr_t, 2> WAR_RECT_LEAS{0x16479FD, 0x1647C75};
-constexpr std::array<std::uintptr_t, 2> AREA_RECT_LEAS{0x1653C2F, 0x1655CFA};
+constexpr std::array<std::uintptr_t, 3> AREA_RECT_LEAS{0x1653C2F, 0x1655CFA, 0x16563D2};
 
 template<typename T>
 T get(std::uintptr_t address) {
@@ -98,7 +98,6 @@ struct State {
     std::mutex mutex;
     std::map<std::uintptr_t, std::map<int, std::pair<std::uint32_t, int>>> pending; // 창 → 도시 → (색, 보임)
     std::map<std::uintptr_t, int> occupation;
-    int war_calls = 0;
 };
 
 State* state = nullptr;
@@ -247,39 +246,12 @@ void layout_free(void* p) {
     reinterpret_cast<void (*)(std::uintptr_t, void*)>(vfunc(heap, 0x58 / 8))(heap, p);
 }
 
-std::uintptr_t make_flag(std::uintptr_t dialog, const ExtraCity& extra, std::uintptr_t city) {
-    auto* widget = static_cast<std::uint8_t*>(allocate(get<std::uintptr_t>(ui_root() + 0x118), 0x35, 0x208));
-    if (!widget)
-        return 0;
-    const auto w = reinterpret_cast<std::uintptr_t>(widget);
-    reinterpret_cast<std::uintptr_t (*)(std::uintptr_t)>(fn(FLAG_CONSTRUCT))(w);
-    put<std::uintptr_t>(dialog + FLAG_ARRAY + extra.id * 8, w);
-    reserve(dialog, 64);
-    reinterpret_cast<void (*)(std::uintptr_t, int, int, std::uintptr_t)>(fn(FLAG_PLACE))(
-        w, extra.flag[0], extra.flag[1], dialog);
-    reinterpret_cast<void (*)(std::uintptr_t, std::uintptr_t)>(fn(FLAG_CITY))(w, city);
-    reinterpret_cast<void (*)(std::uintptr_t, int, std::uintptr_t, int, int)>(fn(ADD_CHILD))(
-        dialog + 0x140, anchor_slot(extra.id), w, 0x14, 1); // 원래 깃발은 번호+0xD4 칸, 더한 도시는 제 깃발 기준 칸
-    static constexpr std::array<std::pair<std::uintptr_t, int>, 4> HANDLERS{{{0x25F3740, 0x7FFFFFFB},
-        {0x25F3708, 0x7FFFFFFC}, {0x25F32A8, 0x7FFFFFFD}, {0x25F3270, 0x7FFFFFFE}}};
-    for (const auto& [vtable, key] : HANDLERS) {
-        auto* function = new std::uint64_t[8]{};
-        function[0] = fn(vtable);
-        function[1] = dialog;
-        function[7] = reinterpret_cast<std::uint64_t>(function);
-        reinterpret_cast<void (*)(std::uintptr_t, int, void*)>(fn(ADD_HANDLER))(w + 0x78, key, function);
-    }
-    put<std::uint32_t>(w + 0x8C, 1);
-    put<std::uint32_t>(w + 0x88, 51);
-    return w;
-}
-
 // --- 훅 ----------------------------------------------------------------
 
 using Fn2 = std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t);
 Fn2 original_build = nullptr, original_clear = nullptr, original_area_slot = nullptr, original_cursor_slot = nullptr;
 Fn2 original_map_ctor = nullptr, original_war_ctor = nullptr, original_war_phase = nullptr, original_list_show = nullptr;
-Fn2 original_flag_place = nullptr, original_tint = nullptr, original_show_area = nullptr;
+Fn2 original_tint = nullptr, original_show_area = nullptr;
 
 #define FORWARD(original) original(a, b, c, d, e, f)
 #define ARGS std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d, std::uintptr_t e, std::uintptr_t f
@@ -300,20 +272,67 @@ std::uintptr_t cursor_slot(ARGS) {
 // 중간 지도 창 생성자: 옮긴 깃발 배열(+0x500)을 비운다.
 std::uintptr_t map_ctor(ARGS) {
     const std::uintptr_t result = FORWARD(original_map_ctor);
-    std::memset(reinterpret_cast<void*>(a + FLAG_ARRAY), 0, 8 * (FIRST_EXTRA + 1 + state->extra));
+    std::memset(reinterpret_cast<void*>(a + FLAG_ARRAY), 0, 8 * (FIRST_EXTRA + state->extra));
     return result;
 }
-// 바깥 지도 창: 옮긴 창 배열(+0x378)을 비우고 깃발 수를 센다.
+// 바깥 창이 소유하는 깃발을 안쪽 창이 빌린다. 두 배열의 시작과 크기가 다르다.
 std::uintptr_t war_ctor(ARGS) {
-    std::memset(reinterpret_cast<void*>(a + 0x378), 0, 8 * (FIRST_EXTRA + 1 + state->extra));
-    state->war_calls = 0;
+    std::memset(reinterpret_cast<void*>(a + 0x378), 0, 8 * (FIRST_EXTRA + state->extra));
     return FORWARD(original_war_ctor);
 }
-// 바깥 창이 52번째 깃발을 놓기 전에 칸 목록 여유를 늘린다.
-std::uintptr_t flag_place(ARGS) {
-    if (reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == fn(WAR_FLAG_CALLER) && ++state->war_calls == FIRST_EXTRA)
-        reserve(d, 64ull * state->extra);
-    return FORWARD(original_flag_place);
+
+void reserve_war_flags(Registers& r) {
+    // R14는 이 창의 도시 번호다. 중첩 생성에도 다른 창의 횟수가 섞이지 않는다.
+    if (r.r14 == FIRST_EXTRA)
+        reserve(r.rdi, 64ull * state->extra);
+}
+
+void extend_war_binding(Registers& r) {
+    // 16550B0의 RAX는 진입 시 RSP. 크기가 확인된 바깥 창의 배열에만 적용한다.
+    if (get<std::uintptr_t>(r.rax) == fn(WAR_BIND_RETURN) && r.r15 == FIRST_EXTRA
+        && get<int>(r.rsi + 0x150) == state->slot_count)
+        r.r15 += state->extra;
+}
+
+// 원본은 [RAX + (212 + 도시 번호)*8]을 읽는다. 도시 번호는 입력 처리에도 쓰이므로 유지한다.
+void select_anchor(Registers& r, int id) noexcept {
+    if (id >= FIRST_EXTRA && id < FIRST_EXTRA + state->extra)
+        r.rax += (anchor_slot(id) - (212 + id)) * sizeof(std::uintptr_t);
+}
+
+void select_war_anchor(Registers& r) noexcept { select_anchor(r, static_cast<int>(r.rdi)); }
+void select_refresh_anchor(Registers& r) noexcept { select_anchor(r, static_cast<int>(r.rsi)); }
+
+// 재배치 두 경로는 빈 깃발을 건너뛴다. 칸 확장이 끝난 창에서만 반복 범위를 늘린다.
+void extend_flag_refresh(Registers& r) noexcept {
+    if (r.rbp == FIRST_EXTRA && get<int>(r.rdi + 0x150) == state->slot_count)
+        r.rbp += state->extra;
+}
+
+// 입력 그룹 등록과 전체 도시 목록 작성은 빈 항목을 건너뛰지 않는다.
+bool flags_ready(std::uintptr_t dialog) noexcept {
+    if (get<int>(dialog + 0x150) != state->slot_count)
+        return false;
+    for (const auto& extra : state->extras)
+        if (!get<std::uintptr_t>(dialog + FLAG_ARRAY + extra.id * 8) || !city_object(extra.id))
+            return false;
+    return true;
+}
+
+void extend_flag_group(Registers& r) noexcept {
+    if (r.rdi == FIRST_EXTRA && flags_ready(r.r15))
+        r.rdi += state->extra;
+}
+
+void extend_all_cities(Registers& r) noexcept {
+    if (r.r14 == FIRST_EXTRA && flags_ready(r.r13))
+        r.r14 += state->extra;
+}
+
+void select_map_anchor(Registers& r) {
+    const int id = static_cast<int>(r.r13);
+    if (id >= FIRST_EXTRA && id < FIRST_EXTRA + state->extra)
+        r.rdx = anchor_slot(id);
 }
 
 // 출진 연출: 다음 시각이 1을 넘으면 바로 다음 단계로 가므로, 더한 도시가 낀 행군은 시각 1에서 한 번 더 그린다.
@@ -365,7 +384,7 @@ std::uintptr_t list_show(ARGS) {
                     reinterpret_cast<void (*)(std::uintptr_t)>(get<std::uintptr_t>(fn(LOCK_FN)))(mutex);
                 for (const ExtraCity& extra : state->extras) {
                     const std::uintptr_t city = city_object(extra.id);
-                    if (!city)
+                    if (!city || !get<std::uintptr_t>(a + FLAG_ARRAY + extra.id * 8))
                         continue;
                     const auto entry = reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, unsigned, std::uint8_t)>(
                         fn(APPEND_CITY))(pool_base, id, 1);
@@ -374,9 +393,11 @@ std::uintptr_t list_show(ARGS) {
                 }
                 if (lock)
                     reinterpret_cast<void (*)(std::uintptr_t)>(get<std::uintptr_t>(fn(UNLOCK_FN)))(mutex);
-                for (const ExtraCity& extra : state->extras)
-                    if (const auto flag = get<std::uintptr_t>(a + FLAG_ARRAY + extra.id * 8))
+                for (const ExtraCity& extra : state->extras) {
+                    const auto flag = get<std::uintptr_t>(a + FLAG_ARRAY + extra.id * 8);
+                    if (flag)
                         put<std::uint32_t>(flag + 0x40, get<std::uint32_t>(flag + 0x40) | 8);
+                }
             }
         }
     }
@@ -386,7 +407,7 @@ std::uintptr_t list_show(ARGS) {
 // 원래 색칠은 영역도 켠다. 창을 짓는 동안 더한 도시의 색·보임을 기억했다가 지은 뒤 다시 건다.
 void remember_area(std::uintptr_t dialog, std::uintptr_t id_arg, std::uintptr_t value, bool tint) {
     const int id = static_cast<int>(id_arg & 0xFF);
-    if (id < FIRST_EXTRA)
+    if (id < FIRST_EXTRA || id >= FIRST_EXTRA + state->extra)
         return;
     std::lock_guard guard(state->mutex);
     const auto found = state->pending.find(dialog);
@@ -413,7 +434,7 @@ bool build_extra_cities(std::uintptr_t dialog) {
     const auto records = get<std::uintptr_t>(collection);
     const auto array = get<std::uintptr_t>(collection + 8);
     const int count = get<std::int32_t>(collection + 0x10);
-    if (count != STOCK_SLOT_COUNT)
+    if (count != STOCK_SLOT_COUNT || !records || !array)
         return false;
     for (const int i : {19, 20, 30, 122, 123, 133, 210, 211, 212})
         if (!slot_at(array, i)) {
@@ -480,6 +501,8 @@ bool build_extra_cities(std::uintptr_t dialog) {
     auto* new_records = static_cast<std::uint8_t*>(allocate(heap, 0x37, state->slot_count * 0x60));
     auto* new_array = static_cast<std::uint8_t*>(allocate(heap, 0x37, state->slot_count * 8));
     if (!new_records || !new_array) {
+        if (new_array)
+            layout_free(new_array);
         if (new_records)
             layout_free(new_records);
         report("지도 칸 모음 자리를 받지 못했습니다.");
@@ -520,11 +543,22 @@ bool build_extra_cities(std::uintptr_t dialog) {
         reported = true;
         report("중간 지도 창에 더한 도시 칸 " + std::to_string(state->slot_count - STOCK_SLOT_COUNT) + "개를 만들었습니다.");
     }
-    if (get<std::uintptr_t>(dialog + FLAG_ARRAY + 51 * 8))
-        for (const ExtraCity& extra : state->extras)
-            if (const std::uintptr_t city = city_object(extra.id))
-                make_flag(dialog, extra, city);
     return true;
+}
+
+// 자체 깃발 창은 원본 51번 등록 직후, 첫 갱신 전에 칸을 늘린다.
+// 원본 루프가 생성·도시 연결·입력 번호(id-1)·이벤트 등록까지 한 번씩 수행한다.
+void extend_map_flags(Registers& r) noexcept {
+    if (r.rdi != FIRST_EXTRA - 1 || r.r12 != FIRST_EXTRA)
+        return;
+    try {
+        if (build_extra_cities(r.r15)) {
+            reserve(r.r15, 64ull * state->extra);
+            r.r12 += state->extra;
+        }
+    } catch (...) {
+        // 원본 반복 범위를 유지한다. build_map에서 미완료 상태를 정리한다.
+    }
 }
 
 std::uintptr_t build_map(ARGS) {
@@ -535,7 +569,7 @@ std::uintptr_t build_map(ARGS) {
     const std::uintptr_t result = FORWARD(original_build);
     bool built = false;
     try {
-        built = build_extra_cities(a);
+        built = get<std::uint8_t>(a + 0x21B) ? get<int>(a + 0x150) == state->slot_count : build_extra_cities(a);
     } catch (...) {
         built = false;
     }
@@ -625,6 +659,29 @@ void occupation_position(Registers& r) {
     for (int i = 0; i < 3; ++i)
         if (std::isfinite(wanted[i]))
             put<float>(r.rdx + i * 4, wanted[i]);
+}
+
+// 깃발 갱신(1537960)은 지도 창의 깃발 배열(+0x500)에서 도시 번호로 꺼낸 깃발을 받는다.
+// 더한 도시 깃발이 없는 창이면 빈 값이 와서 +0x150 을 읽다 튕긴다(출진 직후). 빈 깃발이면 아무것도 하지 않는다.
+Fn2 original_flag_update = nullptr;
+std::uintptr_t flag_update(ARGS) {
+    if (!a) {
+        static std::atomic<int> reported{0};
+        if (reported.fetch_add(1) < 4)
+            report("빈 깃발 갱신을 건너뜁니다: 부른 곳 "
+                + std::to_string(reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - state->module));
+        return 0;
+    }
+    return FORWARD(original_flag_update);
+}
+
+// 개관의 비트 연산 직후 RAX는 폐기된다. 미등록 도시의 경우 이 쓰기만
+// 스레드별 임시 공간에 격리하고, 창이나 깃발 배열에는 포인터를 넣지 않는다.
+void empty_flag_mark(Registers& r) noexcept {
+    if (!r.rax) {
+        thread_local std::uint32_t ignored[0x40 / sizeof(std::uint32_t) + 1]{};
+        r.rax = reinterpret_cast<std::uintptr_t>(ignored);
+    }
 }
 
 // 세력 색·칸 켜고 끄기(1691EB0)는 도시마다 1바이트 표시를 스택(rbp-0x11, 51칸)에 두고, 뒤 5바이트 너머가 쿠키다.
@@ -889,11 +946,26 @@ bool install_city_map(std::uintptr_t module, int extra_count, const std::filesys
         log("도시별 수 배열을 읽는 자리의 원래 바이트가 다릅니다.");
         return false;
     }
-    std::vector<MidHook> mids(3);
+    std::vector<MidHook> mids(18);
     if (!prepare_mid_hook(module, OCCUPY_BEGIN, {0xE8, 0x12, 0xCA, 0xF2, 0xFF}, occupation_begin, mids[0])
         || !prepare_mid_hook(module, OCCUPY_PAINT, {0x80, 0xBD, 0xD9, 0x69, 0x21, 0x00, 0x00}, occupation_paint, mids[1])
-        || !prepare_mid_hook(module, OCCUPY_POSITION, {0xE8, 0x12, 0x39, 0x7A, 0x00}, occupation_position, mids[2])) {
-        log("점령 연출 자리의 원래 바이트가 다릅니다.");
+        || !prepare_mid_hook(module, OCCUPY_POSITION, {0xE8, 0x12, 0x39, 0x7A, 0x00}, occupation_position, mids[2])
+        || !prepare_mid_hook(module, 0x1BD94C8, {0x83, 0x48, 0x40, 0x08, 0x48, 0x8B, 0x5B, 0x08}, empty_flag_mark, mids[3])
+        || !prepare_mid_hook(module, 0x1BD91CE, {0x81, 0x48, 0x40, 0x80, 0, 0, 0}, empty_flag_mark, mids[4])
+        || !prepare_mid_hook(module, 0x1BD91E2, {0x81, 0x48, 0x40, 0x80, 0, 0, 0}, empty_flag_mark, mids[5])
+        || !prepare_mid_hook(module, 0x1BD91FF, {0x81, 0x60, 0x40, 0x7F, 0xFF, 0xFF, 0xFF}, empty_flag_mark, mids[6])
+        || !prepare_mid_hook(module, 0x1648CE1, {0x4C, 0x8B, 0xCF, 0x45, 0x33, 0xC0}, reserve_war_flags, mids[7])
+        || !prepare_mid_hook(module, 0x1655101, {0x48, 0x89, 0x78, 0xE0, 0x0F, 0xB6, 0xD3}, extend_war_binding, mids[8])
+        || !prepare_mid_hook(module, 0x165512E, {0x48, 0x8B, 0x8C, 0xF8, 0xA0, 0x06, 0, 0}, select_war_anchor, mids[9])
+        || !prepare_mid_hook(module, 0x165661D, {0xFF, 0xC7, 0x8B, 0xF7, 0x41, 0x3B, 0xFC}, extend_map_flags, mids[10])
+        || !prepare_mid_hook(module, 0x1656429, {0x49, 0x8D, 0x8F, 0x40, 1, 0, 0}, select_map_anchor, mids[11])
+        || !prepare_mid_hook(module, 0x1655364, {0x48, 0x89, 0x74, 0x24, 0x20}, extend_flag_refresh, mids[12])
+        || !prepare_mid_hook(module, 0x165573F, {0x48, 0x89, 0x74, 0x24, 0x30}, extend_flag_refresh, mids[13])
+        || !prepare_mid_hook(module, 0x1655385, {0x48, 0x8B, 0x8C, 0xF0, 0xA0, 6, 0, 0}, select_refresh_anchor, mids[14])
+        || !prepare_mid_hook(module, 0x1655765, {0x48, 0x8B, 0x8C, 0xF0, 0xA0, 6, 0, 0}, select_refresh_anchor, mids[15])
+        || !prepare_mid_hook(module, 0x1656A7B, {0x0F, 0x1F, 0x44, 0, 0}, extend_flag_group, mids[16])
+        || !prepare_mid_hook(module, 0x1655DC8, {0xB1, 1, 0x66, 0x0F, 0x1F, 0x44, 0, 0}, extend_all_cities, mids[17])) {
+        log("점령 또는 도시 깃발 훅을 준비하지 못했습니다.");
         return false;
     }
 
@@ -911,10 +983,10 @@ bool install_city_map(std::uintptr_t module, int extra_count, const std::filesys
         {WAR_CTOR, reinterpret_cast<void*>(&war_ctor), &original_war_ctor},
         {WAR_PHASE, reinterpret_cast<void*>(&war_phase), &original_war_phase},
         {LIST_SHOW, reinterpret_cast<void*>(&list_show), &original_list_show},
-        {FLAG_PLACE, reinterpret_cast<void*>(&flag_place), &original_flag_place},
         {TINT, reinterpret_cast<void*>(&tint), &original_tint},
         {SHOW_AREA, reinterpret_cast<void*>(&show_area), &original_show_area},
         {CITY_COUNTS, reinterpret_cast<void*>(&city_counts), &original_city_counts},
+        {0x1537960, reinterpret_cast<void*>(&flag_update), &original_flag_update},
     };
     for (const HookSpec& hook : hooks)
         if (MH_CreateHook(reinterpret_cast<void*>(module + hook.rva), hook.detour,
