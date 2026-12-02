@@ -57,7 +57,7 @@ struct AiBattleMap {
     for (const int next : geometry->cells[index].neighbors) {
       if (next < 0)
         continue;
-      auto *occupant = native_field<void *>(static_cast<std::byte *>(geometry->tiles) + next * 0x40, 0x18);
+      auto *occupant = native_field<void *>(geometry->source.tile(next), 0x18);
       if (occupant && reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(occupant) != own_side)
         return true;
     }
@@ -92,7 +92,7 @@ struct AiBattleMap {
           continue;
         auto &node = route.nodes[next];
         if (node.terrain < 0) {
-          auto *tile = static_cast<std::byte *>(geometry->tiles) + next * 0x40;
+          auto *tile = geometry->source.tile(next);
           // 탐색 예산 안의 이웃 칸만 읽고, 같은 칸의 원본 통행 판정은 한 번만 호출한다.
           node.terrain = reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1D76440)(tile, unit.object)
             ? reinterpret_cast<std::uint8_t (*)(void *, void *)>(native_ui_module + 0x1D73E00)(tile, unit.object) : 255;
@@ -308,6 +308,14 @@ void reset_ai_battle_runtime() {
   ai_battle_role_root = nullptr;
 }
 
+AiBattleTiles ai_battle_tiles(void *terrain) {
+  if (!terrain)
+    return {};
+  return {native_field<std::byte *>(terrain, 0x1A0), native_field<std::byte *>(terrain, 0x20),
+          native_field<std::byte *>(terrain, 0x28), native_field<int>(terrain, 0x14),
+          native_field<int>(terrain, 0x18), native_field<int>(terrain, 0x198)};
+}
+
 bool ai_read_battle_map(AiBattleMap &map, void *context, void *brain, void *actor) {
   auto *model = native_field<void *>(actor, 8);
   map.context = context;
@@ -321,28 +329,15 @@ bool ai_read_battle_map(AiBattleMap &map, void *context, void *brain, void *acto
   map.full_sight = map.defender && ai_battle_sight_enabled.load(std::memory_order_relaxed);
   auto *services = native_field<void *>(map.root, 0x50);
   auto *terrain_map = native_field<void *>(services, 0x18);
-  auto *tiles = native_field<void *>(terrain_map, 0x1A0);
-  const auto tile_count = native_field<std::uint32_t>(terrain_map, 0x198);
-  if (!tiles || !tile_count || tile_count > 20000) {
-    ai_battle_diag(L"읽기 실패 지형 칸 " + std::to_wstring(tile_count));
-    return false;
-  }
+  const auto table = ai_battle_tiles(terrain_map);
   if (ai_battle_role_session != battle_session_id || ai_battle_role_root != map.root)
     reset_ai_battle_runtime();
   ai_battle_role_session = battle_session_id;
   ai_battle_role_root = map.root;
-  if (ai_battle_geometry.tiles != tiles || ai_battle_geometry.cells.size() != tile_count) {
-    auto &geometry = ai_battle_geometry;
-    geometry = {};
-    geometry.tiles = tiles;
-    geometry.cells.resize(tile_count);
-    for (std::uint32_t index = 0; index < tile_count; ++index)
-      geometry.cells[index].point = native_field<AiBattlePoint>(static_cast<std::byte *>(tiles) + index * 0x40, 8);
-    if (!geometry.connect()) {
-      geometry = {};
-      ai_battle_diag(L"전장 지형 좌표 확인 실패, 원본 판단 유지");
-      return false;
-    }
+  if ((ai_battle_geometry.cells.empty() || ai_battle_geometry.source != table) &&
+      !ai_battle_geometry.connect(table)) {
+    ai_battle_diag(L"전장 원본 좌표 확인 실패, 원본 판단 유지");
+    return false;
   }
   map.geometry = &ai_battle_geometry;
   auto *collection = native_field<void *>(services, 0x108);
@@ -514,7 +509,7 @@ void ai_battle_dump_layout(const AiBattleMap &map, const AiBattleUnit &actor) {
         row += L' ';
         continue;
       }
-      auto *tile = static_cast<std::byte *>(map.geometry->tiles) + at * 0x40;
+      auto *tile = map.geometry->source.tile(at);
       row += reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1D76440)(tile, actor.object) ? L'.' : L'#';
     }
     log_trait(L"전장 배치 지형 " + std::to_wstring(y) + L" " + row);
@@ -1279,8 +1274,8 @@ void *ai_battle_set_destination(void *move, void *out, const AiBattlePoint *dest
       if (cost == 0 || cost == 0xFFFF || (*reinterpret_cast<std::uint8_t *>(entry + 2) & 3) || cost > limit)
         continue;
       // 다른 부대가 선 칸은 목적지가 될 수 없다(지형 칸 +0x18 점유 부대).
-      if (const int at = geometry.tiles ? geometry.find({x, y}) : -1; at >= 0) {
-        auto *occupant = native_field<void *>(static_cast<std::byte *>(geometry.tiles) + at * 0x40, 0x18);
+      if (const int at = geometry.find({x, y}); at >= 0) {
+        auto *occupant = native_field<void *>(geometry.source.tile(at), 0x18);
         if (occupant && occupant != owner)
           continue;
       }
@@ -1444,24 +1439,21 @@ std::uint64_t ai_battle_placement(void *unit) {
   if (commander && native_field<std::uintptr_t>(commander, 0) == native_ui_module + 0x2718188 &&
       reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1E3A770)(commander))
     center = native_field<AiBattlePoint>(native_field<void *>(commander, 8), 0x48);
-  auto *tiles = native_field<std::byte *>(map, 0x1A0);
-  const auto count = native_field<std::uint32_t>(map, 0x198);
-  if (!tiles || !count || count > 20000)
-    return original(unit);
-  const auto layout = ai_battle_layout(static_cast<int>(count), [&](int i) {
-    return native_field<AiBattlePoint>(tiles + i * 0x40, 8);
-  });
-  if (layout == AiBattleLayout::unknown)
+  const auto table = ai_battle_tiles(map);
+  if (!table.valid() || table.find(center) < 0)
     return original(unit);
   void *chosen = nullptr;
   int nearest = 6;
-  for (std::uint32_t index = 0; index < count; ++index) {
-    auto *tile = tiles + index * 0x40;
-    const int distance = ai_battle_distance(center, ai_battle_tile_point(native_field<AiBattlePoint>(tile, 8), layout));
+  for (int index = 0; index < table.count; ++index) {
+    AiBattlePoint point;
+    auto *info = table.read(index, point);
+    if (!info)
+      return original(unit);
+    auto *tile = table.tile(index);
+    const int distance = ai_battle_distance(center, point);
     if (distance < 1 || distance >= nearest || native_field<void *>(tile, 0x18) || native_field<void *>(tile, 0x20))
       continue;
-    auto *info = native_field<void *>(tile, 0);
-    if (info && native_field<std::uint8_t>(info, 9) != 10 &&
+    if (native_field<std::uint8_t>(info, 9) != 10 &&
         reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1D76440)(tile, unit)) {
       chosen = info;
       nearest = distance;
