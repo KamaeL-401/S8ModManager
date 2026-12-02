@@ -2,9 +2,13 @@
 
 #include <nlohmann/json.hpp>
 
+#include <winevt.h>
+
 #include <fstream>
 #include <regex>
 #include <thread>
+
+#pragma comment(lib, "wevtapi.lib")
 
 namespace s8::updater {
 namespace {
@@ -38,13 +42,13 @@ std::string to_utf8(std::wstring_view text) {
 }
 
 // The last part of a log, cut on a whole UTF-8 character.
-std::wstring log_tail(const fs::path &file) {
+std::wstring log_tail(const fs::path &file, std::size_t limit = log_tail_bytes) {
     std::ifstream in(file, std::ios::binary);
     if (!in)
         return {};
     in.seekg(0, std::ios::end);
     const auto size = static_cast<std::size_t>(in.tellg());
-    const auto start = size > log_tail_bytes ? size - log_tail_bytes : 0;
+    const auto start = size > limit ? size - limit : 0;
     in.seekg(static_cast<std::streamoff>(start));
     std::string bytes(size - start, '\0');
     in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -97,6 +101,45 @@ std::wstring with_crlf(const std::wstring &text) {
     return out;
 }
 
+// Windows' own record of the game ending badly (1000 crash, 1002 "not responding"), from the
+// last three days: it also covers a crash before the manager loaded and a kill after a hang.
+constexpr int max_windows_events = 5;
+constexpr std::size_t windows_event_chars = 360;
+constexpr std::size_t windows_events_reserve = 3000; // bytes taken from mod_manager.log's tail for these
+
+std::wstring windows_events() {
+    const EVT_HANDLE query = EvtQuery(nullptr, L"Application",
+                                      L"*[System[(EventID=1000 or EventID=1002) and "
+                                      L"TimeCreated[timediff(@SystemTime) <= 259200000]]]",
+                                      EvtQueryChannelPath | EvtQueryReverseDirection);
+    if (!query)
+        return {};
+    std::wstring text;
+    int found = 0;
+    EVT_HANDLE events[16]{};
+    DWORD returned = 0;
+    while (found < max_windows_events && EvtNext(query, 16, events, 0, 0, &returned)) {
+        for (DWORD index = 0; index < returned; ++index) {
+            DWORD used = 0;
+            std::wstring message(4096, L'\0');
+            const bool formatted = EvtFormatMessage(nullptr, events[index], 0, 0, nullptr, EvtFormatMessageEvent,
+                                                    static_cast<DWORD>(message.size()), message.data(), &used);
+            EvtClose(events[index]);
+            if (!formatted || found >= max_windows_events)
+                continue;
+            message.resize(used ? used - 1 : 0);
+            if (message.find(L"SAN8RPK") == std::wstring::npos)
+                continue;
+            std::replace(message.begin(), message.end(), L'\r', L' ');
+            std::replace(message.begin(), message.end(), L'\n', L' ');
+            text += message.substr(0, windows_event_chars) + L"\n";
+            ++found;
+        }
+    }
+    EvtClose(query);
+    return text.empty() ? text : L"----- 윈도우 오류 기록(최근 3일, 최신순) -----\n" + text + L"-----\n";
+}
+
 struct Report {
     HWND window = nullptr, owner = nullptr, text = nullptr, send = nullptr;
     std::string manager;
@@ -122,9 +165,16 @@ void read_report(Report &state, const fs::path &game) {
     }
     const std::pair<const char *, fs::path> files[] = {{"mod_manager.log", game / L"scripts" / L"mod_manager.log"},
                                                        {"update.log", game / L"scripts" / L"update" / L"update.log"}};
-    for (const auto &[name, file] : files)
-        if (auto text = log_tail(file); !text.empty())
+    // The relay keeps the start of each log, so Windows' record goes first and the tail shrinks for it.
+    const auto events = windows_events();
+    for (const auto &[name, file] : files) {
+        const bool first = &file == &files[0].second;
+        auto text = log_tail(file, first && !events.empty() ? log_tail_bytes - windows_events_reserve : log_tail_bytes);
+        if (first)
+            text = events + text;
+        if (!text.empty())
             state.logs.emplace_back(name, mask(std::move(text)));
+    }
 }
 
 std::wstring preview(const Report &state) {
