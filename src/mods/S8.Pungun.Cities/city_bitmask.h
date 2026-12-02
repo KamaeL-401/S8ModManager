@@ -1,0 +1,15 @@
+#pragma once
+
+#include "city_expansion.h"
+
+namespace s8::pungun::cities {
+
+// 뿌리+0x1E4A10 의 칸 1~5 비트 묶음(u64, 비트 = 도시 번호-1)은 64번까지만 담는다.
+// 65번은 경계(0x3F)에서 빠지므로, 묶음을 다루는 함수 둘과 같은 일을 하는 안쪽 코드 넷에 손잡이를 끼워
+// 65번 비트만 따로 둔 칸 다섯에 넣고 뺀다. 그 칸은 저장되지 않는다.
+bool install_city_bitmask(std::uintptr_t module, const Log& log);
+
+// 새 시나리오를 연 뒤 부른다. 65번 칸을 비운다.
+void reset_city_bitmask();
+
+} // namespace s8::pungun::cities

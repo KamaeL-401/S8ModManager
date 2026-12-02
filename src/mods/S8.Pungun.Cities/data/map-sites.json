@@ -1,0 +1,2090 @@
+[
+ {
+  "rva": 6826256,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map loop"
+ },
+ {
+  "rva": 6826266,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rbp, qword ptr [rdx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 19652738,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 19661983,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 19674491,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 20229876,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20229889,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20229908,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20229918,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20229986,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230027,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230037,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230148,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230158,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230200,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230210,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230344,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230359,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230481,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230500,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230740,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230750,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230804,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230814,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20230973,
+  "size": 4,
+  "from": 416,
+  "to": 896,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20239071,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20239198,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20239576,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20239757,
+  "size": 4,
+  "from": 416,
+  "to": 896,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20239764,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240129,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240156,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240166,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240254,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240465,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240491,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240680,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240808,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240839,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240849,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240954,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 20240964,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 20651586,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 20731751,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 20934552,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 21134361,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r15 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 21227769,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r15 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23358269,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23358290,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rax + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23358602,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23358623,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rax + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23358816,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23358837,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rax + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23358871,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23358888,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rdi, qword ptr [rax + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23359772,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map loop"
+ },
+ {
+  "rva": 23359789,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov r14, qword ptr [rax + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23365264,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23365285,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rax + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23365748,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "map outer loop mov dword ptr [rsp + 0x34], 0x34"
+ },
+ {
+  "rva": 23365783,
+  "size": 4,
+  "from": 448,
+  "to": 888,
+  "step": 0,
+  "why": "map outer mov rcx, qword ptr [rdi + rcx*8 + 0x1c0]"
+ },
+ {
+  "rva": 23365924,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "map outer loop mov dword ptr [rsp + 0x34], 0x34"
+ },
+ {
+  "rva": 23365959,
+  "size": 4,
+  "from": 448,
+  "to": 888,
+  "step": 0,
+  "why": "map outer mov rcx, qword ptr [rdi + rcx*8 + 0x1c0]"
+ },
+ {
+  "rva": 23366294,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "map loop"
+ },
+ {
+  "rva": 23366330,
+  "size": 4,
+  "from": 448,
+  "to": 888,
+  "step": 0,
+  "why": "map loop"
+ },
+ {
+  "rva": 23366351,
+  "size": 4,
+  "from": 448,
+  "to": 888,
+  "step": 0,
+  "why": "map loop"
+ },
+ {
+  "rva": 23366373,
+  "size": 4,
+  "from": 448,
+  "to": 888,
+  "step": 0,
+  "why": "map loop"
+ },
+ {
+  "rva": 23366778,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "map outer loop mov dword ptr [rsp + 0x54], 0x34"
+ },
+ {
+  "rva": 23366877,
+  "size": 4,
+  "from": 448,
+  "to": 888,
+  "step": 0,
+  "why": "map outer mov qword ptr [rdi + r14*8 + 0x1c0], rcx"
+ },
+ {
+  "rva": 23366936,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1648D2C"
+ },
+ {
+  "rva": 23367038,
+  "size": 4,
+  "from": 456,
+  "to": 896,
+  "step": 0,
+  "why": "map outer lea rdx, [rdi + 0x1c8]"
+ },
+ {
+  "rva": 23379115,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23379129,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r8 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23388925,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [rcx + 0x2f8]"
+ },
+ {
+  "rva": 23388934,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23388939,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov esi, 0x33"
+ },
+ {
+  "rva": 23389063,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [rcx + 0x2f8]"
+ },
+ {
+  "rva": 23389072,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23389077,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov esi, 0x33"
+ },
+ {
+  "rva": 23389874,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [rcx + 0x2f8]"
+ },
+ {
+  "rva": 23389883,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23389888,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov esi, 0x33"
+ },
+ {
+  "rva": 23390374,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov r13d, 0x33"
+ },
+ {
+  "rva": 23390381,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [r14 + 0x2f8]"
+ },
+ {
+  "rva": 23390394,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23390779,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [r14 + 0x2f8]"
+ },
+ {
+  "rva": 23391154,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23393315,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rdx, qword ptr [r15 + r8*8 + 0x2f0]"
+ },
+ {
+  "rva": 23393360,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r15 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23393499,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23393509,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rdi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23394429,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [rcx + 0x2f8]"
+ },
+ {
+  "rva": 23394438,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23394443,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov ebp, 0x33"
+ },
+ {
+  "rva": 23394599,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [rcx + 0x2f8]"
+ },
+ {
+  "rva": 23394608,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23394613,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov esi, 0x33"
+ },
+ {
+  "rva": 23394896,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23394913,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23394996,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map flag cmp al, 0x32"
+ },
+ {
+  "rva": 23395006,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rcx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23395435,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23395508,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23396455,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [rcx + 0x2f8]"
+ },
+ {
+  "rva": 23396464,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23396469,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov esi, 0x33"
+ },
+ {
+  "rva": 23396749,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [rcx + 0x2f8]"
+ },
+ {
+  "rva": 23396758,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23396763,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov esi, 0x33"
+ },
+ {
+  "rva": 23396956,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rdi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23399678,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rbp + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23399716,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rbp + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23400754,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23400877,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23400887,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rdx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23400920,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rdi, [rsi + 0x2f8]"
+ },
+ {
+  "rva": 23400926,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map loop mov r13d, 0x33"
+ },
+ {
+  "rva": 23400933,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map loop lea r14, [rdi + 0x198]"
+ },
+ {
+  "rva": 23401685,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23401698,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rdx, qword ptr [rbx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23403388,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23403398,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rdi, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23403723,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23403733,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rdi, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23406580,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map road pair"
+ },
+ {
+  "rva": 23406591,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23406619,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23406634,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov r9, qword ptr [rbx + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23406647,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23406662,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov r8, qword ptr [rbx + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23410532,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map road pair"
+ },
+ {
+  "rva": 23410543,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23410571,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23410586,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov r9, qword ptr [rbx + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23410599,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23410614,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov r8, qword ptr [rbx + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23412238,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rbp + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23412375,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rcx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23412602,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23412612,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [rdi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23412660,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map flag cmp al, 0x32"
+ },
+ {
+  "rva": 23412673,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [rcx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23412692,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map flag cmp al, 0x32"
+ },
+ {
+  "rva": 23412705,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [rcx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23412989,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rsi, qword ptr [rcx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23414267,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov r15, qword ptr [r13 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417208,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov qword ptr [rsi + rdi*8 + 0x2f0], r9"
+ },
+ {
+  "rva": 23417226,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rdi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417266,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rdi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417282,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rdi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417297,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rdi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417342,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rdi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417387,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rdi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417432,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rdi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417477,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [rsi + rdi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23417719,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag cmp qword ptr [rdi + rsi*8 + 0x2f0], 0"
+ },
+ {
+  "rva": 23417766,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rdi + rsi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23418711,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag cmp qword ptr [rdi + rsi*8 + 0x2f0], 0"
+ },
+ {
+  "rva": 23418758,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rdi + rsi*8 + 0x2f0]"
+ },
+ {
+  "rva": 23419695,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "map flag mov dword ptr [rsp + 0x94], 0x34"
+ },
+ {
+  "rva": 23419744,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r15 + r13 + 0x2f0]"
+ },
+ {
+  "rva": 23419774,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [r15 + r13 + 0x2f0]"
+ },
+ {
+  "rva": 23419830,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov r15, qword ptr [r15 + r13 + 0x2f0]"
+ },
+ {
+  "rva": 23420632,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [r13 + 0x2f8]"
+ },
+ {
+  "rva": 23420639,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23420645,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov r14d, 0x33"
+ },
+ {
+  "rva": 23421892,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag lea r14, [r15 + 0x2f0]"
+ },
+ {
+  "rva": 23422551,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov qword ptr [r15 + rcx*8 + 0x2f0], rsi"
+ },
+ {
+  "rva": 23423623,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rdx, qword ptr [r15 + rdx*8 + 0x2f0]"
+ },
+ {
+  "rva": 23638058,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23638068,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [rdi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23646558,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 168D172"
+ },
+ {
+  "rva": 23651892,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map flag mov ebp, 0x33"
+ },
+ {
+  "rva": 23651933,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [r15 + 0x2f8]"
+ },
+ {
+  "rva": 23651940,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map flag lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23652575,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23654985,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23666188,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 23666203,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r14 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23666237,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23666252,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map tint"
+ },
+ {
+  "rva": 23666264,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map tint"
+ },
+ {
+  "rva": 23666434,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23666735,
+  "size": 1,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23667141,
+  "size": 1,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23667182,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23667239,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23667467,
+  "size": 1,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 23670140,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r14 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 23670201,
+  "size": 4,
+  "from": 760,
+  "to": 1288,
+  "step": 0,
+  "why": "map flag lea rbx, [r14 + 0x2f8]"
+ },
+ {
+  "rva": 23670209,
+  "size": 4,
+  "from": 51,
+  "to": 52,
+  "step": 1,
+  "why": "map loop mov edi, 0x33"
+ },
+ {
+  "rva": 23670220,
+  "size": 4,
+  "from": 408,
+  "to": 416,
+  "step": 8,
+  "why": "map loop lea rax, [rbx + 0x198]"
+ },
+ {
+  "rva": 23670416,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r14 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 24604381,
+  "size": 1,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 24604409,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 24604432,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 24858149,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 24860409,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 24875344,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 24875982,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 24875999,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "force bound"
+ },
+ {
+  "rva": 26626061,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 26626075,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rcx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 26692109,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 26818777,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 26847306,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r14 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 26847994,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [r14 + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 26850986,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 26894778,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 26895546,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rcx, qword ptr [rsi + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 27392383,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27404911,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27458581,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27528305,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27651220,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 27651230,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 27665865,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27704457,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27744342,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27793430,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 27793460,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 27793470,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 27793527,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 27793556,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 27793566,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 27793866,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 27793876,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 27806098,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27865478,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 27962068,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 28043704,
+  "size": 4,
+  "from": 52,
+  "to": 53,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 28043736,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 28043746,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 28043826,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "minimap"
+ },
+ {
+  "rva": 28043836,
+  "size": 4,
+  "from": 408,
+  "to": 888,
+  "step": 0,
+  "why": "minimap"
+ },
+ {
+  "rva": 28413371,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1B18DCF"
+ },
+ {
+  "rva": 28452421,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 28454456,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1B22E4E"
+ },
+ {
+  "rva": 28454763,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 29200840,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 29200862,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [rdx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 29200876,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 29200891,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [rdx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 29201589,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map guard"
+ },
+ {
+  "rva": 29201604,
+  "size": 4,
+  "from": 752,
+  "to": 1280,
+  "step": 0,
+  "why": "map flag mov rax, qword ptr [rdx + rax*8 + 0x2f0]"
+ },
+ {
+  "rva": 29202916,
+  "size": 4,
+  "from": 888,
+  "to": 1320,
+  "step": 8,
+  "why": "map alloc MiddleMapWarLayout"
+ },
+ {
+  "rva": 29432549,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1C11AFA"
+ },
+ {
+  "rva": 29443898,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 29444484,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 29451047,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1C1633D"
+ },
+ {
+  "rva": 29500196,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 29504326,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1C23359"
+ },
+ {
+  "rva": 29636482,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 29659307,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1C490BE"
+ },
+ {
+  "rva": 29723993,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1C58D6F"
+ },
+ {
+  "rva": 29747670,
+  "size": 1,
+  "from": 50,
+  "to": 51,
+  "step": 1,
+  "why": "map tint"
+ },
+ {
+  "rva": 29774767,
+  "size": 4,
+  "from": 1280,
+  "to": 1712,
+  "step": 8,
+  "why": "map alloc MiddleMapLayout 1C653C2"
+ },
+ {
+  "rva": 30161754,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 30280237,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 30309436,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ },
+ {
+  "rva": 30346390,
+  "size": 4,
+  "from": 888,
+  "to": 1312,
+  "step": 8,
+  "why": "minimap"
+ }
+]

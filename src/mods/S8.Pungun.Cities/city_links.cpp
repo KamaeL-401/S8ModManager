@@ -1,0 +1,333 @@
+#include "city_links.h"
+
+#include "city_bitmask.h"
+#include "force_cities.h"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
+
+#include <MinHook.h>
+
+#include <array>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+
+#include "../../../third_party/nlohmann_json/single_include/nlohmann/json.hpp"
+
+namespace s8::pungun::cities {
+namespace {
+
+// 게임 판 1.0.1.17109 주소.
+constexpr std::uintptr_t ROOT_POINTER_RVA = 0x2E98BC8;
+constexpr std::uintptr_t TABLE_OFFSET = 0x3C21770; // city_expansion 이 옮긴 도시 표
+constexpr int FIRST_EXTRA = 52;
+constexpr int MAX_EXTRA = 44; // 옮긴 도시 표 96칸 - 52
+
+constexpr std::uintptr_t NEW_SCENARIO_RVA = 0x16C84F0;
+constexpr std::uintptr_t LOAD_SCENARIO_RVA = 0x16C8BD0;
+
+// CityData 칸
+constexpr std::uintptr_t CITY_DISPLAY = 0x0A;     // u16 표시 번호(번호+1)
+constexpr std::uintptr_t CITY_KIND = 0x10;        // 규모 정의
+constexpr std::uintptr_t CITY_PROVINCE = 0x18;    // 주
+constexpr std::uintptr_t CITY_NEIGHBOURS = 0x20;  // 이웃 6칸
+constexpr std::uintptr_t CITY_FIELD_FLAGS = 0x50; // 이웃별 전장 있음 6칸(u8)
+constexpr std::uintptr_t CITY_FIELDS = 0x58;      // 이웃별 전장 6칸
+constexpr std::uintptr_t CITY_DEFAULT_FIELD = 0x88;
+constexpr std::uintptr_t CITY_STATS = 0xC8;
+constexpr std::size_t CITY_STATS_SIZE = 0x20;
+constexpr int NEIGHBOUR_SLOTS = 6;
+
+// 도시 이름 글자: 공용 글자 표(2C64390) 머리 +0x10 시작, +0xA 칸 너비. 표시 번호 53 의 이름 칸이 9079.
+constexpr std::uintptr_t TEXT_TABLE_RVA = 0x2C64390;
+constexpr std::uint32_t CITY_NAME_TEXT_BASE = 9079 - 53;
+constexpr std::uintptr_t UI_OWNER_RVA = 0x14ED0; // 반환값 +0x118 이 UI 할당기
+constexpr std::uint32_t UI_TEXT_TAG = 0x35;
+
+// 도시 집합 등록부와 칸 받기 함수(11050(등록부, 집합 번호, 1)).
+constexpr std::uintptr_t CITY_SET_REGISTRY_RVA = 0x34C8620;
+constexpr std::uintptr_t CITY_SET_SLOT_RVA = 0x11050;
+
+using ScenarioFn = std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t);
+
+std::uintptr_t game = 0;
+std::vector<CityDefinition> cities;
+std::vector<wchar_t*> name_texts;
+Log write;
+ScenarioFn original_new = nullptr;
+ScenarioFn original_load = nullptr;
+
+template<typename T>
+T& at(std::uintptr_t address, std::uintptr_t offset = 0) {
+    return *reinterpret_cast<T*>(address + offset);
+}
+
+std::uintptr_t city(int id) {
+    const auto root = at<std::uintptr_t>(game + ROOT_POINTER_RVA);
+    return root ? at<std::uintptr_t>(root + TABLE_OFFSET + id * sizeof(void*)) : 0;
+}
+
+int slot_of(std::uintptr_t owner, std::uintptr_t other) {
+    for (int slot = 0; slot < NEIGHBOUR_SLOTS; ++slot)
+        if (at<std::uintptr_t>(owner, CITY_NEIGHBOURS + slot * 8) == other)
+            return slot;
+    return -1;
+}
+
+int free_slot(std::uintptr_t owner) { return slot_of(owner, 0); }
+
+// UI 할당기에서 글자 표 시작보다 뒤(32비트 거리 안)의 자리를 받아 이름을 쓴다. 한 번만 한다.
+wchar_t* name_text(std::size_t index, std::uintptr_t start) {
+    if (name_texts.size() > index && name_texts[index])
+        return name_texts[index];
+    struct Tag {
+        std::uint32_t kind;
+        std::uint32_t padding;
+        std::uint64_t zero;
+    };
+    using OwnerFn = std::uintptr_t (*)();
+    using AllocateFn = void* (*)(void*, std::size_t, Tag*);
+    void* allocator = at<void*>(reinterpret_cast<OwnerFn>(game + UI_OWNER_RVA)(), 0x118);
+    const auto allocate
+        = reinterpret_cast<AllocateFn>(at<std::uintptr_t>(at<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(allocator)), 0x28));
+    Tag tag{UI_TEXT_TAG, 0, 0};
+    wchar_t* text = nullptr;
+    for (int attempt = 0; attempt < 64 && !text; ++attempt) {
+        auto* candidate = static_cast<wchar_t*>(allocate(allocator, 64, &tag));
+        const auto address = reinterpret_cast<std::uintptr_t>(candidate);
+        if (candidate && address > start && address - start < 0xFFFFFFF0)
+            text = candidate;
+    }
+    if (!text)
+        return nullptr;
+    wcsncpy_s(text, 32, cities[index].name.c_str(), _TRUNCATE);
+    name_texts.resize(std::max(name_texts.size(), index + 1));
+    name_texts[index] = text;
+    return text;
+}
+
+void write_name(std::size_t index, std::uintptr_t extra) {
+    const auto head = at<std::uintptr_t>(game + TEXT_TABLE_RVA);
+    if (!head)
+        return;
+    const std::uintptr_t start = head + at<std::uint32_t>(head, 0x10);
+    const std::uint16_t width = at<std::uint16_t>(head, 0xA);
+    wchar_t* text = name_text(index, start);
+    if (!text) {
+        write("이름 글자 자리를 받지 못했습니다: " + std::to_string(FIRST_EXTRA + index));
+        return;
+    }
+    const auto display = static_cast<std::uint16_t>(FIRST_EXTRA + index + 1);
+    at<std::uint32_t>(start, (CITY_NAME_TEXT_BASE + display) * width)
+        = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(text) - start);
+    at<std::uint16_t>(extra, CITY_DISPLAY) = display;
+}
+
+// 이동·도시방침 후보는 도시 집합에서 나온다. 집합에는 1~51번만 있으므로 넣는다.
+void register_city(std::uintptr_t extra) {
+    const std::uintptr_t registry = game + CITY_SET_REGISTRY_RVA;
+    const auto root = at<std::uintptr_t>(game + ROOT_POINTER_RVA);
+    const std::uint32_t key = at<std::uint32_t>(at<std::uintptr_t>(root, 0x10));
+    for (auto node = at<std::uintptr_t>(at<std::uintptr_t>(registry, 0x10), key * 8); node; node = at<std::uintptr_t>(node, 8))
+        if (at<std::uintptr_t>(node) == extra)
+            return;
+    using SlotFn = std::uintptr_t* (*)(std::uintptr_t, std::uint32_t, std::uint8_t);
+    if (std::uintptr_t* slot = reinterpret_cast<SlotFn>(game + CITY_SET_SLOT_RVA)(registry, key, 1))
+        *slot = extra;
+}
+
+// 앞의 두 이웃 a·b 사이의 전장을 빌린다: 더한 도시의 a 쪽 칸에는 b 가 a 로 가는 전장을,
+// b 쪽 칸에는 a 가 b 로 가는 전장을 둔다. a·b 의 더한 도시 쪽 칸에는 각자의 전장을 둔다.
+void borrow_fields(std::uintptr_t extra, std::uintptr_t a, std::uintptr_t b) {
+    const int a_to_b = slot_of(a, b), b_to_a = slot_of(b, a);
+    const int extra_a = slot_of(extra, a), extra_b = slot_of(extra, b);
+    const int a_extra = slot_of(a, extra), b_extra = slot_of(b, extra);
+    if (a_to_b < 0 || b_to_a < 0 || extra_a < 0 || extra_b < 0 || a_extra < 0 || b_extra < 0)
+        return;
+    const auto field_a = at<std::uintptr_t>(a, CITY_FIELDS + a_to_b * 8);
+    const auto field_b = at<std::uintptr_t>(b, CITY_FIELDS + b_to_a * 8);
+    at<std::uintptr_t>(extra, CITY_FIELDS + extra_a * 8) = field_b;
+    at<std::uint8_t>(extra, CITY_FIELD_FLAGS + extra_a) = 1;
+    at<std::uintptr_t>(extra, CITY_FIELDS + extra_b * 8) = field_a;
+    at<std::uint8_t>(extra, CITY_FIELD_FLAGS + extra_b) = 1;
+    at<std::uintptr_t>(extra, CITY_DEFAULT_FIELD) = field_b;
+    at<std::uintptr_t>(a, CITY_FIELDS + a_extra * 8) = field_a;
+    at<std::uint8_t>(a, CITY_FIELD_FLAGS + a_extra) = 1;
+    at<std::uintptr_t>(b, CITY_FIELDS + b_extra * 8) = field_b;
+    at<std::uint8_t>(b, CITY_FIELD_FLAGS + b_extra) = 1;
+}
+
+bool is_extra(int id) { return id >= FIRST_EXTRA && id < FIRST_EXTRA + static_cast<int>(cities.size()); }
+
+// 전장을 빌릴 원래 도시 둘: 이웃 가운데 서로 이웃인 첫 짝.
+std::pair<int, int> field_pair(const CityDefinition& definition) {
+    for (std::size_t i = 0; i < definition.neighbours.size(); ++i)
+        for (std::size_t j = i + 1; j < definition.neighbours.size(); ++j) {
+            const int a = definition.neighbours[i], b = definition.neighbours[j];
+            if (is_extra(a) || is_extra(b) || !city(a) || !city(b))
+                continue;
+            if (slot_of(city(a), city(b)) >= 0 && slot_of(city(b), city(a)) >= 0)
+                return {a, b};
+        }
+    return {0, 0};
+}
+
+void restore_cities(bool new_game) {
+    std::string linked, failed;
+    // 도시 객체는 프로세스 내내 같으므로, 지난 판의 이웃·전장을 먼저 모두 비운다(더한 도시끼리 잇기 전에).
+    for (std::size_t index = 0; index < cities.size(); ++index) {
+        const std::uintptr_t extra = city(FIRST_EXTRA + static_cast<int>(index));
+        if (!extra)
+            continue;
+        std::memset(reinterpret_cast<void*>(extra + CITY_NEIGHBOURS), 0, NEIGHBOUR_SLOTS * 8);
+        std::memset(reinterpret_cast<void*>(extra + CITY_FIELD_FLAGS), 0, NEIGHBOUR_SLOTS);
+        std::memset(reinterpret_cast<void*>(extra + CITY_FIELDS), 0, NEIGHBOUR_SLOTS * 8);
+        at<std::uintptr_t>(extra, CITY_DEFAULT_FIELD) = 0;
+    }
+    for (std::size_t index = 0; index < cities.size(); ++index) {
+        const CityDefinition& definition = cities[index];
+        const int self = FIRST_EXTRA + static_cast<int>(index);
+        const std::uintptr_t extra = city(self);
+        if (!extra)
+            continue;
+        for (const int id : definition.neighbours) {
+            const std::uintptr_t other = city(id);
+            if (!other)
+                continue;
+            if (slot_of(extra, other) < 0) {
+                const int mine = free_slot(extra);
+                if (mine < 0) {
+                    failed += " " + std::to_string(self) + "-" + std::to_string(id);
+                    continue;
+                }
+                at<std::uintptr_t>(extra, CITY_NEIGHBOURS + mine * 8) = other;
+            }
+            if (slot_of(other, extra) < 0) {
+                const int free = free_slot(other);
+                if (free < 0) {
+                    failed += " " + std::to_string(id) + "-" + std::to_string(self);
+                    continue;
+                }
+                at<std::uintptr_t>(other, CITY_NEIGHBOURS + free * 8) = extra;
+            }
+            linked += " " + std::to_string(self) + "-" + std::to_string(id);
+        }
+        if (const auto [a, b] = field_pair(definition); a)
+            borrow_fields(extra, city(a), city(b));
+        if (const std::uintptr_t kind = city(definition.kind_from)) {
+            at<std::uintptr_t>(extra, CITY_KIND) = at<std::uintptr_t>(kind, CITY_KIND);
+            at<std::uintptr_t>(extra, CITY_PROVINCE) = at<std::uintptr_t>(kind, CITY_PROVINCE);
+        }
+        if (const std::uintptr_t stats = city(definition.stats_from); stats && new_game)
+            std::memcpy(reinterpret_cast<void*>(extra + CITY_STATS), reinterpret_cast<const void*>(stats + CITY_STATS),
+                CITY_STATS_SIZE);
+        write_name(index, extra);
+        register_city(extra);
+    }
+    // 전장이 없는 이음(더한 도시끼리, 또는 짝을 못 찾은 쪽)은 그 도시의 기본 전장을 양쪽에 둔다.
+    for (std::size_t index = 0; index < cities.size(); ++index) {
+        const std::uintptr_t extra = city(FIRST_EXTRA + static_cast<int>(index));
+        if (!extra)
+            continue;
+        for (int slot = 0; slot < NEIGHBOUR_SLOTS; ++slot) {
+            const auto other = at<std::uintptr_t>(extra, CITY_NEIGHBOURS + slot * 8);
+            if (!other || at<std::uintptr_t>(extra, CITY_FIELDS + slot * 8))
+                continue;
+            std::uintptr_t field = at<std::uintptr_t>(extra, CITY_DEFAULT_FIELD);
+            if (!field)
+                field = at<std::uintptr_t>(other, CITY_DEFAULT_FIELD);
+            if (!field)
+                continue;
+            at<std::uintptr_t>(extra, CITY_FIELDS + slot * 8) = field;
+            at<std::uint8_t>(extra, CITY_FIELD_FLAGS + slot) = 1;
+            if (const int back = slot_of(other, extra); back >= 0 && !at<std::uintptr_t>(other, CITY_FIELDS + back * 8)) {
+                at<std::uintptr_t>(other, CITY_FIELDS + back * 8) = field;
+                at<std::uint8_t>(other, CITY_FIELD_FLAGS + back) = 1;
+            }
+        }
+    }
+    if (new_game) {
+        reset_force_city_array();
+        reset_city_bitmask();
+    }
+    write(std::string(new_game ? "새 시나리오(16C84F0)" : "시나리오 자료 읽기(16C8BD0)") + " 뒤 더한 도시를 이었습니다:"
+        + linked + (failed.empty() ? "" : " / 빈 이웃 칸이 없어 못 이음:" + failed));
+}
+
+std::uintptr_t after_new(std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+    const std::uintptr_t result = original_new(a, b, c, d);
+    restore_cities(true);
+    return result;
+}
+
+std::uintptr_t after_load(std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+    const std::uintptr_t result = original_load(a, b, c, d);
+    restore_cities(false);
+    return result;
+}
+
+std::wstring widen(const std::string& text) {
+    const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    std::wstring wide(static_cast<std::size_t>(size), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), size);
+    return wide;
+}
+
+} // namespace
+
+std::vector<CityDefinition> load_city_definitions(const std::filesystem::path& file, const Log& log) {
+    std::ifstream stream(file, std::ios::binary);
+    std::stringstream buffer;
+    buffer << stream.rdbuf();
+    const auto root = nlohmann::json::parse(buffer.str(), nullptr, false);
+    std::vector<CityDefinition> result;
+    if (!root.is_object() || !root.contains("cities") || !root["cities"].is_array()) {
+        log("cities.json 을 읽지 못했습니다.");
+        return result;
+    }
+    for (const auto& item : root["cities"]) {
+        CityDefinition definition;
+        if (!item.is_object() || !item.contains("name") || !item["name"].is_string()) {
+            log("cities.json 에 이름 없는 도시가 있어 그만두었습니다.");
+            return {};
+        }
+        definition.name = widen(item["name"].get<std::string>());
+        if (item.contains("neighbours") && item["neighbours"].is_array())
+            for (const auto& id : item["neighbours"])
+                if (id.is_number_integer() && id.get<int>() >= 1 && id.get<int>() < FIRST_EXTRA + MAX_EXTRA)
+                    definition.neighbours.push_back(id.get<int>());
+        definition.kind_from = item.value("kindFrom", 0);
+        definition.stats_from = item.value("statsFrom", 0);
+        const auto& signboard = item.contains("signboard") ? item["signboard"] : nlohmann::json();
+        if (!signboard.is_array() || signboard.size() != 4) {
+            log("cities.json 의 도시에 작은 지도 간판 자리(signboard: x, y, 너비, 높이)가 없어 그만두었습니다.");
+            return {};
+        }
+        for (std::size_t index = 0; index < 4; ++index)
+            definition.signboard[index] = signboard[index].is_number_integer() ? signboard[index].get<int>() : 0;
+        result.push_back(std::move(definition));
+    }
+    return result;
+}
+
+bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> definitions, const Log& log) {
+    game = module;
+    cities = std::move(definitions);
+    write = log;
+    const MH_STATUS initialized = MH_Initialize();
+    if (initialized != MH_OK && initialized != MH_ERROR_ALREADY_INITIALIZED)
+        return false;
+    auto* new_target = reinterpret_cast<void*>(module + NEW_SCENARIO_RVA);
+    auto* load_target = reinterpret_cast<void*>(module + LOAD_SCENARIO_RVA);
+    if (MH_CreateHook(new_target, reinterpret_cast<void*>(&after_new), reinterpret_cast<void**>(&original_new)) != MH_OK
+        || MH_CreateHook(load_target, reinterpret_cast<void*>(&after_load), reinterpret_cast<void**>(&original_load)) != MH_OK
+        || MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
+        log("시나리오 훅을 걸지 못했습니다.");
+        return false;
+    }
+    return true;
+}
+
+} // namespace s8::pungun::cities

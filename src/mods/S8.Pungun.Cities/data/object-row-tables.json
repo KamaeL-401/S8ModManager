@@ -1,0 +1,1115 @@
+{
+ "class": "san8r::UserPersonData (RTTI 이름) — 전역 DataCenter(포인터 0x2E98BC8, 클래스 san8r::DataCenter, 가상표 0x26876B0, 생성자 0x16E59D0) 의 +0xD8 에 박힌 하위 객체(별도 할당 아님). 표1=객체+0x70, 표2=객체+0x2AC, 각 52행x11바이트(0x23C). DataCenter 기준으로는 +0x148 / +0x384 로도 접근됨",
+ "vtable": "0x26878a8",
+ "ctor": "0x1706370",
+ "init": "0x16ef1d0",
+ "size": "0x71f0",
+ "container": {
+  "class": "san8r::DataCenter",
+  "vtable": "0x26876b0",
+  "ctor": "0x16e59d0",
+  "size": "0x3c21770",
+  "global_ptr": "0x2e98bc8",
+  "sub_object_offset": "0xd8",
+  "new_layout_hint": {
+   "table1_root_offset": "0x3c21770",
+   "table2_root_offset": "0x3c21a3b",
+   "end": "0x3c21d06",
+   "alloc_size_rounded": "0x3c21d10",
+   "s_based_disp_formula": "새 변위 = (표 시작 DataCenter 오프셋 - 0xD8) + 열",
+   "root_based_disp_formula": "새 변위 = 표 시작 DataCenter 오프셋 + 열"
+  }
+ },
+ "alloc_sites": [
+  {
+   "rva": "0x16a6fd7",
+   "size": 4,
+   "original": "0x3c21770",
+   "role": "alloc",
+   "ins": "mov edx, 0x3c21770 @0x16a6fd6",
+   "note": "DataCenter 생성 할당 크기"
+  },
+  {
+   "rva": "0x58464a",
+   "size": 4,
+   "original": "0x3c21770",
+   "role": "free",
+   "ins": "mov edx, 0x3c21770 @0x584649",
+   "note": "DataCenter 소멸자(삭제 겸용) 해제 크기"
+  },
+  {
+   "rva": "0x1f8658c",
+   "size": 4,
+   "original": "0x3c21770",
+   "role": "free",
+   "ins": "mov edx, 0x3c21770 @0x1f8658b",
+   "note": "DataCenter 생성 실패 해제 처리(예외 풀기 조각) 해제 크기"
+  },
+  {
+   "rva": "0x593bc9",
+   "size": 4,
+   "original": "0x71f0",
+   "role": "S-size",
+   "ins": "mov edx, 0x71f0 @0x593bc8",
+   "note": "S(UserPersonData) 단독 삭제 크기 — 표를 꼬리로 옮기면 바꾸지 않음(참고)"
+  }
+ ],
+ "s_pointer_sites_do_not_patch": [
+  "0x13d5530",
+  "0x151b95c",
+  "0x1732181",
+  "0x1735980",
+  "0x1b5bd20",
+  "0x1b618ae",
+  "0x1748ef7",
+  "0x1789ce1"
+ ],
+ "sites": [
+  {
+   "rva": "0x13d6188",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x13d6186"
+  },
+  {
+   "rva": "0x13d619b",
+   "size": 1,
+   "original": "0x72",
+   "kind": "disp70",
+   "base": "S",
+   "col": 2,
+   "ins": "movzx r8d, byte ptr [rcx + rsi + 0x72] @0x13d6196"
+  },
+  {
+   "rva": "0x13d6268",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x13d6266"
+  },
+  {
+   "rva": "0x13d627b",
+   "size": 1,
+   "original": "0x73",
+   "kind": "disp70",
+   "base": "S",
+   "col": 3,
+   "ins": "movzx r8d, byte ptr [rcx + rsi + 0x73] @0x13d6276"
+  },
+  {
+   "rva": "0x13d6343",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x13d6341"
+  },
+  {
+   "rva": "0x13d6356",
+   "size": 1,
+   "original": "0x75",
+   "kind": "disp70",
+   "base": "S",
+   "col": 5,
+   "ins": "movzx r8d, byte ptr [rcx + rsi + 0x75] @0x13d6351"
+  },
+  {
+   "rva": "0x13d641e",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x13d641c"
+  },
+  {
+   "rva": "0x13d6431",
+   "size": 1,
+   "original": "0x76",
+   "kind": "disp70",
+   "base": "S",
+   "col": 6,
+   "ins": "movzx r8d, byte ptr [rcx + rsi + 0x76] @0x13d642c"
+  },
+  {
+   "rva": "0x13d64f9",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x13d64f7"
+  },
+  {
+   "rva": "0x13d650c",
+   "size": 1,
+   "original": "0x74",
+   "kind": "disp70",
+   "base": "S",
+   "col": 4,
+   "ins": "movzx r8d, byte ptr [rcx + rsi + 0x74] @0x13d6507"
+  },
+  {
+   "rva": "0x1479bba",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x1479bb8"
+  },
+  {
+   "rva": "0x1479bde",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "movzx r14d, byte ptr [rsi + rax + 0x148] @0x1479bd9"
+  },
+  {
+   "rva": "0x1479c05",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1479c03"
+  },
+  {
+   "rva": "0x1479c26",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "movzx esi, byte ptr [rsi + rax + 0x148] @0x1479c22"
+  },
+  {
+   "rva": "0x151ba17",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x151ba15"
+  },
+  {
+   "rva": "0x151ba24",
+   "size": 1,
+   "original": "0x72",
+   "kind": "disp70",
+   "base": "S",
+   "col": 2,
+   "ins": "cmp byte ptr [rax + rdi + 0x72], 0x64 @0x151ba21"
+  },
+  {
+   "rva": "0x151ba2a",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x151ba28"
+  },
+  {
+   "rva": "0x151ba34",
+   "size": 1,
+   "original": "0x73",
+   "kind": "disp70",
+   "base": "S",
+   "col": 3,
+   "ins": "cmp byte ptr [rax + rdi + 0x73], 0x64 @0x151ba31"
+  },
+  {
+   "rva": "0x151ba3a",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x151ba38"
+  },
+  {
+   "rva": "0x151ba44",
+   "size": 1,
+   "original": "0x75",
+   "kind": "disp70",
+   "base": "S",
+   "col": 5,
+   "ins": "cmp byte ptr [rax + rdi + 0x75], 0x64 @0x151ba41"
+  },
+  {
+   "rva": "0x151ba4a",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x151ba48"
+  },
+  {
+   "rva": "0x151ba54",
+   "size": 1,
+   "original": "0x76",
+   "kind": "disp70",
+   "base": "S",
+   "col": 6,
+   "ins": "cmp byte ptr [rax + rdi + 0x76], 0x64 @0x151ba51"
+  },
+  {
+   "rva": "0x151ba5a",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x151ba58"
+  },
+  {
+   "rva": "0x151ba64",
+   "size": 1,
+   "original": "0x74",
+   "kind": "disp70",
+   "base": "S",
+   "col": 4,
+   "ins": "cmp byte ptr [rax + rdi + 0x74], 0x64 @0x151ba61"
+  },
+  {
+   "rva": "0x1582d27",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1582d25"
+  },
+  {
+   "rva": "0x1582d3d",
+   "size": 4,
+   "original": "0x14b",
+   "kind": "disp70",
+   "base": "root",
+   "col": 3,
+   "ins": "movzx eax, byte ptr [rcx + rax + 0x14b] @0x1582d39"
+  },
+  {
+   "rva": "0x15ff73a",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r12d, 0x34 @0x15ff737"
+  },
+  {
+   "rva": "0x15ff760",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "movzx r8d, byte ptr [r15 + rcx + 0x148] @0x15ff75b"
+  },
+  {
+   "rva": "0x15ff884",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r12d, 0x34 @0x15ff881"
+  },
+  {
+   "rva": "0x15ff89f",
+   "size": 4,
+   "original": "0x384",
+   "kind": "disp2ac",
+   "base": "root",
+   "col": 0,
+   "ins": "cmp byte ptr [r15 + rdx + 0x384], 0 @0x15ff89b"
+  },
+  {
+   "rva": "0x16eda4e",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x16eda4b"
+  },
+  {
+   "rva": "0x16eda61",
+   "size": 1,
+   "original": "0x72",
+   "kind": "disp70",
+   "base": "S",
+   "col": 2,
+   "ins": "movzx eax, byte ptr [rcx + r9 + 0x72] @0x16eda5c"
+  },
+  {
+   "rva": "0x16eda7a",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x16eda77"
+  },
+  {
+   "rva": "0x16eda90",
+   "size": 1,
+   "original": "0x72",
+   "kind": "disp70",
+   "base": "S",
+   "col": 2,
+   "ins": "mov byte ptr [rcx + r9 + 0x72], dl @0x16eda8c"
+  },
+  {
+   "rva": "0x16edee3",
+   "size": 4,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "mov r13d, 0x34 @0x16edee1"
+  },
+  {
+   "rva": "0x16edeea",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "lea r15, [r14 + 0x70] @0x16edee7 — 저장·불러오기 직렬화 표1 시작(행마다 11바이트씩 r15+=0xb, 52행 반복)"
+  },
+  {
+   "rva": "0x16edf1b",
+   "size": 4,
+   "original": "0x2ac",
+   "kind": "disp2ac",
+   "base": "S",
+   "col": 0,
+   "ins": "lea r15, [r14 + 0x2ac] @0x16edf18 — 저장·불러오기 직렬화 표2 시작"
+  },
+  {
+   "rva": "0x16ef22f",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "mov qword ptr [rcx + rdi + 0x70], r8 @0x16ef22b"
+  },
+  {
+   "rva": "0x16ef235",
+   "size": 1,
+   "original": "0x78",
+   "kind": "disp70",
+   "base": "S",
+   "col": 8,
+   "ins": "mov word ptr [rcx + rdi + 0x78], r8w @0x16ef230"
+  },
+  {
+   "rva": "0x16ef23a",
+   "size": 1,
+   "original": "0x7a",
+   "kind": "disp70",
+   "base": "S",
+   "col": 10,
+   "ins": "mov byte ptr [rcx + rdi + 0x7a], r8b @0x16ef236"
+  },
+  {
+   "rva": "0x16ef23f",
+   "size": 4,
+   "original": "0x2ac",
+   "kind": "disp2ac",
+   "base": "S",
+   "col": 0,
+   "ins": "mov qword ptr [rcx + rdi + 0x2ac], rax @0x16ef23b"
+  },
+  {
+   "rva": "0x16ef247",
+   "size": 4,
+   "original": "0x2b4",
+   "kind": "disp2ac",
+   "base": "S",
+   "col": 8,
+   "ins": "mov word ptr [rcx + rdi + 0x2b4], ax @0x16ef243"
+  },
+  {
+   "rva": "0x16ef24e",
+   "size": 4,
+   "original": "0x2b6",
+   "kind": "disp2ac",
+   "base": "S",
+   "col": 10,
+   "ins": "mov byte ptr [rcx + rdi + 0x2b6], al @0x16ef24b"
+  },
+  {
+   "rva": "0x16ef254",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp edx, 0x34 @0x16ef252"
+  },
+  {
+   "rva": "0x1710ddd",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1710ddb"
+  },
+  {
+   "rva": "0x1710df0",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "movzx eax, byte ptr [rdx + rax + 0x70] @0x1710dec"
+  },
+  {
+   "rva": "0x1710e12",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1710e10"
+  },
+  {
+   "rva": "0x1710e35",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "mov byte ptr [r10 + rax + 0x70], r8b @0x1710e31"
+  },
+  {
+   "rva": "0x1710e4d",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1710e4b"
+  },
+  {
+   "rva": "0x1710e60",
+   "size": 4,
+   "original": "0x2ac",
+   "kind": "disp2ac",
+   "base": "S",
+   "col": 0,
+   "ins": "movzx eax, byte ptr [rdx + rax + 0x2ac] @0x1710e5c"
+  },
+  {
+   "rva": "0x1710e7f",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1710e7d"
+  },
+  {
+   "rva": "0x1710e99",
+   "size": 4,
+   "original": "0x2ac",
+   "kind": "disp2ac",
+   "base": "S",
+   "col": 0,
+   "ins": "mov byte ptr [r10 + rax + 0x2ac], r8b @0x1710e95"
+  },
+  {
+   "rva": "0x1720d73",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1720d71"
+  },
+  {
+   "rva": "0x1720d8e",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "movzx eax, byte ptr [rdx + rax + 0x148] @0x1720d8a"
+  },
+  {
+   "rva": "0x1724c28",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r10d, 0x34 @0x1724c25"
+  },
+  {
+   "rva": "0x1724c4d",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "movzx r8d, byte ptr [r8 + rdx + 0x148] @0x1724c48"
+  },
+  {
+   "rva": "0x17321ba",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x17321b8"
+  },
+  {
+   "rva": "0x17321d7",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "movzx ecx, byte ptr [r8 + rcx + 0x70] @0x17321d2"
+  },
+  {
+   "rva": "0x1735c24",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x1735c22"
+  },
+  {
+   "rva": "0x1735c41",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "movzx ecx, byte ptr [r8 + rcx + 0x70] @0x1735c3c"
+  },
+  {
+   "rva": "0x173be2c",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp ecx, 0x34 @0x173be2a"
+  },
+  {
+   "rva": "0x173be44",
+   "size": 4,
+   "original": "0xd8",
+   "kind": "other",
+   "base": "root",
+   "col": 0,
+   "ins": "add rcx, 0xd8 @0x173be41 — 표 전용 0xD8 가산(변위 대신 이 값을 새 표 시작-0x70 으로 바꿔도 됨, 이 경우 같은 줄의 0x70계 변위는 그대로)"
+  },
+  {
+   "rva": "0x173be50",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "root+add0xd8",
+   "col": 0,
+   "ins": "movzx ecx, byte ptr [r8 + rcx + 0x70] @0x173be4b"
+  },
+  {
+   "rva": "0x174944e",
+   "size": 1,
+   "original": "0x32",
+   "kind": "rows",
+   "ins": "cmp al, 0x32 @0x174944d"
+  },
+  {
+   "rva": "0x1749489",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r10d, 0x34 @0x1749486"
+  },
+  {
+   "rva": "0x17494ab",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "mov byte ptr [r9 + rax + 0x70], r8b @0x17494a7"
+  },
+  {
+   "rva": "0x17494af",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r10d, 0x34 @0x17494ac"
+  },
+  {
+   "rva": "0x17494c6",
+   "size": 4,
+   "original": "0x2ac",
+   "kind": "disp2ac",
+   "base": "S",
+   "col": 0,
+   "ins": "mov byte ptr [r9 + rax + 0x2ac], 0 @0x17494c2"
+  },
+  {
+   "rva": "0x1749919",
+   "size": 1,
+   "original": "0x32",
+   "kind": "rows",
+   "ins": "cmp al, 0x32 @0x1749918 (bound-sites.json 에도 있음)"
+  },
+  {
+   "rva": "0x1749936",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1749934"
+  },
+  {
+   "rva": "0x1749954",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "mov byte ptr [rdx + rax + 0x70], r8b @0x1749950"
+  },
+  {
+   "rva": "0x1787060",
+   "size": 1,
+   "original": "0x32",
+   "kind": "rows",
+   "ins": "cmp al, 0x32 @0x178705f"
+  },
+  {
+   "rva": "0x17871bc",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x17871ba"
+  },
+  {
+   "rva": "0x17871d9",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "movzx eax, byte ptr [rdx + rax + 0x148] @0x17871d5"
+  },
+  {
+   "rva": "0x178737d",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp esi, 0x34 @0x178737b"
+  },
+  {
+   "rva": "0x1787395",
+   "size": 4,
+   "original": "0xd8",
+   "kind": "other",
+   "base": "root",
+   "col": 0,
+   "ins": "add rax, 0xd8 @0x1787393 — 표 전용 0xD8 가산(변위 대신 이 값을 새 표 시작-0x70 으로 바꿔도 됨, 이 경우 같은 줄의 0x70계 변위는 그대로)"
+  },
+  {
+   "rva": "0x17873a0",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "root+add0xd8",
+   "col": 0,
+   "ins": "movzx eax, byte ptr [rdi + rax + 0x70] @0x178739c"
+  },
+  {
+   "rva": "0x17873ab",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp esi, 0x34 @0x17873a9"
+  },
+  {
+   "rva": "0x17873d4",
+   "size": 4,
+   "original": "0xd8",
+   "kind": "other",
+   "base": "root",
+   "col": 0,
+   "ins": "add rax, 0xd8 @0x17873d2 — 표 전용 0xD8 가산(변위 대신 이 값을 새 표 시작-0x70 으로 바꿔도 됨, 이 경우 같은 줄의 0x70계 변위는 그대로)"
+  },
+  {
+   "rva": "0x17873df",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "root+add0xd8",
+   "col": 0,
+   "ins": "mov byte ptr [rdi + rax + 0x70], r8b @0x17873db"
+  },
+  {
+   "rva": "0x17873e2",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp esi, 0x34 @0x17873e0"
+  },
+  {
+   "rva": "0x17873fa",
+   "size": 4,
+   "original": "0xd8",
+   "kind": "other",
+   "base": "root",
+   "col": 0,
+   "ins": "add rax, 0xd8 @0x17873f8 — 표 전용 0xD8 가산(변위 대신 이 값을 새 표 시작-0x70 으로 바꿔도 됨, 이 경우 같은 줄의 0x70계 변위는 그대로)"
+  },
+  {
+   "rva": "0x1787405",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "root+add0xd8",
+   "col": 0,
+   "ins": "movzx eax, byte ptr [rdi + rax + 0x70] @0x1787401"
+  },
+  {
+   "rva": "0x17875d9",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp esi, 0x34 @0x17875d7"
+  },
+  {
+   "rva": "0x17875f6",
+   "size": 4,
+   "original": "0x384",
+   "kind": "disp2ac",
+   "base": "root",
+   "col": 0,
+   "ins": "cmp byte ptr [rdi + rax + 0x384], r13b @0x17875f2"
+  },
+  {
+   "rva": "0x178775a",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp esi, 0x34 @0x1787758"
+  },
+  {
+   "rva": "0x178776e",
+   "size": 4,
+   "original": "0x384",
+   "kind": "disp2ac",
+   "base": "root",
+   "col": 0,
+   "ins": "cmp byte ptr [rdi + rax + 0x384], 0 @0x178776b"
+  },
+  {
+   "rva": "0x1787814",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp esi, 0x34 @0x1787812"
+  },
+  {
+   "rva": "0x1787828",
+   "size": 4,
+   "original": "0x384",
+   "kind": "disp2ac",
+   "base": "root",
+   "col": 0,
+   "ins": "mov byte ptr [rdi + rax + 0x384], 1 @0x1787825"
+  },
+  {
+   "rva": "0x178937b",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1789379"
+  },
+  {
+   "rva": "0x178938d",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "cmp byte ptr [rdx + rax + 0x148], 0x5a @0x178938a"
+  },
+  {
+   "rva": "0x1789d64",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x1789d61"
+  },
+  {
+   "rva": "0x1789d78",
+   "size": 1,
+   "original": "0x72",
+   "kind": "disp70",
+   "base": "S",
+   "col": 2,
+   "ins": "movzx r9d, byte ptr [rcx + rbx + 0x72] @0x1789d73"
+  },
+  {
+   "rva": "0x1789d7c",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x1789d79"
+  },
+  {
+   "rva": "0x1789d8e",
+   "size": 1,
+   "original": "0x73",
+   "kind": "disp70",
+   "base": "S",
+   "col": 3,
+   "ins": "movzx edx, byte ptr [rcx + rbx + 0x73] @0x1789d8a"
+  },
+  {
+   "rva": "0x1789d92",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x1789d8f"
+  },
+  {
+   "rva": "0x1789da4",
+   "size": 1,
+   "original": "0x75",
+   "kind": "disp70",
+   "base": "S",
+   "col": 5,
+   "ins": "movzx eax, byte ptr [rcx + rbx + 0x75] @0x1789da0"
+  },
+  {
+   "rva": "0x1789dc1",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x1789dbe"
+  },
+  {
+   "rva": "0x1789dd5",
+   "size": 1,
+   "original": "0x76",
+   "kind": "disp70",
+   "base": "S",
+   "col": 6,
+   "ins": "movzx r10d, byte ptr [rcx + rbx + 0x76] @0x1789dd0"
+  },
+  {
+   "rva": "0x1789dd9",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x1789dd6"
+  },
+  {
+   "rva": "0x1789deb",
+   "size": 1,
+   "original": "0x74",
+   "kind": "disp70",
+   "base": "S",
+   "col": 4,
+   "ins": "movzx edx, byte ptr [rcx + rbx + 0x74] @0x1789de7"
+  },
+  {
+   "rva": "0x1789def",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x1789dec"
+  },
+  {
+   "rva": "0x1789e01",
+   "size": 1,
+   "original": "0x75",
+   "kind": "disp70",
+   "base": "S",
+   "col": 5,
+   "ins": "movzx eax, byte ptr [rcx + rbx + 0x75] @0x1789dfd"
+  },
+  {
+   "rva": "0x17994b0",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x17994ae"
+  },
+  {
+   "rva": "0x17994cd",
+   "size": 4,
+   "original": "0x14b",
+   "kind": "disp70",
+   "base": "root",
+   "col": 3,
+   "ins": "movzx eax, byte ptr [rcx + rax + 0x14b] @0x17994c9"
+  },
+  {
+   "rva": "0x179979f",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x179979d"
+  },
+  {
+   "rva": "0x17997bd",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "cmp byte ptr [rdx + rcx + 0x148], 0x64 @0x17997ba"
+  },
+  {
+   "rva": "0x181c145",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x181c142"
+  },
+  {
+   "rva": "0x181c158",
+   "size": 4,
+   "original": "0x14a",
+   "kind": "disp70",
+   "base": "root",
+   "col": 2,
+   "ins": "movzx eax, byte ptr [rcx + r9 + 0x14a] @0x181c153"
+  },
+  {
+   "rva": "0x181c16c",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp r8d, 0x34 @0x181c169"
+  },
+  {
+   "rva": "0x181c182",
+   "size": 4,
+   "original": "0x14a",
+   "kind": "disp70",
+   "base": "root",
+   "col": 2,
+   "ins": "mov byte ptr [rcx + r9 + 0x14a], dl @0x181c17e"
+  },
+  {
+   "rva": "0x181c19f",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x181c19d"
+  },
+  {
+   "rva": "0x181c1aa",
+   "size": 4,
+   "original": "0x14b",
+   "kind": "disp70",
+   "base": "root",
+   "col": 3,
+   "ins": "mov byte ptr [rcx + r8 + 0x14b], bl @0x181c1a6"
+  },
+  {
+   "rva": "0x1b04549",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1b04547"
+  },
+  {
+   "rva": "0x1b04571",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "movzx eax, byte ptr [rdx + rcx + 0x148] @0x1b0456d"
+  },
+  {
+   "rva": "0x1b5be0d",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp edx, 0x34 @0x1b5be0b"
+  },
+  {
+   "rva": "0x1b5be22",
+   "size": 1,
+   "original": "0x70",
+   "kind": "disp70",
+   "base": "S",
+   "col": 0,
+   "ins": "cmp byte ptr [rdx + rcx + 0x70], 0x64 @0x1b5be1f"
+  },
+  {
+   "rva": "0x1b61a66",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1b61a64"
+  },
+  {
+   "rva": "0x1b61a76",
+   "size": 1,
+   "original": "0x72",
+   "kind": "disp70",
+   "base": "S",
+   "col": 2,
+   "ins": "movzx eax, byte ptr [rcx + r15 + 0x72] @0x1b61a71"
+  },
+  {
+   "rva": "0x1b61b19",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1b61b17"
+  },
+  {
+   "rva": "0x1b61b29",
+   "size": 1,
+   "original": "0x73",
+   "kind": "disp70",
+   "base": "S",
+   "col": 3,
+   "ins": "movzx eax, byte ptr [rcx + r15 + 0x73] @0x1b61b24"
+  },
+  {
+   "rva": "0x1b61bd4",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1b61bd2"
+  },
+  {
+   "rva": "0x1b61be4",
+   "size": 1,
+   "original": "0x74",
+   "kind": "disp70",
+   "base": "S",
+   "col": 4,
+   "ins": "movzx eax, byte ptr [rcx + r15 + 0x74] @0x1b61bdf"
+  },
+  {
+   "rva": "0x1b61c88",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1b61c86"
+  },
+  {
+   "rva": "0x1b61c98",
+   "size": 1,
+   "original": "0x75",
+   "kind": "disp70",
+   "base": "S",
+   "col": 5,
+   "ins": "movzx eax, byte ptr [rcx + r12 + 0x75] @0x1b61c93"
+  },
+  {
+   "rva": "0x1b61d3b",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1b61d39"
+  },
+  {
+   "rva": "0x1b61d4b",
+   "size": 1,
+   "original": "0x76",
+   "kind": "disp70",
+   "base": "S",
+   "col": 6,
+   "ins": "movzx eax, byte ptr [rcx + r12 + 0x76] @0x1b61d46"
+  },
+  {
+   "rva": "0x1c3ee65",
+   "size": 1,
+   "original": "0x32",
+   "kind": "rows",
+   "ins": "cmp al, 0x32 @0x1c3ee64 (bound-sites.json 에도 있음)"
+  },
+  {
+   "rva": "0x1c3ee86",
+   "size": 1,
+   "original": "0x34",
+   "kind": "rows",
+   "ins": "cmp eax, 0x34 @0x1c3ee84"
+  },
+  {
+   "rva": "0x1c3eea5",
+   "size": 4,
+   "original": "0x148",
+   "kind": "disp70",
+   "base": "root",
+   "col": 0,
+   "ins": "mov byte ptr [rdx + rax + 0x148], r8b @0x1c3eea1"
+  }
+ ]
+}

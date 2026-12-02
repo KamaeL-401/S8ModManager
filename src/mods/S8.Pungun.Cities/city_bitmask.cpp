@@ -1,0 +1,87 @@
+#include "city_bitmask.h"
+
+#include "mid_hook.h"
+
+#include <MinHook.h>
+
+#include <array>
+
+namespace s8::pungun::cities {
+namespace {
+
+constexpr std::uint8_t CITY = 65; // 비트 64
+constexpr std::uintptr_t CITY_ID = 8;
+std::array<std::uint8_t, 6> bits{}; // 칸 1~5
+
+bool valid_slot(std::uint64_t slot) { return slot >= 1 && slot <= 5; }
+std::uint8_t id_at(std::uint64_t object) { return *reinterpret_cast<const std::uint8_t*>(object + CITY_ID); }
+
+// 16E9150(뿌리, 켬, 도시, 칸)
+using SetFn = void (*)(std::uintptr_t, std::uint8_t, std::uint8_t, std::uint8_t);
+SetFn original_set = nullptr;
+void set_bit(std::uintptr_t root, std::uint8_t on, std::uint8_t city, std::uint8_t slot) {
+    if (city == CITY && valid_slot(slot)) {
+        bits[slot] = on ? 1 : 0;
+        return;
+    }
+    original_set(root, on, city, slot);
+}
+
+// 16E91A0(뿌리, 도시, 칸) → 켜짐
+using TestFn = bool (*)(std::uintptr_t, std::uint8_t, std::uint8_t);
+TestFn original_test = nullptr;
+bool test_bit(std::uintptr_t root, std::uint8_t city, std::uint8_t slot) {
+    if (city == CITY && valid_slot(slot))
+        return bits[slot] != 0;
+    return original_test(root, city, slot);
+}
+
+// 1C762BC·1C7721D: 도시 rdi, 칸 r8 에 켜기(경계에서 65번은 건너뛰므로 여기서 켠다).
+void inline_set(Registers& r) {
+    if (id_at(r.rdi) == CITY && valid_slot(r.r8 & 0xFF))
+        bits[r.r8 & 0xFF] = 1;
+}
+// 1C814D1: 도시 r15, 칸 r8, 결과 dil.
+void inline_test(Registers& r) {
+    if (id_at(r.r15) == CITY && valid_slot(r.r8 & 0xFF))
+        r.rdi = (r.rdi & ~0xFFull) | bits[r.r8 & 0xFF];
+}
+// 1C82070: 도시 rdi, 칸 [r9] 에서 끄기.
+void inline_clear(Registers& r) {
+    const std::uint8_t slot = *reinterpret_cast<const std::uint8_t*>(r.r9);
+    if (id_at(r.rdi) == CITY && valid_slot(slot))
+        bits[slot] = 0;
+}
+
+} // namespace
+
+bool install_city_bitmask(std::uintptr_t module, const Log& log) {
+    std::array<MidHook, 4> mids;
+    if (!prepare_mid_hook(module, 0x1C762BC, {0x0F, 0xB6, 0x4F, 0x08, 0x8D, 0x41, 0xFF}, inline_set, mids[0])
+        || !prepare_mid_hook(module, 0x1C7721D, {0x0F, 0xB6, 0x4F, 0x08, 0x8D, 0x41, 0xFF}, inline_set, mids[1])
+        || !prepare_mid_hook(module, 0x1C814D1, {0x41, 0x80, 0xF9, 0x05, 0x75, 0x0D}, inline_test, mids[2])
+        || !prepare_mid_hook(module, 0x1C82070, {0x0F, 0xB6, 0x4F, 0x08, 0x45, 0x0F, 0xB6, 0x11}, inline_clear, mids[3])) {
+        log("65번 비트 묶음 자리의 원래 바이트가 다릅니다.");
+        return false;
+    }
+    const MH_STATUS init = MH_Initialize();
+    if ((init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED)
+        || MH_CreateHook(reinterpret_cast<void*>(module + 0x16E9150), reinterpret_cast<void*>(&set_bit),
+               reinterpret_cast<void**>(&original_set)) != MH_OK
+        || MH_CreateHook(reinterpret_cast<void*>(module + 0x16E91A0), reinterpret_cast<void*>(&test_bit),
+               reinterpret_cast<void**>(&original_test)) != MH_OK) {
+        log("65번 비트 묶음 훅을 만들지 못했습니다.");
+        return false;
+    }
+    for (const MidHook& mid : mids)
+        write_code(mid.site, mid.patch.data(), mid.patch.size());
+    MH_EnableHook(reinterpret_cast<void*>(module + 0x16E9150));
+    MH_EnableHook(reinterpret_cast<void*>(module + 0x16E91A0));
+    return true;
+}
+
+void reset_city_bitmask() {
+    bits.fill(0);
+}
+
+} // namespace s8::pungun::cities

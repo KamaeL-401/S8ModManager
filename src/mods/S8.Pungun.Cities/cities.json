@@ -1,0 +1,102 @@
+{
+  "cities": [
+    {
+      "name": "제북",
+      "neighbours": [8, 13],
+      "kindFrom": 13,
+      "statsFrom": 8,
+      "signboard": [240, 34, 24, 24]
+    },
+    {
+      "name": "중산",
+      "neighbours": [3, 4],
+      "kindFrom": 4,
+      "statsFrom": 4,
+      "signboard": [216, 21, 24, 24]
+    },
+    {
+      "name": "거록",
+      "neighbours": [5, 4, 55],
+      "kindFrom": 5,
+      "statsFrom": 5,
+      "signboard": [223, 34, 24, 24]
+    },
+    {
+      "name": "감릉",
+      "neighbours": [54, 6],
+      "kindFrom": 6,
+      "statsFrom": 6,
+      "signboard": [240, 32, 24, 24]
+    },
+    {
+      "name": "낭야",
+      "neighbours": [7, 11],
+      "kindFrom": 11,
+      "statsFrom": 11,
+      "signboard": [273, 53, 24, 24]
+    },
+    {
+      "name": "하내",
+      "neighbours": [10, 18],
+      "kindFrom": 10,
+      "statsFrom": 10,
+      "signboard": [197, 46, 24, 24]
+    },
+    {
+      "name": "안정",
+      "neighbours": [22, 21, 59],
+      "kindFrom": 22,
+      "statsFrom": 22,
+      "signboard": [99, 37, 24, 24]
+    },
+    {
+      "name": "금성",
+      "neighbours": [24, 58],
+      "kindFrom": 24,
+      "statsFrom": 24,
+      "signboard": [87, 35, 24, 24]
+    },
+    {
+      "name": "장가",
+      "neighbours": [49, 30],
+      "kindFrom": 49,
+      "statsFrom": 49,
+      "signboard": [125, 154, 24, 24]
+    },
+    {
+      "name": "월수",
+      "neighbours": [27, 49],
+      "kindFrom": 49,
+      "statsFrom": 49,
+      "signboard": [71, 145, 24, 24]
+    },
+    {
+      "name": "예장",
+      "neighbours": [47, 48, 64],
+      "kindFrom": 47,
+      "statsFrom": 47,
+      "signboard": [231, 154, 24, 24]
+    },
+    {
+      "name": "건안",
+      "neighbours": [46, 64],
+      "kindFrom": 46,
+      "statsFrom": 46,
+      "signboard": [284, 153, 24, 24]
+    },
+    {
+      "name": "남해",
+      "neighbours": [63, 65, 62],
+      "kindFrom": 51,
+      "statsFrom": 51,
+      "signboard": [220, 191, 24, 24]
+    },
+    {
+      "name": "합포",
+      "neighbours": [51, 64],
+      "kindFrom": 51,
+      "statsFrom": 51,
+      "signboard": [182, 195, 24, 24]
+    }
+  ]
+}

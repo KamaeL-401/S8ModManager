@@ -1,0 +1,992 @@
+{
+  "canvas": [
+    1920,
+    1080
+  ],
+  "cityCount": 65,
+  "cities": {
+    "1": {
+      "name": "양평",
+      "marker": [
+        1530,
+        58
+      ],
+      "frame": [
+        1383,
+        3,
+        216,
+        140
+      ],
+      "override": false
+    },
+    "2": {
+      "name": "북평",
+      "marker": [
+        1299,
+        102
+      ],
+      "frame": [
+        1230,
+        32,
+        188,
+        96
+      ],
+      "override": false
+    },
+    "3": {
+      "name": "계",
+      "marker": [
+        1138,
+        104
+      ],
+      "frame": [
+        1093,
+        66,
+        160,
+        60
+      ],
+      "override": false
+    },
+    "4": {
+      "name": "남피",
+      "marker": [
+        1144,
+        172
+      ],
+      "frame": [
+        1048,
+        92,
+        216,
+        108
+      ],
+      "override": true
+    },
+    "5": {
+      "name": "업",
+      "marker": [
+        1078,
+        213
+      ],
+      "frame": [
+        1013,
+        174,
+        188,
+        124
+      ],
+      "override": true
+    },
+    "6": {
+      "name": "평원",
+      "marker": [
+        1255,
+        176
+      ],
+      "frame": [
+        1161,
+        143,
+        172,
+        80
+      ],
+      "override": true
+    },
+    "7": {
+      "name": "북해",
+      "marker": [
+        1371,
+        239
+      ],
+      "frame": [
+        1274,
+        168,
+        272,
+        128
+      ],
+      "override": false
+    },
+    "8": {
+      "name": "제남",
+      "marker": [
+        1248,
+        245
+      ],
+      "frame": [
+        1189,
+        183,
+        140,
+        104
+      ],
+      "override": true
+    },
+    "9": {
+      "name": "진양",
+      "marker": [
+        1008,
+        144
+      ],
+      "frame": [
+        935,
+        88,
+        182,
+        134
+      ],
+      "override": false
+    },
+    "10": {
+      "name": "상당",
+      "marker": [
+        977,
+        229
+      ],
+      "frame": [
+        908,
+        187,
+        144,
+        108
+      ],
+      "override": true
+    },
+    "11": {
+      "name": "하비",
+      "marker": [
+        1356,
+        346
+      ],
+      "frame": [
+        1262,
+        239,
+        160,
+        176
+      ],
+      "override": true
+    },
+    "12": {
+      "name": "소패",
+      "marker": [
+        1254,
+        333
+      ],
+      "frame": [
+        1185,
+        266,
+        146,
+        156
+      ],
+      "override": false
+    },
+    "13": {
+      "name": "복양",
+      "marker": [
+        1164,
+        265
+      ],
+      "frame": [
+        1062,
+        216,
+        162,
+        76
+      ],
+      "override": true
+    },
+    "14": {
+      "name": "진류",
+      "marker": [
+        1080,
+        302
+      ],
+      "frame": [
+        1015,
+        267,
+        208,
+        88
+      ],
+      "override": false
+    },
+    "15": {
+      "name": "허창",
+      "marker": [
+        1044,
+        369
+      ],
+      "frame": [
+        971,
+        314,
+        142,
+        106
+      ],
+      "override": false
+    },
+    "16": {
+      "name": "초",
+      "marker": [
+        1168,
+        387
+      ],
+      "frame": [
+        1088,
+        325,
+        132,
+        108
+      ],
+      "override": false
+    },
+    "17": {
+      "name": "여남",
+      "marker": [
+        1099,
+        447
+      ],
+      "frame": [
+        975,
+        373,
+        200,
+        144
+      ],
+      "override": false
+    },
+    "18": {
+      "name": "낙양",
+      "marker": [
+        956,
+        313
+      ],
+      "frame": [
+        893,
+        261,
+        136,
+        104
+      ],
+      "override": false
+    },
+    "19": {
+      "name": "홍농",
+      "marker": [
+        862,
+        325
+      ],
+      "frame": [
+        812,
+        261,
+        108,
+        104
+      ],
+      "override": false
+    },
+    "20": {
+      "name": "장안",
+      "marker": [
+        714,
+        326
+      ],
+      "frame": [
+        619,
+        272,
+        212,
+        120
+      ],
+      "override": false
+    },
+    "21": {
+      "name": "천수",
+      "marker": [
+        540,
+        292
+      ],
+      "frame": [
+        447,
+        252,
+        188,
+        92
+      ],
+      "override": false
+    },
+    "22": {
+      "name": "무위",
+      "marker": [
+        449,
+        162
+      ],
+      "frame": [
+        340,
+        105,
+        292,
+        192
+      ],
+      "override": true
+    },
+    "23": {
+      "name": "광릉",
+      "marker": [
+        1411,
+        443
+      ],
+      "frame": [
+        1332,
+        344,
+        192,
+        144
+      ],
+      "override": false
+    },
+    "24": {
+      "name": "서평",
+      "marker": [
+        449,
+        232
+      ],
+      "frame": [
+        381,
+        153,
+        176,
+        136
+      ],
+      "override": true
+    },
+    "25": {
+      "name": "한중",
+      "marker": [
+        664,
+        431
+      ],
+      "frame": [
+        550,
+        333,
+        184,
+        172
+      ],
+      "override": false
+    },
+    "26": {
+      "name": "무도",
+      "marker": [
+        567,
+        369
+      ],
+      "frame": [
+        519,
+        325,
+        112,
+        108
+      ],
+      "override": false
+    },
+    "27": {
+      "name": "성도",
+      "marker": [
+        446,
+        602
+      ],
+      "frame": [
+        360,
+        505,
+        200,
+        140
+      ],
+      "override": false
+    },
+    "28": {
+      "name": "영안",
+      "marker": [
+        730,
+        578
+      ],
+      "frame": [
+        620,
+        490,
+        220,
+        140
+      ],
+      "override": false
+    },
+    "29": {
+      "name": "자동",
+      "marker": [
+        528,
+        506
+      ],
+      "frame": [
+        448,
+        394,
+        140,
+        164
+      ],
+      "override": false
+    },
+    "30": {
+      "name": "강주",
+      "marker": [
+        614,
+        612
+      ],
+      "frame": [
+        443,
+        472,
+        344,
+        256
+      ],
+      "override": false
+    },
+    "31": {
+      "name": "영창",
+      "marker": [
+        275,
+        734
+      ],
+      "frame": [
+        105,
+        605,
+        316,
+        240
+      ],
+      "override": false
+    },
+    "32": {
+      "name": "완",
+      "marker": [
+        957,
+        391
+      ],
+      "frame": [
+        775,
+        347,
+        236,
+        108
+      ],
+      "override": false
+    },
+    "33": {
+      "name": "신야",
+      "marker": [
+        942,
+        454
+      ],
+      "frame": [
+        901,
+        411,
+        100,
+        100
+      ],
+      "override": false
+    },
+    "34": {
+      "name": "양양",
+      "marker": [
+        918,
+        519
+      ],
+      "frame": [
+        849,
+        430,
+        136,
+        148
+      ],
+      "override": false
+    },
+    "35": {
+      "name": "강하",
+      "marker": [
+        1052,
+        539
+      ],
+      "frame": [
+        957,
+        470,
+        212,
+        144
+      ],
+      "override": false
+    },
+    "36": {
+      "name": "상용",
+      "marker": [
+        778,
+        475
+      ],
+      "frame": [
+        700,
+        365,
+        180,
+        164
+      ],
+      "override": false
+    },
+    "37": {
+      "name": "강릉",
+      "marker": [
+        903,
+        597
+      ],
+      "frame": [
+        821,
+        514,
+        246,
+        132
+      ],
+      "override": false
+    },
+    "38": {
+      "name": "장사",
+      "marker": [
+        1041,
+        699
+      ],
+      "frame": [
+        944,
+        611,
+        180,
+        194
+      ],
+      "override": false
+    },
+    "39": {
+      "name": "영릉",
+      "marker": [
+        856,
+        796
+      ],
+      "frame": [
+        728,
+        694,
+        232,
+        188
+      ],
+      "override": false
+    },
+    "40": {
+      "name": "무릉",
+      "marker": [
+        873,
+        672
+      ],
+      "frame": [
+        734,
+        581,
+        248,
+        164
+      ],
+      "override": false
+    },
+    "41": {
+      "name": "계양",
+      "marker": [
+        1028,
+        814
+      ],
+      "frame": [
+        889,
+        740,
+        276,
+        160
+      ],
+      "override": false
+    },
+    "42": {
+      "name": "수춘",
+      "marker": [
+        1236,
+        456
+      ],
+      "frame": [
+        1146,
+        371,
+        200,
+        168
+      ],
+      "override": false
+    },
+    "43": {
+      "name": "여강",
+      "marker": [
+        1236,
+        545
+      ],
+      "frame": [
+        1149,
+        478,
+        160,
+        132
+      ],
+      "override": false
+    },
+    "44": {
+      "name": "말릉",
+      "marker": [
+        1348,
+        503
+      ],
+      "frame": [
+        1257,
+        457,
+        196,
+        168
+      ],
+      "override": false
+    },
+    "45": {
+      "name": "오",
+      "marker": [
+        1490,
+        520
+      ],
+      "frame": [
+        1293,
+        474,
+        232,
+        172
+      ],
+      "override": false
+    },
+    "46": {
+      "name": "회계",
+      "marker": [
+        1458,
+        592
+      ],
+      "frame": [
+        1242,
+        549,
+        300,
+        328
+      ],
+      "override": true
+    },
+    "47": {
+      "name": "시상",
+      "marker": [
+        1142,
+        628
+      ],
+      "frame": [
+        1031,
+        564,
+        248,
+        300
+      ],
+      "override": true
+    },
+    "48": {
+      "name": "파양",
+      "marker": [
+        1249,
+        677
+      ],
+      "frame": [
+        1153,
+        540,
+        176,
+        220
+      ],
+      "override": false
+    },
+    "49": {
+      "name": "건녕",
+      "marker": [
+        572,
+        747
+      ],
+      "frame": [
+        381,
+        614,
+        388,
+        296
+      ],
+      "override": true
+    },
+    "50": {
+      "name": "운남",
+      "marker": [
+        404,
+        837
+      ],
+      "frame": [
+        260,
+        729,
+        292,
+        240
+      ],
+      "override": false
+    },
+    "51": {
+      "name": "교지",
+      "marker": [
+        772,
+        932
+      ],
+      "frame": [
+        413,
+        778,
+        912,
+        276
+      ],
+      "override": true
+    },
+    "52": {
+      "name": "제북",
+      "marker": [
+        1206,
+        236
+      ],
+      "neighbours": [
+        8,
+        13
+      ],
+      "frame": [
+        1165,
+        201,
+        77,
+        83
+      ],
+      "override": true
+    },
+    "53": {
+      "name": "중산",
+      "marker": [
+        1092,
+        150
+      ],
+      "neighbours": [
+        3,
+        4
+      ],
+      "splitFrom": 4,
+      "frame": [
+        1048,
+        110,
+        82,
+        90
+      ],
+      "override": true
+    },
+    "54": {
+      "name": "거록",
+      "marker": [
+        1123,
+        205
+      ],
+      "neighbours": [
+        5,
+        4,
+        55
+      ],
+      "splitFrom": 5,
+      "frame": [
+        1089,
+        174,
+        112,
+        94
+      ],
+      "override": true
+    },
+    "55": {
+      "name": "감릉",
+      "marker": [
+        1199,
+        198
+      ],
+      "neighbours": [
+        54,
+        6
+      ],
+      "splitFrom": 6,
+      "frame": [
+        1161,
+        160,
+        77,
+        63
+      ],
+      "override": true
+    },
+    "56": {
+      "name": "낭야",
+      "marker": [
+        1347,
+        293
+      ],
+      "neighbours": [
+        7,
+        11
+      ],
+      "splitFrom": 11,
+      "frame": [
+        1262,
+        239,
+        122,
+        91
+      ],
+      "override": true
+    },
+    "57": {
+      "name": "하내",
+      "marker": [
+        1009,
+        263
+      ],
+      "neighbours": [
+        10,
+        18
+      ],
+      "splitFrom": 10,
+      "frame": [
+        932,
+        230,
+        98,
+        65
+      ],
+      "override": true
+    },
+    "58": {
+      "name": "안정",
+      "marker": [
+        567,
+        221
+      ],
+      "neighbours": [
+        22,
+        21,
+        59
+      ],
+      "splitFrom": 22,
+      "frame": [
+        512,
+        117,
+        120,
+        180
+      ],
+      "override": true
+    },
+    "59": {
+      "name": "금성",
+      "marker": [
+        513,
+        210
+      ],
+      "neighbours": [
+        24,
+        58
+      ],
+      "splitFrom": 24,
+      "frame": [
+        463,
+        153,
+        94,
+        127
+      ],
+      "override": true
+    },
+    "60": {
+      "name": "장가",
+      "marker": [
+        684,
+        747
+      ],
+      "neighbours": [
+        49,
+        30
+      ],
+      "splitFrom": 49,
+      "frame": [
+        606,
+        685,
+        163,
+        167
+      ],
+      "override": true
+    },
+    "61": {
+      "name": "월수",
+      "marker": [
+        440,
+        705
+      ],
+      "neighbours": [
+        27,
+        49
+      ],
+      "splitFrom": 49,
+      "frame": [
+        381,
+        614,
+        145,
+        170
+      ],
+      "override": true
+    },
+    "62": {
+      "name": "예장",
+      "marker": [
+        1161,
+        748
+      ],
+      "neighbours": [
+        47,
+        48,
+        64
+      ],
+      "splitFrom": 47,
+      "frame": [
+        1060,
+        680,
+        219,
+        184
+      ],
+      "override": true
+    },
+    "63": {
+      "name": "건안",
+      "marker": [
+        1398,
+        741
+      ],
+      "neighbours": [
+        46,
+        64
+      ],
+      "splitFrom": 46,
+      "frame": [
+        1242,
+        634,
+        289,
+        243
+      ],
+      "override": true
+    },
+    "64": {
+      "name": "남해",
+      "marker": [
+        1110,
+        915
+      ],
+      "neighbours": [
+        63,
+        65,
+        62
+      ],
+      "splitFrom": 51,
+      "frame": [
+        1006,
+        834,
+        319,
+        143
+      ],
+      "override": true
+    },
+    "65": {
+      "name": "합포",
+      "marker": [
+        938,
+        931
+      ],
+      "neighbours": [
+        51,
+        64
+      ],
+      "splitFrom": 51,
+      "frame": [
+        832,
+        849,
+        201,
+        152
+      ],
+      "override": true
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "s8.pungun.cities",
+  "name": "풍운 도시 확장",
+  "version": "0.0.1",
+  "author": "여름의 미사곡",
+  "runtime": "native",
+  "entry": "S8.Pungun.Cities.dll",
+  "dependencies": {
+    "s8.pungun": "1.1.8"
+  }
+}

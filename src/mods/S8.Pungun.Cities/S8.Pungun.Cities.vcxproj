@@ -1,0 +1,75 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{4E2B7C1A-9D35-4F86-B0A2-6C1E8D47F3B9}</ProjectGuid>
+    <RootNamespace>S8PungunCities</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <VCToolsVersion>14.51.36231</VCToolsVersion>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\..\out\$(Platform)\$(Configuration)\mods\s8.pungun.cities\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\..\..\out\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)..\..\..\third_party\minhook\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level4</WarningLevel>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreaded</RuntimeLibrary>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Debug'">_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Release'">NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="cities_entry.cpp" />
+    <ClCompile Include="city_expansion.cpp" />
+    <ClCompile Include="city_links.cpp" />
+    <ClCompile Include="city_map.cpp" />
+    <ClCompile Include="force_cities.cpp" />
+    <ClCompile Include="city_bitmask.cpp" />
+    <ClCompile Include="mid_hook.cpp" />
+    <ClCompile Include="..\..\..\third_party\minhook\src\buffer.c"><CompileAs>CompileAsC</CompileAs><WarningLevel>Level3</WarningLevel></ClCompile>
+    <ClCompile Include="..\..\..\third_party\minhook\src\hook.c"><CompileAs>CompileAsC</CompileAs><WarningLevel>Level3</WarningLevel></ClCompile>
+    <ClCompile Include="..\..\..\third_party\minhook\src\trampoline.c"><CompileAs>CompileAsC</CompileAs><WarningLevel>Level3</WarningLevel></ClCompile>
+    <ClCompile Include="..\..\..\third_party\minhook\src\hde\hde64.c"><CompileAs>CompileAsC</CompileAs><WarningLevel>Level3</WarningLevel></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="city_expansion.h" />
+    <ClInclude Include="city_links.h" />
+    <ClInclude Include="city_map.h" />
+    <ClInclude Include="force_cities.h" />
+    <ClInclude Include="city_bitmask.h" />
+    <ClInclude Include="mid_hook.h" />
+    <None Include="city_tables.inl" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="mod.json"><DeploymentContent>true</DeploymentContent></None>
+    <None Include="cities.json"><DeploymentContent>true</DeploymentContent></None>
+  </ItemGroup>
+  <Target Name="CopyModFiles" AfterTargets="Build">
+    <Copy SourceFiles="mod.json;cities.json" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <ItemGroup><MapFiles Include="map\*.g1t;map\*.json" /></ItemGroup>
+    <Copy SourceFiles="@(MapFiles)" DestinationFolder="$(OutDir)map" SkipUnchangedFiles="true" />
+  </Target>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

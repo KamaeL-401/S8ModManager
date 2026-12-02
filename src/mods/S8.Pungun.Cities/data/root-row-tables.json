@@ -1,0 +1,1507 @@
+[
+ {
+  "rva": "0x1479bde",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "movzx r14d, byte ptr [rsi + rax + 0x148]",
+  "ins_rva": "0x1479bd9",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)",
+  "note": "함수 안에서 전역 뿌리를 직접 읽지 않음(인자로 받은 기준 주소)",
+  "uncertain": true
+ },
+ {
+  "rva": "0x1479c26",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "movzx esi, byte ptr [rsi + rax + 0x148]",
+  "ins_rva": "0x1479c22",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)",
+  "note": "함수 안에서 전역 뿌리를 직접 읽지 않음(인자로 받은 기준 주소)",
+  "uncertain": true
+ },
+ {
+  "rva": "0x1582d3d",
+  "size": 4,
+  "original": "0x14b",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + rax + 0x14b]",
+  "ins_rva": "0x1582d39",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x15ff760",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "movzx r8d, byte ptr [r15 + rcx + 0x148]",
+  "ins_rva": "0x15ff75b",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)",
+  "note": "함수 안에서 전역 뿌리를 직접 읽지 않음(인자로 받은 기준 주소)",
+  "uncertain": true
+ },
+ {
+  "rva": "0x15ff89f",
+  "size": 4,
+  "original": "0x384",
+  "kind": "disp384",
+  "ins": "cmp byte ptr [r15 + rdx + 0x384], 0",
+  "ins_rva": "0x15ff89b",
+  "table": "B",
+  "base": "root(0x148/0x384 직접)",
+  "note": "함수 안에서 전역 뿌리를 직접 읽지 않음(인자로 받은 기준 주소)",
+  "uncertain": true
+ },
+ {
+  "rva": "0x1720d8e",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rdx + rax + 0x148]",
+  "ins_rva": "0x1720d8a",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x1724c4d",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "movzx r8d, byte ptr [r8 + rdx + 0x148]",
+  "ins_rva": "0x1724c48",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x17871d9",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rdx + rax + 0x148]",
+  "ins_rva": "0x17871d5",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x17875f6",
+  "size": 4,
+  "original": "0x384",
+  "kind": "disp384",
+  "ins": "cmp byte ptr [rdi + rax + 0x384], r13b",
+  "ins_rva": "0x17875f2",
+  "table": "B",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x178776e",
+  "size": 4,
+  "original": "0x384",
+  "kind": "disp384",
+  "ins": "cmp byte ptr [rdi + rax + 0x384], 0",
+  "ins_rva": "0x178776b",
+  "table": "B",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x1787828",
+  "size": 4,
+  "original": "0x384",
+  "kind": "disp384",
+  "ins": "mov byte ptr [rdi + rax + 0x384], 1",
+  "ins_rva": "0x1787825",
+  "table": "B",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x178938d",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "cmp byte ptr [rdx + rax + 0x148], 0x5a",
+  "ins_rva": "0x178938a",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x17994cd",
+  "size": 4,
+  "original": "0x14b",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + rax + 0x14b]",
+  "ins_rva": "0x17994c9",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x17997bd",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "cmp byte ptr [rdx + rcx + 0x148], 0x64",
+  "ins_rva": "0x17997ba",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)",
+  "note": "함수 안에서 전역 뿌리를 직접 읽지 않음(인자로 받은 기준 주소)",
+  "uncertain": true
+ },
+ {
+  "rva": "0x181c158",
+  "size": 4,
+  "original": "0x14a",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + r9 + 0x14a]",
+  "ins_rva": "0x181c153",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x181c182",
+  "size": 4,
+  "original": "0x14a",
+  "kind": "disp148",
+  "ins": "mov byte ptr [rcx + r9 + 0x14a], dl",
+  "ins_rva": "0x181c17e",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x181c1aa",
+  "size": 4,
+  "original": "0x14b",
+  "kind": "disp148",
+  "ins": "mov byte ptr [rcx + r8 + 0x14b], bl",
+  "ins_rva": "0x181c1a6",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x1b04571",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rdx + rcx + 0x148]",
+  "ins_rva": "0x1b0456d",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x1c3eea5",
+  "size": 4,
+  "original": "0x148",
+  "kind": "disp148",
+  "ins": "mov byte ptr [rdx + rax + 0x148], r8b",
+  "ins_rva": "0x1c3eea1",
+  "table": "A",
+  "base": "root(0x148/0x384 직접)"
+ },
+ {
+  "rva": "0x13d619b",
+  "size": 1,
+  "original": "0x72",
+  "kind": "disp148",
+  "ins": "movzx r8d, byte ptr [rcx + rsi + 0x72]",
+  "ins_rva": "0x13d6196",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x13d627b",
+  "size": 1,
+  "original": "0x73",
+  "kind": "disp148",
+  "ins": "movzx r8d, byte ptr [rcx + rsi + 0x73]",
+  "ins_rva": "0x13d6276",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x13d6356",
+  "size": 1,
+  "original": "0x75",
+  "kind": "disp148",
+  "ins": "movzx r8d, byte ptr [rcx + rsi + 0x75]",
+  "ins_rva": "0x13d6351",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x13d6431",
+  "size": 1,
+  "original": "0x76",
+  "kind": "disp148",
+  "ins": "movzx r8d, byte ptr [rcx + rsi + 0x76]",
+  "ins_rva": "0x13d642c",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x13d650c",
+  "size": 1,
+  "original": "0x74",
+  "kind": "disp148",
+  "ins": "movzx r8d, byte ptr [rcx + rsi + 0x74]",
+  "ins_rva": "0x13d6507",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x151ba24",
+  "size": 1,
+  "original": "0x72",
+  "kind": "disp148",
+  "ins": "cmp byte ptr [rax + rdi + 0x72], 0x64",
+  "ins_rva": "0x151ba21",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x151ba34",
+  "size": 1,
+  "original": "0x73",
+  "kind": "disp148",
+  "ins": "cmp byte ptr [rax + rdi + 0x73], 0x64",
+  "ins_rva": "0x151ba31",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x151ba44",
+  "size": 1,
+  "original": "0x75",
+  "kind": "disp148",
+  "ins": "cmp byte ptr [rax + rdi + 0x75], 0x64",
+  "ins_rva": "0x151ba41",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x151ba54",
+  "size": 1,
+  "original": "0x76",
+  "kind": "disp148",
+  "ins": "cmp byte ptr [rax + rdi + 0x76], 0x64",
+  "ins_rva": "0x151ba51",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x151ba64",
+  "size": 1,
+  "original": "0x74",
+  "kind": "disp148",
+  "ins": "cmp byte ptr [rax + rdi + 0x74], 0x64",
+  "ins_rva": "0x151ba61",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x16eda61",
+  "size": 1,
+  "original": "0x72",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + r9 + 0x72]",
+  "ins_rva": "0x16eda5c",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x16eda90",
+  "size": 1,
+  "original": "0x72",
+  "kind": "disp148",
+  "ins": "mov byte ptr [rcx + r9 + 0x72], dl",
+  "ins_rva": "0x16eda8c",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x16edeea",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "lea r15, [r14 + 0x70]",
+  "ins_rva": "0x16edee7",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x16edf1b",
+  "size": 4,
+  "original": "0x2ac",
+  "kind": "disp384",
+  "ins": "lea r15, [r14 + 0x2ac]",
+  "ins_rva": "0x16edf18",
+  "table": "B",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치"
+ },
+ {
+  "rva": "0x16ef22f",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "mov qword ptr [rcx + rdi + 0x70], r8",
+  "ins_rva": "0x16ef22b",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x16ef235",
+  "size": 1,
+  "original": "0x78",
+  "kind": "disp148",
+  "ins": "mov word ptr [rcx + rdi + 0x78], r8w",
+  "ins_rva": "0x16ef230",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x16ef23a",
+  "size": 1,
+  "original": "0x7a",
+  "kind": "disp148",
+  "ins": "mov byte ptr [rcx + rdi + 0x7a], r8b",
+  "ins_rva": "0x16ef236",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x16ef23f",
+  "size": 4,
+  "original": "0x2ac",
+  "kind": "disp384",
+  "ins": "mov qword ptr [rcx + rdi + 0x2ac], rax",
+  "ins_rva": "0x16ef23b",
+  "table": "B",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치"
+ },
+ {
+  "rva": "0x16ef247",
+  "size": 2,
+  "original": "0x2b4",
+  "kind": "disp384",
+  "ins": "mov word ptr [rcx + rdi + 0x2b4], ax",
+  "ins_rva": "0x16ef243",
+  "table": "B",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치"
+ },
+ {
+  "rva": "0x16ef24e",
+  "size": 4,
+  "original": "0x2b6",
+  "kind": "disp384",
+  "ins": "mov byte ptr [rcx + rdi + 0x2b6], al",
+  "ins_rva": "0x16ef24b",
+  "table": "B",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치"
+ },
+ {
+  "rva": "0x1710df0",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rdx + rax + 0x70]",
+  "ins_rva": "0x1710dec",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1710e35",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "mov byte ptr [r10 + rax + 0x70], r8b",
+  "ins_rva": "0x1710e31",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1710e60",
+  "size": 4,
+  "original": "0x2ac",
+  "kind": "disp384",
+  "ins": "movzx eax, byte ptr [rdx + rax + 0x2ac]",
+  "ins_rva": "0x1710e5c",
+  "table": "B",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치"
+ },
+ {
+  "rva": "0x1710e99",
+  "size": 4,
+  "original": "0x2ac",
+  "kind": "disp384",
+  "ins": "mov byte ptr [r10 + rax + 0x2ac], r8b",
+  "ins_rva": "0x1710e95",
+  "table": "B",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치"
+ },
+ {
+  "rva": "0x17321d7",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "movzx ecx, byte ptr [r8 + rcx + 0x70]",
+  "ins_rva": "0x17321d2",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1735c41",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "movzx ecx, byte ptr [r8 + rcx + 0x70]",
+  "ins_rva": "0x1735c3c",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x173be50",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "movzx ecx, byte ptr [r8 + rcx + 0x70]",
+  "ins_rva": "0x173be4b",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x17494ab",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "mov byte ptr [r9 + rax + 0x70], r8b",
+  "ins_rva": "0x17494a7",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x17494c6",
+  "size": 4,
+  "original": "0x2ac",
+  "kind": "disp384",
+  "ins": "mov byte ptr [r9 + rax + 0x2ac], 0",
+  "ins_rva": "0x17494c2",
+  "table": "B",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치"
+ },
+ {
+  "rva": "0x1749954",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "mov byte ptr [rdx + rax + 0x70], r8b",
+  "ins_rva": "0x1749950",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x17873a0",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rdi + rax + 0x70]",
+  "ins_rva": "0x178739c",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x17873df",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "mov byte ptr [rdi + rax + 0x70], r8b",
+  "ins_rva": "0x17873db",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1787405",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rdi + rax + 0x70]",
+  "ins_rva": "0x1787401",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1789d78",
+  "size": 1,
+  "original": "0x72",
+  "kind": "disp148",
+  "ins": "movzx r9d, byte ptr [rcx + rbx + 0x72]",
+  "ins_rva": "0x1789d73",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1789d8e",
+  "size": 1,
+  "original": "0x73",
+  "kind": "disp148",
+  "ins": "movzx edx, byte ptr [rcx + rbx + 0x73]",
+  "ins_rva": "0x1789d8a",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1789da4",
+  "size": 1,
+  "original": "0x75",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + rbx + 0x75]",
+  "ins_rva": "0x1789da0",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1789dd5",
+  "size": 1,
+  "original": "0x76",
+  "kind": "disp148",
+  "ins": "movzx r10d, byte ptr [rcx + rbx + 0x76]",
+  "ins_rva": "0x1789dd0",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1789deb",
+  "size": 1,
+  "original": "0x74",
+  "kind": "disp148",
+  "ins": "movzx edx, byte ptr [rcx + rbx + 0x74]",
+  "ins_rva": "0x1789de7",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1789e01",
+  "size": 1,
+  "original": "0x75",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + rbx + 0x75]",
+  "ins_rva": "0x1789dfd",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1b5be22",
+  "size": 1,
+  "original": "0x70",
+  "kind": "disp148",
+  "ins": "cmp byte ptr [rdx + rcx + 0x70], 0x64",
+  "ins_rva": "0x1b5be1f",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1b61a76",
+  "size": 1,
+  "original": "0x72",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + r15 + 0x72]",
+  "ins_rva": "0x1b61a71",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1b61b29",
+  "size": 1,
+  "original": "0x73",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + r15 + 0x73]",
+  "ins_rva": "0x1b61b24",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1b61be4",
+  "size": 1,
+  "original": "0x74",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + r15 + 0x74]",
+  "ins_rva": "0x1b61bdf",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1b61c98",
+  "size": 1,
+  "original": "0x75",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + r12 + 0x75]",
+  "ins_rva": "0x1b61c93",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x1b61d4b",
+  "size": 1,
+  "original": "0x76",
+  "kind": "disp148",
+  "ins": "movzx eax, byte ptr [rcx + r12 + 0x76]",
+  "ins_rva": "0x1b61d46",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)"
+ },
+ {
+  "rva": "0x12fae97",
+  "size": 1,
+  "original": "0x73",
+  "kind": "disp148",
+  "ins": "lea edx, [rcx + 0x73]",
+  "ins_rva": "0x12fae95",
+  "table": "A",
+  "base": "member+0xD8",
+  "note": "기준=뿌리+0xD8 소속 객체, 원래 변위+0xD8=뿌리 기준 위치; 변위가 1바이트라 즉값만 바꿔서는 0x7F 넘는 값을 못 담음(명령 길이 변경 필요)",
+  "uncertain": true
+ },
+ {
+  "rva": "0x12faeeb",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add r10, 0xd8",
+  "ins_rva": "0x12faee8",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x151b95f",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add rdi, 0xd8",
+  "ins_rva": "0x151b95c",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x1732184",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add r10, 0xd8",
+  "ins_rva": "0x1732181",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x173be44",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add rcx, 0xd8",
+  "ins_rva": "0x173be41",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x1787395",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add rax, 0xd8",
+  "ins_rva": "0x1787393",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x17873d4",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add rax, 0xd8",
+  "ins_rva": "0x17873d2",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x17873fa",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add rax, 0xd8",
+  "ins_rva": "0x17873f8",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x1b5bd23",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add r15, 0xd8",
+  "ins_rva": "0x1b5bd20",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x1b618b1",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add r15, 0xd8",
+  "ins_rva": "0x1b618ae",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감"
+ },
+ {
+  "rva": "0x1735982",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add rax, 0xd8",
+  "ins_rva": "0x1735980",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감",
+  "uncertain": true
+ },
+ {
+  "rva": "0x13d5532",
+  "size": 4,
+  "original": "0xd8",
+  "kind": "other",
+  "ins": "add rax, 0xd8",
+  "ins_rva": "0x13d5530",
+  "base": "member+0xD8",
+  "note": "뿌리(또는 전역)에 0xD8 을 더해 소속 객체 기준 주소를 만드는 즉값; 같은 기준 주소를 쓰는 다른 필드에도 영향이 감",
+  "uncertain": true
+ },
+ {
+  "rva": "0x12fae9a",
+  "size": 4,
+  "original": "0x2b0",
+  "kind": "other",
+  "ins": "mov r8d, 0x2b0",
+  "ins_rva": "0x12fae98",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faea1",
+  "size": 4,
+  "original": "0x76",
+  "kind": "other",
+  "ins": "mov edx, 0x76",
+  "ins_rva": "0x12faea0",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faea7",
+  "size": 4,
+  "original": "0x2b2",
+  "kind": "other",
+  "ins": "mov r8d, 0x2b2",
+  "ins_rva": "0x12faea5",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faeae",
+  "size": 4,
+  "original": "0x75",
+  "kind": "other",
+  "ins": "mov edx, 0x75",
+  "ins_rva": "0x12faead",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faeb4",
+  "size": 4,
+  "original": "0x2b1",
+  "kind": "other",
+  "ins": "mov r8d, 0x2b1",
+  "ins_rva": "0x12faeb2",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faebb",
+  "size": 4,
+  "original": "0x73",
+  "kind": "other",
+  "ins": "mov edx, 0x73",
+  "ins_rva": "0x12faeba",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faec1",
+  "size": 4,
+  "original": "0x2af",
+  "kind": "other",
+  "ins": "mov r8d, 0x2af",
+  "ins_rva": "0x12faebf",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faec8",
+  "size": 4,
+  "original": "0x72",
+  "kind": "other",
+  "ins": "mov edx, 0x72",
+  "ins_rva": "0x12faec7",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faece",
+  "size": 4,
+  "original": "0x2ae",
+  "kind": "other",
+  "ins": "mov r8d, 0x2ae",
+  "ins_rva": "0x12faecc",
+  "base": "member+0xD8",
+  "note": "열 변위를 레지스터에 넘기는 즉값(표 A 는 0x72~0x76, 표 B 는 0x2ae~0x2b2)"
+ },
+ {
+  "rva": "0x12faef6",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r14d, 0x34",
+  "ins_rva": "0x12faef3",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x12faf4a",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r14d, 0x34",
+  "ins_rva": "0x12faf47",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x12faf72",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp edx, 0x34",
+  "ins_rva": "0x12faf70",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x12faf87",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp edx, 0x34",
+  "ins_rva": "0x12faf85",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x13d6188",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x13d6186",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x13d6268",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x13d6266",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x13d6343",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x13d6341",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x13d641e",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x13d641c",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x13d64f9",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x13d64f7",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1479bba",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x1479bb8",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1479c05",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1479c03",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x151ba17",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x151ba15",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x151ba2a",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x151ba28",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x151ba3a",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x151ba38",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x151ba4a",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x151ba48",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x151ba5a",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x151ba58",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x151bb74",
+  "size": 1,
+  "original": "0x33",
+  "kind": "rows",
+  "ins": "cmp dl, 0x33",
+  "ins_rva": "0x151bb72",
+  "note": "행 수 0x34(=52) 비교/반복 상수",
+  "uncertain": true
+ },
+ {
+  "rva": "0x151bb7e",
+  "size": 1,
+  "original": "0x33",
+  "kind": "rows",
+  "ins": "cmp r8, 0x33",
+  "ins_rva": "0x151bb7b",
+  "note": "행 수 0x34(=52) 비교/반복 상수",
+  "uncertain": true
+ },
+ {
+  "rva": "0x1582d27",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1582d25",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x15ff73a",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r12d, 0x34",
+  "ins_rva": "0x15ff737",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x15ff884",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r12d, 0x34",
+  "ins_rva": "0x15ff881",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x16eda4e",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x16eda4b",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x16eda7a",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x16eda77",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x16edac3",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8b, 0x34",
+  "ins_rva": "0x16edac0",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x16edee3",
+  "size": 4,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "mov r13d, 0x34",
+  "ins_rva": "0x16edee1",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x16ef254",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp edx, 0x34",
+  "ins_rva": "0x16ef252",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1710ddd",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1710ddb",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1710e12",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1710e10",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1710e4d",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1710e4b",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1710e7f",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1710e7d",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1720d73",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1720d71",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1724c28",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r10d, 0x34",
+  "ins_rva": "0x1724c25",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x17321ba",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x17321b8",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1735c24",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x1735c22",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x173be2c",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp ecx, 0x34",
+  "ins_rva": "0x173be2a",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x174945c",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp bl, 0x34",
+  "ins_rva": "0x174945a",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1749489",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r10d, 0x34",
+  "ins_rva": "0x1749486",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x17494af",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r10d, 0x34",
+  "ins_rva": "0x17494ac",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1749936",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1749934",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x17871bc",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x17871ba",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x178737d",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp esi, 0x34",
+  "ins_rva": "0x178737b",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x17873ab",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp esi, 0x34",
+  "ins_rva": "0x17873a9",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x17873e2",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp esi, 0x34",
+  "ins_rva": "0x17873e0",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x17875d9",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp esi, 0x34",
+  "ins_rva": "0x17875d7",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x178775a",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp esi, 0x34",
+  "ins_rva": "0x1787758",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1787814",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp esi, 0x34",
+  "ins_rva": "0x1787812",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x178937b",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1789379",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1789d64",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x1789d61",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1789d7c",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x1789d79",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1789d92",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x1789d8f",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1789dc1",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x1789dbe",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1789dd9",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x1789dd6",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1789def",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x1789dec",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x17994b0",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x17994ae",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x179979f",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x179979d",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x181c145",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x181c142",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x181c16c",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp r8d, 0x34",
+  "ins_rva": "0x181c169",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x181c19f",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x181c19d",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1b04549",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1b04547",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1b5be0d",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp edx, 0x34",
+  "ins_rva": "0x1b5be0b",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1b61a66",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1b61a64",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1b61b19",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1b61b17",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1b61bd4",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1b61bd2",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1b61c88",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1b61c86",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1b61d3b",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1b61d39",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ },
+ {
+  "rva": "0x1c3ee86",
+  "size": 1,
+  "original": "0x34",
+  "kind": "rows",
+  "ins": "cmp eax, 0x34",
+  "ins_rva": "0x1c3ee84",
+  "note": "행 수 0x34(=52) 비교/반복 상수"
+ }
+]
