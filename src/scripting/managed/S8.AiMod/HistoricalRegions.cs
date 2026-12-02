@@ -23,7 +23,7 @@ public static class HistoricalRegions
 
     // Every (ruler, city, percent) of the file. A line the file gets wrong is told in
     // problems and left out; the rest still applies.
-    public static List<Weight> Parse(string json, List<string> problems)
+    public static List<Weight> Parse(string json, List<string> problems, List<string>? extraCities = null)
     {
         var weights = new List<Weight>();
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions
@@ -49,6 +49,8 @@ public static class HistoricalRegions
             foreach (var city in cities.EnumerateObject())
             {
                 int number = Array.IndexOf(Cities, city.Name) + 1;
+                if (number == 0 && extraCities?.IndexOf(city.Name) is int extra and >= 0)
+                    number = Cities.Length + 1 + extra;
                 // A value is the percent, or [percent, the year the city counts from].
                 var value = city.Value;
                 int since = 0;
@@ -69,7 +71,37 @@ public static class HistoricalRegions
         return weights;
     }
 
-    private static (bool, long, DateTime)? applied;
+    // Names of the cities a mod adds after the game's 51, in order from 52, read from
+    // assets/extra-cities.json (["제북", ...]). Without the file only the 51 count.
+    public static List<string> ParseExtraCities(string json, List<string> problems)
+    {
+        var names = new List<string>();
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions
+        {
+            AllowTrailingCommas = true,
+            CommentHandling = JsonCommentHandling.Skip,
+        });
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            problems.Add("extra-cities.json 은 도시 이름 배열이어야 합니다.");
+            return names;
+        }
+        foreach (var each in document.RootElement.EnumerateArray())
+        {
+            string name = each.ValueKind == JsonValueKind.String ? each.GetString() ?? "" : "";
+            if (name.Length == 0 || Array.IndexOf(Cities, name) >= 0 || names.Contains(name))
+            {
+                problems.Add($"extra-cities.json: 「{each}」 은(는) 비었거나 이미 있는 도시 이름입니다.");
+                // 번호가 밀리지 않게 자리는 남긴다.
+                names.Add("");
+                continue;
+            }
+            names.Add(name);
+        }
+        return names;
+    }
+
+    private static (bool, long, DateTime, bool, long, DateTime)? applied;
 
     // Reads the file again when it changed, so an edit takes effect the next time the
     // options are opened. What the file gets wrong is written beside the mod, in
@@ -79,8 +111,11 @@ public static class HistoricalRegions
         string path = Path.Combine(context.AssetDirectory, "historical-regions.json");
         string report = Path.Combine(context.ModDirectory, "historical-regions.problems.txt");
         // 새로 고침마다 불린다. 파일이 그대로면 넣어 둔 규칙도 그대로이니 다시 읽지 않는다.
+        string extraPath = Path.Combine(context.AssetDirectory, "extra-cities.json");
         var file = new FileInfo(path);
-        var stamp = (file.Exists, file.Exists ? file.Length : 0, file.Exists ? file.LastWriteTimeUtc : default);
+        var extraFile = new FileInfo(extraPath);
+        var stamp = (file.Exists, file.Exists ? file.Length : 0, file.Exists ? file.LastWriteTimeUtc : default,
+                     extraFile.Exists, extraFile.Exists ? extraFile.Length : 0, extraFile.Exists ? extraFile.LastWriteTimeUtc : default);
         if (stamp == applied)
             return;
         applied = stamp;
@@ -90,7 +125,8 @@ public static class HistoricalRegions
         var problems = new List<string>();
         try
         {
-            foreach (var weight in Parse(File.ReadAllText(path), problems))
+            var extraCities = extraFile.Exists ? ParseExtraCities(File.ReadAllText(extraPath), problems) : null;
+            foreach (var weight in Parse(File.ReadAllText(path), problems, extraCities))
                 StrategicAi.SetRegionWeight(weight.Ruler, weight.City, weight.Percent, weight.Since);
         }
         catch (JsonException error)
