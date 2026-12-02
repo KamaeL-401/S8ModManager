@@ -127,7 +127,16 @@ public static class HistoricalRegions
         {
             var extraCities = extraFile.Exists ? ParseExtraCities(File.ReadAllText(extraPath), problems) : null;
             foreach (var weight in Parse(File.ReadAllText(path), problems, extraCities))
-                StrategicAi.SetRegionWeight(weight.Ruler, weight.City, weight.Percent, weight.Since);
+            {
+                try
+                {
+                    StrategicAi.SetRegionWeight(weight.Ruler, weight.City, weight.Percent, weight.Since);
+                }
+                catch (EngineCallException) when (weight.City > Cities.Length)
+                {
+                    // 52번 이후 도시가 없는 원본 판은 그 값을 받지 않는다. 그 값만 건너뛴다.
+                }
+            }
         }
         catch (JsonException error)
         {
