@@ -1,4 +1,5 @@
 #include "native_ui.h"
+#include "battle_ai_geometry.h"
 #include "native_ui_input.h"
 #include "chronicle_result_preview.h"
 #include "script_api.h"

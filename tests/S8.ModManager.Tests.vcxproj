@@ -28,6 +28,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="battle_ai_geometry_tests.cpp" />
     <ClCompile Include="mod_save_tests.cpp" />
     <ClCompile Include="mod_registry_tests.cpp" />
     <ClCompile Include="..\src\scripting\mod_registry.cpp" />

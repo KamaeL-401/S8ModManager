@@ -1,10 +1,6 @@
 #include <unordered_map>
 
 // 주소와 호출 계약: docs/research/battle-ai/11_전장AI_현행분석과_개선설계.md.
-struct AiBattlePoint {
-  std::int32_t x = 0, y = 0;
-};
-
 int ai_battle_distance(const AiBattlePoint &one, const AiBattlePoint &other) {
   return reinterpret_cast<int (*)(const AiBattlePoint *, const AiBattlePoint *)>(native_ui_module + 0x1D784F0)(
       &one, &other);
@@ -23,21 +19,6 @@ struct AiBattleUnit {
   AiBattlePoint guard_position;
 };
 
-// 지형 연결은 전투별로 보관하고, 통행 비용과 점유는 부대 판단 때 읽는다.
-struct AiBattleGeometry {
-  struct Cell { AiBattlePoint point; std::array<int, 6> neighbors; };
-  void *tiles = nullptr;
-  std::vector<Cell> cells;
-  std::vector<int> ordered;
-  int find(AiBattlePoint point) const {
-    const auto less = [&](int index, const AiBattlePoint &other) {
-      const auto p = cells[index].point;
-      return p.x < other.x || (p.x == other.x && p.y < other.y);
-    };
-    const auto it = std::lower_bound(ordered.begin(), ordered.end(), point, less);
-    return it != ordered.end() && cells[*it].point.x == point.x && cells[*it].point.y == point.y ? *it : -1;
-  }
-};
 AiBattleGeometry ai_battle_geometry;
 struct AiBattleRoutes {
   struct Node { int cost = INT32_MAX, steps = INT32_MAX, terrain = -1; };
@@ -355,23 +336,12 @@ bool ai_read_battle_map(AiBattleMap &map, void *context, void *brain, void *acto
     geometry = {};
     geometry.tiles = tiles;
     geometry.cells.resize(tile_count);
-    geometry.ordered.resize(tile_count);
-    for (std::uint32_t index = 0; index < tile_count; ++index) {
+    for (std::uint32_t index = 0; index < tile_count; ++index)
       geometry.cells[index].point = native_field<AiBattlePoint>(static_cast<std::byte *>(tiles) + index * 0x40, 8);
-      geometry.ordered[index] = static_cast<int>(index);
-    }
-    std::sort(geometry.ordered.begin(), geometry.ordered.end(), [&](int a, int b) {
-      const auto x = geometry.cells[a].point, y = geometry.cells[b].point;
-      return x.x < y.x || (x.x == y.x && x.y < y.y);
-    });
-    constexpr std::array<AiBattlePoint, 6> directions{{{1, 0}, {1, -1}, {0, -1}, {-1, 0}, {-1, 1}, {0, 1}}};
-    for (auto &cell : geometry.cells) {
-      const int axial_y = cell.point.y - (cell.point.x + 1) / 2;
-      for (std::size_t direction = 0; direction < directions.size(); ++direction) {
-        const int x = cell.point.x + directions[direction].x;
-        const int y = axial_y + directions[direction].y + (x + 1) / 2;
-        cell.neighbors[direction] = geometry.find({x, y});
-      }
+    if (!geometry.connect()) {
+      geometry = {};
+      ai_battle_diag(L"전장 지형 좌표 확인 실패, 원본 판단 유지");
+      return false;
     }
   }
   map.geometry = &ai_battle_geometry;
@@ -896,6 +866,11 @@ std::uint64_t ai_battle_role(void *context) {
 
   map->guard_routes = map->trace(self, guard->center,
                                 std::max(guard->intercept_radius, self.movement * 2), true);
+  if (map->approach(map->guard_routes, self.position, true) == INT32_MAX) {
+    note(L"거점까지 경로 확인 실패, 원본 판단 유지");
+    role = {self.object, self.model};
+    return result;
+  }
   const AiBattleUnit *reserve = nullptr, *second = nullptr;
   std::vector<const AiBattleUnit *> candidates;
   std::int64_t remaining = 0;
@@ -1179,6 +1154,8 @@ std::uint64_t ai_battle_move(void *mover, const AiBattlePoint *destination) {
     if (role.unit == self.object && role.model == self.model && role.fronting && !role.target) {
       const int target = map->geometry->find(role.front);
       const int next = map->geometry->find(*destination);
+      if (target < 0 || next < 0)
+        return reinterpret_cast<decltype(&ai_battle_move)>(ai_battle_move_hook.original)(mover, destination);
       const int leash = ai_battle_is_archer(self) ? 2 : ai_battle_is_infantry(self) ? 0 : 1;
       // origin 칸에서 radius 칸 안에 목적지가 있는가.
       const auto within = [&](int origin, int radius) {
@@ -1215,7 +1192,7 @@ std::uint64_t ai_battle_move(void *mover, const AiBattlePoint *destination) {
           continue;
         const int next_depth = map->approach(map->guard_routes, *destination, true);
         const int current_depth = map->approach(map->guard_routes, self.position, true);
-        if (next_depth > region.core_radius && next_depth >= current_depth) {
+        if (ai_battle_leaves_guard(current_depth, next_depth, region.core_radius)) {
           // 원본 수비 이동은 목표 태그를 비우고 자기 거점으로 경로를 고른다(1493FD0).
           // 복귀 경로는 벽을 우회하며 일시적으로 거점에서 멀어질 수 있다.
           const bool returning = current_depth > region.core_radius &&
@@ -1471,11 +1448,16 @@ std::uint64_t ai_battle_placement(void *unit) {
   const auto count = native_field<std::uint32_t>(map, 0x198);
   if (!tiles || !count || count > 20000)
     return original(unit);
+  const auto layout = ai_battle_layout(static_cast<int>(count), [&](int i) {
+    return native_field<AiBattlePoint>(tiles + i * 0x40, 8);
+  });
+  if (layout == AiBattleLayout::unknown)
+    return original(unit);
   void *chosen = nullptr;
   int nearest = 6;
   for (std::uint32_t index = 0; index < count; ++index) {
     auto *tile = tiles + index * 0x40;
-    const int distance = ai_battle_distance(center, native_field<AiBattlePoint>(tile, 8));
+    const int distance = ai_battle_distance(center, ai_battle_tile_point(native_field<AiBattlePoint>(tile, 8), layout));
     if (distance < 1 || distance >= nearest || native_field<void *>(tile, 0x18) || native_field<void *>(tile, 0x20))
       continue;
     auto *info = native_field<void *>(tile, 0);
