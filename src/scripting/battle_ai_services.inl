@@ -1205,6 +1205,7 @@ std::uint64_t ai_battle_move(void *mover, const AiBattlePoint *destination) {
 }
 
 // 시험용 부대 이동 명령: 게임 폴더 scripts\battle_cmd.txt 의 「부대번호 x,y」 줄(# 뒤는 주석).
+// 개발 모드가 「자동화」일 때만 읽는다(scripts\developer_mode 내용이 automation).
 // 이동 행동 객체가 경로를 만들 때(1E24410, 플레이어 클릭은 1E17C70 계열이 직접 부름) 플레이어 부대에 명령이 있으면
 // 원본 이동 칸 표에서 이번 차례에 닿는 칸 가운데 명령 칸에 가장 가까운 칸으로 목적지를 바꾼다.
 // 화면 좌표를 몰라도 이동 범위 안 아무 칸이나 누르면 된다(2026-12-01, 손상향을 우리 진채로 보낸 일 뒤).
@@ -1222,7 +1223,24 @@ const std::unordered_map<int, AiBattlePoint> &ai_battle_command_table() {
   checked = now;
   wchar_t module[MAX_PATH]{};
   GetModuleFileNameW(nullptr, module, MAX_PATH);
-  const auto path = std::filesystem::path(module).parent_path() / L"scripts" / L"battle_cmd.txt";
+  const auto scripts = std::filesystem::path(module).parent_path() / L"scripts";
+  // Only in the developer mode's 「자동화」 level (S8.Scripting.DeveloperMode writes "automation"):
+  // a leftover command file must never steer a player's own clicks.
+  bool automation = false;
+  if (FILE *mode = _wfopen((scripts / L"developer_mode").c_str(), L"r")) {
+    char text[32]{};
+    std::fgets(text, sizeof text, mode);
+    std::fclose(mode);
+    automation = std::strncmp(text, "automation", 10) == 0;
+  }
+  if (!automation) {
+    if (!ai_battle_commands.empty())
+      log_trait(L"전장 이동 명령 끔(개발 모드 자동화 아님)");
+    ai_battle_commands.clear();
+    ai_battle_commands_time = {};
+    return ai_battle_commands;
+  }
+  const auto path = scripts / L"battle_cmd.txt";
   std::error_code error;
   const auto stamp = std::filesystem::last_write_time(path, error);
   if (error) {
@@ -1249,8 +1267,8 @@ const std::unordered_map<int, AiBattlePoint> &ai_battle_command_table() {
 void *ai_battle_set_destination(void *move, void *out, const AiBattlePoint *destination, std::uint64_t fourth) {
   const auto original = reinterpret_cast<decltype(&ai_battle_set_destination)>(ai_battle_destination_hook.original);
   auto *owner = move ? native_field<void *>(move, 8) : nullptr;
-  // 플레이어 클릭은 이 함수를 지나지 않는다(2026-12-01 확인, 컴퓨터 이동만 부름). 지금은 컴퓨터가 움직이는
-  // 부대에만 걸린다. 표 칸 번호는 지도 좌표 그대로다(같은 날 AI 목적지로 확인).
+  // 플레이어 클릭도 이 함수를 지난다(2026-12-02 기록: 누른 칸 6,13 → 13,8). 그래서 명령 표는 개발 모드
+  // 「자동화」에서만 읽는다. 표 칸 번호는 지도 좌표 그대로다(2026-12-01 AI 목적지로 확인).
   if (!destination || !owner || !native_field<std::byte *>(move, 0x58) || native_field<int>(move, 0x60) <= 0)
     return original(move, out, destination, fourth);
   const auto &commands = ai_battle_command_table();
