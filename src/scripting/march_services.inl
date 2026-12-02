@@ -66,7 +66,7 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
 
   if (submitting) {
     auto &request = *static_cast<Submission *>(data);
-    if (!request.session || request.session > INT64_MAX || target < 1 || target > 51 || argument < 1 || argument > 51)
+    if (!request.session || request.session > INT64_MAX || target < 1 || target > static_cast<std::uint64_t>(native_max_city_id()) || argument < 1 || argument > native_max_city_id())
       return static_cast<int>(Status::InvalidApi);
     WorldEntityBinding source{}, destination{};
     for (auto [id, binding] : {std::pair{target, &source},

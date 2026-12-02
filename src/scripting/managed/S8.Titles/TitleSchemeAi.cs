@@ -55,7 +55,7 @@ public sealed partial class TitleMod
                     byCity[city] = list = [];
                 list.Add(researcher);
             }
-        var forces = Enumerable.Range(1, 51).Select(id => CityForce((ushort)id)).OfType<byte>()
+        var forces = Enumerable.Range(1, World.MaxCityId).Select(id => CityForce((ushort)id)).OfType<byte>()
             .Concat(state.Projects.Where(project => project.Prepare).Select(project => project.Force))
             .Where(force => force != player).Distinct().Order().ToList();
         foreach (byte force in forces)

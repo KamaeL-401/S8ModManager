@@ -275,15 +275,15 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       return -1;
 
     if (spec.kind == DialogKind::CityMap) {
-      if (!council_room_active() || !session.frames.empty() || spec.reserved < 1 || spec.reserved > 51 ||
-          spec.count < 1 || spec.count > 51)
+      if (!council_room_active() || !session.frames.empty() || spec.reserved < 1 || spec.reserved > native_max_city_id() ||
+          spec.count < 1 || spec.count > native_max_city_id())
         return -1;
       auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
       for (int index = -1; index < spec.count; ++index) {
         const int id = index == -1 ? spec.reserved : spec.rows[index].action;
-        if (id < 1 || id > 51)
+        if (id < 1 || id > native_max_city_id())
           return -1;
-        void *city = native_field<void *>(root, 0x546808 + id * sizeof(void *));
+        void *city = native_field<void *>(root, native_city_offset() + id * sizeof(void *));
         if (!city || native_field<std::uintptr_t>(city, 0) != native_ui_module + 0x2689638)
           return -8;
       }

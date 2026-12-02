@@ -132,7 +132,7 @@ public sealed partial class GameWorld
     // opened from the council's command menu passes overCouncilMenu, or that menu is drawn over the map.
     public unsafe bool ShowCityMap(IReadOnlyCollection<ushort> cityIds, bool overCouncilMenu = false)
     {
-        byte[] ids = cityIds.Where(id => id is >= 1 and <= 51).Distinct().Select(id => (byte)id).ToArray();
+        byte[] ids = cityIds.Where(id => id >= 1 && id <= MaxCityId).Distinct().Select(id => (byte)id).ToArray();
         if (ids.Length == 0)
             return false;
         fixed (byte* data = ids)

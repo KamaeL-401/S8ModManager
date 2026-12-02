@@ -196,7 +196,7 @@ public sealed class CouncilStrategyComponent : Component,
     {
         date = month.Current;
         RefreshResults();
-        for (ushort id = 1; id <= 51; ++id)
+        for (ushort id = 1; id <= GameObject.World!.MaxCityId; ++id)
             ReevaluateCity(id);
         Persist();
     }

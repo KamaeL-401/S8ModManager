@@ -131,7 +131,7 @@ public sealed partial class TitleMod
     private Dictionary<byte, ushort> CurrentRulers()
     {
         var rulers = new Dictionary<byte, ushort>();
-        for (ushort id = 1; id <= 51; id++)
+        for (ushort id = 1; id <= World.MaxCityId; id++)
             if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read() is { ForceId: { } force, LordId: { } lord })
                 rulers[force] = lord;
         return rulers;
@@ -295,7 +295,7 @@ public sealed partial class TitleMod
         var research = LoadResearch();
         if (AccrueMandate(research, date, techniqueBonuses) is var accrued && !ReferenceEquals(accrued, research))
             World.SaveData.Set(ResearchSaveKey, accrued);
-        for (ushort id = 1; id <= 51; id++)
+        for (ushort id = 1; id <= World.MaxCityId; id++)
         {
             if (World.TryGetCity(id) is not { } city ||
                 city.GetComponent<CityAffiliationComponent>()!.Read().ForceId is not { } force ||

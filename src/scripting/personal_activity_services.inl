@@ -589,8 +589,8 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
   auto *list = new std::byte[0x10]{};
   reinterpret_cast<void (*)(void *)>(module + 0x1C860)(list);
   for (std::size_t index = 0; index < count; ++index)
-    if (cities[index] >= 1 && cities[index] <= 51)
-      if (auto *city = *reinterpret_cast<void **>(root + 0x546808 + cities[index] * sizeof(void *)))
+    if (cities[index] >= 1 && cities[index] <= native_max_city_id())
+      if (auto *city = *reinterpret_cast<void **>(root + native_city_offset() + cities[index] * sizeof(void *)))
         // 0x1A0C0 appends one element. (0xAEBC0 replaces the list with a city's neighbours instead.)
         reinterpret_cast<void (*)(void *, void **)>(module + 0x1A0C0)(list, &city);
 
@@ -1568,7 +1568,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
   }
   if (operation == Operation::ShowCityMap) {
     // target = 1 when the caller was opened from the council's command menu, which is then hidden meanwhile.
-    if (target > 1 || !data || !bytes || bytes > 51)
+    if (target > 1 || !data || !bytes || bytes > static_cast<std::uint32_t>(native_max_city_id()))
       return static_cast<int>(Status::InvalidApi);
     return show_city_map(static_cast<const std::uint8_t *>(data), bytes, target == 1) ? 1 : 0;
   }

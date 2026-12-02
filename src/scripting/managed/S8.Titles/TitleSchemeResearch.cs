@@ -141,7 +141,7 @@ public sealed partial class TitleMod
     private int CityCount(byte force)
     {
         int count = 0;
-        for (ushort id = 1; id <= 51; ++id)
+        for (ushort id = 1; id <= World.MaxCityId; ++id)
             if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId == force)
                 ++count;
         return count;
@@ -473,7 +473,7 @@ public sealed partial class TitleMod
                 list.Add(researcher);
             }
         var cities = new Dictionary<byte, List<(ushort City, long Technology)>>();
-        for (ushort id = 1; id <= 51; ++id)
+        for (ushort id = 1; id <= World.MaxCityId; ++id)
             if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId is { } force &&
                 force != player && World.City(id).Technology is var technology &&
                 technology >= SchemeWorkshop.RequiredTechnology)

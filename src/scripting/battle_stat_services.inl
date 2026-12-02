@@ -492,8 +492,8 @@ int march_city_number(void *candidate) {
   void *world = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
   if (!world || !candidate)
     return 0;
-  for (int number = 1; number <= 51; ++number)
-    if (native_field<void *>(world, 0x546808 + number * 8) == candidate)
+  for (int number = 1; number <= native_max_city_id(); ++number)
+    if (native_field<void *>(world, native_city_offset() + number * 8) == candidate)
       return number;
   return 0;
 }

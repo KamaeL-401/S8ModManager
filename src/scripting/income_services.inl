@@ -23,7 +23,7 @@ std::int64_t adjust_income(IncomeKind kind, void *city, std::int64_t amount) {
   if (!guard)
     return amount;
   const auto city_id = read_native<std::uint16_t>(static_cast<std::byte *>(city) + 8).value_or(0);
-  if (city_id < 1 || city_id > 51)
+  if (city_id < 1 || city_id > native_max_city_id())
     return amount;
 
   income_dispatching = true;

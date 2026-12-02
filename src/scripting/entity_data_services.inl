@@ -154,7 +154,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
       return static_cast<int>(Status::InvalidApi);
     break;
   case 18: // Whether this city's force stands with the force owning city `index` (ai_allied: one force, ally or coalition). Read only.
-    if (!reading || index < 1 || index > 51)
+    if (!reading || index < 1 || index > native_max_city_id())
       return static_cast<int>(Status::InvalidApi);
     break;
   case 11: // Adjacent city link 0..5 (CityData +20, see ai_services.inl); 0 when empty.
@@ -219,7 +219,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
 
   if (request.kind == 18) {
     void *world = ai_world();
-    void *other = world ? native_field<void *>(world, 0x546808 + static_cast<std::size_t>(index) * 8) : nullptr;
+    void *other = world ? native_field<void *>(world, native_city_offset() + static_cast<std::size_t>(index) * 8) : nullptr;
     void *ours = ai_force_of(record), *theirs = other ? ai_force_of(other) : nullptr;
     return ours && theirs && ai_allied(ours, theirs) ? 1 : 0;
   }

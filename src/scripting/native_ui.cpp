@@ -218,6 +218,31 @@ namespace s8::scripting {
     NativeUiPublication native_ui_publication;
     std::atomic<bool> native_ui_active{false};
     std::uintptr_t native_ui_module = 0;
+
+    // 도시 포인터 표(root+0x546808)는 도시를 늘리는 패치가 다른 자리로 옮기고, 게임 명령의 변위를
+    // 새 자리로 고친다. 그 변위를 그대로 읽어 표 자리와 도시 수를 안다(원본이면 0x546808, 51개).
+    constexpr std::uintptr_t city_table_start_rva = 0xCDE46;  // [reg+0x546808] 의 변위
+    constexpr std::uintptr_t city_table_end_rva = 0x164ED3E;  // 표 끝 [reg+0x5469A8] 의 변위
+    constexpr int city_id_capacity = 63;                      // 도시별 정적 배열이 받는 가장 큰 번호
+
+    int native_max_city_id();
+    std::size_t native_city_offset() {
+      // 끝 자리까지 맞아떨어질 때만 옮긴 표로 본다. 게임 판이 달라 엉뚱한 바이트를 읽으면 원래 자리.
+      if (!native_ui_module || native_max_city_id() <= 51)
+        return 0x546808;
+      return static_cast<std::uint32_t>(*reinterpret_cast<const std::int32_t *>(native_ui_module + city_table_start_rva));
+    }
+
+    // 0번 칸을 뺀 도시 번호 최대값. 읽은 값이 이상하면 원본의 51 로 둔다.
+    int native_max_city_id() {
+      if (!native_ui_module)
+        return 51;
+      const auto start = *reinterpret_cast<const std::int32_t *>(native_ui_module + city_table_start_rva);
+      const auto end = *reinterpret_cast<const std::int32_t *>(native_ui_module + city_table_end_rva);
+      const auto slots = (static_cast<std::int64_t>(end) - start) / 8;
+      return slots >= 52 && slots <= city_id_capacity + 1 ? static_cast<int>(slots - 1) : 51;
+    }
+
     ui_detail::Hook native_ui_select_hook{};
     ui_detail::Hook native_ui_dialog_hook{};
     ui_detail::Hook native_list_init_hook{};
@@ -1404,7 +1429,7 @@ namespace s8::scripting {
         auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
         std::vector<CityNode> nodes(spec.count);
         for (int index = 0; index < spec.count; ++index)
-          nodes[index] = {native_field<void *>(root, 0x546808 + spec.rows[index].action * sizeof(void *)),
+          nodes[index] = {native_field<void *>(root, native_city_offset() + spec.rows[index].action * sizeof(void *)),
                           index + 1 < spec.count ? &nodes[index + 1] : nullptr};
 
         alignas(16) std::array<std::byte, 0x80> config{};
@@ -1417,7 +1442,7 @@ namespace s8::scripting {
         CityNode *first = nodes.data(), *end = nullptr;
         reinterpret_cast<void (*)(void *, CityNode **, CityNode **)>(native_ui_module + 0x30340)(
             frame.city_lists[3].data(), &first, &end);
-        void *source = native_field<void *>(root, 0x546808 + spec.reserved * sizeof(void *));
+        void *source = native_field<void *>(root, native_city_offset() + spec.reserved * sizeof(void *));
         frame.city_source = source;
         native_field<std::uint8_t>(config.data(), 0x30) = 3;
         native_field<void *>(config.data(), 0x38) = source;

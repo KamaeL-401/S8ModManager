@@ -190,7 +190,7 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
   auto &output = dialogue || read_name ? dialogue_binding : *static_cast<EntityBinding *>(data);
   output = {};
   const bool officer = operation != Operation::ResolveCity && !city_name;
-  if (target < 1 || target > (officer ? 5200u : 51u))
+  if (target < 1 || target > (officer ? 5200u : static_cast<unsigned>(native_max_city_id())))
     return 0;
 
   std::uintptr_t root = 0, record = 0;
@@ -200,7 +200,7 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     return static_cast<int>(Status::InvalidBinding);
 
   // These are the game's ID-indexed PersonData / CityData pointer tables.
-  const auto slot = root + (officer ? 0x21BDF0 : 0x546808) + target * sizeof(void *);
+  const auto slot = root + (officer ? std::size_t{0x21BDF0} : native_city_offset()) + target * sizeof(void *);
   if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(slot), &record, sizeof(record), &copied))
     return static_cast<int>(Status::InvalidBinding);
   if (!record)

@@ -686,11 +686,11 @@ void native_work_result(void *effect, const void *values) {
 // the salaries (170C350) of the city's officers.
 void *work_city(std::uint64_t number) {
   void *world = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
-  return world && number >= 1 && number <= 51 ? native_field<void *>(world, 0x546808 + number * 8) : nullptr;
+  return world && number >= 1 && number <= static_cast<std::uint64_t>(native_max_city_id()) ? native_field<void *>(world, native_city_offset() + number * 8) : nullptr;
 }
 
 int work_city_number(void *city) {
-  for (std::uint64_t number = 1; number <= 51; ++number)
+  for (std::uint64_t number = 1; number <= static_cast<std::uint64_t>(native_max_city_id()); ++number)
     if (city && work_city(number) == city)
       return static_cast<int>(number);
   return 0;

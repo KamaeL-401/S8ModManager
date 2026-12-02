@@ -34,8 +34,8 @@ bool ai_alive(void *object) {
 bool ai_is_city(void *world, void *candidate) {
   if (!world || !candidate)
     return false;
-  for (std::size_t number = 1; number <= 51; ++number)
-    if (native_field<void *>(world, 0x546808 + number * 8) == candidate)
+  for (std::size_t number = 1; number <= static_cast<std::size_t>(native_max_city_id()); ++number)
+    if (native_field<void *>(world, native_city_offset() + number * 8) == candidate)
       return true;
   return false;
 }
@@ -212,10 +212,10 @@ bool ai_needs_full_army(void *city, void *target);
 // Historical regions (item 16): how much a ruler wants each city, in percent of an
 // ordinary one. The mod sets them (SetAiRegionWeight); 100 where nothing is set, and
 // a city marked 0 is one that ruler's cities never march on.
-std::unordered_map<std::uint16_t, std::array<std::uint16_t, 52>> ai_region_weights;
+std::unordered_map<std::uint16_t, std::array<std::uint16_t, city_id_capacity + 1>> ai_region_weights;
 // The year from which a city counts for that ruler (0 always): before it the city is
 // one he never marches on, so a house grows in the order the history gave it.
-std::unordered_map<std::uint16_t, std::array<std::uint16_t, 52>> ai_region_since;
+std::unordered_map<std::uint16_t, std::array<std::uint16_t, city_id_capacity + 1>> ai_region_since;
 // A home city (300) adds 40 to the attack roll and takes 20 off the margin; an
 // attack outside a ruler's regions loses 20 of the roll.
 constexpr int ai_region_roll_step = 5, ai_region_margin_step = 10, ai_region_outside_roll = 20, ai_region_outside = 0;
@@ -339,7 +339,7 @@ constexpr int ai_event_goal = 400;
 // holds it, the ruler an event wants to see take it, and the rulers who must last.
 struct AiEventGuard {
   std::int32_t month = -1;
-  std::array<std::uint16_t, 52> keeper{}, taker{};
+  std::array<std::uint16_t, city_id_capacity + 1> keeper{}, taker{};
   std::vector<std::uint16_t> lasting;
   std::vector<std::pair<std::uint16_t, std::uint16_t>> truces, campaigns;
 };
@@ -411,14 +411,14 @@ const AiEventGuard &ai_event_guard_now(void *world) {
   // come want in a city he does not hold, the one of the earliest event is its taker.
   // Only a ruler who leads a force now can be one; a force without a city counts
   // (world + 21BDF0 + id * 8 is the officer, + 18 his force, whose + C0 is its ruler).
-  std::array<std::uint16_t, 52> wanted{};
+  std::array<std::uint16_t, city_id_capacity + 1> wanted{};
   const auto leads = [&](std::uint16_t ruler) {
     void *officer = ruler && ruler <= 1200 ? native_field<void *>(world, 0x21BDF0 + ruler * 8) : nullptr;
     void *force = ai_alive(officer) ? native_field<void *>(officer, 0x18) : nullptr;
     return ai_alive(force) && native_field<void *>(force, 0xC0) == officer;
   };
   for (const auto &hold : ai_event_holds) {
-    void *city = native_field<void *>(world, 0x546808 + hold.city * 8);
+    void *city = native_field<void *>(world, native_city_offset() + hold.city * 8);
     if (!ai_alive(city) || !ai_event_pending(world, hold.event))
       continue;
     if (ai_ruler_of(ai_force_of(city)) == hold.ruler) {
@@ -464,7 +464,7 @@ int ai_event_weight(void *force, void *city) {
   void *world = ai_world();
   void *owner = world ? ai_force_of(city) : nullptr;
   const std::uint8_t id = native_field<std::uint8_t>(city, 8);
-  if (!world || owner == force || id >= 52)
+  if (!world || owner == force || id > native_max_city_id())
     return -1;
   const auto &guard = ai_event_guard_now(world);
   const std::uint16_t mine = ai_ruler_of(force), theirs = ai_ruler_of(owner);
@@ -486,8 +486,8 @@ int ai_event_weight(void *force, void *city) {
   if (theirs && std::ranges::find(guard.lasting, theirs) != guard.lasting.end() &&
       ai_region_listed(force, city) < ai_region_home) {
     int cities = 0;
-    for (std::size_t number = 1; number <= 51; ++number) {
-      void *other = native_field<void *>(world, 0x546808 + number * 8);
+    for (std::size_t number = 1; number <= static_cast<std::size_t>(native_max_city_id()); ++number) {
+      void *other = native_field<void *>(world, native_city_offset() + number * 8);
       cities += ai_alive(other) && ai_force_of(other) == owner;
     }
     if (cities <= 1)
@@ -531,7 +531,7 @@ std::int64_t set_ai_event_rule(std::uint64_t target, std::int64_t argument) {
   const AiEventRule rule{static_cast<std::uint16_t>(target >> 32), static_cast<std::uint16_t>(target >> 16),
                          static_cast<std::uint8_t>(target)};
   if ((target >> 48 & 0xFF) || (target >> 8 & 0xFF) || (rule.ruler == 0 && kind != 7) || kind < 1 || kind > 7 ||
-      (kind < 3 && (rule.event == 0 || rule.event > 0x4B0)) || rule.event > 0x4B0 || (kind == 1 && (rule.city < 1 || rule.city > 51)))
+      (kind < 3 && (rule.event == 0 || rule.event > 0x4B0)) || rule.event > 0x4B0 || (kind == 1 && (rule.city < 1 || rule.city > native_max_city_id())))
     return static_cast<int>(Status::InvalidApi);
   if (kind == 7) {
     if (!rule.event || rule.ruler || rule.city || argument < 1 || argument > 0xFFFF)
@@ -600,7 +600,7 @@ std::int64_t set_ai_region_weight(std::uint64_t target, std::int64_t percent) {
   // The argument carries the percent and, above it, the year the city counts from.
   const std::int64_t year = percent >> 16;
   percent &= 0xFFFF;
-  if (target >> 24 || ruler == 0 || city < 1 || city > 51 || percent > 1000 || year < 0 || year > 0x7FFF)
+  if (target >> 24 || ruler == 0 || city < 1 || city > static_cast<std::uint64_t>(native_max_city_id()) || percent > 1000 || year < 0 || year > 0x7FFF)
     return static_cast<int>(Status::InvalidApi);
   auto [entry, added] = ai_region_weights.try_emplace(ruler);
   if (added)
@@ -1092,7 +1092,7 @@ AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now
   focus = {now, 0, nullptr, nullptr, nullptr};
   // REA: world + 546808 + number * 8 is the city by number.
   void *taken = ai_press_until[id] >= now && ai_spearhead[id] != 0
-                    ? native_field<void *>(world, 0x546808 + ai_spearhead[id] * std::size_t{8})
+                    ? native_field<void *>(world, native_city_offset() + ai_spearhead[id] * std::size_t{8})
                     : nullptr;
   const bool pressing = ai_alive(taken) && ai_force_of(taken) == force;
   auto *const begin = native_field<void **>(world, 0x7378), *const end = native_field<void **>(world, 0x7380);
@@ -1202,7 +1202,7 @@ AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now
     void *lost = nullptr, *from = nullptr;
     std::int64_t most = -1;
     std::erase_if(ai_reclaims, [&](const AiReclaim &each) {
-      void *city = native_field<void *>(world, 0x546808 + each.city * std::size_t{8});
+      void *city = native_field<void *>(world, native_city_offset() + each.city * std::size_t{8});
       void *holder = ai_alive(city) ? ai_force_of(city) : nullptr;
       if (!ai_alive(holder) || native_field<std::uint8_t>(holder, 8) != each.taker || each.month > now ||
           now - each.month >= ai_reclaim_months)
@@ -3237,7 +3237,7 @@ std::optional<std::int64_t> invoke_ai_service(Operation operation, std::uint64_t
       std::byte reserved[7];
     } header{};
     if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(address), &header, sizeof(header), &copied) ||
-        header.vtable != native_ui_module + 0x2689638 || header.id < 1 || header.id > 51)
+        header.vtable != native_ui_module + 0x2689638 || header.id < 1 || header.id > native_max_city_id())
       return static_cast<int>(Status::InvalidBinding);
 
     auto *candidate = reinterpret_cast<void *>(address);

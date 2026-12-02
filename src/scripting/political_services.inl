@@ -69,7 +69,7 @@ std::optional<std::int64_t> invoke_political_service(Operation operation, std::u
     }
   }
 
-  const auto city_id = officer ? identity(city, 0x2689638, 51, 1)
+  const auto city_id = officer ? identity(city, 0x2689638, static_cast<unsigned>(native_max_city_id()), 1)
                                : std::optional<std::uint16_t>(binding.id);
   if (!city_id)
     return static_cast<int>(Status::InvalidBinding);
