@@ -20,7 +20,7 @@
           Link="assets\textures\city-icons\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\*.mesh;assets\wheel-cell-masks.zip;assets\lineage-ceremony-*.zip"
           Link="assets\models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="assets\wheel-body.*.cso;assets\wheel-*.hlsl;assets\ceremony-mesh.hlsl;assets\reform-*.hlsl;assets\reform-*.cso"
+    <None Update="assets\wheel-body.*.cso;assets\wheel-*.hlsl;assets\ceremony-mesh.hlsl;assets\map-view.hlsl;assets\reform-*.hlsl;assets\reform-*.cso"
           Link="assets\shaders\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <TitleWave Include="assets\lineage-music.wav" Condition="Exists('assets\lineage-music.wav')" />
     <TitleWave Include="assets\title-acquisition.wav" Condition="Exists('assets\title-acquisition.wav')" />
@@ -49,7 +49,7 @@
     <MakeDir Directories="$(BaseIntermediateOutputPath)$(Configuration)" />
     <WriteLinesToFile File="$(BaseIntermediateOutputPath)$(Configuration)\texture-inputs.txt" Lines="@(PungunTexture->'%(FullPath)|%(Link)')" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
   </Target>
-  <Target Name="PackPungunAudio" BeforeTargets="PrepareForBuild;GetCopyToOutputDirectoryItems"
+  <Target Name="PackPungunAudio" Condition="'@(TitleWave)' != ''"  BeforeTargets="PrepareForBuild;GetCopyToOutputDirectoryItems"
           Inputs="%(TitleWave.FullPath);..\..\..\..\tools\title-music\pack_flac.py"
           Outputs="$(BaseIntermediateOutputPath)$(Configuration)\sounds\%(TitleWave.Filename).flac">
     <Exec Command="python &quot;..\..\..\..\tools\title-music\pack_flac.py&quot; &quot;%(TitleWave.FullPath)&quot; &quot;$(BaseIntermediateOutputPath)$(Configuration)\sounds\%(TitleWave.Filename).flac&quot;" />

@@ -1,0 +1,100 @@
+#define NOMINMAX
+#include <d3d11.h>
+#include <wrl/client.h>
+#include <cstdio>
+#include "../../src/mods/S8.Pungun.Travel/journey.h"
+#include "../../src/scripting/map_controller.h"
+
+namespace travel {
+constexpr int luoyang = 18;
+MapController prepare(const fs::path&, int, int, int, const std::array<bool, 66>&);
+int reached();
+void log(const char* event, int hero, int from, int to) noexcept {
+    std::printf("%s hero=%d from=%d to=%d\n", event, hero, from, to);
+}
+}
+
+static void check(bool result, const char* failure) {
+    if (!result) throw std::runtime_error(failure);
+}
+
+// Exercise the callbacks registered with the manager, using deployed travel assets.
+static void check_outing(const std::filesystem::path& root) {
+    using Microsoft::WRL::ComPtr;
+    travel::Field field;
+    std::ifstream roads(root / "roads.bin", std::ios::binary);
+    field.load(roads);
+    const auto start = field.xyz.at(field.gates.at(49));
+    const auto target = field.xyz.at(field.gates.at(travel::luoyang));
+    auto controller = [&] { std::array<bool, 66> cities; cities.fill(true); cities[0] = false; return travel::prepare(root, 49, 565, 18, cities); }();
+    ComPtr<ID3D11Device> device;
+    HRESULT result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, nullptr);
+    if (FAILED(result)) result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, nullptr);
+    check(SUCCEEDED(result), "create D3D11 device");
+    ComPtr<ID3D11DeviceContext> context;
+    check(SUCCEEDED(device->CreateDeferredContext(0, &context)), "create deferred context");
+    check(controller.record(context.Get()), "record rider and horse with their materials");
+    ComPtr<ID3D11CommandList> commands;
+    check(SUCCEEDED(context->FinishCommandList(FALSE, &commands)), "finish actor draw commands");
+
+    float m[32]{};
+    auto actor = [&] { return travel::Point{m[24], m[25], m[26] - .015f}; };
+    auto screen = [&](travel::Point p) {
+        return std::pair{std::lround(960 * (1 + m[0]*p.x + m[1]*p.y + m[3])),
+            std::lround(540 * (1 - m[4]*p.x - m[5]*p.y - m[6]*p.z - m[7]))};
+    };
+    check(controller.frame(m, 0, 960, 540, -2400, false) == 0, "open Jianning view");
+    check(travel::distance(actor(), start) < .001f, "start at Jianning");
+    // Pan solely via viewport edges, then click the projected Luoyang gate.
+    for (int i = 0; i < 160; ++i) {
+        auto [x,y] = screen(target);
+        if (x >= 40 && x <= 1880 && y >= 40 && y <= 1040) break;
+        int cursorX = x < 40 ? 0 : x > 1880 ? 1919 : 960;
+        int cursorY = y < 40 ? 0 : y > 1040 ? 1079 : 540;
+        check(controller.frame(m, .05f, cursorX, cursorY, 0, true) == 0, "pan camera");
+    }
+    auto [x,y] = screen(target);
+    check(x >= 0 && x < 1920 && y >= 0 && y < 1080, "gate in viewport");
+    check(controller.pick(x,y), "select Luoyang");
+    check(!controller.pick(x,y), "pending confirmation locks selection");
+    check(controller.answer(false), "cancel");
+    check(controller.frame(m, .1f, 960, 540, 0, false) == 0 &&
+        travel::distance(actor(), start) < .001f, "cancel keeps rider at Jianning");
+    check(controller.command(SelectCity, 32) && controller.answer(true) && controller.command(Walking, 0), "walk to a listed city");
+    for (int i = 0; i < 60; ++i) check(controller.frame(m, 1.f/60, 960, 540, 0, false) == 0, "walking");
+    check(controller.command(Stop, 0) && !controller.command(Walking, 0), "stop on the way");
+    check(controller.frame(m, .1f, 960, 540, 0, false) == 0 && !controller.command(Enter, 0), "no city on the road");
+    check(controller.command(SelectCity, controller.command(HomeCity, 0)) && controller.answer(true), "return home");
+    bool followed = false;
+    for (int tick = 1; tick <= 36000; ++tick) {
+        int state = controller.frame(m, 1.f/60, 960, 540, 0, false);
+        check(state != 1, "the map must not end before entering a city");
+        check(state >= 0, "route cancelled unexpectedly");
+        auto [riderX,riderY] = screen(actor());
+        if (travel::distance(actor(), start) > 8 &&
+            std::abs(riderX-960) < 20 && std::abs(riderY-594) < 20) followed = true;
+        if (state == 2) {
+            check(controller.command(GateCity, 0) == travel::luoyang, "gate city");
+            check(controller.command(Enter, 0) == 1 && controller.frame(m, .01f, 960, 540, 0, false) == 1 &&
+                travel::reached() == travel::luoyang, "enter the city");
+            check(followed, "camera follow");
+            check(travel::distance(actor(), target) < .001f, "arrival position");
+            std::printf("Jianning -> Luoyang: arrival at tick %d, click (%ld,%ld)\n",tick,x,y);
+            return;
+        }
+    }
+    throw std::runtime_error("arrival timed out");
+}
+
+int wmain(int argc, wchar_t** argv) {
+    if (argc != 2) return 2;
+    try {
+        check_outing(argv[1]);
+        return 0;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "%s\n", e.what());
+        return 1;
+    }
+}

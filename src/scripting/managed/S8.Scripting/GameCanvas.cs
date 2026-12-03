@@ -4,7 +4,7 @@ namespace S8.Scripting;
 
 public sealed unsafe class GameCanvas
 {
-    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade }
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace }
 
     public int Owner { get; } = Native.NewUiId();
 
@@ -309,6 +309,48 @@ public sealed unsafe class GameCanvas
     }
 
     public void FadeCeremony() => Call(Command.FadeCeremony);
+
+    /// Map render test: draws the .s8map file (tools/map-view/export_map.py) each frame in place of the marker
+    /// picture. 0 on success, otherwise the step that failed.
+    public int StartMapView(int marker, byte[] vertexShader, byte[] pixelShader, string path)
+    {
+        int pathBytes = (path.Length + 1) * sizeof(char);
+        byte[] request = new byte[checked(4 * sizeof(int) + vertexShader.Length + pixelShader.Length + pathBytes)];
+        var header = MemoryMarshal.Cast<byte, int>(request.AsSpan(0, 4 * sizeof(int)));
+        header[0] = marker;
+        header[1] = vertexShader.Length;
+        header[2] = pixelShader.Length;
+        header[3] = pathBytes;
+        int offset = 4 * sizeof(int);
+        vertexShader.CopyTo(request, offset);
+        pixelShader.CopyTo(request, offset + vertexShader.Length);
+        MemoryMarshal.AsBytes(path.AsSpan()).CopyTo(request.AsSpan(offset + vertexShader.Length + pixelShader.Length));
+        fixed (byte* data = request)
+            return checked((int)Call(Command.StartMapView, data, request.Length));
+    }
+
+    /// Average time between map frames, in microseconds (-1 when no map is drawn).
+    public bool AnswerMapDestination(bool yes)
+    {
+        int answer = yes ? 1 : 0;
+        return Call(Command.AnswerMapDestination, &answer, sizeof(int)) == 1;
+    }
+
+    /// Asks or tells the outing map (TravelCommand in map_controller.h).
+    public int TravelCall(int command, int value = 0)
+    {
+        int* request = stackalloc int[] { command, value };
+        return checked((int)Call(Command.TravelCommand, request, 2 * sizeof(int)));
+    }
+
+    /// Keeps a node at a place on the outing map: 0 the rider, 1 the destination, 100 + city a city.
+    public void TrackTravelPlace(int node, int place, int dx, int dy)
+    {
+        int* request = stackalloc int[] { node, place, dx, dy };
+        Call(Command.TrackTravelPlace, request, 4 * sizeof(int));
+    }
+
+    public int MapViewFrameMicroseconds => checked((int)Call(Command.MapViewFrameTime));
 
     public void SetWheelHighlights(ulong acquired, int equipped)
     {

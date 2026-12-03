@@ -1,4 +1,5 @@
 #include "native_ui.h"
+#include "map_controller.h"
 #include "native_ui_input.h"
 #include "chronicle_result_preview.h"
 #include "script_api.h"
@@ -47,6 +48,7 @@
 #include <d3d11.h>
 #include <d3d11_1.h>
 #include <d3dcompiler.h>
+#include <DirectXMath.h>
 #include <d2d1.h>
 #include <dwrite.h>
 #include <imm.h>

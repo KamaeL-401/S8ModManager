@@ -1126,6 +1126,8 @@ std::uintptr_t native_facility_pad_panes(void *layout, void *second, void *third
 // 시작 화면 메뉴 배치: 매 프레임 갱신(가상 함수 표 +0x20)과 숨김(+0x50).
 void native_title_layout_updated(void *layout) {
   reinterpret_cast<void (*)(void *)>(title_layout_update_hook.original)(layout);
+  if (native_field<std::uintptr_t>(layout, 0) == native_ui_module + title_menu_layout_class)
+    S8StopControlledMap();
   update_native_canvas(layout);
   // 하위 메뉴(환경설정의 모드 켜기 포함)로 초점이 떠나면 다시 알릴 수 있게 한다.
   // 덧그림이 남아 있으면 초점이 돌아올 때 다시 보이기만 하므로 알림은 덧그림이 없을 때만 간다.

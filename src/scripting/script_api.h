@@ -136,7 +136,8 @@ namespace s8::scripting {
     ChronicleSceneClosed,
     // 시설 메뉴(궁성·사당·주점·공방)에 모드 메뉴를 붙이기 직전: value = MenuSurface. 여기서 SetMenuHidden 으로
     // 바꾼 상태가 지금 열리는 메뉴에 바로 쓰인다.
-    FacilityMenuOpening
+    FacilityMenuOpening,
+    OutingMapRequested
   };
   enum class Operation : int {
     ShowDialog,
