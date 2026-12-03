@@ -1,7 +1,9 @@
 #include "city_links.h"
+#include "city_music.h"
 
 #include "city_bitmask.h"
 #include "force_cities.h"
+#include "mid_hook.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -27,6 +29,8 @@ constexpr int MAX_EXTRA = 44; // 옮긴 도시 표 96칸 - 52
 
 constexpr std::uintptr_t NEW_SCENARIO_RVA = 0x16C84F0;
 constexpr std::uintptr_t LOAD_SCENARIO_RVA = 0x16C8BD0;
+constexpr std::uintptr_t CITY_RECORDS_END = 0x16CDB66;
+constexpr std::uintptr_t RESET_CITY = 0x1704720; // CityData 생성자도 호출하는 초기화 함수
 
 // CityData 칸
 constexpr std::uintptr_t CITY_DISPLAY = 0x0A;     // u16 표시 번호(번호+1)
@@ -36,6 +40,7 @@ constexpr std::uintptr_t CITY_NEIGHBOURS = 0x20;  // 이웃 6칸
 constexpr std::uintptr_t CITY_FIELD_FLAGS = 0x50; // 이웃별 전장 있음 6칸(u8)
 constexpr std::uintptr_t CITY_FIELDS = 0x58;      // 이웃별 전장 6칸
 constexpr std::uintptr_t CITY_DEFAULT_FIELD = 0x88;
+constexpr std::uintptr_t CITY_CORPS = 0x90;
 constexpr std::uintptr_t CITY_STATS = 0xC8;
 constexpr std::size_t CITY_STATS_SIZE = 0x20;
 constexpr int NEIGHBOUR_SLOTS = 6;
@@ -67,6 +72,40 @@ T& at(std::uintptr_t address, std::uintptr_t offset = 0) {
 std::uintptr_t city(int id) {
     const auto root = at<std::uintptr_t>(game + ROOT_POINTER_RVA);
     return root ? at<std::uintptr_t>(root + TABLE_OFFSET + id * sizeof(void*)) : 0;
+}
+
+void seed_stats(std::uintptr_t extra, const CityDefinition& definition) {
+    if (definition.stats_from <= 0 || definition.stats_from >= FIRST_EXTRA)
+        return;
+    if (const auto donor = city(definition.stats_from))
+        std::memcpy(reinterpret_cast<void*>(extra + CITY_STATS), reinterpret_cast<const void*>(donor + CITY_STATS),
+            CITY_STATS_SIZE);
+}
+
+// 저장의 도시 기록을 읽고 나면 RDI는 마지막으로 읽은 칸 바로 다음을 가리킨다.
+// 0번도 기록하므로 51도시 저장의 첫 누락 번호는 52다.
+void clear_missing_cities(Registers& r) noexcept {
+    if (at<int>(r.rbx, 0x20) != 1 || at<int>(r.rbx, 0x50) != 0)
+        return; // 쓰기 또는 읽기 오류
+    const auto root = at<std::uintptr_t>(game + ROOT_POINTER_RVA);
+    const auto table = root + TABLE_OFFSET;
+    if (!root || r.rdi < table || (r.rdi - table) % sizeof(void*) != 0)
+        return;
+    const auto first = (r.rdi - table) / sizeof(void*);
+    if (first < FIRST_EXTRA || first >= FIRST_EXTRA + cities.size())
+        return;
+    for (std::size_t index = first - FIRST_EXTRA; index < cities.size(); ++index) {
+        const auto extra = city(FIRST_EXTRA + static_cast<int>(index));
+        if (!extra)
+            continue;
+        // 이름·규모·주·이웃·전장만 보존한다. 군단부터는 모두 지난 판의 상태다.
+        std::array<std::uint8_t, CITY_CORPS - CITY_DISPLAY> layout;
+        auto* start = reinterpret_cast<void*>(extra + CITY_DISPLAY);
+        std::memcpy(layout.data(), start, layout.size());
+        reinterpret_cast<void (*)(std::uintptr_t)>(game + RESET_CITY)(extra);
+        std::memcpy(start, layout.data(), layout.size());
+        seed_stats(extra, cities[index]);
+    }
 }
 
 int slot_of(std::uintptr_t owner, std::uintptr_t other) {
@@ -175,6 +214,7 @@ std::pair<int, int> field_pair(const CityDefinition& definition) {
 }
 
 void restore_cities(bool new_game) {
+    reset_city_music();
     std::string linked, failed;
     // 도시 객체는 프로세스 내내 같으므로, 지난 판의 이웃·전장을 먼저 모두 비운다(더한 도시끼리 잇기 전에).
     for (std::size_t index = 0; index < cities.size(); ++index) {
@@ -220,9 +260,8 @@ void restore_cities(bool new_game) {
             at<std::uintptr_t>(extra, CITY_KIND) = at<std::uintptr_t>(kind, CITY_KIND);
             at<std::uintptr_t>(extra, CITY_PROVINCE) = at<std::uintptr_t>(kind, CITY_PROVINCE);
         }
-        if (const std::uintptr_t stats = city(definition.stats_from); stats && new_game)
-            std::memcpy(reinterpret_cast<void*>(extra + CITY_STATS), reinterpret_cast<const void*>(stats + CITY_STATS),
-                CITY_STATS_SIZE);
+        if (new_game)
+            seed_stats(extra, definition);
         write_name(index, extra);
         register_city(extra);
     }
@@ -300,6 +339,7 @@ std::vector<CityDefinition> load_city_definitions(const std::filesystem::path& f
                     definition.neighbours.push_back(id.get<int>());
         definition.kind_from = item.value("kindFrom", 0);
         definition.stats_from = item.value("statsFrom", 0);
+        definition.music = item.value("music", -1);
         const auto& signboard = item.contains("signboard") ? item["signboard"] : nlohmann::json();
         if (!signboard.is_array() || signboard.size() != 4) {
             log("cities.json 의 도시에 작은 지도 간판 자리(signboard: x, y, 너비, 높이)가 없어 그만두었습니다.");
@@ -321,10 +361,22 @@ bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> defin
         return false;
     auto* new_target = reinterpret_cast<void*>(module + NEW_SCENARIO_RVA);
     auto* load_target = reinterpret_cast<void*>(module + LOAD_SCENARIO_RVA);
+    MidHook records_end;
+    constexpr std::uint8_t reset_head[] = {0x48, 0x89, 0x7C, 0x24, 8, 0x45, 0x33, 0xC0, 0x48, 0x8D, 0x79, 0x50};
+    if (std::memcmp(reinterpret_cast<const void*>(module + RESET_CITY), reset_head, sizeof(reset_head)) != 0
+        || !prepare_mid_hook(module, CITY_RECORDS_END, {0xC7, 0x44, 0x24, 0x20, 4, 0, 0, 0},
+            clear_missing_cities, records_end)) {
+        log("저장에 없는 도시의 초기화 훅을 준비하지 못했습니다.");
+        return false;
+    }
     if (MH_CreateHook(new_target, reinterpret_cast<void*>(&after_new), reinterpret_cast<void**>(&original_new)) != MH_OK
         || MH_CreateHook(load_target, reinterpret_cast<void*>(&after_load), reinterpret_cast<void**>(&original_load)) != MH_OK
         || MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
         log("시나리오 훅을 걸지 못했습니다.");
+        return false;
+    }
+    if (!write_code(records_end.site, records_end.patch.data(), records_end.patch.size())) {
+        log("저장에 없는 도시의 초기화 훅을 적용하지 못했습니다.");
         return false;
     }
     return true;

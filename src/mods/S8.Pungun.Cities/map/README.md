@@ -7,7 +7,9 @@
 - game/place.json의 사각형은 1920×1080 화면 기준 [왼쪽, 위, 너비, 높이]다. 아래가 양수다. G1T는 BC3이며 사각형 밖의 2의 거듭제곱 패딩은 그리지 않는다. PNG는 패딩 없는 RGBA다.
 - 숫자 키에 해당하는 도시만 areaN, cursorN, outlineN으로 교체하거나 추가한다. 기존 슬롯의 영역과 새 영역을 중복해서 그리지 않는다. 키 없는 도시는 원본 슬롯 그대로 사용한다.
 - edge는 기존 910_prt_map_egde를 대체한다. road는 원본 910_prt_map_base_m_road의 위치다. 원본 도로를 유지하고 road52~road65를 깃발 아래에 겹친다. 원래 노면 위에 놓인 도시는 접점만 담는다. 예장~남해 노면은 road62에 한 번만 들어 있다.
-- game/cities-map.json의 marker는 깃발과 출진 애니메이션의 중심이다. override가 false인 도시의 frame은 합성 참조용이다. 지도에 글자나 세력색을 굽지 않았다. 청록색과 금색 이름은 미리보기에서만 사용한다.
+- cities-map.json의 marker는 도로와 도시의 기준점이다. 추가 도시의 flagOffset은 깃발과 출진 표식에만 더하는 [가로, 세로] 픽셀 거리다. 각 축에서 -32부터 32까지 지정할 수 있다. override가 false인 도시의 frame은 합성 참조용이다.
+- 최상위 flagScale은 깃발과 부속 정보창의 공통 배율이다. 0.60부터 1.00까지 지정할 수 있고 생략하면 1.00이다. 배포값은 0.76이다. 설정은 게임을 다시 시작하면 반영된다.
+- 마우스 판정은 시작할 때 areaN.g1t의 알파와 place.json으로 만든다. 영역이 겹치면 알파가 큰 도시를 선택한다. 투명한 곳은 게임의 기존 판정을 유지한다. 깃발 배율과 위치를 바꿔도 영토 경계는 움직이지 않는다.
 - neighbours는 추가 도시의 양방향 연결안이다. 기존 도시의 전체 인접 목록을 대체하지 않는다. 복양~제남 직통로를 포함해 원본 도로는 남겨 둔다. splitFrom은 그림을 나눈 원도시이며 역사 지역 소속과 별개다.
 - 65도시가 등록된 경우에만 세트를 통째로 사용한다. 51도시와 제북 시험용 52도시는 각각 기존 세트를 유지한다. 이 묶음에는 시나리오 등록 코드와 지도 슬롯 확장 코드가 없다.
 
@@ -20,6 +22,8 @@ cityIds는 배치 확인용이다. 양평관은 한중 서쪽의 여러 길이 �
 빌드할 때 out/tw-blender/regional/passes/sites.json이 있으면 관문명과 구간을 대조한다. 2D 좌표는 8RE 도로를 기준으로 고정하고, 원본 및 확장 지도에서 성문 중앙과 양쪽 벽이 보이는지 확인한다.
 
 ## 재생성
+
+현재 배포본은 거록(1111, 209)과 감릉(1213, 183)의 표식과 도로 접점을 함께 옮겼다. 에셋을 재생성할 때 districts.json의 두 표식에 이 좌표를 쓰고 cities-map.json의 flagScale을 유지한다. 제북 영토색이 복양~제남 직통로를 덮는 구간은 원본 노면을 road52에도 넣는다. 전국도 생성 전에 `python tools/city52-test/build-road.py`로 시험본의 road52를 갱신한다.
 
 저장소 루트에서 `python tools/wind-map/build.py`를 실행한다. Python, Pillow(DDS DXT5 인코더), OpenCV, NumPy, 맑은 고딕 Bold가 필요하다. 입력은 out/city52/san8/UITexture2K, out/city52/city52-art/game, out/departure52/registration.json이다. 결과는 out/Wind65에 생성된다.
 

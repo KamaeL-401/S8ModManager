@@ -2,6 +2,7 @@
   "cities": [
     {
       "name": "제북",
+      "music": 6,
       "neighbours": [8, 13],
       "kindFrom": 13,
       "statsFrom": 8,
@@ -9,6 +10,7 @@
     },
     {
       "name": "중산",
+      "music": 5,
       "neighbours": [3, 4],
       "kindFrom": 4,
       "statsFrom": 4,
@@ -16,6 +18,7 @@
     },
     {
       "name": "거록",
+      "music": 5,
       "neighbours": [5, 4, 55],
       "kindFrom": 5,
       "statsFrom": 5,
@@ -23,6 +26,7 @@
     },
     {
       "name": "감릉",
+      "music": 5,
       "neighbours": [54, 6],
       "kindFrom": 6,
       "statsFrom": 6,
@@ -30,6 +34,7 @@
     },
     {
       "name": "낭야",
+      "music": 6,
       "neighbours": [7, 11],
       "kindFrom": 11,
       "statsFrom": 11,
@@ -37,13 +42,15 @@
     },
     {
       "name": "하내",
+      "music": 6,
       "neighbours": [10, 18],
-      "kindFrom": 10,
+      "kindFrom": 19,
       "statsFrom": 10,
       "signboard": [197, 46, 24, 24]
     },
     {
       "name": "안정",
+      "music": 7,
       "neighbours": [22, 21, 59],
       "kindFrom": 22,
       "statsFrom": 22,
@@ -51,6 +58,7 @@
     },
     {
       "name": "금성",
+      "music": 7,
       "neighbours": [24, 58],
       "kindFrom": 24,
       "statsFrom": 24,
@@ -58,6 +66,7 @@
     },
     {
       "name": "장가",
+      "music": 11,
       "neighbours": [49, 30],
       "kindFrom": 49,
       "statsFrom": 49,
@@ -65,6 +74,7 @@
     },
     {
       "name": "월수",
+      "music": 11,
       "neighbours": [27, 49],
       "kindFrom": 49,
       "statsFrom": 49,
@@ -72,6 +82,7 @@
     },
     {
       "name": "예장",
+      "music": 8,
       "neighbours": [47, 48, 64],
       "kindFrom": 47,
       "statsFrom": 47,
@@ -79,6 +90,7 @@
     },
     {
       "name": "건안",
+      "music": 8,
       "neighbours": [46, 64],
       "kindFrom": 46,
       "statsFrom": 46,
@@ -86,6 +98,7 @@
     },
     {
       "name": "남해",
+      "music": 8,
       "neighbours": [63, 65, 62],
       "kindFrom": 51,
       "statsFrom": 51,
@@ -93,6 +106,7 @@
     },
     {
       "name": "합포",
+      "music": 8,
       "neighbours": [51, 64],
       "kindFrom": 51,
       "statsFrom": 51,

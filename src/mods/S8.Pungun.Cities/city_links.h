@@ -14,6 +14,7 @@ struct CityDefinition {
     std::vector<int> neighbours; // 이을 기존 도시 번호. 앞의 둘은 서로 이웃이어야 전장을 빌릴 수 있다.
     int kind_from = 0;           // 규모 정의·주(+0x10, +0x18)를 빌릴 도시
     int stats_from = 0;          // 새 판에서 내정 값(+0xC8, 0x20바이트)을 빌릴 도시
+    int music = -1;              // 배경음 곡 번호(city_music.h). -1 이면 게임 곡
     Signboard signboard{};       // 작은 지도 간판 자리(x, y, 너비, 높이)
 };
 

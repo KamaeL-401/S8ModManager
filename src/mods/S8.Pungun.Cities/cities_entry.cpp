@@ -20,6 +20,7 @@
 #include "city_links.h"
 #include "city_bitmask.h"
 #include "city_map.h"
+#include "city_music.h"
 #include "city_save.h"
 #include "force_cities.h"
 
@@ -101,8 +102,11 @@ DWORD WINAPI watch_game(void*) {
     }
     auto definitions = cities::load_city_definitions(log_path.parent_path() / L"cities.json", write_log);
     std::vector<cities::Signboard> signboards;
-    for (const auto& definition : definitions)
+    std::vector<int> music;
+    for (const auto& definition : definitions) {
         signboards.push_back(definition.signboard);
+        music.push_back(definition.music);
+    }
     const bool with_map = cities::install_city_map(
         module, static_cast<int>(definitions.size()), log_path.parent_path() / L"map", write_log);
     if (cities::install_force_city_array(module, write_log))
@@ -117,6 +121,9 @@ DWORD WINAPI watch_game(void*) {
         write_log("65번 도시는 비트 묶음(뿌리+0x1E4A10)에서 빠집니다.");
     if (cities::install_city_links(module, std::move(definitions), write_log))
         write_log("시나리오를 열거나 불러온 뒤 더한 도시를 잇습니다.");
+    wchar_t image[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, image, MAX_PATH);
+    cities::install_city_music(module, std::move(music), std::filesystem::path(image).parent_path(), write_log);
     return 0;
 }
 

@@ -45,6 +45,7 @@
     <ClCompile Include="city_expansion.cpp" />
     <ClCompile Include="city_links.cpp" />
     <ClCompile Include="city_map.cpp" />
+    <ClCompile Include="city_music.cpp" />
     <ClCompile Include="force_cities.cpp" />
     <ClCompile Include="city_bitmask.cpp" />
     <ClCompile Include="city_save.cpp" />

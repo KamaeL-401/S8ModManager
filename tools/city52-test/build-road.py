@@ -4,23 +4,25 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/scheme-title"))
 from build_titles import g1t
 
 
-def build():
-    test = ROOT / "out/city52"
+def build(source=ROOT / "out", destination=None):
+    test = source / "city52"
     art = test / "city52-art"
-    reg = json.loads((ROOT / "out/departure52/registration.json").read_text(encoding="utf8"))
+    game = destination or art / "game"
+    path = game / "place.json"
+    layout = json.loads(path.read_text(encoding="utf8"))
+    reg = json.loads((source / "departure52/registration.json").read_text(encoding="utf8"))
     origin = np.array(reg["road"])
     stock = {c["sprite"]: np.array(c["marker"]) - origin for c in reg["cities"]}
     centre = np.array(json.loads((art / "pieces.json").read_text())["seed52"]) - origin
     road = Image.open(test / "san8/UITexture2K/910_prt_map_base_m_road.png").convert("RGBA")
-    # Preserve the direct 8-13 road and its original junctions. Draw only the
-    # new fork, behind the artwork so both old nodes keep their original rims.
+    # Draw the two branches in the foreground road pane.
     margin = 14
     lo = np.minimum.reduce([centre, stock[8], stock[13]]).astype(int) - margin
     hi = np.maximum.reduce([centre, stock[8], stock[13]]).astype(int) + margin + 1
@@ -33,8 +35,20 @@ def build():
             curve = (1-t)**2 * centre + 2*t*(1-t)*(centre + bend) + t*t*stock[city]
             pen.line([tuple(v) for v in ((curve-lo)*scale).round().astype(int)], fill=color, width=width*scale)
     overlay = overlay.resize(tuple(hi-lo), Image.Resampling.LANCZOS)
-    # The stock road remains in its native pane. Only the two new branches
-    # belong to the overlay, so drawing it also preserves the stock road alpha.
+    # The dynamic territory covers part of the native 8-13 road. Restore the
+    # original pixels under the fork, extending three pixels across the border
+    # so texture filtering cannot open a seam. Leave both old junctions alone.
+    area = Image.open(art / "area_52.png").getchannel("A")
+    left, top, width, height = layout["52"]
+    if area.size != (width, height):
+        raise ValueError("Jibei territory does not match place.json")
+    mask = Image.new("L", overlay.size)
+    mask.paste(area, tuple(np.array([left, top]) - origin - lo))
+    direct = road.crop((*lo, *hi))
+    direct.putalpha(ImageChops.multiply(direct.getchannel("A"), mask.filter(ImageFilter.MaxFilter(7))))
+    # Keep transparent RGB outside the repair unchanged for BC3 compression.
+    direct.paste((0, 0, 0, 0), mask=direct.getchannel("A").point(lambda a: 255 if a == 0 else 0))
+    overlay = Image.alpha_composite(direct, overlay)
     # Reuse the original marker's radial profile, excluding the two road exits.
     a = np.array(road)
     x, y = stock[8]
@@ -47,14 +61,13 @@ def build():
     overlay.alpha_composite(Image.fromarray(dot), tuple((centre-lo).astype(int)-12))
     padded = Image.new("RGBA", tuple(1 << (s-1).bit_length() for s in overlay.size))
     padded.paste(overlay)
-    template = (ROOT / "src/scripting/managed/S8.Titles/assets/lineage-ceremony-rim.g1t").read_bytes()
-    game = art / "game"
+    template = (game / "area52.g1t").read_bytes()
     (game / "road52.g1t").write_bytes(g1t(padded, template))
-    path = game / "place.json"
-    layout = json.loads(path.read_text())
-    layout["road52"] = [*(origin+lo).tolist(), *overlay.size]
-    path.write_text(json.dumps(layout), encoding="utf8")
+    frame = [*(origin+lo).tolist(), *overlay.size]
+    if layout.get("road52") != frame:
+        layout["road52"] = frame
+        path.write_text(json.dumps(layout, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
 
 
 if __name__ == "__main__":
-    build()
+    build(*(Path(arg) for arg in sys.argv[1:]))
