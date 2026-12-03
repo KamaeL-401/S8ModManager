@@ -13,6 +13,7 @@ public sealed partial class TitleMod
     private static readonly string[] RoleNames = ["", "군주", "도독", "태수", "군사", "군사", "군사", "일반", "두령", "동지"];
     private static readonly string[] LongFamilyNames = ["사마", "제갈", "공손", "하후", "황보", "태사", "관구"];
 
+    private int travelGold, travelPoints;
     private List<int> travelHudNodes = []; // 전국 지도를 펴면 감춘다
 
     private void BuildTravelHud(GameCanvas canvas, OfficerComponent hero)
@@ -24,11 +25,13 @@ public sealed partial class TitleMod
         void Picture(byte[] image, int x, int y, int width, int height) =>
             travelHudNodes.Add(Place(canvas.LoadImage(image), x, y, width, height));
         // y 는 글자의 세로 가운데다.
-        void Text(string text, int x, int y, int size, int palette = 0)
+        int Text(string text, int x, int y, int size, int palette = 0)
         {
             int font = Scaled(size);
-            travelHudNodes.Add(canvas.Text(text, HudX + Scaled(x), HudY + Scaled(y) - font / 2,
-                (int)(text.Length * font * 1.1f) + 20, font + 12, font, -1, palette));
+            int node = canvas.Text(text, HudX + Scaled(x), HudY + Scaled(y) - font / 2,
+                (int)(text.Length * font * 1.1f) + 20, font + 12, font, -1, palette);
+            travelHudNodes.Add(node);
+            return node;
         }
         void Centered(string text, int x, int y, int size, int palette = 0) =>
             travelHudNodes.Add(canvas.Text(text, HudX + Scaled(x - 45), HudY + Scaled(y - 15), Scaled(90), Scaled(30),
@@ -56,8 +59,8 @@ public sealed partial class TitleMod
         Text(hero.Name, 185, 32, 23);
         if (World.Date is { } date) Text($"{date.Year}년 {date.Month}월", 365, 33, 17);
         Text(string.Join("  ", new[] { lord is null ? "재야" : lord.Name + "군", rank, home }.Where(text => text != "")), 185, 61, 17);
-        Text($"소지금  {stats.Gold:N0}", 185, 84, 17);
-        Text($"행동력  {stats.ActionPoints}", 362, 84, 17);
+        travelGold = Text(GoldText(stats), 185, 84, 17);
+        travelPoints = Text(PointsText(stats), 362, 84, 17);
         Text($"무명  {fame.Get(OfficerFame.Martial)}", 129, 135, 16);
         Text($"문명  {fame.Get(OfficerFame.Civil)}", 269, 135, 16);
         Text($"악명  {fame.Get(OfficerFame.Infamy)}", 411, 135, 16);
@@ -75,6 +78,17 @@ public sealed partial class TitleMod
         int blank = canvas.LoadImage(textures.Read(Asset("travel-blank.g1t"))), lit = canvas.LoadImage(Art("return"));
         travelButtons[TravelReturn] = (Place(blank, 43, 94, 74, 74, 0, TravelReturn), blank, lit);
         Place(blank, 0, 0, 618, 152, 0, TravelPanel); // 판을 눌러도 지도가 눌리지 않게 받아만 둔다
+    }
+
+    private static string GoldText(OfficerStatsComponent stats) => $"소지금  {stats.Gold:N0}";
+    private static string PointsText(OfficerStatsComponent stats) => $"행동력  {stats.ActionPoints}";
+
+    // 길에서 교류하면 소지금과 행동력이 달라진다.
+    private void RefreshTravelHud(GameCanvas view)
+    {
+        if (World.Protagonist?.GetComponent<OfficerStatsComponent>() is not { } stats) return;
+        view.SetText(travelGold, GoldText(stats));
+        view.SetText(travelPoints, PointsText(stats));
     }
 
     private static string TravelFamily(string lord) => LongFamilyNames.FirstOrDefault(lord.StartsWith) ?? lord[..1];

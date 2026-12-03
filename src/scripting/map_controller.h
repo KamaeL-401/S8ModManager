@@ -14,7 +14,8 @@ struct MapController {
     // Where a tracked thing (TravelPlace, or 100 + city) is on the 1920x1080 screen. False: not shown.
     bool (*place)(int,int*,int*) noexcept;
 };
-enum TravelCommand { SelectCity, HomeCity, GateCity, Stop, Enter, Pause, HasCity, Walking, Requests, GameWindow, Follow };
-enum TravelPlace { RiderPlace, TargetPlace, MiniPlace, MovingPlace, FirstSpotPlace = 200 }; // MovingPlace: 움직이는 동안만 보인다
+enum TravelCommand { SelectCity, HomeCity, GateCity, Stop, Enter, Pause, HasCity, Walking, Requests, GameWindow, Follow,
+                     TravellerId, ChosenId }; // 여행 중인 장수의 번호(자리), 지도에서 고른 장수의 번호
+enum TravelPlace { RiderPlace, TargetPlace, MiniPlace, MovingPlace, FirstSpotPlace = 200, FirstTravellerPlace = 300 }; // MovingPlace: 움직이는 동안만 보인다
 using StartControlledMap = bool (*)(int,int,const MapController*);
 using PollControlledMap = int (*)();

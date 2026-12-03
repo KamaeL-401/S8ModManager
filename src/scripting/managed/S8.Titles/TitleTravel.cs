@@ -6,9 +6,9 @@ namespace S8.Titles;
 // 지도를 끝내는 길은 도시에 들어가는 것뿐이다(취소는 창을 닫거나 그 자리에 멈춘다).
 public sealed partial class TitleMod
 {
-    private enum TravelQuestion { None, Move, Enter, Register, Unregister }
+    private enum TravelQuestion { None, Move, Enter, Register, Unregister, Meet }
     // map_controller.h 의 TravelCommand
-    private const int SelectCity = 0, HomeCity = 1, GateCity = 2, StopWalking = 3, EnterCity = 4, PauseMap = 5, HasCity = 6, Walking = 7, OpenRequests = 8, FollowHero = 10;
+    private const int SelectCity = 0, HomeCity = 1, GateCity = 2, StopWalking = 3, EnterCity = 4, PauseMap = 5, HasCity = 6, Walking = 7, OpenRequests = 8, FollowHero = 10, TravellerId = 11, ChosenTraveller = 12;
     private const int TravelYes = 4, TravelNo = 5, TravelReturn = 10, TravelGo = 11, TravelRegister = 12, TravelRequests = 13, TravelAtlasClose = 14, TravelPanel = 15, TravelMinimap = 16, TravelPlaceAction = 20, TravelCityAction = 100;
     private const int TravelPlaceCount = 5, AskPage = 1, AtlasPage = 2;
     private const int TextCenter = 0x100; // native_canvas.inl 의 centered_text
@@ -22,11 +22,13 @@ public sealed partial class TitleMod
         ("구화산", 0), ("용호산", 0), ("청성산", 0), ("아미산", 0), ("석림", 0), ("만리장성", 0),
     ];
     private const int Moling = 44;
+    private const int FirstTravellerPlace = 300, MostTravellers = 64; // entry.cpp 의 most_wanderers
     private const string TravelPlacesKey = "travel-places";
 
     private GameCanvas? mapViewCanvas;
     private TravelQuestion travelQuestion;
     private bool travelRegistering;
+    private int[] travellerNames = [];
     private int travelCity, travelAsk, travelAtlasTitle, travelWhere, travelTarget, travelHovered;
     private List<int> travelPlaces = [];
     private (int Button, int Label)[] travelPlaceNodes = [];
@@ -50,6 +52,8 @@ public sealed partial class TitleMod
                 int result = canvas.StartMapView(marker, Shader("map-view", "vertex", "vs_5_0"),
                     Shader("map-view", "pixel", "ps_5_0"), path);
                 if (result != 0) throw new InvalidOperationException($"StartMapView {result}");
+                for (int i = 0; i < travellerNames.Length; i++) // 누가 여행하는지는 지도가 열려야 안다
+                    if (canvas.TravelCall(TravellerId, i) is > 0 and var id) canvas.SetText(travellerNames[i], OfficerName(id));
                 canvas.RevealWithFade();
             }
             catch
@@ -109,6 +113,17 @@ public sealed partial class TitleMod
         }
         for (int i = 0; i < TravelSpots.Length; i++) Sign(TravelSpots[i].Name, FirstSpotPlace + i, TravelSpots[i].City);
         foreach (int id in TravelCities.All.Keys) Sign(TravelCityName(id), 100 + id, id);
+        travellerNames = new int[MostTravellers];
+        for (int i = 0; i < MostTravellers; i++)
+        {
+            int back = canvas.Image(plate, 0, 0, 96, 26);
+            travellerNames[i] = Centered(" ", 0, 0, 96, 26, 18);
+            foreach (int node in new[] { back, travellerNames[i] })
+            {
+                canvas.SetVisible(node, false);
+                canvas.TrackTravelPlace(node, FirstTravellerPlace + i, -48, -30);
+            }
+        }
         int target = canvas.Image(Load("target-2"), 0, 0, 60, 32);
         canvas.SetVisible(target, false);
         canvas.TrackTravelPlace(target, 1, -30, -16);
@@ -186,6 +201,8 @@ public sealed partial class TitleMod
         ShowTravelStatus(canvas, $"{TravelCityName(city)} 성문", null);
     }
 
+    private string OfficerName(int id) => World.GetOfficer((ushort)id).GetComponent<OfficerComponent>()!.Name;
+
     private string TravelCityName(int city) =>
         city == Moling && IsJianye() ? "건업" : TravelCities.All.TryGetValue(city, out var place) ? place.Name : "성문";
 
@@ -219,6 +236,7 @@ public sealed partial class TitleMod
 
     private void HighlightTravelButton(GameCanvas view, int action)
     {
+        RefreshTravelHud(view);
         if (travelButtons.TryGetValue(travelHovered, out var before)) view.SetImage(before.Node, before.Plain);
         if (travelButtons.TryGetValue(action, out var now)) view.SetImage(now.Node, now.Lit);
         travelHovered = action;
@@ -291,6 +309,12 @@ public sealed partial class TitleMod
         }
         else if (value == 2) // 지도에서 지점을 골랐다
         {
+            if (view.TravelCall(ChosenTraveller) is > 0 and var met)
+            {
+                string name = OfficerName(met);
+                AskTravel(view, TravelQuestion.Meet, met, name + ((name[^1] - '가') % 28 == 0 ? "를" : "을") + " 만나러 가겠습니까?");
+                return;
+            }
             int city = view.TravelCall(GateCity);
             AskTravel(view, TravelQuestion.Move, city,
                 city > 0 ? TravelToward(TravelCityName(city)) + " 이동하겠습니까?" : "이 지점으로 이동하겠습니까?");
@@ -336,6 +360,10 @@ public sealed partial class TitleMod
                 string target = travelCity > 0 ? TravelCityName(travelCity) : "선택한 지점";
                 if (!view.AnswerMapDestination(yes)) ShowTravelStatus(view, "갈 수 있는 길이 없습니다", null);
                 else if (yes) ShowTravelStatus(view, "이동 중", target);
+                break;
+            case TravelQuestion.Meet:
+                if (!view.AnswerMapDestination(yes)) ShowTravelStatus(view, "갈 수 있는 길이 없습니다", null);
+                else if (yes) ShowTravelStatus(view, "이동 중", OfficerName(travelCity));
                 break;
             case TravelQuestion.Enter when yes:
                 view.TravelCall(EnterCity);

@@ -142,9 +142,13 @@ bool set_canvas_image(NativeCanvas &canvas, int node, int image, const char *ani
 
 // 게임의 전체 화면이 위에 떠 있는 동안 지도 판을 감춘다.
 extern "C" __declspec(dllexport) void S8ShowControlledMap(bool visible) {
-  if (map_view_output.load() && native_canvas && native_canvas->retired == std::chrono::steady_clock::time_point{})
-    reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
-        native_field<void *>(native_canvas->layout.data(), 0xA0), visible);
+  if (!map_view_output.load() || !native_canvas || native_canvas->retired != std::chrono::steady_clock::time_point{})
+    return;
+  void *layout = native_canvas->layout.data();
+  reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(native_field<void *>(layout, 0xA0), visible);
+  // 감춘 판도 마우스를 가로채므로 누름 영역까지 줄인다.
+  native_field<int>(layout, 0x28) = visible ? 1920 : 1;
+  native_field<int>(layout, 0x2C) = visible ? 1080 : 1;
 }
 void show_game_cursor(bool show);
 void retire_native_canvas() {

@@ -3,12 +3,13 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <atomic>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <map>
 #include <cstdio>
 #include <utility>
-#include "journey.h"
+#include "travellers.h"
 #include "../../scripting/map_controller.h"
 
 namespace travel {
@@ -16,6 +17,10 @@ using Microsoft::WRL::ComPtr;
 void log(const char*,int,int,int) noexcept;
 std::atomic<bool> roadEvents{false};
 std::atomic<int> roadStop{0}; // Published by frame; serviced on the outing task.
+std::atomic<int> talkTo{0}; // 길에서 만난 장수. entry.cpp 가 교류 화면을 열고 닫는다.
+constexpr int mens=9001,womens=9002; // 공용 기수 모델
+// 화면 안의 여행자를 그리는 자리. 카메라 상수를 저마다 한 벌씩 갖고 주인공의 자리만 바꿔 넣는다.
+struct Extra { int model; ComPtr<ID3D11Buffer> constants; };
 struct Scene {
     Field field;
     std::unique_ptr<Journey> rider;
@@ -30,6 +35,13 @@ struct Scene {
     int lastX=0,lastY=0;
     bool turning=false;
     int destination=-1;
+    std::vector<Traveller> travellers;
+    std::future<std::vector<int>> route; // 길 찾기가 오래 걸려(약 20ms) 뒤에서 한 사람씩 한다.
+    size_t planning=0;
+    unsigned era=0; // 여행 일정이 이어지는 동안(같은 달, 같은 저장)은 같은 값이다.
+    int chosen=-1,meeting=-1; // 지도에서 고른 여행자, 만나러 가는 여행자
+    std::array<Extra,6> extras{{{mens},{mens},{mens},{mens},{womens},{womens}}};
+    ComPtr<ID3D11DeviceContext> immediate;
     int origin=0, roadCity=0;
     size_t halfway=0;
     bool sampled=false;
@@ -72,7 +84,8 @@ static ComPtr<ID3D11ShaderResourceView> texture(ID3D11Device* device,UINT key,co
     require(SUCCEEDED(device->CreateShaderResourceView(texture.Get(),nullptr,&view)));
     return view;
 }
-static void mesh(ID3D11DeviceContext* ctx,int id){
+// who: 이 모델로 그릴 사람마다의 카메라 상수
+static void mesh(ID3D11DeviceContext* ctx,int id,const std::vector<ID3D11Buffer*>& who){
     std::ifstream file(scene->root/(std::to_string(id)+".mesh"),std::ios::binary);
     UINT header[7];read(file,header,7);
     const auto [signature,n,t,count,bones,running,standing]=header;
@@ -131,7 +144,10 @@ static void mesh(ID3D11DeviceContext* ctx,int id){
             views[i]=maps[i].Get();
         }
         ctx->PSSetShaderResources(0,4,views);
-        ctx->DrawIndexedInstanced(draw.length,1,draw.first,0,0);
+        for(auto constants:who){
+            ctx->VSSetConstantBuffers(0,1,&constants);
+            ctx->DrawIndexedInstanced(draw.length,1,draw.first,0,0);
+        }
     }
 }
 static bool record(ID3D11DeviceContext* ctx) noexcept {
@@ -145,7 +161,23 @@ static bool record(ID3D11DeviceContext* ctx) noexcept {
         desc.DepthClipEnable=TRUE;
         require(SUCCEEDED(device->CreateRasterizerState(&desc,&single)));
         ctx->RSSetState(single.Get());
-        mesh(ctx,0);mesh(ctx,scene->hero);mesh(ctx,ship);
+        ComPtr<ID3D11Buffer> camera;
+        ctx->VSGetConstantBuffers(0,1,&camera);
+        device->GetImmediateContext(scene->immediate.ReleaseAndGetAddressOf());
+        std::vector<ID3D11Buffer*> all{camera.Get()};
+        std::map<int,std::vector<ID3D11Buffer*>> riders{{scene->hero,{camera.Get()}}};
+        for(auto& extra:scene->extras){
+            const float nobody[32]{};
+            const D3D11_BUFFER_DESC size{sizeof(nobody),D3D11_USAGE_DEFAULT,D3D11_BIND_CONSTANT_BUFFER};
+            const D3D11_SUBRESOURCE_DATA initial{nobody};
+            require(SUCCEEDED(device->CreateBuffer(&size,&initial,extra.constants.ReleaseAndGetAddressOf())));
+            all.push_back(extra.constants.Get());
+            riders[extra.model].push_back(extra.constants.Get());
+        }
+        mesh(ctx,0,all);
+        for(const auto& [model,who]:riders)mesh(ctx,model,who);
+        mesh(ctx,ship,all);
+        ctx->VSSetConstantBuffers(0,1,camera.GetAddressOf());
         ctx->RSSetState(before.Get());
         return true;
     }catch(...){return false;}
@@ -185,10 +217,34 @@ static int city_at(const Scene& s,int x,int y) {
     }
     return best;
 }
+static int traveller_at(const Scene& s,int x,int y) {
+    int best=-1;
+    float nearest=std::max(26.f,1.2f*1920/s.span);
+    for(size_t i=0;i<s.travellers.size();++i){
+        Point p=s.travellers[i].road.actor;
+        p.z+=.8f;
+        int tx,ty;
+        if(!s.travellers[i].shown() || !screen(s,p,&tx,&ty))continue;
+        const float away=std::hypot(float(x-tx),float(y-ty));
+        if(away<nearest){nearest=away;best=int(i);}
+    }
+    return best;
+}
+static void part(Scene& s){
+    for(int i:{s.chosen,s.meeting})if(i>=0)s.travellers[i].halted=false;
+    s.chosen=s.meeting=-1;
+}
 static bool pick(int x,int y) noexcept {
     std::lock_guard guard(lock);
     auto& s=*scene;
-    if(!s.drawn || s.destination>=0 || roadStop.load())return false;
+    if(!s.drawn || s.destination>=0 || roadStop.load() || talkTo.load())return false;
+    if(const int found=traveller_at(s,x,y);found>=0){
+        s.chosen=found;
+        s.travellers[found].halted=true; // 부르면 그 자리에서 기다린다.
+        s.destination=s.travellers[found].road.at;
+        log("selected-traveller",s.hero,s.at,s.travellers[found].who.id);
+        return true;
+    }
     if(const int city=city_at(s,x,y)){
         s.destination=s.field.gates[city];
         log("selected-city",s.hero,s.at,city);
@@ -211,14 +267,29 @@ static bool answer(bool yes) noexcept {
         const int dest=s.destination;
         s.destination=-1;
         if(dest<0)return false;
-        const bool ok=!yes || s.rider->go(dest);
-        if(yes && ok){
+        const int chosen=std::exchange(s.chosen,-1);
+        if(!yes){
+            if(chosen>=0 && chosen!=s.meeting)s.travellers[chosen].halted=false;
+            log("declined",s.hero,s.rider->at,dest);
+            return true;
+        }
+        const bool ok=s.rider->go(dest);
+        if(chosen!=s.meeting)part(s);
+        if(chosen>=0){
+            s.travellers[chosen].halted=ok;
+            if(ok){
+                s.meeting=chosen;
+                auto& path=s.rider->path; // 말 한 마리만큼 떨어져 선다.
+                path.erase(path.begin(),path.begin()+std::min<size_t>(path.size(),5));
+            }
+        }
+        if(ok){
             s.rider->follow=true;s.at=0;
-            const int city=s.field.city(dest);
+            const int city=chosen<0?s.field.city(dest):0;
             s.roadCity=city && s.cities[city] && city!=s.origin ? city : 0;
             s.halfway=s.rider->path.size()/2;
         }
-        log(!yes?"declined":ok?"move":"blocked",s.hero,s.rider->at,dest);
+        log(ok?"move":"blocked",s.hero,s.rider->at,dest);
         return ok;
     } catch(...) {return false;}
 }
@@ -230,12 +301,12 @@ static int command(int kind,int value) noexcept {
     std::lock_guard guard(lock);
     auto& s=*scene;
     const bool known=value>0 && value<int(s.cities.size()) && s.cities[value];
-    if(roadStop.load())return kind==GameWindow;
+    if(roadStop.load() || talkTo.load())return kind==GameWindow;
     switch(kind){
     case SelectCity: if(known)s.destination=s.field.gates[value]; return known;
     case HomeCity: return s.home;
     case GateCity: return s.destination>=0 ? s.field.city(s.destination) : s.at;
-    case Stop: s.rider->path.clear(); return 1;
+    case Stop: s.rider->path.clear(); part(s); return 1;
     case Enter: s.entering=s.at>0; return s.entering;
     case Pause: s.paused=value!=0; return 1;
     case HasCity: return known;
@@ -243,6 +314,8 @@ static int command(int kind,int value) noexcept {
     case Requests: if(requests>0)asked=true; return requests;
     case GameWindow: return asked || menu;
     case Follow: s.rider->follow=true; return 1;
+    case TravellerId: return value>=0 && value<int(s.travellers.size()) ? s.travellers[value].who.id : 0;
+    case ChosenId: return s.chosen>=0 ? s.travellers[s.chosen].who.id : 0;
     }
     return 0;
 }
@@ -260,6 +333,11 @@ static bool place(int what,int* x,int* y) noexcept {
         const int cell=s.destination>=0 ? s.destination : s.rider->path.empty() ? -1 : s.rider->path.front();
         if(cell<0)return false;
         p=s.field.xyz[cell];
+    }else if(what>=FirstTravellerPlace){
+        const size_t i=what-FirstTravellerPlace;
+        if(i>=s.travellers.size() || !s.travellers[i].shown() || s.span>90)return false;
+        p=s.travellers[i].road.actor;
+        p.z+=1.7f;
     }else if(what>=FirstSpotPlace){
         if(what-FirstSpotPlace>=int(std::size(spots)))return false;
         p=spots[what-FirstSpotPlace];
@@ -339,6 +417,34 @@ static void confine(Scene& s){
         confine(s);
     }
 }
+// 주인공에게 가까운 여행자부터 남녀 자리에 나눠 그린다. m 은 주인공의 카메라 상수다.
+static void show_travellers(Scene& s,const float* m){
+    if(!s.immediate)return;
+    std::vector<std::pair<float,size_t>> nearby;
+    for(size_t i=0;i<s.travellers.size();++i){
+        int x,y;
+        if(s.travellers[i].shown() && s.span<70 && screen(s,s.travellers[i].road.actor,&x,&y))
+            nearby.push_back({std::hypot(float(x-960),float(y-540)),i});
+    }
+    std::sort(nearby.begin(),nearby.end());
+    for(auto& extra:s.extras){
+        float own[32]{};
+        const auto found=std::find_if(nearby.begin(),nearby.end(),[&](const auto& n){
+            return s.travellers[n.second].who.woman==(extra.model==womens);
+        });
+        if(found!=nearby.end()){
+            const auto& t=s.travellers[found->second];
+            const Point p=t.road.actor;
+            std::copy_n(m,32,own);
+            own[19]=s.field.river(p)?1.f:0.f;
+            own[24]=p.x;own[25]=p.y;own[26]=p.z+.015f;own[27]=t.road.yaw;
+            const float phase=float(t.who.id%40);
+            own[28]=std::fmod(s.seconds*24+phase,1800.f);own[29]=s.seconds*15+phase;own[30]=t.moving;
+            nearby.erase(found);
+        }
+        s.immediate->UpdateSubresource(extra.constants.Get(),0,nullptr,own,0,0);
+    }
+}
 static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
     try{
         std::lock_guard guard(lock);
@@ -348,7 +454,7 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
         s.seconds+=dt;
         m[23]=s.seconds;
         int event=0;
-        if(s.destination<0 && !s.paused && !asked && !menu && !roadStop.load()) {
+        if(s.destination<0 && !s.paused && !asked && !menu && !roadStop.load() && !talkTo.load()) {
             s.span=std::clamp(s.span*std::pow(.85f,wheel/120.f),10.f,160.f);
             turn(s,active && (GetAsyncKeyState(VK_MBUTTON)&0x8000),x,y,dt);
             if(active && !s.turning){
@@ -365,12 +471,27 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
                 }
                 if(held(VK_SPACE))j.follow=true;
             }
+            for(auto& t:s.travellers)t.tick(dt);
+            if(s.route.valid() && s.route.wait_for(std::chrono::seconds(0))==std::future_status::ready)
+                s.travellers[s.planning].depart(s.route.get());
+            for(size_t i=0;i<s.travellers.size() && !s.route.valid();++i){
+                auto& t=s.travellers[i];
+                if(!t.who.id || !t.road.path.empty() || t.wait>0)continue;
+                s.planning=i;
+                s.route=std::async(std::launch::async,[&field=s.field,from=t.road.at,to=t.destination(s.cities)]{return field.route(from,to);});
+            }
             const auto from=j.actor;
             j.tick(dt);
             if(roadEvents.load() && !s.sampled && s.roadCity && !j.path.empty() &&
                j.path.size()<=s.halfway && distance(from,j.actor)>0){
                 s.sampled=true;
                 roadStop.store(s.roadCity);
+            }
+            if(s.meeting>=0 && j.path.empty()){
+                j.gate=0;
+                const auto& t=s.travellers[s.meeting];
+                j.yaw=std::atan2(t.road.actor.x-j.actor.x,t.road.actor.y-j.actor.y);
+                talkTo.store(t.who.id);
             }
             if(j.gate){s.at=std::exchange(j.gate,0);event=s.cities[s.at]?2:0;}
             // 일기토 달리기는 1초에 지도 8.4칸을 간다. 걸음이 너무 느리거나 빨라 보이지 않게만 맞춘다.
@@ -400,11 +521,23 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
         if(!s.drawn)log("canvas-frame",s.hero,j.at,0);
         std::copy_n(m,12,s.matrix);
         s.drawn=true;
+        show_travellers(s,m);
         return s.entering?1:event;
     }catch(...){return -1;}
 }
 int reached(){std::lock_guard guard(lock);return scene?scene->at:0;}
-MapController prepare(const fs::path& root,int from,int hero,int home,const std::array<bool,66>& cities){
+// 교류를 마쳤다. 등용되어 재야가 아니게 된 장수는 여행을 그만둔다.
+void farewell(bool leaves){
+    std::lock_guard guard(lock);
+    if(scene && scene->meeting>=0){
+        const int met=scene->meeting;
+        part(*scene);
+        if(leaves){scene->travellers[met].who.id=0;scene->travellers[met].road.path.clear();}
+    }
+    talkTo.store(0);
+}
+MapController prepare(const fs::path& root,int from,int hero,int home,const std::array<bool,66>& cities,
+                      const std::vector<Wanderer>& wanderers,unsigned era){
     auto next=std::make_unique<Scene>();
     next->root=root;next->hero=hero;
     std::ifstream file(root/"roads.bin",std::ios::binary);
@@ -416,7 +549,19 @@ MapController prepare(const fs::path& root,int from,int hero,int home,const std:
     next->origin=next->at=from;
     next->rider=std::make_unique<Journey>(next->field,from);
     std::lock_guard guard(lock);
-    roadStop.store(0);
+    next->era=era;
+    for(const auto& w:wanderers){
+        if(!next->cities.at(w.home))continue;
+        next->travellers.emplace_back(next->field,w,era);
+        if(!scene || scene->era!=era)continue;
+        // 같은 달에 다시 나왔으면 가던 길을 이어 간다.
+        for(const auto& old:scene->travellers)if(old.who.id==w.id && old.who.home==w.home){
+            auto& t=next->travellers.back();
+            t.wait=old.wait;t.dice=old.dice;t.away=old.away;t.fresh=old.fresh;
+            t.road.at=old.road.at;t.road.actor=old.road.actor;t.road.yaw=old.road.yaw;t.road.path=old.road.path;
+        }
+    }
+    roadStop.store(0);talkTo.store(0);
     scene=std::move(next);
     return {record,frame,pick,answer,command,place};
 }

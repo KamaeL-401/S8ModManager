@@ -3,11 +3,14 @@
 #include <Windows.h>
 #include <filesystem>
 #include <cstdio>
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
+#include "travellers.h"
 #include "../../scripting/map_controller.h"
 #include "../S8.Pungun.Cities/mid_hook.h"
 #include "../S8.Pungun.Cities/city_expansion.h"
@@ -15,8 +18,10 @@
 namespace travel {
 namespace fs=std::filesystem;
 using namespace s8::pungun::cities;
-MapController prepare(const fs::path&,int,int,int,const std::array<bool,66>&);
+MapController prepare(const fs::path&,int,int,int,const std::array<bool,66>&,const std::vector<Wanderer>&,unsigned);
 int reached();
+void farewell(bool);
+extern std::atomic<int> talkTo;
 extern std::atomic<int> requests;
 extern std::atomic<bool> asked,menu;
 extern std::atomic<bool> roadEvents;
@@ -53,6 +58,7 @@ struct Pending {
     int sampledCity=0;
     bool rolling=false, sceneShown=false, gateGuard=false;
     unsigned sampledMonth=0;
+    enum Talk {None,Darkening,Talking,Over} talk=None; // 길에서 만난 장수와의 교류
 };
 static Pending pending;
 constexpr int outing_music=4; // 풍운 bgm.append 의 「맹아」
@@ -174,27 +180,101 @@ uintptr_t phase(){
     const auto count=field(base,0x2e99220);
     return count?field(field(base,0x2e99230),int(count*8-8)):0;
 }
+// 화면을 어둡게 하거나 밝힌다(게임의 화면 전환과 같은 부름).
+void fade(bool bright){
+    const auto state=reinterpret_cast<uintptr_t(*)()>(base+0xf740)();
+    reinterpret_cast<void(*)(uintptr_t)>(base+0x1d0f360)(state);
+    reinterpret_cast<void(*)(uintptr_t)>(base+0x1d0f2d0)(state);
+    const auto screen=field(state,0),level=screen+0x1c0;
+    reinterpret_cast<void(*)(uintptr_t,int,uintptr_t)>(base+(bright?0x16291f0:0x1629440))(screen,500,level);
+    const bool busy=field<int>(level,0)!=0;
+    *reinterpret_cast<int*>(state+8)=bright?(busy?2:3):!busy;
+}
+int darkness(){return field<int>(reinterpret_cast<uintptr_t(*)()>(base+0xf740)(),8);}
+
+// 여행하는 재야 장수. 미발견·사망 장수와 4000번 뒤의 연의전 인물은 뺀다.
+constexpr int wanderer=10,last_officer=4000;
+constexpr size_t most_wanderers=64;
+uintptr_t officer(uintptr_t world,int id){return field(world,0x21bdf0+id*8);}
+bool wandering(uintptr_t person){
+    return person && reinterpret_cast<bool(*)(uintptr_t)>(field(field(person,0),0x48))(person) &&
+        reinterpret_cast<unsigned char(*)(uintptr_t)>(base+0x17126c0)(person)==wanderer;
+}
+std::vector<Wanderer> wanderers(uintptr_t world,uintptr_t player,const std::array<bool,66>& cities,unsigned seed){
+    std::vector<std::pair<unsigned,Wanderer>> found;
+    for(int id=1;id<=last_officer;++id){
+        const auto person=officer(world,id);
+        if(person==player || !wandering(person))continue;
+        const int home=city(field(person,0x20));
+        if(home>0 && home<int(cities.size()) && cities[home])
+            found.push_back({(unsigned(id)*2654435761u)^(seed*40503u),{id,home,field<unsigned char>(person,0x81)==2}});
+    }
+    std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+    std::vector<Wanderer> chosen;
+    for(size_t i=0;i<std::min(found.size(),most_wanderers);++i)chosen.push_back(found[i].second);
+    return chosen;
+}
+
+// 도시 화면의 정보 줄·의뢰 창·조작 안내. 교류 화면에도 같은 줄이 있어 원본도 교류 동안 감춘다.
+void show_city_info(uintptr_t task,bool visible){
+    reinterpret_cast<void(*)(uintptr_t,bool)>(base+0x15783d0)(city_screen(task),visible);
+}
+// 게임의 교류 화면을 지도 위에 올린다. 어두운 화면에서 부르면 게임이 스스로 밝히고, 마치면 어둡게 하고 돌아온다.
+void open_talk(){
+    const auto person=officer(pending.world,talkTo.load());
+    const auto personal=pending.phase;
+    if(!wandering(person) || strncmp(reinterpret_cast<const char*>(personal+0x71),"UserPersonalPhaseGameState",26)){
+        log("talk-unavailable",pending.hero,pending.from,talkTo.load());
+        fade(true);pending.talk=Pending::None;farewell(false);return;
+    }
+    lower_requests();
+    show_city_info(pending.task,false);
+    pending.show(false);
+    pending.covered=true;
+    pending.talk=Pending::Talking;
+    log("talk",pending.hero,pending.from,talkTo.load());
+    // 교류를 마치면 게임이 개인 활동 상태의 이 값을 바꿔 놓는다. 외출 중이던 값으로 돌린다.
+    const auto mode=field(personal,0x478)+8;
+    const int before=*reinterpret_cast<int*>(mode);
+    struct Pair {uintptr_t partner,player;unsigned char visit;} pair{person,pending.player,0};
+    std::function<void(uintptr_t)> ended=[mode,before](const uintptr_t&){
+        if(pending.talk!=Pending::Talking || loads()!=pending.loads)return;
+        *reinterpret_cast<int*>(mode)=before;
+        pending.talk=Pending::Over;
+    };
+    const auto manager=reinterpret_cast<uintptr_t(*)()>(base+0xf0b0)();
+    reinterpret_cast<void(*)(uintptr_t,const char*,const Pair*,std::function<void(uintptr_t)>)>(base+0x5c2770)
+        (manager,"CommunicatePhaseGameState",&pair,std::move(ended));
+}
 void menus(Registers&) noexcept {
     if(!pending.poll)return;
     if(loads()!=pending.loads){ // 외출 중에 저장을 불러왔다. 도시 화면의 부품도 이미 없다.
         const auto stop=pending.stop;
         pending={}; raised={}; asked=menu=false;
-        roadStop=0;
+        roadStop=0;talkTo=0;
         log("abandoned");
         stop();
         return;
     }
     if(asked || pending.rolling)return;
     const auto bar=field(base,0x2e99460);
-    const bool open=field<unsigned>(bar,0x4c)||field<unsigned char>(bar,0x4a)||phase()!=pending.phase;
+    const bool open=field<unsigned>(bar,0x4c)||field<unsigned char>(bar,0x4a)||phase()!=pending.phase||
+        pending.talk==Pending::Talking;
     if(open!=menu.exchange(open))log(open?"menu":"menu-closed");
-    const auto fade=reinterpret_cast<uintptr_t(*)()>(base+0xf740)();
-    const bool covered=open && (pending.covered || field<int>(fade,8)==4);
+    const bool covered=open && (pending.covered || darkness()==4);
     if(covered==pending.covered)return;
     pending.covered=covered;
     log(covered?"menu-covered":"menu-uncovered");
+    if(!covered && pending.talk==Pending::Over)show_city_info(pending.task,true);
     if(covered)lower_requests(); else raise_requests(pending.task);
     pending.show(!covered);
+    if(!covered && pending.talk==Pending::Over){
+        pending.talk=Pending::None;
+        log("talk-over",pending.hero,pending.from,talkTo.load());
+        farewell(!wandering(officer(pending.world,talkTo.load())));
+        play_music(outing_music);
+        fade(true);
+    }
 }
 
 bool ready(uintptr_t world,uintptr_t player){
@@ -306,6 +386,10 @@ void depart(Registers& r) noexcept {
             if(asked && task==pending.task && state==6)open_requests(task,pending.player);
             else if(const int to=roadStop.load();to && task==pending.task && state==6 && !menu && !asked)
                 road_encounter(to);
+            else if(talkTo.load() && task==pending.task && state==6 && !menu && !asked){
+                if(pending.talk==Pending::None || darkness()==2 || darkness()==3){pending.talk=Pending::Darkening;fade(false);}
+                else if(pending.talk==Pending::Darkening && darkness()==4)open_talk();
+            }
             return;
         }
         auto a=pending; pending={};
@@ -351,7 +435,8 @@ void depart(Registers& r) noexcept {
         if(!start||!poll||!visible||!stop){log("missing-map-api");return;}
         log("depart",hero,from,home);
         asked=menu=false;
-        auto controller=prepare(root/"travel",from,model,home,cities);
+        auto controller=prepare(root/"travel",from,model,home,cities,
+            wanderers(world,player,cities,month(world)),month(world)*64u+unsigned(loads()));
         if(!start(from,hero,&controller)){log("canvas-failed");return;}
         pending={poll,task,world,player,from,hero,table,phase(),visible,stop,loads()};
         state=6;

@@ -54,7 +54,7 @@ void run(const fs::path& assets,int event,Outcome effect=Outcome::Normal){
 
     std::array<bool,66> cities{};
     cities[49]=cities[18]=true;
-    auto map=prepare(assets,49,565,49,cities);
+    auto map=prepare(assets,49,565,49,cities,{},1);
     roadEvents=true;
     float m[32]{};
     const auto go=[&](){assert(map.command(SelectCity,18) && map.answer(true));};
