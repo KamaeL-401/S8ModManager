@@ -3,7 +3,9 @@
 .global a { color: #faf6ea; padding: .45rem 0; }
 .global a[aria-current] { text-decoration: underline; text-underline-offset: .48em; text-decoration-color: #f4cf84; text-decoration-thickness: 2px; }
 .global a:hover, .global a:focus-visible { text-decoration: underline; }
-.home h1 span { color: #887047; font-size: .67em; }
+.brand { display: inline-block; flex: none; width: 6.5rem; height: 3.2rem; background: url("pungun-logo.png") center / contain no-repeat; }
+.brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mod-logo { display: block; width: min(100%, 17.5rem); height: auto; }
 .home .links { align-items: center; }
 .overview { padding-bottom: 3rem; }
 .overview section { padding-block: 2.4rem; }
