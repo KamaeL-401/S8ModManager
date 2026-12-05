@@ -53,14 +53,22 @@ void inline_clear(Registers& r) {
         bits[slot] = 0;
 }
 
+// 130A0FD: 바로 앞에서 도시 r14 의 세력을 1309090 의 51칸 표에서 cl 로 읽었다. 52번 이후 도시는 표 밖이라 0(세력 없음)으로 둔다.
+constexpr std::uint8_t FORCE_TABLE_CITIES = 51;
+void force_table_read(Registers& r) {
+    if (id_at(r.r14) > FORCE_TABLE_CITIES)
+        r.rcx = 0;
+}
+
 } // namespace
 
 bool install_city_bitmask(std::uintptr_t module, const Log& log) {
-    std::array<MidHook, 4> mids;
+    std::array<MidHook, 5> mids;
     if (!prepare_mid_hook(module, 0x1C762BC, {0x0F, 0xB6, 0x4F, 0x08, 0x8D, 0x41, 0xFF}, inline_set, mids[0])
         || !prepare_mid_hook(module, 0x1C7721D, {0x0F, 0xB6, 0x4F, 0x08, 0x8D, 0x41, 0xFF}, inline_set, mids[1])
         || !prepare_mid_hook(module, 0x1C814D1, {0x41, 0x80, 0xF9, 0x05, 0x75, 0x0D}, inline_test, mids[2])
-        || !prepare_mid_hook(module, 0x1C82070, {0x0F, 0xB6, 0x4F, 0x08, 0x45, 0x0F, 0xB6, 0x11}, inline_clear, mids[3])) {
+        || !prepare_mid_hook(module, 0x1C82070, {0x0F, 0xB6, 0x4F, 0x08, 0x45, 0x0F, 0xB6, 0x11}, inline_clear, mids[3])
+        || !prepare_mid_hook(module, 0x130A0FD, {0x8D, 0x41, 0xFF, 0x3C, 0x77}, force_table_read, mids[4])) {
         log("65번 비트 묶음 자리의 원래 바이트가 다릅니다.");
         return false;
     }
