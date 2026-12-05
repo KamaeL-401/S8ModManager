@@ -2538,8 +2538,10 @@ void install_transport_pool_guard(std::uintptr_t module) {
 // (+20) number without checking the city. An officer left alive in a force with no city crashed
 // it at 1939DA4 (issue 24). Such an officer cannot be in any of the cities, so the stub sends it
 // to the function's own "skip this officer" exit (1939ECA).
-void install_officer_city_guard(std::uintptr_t module) {
-  const auto at = module + 0x1939DA0;
+// Another officer loop (crashed at 1932DF2 during an ambush scheme, issue 25) reads the city number the
+// same way at 1932DF2; its "skip this officer" exit is 1932ECB.
+void install_officer_city_guard(std::uintptr_t module, std::uintptr_t read, std::uintptr_t skip_to) {
+  const auto at = module + read;
   // mov rax, [rdi+20h]; movzx ecx, byte ptr [rax+8]
   constexpr std::uint8_t expected[]{0x48, 0x8B, 0x47, 0x20, 0x0F, 0xB6, 0x48, 0x08};
   std::uint8_t code[]{
@@ -2547,10 +2549,10 @@ void install_officer_city_guard(std::uintptr_t module) {
       0x48, 0x85, 0xC0,                               // test rax, rax
       0x74, 0x12,                                     // jz skip
       0x0F, 0xB6, 0x48, 0x08,                         // movzx ecx, byte ptr [rax+8]
-      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1939DA8
-      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // skip: jmp [rip] 1939ECA
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] read + 8
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // skip: jmp [rip] skip_to
   };
-  const std::uint64_t back = module + 0x1939DA8, skip = module + 0x1939ECA;
+  const std::uint64_t back = at + 8, skip = module + skip_to;
   std::memcpy(code + 19, &back, 8);
   std::memcpy(code + 33, &skip, 8);
   const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
@@ -2562,6 +2564,11 @@ void install_officer_city_guard(std::uintptr_t module) {
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
   if (!patch_jump(at, expected, stub))
     log_trait(L"도시 없는 장수 검사: 연결 실패");
+}
+
+void install_officer_city_guard(std::uintptr_t module) {
+  install_officer_city_guard(module, 0x1939DA0, 0x1939ECA);
+  install_officer_city_guard(module, 0x1932DEE, 0x1932ECB);
 }
 
 bool set_ai_turn_order(bool enabled) {
