@@ -7,7 +7,8 @@
 // - 실행 가능: 목록을 만든 뒤 그 사건의 상태 객체(묶음 +8 배열, 상태 +8 = 사건) +0x54 를 1(실행 가능)·2(조건 미달)로
 //   둔다. 완료(사건 +0xFD)면 게임이 3 으로 맞추므로 건드리지 않는다.
 // - 제목: 묶음 제목은 공용 글자 표 칸 0x46D4 + 연의전 +0xA, 하위 사건 제목은 칸 0x3D72 + 사건 +0xA 다(170D800,
-//   17101F0). 두 칸 모두 빈 글자라 칸 위치만 우리 글자로 돌린다(병종 이름과 같은 방식).
+//   17101F0). 그 읽는 자리에서 우리 글로 바꿔치기한다(install_chronicle_title_redirect). 걸지 못하면 예전처럼
+//   빈 칸의 위치만 우리 글자로 돌린다.
 // - 실행: 1B8E720(사건 번호, 0) 이 게임의 실행(확인창 「예」 뒤)이다. 각본이 없는 사건이라 원래 함수는 완료만 적고
 //   돌아온다. 그 뒤 Event::ChronicleEventRun(칸)을 보내 모드가 연출을 띄우게 한다.
 constexpr std::uint16_t mod_chronicle_first_romance = 284;
@@ -118,7 +119,95 @@ std::byte *mod_chronicle_event(std::byte *game, std::size_t slot) {
   return native_field<std::byte *>(game, 0x554E08 + (mod_chronicle_first_event + slot) * 8);
 }
 
+// 제목 바꿔치기: 글자 표 칸에 쓰지 않고, 게임이 제목을 읽는 자리에서 예약 번호일 때만 우리 글을 돌려준다.
+// 다른 모드나 치트가 표 칸을 채워 두어도(이슈 22) 등록이 막히지 않는다. 묶음 제목은 읽개 170D800 말고도
+// 네 함수가 같은 계산을 직접 한다. 사건 제목은 읽개 17101F0 하나뿐이다.
+// 칸 0~4 는 묶음 284~288, 5~9 는 사건 1100~1104. 0 이면 원래 읽기로 간다.
+std::array<std::atomic<const wchar_t *>, mod_chronicle_slots * 2> mod_chronicle_title_texts{};
+std::unordered_set<std::wstring> mod_chronicle_title_strings; // 게임이 읽는 동안 바꿔도 남도록 지우지 않는다.
+bool mod_chronicle_title_redirect = false;
+
+struct ChronicleTitleSite {
+  std::uint32_t address, join; // join 0 이면 읽개 함수라 ret 한다.
+  std::uint8_t record;         // 기록을 든 레지스터 번호: 1 rcx, 7 rdi, 14 r14
+  std::uint8_t out;            // 결과 레지스터: 0 rax, 3 rbx, 9 r9
+  bool event, keep_esi;
+  std::array<std::uint8_t, 10> code;
+  std::uint8_t length;
+};
+
+bool install_chronicle_title_site(std::uintptr_t module, const ChronicleTitleSite &site) {
+  std::vector<std::uint8_t> c;
+  auto emit = [&](std::initializer_list<std::uint8_t> bytes) { c.insert(c.end(), bytes); };
+  const std::uint8_t rex_b = site.record >= 8 ? 1 : 0, low = site.record & 7;
+  emit({static_cast<std::uint8_t>(0x48 | rex_b * 5), 0x85, static_cast<std::uint8_t>(0xC0 | low << 3 | low)}); // test r,r
+  std::vector<std::size_t> to_original;
+  emit({0x74, 0}); to_original.push_back(c.size() - 1);                                                     // jz original
+  if (rex_b) emit({0x41});
+  emit({0x0F, 0xB7, static_cast<std::uint8_t>(0x40 | low), 0x0A});                                         // movzx eax, word [r+0Ah]
+  const std::uint32_t first = site.event ? mod_chronicle_first_event : mod_chronicle_first_romance;
+  emit({0x2D}); for (int i = 0; i < 4; ++i) c.push_back(static_cast<std::uint8_t>(first >> i * 8));         // sub eax, first
+  emit({0x83, 0xF8, static_cast<std::uint8_t>(mod_chronicle_slots)});                                       // cmp eax, slots
+  emit({0x73, 0}); to_original.push_back(c.size() - 1);                                                     // jae original
+  emit({0xC1, 0xE0, 0x03, 0x48, 0x03, 0x05, 0, 0, 0, 0});                                                   // shl eax,3; add rax,[rip+table]
+  const auto table_fixup = c.size() - 4;
+  emit({0x48, 0x8B, 0x00, 0x48, 0x85, 0xC0, 0x74, 0}); to_original.push_back(c.size() - 1);                 // mov rax,[rax]; test; jz original
+  if (site.out == 3) emit({0x48, 0x89, 0xC3});
+  if (site.out == 9) emit({0x49, 0x89, 0xC1});
+  if (site.keep_esi) emit({0xBE, 0xD4, 0x46, 0x00, 0x00});                                                  // 원본이 여기서 세우는 상수
+  const auto join = site.join ? module + site.join : 0;
+  if (join) { emit({0xFF, 0x25, 0, 0, 0, 0}); for (int i = 0; i < 8; ++i) c.push_back(static_cast<std::uint8_t>(join >> i * 8)); }
+  else emit({0xC3});
+  for (const auto at : to_original)
+    c[at] = static_cast<std::uint8_t>(c.size() - at - 1);
+  c.insert(c.end(), site.code.begin(), site.code.begin() + site.length);                                    // 원래 명령
+  const std::uint64_t back = module + site.address + site.length;
+  emit({0xFF, 0x25, 0, 0, 0, 0}); for (int i = 0; i < 8; ++i) c.push_back(static_cast<std::uint8_t>(back >> i * 8));
+  const auto table_at = c.size();
+  const auto table = reinterpret_cast<std::uint64_t>(&mod_chronicle_title_texts[site.event ? mod_chronicle_slots : 0]);
+  for (int i = 0; i < 8; ++i) c.push_back(static_cast<std::uint8_t>(table >> i * 8));
+  const auto disp = static_cast<std::int32_t>(table_at - (table_fixup + 4));
+  std::memcpy(c.data() + table_fixup, &disp, 4);
+
+  const auto at = module + site.address;
+  const auto stub = s8::platform::windows::allocate_code_near(at, c.size());
+  if (!stub)
+    return false;
+  std::memcpy(reinterpret_cast<void *>(stub), c.data(), c.size());
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), c.size());
+  return patch_jump(at, std::span(site.code.data(), site.length), stub);
+}
+
+void install_chronicle_title_redirect(std::uintptr_t module) {
+  constexpr ChronicleTitleSite sites[]{
+      {0x170D800, 0,  1, 0, false, false, {0x0F, 0xB7, 0x41, 0x0A, 0xBA, 0xD4, 0x46, 0x00, 0x00}, 9},
+      {0x17101F0, 0,  1, 0, true, false, {0x0F, 0xB7, 0x41, 0x0A, 0xBA, 0x72, 0x3D, 0x00, 0x00}, 9},
+      {0x141395E, 0x14139BE, 14, 9, false, true, {0x41, 0x0F, 0xB7, 0x46, 0x0A, 0xBE, 0xD4, 0x46, 0x00, 0x00}, 10},
+      {0x1B7DEFA, 0x1B7DF70, 7, 3, false, false, {0x0F, 0xB7, 0x47, 0x0A, 0xB9, 0xD4, 0x46, 0x00, 0x00}, 9},
+      {0x1B7E1C8, 0x1B7E23C, 7, 3, false, false, {0x0F, 0xB7, 0x47, 0x0A, 0xB9, 0xD4, 0x46, 0x00, 0x00}, 9},
+      {0x1B88F2D, 0x1B88F73, 1, 3, false, false, {0x0F, 0xB7, 0x41, 0x0A, 0x66, 0x03, 0xC7}, 7},
+      {0x1B892DD, 0x1B89324, 1, 3, false, false, {0x0F, 0xB7, 0x41, 0x0A, 0x66, 0x41, 0x03, 0xC0}, 8},
+  };
+  int failed = 0;
+  for (const auto &site : sites)
+    if (!install_chronicle_title_site(module, site)) {
+      ++failed;
+      log_trait(L"연의전 제목 바꿔치기 연결 실패: " + std::to_wstring(site.address));
+    }
+  // 읽개 하나라도 빠지면 그 화면만 남의 글이 나오므로, 다 걸렸을 때만 바꿔치기를 쓴다(아니면 예전 표 쓰기).
+  mod_chronicle_title_redirect = failed == 0;
+}
+
 bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition) {
+  if (mod_chronicle_title_redirect) {
+    for (std::size_t n = 0; n < 2; ++n) {
+      const wchar_t *text = nullptr;
+      if (definition)
+        text = mod_chronicle_title_strings.insert(n == 0 ? definition->group_title : definition->title).first->c_str();
+      mod_chronicle_title_texts[n * mod_chronicle_slots + slot].store(text);
+    }
+    return true;
+  }
   auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
   if (!header)
     return false;
@@ -283,7 +372,8 @@ void apply_mod_chronicle_records(std::byte *game) {
   for (std::size_t slot = 0; slot < mod_chronicle_slots; ++slot) {
     auto &binding = mod_chronicle_bindings[slot];
     const auto &chronicle = mod_chronicles[slot];
-    const bool titles_owned = mod_chronicle_titles[slot * 2].owned || mod_chronicle_titles[slot * 2 + 1].owned;
+    const bool titles_owned = mod_chronicle_titles[slot * 2].owned || mod_chronicle_titles[slot * 2 + 1].owned ||
+                              mod_chronicle_title_texts[slot] || mod_chronicle_title_texts[mod_chronicle_slots + slot];
     if (!chronicle.used && !binding.event && !titles_owned)
       continue;
     auto *romance = mod_chronicle_romance(game, slot);
@@ -406,7 +496,8 @@ std::uint64_t register_chronicles(void *registry, int refresh, int which, int fl
     synchronize_chronicle_world(world);
     for (std::size_t slot = 0; slot < mod_chronicle_slots; ++slot)
       any = any || mod_chronicles[slot].used || mod_chronicle_bindings[slot].event ||
-            mod_chronicle_titles[2 * slot].owned || mod_chronicle_titles[2 * slot + 1].owned;
+            mod_chronicle_titles[2 * slot].owned || mod_chronicle_titles[2 * slot + 1].owned ||
+            mod_chronicle_title_texts[slot] || mod_chronicle_title_texts[mod_chronicle_slots + slot];
     if (any)
       apply_mod_chronicle_records(game);
   }
