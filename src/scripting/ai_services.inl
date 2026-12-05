@@ -2534,6 +2534,36 @@ void install_transport_pool_guard(std::uintptr_t module) {
     log_trait(L"수송 장수 목록 검사: 연결 실패");
 }
 
+// 1939C70 picks officers of other forces in a set of cities: for each officer it reads the city
+// (+20) number without checking the city. An officer left alive in a force with no city crashed
+// it at 1939DA4 (issue 24). Such an officer cannot be in any of the cities, so the stub sends it
+// to the function's own "skip this officer" exit (1939ECA).
+void install_officer_city_guard(std::uintptr_t module) {
+  const auto at = module + 0x1939DA0;
+  // mov rax, [rdi+20h]; movzx ecx, byte ptr [rax+8]
+  constexpr std::uint8_t expected[]{0x48, 0x8B, 0x47, 0x20, 0x0F, 0xB6, 0x48, 0x08};
+  std::uint8_t code[]{
+      0x48, 0x8B, 0x47, 0x20,                         // mov rax, [rdi+20h]
+      0x48, 0x85, 0xC0,                               // test rax, rax
+      0x74, 0x12,                                     // jz skip
+      0x0F, 0xB6, 0x48, 0x08,                         // movzx ecx, byte ptr [rax+8]
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1939DA8
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // skip: jmp [rip] 1939ECA
+  };
+  const std::uint64_t back = module + 0x1939DA8, skip = module + 0x1939ECA;
+  std::memcpy(code + 19, &back, 8);
+  std::memcpy(code + 33, &skip, 8);
+  const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
+  if (!stub) {
+    log_trait(L"도시 없는 장수 검사: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
+  if (!patch_jump(at, expected, stub))
+    log_trait(L"도시 없는 장수 검사: 연결 실패");
+}
+
 bool set_ai_turn_order(bool enabled) {
   if (enabled && !ai_turn_ready) {
     const std::array<AiTurnStep, 4> detours{&ai_turn_step<0>, &ai_turn_step<1>, &ai_turn_step<2>, &ai_turn_step<3>};

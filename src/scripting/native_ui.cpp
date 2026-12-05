@@ -2427,6 +2427,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_private_troop_hooks(module);
       install_resume_frame_guard(module);
       install_transport_pool_guard(module);
+      install_officer_city_guard(module);
       install_loyalty_penalty_hook(module);
       install_council_plot_menu(module);
       install_soldier_type_table(module);
