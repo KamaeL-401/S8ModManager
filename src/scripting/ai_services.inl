@@ -2540,6 +2540,21 @@ void install_transport_pool_guard(std::uintptr_t module) {
 // to the function's own "skip this officer" exit (1939ECA).
 // Another officer loop (crashed at 1932DF2 during an ambush scheme, issue 25) reads the city number the
 // same way at 1932DF2; its "skip this officer" exit is 1932ECB.
+// The guard's skip path calls this to name the officer it skipped, once per officer and site, so a report
+// shows who was left without a city. It runs inside the game's loop: read only, no game state changes.
+void log_cityless_officer(void *officer, std::uint32_t site) {
+  static std::array<std::array<std::atomic_bool, 5201>, 2> seen{};
+  const auto id = native_field<std::uint16_t>(officer, 8);
+  if (id > 5200 || seen[site & 1][id].exchange(true))
+    return;
+  std::wstring name;
+  if (const auto *text = reinterpret_cast<const wchar_t *(*)(const void *)>(native_ui_module + 0x1713DB0)(officer))
+    for (std::size_t i = 0; i < 32 && text[i]; ++i)
+      name += text[i] >= 0xD800 && text[i] <= 0xDFFF ? L'?' : text[i];
+  log_trait(L"도시 없는 장수 건너뜀 (" + std::wstring(site & 1 ? L"1932DEE" : L"1939DA0") + L"): 장수 " +
+            std::to_wstring(id) + L" " + name);
+}
+
 void install_officer_city_guard(std::uintptr_t module, std::uintptr_t read, std::uintptr_t skip_to) {
   const auto at = module + read;
   // mov rax, [rdi+20h]; movzx ecx, byte ptr [rax+8]
@@ -2550,11 +2565,25 @@ void install_officer_city_guard(std::uintptr_t module, std::uintptr_t read, std:
       0x74, 0x12,                                     // jz skip
       0x0F, 0xB6, 0x48, 0x08,                         // movzx ecx, byte ptr [rax+8]
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] read + 8
-      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // skip: jmp [rip] skip_to
+      // skip: keep the volatile registers, call log_cityless_officer(rdi, site) on an aligned stack
+      0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53, // push rax rcx rdx r8-r11
+      0x55, 0x48, 0x89, 0xE5,                         // push rbp; mov rbp, rsp
+      0x48, 0x83, 0xE4, 0xF0, 0x48, 0x83, 0xEC, 0x20, // and rsp, -16; sub rsp, 20h
+      0x48, 0x89, 0xF9,                               // mov rcx, rdi
+      0xBA, 0, 0, 0, 0,                               // mov edx, site
+      0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,             // mov rax, log_cityless_officer
+      0xFF, 0xD0,                                     // call rax
+      0x48, 0x89, 0xEC, 0x5D,                         // mov rsp, rbp; pop rbp
+      0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x58, // pop r11-r8 rdx rcx rax
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] skip_to
   };
   const std::uint64_t back = at + 8, skip = module + skip_to;
+  const std::uint32_t site = read == 0x1932DEE ? 1 : 0;
+  const auto logger = reinterpret_cast<std::uint64_t>(&log_cityless_officer);
   std::memcpy(code + 19, &back, 8);
-  std::memcpy(code + 33, &skip, 8);
+  std::memcpy(code + 54, &site, 4);
+  std::memcpy(code + 60, &logger, 8);
+  std::memcpy(code + sizeof(code) - 8, &skip, 8);
   const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
   if (!stub) {
     log_trait(L"도시 없는 장수 검사: 코드 공간을 얻지 못했습니다.");
