@@ -245,6 +245,66 @@ bool write_value(std::uintptr_t address, std::uint8_t size, std::uint32_t value)
     return write_code(address, &value, size); // 작은 끝 순서라 앞 size 바이트가 그 값이다
 }
 
+// AI 수송 목적지 고르기(1458B10)와 1450A90 은 도시별 정수 52칸을 스택에 두고 번호를 검사하지 않는다.
+// 53·54번은 쿠키를, 63번은 부른 쪽의 r14(수송 출발 도시)를 덮었다. 배열 위에는 쿠키뿐이라 스택 틀을 넓힌다.
+// 매니저가 1458B10 의 첫 16바이트를 견주므로 변위의 아래 바이트가 그대로 남는 0x100 만큼만 넓힌다.
+constexpr std::int32_t STACK_GROWTH = 0x100;
+struct StackSite {
+    std::uint32_t rva;
+    std::uint8_t size; // 4 는 명령의 변위·즉값과 쿠키 자리, 2 는 되감기 정보(.xdata), 1 은 칸 수
+    std::int32_t original;
+    std::int32_t growth;
+};
+constexpr StackSite STACK_SITES[] = {
+    {0x1458B1F, 4, -0x158, -STACK_GROWTH}, // lea rbp, [rax-0x158]
+    {0x1458B26, 4, 0x230, STACK_GROWTH},   // sub rsp, 0x230
+    {0x1458B4F, 4, 0x110, STACK_GROWTH},   // 쿠키 쓰기
+    {0x145937A, 4, 0x110, STACK_GROWTH},   // 쿠키 읽기
+    {0x145938A, 4, 0x230, STACK_GROWTH},   // lea r11, [rsp+0x230]
+    {0x2B0736E, 2, 0x22, STACK_GROWTH / 16}, // xmm6
+    {0x2B07372, 2, 0x4F, STACK_GROWTH / 8},  // rdi
+    {0x2B07376, 2, 0x4E, STACK_GROWTH / 8},  // rsi
+    {0x2B0737A, 2, 0x4D, STACK_GROWTH / 8},  // rbx
+    {0x2B0737E, 2, 0x46, STACK_GROWTH / 8},  // 틀 크기
+    {0x2B07394, 4, 0x212, STACK_GROWTH},     // 쿠키 자리
+
+    {0x1450A9F, 4, -0x108, -STACK_GROWTH},
+    {0x1450AA6, 4, 0x1E0, STACK_GROWTH},
+    {0x1450ACB, 4, 0xD0, STACK_GROWTH},
+    {0x1451515, 4, 0xD0, STACK_GROWTH},
+    {0x1451525, 4, 0x1E0, STACK_GROWTH},
+    {0x2B066C6, 2, 0x45, STACK_GROWTH / 8},
+    {0x2B066CA, 2, 0x44, STACK_GROWTH / 8},
+    {0x2B066CE, 2, 0x42, STACK_GROWTH / 8},
+    {0x2B066D2, 2, 0x3C, STACK_GROWTH / 8},
+    {0x2B066E8, 4, 0x1D2, STACK_GROWTH},
+
+    // 177E620 은 조건에 맞는 도시를 52곳까지만 담고, 넘으면 예외를 던져 달 처리가 끝났다.
+    {0x177E630, 4, 0x1C0, STACK_GROWTH},
+    {0x177E6F7, 4, 0x1F0, STACK_GROWTH},
+    {0x177E76F, 4, 0x218, STACK_GROWTH},
+    {0x177E776, 4, 0x210, STACK_GROWTH},
+    {0x177E8C3, 4, 0x1F0, STACK_GROWTH},
+    {0x177E8CB, 4, 0x1F8, STACK_GROWTH},
+    {0x177E8D2, 4, 0x1C0, STACK_GROWTH},
+    {0x177E739, 1, 0x34, STACK_GROWTH / 8}, // 칸 수 검사
+    {0x177E7FF, 1, 0x34, STACK_GROWTH / 8},
+    {0x177E80E, 1, 0x34, STACK_GROWTH / 8},
+    {0x177E818, 1, 0x34, STACK_GROWTH / 8},
+    {0x177E82C, 1, 0x34, STACK_GROWTH / 8},
+    {0x177E854, 1, 0x34, STACK_GROWTH / 8},
+    {0x2B475EA, 2, 0x3E, STACK_GROWTH / 8},
+    {0x2B475EE, 2, 0x3F, STACK_GROWTH / 8},
+    {0x2B475F2, 2, 0x38, STACK_GROWTH / 8},
+    // 월 처리의 51비트 도시 묶음: 받는 쪽(13197E0)은 1~51번 도시만 보므로, 그 밖의 도시는 예외 대신 건너뛴다.
+    {0x1C74D82, 4, 0x1352, 0x1C - 0x1352},
+    {0x1C75142, 4, 0xF98, 0x1C - 0xF98},
+    {0x1C753D4, 4, 0xCFA, 0x1C - 0xCFA},
+    {0x1C74133, 4, 0x2EE, 0x18 - 0x2EE},
+    {0x1C74234, 4, 0x1E7, 0x18 - 0x1E7},
+    {0x13356F8, 1, 0x32, 0x19 - 0x32},
+};
+
 // 세력(ForceData)의 도시별 배열 둘. +0x214 배열은 52번 자리(+0x248)부터 다른 칸이 쓰므로,
 // 그 배열을 읽는 1C79829 를 우회해 더한 도시면 건너뛴다(+0x24E 배열은 +0x284 앞 빈틈까지 두 칸 여유).
 constexpr std::uintptr_t FORCE_ARRAY_READ_RVA = 0x1C79829;  // cmp byte [r12+r14+0x214], 0 (r12 = 도시 번호)
@@ -406,6 +466,8 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     mismatched += read<std::uint32_t>(module + SAVE_WRITE_COUNT_RVA) != ORIGINAL_SLOTS;
     mismatched += read<std::uint32_t>(module + SAVE_READ_COUNT_RVA) != ORIGINAL_SLOTS;
     mismatched += !pair_table_matches(module);
+    for (const StackSite& site : STACK_SITES)
+        mismatched += !bytes_match(module + site.rva, reinterpret_cast<const std::uint8_t*>(&site.original), site.size);
     mismatched += !side_sites_match(module);
     for (const ValueSite& site : VALUE_SITES)
         mismatched += applies(site.group) && read_value(module + site.rva, site.size) != site.original;
@@ -471,6 +533,10 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
         written = write_code(module + SAVE_WRITE_COUNT_RVA, &save_count, sizeof(save_count)) && written;
         written = write_code(module + SAVE_READ_COUNT_RVA, &save_count, sizeof(save_count)) && written;
         written = hook_pair_table(module, pair_page) && written;
+        for (const StackSite& site : STACK_SITES) {
+            const std::int32_t value = site.original + site.growth;
+            written = write_code(module + site.rva, &value, site.size) && written;
+        }
         for (const ValueSite& site : VALUE_SITES) {
             if (!applies(site.group))
                 continue;
