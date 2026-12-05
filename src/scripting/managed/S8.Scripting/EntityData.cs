@@ -36,10 +36,17 @@ public enum CityValue : uint
     Conscripts
 }
 
+// 두 장수 사이의 특수 관계. 상생·상극은 따로 기록되며 여기 들지 않는다.
+public enum OfficerRelation : byte { None, SwornSibling, Spouse, Enemy }
+
+// 친밀 단계, 게임의 17B0AB0 경계: -30 혐오, -29..-1 무시, 0 미지, 1..14 지기, 15..44 호의, 45..99 신뢰, 100 경애.
+public enum IntimacyStage : byte { Hatred, Disregard, Unknown, Acquainted, Favor, Trust, Devotion }
+
 internal enum EntityValueKind : uint
 {
     Stat, Gold, ActionPoints, Fame, Tactic, Skill, Personality, City, DistrictSentiment, InspectionCost, Loyalty,
-    AdjacentCity, LoyaltyPenalty, ForceFriendship, StrategyPoints, Privileges, Petitions, Date, Allied
+    AdjacentCity, LoyaltyPenalty, ForceFriendship, StrategyPoints, Privileges, Petitions, Date, Allied,
+    Intimacy, Relation, RelationCount, Sex
 }
 
 internal static unsafe class EntityData

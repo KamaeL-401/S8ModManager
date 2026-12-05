@@ -242,6 +242,7 @@ public sealed partial class TitleMod : ScriptMod
             throw new InvalidDataException("군령·전술 배지나 설명이 누락됐습니다.");
         recruitmentMenu = AddMenu(MenuSurface.Tavern, "사병 모집", OpenPrivateRecruitment, templateId: 0, insertAfter: 0);
         trainingMenu = AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
+        RegisterMatchmaking();
         fundingMenu = AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
         RefreshTitleMenus(null);
         OfficerDetailsTab.Register("위명");
@@ -252,6 +253,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterSchemeOperations();
         AddMenu(MenuSurface.TitleEdit, "이상위명 편집", OpenIdealEditor);
         World.MonthChanged += RefreshOtherOfficerTitles;
+        World.PlayerReady += RunMatchmaking;
         World.MonthChanged += PublishDeployablePrivatesOnMonthChange;
         World.MonthChanged += ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered += ApplySeasonalDefenseOnCouncilEntry;
@@ -310,6 +312,7 @@ public sealed partial class TitleMod : ScriptMod
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();
         World.MonthChanged -= RefreshOtherOfficerTitles;
+        World.PlayerReady -= RunMatchmaking;
         World.MonthChanged -= PublishDeployablePrivatesOnMonthChange;
         World.MonthChanged -= ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered -= ApplySeasonalDefenseOnCouncilEntry;
@@ -1032,6 +1035,8 @@ public sealed partial class TitleMod : ScriptMod
             // 판을 불러오는 도중에도 메뉴가 열릴 수 있다(이슈 6). 그때는 저장 자료가 없다.
             if (value == (int)MenuSurface.Tavern && World.SessionId != 0)
                 RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey));
+            if (value == (int)MenuSurface.Tavern)
+                RefreshMatchmakingMenu();
             return;
         }
 

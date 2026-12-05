@@ -21,6 +21,16 @@ public static unsafe class EventTalk
             Native.Call(Operation.PlayEventTalk, 0, place | (long)music << 16, words, checked((uint)(data.Length * sizeof(ushort))));
     }
 
+    // 원작 사건 화면(제목 띠·배경·음악)에 이 대사를 띄우고 끝날 때까지 기다린다. 게임 작업 안(World.PlayerReady)에서만
+    // 된다. eventNumber 가 제목 띠를 정한다(41 의형제의 연, 46 결혼 등). 띄웠으면 true.
+    public static bool PlayWaiting(IReadOnlyList<EventTalkLine> lines, ushort eventNumber, ushort place, ushort music)
+    {
+        ushort[] data = Encode(lines);
+        fixed (ushort* words = data)
+            return Native.Call(Operation.PlayEventTalkWaiting, eventNumber, place | (long)music << 16, words,
+                checked((uint)(data.Length * sizeof(ushort)))) == 0;
+    }
+
     // 줄마다 [왼쪽, 오른쪽, 말하는 쪽(1 왼쪽·3 오른쪽), 말하는 사람, 표정, 글자 수, 글자…].
     public static ushort[] Encode(IReadOnlyList<EventTalkLine> lines)
     {

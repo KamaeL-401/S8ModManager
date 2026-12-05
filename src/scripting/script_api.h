@@ -389,7 +389,13 @@ namespace s8::scripting {
     // 붙든 채 판이 바뀌면 저절로 풀린다.
     HoldChronicleScreen,
     // 도시 하나가 분기에 명할 수 있는 장수 수(게임 설정 +3B38). 12 아래면 12로 올린 뒤 돌려준다(치트가 키운 값은 그대로).
-    ReadWorkOrderLimit
+    ReadWorkOrderLimit,
+    // 게임 장수 일람(교류의 무장 선택 창)으로 한 명을 고른다. data = OfficerChoiceSpec(owner, 기준 장수, 후보 수,
+    // 후보 번호들, 위 안내 글). 닫히면 Closing(owner, 고른 장수 번호 또는 -1).
+    ChooseOfficer,
+    // 원작 사건 대화(0x1B42700)로 대사를 띄우고 끝날 때까지 기다린다. 게임 작업 안(PlayerReady)에서만.
+    // target = 사건 번호(제목 띠), argument = 배경 | 음악 << 16, data = PlayEventTalk 와 같은 줄들(최대 10줄).
+    PlayEventTalkWaiting
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

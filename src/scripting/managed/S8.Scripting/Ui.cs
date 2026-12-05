@@ -265,6 +265,50 @@ public sealed unsafe class DialogComponent : Component
         }
     }
 
+    // The same officer list, waited for inside the game's logic thread (a menu action or OnUiClosed), the way
+    // the game's own 교류 asks. Returns the chosen officer's ID, -1 when the player backs out, or null outside
+    // that thread.
+    public static int? ChooseOfficer(IReadOnlyList<ushort> candidates, ushort viewer, string caption)
+    {
+        if (candidates.Count is 0 or > 1000)
+            throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
+        ushort[] ids = candidates.ToArray();
+        fixed (ushort* idPointer = ids)
+        fixed (char* captionPointer = caption)
+        {
+            OfficerChoiceSpec spec = new() { Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer };
+            long result = Native.Call(Operation.ChooseOfficer, argument: 1, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
+            return result >= 0 ? (int)result - 1 : null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OfficerChoiceSpec
+    {
+        public int Owner;
+        public ushort Viewer, Count;
+        public ushort* Ids;
+        public char* Caption;
+    }
+
+    // The game's own officer list (the 교류 picker: faces, tabs, 친밀 and 관계 toward `viewer`). Selected
+    // reports the chosen officer's ID, or -1 when the player backs out, and may open the next dialog;
+    // Closing follows with the same value but cannot open one.
+    public void ShowOfficers(IReadOnlyList<ushort> candidates, ushort viewer, string caption)
+    {
+        if (candidates.Count is 0 or > 1000)
+            throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
+        ushort[] ids = candidates.ToArray();
+        fixed (ushort* idPointer = ids)
+        fixed (char* captionPointer = caption)
+        {
+            OfficerChoiceSpec spec = new() { Owner = Owner, Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer };
+            long status = Native.Call(Operation.ChooseOfficer, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
+            if (status != 0)
+                throw new InvalidOperationException($"The officer list could not open ({status}).");
+        }
+    }
+
     public int[] ReadSelection()
     {
         var selection = new int[8192];

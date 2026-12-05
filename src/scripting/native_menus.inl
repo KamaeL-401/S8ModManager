@@ -943,7 +943,12 @@ void complete_title_request_command(std::uint16_t button_id) {
   ++facility_command_generation;
 }
 
+void raise_player_ready(std::uintptr_t top_vtable);
+
+// 시설(주점 등)이 열린 동안은 도시 명령 단계(1848AD0)가 돌지 않는다. 이 단계는 게임 작업 안에서 돌므로 모드가
+// 시설 메뉴에서 청한 PlayerReady 도 여기서 답한다(만남 주선의 대사·확인·맺기 연출).
 std::uintptr_t native_city_facility_step(std::uintptr_t state, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  raise_player_ready(0x26CF258); // UserPersonalPhaseGameState
   restore_active_tavern_requests(*reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8));
   if (const auto id = pending_title_request.exchange(0))
     complete_title_request_command(id);

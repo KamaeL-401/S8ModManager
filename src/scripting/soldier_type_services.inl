@@ -281,7 +281,9 @@ void ensure_own_soldier_type_names() {
   for (std::size_t i = 0; i < std::size(own_soldier_types); ++i) {
     auto *slot = table + std::size_t{soldier_type_name_text + own_soldier_types[i].id} * stride;
     const auto current = read_native<std::uint32_t>(slot).value_or(0);
-    if (current && *reinterpret_cast<const wchar_t *>(table + current))
+    // 저장을 다시 불러오면 칸에 지난번 우리 글 자리가 남아 풀린 곳을 가리킬 수 있다. 읽을 수 있을 때만 본다.
+    if (current && current != static_cast<std::uint32_t>(names_block + starts[i] * sizeof(wchar_t) - table) &&
+        read_native<wchar_t>(table + current).value_or(L'\0'))
       continue;
     const auto offset = static_cast<std::uint32_t>(names_block + starts[i] * sizeof(wchar_t) - table);
     DWORD old = 0;

@@ -428,7 +428,8 @@ constexpr std::size_t confirm_text_chars = 0x7D2 / sizeof(wchar_t);
 wchar_t confirm_texts[4][confirm_text_chars];
 std::size_t confirm_text_next = 0;
 
-bool show_confirm(std::int32_t token, const wchar_t *text) {
+// narration: 단추 없는 게임 알림(CmnNarrationState, 0xF990 이 띄우는 것). 누르면 닫히고 token 으로 알린다.
+bool show_confirm(std::int32_t token, const wchar_t *text, bool narration = false) {
   const auto module = native_ui_module;
   auto *line = confirm_texts[confirm_text_next++ % std::size(confirm_texts)];
   line[0] = L'\0';
@@ -447,14 +448,21 @@ bool show_confirm(std::int32_t token, const wchar_t *text) {
   auto put = [&](std::size_t offset, auto value) { std::memcpy(setup.data() + offset, &value, sizeof(value)); };
   put(0x00, head);
   put(0x08, std::size_t{1});
-  put(0x10, std::int32_t{1232}); // 예
-  put(0x14, std::int32_t{1196}); // 아니요
-  put(0x20, std::uint8_t{1});
-  put(0x24, std::int32_t{1});
-  put(0x28, std::uint8_t{1});
-  put(0x2A, std::uint32_t{0x01010101});
-  put(0x38, std::uint16_t{0x100});
-  put(0x58, std::int32_t{0x7FFFFFFF});
+  if (narration) {
+    // 0xF990 이 채우는 그대로: 답 글 없음, +0x28 0x1010001, +0x2C 0x101, +0x38 0x100, 나머지 0.
+    put(0x28, std::uint32_t{0x01010001});
+    put(0x2C, std::uint16_t{0x101});
+    put(0x38, std::uint16_t{0x100});
+  } else {
+    put(0x10, std::int32_t{1232}); // 예
+    put(0x14, std::int32_t{1196}); // 아니요
+    put(0x20, std::uint8_t{1});
+    put(0x24, std::int32_t{1});
+    put(0x28, std::uint8_t{1});
+    put(0x2A, std::uint32_t{0x01010101});
+    put(0x38, std::uint16_t{0x100});
+    put(0x58, std::int32_t{0x7FFFFFFF});
+  }
 
   alignas(16) std::array<void *, 8> function{};
   auto *callable = new (function.data()) ConfirmCallable{confirm_vtable, token};
@@ -462,7 +470,8 @@ bool show_confirm(std::int32_t token, const wchar_t *text) {
 
   void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0x11B30)(
-      manager, reinterpret_cast<const char *>(module + 0x2591B08), setup.data(), function.data());
+      manager, reinterpret_cast<const char *>(module + (narration ? 0x2575A60 : 0x2591B08)), setup.data(),
+      function.data());
 
   // The dialog copied the list; free ours the way 0x16710 does.
   reinterpret_cast<void (*)(void *)>(module + 0x10C50)(setup.data());
@@ -1590,12 +1599,13 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
                                static_cast<const std::uint8_t *>(data), count, caption.c_str());
   }
   if (operation == Operation::ShowConfirm) {
-    if ((target >> 32) != 0 || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))
+    // target 아래 32비트는 알림 번호, 33번째 비트는 단추 없는 알림(내레이션)이다.
+    if ((target >> 33) != 0 || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))
       return static_cast<int>(Status::InvalidApi);
     const auto *text = static_cast<const wchar_t *>(data);
     if (wcsnlen_s(text, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
       return static_cast<int>(Status::InvalidApi);
-    return show_confirm(static_cast<std::int32_t>(target), text) ? 1 : 0;
+    return show_confirm(static_cast<std::int32_t>(target), text, (target >> 32) != 0) ? 1 : 0;
   }
   if (operation == Operation::AskConfirm) {
     if (target || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))

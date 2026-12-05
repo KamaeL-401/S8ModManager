@@ -233,8 +233,8 @@ public sealed partial class GameWorld
                 (uint)(picture?.Length ?? 0)) == 1;
     }
 
-    // The game's own yes/no dialog, waited for. Only inside MarchStarting (where the game itself asks);
-    // null anywhere else, where Confirm is the way to ask.
+    // The game's own yes/no dialog, waited for. Only inside the game's logic thread (MarchStarting, a menu
+    // action, OnUiClosed); null anywhere else, where Confirm is the way to ask.
     public unsafe bool? AskConfirm(string text)
     {
         fixed (char* line = text)
@@ -246,12 +246,17 @@ public sealed partial class GameWorld
             };
     }
 
-    public unsafe bool Confirm(string text, Action<bool> answered)
+    public bool Confirm(string text, Action<bool> answered) => ShowConfirm(text, false, answered);
+
+    // The game's own notice without buttons (the narration box); closed is called when the player clicks it away.
+    public bool Notify(string text, Action? closed = null) => ShowConfirm(text, true, _ => closed?.Invoke());
+
+    private unsafe bool ShowConfirm(string text, bool narration, Action<bool> answered)
     {
         int token = nextConfirmation++;
         fixed (char* line = text)
         {
-            if (Native.Call(Operation.ShowConfirm, unchecked((ulong)(uint)token), 0, line,
+            if (Native.Call(Operation.ShowConfirm, unchecked((ulong)(uint)token) | (narration ? 1UL << 32 : 0), 0, line,
                     checked((uint)((text.Length + 1) * sizeof(char)))) != 1)
                 return false;
         }

@@ -1,10 +1,17 @@
 #include "world_services.inl"
+#include "officer_choice_services.inl"
 
 // Public service boundary. Each POD request is checked once before native use.
 std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t target, std::int64_t argument,
                                               void *data, std::uint32_t bytes) {
   if (operation == Operation::ScenarioTab)
     return invoke_scenario_tab(target, argument, data, bytes);
+
+  if (operation == Operation::ChooseOfficer) {
+    if (target || (argument != 0 && argument != 1) || !data || bytes != sizeof(OfficerChoiceSpec))
+      return static_cast<int>(Status::InvalidApi);
+    return show_officer_choice(*static_cast<const OfficerChoiceSpec *>(data), argument == 1);
+  }
 
   if (operation == Operation::Canvas)
     return invoke_canvas(target, argument, data, bytes);
@@ -277,6 +284,9 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_chronicle_event_service(operation, target, argument, data, bytes))
     return result;
+  if (operation == Operation::PlayEventTalkWaiting)
+    return target && target <= UINT16_MAX ? play_event_talk_waiting(static_cast<std::uint16_t>(target), static_cast<std::uint64_t>(argument), data, bytes)
+                                          : static_cast<std::int64_t>(Status::InvalidApi);
   if (operation == Operation::PlayChronicleScene)
     return play_chronicle_scene(target, argument, data, bytes);
   if (operation == Operation::ShowChronicleResult)

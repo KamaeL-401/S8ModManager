@@ -2359,6 +2359,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1E1A700, reinterpret_cast<void *>(&tactic_affected_cells), &tactic_affected_cells_hook},
         {0x1E120A0, reinterpret_cast<void *>(&tactic_area), &tactic_area_hook},
         {0x1E129C0, reinterpret_cast<void *>(&check_tactic_deployment), &tactic_deployment_hook},
+        {0x5BFD20, reinterpret_cast<void *>(&relation_detail::open_game_state), &relation_detail::social_record_hook},
         {0x1E19580, reinterpret_cast<void *>(&advance_tactic_command<tactic_command_hook, 0x1E19649, bool>),
          &tactic_command_hook},
         {0x1E21180, reinterpret_cast<void *>(&advance_tactic_command<tactic_command_step_hook, 0x1E213E7, void>),

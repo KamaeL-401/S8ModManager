@@ -89,21 +89,10 @@ void finish_chronicle_scene(const std::shared_ptr<ChronicleScenePlayback> &scene
     native_ui_active.store(false);
 }
 
-std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, const void *data, size_t bytes) {
-  if (!owner || owner > INT_MAX || (argument >> 32) >= mod_chronicle_slots || !data || !bytes || bytes % 2)
-    return static_cast<int>(Status::InvalidApi);
-  if ((script_callback_event != Event::ChronicleEventRun && script_callback_event != Event::Resume &&
-       script_callback_event != Event::ChronicleSceneClosed) || !native_ui_session.frames.empty() ||
-      !native_ui_active.load() || !tavern_dialog_hook.original)
-    return static_cast<int>(Status::InvalidBinding);
-  auto scene = std::make_shared<ChronicleScenePlayback>();
-  {
-    std::lock_guard lock(native_ui_mutex);
-    if (!game_publication.ready)
-      return static_cast<int>(Status::InvalidBinding);
-    scene->epoch = game_publication.epoch;
-  }
-  scene->owner = static_cast<int>(owner);
+// 대사 줄들로 XL 행을 만들어 칸 804 의 표 자리를 바꿔 넣고 playing_scene 으로 둔다. 0 이면 성공.
+std::int64_t publish_scene_rows(const std::shared_ptr<ChronicleScenePlayback> &scene, std::uint64_t argument,
+                                const void *data, size_t bytes) {
+  auto *raw = scene.get();
   using Row = std::array<std::uint16_t, xl_stride / 2>;
   Row blank{};
   blank[9] = blank[10] = UINT16_MAX;
@@ -114,7 +103,7 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
   rows.front()[13] = 6; rows.front()[15] = 2; rows.front()[16] = static_cast<std::uint16_t>(argument >> 16);
   const auto *words = static_cast<const std::uint16_t *>(data);
   for (size_t at = 0, count = bytes / 2; at < count;) {
-    if (count - at < 6 || scene->lines.size() == max_scene_lines)
+    if (count - at < 6 || raw->lines.size() == max_scene_lines)
       return static_cast<int>(Status::InvalidApi);
     const auto *line = words + at;
     const auto length = line[5], side = line[2];
@@ -125,7 +114,7 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
     Row row = blank;
     row[0] = static_cast<std::uint16_t>(argument);
     row[1] = line[0]; row[2] = 2; row[5] = line[1]; row[6] = 2;
-    row[7] = side; row[8] = line[3]; row[9] = static_cast<std::uint16_t>(first_scene_message + scene->lines.size());
+    row[7] = side; row[8] = line[3]; row[9] = static_cast<std::uint16_t>(first_scene_message + raw->lines.size());
     row[10] = line[4]; row[21] = line[3]; row[22] = line[side == 1 ? 1 : 0];
     rows.push_back(row);
     std::wstring literal;
@@ -135,7 +124,7 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
       if (c == L'%') literal.push_back(c); // EventView copies the result through a format function.
       literal.push_back(c);
     }
-    scene->lines.push_back(std::move(literal));
+    raw->lines.push_back(std::move(literal));
     at += 6 + length;
   }
   rows.push_back(blank);
@@ -164,14 +153,35 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
     native_field<std::uint16_t>(scene_storage, 4) = static_cast<std::uint16_t>(xl_header + xl_stride * rows.size());
     native_field<std::uint16_t>(scene_storage, 8) = static_cast<std::uint16_t>(rows.size());
     std::memcpy(scene_storage + xl_header, rows.data(), xl_stride * rows.size());
-    scene->original = (*record)[0]; scene->bank = bank;
-    scene->published = static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(scene_storage) - reinterpret_cast<uintptr_t>(bank));
+    raw->original = (*record)[0]; raw->bank = bank;
+    raw->published = static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(scene_storage) - reinterpret_cast<uintptr_t>(bank));
     // The native XL reader follows the offset and reads its internal header.
     // Keep the stock directory length so external archive scanners skip this transient table.
-    if (InterlockedCompareExchange(reinterpret_cast<volatile LONG *>(entry), scene->published, scene->original) != scene->original)
+    if (InterlockedCompareExchange(reinterpret_cast<volatile LONG *>(entry), raw->published, raw->original) != raw->original)
       return static_cast<int>(Status::InvalidBinding);
     playing_scene = scene;
   }
+  return 0;
+}
+
+std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, const void *data, size_t bytes) {
+  if (!owner || owner > INT_MAX || (argument >> 32) >= mod_chronicle_slots || !data || !bytes || bytes % 2)
+    return static_cast<int>(Status::InvalidApi);
+  if ((script_callback_event != Event::ChronicleEventRun && script_callback_event != Event::Resume &&
+       script_callback_event != Event::ChronicleSceneClosed) || !native_ui_session.frames.empty() ||
+      !native_ui_active.load() || !tavern_dialog_hook.original)
+    return static_cast<int>(Status::InvalidBinding);
+  auto scene = std::make_shared<ChronicleScenePlayback>();
+  {
+    std::lock_guard lock(native_ui_mutex);
+    if (!game_publication.ready)
+      return static_cast<int>(Status::InvalidBinding);
+    scene->epoch = game_publication.epoch;
+  }
+  scene->owner = static_cast<int>(owner);
+  if (const auto status = publish_scene_rows(scene, argument, data, bytes))
+    return status;
+  auto *state_manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
   struct ViewRequest {
     std::uint16_t event, pad;
     std::uint32_t xl, mode, reserved;
@@ -218,6 +228,59 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
   using QueueWait = void (*)(void *, const char *, WaitRequest *, std::function<void()> *);
   reinterpret_cast<QueueWait>(native_ui_module + 0x127690)(
       state_manager, reinterpret_cast<const char *>(native_ui_module + 0x25C3AD0), &wait, &faded);
+  return 0;
+}
+
+// 원작 사건 대화(명령 1700 의 본체 0x1B42700)로 우리 대사를 띄우고 끝날 때까지 기다린다. 게임 작업(관리자 +0x48)
+// 안에서만 부른다(PlayerReady). 사건 번호는 제목 띠를 정한다: 0x1B42700 은 [0x2E9C960]+0x2C 가 0 이 아니면 그것을,
+// 아니면 [0x2EA65B8]+0x1620 을 읽으므로 그 자리를 잠시 바꾼다. argument 는 연의전 장면과 같게 하위 16비트 배경,
+// 그 위 16비트 음악이다. 원작 실행기(0x1B966C0)처럼 0.2초 어둡게 덮고 도시 화면을 끈 뒤 띄우고, 끝나면 되돌려 밝힌다.
+std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument, const void *data, size_t bytes) {
+  if (!event || !data || !bytes || bytes % 2 || !tavern_dialog_hook.original)
+    return static_cast<int>(Status::InvalidApi);
+  auto *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+  if (!manager || !native_field<void *>(manager, 0x48))
+    return static_cast<int>(Status::InvalidBinding);
+  auto scene = std::make_shared<ChronicleScenePlayback>();
+  if (const auto status = publish_scene_rows(scene, argument & 0xFFFFFFFF, data, bytes))
+    return status;
+  auto *context = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E9C960), 0);
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2EA65B8), 0);
+  const auto restore = [&scene] {
+    std::lock_guard lock(scene_mutex);
+    if (scene != playing_scene)
+      return;
+    auto *entry = scene->bank + 4 + 8 * scene_xl;
+    if (dialogue_bank() == scene->bank && scene_bank_writable(entry))
+      InterlockedCompareExchange(reinterpret_cast<volatile LONG *>(entry), scene->original, scene->published);
+    playing_scene.reset();
+  };
+  std::uint16_t *slot = context && native_field<std::uint16_t>(context, 0x2C) ? reinterpret_cast<std::uint16_t *>(context + 0x2C)
+                        : root ? reinterpret_cast<std::uint16_t *>(root + 0x1620) : nullptr;
+  if (!slot) {
+    restore();
+    return static_cast<int>(Status::InvalidBinding);
+  }
+  const auto saved = *slot;
+  *slot = event;
+  // 사건 화면은 자기 곡(결혼 22 등)으로 바꾸고 되돌리지 않는다. 원작 실행기처럼 틀던 곡을 기억했다가 다시 건다.
+  auto *sound = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E99738), 0);
+  const int song = sound ? native_field<int>(sound + 0x50, 0x0C) : -1;
+  const auto variant = sound ? native_field<std::uint8_t>(sound + 0x50, 0x18) : std::uint8_t{0};
+  {
+    const DispatchYield yield;
+    reinterpret_cast<void (*)(unsigned, unsigned)>(native_ui_module + 0x127430)(200, 0);
+    show_city_view(false);
+    reinterpret_cast<void (*)(unsigned)>(native_ui_module + 0x1B42700)(scene_xl);
+  }
+  *slot = saved;
+  restore();
+  show_city_view(true);
+  if (sound && song >= 0 && song < 35)
+    // (채널, 곡, 이어 틀기, 밝아짐 ms, 잦아듦 ms, 같은 곡이면 그대로, 변형)
+    reinterpret_cast<int (*)(void *, int, int, float, float, int, std::uint8_t)>(native_ui_module + 0x15678C0)(
+        sound + 0x50, song, 0, 0.0f, 500.0f, 0, variant);
+  reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
   return 0;
 }
 

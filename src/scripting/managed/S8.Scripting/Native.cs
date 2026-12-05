@@ -253,7 +253,9 @@ internal enum Operation
     PlayChronicleScene,
     ShowChronicleResult,
     HoldChronicleScreen,
-    ReadWorkOrderLimit
+    ReadWorkOrderLimit,
+    ChooseOfficer,
+    PlayEventTalkWaiting
 }
 
 [StructLayout(LayoutKind.Sequential)]

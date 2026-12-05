@@ -75,6 +75,50 @@ public readonly struct Officer : IEquatable<Officer>
     // lower loyalty once more on every load.
     public void RestoreLoyaltyPenalty(int value) => Write(EntityValueKind.LoyaltyPenalty, 1, Clamp(value, 100));
 
+    public bool IsFemale => Read(EntityValueKind.Sex) != 0;
+
+    // 친밀 -30..100 toward another officer. The game clamps a write to that range.
+    public int Intimacy(Officer other) => checked((int)Read(EntityValueKind.Intimacy, other.Id)) - 30;
+
+    public void SetIntimacy(Officer other, int value) =>
+        Write(EntityValueKind.Intimacy, other.Id, Math.Clamp(value, -30, 100) + 30);
+
+    public IntimacyStage Stage(Officer other) => Intimacy(other) switch
+    {
+        <= -30 => IntimacyStage.Hatred,
+        < 0 => IntimacyStage.Disregard,
+        0 => IntimacyStage.Unknown,
+        < 15 => IntimacyStage.Acquainted,
+        < 45 => IntimacyStage.Favor,
+        < 100 => IntimacyStage.Trust,
+        _ => IntimacyStage.Devotion
+    };
+
+    public OfficerRelation Relation(Officer other) => (OfficerRelation)checked((byte)Read(EntityValueKind.Relation, other.Id));
+
+    public int RelationCount(OfficerRelation kind) => checked((int)Read(EntityValueKind.RelationCount, (uint)kind));
+
+    // Spouses a man may still take (3 in all) or a woman (1), and sworn siblings besides oneself (3).
+    public int FreeRelationSlots(OfficerRelation kind) => kind switch
+    {
+        OfficerRelation.Spouse => (IsFemale ? 1 : 3) - RelationCount(kind),
+        OfficerRelation.SwornSibling => 3 - RelationCount(kind),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    // Bonds the two as spouses or sworn siblings through the game's own routine. Without `presented` it only
+    // changes the records; with it the game shows its own notice and scene, which waits, so only inside the
+    // game's logic thread (a menu action or OnUiClosed).
+    // Refused (false) when they already share a relation, a spouse pair is of one sex, a slot is full, or
+    // both already belong to different sworn groups. A new sworn sibling joins the existing group's eldest.
+    public bool Bond(Officer other, OfficerRelation kind, bool presented = false)
+    {
+        if (kind is not (OfficerRelation.Spouse or OfficerRelation.SwornSibling))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        Write(EntityValueKind.Relation, other.Id, (long)kind | (presented ? 0x100 : 0));
+        return Relation(other) == kind;
+    }
+
     public int InspectionCost(byte actionId) => checked((int)Read(EntityValueKind.InspectionCost, actionId));
 
     public int CivilFame { get => Fame(OfficerFame.Civil); set => SetFame(OfficerFame.Civil, value); }
