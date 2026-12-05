@@ -1626,13 +1626,22 @@ bool ai_ensure_battle_hooks() {
   constexpr auto sight = game::native_hex("48895C24084889742410574883EC20");
   constexpr auto rank = game::native_hex("488BC45557415441564157488D6C2490");
   // 전체를 만들고 활성화한 뒤에만 기능 표시를 켠다. 중간 실패 시 이미 만든 훅도 비활성화한다.
-  if (!game::native_bytes_match(native_ui_module + sites[0], think) ||
-      !game::native_bytes_match(native_ui_module + sites[1], role) ||
-      !game::native_bytes_match(native_ui_module + sites[2], sight) ||
-      !game::native_bytes_match(native_ui_module + sites[3], rank) ||
-      !game::native_bytes_match(native_ui_module + sites[4], sight) ||
-      !game::native_bytes_match(native_ui_module + sites[5], role))
+  const std::array<std::span<const std::byte>, 6> heads{think, role, sight, rank, sight, role};
+  for (std::size_t index = 0; index < sites.size(); ++index) {
+    if (game::native_bytes_match(native_ui_module + sites[index], heads[index]))
+      continue;
+    // 다른 모드나 통합치트가 먼저 고친 자리를 알 수 있게, 어긋난 자리와 지금 바이트를 한 번만 남긴다.
+    static std::atomic_bool reported;
+    if (!reported.exchange(true)) {
+      const auto *bytes = reinterpret_cast<const std::uint8_t *>(native_ui_module + sites[index]);
+      wchar_t text[96];
+      swprintf_s(text, L"전장 인공지능 훅: %llX 머리가 다름 (%02X %02X %02X %02X %02X %02X %02X %02X)",
+                 static_cast<unsigned long long>(sites[index]), bytes[0], bytes[1], bytes[2], bytes[3], bytes[4],
+                 bytes[5], bytes[6], bytes[7]);
+      log_trait(text);
+    }
     return false;
+  }
   std::array<ui_detail::Hook *, 6> kept{&ai_battle_think_hook, &ai_battle_role_hook,
                                       &ai_battle_sight_hook, &ai_battle_rank_hook, &ai_battle_move_hook,
                                       &ai_battle_destination_hook};
