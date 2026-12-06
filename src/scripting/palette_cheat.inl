@@ -28,7 +28,12 @@ constexpr Setting settings[]{
     {"주인공##FOOTER_WIDGET", L"주인공 위젯"}, {"모든무장##FOOTER_WIDGET", L"모든무장 위젯"}, {"알림확인##FOOTER_WIDGET", L"알림확인 위젯"},
     S8_CHEAT_CHECK("파일 로그 출력"), {"배속", L"게임 속도 배속"}, S8_CHEAT_CHECK("시작 시 치트창 표시"),
     S8_CHEAT_CHECK("매월 평정 실시"), S8_CHEAT_CHECK("매 계절 첫 달에만 충전"),
-    tactics_setting};
+    tactics_setting,
+    S8_CHEAT_CHECK("주인공 상극 차단"), S8_CHEAT_CHECK("CPU 태수 조건 보정"),
+    S8_CHEAT_CHECK("직접 조작 부대의 신청·응전 선택"), S8_CHEAT_CHECK("수비 AI 수상 요격"), S8_CHEAT_CHECK("수비 AI 여울 우선"),
+    S8_CHEAT_CHECK("무장 등급 표시"), S8_CHEAT_CHECK("무장 등급 편집"), S8_CHEAT_CHECK("범용 무장 편집"),
+    S8_CHEAT_CHECK("범용 무장 주인공"), S8_CHEAT_CHECK("추가 기재 활성화"),
+    S8_CHEAT_CHECK("전투 BGM 사용"), S8_CHEAT_CHECK("공격측 총대장 우선"), S8_CHEAT_CHECK("수비측 총대장 우선")};
 #undef S8_CHEAT_CHECK
 
 using Values = std::array<std::int8_t, std::size(settings)>;
@@ -39,8 +44,26 @@ constexpr Values empty_values() {
 }
 constexpr int owner = -10013;
 constexpr wchar_t source_name[] = L"통합치트";
+constexpr int editor_owner = -10014;
+// V1.15 base. The call site identifies the launcher, including buttons whose
+// visible label is reused elsewhere. Only observe clicks the vendor UI enables.
+struct Editor {
+  std::wstring_view name;
+  unsigned button_return, open_flag;
+};
+constexpr Editor editors[]{
+    {L"도시 관리", 0x145616, 0x55b01f}, {L"명품", 0x14572f, 0x55afd3},
+    {L"보주 목록 관리", 0x145ec0, 0x55b127}, {L"자녀 관리", 0x149d10, 0x55b01d},
+    {L"주인공", 0x14e9cd, 0x55b0ac}, {L"모든 무장", 0x14ea8f, 0x55b02e},
+    {L"전법 및 특기 일괄 변경", 0x14f259, 0x55afd5}, {L"무장 기재 배정기", 0x14f329, 0x58b917},
+    {L"기재 편집", 0x14f456, 0x58b74e}, {L"전투 환경·조건·책략 설정", 0x14ab44, 0x55afd0},
+    {L"전법 편집", 0x14cab7, 0x55af4c}, {L"종합 편집", 0x14cb68, 0x58ac22},
+    {L"군주 관직 편집", 0x154790, 0x5800c8}, {L"전투맵 편성기", 0x15713d, 0x58ac26},
+    {L"전기 목록 관리", 0x1574a6, 0x58b447}, {L"세력별 기술력 편집 및 초기화", 0x1618bb, 0x55afd2},
+    {L"평정 주기 설정 및 전략 P 편집", 0x161973, 0x55b09e}, {L"BGM 설정", 0x141c00, 0x55d50b}};
+using EditorFlags = std::array<bool, std::size(editors)>;
 
-// RVAs in each release image. ImGui 1.91.0 structure offsets are shared by these two builds.
+// RVAs in each release image. The supported builds share the ImGui structure offsets below.
 struct Layout {
   const wchar_t *version;
   std::array<unsigned char, 32> digest;
@@ -53,6 +76,9 @@ struct Layout {
   // Checks a game head against the bytes the cheat expects and keeps them before it patches
   // (list, address, expected bytes, game base); a mismatch is its 「기재 코드 불일치」.
   unsigned save_original = 0;
+  unsigned hidden_tick = 0, hidden_tick_return = 0, hidden_flag = 0;
+  unsigned idle_input = 0, idle_input_return = 0, overlay_frame = 0, renderer = 0;
+  unsigned button = 0, widget_only = 0;
 };
 constexpr Layout layouts[]{
     {L"V1.13",
@@ -70,7 +96,16 @@ constexpr Layout layouts[]{
      0x10efc0, 0x12b6e0, 0x126880, 0xddc00, 0xdaca0, 0x1458d0,
      0xc541a, 0x127fa1, 0x127d25, 0x147524,
      0x52bde0, 0x52d3e8, 0x52d4fd, 0x52d4fe, 0x52d506,
-     {0x0f,0xb6,0x05,0xd7,0x18,0x43,0x00,0x84}, 0x194c50, 0xe0290, 0x174510}
+     {0x0f,0xb6,0x05,0xd7,0x18,0x43,0x00,0x84}, 0x194c50, 0xe0290, 0x174510},
+    {L"V1.15",
+     {0x03,0xe7,0x31,0x6f,0x44,0x35,0x04,0x62,0xdc,0x9d,0x68,0xf7,0x16,0xe0,0x02,0x4c,
+      0xd9,0x34,0x70,0x6c,0xbc,0x2c,0xa9,0xea,0xd6,0x74,0x37,0x3c,0xac,0x03,0xe9,0x66},
+     0x6b12985f, 0x636000,
+     0x1274b0, 0x143d60, 0x13eed0, 0xf60f0, 0xf3190, 0x15e410,
+     0xdd9aa, 0x140604, 0x140388, 0x160064,
+     0x5598c8, 0x55af18, 0x55b030, 0x55b02f, 0x55b09e,
+     {0x0f,0xb6,0x05,0xf5,0x76,0x44,0x00,0x84}, 0x1b2660, 0xf8780, 0x18d1c0,
+     0x1f7c90, 0xdda4e, 0x5cd242, 0xdb040, 0xdc4e3, 0xdd790, 0x5598b8, 0x1254f0, 0x5cd241}
 };
 
 struct Module {
@@ -78,10 +113,13 @@ struct Module {
   const Layout *layout;
 };
 const Module *known_module() {
-  static const Module result = []() -> Module {
-    const auto module = overlay_cheat();
-    if (!module)
-      return {};
+  static std::atomic<const Module *> cached{};
+  if (const auto *known = cached.load(std::memory_order_acquire))
+    return known;
+  const auto module = overlay_cheat();
+  if (!module)
+    return nullptr; // The game's local HID provider may load after the first mod tick.
+  static const Module result = [module]() -> Module {
     wchar_t path[32768];
     const auto length = GetModuleFileNameW(module, path, static_cast<DWORD>(std::size(path)));
     if (!length || length >= std::size(path))
@@ -102,6 +140,8 @@ const Module *known_module() {
       return {};
     return {base, layout}; // Keep the exact image resident for the lifetime of its callbacks.
   }();
+  if (result.layout)
+    cached.store(&result, std::memory_order_release);
   return result.layout ? &result : nullptr;
 }
 
@@ -110,14 +150,30 @@ struct Frame {
   Values requested = empty_values();
   bool applied = false, saw_tactics = false;
   bool mirror_main = false, mirror_council = false;
+  bool hidden = false;
+  EditorFlags editors_seen{};
+  int editor_request = -1, launched = -1;
+  std::vector<std::uint8_t *> hidden_windows;
   std::uint8_t *main_window = nullptr, *council_window = nullptr;
 };
 thread_local Frame *current_frame = nullptr;
 std::mutex state_lock;
 Values latest = empty_values(), requested = empty_values();
+EditorFlags available_editors{};
+int pending_editor = -1;
+// Accessed only while rendering the cheat's UI.
+struct EditorSession {
+  EditorFlags opened{};
+  bool active = false;
+  std::uint8_t hidden = 0, widget_only = 0, main_shown = 0;
+  std::uint8_t *shadow = nullptr;
+};
+thread_local EditorSession editor_session;
 std::atomic<unsigned> scans{};
 std::atomic<bool> bound{};
-ui_detail::Hook checkbox_hook{}, visible_hook{}, render_hook{}, begin_hook{};
+ui_detail::Hook checkbox_hook{}, visible_hook{}, render_hook{}, begin_hook{}, hidden_tick_hook{}, idle_input_hook{};
+ui_detail::Hook button_hook{};
+thread_local void *present_chain = nullptr;
 
 void scan() {
   if (bound.load(std::memory_order_acquire))
@@ -131,6 +187,37 @@ void request(int id, int value) {
     requested[id] = static_cast<std::int8_t>(value);
     scan();
   }
+}
+
+void request_editor(int id) {
+  std::lock_guard lock(state_lock);
+  if (id >= 0 && static_cast<size_t>(id) < available_editors.size() && available_editors[id]) {
+    pending_editor = id;
+    scan();
+  }
+}
+
+bool button(const char *label, const void *size, int flags) {
+  const bool pressed = reinterpret_cast<bool (*)(const char *, const void *, int)>(button_hook.original)(label, size, flags);
+  if (!current_frame)
+    return pressed;
+  const auto &[base, layout] = *known_module();
+  const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - reinterpret_cast<std::uintptr_t>(base);
+  const auto entry = std::ranges::find(editors, caller, &Editor::button_return);
+  if (entry == std::end(editors))
+    return pressed;
+  auto *context = *reinterpret_cast<std::uint8_t **>(base + layout->context);
+  auto *window = *reinterpret_cast<std::uint8_t **>(context + 0x4078);
+  if (!window || window[0xcf] || (*reinterpret_cast<int *>(context + 0x4a04) & 4) ||
+      (*reinterpret_cast<int *>(context + 0x4a3c) & 4))
+    return pressed;
+  const int id = static_cast<int>(entry - editors);
+  current_frame->editors_seen[id] = true;
+  if (current_frame->editor_request != id)
+    return pressed;
+  current_frame->editor_request = -1;
+  current_frame->launched = id;
+  return true;
 }
 
 bool checkbox(const char *label, bool *value) {
@@ -163,22 +250,30 @@ constexpr int no_settings_input_or_focus = (1 << 8) | (1 << 9) | (1 << 12) | (1 
 
 bool begin_window(const char *title, bool *open, int flags) {
   const auto original = reinterpret_cast<bool (*)(const char *, bool *, int)>(begin_hook.original);
-  if (!current_frame)
+  if (!current_frame && !editor_session.active)
     return original(title, open, flags);
   const auto &module = *known_module();
   auto *base = module.base;
   const auto &layout = *module.layout;
   const auto caller = _ReturnAddress();
-  const bool main = current_frame->mirror_main && (caller == base + layout.main_begin_a || caller == base + layout.main_begin_b);
-  const bool council = current_frame->mirror_council && caller == base + layout.council_begin;
-  if (!main && !council)
+  const bool main = (editor_session.active || (current_frame && current_frame->mirror_main)) &&
+                    (caller == base + layout.main_begin_a || caller == base + layout.main_begin_b);
+  const bool council = current_frame && current_frame->mirror_council && caller == base + layout.council_begin;
+  if (!main && !council && !(current_frame && current_frame->hidden))
     return original(title, open, flags);
   // Separate ImGui IDs preserve the real windows' focus, collapse and saved layout.
-  const bool submit = original(main ? "###S8PaletteCheatMain" : "###S8PaletteCheatCouncil", nullptr,
-                               flags | no_settings_input_or_focus);
+  const bool submit = original(main ? "###S8PaletteCheatMain" : council ? "###S8PaletteCheatCouncil" : title,
+                               main || council ? nullptr : open, flags | no_settings_input_or_focus);
   auto *context = *reinterpret_cast<std::uint8_t **>(base + layout.context);
-  (main ? current_frame->main_window : current_frame->council_window) =
-      *reinterpret_cast<std::uint8_t **>(context + 0x4078);
+  auto *window = *reinterpret_cast<std::uint8_t **>(context + 0x4078);
+  if (main && editor_session.active)
+    editor_session.shadow = window;
+  if (main && current_frame)
+    current_frame->main_window = window;
+  if (council)
+    current_frame->council_window = window;
+  if (current_frame && current_frame->hidden)
+    current_frame->hidden_windows.push_back(window);
   return submit;
 }
 
@@ -189,12 +284,13 @@ bool menu_visible() {
                      _ReturnAddress() == module->base + module->layout->visible_return);
 }
 
-void render() {
+void sample(bool hidden) {
   auto original = reinterpret_cast<void (*)()>(render_hook.original);
   unsigned remaining = scans.load(std::memory_order_acquire);
   if (!bound.load(std::memory_order_acquire) || !remaining ||
       !scans.compare_exchange_strong(remaining, remaining - 1)) {
-    original();
+    if (!hidden)
+      original();
     return;
   }
   const auto &module = *known_module();
@@ -205,15 +301,20 @@ void render() {
     {
       std::lock_guard lock(state_lock);
       latest = requested = empty_values();
+      available_editors.fill(false);
+      pending_editor = -1;
     }
-    original();
+    if (!hidden)
+      original();
     return;
   }
   Frame frame;
+  frame.hidden = hidden;
   {
     std::lock_guard lock(state_lock);
     frame.requested = requested;
     requested.fill(-1);
+    frame.editor_request = std::exchange(pending_editor, -1);
   }
   // Sample in the cheat's own ImGui frame. Draft checkbox pointers may point to the
   // caller's stack and must never be retained. Window state is restored in this frame.
@@ -227,8 +328,8 @@ void render() {
   const auto old_expand = expanded_request;
   const auto old_collapsed = collapsed_flag;
   const auto council_was_shown = base[layout.council_open];
-  frame.mirror_main = !was_shown || (was_collapsed && !old_expand);
-  frame.mirror_council = !council_was_shown || (council && council[0xcd]);
+  frame.mirror_main = hidden || !was_shown || (was_collapsed && !old_expand);
+  frame.mirror_council = hidden || !council_was_shown || (council && council[0xcd]);
   if (frame.mirror_main) {
     engine[8] = 1;
     expanded_request = 1;
@@ -254,30 +355,106 @@ void render() {
     expanded_request = old_expand;
     collapsed_flag = old_collapsed;
   }
-  if (frame.mirror_council)
+  if (frame.mirror_council && (frame.launched < 0 || editors[frame.launched].open_flag != layout.council_open))
     base[layout.council_open] = council_was_shown;
   // ImGuiWindow::Hidden, set after layout and before ImGui::Render collects draw lists.
   for (auto *window : {frame.main_window, frame.council_window})
     if (window)
       window[0xd2] = 1;
+  for (auto *window : frame.hidden_windows)
+    window[0xd2] = 1;
+  if (frame.launched >= 0 && base[editors[frame.launched].open_flag]) {
+    const auto widget_only = base[layout.widget_only];
+    if (!editor_session.active && (hidden || !was_shown || widget_only)) {
+      editor_session.active = true;
+      editor_session.hidden = base[layout.hidden_flag];
+      editor_session.widget_only = widget_only;
+      editor_session.main_shown = was_shown;
+      // The vendor draws and hit-tests child editors only in its normal UI mode.
+      // Keep the launcher in its shadow window while the editor receives input.
+      engine[8] = 1;
+      InterlockedExchange8(reinterpret_cast<volatile char *>(base + layout.widget_only), 0);
+      InterlockedExchange8(reinterpret_cast<volatile char *>(base + layout.hidden_flag), 0);
+    }
+    if (editor_session.active)
+      editor_session.opened[frame.launched] = true;
+  }
   std::lock_guard lock(state_lock);
-  if (remaining == 1 && !frame.applied)
+  if (remaining == 1 && !frame.applied) {
     latest = frame.observed;
+    available_editors = frame.editors_seen;
+    static int last_count[2]{-1, -1};
+    const int count = static_cast<int>(std::ranges::count_if(latest, [](auto value) { return value >= 0; }));
+    if (std::exchange(last_count[hidden], count) != count)
+      log_trait(std::wstring(L"명령 팔레트: 통합치트 ") + (hidden ? L"F2 숨김 " : L"") +
+                std::to_wstring(count) + L"개 항목 확인");
+  }
   if (frame.applied)
     scan(); // Re-read the caller's committed state, including any rollback.
   // A newly appearing window may not submit its widgets on the first pass.
-  if (remaining > 1)
+  if (remaining > 1) {
+    if (pending_editor < 0)
+      pending_editor = frame.editor_request;
     for (size_t i = 0; i < requested.size(); ++i)
       if (requested[i] < 0)
         requested[i] = frame.requested[i];
+  }
+}
+
+void finish_editor_frame() {
+  if (!editor_session.active)
+    return;
+  if (editor_session.shadow) {
+    editor_session.shadow[0xd2] = 1;
+    editor_session.shadow = nullptr;
+  }
+  const auto &[base, layout] = *known_module();
+  for (size_t i = 0; i < std::size(editors); ++i)
+    if (editor_session.opened[i] && base[editors[i].open_flag])
+      return;
+  auto *engine = *reinterpret_cast<std::uint8_t **>(base + layout->engine);
+  if (engine)
+    engine[8] = editor_session.main_shown;
+  InterlockedExchange8(reinterpret_cast<volatile char *>(base + layout->widget_only), editor_session.widget_only);
+  if (editor_session.hidden)
+    InterlockedExchange8(reinterpret_cast<volatile char *>(base + layout->hidden_flag), 1);
+  editor_session = {};
+}
+
+void render() {
+  sample(false);
+  finish_editor_frame();
+}
+
+void hidden_tick() {
+  if (bound.load(std::memory_order_acquire) && scans.load(std::memory_order_acquire)) {
+    const auto &module = *known_module();
+    if (_ReturnAddress() == module.base + module.layout->hidden_tick_return && module.base[module.layout->hidden_flag])
+      sample(true); // Same ImGui frame, immediately after the vendor's F2 branch.
+  }
+  reinterpret_cast<void (*)()>(hidden_tick_hook.original)();
+}
+
+void idle_input() {
+  reinterpret_cast<void (*)()>(idle_input_hook.original)();
+  if (!present_chain || !bound.load(std::memory_order_acquire) || !scans.load(std::memory_order_acquire))
+    return;
+  const auto &[base, layout] = *known_module();
+  // The hidden Present fast path skips NewFrame entirely. Only this call site is
+  // on that path. Other input resets can run inside a frame or on another thread.
+  if (_ReturnAddress() != base + layout->idle_input_return)
+    return;
+  auto *renderer = *reinterpret_cast<std::uint8_t **>(base + layout->renderer);
+  if (renderer && renderer[1])
+    reinterpret_cast<void (*)(void *, void *)>(base + layout->overlay_frame)(renderer, present_chain);
 }
 
 void initialize() {
-  static std::atomic_flag attempted{};
-  if (attempted.test_and_set())
+  if (bound.load(std::memory_order_acquire))
     return;
+  static std::atomic_flag attempted{};
   const auto *module = known_module();
-  if (!module)
+  if (!module || attempted.test_and_set())
     return;
   // 「통합치트 연결」 끔: the manager leaves scripts\cheat_link_off. Read once, so it takes effect on the next start.
   std::array<wchar_t, MAX_PATH> exe{};
@@ -294,10 +471,17 @@ void initialize() {
   static constexpr std::uint8_t checkbox_head[]{0x48,0x8b,0xc4,0x48,0x89,0x58,0x18,0x55};
   static constexpr std::uint8_t render_head[]{0x40,0x53,0x48,0x81,0xec,0xa0,0x00,0x00};
   static constexpr std::uint8_t begin_head[]{0x4c,0x8b,0xdc,0x55,0x56,0x57,0x49,0x8d};
-  const Binding bindings[]{{layout.checkbox, reinterpret_cast<void *>(&checkbox), &checkbox_hook, checkbox_head},
+  static constexpr std::uint8_t hidden_tick_head[]{0x40,0x55,0x48,0x8d,0xac,0x24,0xf0,0xfe};
+  static constexpr std::uint8_t idle_input_head[]{0x48,0x83,0xec,0x28,0x48,0x8d,0x0d};
+  static constexpr std::uint8_t button_head[]{0x4c,0x8b,0xdc,0x49,0x89,0x5b,0x10,0x55};
+  const Binding all_bindings[]{{layout.checkbox, reinterpret_cast<void *>(&checkbox), &checkbox_hook, checkbox_head},
                            {layout.visible, reinterpret_cast<void *>(&menu_visible), &visible_hook, layout.visible_head},
                            {layout.render, reinterpret_cast<void *>(&render), &render_hook, render_head},
-                           {layout.begin, reinterpret_cast<void *>(&begin_window), &begin_hook, begin_head}};
+                           {layout.begin, reinterpret_cast<void *>(&begin_window), &begin_hook, begin_head},
+                           {layout.hidden_tick, reinterpret_cast<void *>(&hidden_tick), &hidden_tick_hook, hidden_tick_head},
+                           {layout.idle_input, reinterpret_cast<void *>(&idle_input), &idle_input_hook, idle_input_head},
+                           {layout.button, reinterpret_cast<void *>(&button), &button_hook, button_head}};
+  const auto bindings = std::span(all_bindings).first(layout.hidden_tick ? std::size(all_bindings) : 4);
   for (const auto &b : bindings)
     if (!std::ranges::equal(b.head, std::span(base + b.rva, b.head.size())))
       return;

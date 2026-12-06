@@ -1,0 +1,130 @@
+#include "city_night.h"
+#include "city_night_lighting.h"
+#include "mid_hook.h"
+
+#include <array>
+#include <atomic>
+#include <cstring>
+
+namespace s8::pungun::cities {
+namespace {
+
+constexpr std::uintptr_t world_pointer = 0x2e98bc8;
+constexpr std::uintptr_t action_point_environment = 0x184ea80;
+constexpr std::uintptr_t refresh_city_environment = 0x1bd1c60;
+constexpr std::uintptr_t yes_no_dialog = 0x16710;
+constexpr std::uintptr_t three_button_dialog = 0x12cf40;
+// The chronicle confirmation at 0x17d4156 uses these three native button images.
+constexpr int result_button = 0x4c4;
+enum class RestChoice : int { result = 0, yes = 1, no = 2 };
+// NodeObjectNameHashArray[12] = Main / NIGHT in all 40 Envs_CITY motor databases.
+constexpr unsigned night_environment = 12;
+
+std::uintptr_t image;
+std::atomic<std::uint32_t> saved_month{};
+std::atomic<bool> installed{};
+std::atomic<bool> night_camera_active{};
+Log report;
+
+std::uint32_t player_month() {
+    const auto world = *reinterpret_cast<const std::uintptr_t*>(image + world_pointer);
+    if (!world || !*reinterpret_cast<const std::uintptr_t*>(world + 0xe0))
+        return 0;
+    const auto year = *reinterpret_cast<const std::uint16_t*>(world + 0x72d0);
+    const auto month = *reinterpret_cast<const std::uint8_t*>(world + 0x72d2);
+    return month >= 1 && month <= 12 ? (std::uint32_t(month) << 16) | year : 0;
+}
+
+void select_environment(Registers& registers) {
+    const auto date = saved_month.load();
+    const bool active = installed.load() && date && date == player_month();
+    night_camera_active.store(active, std::memory_order_release);
+    registers.rax = active ? night_environment :
+        reinterpret_cast<unsigned (*)()>(image + action_point_environment)();
+}
+
+void confirm_rest(Registers& registers) {
+    using Ask = int (*)(const wchar_t*, int, int, std::uint8_t, int, char);
+    const auto ask = reinterpret_cast<Ask>(image + yes_no_dialog);
+    const auto date = player_month();
+    const bool enter_night = installed.load() && date && date != saved_month.load();
+    if (!enter_night) {
+        // CityStateRest supplies these stack arguments for its original confirmation.
+        registers.rax = ask(reinterpret_cast<const wchar_t*>(registers.rcx),
+                            static_cast<int>(registers.rdx), static_cast<int>(registers.r8),
+                            static_cast<std::uint8_t>(registers.r9), 0x7fffffff, 0);
+        return;
+    }
+
+    using Choose = RestChoice (*)(const wchar_t*, int, int, int, int, bool, int, int,
+                                  const void*, bool, bool);
+    const auto choose = reinterpret_cast<Choose>(image + three_button_dialog);
+    const auto answer = choose(L"야간에 활동하시겠습니까?\n「결과」를 누르면 바로 다음 달로 넘어갑니다.",
+                               result_button, static_cast<int>(registers.rdx),
+                               static_cast<int>(registers.r8), 0, true, 0, 0, nullptr, false, true);
+    // The rest caller only understands yes/no. Only Result may start its normal month end.
+    registers.rax = 0;
+    if (player_month() != date)
+        return;
+    if (answer == RestChoice::result) {
+        registers.rax = 1;
+        report("주간 휴양에서 야간을 건너뛰고 다음 달로 진행합니다.");
+        return;
+    }
+    if (answer != RestChoice::yes)
+        return;
+    saved_month.store(date);
+    night_camera_active.store(true, std::memory_order_release);
+    // Reapply to the active city camera. This routine checks the current stage itself.
+    reinterpret_cast<void (*)()>(image + refresh_city_environment)();
+    report("휴양 후 야간 도시로 전환했습니다.");
+}
+
+bool prepare_call(std::uintptr_t site, std::uintptr_t original, MidHandler handler, MidHook& hook) {
+    const auto displacement = static_cast<std::int32_t>(original) - static_cast<std::int32_t>(site + 5);
+    std::vector<std::uint8_t> call{0xe8, 0, 0, 0, 0};
+    std::memcpy(call.data() + 1, &displacement, sizeof(displacement));
+    return prepare_mid_hook(image, site, call, handler, hook, Replay::omit);
+}
+
+} // namespace
+
+std::uint32_t night_month() { return saved_month.load(); }
+bool is_city_night() {
+    const auto date = saved_month.load();
+    return installed.load() && date && date == player_month();
+}
+extern "C" __declspec(dllexport) bool S8IsCityNight() { return is_city_night(); }
+bool city_night_camera_active() { return night_camera_active.load(std::memory_order_acquire); }
+void restore_night_month(std::uint32_t date) {
+    saved_month.store(date);
+    night_camera_active.store(installed.load() && date && date == player_month(), std::memory_order_release);
+}
+
+bool install_city_night(std::uintptr_t module, const Log& log) {
+    image = module;
+    report = log;
+    // Only the four city camera callers use the override. UI and event eligibility
+    // still receive the original action-point calculation.
+    constexpr std::array<std::uintptr_t, 4> cameras{0x1bd1cc5, 0x1bda8dd, 0x1b97205, 0x1bdf9a8};
+    std::array<MidHook, cameras.size() + 1> hooks;
+    for (std::size_t i = 0; i < cameras.size(); ++i)
+        if (!prepare_call(cameras[i], action_point_environment, select_environment, hooks[i]))
+            return false;
+    if (!prepare_call(0x182e8f9, yes_no_dialog, confirm_rest, hooks.back()))
+        return false;
+    std::array<MidHook, 4> lighting;
+    if (!prepare_night_lighting(module, log, lighting))
+        return false;
+    for (const auto& hook : lighting)
+        if (!write_code(hook.site, hook.patch.data(), hook.patch.size()))
+            return false;
+    for (const auto& hook : hooks)
+        if (!write_code(hook.site, hook.patch.data(), hook.patch.size()))
+            return false;
+    installed.store(true);
+    enable_night_lighting();
+    return true;
+}
+
+} // namespace s8::pungun::cities

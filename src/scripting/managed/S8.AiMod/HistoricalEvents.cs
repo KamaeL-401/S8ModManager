@@ -41,7 +41,7 @@ public static class HistoricalEvents
                 if (city is >= 1 and <= GameWorld.CityIdCapacity)
                     rules.Holds.Add((number, ruler, city));
                 else
-                    problems.Add($"holds 사건 {number}: {city} 은(는) 도시 번호(1~63)가 아닙니다.");
+                    problems.Add($"holds 사건 {number}: {city} 은(는) 도시 번호(1~{GameWorld.CityIdCapacity})가 아닙니다.");
         }
         foreach (var (line, number) in Lines(root, "rulers", problems))
             foreach (int ruler in Numbers(line, "rulers"))

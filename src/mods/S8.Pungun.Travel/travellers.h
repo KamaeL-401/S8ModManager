@@ -2,24 +2,38 @@
 #include "journey.h"
 
 namespace travel {
-// 여행할 수 있는 재야 장수(entry.cpp 가 고른다).
-struct Wanderer { int id,home; bool woman; };
+// 출발 당시의 소재와 소속. 재야 장수는 force가 0이다.
+struct TravelOfficer {
+    int id{},home{};
+    bool woman{};
+    int force{};
+    int spyTarget{},issued{},progress{}; // 0..1000 outward, 1000..2000 homeward
+    bool operator==(const TravelOfficer& b) const {
+        return id==b.id && home==b.home && woman==b.woman && force==b.force && spyTarget==b.spyTarget && issued==b.issued;
+    }
+};
 
 // 이웃 도시를 다녀오는 장수. 도시에 머무는 동안은 지도에 보이지 않는다.
 struct Traveller {
     static constexpr float pace=.45f; // 주인공에 견준 빠르기
-    Wanderer who;
+    TravelOfficer who;
     Journey road;
     float wait=0,moving=0;
     unsigned dice;
     bool away=false,fresh=true,halted=false;
 
-    Traveller(const Field& field,Wanderer w,unsigned seed):who(w),road(field,w.home),dice(seed*2654435761u+unsigned(w.id)*40503u){road.follow=false;}
+    size_t legLength{};
+    Traveller(const Field& field,TravelOfficer w,unsigned seed):who(w),
+        road(field,w.spyTarget && w.progress>=1000 && w.progress<2000 ? w.spyTarget : w.home),
+        dice(seed*2654435761u+unsigned(w.id)*40503u){
+        road.follow=false;away=w.spyTarget && w.progress>=1000;
+    }
     unsigned roll(unsigned sides){dice=dice*1664525u+1013904223u;return (dice>>16)%sides;}
     bool shown() const {return !road.path.empty() && who.id;}
     // 가까운 세 도시 가운데 하나로 떠나거나, 다녀왔으면 집으로 돌아간다.
     int destination(const std::array<bool,66>& cities){
         const Field& f=road.field;
+        if(who.spyTarget) return f.gates[away?who.home:who.spyTarget];
         int goal=who.home;
         if(!away){
             std::array<std::pair<float,int>,3> nearby;
@@ -37,6 +51,14 @@ struct Traveller {
         if(path.empty()){wait=60;return;}
         road.path=std::move(path);
         away=!away;
+        if(who.spyTarget){
+            legLength=road.path.size();
+            if(std::exchange(fresh,false) && who.progress%1000){
+                road.path.resize(std::max<size_t>(1,legLength-(legLength*(who.progress%1000))/1000));
+                road.at=road.path.back(); road.actor=road.field.xyz[road.at];
+            }
+            return;
+        }
         if(std::exchange(fresh,false)){ // 처음 볼 때는 이미 길을 가던 중이다.
             auto& rest=road.path;
             rest.resize(rest.size()-size_t(rest.size()*(roll(90)/100.f)));
@@ -49,6 +71,8 @@ struct Traveller {
         if(halted)return;
         if(road.path.empty()){wait-=dt;return;}
         road.tick(dt*pace);
+        if(who.spyTarget && legLength)
+            who.progress=int((legLength-road.path.size())*1000/legLength)+(away?0:1000);
         if(road.path.empty()){road.gate=0;wait=4+float(roll(12));}
     }
 };

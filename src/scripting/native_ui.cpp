@@ -1,5 +1,7 @@
 #include "native_ui.h"
 #include "map_controller.h"
+#include "crash_report.h"
+#include "battle_ai_geometry.h"
 #include "native_ui_input.h"
 #include "chronicle_result_preview.h"
 #include "script_api.h"
@@ -96,6 +98,14 @@ namespace s8::scripting {
       return hooks.remove ? hooks.remove(hook.target) : -1;
     }
   } // namespace ui_detail
+
+  extern "C" {
+    ui_detail::Hook s8_menu_factory_hook{};
+    void s8_menu_factory_after_cheat();
+    void s8_damage_return();
+    void s8_build_menu_controls(void *, const void *, int, void *);
+  }
+  static_assert(offsetof(ui_detail::Hook, original) == 8); // Used by menu_factory.asm.
 
   namespace {
 
@@ -225,7 +235,7 @@ namespace s8::scripting {
     // 새 자리로 고친다. 그 변위를 그대로 읽어 표 자리와 도시 수를 안다(원본이면 0x546808, 51개).
     constexpr std::uintptr_t city_table_start_rva = 0xCDE46;  // [reg+0x546808] 의 변위
     constexpr std::uintptr_t city_table_end_rva = 0x164ED3E;  // 표 끝 [reg+0x5469A8] 의 변위
-    constexpr int city_id_capacity = 63;                      // 도시별 정적 배열이 받는 가장 큰 번호
+    constexpr int city_id_capacity = 65;                      // 도시별 정적 배열이 받는 가장 큰 번호
 
     int native_max_city_id();
     std::size_t native_city_offset() {
@@ -241,7 +251,10 @@ namespace s8::scripting {
         return 51;
       const auto start = *reinterpret_cast<const std::int32_t *>(native_ui_module + city_table_start_rva);
       const auto end = *reinterpret_cast<const std::int32_t *>(native_ui_module + city_table_end_rva);
-      const auto slots = (static_cast<std::int64_t>(end) - start) / 8;
+      const auto bytes = static_cast<std::int64_t>(end) - start;
+      if (start <= 0 || bytes % 8 != 0)
+        return 51;
+      const auto slots = bytes / 8;
       return slots >= 52 && slots <= city_id_capacity + 1 ? static_cast<int>(slots - 1) : 51;
     }
 
@@ -2079,10 +2092,20 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     }
 #include "chronicle_event_services.inl"
 #include "event_talk_services.inl"
+#include "practice_quiet.inl"
 #include "chronicle_scene_services.inl"
+#include "exchange_promise.inl"
 #include "native_ui_services.inl"
 
   } // namespace
+
+  extern "C" void s8_dispatch_menu_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
+    native_menu_controls(group, controls, count, parent);
+  }
+
+  extern "C" std::uint64_t s8_adjust_damage(std::uint64_t result, std::byte *context, void *const *return_slot) {
+    return building_damage(result, context, return_slot);
+  }
 
   // Function heads the cheat's 「추가 기재」 also hooks. With the cheat loaded each waits
   // until the cheat's jump is there, then goes on top of it (MinHook follows that jump),
@@ -2232,9 +2255,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return;
     cheat_palette::initialize();
     tick_palette_overlay();
-    if (!cheat_monthly_apply_tried)
+    if (!cheat_monthly_apply_tried && overlay_cheat())
       install_cheat_monthly_apply();
-    if (!cheat_save_original_tried)
+    if (!cheat_save_original_tried && overlay_cheat())
       install_cheat_save_original();
     std::lock_guard guard(deferred_hooks_lock);
     install_full_leadership_initiative(module);
@@ -2338,6 +2361,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1B17080, reinterpret_cast<void *>(&build_chronicle_bar_list), &chronicle_bar_hook},
         {0x1B8E720, reinterpret_cast<void *>(&run_chronicle_event), &chronicle_run_hook},
         {0x17D4030, reinterpret_cast<void *>(&chronicle_command_step), &chronicle_command_hook},
+        {0x5BFD20, reinterpret_cast<void *>(&relation_detail::open_game_state), &relation_detail::social_record_hook},
         {0x1E1C610, reinterpret_cast<void *>(&complete_battle_action), &action_completed_hook},
         {0x1D85AC0, reinterpret_cast<void *>(&next_battle_action_state), &next_action_state_hook},
         {0x1D79C50, reinterpret_cast<void *>(&battle_command_auto_wait), &command_auto_wait_hook},
@@ -2359,7 +2383,6 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1E1A700, reinterpret_cast<void *>(&tactic_affected_cells), &tactic_affected_cells_hook},
         {0x1E120A0, reinterpret_cast<void *>(&tactic_area), &tactic_area_hook},
         {0x1E129C0, reinterpret_cast<void *>(&check_tactic_deployment), &tactic_deployment_hook},
-        {0x5BFD20, reinterpret_cast<void *>(&relation_detail::open_game_state), &relation_detail::social_record_hook},
         {0x1E19580, reinterpret_cast<void *>(&advance_tactic_command<tactic_command_hook, 0x1E19649, bool>),
          &tactic_command_hook},
         {0x1E21180, reinterpret_cast<void *>(&advance_tactic_command<tactic_command_step_hook, 0x1E213E7, void>),

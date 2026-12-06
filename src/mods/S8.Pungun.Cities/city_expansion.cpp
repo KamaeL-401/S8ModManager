@@ -1,4 +1,5 @@
 #include "city_expansion.h"
+#include "mid_hook.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -65,8 +66,7 @@ struct ValueSite {
 #include "city_tables.inl"
 
 // 게임 판 1.0.1.17109 주소.
-constexpr std::uintptr_t ROOT_POINTER_RVA = 0x2E98BC8;
-constexpr std::uint32_t ROOT_SIZE = 0x3C21770;
+constexpr std::uint32_t ROOT_SIZE = EXPANDED_CITY_TABLE_OFFSET;
 // mov edx, 0x3C21770 의 즉값 자리: 할당(16A6FD6), 소멸자의 해제(584649), 예외 정리의 해제(1F8658B).
 constexpr std::array<std::uintptr_t, 3> ROOT_SIZE_SITES{0x16A6FD7, 0x58464A, 0x1F8658C};
 
@@ -76,6 +76,32 @@ constexpr std::uint32_t TAIL_SIZE = 0x1000;
 constexpr int TABLE_CAPACITY = 96;
 constexpr std::uint32_t OLD_TABLE_OFFSET = 0x546808;
 constexpr int ORIGINAL_SLOTS = 52; // 0번 칸 포함, 1~51번 도시
+
+// The editor owns the entire 50-byte city selection block, including its bounds
+// and table displacement. Keep it intact so enabling/disabling the editor works.
+constexpr std::uintptr_t SELECT_CITY = 0x1980F70, SELECT_CITY_DONE = 0x1980FA2;
+constexpr std::array<std::uint8_t, SELECT_CITY_DONE - SELECT_CITY> SELECT_CITY_BYTES{
+    0x0F,0xB6,0x4F,0x08,0x48,0x8B,0x15,0x4D,0x7C,0x51,0x01,0x84,0xC9,0x74,0x1A,0x8D,
+    0x41,0xFF,0x3C,0x32,0x77,0x13,0x0F,0xB6,0xC1,0x48,0x83,0xF8,0x34,0x73,0x2F,0x48,
+    0x8B,0x84,0xC2,0x08,0x68,0x54,0x00,0xEB,0x02,0x33,0xC0,0x48,0x89,0x82,0xE0,0x69,0x21,0x00};
+std::uintptr_t selection_module = 0;
+int selection_slots = 0;
+
+void select_expanded_city(Registers& regs) {
+    if (std::memcmp(reinterpret_cast<const void*>(selection_module + SELECT_CITY),
+            SELECT_CITY_BYTES.data(), SELECT_CITY_BYTES.size()) != 0)
+        return; // The editor supplies its own selection. Replay the original call into it.
+    auto city = reinterpret_cast<void*>(regs.rdi);
+    using IsValid = bool (*)(void*);
+    const auto vtable = *reinterpret_cast<const std::uintptr_t*>(city);
+    if ((*reinterpret_cast<const IsValid*>(vtable + 0x48))(city)) {
+        const auto id = *reinterpret_cast<const std::uint8_t*>(regs.rdi + 8);
+        const auto world = *reinterpret_cast<const std::uintptr_t*>(selection_module + CITY_WORLD_POINTER_RVA);
+        const auto table = reinterpret_cast<void* const*>(world + TAIL_OFFSET);
+        *reinterpret_cast<void**>(world + 0x2169E0) = id && id < selection_slots ? table[id] : nullptr;
+    }
+    reinterpret_cast<BranchFrame&>(regs).continuation = selection_module + SELECT_CITY_DONE;
+}
 
 constexpr std::uintptr_t VALIDITY_BOUND_RVA = 0x1704947; // cmp al, 0x32 (CityData 유효 검사)
 constexpr std::uintptr_t SAVE_WRITE_COUNT_RVA = 0x16CDB03; // mov dword [rsp+0x20], 0x34 의 즉값
@@ -446,7 +472,7 @@ bool enlarge_root(std::uintptr_t module, const Log& log) {
 }
 
 bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& signboards, bool with_map,
-    const Log& log) {
+    const Log& log, std::span<const MidHook> trace_hooks) {
     map_enabled = with_map;
     const int extra_count = static_cast<int>(signboards.size());
     const int count = ORIGINAL_SLOTS + extra_count; // 표 칸 수(0번 포함)
@@ -454,7 +480,7 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
         log("더할 도시 수가 범위를 벗어났습니다: " + std::to_string(extra_count));
         return false;
     }
-    const auto root = read<std::uintptr_t>(module + ROOT_POINTER_RVA);
+    const auto root = read<std::uintptr_t>(module + CITY_WORLD_POINTER_RVA);
     if (!root)
         return false;
 
@@ -475,6 +501,13 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
         mismatched += applies(site.group) && read_value(module + site.rva, site.size) != site.original;
     if (mismatched) {
         log("원래 바이트가 다른 자리 " + std::to_string(mismatched) + "곳: 도시 확장을 켜지 않았습니다.");
+        return false;
+    }
+
+    MidHook selection_hook;
+    if (!prepare_mid_hook(module, 0x1980F63, {0x48,0x8B,0x07,0x48,0x8B,0xCF},
+            select_expanded_city, selection_hook, Replay::original, true)) {
+        log("도시 선택 경로가 달라 도시 확장을 켜지 않았습니다.");
         return false;
     }
 
@@ -506,6 +539,7 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     }
 
     const std::uintptr_t table = root + TAIL_OFFSET;
+    std::size_t trace_installed = 0;
     const std::uint8_t validity = static_cast<std::uint8_t>(count - 2);
     const std::uint32_t save_count = static_cast<std::uint32_t>(count);
     bool written = true;
@@ -513,6 +547,8 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     {
         OtherThreadsPaused pause;
         paused = pause.count();
+        selection_module = module;
+        selection_slots = count;
 
         std::memset(reinterpret_cast<void*>(table), 0, TAIL_SIZE);
         std::memcpy(reinterpret_cast<void*>(table), reinterpret_cast<const void*>(root + OLD_TABLE_OFFSET),
@@ -547,8 +583,14 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
             written = write_value(module + site.rva, site.size, value) && written;
         }
         written = hook_side_page(module, side) && written;
+        written = write_code(selection_hook.site, selection_hook.patch.data(), selection_hook.patch.size()) && written;
+        if (written)
+            for (const auto& hook : trace_hooks)
+                trace_installed += write_code(hook.site, hook.patch.data(), hook.patch.size());
     }
 
+    if (!trace_hooks.empty())
+        log("AI 수송 추적 설치 " + std::to_string(trace_installed) + "/" + std::to_string(trace_hooks.size()));
     log("도시 표를 뿌리+" + hex(TAIL_OFFSET) + " 로 옮겼습니다: 칸 " + std::to_string(count) + ", 변위 "
         + std::to_string(std::size(TABLE_SITES)) + "곳, 경계 " + std::to_string(std::size(BOUND_SITES))
         + "곳, 멈춘 스레드 " + std::to_string(paused) + (written ? "" : ", 쓰기 실패 있음"));

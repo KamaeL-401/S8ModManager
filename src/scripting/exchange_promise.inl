@@ -1,0 +1,267 @@
+// 낮 교류(교류 주 명령 상태 5, 함수표 0x2699AF0) 명령띠의 모드 단추 「약속」.
+// 조사: docs/research/exchange-command-button.md.
+// - 명령띠 싱글톤 [0x2E99460]. 칸별 명령 번호 W 는 u16 [싱글톤+0x50+2*칸], 원본 후보는 0x8E~0x95, 빈 칸은 0xFFFF.
+// - 모드 칸의 W 는 0xA4. 진입의 사용 가능 루프가 W<=0xA5 만 돌고 0x18768B0 은 W>0x9E 를 늘 사용 가능으로 본다.
+// - 눌리면 원본이 [배치+0x1A8] = (W+0x72)&0xFF = 0x16 을 쓰고, 갱신 0x1865800 의 분배는 0x10 을 넘는 값을
+//   기본 갈래로 보내 지우기만 한다. 그래서 원본을 부르기 전에 그 값을 읽는다.
+// - 교류 상대 장수 객체는 [S+0x60](S=[[상태+0x18]]). 번호는 장수 표(뿌리+0x21BDF0)에서 같은 객체를 찾아 얻는다
+//   (u16 [객체+0x2E] 는 번호가 아니었다: 뇌동이 형도영으로 나옴).
+// 눌림은 모드에 PlayerReady(Exchange)로 알린다. 교류 화면에 있는 동안 모드가 RequestPlayerReady 하면 다음 갱신에서 답한다.
+
+constexpr std::uint16_t exchange_promise_command = 0xA4;
+constexpr std::uint8_t exchange_promise_pressed = (exchange_promise_command + 0x72) & 0xFF;
+// 단추 바탕 설정은 원본 「대련」 그림 번호(0xA42)로 하고, 모드가 그림을 주면 그 위에 상태별 그림 여섯 장을 얹는다.
+std::atomic<bool> exchange_promise_enabled{false};
+// 상태별 그림(G1T). 0x1669970 은 판 [단추+0x148] 의 0x29, 0x2B … 0x33 칸에 번호 +0~+5 를 붙인다.
+// 모드가 준 바이트는 받기만 하고, 불러오기는 게임 스레드(배치 훅)에서 한다.
+std::mutex exchange_promise_picture_mutex;
+std::vector<std::vector<std::byte>> exchange_promise_pictures;
+std::vector<void *> exchange_promise_atlases;
+void *load_turning_point_picture(const std::vector<std::byte> &picture);
+// 이번 달에 이미 약속을 잡았으면 모드가 켠다. 켜져 있으면 단추를 원본 비활성으로 둔다(달에 한 명, 같은 장수에게 두 번 안 됨).
+std::atomic<bool> exchange_promise_blocked{false};
+// 교류 화면이 떠 있는 동안 깃발이 바뀌면 다음 갱신에서 단추에 다시 적용한다.
+std::atomic<bool> exchange_promise_dirty{false};
+
+// 제목 그림(put_header_lettering)과 같은 방식: 판의 그릴 것에 우리 그림 자원을 꽂는다. 그림은 판을 가득 채운다.
+void put_exchange_promise_pictures(void *button) {
+  std::lock_guard lock(exchange_promise_picture_mutex);
+  if (exchange_promise_atlases.empty())
+    for (const auto &picture : exchange_promise_pictures)
+      exchange_promise_atlases.push_back(load_turning_point_picture(picture));
+  void *holder = native_field<void *>(button, 0x98);
+  auto **panes = native_field<void **>(button, 0x148);
+  if (!holder || !panes)
+    return;
+  // 0x29~0x33 은 상태 0~5, 0x34 는 비활성 때 보이는 판이다. 이 화면의 자원 목록(문맥 +0xB8)은 23칸이 꽉 차서 빈 칸이 둘뿐이다(12-06 확인).
+  // 켜짐에는 상태 0(금색)·1/2/4(빛남)만, 막힘에는 상태 3(은색)·5(어두움)만 보이므로 자원 둘을 막힘에 따라 바꿔 끼운다.
+  // 0xAADB20 은 이미 있는 이름이면 그 자원의 그림 설명만 새 그림으로 바꾼다.
+  const bool blocked = exchange_promise_blocked.load(std::memory_order_acquire);
+  const std::size_t pictures[2]{blocked ? 3u : 0u, blocked ? 5u : 1u};
+  if (exchange_promise_atlases.size() < 6)
+    return;
+  void *resources[2]{};
+  for (std::size_t kind = 0; kind < 2; ++kind) {
+    void *atlas = exchange_promise_atlases[pictures[kind]];
+    if (!atlas)
+      return;
+    char name[32];
+    std::snprintf(name, sizeof name, "s8_exchange_promise_%zu", kind);
+    resources[kind] = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
+        native_field<void *>(holder, 0x10), name, static_cast<std::byte *>(atlas) + 0x28, 1);
+    if (!resources[kind])
+      return;
+  }
+  constexpr int promise_panes[]{0x29, 0x2B, 0x2D, 0x2F, 0x31, 0x33, 0x34};
+  constexpr std::size_t kind_by_pane[]{0, 1, 1, 0, 1, 1, 1};
+  for (std::size_t slot = 0; slot < std::size(promise_panes); ++slot) {
+    const int index = promise_panes[slot];
+    void *pane = native_field<std::int32_t>(button, 0x150) > index ? panes[index] : nullptr;
+    if (!pane || native_field<std::uint8_t>(pane, 0x112) != 1)
+      continue;
+    auto *table = native_field<std::uintptr_t *>(pane, 0);
+    void *drawable = reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(pane, 0, 0);
+    if (!drawable)
+      continue;
+    table = native_field<std::uintptr_t *>(drawable, 0);
+    reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, resources[kind_by_pane[slot]]);
+  }
+}
+std::atomic<std::uint16_t> exchange_rival{0};
+
+std::uint16_t officer_number(void *officer) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root || !officer)
+    return 0;
+  for (std::uint16_t id = 1; id < 0x1450; ++id)
+    if (native_field<void *>(root, 0x21BDF0 + static_cast<std::size_t>(id) * 8) == officer)
+      return id;
+  return 0;
+}
+
+void *exchange_bar() { return *reinterpret_cast<void **>(native_ui_module + 0x2E99460); }
+
+// 교류 후보(0x8E~0x95)가 하나라도 있는 띠만 교류 명령띠로 본다. 같은 싱글톤을 다른 화면도 쓴다.
+bool exchange_bar_is_exchange(void *bar) {
+  for (int column = 0; column < 7; ++column)
+    if (const auto w = native_field<std::uint16_t>(bar, 0x50 + 2 * column); w >= 0x8E && w <= 0x95)
+      return true;
+  return false;
+}
+
+// 명령띠는 두 줄 객체([holder+0x1A0], [holder+0x1A8])를 함께 채운다(0x167B540). 같은 칸 단추를 두 줄 모두 손본다.
+constexpr std::size_t exchange_rows[]{0x1A0, 0x1A8};
+
+void *exchange_row(void *bar, std::size_t row) {
+  void *holder = bar ? native_field<void *>(bar, 0x10) : nullptr;
+  return holder ? native_field<void *>(holder, row) : nullptr;
+}
+
+// 사용 가능 여부(+0x110: [단추+0x40] 의 4번 비트)를 정하고 새 그림을 얹는다. 막힌 달에는 원본 비활성이다.
+void apply_exchange_promise_button(void *button) {
+  auto *vtable = native_field<std::uintptr_t *>(button, 0);
+  reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, !exchange_promise_blocked.load(std::memory_order_acquire));
+  put_exchange_promise_pictures(button);
+}
+
+// 비활성 단추는 원본이 갱신 중에 판 그림을 원본 번호로 다시 묶는다. 막힌 동안은 갱신마다 새 그림을 다시 얹는다.
+void keep_exchange_promise_pictures() {
+  void *bar = exchange_bar();
+  if (!bar)
+    return;
+  for (int column = 0; column < 7; ++column)
+    if (native_field<std::uint16_t>(bar, 0x50 + 2 * column) == exchange_promise_command)
+      for (const auto offset : exchange_rows)
+        if (void *row = exchange_row(bar, offset))
+          if (void *button = native_field<void *>(row, 0x1D8 + 8 * column))
+            put_exchange_promise_pictures(button);
+}
+
+void show_exchange_promise_button() {
+  void *bar = exchange_bar();
+  if (!bar || !exchange_promise_enabled.load(std::memory_order_acquire) || !exchange_bar_is_exchange(bar))
+    return;
+  void *first = exchange_row(bar, exchange_rows[0]);
+  if (!first)
+    return;
+  int column = -1;
+  for (int c = 0; c < 7 && column < 0; ++c)
+    if (native_field<std::uint16_t>(bar, 0x50 + 2 * c) == exchange_promise_command)
+      column = c;
+  for (int c = 0; c < 7 && column < 0; ++c) {
+    void *button = native_field<void *>(first, 0x1D8 + 8 * c);
+    if (button && native_field<std::uint16_t>(bar, 0x50 + 2 * c) == 0xFFFF && (native_field<std::uint32_t>(button, 0x40) & 8))
+      column = c;
+  }
+  if (column < 0) {
+    log_trait(L"교류 약속 단추: 빈 칸이 없습니다");
+    return;
+  }
+  native_field<std::uint16_t>(bar, 0x50 + 2 * column) = exchange_promise_command;
+  for (std::size_t r = 0; r < std::size(exchange_rows); ++r) {
+    void *row = exchange_row(bar, exchange_rows[r]);
+    void *button = row ? native_field<void *>(row, 0x1D8 + 8 * column) : nullptr;
+    if (!button)
+      continue;
+    auto *vtable = native_field<std::uintptr_t *>(button, 0);
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(button, true);
+    native_field<std::uint32_t>(button, 0x40) &= ~8u;
+    // 원본 그림 묶기(0x1669970)는 부르지 않는다. 그 호출이 잡은 그림 묶음(070_kouryu_txt) 참조는 화면을 닫아도
+    // 풀리지 않아 열 때마다 12씩 쌓였고, 분기 첫 달 개인 단계가 도시 그림 묶음을 다시 부르지 않아 검은 화면에
+    // 갇혔다(12-06 확인). 상태 판 그림은 put_exchange_promise_pictures 가 모두 덮는다.
+    apply_exchange_promise_button(button);
+  }
+  // 진입은 배치 뒤에 칸마다 사용 가능 여부를 다시 적용하므로, 첫 갱신에서 한 번 더 맞춘다.
+  exchange_promise_dirty.store(true, std::memory_order_release);
+}
+
+// 지금 떠 있는 「약속」 단추(두 줄)의 사용 가능 여부와 그림을 다시 맞춘다.
+void apply_exchange_promise_usable() {
+  void *bar = exchange_bar();
+  if (!bar)
+    return;
+  for (int column = 0; column < 7; ++column)
+    if (native_field<std::uint16_t>(bar, 0x50 + 2 * column) == exchange_promise_command)
+      for (const auto offset : exchange_rows)
+        if (void *row = exchange_row(bar, offset))
+          if (void *button = native_field<void *>(row, 0x1D8 + 8 * column))
+            apply_exchange_promise_button(button);
+}
+
+
+
+void native_exchange_bar_layout(void *layout) {
+  reinterpret_cast<void (*)(void *)>(exchange_bar_layout_hook.original)(layout);
+  show_exchange_promise_button();
+}
+
+void raise_exchange_ready() {
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    epoch = game_publication.epoch;
+  }
+  dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(PlayerReadyPlace::Exchange), epoch);
+}
+
+std::uint64_t native_exchange_update(void *state, void *second, void *third, void *fourth) {
+  using Update = std::uint64_t (*)(void *, void *, void *, void *);
+  bool pressed = false;
+  void **holder = native_field<void **>(state, 0x18);
+  auto *shared = holder ? static_cast<std::byte *>(*holder) : nullptr;
+  if (shared && native_field<std::uint8_t>(shared, 0x71) == 0) {
+    void *x = native_field<void *>(shared, 0x58);
+    void *layout = x ? native_field<void *>(x, 0x20) : nullptr;
+    if (layout && native_field<std::uint8_t>(layout, 0x1A8) == exchange_promise_pressed &&
+        exchange_promise_enabled.load(std::memory_order_acquire) &&
+        !exchange_promise_blocked.load(std::memory_order_acquire)) {
+      void *rival = native_field<void *>(shared, 0x60);
+      exchange_rival.store(officer_number(rival), std::memory_order_release);
+      pressed = true;
+    }
+  }
+  const auto result = reinterpret_cast<Update>(exchange_update_hook.original)(state, second, third, fourth);
+  if (exchange_promise_dirty.exchange(false, std::memory_order_acq_rel))
+    apply_exchange_promise_usable();
+  else if (exchange_promise_blocked.load(std::memory_order_acquire) && exchange_promise_enabled.load(std::memory_order_acquire))
+    keep_exchange_promise_pictures();
+  if (!ensure_application())
+    return result;
+  if (pressed) {
+    player_ready_requested.store(false, std::memory_order_release);
+    raise_exchange_ready();
+  } else if (player_ready_requested.exchange(false, std::memory_order_acq_rel)) {
+    // 교류 화면에 있는 동안의 요청은 교류 흐름(고르기 창을 닫은 뒤 등)의 것이다.
+    raise_exchange_ready();
+  }
+  return result;
+}
+
+// ExchangeCommand: argument 0 은 지금 교류 상대 번호(없으면 0), 1 은 단추 켜기, 2 는 끄기,
+// 3 은 말투(target = 말하는 쪽 | 듣는 쪽 << 16): 원본 대사 분기와 같은 0x1799DD0, 0 하대·1 공대·2 대등.
+// 5 는 막음(target 1 막기, 0 풀기): 이번 달 약속이 이미 있으면 단추를 비활성으로.
+// 4 는 단추 그림: data = {u32 크기, G1T} 여섯 개(상태 0~5).
+std::int64_t exchange_command(std::uint64_t target, std::int64_t argument, const void *data, std::uint32_t bytes) {
+  if (argument == 5) {
+    exchange_promise_blocked.store(target != 0, std::memory_order_release);
+    exchange_promise_dirty.store(true, std::memory_order_release);
+    return 0;
+  }
+  if (argument == 4) {
+    std::vector<std::vector<std::byte>> pictures;
+    const auto *cursor = static_cast<const std::byte *>(data), *end = cursor + bytes;
+    while (data && cursor + 4 <= end && pictures.size() < 6) {
+      std::uint32_t size;
+      std::memcpy(&size, cursor, 4);
+      cursor += 4;
+      if (size < 8 || size > static_cast<std::size_t>(end - cursor) || std::memcmp(cursor, "GT1G", 4) != 0)
+        return static_cast<std::int64_t>(Status::InvalidApi);
+      pictures.emplace_back(cursor, cursor + size);
+      cursor += size;
+    }
+    if (pictures.size() != 6 || cursor != end)
+      return static_cast<std::int64_t>(Status::InvalidApi);
+    std::lock_guard lock(exchange_promise_picture_mutex);
+    if (!exchange_promise_atlases.empty())
+      return 0; // 한 번 불러온 그림은 판이 아직 쓸 수 있어 바꾸지 않는다.
+    exchange_promise_pictures = std::move(pictures);
+    return 0;
+  }
+  if (argument == 3) {
+    auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+    const auto speaker = target & 0xFFFF, listener = (target >> 16) & 0xFFFF;
+    if (!root || !speaker || !listener || speaker >= 0x1450 || listener >= 0x1450)
+      return static_cast<std::int64_t>(Status::InvalidApi);
+    void *a = native_field<void *>(root, 0x21BDF0 + speaker * 8), *b = native_field<void *>(root, 0x21BDF0 + listener * 8);
+    if (!a || !b)
+      return static_cast<std::int64_t>(Status::InvalidBinding);
+    return reinterpret_cast<std::uint8_t (*)(void *, void *)>(native_ui_module + 0x1799DD0)(a, b);
+  }
+  if (argument == 0)
+    return exchange_rival.load(std::memory_order_acquire);
+  if (argument == 1 || argument == 2) {
+    exchange_promise_enabled.store(argument == 1, std::memory_order_release);
+    return 0;
+  }
+  return static_cast<std::int64_t>(Status::InvalidApi);
+}

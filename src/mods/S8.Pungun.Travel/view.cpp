@@ -17,8 +17,11 @@ using Microsoft::WRL::ComPtr;
 void log(const char*,int,int,int) noexcept;
 std::atomic<bool> roadEvents{false};
 std::atomic<int> roadStop{0}; // Published by frame; serviced on the outing task.
+std::atomic<int> guardCity{0}; // 문지기가 기다리는 성문의 도시
 std::atomic<int> talkTo{0}; // 길에서 만난 장수. entry.cpp 가 교류 화면을 열고 닫는다.
 constexpr int mens=9001,womens=9002; // 공용 기수 모델
+constexpr double distancePerPoint=24.;
+static int fare(double carry,double length){return int((carry+length)/distancePerPoint);}
 // 화면 안의 여행자를 그리는 자리. 카메라 상수를 저마다 한 벌씩 갖고 주인공의 자리만 바꿔 넣는다.
 struct Extra { int model; ComPtr<ID3D11Buffer> constants; };
 struct Scene {
@@ -35,6 +38,13 @@ struct Scene {
     int lastX=0,lastY=0;
     bool turning=false;
     int destination=-1;
+    bool fareAvailable=false,metered=false,freeReturn=false;
+    int points=0,hudChange=0;
+    double carry=0,remaining=0,stepLength=0;
+    float stepTime=0;
+    std::vector<int> quotedPath;
+    bool quoted=false,quotedFree=false;
+    double quotedLength=0;
     std::vector<Traveller> travellers;
     std::future<std::vector<int>> route; // 길 찾기가 오래 걸려(약 20ms) 뒤에서 한 사람씩 한다.
     size_t planning=0;
@@ -221,6 +231,7 @@ static int traveller_at(const Scene& s,int x,int y) {
     int best=-1;
     float nearest=std::max(26.f,1.2f*1920/s.span);
     for(size_t i=0;i<s.travellers.size();++i){
+        if(s.travellers[i].who.spyTarget)continue; // a dispatched officer is occupied
         Point p=s.travellers[i].road.actor;
         p.z+=.8f;
         int tx,ty;
@@ -268,19 +279,30 @@ static bool answer(bool yes) noexcept {
         s.destination=-1;
         if(dest<0)return false;
         const int chosen=std::exchange(s.chosen,-1);
+        const bool quoted=std::exchange(s.quoted,false);
         if(!yes){
             if(chosen>=0 && chosen!=s.meeting)s.travellers[chosen].halted=false;
             log("declined",s.hero,s.rider->at,dest);
             return true;
         }
-        const bool ok=s.rider->go(dest);
+        if(s.metered && (!quoted || (!s.quotedFree && fare(s.carry,s.quotedLength)>s.points))){
+            if(chosen>=0 && chosen!=s.meeting)s.travellers[chosen].halted=false;
+            return false;
+        }
+        const bool ok=quoted || s.rider->go(dest);
+        if(quoted){
+            s.rider->path=std::move(s.quotedPath);
+            s.freeReturn=s.quotedFree;
+            s.remaining=s.quotedLength;
+            s.stepTime=0;
+        }
         if(chosen!=s.meeting)part(s);
         if(chosen>=0){
             s.travellers[chosen].halted=ok;
             if(ok){
                 s.meeting=chosen;
                 auto& path=s.rider->path; // 말 한 마리만큼 떨어져 선다.
-                path.erase(path.begin(),path.begin()+std::min<size_t>(path.size(),5));
+                if(!quoted)path.erase(path.begin(),path.begin()+std::min<size_t>(path.size(),5));
             }
         }
         if(ok){
@@ -297,10 +319,59 @@ static bool answer(bool yes) noexcept {
 std::atomic<int> requests{0};
 std::atomic<bool> asked{false};
 std::atomic<bool> menu{false}; // 상단 단추로 연 게임 화면이 떠 있다.
+void offer_distance_fare(double carry,int points){
+    std::lock_guard guard(lock);
+    scene->fareAvailable=carry>=0 && carry<distancePerPoint;
+    scene->carry=carry;
+    scene->points=points;
+}
+bool distance_fare_active(){
+    std::lock_guard guard(lock);
+    return scene && scene->metered;
+}
+// Elapsed time comes from rendering. Position, AP and save carry advance
+// together on the game thread, including the final step before a gate/event.
+void advance_distance_fare(int points,void (*settle)(int,double)){
+    std::lock_guard guard(lock);
+    auto& s=*scene;
+    if(!s.metered)return;
+    if(s.points!=points && !s.hudChange)s.hudChange=1;
+    s.points=points;
+    const float dt=std::exchange(s.stepTime,0.f);
+    if(!dt || s.rider->path.empty() || s.destination>=0 || s.paused || asked || menu || roadStop || talkTo)return;
+    if(!s.freeReturn && fare(s.carry,s.remaining)>points){
+        s.rider->path.clear();part(s);s.hudChange=2;
+        return;
+    }
+    const double walked=s.rider->tick<true>(dt);
+    s.stepLength+=walked;
+    s.remaining=std::max(0.,s.remaining-walked);
+    if(s.freeReturn || walked<=0)return;
+    const int cost=fare(s.carry,walked);
+    s.carry=(s.carry+walked)-cost*distancePerPoint;
+    settle(cost,s.carry);
+    s.points-=cost;
+    if(cost)s.hudChange=1;
+}
 static int command(int kind,int value) noexcept {
     std::lock_guard guard(lock);
     auto& s=*scene;
     const bool known=value>0 && value<int(s.cities.size()) && s.cities[value];
+    if(kind==EnableDistanceFare){s.metered=s.fareAvailable;return s.metered;}
+    if(kind==FareHudChange)return std::exchange(s.hudChange,0);
+    if(kind==QuoteDistanceFare){
+        if(!s.metered || s.destination<0)return 0;
+        try{
+            s.quotedPath=s.field.route(s.rider->at,s.destination);
+            s.quoted=!s.quotedPath.empty();
+            if(!s.quoted)return 0;
+            if(s.chosen>=0)s.quotedPath.erase(s.quotedPath.begin(),s.quotedPath.begin()+std::min<size_t>(5,s.quotedPath.size()));
+            s.quotedLength=s.rider->route_length(s.quotedPath);
+            s.quotedFree=s.chosen<0 && s.field.city(s.destination)==s.home;
+            s.points=value;
+            return 1+(s.quotedFree?0:fare(s.carry,s.quotedLength));
+        }catch(...){s.quoted=false;return 0;}
+    }
     if(roadStop.load() || talkTo.load())return kind==GameWindow;
     switch(kind){
     case SelectCity: if(known)s.destination=s.field.gates[value]; return known;
@@ -471,19 +542,34 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
                 }
                 if(held(VK_SPACE))j.follow=true;
             }
-            for(auto& t:s.travellers)t.tick(dt);
+            static const auto storeSpy=reinterpret_cast<void(*)(int,int,int,int)>(
+                GetProcAddress(GetModuleHandleW(L"S8.Pungun.Cities.dll"),"S8SpyTravelled"));
+            for(auto& t:s.travellers){
+                const int before=t.who.progress;
+                t.tick(dt);
+                if(t.who.spyTarget && storeSpy && before!=t.who.progress)
+                    storeSpy(t.who.id,t.who.issued,t.who.spyTarget,t.who.progress);
+            }
             if(s.route.valid() && s.route.wait_for(std::chrono::seconds(0))==std::future_status::ready)
                 s.travellers[s.planning].depart(s.route.get());
             for(size_t i=0;i<s.travellers.size() && !s.route.valid();++i){
                 auto& t=s.travellers[i];
-                if(!t.who.id || !t.road.path.empty() || t.wait>0)continue;
+                if(!t.who.id || !t.road.path.empty() || t.wait>0 || (t.who.spyTarget && t.who.progress>=2000))continue;
                 s.planning=i;
                 s.route=std::async(std::launch::async,[&field=s.field,from=t.road.at,to=t.destination(s.cities)]{return field.route(from,to);});
             }
-            const auto from=j.actor;
-            j.tick(dt);
+            double walked;
+            if(s.metered){
+                if(!j.path.empty())s.stepTime=std::min(.1f,s.stepTime+dt);
+                else j.tick(dt); // stationary camera follow
+                walked=std::exchange(s.stepLength,0.);
+            }else{
+                const Point before=j.actor;
+                j.tick(dt);
+                walked=distance(before,j.actor);
+            }
             if(roadEvents.load() && !s.sampled && s.roadCity && !j.path.empty() &&
-               j.path.size()<=s.halfway && distance(from,j.actor)>0){
+               j.path.size()<=s.halfway && walked>0){
                 s.sampled=true;
                 roadStop.store(s.roadCity);
             }
@@ -493,9 +579,10 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
                 j.yaw=std::atan2(t.road.actor.x-j.actor.x,t.road.actor.y-j.actor.y);
                 talkTo.store(t.who.id);
             }
-            if(j.gate){s.at=std::exchange(j.gate,0);event=s.cities[s.at]?2:0;}
+            if(j.gate && j.gate==guardCity.load())roadStop.store(j.gate); // 입성을 묻기 전에 문지기가 나온다.
+            else if(j.gate){s.at=std::exchange(j.gate,0);event=s.cities[s.at]?2:0;}
             // 일기토 달리기는 1초에 지도 8.4칸을 간다. 걸음이 너무 느리거나 빨라 보이지 않게만 맞춘다.
-            const float speed=dt>0?distance(from,j.actor)/dt/8.4f:0;
+            const float speed=dt>0?float(walked)/dt/8.4f:0;
             if(speed>0)s.gallop+=dt*std::clamp(speed,.8f,1.6f);
             s.moving=std::clamp(s.moving+(j.path.empty() || s.field.river(j.actor)?-dt:dt)*4,0.f,1.f);
         }
@@ -526,7 +613,11 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
     }catch(...){return -1;}
 }
 int reached(){std::lock_guard guard(lock);return scene?scene->at:0;}
-// 교류를 마쳤다. 등용되어 재야가 아니게 된 장수는 여행을 그만둔다.
+TravelOfficer meeting_officer(){
+    std::lock_guard guard(lock);
+    return scene && scene->meeting>=0 ? scene->travellers[scene->meeting].who : TravelOfficer{};
+}
+// 등용·전속·임무 배정 등으로 출발 조건이 달라진 장수는 현재 여정을 끝낸다.
 void farewell(bool leaves){
     std::lock_guard guard(lock);
     if(scene && scene->meeting>=0){
@@ -537,7 +628,7 @@ void farewell(bool leaves){
     talkTo.store(0);
 }
 MapController prepare(const fs::path& root,int from,int hero,int home,const std::array<bool,66>& cities,
-                      const std::vector<Wanderer>& wanderers,unsigned era){
+                      const std::vector<TravelOfficer>& officers,unsigned era){
     auto next=std::make_unique<Scene>();
     next->root=root;next->hero=hero;
     std::ifstream file(root/"roads.bin",std::ios::binary);
@@ -550,18 +641,19 @@ MapController prepare(const fs::path& root,int from,int hero,int home,const std:
     next->rider=std::make_unique<Journey>(next->field,from);
     std::lock_guard guard(lock);
     next->era=era;
-    for(const auto& w:wanderers){
-        if(!next->cities.at(w.home))continue;
+    for(const auto& w:officers){
+        if(!next->cities.at(w.home) || (w.spyTarget && !next->cities.at(w.spyTarget)))continue;
         next->travellers.emplace_back(next->field,w,era);
         if(!scene || scene->era!=era)continue;
         // 같은 달에 다시 나왔으면 가던 길을 이어 간다.
-        for(const auto& old:scene->travellers)if(old.who.id==w.id && old.who.home==w.home){
+        for(const auto& old:scene->travellers)if(old.who==w && (!w.spyTarget || old.who.progress==w.progress)){
             auto& t=next->travellers.back();
             t.wait=old.wait;t.dice=old.dice;t.away=old.away;t.fresh=old.fresh;
+            t.legLength=old.legLength;t.who.progress=old.who.progress;
             t.road.at=old.road.at;t.road.actor=old.road.actor;t.road.yaw=old.road.yaw;t.road.path=old.road.path;
         }
     }
-    roadStop.store(0);talkTo.store(0);
+    roadStop.store(0);guardCity.store(0);talkTo.store(0);
     scene=std::move(next);
     return {record,frame,pick,answer,command,place};
 }

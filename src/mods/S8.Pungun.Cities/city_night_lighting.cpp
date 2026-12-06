@@ -1,0 +1,276 @@
+#include "city_night_lighting.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cstring>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace s8::pungun::cities {
+namespace {
+using Bytes = std::span<std::uint8_t>;
+using u32 = std::uint32_t;
+std::atomic<bool> enabled{};
+Log lighting_log;
+
+constexpr u32 key(std::string_view name) {
+    u32 result = 0, factor = 31;
+    for (unsigned char ch : name) { result += ch * factor; factor *= 31; }
+    return result;
+}
+
+template<class T> T read(const void* p) {
+    T value;
+    std::memcpy(&value, p, sizeof value);
+    return value;
+}
+template<class T> void put(void* p, T value) { std::memcpy(p, &value, sizeof value); }
+
+// Only private copies in the game's scene database loader are changed.
+struct Scene { u32 id, count, bytes, extra; };
+constexpr Scene scenes[] = {
+    {0x96e30920, 8, 2028, 1000}, {0xc61e8075, 8, 2028, 1000},
+    {0x1848bd01, 9, 2080, 1000}, {0xb6c0b98f, 8, 2080, 1052},
+    {0xe57ee2c6, 8, 2028, 1000},
+};
+
+struct Patron { u32 source; std::array<float, 3> offset; };
+struct Population { Scene scene; std::span<const u32> farms; std::span<const Patron> patrons; };
+#include "city_night_population.inl"
+
+const Population* population_for(u32 id) {
+    for (const auto& p : populations) if (p.scene.id == id) return &p;
+    return nullptr;
+}
+
+const Scene* lookup(u32 id) {
+    if (const auto* p = population_for(id)) return &p->scene;
+    for (const auto& scene : scenes) if (scene.id == id) return &scene;
+    return nullptr;
+}
+
+bool city_environment(u32 id) {
+    static const auto ids = [] {
+        std::array<u32, 40> keys{};
+        size_t i = 0;
+        for (unsigned region = 0; region < 5; ++region)
+            for (const char* season : {"SPRING", "SUMMER", "AUTMUN", "WINTER"})
+                for (const char* quality : {"", "-LOW"})
+                    keys[i++] = key("Envs_CITY00" + std::to_string(region) + "_" + season + quality +
+                                    ".motor.kidsscndb.name");
+        return keys;
+    }();
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+
+template<class F> bool records(Bytes bytes, F visit) {
+    while (!bytes.empty()) {
+        if (bytes.size() < 24) return false;
+        const auto size = read<u32>(bytes.data() + 8);
+        if (size < 24 || size > bytes.size()) return false;
+        const size_t aligned = (size_t(size) + 3) & ~size_t(3);
+        if (aligned > bytes.size() || !visit(bytes.first(size))) return false;
+        bytes = bytes.subspan(aligned);
+    }
+    return true;
+}
+
+template<class F> bool fields(Bytes record, F visit) {
+    const bool inherited = std::memcmp(record.data(), "RDOK0000", 8) == 0;
+    if (!inherited && std::memcmp(record.data(), "IDOK0000", 8)) return false;
+    const size_t header = inherited ? 28 : 24;
+    if (record.size() < header) return false;
+    const auto count = read<u32>(record.data() + header - 4);
+    if (count > (record.size() - header) / 12) return false;
+    auto values = record.subspan(header + count * 12);
+    for (size_t i = 0; i < count; ++i) {
+        const auto* field = record.data() + header + 12 * i;
+        const auto type = read<u32>(field), n = read<u32>(field + 4);
+        size_t width;
+        switch (type) {
+        case 0: case 1: width = 1; break;
+        case 4: case 5: case 8: width = 4; break;
+        case 10: width = 16; break;
+        default: return false;
+        }
+        if (n > values.size() / width) return false;
+        visit(read<u32>(field + 8), type, n, values.first(width * n));
+        values = values.subspan(width * n);
+    }
+    return values.empty();
+}
+
+bool darken_environment(Bytes bytes) {
+    // Each container identifies the region-specific light or camera by its NIGHT node.
+    std::array<u32, 6> night{};
+    size_t count = 0;
+    if (!records(bytes, [&](Bytes r) {
+        if (read<u32>(r.data()+16) != 0x2eb79141) return true; // EE1Container
+        return fields(r, [&](u32 id, u32 type, u32 n, Bytes v) {
+            if (id == key("NodeObjectNameHashArray") && type == 5 && n > 12 && count < night.size())
+                night[count++] = read<u32>(v.data() + 12 * 4);
+        });
+    }) || count != night.size()) return false;
+    return records(bytes, [&](Bytes r) {
+        const auto id = read<u32>(r.data()+12);
+        if (std::find(night.begin(), night.end(), id) == night.end()) return true;
+        return fields(r, [](u32 field, u32 type, u32 n, Bytes value) {
+            if (type != 8) return;
+            if (n == 1 && field == key("Sky2ExposureScale")) {
+                put(value.data(), read<float>(value.data()) * .28f);
+                return;
+            }
+            if (n < 3) return;
+            const bool fog = field == key("HeightFogLayer0Color") || field == key("HeightFogLayer1Color")
+                          || field == key("HeightFogLayer2Color");
+            const bool light = field == key("LightColor") || field == key("LightColor2")
+                            || field == key("LightColor3") || field == key("LightColor4")
+                            || field == key("AmbientColor") || field == key("HemiSkyLightColor")
+                            || field == key("HemiGroundLightColor");
+            if (!fog && !light) return;
+            const std::array factors = fog ? std::array{.09f, .13f, .20f} : std::array{.17f, .22f, .32f};
+            for (size_t ch = 0; ch < factors.size(); ++ch) {
+                auto* p = value.data() + ch * 4;
+                put(p, read<float>(p) * factors[ch]);
+            }
+        });
+    });
+}
+
+bool add_lamps(Bytes original, Bytes extra) {
+    // Native city visibility sets 2, 3, 5, 6 are market, gate, tavern and workshop.
+    // Keep the full-strength originals for selection. Set 31 owns the smaller warm pools.
+    constexpr std::array<u32, 4> sets{2, 3, 5, 6};
+    std::array<Bytes, sets.size()> selected{};
+    if (!records(original, [&](Bytes r) {
+        if (std::memcmp(r.data(), "RDOK0000", 8) || read<u32>(r.data()+12) >= 0xffff5100u) return false;
+        return fields(r, [&](u32 field, u32 type, u32 n, Bytes value) {
+            if (field != key("PreviewVisibilitySet") || type != 4 || n != 1) return;
+            const auto it = std::find(sets.begin(), sets.end(), read<u32>(value.data()));
+            if (it != sets.end()) selected[it-sets.begin()] = r;
+        });
+    })) return false;
+    for (size_t i = 0; i < selected.size(); ++i) {
+        auto source = selected[i];
+        const size_t aligned = (source.size()+3) & ~size_t(3);
+        if (source.empty() || aligned > extra.size()) return false;
+        auto lamp = extra.first(source.size());
+        std::memset(extra.data(), 0, aligned);
+        std::memcpy(lamp.data(), source.data(), source.size());
+        put(lamp.data()+12, 0xffff5100u+static_cast<u32>(i));
+        unsigned changed = 0;
+        if (!fields(lamp, [&](u32 field, u32 type, u32 n, Bytes value) {
+            if (field == key("PreviewVisibilitySet") && type == 4 && n == 1) {
+                put(value.data(), 31u); ++changed;
+            } else if (field == key("LightColor") && type == 8 && n == 3) {
+                constexpr std::array rgb{1.70f, .79f, .31f};
+                std::memcpy(value.data(), rgb.data(), sizeof rgb); ++changed;
+            } else if (field == key("AngleSpread") && type == 8 && n == 2) {
+                for (size_t j : {0, 4}) put(value.data()+j, read<float>(value.data()+j) * .70f);
+                ++changed;
+            }
+        }) || changed != 3) return false;
+        extra = extra.subspan(aligned);
+    }
+    return extra.empty();
+}
+
+// Validate every source before changing the live buffer. Prosperity still selects
+// which farm models the game displays during the day.
+bool populate_market(const Population& p, Bytes original, Bytes extra) {
+    std::array<Bytes, 4> patrons{};
+    std::vector<Bytes> farm_sets;
+    if (!records(original, [&](Bytes r) {
+        const auto id = read<u32>(r.data()+12);
+        if (id >= 0xffff6100u) return false;
+        for (size_t i = 0; i < patrons.size(); ++i)
+            if (p.patrons[i].source == id) patrons[i] = r;
+        if (std::find(p.farms.begin(), p.farms.end(), id) == p.farms.end()) return true;
+        return fields(r, [&](u32 k, u32 type, u32 n, Bytes v) {
+            if (k == key("PreviewVisibilitySet") && type == 4 && n == 1 &&
+                read<u32>(v.data()) >= 17 && read<u32>(v.data()) <= 19) farm_sets.push_back(v);
+        });
+    }) || farm_sets.size() != p.farms.size()) return false;
+    for (size_t i = 0; i < patrons.size(); ++i) {
+        auto r = patrons[i];
+        const auto size = (r.size()+3) & ~size_t(3);
+        if (r.empty() || size > extra.size()) return false;
+        std::memset(extra.data(), 0, size);
+        std::memcpy(extra.data(), r.data(), r.size());
+        auto clone = extra.first(r.size());
+        put(clone.data()+12, 0xffff6100u + static_cast<u32>(i));
+        bool positioned = false, grouped = false;
+        if (!fields(clone, [&](u32 k, u32 type, u32 n, Bytes v) {
+            if (k == key("WorldPosition") && type == 8 && n == 3) {
+                for (size_t ch = 0; ch < 3; ++ch)
+                    put(v.data()+ch*4, read<float>(v.data()+ch*4) + p.patrons[i].offset[ch]);
+                positioned = true;
+            }
+            if (k == key("PreviewVisibilitySet") && type == 4 && n == 1) {
+                put(v.data(), 31u);
+                grouped = true;
+            }
+        }) || !positioned || !grouped) return false;
+        extra = extra.subspan(size);
+    }
+    if (!extra.empty()) return false;
+    for (auto field : farm_sets) put(field.data(), read<u32>(field.data()) + 10);
+    return true;
+}
+
+// Native loader keeps its validated working header at rbp-59h. The stream read
+// retains its original length. Only the allocation and the in-memory index grow.
+std::uint8_t* header(Registers& r) { return reinterpret_cast<std::uint8_t*>(r.rbp - 0x59); }
+void reserve_index(Registers& r) {
+    if (!enabled.load()) return;
+    auto* h = header(r);
+    const auto* s = lookup(read<u32>(h+20));
+    if (!s || r.rbx != s->count || r.r8 != s->bytes || r.rdx != 28 || std::memcmp(h,"_DOK0000",8)) return;
+    r.rbx += 4;
+    put(h+16, s->count+4); put(h+24, s->bytes+s->extra);
+}
+void reserve_payload(Registers& r) {
+    auto* h = header(r);
+    const auto* s = lookup(read<u32>(h+20));
+    if (s && read<u32>(h+16) == s->count+4 && read<u32>(h+24) == s->bytes+s->extra &&
+        r.r11 == s->bytes-28) r.rdx += s->extra;
+}
+void fill_payload(Registers& r) {
+    if (!enabled.load()) return;
+    auto* h = header(r);
+    const auto id = read<u32>(h+20);
+    Bytes bytes(reinterpret_cast<std::uint8_t*>(r.r12), r.rax);
+    if (city_environment(id)) {
+        if (darken_environment(bytes)) lighting_log("City NIGHT environment loaded: " + std::to_string(id));
+        return;
+    }
+    const auto* s = lookup(id);
+    if (!s || bytes.size() != s->bytes-28 || read<u32>(h+16) != s->count+4 ||
+        read<u32>(h+24) != s->bytes+s->extra) return;
+    const auto* population = population_for(id);
+    Bytes extra(bytes.data()+bytes.size(), s->extra);
+    if (!(population ? populate_market(*population, bytes, extra) : add_lamps(bytes, extra))) {
+        put(h+16, s->count); put(h+24, s->bytes);
+    } else if (population) lighting_log("City night market loaded: " + std::to_string(population->farms.size()) + " farm groups, 4 market groups.");
+    else lighting_log("City lamp set loaded: market, gate, tavern, workshop.");
+}
+void night_visibility(Registers& r) {
+    if (!enabled.load()) return;
+    auto* flags = reinterpret_cast<u32*>(r.rcx + 0x78);
+    const bool night = is_city_night();
+    for (size_t i = 0; i < 3; ++i) flags[27+i] = night ? 0 : flags[17+i];
+    flags[31] = night ? 1 : 0;
+}
+}
+
+bool prepare_night_lighting(std::uintptr_t module, const Log& log, std::array<MidHook, 4>& h) {
+    lighting_log = log;
+    return prepare_mid_hook(module, 0x1e0071, {0x41,0x81,0xf8,0,0,0,0x80}, reserve_index, h[0])
+        && prepare_mid_hook(module, 0x1e010f, {0x49,0x03,0xd3,0x49,0x8b,0x06}, reserve_payload, h[1])
+        && prepare_mid_hook(module, 0x1e0199, {0x48,0x89,0x5d,0x9f,0x48,0x8b,0x45,0xc7}, fill_payload, h[2])
+        && prepare_mid_hook(module, 0x16ae106, {0x4c,0x8d,0x41,0x7c,0x48,0x89,0x5c,0x24,0x10},
+                            night_visibility, h[3]);
+}
+void enable_night_lighting() { enabled.store(true); }
+}

@@ -73,6 +73,33 @@ ChronicleWorld current_chronicle_world() {
           world_save_generation};
 }
 
+// One line per state change. Keep the last visits across restarts so a report opened
+// before the next game loads still contains the incident. Call with mod_chronicle_mutex held.
+enum class ChronicleTrace { Registration, Binding, List, Count };
+std::array<std::string, static_cast<size_t>(ChronicleTrace::Count)> chronicle_last_trace{};
+void trace_founding(ChronicleTrace stage, const std::string &message) {
+  auto &previous = chronicle_last_trace[static_cast<size_t>(stage)];
+  if (message == previous)
+    return;
+  wchar_t exe[MAX_PATH]{};
+  const auto length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+  if (!length || length == MAX_PATH)
+    return;
+  const auto file = std::filesystem::path(exe).parent_path() / L"scripts" / L"chronicle-1100.log";
+  std::error_code error;
+  const auto size = std::filesystem::file_size(file, error);
+  std::ofstream out(file, std::ios::binary | (!error && size > 32768 ? std::ios::trunc : std::ios::app));
+  if (!out)
+    return;
+  SYSTEMTIME now{};
+  GetLocalTime(&now);
+  char stamp[32]{};
+  sprintf_s(stamp, "%04u-%02u-%02u %02u:%02u:%02u ", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+  out << stamp << "판 " << mod_chronicle_world.generation << " " << message << "\n";
+  if (out)
+    previous = message;
+}
+
 // Retire requests when a scenario or save changes. The existing registry rebuild
 // releases any still-owned rows. Old row pointers are never dereferenced on load.
 void synchronize_chronicle_world(ChronicleWorld world) {
@@ -81,6 +108,7 @@ void synchronize_chronicle_world(ChronicleWorld world) {
   if (world.game != mod_chronicle_world.game)
     mod_chronicle_bindings.fill({});
   mod_chronicle_world = world;
+  chronicle_last_trace.fill({});
   mod_chronicles.fill({});
   mod_chronicle_rearm.fill(false);
   mod_chronicle_running.fill(false);
@@ -118,7 +146,7 @@ std::byte *mod_chronicle_event(std::byte *game, std::size_t slot) {
   return native_field<std::byte *>(game, 0x554E08 + (mod_chronicle_first_event + slot) * 8);
 }
 
-bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition) {
+bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition, bool *occupied = nullptr) {
   auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
   if (!header)
     return false;
@@ -149,8 +177,11 @@ bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition)
       continue;
     }
     // An unclaimed nonempty title belongs to the game or another provider.
-    if (!title.owned && read_native<wchar_t>(table + current[n]).value_or(L'?') != L'\0')
+    if (!title.owned && read_native<wchar_t>(table + current[n]).value_or(L'?') != L'\0') {
+      if (occupied)
+        *occupied = true;
       return false;
+    }
     const auto &text = n == 0 ? definition->group_title : definition->title;
     auto found = mod_chronicle_title_offsets.find(text);
     if (found == mod_chronicle_title_offsets.end()) {
@@ -296,9 +327,16 @@ void apply_mod_chronicle_records(std::byte *game) {
     const bool empty = reserved && chronicle_record_shape(romance, event, 0, slot) &&
                        native_field<std::uint8_t>(romance, 0x48) <= 1;
     ChronicleDetails details{};
-    const bool use = chronicle.used && (owned || empty) &&
-                     (!chronicle.details || resolve_chronicle_details(game, chronicle, details)) &&
-                     chronicle_titles_for_slot(slot, &chronicle);
+    bool title_occupied = false;
+    const bool records = chronicle.used && (owned || empty);
+    const bool representatives = records && (!chronicle.details || resolve_chronicle_details(game, chronicle, details));
+    const bool use = representatives && chronicle_titles_for_slot(slot, &chronicle, &title_occupied);
+    if (slot == 0) {
+      const char *reason = !chronicle.used ? "등록 해제" : !reserved ? "예약 레코드 없음" :
+          !records ? "예약 칸 사용 중" : !representatives ? "대표 무장 조회 실패" :
+          title_occupied ? "제목 칸 사용 중" : !use ? "제목 등록 실패" : "연결 성공";
+      trace_founding(ChronicleTrace::Binding, std::string("묶음 284 / 사건 1100: ") + reason);
+    }
     if (!use) {
       chronicle_titles_for_slot(slot, nullptr);
       if (!owned)
@@ -346,15 +384,16 @@ bool chronicle_pointer_range(std::byte **begin, std::byte **end, std::size_t lim
 // 「실행가능」 숫자가 센다(0x1B17080 이 만들고 0x157B2B0 이 셈). 둘 다 맞춰야 띠와 창의 숫자가 같다.
 constexpr std::size_t chronicle_window_list = 0x10, chronicle_bar_list = 0x18;
 
-void apply_mod_chronicle_states(std::byte *game, bool rebuilt, std::size_t list) {
+int apply_mod_chronicle_states(std::byte *game, bool rebuilt, std::size_t list) {
+  int founding_state = -1; // no matching event in the built list
   auto *registry = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E9A920)).value_or(nullptr);
   auto *groups = registry ? native_field<std::byte *>(registry, list) : nullptr;
   if (!groups)
-    return;
+    return -2;
   auto **first = native_field<std::byte **>(groups, 0);
   auto **last = native_field<std::byte **>(groups, 8);
   if (!chronicle_pointer_range(first, last, 1000))
-    return;
+    return -2;
   for (auto **group = first; group != last; ++group) {
     if (!*group)
       continue;
@@ -391,9 +430,12 @@ void apply_mod_chronicle_states(std::byte *game, bool rebuilt, std::size_t list)
           }
           if (!native_field<std::uint8_t>(event, 0xFD))
             native_field<std::uint32_t>(*state, 0x54) = chronicle_available(definition, game) ? 1 : 2;
+          if (slot == 0)
+            founding_state = native_field<std::uint32_t>(*state, 0x54);
         }
     }
   }
+  return founding_state;
 }
 
 std::uint64_t register_chronicles(void *registry, int refresh, int which, int flag) {
@@ -411,9 +453,13 @@ std::uint64_t register_chronicles(void *registry, int refresh, int which, int fl
       apply_mod_chronicle_records(game);
   }
   const auto result = reinterpret_cast<Original>(chronicle_register_hook.original)(registry, refresh, which, flag);
-  if (game && any && current_chronicle_world() == world) {
+  if (game && current_chronicle_world() == world) {
     std::lock_guard lock(mod_chronicle_mutex);
-    apply_mod_chronicle_states(game, true, chronicle_window_list);
+    const int state = any ? apply_mod_chronicle_states(game, true, chronicle_window_list) : -1;
+    const char *reason = !mod_chronicles[0].used ? "등록 요청 없음" : state == -2 ? "목록 읽기 실패" :
+        state == -1 ? "목록에 없음" : state == 1 ? "실행 가능" : state == 2 ? "조건 미달" :
+        state == 3 ? "완료" : "기타 상태";
+    trace_founding(ChronicleTrace::List, std::string("연의전 목록 생성: ") + reason + " (" + std::to_string(state) + ")");
   }
   return result;
 }
@@ -595,8 +641,20 @@ std::optional<std::int64_t> invoke_chronicle_event_service(Operation operation, 
   for (const auto &condition : next.conditions)
     next.available = next.available && condition.met;
   ChronicleDetails resolved{};
-  if (world.game && has_details && !resolve_chronicle_details(world.game, next, resolved))
+  if (world.game && has_details && !resolve_chronicle_details(world.game, next, resolved)) {
+    if (slot == 0)
+      trace_founding(ChronicleTrace::Registration, "등록 거절: 대표 무장 " + std::to_string(next.officers[0]));
     return static_cast<int>(Status::InvalidBinding);
+  }
+  if (slot == 0) {
+    std::string met;
+    for (const auto &condition : next.conditions)
+      met += condition.met ? '1' : '0';
+    trace_founding(ChronicleTrace::Registration,
+        std::string(group_title == L"전투단 창설" ? "창설" : "다른 사건") + " 등록: 대표 무장 " +
+        std::to_string(next.officers[0]) + " 종류 " + std::to_string(kind) + " 실행 가능 " +
+        std::to_string(next.available) + " 조건 " + met);
+  }
   auto &chronicle = mod_chronicles[slot];
   if (chronicle.group_title != group_title || chronicle.title != title) {
     if (chronicle.used)

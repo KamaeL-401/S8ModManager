@@ -284,6 +284,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_chronicle_event_service(operation, target, argument, data, bytes))
     return result;
+  if (operation == Operation::ShowTalkLines)
+    return show_talk_lines(data, bytes);
+  if (operation == Operation::ExchangeCommand)
+    return exchange_command(target, argument, data, bytes);
+  if (operation == Operation::StartPractice)
+    return start_practice(target, argument);
   if (operation == Operation::PlayEventTalkWaiting)
     return target && target <= UINT16_MAX ? play_event_talk_waiting(static_cast<std::uint16_t>(target), static_cast<std::uint64_t>(argument), data, bytes)
                                           : static_cast<std::int64_t>(Status::InvalidApi);
@@ -324,11 +330,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     const int count = item.surface == MenuSurface::Function ? 13 : 6;
     const bool valid_placement = item.surface == MenuSurface::Palace || item.surface == MenuSurface::Shrine ||
                                  item.surface == MenuSurface::Tavern || item.surface == MenuSurface::Workshop ||
+                                 item.surface == MenuSurface::Residence ||
                                  item.surface >= MenuSurface::CouncilPlot
                                      ? item.template_id == 0 && item.insert_after == 0
                                      : item.template_id >= 1 && item.template_id < count && item.insert_after >= 1 &&
                                            item.insert_after < count;
-    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilPolicy || item.action < 0 ||
+    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::Residence || item.action < 0 ||
         item.owner <= 0 || !valid_placement || !item.label || wcsnlen_s(item.label, 256) == 256)
       return -1;
     const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [&](const auto &value) {
@@ -376,14 +383,15 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       if (item.action == static_cast<int>(target)) {
         // 시설 메뉴는 다시 만들 차례(facility_command_generation)가 바뀔 때만 다시 채워지므로, 열린 메뉴의 칸이
         // 숨김·흐림을 바꾸면 차례를 올린다. 바뀌지 않으면 올리지 않는다: 메뉴를 채우며 모드에 묻기 때문에 올리면 매 틀 다시 채운다.
-        if (item.surface >= MenuSurface::Palace && item.surface <= MenuSurface::Workshop &&
+        if (((item.surface >= MenuSurface::Palace && item.surface <= MenuSurface::Workshop) ||
+             item.surface == MenuSurface::Residence) &&
             (item.hidden != (argument == 1) || item.disabled != (argument == 2)))
           ++facility_command_generation;
         item.hidden = argument == 1;
         item.disabled = argument == 2;
         item.reason = reason;
         found = true;
-        plot |= item.surface >= MenuSurface::CouncilPlot;
+        plot |= item.surface >= MenuSurface::CouncilPlot && item.surface <= MenuSurface::CouncilPolicy;
       }
     // At once only from the council's main command step (a mod's PlayerReady): elsewhere the menu may be
     // gone or another thread's, and it is filled anew with this state the next time it is built.

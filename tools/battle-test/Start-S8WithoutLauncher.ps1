@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$GameDirectory = 'C:\Program Files (x86)\Steam\steamapps\common\SAN8R'
 )

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <compare>
+#include "../domain/package_version.h"
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -16,10 +16,7 @@ namespace s8::scripting {
   // cannot be stopped in a session; switching it changes the next launch.
   enum class ModRuntime { Jit, Aot, Native };
 
-  struct ModVersion {
-    std::uint32_t major = 0, minor = 0, patch = 0;
-    auto operator<=>(const ModVersion &) const = default;
-  };
+  using ModVersion = s8::PackageVersion;
 
   struct ModDependency {
     std::string id;
@@ -63,6 +60,7 @@ namespace s8::scripting {
     // How many scene backgrounds the game should accept while game_files are in
     // place (the game's own limit is 65). 0 = not declared.
     std::uint32_t background_count = 0;
+    std::vector<std::wstring> native_entries; // Early native components owned by a managed mod.
   };
 
   // scripts\mods.json: which mods are enabled and the order they load in.

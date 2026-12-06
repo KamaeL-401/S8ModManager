@@ -202,6 +202,9 @@ public readonly struct City : IEquatable<City>
     public bool AlliedWith(ushort otherCityId) => EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.Allied, otherCityId) == 1;
 
+    // 이 도시의 시설 9 가 주인공의 자택이면 true, 여관이면 false(게임의 0x17ABB60).
+    public bool IsProtagonistHome => EntityData.Call(Operation.ReadEntityValue, Id, Session, EntityValueKind.IsHome, 0) == 1;
+
     public int DistrictSentiment(byte districtId) => checked((int)EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.DistrictSentiment, districtId));
 

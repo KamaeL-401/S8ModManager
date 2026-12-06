@@ -22,8 +22,11 @@ struct MidHook {
     std::uintptr_t site = 0;
     std::vector<std::uint8_t> patch;
 };
+// Branch hooks may select another continuation after restoring all native registers.
+struct BranchFrame { Registers regs; std::uintptr_t continuation; };
 
+enum class Replay { original, omit, trailingShortJcc };
 bool prepare_mid_hook(std::uintptr_t module, std::uintptr_t site, const std::vector<std::uint8_t>& stolen,
-    MidHandler handler, MidHook& out);
+    MidHandler handler, MidHook& out, Replay replay = Replay::original, bool branch = false);
 
 } // namespace s8::pungun::cities

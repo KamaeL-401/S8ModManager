@@ -238,6 +238,34 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     return static_cast<std::int64_t>(length);
   }
 
+  if (city_name && target > s8::domain::CITY_NAMES.size()) {
+    // city_links.cpp publishes the configured name in the game's UI text table.
+    // Display ID 52 belongs to Jianye, so the first added city uses display ID 53.
+    std::uint16_t display = 0;
+    std::memcpy(&display, image.data() + 0xA, sizeof(display));
+    auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+    if (!header || display != target + 1)
+      return 0;
+    const unsigned index = 9079u + display - 53u;
+    const auto count = read_native<std::uint16_t>(header + 8).value_or(0);
+    const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
+    const auto start = read_native<std::uint32_t>(header + 0x10).value_or(0);
+    if (index >= count || stride < sizeof(std::uint32_t) || !start)
+      return 0;
+    auto *table = header + start;
+    const auto offset = read_native<std::uint32_t>(table + index * stride).value_or(0);
+    if (!offset)
+      return 0;
+    // City names are published in a 32-character buffer by the city expansion.
+    const auto name = read_native<std::array<wchar_t, 32>>(table + offset);
+    if (!name)
+      return 0;
+    const auto length = wcsnlen_s(name->data(), name->size());
+    if (length == name->size() || length >= bytes / sizeof(wchar_t))
+      return static_cast<int>(Status::InvalidApi);
+    std::copy_n(name->data(), length + 1, static_cast<wchar_t *>(data));
+    return length;
+  }
   if (city_name) {
     const auto name = s8::domain::CITY_NAMES[target - 1];
     const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data(),

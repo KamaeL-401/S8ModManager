@@ -1,4 +1,6 @@
 #include "city_save.h"
+#include "city_night.h"
+#include "spy_missions.h"
 
 #include "city_bitmask.h"
 #include "force_cities.h"
@@ -9,6 +11,10 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cmath>
+#include <mutex>
+#include <unordered_map>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -20,6 +26,7 @@ namespace s8::pungun::cities {
 namespace {
 
 constexpr std::uintptr_t COMPLETE_SAVE = 0x16D04C0;
+constexpr std::uintptr_t STAGE_SAVE = 0x16D0270;
 constexpr std::uintptr_t LOAD_SAVE = 0x16CCC70;
 constexpr std::uintptr_t SAVE_PATH_OF_SLOT = 0x1791110;
 constexpr int WAIT_STEP_MS = 200;
@@ -28,6 +35,13 @@ constexpr std::array<char, 8> MAGIC{'S', '8', 'C', 'I', 'T', 'Y', '0', '1'};
 
 std::uintptr_t module_base = 0;
 Log write_log;
+// Snapshot the remainder at the same boundary as the game's action points.
+// File completion can occur after the rider has already moved again.
+std::atomic<double> travel_distance{};
+std::atomic<bool> distance_save_ready{};
+std::mutex distance_mutex;
+struct SaveSnapshot { double remainder; SpyMissions spies; std::array<unsigned char,14> intel{}; std::uint32_t night{}; };
+std::unordered_map<std::uintptr_t,SaveSnapshot> distance_snapshots;
 
 std::filesystem::path utf8_path(std::string_view text) {
     return std::filesystem::path(std::u8string(text.begin(), text.end()));
@@ -53,7 +67,7 @@ std::filesystem::path sidecar_of(std::filesystem::path game) {
     return game;
 }
 
-void write_sidecar(const std::filesystem::path& game) {
+void write_sidecar(const std::filesystem::path& game,const SaveSnapshot& snapshot) {
     const auto force = force_city_array_bytes();
     const auto bits = city_bitmask_bytes();
     const auto path = sidecar_of(game);
@@ -66,8 +80,16 @@ void write_sidecar(const std::filesystem::path& game) {
         file.write(MAGIC.data(), MAGIC.size());
         file.write(reinterpret_cast<const char*>(&force_size), 4);
         file.write(reinterpret_cast<const char*>(&bits_size), 4);
-        file.write(reinterpret_cast<const char*>(force.data()), force.size());
+        // Stage the extra cities' timers at the same instant as the pending missions.
+        std::vector<unsigned char> forceCopy(force.begin(),force.end());
+        if (forceCopy.size() >= 255*16+14)
+            std::copy(snapshot.intel.begin(),snapshot.intel.end(),forceCopy.begin()+255*16);
+        file.write(reinterpret_cast<const char*>(forceCopy.data()), forceCopy.size());
         file.write(reinterpret_cast<const char*>(bits.data()), bits.size());
+        file.write(reinterpret_cast<const char*>(&snapshot.remainder), sizeof(snapshot.remainder));
+        write_spies(file, snapshot.spies);
+        file.write("NGT1", 4);
+        file.write(reinterpret_cast<const char*>(&snapshot.night), sizeof(snapshot.night));
         if (!file) {
             write_log("더한 도시 곁 파일을 쓰지 못했습니다: " + path.filename().string());
             return;
@@ -85,6 +107,9 @@ void write_sidecar(const std::filesystem::path& game) {
 
 // 읽은 크기가 지금 배열과 같을 때만 채운다. 아니면 둘 다 비운다.
 void read_sidecar(const std::filesystem::path& game) {
+    restore_night_month(0);
+    travel_distance=0;
+    restore_spies({});
     const auto force = force_city_array_bytes();
     const auto bits = city_bitmask_bytes();
     std::ifstream file(sidecar_of(game), std::ios::binary);
@@ -97,6 +122,15 @@ void read_sidecar(const std::filesystem::path& game) {
         if (file.read(data.data(), static_cast<std::streamsize>(data.size()))) {
             std::memcpy(force.data(), data.data(), force_size);
             std::memcpy(bits.data(), data.data() + force_size, bits_size);
+            double remainder=0;
+            if(file.read(reinterpret_cast<char*>(&remainder),sizeof(remainder)) && std::isfinite(remainder) && remainder>=0 && remainder<24)
+                travel_distance=remainder;
+            read_spies(file);
+            std::array<char, 4> tag{};
+            std::uint32_t date{};
+            if (file.read(tag.data(), tag.size()) && tag == std::array{'N', 'G', 'T', '1'} &&
+                file.read(reinterpret_cast<char*>(&date), sizeof(date)) && (date >> 16) <= 12)
+                restore_night_month(date);
             write_log("더한 도시 곁 파일을 읽었습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65번 비트 "
                 + std::to_string(nonzero(bits)) + "개).");
             return;
@@ -108,13 +142,36 @@ void read_sidecar(const std::filesystem::path& game) {
 }
 
 using CompleteFn = void (*)(std::uintptr_t);
+using StageFn = std::uint32_t (*)(std::uintptr_t,std::uintptr_t,const char*,int,int,std::uintptr_t);
+StageFn original_stage=nullptr;
+std::uint32_t stage_save(std::uintptr_t archive,std::uintptr_t second,const char* path,int automatic,int deferred,std::uintptr_t sixth){
+    {
+        std::lock_guard lock(distance_mutex);
+        auto& snapshot=distance_snapshots[archive];
+        snapshot.remainder=travel_distance.load();
+        snapshot.night=night_month();
+        snapshot.spies=spy_snapshot(&snapshot.intel);
+    }
+    const auto result=original_stage(archive,second,path,automatic,deferred,sixth);
+    if(result){std::lock_guard lock(distance_mutex);distance_snapshots.erase(archive);}
+    return result;
+}
 CompleteFn original_complete = nullptr;
 void complete_save(std::uintptr_t archive) {
     original_complete(archive);
+    SaveSnapshot saved{};
+    saved.remainder=travel_distance.load();
+    saved.night=night_month();
+    saved.spies=spy_snapshot(&saved.intel);
+    {
+        std::lock_guard lock(distance_mutex);
+        auto snapshot=distance_snapshots.extract(archive);
+        if(!snapshot.empty())saved=std::move(snapshot.mapped());
+    }
     if (*reinterpret_cast<const std::uint32_t*>(archive + 8) != 0) // 저장 실패
         return;
     if (const auto path = archive_path(archive); !path.empty())
-        write_sidecar(path);
+        write_sidecar(path,saved);
 }
 
 using LoadFn = std::uint32_t (*)(std::uintptr_t, int, const char*, int);
@@ -145,14 +202,25 @@ DWORD WINAPI install_later(void*) {
         write_log("더한 도시 곁 파일 훅을 만들지 못했습니다.");
         return 0;
     }
-    MH_EnableHook(reinterpret_cast<void*>(module_base + COMPLETE_SAVE));
-    MH_EnableHook(reinterpret_cast<void*>(module_base + LOAD_SAVE));
+    const auto complete_status=MH_EnableHook(reinterpret_cast<void*>(module_base + COMPLETE_SAVE));
+    const auto load_status=MH_EnableHook(reinterpret_cast<void*>(module_base + LOAD_SAVE));
+    auto* stage=reinterpret_cast<void*>(module_base+STAGE_SAVE);
+    distance_save_ready=complete_status==MH_OK && load_status==MH_OK &&
+        MH_CreateHook(stage,reinterpret_cast<void*>(&stage_save),
+        reinterpret_cast<void**>(&original_stage))==MH_OK && MH_EnableHook(stage)==MH_OK;
+    if (distance_save_ready)
+        write_log(install_city_night(module_base, write_log) ? "야간 도시 준비 완료." : "야간 도시 호출 위치가 일치하지 않습니다.");
     write_log(std::string("더한 도시 곁 파일 훅을 걸었습니다")
         + (*complete == 0xE9 ? "." : "(스크립트 확장 훅을 기다리다 그냥 걸었습니다)."));
     return 0;
 }
 
 } // namespace
+
+void reset_travel_distance(){travel_distance=0;}
+bool travel_save_ready(){return distance_save_ready.load();}
+extern "C" __declspec(dllexport) double S8TravelDistanceRemainder(){return distance_save_ready?travel_distance.load():-1.;}
+extern "C" __declspec(dllexport) void S8StoreTravelDistance(double value){travel_distance=value;}
 
 bool install_city_save(std::uintptr_t module, const Log& log) {
     module_base = module;

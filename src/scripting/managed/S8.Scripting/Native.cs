@@ -255,7 +255,10 @@ internal enum Operation
     HoldChronicleScreen,
     ReadWorkOrderLimit,
     ChooseOfficer,
-    PlayEventTalkWaiting
+    PlayEventTalkWaiting,
+    StartPractice,
+    ExchangeCommand,
+    ShowTalkLines
 }
 
 [StructLayout(LayoutKind.Sequential)]

@@ -40,7 +40,7 @@ void city_change(void *city, std::byte *request) {
   const int kind = scheme_kind;
   scheme_kind = -1;
   auto &amount = *reinterpret_cast<std::int32_t *>(request + 4);
-  const auto city_id = read_native<std::uint16_t>(static_cast<std::byte *>(city) + 8).value_or(0);
+  const auto city_id = read_native<std::uint8_t>(static_cast<std::byte *>(city) + 8).value_or(0);
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (amount >= 0 || city_id < 1 || city_id > native_max_city_id() || !guard || scheme_dispatching) {
     original(city, request);

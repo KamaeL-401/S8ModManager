@@ -201,7 +201,7 @@ namespace {
   }
 } // namespace
 
-BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
   if (reason == DLL_PROCESS_ATTACH) {
     DisableThreadLibraryCalls(module);
     // Data files are changed before the game opens them; only inside the game,
@@ -216,6 +216,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
       CloseHandle(thread);
   } else if (reason == DLL_PROCESS_DETACH) {
     stopping.store(true);
+    if (reserved && in_game) // ExitProcess; a crash or a kill never gets here
+      mark_clean_exit();
   }
   return TRUE;
 }

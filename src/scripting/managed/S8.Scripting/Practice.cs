@@ -1,0 +1,84 @@
+namespace S8.Scripting;
+
+// 하대(Down)·대등(Level)·공대(Up).
+public enum SpeechLevel { Down, Level, Up }
+
+public enum PracticeResult { Failed = 0, Won = 1, Lost = 2, Refused = 3 }
+
+// 원본 교류 대련·토론. 주인공과 상대 사이에 연다. 행동력 차감·보상·기록은 원본이 한다.
+public static unsafe class Practice
+{
+    // 주인공이 치를 행동력. 읽지 못하면 -1.
+    public static int Cost(ushort rival, bool debate)
+    {
+        long cost = Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | 2);
+        return cost >= 0 ? (int)cost : -1;
+    }
+
+    // 원본 대련·토론 수락 판정만 본다. 행동력·대사·기록은 건드리지 않는다.
+    public static bool WouldAccept(ushort rival, bool debate) =>
+        Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | 4) == 1;
+
+    // 게임 작업 안(World.PlayerReady)에서만. 승부가 끝날 때까지 기다린다.
+    // quiet: 원본의 수락·마무리 대사, 명성 외 보상(경험·친밀), 행동력 차감, 승패 기록을 건너뛰고 승부 장면만 연다.
+    public static PracticeResult Start(ushort rival, bool debate, bool quiet = false)
+    {
+        long result = Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | (quiet ? 8 : 0));
+        return result is >= 1 and <= 3 ? (PracticeResult)result : PracticeResult.Failed;
+    }
+}
+
+// 낮 교류 명령띠의 모드 단추 「약속」. 눌리면 PlayerReady 가 PlayerReadyPlace.Exchange 로 온다.
+public static unsafe class ExchangeCommand
+{
+    public static void SetEnabled(bool enabled) => Native.Call(Operation.ExchangeCommand, 0, enabled ? 1 : 2);
+
+    // 지금(마지막으로 「약속」을 누른) 교류 상대 번호. 없으면 0.
+    public static ushort Rival => (ushort)Native.Call(Operation.ExchangeCommand, 0, 0);
+
+    // 「약속」 단추 막기: 막으면 교류 화면의 단추가 비활성이 된다(떠 있는 화면에도 다음 갱신에 적용).
+    public static void SetBlocked(bool blocked) => Native.Call(Operation.ExchangeCommand, blocked ? 1UL : 0, 5);
+
+    // 「약속」 단추의 상태별 그림 여섯 장(G1T, 상태 0~5). 판에 가득 채워 그려진다. 한 번만 받는다.
+    public static bool SetPictures(IReadOnlyList<byte[]> pictures)
+    {
+        if (pictures.Count != 6)
+            return false;
+        var buffer = new List<byte>();
+        foreach (var picture in pictures)
+        {
+            buffer.AddRange(BitConverter.GetBytes(picture.Length));
+            buffer.AddRange(picture);
+        }
+        byte[] data = buffer.ToArray();
+        fixed (byte* pointer = data)
+            return Native.Call(Operation.ExchangeCommand, 0, 4, pointer, (uint)data.Length) == 0;
+    }
+
+    // 원본 대사 분기와 같은 말투: 말하는 쪽이 윗사람이면 하대, 아랫사람이면 공대, 그 밖은 대등.
+    public static SpeechLevel Speech(ushort speaker, ushort listener) =>
+        Native.Call(Operation.ExchangeCommand, (ulong)speaker | (ulong)listener << 16, 3) switch
+        {
+            0 => SpeechLevel.Down,
+            1 => SpeechLevel.Up,
+            _ => SpeechLevel.Level
+        };
+}
+
+// 화자가 바뀌는 여러 줄(최대 10)을 원본 교류 대화 창 하나로 띄우고 닫힐 때까지 기다린다. 게임 작업 안에서만.
+public static unsafe class TalkLines
+{
+    public static bool Show(params (ushort Speaker, string Text)[] lines)
+    {
+        var buffer = new List<byte>();
+        foreach (var (speaker, text) in lines)
+        {
+            buffer.AddRange(BitConverter.GetBytes(speaker));
+            buffer.AddRange(BitConverter.GetBytes(checked((ushort)text.Length)));
+            buffer.AddRange(System.Text.Encoding.Unicode.GetBytes(text));
+        }
+        byte[] data = buffer.ToArray();
+        fixed (byte* pointer = data)
+            return Native.Call(Operation.ShowTalkLines, 0, 0, pointer, (uint)data.Length) > 0;
+    }
+}

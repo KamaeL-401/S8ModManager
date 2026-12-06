@@ -43,6 +43,19 @@ constexpr Access ACCESSES[] = {
 constexpr std::size_t SIDE_STRIDE = 16; // 세력마다 52~67번 자리
 constexpr std::int32_t SIDE_BIAS = -52;  // 곁 배열 칸 = 도시 번호 - 52
 
+// 도시 주인이 바뀐 횟수(뿌리 +0x1EBE00 객체의 +0x8F+도시 번호)도 51번까지만 자리가 있다. 57번부터는 세력 포인터를
+// 망가뜨려 4월·10월 처리에서 튕긴다. 원본은 51번까지만 읽으므로 더한 도시는 세지 않는다.
+// 자리마다 lea rcx,[rax+객체](4) · movzx eax,byte[rcx+0x8F](7). 이어지는 cmp al,0xFF · jae 가 세기를 건너뛴다.
+struct OwnerCount {
+    std::uintptr_t rva;
+    std::array<std::uint8_t, 11> original;
+};
+constexpr OwnerCount OWNER_COUNTS[] = {
+    {0x13336D1, {0x48, 0x8D, 0x0C, 0x38, 0x0F, 0xB6, 0x81, 0x8F, 0, 0, 0}},
+    {0x133502E, {0x48, 0x8D, 0x0C, 0x38, 0x0F, 0xB6, 0x81, 0x8F, 0, 0, 0}},
+    {0x17B4B82, {0x48, 0x8D, 0x0C, 0x18, 0x0F, 0xB6, 0x81, 0x8F, 0, 0, 0}},
+};
+
 std::uint8_t* side = nullptr; // FORCE_LIMIT * SIDE_STRIDE
 
 std::uint8_t rex_b(Reg r) { return r >= R8 ? 1 : 0; }
@@ -53,6 +66,11 @@ bool install_force_city_array(std::uintptr_t module, const Log& log) {
     for (const Access& access : ACCESSES)
         if (std::memcmp(reinterpret_cast<const void*>(module + access.rva), access.original.data(), access.length) != 0) {
             log("세력 도시 배열 자리의 원래 바이트가 다릅니다: " + std::to_string(access.rva));
+            return false;
+        }
+    for (const OwnerCount& count : OWNER_COUNTS)
+        if (std::memcmp(reinterpret_cast<const void*>(module + count.rva), count.original.data(), count.original.size()) != 0) {
+            log("도시 주인 횟수 자리의 원래 바이트가 다릅니다: " + std::to_string(count.rva));
             return false;
         }
     side = static_cast<std::uint8_t*>(
@@ -109,6 +127,23 @@ bool install_force_city_array(std::uintptr_t module, const Log& log) {
         emit({0xFF, 0x25, 0, 0, 0, 0});
         emit_u64(back);
     }
+    std::array<std::uint8_t*, std::size(OWNER_COUNTS)> count_stubs{};
+    for (std::size_t n = 0; n < std::size(OWNER_COUNTS); ++n) {
+        const OwnerCount& count = OWNER_COUNTS[n];
+        const std::uint64_t back = module + count.rva + count.original.size();
+        count_stubs[n] = code;
+        // cmp eax, 51; ja 넘김; 원래 명령 둘; jmp 돌아가기; 넘김: mov al, 0xFF; 돌아가기
+        const std::uint8_t head[]{0x83, 0xF8, LAST_ORIGINAL, 0x77, 13};
+        std::memcpy(code, head, sizeof(head));
+        code += sizeof(head);
+        std::memcpy(code, count.original.data(), count.original.size());
+        code += count.original.size();
+        const std::uint8_t tail[]{0xEB, 2, 0xB0, 0xFF, 0xFF, 0x25, 0, 0, 0, 0};
+        std::memcpy(code, tail, sizeof(tail));
+        code += sizeof(tail);
+        std::memcpy(code, &back, 8);
+        code += 8;
+    }
     // 우회 잇기는 코드가 다 만들어진 뒤 한꺼번에(jmp rel32 + 남는 자리는 nop).
     for (std::size_t n = 0; n < std::size(ACCESSES); ++n) {
         const std::uintptr_t at = module + ACCESSES[n].rva;
@@ -119,6 +154,18 @@ bool install_force_city_array(std::uintptr_t module, const Log& log) {
         std::memcpy(patch.data() + 1, &delta, 4);
         if (!write_code(at, patch.data(), ACCESSES[n].length)) {
             log("세력 도시 배열 우회를 쓰지 못했습니다.");
+            return false;
+        }
+    }
+    for (std::size_t n = 0; n < std::size(OWNER_COUNTS); ++n) {
+        const std::uintptr_t at = module + OWNER_COUNTS[n].rva;
+        std::array<std::uint8_t, 11> patch{};
+        patch.fill(0x90);
+        patch[0] = 0xE9;
+        const auto delta = static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(count_stubs[n]) - static_cast<std::intptr_t>(at + 5));
+        std::memcpy(patch.data() + 1, &delta, 4);
+        if (!write_code(at, patch.data(), patch.size())) {
+            log("도시 주인 횟수 우회를 쓰지 못했습니다.");
             return false;
         }
     }

@@ -1,7 +1,0 @@
-{
-  "id": "s8.pungun.travel",
-  "name": "풍운 · 낙양 외출 시험",
-  "version": "0.0.1",
-  "runtime": "native",
-  "entry": "S8.Pungun.Travel.dll"
-}

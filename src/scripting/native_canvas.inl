@@ -328,6 +328,11 @@ void update_native_canvas(void *city_layout) {
     return;
   }
   if (auto map = map_view_output.load(); map && map->controller.place) {
+    if (map->controller.command) {
+      const int change=map->controller.command(FareHudChange,0);
+      if(change==1 || change==2)
+        dispatch_mod_event(scripting::Event::Click,canvas.owner,change==1?-4:-5);
+    }
     for (const auto &item : canvas.tracked) {
       auto &node = canvas.nodes[item.node];
       int x{}, y{};

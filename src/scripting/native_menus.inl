@@ -22,8 +22,8 @@ struct NativeMenuControl {
 };
 
 static_assert(sizeof(NativeMenuControl) == 0x60);
-ui_detail::Hook menu_factory_hook{}, title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
-ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, city_command_click_hook{},
+ui_detail::Hook title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
+ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, residence_menu_hook{}, exchange_bar_layout_hook{}, exchange_update_hook{}, city_command_click_hook{},
     facility_pad_links_hook{}, facility_pad_first_hook{}, facility_pad_panes_hook{};
 ui_detail::Hook city_command_hover_hook{};
 ui_detail::Hook city_command_update_hook{};
@@ -555,6 +555,10 @@ const wchar_t *construction_reason(void *button);
 std::uint8_t construction_menu(void *button);
 void steer_city_spare(void *panel);
 void refresh_city_site(void *layout);
+void refresh_night_facility(void *layout);
+// City gate command 0x5A dispatches to the personal outing state (13).
+constexpr std::uint16_t city_outing_command = 0x5A;
+bool city_facilities_at_night();
 extern void *city_updating;
 
 // 도시정보 「기본」 쪽(칸 표 2700508, 50칸). 2026-11-26 칸 표 기록으로 본 배치(쪽 좌표, 줄 간격 40):
@@ -585,8 +589,7 @@ template <class T> std::optional<T> menu_read(const void *address) {
   return value;
 }
 
-void city_basic_controls(void *group, const NativeMenuControl *controls, int count, void *parent,
-                         void (*original)(void *, const NativeMenuControl *, int, void *)) {
+void city_basic_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
   std::array<NativeMenuControl, city_basic_count> laid;
   std::copy_n(controls, laid.size(), laid.begin());
   laid[12].height -= city_basic_row;
@@ -599,7 +602,7 @@ void city_basic_controls(void *group, const NativeMenuControl *controls, int cou
   laid[city_spent_rule].y = laid[9].y + city_basic_row;
   laid[city_spent_label].y = laid[10].y + city_basic_row;
   laid[city_spent_value].y = laid[11].y + city_basic_row;
-  original(group, laid.data(), count, parent);
+  s8_build_menu_controls(group, laid.data(), count, parent);
 
   // 칸 묶음(1D13E60): +0 칸 표 사본, +8 만든 칸 목록, +0x10 칸 수. 칸 목록은 원본 안에서 다 채워진다.
   city_private_row = {};
@@ -637,8 +640,7 @@ const wchar_t *city_private_text(void *pane, const wchar_t *text) {
 }
 
 void native_menu_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
-  const auto original =
-      reinterpret_cast<void (*)(void *, const NativeMenuControl *, int, void *)>(menu_factory_hook.original);
+  const auto original = &s8_build_menu_controls;
   if (!parent) {
     original(group, controls, count, parent);
     return;
@@ -647,7 +649,7 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
   // a save: the trait mod must publish its custom traits before the save is read.
   const auto type = native_field<std::uintptr_t>(parent, 0) - native_ui_module;
   if (type == city_basic_page && count == city_basic_count) {
-    city_basic_controls(group, controls, count, parent, original);
+    city_basic_controls(group, controls, count, parent);
     return;
   }
   // The work-support window and the governor's work-order window get slots for their research cards.
@@ -675,21 +677,30 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
     return;
   }
   if (type == 0x2590970 && count == 8) {
+    EditWindowTrace trace("원본 편집창 생성", parent);
+    log_trait(L"주인공 편집: 창 생성 시작");
     const bool ready = ensure_application(true);
     original(group, controls, count, parent);
     if (ready)
       bind_native_window(parent);
+    log_trait(ready ? L"주인공 편집: 창 등록 완료" : L"주인공 편집: 원본 창 생성 완료, 모드 미등록");
     return;
   }
 
-  const auto surface = type == 0x271EB28 && count == 6   ? MenuSurface::TitleEdit
-                       : type == 0x271EDC0 && count == 6 ? MenuSurface::InGameEdit
-                                                         : MenuSurface::Function;
-  if (!((type == 0x271EB28 || type == 0x271EDC0) && count == 6) && !(type == 0x2701888 && count == 13)) {
+  // The 1.15 title editor inserts its marriage-officer button at index 4,
+  // shifting both item editors. Mod registrations refer to the original indices.
+  const bool marriage_editor = type == 0x271EB28 && count == 7 &&
+                               controls[4].text_id % 0x10000 == 0xFFFF && controls[4].text &&
+                               std::wstring_view(controls[4].text) == L"범용무장편집";
+  const bool title_edit = type == 0x271EB28 && (count == 6 || marriage_editor);
+  const bool game_edit = type == 0x271EDC0 && count == 6;
+  if (!title_edit && !game_edit && !(type == 0x2701888 && count == 13)) {
     ensure_application();
     original(group, controls, count, parent);
     return;
   }
+  const auto surface = title_edit ? MenuSurface::TitleEdit : game_edit ? MenuSurface::InGameEdit : MenuSurface::Function;
+  const auto layout_index = [marriage_editor](int index) { return index + (marriage_editor && index >= 4); };
   if (!ensure_application(true)) {
     original(group, controls, count, parent);
     return;
@@ -708,14 +719,14 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
   extended[0].height += spacing * static_cast<int>(additions.size());
   for (int i = 1; i < count; ++i)
     for (const auto *item : additions)
-      if (i > item->insert_after)
+      if (i > layout_index(item->insert_after))
         extended[i].y += spacing;
 
   for (std::size_t i = 0; i < additions.size(); ++i) {
     auto &item = *additions[i];
-    auto control = controls[item.template_id];
+    auto control = controls[layout_index(item.template_id)];
     control.x = controls[1].x;
-    control.y = controls[item.insert_after].y + spacing;
+    control.y = controls[layout_index(item.insert_after)].y + spacing;
     for (std::size_t earlier = 0; earlier < i; ++earlier)
       if (additions[earlier]->insert_after <= item.insert_after)
         control.y += spacing;
@@ -854,6 +865,13 @@ void native_tavern_commands(void *layout, void *city) {
   append_facility_commands(layout, MenuSurface::Tavern, 0xFF10);
 }
 
+// 자택·여관(시설 9, 0x1606070). 본거지면 자택, 타지면 여관이다. 모드 메뉴는 0xFF28~0xFF2F.
+constexpr int residence_first_id = 0xFF28;
+void native_residence_commands(void *layout, void *city) {
+  reinterpret_cast<void (*)(void *, void *)>(residence_menu_hook.original)(layout, city);
+  append_facility_commands(layout, MenuSurface::Residence, residence_first_id);
+}
+
 // 공방(시설 6). Scripted_World_Events.md 의 시설 번호표 참조.
 void native_workshop_commands(void *layout, void *city) {
   reinterpret_cast<void (*)(void *, void *)>(workshop_menu_hook.original)(layout, city);
@@ -978,6 +996,12 @@ void native_city_command_hovered(void *callback, void **argument) {
   if (!listed)
     return;
   const int command = native_field<std::uint16_t>(button, 0x288);
+  if (command == city_outing_command && city_facilities_at_night()) {
+    auto *vtable = native_field<std::uintptr_t *>(strip, 0);
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x240 / 8])(strip, L"야간에는 외출할수 없습니다.");
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(strip, true);
+    return;
+  }
   if (command == construction_button_id) {
     const bool enabled = (native_field<std::uint32_t>(button, 0x40) & 4) != 0;
     const wchar_t *reason = construction_reason(button);
@@ -1013,6 +1037,8 @@ void native_city_command_clicked(void *callback, void **argument) {
     return;
   }
   const auto id = native_field<std::uint16_t>(button, 0x288);
+  if (id == city_outing_command && city_facilities_at_night())
+    return;
   work_command_pressed();
   if (id == construction_button_id) {
     if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
@@ -1030,6 +1056,11 @@ void native_city_command_clicked(void *callback, void **argument) {
     facility_menu_held.store(menu, std::memory_order_release);
     set_command_menu_shown(menu, false);
     pending_title_request = id;
+    return;
+  }
+  if (id >= residence_first_id && id < residence_first_id + 8) {
+    if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
+      dispatch_menu_action(MenuSurface::Residence, id);
     return;
   }
   if (id >= 0xFF00 && id < 0xFF20) {
@@ -1105,7 +1136,7 @@ std::uintptr_t call_with_mod_pad_buttons(const ui_detail::Hook &hook, void *layo
     if (void *button = native_field<void *>(menu, 0x1A0 + slot * sizeof(void *))) {
       auto &id = native_field<std::uint16_t>(button, 0x288);
       saved[slot] = id;
-      if (id >= 0xFF00 && id <= construction_button_id)
+      if ((id >= 0xFF00 && id <= construction_button_id) || (id >= residence_first_id && id < residence_first_id + 8))
         id = 0xA5;
     }
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(hook.original)(
@@ -1162,6 +1193,7 @@ void native_city_command_updated(void *layout) {
   reinterpret_cast<void (*)(void *)>(city_command_update_hook.original)(layout);
   city_updating = nullptr;
   refresh_city_site(layout);
+  refresh_night_facility(layout);
   void *held = facility_menu_held.load(std::memory_order_acquire);
   if (held && native_field<void *>(layout, 0x1D8) == held &&
       native_field<std::uintptr_t>(layout, 0) == native_ui_module + 0x25E5250) {
@@ -1239,6 +1271,24 @@ void native_menu_navigation(void *layout, void *output) {
   }
 }
 
+// exchange_promise.inl(뒤에 포함)의 교류 명령띠 훅.
+void native_exchange_bar_layout(void *layout);
+std::uint64_t native_exchange_update(void *state, void *second, void *third, void *fourth);
+// practice_quiet.inl 의 조용한 대결 훅.
+extern ui_detail::Hook quiet_talk_hook, quiet_intimacy_hook, quiet_experience_hook, quiet_notice_hook,
+    quiet_scene_line_hook, quiet_cost_hook;
+std::uint64_t quiet_talk(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                         std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+std::uint64_t quiet_intimacy(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                             std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+std::uint64_t quiet_experience(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                               std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+std::uint64_t quiet_notice(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                           std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+std::uint64_t quiet_scene_line(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                               std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+void quiet_cost(void *, void *, std::uint64_t);
+
 bool install_native_menu_hooks() {
   struct Binding {
     std::uintptr_t rva;
@@ -1246,13 +1296,32 @@ bool install_native_menu_hooks() {
     ui_detail::Hook *hook;
   };
 
-  const Binding bindings[]{{0x1D13E60, reinterpret_cast<void *>(&native_menu_controls), &menu_factory_hook},
+  // V1.15 changes the first five bytes for grade editing and the next five for display.
+  // Both paths rejoin with the same four registers saved. Bind once at that continuation
+  // so the cheat can install or restore either option while the manager is active.
+  constexpr std::uintptr_t after_cheat = 0x1D13E6A;
+  constexpr std::uint8_t saved_registers[]{0x41, 0x55, 0x41, 0x56, 0x41, 0x57}; // push r13, r14, r15
+  if (std::memcmp(reinterpret_cast<const void *>(native_ui_module + after_cheat), saved_registers,
+                  sizeof(saved_registers)) != 0) {
+    log_trait(L"메뉴 생성 함수 연결 실패: 통합치트 뒤의 게임 코드가 다릅니다");
+    return false;
+  }
+  const Binding bindings[]{{after_cheat, reinterpret_cast<void *>(&s8_menu_factory_after_cheat), &s8_menu_factory_hook},
                            {0x76EC40, reinterpret_cast<void *>(&native_title_menu_clicked), &title_menu_hook},
                            {0x76E930, reinterpret_cast<void *>(&native_edit_menu_clicked), &edit_menu_hook},
                            {0x744990, reinterpret_cast<void *>(&native_function_menu_clicked), &function_menu_hook},
                            {0x16094B0, reinterpret_cast<void *>(&native_palace_commands), &palace_menu_hook},
                            {0x1605E20, reinterpret_cast<void *>(&native_shrine_commands), &shrine_menu_hook},
                            {0x16066D0, reinterpret_cast<void *>(&native_tavern_commands), &tavern_menu_hook},
+                           {0x1606070, reinterpret_cast<void *>(&native_residence_commands), &residence_menu_hook},
+                           {0x187A250, reinterpret_cast<void *>(&native_exchange_bar_layout), &exchange_bar_layout_hook},
+                           {0x1865800, reinterpret_cast<void *>(&native_exchange_update), &exchange_update_hook},
+                           {0xB3E80, reinterpret_cast<void *>(&quiet_talk), &quiet_talk_hook},
+                           {0x17ACE20, reinterpret_cast<void *>(&quiet_intimacy), &quiet_intimacy_hook},
+                           {0x17B2F20, reinterpret_cast<void *>(&quiet_experience), &quiet_experience_hook},
+                           {0x1565F40, reinterpret_cast<void *>(&quiet_notice), &quiet_notice_hook},
+                           {0xFD60, reinterpret_cast<void *>(&quiet_scene_line), &quiet_scene_line_hook},
+                           {0x1856970, reinterpret_cast<void *>(&quiet_cost), &quiet_cost_hook},
                            {0x1607BA0, reinterpret_cast<void *>(&native_workshop_commands), &workshop_menu_hook},
                            {0x182FF30, reinterpret_cast<void *>(&native_recruitment_update), &recruitment_update_hook},
                            {0x1830470, reinterpret_cast<void *>(&native_recruitment_close), &recruitment_close_hook},

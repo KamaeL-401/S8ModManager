@@ -1,0 +1,13 @@
+#pragma once
+
+#include "mid_hook.h"
+#include "city_expansion.h"
+#include <array>
+
+namespace s8::pungun::cities {
+bool is_city_night();
+bool city_night_camera_active();
+bool prepare_night_lighting(std::uintptr_t module, const Log& log, std::array<MidHook, 4>& hooks);
+void enable_night_lighting();
+void install_night_materials(const Log& log);
+}

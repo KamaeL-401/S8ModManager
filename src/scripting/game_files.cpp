@@ -525,13 +525,20 @@ namespace s8::scripting {
       if (skipped.manifest.runtime == ModRuntime::Native)
         log(wide(skipped.manifest.id) + L": " + skipped.reason, L"[네이티브] ");
     for (const auto &mod : selection.active) {
-      if (mod.runtime != ModRuntime::Native)
-        continue;
-      const auto path = mod.directory / mod.entry;
-      const bool loaded = LoadLibraryExW(path.c_str(), nullptr,
-                                         LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) != nullptr;
-      log(wide(mod.id) + (loaded ? L": 불러왔습니다." : L": 불러오지 못했습니다(오류 " + std::to_wstring(GetLastError()) + L")."),
-          L"[네이티브] ");
+      auto load = [&](const std::wstring &entry) {
+        const auto path = mod.directory / entry;
+        const auto module = LoadLibraryExW(path.c_str(), nullptr,
+                                           LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        const auto error = module ? ERROR_SUCCESS : GetLastError();
+        log(wide(mod.id) + L"/" + entry + (module ? L": 불러왔습니다." : L": 오류 " + std::to_wstring(error)),
+            L"[네이티브] ");
+        return module != nullptr;
+      };
+      if (mod.runtime == ModRuntime::Native)
+        load(mod.entry);
+      for (const auto &entry : mod.native_entries)
+        if (!load(entry))
+          break;
     }
   }
 

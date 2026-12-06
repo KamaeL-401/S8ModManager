@@ -2,7 +2,7 @@
 #pragma once
 
 // 도시 표(root+0x546808)를 가리키는 4바이트 변위. end 는 표 끝(다음 표 시작 0x5469A8)을 가리킨다.
-inline constexpr TableSite TABLE_SITES[347]{
+inline constexpr TableSite TABLE_SITES[346]{
     {0xcde46, 0x546808, TableKind::Slot},
     {0x593a47, 0x546808, TableKind::Slot},
     {0x594320, 0x546808, TableKind::Slot},
@@ -153,7 +153,6 @@ inline constexpr TableSite TABLE_SITES[347]{
     {0x184dac3, 0x546898, TableKind::Slot},
     {0x189b0a6, 0x546808, TableKind::Slot},
     {0x18d2577, 0x546808, TableKind::Slot},
-    {0x1980f93, 0x546808, TableKind::Slot},
     {0x1b45955, 0x546808, TableKind::Slot},
     {0x1b49c1c, 0x546808, TableKind::Slot},
     {0x1b49ca4, 0x546808, TableKind::Slot},
@@ -353,7 +352,7 @@ inline constexpr TableSite TABLE_SITES[347]{
 };
 
 // 도시 번호 경계 비교의 1바이트 즉값(0x32: 번호-1 <= 50, 0x34: 번호 < 52).
-inline constexpr BoundSite BOUND_SITES[619]{
+inline constexpr BoundSite BOUND_SITES[617]{
     {0xcde2f, 0x32},
     {0xcde38, 0x34},
     {0x593a2c, 0x32},
@@ -586,8 +585,6 @@ inline constexpr BoundSite BOUND_SITES[619]{
     {0x189b098, 0x34},
     {0x18d2562, 0x32},
     {0x18d256c, 0x34},
-    {0x1980f83, 0x32},
-    {0x1980f8c, 0x34},
     {0x1b4593e, 0x32},
     {0x1b45947, 0x34},
     {0x1b49c90, 0x32},

@@ -23,7 +23,8 @@ public sealed record MonthChangedInfo(ulong SessionId, GameDate Previous, GameDa
 public sealed record CouncilEnteredInfo(ulong SessionId, GameDate Date);
 
 // CouncilEntry: after the council's entrance reports, before its command menu. CouncilMenu: the menu is up.
-public enum PlayerReadyPlace { City, CouncilEntry, War, CouncilMenu }
+// Exchange: 낮 교류 화면(모드 「약속」 단추를 눌렀거나 그 화면에서 다시 청했을 때).
+public enum PlayerReadyPlace { City, CouncilEntry, War, CouncilMenu, Exchange }
 
 // A march about to be carried out. TargetCity and Commander are 0 where the game gave none (the player's own
 // march comes without a commander; MarchEnded never carries one).

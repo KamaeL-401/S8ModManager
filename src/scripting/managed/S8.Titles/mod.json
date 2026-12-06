@@ -4,6 +4,7 @@
   "version": "1.1.8",
   "apiVersion": 23,
   "runtime": "jit",
+  "nativeEntries": ["S8.Pungun.Cities.dll", "S8.Pungun.Travel.dll"],
   "entry": "S8.Titles.dll",
   "type": "S8.Titles.TitleMod",
   "gameFiles": [

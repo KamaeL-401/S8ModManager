@@ -243,6 +243,7 @@ public sealed partial class TitleMod : ScriptMod
         recruitmentMenu = AddMenu(MenuSurface.Tavern, "사병 모집", OpenPrivateRecruitment, templateId: 0, insertAfter: 0);
         trainingMenu = AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
         RegisterMatchmaking();
+        RegisterDuelPromise();
         fundingMenu = AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
         RefreshTitleMenus(null);
         OfficerDetailsTab.Register("위명");
@@ -253,7 +254,14 @@ public sealed partial class TitleMod : ScriptMod
         RegisterSchemeOperations();
         AddMenu(MenuSurface.TitleEdit, "이상위명 편집", OpenIdealEditor);
         World.MonthChanged += RefreshOtherOfficerTitles;
+        World.MonthChanged += RequestSpyReport;
+        World.CouncilEntered += OnSpyCouncil;
+        World.PlayerReady += OnSpyReady;
         World.PlayerReady += RunMatchmaking;
+        World.PlayerReady += RunTavernDuel;
+        World.PlayerReady += RunExchangePromise;
+        World.SessionStarted += RefreshExchangePromiseOnSession;
+        World.MonthChanged += RefreshExchangePromiseOnMonth;
         World.MonthChanged += PublishDeployablePrivatesOnMonthChange;
         World.MonthChanged += ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered += ApplySeasonalDefenseOnCouncilEntry;
@@ -312,7 +320,14 @@ public sealed partial class TitleMod : ScriptMod
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();
         World.MonthChanged -= RefreshOtherOfficerTitles;
+        World.MonthChanged -= RequestSpyReport;
+        World.CouncilEntered -= OnSpyCouncil;
+        World.PlayerReady -= OnSpyReady;
         World.PlayerReady -= RunMatchmaking;
+        World.PlayerReady -= RunTavernDuel;
+        World.PlayerReady -= RunExchangePromise;
+        World.SessionStarted -= RefreshExchangePromiseOnSession;
+        World.MonthChanged -= RefreshExchangePromiseOnMonth;
         World.MonthChanged -= PublishDeployablePrivatesOnMonthChange;
         World.MonthChanged -= ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered -= ApplySeasonalDefenseOnCouncilEntry;
@@ -1036,7 +1051,10 @@ public sealed partial class TitleMod : ScriptMod
             if (value == (int)MenuSurface.Tavern && World.SessionId != 0)
                 RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey));
             if (value == (int)MenuSurface.Tavern)
+            {
                 RefreshMatchmakingMenu();
+                RefreshTavernDuelMenu();
+            }
             return;
         }
 

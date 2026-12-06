@@ -1,5 +1,8 @@
 #include "city_links.h"
 #include "city_music.h"
+#include "city_save.h"
+#include "city_night.h"
+#include "spy_missions.h"
 
 #include "city_bitmask.h"
 #include "force_cities.h"
@@ -12,6 +15,7 @@
 #include <MinHook.h>
 
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -59,6 +63,7 @@ using ScenarioFn = std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintp
 
 std::uintptr_t game = 0;
 std::vector<CityDefinition> cities;
+std::array<std::atomic<int>, MAX_EXTRA> region_sources{};
 std::vector<wchar_t*> name_texts;
 Log write;
 ScenarioFn original_new = nullptr;
@@ -288,6 +293,9 @@ void restore_cities(bool new_game) {
         }
     }
     if (new_game) {
+        reset_travel_distance();
+        restore_night_month(0);
+        restore_spies({});
         reset_force_city_array();
         reset_city_bitmask();
     }
@@ -355,6 +363,10 @@ std::vector<CityDefinition> load_city_definitions(const std::filesystem::path& f
 bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> definitions, const Log& log) {
     game = module;
     cities = std::move(definitions);
+    for (std::size_t i = 0; i < cities.size() && i < region_sources.size(); ++i) {
+        const auto donor = cities[i].kind_from; // Also supplies this city's province.
+        region_sources[i].store(donor > 0 && donor < FIRST_EXTRA ? donor : 0);
+    }
     write = log;
     const MH_STATUS initialized = MH_Initialize();
     if (initialized != MH_OK && initialized != MH_ERROR_ALREADY_INITIALIZED)
@@ -380,6 +392,10 @@ bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> defin
         return false;
     }
     return true;
+}
+
+extern "C" __declspec(dllexport) int S8CityRegionSource(int id) {
+    return id >= FIRST_EXTRA && id < FIRST_EXTRA + MAX_EXTRA ? region_sources[id - FIRST_EXTRA].load() : 0;
 }
 
 } // namespace s8::pungun::cities

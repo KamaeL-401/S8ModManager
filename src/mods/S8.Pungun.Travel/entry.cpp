@@ -18,14 +18,18 @@
 namespace travel {
 namespace fs=std::filesystem;
 using namespace s8::pungun::cities;
-MapController prepare(const fs::path&,int,int,int,const std::array<bool,66>&,const std::vector<Wanderer>&,unsigned);
+MapController prepare(const fs::path&,int,int,int,const std::array<bool,66>&,const std::vector<TravelOfficer>&,unsigned);
+TravelOfficer meeting_officer();
 int reached();
+void offer_distance_fare(double,int);
+bool distance_fare_active();
+void advance_distance_fare(int,void(*)(int,double));
 void farewell(bool);
 extern std::atomic<int> talkTo;
 extern std::atomic<int> requests;
 extern std::atomic<bool> asked,menu;
 extern std::atomic<bool> roadEvents;
-extern std::atomic<int> roadStop;
+extern std::atomic<int> roadStop,guardCity;
 fs::path root;
 uintptr_t base;
 template<class T=uintptr_t>T field(uintptr_t ptr,int offset){
@@ -69,6 +73,31 @@ template<class F> F cities(const char* name){
 void play_music(int track){if(auto play=cities<void(*)(int)>("S8PlayOutingMusic"))play(track);}
 int loads(){auto count=cities<int(*)()>("S8ScenarioLoads");return count?count():0;}
 static bool arriving=false;
+static std::atomic<bool> distanceCostHooked=false;
+static void (*storeDistance)(double);
+struct PaidArrival {uintptr_t world=0,player=0,target=0;int generation=0;};
+static PaidArrival paidArrival;
+void settle_distance(int cost,double carry){
+    if(cost){
+        reinterpret_cast<void(*)(uintptr_t,int)>(base+0x16f6290)(pending.player,-cost);
+        auto& spent=*reinterpret_cast<unsigned short*>(pending.world+0x5bc4);
+        spent=static_cast<unsigned short>(std::min(65535,int(spent)+cost));
+    }
+    storeDistance(carry);
+}
+void mark_paid_arrival(const Pending& trip,uintptr_t target){
+    if(distance_fare_active())paidArrival={trip.world,trip.player,target,trip.loads};
+}
+void entry_cost(uintptr_t player,unsigned char action,unsigned char alternate,int fallback){
+    const auto ticket=paidArrival;
+    const auto world=field(base,0x2e98bc8);
+    if(action==24 && ticket.player==player && ticket.world==world && ticket.target &&
+       field(world,0xe0)==player && field(world,0xf0)==ticket.target && loads()==ticket.generation){
+        paidArrival={};
+        return;
+    }
+    reinterpret_cast<void(*)(uintptr_t,unsigned char,unsigned char,int)>(base+0x175bac0)(player,action,alternate,fallback);
+}
 struct ArrivalRoll {
     uintptr_t world=0,player=0;
     int from=0,to=0,generation=0;
@@ -192,27 +221,63 @@ void fade(bool bright){
 }
 int darkness(){return field<int>(reinterpret_cast<uintptr_t(*)()>(base+0xf740)(),8);}
 
-// 여행하는 재야 장수. 미발견·사망 장수와 4000번 뒤의 연의전 인물은 뺀다.
-constexpr int wanderer=10,last_officer=4000;
-constexpr size_t most_wanderers=64;
+// 원본 신분 표(TitleTravelHud.RoleNames). 군주·도독·태수·군사와 방랑군은 직책을 유지한다.
+constexpr int regularOfficerRole=7,freeOfficerRole=10,last_officer=4000;
+constexpr size_t maxTravelOfficers=64;
 uintptr_t officer(uintptr_t world,int id){return field(world,0x21bdf0+id*8);}
-bool wandering(uintptr_t person){
-    return person && reinterpret_cast<bool(*)(uintptr_t)>(field(field(person,0),0x48))(person) &&
-        reinterpret_cast<unsigned char(*)(uintptr_t)>(base+0x17126c0)(person)==wanderer;
-}
-std::vector<Wanderer> wanderers(uintptr_t world,uintptr_t player,const std::array<bool,66>& cities,unsigned seed){
-    std::vector<std::pair<unsigned,Wanderer>> found;
-    for(int id=1;id<=last_officer;++id){
-        const auto person=officer(world,id);
-        if(person==player || !wandering(person))continue;
-        const int home=city(field(person,0x20));
-        if(home>0 && home<int(cities.size()) && cities[home])
-            found.push_back({(unsigned(id)*2654435761u)^(seed*40503u),{id,home,field<unsigned char>(person,0x81)==2}});
+TravelOfficer travel_officer(uintptr_t world,uintptr_t person,int id){
+    if(!person || !reinterpret_cast<bool(*)(uintptr_t)>(field(field(person,0),0x48))(person))return {};
+    const int role=reinterpret_cast<unsigned char(*)(uintptr_t)>(base+0x17126c0)(person);
+    const auto home=field(person,0x20);
+    if(!home || (role!=freeOfficerRole && role!=regularOfficerRole))return {};
+    int forceId=0;
+    if(role==regularOfficerRole){
+        const auto force=field(person,0x18),district=field(home,0x90);
+        if(!force || field(district,0x10)!=force || field(home,0x98)==person ||
+           field(district,0x20)==person || field(force,0xc0)==person)return {};
+        // 확정 내정·단련 명령(work_research_tab.inl)과 장수 이동 제한(ai_movable).
+        if(field<unsigned char>(person,0x351) || field<unsigned char>(person,0x352) ||
+           field<unsigned char>(person,0x370))return {};
+        // 원본 17A81EC의 예약 장수 8자리. AI 전속 판정 전체(17A8010)를 쓰면
+        // 17A55C0에서 주인공 소속 도시의 동료까지 개인 여행을 못 하게 된다.
+        for(int slot=0;slot<8;++slot)
+            if(field(world,0x1ecf60+slot*8)==person)return {};
+        forceId=field<unsigned char>(force,8);
+        if(!forceId)return {};
     }
-    std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){return a.first<b.first;});
-    std::vector<Wanderer> chosen;
-    for(size_t i=0;i<std::min(found.size(),most_wanderers);++i)chosen.push_back(found[i].second);
+    return {id,city(home),field<unsigned char>(person,0x81)==2,forceId};
+}
+std::vector<TravelOfficer> travel_roster(uintptr_t world,uintptr_t player,const std::array<bool,66>& cities,unsigned seed){
+    std::vector<std::pair<unsigned,TravelOfficer>> found;
+    const auto trip=travel::cities<int(*)(int,int*,int*,int*)>("S8SpyTrip");
+    for(int id=1;id<=5200;++id){
+        const auto person=officer(world,id);
+        if(!person)continue;
+        int origin=0,issued=0,progress=0;
+        const int target=trip?trip(id,&origin,&issued,&progress):0;
+        if(target>0 && target<int(cities.size()) && cities[target] && origin>0 && origin<int(cities.size()) && cities[origin]){
+            TravelOfficer spy{id,origin,field<unsigned char>(person,0x81)==2,
+                field<unsigned char>(field(person,0x18),8),target,issued,progress};
+            found.push_back({unsigned(id),spy});
+            continue;
+        }
+        if(person==player || id>last_officer)continue;
+        const auto candidate=travel_officer(world,person,id);
+        if(candidate.home>0 && candidate.home<int(cities.size()) && cities[candidate.home])
+            found.push_back({(unsigned(id)*2654435761u)^(seed*40503u),candidate});
+    }
+    std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){
+        if(bool(a.second.spyTarget)!=bool(b.second.spyTarget))return a.second.spyTarget!=0;
+        return a.first<b.first;
+    });
+    std::vector<TravelOfficer> chosen;
+    for(size_t i=0;i<std::min(found.size(),maxTravelOfficers);++i)chosen.push_back(found[i].second);
     return chosen;
+}
+
+bool same_traveller(uintptr_t person,int id){
+    const auto planned=meeting_officer();
+    return planned.id==id && id>0 && travel_officer(pending.world,person,id)==planned;
 }
 
 // 도시 화면의 정보 줄·의뢰 창·조작 안내. 교류 화면에도 같은 줄이 있어 원본도 교류 동안 감춘다.
@@ -221,11 +286,13 @@ void show_city_info(uintptr_t task,bool visible){
 }
 // 게임의 교류 화면을 지도 위에 올린다. 어두운 화면에서 부르면 게임이 스스로 밝히고, 마치면 어둡게 하고 돌아온다.
 void open_talk(){
-    const auto person=officer(pending.world,talkTo.load());
+    const int id=talkTo.load();
+    const auto person=officer(pending.world,id);
     const auto personal=pending.phase;
-    if(!wandering(person) || strncmp(reinterpret_cast<const char*>(personal+0x71),"UserPersonalPhaseGameState",26)){
+    const bool eligible=same_traveller(person,id);
+    if(!eligible || !personal || strncmp(reinterpret_cast<const char*>(personal+0x71),"UserPersonalPhaseGameState",26)){
         log("talk-unavailable",pending.hero,pending.from,talkTo.load());
-        fade(true);pending.talk=Pending::None;farewell(false);return;
+        fade(true);pending.talk=Pending::None;farewell(!eligible);return;
     }
     lower_requests();
     show_city_info(pending.task,false);
@@ -271,7 +338,8 @@ void menus(Registers&) noexcept {
     if(!covered && pending.talk==Pending::Over){
         pending.talk=Pending::None;
         log("talk-over",pending.hero,pending.from,talkTo.load());
-        farewell(!wandering(officer(pending.world,talkTo.load())));
+        const int id=talkTo.load();
+        farewell(!same_traveller(officer(pending.world,id),id));
         play_music(outing_music);
         fade(true);
     }
@@ -285,21 +353,28 @@ using PlayEvent=void(*)(unsigned short,bool);
 static DrawEvents drawEvents;
 static PlayEvent playEvent;
 static void (*clearEventContext)(uintptr_t);
+static void (*cityInfo)(uintptr_t,bool)=show_city_info;
+static int (*roadFadeState)()=darkness;
+static void (*roadFade)(bool)=fade;
 constexpr unsigned short gateGuardEvent=350;
 // Set only around the native timing-6 candidate selection. Nested event draws
 // during a scene use the original dispatcher.
 static thread_local bool selectingRoad=false;
-void road_event(unsigned short id,bool mode){
-    if(!selectingRoad || !pending.rolling){playEvent(id,mode);return;}
-    if(id==gateGuardEvent){pending.gateGuard=true;return;}
+void road_scene(unsigned short id,bool mode){
     if(!pending.sceneShown){
         pending.sceneShown=true;
         lower_requests();
+        cityInfo(pending.task,false);
         pending.show(false);
     }
     log("road-event",pending.hero,pending.sampledCity,id);
-    selectingRoad=false;
     playEvent(id,mode);
+}
+void road_event(unsigned short id,bool mode){
+    if(!selectingRoad || !pending.rolling){playEvent(id,mode);return;}
+    if(id==gateGuardEvent){pending.gateGuard=true;return;}
+    selectingRoad=false;
+    road_scene(id,mode);
     selectingRoad=pending.rolling;
 }
 int arrival_events(unsigned char timing,unsigned char mode,int arg){
@@ -323,17 +398,25 @@ void road_encounter(int to){
     const auto a=pending;
     const auto ctx=field(base,0x2ea65b8);
     if(!ctx || !same_outing(a) || !ready(a.world,a.player) || city(field(a.world,a.table+to*8))!=to){
+        guardCity=0; // 미룬 문지기는 입성할 때 나온다.
         roadStop=0;
         return;
     }
+    const bool atGate=a.gateGuard && a.sampledCity==to; // 길에서 뽑힌 문지기가 기다리는 성문에 닿았다.
     pending.rolling=true;
+    pending.sceneShown=false;
     pending.sampledCity=to;
     pending.sampledMonth=month(a.world);
     clearEventContext(ctx+0x110);
     *reinterpret_cast<unsigned char*>(ctx+0x124)=static_cast<unsigned char>(to);
-    selectingRoad=true;
-    drawEvents(6,0,0);
-    selectingRoad=false;
+    if(atGate){
+        pending.gateGuard=false;
+        road_scene(gateGuardEvent,true);
+    }else{
+        selectingRoad=true;
+        drawEvents(6,0,0);
+        selectingRoad=false;
+    }
     // A native scene can yield to the system menu or even reload the game.
     if(pending.task!=a.task)return;
     if(loads()!=a.loads || field(base,0x2e98bc8)!=a.world){
@@ -342,6 +425,7 @@ void road_encounter(int to){
         return;
     }
     if(field(base,0x2ea65b8)==ctx)clearEventContext(ctx+0x110);
+    if(pending.sceneShown && phase()==a.phase)cityInfo(a.task,true);
     if(!same_outing(a) || phase()!=a.phase || month(a.world)!=pending.sampledMonth){
         if(phase()==a.phase)lower_requests(); else raised={};
         if(field<int>(a.task,0x50)==6)*reinterpret_cast<int*>(a.task+0x50)=2;
@@ -356,6 +440,7 @@ void road_encounter(int to){
     if(field<unsigned char>(a.world,0x1ed59e)){
         lower_requests();
         arrivalRoll={a.world,a.player,a.from,to,a.loads,pending.gateGuard,pending.sampledMonth};
+        mark_paid_arrival(a,field(a.world,a.table+to*8));
         pending={};
         roadStop=0;
         a.stop();
@@ -365,8 +450,16 @@ void road_encounter(int to){
         *reinterpret_cast<int*>(a.task+0x50)=3;
         return;
     }
-    if(pending.sceneShown){raise_requests(a.task);a.show(true);}
-    log(pending.gateGuard?"road-guard-deferred":"road-draw-finished",a.hero,a.from,to);
+    if(pending.sceneShown){
+        raise_requests(a.task);
+        a.show(true);
+        // The stock scene may leave the global screen black for its caller.
+        // The outing replaces that caller's city transition with this map.
+        const int state=roadFadeState();
+        if(state==0 || state==1 || state==4)roadFade(true);
+    }
+    log(atGate?"road-guard-finished":pending.gateGuard?"road-guard-deferred":"road-draw-finished",a.hero,a.from,to);
+    guardCity=pending.gateGuard?to:0;
     pending.rolling=false;
     roadStop=0;
 }
@@ -383,6 +476,8 @@ void depart(Registers& r) noexcept {
         if(pending.rolling)return;
         const int code=pending.poll();
         if(!code){
+            if(storeDistance && task==pending.task && state==6 && same_outing(pending))
+                advance_distance_fare(field<unsigned char>(pending.player,0xee),settle_distance);
             if(asked && task==pending.task && state==6)open_requests(task,pending.player);
             else if(const int to=roadStop.load();to && task==pending.task && state==6 && !menu && !asked)
                 road_encounter(to);
@@ -402,6 +497,7 @@ void depart(Registers& r) noexcept {
                 field(a.world,0xe0)==a.player && location(a.world,a.player)==a.from && city(target)==to && to;
             log(ok?"enter":"cancel",a.hero,a.from,to);
             if(ok && to!=a.from){
+                mark_paid_arrival(a,target);
                 if(a.sampledCity==to)
                     arrivalRoll={a.world,a.player,a.from,to,a.loads,a.gateGuard,a.sampledMonth};
                 *reinterpret_cast<uintptr_t*>(task+0x48)=target;
@@ -413,6 +509,7 @@ void depart(Registers& r) noexcept {
         raised={};
     }
     if(state!=5)return;
+    paidArrival={};
     arrivalRoll={};
     const auto world=field(base,0x2e98bc8),player=field(task,0x40);
     if(!ready(world,player))return;
@@ -435,8 +532,15 @@ void depart(Registers& r) noexcept {
         if(!start||!poll||!visible||!stop){log("missing-map-api");return;}
         log("depart",hero,from,home);
         asked=menu=false;
-        auto controller=prepare(root/"travel",from,model,home,cities,
-            wanderers(world,player,cities,month(world)),month(world)*64u+unsigned(loads()));
+        const auto roster=travel_roster(world,player,cities,month(world));
+        const int serving=int(std::count_if(roster.begin(),roster.end(),[](const auto& who){return who.force!=0;}));
+        log("travel-roster",hero,int(roster.size())-serving,serving);
+        auto controller=prepare(root/"travel",from,model,home,cities,roster,month(world)*64u+unsigned(loads()));
+        if(distanceCostHooked){
+            const auto read=travel::cities<double(*)()>("S8TravelDistanceRemainder");
+            storeDistance=travel::cities<void(*)(double)>("S8StoreTravelDistance");
+            if(read && storeDistance)offer_distance_fare(read(),field<unsigned char>(player,0xee));
+        }
         if(!start(from,hero,&controller)){log("canvas-failed");return;}
         pending={poll,task,world,player,from,hero,table,phase(),visible,stop,loads()};
         state=6;
@@ -451,23 +555,16 @@ int confirm(void* text,int x,int y,int a,int b,int c){
     return reinterpret_cast<Confirm>(base+0x16710)(text,x,y,a,b,c);
 }
 void entered(Registers& r) noexcept {
+    paidArrival={};
     arrivalRoll={};
     auto world=field(base,0x2e98bc8), player=field(world,0xe0);
     if(player&&field(r.rbx,0x40)==player)
         log("original-move-returned",field<unsigned short>(player,8),city(field(player,0x20)),location(world,player));
 }
-// Only these three calls are redirected. On an unsupported site the existing
+// Only these calls are redirected. On an unsupported site the existing
 // travel map continues using the game's entrance draw.
-bool install_road_events(){
-    drawEvents=reinterpret_cast<DrawEvents>(base+0x1b8b120);
-    playEvent=reinterpret_cast<PlayEvent>(base+0x1b8e720);
-    clearEventContext=reinterpret_cast<void(*)(uintptr_t)>(base+0x1bcc0a0);
-    struct Call {int site,original; uintptr_t replacement;};
-    const Call sites[]{
-        {0x1b8b595,0x1b8e720,reinterpret_cast<uintptr_t>(&road_event)},
-        {0x1b8b866,0x1b8e720,reinterpret_cast<uintptr_t>(&road_event)},
-        {0x181b0d6,0x1b8b120,reinterpret_cast<uintptr_t>(&arrival_events)}
-    };
+struct Call {int site,original; uintptr_t replacement;};
+template<size_t N> bool redirect_calls(const Call (&sites)[N]){
     for(const auto& call:sites){
         int offset;
         memcpy(&offset,reinterpret_cast<void*>(base+call.site+1),4);
@@ -485,6 +582,16 @@ bool install_road_events(){
         stub+=16;
     }
     return true;
+}
+bool install_road_events(){
+    drawEvents=reinterpret_cast<DrawEvents>(base+0x1b8b120);
+    playEvent=reinterpret_cast<PlayEvent>(base+0x1b8e720);
+    clearEventContext=reinterpret_cast<void(*)(uintptr_t)>(base+0x1bcc0a0);
+    return redirect_calls({
+        {0x1b8b595,0x1b8e720,reinterpret_cast<uintptr_t>(&road_event)},
+        {0x1b8b866,0x1b8e720,reinterpret_cast<uintptr_t>(&road_event)},
+        {0x181b0d6,0x1b8b120,reinterpret_cast<uintptr_t>(&arrival_events)}
+    });
 }
 DWORD WINAPI install(void* self){
     try{
@@ -539,6 +646,7 @@ DWORD WINAPI install(void* self){
                 write_code(accept.site,accept.patch.data(),accept.patch.size());
         if(ok){
             roadEvents=install_road_events();
+            distanceCostHooked=redirect_calls({{0x181b13e,0x175bac0,reinterpret_cast<uintptr_t>(&entry_cost)}});
             log(roadEvents?"road-events-ready":"road-events-unavailable");
         }
         log(ok?"ready":"install-error");

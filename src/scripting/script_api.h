@@ -395,7 +395,15 @@ namespace s8::scripting {
     ChooseOfficer,
     // 원작 사건 대화(0x1B42700)로 대사를 띄우고 끝날 때까지 기다린다. 게임 작업 안(PlayerReady)에서만.
     // target = 사건 번호(제목 띠), argument = 배경 | 음악 << 16, data = PlayEventTalk 와 같은 줄들(최대 10줄).
-    PlayEventTalkWaiting
+    PlayEventTalkWaiting,
+    // 원본 교류 대련·토론(0x1856A00)을 주인공과 target 장수 사이에 연다. argument 1 이면 토론. 게임 작업 안에서만.
+    // argument +4 는 승부 없이 원본 수락 판정만 본다(1 수락·3 거절).
+    // argument 에 2 를 더하면 열지 않고 주인공의 행동력 비용만 돌려준다. 결과 1 이김, 2 짐, 3 거절(행동력은 깎임).
+    StartPractice,
+    // 낮 교류 명령띠의 모드 단추 「약속」. argument 0 은 지금 교류 상대 번호(없으면 0), 1 은 단추 켜기, 2 는 끄기.
+    ExchangeCommand,
+    // 화자가 바뀌는 여러 줄(최대 10)을 한 대화로 띄우고 닫힐 때까지 기다린다. data 는 줄마다 {u16 화자, u16 글자 수, 글자}.
+    ShowTalkLines
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -621,7 +629,7 @@ namespace s8::scripting {
   };
 
   enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot, CouncilMilitary,
-                                 CouncilPolicy };
+                                 CouncilPolicy, Residence };
 
   struct MenuItem {
     MenuSurface surface;

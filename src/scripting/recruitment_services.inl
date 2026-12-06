@@ -34,7 +34,7 @@ enum CityMilitaryKind : int {
   MilitaryRecruit, MilitaryCavalryCost, MilitaryShipCost, MilitarySiegeCost, MilitaryDiplomacyGift,
   MilitaryTavernReward, MilitaryKindCount
 };
-constexpr int max_military_city = 63;
+constexpr int max_military_city = city_id_capacity;
 std::array<std::array<std::atomic<std::uint8_t>, MilitaryKindCount>, max_military_city + 1> city_military_bonus{};
 std::atomic<bool> city_military_any{false};
 
@@ -43,14 +43,14 @@ int officer_city_military(void *officer, CityMilitaryKind kind) {
   if (!officer || !city_military_any.load(std::memory_order_relaxed))
     return 0;
   auto *city = read_native<std::byte *>(static_cast<std::byte *>(officer) + 0x20).value_or(nullptr);
-  const auto number = city ? read_native<std::uint16_t>(city + 8).value_or(0) : 0;
+  const auto number = city ? read_native<std::uint8_t>(city + 8).value_or(0) : 0;
   return number > 0 && number <= max_military_city ? city_military_bonus[number][kind].load(std::memory_order_relaxed)
                                                    : 0;
 }
 
 // 주점 증축: 그 도시에서 끝낸 주점 의뢰의 금 보수 가산(native_ui.cpp complete_tavern_mission_boosted).
 int city_tavern_reward_percent(std::byte *city) {
-  const auto number = city ? read_native<std::uint16_t>(city + 8).value_or(0) : 0;
+  const auto number = city ? read_native<std::uint8_t>(city + 8).value_or(0) : 0;
   return number > 0 && number <= max_military_city
              ? city_military_bonus[number][MilitaryTavernReward].load(std::memory_order_relaxed) : 0;
 }
@@ -239,7 +239,7 @@ void change_city_gold(void *city, std::int32_t *request) {
   if (!diplomacy_gift_paying || !city || !request || *request >= 0 ||
       !city_military_any.load(std::memory_order_relaxed))
     return original(city, request);
-  const auto number = read_native<std::uint16_t>(static_cast<std::byte *>(city) + 8).value_or(0);
+  const auto number = read_native<std::uint8_t>(static_cast<std::byte *>(city) + 8).value_or(0);
   const int percent = number > 0 && number <= max_military_city
                           ? city_military_bonus[number][MilitaryDiplomacyGift].load(std::memory_order_relaxed) : 0;
   if (!percent)

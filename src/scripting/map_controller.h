@@ -15,7 +15,7 @@ struct MapController {
     bool (*place)(int,int*,int*) noexcept;
 };
 enum TravelCommand { SelectCity, HomeCity, GateCity, Stop, Enter, Pause, HasCity, Walking, Requests, GameWindow, Follow,
-                     TravellerId, ChosenId }; // 여행 중인 장수의 번호(자리), 지도에서 고른 장수의 번호
+                     TravellerId, ChosenId, EnableDistanceFare, QuoteDistanceFare, FareHudChange };
 enum TravelPlace { RiderPlace, TargetPlace, MiniPlace, MovingPlace, FirstSpotPlace = 200, FirstTravellerPlace = 300 }; // MovingPlace: 움직이는 동안만 보인다
 using StartControlledMap = bool (*)(int,int,const MapController*);
 using PollControlledMap = int (*)();

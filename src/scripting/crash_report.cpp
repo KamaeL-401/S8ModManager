@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <dbghelp.h>
+#include <tlhelp32.h>
 
 #include <atomic>
 #include <cstdio>
@@ -16,14 +17,25 @@ namespace s8::scripting {
     using MiniDumpWrite = BOOL(WINAPI *)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION,
                                          PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
 
-    constexpr int max_logged_faults = 4;
     constexpr int stack_words_scanned = 512;
     constexpr int max_stack_frames = 16;
 
     wchar_t scripts_folder[MAX_PATH]{};
     MiniDumpWrite write_dump = nullptr;
     LPTOP_LEVEL_EXCEPTION_FILTER previous_filter = nullptr;
-    std::atomic<int> logged_faults{0};
+    thread_local EditWindowTrace *edit_window_trace = nullptr;
+    // Separate budgets keep earlier unrelated faults from hiding the editor path.
+    std::atomic<std::uintptr_t> fault_sites[2][16]{};
+    bool first_fault_at(std::uintptr_t address) {
+      for (auto &site : fault_sites[edit_window_trace != nullptr]) {
+        std::uintptr_t existing = 0;
+        if (site.compare_exchange_strong(existing, address, std::memory_order_relaxed))
+          return true;
+        if (existing == address)
+          return false;
+      }
+      return false;
+    }
     std::atomic<bool> dumped{false};
 
     bool fatal(DWORD code) {
@@ -111,13 +123,14 @@ namespace s8::scripting {
       }
     }
 
-    void write_minidump(EXCEPTION_POINTERS *pointers) {
+    // kind: "crash" (pointers set) or "hang" (no exception).
+    void write_minidump(EXCEPTION_POINTERS *pointers, const wchar_t *kind = L"crash") {
       if (!write_dump || dumped.exchange(true))
         return;
       SYSTEMTIME now{};
       GetLocalTime(&now);
       wchar_t path[MAX_PATH]{};
-      swprintf_s(path, L"%lscrash-%04u%02u%02u-%02u%02u%02u.dmp", scripts_folder, now.wYear, now.wMonth, now.wDay,
+      swprintf_s(path, L"%ls%ls-%04u%02u%02u-%02u%02u%02u.dmp", scripts_folder, kind, now.wYear, now.wMonth, now.wDay,
                  now.wHour, now.wMinute, now.wSecond);
       const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
       if (file == INVALID_HANDLE_VALUE)
@@ -126,32 +139,36 @@ namespace s8::scripting {
       const bool written = write_dump(GetCurrentProcess(), GetCurrentProcessId(), file,
                                       static_cast<MINIDUMP_TYPE>(MiniDumpWithIndirectlyReferencedMemory |
                                                                  MiniDumpScanMemory),
-                                      &exception, nullptr, nullptr);
+                                      pointers ? &exception : nullptr, nullptr, nullptr);
       CloseHandle(file);
       char name[MAX_PATH * 3]{}; // the game folder may hold Hangul: UTF-8, like the rest of the log
       WideCharToMultiByte(CP_UTF8, 0, path, -1, name, sizeof(name), nullptr, nullptr);
       char line[MAX_PATH * 3 + 64]{};
-      sprintf_s(line, written ? "[튕김] 덤프 %s\r\n" : "[튕김] 덤프를 쓰지 못함 %s\r\n", name);
+      sprintf_s(line, written ? "%s 덤프 %s\r\n" : "%s 덤프를 쓰지 못함 %s\r\n", pointers ? "[튕김]" : "[멈춤]", name);
       append_log(line);
     }
 
     // First chance: the game may still be caught by an outer handler, so this only
     // writes the place; the dump waits for the unhandled filter below.
-    LONG CALLBACK on_exception(EXCEPTION_POINTERS *pointers) {
+    void log_exception(EXCEPTION_POINTERS *pointers, const char *label) {
       const auto &record = *pointers->ExceptionRecord;
       const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
-      if (!fatal(record.ExceptionCode) || runtime_module(address) || logged_faults.fetch_add(1) >= max_logged_faults)
-        return EXCEPTION_CONTINUE_SEARCH;
       char where[160]{};
-      describe(address, where, sizeof(where));
+      if (!describe(address, where, sizeof(where)))
+        sprintf_s(where, "%p", record.ExceptionAddress);
       char line[4096]{};
       SYSTEMTIME now{};
       GetLocalTime(&now);
-      sprintf_s(line, "[튕김] %02u:%02u:%02u 예외 %08lX 자리 %s", now.wHour, now.wMinute, now.wSecond,
-                record.ExceptionCode, where);
+      sprintf_s(line, "%s %02u:%02u:%02u 스레드 %lu 예외 %08lX 자리 %s", label, now.wHour, now.wMinute, now.wSecond,
+                GetCurrentThreadId(), record.ExceptionCode, where);
+      if (const auto *trace = edit_window_trace) {
+        char stage[256]{};
+        sprintf_s(stage, " 주인공 편집: %s 창 %p 슬롯 %d 행 %p", trace->stage, trace->window, trace->slot, trace->row);
+        strcat_s(line, stage);
+      }
       if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
         char access[80]{};
-        sprintf_s(access, " %s %llX", record.ExceptionInformation[0] == 1 ? "쓰기" : "읽기",
+        sprintf_s(access, " %s %llX", record.ExceptionInformation[0] == 8 ? "실행" : record.ExceptionInformation[0] == 1 ? "쓰기" : "읽기",
                   static_cast<unsigned long long>(record.ExceptionInformation[1]));
         strcat_s(line, access);
       }
@@ -166,14 +183,210 @@ namespace s8::scripting {
         append_stack(context, line, sizeof(line));
       strcat_s(line, "\r\n");
       append_log(line);
+    }
+
+    LONG CALLBACK on_exception(EXCEPTION_POINTERS *pointers) {
+      const auto &record = *pointers->ExceptionRecord;
+      const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
+      if (fatal(record.ExceptionCode) && !runtime_module(address) && first_fault_at(address))
+        log_exception(pointers, "[예외 관찰]");
       return EXCEPTION_CONTINUE_SEARCH;
     }
 
+    // Run state: scripts\run_state.txt holds "running <version> <start>", then one word added
+    // for what ended the run (faulted, hung). A clean exit rewrites it to "clean". The next
+    // start reads it, so a report says which version stopped and how, even after an update.
+    char manager_version[32] = "?";
+    char run_started[32]{};
+    std::atomic<bool> run_faulted{false}, run_hung{false};
+
+    void state_path(wchar_t (&path)[MAX_PATH]) { swprintf_s(path, L"%lsrun_state.txt", scripts_folder); }
+
+    void write_state(const char *text) {
+      wchar_t path[MAX_PATH]{};
+      state_path(path);
+      const HANDLE file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr);
+      if (file == INVALID_HANDLE_VALUE)
+        return;
+      DWORD written = 0;
+      WriteFile(file, text, static_cast<DWORD>(strlen(text)), &written, nullptr);
+      CloseHandle(file);
+    }
+
+    void write_running_state() {
+      char text[160]{};
+      sprintf_s(text, "running %s %s%s%s", manager_version, run_started, run_faulted ? " faulted" : "",
+                run_hung ? " hung" : "");
+      write_state(text);
+    }
+
+    void read_manager_version() {
+      wchar_t path[MAX_PATH]{};
+      swprintf_s(path, L"%lsmods\\s8.manager\\mod.json", scripts_folder);
+      const HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+      if (file == INVALID_HANDLE_VALUE)
+        return;
+      char text[4096]{};
+      DWORD read = 0;
+      ReadFile(file, text, sizeof(text) - 1, &read, nullptr);
+      CloseHandle(file);
+      const char *key = strstr(text, "\"version\"");
+      const char *open = key ? strchr(key + 9, '"') : nullptr;
+      const char *close = open ? strchr(open + 1, '"') : nullptr;
+      if (close && close - open - 1 < static_cast<std::ptrdiff_t>(sizeof(manager_version)))
+        sprintf_s(manager_version, "%.*s", static_cast<int>(close - open - 1), open + 1);
+    }
+
+    void report_previous_run() {
+      wchar_t path[MAX_PATH]{};
+      state_path(path);
+      const HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+      if (file == INVALID_HANDLE_VALUE)
+        return;
+      char text[160]{};
+      DWORD read = 0;
+      ReadFile(file, text, sizeof(text) - 1, &read, nullptr);
+      CloseHandle(file);
+      if (strncmp(text, "running ", 8) != 0)
+        return;
+      const char *how = strstr(text, " faulted") ? "튕김"
+                        : strstr(text, " hung")  ? "멈춘 뒤 강제 종료"
+                                                 : "원인 기록 없음(강제 종료이거나 잡지 못한 튕김)";
+      char version[32]{}, day[16]{}, time[16]{};
+      sscanf_s(text + 8, "%31s %15s %15s", version, static_cast<unsigned>(sizeof(version)), day,
+               static_cast<unsigned>(sizeof(day)), time, static_cast<unsigned>(sizeof(time)));
+      char line[256]{};
+      sprintf_s(line, "[실행] 지난 실행(매니저 %s, %s %s 시작)이 정상 종료 없이 끝남: %s\r\n", version, day, time, how);
+      append_log(line);
+    }
+
+    // Hang watch: the game window stops answering messages (the same test Windows uses for
+    // "not responding"). After hang_seconds the stacks of the game's threads and a dump are
+    // written once; when it answers again the length is written, so a long load is told apart.
+    constexpr int hang_seconds = 10;
+    constexpr int max_threads = 160;
+
+    HWND find_game_window() {
+      struct Search {
+        DWORD process;
+        HWND found;
+      } search{GetCurrentProcessId(), nullptr};
+      EnumWindows(
+          [](HWND window, LPARAM data) -> BOOL {
+            auto &search = *reinterpret_cast<Search *>(data);
+            DWORD process = 0;
+            GetWindowThreadProcessId(window, &process);
+            if (process != search.process || !IsWindowVisible(window) || GetWindow(window, GW_OWNER))
+              return TRUE;
+            search.found = window;
+            return FALSE;
+          },
+          reinterpret_cast<LPARAM>(&search));
+      return search.found;
+    }
+
+    // Threads are only suspended long enough to copy their registers: nothing that takes a
+    // lock (the loader, the heap) runs while one is held, or the watch could hang too.
+    void log_thread_stacks() {
+      struct Taken {
+        DWORD id;
+        CONTEXT context;
+      };
+      static Taken taken[max_threads];
+      int count = 0;
+      const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+      if (snapshot == INVALID_HANDLE_VALUE)
+        return;
+      THREADENTRY32 entry{sizeof(entry)};
+      for (BOOL more = Thread32First(snapshot, &entry); more && count < max_threads;
+           more = Thread32Next(snapshot, &entry)) {
+        if (entry.th32OwnerProcessID != GetCurrentProcessId() || entry.th32ThreadID == GetCurrentThreadId())
+          continue;
+        const HANDLE thread =
+            OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
+        if (!thread)
+          continue;
+        auto &slot = taken[count];
+        slot.id = entry.th32ThreadID;
+        slot.context = {};
+        slot.context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+        if (SuspendThread(thread) != static_cast<DWORD>(-1)) {
+          if (GetThreadContext(thread, &slot.context))
+            ++count;
+          ResumeThread(thread);
+        }
+        CloseHandle(thread);
+      }
+      CloseHandle(snapshot);
+      // A thread that waits in game or manager code is the lead; pool and driver threads are left out.
+      for (int index = 0; index < count; ++index) {
+        static char line[4096];
+        line[0] = 0;
+        char where[160]{};
+        if (!describe(taken[index].context.Rip, where, sizeof(where)))
+          strcpy_s(where, "?");
+        sprintf_s(line, "  스레드 %lu 자리 %s", taken[index].id, where);
+        append_stack(taken[index].context, line, sizeof(line));
+        if (!strstr(line, "SAN8RPK") && !strstr(line, "XINPUT1_4") && !strstr(line, "xinput1_4"))
+          continue;
+        strcat_s(line, "\r\n");
+        append_log(line);
+      }
+    }
+
+    DWORD WINAPI watch_hangs(void *) {
+      HWND window = nullptr;
+      int unanswered = 0;
+      bool reported = false;
+      for (;;) {
+        Sleep(1000);
+        if (!window || !IsWindow(window))
+          window = find_game_window();
+        const bool hung = window && IsHungAppWindow(window);
+        if (hung) {
+          if (++unanswered < hang_seconds || reported)
+            continue;
+          reported = true;
+          run_hung = true;
+          write_running_state();
+          SYSTEMTIME now{};
+          GetLocalTime(&now);
+          char line[160]{};
+          sprintf_s(line, "[멈춤] %02u:%02u:%02u 게임 창이 %d초째 응답하지 않음. 스레드:\r\n", now.wHour, now.wMinute,
+                    now.wSecond, hang_seconds);
+          append_log(line);
+          log_thread_stacks();
+          write_minidump(nullptr, L"hang");
+          continue;
+        }
+        if (reported) {
+          char line[96]{};
+          sprintf_s(line, "[멈춤 풀림] 약 %d초 뒤 다시 응답\r\n", unanswered);
+          append_log(line);
+          run_hung = false;
+          write_running_state();
+        }
+        unanswered = 0;
+        reported = false;
+      }
+    }
+
     LONG WINAPI on_unhandled(EXCEPTION_POINTERS *pointers) {
+      if (!run_faulted.exchange(true)) {
+        write_running_state();
+        log_exception(pointers, "[튕김]");
+      }
       write_minidump(pointers);
       return previous_filter ? previous_filter(pointers) : EXCEPTION_CONTINUE_SEARCH;
     }
   } // namespace
+
+  EditWindowTrace::EditWindowTrace(const char *stage, void *window, int slot)
+      : stage(stage), window(window), slot(slot), previous(edit_window_trace) {
+    edit_window_trace = this;
+  }
+
+  EditWindowTrace::~EditWindowTrace() { edit_window_trace = previous; }
 
   void install_crash_report(const wchar_t *game_folder) {
     swprintf_s(scripts_folder, L"%ls\\scripts\\", game_folder);
@@ -182,5 +395,23 @@ namespace s8::scripting {
       write_dump = reinterpret_cast<MiniDumpWrite>(GetProcAddress(dbghelp, "MiniDumpWriteDump"));
     AddVectoredExceptionHandler(0, &on_exception);
     previous_filter = SetUnhandledExceptionFilter(&on_unhandled);
+
+    read_manager_version();
+    report_previous_run();
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    sprintf_s(run_started, "%04u-%02u-%02u %02u:%02u:%02u", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+              now.wSecond);
+    write_running_state();
+    char line[128]{};
+    sprintf_s(line, "[실행] 시작 매니저 %s %s\r\n", manager_version, run_started);
+    append_log(line);
+    if (const HANDLE thread = CreateThread(nullptr, 0, &watch_hangs, nullptr, 0, nullptr))
+      CloseHandle(thread);
+  }
+
+  void mark_clean_exit() {
+    if (scripts_folder[0] && !run_faulted)
+      write_state("clean");
   }
 } // namespace s8::scripting

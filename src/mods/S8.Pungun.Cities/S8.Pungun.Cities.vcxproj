@@ -21,7 +21,7 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
-    <OutDir>$(MSBuildThisFileDirectory)..\..\..\out\$(Platform)\$(Configuration)\mods\s8.pungun.cities\</OutDir>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\..\out\$(Platform)\$(Configuration)\pungun-components\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)..\..\..\out\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup>
@@ -43,12 +43,18 @@
   <ItemGroup>
     <ClCompile Include="cities_entry.cpp" />
     <ClCompile Include="city_expansion.cpp" />
+    <ClCompile Include="transport_trace.cpp" />
+    <ClCompile Include="city_intel.cpp" />
+    <ClCompile Include="spy_missions.cpp" />
     <ClCompile Include="city_links.cpp" />
     <ClCompile Include="city_map.cpp" />
     <ClCompile Include="city_music.cpp" />
     <ClCompile Include="force_cities.cpp" />
     <ClCompile Include="city_bitmask.cpp" />
     <ClCompile Include="city_save.cpp" />
+    <ClCompile Include="city_night.cpp" />
+    <ClCompile Include="city_night_lighting.cpp" />
+    <ClCompile Include="city_night_material.cpp" />
     <ClCompile Include="mid_hook.cpp" />
     <ClCompile Include="..\..\..\third_party\minhook\src\buffer.c"><CompileAs>CompileAsC</CompileAs><WarningLevel>Level3</WarningLevel></ClCompile>
     <ClCompile Include="..\..\..\third_party\minhook\src\hook.c"><CompileAs>CompileAsC</CompileAs><WarningLevel>Level3</WarningLevel></ClCompile>
@@ -57,6 +63,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="city_expansion.h" />
+    <ClInclude Include="transport_trace.h" />
     <ClInclude Include="city_links.h" />
     <ClInclude Include="city_map.h" />
     <ClInclude Include="force_cities.h" />
@@ -66,11 +73,10 @@
     <None Include="city_tables.inl" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="mod.json"><DeploymentContent>true</DeploymentContent></None>
     <None Include="cities.json"><DeploymentContent>true</DeploymentContent></None>
   </ItemGroup>
   <Target Name="CopyModFiles" AfterTargets="Build">
-    <Copy SourceFiles="mod.json;cities.json" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="cities.json" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <ItemGroup><MapFiles Include="map\*.g1t;map\*.json" /></ItemGroup>
     <Copy SourceFiles="@(MapFiles)" DestinationFolder="$(OutDir)map" SkipUnchangedFiles="true" />
   </Target>

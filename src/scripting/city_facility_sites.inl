@@ -62,6 +62,8 @@ void *city_icon_atlas(CityFacilityIcon &icon, int piece) {
 }
 
 // 0x1603870 이 묶는 조각 이름과 그 자리의 그림. 글자 조각 이름은 게임 문자열(0x219EDA0 등)을 그대로 쓴다.
+constexpr int farm_facility = 3, gate_facility = 7;
+
 void dress_city_icon(void *icon, CityFacilityIcon &set, int facility) {
   const auto module = native_ui_module;
   const auto name = [module](std::uintptr_t slot) { return *reinterpret_cast<const char **>(module + slot); };
@@ -76,9 +78,11 @@ void dress_city_icon(void *icon, CityFacilityIcon &set, int facility) {
   void *context = holder ? native_field<void *>(holder, 0x10) : nullptr;
   if (!context)
     return;
+  const bool closed = facility == farm_facility && city_facilities_at_night();
+  constexpr std::array<int, 8> disabled_pieces{2, 2, 2, 5, 5, 5, 7, 7};
   for (const auto &[slot, piece] : slots)
     if (slot)
-      if (void *atlas = city_icon_atlas(set, piece))
+      if (void *atlas = city_icon_atlas(set, closed ? disabled_pieces[piece] : piece))
         reinterpret_cast<void (*)(void *, const char *, void *, std::uint8_t)>(module + 0xAADB20)(
             context, slot, static_cast<std::byte *>(atlas) + 0x28, 1);
   // 궁성(2)만 세력 앞글자를 글자 부품 0x29 에 적는다. 모드 그림에는 이름이 그려져 있으므로 지운다.
@@ -101,6 +105,31 @@ std::uintptr_t native_city_icon(void *icon, void *city, std::uintptr_t facility,
 
 // 공사 중인 시설: 원래 명령은 숨기고 첫 칸에 「건설」. 누를 때 쓰려고 단추마다 도시·시설을 적어 둔다.
 std::unordered_map<void *, std::uint32_t> construction_buttons;
+
+bool city_facilities_at_night() {
+  using Query = bool (*)();
+  static Query query = nullptr;
+  static ULONGLONG retry = 0;
+  if (!query && GetTickCount64() >= retry) {
+    retry = GetTickCount64() + 1000;
+    if (auto cities = GetModuleHandleW(L"S8.Pungun.Cities.dll"))
+      query = reinterpret_cast<Query>(GetProcAddress(cities, "S8IsCityNight"));
+  }
+  return query && query();
+}
+
+void set_facility_input(void *control, bool enabled) {
+  reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(control, 0)[0x110 / 8])(control, enabled);
+}
+
+ui_detail::Hook city_command_enabled_hook{};
+// Both command-list construction and reopening call this button override. Its disabled
+// branch clears the input flag and applies the game's disabled caption palette (0x35).
+std::uintptr_t native_city_command_enabled(void *button, int enabled) {
+  if (enabled && native_field<std::uint16_t>(button, 0x288) == city_outing_command && city_facilities_at_night())
+    enabled = 0;
+  return reinterpret_cast<std::uintptr_t (*)(void *, int)>(city_command_enabled_hook.original)(button, enabled);
+}
 
 std::uintptr_t native_city_commands(void *menu, void *city, std::uintptr_t facility, std::uintptr_t d) {
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, std::uintptr_t, std::uintptr_t)>(
@@ -244,6 +273,8 @@ std::uintptr_t native_city_point(void *stage, std::uintptr_t index, float *out, 
 
 // 0x15FF210(판, …): 판을 눌렀다.
 std::uintptr_t native_city_decide(void *panel, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  if (panel && native_field<std::uint8_t>(panel, 0x294) == farm_facility && city_facilities_at_night())
+    return 0;
   if (city_spare_panel) {
     city_spare_clicked = panel == city_spare_panel ? panel : nullptr;
     if (city_spare_clicked)
@@ -321,6 +352,40 @@ void refresh_city_site(void *layout) {
     return;
   reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1603870)(icon, city, facility);
   ++facility_command_generation; // 명령 목록도 다시(rebuild_facility_commands)
+}
+
+void refresh_night_facility(void *panel) {
+  if (native_field<std::uintptr_t>(panel, 0) != native_ui_module + 0x25E5250)
+    return;
+  const int facility = native_field<std::uint8_t>(panel, 0x294);
+  if (facility == gate_facility) {
+    static bool previous_night = false;
+    const bool night = city_facilities_at_night();
+    if (night != previous_night) {
+      previous_night = night;
+      ++facility_command_generation;
+    }
+  } else if (facility == farm_facility) {
+    void *icon = native_field<void *>(panel, 0x1E0);
+    if (!icon)
+      return;
+    static void *dimmed_farm = nullptr;
+    const bool night = city_facilities_at_night();
+    static bool displayed_night = false;
+    if (night != displayed_night) {
+      displayed_night = night;
+      if (void *city = native_field<void *>(panel, 0x280))
+        reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1603870)(icon, city, farm_facility);
+    }
+    if (night) {
+      if (native_field<std::uint32_t>(icon, 0x40) & 4) {
+        set_facility_input(icon, false);
+        dimmed_farm = icon;
+      }
+    } else if (std::exchange(dimmed_farm, nullptr) == icon) {
+      set_facility_input(icon, true);
+    }
+  }
 }
 
 // ── 「건설」 실행 ──
@@ -551,6 +616,7 @@ std::uintptr_t native_city_pad_activate(void *layout, std::uintptr_t b, std::uin
 }
 void install_city_facility_sites(std::uintptr_t module) {
   const std::pair<std::uintptr_t, std::pair<void *, ui_detail::Hook *>> bindings[]{
+      {0x160B260, {reinterpret_cast<void *>(&native_city_command_enabled), &city_command_enabled_hook}},
       {0x1603870, {reinterpret_cast<void *>(&native_city_icon), &city_icon_hook}},
       {0x1609ED0, {reinterpret_cast<void *>(&native_city_commands), &city_commands_hook}},
       {0x1611150, {reinterpret_cast<void *>(&native_city_fill), &city_fill_hook}},

@@ -340,6 +340,9 @@ namespace {
   }
 
   bool load_jit(LoadedMod &mod) {
+    for (const auto &entry : mod.manifest.native_entries)
+      if (!GetModuleHandleW((mod.manifest.directory / entry).c_str()))
+        return false;
     if (!host.managed_dispatch && !load_managed_host(host.base / L"scripts"))
       return false;
 
@@ -401,8 +404,8 @@ namespace {
   }
 
   std::wstring version_text(const ModVersion &version) {
-    return std::to_wstring(version.major) + L"." + std::to_wstring(version.minor) + L"." +
-           std::to_wstring(version.patch);
+    const auto text = version.string();
+    return {text.begin(), text.end()};
   }
 
   std::wstring hex(std::uint32_t value) {
@@ -558,7 +561,7 @@ namespace {
   // Stops a mod: it releases its registrations and undoes its own changes. An AOT
   // library without S8ModUnload cannot be stopped and keeps running this session.
   bool unload(LoadedMod &mod, const EngineApi *api) {
-    if (mod.aot ? !mod.aot_unload : mod.handle < 0)
+    if (!mod.manifest.native_entries.empty() || (mod.aot ? !mod.aot_unload : mod.handle < 0))
       return false;
     auto aot_api = *api;
     if (mod.manifest.api != 0)
@@ -596,7 +599,7 @@ namespace {
       });
       if (running != host.mods.end() && !unload(*running, api)) {
         listing.state = L"loaded";
-        listing.reason = skipped.manifest.runtime == ModRuntime::Native
+        listing.reason = skipped.manifest.runtime == ModRuntime::Native || !skipped.manifest.native_entries.empty()
                              ? L"네이티브 모드는 내릴 수 없어 다음 실행부터 빠집니다."
                              : L"이 AOT 모드는 내릴 수 없어 다음 실행부터 빠집니다.";
       }
@@ -633,7 +636,7 @@ namespace {
           failed.push_back(manifest.id);
           log(manifest.directory.wstring() + L": 모드를 불러오지 못했습니다.");
           listing.state = L"failed";
-          listing.reason = manifest.runtime == ModRuntime::Native
+          listing.reason = manifest.runtime == ModRuntime::Native || !manifest.native_entries.empty()
                                ? L"네이티브 모드는 게임을 다시 켜야 적용됩니다."
                                : L"모드를 불러오지 못했습니다.";
         }

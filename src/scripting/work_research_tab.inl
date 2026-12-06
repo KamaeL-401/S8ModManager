@@ -95,8 +95,7 @@ void work_window_slots(void *pane, const void *slots, void *owner) {
     std::memcpy(extended + (work_game_slots + card) * work_slot_size,
                 static_cast<const std::byte *>(slots) + (work_copied_slot + work_card_column[card]) * work_slot_size,
                 work_slot_size);
-  reinterpret_cast<void (*)(void *, const void *, int, void *)>(menu_factory_hook.original)(
-      pane, extended, work_game_slots + work_all_cards, owner);
+  s8_build_menu_controls(pane, extended, work_game_slots + work_all_cards, owner);
 }
 
 // A research card under a governing player carries one more button, 「목표 선택」, in the gap between the
@@ -116,8 +115,7 @@ bool work_card_slot_list(void *group, const NativeMenuControl *controls, void *o
   target.y -= work_target_rise;
   target.height = work_target_height;
   work_target_control = target;
-  reinterpret_cast<void (*)(void *, const NativeMenuControl *, int, void *)>(menu_factory_hook.original)(
-      group, extended.data(), work_card_slots + 1, owner);
+  s8_build_menu_controls(group, extended.data(), work_card_slots + 1, owner);
   return true;
 }
 

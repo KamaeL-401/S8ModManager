@@ -59,4 +59,27 @@
           Outputs="$(BaseIntermediateOutputPath)$(Configuration)\pungun-textures.zip">
     <Exec Command="python &quot;..\..\..\..\tools\scheme-title\pack_textures.py&quot; &quot;$(BaseIntermediateOutputPath)$(Configuration)\texture-inputs.txt&quot; &quot;$(BaseIntermediateOutputPath)$(Configuration)\pungun-textures.zip&quot;" />
   </Target>
+  <PropertyGroup>
+    <ModRoot>$(MSBuildThisFileDirectory)..\..\..\..\</ModRoot>
+    <TravelDataDir Condition="'$(TravelDataDir)' == ''">$(ModRoot)out\wind-travel</TravelDataDir>
+    <CityDll>$(ModRoot)out\x64\$(Configuration)\pungun-components\S8.Pungun.Cities.dll</CityDll>
+    <TravelDll>$(ModRoot)out\wind-travel\S8.Pungun.Travel.dll</TravelDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(CityDll);$(TravelDll);$(ModRoot)src\mods\S8.Pungun.Cities\cities.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(ModRoot)src\mods\S8.Pungun.Cities\map\*.g1t;$(ModRoot)src\mods\S8.Pungun.Cities\map\*.json" Link="map\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(TravelDataDir)\travel\*.bin;$(TravelDataDir)\travel\*.mesh;$(TravelDataDir)\travel\*.bc" Link="travel\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(TravelDataDir)\map-test\*" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <CitySources Include="$(ModRoot)src\mods\S8.Pungun.Cities\*.cpp;$(ModRoot)src\mods\S8.Pungun.Cities\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\*.inl;$(ModRoot)src\mods\S8.Pungun.Cities\*.vcxproj" />
+    <TravelSources Include="$(ModRoot)src\mods\S8.Pungun.Travel\*.cpp;$(ModRoot)src\mods\S8.Pungun.Travel\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\mid_hook.*;$(ModRoot)src\mods\S8.Pungun.Cities\city_expansion.*;$(ModRoot)tools\wind-travel\build.cmd" />
+  </ItemGroup>
+  <Target Name="BuildPungunCities" BeforeTargets="PrepareForBuild" Inputs="@(CitySources);$(ModRoot)tools\wind-travel\build-cities.cmd" Outputs="$(CityDll)">
+    <Exec Command="&quot;$(ModRoot)tools\wind-travel\build-cities.cmd&quot; $(Configuration)" />
+  </Target>
+  <Target Name="BuildPungunTravel" BeforeTargets="PrepareForBuild" Inputs="@(TravelSources)" Outputs="$(TravelDll)">
+    <Exec Command="&quot;$(ModRoot)tools\wind-travel\build.cmd&quot;" />
+  </Target>
+  <Target Name="CheckTravelData" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(TravelDataDir)\map-test\campaign.s8map') Or !Exists('$(TravelDataDir)\travel\roads.bin') Or !Exists('$(TravelDataDir)\travel\field.bin')" Text="TravelDataDir must contain the prepared map-test and travel assets." />
+  </Target>
 </Project>

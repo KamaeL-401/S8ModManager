@@ -6,6 +6,7 @@
 #include "../platform/windows/hook.h"
 
 #include <array>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -58,6 +59,7 @@ struct TraitRuntimeNative {
     int sentinel_index = -1;
     Records original{};
     Records replacement{};
+    std::bitset<domain::TRAIT_RUNTIME_COUNT> applied_voices{};
     Records uncertain_previous{};
     std::array<TraitDescriptionPatch, DESCRIPTION_COUNT> descriptions{};
     std::size_t description_count = 0;

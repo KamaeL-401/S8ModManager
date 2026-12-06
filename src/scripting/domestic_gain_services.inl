@@ -12,7 +12,7 @@ constexpr std::uint8_t public_order_value = 5;
 
 // 구주의 번영 시설: 도시·값 종류(3 개발 … 7 방어)마다 가산. 아래 8비트 비율(%), 그 위 32비트 한도(값은 이 값을 넘지 않는다).
 // 오른 양의 원본(시설·기법 가산 전)에 곱한다. 세력 치안 가산(안민정치)과는 따로 더한다(기획서: 서로 곱하지 않는다).
-constexpr int max_city_id = 63, first_value_kind = 3, last_value_kind = 7;
+constexpr int max_city_id = city_id_capacity, first_value_kind = 3, last_value_kind = 7;
 std::array<std::array<std::atomic<std::uint64_t>, last_value_kind + 1>, max_city_id + 1> city_domestic_bonus{};
 // 내림으로 버린 가산의 나머지(백분의 일 단위, 100 미만). 저장하지 않는다: 잃어도 값 1 에 못 미친다.
 std::array<std::array<std::atomic<std::uint32_t>, last_value_kind + 1>, max_city_id + 1> city_domestic_carry{};

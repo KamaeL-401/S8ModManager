@@ -3,10 +3,15 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
 namespace s8::pungun::cities {
+
+struct MidHook;
+inline constexpr std::uintptr_t CITY_WORLD_POINTER_RVA = 0x2E98BC8;
+inline constexpr std::uint32_t EXPANDED_CITY_TABLE_OFFSET = 0x3C21770;
 
 using Log = std::function<void(const std::string&)>;
 
@@ -31,6 +36,6 @@ bool enlarge_root(std::uintptr_t module, const Log& log);
 // 더할 도시는 간판 자리 수만큼이다. 한 곳이라도 원래 바이트가 다르면 아무것도 고치지 않고 false.
 // with_map 이면 지도 창 묶음(map-sites 의 map)도 고친다.
 bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& signboards, bool with_map,
-    const Log& log);
+    const Log& log, std::span<const MidHook> trace_hooks = {});
 
 } // namespace s8::pungun::cities

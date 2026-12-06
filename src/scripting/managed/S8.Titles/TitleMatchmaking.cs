@@ -5,7 +5,7 @@ namespace S8.Titles;
 
 // 야간 주점 「만남 주선」(Wind_Travel_Night_Facilities.md): 주인공이 중매인이나 증인이 되어 현지 장수 두 명을
 // 배우자나 의형제로 맺어 준다. 무료다. 두 사람의 친밀이 경애여야 하고, 성별과 배우자·의형제 자리는
-// Officer.Bond 가 게임과 같은 한도(남 3·여 1, 자신 외 3)로 다시 본다. 「대결 약속」은 아직 없다.
+// Officer.Bond 가 게임과 같은 한도(남 3·여 1, 자신 외 3)로 다시 본다.
 public sealed partial class TitleMod
 {
     private int matchmakingMenu;

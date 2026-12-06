@@ -20,7 +20,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   const auto request = *static_cast<const Request *>(data);
   const bool reading = operation == Operation::ReadEntityValue;
   const bool adding = operation == Operation::AddEntityValue;
-  if (!request.session || request.session > INT64_MAX || request.kind > 22 ||
+  if (!request.session || request.session > INT64_MAX || request.kind > 23 ||
       (reading && request.value != 0) ||
       (adding && (request.value < INT32_MIN || request.value > INT32_MAX)) ||
       (!reading && !adding && (request.value < 0 || request.value > UINT32_MAX)))
@@ -175,6 +175,10 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     if (!reading || index)
       return static_cast<int>(Status::InvalidApi);
     break;
+  case 23: // 1 when this city's 시설 9 is the protagonist's 자택 (0x17ABB60), 0 when it is an inn (여관). Read only.
+    if (!reading || index)
+      return static_cast<int>(Status::InvalidApi);
+    break;
   case 11: // Adjacent city link 0..5 (CityData +20, see ai_services.inl); 0 when empty.
     if (!reading || index >= 6)
       return static_cast<int>(Status::InvalidApi);
@@ -188,13 +192,16 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
 
   WorldEntityBinding binding{};
   const auto status = invoke_world_service(request.kind == 7 || request.kind == 8 || request.kind == 11 || request.kind == 13 ||
-                                               request.kind == 18
+                                               request.kind == 18 || request.kind == 23
                                                ? Operation::ResolveCity : Operation::ResolveOfficer,
                                            target, static_cast<std::int64_t>(request.session), &binding, sizeof(binding));
   if (*status <= 0)
     return *status == 0 ? static_cast<int>(Status::InvalidBinding) : *status;
   auto *record = reinterpret_cast<void *>(binding.memory.address);
   const auto value = static_cast<unsigned>(request.value);
+
+  if (request.kind == 23)
+    return reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x17ABB60)(record) ? 1 : 0;
 
   if (const auto relation = relation_entity_value(request.kind, index, reading, value, request.session, record))
     return *relation;

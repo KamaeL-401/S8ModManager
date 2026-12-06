@@ -100,6 +100,7 @@ public sealed partial class TitleMod
     {
         var before = LoadConstructionDuty();
         bool applied = ConstructionDuties.Officers(before, context.City, index).Contains(context.Officer);
+        if (!applied && SpyAssigned(context.Officer)) return;
         var withdrawn = ConstructionDuties.Withdraw(before, context.Officer);
         if (applied)
         {
@@ -119,6 +120,7 @@ public sealed partial class TitleMod
     // 태수가 건설 카드의 「선택」 목록에서 명한 장수. 받지 않으면 네이티브가 그 장수의 명령을 비운다.
     private void AssignConstruction(WorkContext context, int index, ushort officer)
     {
+        if (SpyAssigned(officer)) return;
         var state = LoadConstructionDuty();
         if (SchemeResearch.ProjectOf(LoadResearch(), officer) is not null ||
             ConstructionDuties.CheckApply(state, Construction.SlotsOf(LoadConstruction(), context.City), index,

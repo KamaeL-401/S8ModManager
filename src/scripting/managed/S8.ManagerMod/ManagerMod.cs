@@ -11,6 +11,7 @@ public sealed class ManagerMod : ScriptMod
 {
     public const string SelfId = "s8.manager";
     private static readonly string[] Toggle = ["끔", "켬"];
+    private static readonly string[] DeveloperLevels = ["끄기", "켜기", "자동화"];
     private static readonly string[] Required = ["필수"];
     private static readonly string[] External = ["외부"];
     private const string ExternalRuntime = "external";
@@ -33,8 +34,8 @@ public sealed class ManagerMod : ScriptMod
         catalog = Ordered(ModCatalog.Read());
         var rows = Rows(catalog);
         rows.Insert(0, new OptionRow(DeveloperRow, "개발 모드",
-            "【개발 모드】\n켜 두면 게임을 켠 채로 Lua 모드의 .lua 파일을 저장했을 때\n그 모드를 다음 사건 때 다시 불러옵니다.\n\n모드를 만들 때만 켜십시오. 끄면 파일을 살피지 않습니다.",
-            Toggle, DeveloperMode.IsOn(Context.GameDirectory) ? 1 : 0));
+            "【개발 모드】\n켜기: 게임을 켠 채로 Lua 모드의 .lua 파일을 저장했을 때\n그 모드를 다음 사건 때 다시 불러옵니다.\n자동화: 켜기에 더해, 시험 도구가 게임을 움직입니다\n(scripts\\battle_cmd.txt 의 전투 부대 이동 명령 등).\n\n모드를 만들 때만 켜십시오. 끄면 파일을 살피지 않습니다.",
+            DeveloperLevels, DeveloperMode.Level(Context.GameDirectory)));
         rows.Insert(1, new OptionRow(UpdateRow, "자동 업데이트",
             "【자동 업데이트】\n켜 두면 런처를 켤 때 설치된 우리 모드의 새 판을 확인해\n묻지 않고 받아 적용합니다. 받는 동안 진행 창이 뜹니다.\n\n끄면 확인하지 않습니다. 설치·제거는 런처의 모드 매니저 단추에서 합니다.",
             Toggle, UpdateCheck.IsOn(Context.GameDirectory) ? 1 : 0));
@@ -66,7 +67,7 @@ public sealed class ManagerMod : ScriptMod
     {
         if (action == DeveloperRow)
         {
-            DeveloperMode.Set(Context.GameDirectory, choice == 1);
+            DeveloperMode.SetLevel(Context.GameDirectory, choice);
             return;
         }
         if (action == UpdateRow)

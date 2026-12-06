@@ -17,19 +17,21 @@
 #include <vector>
 
 #include "city_expansion.h"
+#include "city_intel.h"
+#include "city_night_lighting.h"
 #include "city_links.h"
 #include "city_bitmask.h"
 #include "city_map.h"
 #include "city_music.h"
 #include "city_save.h"
 #include "force_cities.h"
+#include "transport_trace.h"
 
 namespace cities = s8::pungun::cities;
 
 namespace {
 
 // 게임 판 1.0.1.17109(언팩 사본 기준) 주소.
-constexpr std::uintptr_t ROOT_POINTER_RVA = 0x2E98BC8;  // 뿌리 객체를 담는 전역
 // mov edx, 0x3C21770: 뿌리 할당(16A6FD6), 소멸자의 해제(584649), 예외 정리의 해제(1F8658B).
 constexpr std::array<std::uintptr_t, 3> ROOT_SIZE_COMMANDS{0x16A6FD6, 0x584649, 0x1F8658B};
 constexpr std::array<std::uint8_t, 5> ROOT_ALLOC_BYTES{0xBA, 0x70, 0x17, 0xC2, 0x03};
@@ -61,6 +63,11 @@ bool bytes_equal(std::uintptr_t address, const std::uint8_t* expected, std::size
         && copied == size && std::memcmp(current.data(), expected, size) == 0;
 }
 
+DWORD WINAPI prepare_city_materials(void*) {
+    cities::install_night_materials(write_log);
+    return 0;
+}
+
 DWORD WINAPI watch_game(void*) {
     const auto module = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     const ULONGLONG started = GetTickCount64();
@@ -81,7 +88,7 @@ DWORD WINAPI watch_game(void*) {
     }
 
     const ULONGLONG ready = GetTickCount64() - started;
-    const auto root_now = [&] { return *reinterpret_cast<void* const*>(module + ROOT_POINTER_RVA); };
+    const auto root_now = [&] { return *reinterpret_cast<void* const*>(module + cities::CITY_WORLD_POINTER_RVA); };
     if (root_now()) {
         write_log("게임 코드 준비 " + std::to_string(ready) + "ms: 뿌리 객체가 이미 있어 도시 확장을 켜지 않았습니다.");
         return 0;
@@ -111,10 +118,17 @@ DWORD WINAPI watch_game(void*) {
         module, static_cast<int>(definitions.size()), log_path.parent_path() / L"map", write_log);
     if (cities::install_force_city_array(module, write_log))
         cities::allow_force_extra();
-    if (!cities::open_extra_cities(module, signboards, with_map, write_log))
+    std::error_code mode_error;
+    const auto scripts = log_path.parent_path().parent_path().parent_path();
+    const bool trace_transport = std::filesystem::is_regular_file(scripts / L"developer_mode", mode_error);
+    const auto trace_hooks = trace_transport
+        ? cities::prepare_transport_trace(module, 52 + static_cast<int>(signboards.size()), write_log)
+        : std::vector<cities::MidHook>{};
+    if (!cities::open_extra_cities(module, signboards, with_map, write_log, trace_hooks))
         return 0;
     if (with_map)
         cities::enable_city_map();
+    cities::install_city_intel(module, static_cast<int>(signboards.size()), write_log);
     cities::install_city_save(module, write_log);
     // 함수 첫머리 훅(16E91A0)이 경계 자리(16E91A4)를 덮으므로 경계를 고친 뒤에 건다.
     if (signboards.size() >= 14 && !cities::install_city_bitmask(module, write_log))
@@ -144,6 +158,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     GetModuleFileNameW(module, self, MAX_PATH);
     log_path = std::filesystem::path(self).parent_path() / L"cities.log";
 
+    if (const HANDLE renderer = CreateThread(nullptr, 0, &prepare_city_materials, nullptr, 0, nullptr))
+        CloseHandle(renderer);
     if (const HANDLE thread = CreateThread(nullptr, 0, &watch_game, nullptr, 0, nullptr))
         CloseHandle(thread);
     return TRUE;

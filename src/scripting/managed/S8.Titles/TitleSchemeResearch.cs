@@ -201,6 +201,7 @@ public sealed partial class TitleMod
     // 게임 쪽에서 그 장수의 임명이 풀린다).
     private ResearchState AssignResearch(ResearchState state, WorkContext context, ResearchTrack track, ushort officer)
     {
+        if (SpyAssigned(officer)) return state;
         // 플레이어 장수는 정원에 세지 않는다(스스로 지원할 때와 같다). 빠뜨리면 플레이어가 든 카드에 한 명밖에 못 넣는다.
         if (SchemeResearch.CheckApply(state, context.Force, context.City, track, officer, context.CityTechnology,
                 player: context.Officer) is not { } reason)
@@ -404,6 +405,7 @@ public sealed partial class TitleMod
         var withdrawn = SchemeResearch.Withdraw(state, context.Officer);
         if (applied)
             return withdrawn;
+        if (SpyAssigned(context.Officer)) return state;
         if (SchemeResearch.CheckApply(withdrawn, context.Force, context.City, track, context.Officer,
                 context.CityTechnology, player: context.Officer) is not { } reason)
             return SchemeResearch.Apply(withdrawn, context.Force, context.City, track, context.Officer);
@@ -466,7 +468,7 @@ public sealed partial class TitleMod
         for (ushort id = 1; id <= 5200; ++id)
             if (id != self &&
                 World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
-                    { ForceId: { } force, CityId: { } city } && force != player && ResearcherOf(id) is { } researcher)
+                    { ForceId: { } force, CityId: { } city } && force != player && !SpyAssigned(id) && ResearcherOf(id) is { } researcher)
             {
                 if (!researchers.TryGetValue((force, city), out var list))
                     researchers[(force, city)] = list = [];

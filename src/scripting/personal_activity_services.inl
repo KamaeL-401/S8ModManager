@@ -133,7 +133,7 @@ extern std::atomic<bool> player_ready_requested;
 bool player_phase_idle(std::uintptr_t top_vtable);
 // PlayerReady 의 값: 어디서 답했는가(GameWorld.PlayerReadyPlace). AI 비책은 전쟁 재생 끝(War)과 평정실 입장
 // 보고 뒤(CouncilEntry)에만 보여 준다. 평정 명령 메뉴(CouncilMenu)와 도시 화면(City)은 플레이어의 차례다.
-enum class PlayerReadyPlace : int { City = 0, CouncilEntry = 1, War = 2, CouncilMenu = 3 };
+enum class PlayerReadyPlace : int { City = 0, CouncilEntry = 1, War = 2, CouncilMenu = 3, Exchange = 4 };
 
 // The other forces' battles of the month run in MapWarStrategyPhaseGameState; its update (0x1BD96A0) is a
 // step machine at +0x478 whose step 8 ends the state. A waiting PlayerReady request is answered just

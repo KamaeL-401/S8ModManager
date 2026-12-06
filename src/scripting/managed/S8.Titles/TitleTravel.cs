@@ -9,6 +9,9 @@ public sealed partial class TitleMod
     private enum TravelQuestion { None, Move, Enter, Register, Unregister, Meet }
     // map_controller.h 의 TravelCommand
     private const int SelectCity = 0, HomeCity = 1, GateCity = 2, StopWalking = 3, EnterCity = 4, PauseMap = 5, HasCity = 6, Walking = 7, OpenRequests = 8, FollowHero = 10, TravellerId = 11, ChosenTraveller = 12;
+    private const int EnableDistanceFare = 13, QuoteDistanceFare = 14;
+    private bool travelMetered;
+    private int travelEstimate, travelFare;
     private const int TravelYes = 4, TravelNo = 5, TravelReturn = 10, TravelGo = 11, TravelRegister = 12, TravelRequests = 13, TravelAtlasClose = 14, TravelPanel = 15, TravelMinimap = 16, TravelPlaceAction = 20, TravelCityAction = 100;
     private const int TravelPlaceCount = 5, AskPage = 1, AtlasPage = 2;
     private const int TextCenter = 0x100; // native_canvas.inl 의 centered_text
@@ -22,7 +25,7 @@ public sealed partial class TitleMod
         ("구화산", 0), ("용호산", 0), ("청성산", 0), ("아미산", 0), ("석림", 0), ("만리장성", 0),
     ];
     private const int Moling = 44;
-    private const int FirstTravellerPlace = 300, MostTravellers = 64; // entry.cpp 의 most_wanderers
+    private const int FirstTravellerPlace = 300, MostTravellers = 64; // entry.cpp 의 maxTravelOfficers
     private const string TravelPlacesKey = "travel-places";
 
     private GameCanvas? mapViewCanvas;
@@ -52,6 +55,7 @@ public sealed partial class TitleMod
                 int result = canvas.StartMapView(marker, Shader("map-view", "vertex", "vs_5_0"),
                     Shader("map-view", "pixel", "ps_5_0"), path);
                 if (result != 0) throw new InvalidOperationException($"StartMapView {result}");
+                travelMetered = canvas.TravelCall(EnableDistanceFare) == 1;
                 for (int i = 0; i < travellerNames.Length; i++) // 누가 여행하는지는 지도가 열려야 안다
                     if (canvas.TravelCall(TravellerId, i) is > 0 and var id) canvas.SetText(travellerNames[i], OfficerName(id));
                 canvas.RevealWithFade();
@@ -192,6 +196,7 @@ public sealed partial class TitleMod
 
         canvas.Image(Load("dialog"), 690, 440, 540, 200, AskPage);
         travelAsk = Centered(" ", 690, 476, 540, 46, 27, AskPage);
+        travelEstimate = Centered(" ", 700, 520, 520, 32, 21, AskPage);
         Button("yes", TravelYes, 770, 560, 150, 42, AskPage);
         Button("no", TravelNo, 1000, 560, 150, 42, AskPage);
         Centered("예", 770, 560, 150, 42, 23, AskPage);
@@ -253,6 +258,21 @@ public sealed partial class TitleMod
         travelQuestion = question;
         travelCity = city;
         view.TravelCall(PauseMap, 1);
+        string estimate = " ";
+        if (travelMetered && question is (TravelQuestion.Move or TravelQuestion.Meet))
+        {
+            int points = World.Protagonist?.GetComponent<OfficerStatsComponent>()?.ActionPoints ?? 0;
+            travelFare = view.TravelCall(QuoteDistanceFare, points) - 1;
+            if (travelFare < 0 || travelFare > points)
+            {
+                view.AnswerMapDestination(false);
+                CloseTravelPage(view);
+                view.SetText(travelTarget, travelFare < 0 ? "갈 수 있는 길이 없습니다" : $"행동력 부족  필요 {travelFare} · 현재 {points}");
+                return;
+            }
+            estimate = $"예상 소모 {travelFare} · 도착 후 행동력 {points - travelFare}";
+        }
+        view.SetText(travelEstimate, estimate);
         view.SetText(travelAsk, text);
         ShowTravelPage(view, AskPage);
     }
@@ -280,6 +300,12 @@ public sealed partial class TitleMod
 
     private void ClickTravelScreen(GameCanvas view, int value)
     {
+        if (value is -4 or -5)
+        {
+            RefreshTravelHud(view);
+            if (value == -5) ShowTravelStatus(view, "행동력 부족으로 이동 정지", "본거지 무료 귀환 가능");
+            return;
+        }
         if (value == -2) // 지도가 끝났다(도시로 들어간다)
         {
             mapViewCanvas = null;
@@ -353,6 +379,14 @@ public sealed partial class TitleMod
     private void AnswerTravel(GameCanvas view, bool yes)
     {
         var question = travelQuestion;
+        if (yes && travelMetered && question is (TravelQuestion.Move or TravelQuestion.Meet) &&
+            travelFare > (World.Protagonist?.GetComponent<OfficerStatsComponent>()?.ActionPoints ?? 0))
+        {
+            view.AnswerMapDestination(false);
+            CloseTravelPage(view);
+            view.SetText(travelTarget, "행동력이 부족합니다");
+            return;
+        }
         CloseTravelPage(view);
         switch (question)
         {

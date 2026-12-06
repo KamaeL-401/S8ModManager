@@ -389,3 +389,82 @@ std::int64_t show_chronicle_result_window(std::uint64_t owner, std::uint64_t slo
   reinterpret_cast<QueueResult>(native_ui_module + 0x681510)(state_manager, nullptr, &request, &closed);
   return 0;
 }
+
+// 원본 교류 대련·토론. 0x1856A00(주인공, 상대, 토론 여부)이 거절 검사·승부 장면·기다리기·행동력 차감(대련 명령 0x55,
+// 토론 0x50)을 모두 한다. 첫 인자는 반드시 주인공([뿌리+0xE0])이어야 한다. 승패는 주인공 기록 칸(뿌리 +0x5C88 대련
+// 횟수, +0x5C8A 대련 승리, +0x5C8C 토론 횟수, +0x5C8E 토론 승리)을 앞뒤로 견주어 읽는다.
+// 0x1856A00 안의 수락 판정(0x1856DCA~0x185722B)을 부작용 없이 옮긴 것. 난수가 없어 같은 상태면 원본과 같은 답이다.
+// 원본 약속 기록(0x16C4790, 종류 2)으로 수락하는 갈래는 기록의 유효 검사 호출 형식을 몰라 뺐다. 그 경우만 거절로 볼 수 있다.
+bool practice_accepts(void *me, void *you, bool debate) {
+  const auto office = [](void *officer) -> std::uint8_t {
+    auto *status = native_field<std::byte *>(officer, 0x10);
+    return status ? native_field<std::uint8_t>(status, 8) : 0;
+  };
+  if (reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x179DC10)(you) != 1)
+    return false;
+  const auto relation = reinterpret_cast<std::uint8_t (*)(void *, void *, int)>(native_ui_module + 0x17B6AA0)(me, you, 0);
+  if (relation == 1 || relation == 2)
+    return true;
+  const auto kind = native_field<std::uint8_t>(you, 0xA4);
+  if ((!debate && kind == 2) || (debate && kind == 1))
+    return false;
+  void *force = native_field<void *>(me, 0x18);
+  const auto rank = office(me);
+  if ((rank == 1 || rank == 2 || rank == 3 || rank == 8) && force && force == native_field<void *>(you, 0x18) &&
+      reinterpret_cast<std::uint8_t (*)(void *, void *)>(native_ui_module + 0x173E1E0)(me, you) == 0)
+    return true;
+  if (kind == 5)
+    return true;
+  auto *config = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x685840)();
+  if (!config)
+    return true;
+  const int gap = native_field<int>(config, 0x21F8), weak = native_field<int>(config, 0x21FC);
+  const auto stat = [kind](void *officer) -> int {
+    const int a = native_field<std::uint16_t>(officer, 0x104), b = native_field<std::uint16_t>(officer, 0x106);
+    switch (kind) {
+    case 1: return b;
+    case 2: return a;
+    case 3: return a > b ? a : b;
+    case 4: return native_field<std::uint16_t>(officer, 0x108);
+    default: return 0;
+    }
+  };
+  if (kind == 6)
+    return !(native_field<std::uint16_t>(me, 0x104) < weak && native_field<std::uint16_t>(me, 0x106) < weak);
+  return stat(you) - stat(me) <= gap;
+}
+
+std::int64_t start_practice(std::int64_t target, std::int64_t argument) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root || target <= 0 || target >= 0x1450)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  void *me = native_field<void *>(root, 0xE0);
+  void *you = native_field<void *>(root, 0x21BDF0 + static_cast<std::size_t>(target) * 8);
+  if (!me || !you || me == you)
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  const bool debate = (argument & 1) != 0;
+  if (argument & 4)
+    return practice_accepts(me, you, debate) ? 1 : 3;
+  if (argument & 2)
+    return reinterpret_cast<int (*)(void *, int, void *, void *)>(native_ui_module + 0x1796470)(me, debate ? 0x50 : 0x55,
+                                                                                                    nullptr, nullptr);
+  const std::size_t count_at = debate ? 0x5C8C : 0x5C88;
+  const auto count = native_field<std::uint16_t>(root, count_at), wins = native_field<std::uint16_t>(root, count_at + 2);
+  // +8: 조용한 대결(practice_quiet.inl). 원본 대사·보상·행동력 차감을 건너뛰고 승패 기록 칸도 되돌린다.
+  const bool quiet = (argument & 8) != 0;
+  practice_quiet.store(quiet, std::memory_order_release);
+  {
+    const DispatchYield yield;
+    reinterpret_cast<void (*)(void *, void *, bool)>(native_ui_module + 0x1856A00)(me, you, debate);
+  }
+  practice_quiet.store(false, std::memory_order_release);
+  const auto after_count = native_field<std::uint16_t>(root, count_at);
+  const auto after_wins = native_field<std::uint16_t>(root, count_at + 2);
+  if (quiet) {
+    native_field<std::uint16_t>(root, count_at) = count;
+    native_field<std::uint16_t>(root, count_at + 2) = wins;
+  }
+  if (after_count == count)
+    return 3;
+  return after_wins != wins ? 1 : 2;
+}

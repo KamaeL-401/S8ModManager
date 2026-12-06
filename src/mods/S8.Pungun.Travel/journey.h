@@ -138,14 +138,27 @@ struct Journey {
         path=std::move(next);return true;
     }
     // 칸을 그대로 밟으면 꺾여 보이므로 앞뒤 칸의 평균 자리를 지난다. 마지막 칸은 제자리다.
-    Point waypoint() const {
-        const size_t k=path.size()-1,reach=std::min<size_t>(k,3);
+    Point waypoint(const std::vector<int>& route,size_t k) const {
+        const size_t reach=std::min<size_t>(k,3);
         Point sum{};
-        for(size_t i=k-reach;i<=k;++i){const Point p=field.xyz[path[i]];sum.x+=p.x;sum.y+=p.y;sum.z+=p.z;}
+        for(size_t i=k-reach;i<=k;++i){const Point p=field.xyz[route[i]];sum.x+=p.x;sum.y+=p.y;sum.z+=p.z;}
         const float n=float(reach+1);
         return {sum.x/n,sum.y/n,sum.z/n};
     }
-    void tick(float dt){
+    Point waypoint() const {return waypoint(path,path.size()-1);}
+    static double horizontal(Point a,Point b){return std::hypot(double(a.x)-b.x,double(a.y)-b.y);}
+    double route_length(const std::vector<int>& route) const {
+        Point from=actor;
+        double total=0;
+        for(size_t k=route.size();k>0;--k){
+            const auto next=waypoint(route,k-1);
+            total+=horizontal(from,next);
+            from=next;
+        }
+        return total;
+    }
+    template<bool meter=false> double tick(float dt){
+        double walked=0;
         float budget=dt*16;
         while(budget>0 && !path.empty()){
             int i=path.back();Point goal=waypoint();
@@ -155,11 +168,19 @@ struct Journey {
                 float target=std::atan2(look.x-actor.x,look.y-actor.y);
                 yaw+=std::remainder(target-yaw,6.283185f)*std::min(1.f,dt*14);
             }
-            if(length>budget){actor=mix(actor,goal,budget/length);break;}
+            double left=0;
+            if constexpr(meter)left=horizontal(actor,goal);
+            if(length>budget){
+                actor=mix(actor,goal,budget/length);
+                if constexpr(meter)walked+=left-horizontal(actor,goal);
+                break;
+            }
+            if constexpr(meter)walked+=left;
             budget-=length;actor=goal;at=i;path.pop_back();
             if(path.empty())gate=field.city(i);
         }
         if(follow)camera=mix(camera,actor,1-std::exp(-dt*10));
+        return walked;
     }
 };
 }

@@ -50,6 +50,7 @@ constexpr std::uint64_t CALLBACK_COUNT = CALLBACK_CLOSED - 1;
 constexpr std::size_t TRAIT_ID_OFFSET = 8;
 constexpr std::size_t EFFECT_OFFSET = 10;
 constexpr std::size_t METADATA_OFFSET = 0x2e;
+constexpr std::size_t VOICE_OFFSET = 0x30;
 constexpr std::size_t METADATA_SIZE = 0x12;
 constexpr std::uintptr_t MAX_MODULE_OFFSET = 0x2e98bd0;
 constexpr std::uint32_t NORMAL_DESCRIPTION_INDEX = 0x2e73;
@@ -1054,6 +1055,9 @@ bool apply_records(TraitRuntimeNative& state, const TraitRuntimeNative::Records&
         const domain::TraitRuntimeMetadata& metadata = state.catalog->metadata[index];
         const domain::TraitRuntimeEntry& entry = state.catalog->traits[index];
         const std::uint16_t id = static_cast<std::uint16_t>(index + 1);
+        // A name or background donor must not replace the trait's own sound.
+        std::uint16_t voice = 0;
+        std::memcpy(&voice, desired[index].data() + VOICE_OFFSET, sizeof(voice));
 
         // Preserve the upstream sequential donor dependency: preceding records
         // already contain this pass's edits, later records have not been visited.
@@ -1085,9 +1089,9 @@ bool apply_records(TraitRuntimeNative& state, const TraitRuntimeNative::Records&
             std::memcpy(desired[index].data() + 0x2e, &grade, sizeof(grade));
         }
         if (metadata.voice >= 0) {
-            const auto voice = static_cast<std::uint16_t>(metadata.voice);
-            std::memcpy(desired[index].data() + 0x30, &voice, sizeof(voice));
+            voice = static_cast<std::uint16_t>(metadata.voice);
         }
+        std::memcpy(desired[index].data() + VOICE_OFFSET, &voice, sizeof(voice));
         std::memcpy(desired[index].data() + TRAIT_ID_OFFSET, &id, sizeof(id));
         if (entry.present) {
             std::memcpy(desired[index].data() + EFFECT_OFFSET, entry.trait.effects.data(),
@@ -1114,8 +1118,37 @@ bool apply_records(TraitRuntimeNative& state, const TraitRuntimeNative::Records&
     }
     state.table_applied = true;
     state.replacement = desired;
+    for (std::size_t i = 0; i < desired.size(); ++i) {
+        state.applied_voices[i] = state.catalog->metadata[i].voice >= 0;
+    }
     state.table_uncertain = false;
     state.pending = false;
+    return true;
+}
+
+// The cheat can reapply defaults without changing the sentinel's effects.
+// Repair only explicitly configured voices from the last successful application.
+bool restore_overridden_voices(TraitRuntimeNative& state) {
+    if (state.applied_voices.none()) {
+        return true;
+    }
+    for (std::size_t i = 0; i < state.replacement.size(); ++i) {
+        if (!state.applied_voices[i]) {
+            continue;
+        }
+        const auto address = state.table + (i + 1) * TraitRuntimeNative::RECORD_SIZE;
+        TraitRecord live{};
+        if (!read_value(address, live) || live.id() != i + 1) {
+            state.status = TraitRuntimeStatus::WaitingForTable;
+            return false;
+        }
+        const auto voice = std::span(state.replacement[i]).subspan<VOICE_OFFSET, sizeof(std::uint16_t)>();
+        if (std::memcmp(live.bytes.data() + VOICE_OFFSET, voice.data(), voice.size()) != 0 &&
+            !platform::windows::write_data_memory(address + VOICE_OFFSET, voice)) {
+            state.status = TraitRuntimeStatus::MemoryFailed;
+            return false;
+        }
+    }
     return true;
 }
 
@@ -1161,6 +1194,9 @@ bool prepare_records(TraitRuntimeNative& state, std::uintptr_t game_root,
         }
         if (sentinel.id() == desired.id && std::memcmp(sentinel.bytes.data() + EFFECT_OFFSET,
                 desired.effects.data(), sizeof(desired.effects)) == 0) {
+            if (!immediate && !restore_overridden_voices(state)) {
+                return false;
+            }
             published_root.store(game_root, std::memory_order_release);
             return true;
         }
@@ -1168,6 +1204,10 @@ bool prepare_records(TraitRuntimeNative& state, std::uintptr_t game_root,
         state.pending = true;
     }
 
+    // Reconcile the previous overrides before comparing the whole table on save.
+    if (state.table_applied && state.pending && !restore_overridden_voices(state)) {
+        return false;
+    }
     TraitRuntimeNative::Records current{};
 
     if (!read_value(table + TraitRuntimeNative::RECORD_SIZE, current) ||

@@ -268,8 +268,10 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     if (!session.frames.empty() && !session.frame().dialog)
       return -8;
 
+    const int row_limit = spec.kind == DialogKind::CityMap ? city_id_capacity :
+        (spec.kind == DialogKind::List || spec.kind == DialogKind::MultiSelect) ? 8192 : 64;
     if (spec.owner <= 0 || static_cast<int>(spec.kind) < 0 || static_cast<int>(spec.kind) > 8 || spec.count < 0 ||
-        spec.count > ((spec.kind == DialogKind::List || spec.kind == DialogKind::MultiSelect) ? 8192 : 64) ||
+        spec.count > row_limit ||
         !spec.title || !spec.caption || wcsnlen_s(spec.title, 4096) == 4096 || wcsnlen_s(spec.caption, 4096) == 4096 ||
         (spec.count && !spec.rows))
       return -1;
@@ -293,7 +295,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       if (frame->script_owner == spec.owner)
         return -8;
 
-    std::array<bool, 64> actions{};
+    std::array<bool, city_id_capacity + 1> actions{};
 
     for (int i = 0; i < spec.count; ++i) {
       const auto &row = spec.rows[i];
@@ -303,7 +305,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
         return -1;
 
       if (spec.kind != DialogKind::List && spec.kind != DialogKind::MultiSelect) {
-        if (row.action >= 64 || actions[row.action])
+        if (row.action >= (spec.kind == DialogKind::CityMap ? city_id_capacity + 1 : 64) || actions[row.action])
           return -1;
 
         actions[row.action] = true;
