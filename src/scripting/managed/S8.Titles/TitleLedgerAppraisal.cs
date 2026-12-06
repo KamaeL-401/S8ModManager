@@ -2,9 +2,9 @@ using S8.Scripting;
 
 namespace S8.Titles;
 
-// 공방 「등잔 아래 감정」(docs/design/Wind_Travel_Night_Facilities.md): 시장의 장부 사건(TitleLedgerAudit.cs)이 아직
+// 공방 「비단 감정」(docs/design/Wind_Travel_Night_Facilities.md): 시장의 장부 사건(TitleLedgerAudit.cs)이 아직
 // 정산되지 않았으면 밤 공방에서 비단의 각인과 장부의 표식을 장인에게 대조시킨다. 행동력 5, 사건당 한 번.
-// 감정만으로는 사건이 끝나지 않는다. 다음 낮(감정한 다음 달 이후) 시장의 「감정 결과 제시」로 분쟁을 마무리한다.
+// 감정만으로는 사건이 끝나지 않는다. 다음 낮(감정한 다음 달 이후) 시장의 「감정 제시」로 분쟁을 마무리한다.
 // 장부를 위조했어도 감정 결과는 쓸 수 있다(기획서: 다른 증거나 설득으로 분쟁을 마무리할 수 있다).
 // 기획서가 감정·제시의 보상을 정하지 않았으므로 행동력만 쓰고 보상은 주지 않는다.
 public sealed partial class TitleMod
@@ -16,9 +16,9 @@ public sealed partial class TitleMod
 
     private void RegisterLedgerAppraisal()
     {
-        appraisalMenu = AddMenu(MenuSurface.Workshop, "등잔 아래 감정", () => { appraisalPending = true; World.RequestPlayerReady(); },
+        appraisalMenu = AddMenu(MenuSurface.Workshop, "비단 감정", () => { appraisalPending = true; World.RequestPlayerReady(); },
             templateId: 0, insertAfter: 0);
-        appraisalPresentMenu = AddMenu(MenuSurface.Market, "감정 결과 제시", () => { appraisalPresentPending = true; World.RequestPlayerReady(); },
+        appraisalPresentMenu = AddMenu(MenuSurface.Market, "감정 제시", () => { appraisalPresentPending = true; World.RequestPlayerReady(); },
             templateId: 0, insertAfter: 0);
     }
 
@@ -47,13 +47,13 @@ public sealed partial class TitleMod
         if (appraisalPresentPending)
         {
             appraisalPresentPending = false;
-            Guard("감정 결과 제시", PresentAppraisal);
+            Guard("감정 제시", PresentAppraisal);
             return;
         }
         if (!appraisalPending)
             return;
         appraisalPending = false;
-        Guard("등잔 아래 감정", Appraise);
+        Guard("비단 감정", Appraise);
     }
 
     private void Appraise()
@@ -74,7 +74,7 @@ public sealed partial class TitleMod
         RefreshAppraisalMenus();
         TalkLines.Show((self.Id, "이 비단의 각인과 장부의 표식을 견주어 봐 주게."),
             (AppraisalArtisan, "등잔을 가까이 대 보지요……. 아홉 필 모두 각인이 장부 표식과 맞습니다. 열 번째 필은 이 장부에 없는 물건이오."));
-        World.Notify("감정 결과를 증거로 남겼습니다.\n다음 낮 시장에서 「감정 결과 제시」를 할 수 있습니다.");
+        World.Notify("감정 결과를 증거로 남겼습니다.\n다음 낮 시장에서 「감정 제시」를 할 수 있습니다.");
     }
 
     private void PresentAppraisal()
@@ -87,6 +87,7 @@ public sealed partial class TitleMod
         World.SaveData.Set(LedgerSaveKey, ledger! with { Settled = true });
         RefreshLedgerMenus();
         RefreshAppraisalMenus();
+        AddDeed("감정 결과를 근거로 장부 분쟁을 마무리했다");
         World.Notify("감정 결과를 근거로 분쟁을 마무리했습니다.");
     }
 }

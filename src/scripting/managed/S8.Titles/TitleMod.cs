@@ -251,6 +251,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterCentralDebater();
         RegisterLedgerAudit();
         RegisterLedgerAppraisal();
+        RegisterLedgerMediation();
         fundingMenu = AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
         RefreshTitleMenus(null);
         OfficerDetailsTab.Register("위명");
@@ -277,6 +278,7 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady += RunSageDebate;
         World.PlayerReady += RunLedgerAudit;
         World.PlayerReady += RunLedgerAppraisal;
+        World.PlayerReady += RunLedgerMediation;
         World.MonthChanged += RollSageOnMonth;
         World.MonthChanged += OpenStatLimitsOnMonth;
         World.PlayerReady += RunExchangePromise;
@@ -356,6 +358,7 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady -= RunSageDebate;
         World.PlayerReady -= RunLedgerAudit;
         World.PlayerReady -= RunLedgerAppraisal;
+        World.PlayerReady -= RunLedgerMediation;
         World.MonthChanged -= RollSageOnMonth;
         World.MonthChanged -= OpenStatLimitsOnMonth;
         World.PlayerReady -= RunExchangePromise;
@@ -1090,12 +1093,14 @@ public sealed partial class TitleMod : ScriptMod
                 RefreshTavernFeastMenu();
                 RefreshSageMenu();
                 RefreshRumorMenu();
+                RefreshMediationMenus();
             }
             if (value == (int)MenuSurface.Market && World.SessionId != 0)
             {
                 RefreshFestivalMenu();
                 RefreshLedgerMenus();
                 RefreshAppraisalMenus();
+                RefreshMediationMenus();
             }
             if (value == (int)MenuSurface.Shrine && World.SessionId != 0)
                 RefreshShrineReadingMenu();

@@ -164,6 +164,8 @@ public sealed partial class TitleMod
             string? refusal = PairRefusal(first, second, kind);
             if (refusal is not null || !first.Bond(second, kind, presented: true))
                 EventEffects.Say(World, self.Id, (refusal ?? "두 사람을 맺어 줄 수 없었습니다") + ".");
+            else
+                AddDeed($"{a}와(과) {b}를 {relation}(으)로 맺어 주었다", x);
         });
     }
 

@@ -155,6 +155,7 @@ public sealed partial class TitleMod
         World.SaveData.Set(FestivalSaveKey, new FestivalVisit(date.Year, Quarter(date), spouse,
             (ushort)(december ? date.Year + 1 : date.Year), (byte)(december ? 1 : date.Month + 1), FestivalBonus));
         RefreshFestivalMenu();
+        AddDeed($"{name}와(과) 시장 축제를 즐겼다", spouse);
         World.Notify($"{name}와(과) 축제를 즐겼습니다.\n다음 달 행동력을 {FestivalBonus} 더 회복합니다.");
     }
 

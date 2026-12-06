@@ -12,7 +12,7 @@ public sealed record SageLine(string Speaker, string Down, string Level, string 
 public sealed record SageScript(string Name, Dictionary<string, List<SageLine>> Scenes, Dictionary<string, string> Notices, Dictionary<string, string> Picker);
 
 // 「중원의 논객」: 달이 바뀔 때 5% 확률로 현자(사마휘·화타·좌자·관로, 5005~5008) 한 명이 원래 자리를 떠나 주인공이
-// 있는 도시로 그달만 옮겨 온다. 밤 주점 「중원의 논객」으로 설전을 청하고, 이기면 현자별 원본 사건과 같은 결과를 준다.
+// 있는 도시로 그달만 옮겨 온다. 밤 주점 「논객 설전」으로 설전을 청하고, 이기면 현자별 원본 사건과 같은 결과를 준다.
 // 설전을 치르면 곧바로, 치르지 않으면 달이 바뀔 때 원래 자리로 돌아간다. 각본은 docs/design/Wind_Central_Debater_Sages_Script.md
 // (tools/scheme-title/build_sage_script.py 로 assets/sage-script.json 을 만든다). 칭호는 없다(12-06 사용자 결정).
 public sealed partial class TitleMod
@@ -38,7 +38,7 @@ public sealed partial class TitleMod
             .ToDictionary(pair => ushort.Parse(pair.Key), pair => pair.Value);
         if (Sages.Any(sage => !sageScripts.ContainsKey(sage)))
             throw new InvalidDataException("현자 각본이 빠졌습니다.");
-        sageMenu = AddMenu(MenuSurface.Tavern, "중원의 논객", OpenSageDebate, templateId: 0, insertAfter: 0);
+        sageMenu = AddMenu(MenuSurface.Tavern, "논객 설전", OpenSageDebate, templateId: 0, insertAfter: 0);
     }
 
     private SageVisit? LoadSageVisit()
@@ -174,6 +174,7 @@ public sealed partial class TitleMod
     // 이긴 뒤: ③(조건이 안 맞으면 ③-보조) → 효과 → ④ → 알림.
     private void RewardSage(ushort sage, Officer me, ushort city)
     {
+        AddDeed($"{OfficerName(World.Officer(sage))}와(과)의 설전에서 이겼다", sage, DeedTag.SageDebateWon);
         var script = sageScripts[sage].Scenes;
         switch (sage)
         {

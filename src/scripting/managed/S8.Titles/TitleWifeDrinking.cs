@@ -63,6 +63,8 @@ public sealed partial class TitleMod
             EventTalkLine.Branch(me, wife, EventTalkControl.Join)
         ]);
         int? choice = EventTalk.PlayWaitingChoice(lines, WifeDrinkingEvent, WifeDrinkingPlace, WifeDrinkingMusic);
+        if (choice == 0)
+            AddDeed($"{OfficerName(World.Officer(wife))}의 술버릇을 알게 되었다", wife);
         if (choice == 0 && item != 0)
             OfficerItems.Give(item, wife, me);
     }

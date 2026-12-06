@@ -2,7 +2,7 @@ using S8.Scripting;
 
 namespace S8.Titles;
 
-// Feast 는 대결이 아니라 약속 주연(TitleFeastPromise.cs), Reading 은 함께 책 읽기(TitleReadingPromise.cs)다. 같은 약속 한 건을 쓴다.
+// Feast 는 대결이 아니라 약속 주연(TitleFeastPromise.cs), Reading 은 함께 독서(TitleReadingPromise.cs)다. 같은 약속 한 건을 쓴다.
 public enum DuelKind : byte { Debate, Duel, Feast, Reading }
 
 // 주인공의 대결 약속 한 건. 낮 교류 「약속」으로 잡고 그달 밤 그 도시 주점 「약속 대결」에서 이행한다.
@@ -235,6 +235,7 @@ public sealed partial class TitleMod
             me.MartialFame += PromiseWinFameBonus;
         AddTitleFame(me.Id, PromiseWinTitleFame);
         TalkLines.Show((rival, Line(rival, me.Id, ("내가 졌네. 제법이군.", "내가 졌소. 대단하구려.", "제가 졌습니다. 과연 대단하십니다."))));
+        AddDeed($"약속한 {DuelName(promise.Kind)}에서 {name}을(를) 이겼다", rival);
         World.Notify($"약속 대결 승리\n금 +{PromiseWinGold} · {(debate ? "문명" : "무명")} +{PromiseWinFameBonus} · 위명 명성 +{PromiseWinTitleFame}");
     }
 

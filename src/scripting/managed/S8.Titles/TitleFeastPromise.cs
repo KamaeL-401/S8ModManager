@@ -112,6 +112,7 @@ public sealed partial class TitleMod
             (rival, Line(rival, me.Id, ("왔는가. 기다리고 있었네.", "왔구려. 기다리고 있었소.", "오셨습니까. 기다리고 있었습니다."))),
             (me.Id, Line(me.Id, rival, ($"오늘은 {wine.Name}을(를) 가져왔네. 한잔 받게.", $"오늘은 {wine.Name}을(를) 가져왔소. 한잔 받으시오.", $"오늘은 {wine.Name}을(를) 가져왔습니다. 한잔 받으십시오."))),
             (rival, Line(rival, me.Id, ("좋은 술이로군. 덕분에 즐거운 밤이네.", "좋은 술이구려. 덕분에 즐거운 밤이오.", "좋은 술입니다. 덕분에 즐거운 밤입니다."))));
+        AddDeed($"{OfficerName(opponent)}와(과) {wine.Name}을(를) 나눴다", rival);
         World.Notify($"{OfficerName(opponent)}와(과) {wine.Name}을(를) 나눴습니다.\n친밀 +{FeastIntimacyGain}");
     }
 }

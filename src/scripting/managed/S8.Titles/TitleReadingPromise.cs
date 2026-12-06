@@ -2,9 +2,9 @@ using S8.Scripting;
 
 namespace S8.Titles;
 
-// 「함께 책 읽기」 약속(docs/design/Wind_Travel_Night_Facilities.md): 낮 교류 「약속 → 책 읽기」에서 주인공이나 상대가 지닌
+// 「함께 독서」 약속(docs/design/Wind_Travel_Night_Facilities.md): 낮 교류 「약속 → 책 읽기」에서 주인공이나 상대가 지닌
 // 서적(명품 종류 12~19 병서·정서·사서·경서·논문·의서·기서·지도) 가운데 능력을 올리는 것 하나를 일람표에서 고른다.
-// 그달 밤 그 도시 사당 「함께 책 읽기」에서 이행하면 두 사람 모두 그 서적이 올리는 능력의 경험치를 얻는다.
+// 그달 밤 그 도시 사당 「함께 독서」에서 이행하면 두 사람 모두 그 서적이 올리는 능력의 경험치를 얻는다.
 // 양은 서적 수치에 비례해 100 + 수치×25(12-06 사용자 지시: 단련보다 좋게. 원본 단련은 능력치×1.15 안팎).
 // 서적은 소모하지 않는다. 행동력 10, 친밀 +10(약속 대결과 같음). 상대의 서적 흥미는 보지 않는다(12-06 사용자 확인).
 public sealed partial class TitleMod
@@ -18,7 +18,7 @@ public sealed partial class TitleMod
 
     private void RegisterReadingPromise()
     {
-        shrineReadingMenu = AddMenu(MenuSurface.Shrine, "함께 책 읽기", () => { shrineReadingPending = true; World.RequestPlayerReady(); },
+        shrineReadingMenu = AddMenu(MenuSurface.Shrine, "함께 독서", () => { shrineReadingPending = true; World.RequestPlayerReady(); },
             templateId: 0, insertAfter: 0);
     }
 
@@ -106,13 +106,13 @@ public sealed partial class TitleMod
         return true;
     }
 
-    // 밤 · 약속한 도시 사당 「함께 책 읽기」(12-06 사용자 지시: 자택·여관이 아니라 사당 야간 명령).
+    // 밤 · 약속한 도시 사당 「함께 독서」(12-06 사용자 지시: 자택·여관이 아니라 사당 야간 명령).
     private void RunShrineReading()
     {
         if (!shrineReadingPending)
             return;
         shrineReadingPending = false;
-        Guard("함께 책 읽기", () =>
+        Guard("함께 독서", () =>
         {
             if (!IsCityNight() || LoadDuelPromise() is not { Done: false, Kind: DuelKind.Reading } promise || ProtagonistCity() != promise.City ||
                 World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
@@ -149,6 +149,7 @@ public sealed partial class TitleMod
                 (self.Id, Line(self.Id, rival, ($"그럼 『{book.Name}』을(를) 펼쳐 보세.", $"그럼 『{book.Name}』을(를) 펼쳐 봅시다.", $"그럼 『{book.Name}』을(를) 펼쳐 보시지요."))),
                 (rival, Line(rival, self.Id, ("이 대목은 자네라면 어찌 읽겠나?", "이 대목은 어찌 읽으시오?", "이 대목은 어찌 읽으셨습니까?"))),
                 (self.Id, Line(self.Id, rival, ("나는 이리 보았네. 자네 생각을 들으니 뜻이 더 깊어지는군.", "나는 이리 보았소. 그대 생각을 들으니 뜻이 더 깊어지는구려.", "저는 이리 보았습니다. 말씀을 들으니 뜻이 더 깊어집니다."))));
+            AddDeed($"{name}와(과) 『{book.Name}』을(를) 함께 읽었다", rival);
             World.Notify($"{name}와(과) 『{book.Name}』을(를) 함께 읽었습니다.\n두 사람 {AbilityNames[book.Ability]} 경험 +{experience} · 친밀 +{ReadingIntimacyGain}");
         });
     }

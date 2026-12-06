@@ -8,16 +8,18 @@ namespace S8.Titles;
 // - 배울 사람: 이번 달 머무는 「중원의 논객」 현자와 그 도시.
 // - 도움이 필요한 사람: 지금 있는 의뢰로 잇는다(장부 분쟁 정산·시장 대금 분쟁·주점 청부).
 // 새 단서를 기록할 때 행동력 5. 주인공당 월 2회, 같은 도시 월 1회. 이번 달 이미 들은 종류를 다시 물으면 무료로 다시 알려 준다.
-public enum RumorKind : byte { Rival, Teacher, Help }
+public enum RumorKind : byte { Rival, Teacher, Help, Deed }
+// 행적 가운데 다른 기능이 조건으로 찾는 것. 나머지 행적은 None.
+public enum DeedTag : byte { None, SageDebateWon }
 
-public sealed record RumorClue(ushort Year, byte Month, RumorKind Kind, ushort Officer, ushort City, string Text, ushort HeardIn = 0); // HeardIn: 소문을 들은 도시
+public sealed record RumorClue(ushort Year, byte Month, RumorKind Kind, ushort Officer, ushort City, string Text, ushort HeardIn = 0, DeedTag Tag = DeedTag.None); // HeardIn: 소문을 들은 도시
 public sealed record RumorBook(ushort Year, byte Month, List<ushort> Cities, List<RumorClue> Clues);
 
 public sealed partial class TitleMod
 {
     private const string RumorSaveKey = "s8.pungun.rumors.v1";
-    private const int RumorCost = 5, RumorMonthlyLimit = 2, RumorKeep = 30, RivalMinimum = 80;
-    private static readonly string[] RumorKindNames = ["겨룰 상대", "배울 사람", "도움이 필요한 사람"];
+    private const int RumorCost = 5, RumorMonthlyLimit = 2, RumorKeep = 30, DeedKeep = 200, RivalMinimum = 80;
+    private static readonly string[] RumorKindNames = ["겨룰 상대", "배울 사람", "도움이 필요한 사람", "행적"];
     private int rumorMenu, recordBookMenu;
     private RumorKind? rumorPending;
     private UiScene? rumorScene;
@@ -123,7 +125,7 @@ public sealed partial class TitleMod
             return;
         }
         me.ActionPoints -= RumorCost;
-        var clues = book.Clues.Append(clue with { HeardIn = city }).TakeLast(RumorKeep).ToList();
+        var clues = TrimRecords(book.Clues.Append(clue with { HeardIn = city }));
         World.SaveData.Set(RumorSaveKey, book with { Cities = [.. book.Cities, city], Clues = clues });
         World.Notify($"주인: \"{clue.Text}\"\n사당 「기록서」에 적었습니다. (행동력 -{RumorCost})");
     }
@@ -167,21 +169,42 @@ public sealed partial class TitleMod
     {
         var ledger = LoadLedger();
         string text = ledger is { Choice: 1, Settled: false }
-            ? $"{CityName(ledger.City)} 시장 상인이 아직 대금을 돌려받지 못했답니다. 낮에 장부를 근거로 정산해 주시지요."
+            ? $"{CityName(ledger.City)} 시장 상인이 아직 대금을 돌려받지 못했답니다. 낮에 장부 정산해 주시지요."
             : ledger is null || !IsThisMonth(ledger)
-                ? $"이 도시 시장 상인이 대금 분쟁으로 골치를 앓는답니다. 밤에 시장 「거래 장부 대조」를 살펴 주시지요."
+                ? $"이 도시 시장 상인이 대금 분쟁으로 골치를 앓는답니다. 밤에 시장 「장부 대조」를 살펴 주시지요."
                 : "주점 「청부」에 도움을 청하는 사람들이 와 있답니다.";
         ushort at = ledger is { Choice: 1, Settled: false } ? ledger.City : city;
         return new RumorClue(date.Year, date.Month, RumorKind.Help, 0, at, text);
     }
 
-    // 사당 「기록서」: 소문 단서를 최근 것부터 일람표로 보여 준다.
+    // 소문은 RumorKeep 개, 행적은 DeedKeep 개까지 남긴다. 순서는 그대로 둔다.
+    private static List<RumorClue> TrimRecords(IEnumerable<RumorClue> records)
+    {
+        var all = records.ToList();
+        int deeds = all.Count(record => record.Kind == RumorKind.Deed), rumors = all.Count - deeds;
+        int dropDeeds = Math.Max(0, deeds - DeedKeep), dropRumors = Math.Max(0, rumors - RumorKeep);
+        return [.. all.Where(record => record.Kind == RumorKind.Deed ? dropDeeds-- <= 0 : dropRumors-- <= 0)];
+    }
+
+    // 주요 행적을 기록서에 남긴다(12-06 사용자 지시: 기록서가 모든 주요 행적을 남기도록). 날짜·도시는 지금 것.
+    private void AddDeed(string text, ushort officer = 0, DeedTag tag = DeedTag.None)
+    {
+        if (World.Date is not { } date)
+            return;
+        var book = LoadRumors();
+        var deed = new RumorClue(date.Year, date.Month, RumorKind.Deed, officer, ProtagonistCity() ?? 0, text, Tag: tag);
+        World.SaveData.Set(RumorSaveKey, book with { Clues = TrimRecords(book.Clues.Append(deed)) });
+    }
+
+    private bool HasDeed(DeedTag tag) => LoadRumors().Clues.Any(record => record.Kind == RumorKind.Deed && record.Tag == tag);
+
+    // 사당 「기록서」: 행적과 소문 단서를 최근 것부터 일람표로 보여 준다.
     private void OpenRecordBook()
     {
         var clues = LoadRumors().Clues;
         if (clues.Count == 0)
         {
-            World.Notify("기록서가 비어 있습니다.\n밤에 주점 「소문 듣기」로 들은 단서가 여기에 적힙니다.");
+            World.Notify("기록서가 비어 있습니다.\n주요 행적과 주점 「소문 듣기」로 들은 단서가 여기에 적힙니다.");
             return;
         }
         rumorScene?.Dispose();
@@ -191,6 +214,6 @@ public sealed partial class TitleMod
         list.Show(DialogKind.List, "기록서",
             [.. clues.AsEnumerable().Reverse().Select((clue, row) => new UiRow(row,
                 RumorKindNames[(int)clue.Kind], $"{clue.Year}년 {clue.Month}월 · {clue.Text}"))],
-            caption: "소문으로 들은 단서");
+            caption: "행적과 소문");
     }
 }
