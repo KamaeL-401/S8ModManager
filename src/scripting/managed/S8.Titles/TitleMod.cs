@@ -847,6 +847,7 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnUiClosed()
     {
+        EndNightCouncilIfRoomClosed();
         if (privateRecruitmentResult is not { } recruitment)
             return;
 

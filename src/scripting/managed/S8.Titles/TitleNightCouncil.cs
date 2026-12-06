@@ -199,11 +199,25 @@ public sealed partial class TitleMod
         }
         if (kind == ScriptEvent.NightWorkClosed && nightCouncilOpen)
         {
-            LockNightCouncilMenus(false);
             CouncilRoomScene.Close();
-            nightCouncilOpen = false;
+            EndNightCouncil();
             return true;
         }
         return false;
+    }
+
+    // 평정실이 임무명령 창을 거치지 않고 닫혔을 때(퇴임처럼 신분이 바뀌면 게임이 방을 닫는다). OnUiClosed 에서 부른다.
+    // 정산창이 닫힌 직후의 닫힘(방 열기 전)은 건너뛴다.
+    private void EndNightCouncilIfRoomClosed()
+    {
+        if (nightCouncilOpen && !nightCouncilOpening && !nightCouncilEnterPending)
+            EndNightCouncil();
+    }
+
+    private void EndNightCouncil()
+    {
+        LockNightCouncilMenus(false);
+        nightCouncilOpen = false;
+        RefreshNightCouncilMenu(); // 신분이 바뀌었으면 흐리게
     }
 }
