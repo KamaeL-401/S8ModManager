@@ -25,9 +25,8 @@ public sealed partial class TitleMod
     {
         if (Directory.Exists(Path.Combine(Context.ModDirectory, "reform-bloom")))
         {
-            int reformMenu = AddMenu(MenuSurface.CouncilMilitary, "기법", OpenCouncilReforms, templateId: 0, insertAfter: 0);
-            // 평정 설명띠에 뜨는 글(마우스를 올리거나 패드로 골랐을 때).
-            SetMenuDisabled(reformMenu, false, "기법 개방서로 세력의 기법을 엽니다.\n연 기법은 세력의 모든 도시와 부대에 효과를 냅니다.");
+            reformCouncilMenu = AddMenu(MenuSurface.CouncilMilitary, "기법", OpenCouncilReforms, templateId: 0, insertAfter: 0);
+            RefreshReformCouncilMenu();
         }
         schemeListMenu = AddMenu(MenuSurface.CouncilPlot, "비책", OpenSchemeList, templateId: 0, insertAfter: 0);
         RegisterConstruction();
@@ -55,6 +54,15 @@ public sealed partial class TitleMod
     // 게임 날짜를 읽는다. 이때 0 을 쓰면 그달에 건 기간 비책의 만료가 0 에서 세어져 다음 달에 바로 지워진다.
     private int SchemeMonth() => World.SaveData.Get<int?>(SchemeMonthKey) ??
         (World.Date is { } date ? SchemeOperations.MonthIndex(date.Year, date.Month) : 0);
+
+    private int reformCouncilMenu;
+
+    // 평정 설명띠에 뜨는 글(마우스를 올리거나 패드로 골랐을 때).
+    private void RefreshReformCouncilMenu()
+    {
+        if (reformCouncilMenu != 0)
+            SetMenuDisabled(reformCouncilMenu, false, "기법 개방서로 세력의 기법을 엽니다.\n연 기법은 세력의 모든 도시와 부대에 효과를 냅니다.");
+    }
 
     // 비책은 한 달에 한 번이다. 이번 달에 이미 썼으면 「비책」 칸을 꺼 둔다(다음 달에 다시 켜진다).
     // 글은 평정 설명띠에 뜬다(마우스를 올리거나 패드로 골랐을 때).

@@ -7,6 +7,8 @@ namespace S8.Titles;
 // construction-ui.zip 그림을 압축 없이 담은 것이고, 단추(뒤로·설명)와 일람표는 게임 것이다. 공사 진척(임무 부여)은 아직 없다.
 public sealed partial class TitleMod
 {
+    private int constructionCouncilMenu;
+
     private const string ConstructionSaveKey = "s8.pungun.construction.v1";
 
     // 동작 번호: 뒤로 1, 설명 2, 카드 10+.
@@ -38,7 +40,7 @@ public sealed partial class TitleMod
     {
         if (!File.Exists(Asset("technique-facilities.json")))
             return;
-        AddMenu(MenuSurface.CouncilPolicy, "건설", OpenCouncilConstruction, templateId: 0, insertAfter: 0);
+        constructionCouncilMenu = AddMenu(MenuSurface.CouncilPolicy, "건설", OpenCouncilConstruction, templateId: 0, insertAfter: 0);
         RegisterConstructionSites();
         RegisterBattleGroups();
     }

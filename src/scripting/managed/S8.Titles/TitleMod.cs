@@ -931,7 +931,7 @@ public sealed partial class TitleMod : ScriptMod
     {
         if (kind == ScriptEvent.Configure)
             RegisterSettingsTab();
-        if (HandleNightCouncilEvent(kind) || HandleStartLogoEvent(kind, owner, value) || HandleMapViewEvent(kind, owner, value))
+        if (HandleNightCouncilEvent(kind, owner) || HandleStartLogoEvent(kind, owner, value) || HandleMapViewEvent(kind, owner, value))
             return;
         if (kind == ScriptEvent.BattleGroupPlaqueClicked)
         {

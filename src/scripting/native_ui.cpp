@@ -2147,6 +2147,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       {0x1E11A90, reinterpret_cast<void *>(&build_tactic_range), &tactic_range_hook, L"전법 범위", false, &tactic_area_watchers},
       {0x1726190, reinterpret_cast<void *>(&native_work_commit), &work_commit_hook, L"임무 확정", true},
       {0x1C80A90, reinterpret_cast<void *>(&native_work_evaluate), &work_evaluate_hook, L"임무 분기 평가", true},
+      {0x19D2A30, reinterpret_cast<void *>(&council_command_run), &council_command_run_hook, L"평정 명령 실행"},
   };
 
   // The cheat's 「매월 평정 실시」 checkbox calls its apply (hid.dll +145330, cl = on) the moment it is ticked, and

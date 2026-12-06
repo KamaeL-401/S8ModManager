@@ -83,17 +83,21 @@ struct CouncilButtonLock {
   bool disabled{};
 };
 std::array<CouncilButtonLock, std::size(council_commands)> council_button_locks{};
+// 야간 평정실에서 흐리게 둘 원본 칸(외교 대분류, 출진·모의 출진 소분류). 막는 일은 19D2A30 훅이 한다.
+std::array<CouncilButtonLock, 8> night_button_locks{};
 
 void set_council_button_enabled(void *button, bool enabled) {
-  for (const auto &lock : council_button_locks)
-    if (lock.button == button) {
-      reinterpret_cast<void (*)(void *, bool)>(lock.original[0x110 / 8])(button, enabled && !lock.disabled);
-      return;
-    }
+  for (const auto *locks : {council_button_locks.data(), night_button_locks.data()})
+    for (std::size_t index = 0; index < (locks == council_button_locks.data() ? council_button_locks.size()
+                                                                              : night_button_locks.size());
+         ++index)
+      if (const auto &lock = locks[index]; lock.button == button) {
+        reinterpret_cast<void (*)(void *, bool)>(lock.original[0x110 / 8])(button, enabled && !lock.disabled);
+        return;
+      }
 }
 
-void release_council_button(std::size_t index) {
-  auto &lock = council_button_locks[index];
+void release_button_lock(CouncilButtonLock &lock) {
   // 평정을 나가면 단추가 풀려 있을 수 있다. 아직 우리 사본을 물고 있을 때만 되돌린다.
   std::uintptr_t current = 0;
   if (lock.button && guarded_copy(&current, lock.button, sizeof(current)) &&
@@ -102,11 +106,12 @@ void release_council_button(std::size_t index) {
   lock.button = nullptr;
 }
 
-void lock_council_button(std::size_t index, void *button, bool disabled) {
-  auto &lock = council_button_locks[index];
+void release_council_button(std::size_t index) { release_button_lock(council_button_locks[index]); }
+
+void lock_button(CouncilButtonLock &lock, void *button, bool disabled) {
   if (lock.button != button ||
       native_field<const std::uintptr_t *>(button, 0) != lock.methods.data()) {
-    release_council_button(index);
+    release_button_lock(lock);
     lock.button = button;
     lock.original = native_field<const std::uintptr_t *>(button, 0);
     std::memcpy(lock.methods.data(), lock.original, sizeof(lock.methods));
@@ -114,6 +119,39 @@ void lock_council_button(std::size_t index, void *button, bool disabled) {
     native_field<const std::uintptr_t *>(button, 0) = lock.methods.data();
   }
   lock.disabled = disabled;
+}
+
+void lock_council_button(std::size_t index, void *button, bool disabled) {
+  lock_button(council_button_locks[index], button, disabled);
+}
+
+// 야간 평정실이면 외교 대분류(종류 3)와 출진(0x16)·모의 출진(0x2F) 칸을 흐리게, 아니면 모두 푼다.
+void enable_night_council_locks() {
+  std::size_t used = 0;
+  auto *owner = council_menu.owner;
+  std::uintptr_t vtable = 0;
+  auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460);
+  if (council_room && council_room->command_menu && owner && table &&
+      guarded_copy(&vtable, owner, sizeof(vtable)) && vtable == council_menu.vtable) {
+    const int mode = native_field<int>(owner, 0x3D4);
+    auto lock = [&](void *button) {
+      if (button && used < night_button_locks.size()) {
+        lock_button(night_button_locks[used++], button, true);
+        reinterpret_cast<void (*)(void *, bool)>(night_button_locks[used - 1].original[0x110 / 8])(button, false);
+      }
+    };
+    for (int category = 0; mode >= 0 && mode < 2 && category < 7; ++category) {
+      if (table[0x50 / 2 + mode * 7 + category] == 3)
+        lock(native_field<void *>(owner, 0x1D8 + category * sizeof(void *)));
+      auto *list = native_field<std::byte *>(owner, 0x210 + category * sizeof(void *));
+      const int count = list ? native_field<int>(list, 0x264) : 0;
+      for (int slot = 0; slot < count && slot < 9; ++slot)
+        if (const auto command = table[(category + 6 + 7 * mode) * 9 + slot]; command == 0x16 || command == 0x2F)
+          lock(native_field<void *>(list, 0x1D0 + slot * sizeof(void *)));
+    }
+  }
+  for (std::size_t index = used; index < night_button_locks.size(); ++index)
+    release_button_lock(night_button_locks[index]);
 }
 
 void enable_council_command(const CouncilCommand &command) {
@@ -146,6 +184,7 @@ void enable_council_plot() {
   for (const auto &command : council_commands)
     enable_council_command(command);
   enable_council_policy_works();
+  enable_night_council_locks();
 }
 
 // 방침이 놓인 대분류 칸. 0x1680810 이 적은 공용 표에서 찾는다. 없으면 -1.

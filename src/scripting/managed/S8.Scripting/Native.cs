@@ -269,7 +269,8 @@ internal enum Operation
     OfficerItems,
     MoveItem,
     AskTalkChoice,
-    NightWorkDecide
+    NightWorkDecide,
+    DutyMerit
 }
 
 [StructLayout(LayoutKind.Sequential)]

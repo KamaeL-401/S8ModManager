@@ -6,14 +6,145 @@ namespace S8.Titles;
 // 임무 재배정). 밤 궁성에서 평정실 장면을 열고 그 안에 원본 「임무명령」 창을 띄운다(night_work_decide.inl).
 // 창은 지금 맡은 임무로 열리고, 「결정」하면 바뀐 임무만 분기 임무 칸에 옮긴다. 임무실적·공적·금은 건드리지 않는다.
 // 정규 평정 회차·보고·표창은 일어나지 않는다. 참모·일반 장수 호출은 다음 단계다.
+// 밤에는 먼저 임무 정산창을 보이고, 닫으면 평정실로 들어간다.
+
+// 밤 정산 장부: 장수별로 이번 분기에 이미 공적으로 바꾼 실적 합과 그때 준 공적. 분기 평가가 끝나면 지운다.
+public sealed record NightDutyEntry(int Settled, int Merit);
+
 public sealed partial class TitleMod
 {
+    private const string NightDutySaveKey = "s8.pungun.night-duty.v1";
+    private UiScene? nightSettleScene;
+    private readonly Dictionary<ushort, int> nightEvaluating = [];
     private int nightCouncilMenu;
-    private bool nightCouncilOpening, nightCouncilOpen;
+    private bool nightCouncilOpening, nightCouncilOpen, nightCouncilEnterPending;
 
     private void RegisterNightCouncil()
     {
         nightCouncilMenu = AddMenu(MenuSurface.Palace, "야간 평정", OpenNightCouncil, templateId: 0, insertAfter: 0);
+        World.WorkResearchRequested += TakeBackNightMerit;
+        World.PlayerReady += EnterNightCouncilRoom;
+    }
+
+    // 정산창이 닫히는 동안에는 평정실을 열 수 없다(창이 남아 있으면 거절). 다음 플레이어 차례에 연다.
+    private void RequestNightCouncilRoom()
+    {
+        nightCouncilEnterPending = true;
+        World.RequestPlayerReady();
+    }
+
+    private void EnterNightCouncilRoom()
+    {
+        if (!nightCouncilEnterPending)
+            return;
+        nightCouncilEnterPending = false;
+        Guard("야간 평정", () =>
+        {
+            LockNightCouncilMenus(true);
+            CouncilRoomScene.OpenWithCommands();
+        });
+    }
+
+    // 야간 평정실에서는 모드가 붙인 비책·기법·건설을 흐리게 한다(출진·외교는 네이티브가 막는다). 닫으면 되돌린다.
+    private void LockNightCouncilMenus(bool locked)
+    {
+        const string reason = "야간 평정에서는 쓸 수 없습니다.";
+        if (locked)
+        {
+            foreach (int menu in new[] { schemeListMenu, reformCouncilMenu, constructionCouncilMenu })
+                if (menu != 0)
+                    SetMenuDisabled(menu, true, reason);
+            return;
+        }
+        RefreshSchemeListMenu();
+        RefreshReformCouncilMenu();
+        if (constructionCouncilMenu != 0)
+            SetMenuDisabled(constructionCouncilMenu, false);
+    }
+
+    private Dictionary<ushort, NightDutyEntry> LoadNightDuty() =>
+        World.SaveData.Get<Dictionary<ushort, NightDutyEntry>>(NightDutySaveKey) ?? [];
+
+    // 주인공 도시에 머무는 같은 세력 장수(주인공 포함).
+    private List<ushort> NightCityOfficers()
+    {
+        var found = new List<ushort>();
+        if (World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read() is not { CityId: { } city, ForceId: { } force })
+            return found;
+        for (ushort id = 1; id < 0x1450; ++id)
+            if (World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is { } other &&
+                other.CityId == city && other.ForceId == force)
+                found.Add(id);
+        return found;
+    }
+
+    // 정산창: 이번 분기 임무실적 가운데 아직 정산하지 않은 몫을 원본 공적 계산으로 바꾸고 일람표로 보인다.
+    // 닫으면 평정실로 들어간다.
+    private void ShowNightSettlement()
+    {
+        var ledger = LoadNightDuty();
+        var rows = new List<UiRow>();
+        foreach (ushort id in NightCityOfficers())
+        {
+            var (duty, total) = DutyMerit.Read(id);
+            if (duty is < 1 or > 5)
+                continue;
+            var entry = ledger.GetValueOrDefault(id) ?? new NightDutyEntry(0, 0);
+            int gained = DutyMerit.Settle(id, entry.Settled);
+            if (total > entry.Settled)
+                ledger[id] = entry = new NightDutyEntry(total, entry.Merit + gained);
+            rows.Add(new UiRow(rows.Count, OfficerName(World.Officer(id)),
+                $"{DutyName(duty)}  실적 {total}  ·  오늘 공적 +{gained}  (이번 분기 밤 정산 {entry.Merit})"));
+        }
+        World.SaveData.Set(NightDutySaveKey, ledger);
+        ProbeSchemeBattle($"야간 평정: 정산 {rows.Count}명");
+        if (rows.Count == 0)
+        {
+            World.Notify("이번 분기에 정산할 임무실적이 없습니다.");
+            RequestNightCouncilRoom();
+            return;
+        }
+        nightSettleScene?.Dispose();
+        nightSettleScene = new UiScene();
+        var list = nightSettleScene.Create("NightSettlement");
+        list.Closing = (_, _) =>
+        {
+            nightSettleScene?.Dispose();
+            nightSettleScene = null;
+            RequestNightCouncilRoom();
+        };
+        list.Show(DialogKind.List, "임무 정산", rows,
+            caption: "밤에 정산한 공적은 분기 말 정규 평가에서 그만큼 빠집니다");
+    }
+
+    private static string DutyName(int duty) => duty switch
+    {
+        1 => "개간", 2 => "상업", 3 => "기술", 4 => "보수", _ => "치안",
+    };
+
+    // 분기 평가(1C80A90) 앞뒤. 평가가 실적을 지운 장수는 정규 공적을 다 받았으므로 밤에 준 만큼 뺀다.
+    private void TakeBackNightMerit(WorkResearchRequest request)
+    {
+        if (request.Action == WorkResearchAction.Evaluating)
+        {
+            nightEvaluating.Clear();
+            foreach (var (id, _) in LoadNightDuty())
+                if (DutyMerit.Read(id).Total > 0)
+                    nightEvaluating[id] = request.Officer;
+            return;
+        }
+        if (request.Action != WorkResearchAction.Evaluated || nightEvaluating.Count == 0)
+            return;
+        var ledger = LoadNightDuty();
+        foreach (var (id, city) in nightEvaluating)
+        {
+            if (city != request.Officer || DutyMerit.Read(id).Total != 0 || !ledger.Remove(id, out var entry))
+                continue;
+            DutyMerit.Take(id, entry.Merit);
+            ProbeSchemeBattle($"야간 평정: 분기 평가 뒤 장수 {id} 공적 -{entry.Merit}");
+        }
+        nightEvaluating.Clear();
+        World.SaveData.Set(NightDutySaveKey, ledger);
     }
 
     private bool IsLocalGovernor()
@@ -42,13 +173,18 @@ public sealed partial class TitleMod
         {
             nightCouncilOpening = true;
             nightCouncilOpen = true;
-            CouncilRoomScene.Open();
+            ShowNightSettlement();
         });
     }
 
     // OnEvent 에서 먼저 묻는다. 처리했으면 참.
-    private bool HandleNightCouncilEvent(ScriptEvent kind)
+    private bool HandleNightCouncilEvent(ScriptEvent kind, int value)
     {
+        if (kind == ScriptEvent.CouncilRoomReady && nightCouncilOpening && value == 1)
+        {
+            nightCouncilOpening = false; // 원본 명령 메뉴가 떴다. 「진행」을 누르면 네이티브가 임무명령 창을 연다
+            return true;
+        }
         if (kind == ScriptEvent.CouncilRoomReady && nightCouncilOpening)
         {
             nightCouncilOpening = false;
@@ -63,6 +199,7 @@ public sealed partial class TitleMod
         }
         if (kind == ScriptEvent.NightWorkClosed && nightCouncilOpen)
         {
+            LockNightCouncilMenus(false);
             CouncilRoomScene.Close();
             nightCouncilOpen = false;
             return true;

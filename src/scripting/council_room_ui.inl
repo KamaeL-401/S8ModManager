@@ -23,6 +23,10 @@ struct CouncilRoomView {
   bool closing = false;
   HWND window = nullptr;
   bool exit_game = false;
+  // 야간 평정: 방이 불러와지면 원본 명령 메뉴(상태 3 의 원본 들어옴·갱신·나감)를 돌린다.
+  bool command_menu = false, menu_entered = false, menu_exited = false;
+  void *command_state = nullptr;
+  std::uintptr_t original_enter = 0, original_update = 0, original_exit = 0;
 };
 
 std::shared_ptr<CouncilRoomView> council_room;
@@ -118,8 +122,23 @@ void close_council_room() {
   council_room->closing = true;
 }
 
-void council_command_enter(void *) {
+using CouncilStep = std::uint64_t (*)(void *, void *, void *, void *);
+
+void council_original_step(std::uintptr_t step, void *state, void *b, void *c, void *d) {
+  reinterpret_cast<CouncilStep>(step)(state, b, c, d);
+}
+
+bool council_menu_proceed(void *state); // night_work_decide.inl
+
+void council_command_enter(void *state, void *b, void *c, void *d) {
   auto &view = *council_room;
+  view.command_state = state;
+  if (view.command_menu && view.stage_entered) { // 하위 명령에서 돌아와 상태 3 이 새로 만들어졌다
+    council_original_step(view.original_enter, state, b, c, d);
+    view.menu_entered = true;
+    view.menu_exited = false;
+    return;
+  }
   auto *in_game = static_cast<std::byte *>(view.in_game);
   void *controller = *reinterpret_cast<void **>(native_ui_module + 0x35100B8);
   view.previous_stage = native_field<void *>(controller, 0);
@@ -141,9 +160,17 @@ void council_command_enter(void *) {
   reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1633E10)(transition, false);
 }
 
-void council_command_update(void *) {
+void council_command_update(void *state, void *b, void *c, void *d) {
   // Original entry/update also reset faction plans and consume game commands.
   auto &view = *council_room;
+  view.command_state = state;
+  if (view.menu_entered) {
+    if (!view.faded_in)
+      view.faded_in = reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
+    if (!council_menu_proceed(state))
+      council_original_step(view.original_update, state, b, c, d);
+    return;
+  }
   auto *in_game = static_cast<std::byte *>(view.in_game);
   if (!view.stage_entered) {
     if (!reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1BDB0A0)(in_game + 0x860))
@@ -159,6 +186,13 @@ void council_command_update(void *) {
     auto *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
     native_field<int>(root, 0xD0) = 5;
     view.stage_entered = true;
+    if (view.command_menu) {
+      view.faded_in = reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
+      council_original_step(view.original_enter, state, b, c, d);
+      view.menu_entered = true;
+      dispatch_mod_event(Event::CouncilRoomReady, 1);
+      return;
+    }
     if (!dispatch_mod_event(Event::CouncilRoomReady, 0))
       view.closing = true;
   }
@@ -170,7 +204,14 @@ void council_command_update(void *) {
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1897030)(in_game + 0x750);
 }
 
-void council_command_exit(void *) {}
+void council_command_exit(void *state, void *b, void *c, void *d) {
+  auto &view = *council_room;
+  if (view.menu_entered && !view.menu_exited) {
+    council_original_step(view.original_exit, state, b, c, d);
+    view.menu_exited = true;
+    view.menu_entered = false;
+  }
+}
 
 void *council_room_state_factory(void *machine, int id) {
   auto &view = *council_room;
@@ -178,6 +219,9 @@ void *council_room_state_factory(void *machine, int id) {
   if (id == 3) {
     auto *table = native_field<std::uintptr_t *>(state, 0);
     std::copy_n(table - 1, view.command_methods.size(), view.command_methods.data());
+    view.original_enter = table[0x08 / 8];
+    view.original_update = table[0x10 / 8];
+    view.original_exit = table[0x18 / 8];
     auto *methods = view.command_methods.data() + 1;
     methods[0x08 / 8] = reinterpret_cast<std::uintptr_t>(&council_command_enter);
     methods[0x10 / 8] = reinterpret_cast<std::uintptr_t>(&council_command_update);
@@ -195,6 +239,8 @@ void council_room_update(void *state) {
   if (view.exit_game)
     close_council_dialog_for_exit();
   if (view.closing && !view.load_pending && native_ui_session.frames.empty()) {
+    if (view.menu_entered && !view.menu_exited && view.command_state) // 메뉴·카메라를 원본 나감으로 거둔다
+      council_command_exit(view.command_state, nullptr, nullptr, nullptr);
     // Pop this view directly. ConferenceExitState and the quarterly result
     // application path are deliberately absent from the scripted state graph.
     native_field<int>(state, 8) = 0x7FFFFFFE;
@@ -205,9 +251,10 @@ void council_room_update(void *state) {
   reinterpret_cast<void (*)(void *)>(view.state_table[0x30 / 8])(state);
 }
 
-void open_council_room(void *in_game, bool hide_palace_controls) {
+void open_council_room(void *in_game, bool hide_palace_controls, bool command_menu = false) {
   council_room = std::make_shared<CouncilRoomView>();
   auto &view = *council_room;
+  view.command_menu = command_menu;
   view.epoch = native_ui_session.source.epoch.value;
   view.in_game = in_game;
   if (HWND window = GetActiveWindow())

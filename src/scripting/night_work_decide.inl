@@ -178,3 +178,94 @@ void tick_night_work() {
   night_work.reset();
   dispatch_mod_event(Event::NightWorkClosed, applied ? 1 : 0);
 }
+
+// 분기 임무 공적(야간 정산, docs/research/night-work-decide.md 「정산」). 원본 분기 평가(1C80A90)는 실적 합
+// (+0xFA·+0xFC·+0xFE, 부호 있는 16비트 셋)으로 1759CA0(장수, 이유 0x37~0x3A, …)를 불러 공적(+0x100)을 준다.
+// 밤에는 우수 가산이 없는 갈래(0x39, 성문 0x3A)로 이미 정산한 합을 넘는 몫만 준다. 분기 말에는 모드가 그만큼 뺀다.
+std::byte *duty_officer(std::uint64_t id) {
+  auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  return root && id >= 1 && id < 0x1450 ? native_field<std::byte *>(root, 0x21BDF0 + id * 8) : nullptr;
+}
+
+int duty_total(std::byte *officer) {
+  return native_field<std::int16_t>(officer, 0xFA) + native_field<std::int16_t>(officer, 0xFC) +
+         native_field<std::int16_t>(officer, 0xFE);
+}
+
+std::int64_t duty_merit(std::uint64_t id, std::int64_t argument) {
+  auto *officer = duty_officer(id);
+  if (!officer || argument < 0)
+    return -1;
+  const int mode = static_cast<int>(argument & 3);
+  const auto value = static_cast<int>(std::min<std::int64_t>(argument >> 2, 0xFFFF));
+  const auto duty = native_field<std::uint8_t>(officer, 0xF8);
+  auto &merit = native_field<std::uint16_t>(officer, 0x100);
+  if (mode == 0)
+    return (std::int64_t{duty} << 16) | std::clamp(duty_total(officer), 0, 0xFFFF);
+  if (mode == 2) {
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x16F6210)(officer, -value); // 0 아래는 0 으로 자른다
+    return 0;
+  }
+  if (mode != 1)
+    return -1;
+  const int gain = duty_total(officer) - value;
+  if (duty < 1 || duty > 5 || gain <= 0)
+    return 0;
+  // 늘어난 몫만 세도록 실적 칸을 잠깐 [몫, 0, 0] 으로 두고 원본 계산을 부른 뒤 되돌린다.
+  std::int16_t kept[3];
+  std::memcpy(kept, officer + 0xFA, sizeof(kept));
+  const std::int16_t only[3]{static_cast<std::int16_t>(gain), 0, 0};
+  std::memcpy(officer + 0xFA, only, sizeof(only));
+  const auto before = merit;
+  reinterpret_cast<void (*)(void *, int, std::uint8_t, int, std::int64_t, void *, std::uint8_t, int)>(
+      native_ui_module + 0x1759CA0)(officer, duty == 5 ? 0x3A : 0x39, 0, 1, 0, nullptr, 0, 0);
+  std::memcpy(officer + 0xFA, kept, sizeof(kept));
+  return std::max(0, merit - before);
+}
+
+// 야간 평정실 명령 메뉴의 「진행」(docs/research/night-work-decide.md 「진행」). 원본 갱신(19798F0)은 진행 단추 P 의 눌림 표시
+// (+0x1F0)를 보고 평정을 끝낼지 묻는다(확인 뒤 끝 상태 0x3C). 야간에는 그 대신 메뉴를 거두고 임무명령 창을 연다.
+void council_command_exit(void *state, void *b, void *c, void *d); // council_room_ui.inl
+
+bool council_menu_proceed(void *state) {
+  void *owner = native_field<void *>(native_field<void *>(native_field<void *>(state, 0x18), 0), 0x60);
+  void *bar = owner ? native_field<void *>(owner, 0x10) : nullptr;
+  void *button = bar ? native_field<void *>(bar, 0x1B0) : nullptr;
+  if (!button || !native_field<std::uint8_t>(button, 0x1F0))
+    return false;
+  native_field<std::uint8_t>(button, 0x1F0) = 0;
+  void *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
+  if (void *lines = global_ui ? native_field<void *>(global_ui, 0x10) : nullptr)
+    if (void *line = native_field<void *>(lines, 0x1A0 + native_field<int>(lines, 0x21C) * 8))
+      native_field<std::uint8_t>(line, 0x3D8) = 0;
+  council_command_exit(state, nullptr, nullptr, nullptr);
+  const auto opened = open_night_work();
+  log_trait(std::format(L"야간 평정: 진행 → 임무명령 {}", opened));
+  if (opened != 0)
+    close_council_room();
+  return true;
+}
+
+// 19D2A30(진행 단추, 명령 번호): 평정 명령은 모두 이리로 모여 하위 상태로 바뀐다. 야간 평정실에서는 출진(0x16)·
+// 모의 출진(0x2F)·외교(0x1F~0x27)를 막는다. 비책·기법·건설은 모드 메뉴라 모드가 흐리게 한다.
+ui_detail::Hook council_command_run_hook{};
+std::uint64_t council_command_run(void *button, std::uint32_t command, void *c, void *d) {
+  if (council_room && council_room->command_menu &&
+      (command == 0x16 || command == 0x2F || (command >= 0x1F && command <= 0x27))) {
+    log_trait(std::format(L"야간 평정: 막은 명령 {:#x}", command));
+    // 누른 쪽이 메뉴를 잠가 두고 상태가 바뀌기를 기다린다. 원본 「진행 → 아니오」처럼 줄 표시를 풀고 초점을 돌려준다.
+    void *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
+    if (void *lines = global_ui ? native_field<void *>(global_ui, 0x10) : nullptr)
+      if (void *line = native_field<void *>(lines, 0x1A0 + native_field<int>(lines, 0x21C) * 8))
+        native_field<std::uint8_t>(line, 0x3D8) = 0;
+    if (global_ui)
+      reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1D082A0)(global_ui);
+    return 0;
+  }
+  const auto result = reinterpret_cast<std::uint64_t (*)(void *, std::uint32_t, void *, void *)>(
+      council_command_run_hook.original)(button, command, c, d);
+  if (council_room && council_room->command_menu)
+    log_trait(std::format(L"야간 평정: 명령 {:#x} 결과 {} 눌림 {}", command, result,
+                          button ? native_field<std::uint8_t>(button, 0x1F0) : 255));
+  return result;
+}

@@ -195,8 +195,28 @@ public static unsafe class CouncilRoomScene
     // 궁성 단추를 감춘 채 평정실 장면을 연다. 준비되면 ScriptEvent.CouncilRoomReady 가 온다.
     public static long Open() => Native.Call(Operation.OpenCouncilRoom, argument: 1);
 
+    // 야간 평정: 방이 불러와지면 원본 명령 메뉴를 띄운다. 준비되면 CouncilRoomReady(값 1).
+    public static long OpenWithCommands() => Native.Call(Operation.OpenCouncilRoom, argument: 3);
+
     public static long Close() => Native.Call(Operation.CloseCouncilRoom);
 
     // 장면 안에 주인공 도시의 원본 임무명령 창을 연다. 0 성공, -2 태수 아님. 닫히면 ScriptEvent.NightWorkClosed.
     public static long OpenWorkDecide() => Native.Call(Operation.NightWorkDecide);
+}
+
+// 분기 임무의 실적과 공적(야간 정산). 게임 작업 안에서만.
+public static unsafe class DutyMerit
+{
+    // 지금 임무(0 없음)와 이번 분기 임무실적 합.
+    public static (int Duty, int Total) Read(ushort officer)
+    {
+        long value = Native.Call(Operation.DutyMerit, officer, 0);
+        return value < 0 ? (0, 0) : ((int)(value >> 16), (int)(value & 0xFFFF));
+    }
+
+    // 원본 공적 계산(1759CA0, 우수 가산 없는 갈래)으로 이미 정산한 합을 넘는 실적만 공적으로 바꾼다. 오른 공적.
+    public static int Settle(ushort officer, int alreadySettled) =>
+        (int)Math.Max(0, Native.Call(Operation.DutyMerit, officer, 1 | ((long)alreadySettled << 2)));
+
+    public static void Take(ushort officer, int merit) => Native.Call(Operation.DutyMerit, officer, 2 | ((long)merit << 2));
 }

@@ -427,7 +427,11 @@ namespace s8::scripting {
     // 게임 작업 안에서만. 결과는 고른 단추 번호(0부터), 고르지 않고 끝나면 -1.
     AskTalkChoice,
     // 야간 평정: 모드가 연 평정실 장면 안에서 주인공 도시의 원본 임무명령 창을 연다. 0 성공, -2 태수 아님.
-    NightWorkDecide
+    NightWorkDecide,
+    // 임무 공적(야간 정산). target 장수 번호, argument 아래 2비트 동작, 위는 값:
+    // 0 읽기 → (임무 << 16) | 실적 합(0~0xFFFF), 1 정산(값 = 이미 정산한 합) → 이번에 오른 공적,
+    // 2 공적 빼기(값만큼) → 0.
+    DutyMerit
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
