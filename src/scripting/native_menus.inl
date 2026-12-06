@@ -23,7 +23,7 @@ struct NativeMenuControl {
 
 static_assert(sizeof(NativeMenuControl) == 0x60);
 ui_detail::Hook title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
-ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, residence_menu_hook{}, exchange_bar_layout_hook{}, exchange_update_hook{}, city_command_click_hook{},
+ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, residence_menu_hook{}, market_menu_hook{}, exchange_bar_layout_hook{}, exchange_update_hook{}, city_command_click_hook{},
     facility_pad_links_hook{}, facility_pad_first_hook{}, facility_pad_panes_hook{};
 ui_detail::Hook city_command_hover_hook{};
 ui_detail::Hook city_command_update_hook{};
@@ -872,6 +872,13 @@ void native_residence_commands(void *layout, void *city) {
   append_facility_commands(layout, MenuSurface::Residence, residence_first_id);
 }
 
+// 시장(시설 4, 0x16085C0). 모드 메뉴는 0xFF30~0xFF37.
+constexpr int market_first_id = 0xFF30;
+void native_market_commands(void *layout, void *city) {
+  reinterpret_cast<void (*)(void *, void *)>(market_menu_hook.original)(layout, city);
+  append_facility_commands(layout, MenuSurface::Market, market_first_id);
+}
+
 // 공방(시설 6). Scripted_World_Events.md 의 시설 번호표 참조.
 void native_workshop_commands(void *layout, void *city) {
   reinterpret_cast<void (*)(void *, void *)>(workshop_menu_hook.original)(layout, city);
@@ -1063,6 +1070,11 @@ void native_city_command_clicked(void *callback, void **argument) {
       dispatch_menu_action(MenuSurface::Residence, id);
     return;
   }
+  if (id >= market_first_id && id < market_first_id + 8) {
+    if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
+      dispatch_menu_action(MenuSurface::Market, id);
+    return;
+  }
   if (id >= 0xFF00 && id < 0xFF20) {
     if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0) {
       if (id >= 0xFF18) {
@@ -1136,7 +1148,8 @@ std::uintptr_t call_with_mod_pad_buttons(const ui_detail::Hook &hook, void *layo
     if (void *button = native_field<void *>(menu, 0x1A0 + slot * sizeof(void *))) {
       auto &id = native_field<std::uint16_t>(button, 0x288);
       saved[slot] = id;
-      if ((id >= 0xFF00 && id <= construction_button_id) || (id >= residence_first_id && id < residence_first_id + 8))
+      if ((id >= 0xFF00 && id <= construction_button_id) || (id >= residence_first_id && id < residence_first_id + 8) ||
+          (id >= market_first_id && id < market_first_id + 8))
         id = 0xA5;
     }
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(hook.original)(
@@ -1315,6 +1328,7 @@ bool install_native_menu_hooks() {
                            {0x1605E20, reinterpret_cast<void *>(&native_shrine_commands), &shrine_menu_hook},
                            {0x16066D0, reinterpret_cast<void *>(&native_tavern_commands), &tavern_menu_hook},
                            {0x1606070, reinterpret_cast<void *>(&native_residence_commands), &residence_menu_hook},
+                           {0x16085C0, reinterpret_cast<void *>(&native_market_commands), &market_menu_hook},
                            {0x187A250, reinterpret_cast<void *>(&native_exchange_bar_layout), &exchange_bar_layout_hook},
                            {0x1865800, reinterpret_cast<void *>(&native_exchange_update), &exchange_update_hook},
                            {0xB3E80, reinterpret_cast<void *>(&quiet_talk), &quiet_talk_hook},
