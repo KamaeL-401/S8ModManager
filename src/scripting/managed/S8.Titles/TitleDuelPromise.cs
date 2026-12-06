@@ -2,12 +2,12 @@ using S8.Scripting;
 
 namespace S8.Titles;
 
-// Feast 는 대결이 아니라 약속 주연(TitleFeastPromise.cs)이다. 같은 약속 한 건을 쓴다.
-public enum DuelKind : byte { Debate, Duel, Feast }
+// Feast 는 대결이 아니라 약속 주연(TitleFeastPromise.cs), Reading 은 함께 책 읽기(TitleReadingPromise.cs)다. 같은 약속 한 건을 쓴다.
+public enum DuelKind : byte { Debate, Duel, Feast, Reading }
 
 // 주인공의 대결 약속 한 건. 낮 교류 「약속」으로 잡고 그달 밤 그 도시 주점 「약속 대결」에서 이행한다.
 // 저장 칸: 년월·도시·상대·목적·이행 여부(Done). 이행한 약속은 다시 실행할 수 없다.
-public sealed record DuelPromise(ushort Year, byte Month, ushort City, ushort Officer, DuelKind Kind, bool Done = false);
+public sealed record DuelPromise(ushort Year, byte Month, ushort City, ushort Officer, DuelKind Kind, bool Done = false, ushort Item = 0); // Item: 책 읽기 서적 번호
 
 // 낮 교류 「약속」 → 대련·설전 고르기 → 원본 판정으로 수락·거절 → 밤 주점 「약속 대결」.
 // 각본은 docs/design/Wind_Promise_Duel_Script.md. 원본 낮 대련·토론과 달리 이기면 금, 명성 덤, 위명 명성을 얻는다.
@@ -49,6 +49,8 @@ public sealed partial class TitleMod
             exchangeReadyClaimed = false;
             return;
         }
+        if (TryBookReadingPromise())
+            return;
         // 단추가 꺼져 있어 오지 않아야 하지만, 이번 달 약속이 있으면 어떤 경로로도 다시 잡지 않는다.
         if (LoadDuelPromise() is not null)
         {
@@ -70,10 +72,10 @@ public sealed partial class TitleMod
         exchangeKindScene?.Dispose();
         exchangeKindScene = new UiScene();
         var menu = exchangeKindScene.Create("PromiseKind");
-        DuelKind[] kinds = [DuelKind.Duel, DuelKind.Debate, DuelKind.Feast];
+        DuelKind[] kinds = [DuelKind.Duel, DuelKind.Debate, DuelKind.Feast, DuelKind.Reading];
         void Pick(int index)
         {
-            if (exchangeKindPending is not null || index is not (0 or 1 or 2))
+            if (exchangeKindPending is not null || index is not (0 or 1 or 2 or 3))
                 return;
             exchangeKindPending = kinds[index];
             World.RequestPlayerReady();
@@ -92,11 +94,12 @@ public sealed partial class TitleMod
         menu.Show(DialogKind.List, "약속",
             [new UiRow(0, "대련 약속을 한다", "오늘 밤 주점에서 무예로 겨룹니다"),
              new UiRow(1, "설전 약속을 한다", "오늘 밤 주점에서 말로 겨룹니다"),
-             new UiRow(2, "주연 약속을 한다", "오늘 밤 주점에서 지참한 명품 술을 함께 마십니다")],
+             new UiRow(2, "주연 약속을 한다", "오늘 밤 주점에서 지참한 명품 술을 함께 마십니다"),
+             new UiRow(3, "독서 약속을 한다", "오늘 밤 사당에서 지닌 서적을 함께 읽고 경험을 쌓습니다")],
             caption: "무엇을 약속하시겠습니까?");
     }
 
-    private static string DuelName(DuelKind kind) => kind switch { DuelKind.Debate => "설전", DuelKind.Feast => "주연", _ => "대련" };
+    private static string DuelName(DuelKind kind) => kind switch { DuelKind.Debate => "설전", DuelKind.Feast => "주연", DuelKind.Reading => "책 읽기", _ => "대련" };
 
     // 이번 달 약속만 돌려준다. 달이 바뀌면 불이익 없이 만료된다.
     private DuelPromise? LoadDuelPromise()
@@ -114,7 +117,7 @@ public sealed partial class TitleMod
     {
         if (tavernDuelMenu == 0)
             return;
-        bool shown = IsCityNight() && LoadDuelPromise() is { Done: false, Kind: not DuelKind.Feast } promise &&
+        bool shown = IsCityNight() && LoadDuelPromise() is { Done: false, Kind: DuelKind.Duel or DuelKind.Debate } promise &&
                      World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId == promise.City;
         SetMenuHidden(tavernDuelMenu, !shown);
     }
@@ -129,6 +132,11 @@ public sealed partial class TitleMod
         string name = OfficerName(World.Officer(rival));
         if (LoadDuelPromise() is not null)
             return; // 달에 한 번. 교체도 없다.
+        if (kind == DuelKind.Reading)
+        {
+            OpenReadingBookPicker(rival); // 서적을 고른 뒤 확인을 묻는다
+            return;
+        }
         if (World.AskConfirm($"이번 달 밤 · {CityName(city)} · 주점\n{name}와(과) {DuelName(kind)}을 약속하겠습니까?") != true)
             return;
         if (kind == DuelKind.Feast)
@@ -167,7 +175,7 @@ public sealed partial class TitleMod
         tavernDuelPending = false;
         Guard("약속 대결", () =>
         {
-            if (!IsCityNight() || LoadDuelPromise() is not { Done: false, Kind: not DuelKind.Feast } promise ||
+            if (!IsCityNight() || LoadDuelPromise() is not { Done: false, Kind: DuelKind.Duel or DuelKind.Debate } promise ||
                 World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId != promise.City ||
                 World.Protagonist.GetComponent<OfficerComponent>() is not { } self)
                 return;

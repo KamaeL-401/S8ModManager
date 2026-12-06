@@ -245,6 +245,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterMatchmaking();
         RegisterDuelPromise();
         RegisterFeastPromise();
+        RegisterReadingPromise();
         RegisterCentralDebater();
         RegisterLedgerAudit();
         RegisterLedgerAppraisal();
@@ -264,6 +265,7 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady += RunMatchmaking;
         World.PlayerReady += RunTavernDuel;
         World.PlayerReady += RunTavernFeast;
+        World.PlayerReady += RunShrineReading;
         World.PlayerReady += RunPresentFeast;
         World.PresentCompleted += OnPresentCompleted;
         World.PlayerReady += RunSageDebate;
@@ -338,6 +340,7 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady -= RunMatchmaking;
         World.PlayerReady -= RunTavernDuel;
         World.PlayerReady -= RunTavernFeast;
+        World.PlayerReady -= RunShrineReading;
         World.PlayerReady -= RunPresentFeast;
         World.PresentCompleted -= OnPresentCompleted;
         World.PlayerReady -= RunSageDebate;
@@ -1082,6 +1085,8 @@ public sealed partial class TitleMod : ScriptMod
                 RefreshLedgerMenus();
                 RefreshAppraisalMenus();
             }
+            if (value == (int)MenuSurface.Shrine && World.SessionId != 0)
+                RefreshShrineReadingMenu();
             if (value == (int)MenuSurface.Workshop && World.SessionId != 0)
                 RefreshAppraisalMenus();
             return;

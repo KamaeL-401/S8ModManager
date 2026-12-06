@@ -217,7 +217,7 @@ std::int64_t set_officer_city(std::uint64_t target, std::int64_t city_id) {
 // 조사: docs/research/sage-effects.md. 원본 연명 명령 770(처리 0x670CB0)은 +0x309 를 1 로 켜는 것이 전부다.
 std::int64_t sage_officer(std::uint64_t target, std::int64_t kind) {
   auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
-  if (!root || target == 0 || target >= 0x1450 || kind < 0 || kind > 7)
+  if (!root || target == 0 || target >= 0x1450 || kind < 0 || kind > 12)
     return static_cast<std::int64_t>(Status::InvalidApi);
   auto *officer = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(target) * 8);
   if (!officer || read_native<std::uintptr_t>(officer).value_or(0) != native_ui_module + 0x2688548 ||
@@ -230,8 +230,10 @@ std::int64_t sage_officer(std::uint64_t target, std::int64_t kind) {
     return 1;
   }
   if (kind >= 3) {
-    // 원본 621 처리(0x1BC5F60): {명령, 대상, 종류 1~5, 단계 1~3(25/50/100), 알림, 무리}.
-    std::int32_t command[6]{621, static_cast<std::int32_t>(target), static_cast<std::int32_t>(kind - 2), 3, 0, 0};
+    // 원본 621 처리(0x1BC5F60): {명령, 대상, 종류 1~5, 단계 1~3(25/50/100), 알림, 무리}. 3~7 은 100, 8~12 는 25.
+    const bool quarter_step = kind >= 8;
+    std::int32_t command[6]{621, static_cast<std::int32_t>(target), static_cast<std::int32_t>(quarter_step ? kind - 7 : kind - 2),
+                            quarter_step ? 1 : 3, 0, 0};
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1BC5F60)(command);
     return 1;
   }
@@ -293,13 +295,17 @@ std::int64_t officer_items(std::uint64_t target, void *data, std::uint32_t bytes
     const std::uint16_t id = native_field<std::uint16_t>(item, 8), kind = native_field<std::uint16_t>(item, 0xE);
     const auto name = item_detail::item_name(id);
     const std::uint16_t length = static_cast<std::uint16_t>(name.size());
-    const std::uint32_t need = 6 + length * 2u;
+    // 능력 효과: +0x22 능력 1~5(통솔·무력·지력·정치·매력), +0x23 수치(docs/research/book-reading.md).
+    const std::uint8_t ability = native_field<std::uint8_t>(item, 0x22), amount = native_field<std::uint8_t>(item, 0x23);
+    const std::uint32_t need = 8 + length * 2u;
     if (used + need > bytes)
       break;
     std::memcpy(out + used, &id, 2);
     std::memcpy(out + used + 2, &kind, 2);
-    std::memcpy(out + used + 4, &length, 2);
-    std::memcpy(out + used + 6, name.data(), length * 2u);
+    out[used + 4] = static_cast<std::byte>(ability);
+    out[used + 5] = static_cast<std::byte>(amount);
+    std::memcpy(out + used + 6, &length, 2);
+    std::memcpy(out + used + 8, name.data(), length * 2u);
     used += need;
     ++count;
   }

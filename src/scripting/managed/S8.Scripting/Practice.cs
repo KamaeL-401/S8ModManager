@@ -141,10 +141,22 @@ public static unsafe class SageGrowth
         for (int kind = 3; kind <= 7; ++kind)
             Native.Call(Operation.SageOfficer, officer, kind);
     }
+
+    // ability(1~5) 능력 경험치를 amount 만큼(25 단위로 내림) 원본 621 경로로 더한다. 상한은 원본이 지킨다.
+    public static void AddExperience(ushort officer, int ability, int amount)
+    {
+        if (ability is < 1 or > 5)
+            return;
+        for (; amount >= 100; amount -= 100)
+            Native.Call(Operation.SageOfficer, officer, ability + 2);
+        for (; amount >= 25; amount -= 25)
+            Native.Call(Operation.SageOfficer, officer, ability + 7);
+    }
 }
 
 // 장수의 소지 명품(번호·종류·이름). Release 는 그 장수의 명품을 주인 없음으로 돌린다(원본 소유자 바꾸기).
-public readonly record struct OwnedItem(ushort Id, ushort Kind, string Name);
+// Ability 는 명품이 올리는 능력(1~5 통솔·무력·지력·정치·매력, 0 없음), Amount 는 그 수치.
+public readonly record struct OwnedItem(ushort Id, ushort Kind, string Name, byte Ability = 0, byte Amount = 0);
 
 public static unsafe class OfficerItems
 {
@@ -158,9 +170,9 @@ public static unsafe class OfficerItems
         for (int i = 0, at = 0; i < count; i++)
         {
             ushort id = BitConverter.ToUInt16(buffer, at), kind = BitConverter.ToUInt16(buffer, at + 2),
-                length = BitConverter.ToUInt16(buffer, at + 4);
-            items.Add(new OwnedItem(id, kind, System.Text.Encoding.Unicode.GetString(buffer, at + 6, length * 2)));
-            at += 6 + length * 2;
+                length = BitConverter.ToUInt16(buffer, at + 6);
+            items.Add(new OwnedItem(id, kind, System.Text.Encoding.Unicode.GetString(buffer, at + 8, length * 2), buffer[at + 4], buffer[at + 5]));
+            at += 8 + length * 2;
         }
         return items;
     }
