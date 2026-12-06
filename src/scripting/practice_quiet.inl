@@ -217,7 +217,7 @@ std::int64_t set_officer_city(std::uint64_t target, std::int64_t city_id) {
 // 조사: docs/research/sage-effects.md. 원본 연명 명령 770(처리 0x670CB0)은 +0x309 를 1 로 켜는 것이 전부다.
 std::int64_t sage_officer(std::uint64_t target, std::int64_t kind) {
   auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
-  if (!root || target == 0 || target >= 0x1450 || kind < 0 || kind > 12)
+  if (!root || target == 0 || target >= 0x1450 || kind < 0 || kind > 13)
     return static_cast<std::int64_t>(Status::InvalidApi);
   auto *officer = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(target) * 8);
   if (!officer || read_native<std::uintptr_t>(officer).value_or(0) != native_ui_module + 0x2688548 ||
@@ -229,6 +229,8 @@ std::int64_t sage_officer(std::uint64_t target, std::int64_t kind) {
     native_field<std::uint8_t>(officer, 0x309) = 1;
     return 1;
   }
+  if (kind == 13) // 행동력 상한(원본 가산 0x16F6290 이 자르는 값). 행동력은 +0xEE.
+    return reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x16F6330)(officer);
   if (kind >= 3) {
     // 원본 621 처리(0x1BC5F60): {명령, 대상, 종류 1~5, 단계 1~3(25/50/100), 알림, 무리}. 3~7 은 100, 8~12 는 25.
     const bool quarter_step = kind >= 8;

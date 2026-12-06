@@ -131,6 +131,8 @@ public static unsafe class SageOfficer
     public static bool GrantLongevity(ushort officer) => Native.Call(Operation.SageOfficer, officer, 1) == 1;
     // 주인공의 자식인가(아버지·어머니 칸).
     public static bool IsProtagonistChild(ushort officer) => Native.Call(Operation.SageOfficer, officer, 2) == 1;
+    // 행동력 상한(원본 0x16F6330). 못 읽으면 -1.
+    public static int ActionPointCap(ushort officer) => (int)Native.Call(Operation.SageOfficer, officer, 13);
 }
 
 public static unsafe class SageGrowth

@@ -298,11 +298,15 @@ std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument
   if (!event || !data || !bytes || bytes % 2 || !tavern_dialog_hook.original)
     return static_cast<int>(Status::InvalidApi);
   auto *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
-  if (!manager || !native_field<void *>(manager, 0x48))
+  if (!manager || !native_field<void *>(manager, 0x48)) {
+    log_trait(L"사건 장면: 게임 작업 밖이라 띄우지 않음");
     return static_cast<int>(Status::InvalidBinding);
+  }
   auto scene = std::make_shared<ChronicleScenePlayback>();
-  if (const auto status = publish_scene_rows(scene, argument & 0xFFFFFFFF, data, bytes))
+  if (const auto status = publish_scene_rows(scene, argument & 0xFFFFFFFF, data, bytes)) {
+    log_trait(L"사건 장면: 행 자료가 맞지 않아 띄우지 않음");
     return status;
+  }
   auto *context = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E9C960), 0);
   auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2EA65B8), 0);
   const auto restore = [&scene] {
