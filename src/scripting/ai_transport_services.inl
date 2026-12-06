@@ -194,11 +194,23 @@ bool ai_transport_destination_cargo(void *source, void *destination, std::array<
   return false;
 }
 
+// 통합치트 V1.152 는 수송 튕김을 고치며 목적지 고르기 호출 명령(1458725, 145874C)을 자기 조각으로 보낸다(V1.15 는 호출
+// 다음 자리를 덮어 돌아올 주소가 그대로였다). 그러면 돌아올 주소가 치트 조각이 되므로, 그 호출이 E9 로 바뀌었고 부른 곳이
+// 게임 밖이면 같은 자리로 본다.
+bool ai_transport_called_from(std::uintptr_t caller, std::uintptr_t after_call) {
+  if (caller == native_ui_module + after_call)
+    return true;
+  const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(native_ui_module);
+  const auto end = native_ui_module + reinterpret_cast<const IMAGE_NT_HEADERS64 *>(native_ui_module + dos->e_lfanew)->OptionalHeader.SizeOfImage;
+  return (caller < native_ui_module || caller >= end) &&
+         *reinterpret_cast<const std::uint8_t *>(native_ui_module + after_call - 5) == 0xE9;
+}
+
 void *ai_transport_primary(void *source, void *destination, void *cities) {
   auto *selected = reinterpret_cast<decltype(&ai_transport_primary)>(ai_transport_primary_hook.original)(source, destination, cities);
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
   if (!ai_transport_current || !ai_transport_enabled.load(std::memory_order_relaxed) ||
-      (caller != native_ui_module + 0x1458701 && caller != native_ui_module + 0x145872A))
+      (caller != native_ui_module + 0x1458701 && !ai_transport_called_from(caller, 0x145872A)))
     return selected;
   // 기본 목적지의 요청이 이미 해소되었으면 원본의 다음 목적지/우선순위 탐색으로 넘긴다.
   std::array<int, 3> available{}, needed{};
@@ -208,7 +220,7 @@ void *ai_transport_primary(void *source, void *destination, void *cities) {
 void *ai_transport_destination(void *source, int *surplus, void *cities) {
   auto *selected = reinterpret_cast<decltype(&ai_transport_destination)>(ai_transport_destination_hook.original)(source, surplus, cities);
   if (!ai_transport_current || !ai_transport_enabled.load(std::memory_order_relaxed) ||
-      reinterpret_cast<std::uintptr_t>(_ReturnAddress()) != native_ui_module + 0x1458751)
+      !ai_transport_called_from(reinterpret_cast<std::uintptr_t>(_ReturnAddress()), 0x1458751))
     return selected;
   std::array<int, 3> available{}, needed{};
   return selected && ai_transport_destination_cargo(source, selected, available, needed) ? selected : nullptr;

@@ -33,7 +33,8 @@ constexpr Setting settings[]{
     S8_CHEAT_CHECK("직접 조작 부대의 신청·응전 선택"), S8_CHEAT_CHECK("수비 AI 수상 요격"), S8_CHEAT_CHECK("수비 AI 여울 우선"),
     S8_CHEAT_CHECK("무장 등급 표시"), S8_CHEAT_CHECK("무장 등급 편집"), S8_CHEAT_CHECK("범용 무장 편집"),
     S8_CHEAT_CHECK("범용 무장 주인공"), S8_CHEAT_CHECK("추가 기재 활성화"),
-    S8_CHEAT_CHECK("전투 BGM 사용"), S8_CHEAT_CHECK("공격측 총대장 우선"), S8_CHEAT_CHECK("수비측 총대장 우선")};
+    S8_CHEAT_CHECK("전투 BGM 사용"), S8_CHEAT_CHECK("공격측 총대장 우선"), S8_CHEAT_CHECK("수비측 총대장 우선"),
+    S8_CHEAT_CHECK("관할 도시 원군 직접 편성"), S8_CHEAT_CHECK("타세력 교류 제한"), S8_CHEAT_CHECK("명품 전법 편집")};
 #undef S8_CHEAT_CHECK
 
 using Values = std::array<std::int8_t, std::size(settings)>;
@@ -45,8 +46,9 @@ constexpr Values empty_values() {
 constexpr int owner = -10013;
 constexpr wchar_t source_name[] = L"통합치트";
 constexpr int editor_owner = -10014;
-// V1.15 base. The call site identifies the launcher, including buttons whose
-// visible label is reused elsewhere. Only observe clicks the vendor UI enables.
+// The call site identifies the launcher, including buttons whose visible label is
+// reused elsewhere. Only observe clicks the vendor UI enables. One table per build;
+// V1.13·V1.14 share the V1.15 one as before.
 struct Editor {
   std::wstring_view name;
   unsigned button_return, open_flag;
@@ -61,6 +63,18 @@ constexpr Editor editors[]{
     {L"군주 관직 편집", 0x154790, 0x5800c8}, {L"전투맵 편성기", 0x15713d, 0x58ac26},
     {L"전기 목록 관리", 0x1574a6, 0x58b447}, {L"세력별 기술력 편집 및 초기화", 0x1618bb, 0x55afd2},
     {L"평정 주기 설정 및 전략 P 편집", 0x161973, 0x55b09e}, {L"BGM 설정", 0x141c00, 0x55d50b}};
+// V1.152: 같은 순서. 단추 뒤 「열림」 표시 쓰기와 단추 앞 이름 글자로 맞췄다(docs/research/hid-1.152-compat.md).
+constexpr Editor editors_v1152[]{
+    {L"도시 관리", 0x146766, 0x55f07f}, {L"명품", 0x14687f, 0x55f034},
+    {L"보주 목록 관리", 0x147010, 0x55f187}, {L"자녀 관리", 0x14b5fe, 0x55f07d},
+    {L"주인공", 0x15020d, 0x55f0f8}, {L"모든 무장", 0x1502cf, 0x55f08e},
+    {L"전법 및 특기 일괄 변경", 0x150a99, 0x55f035}, {L"무장 기재 배정기", 0x150b69, 0x58f8ff},
+    {L"기재 편집", 0x150c96, 0x58f5de}, {L"전투 환경·조건·책략 설정", 0x14c464, 0x55f030},
+    {L"전법 편집", 0x14e391, 0x55efac}, {L"종합 편집", 0x14e43d, 0x58ec82},
+    {L"군주 관직 편집", 0x155f90, 0x584128}, {L"전투맵 편성기", 0x1588fd, 0x58ec86},
+    {L"전기 목록 관리", 0x158c66, 0x58f4bf}, {L"세력별 기술력 편집 및 초기화", 0x162fab, 0x55f032},
+    {L"평정 주기 설정 및 전략 P 편집", 0x163063, 0x55f0a4}, {L"BGM 설정", 0x142de0, 0x56156b}};
+static_assert(std::size(editors_v1152) == std::size(editors));
 using EditorFlags = std::array<bool, std::size(editors)>;
 
 // RVAs in each release image. The supported builds share the ImGui structure offsets below.
@@ -79,6 +93,7 @@ struct Layout {
   unsigned hidden_tick = 0, hidden_tick_return = 0, hidden_flag = 0;
   unsigned idle_input = 0, idle_input_return = 0, overlay_frame = 0, renderer = 0;
   unsigned button = 0, widget_only = 0;
+  const Editor *editor_table = editors;
 };
 constexpr Layout layouts[]{
     {L"V1.13",
@@ -105,7 +120,17 @@ constexpr Layout layouts[]{
      0xdd9aa, 0x140604, 0x140388, 0x160064,
      0x5598c8, 0x55af18, 0x55b030, 0x55b02f, 0x55b09e,
      {0x0f,0xb6,0x05,0xf5,0x76,0x44,0x00,0x84}, 0x1b2660, 0xf8780, 0x18d1c0,
-     0x1f7c90, 0xdda4e, 0x5cd242, 0xdb040, 0xdc4e3, 0xdd790, 0x5598b8, 0x1254f0, 0x5cd241}
+     0x1f7c90, 0xdda4e, 0x5cd242, 0xdb040, 0xdc4e3, 0xdd790, 0x5598b8, 0x1254f0, 0x5cd241},
+    // V1.15 의 각 주소를 같은 바이트(상대 주소 칸은 가림)와 그 주소를 쓰는 명령으로 옮겼다.
+    {L"V1.152",
+     {0x41,0x66,0xcc,0xc2,0xc2,0x2e,0x1e,0xbf,0x69,0xa2,0xba,0xa6,0x2f,0x3e,0xeb,0x34,
+      0xfd,0x95,0x80,0xc8,0x87,0x5f,0xca,0xc1,0x83,0x91,0x4d,0x9e,0x19,0xc6,0x5e,0xd4},
+     0x6b154d5d, 0x63a000,
+     0x128bf0, 0x144eb0, 0x1400b0, 0xf76c0, 0xf4810, 0x15fc50,
+     0xdf50a, 0x1417e4, 0x141568, 0x1618a4,
+     0x55d920, 0x55ef78, 0x55f090, 0x55f08f, 0x55f0a4,
+     {0x0f,0xb6,0x05,0x1d,0xa6,0x44,0x00,0x84}, 0x1b37f0, 0xf9d50, 0x18e3e0,
+     0x1f8cb0, 0xdf5ae, 0x5d1342, 0xdcba0, 0xde043, 0xdf2f0, 0x55d910, 0x126c30, 0x5d1341, editors_v1152}
 };
 
 struct Module {
@@ -203,15 +228,16 @@ bool button(const char *label, const void *size, int flags) {
     return pressed;
   const auto &[base, layout] = *known_module();
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - reinterpret_cast<std::uintptr_t>(base);
-  const auto entry = std::ranges::find(editors, caller, &Editor::button_return);
-  if (entry == std::end(editors))
+  const auto *table = layout->editor_table;
+  const auto *entry = std::find_if(table, table + std::size(editors), [caller](const Editor &e) { return e.button_return == caller; });
+  if (entry == table + std::size(editors))
     return pressed;
   auto *context = *reinterpret_cast<std::uint8_t **>(base + layout->context);
   auto *window = *reinterpret_cast<std::uint8_t **>(context + 0x4078);
   if (!window || window[0xcf] || (*reinterpret_cast<int *>(context + 0x4a04) & 4) ||
       (*reinterpret_cast<int *>(context + 0x4a3c) & 4))
     return pressed;
-  const int id = static_cast<int>(entry - editors);
+  const int id = static_cast<int>(entry - table);
   current_frame->editors_seen[id] = true;
   if (current_frame->editor_request != id)
     return pressed;
@@ -355,7 +381,7 @@ void sample(bool hidden) {
     expanded_request = old_expand;
     collapsed_flag = old_collapsed;
   }
-  if (frame.mirror_council && (frame.launched < 0 || editors[frame.launched].open_flag != layout.council_open))
+  if (frame.mirror_council && (frame.launched < 0 || layout.editor_table[frame.launched].open_flag != layout.council_open))
     base[layout.council_open] = council_was_shown;
   // ImGuiWindow::Hidden, set after layout and before ImGui::Render collects draw lists.
   for (auto *window : {frame.main_window, frame.council_window})
@@ -363,7 +389,7 @@ void sample(bool hidden) {
       window[0xd2] = 1;
   for (auto *window : frame.hidden_windows)
     window[0xd2] = 1;
-  if (frame.launched >= 0 && base[editors[frame.launched].open_flag]) {
+  if (frame.launched >= 0 && base[layout.editor_table[frame.launched].open_flag]) {
     const auto widget_only = base[layout.widget_only];
     if (!editor_session.active && (hidden || !was_shown || widget_only)) {
       editor_session.active = true;
@@ -410,7 +436,7 @@ void finish_editor_frame() {
   }
   const auto &[base, layout] = *known_module();
   for (size_t i = 0; i < std::size(editors); ++i)
-    if (editor_session.opened[i] && base[editors[i].open_flag])
+    if (editor_session.opened[i] && base[layout->editor_table[i].open_flag])
       return;
   auto *engine = *reinterpret_cast<std::uint8_t **>(base + layout->engine);
   if (engine)

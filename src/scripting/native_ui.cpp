@@ -2256,6 +2256,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return;
     cheat_palette::initialize();
     tick_palette_overlay();
+    tick_private_troop_march();
     if (!cheat_monthly_apply_tried && overlay_cheat())
       install_cheat_monthly_apply();
     if (!cheat_save_original_tried && overlay_cheat())

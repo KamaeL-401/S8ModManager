@@ -4,6 +4,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#include <MinHook.h>
+#include <intrin.h>
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -70,6 +72,7 @@ namespace s8::pungun::cities {
       CouncilSelection selection;
       return native<int (*)(Ptr, Ptr, Ptr)>(0x17aab20)(issuer, list, mode);
     }
+    Eligibility originalEligibility{};
     bool eligible(Ptr agent, unsigned char *reason, unsigned short command, int mode) {
       if (assigned(id(agent))) {
         *reason = 1;
@@ -77,6 +80,36 @@ namespace s8::pungun::cities {
       }
       CouncilSelection selection;
       return native<Eligibility>(0x1933340)(agent, reason, command, mode);
+    }
+    // 1460F22·14613C7 (AI 전후방 행정 인원·수송 담당 고르기) 은 통합치트 「AI 전투 빈도」도 자기 조각으로 바꾸는 호출이다.
+    // 거기서 호출 대상을 바꾸면 치트가 원본 바이트 불일치로 「AI 전투 빈도」 전체를 보류한다. 그래서 두 호출은 그대로 두고
+    // 1933340 입구에서 거른다: 그 자리에서 곧장 불렀거나 게임 밖(치트 조각)에서 불렀을 때만. 다른 게임 호출부는 원래대로 둔다.
+    Ptr gameEnd{}, ownBegin{}, ownEnd{};
+    bool eligibility_entry(Ptr agent, unsigned char *reason, unsigned short command, int mode) {
+      const auto caller = reinterpret_cast<Ptr>(_ReturnAddress());
+      const bool transport = caller == game + 0x1460f27 || caller == game + 0x14613cc;
+      const bool outside = (caller < game || caller >= gameEnd) && (caller < ownBegin || caller >= ownEnd);
+      if ((transport || outside) && assigned(id(agent))) {
+        *reason = 1;
+        return false;
+      }
+      return originalEligibility(agent, reason, command, mode);
+    }
+    bool hook_eligibility() {
+      const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(game);
+      gameEnd = game + reinterpret_cast<const IMAGE_NT_HEADERS64 *>(game + dos->e_lfanew)->OptionalHeader.SizeOfImage;
+      HMODULE own{};
+      if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR>(&eligibility_entry), &own))
+        return false;
+      const auto *ownDos = reinterpret_cast<const IMAGE_DOS_HEADER *>(own);
+      ownBegin = Ptr(own);
+      ownEnd = ownBegin + reinterpret_cast<const IMAGE_NT_HEADERS64 *>(ownBegin + ownDos->e_lfanew)->OptionalHeader.SizeOfImage;
+      const MH_STATUS init = MH_Initialize();
+      auto *target = reinterpret_cast<void *>(game + 0x1933340);
+      return (init == MH_OK || init == MH_ERROR_ALREADY_INITIALIZED) &&
+             MH_CreateHook(target, reinterpret_cast<void *>(&eligibility_entry), reinterpret_cast<void **>(&originalEligibility)) == MH_OK &&
+             MH_EnableHook(target) == MH_OK;
     }
     void skip_assignment(Registers &regs, Ptr candidate, int skip) {
       if (assigned(id(candidate)))
@@ -343,7 +376,7 @@ namespace s8::pungun::cities {
     // New council command predicates and their officer lists. General purpose and
     // defense eligibility callers continue to call the game's routine directly.
     for (int at :
-         {0x144537f, 0x1451a45, 0x1459647, 0x1460f22, 0x14613c7, 0x1461725, 0x14617ee, 0x18a17a2, 0x18a2400, 0x18a26b2,
+         {0x144537f, 0x1451a45, 0x1459647, 0x1461725, 0x14617ee, 0x18a17a2, 0x18a2400, 0x18a26b2,
           0x18a2988, 0x18a325e, 0x18a336e, 0x18a357e, 0x18a37a2, 0x18a39e2, 0x18a3ea2, 0x18a4422, 0x18a4a57, 0x18a984d,
           0x18aea9f, 0x18b0bff, 0x18b3fac, 0x18b6b7c, 0x18b98c1, 0x18c7285, 0x18c7f0c, 0x18c81a0, 0x18d68ce, 0x18d923f,
           0x18dbd81, 0x18df0b4, 0x18e3e7e, 0x18e669c, 0x18eaec1, 0x18eebb2, 0x192a3d3, 0x19d26b0, 0x19d308f})
@@ -407,6 +440,8 @@ namespace s8::pungun::cities {
     for (const auto &hook : prepared)
       if (!write_code(hook.site, hook.patch.data(), hook.patch.size()))
         return false;
+    if (!hook_eligibility())
+      return false;
     installed = true;
     return true;
   }
