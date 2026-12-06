@@ -1,4 +1,5 @@
 #include "native_ui.h"
+#include "crash_report.h"
 #include "battle_ai_geometry.h"
 #include "native_ui_input.h"
 #include "chronicle_result_preview.h"
@@ -95,6 +96,14 @@ namespace s8::scripting {
       return hooks.remove ? hooks.remove(hook.target) : -1;
     }
   } // namespace ui_detail
+
+  extern "C" {
+    ui_detail::Hook s8_menu_factory_hook{};
+    void s8_menu_factory_after_cheat();
+    void s8_damage_return();
+    void s8_build_menu_controls(void *, const void *, int, void *);
+  }
+  static_assert(offsetof(ui_detail::Hook, original) == 8); // Used by menu_factory.asm.
 
   namespace {
 
@@ -2058,6 +2067,14 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 
   } // namespace
 
+  extern "C" void s8_dispatch_menu_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
+    native_menu_controls(group, controls, count, parent);
+  }
+
+  extern "C" std::uint64_t s8_adjust_damage(std::uint64_t result, std::byte *context, void *const *return_slot) {
+    return building_damage(result, context, return_slot);
+  }
+
   // Function heads the cheat's 「추가 기재」 also hooks. With the cheat loaded each waits
   // until the cheat's jump is there, then goes on top of it (MinHook follows that jump),
   // so both run; without the cheat they are taken on the first tick.
@@ -2206,9 +2223,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return;
     cheat_palette::initialize();
     tick_palette_overlay();
-    if (!cheat_monthly_apply_tried)
+    tick_private_troop_march();
+    if (!cheat_monthly_apply_tried && overlay_cheat())
       install_cheat_monthly_apply();
-    if (!cheat_save_original_tried)
+    if (!cheat_save_original_tried && overlay_cheat())
       install_cheat_save_original();
     std::lock_guard guard(deferred_hooks_lock);
     install_full_leadership_initiative(module);

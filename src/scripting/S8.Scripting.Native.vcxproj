@@ -11,6 +11,7 @@
     <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries><UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.props" />
   <Import Project="..\..\build\S8.Cpp23.props" />
   <PropertyGroup>
     <!-- The mod manager is its own proxy entry; the cheat proxies are hid/dxgi/dinput8. -->
@@ -28,6 +29,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="native_ui.cpp" />
+    <MASM Include="menu_factory.asm" />
     <ClCompile Include="native_ui_input.cpp" />
     <ClInclude Include="native_ui.h" />
     <ClInclude Include="native_ui_input.h" />
@@ -38,6 +40,7 @@
     <None Include="native_tree.inl" />
     <None Include="native_window.inl" />
     <None Include="native_menus.inl" />
+    <None Include="force_details_tab.inl" />
     <None Include="native_ui_services.inl" />
     <None Include="native_options.inl" />
     <ClCompile Include="script_host.cpp" />
@@ -76,6 +79,7 @@
     <ProjectReference Include="..\platform\windows\S8.MinHook.vcxproj"><Project>{CFD9C034-41D1-4619-8D9C-2539C7F19F4C}</Project></ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.targets" />
   <!-- Layout: scripts\ holds the JIT host and SDK; scripts\mods\<folder>\mod.json declares each mod. -->
   <Target Name="BuildManagedScripts" AfterTargets="Build">
     <Copy SourceFiles="$(DotNetHostPack)\nethost.dll" DestinationFolder="$(OutDir)" />

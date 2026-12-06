@@ -1,10 +1,9 @@
-// 전투 피해 계산(1E26A10)에 거는 두 가지: 수비측 부대의 건물 내구 비례 피해 감소(균형 보정, 모든 전투),
+// 전투 피해 계산의 반환값에 적용하는 두 가지: 수비측 부대의 건물 내구 비례 피해 감소(균형 보정, 모든 전투),
 // 수비전에서 아군 방어시설이 받는 피해를 세력별로 줄이기(풍운 고유 기법 「본진강화」).
 // 부대가 건물을 치면 1E19852 가 피해 계산(1E26A10, 문맥 하나)을 부르고, 돌려받은 값만큼 건물 내구(건물 +0x28)를
 // 깎는다(1E198A5). 2026-11-25 실측: 건물 피해 연출(1403550)까지 그 경로를 지났다.
-// 피해 계산은 공용 함수라(AI 예측 등 20여 곳) 돌아갈 자리가 1E19857 일 때만 바꾼다. 그때 건물은 부른 쪽
+// 피해 계산은 공용 함수라(AI 예측 등 20여 곳) 건물 피해는 돌아갈 자리가 1E19857 일 때만 바꾼다. 그때 건물은 부른 쪽
 // 스택 +0x58 에 있다(1E19805 에서 넣음). 건물 +0x30 은 편(0 공격측, 1 수비측)이다.
-ui_detail::Hook building_damage_hook{};
 
 // 세력마다 건물 피해 감소율(%).
 std::array<std::atomic<std::uint8_t>, max_force_id + 1> force_building_guard{};
@@ -60,19 +59,16 @@ std::uint64_t reduce_damage(std::uint64_t result, int basis_points) {
   return (result & ~0xFFFFFFFFull) | static_cast<std::uint32_t>(std::max(reduced, 0));
 }
 
-std::uint64_t building_damage(void *context) {
-  const auto return_address = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
-  auto **caller_stack = reinterpret_cast<void **>(static_cast<std::byte *>(_AddressOfReturnAddress()) + 8);
-  const auto result = reinterpret_cast<std::uint64_t (*)(void *)>(building_damage_hook.original)(context);
+std::uint64_t building_damage(std::uint64_t result, std::byte *context, void *const *return_slot) {
   // 2026-11-25 실측: 일반 공격·전법·AI 예측 등 일곱 자리(1D6C1FC·1D6C90D·1D6CAAA·1D6CCF8·1DF0BBE·1E2414B·1E272C3)에서
   // 수비 부대 피해가 모두 이 계산을 지났고, 건물이 온전할 때 10% 줄었다(10888 → 9799).
-  if (context && is_defending_unit(static_cast<std::byte *>(context)))
+  if (context && is_defending_unit(context))
     return reduce_damage(result, fortification_cover());
-  if (return_address != native_ui_module + building_hit_return)
+  if (reinterpret_cast<std::uintptr_t>(*return_slot) != native_ui_module + building_hit_return)
     return result;
   const auto force = battle_defender_force.load(std::memory_order_relaxed);
   const int percent = force ? force_building_guard[force].load(std::memory_order_relaxed) : 0;
-  auto *building = static_cast<std::byte *>(caller_stack[0x58 / 8]);
+  auto *building = static_cast<std::byte *>(return_slot[1 + 0x58 / sizeof(void *)]);
   if (!percent || !building || read_native<std::uint8_t>(building + 0x30).value_or(0) != defending_side)
     return result;
   return reduce_damage(result, percent * 100);
@@ -83,12 +79,16 @@ void remember_battle_defender(void *destination_city) {
 }
 
 void install_base_defense(std::uintptr_t module) {
-  if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1E26A10),
-                                               reinterpret_cast<void *>(&building_damage))) {
-    building_damage_hook = *hook;
-    if (ui_detail::enable_hook(building_damage_hook) != 0)
-      building_damage_hook = {};
+  // The stock and 1.15 damage paths both restore RSP and rejoin at pop rdi; ret.
+  // The three padding bytes allow a five-byte hook without touching either path.
+  auto *tail = reinterpret_cast<void *>(module + 0x1E26DE2);
+  constexpr std::uint8_t expected[]{0x5F, 0xC3, 0xCC, 0xCC, 0xCC};
+  if (std::memcmp(tail, expected, sizeof(expected)) == 0) {
+    if (const auto hook = ui_detail::create_hook(tail, reinterpret_cast<void *>(&s8_damage_return));
+        hook && ui_detail::enable_hook(*hook) == 0)
+      return;
   }
+  log_trait(L"전투 피해 보정: 피해 계산 반환 지점 연결 실패");
 }
 
 std::optional<std::int64_t> invoke_base_defense_service(Operation operation, std::uint64_t target,

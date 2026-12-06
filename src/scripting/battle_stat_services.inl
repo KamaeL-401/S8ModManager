@@ -215,6 +215,8 @@ std::int64_t dispatch_battle_stat(int kind, int amount, const BattleStatUnit &un
 ui_detail::Hook tactic_status_chance_hook{}, ambush_status_hook{};
 ui_detail::Hook private_troop_deployment_hook{}, private_troop_settlement_hook{};
 ui_detail::Hook private_troop_march_hook{};
+bool private_troop_march_pending = false; // 치트가 먼저 대조하도록 출진 실행 훅을 미루는 중
+void enable_private_troop_march();
 void *sortie_private_draft_owner = nullptr;
 // The UI and march run on different threads. Publish the officer ID and count together.
 std::atomic<std::uint32_t> sortie_private_draft{};
@@ -890,10 +892,33 @@ void install_private_troop_hooks(std::uintptr_t module) {
     ui_detail::disable_hook(private_troop_settlement_hook);
     return;
   }
+  // 통합치트 「AI 전투 빈도」는 수송을 켜면 출진 실행(194A050) 머리를 원본 그대로인지 대조하고, 다르면 전체를 보류한다
+  // (「AI 검증 영역 충돌」, V1.15·V1.152). 머리를 고치지는 않으므로 치트가 적용을 마친 뒤에 건다: 같은 함수 안쪽
+  // 194A16C 에 치트 조각이 깔리거나 30초가 지나면. 그 뒤에 치트 설정을 바꿔 다시 적용하면 치트 쪽이 보류된다.
+  private_troop_march_pending = true;
+  if (!overlay_cheat_present())
+    enable_private_troop_march();
+}
+
+void enable_private_troop_march() {
+  if (!private_troop_march_pending)
+    return;
+  private_troop_march_pending = false;
   if (ui_detail::enable_hook(private_troop_march_hook) != 0) {
     ui_detail::disable_hook(private_troop_deployment_hook);
     ui_detail::disable_hook(private_troop_settlement_hook);
   }
+}
+
+void tick_private_troop_march() {
+  static std::uint64_t first = 0;
+  if (!private_troop_march_pending)
+    return;
+  const auto now = GetTickCount64();
+  if (!first)
+    first = now;
+  if (*reinterpret_cast<const std::uint8_t *>(native_ui_module + 0x194A16C) == 0xE9 || now - first >= 30000)
+    enable_private_troop_march();
 }
 
 ui_detail::Hook ambush_forecast_hook{}, ambush_forecast_chance_hook{};
