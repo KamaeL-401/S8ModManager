@@ -294,6 +294,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return set_officer_city(target, argument);
   if (operation == Operation::PickTalent)
     return pick_talent(target);
+  if (operation == Operation::NightWorkDecide)
+    return open_night_work();
   if (operation == Operation::AskTalkChoice)
     return ask_talk_choice(data, bytes);
   if (operation == Operation::ShowTalkLines)

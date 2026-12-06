@@ -1579,6 +1579,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
                                                      std::uint32_t);
 
 #include "council_room_ui.inl"
+#include "night_work_decide.inl"
 #include "native_ui_api.inl"
 
     bool dispatch_mod_event(scripting::Event event, int owner, int action) {

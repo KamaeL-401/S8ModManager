@@ -248,6 +248,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterReadingPromise();
         RegisterMarketFestival();
         RegisterCampDrill();
+        RegisterNightCouncil();
         RegisterRumors();
         RegisterCentralDebater();
         RegisterLedgerAudit();
@@ -930,7 +931,7 @@ public sealed partial class TitleMod : ScriptMod
     {
         if (kind == ScriptEvent.Configure)
             RegisterSettingsTab();
-        if (HandleStartLogoEvent(kind, owner, value) || HandleMapViewEvent(kind, owner, value))
+        if (HandleNightCouncilEvent(kind) || HandleStartLogoEvent(kind, owner, value) || HandleMapViewEvent(kind, owner, value))
             return;
         if (kind == ScriptEvent.BattleGroupPlaqueClicked)
         {
@@ -1107,6 +1108,8 @@ public sealed partial class TitleMod : ScriptMod
             }
             if (value == (int)MenuSurface.Shrine && World.SessionId != 0)
                 RefreshShrineReadingMenu();
+            if (value == (int)MenuSurface.Palace && World.SessionId != 0)
+                RefreshNightCouncilMenu();
             if (value == (int)MenuSurface.Camp && World.SessionId != 0)
                 RefreshCampDrillMenu();
             if (value == (int)MenuSurface.Workshop && World.SessionId != 0)

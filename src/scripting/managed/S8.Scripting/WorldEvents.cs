@@ -650,7 +650,8 @@ public sealed class WorldEventRuntime
                     context.Expire();
                 }
             }
-            return true;
+            // 이 처리기가 장면을 연 것이 아니면 삼키지 않는다: 모드가 직접 연 장면(야간 평정)은 OnEvent 로 받는다.
+            return pending != null;
         }
         if (kind == ScriptEvent.Resume && owner == 0 && uiContinuations.Count != 0)
         {

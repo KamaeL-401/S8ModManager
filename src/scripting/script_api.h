@@ -139,7 +139,9 @@ namespace s8::scripting {
     FacilityMenuOpening,
     OutingMapRequested,
     // 교류 「기증」이 받아들여져 교류 화면으로 돌아왔다: officer = 준 장수 | 받은 장수가 술에 흥미 << 16, value = 받은 장수 | 명품 번호 << 16.
-    PresentCompleted
+    PresentCompleted,
+    // 야간 평정의 임무명령 창이 닫혔다(night_work_decide.inl). value 1 = 결과를 반영함.
+    NightWorkClosed
   };
   enum class Operation : int {
     ShowDialog,
@@ -423,7 +425,9 @@ namespace s8::scripting {
     MoveItem,
     // 원본 질문 띠 + 가로 단추(0x17D8A00). data = {u16 단추 수 2~3, u16 질문 글자 수, 질문, (u16 글자 수, 단추 글)…}.
     // 게임 작업 안에서만. 결과는 고른 단추 번호(0부터), 고르지 않고 끝나면 -1.
-    AskTalkChoice
+    AskTalkChoice,
+    // 야간 평정: 모드가 연 평정실 장면 안에서 주인공 도시의 원본 임무명령 창을 연다. 0 성공, -2 태수 아님.
+    NightWorkDecide
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

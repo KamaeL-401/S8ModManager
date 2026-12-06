@@ -188,3 +188,15 @@ public static unsafe class OfficerItems
 
     public static bool Release(ushort item, ushort owner) => Native.Call(Operation.MoveItem, item, owner) == 1;
 }
+
+// 모드가 직접 여는 평정실 장면과 그 안의 원본 임무명령 창(야간 평정). 게임 작업 안에서만.
+public static unsafe class CouncilRoomScene
+{
+    // 궁성 단추를 감춘 채 평정실 장면을 연다. 준비되면 ScriptEvent.CouncilRoomReady 가 온다.
+    public static long Open() => Native.Call(Operation.OpenCouncilRoom, argument: 1);
+
+    public static long Close() => Native.Call(Operation.CloseCouncilRoom);
+
+    // 장면 안에 주인공 도시의 원본 임무명령 창을 연다. 0 성공, -2 태수 아님. 닫히면 ScriptEvent.NightWorkClosed.
+    public static long OpenWorkDecide() => Native.Call(Operation.NightWorkDecide);
+}

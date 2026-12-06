@@ -187,8 +187,11 @@ void *council_room_state_factory(void *machine, int id) {
   return state;
 }
 
+void tick_night_work(); // night_work_decide.inl
+
 void council_room_update(void *state) {
   auto &view = *council_room;
+  tick_night_work();
   if (view.exit_game)
     close_council_dialog_for_exit();
   if (view.closing && !view.load_pending && native_ui_session.frames.empty()) {
