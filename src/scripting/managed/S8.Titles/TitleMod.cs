@@ -247,6 +247,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterFeastPromise();
         RegisterReadingPromise();
         RegisterMarketFestival();
+        RegisterCampDrill();
         RegisterRumors();
         RegisterCentralDebater();
         RegisterLedgerAudit();
@@ -270,6 +271,7 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady += RunTavernFeast;
         World.PlayerReady += RunShrineReading;
         World.PlayerReady += RunMarketFestival;
+        World.PlayerReady += RunCampDrill;
         World.PlayerReady += RunRumor;
         World.PlayerReady += TopUpFestivalBonus;
         World.MonthChanged += OnFestivalMonth;
@@ -350,6 +352,7 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady -= RunTavernFeast;
         World.PlayerReady -= RunShrineReading;
         World.PlayerReady -= RunMarketFestival;
+        World.PlayerReady -= RunCampDrill;
         World.PlayerReady -= RunRumor;
         World.PlayerReady -= TopUpFestivalBonus;
         World.MonthChanged -= OnFestivalMonth;
@@ -1104,6 +1107,8 @@ public sealed partial class TitleMod : ScriptMod
             }
             if (value == (int)MenuSurface.Shrine && World.SessionId != 0)
                 RefreshShrineReadingMenu();
+            if (value == (int)MenuSurface.Camp && World.SessionId != 0)
+                RefreshCampDrillMenu();
             if (value == (int)MenuSurface.Workshop && World.SessionId != 0)
                 RefreshAppraisalMenus();
             return;

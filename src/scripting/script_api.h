@@ -649,7 +649,7 @@ namespace s8::scripting {
   };
 
   enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot, CouncilMilitary,
-                                 CouncilPolicy, Residence, Market };
+                                 CouncilPolicy, Residence, Market, Camp };
 
   struct MenuItem {
     MenuSurface surface;

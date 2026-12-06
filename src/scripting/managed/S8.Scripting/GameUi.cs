@@ -93,7 +93,8 @@ public enum MenuSurface
     // 평정 「방침」 소분류 끝 칸. 등록되어 있으면 방침 대분류가 누구에게나 보이고, 권한 없는 원래 방침 명령은 꺼진다.
     CouncilPolicy,
     Residence, // 자택·여관(시설 9): 본거지면 자택, 타지면 여관
-    Market // 시장(시설 4)
+    Market, // 시장(시설 4)
+    Camp // 둔영(시설 5)
 }
 
 public sealed unsafe class MenuExtensionComponent : Component
