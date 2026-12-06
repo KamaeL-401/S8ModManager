@@ -2,8 +2,9 @@ using S8.Scripting;
 
 namespace S8.Titles;
 
-// 장부 사건 하나. Choice 0 은 아직 안 고름, 1 은 사실대로 기록, 2 는 위조. Settled 는 다음 낮에 장부로 정산을 마친 뒤.
-public sealed record LedgerCase(ushort Year, byte Month, ushort City, byte Choice, bool Settled = false);
+// 장부 사건 하나. Choice 0 은 아직 안 고름, 1 은 사실대로 기록, 2 는 위조. Settled 는 다음 낮에 장부나 감정 결과로 정산을 마친 뒤.
+// AppraisedOn 은 공방에서 감정한 달(연*12+월, 0 은 아직 안 함, TitleLedgerAppraisal.cs).
+public sealed record LedgerCase(ushort Year, byte Month, ushort City, byte Choice, bool Settled = false, int AppraisedOn = 0);
 
 // 시장 「거래 장부 대조」(docs/design/Wind_Travel_Night_Facilities.md): 밤 시장 메뉴로 바로 연다(의뢰 아님, 12-06 사용자 결정).
 // 짐꾼의 인도 기록(아홉 필)과 상인의 외상 장부(열 필)가 어긋난다. 사실대로 적거나 장부를 위조한다. 주인공당 달마다 한 번.
