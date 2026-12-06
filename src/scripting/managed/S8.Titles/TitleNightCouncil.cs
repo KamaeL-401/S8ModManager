@@ -147,11 +147,17 @@ public sealed partial class TitleMod
         World.SaveData.Set(NightDutySaveKey, ledger);
     }
 
+    private const byte StrategistRole = 5; // 신분 「군사」(StatusData ID, 12-07 실측: 서서 5, 도독 2, 일반 7)
+
+    // 이 도시의 태수 또는 같은 도시의 군사. 도독은 늘 태수를 겸하므로 같은 도시 군사는 그 태수의 군사다.
     private bool IsLocalGovernor()
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self || ProtagonistCity() is not { } city)
             return false;
-        return World.TryGetCity(city)?.GetComponent<CityAffiliationComponent>()?.Read().GovernorId == self.Id;
+        if (World.TryGetCity(city)?.GetComponent<CityAffiliationComponent>()?.Read().GovernorId is not { } governor)
+            return false;
+        return governor == self.Id ||
+               World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read().RoleId == StrategistRole;
     }
 
     private void RefreshNightCouncilMenu()
@@ -162,7 +168,7 @@ public sealed partial class TitleMod
         // 까닭은 흐릴 때만 단다. 고를 수 있을 때 달면 마우스를 올린 설명 띠가 임무명령 창 위에 남는다.
         if (IsCityNight())
             SetMenuDisabled(nightCouncilMenu, !IsLocalGovernor(),
-                IsLocalGovernor() ? null : "이 도시의 태수만 밤에 평정실에 들어갈 수 있습니다.");
+                IsLocalGovernor() ? null : "이 도시의 태수나 군사만 밤에 평정실에 들어갈 수 있습니다.");
     }
 
     private void OpenNightCouncil()
