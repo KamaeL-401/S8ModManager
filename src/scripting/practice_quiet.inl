@@ -9,6 +9,14 @@
 // 0xB3E80 한 번으로 띄운다. 원본은 줄마다 따로 띄우지만 여기서는 줄 여러 개를 한 목록에 넣는다.
 
 std::atomic<bool> practice_quiet{false};
+// 「중원의 논객」 현자처럼 원본 거절 판정(0x179DC10)이 신분 종류 14 라서 0 을 돌려주는 상대를, 그 대결 동안만 받아 준다.
+std::atomic<void *> practice_forced_rival{nullptr};
+ui_detail::Hook practice_ready_hook{};
+std::uint8_t practice_ready(void *officer) {
+  if (officer && officer == practice_forced_rival.load(std::memory_order_acquire))
+    return 1;
+  return reinterpret_cast<std::uint8_t (*)(void *)>(practice_ready_hook.original)(officer);
+}
 
 bool practice_quiet_site(std::uintptr_t back) {
   static constexpr std::uintptr_t sites[]{
@@ -125,4 +133,65 @@ std::int64_t show_talk_lines(const void *data, std::uint32_t bytes) {
   auto *allocator_table = native_field<std::uintptr_t *>(allocator, 0);
   reinterpret_cast<void (*)(void *, void *)>(allocator_table[0x58 / 8])(allocator, list.head);
   return static_cast<std::int64_t>(lines.size());
+}
+
+// 원본 「기라성」(932) 장면 명령 610 의 기재 고르기(0x1BC6F10)를 그대로 부른다. 인자는 장면 명령 덩어리
+// {명령 번호, 장수}이고, 장수 번호는 0x1B45C10 이 그대로 돌려준다. 기재가 셋이면 바꿀 칸부터 묻고, 고른 기재를
+// 장수 +0x88 + 칸×8 에 쓴 뒤 「기재 습득」 결과 줄(0x1BC6A00)을 쌓는다.
+std::int64_t pick_talent(std::uint64_t target) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root || target == 0 || target >= 0x1450)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  auto *officer = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(target) * 8);
+  if (!officer || read_native<std::uintptr_t>(officer).value_or(0) != native_ui_module + 0x2688548)
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  std::array<void *, 3> before{};
+  std::memcpy(before.data(), officer + 0x88, sizeof(before));
+  std::int32_t command[2]{610, static_cast<std::int32_t>(target)};
+  {
+    const DispatchYield yield;
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1BC6F10)(command);
+  }
+  return std::memcmp(before.data(), officer + 0x88, sizeof(before)) != 0 ? 1 : 0;
+}
+
+std::int64_t set_officer_city(std::uint64_t target, std::int64_t city_id) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root || target == 0 || target >= 0x1450 || city_id < 0 || city_id > native_max_city_id())
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  auto *officer = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(target) * 8);
+  if (!officer || read_native<std::uintptr_t>(officer).value_or(0) != native_ui_module + 0x2688548)
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  void *city = city_id ? native_field<void *>(root, native_city_offset() + static_cast<std::size_t>(city_id) * 8) : nullptr;
+  if (city_id && !city)
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  auto &slot = native_field<std::byte *>(officer, 0x20);
+  const std::int64_t previous = slot ? read_native<std::uint8_t>(slot + 8).value_or(0) : 0;
+  slot = static_cast<std::byte *>(city);
+  return previous;
+}
+
+// 조사: docs/research/sage-effects.md. 원본 연명 명령 770(처리 0x670CB0)은 +0x309 를 1 로 켜는 것이 전부다.
+std::int64_t sage_officer(std::uint64_t target, std::int64_t kind) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root || target == 0 || target >= 0x1450 || kind < 0 || kind > 7)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  auto *officer = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(target) * 8);
+  if (!officer || read_native<std::uintptr_t>(officer).value_or(0) != native_ui_module + 0x2688548 ||
+      !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x16F8A40)(officer))
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  if (kind == 0)
+    return native_field<std::uint8_t>(officer, 0x309) != 0 ? 1 : 0;
+  if (kind == 1) {
+    native_field<std::uint8_t>(officer, 0x309) = 1;
+    return 1;
+  }
+  if (kind >= 3) {
+    // 원본 621 처리(0x1BC5F60): {명령, 대상, 종류 1~5, 단계 1~3(25/50/100), 알림, 무리}.
+    std::int32_t command[6]{621, static_cast<std::int32_t>(target), static_cast<std::int32_t>(kind - 2), 3, 0, 0};
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1BC5F60)(command);
+    return 1;
+  }
+  void *me = native_field<void *>(root, 0xE0);
+  return me && (native_field<void *>(officer, 0x48) == me || native_field<void *>(officer, 0x50) == me) ? 1 : 0;
 }

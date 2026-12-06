@@ -258,7 +258,10 @@ internal enum Operation
     PlayEventTalkWaiting,
     StartPractice,
     ExchangeCommand,
-    ShowTalkLines
+    ShowTalkLines,
+    PickTalent,
+    SetOfficerCity,
+    SageOfficer
 }
 
 [StructLayout(LayoutKind.Sequential)]

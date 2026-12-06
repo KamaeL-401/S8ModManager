@@ -16,14 +16,15 @@ public static unsafe class Practice
     }
 
     // 원본 대련·토론 수락 판정만 본다. 행동력·대사·기록은 건드리지 않는다.
-    public static bool WouldAccept(ushort rival, bool debate) =>
-        Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | 4) == 1;
+    // anyone: 원본이 신분 때문에 거절하는 인물(현자 등)도 상대로 받는다.
+    public static bool WouldAccept(ushort rival, bool debate, bool anyone = false) =>
+        Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | 4 | (anyone ? 16 : 0)) == 1;
 
     // 게임 작업 안(World.PlayerReady)에서만. 승부가 끝날 때까지 기다린다.
     // quiet: 원본의 수락·마무리 대사, 명성 외 보상(경험·친밀), 행동력 차감, 승패 기록을 건너뛰고 승부 장면만 연다.
-    public static PracticeResult Start(ushort rival, bool debate, bool quiet = false)
+    public static PracticeResult Start(ushort rival, bool debate, bool quiet = false, bool anyone = false)
     {
-        long result = Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | (quiet ? 8 : 0));
+        long result = Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | (quiet ? 8 : 0) | (anyone ? 16 : 0));
         return result is >= 1 and <= 3 ? (PracticeResult)result : PracticeResult.Failed;
     }
 }
@@ -80,5 +81,41 @@ public static unsafe class TalkLines
         byte[] data = buffer.ToArray();
         fixed (byte* pointer = data)
             return Native.Call(Operation.ShowTalkLines, 0, 0, pointer, (uint)data.Length) > 0;
+    }
+}
+
+// 원본 「기라성」 장면의 기재 고르기 창. 게임 작업 안에서만. 기재가 바뀌었으면 참.
+public static unsafe class TalentPick
+{
+    public static bool Show(ushort officer) => Native.Call(Operation.PickTalent, officer, 0) == 1;
+}
+
+// 장수가 머무는 도시(장수 +0x20)를 바꾼다. 도시 장수 목록은 이 칸만 보고 거른다. 앞 도시 번호를 돌려준다(없으면 0, 실패 -1).
+public static unsafe class OfficerStay
+{
+    public static int Move(ushort officer, ushort city)
+    {
+        long previous = Native.Call(Operation.SetOfficerCity, officer, city);
+        return previous >= 0 ? (int)previous : -1;
+    }
+}
+
+// 「중원의 논객」 현자 효과용 장수 칸.
+public static unsafe class SageOfficer
+{
+    // 원본 연명 표식(사망 연도 +20년). 켜져 있으면 다시 늘릴 수 없다.
+    public static bool HasLongevity(ushort officer) => Native.Call(Operation.SageOfficer, officer, 0) == 1;
+    public static bool GrantLongevity(ushort officer) => Native.Call(Operation.SageOfficer, officer, 1) == 1;
+    // 주인공의 자식인가(아버지·어머니 칸).
+    public static bool IsProtagonistChild(ushort officer) => Native.Call(Operation.SageOfficer, officer, 2) == 1;
+}
+
+public static unsafe class SageGrowth
+{
+    // 다섯 능력 경험치를 원본 명령 621 단계 3(각 100)으로 더한다. 상한을 지키고 등장 전 장수는 원본이 건너뛴다.
+    public static void Train(ushort officer)
+    {
+        for (int kind = 3; kind <= 7; ++kind)
+            Native.Call(Operation.SageOfficer, officer, kind);
     }
 }

@@ -400,7 +400,8 @@ bool practice_accepts(void *me, void *you, bool debate) {
     auto *status = native_field<std::byte *>(officer, 0x10);
     return status ? native_field<std::uint8_t>(status, 8) : 0;
   };
-  if (reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x179DC10)(you) != 1)
+  if ((you != practice_forced_rival.load(std::memory_order_acquire) &&
+       reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x179DC10)(you) != 1))
     return false;
   const auto relation = reinterpret_cast<std::uint8_t (*)(void *, void *, int)>(native_ui_module + 0x17B6AA0)(me, you, 0);
   if (relation == 1 || relation == 2)
@@ -443,8 +444,12 @@ std::int64_t start_practice(std::int64_t target, std::int64_t argument) {
   if (!me || !you || me == you)
     return static_cast<std::int64_t>(Status::InvalidBinding);
   const bool debate = (argument & 1) != 0;
-  if (argument & 4)
-    return practice_accepts(me, you, debate) ? 1 : 3;
+  if (argument & 4) {
+    practice_forced_rival.store((argument & 16) != 0 ? you : nullptr, std::memory_order_release);
+    const bool accepts = practice_accepts(me, you, debate);
+    practice_forced_rival.store(nullptr, std::memory_order_release);
+    return accepts ? 1 : 3;
+  }
   if (argument & 2)
     return reinterpret_cast<int (*)(void *, int, void *, void *)>(native_ui_module + 0x1796470)(me, debate ? 0x50 : 0x55,
                                                                                                     nullptr, nullptr);
@@ -452,12 +457,15 @@ std::int64_t start_practice(std::int64_t target, std::int64_t argument) {
   const auto count = native_field<std::uint16_t>(root, count_at), wins = native_field<std::uint16_t>(root, count_at + 2);
   // +8: 조용한 대결(practice_quiet.inl). 원본 대사·보상·행동력 차감을 건너뛰고 승패 기록 칸도 되돌린다.
   const bool quiet = (argument & 8) != 0;
+  // +16: 원본이 거절하는 신분(현자 등)도 받아 준다.
+  practice_forced_rival.store((argument & 16) != 0 ? you : nullptr, std::memory_order_release);
   practice_quiet.store(quiet, std::memory_order_release);
   {
     const DispatchYield yield;
     reinterpret_cast<void (*)(void *, void *, bool)>(native_ui_module + 0x1856A00)(me, you, debate);
   }
   practice_quiet.store(false, std::memory_order_release);
+  practice_forced_rival.store(nullptr, std::memory_order_release);
   const auto after_count = native_field<std::uint16_t>(root, count_at);
   const auto after_wins = native_field<std::uint16_t>(root, count_at + 2);
   if (quiet) {

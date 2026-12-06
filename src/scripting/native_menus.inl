@@ -1276,7 +1276,8 @@ void native_exchange_bar_layout(void *layout);
 std::uint64_t native_exchange_update(void *state, void *second, void *third, void *fourth);
 // practice_quiet.inl 의 조용한 대결 훅.
 extern ui_detail::Hook quiet_talk_hook, quiet_intimacy_hook, quiet_experience_hook, quiet_notice_hook,
-    quiet_scene_line_hook, quiet_cost_hook;
+    quiet_scene_line_hook, quiet_cost_hook, practice_ready_hook;
+std::uint8_t practice_ready(void *);
 std::uint64_t quiet_talk(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
                          std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
 std::uint64_t quiet_intimacy(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
@@ -1322,6 +1323,7 @@ bool install_native_menu_hooks() {
                            {0x1565F40, reinterpret_cast<void *>(&quiet_notice), &quiet_notice_hook},
                            {0xFD60, reinterpret_cast<void *>(&quiet_scene_line), &quiet_scene_line_hook},
                            {0x1856970, reinterpret_cast<void *>(&quiet_cost), &quiet_cost_hook},
+                           {0x179DC10, reinterpret_cast<void *>(&practice_ready), &practice_ready_hook},
                            {0x1607BA0, reinterpret_cast<void *>(&native_workshop_commands), &workshop_menu_hook},
                            {0x182FF30, reinterpret_cast<void *>(&native_recruitment_update), &recruitment_update_hook},
                            {0x1830470, reinterpret_cast<void *>(&native_recruitment_close), &recruitment_close_hook},

@@ -244,6 +244,7 @@ public sealed partial class TitleMod : ScriptMod
         trainingMenu = AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
         RegisterMatchmaking();
         RegisterDuelPromise();
+        RegisterCentralDebater();
         fundingMenu = AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
         RefreshTitleMenus(null);
         OfficerDetailsTab.Register("위명");
@@ -259,6 +260,9 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady += OnSpyReady;
         World.PlayerReady += RunMatchmaking;
         World.PlayerReady += RunTavernDuel;
+        World.PlayerReady += RunSageDebate;
+        World.MonthChanged += RollSageOnMonth;
+        World.MonthChanged += OpenStatLimitsOnMonth;
         World.PlayerReady += RunExchangePromise;
         World.SessionStarted += RefreshExchangePromiseOnSession;
         World.MonthChanged += RefreshExchangePromiseOnMonth;
@@ -325,6 +329,9 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady -= OnSpyReady;
         World.PlayerReady -= RunMatchmaking;
         World.PlayerReady -= RunTavernDuel;
+        World.PlayerReady -= RunSageDebate;
+        World.MonthChanged -= RollSageOnMonth;
+        World.MonthChanged -= OpenStatLimitsOnMonth;
         World.PlayerReady -= RunExchangePromise;
         World.SessionStarted -= RefreshExchangePromiseOnSession;
         World.MonthChanged -= RefreshExchangePromiseOnMonth;
@@ -1054,6 +1061,7 @@ public sealed partial class TitleMod : ScriptMod
             {
                 RefreshMatchmakingMenu();
                 RefreshTavernDuelMenu();
+                RefreshSageMenu();
             }
             return;
         }

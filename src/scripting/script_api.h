@@ -397,13 +397,23 @@ namespace s8::scripting {
     // target = 사건 번호(제목 띠), argument = 배경 | 음악 << 16, data = PlayEventTalk 와 같은 줄들(최대 10줄).
     PlayEventTalkWaiting,
     // 원본 교류 대련·토론(0x1856A00)을 주인공과 target 장수 사이에 연다. argument 1 이면 토론. 게임 작업 안에서만.
-    // argument +4 는 승부 없이 원본 수락 판정만 본다(1 수락·3 거절).
+    // argument +4 는 승부 없이 원본 수락 판정만 본다(1 수락·3 거절). +16 은 원본이 신분으로 거절하는 상대(현자 등)도 받는다.
     // argument 에 2 를 더하면 열지 않고 주인공의 행동력 비용만 돌려준다. 결과 1 이김, 2 짐, 3 거절(행동력은 깎임).
     StartPractice,
     // 낮 교류 명령띠의 모드 단추 「약속」. argument 0 은 지금 교류 상대 번호(없으면 0), 1 은 단추 켜기, 2 는 끄기.
     ExchangeCommand,
     // 화자가 바뀌는 여러 줄(최대 10)을 한 대화로 띄우고 닫힐 때까지 기다린다. data 는 줄마다 {u16 화자, u16 글자 수, 글자}.
-    ShowTalkLines
+    ShowTalkLines,
+    // 원본 「기라성」(932) 장면의 기재 고르기(0x1BC6F10)를 target 장수에게 연다. 닫힐 때까지 기다린다.
+    // 결과 1 기재가 바뀜, 0 그대로.
+    PickTalent,
+    // target 장수의 머무는 도시(장수 +0x20)를 argument 도시로 바꾼다. 0 이면 도시 없음. 결과는 앞 도시 번호(없으면 0).
+    // 도시 장수 목록(0x16E7390)은 이 칸만 보고 거른다. 「중원의 논객」 현자를 잠시 옮길 때 쓴다.
+    SetOfficerCity,
+    // 「중원의 논객」 현자 효과용 장수 칸. argument 0 은 연명 표식(장수 +0x309, 켜지면 사망 연도가 설정 +0x2D64 = 20년
+    // 늦어짐) 읽기, 1 은 켜기, 2 는 주인공의 자식인지(장수 +0x48 아버지·+0x50 어머니가 주인공이면 1),
+    // 3~7 은 통솔·무력·지력·정치·매력 경험치를 원본 명령 621 단계 3(100)으로 더한다(상한을 지키고, 등장 전 장수는 건너뜀).
+    SageOfficer
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

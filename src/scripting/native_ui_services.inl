@@ -284,6 +284,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_chronicle_event_service(operation, target, argument, data, bytes))
     return result;
+  if (operation == Operation::SageOfficer)
+    return sage_officer(target, argument);
+  if (operation == Operation::SetOfficerCity)
+    return set_officer_city(target, argument);
+  if (operation == Operation::PickTalent)
+    return pick_talent(target);
   if (operation == Operation::ShowTalkLines)
     return show_talk_lines(data, bytes);
   if (operation == Operation::ExchangeCommand)
