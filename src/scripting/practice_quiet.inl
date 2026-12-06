@@ -44,7 +44,7 @@ ui_detail::Hook quiet_talk_hook{}, quiet_intimacy_hook{}, quiet_experience_hook{
 #define S8_QUIET_DETOUR(name, hook)                                                                                    \
   std::uint64_t name(std::uint64_t a, std::uint64_t b, std::uint64_t c, std::uint64_t d, std::uint64_t e,            \
                      std::uint64_t f, std::uint64_t g, std::uint64_t h, std::uint64_t i, std::uint64_t j) {          \
-    if (practice_quiet_site(reinterpret_cast<std::uintptr_t>(_ReturnAddress())))                                      \
+    if (practice_quiet_site(reinterpret_cast<std::uintptr_t>(_ReturnAddress())) ||                                            present_feast_site(reinterpret_cast<std::uintptr_t>(_ReturnAddress())))                                       \
       return 0;                                                                                                       \
     return reinterpret_cast<QuietCall>(hook.original)(a, b, c, d, e, f, g, h, i, j);                                  \
   }
@@ -63,7 +63,9 @@ void quiet_cost(void *a, void *b, std::uint64_t debate) {
 }
 
 // 여러 줄 대사. data 는 줄마다 {u16 화자 번호, u16 글자 수, 글자(UTF-16, 끝 0 없음)} 을 잇댄 것. 최대 10줄.
-std::int64_t show_talk_lines(const void *data, std::uint32_t bytes) {
+// keep 이면 마지막 줄 뒤 대화 창을 닫지 않는다(0xB3E80 셋째 인자 0, 원본 교류 질문 흐름 0x1C2E500 과 같다).
+// 그 뒤 ask_talk_choice 로 질문을 얹고, 다음 줄들을 keep 없이 띄워 닫는다.
+std::int64_t show_talk_lines(const void *data, std::uint32_t bytes, bool keep) {
   auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
   if (!root || !data || bytes < 4 || bytes > 16384)
     return static_cast<std::int64_t>(Status::InvalidApi);
@@ -123,7 +125,7 @@ std::int64_t show_talk_lines(const void *data, std::uint32_t bytes) {
   }
   {
     const DispatchYield yield;
-    reinterpret_cast<void (*)(void *, int, int, void *, std::uint8_t)>(native_ui_module + 0xB3E80)(&list, 0, 1, nullptr,
+    reinterpret_cast<void (*)(void *, int, int, void *, std::uint8_t)>(native_ui_module + 0xB3E80)(&list, 0, keep ? 0 : 1, nullptr,
                                                                                                     0);
   }
   // 원본 끝 정리(0x1857943~0x185796C): 덩어리 안 객체(+0x2060) 정리, 줄 비우기, 머리 해제.
@@ -133,6 +135,47 @@ std::int64_t show_talk_lines(const void *data, std::uint32_t bytes) {
   auto *allocator_table = native_field<std::uintptr_t *>(allocator, 0);
   reinterpret_cast<void (*)(void *, void *)>(allocator_table[0x58 / 8])(allocator, list.head);
   return static_cast<std::int64_t>(lines.size());
+}
+
+// 원본 질문 띠와 가로 단추(EventMenuDlg, 0x17D8A00(단추 글 배열, 수, 질문, 사건 화면 0, 0, 0, 표지 0)). 원본 교류
+// 줄 흐름(0x1C2E500)이 같은 인자로 부른다. 창 상태를 쌓고 닫힐 때까지 기다린 뒤 고른 번호를 돌려준다(0부터, 없으면 -1).
+// 게임 작업([0xF0B0()+0x48])이 아니면 원본이 곧바로 -1 을 돌려준다. 스택을 약 8KB 쓴다.
+std::int64_t ask_talk_choice(const void *data, std::uint32_t bytes) {
+  if (!data || bytes < 8 || bytes > 8192)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  const auto *cursor = static_cast<const std::byte *>(data), *end = cursor + bytes;
+  auto take = [&](std::wstring &out) {
+    std::uint16_t length;
+    if (cursor + 2 > end)
+      return false;
+    std::memcpy(&length, cursor, 2);
+    cursor += 2;
+    if (length == 0 || length > 0x400 || cursor + length * 2 > end)
+      return false;
+    out.assign(length, L' ');
+    std::memcpy(out.data(), cursor, length * 2);
+    cursor += length * 2;
+    return true;
+  };
+  std::uint16_t count;
+  std::memcpy(&count, cursor, 2);
+  cursor += 2;
+  std::wstring question;
+  if (count < 2 || count > 3 || !take(question))
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  std::wstring labels[3];
+  const wchar_t *pointers[3]{};
+  for (int i = 0; i < count; ++i) {
+    if (!take(labels[i]))
+      return static_cast<std::int64_t>(Status::InvalidApi);
+    pointers[i] = labels[i].c_str();
+  }
+  if (cursor != end)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  using Ask = int (*)(const wchar_t *const *, int, const wchar_t *, void *, void *, void *, float *);
+  const DispatchYield yield;
+  return reinterpret_cast<Ask>(native_ui_module + 0x17D8A00)(pointers, count, question.c_str(), nullptr, nullptr, nullptr,
+                                                             nullptr);
 }
 
 // 원본 「기라성」(932) 장면 명령 610 의 기재 고르기(0x1BC6F10)를 그대로 부른다. 인자는 장면 명령 덩어리
@@ -194,4 +237,91 @@ std::int64_t sage_officer(std::uint64_t target, std::int64_t kind) {
   }
   void *me = native_field<void *>(root, 0xE0);
   return me && (native_field<void *>(officer, 0x48) == me || native_field<void *>(officer, 0x50) == me) ? 1 : 0;
+}
+
+// 명품(ItemData, 가상표 0x26886E8): 전체 배열 root +0x574290 + 번호×8. +8 번호, +0xE 종류, +0x30 소유 장수.
+// 장수의 소지품은 장수 +0x360 이 가리키는 u32 칸 번호로 전역 목록(모듈 +0x34C8630, 칸 수 +0x34C8660)을 따라간다
+// (노드 {명품, 다음}). 이름은 공용 글자 표 9253 + 번호(술은 종류 23, 번호 199~218).
+namespace item_detail {
+std::byte *officer_at(std::byte *root, std::uint64_t id) {
+  if (id == 0 || id >= 0x1450)
+    return nullptr;
+  auto *officer = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(id) * 8);
+  return officer && read_native<std::uintptr_t>(officer).value_or(0) == native_ui_module + 0x2688548 ? officer : nullptr;
+}
+
+std::wstring item_name(std::uint16_t id) {
+  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  if (!header)
+    return {};
+  auto *table = header + read_native<std::uint32_t>(header + 0x10).value_or(0);
+  const auto width = read_native<std::uint16_t>(header + 0xA).value_or(4);
+  const auto offset = read_native<std::uint32_t>(table + static_cast<std::size_t>(9253 + id) * width).value_or(0);
+  std::wstring name;
+  for (auto *p = reinterpret_cast<const wchar_t *>(table + offset); name.size() < 31; ++p) {
+    const auto c = read_native<wchar_t>(p).value_or(L'\0');
+    if (!c)
+      break;
+    name.push_back(c);
+  }
+  return name;
+}
+} // namespace item_detail
+
+// target 장수가 가진 명품을 data 에 {u16 번호, u16 종류, u16 이름 글자 수, 이름} 으로 채운다. 결과는 개수.
+std::int64_t officer_items(std::uint64_t target, void *data, std::uint32_t bytes) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  auto *officer = root ? item_detail::officer_at(root, target) : nullptr;
+  if (!officer || !data)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  auto *bucket = native_field<std::uint32_t *>(officer, 0x360);
+  const auto table = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x34C8630)).value_or(nullptr);
+  const auto size = read_native<std::uint32_t>(reinterpret_cast<void *>(native_ui_module + 0x34C8660)).value_or(0);
+  if (!bucket || !table)
+    return 0;
+  const auto index = read_native<std::uint32_t>(bucket).value_or(size);
+  if (index >= size)
+    return 0;
+  auto *out = static_cast<std::byte *>(data);
+  std::uint32_t used = 0;
+  std::int64_t count = 0;
+  for (auto *node = native_field<std::byte *>(table, static_cast<std::size_t>(index) * 8); node && count < 200;
+       node = native_field<std::byte *>(node, 8)) {
+    auto *item = native_field<std::byte *>(node, 0);
+    if (!item || read_native<std::uintptr_t>(item).value_or(0) != native_ui_module + 0x26886E8)
+      continue;
+    const std::uint16_t id = native_field<std::uint16_t>(item, 8), kind = native_field<std::uint16_t>(item, 0xE);
+    const auto name = item_detail::item_name(id);
+    const std::uint16_t length = static_cast<std::uint16_t>(name.size());
+    const std::uint32_t need = 6 + length * 2u;
+    if (used + need > bytes)
+      break;
+    std::memcpy(out + used, &id, 2);
+    std::memcpy(out + used + 2, &kind, 2);
+    std::memcpy(out + used + 4, &length, 2);
+    std::memcpy(out + used + 6, name.data(), length * 2u);
+    used += need;
+    ++count;
+  }
+  return count;
+}
+
+// item 명품이 owner 장수(0 이면 주인 없음)의 것이면 원본 소유자 바꾸기(0x17114E0)로 data 의 u16 장수에게 넘긴다.
+// data 가 없으면 주인 없음으로 돌린다. 결과 1 옮김, 0 지금 주인이 owner 가 아님.
+std::int64_t move_item(std::uint64_t item_id, std::int64_t owner, const void *data, std::uint32_t bytes) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root || item_id == 0 || item_id > 1000 || owner < 0 || (data && bytes != 2) || (!data && bytes))
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  auto *officer = owner ? item_detail::officer_at(root, static_cast<std::uint64_t>(owner)) : nullptr;
+  const std::uint16_t to_id = data ? *static_cast<const std::uint16_t *>(data) : 0;
+  auto *receiver = to_id ? item_detail::officer_at(root, to_id) : nullptr;
+  if ((owner && !officer) || (to_id && !receiver))
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  auto *item = native_field<std::byte *>(root, 0x574290 + static_cast<std::size_t>(item_id) * 8);
+  if (!item || read_native<std::uintptr_t>(item).value_or(0) != native_ui_module + 0x26886E8)
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  if (native_field<std::byte *>(item, 0x30) != officer)
+    return 0;
+  reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x17114E0)(item, receiver);
+  return 1;
 }

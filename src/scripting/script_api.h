@@ -137,7 +137,9 @@ namespace s8::scripting {
     // 시설 메뉴(궁성·사당·주점·공방)에 모드 메뉴를 붙이기 직전: value = MenuSurface. 여기서 SetMenuHidden 으로
     // 바꾼 상태가 지금 열리는 메뉴에 바로 쓰인다.
     FacilityMenuOpening,
-    OutingMapRequested
+    OutingMapRequested,
+    // 교류 「기증」이 받아들여져 교류 화면으로 돌아왔다: officer = 준 장수 | 받은 장수가 술에 흥미 << 16, value = 받은 장수 | 명품 번호 << 16.
+    PresentCompleted
   };
   enum class Operation : int {
     ShowDialog,
@@ -413,7 +415,15 @@ namespace s8::scripting {
     // 「중원의 논객」 현자 효과용 장수 칸. argument 0 은 연명 표식(장수 +0x309, 켜지면 사망 연도가 설정 +0x2D64 = 20년
     // 늦어짐) 읽기, 1 은 켜기, 2 는 주인공의 자식인지(장수 +0x48 아버지·+0x50 어머니가 주인공이면 1),
     // 3~7 은 통솔·무력·지력·정치·매력 경험치를 원본 명령 621 단계 3(100)으로 더한다(상한을 지키고, 등장 전 장수는 건너뜀).
-    SageOfficer
+    SageOfficer,
+    // target 장수의 소지 명품을 data 에 {u16 번호, u16 종류, u16 이름 글자 수, 이름(UTF-16)} 으로 채운다. 결과는 개수.
+    OfficerItems,
+    // target 명품이 argument 장수(0 은 주인 없음)의 것이면 data 의 u16 장수에게 넘긴다(원본 0x17114E0).
+    // data 가 없으면 주인 없음으로 돌린다. 결과 1 옮김, 0 지금 주인이 argument 가 아님.
+    MoveItem,
+    // 원본 질문 띠 + 가로 단추(0x17D8A00). data = {u16 단추 수 2~3, u16 질문 글자 수, 질문, (u16 글자 수, 단추 글)…}.
+    // 게임 작업 안에서만. 결과는 고른 단추 번호(0부터), 고르지 않고 끝나면 -1.
+    AskTalkChoice
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

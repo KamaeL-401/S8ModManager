@@ -101,7 +101,9 @@ public enum ScriptEvent
     // 시설 메뉴(궁성·사당·주점·공방)에 모드 메뉴를 붙이기 직전: value = MenuSurface.
     // 여기서 SetMenuHidden·SetMenuDisabled 로 바꾼 상태가 지금 열리는 메뉴에 바로 쓰인다.
     FacilityMenuOpening,
-    OutingMapRequested
+    OutingMapRequested,
+    // 교류 「기증」이 받아들여져 교류 화면으로 돌아왔다: officer = 준 장수 | 받은 장수가 술에 흥미 << 16, value = 받은 장수 | 명품 번호 << 16.
+    PresentCompleted
 }
 
 internal enum Operation
@@ -261,7 +263,10 @@ internal enum Operation
     ShowTalkLines,
     PickTalent,
     SetOfficerCity,
-    SageOfficer
+    SageOfficer,
+    OfficerItems,
+    MoveItem,
+    AskTalkChoice
 }
 
 [StructLayout(LayoutKind.Sequential)]

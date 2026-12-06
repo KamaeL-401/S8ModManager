@@ -1,7 +1,22 @@
 namespace S8.Scripting;
 
 // LeftSpeaks가 화자를 고른다. 9051은 현재 주인공이다. Face는 이전 SDK의 XL 표정 필드다.
-public readonly record struct EventTalkLine(ushort Left, ushort Right, bool LeftSpeaks, string Text, ushort Face = 0xFFFF);
+public readonly record struct EventTalkLine(ushort Left, ushort Right, bool LeftSpeaks, string Text, ushort Face = 0xFFFF,
+    EventTalkControl Control = EventTalkControl.None)
+{
+    // 장면 안 질문(원본 기본 두 단추). 다음 줄들은 FirstAnswer → … → SecondAnswer → … → Join 으로 갈래를 짠다.
+    public static EventTalkLine Question(ushort left, ushort right, string text) => new(left, right, false, text, 0xFFFF, EventTalkControl.Question);
+    // 글 지정 두 단추 질문: 질문 행 뒤에 단추 글 두 행이 붙는다.
+    public static EventTalkLine[] Question(ushort left, ushort right, string text, string first, string second) =>
+        [Question(left, right, text), new(left, right, false, first, 0xFFFF, EventTalkControl.ButtonText), new(left, right, false, second, 0xFFFF, EventTalkControl.ButtonText)];
+    public static EventTalkLine Branch(ushort left, ushort right, EventTalkControl control) => new(left, right, false, "", 0xFFFF, control);
+    // 장면 바꿈(원작 XL 727): 어두워짐 → 바꿈 → 새 장소로 밝아짐.
+    public static EventTalkLine[] Transition(ushort left, ushort right, ushort place) =>
+        [Branch(left, right, EventTalkControl.Darken), Branch(left, right, EventTalkControl.Change), new(left, right, false, "", place, EventTalkControl.Brighten)];
+}
+
+// 원본 장면 제어(XL 2·727): 25 글 지정 질문, 1 단추 글, 19·20 갈래, 24 합류, 9·8·10 장면 바꿈.
+public enum EventTalkControl : ushort { None = 0, ButtonText = 1, Change = 8, Darken = 9, Brighten = 10, FirstAnswer = 19, SecondAnswer = 20, Join = 24, Question = 25 }
 
 // 화자 이름과 대사를 모드 메시지 창에 한 줄씩 표시한다. 확인하면 다음 줄, 취소하면 대화가 끝난다.
 // ChronicleEventRun·Resume은 표시를 예약하고, Closing은 현재 창이 닫힌 뒤 표시를 예약한다.
@@ -28,7 +43,18 @@ public static unsafe class EventTalk
         ushort[] data = Encode(lines);
         fixed (ushort* words = data)
             return Native.Call(Operation.PlayEventTalkWaiting, eventNumber, place | (long)music << 16, words,
-                checked((uint)(data.Length * sizeof(ushort)))) == 0;
+                checked((uint)(data.Length * sizeof(ushort)))) >= 0;
+    }
+
+    // PlayWaiting 과 같고, 장면 안 질문의 답을 돌려준다(0 첫째, 1 둘째, 고르지 않음 -1). 띄우지 못했으면 null.
+    public static int? PlayWaitingChoice(IReadOnlyList<EventTalkLine> lines, ushort eventNumber, ushort place, ushort music)
+    {
+        ushort[] data = Encode(lines);
+        long result;
+        fixed (ushort* words = data)
+            result = Native.Call(Operation.PlayEventTalkWaiting, eventNumber, place | (long)music << 16, words,
+                checked((uint)(data.Length * sizeof(ushort))));
+        return result < 0 ? null : (int)result - 1;
     }
 
     // 줄마다 [왼쪽, 오른쪽, 말하는 쪽(1 왼쪽·3 오른쪽), 말하는 사람, 표정, 글자 수, 글자…].
@@ -40,6 +66,21 @@ public static unsafe class EventTalk
         var data = new List<ushort>();
         foreach (EventTalkLine line in lines)
         {
+            if (line.Control != EventTalkControl.None)
+            {
+                string control = line.Control is EventTalkControl.Question or EventTalkControl.ButtonText ? line.Text : "";
+                if (line.Control is EventTalkControl.Question or EventTalkControl.ButtonText && (control.Length is 0 or > MaxText))
+                    throw new ArgumentException($"질문은 1~{MaxText}자입니다: {line.Text}", nameof(lines));
+                data.Add(line.Left);
+                data.Add(line.Right);
+                data.Add(0);
+                data.Add((ushort)line.Control);
+                data.Add(line.Face); // 장면 바꿈(Brighten)이면 새 장소 번호
+                data.Add((ushort)control.Length);
+                foreach (char c in control)
+                    data.Add(c);
+                continue;
+            }
             if (string.IsNullOrEmpty(line.Text) || line.Text.Length > MaxText || line.Text.Contains('\0'))
                 throw new ArgumentException($"대사는 1~{MaxText}자입니다: {line.Text}", nameof(lines));
             data.Add(line.Left);

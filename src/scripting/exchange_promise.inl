@@ -22,6 +22,10 @@ void *load_turning_point_picture(const std::vector<std::byte> &picture);
 std::atomic<bool> exchange_promise_blocked{false};
 // 교류 화면이 떠 있는 동안 깃발이 바뀌면 다음 갱신에서 단추에 다시 적용한다.
 std::atomic<bool> exchange_promise_dirty{false};
+std::atomic<void *> exchange_live_state{nullptr};
+std::atomic<std::uint64_t> exchange_live_tick{0};
+std::atomic<std::uint64_t> exchange_portraits_until{0};
+bool exchange_portrait_done[2]{}; // 교류 갱신 스레드에서만 쓴다 // 사건 장면 뒤 초상 되살리기를 이 시각까지 시도
 
 // 제목 그림(put_header_lettering)과 같은 방식: 판의 그릴 것에 우리 그림 자원을 꽂는다. 그림은 판을 가득 채운다.
 void put_exchange_promise_pictures(void *button) {
@@ -175,6 +179,64 @@ void native_exchange_bar_layout(void *layout) {
   show_exchange_promise_button();
 }
 
+// 교류 주 상태가 방금까지 갱신되고 있었으면 그 상태(사건 장면 앞뒤로 초상을 숨기고 되살리는 데 쓴다).
+void *recent_exchange_state() {
+  // 즉석 주연 대사(교류 대화 창이 위에 있는 동안은 주 상태 갱신이 멈춘다)까지 기다릴 수 있게 1분을 둔다.
+  // 그 사이 교류를 나갔으면 함수표(0x2699AF0)가 달라져 있다.
+  void *state = exchange_live_state.load(std::memory_order_acquire);
+  if (!state || GetTickCount64() - exchange_live_tick.load(std::memory_order_acquire) > 60000)
+    return nullptr;
+  const auto table = read_native<std::uintptr_t>(state).value_or(0);
+  return table == native_ui_module + 0x2699AF0 ? state : nullptr;
+}
+
+void request_exchange_portraits() {
+  exchange_portrait_done[0] = exchange_portrait_done[1] = false;
+  exchange_portraits_until.store(GetTickCount64() + 3000, std::memory_order_release);
+}
+
+// 사건 장면(0x1B42700)이 교류 초상 그림을 비운다. 교류 들어옴(0x1865BC0 꼬리)처럼 그림을 다시 지정하고, 초상이
+// 숨은 상태(2)가 되면 들여보낸다(왼쪽 주인공 동작 0, 오른쪽 상대 동작 2). 나가는 동작이 끝나기 전에는 들이지 못해
+// 갱신마다 다시 본다.
+void restore_exchange_portraits(std::byte *shared) {
+  const auto until = exchange_portraits_until.load(std::memory_order_acquire);
+  if (!until)
+    return;
+  if (GetTickCount64() > until) {
+    exchange_portraits_until.store(0, std::memory_order_release);
+    return;
+  }
+  auto *portraits = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x350A4B8), 0);
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0); // 게임 뿌리, +0xE0 주인공
+  if (!portraits || !root || !shared)
+    return;
+  void *const people[2] = {native_field<void *>(root, 0xE0), native_field<void *>(shared, 0x60)};
+  bool done = true;
+  for (int side = 0; side < 2; ++side) {
+    if (exchange_portrait_done[side] || !people[side])
+      continue;
+    done = false;
+    auto *holder = native_field<std::byte *>(portraits, side * 8);
+    auto *picture = holder ? native_field<std::byte *>(holder, 0x1A0) : nullptr;
+    const int state = native_field<int>(portraits, 0x10 + side * 4);
+    if (!picture) {
+      // 장면 바꿈(제어 8)을 거치면 칸이 사라진다. 원작 장면 실행기 뒤처리(0x15751D0)처럼 칸째 다시 만든다.
+      reinterpret_cast<void (*)(void *, int, void *)>(native_ui_module + 0x168AEC0)(portraits, side, people[side]);
+      continue;
+    }
+    if (state == 1) // 나가거나 들어오는 동작 중
+      continue;
+    // 번호가 같아도 장면이 그림 자원을 내렸을 수 있어 늘 다시 지정한다.
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x168C8B0)(picture);
+    reinterpret_cast<void (*)(void *, unsigned, unsigned)>(native_ui_module + 0x1693B50)(
+        picture, native_field<std::uint16_t>(people[side], 0x2E), 1);
+    reinterpret_cast<void (*)(void *, int, int, int, int)>(native_ui_module + 0x168CA70)(portraits, side, side * 2, 0, 1);
+    exchange_portrait_done[side] = true;
+  }
+  if (done)
+    exchange_portraits_until.store(0, std::memory_order_release);
+}
+
 void raise_exchange_ready() {
   std::uint64_t epoch;
   {
@@ -186,6 +248,8 @@ void raise_exchange_ready() {
 
 std::uint64_t native_exchange_update(void *state, void *second, void *third, void *fourth) {
   using Update = std::uint64_t (*)(void *, void *, void *, void *);
+  exchange_live_state.store(state, std::memory_order_release);
+  exchange_live_tick.store(GetTickCount64(), std::memory_order_release);
   bool pressed = false;
   void **holder = native_field<void **>(state, 0x18);
   auto *shared = holder ? static_cast<std::byte *>(*holder) : nullptr;
@@ -201,12 +265,14 @@ std::uint64_t native_exchange_update(void *state, void *second, void *third, voi
     }
   }
   const auto result = reinterpret_cast<Update>(exchange_update_hook.original)(state, second, third, fourth);
+  restore_exchange_portraits(shared);
   if (exchange_promise_dirty.exchange(false, std::memory_order_acq_rel))
     apply_exchange_promise_usable();
   else if (exchange_promise_blocked.load(std::memory_order_acquire) && exchange_promise_enabled.load(std::memory_order_acquire))
     keep_exchange_promise_pictures();
   if (!ensure_application())
     return result;
+  flush_present(); // 기증이 받아들여졌으면 PresentCompleted(personal_activity_services.inl)
   if (pressed) {
     player_ready_requested.store(false, std::memory_order_release);
     raise_exchange_ready();

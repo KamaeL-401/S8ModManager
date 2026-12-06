@@ -244,6 +244,7 @@ public sealed partial class TitleMod : ScriptMod
         trainingMenu = AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
         RegisterMatchmaking();
         RegisterDuelPromise();
+        RegisterFeastPromise();
         RegisterCentralDebater();
         RegisterLedgerAudit();
         RegisterLedgerAppraisal();
@@ -262,6 +263,9 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady += OnSpyReady;
         World.PlayerReady += RunMatchmaking;
         World.PlayerReady += RunTavernDuel;
+        World.PlayerReady += RunTavernFeast;
+        World.PlayerReady += RunPresentFeast;
+        World.PresentCompleted += OnPresentCompleted;
         World.PlayerReady += RunSageDebate;
         World.PlayerReady += RunLedgerAudit;
         World.PlayerReady += RunLedgerAppraisal;
@@ -333,6 +337,9 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady -= OnSpyReady;
         World.PlayerReady -= RunMatchmaking;
         World.PlayerReady -= RunTavernDuel;
+        World.PlayerReady -= RunTavernFeast;
+        World.PlayerReady -= RunPresentFeast;
+        World.PresentCompleted -= OnPresentCompleted;
         World.PlayerReady -= RunSageDebate;
         World.PlayerReady -= RunLedgerAudit;
         World.PlayerReady -= RunLedgerAppraisal;
@@ -1067,6 +1074,7 @@ public sealed partial class TitleMod : ScriptMod
             {
                 RefreshMatchmakingMenu();
                 RefreshTavernDuelMenu();
+                RefreshTavernFeastMenu();
                 RefreshSageMenu();
             }
             if (value == (int)MenuSurface.Market && World.SessionId != 0)

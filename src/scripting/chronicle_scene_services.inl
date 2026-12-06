@@ -4,7 +4,9 @@
 namespace {
 constexpr unsigned scene_xl = 804;
 constexpr unsigned first_scene_message = 5938, first_scene_key = 620224;
-constexpr size_t max_scene_lines = 10, xl_header = 60, xl_stride = 78;
+constexpr size_t max_scene_lines = 30, xl_header = 60, xl_stride = 78;
+// 제어 행(질문·갈래)까지 센 행 상한. 대사 줄은 여전히 max_scene_lines 개(문구 번호 범위 때문).
+constexpr size_t max_scene_rows = 48;
 
 struct ChronicleScenePlayback {
   std::vector<std::wstring> lines;
@@ -99,20 +101,58 @@ std::int64_t publish_scene_rows(const std::shared_ptr<ChronicleScenePlayback> &s
   for (int i = 12; i <= 20; i += 2) blank[i] = UINT16_MAX;
   for (int i = 26; i <= 36; i += 2) blank[i] = UINT16_MAX;
   std::vector<Row> rows{blank};
+  auto place = static_cast<std::uint16_t>(argument); // 장면 바꿈(10) 뒤로는 새 장소
+  auto branch_place = place; // 갈래가 갈리기 전 장소: 둘째 갈래와 합류는 여기서 다시 시작한다
   rows.front()[11] = 1; rows.front()[12] = 0;
   rows.front()[13] = 6; rows.front()[15] = 2; rows.front()[16] = static_cast<std::uint16_t>(argument >> 16);
   const auto *words = static_cast<const std::uint16_t *>(data);
   for (size_t at = 0, count = bytes / 2; at < count;) {
-    if (count - at < 6 || raw->lines.size() == max_scene_lines)
+    if (count - at < 6 || rows.size() > max_scene_rows)
       return static_cast<int>(Status::InvalidApi);
     const auto *line = words + at;
     const auto length = line[5], side = line[2];
+    // 제어 행: 말하는 쪽 0, [3] = 제어(25 글 지정 두 단추 질문 · 1 단추 글 · 19 첫째 답 갈래 · 20 둘째 답 갈래 · 24 합류).
+    // 원본 XL 2 의 5~13행과 같다. 질문 바로 뒤 두 행이 단추 글이다(0x1B83DA0). 27 은 기본 질문이라 글이 원본 것으로 바뀌어 안 쓴다.
+    if (side == 0) {
+      const auto command = line[3];
+      const bool question = command == 25 || command == 1;
+      if ((command != 25 && command != 1 && command != 19 && command != 20 && command != 24 && command != 8 && command != 9 &&
+           command != 10) || (question != (length != 0)) || (command == 10 && (!line[4] || line[4] > 65)) ||
+          length > 150 || count - at - 6 < length || (question && raw->lines.size() == max_scene_lines))
+        return static_cast<int>(Status::InvalidApi);
+      if (command == 10)
+        place = line[4];
+      else if (command == 19)
+        branch_place = place;
+      else if (command == 20 || command == 24)
+        place = branch_place;
+      Row row = blank;
+      row[0] = place;
+      row[1] = line[0]; row[2] = 2; row[5] = line[1]; row[6] = 2;
+      if (command != 1) { row[11] = command; row[12] = 0; }
+      if (question) {
+        row[9] = static_cast<std::uint16_t>(first_scene_message + raw->lines.size());
+        std::wstring literal;
+        for (size_t i = 0; i < length; ++i) {
+          const wchar_t c = line[6+i];
+          if (!c) return static_cast<int>(Status::InvalidApi);
+          if (c == L'%') literal.push_back(c);
+          literal.push_back(c);
+        }
+        raw->lines.push_back(std::move(literal));
+      }
+      rows.push_back(row);
+      at += 6 + length;
+      continue;
+    }
+    if (raw->lines.size() == max_scene_lines)
+      return static_cast<int>(Status::InvalidApi);
     const auto valid_actor = [](unsigned id) { return (id >= 1 && id <= 5199) || id == 9051; };
     if (!valid_actor(line[0]) || !valid_actor(line[1]) || (side != 1 && side != 3) ||
         line[3] != line[side == 1 ? 0 : 1] || !length || length > 150 || count - at - 6 < length)
       return static_cast<int>(Status::InvalidApi);
     Row row = blank;
-    row[0] = static_cast<std::uint16_t>(argument);
+    row[0] = place;
     row[1] = line[0]; row[2] = 2; row[5] = line[1]; row[6] = 2;
     row[7] = side; row[8] = line[3]; row[9] = static_cast<std::uint16_t>(first_scene_message + raw->lines.size());
     row[10] = line[4]; row[21] = line[3]; row[22] = line[side == 1 ? 1 : 0];
@@ -145,7 +185,7 @@ std::int64_t publish_scene_rows(const std::shared_ptr<ChronicleScenePlayback> &s
     if (!header || std::memcmp(header->data(), "XL\x13\0\0\0\x26\0\0\0\x4e\0", 12) != 0)
       return static_cast<int>(Status::InvalidBinding);
     if (scene_storage_bank != bank || !scene_storage) {
-      scene_storage = soldier_type_text_storage(bank, xl_header + xl_stride * (max_scene_lines + 2));
+      scene_storage = soldier_type_text_storage(bank, xl_header + xl_stride * (max_scene_rows + 2));
       scene_storage_bank = bank;
     }
     if (!scene_storage) return static_cast<int>(Status::InvalidBinding);
@@ -235,6 +275,25 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
 // 안에서만 부른다(PlayerReady). 사건 번호는 제목 띠를 정한다: 0x1B42700 은 [0x2E9C960]+0x2C 가 0 이 아니면 그것을,
 // 아니면 [0x2EA65B8]+0x1620 을 읽으므로 그 자리를 잠시 바꾼다. argument 는 연의전 장면과 같게 하위 16비트 배경,
 // 그 위 16비트 음악이다. 원작 실행기(0x1B966C0)처럼 0.2초 어둡게 덮고 도시 화면을 끈 뒤 띄우고, 끝나면 되돌려 밝힌다.
+// 장면 해석기(0x1B84B10~0x1B87894) 안 질문(0x17D8A00)의 마지막 답. play_event_talk_waiting 이 장면 전에 -1 로 비우고
+// 끝나면 돌려준다(0 첫째, 1 둘째). quiet_talk 처럼 인자 열 개를 그대로 넘기는 통과 훅이다.
+ui_detail::Hook scene_choice_hook{};
+std::atomic<int> scene_last_choice{-1};
+std::uint64_t scene_choice(std::uint64_t a, std::uint64_t b, std::uint64_t c, std::uint64_t d, std::uint64_t e, std::uint64_t f,
+                           std::uint64_t g, std::uint64_t h, std::uint64_t i, std::uint64_t j) {
+  using Call = std::uint64_t (*)(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                                 std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+  const auto back = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+  const auto result = reinterpret_cast<Call>(scene_choice_hook.original)(a, b, c, d, e, f, g, h, i, j);
+  if (back >= native_ui_module + 0x1B84B10 && back < native_ui_module + 0x1B87894)
+    scene_last_choice.store(static_cast<int>(result), std::memory_order_release);
+  return result;
+}
+
+void *recent_exchange_state();
+void request_exchange_portraits();
+
+// 결과: 질문이 있었으면 고른 단추 번호 + 1(1 첫째, 2 둘째), 없거나 고르지 않았으면 0, 실패는 음수.
 std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument, const void *data, size_t bytes) {
   if (!event || !data || !bytes || bytes % 2 || !tavern_dialog_hook.original)
     return static_cast<int>(Status::InvalidApi);
@@ -264,9 +323,15 @@ std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument
   const auto saved = *slot;
   *slot = event;
   // 사건 화면은 자기 곡(결혼 22 등)으로 바꾸고 되돌리지 않는다. 원작 실행기처럼 틀던 곡을 기억했다가 다시 건다.
+  // 원작 실행기(0x1B966C0)처럼 요청 곡 칸(+0x10)을 기억했다가 저장 위치에서 이어 튼다.
   auto *sound = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E99738), 0);
-  const int song = sound ? native_field<int>(sound + 0x50, 0x0C) : -1;
-  const auto variant = sound ? native_field<std::uint8_t>(sound + 0x50, 0x18) : std::uint8_t{0};
+  const int song = sound ? native_field<int>(sound + 0x50, 0x10) : -1;
+  // 교류 화면이면 원작 교류 대화 상태처럼 들어갈 때 초상을 내보내고(0x185E9E0) 나올 때 되살린다(0x185E780).
+  // 둘 다 **(상태+0x18) 만 쓴다. 그러지 않으면 장면 뒤 상대 초상이 비어 있었다(12-06 시험).
+  void *exchange = recent_exchange_state();
+  if (exchange)
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x185E9E0)(exchange);
+  scene_last_choice.store(-1, std::memory_order_release);
   {
     const DispatchYield yield;
     reinterpret_cast<void (*)(unsigned, unsigned)>(native_ui_module + 0x127430)(200, 0);
@@ -279,9 +344,14 @@ std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument
   if (sound && song >= 0 && song < 35)
     // (채널, 곡, 이어 틀기, 밝아짐 ms, 잦아듦 ms, 같은 곡이면 그대로, 변형)
     reinterpret_cast<int (*)(void *, int, int, float, float, int, std::uint8_t)>(native_ui_module + 0x15678C0)(
-        sound + 0x50, song, 0, 0.0f, 500.0f, 0, variant);
+        sound + 0x50, song, 1, 1000.0f, 500.0f, 0, 0);
   reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
-  return 0;
+  if (exchange) {
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x185E780)(exchange);
+    request_exchange_portraits(); // 교류 갱신(exchange_promise.inl)이 다음 틀부터 초상을 되살린다
+  }
+  const int choice = scene_last_choice.load(std::memory_order_acquire);
+  return choice >= 0 ? choice + 1 : 0;
 }
 
 // 연의전 화면(CEventCommandState, 걸음 함수 0x17D4030)은 「실행」 뒤 단계 4 에서 자기가 화면 더미 맨 위가 되자마자

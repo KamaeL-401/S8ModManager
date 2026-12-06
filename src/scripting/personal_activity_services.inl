@@ -1,7 +1,7 @@
 // Measured personal activity and calendar/state-transition boundaries.
 // Initializers and screen teardown callbacks can run on worker threads.
 ui_detail::Hook domestic_activity_hook{}, communicate_talk_hook{}, month_advance_hook{}, council_entry_hook{},
-    settlement_hook{};
+    settlement_hook{}, present_give_hook{}, present_grade_hook{};
 
 void dispatch_personal_activity(Event event, int officer, int value, std::uint64_t epoch) {
   {
@@ -104,6 +104,80 @@ void communicate_talk_step(void *state) {
     dispatch_personal_activity(Event::TalkCompleted, officer_id, partner_id, epoch);
     refresh_scene_backgrounds(); // a talk can change the player's role
   }
+}
+
+// 교류 「기증」: 기증 실행 0x1857F70(주인공, 상대, 명품)이 받은 것을 적어 두고, 교류 주 명령 상태 갱신
+// (exchange_promise.inl 의 0x1865800 훅)이 다시 돌 때 성립했는지 본다. 기증 상태 자신은 끝나는 갱신 뒤로 다시 불리지 않는다. 일반 명품은 소유자가 상대로 바뀌었을 때,
+// 금 선물 칸(종류 0x1A)은 주인공 금이 줄었을 때 성립이다. 거절(반응 등급 4·5)이면 둘 다 그대로다.
+// PresentCompleted: officer = 주인공 | 상대가 술에 흥미(상대 +0x83 비트 0) << 16, value = 상대 | 명품 번호 << 16.
+struct PendingPresent {
+  std::uint16_t officer = 0, partner = 0, item = 0, kind = 0;
+  bool likes_wine = false;
+  void *item_record = nullptr, *officer_record = nullptr;
+  unsigned gold = 0;
+};
+PendingPresent pending_present{};
+
+// 즉석 주연이 열릴 기증(술 + 낮엔 술 흥미, 밤엔 배우자)이 받아들여지면 원본 기증 대사를 건너뛰고 바로 주연으로 간다
+// (12-06 사용자 지시). 반응 등급 0x18598B0(돌아올 주소 0x185804D)이 4·5(거절)가 아니면 기증 함수 안 대사 창
+// 0xB3E80(돌아올 주소 0x1858D31)만 practice_quiet.inl 의 quiet_talk 이 건너뛴다. 소유권·행동력·친밀은 원본 그대로다.
+bool city_facilities_at_night(); // city_facility_sites.inl
+bool present_feast_candidate = false;
+std::atomic<bool> present_talk_quiet{false};
+
+bool present_feast_site(std::uintptr_t back) {
+  return present_talk_quiet.load(std::memory_order_acquire) && back == native_ui_module + 0x1858D31;
+}
+
+void present_grade(void *officer, void *partner, void *item, int *grade) {
+  reinterpret_cast<void (*)(void *, void *, void *, int *)>(present_grade_hook.original)(officer, partner, item, grade);
+  if (present_feast_candidate && grade &&
+      reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x185804D)
+    present_talk_quiet.store(*grade < 4, std::memory_order_release);
+}
+
+void present_give(void *officer, void *partner, void *item) {
+  if (officer && partner && item) {
+    pending_present.officer = native_field<std::uint16_t>(officer, 8);
+    pending_present.partner = native_field<std::uint16_t>(partner, 8);
+    pending_present.likes_wine = (native_field<std::uint8_t>(partner, 0x83) & 1) != 0;
+    pending_present.item = native_field<std::uint16_t>(item, 8);
+    pending_present.kind = native_field<std::uint16_t>(item, 0xE);
+    pending_present.item_record = item;
+    pending_present.officer_record = officer;
+    pending_present.gold = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x17122D0)(officer);
+  }
+  if (officer && partner && item) {
+    const bool wine = pending_present.kind == 23 || pending_present.item == 251;
+    const bool night = city_facilities_at_night();
+    const bool spouse = reinterpret_cast<std::uint8_t (*)(void *, void *, void *)>(native_ui_module + 0x17B6AA0)(
+                            officer, partner, nullptr) == 2;
+    present_feast_candidate = wine && (night ? spouse : pending_present.likes_wine);
+  }
+  reinterpret_cast<void (*)(void *, void *, void *)>(present_give_hook.original)(officer, partner, item);
+  present_feast_candidate = false;
+  present_talk_quiet.store(false, std::memory_order_release);
+}
+
+// 교류 주 명령 상태가 다시 돌 때 부른다(기증 상태는 이미 빠졌다).
+void flush_present() {
+  if (!pending_present.item_record)
+    return;
+  const auto present = pending_present;
+  pending_present = {};
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    epoch = game_publication.epoch;
+  }
+  void *owner = native_field<void *>(present.item_record, 0x30); // 소유 장수 객체(없으면 0)
+  const bool given = present.kind == 0x1A
+                         ? reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x17122D0)(present.officer_record) <
+                               present.gold
+                         : owner && native_field<std::uint16_t>(owner, 8) == present.partner;
+  if (given)
+    dispatch_personal_activity(Event::PresentCompleted, present.officer | (present.likes_wine ? 1 << 16 : 0),
+                               present.partner | static_cast<int>(present.item) << 16, epoch);
 }
 
 void raise_work_order_limit(); // work_research_tab.inl

@@ -1896,7 +1896,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     void *title_tavern_dialog(void *messages, std::uint32_t key) {
       key = mod_chronicle_message_key(key);
       const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
-      if (caller == 0x1B875E4)
+      // 대사 줄(0x1B875E4)과 질문·단추 글(해석기 0x1B83040 등)이 모두 장면 해석기 안에서 글을 찾는다.
+      if (caller >= 0x1B80000 && caller < 0x1B90000)
         if (const auto *text = chronicle_scene_line(key))
           return const_cast<wchar_t *>(text);
       const std::uint32_t line = caller == 0x175F2A5 ? 0 : caller == 0x175F402 ? 1 : 2;
@@ -2345,6 +2346,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1683320, reinterpret_cast<void *>(&header_caption_number), &header_caption_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
+        {0x1857F70, reinterpret_cast<void *>(&present_give), &present_give_hook},
+        {0x18598B0, reinterpret_cast<void *>(&present_grade), &present_grade_hook},
+        {0x17D8A00, reinterpret_cast<void *>(&scene_choice), &scene_choice_hook},
         {0xB10A0, reinterpret_cast<void *>(&copy_battle_personality_page), &battle_personality_page_hook},
         {0x13FBB10, reinterpret_cast<void *>(&show_battle_personality_page), &battle_personality_view_hook},
         {0x1D86520, reinterpret_cast<void *>(&battle_turn_step), &battle_turn_hook},

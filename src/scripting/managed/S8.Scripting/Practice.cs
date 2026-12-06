@@ -69,7 +69,12 @@ public static unsafe class ExchangeCommand
 // 화자가 바뀌는 여러 줄(최대 10)을 원본 교류 대화 창 하나로 띄우고 닫힐 때까지 기다린다. 게임 작업 안에서만.
 public static unsafe class TalkLines
 {
-    public static bool Show(params (ushort Speaker, string Text)[] lines)
+    public static bool Show(params (ushort Speaker, string Text)[] lines) => Send(false, lines);
+
+    // 마지막 줄 뒤 창을 닫지 않는다. 곧바로 TalkChoice.Ask 로 질문을 얹을 때 쓴다(다음 Show 가 닫는다).
+    public static bool ShowKeep(params (ushort Speaker, string Text)[] lines) => Send(true, lines);
+
+    private static bool Send(bool keep, (ushort Speaker, string Text)[] lines)
     {
         var buffer = new List<byte>();
         foreach (var (speaker, text) in lines)
@@ -80,7 +85,25 @@ public static unsafe class TalkLines
         }
         byte[] data = buffer.ToArray();
         fixed (byte* pointer = data)
-            return Native.Call(Operation.ShowTalkLines, 0, 0, pointer, (uint)data.Length) > 0;
+            return Native.Call(Operation.ShowTalkLines, 0, keep ? 1 : 0, pointer, (uint)data.Length) > 0;
+    }
+}
+
+// 대화 장면 위 원본 질문 띠와 가로 단추 2~3개. 게임 작업 안에서만. 고른 단추 번호(0부터), 고르지 않으면 -1.
+public static unsafe class TalkChoice
+{
+    public static int Ask(string question, params string[] labels)
+    {
+        var buffer = new List<byte>();
+        buffer.AddRange(BitConverter.GetBytes(checked((ushort)labels.Length)));
+        foreach (var text in labels.Prepend(question))
+        {
+            buffer.AddRange(BitConverter.GetBytes(checked((ushort)text.Length)));
+            buffer.AddRange(System.Text.Encoding.Unicode.GetBytes(text));
+        }
+        byte[] data = buffer.ToArray();
+        fixed (byte* pointer = data)
+            return (int)Native.Call(Operation.AskTalkChoice, 0, 0, pointer, (uint)data.Length);
     }
 }
 
@@ -118,4 +141,36 @@ public static unsafe class SageGrowth
         for (int kind = 3; kind <= 7; ++kind)
             Native.Call(Operation.SageOfficer, officer, kind);
     }
+}
+
+// 장수의 소지 명품(번호·종류·이름). Release 는 그 장수의 명품을 주인 없음으로 돌린다(원본 소유자 바꾸기).
+public readonly record struct OwnedItem(ushort Id, ushort Kind, string Name);
+
+public static unsafe class OfficerItems
+{
+    public static List<OwnedItem> List(ushort officer)
+    {
+        var buffer = new byte[200 * 70];
+        long count;
+        fixed (byte* pointer = buffer)
+            count = Native.Call(Operation.OfficerItems, officer, 0, pointer, (uint)buffer.Length);
+        var items = new List<OwnedItem>();
+        for (int i = 0, at = 0; i < count; i++)
+        {
+            ushort id = BitConverter.ToUInt16(buffer, at), kind = BitConverter.ToUInt16(buffer, at + 2),
+                length = BitConverter.ToUInt16(buffer, at + 4);
+            items.Add(new OwnedItem(id, kind, System.Text.Encoding.Unicode.GetString(buffer, at + 6, length * 2)));
+            at += 6 + length * 2;
+        }
+        return items;
+    }
+
+    // owner 의 명품을 to 장수에게 넘긴다(원본 소유자 바꾸기).
+    public static bool Give(ushort item, ushort owner, ushort to)
+    {
+        ushort receiver = to;
+        return Native.Call(Operation.MoveItem, item, owner, &receiver, sizeof(ushort)) == 1;
+    }
+
+    public static bool Release(ushort item, ushort owner) => Native.Call(Operation.MoveItem, item, owner) == 1;
 }

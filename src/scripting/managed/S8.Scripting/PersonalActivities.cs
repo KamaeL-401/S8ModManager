@@ -47,6 +47,9 @@ public sealed record UnitReturnInfo(ulong SessionId, byte City, int Deployed, in
 // a city is 0 where the game gave none (a force without a city).
 public sealed record BattleReplayInfo(ulong SessionId, int Index, byte AttackerCity, byte DefenderCity, bool AttackerWon);
 
+// 교류 「기증」이 받아들여졌다. Item 은 명품 번호(종류 0x1A 는 금으로 사는 선물 칸 251~254).
+public sealed record PresentInfo(ulong SessionId, Officer Officer, Officer Partner, ushort Item, bool PartnerLikesWine);
+
 public interface IDomesticActivityCompletedHandler
 {
     void OnDomesticActivityCompleted(DomesticActivityInfo activity);
@@ -74,6 +77,9 @@ public sealed partial class GameWorld
     public event Action<DomesticActivityInfo>? DomesticActivityCompleted;
 
     public event Action<TalkInfo>? TalkCompleted;
+
+    // 교류 화면으로 돌아온 뒤 한 번. 대사 창은 여기서 RequestPlayerReady 로 미뤄 연다.
+    public event Action<PresentInfo>? PresentCompleted;
 
     public event Action<MonthChangedInfo>? MonthChanged;
 
@@ -318,6 +324,11 @@ public sealed partial class GameWorld
                 Events.Publish(WorldEventTriggers.MonthChanged, month);
                 return true;
             }
+
+            case ScriptEvent.PresentCompleted:
+                ModDispatch.Raise(PresentCompleted, new PresentInfo(SessionId, Officer((ushort)(officerId & 0xFFFF)),
+                    Officer((ushort)(value & 0xFFFF)), (ushort)((uint)value >> 16), (officerId & 1 << 16) != 0), nameof(PresentCompleted));
+                return true;
 
             case ScriptEvent.PlayerReady:
                 PlayerReadyPlace = Enum.IsDefined((PlayerReadyPlace)value) ? (PlayerReadyPlace)value : PlayerReadyPlace.City;
