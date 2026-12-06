@@ -8,13 +8,10 @@ namespace S8.Titles;
 // 술이 없으면 필요한 물품을 알리고 약속은 그대로 둔다(같은 밤 다시 올 수 있다). 부재·취소도 약속과 소지품을 지킨다.
 public sealed partial class TitleMod
 {
-    private const int FeastCost = 10, FeastIntimacyGain = 2;
+    private const int FeastCost = 10, FeastIntimacyGain = 12; // 원본 기증(+10, 12-06 측정)보다 살짝 높게(12-06 사용자 지시)
     private static readonly HashSet<ushort> WineKinds = [23];
     private int tavernFeastMenu;
     private bool tavernFeastPending;
-    private ushort? feastWinePick; // 고르기 창에서 고른 술 번호(0 은 그만둠)
-    private List<OwnedItem> feastWines = [];
-    private UiScene? feastScene;
 
     private void RegisterFeastPromise()
     {
@@ -41,14 +38,6 @@ public sealed partial class TitleMod
 
     private void RunTavernFeast()
     {
-        if (feastWinePick is { } picked)
-        {
-            feastWinePick = null;
-            feastScene?.Dispose();
-            feastScene = null;
-            Guard("약속 주연", () => FinishFeast(picked));
-            return;
-        }
         if (!tavernFeastPending)
             return;
         tavernFeastPending = false;
@@ -56,14 +45,30 @@ public sealed partial class TitleMod
         {
             if (!FeastReady(out var promise, out var me))
                 return;
-            feastWines = [.. OfficerItems.List(me.Id).Where(item => WineKinds.Contains(item.Kind))];
-            if (feastWines.Count == 0)
+            List<OwnedItem> wines = [.. OfficerItems.List(me.Id).Where(item => WineKinds.Contains(item.Kind))];
+            if (wines.Count == 0)
             {
                 World.Notify("주연에 쓸 명품 술이 없습니다.\n의적주·두강주 같은 명품 술을 지니고 다시 오십시오.\n약속은 그대로 두었습니다.");
                 return;
             }
-            OpenFeastWinePicker(OfficerName(World.Officer(promise.Officer)));
+            if (PickFeastWine(wines, OfficerName(World.Officer(promise.Officer))) is { } wine)
+                FinishFeast(promise, me, wine);
         });
+    }
+
+    // 목록 표 창은 쓰지 않는다(12-06 사용자 지시). 질문 단추로 술을 하나씩 보이며 고른다: 품명과 쓴 뒤 결과를 함께 보인다.
+    private static OwnedItem? PickFeastWine(List<OwnedItem> wines, string name)
+    {
+        for (int index = 0; ; index = (index + 1) % wines.Count)
+        {
+            var wine = wines[index];
+            string question = $"{wine.Name}을(를) {name}와(과) 마시겠습니까? (술은 없어집니다 · 친밀 +{FeastIntimacyGain} · 행동력 {FeastCost})";
+            int answer = wines.Count > 1 ? TalkChoice.Ask(question, "이 술로 한다", "다른 술을 본다", "그만둔다") : TalkChoice.Ask(question, "이 술로 한다", "그만둔다");
+            if (answer == 0)
+                return wine;
+            if (answer != 1 || wines.Count == 1)
+                return null;
+        }
     }
 
     // 밤 · 약속한 도시 · 상대가 그 도시에 있음 · 행동력. 상대가 없으면 알리고 약속은 그대로 둔다.
@@ -90,38 +95,9 @@ public sealed partial class TitleMod
         return true;
     }
 
-    private void OpenFeastWinePicker(string name)
+    private void FinishFeast(DuelPromise promise, Officer me, OwnedItem wine)
     {
-        feastScene?.Dispose();
-        feastScene = new UiScene();
-        var menu = feastScene.Create("FeastWine");
-        var wines = feastWines;
-        void Pick(ushort id)
-        {
-            if (feastWinePick is not null)
-                return;
-            feastWinePick = id;
-            World.RequestPlayerReady();
-        }
-        menu.Selected = index =>
-        {
-            if (index < 0 || index >= wines.Count)
-                return;
-            Pick(wines[index].Id);
-            menu.Close();
-        };
-        menu.Closing = (accepted, index) => Pick(accepted && index >= 0 && index < wines.Count ? wines[index].Id : (ushort)0);
-        menu.Show(DialogKind.List, $"{name}와(과) 마실 술",
-            [.. wines.Select((wine, index) => new UiRow(index, wine.Name, $"함께 마시면 술은 없어집니다 · {name}와(과) 친밀 +{FeastIntimacyGain}"))],
-            caption: $"행동력 {FeastCost}");
-    }
-
-    private void FinishFeast(ushort wineId)
-    {
-        if (wineId == 0 || !FeastReady(out var promise, out var me))
-            return;
-        var wine = feastWines.FirstOrDefault(item => item.Id == wineId);
-        if (wine.Id == 0 || !OfficerItems.Release(wineId, me.Id))
+        if (!OfficerItems.Release(wine.Id, me.Id))
         {
             World.Notify("그 술은 이미 지니고 있지 않습니다.");
             return;
