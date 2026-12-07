@@ -231,11 +231,44 @@ void *council_room_state_factory(void *machine, int id) {
   return state;
 }
 
+// 평정실에서는 조작 안내가 둘 뜬다: 평정실 배치의 것(「전기상황」)과 밑에 남은 도시 배치의 것(「뒤로」). 둘 다
+// 「1860 - 항목 너비 합」 자리에 놓여 겹치므로, 도시 것을 평정실 것의 왼쪽에 붙인다(도시의 「휴양 | 전기상황」처럼).
+// 안내 묶음(KeyGuideSet): +0x20 x, +0x24 y(float), +0x1A0 배치(KeyGuideSetLayout), 그 +0x1A0 부터 항목 15개(+0x28 너비).
+// 뿌리 배치는 둘 다 「칸 → 문맥 → +0x10」 으로 닿는다: 도시는 배경 배치 +0x200 의 칸, 평정실은 상태 기계 +0x60.
+void align_council_key_guides(const CouncilRoomView &view) {
+  const auto guide = [](void *root, std::size_t layout, std::size_t set) -> std::byte * {
+    void *owner = root && layout ? native_field<void *>(root, layout) : root;
+    return owner ? native_field<std::byte *>(owner, set) : nullptr;
+  };
+  const auto root_of = [](void *slot) -> void * {
+    void *context = slot ? native_field<void *>(slot, 0) : nullptr;
+    return context ? native_field<void *>(context, 0x10) : nullptr;
+  };
+  const auto shown = [](void *layout) { return layout && (native_field<std::uint32_t>(layout, 0x40) & 1) != 0; };
+  void *city_layout = view.in_game ? native_field<void *>(view.in_game, 0xBB8) : nullptr;
+  auto *city = guide(root_of(city_layout ? native_field<void *>(city_layout, 0x200) : nullptr), 0, 0x218);
+  auto *room = guide(root_of(view.machine ? static_cast<std::byte *>(view.machine) + 0x60 : nullptr), 0x1B0, 0x208);
+  void *items = city ? native_field<void *>(city, 0x1A0) : nullptr;
+  if (!room || !shown(city) || !shown(room) || !shown(items))
+    return;
+  int width = 0;
+  for (std::size_t index = 0; index < 15; ++index)
+    if (void *item = native_field<void *>(items, 0x1A0 + index * sizeof(void *)); shown(item))
+      width += native_field<std::int32_t>(item, 0x28);
+  const int x = static_cast<int>(native_field<float>(room, 0x20)) - width;
+  if (static_cast<int>(native_field<float>(city, 0x20)) == x)
+    return;
+  const auto place = static_cast<std::uint32_t>(x) |
+                     static_cast<std::uint64_t>(static_cast<std::uint32_t>(native_field<float>(city, 0x24))) << 32;
+  reinterpret_cast<void (*)(void *, std::uint64_t)>(native_field<std::uintptr_t *>(city, 0)[0xB0 / 8])(city, place);
+}
+
 void tick_night_work(); // night_work_decide.inl
 
 void council_room_update(void *state) {
   auto &view = *council_room;
   tick_night_work();
+  align_council_key_guides(view);
   if (view.exit_game)
     close_council_dialog_for_exit();
   if (view.closing && !view.load_pending && native_ui_session.frames.empty()) {

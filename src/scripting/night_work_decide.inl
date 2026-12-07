@@ -18,6 +18,21 @@ constexpr std::uint32_t night_training_bits = 0x1F00000; // 장수 +0x320, 단�
 
 void *night_app() { return *reinterpret_cast<void **>(native_ui_module + 0x2E99C98); }
 
+// 임무 카드의 머리 띠는 그림 묶음 7번(020_hyojo)에 있다. 낮에는 분기 평정이 이 묶음을 들고 있지만 밤에는 아무도
+// 들고 있지 않아서, 첫 카드의 첫 그림 칸이 「불러오는 중」 대체 그림(000_prt_image_loading)에 묶인 채 남는다.
+// 그래서 창을 만들기 전에 잡고(1EF4D40, 셋째 인자 1 = 그 자리에서 불러옴. 0 이면 늦게 올라와 카드가 전부 대체 그림이 된다) 끝나면 놓는다(1EF4E30, 다음 틀에 실제로 풀린다).
+constexpr int night_work_pack = 7;
+
+void hold_night_work_pack(bool hold) {
+  void *packs = *reinterpret_cast<void **>(native_ui_module + 0x2EA6838);
+  if (!packs)
+    return;
+  if (hold)
+    reinterpret_cast<int (*)(void *, int, bool)>(native_ui_module + 0x1EF4D40)(packs, night_work_pack, true);
+  else
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EF4E30)(packs, night_work_pack);
+}
+
 std::byte *night_work_machine() {
   auto *owner = native_field<std::byte *>(night_work->phase, 0x488);
   return native_field<std::byte *>(owner, 8) + 8;
@@ -126,6 +141,7 @@ std::int64_t open_night_work() {
   if (!memory)
     return -3;
   void *pair[2] = {city, force};
+  hold_night_work_pack(true);
   night_work = NightWorkDecide{};
   night_work->city = city;
   night_work->phase = reinterpret_cast<std::byte *(*)(void *, void *)>(native_ui_module + 0x1BCDCB0)(memory, pair);
@@ -179,6 +195,7 @@ void tick_night_work() {
   const bool applied = night_work->applied;
   log_trait(std::format(L"야간 평정: 끝, 반영 {}", applied));
   night_work.reset();
+  hold_night_work_pack(false);
   dispatch_mod_event(Event::NightWorkClosed, applied ? 1 : 0);
 }
 
