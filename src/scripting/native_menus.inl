@@ -559,6 +559,7 @@ void refresh_night_facility(void *layout);
 // City gate command 0x5A dispatches to the personal outing state (13).
 constexpr std::uint16_t city_outing_command = 0x5A;
 bool city_facilities_at_night();
+const wchar_t *night_blocked_command_reason(int command);
 extern void *city_updating;
 
 // 도시정보 「기본」 쪽(칸 표 2700508, 50칸). 2026-11-26 칸 표 기록으로 본 배치(쪽 좌표, 줄 간격 40):
@@ -1010,9 +1011,9 @@ void native_city_command_hovered(void *callback, void **argument) {
   if (!listed)
     return;
   const int command = native_field<std::uint16_t>(button, 0x288);
-  if (command == city_outing_command && city_facilities_at_night()) {
+  if (const wchar_t *reason = night_blocked_command_reason(command)) {
     auto *vtable = native_field<std::uintptr_t *>(strip, 0);
-    reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x240 / 8])(strip, L"야간에는 외출할수 없습니다.");
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x240 / 8])(strip, reason);
     reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(strip, true);
     return;
   }
@@ -1051,7 +1052,7 @@ void native_city_command_clicked(void *callback, void **argument) {
     return;
   }
   const auto id = native_field<std::uint16_t>(button, 0x288);
-  if (id == city_outing_command && city_facilities_at_night())
+  if (night_blocked_command_reason(id))
     return;
   work_command_pressed();
   if (id == construction_button_id) {

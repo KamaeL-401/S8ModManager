@@ -95,6 +95,13 @@ bool is_city_night() {
     return installed.load() && date && date == player_month();
 }
 extern "C" __declspec(dllexport) bool S8IsCityNight() { return is_city_night(); }
+// 새벽: 야간 평정을 마친 그 밤. 위명 모드가 정하고, 달이 바뀌면 저절로 풀린다.
+std::atomic<std::uint32_t> dawn_month{0};
+extern "C" __declspec(dllexport) void S8SetCityDawn(bool dawn) { dawn_month.store(dawn ? saved_month.load() : 0); }
+extern "C" __declspec(dllexport) bool S8IsCityDawn() {
+    const auto month = dawn_month.load();
+    return month && month == saved_month.load() && is_city_night();
+}
 bool city_night_camera_active() { return night_camera_active.load(std::memory_order_acquire); }
 void restore_night_month(std::uint32_t date) {
     saved_month.store(date);

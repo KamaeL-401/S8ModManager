@@ -63,6 +63,7 @@ void *city_icon_atlas(CityFacilityIcon &icon, int piece) {
 
 // 0x1603870 이 묶는 조각 이름과 그 자리의 그림. 글자 조각 이름은 게임 문자열(0x219EDA0 등)을 그대로 쓴다.
 constexpr int farm_facility = 3, gate_facility = 7;
+bool facility_closed_at_dawn(int facility);
 
 void dress_city_icon(void *icon, CityFacilityIcon &set, int facility) {
   const auto module = native_ui_module;
@@ -78,7 +79,7 @@ void dress_city_icon(void *icon, CityFacilityIcon &set, int facility) {
   void *context = holder ? native_field<void *>(holder, 0x10) : nullptr;
   if (!context)
     return;
-  const bool closed = facility == farm_facility && city_facilities_at_night();
+  const bool closed = (facility == farm_facility && city_facilities_at_night()) || facility_closed_at_dawn(facility);
   constexpr std::array<int, 8> disabled_pieces{2, 2, 2, 5, 5, 5, 7, 7};
   for (const auto &[slot, piece] : slots)
     if (slot)
@@ -118,6 +119,32 @@ bool city_facilities_at_night() {
   return query && query();
 }
 
+bool city_facilities_at_dawn() {
+  using Query = bool (*)();
+  static Query query = nullptr;
+  static ULONGLONG retry = 0;
+  if (!query && GetTickCount64() >= retry) {
+    retry = GetTickCount64() + 1000;
+    if (auto cities = GetModuleHandleW(L"S8.Pungun.Cities.dll"))
+      query = reinterpret_cast<Query>(GetProcAddress(cities, "S8IsCityDawn"));
+  }
+  return query && query();
+}
+
+// 새벽에는 주점(8)과 자택(9, 휴양으로 달을 넘겨야 하므로)만 연다.
+bool facility_closed_at_dawn(int facility) { return facility != 8 && facility != 9 && city_facilities_at_dawn(); }
+
+// 밤에 막는 명령: 외출, 내정 수치를 올리는 상업(80)·보수(81)·치안(82)·기술(83). 개간(79)은 농촌째 막힌다.
+const wchar_t *night_blocked_command_reason(int command) {
+  if (!city_facilities_at_night())
+    return nullptr;
+  if (command == city_outing_command)
+    return L"야간에는 외출할수 없습니다.";
+  if (command >= 80 && command <= 83)
+    return L"야간에는 내정을 할 수 없습니다.";
+  return nullptr;
+}
+
 void set_facility_input(void *control, bool enabled) {
   reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(control, 0)[0x110 / 8])(control, enabled);
 }
@@ -126,7 +153,7 @@ ui_detail::Hook city_command_enabled_hook{};
 // Both command-list construction and reopening call this button override. Its disabled
 // branch clears the input flag and applies the game's disabled caption palette (0x35).
 std::uintptr_t native_city_command_enabled(void *button, int enabled) {
-  if (enabled && native_field<std::uint16_t>(button, 0x288) == city_outing_command && city_facilities_at_night())
+  if (enabled && night_blocked_command_reason(native_field<std::uint16_t>(button, 0x288)))
     enabled = 0;
   return reinterpret_cast<std::uintptr_t (*)(void *, int)>(city_command_enabled_hook.original)(button, enabled);
 }
@@ -275,6 +302,8 @@ std::uintptr_t native_city_point(void *stage, std::uintptr_t index, float *out, 
 std::uintptr_t native_city_decide(void *panel, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
   if (panel && native_field<std::uint8_t>(panel, 0x294) == farm_facility && city_facilities_at_night())
     return 0;
+  if (panel && facility_closed_at_dawn(native_field<std::uint8_t>(panel, 0x294)))
+    return 0;
   if (city_spare_panel) {
     city_spare_clicked = panel == city_spare_panel ? panel : nullptr;
     if (city_spare_clicked)
@@ -358,6 +387,22 @@ void refresh_night_facility(void *panel) {
   if (native_field<std::uintptr_t>(panel, 0) != native_ui_module + 0x25E5250)
     return;
   const int facility = native_field<std::uint8_t>(panel, 0x294);
+  {
+    static std::unordered_map<void *, bool> dimmed_at_dawn, shown_at_dawn; // 아이콘 → 새벽이라 막아 둠·흐리게 그림
+    void *icon = native_field<void *>(panel, 0x1E0);
+    const bool closed = icon && facility != farm_facility && facility_closed_at_dawn(facility);
+    if (icon && facility != farm_facility && shown_at_dawn[icon] != closed) {
+      shown_at_dawn[icon] = closed; // 농촌처럼 흐린 그림으로 다시 꾸민다(dress_city_icon)
+      if (void *city = native_field<void *>(panel, 0x280))
+        reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1603870)(icon, city, facility);
+    }
+    if (closed && (native_field<std::uint32_t>(icon, 0x40) & 4)) {
+      set_facility_input(icon, false);
+      dimmed_at_dawn[icon] = true;
+    } else if (!closed && icon && dimmed_at_dawn.erase(icon)) {
+      set_facility_input(icon, true);
+    }
+  }
   if (facility == gate_facility) {
     static bool previous_night = false;
     const bool night = city_facilities_at_night();

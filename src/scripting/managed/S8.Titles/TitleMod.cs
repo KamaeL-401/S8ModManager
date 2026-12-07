@@ -249,6 +249,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterMarketFestival();
         RegisterCampDrill();
         RegisterNightCouncil();
+        RegisterDawnTavern();
         RegisterRumors();
         RegisterCentralDebater();
         RegisterLedgerAudit();
@@ -341,6 +342,7 @@ public sealed partial class TitleMod : ScriptMod
         constructionMusic = null;
         UnregisterConstructionSites();
         UnregisterBattleGroups();
+        UnregisterDawnTavern();
         OfficerDetailsTab.Unregister();
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();

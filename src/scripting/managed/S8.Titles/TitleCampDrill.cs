@@ -34,7 +34,10 @@ public sealed partial class TitleMod
     {
         if (campDrillMenu == 0)
             return;
-        SetMenuHidden(campDrillMenu, !IsCityNight());
+        // 밤에 보일 때는 SetMenuDisabled 가 함께 보이게 한다. 숨김을 먼저 풀면 흐림도 풀렸다가 다시 걸려
+        // 시설 명령 목록이 매번 다시 지어지고 마우스 올림 설명 띠가 지워진다.
+        if (!IsCityNight())
+            SetMenuHidden(campDrillMenu, true);
         if (!IsCityNight() || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
             return;
         if (CampDrillDoneThisMonth())

@@ -164,16 +164,53 @@ public sealed partial class TitleMod
     {
         if (nightCouncilMenu == 0)
             return;
-        SetMenuHidden(nightCouncilMenu, !IsCityNight());
+        // 밤에 보일 때는 SetMenuDisabled 가 함께 보이게 한다. 숨김을 먼저 풀면 흐림도 풀렸다가 다시 걸려
+        // 시설 명령 목록이 매번 다시 지어지고 마우스 올림 설명 띠가 지워진다.
+        if (!IsCityNight())
+            SetMenuHidden(nightCouncilMenu, true);
         // 까닭은 흐릴 때만 단다. 고를 수 있을 때 달면 마우스를 올린 설명 띠가 임무명령 창 위에 남는다.
         if (IsCityNight())
-            SetMenuDisabled(nightCouncilMenu, !IsLocalGovernor(),
-                IsLocalGovernor() ? null : "이 도시의 태수나 군사만 밤에 평정실에 들어갈 수 있습니다.");
+            SetMenuDisabled(nightCouncilMenu, NightCouncilBlocked() is not null, NightCouncilBlocked());
+    }
+
+    // 정규 평정(1·4·7·10월)의 바로 앞 달(3·6·9·12월)에는 열지 않는다(12-07 사용자 지시).
+    private static bool BeforeCouncilMonth(GameDate date) => date.Month % 3 == 0;
+
+    // 막는 까닭. 열 수 있으면 null.
+    // 통합치트(hid.dll)의 「매월 평정」: 그 옆 monthly_council.ini 의 [Council] Monthly=1.
+    private static bool CheatMonthlyCouncil()
+    {
+        nint cheat = LoadedModule("hid.dll");
+        if (cheat == 0)
+            return false;
+        var path = new System.Text.StringBuilder(520);
+        int length = ModulePath(cheat, path, path.Capacity);
+        if (length <= 0 || length >= path.Capacity)
+            return false;
+        string ini = Path.Combine(Path.GetDirectoryName(path.ToString()) ?? "", "monthly_council.ini");
+        return ProfileInt("Council", "Monthly", 0, ini) != 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetModuleFileNameW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    private static extern int ModulePath(nint module, System.Text.StringBuilder path, int size);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetPrivateProfileIntW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    private static extern int ProfileInt(string section, string key, int fallback, string file);
+
+    private string? NightCouncilBlocked()
+    {
+        if (CheatMonthlyCouncil())
+            return "통합치트의 매월 평정을 사용하는 중에는 야간 평정을 쓸 수 없습니다.";
+        if (!IsLocalGovernor())
+            return "이 도시의 태수나 군사만 밤에 평정실에 들어갈 수 있습니다.";
+        if (World.Date is { } date && BeforeCouncilMonth(date))
+            return "다음 달 정규 평정을 앞두고 있어 야간 평정을 열 수 없습니다.";
+        return null;
     }
 
     private void OpenNightCouncil()
     {
-        if (!IsCityNight() || !IsLocalGovernor() || nightCouncilOpen)
+        if (!IsCityNight() || NightCouncilBlocked() is not null || nightCouncilOpen)
             return;
         Guard("야간 평정", () =>
         {
@@ -225,5 +262,6 @@ public sealed partial class TitleMod
         LockNightCouncilMenus(false);
         nightCouncilOpen = false;
         RefreshNightCouncilMenu(); // 신분이 바뀌었으면 흐리게
+        BeginDawn(); // TitleDawnTavern.cs
     }
 }
