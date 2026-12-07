@@ -14,6 +14,7 @@
 
 #include <MinHook.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -87,6 +88,11 @@ void seed_stats(std::uintptr_t extra, const CityDefinition& definition) {
             CITY_STATS_SIZE);
 }
 
+bool stats_empty(std::uintptr_t extra) {
+    const auto* stats = reinterpret_cast<const std::uint8_t*>(extra + CITY_STATS);
+    return std::all_of(stats, stats + CITY_STATS_SIZE, [](std::uint8_t byte) { return byte == 0; });
+}
+
 // 저장의 도시 기록을 읽고 나면 RDI는 마지막으로 읽은 칸 바로 다음을 가리킨다.
 // 0번도 기록하므로 51도시 저장의 첫 누락 번호는 52다.
 void clear_missing_cities(Registers& r) noexcept {
@@ -97,7 +103,13 @@ void clear_missing_cities(Registers& r) noexcept {
     if (!root || r.rdi < table || (r.rdi - table) % sizeof(void*) != 0)
         return;
     const auto first = (r.rdi - table) / sizeof(void*);
-    if (first < FIRST_EXTRA || first >= FIRST_EXTRA + cities.size())
+    if (first < FIRST_EXTRA)
+        return;
+    // 저장에서 읽은 더한 도시 중 내정 값이 통째로 0 인 곳(시나리오 고르기로 시작해 한 번도 채우지 않고 저장한 판)을 채운다.
+    for (std::size_t index = 0; index < cities.size() && FIRST_EXTRA + index < first; ++index)
+        if (const auto extra = city(FIRST_EXTRA + static_cast<int>(index)); extra && stats_empty(extra))
+            seed_stats(extra, cities[index]);
+    if (first >= FIRST_EXTRA + cities.size())
         return;
     for (std::size_t index = first - FIRST_EXTRA; index < cities.size(); ++index) {
         const auto extra = city(FIRST_EXTRA + static_cast<int>(index));
@@ -265,7 +277,9 @@ void restore_cities(bool new_game) {
             at<std::uintptr_t>(extra, CITY_KIND) = at<std::uintptr_t>(kind, CITY_KIND);
             at<std::uintptr_t>(extra, CITY_PROVINCE) = at<std::uintptr_t>(kind, CITY_PROVINCE);
         }
-        if (new_game)
+        // 시나리오 고르기에서 시작한 새 판은 16C84F0 이 아니라 16C8BD0 을 탄다(12-07). 내정 값이 통째로 0 이면
+        // 아직 한 번도 채우지 않은 것이므로 채운다. 값이 0 이면 도시 화면에 궁성 모델도 나오지 않는다.
+        if (new_game || stats_empty(extra))
             seed_stats(extra, definition);
         write_name(index, extra);
         register_city(extra);
@@ -397,5 +411,10 @@ bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> defin
 extern "C" __declspec(dllexport) int S8CityRegionSource(int id) {
     return id >= FIRST_EXTRA && id < FIRST_EXTRA + MAX_EXTRA ? region_sources[id - FIRST_EXTRA].load() : 0;
 }
+
+// 시나리오 고르기로 시작한 새 판은 16C8BD0 에서 더한 도시를 이은 뒤 판을 열면서 그 등록이 빠진다(12-07).
+// 그대로면 이주 지도에서 더한 도시가 회색이 된다. 불러온 판은 판을 연 뒤 이으므로 멀쩡하다.
+// 세션이 열릴 때 한 번 더 잇는다(이미 이은 판에서는 같은 결과).
+extern "C" __declspec(dllexport) void S8RefreshExtraCities() { restore_cities(false); }
 
 } // namespace s8::pungun::cities

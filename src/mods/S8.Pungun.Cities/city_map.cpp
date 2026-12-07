@@ -273,6 +273,28 @@ std::uintptr_t area_slot(ARGS) {
         return anchor_slot(id) + 2;
     return FORWARD(original_area_slot);
 }
+// 0x1654320·0x16541F0 은 rdx 만 쓰고 r10 은 건드리지 않는다. 시나리오 고르기 지도(0x1C22233)는 이를 믿고
+// 지도 객체를 r10 에 둔 채 부르므로, C++ 훅이 r10 을 덮으면 그 뒤 0x1D174B0 에서 튕긴다(12-07).
+// 디딤판이 rcx·rdx·r8~r11 을 지키고 훅을 부른다.
+void* register_safe(void* hook) {
+    std::uint8_t* code = allocate_near(state->module, 0x40);
+    if (!code)
+        return nullptr;
+    const std::uint8_t head[] = {
+        0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53, // push rcx rdx r8 r9 r10 r11
+        0x48, 0x83, 0xEC, 0x28,                                     // sub rsp, 0x28
+        0x48, 0xB8};                                                // mov rax, imm64
+    const std::uint8_t tail[] = {
+        0xFF, 0xD0,                                                 // call rax
+        0x48, 0x83, 0xC4, 0x28,                                     // add rsp, 0x28
+        0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, // pop r11 r10 r9 r8 rdx rcx
+        0xC3};
+    std::memcpy(code, head, sizeof(head));
+    const auto target = reinterpret_cast<std::uint64_t>(hook);
+    std::memcpy(code + sizeof(head), &target, sizeof(target));
+    std::memcpy(code + sizeof(head) + sizeof(target), tail, sizeof(tail));
+    return code;
+}
 std::uintptr_t cursor_slot(ARGS) {
     const int id = static_cast<int>(b & 0xFF);
     if (id >= FIRST_EXTRA && id < FIRST_EXTRA + state->extra)
@@ -547,8 +569,7 @@ bool build_extra_cities(std::uintptr_t dialog) {
     }
     paint(dialog, slot_at(array, 210), "edge", "edge");
 
-    // 새 길은 깃발 층 맨 아래에 둔다(원래 깃발과 깃발 부품이 위에 그려지게).
-    const std::uintptr_t flag_group = slot_at(array, 212);
+    // 새 길은 구역 층 끝에 둔다(원래 깃발과 깃발 부품이 위에 그려지게).
     for (const ExtraCity& extra : state->extras) {
         if (!extra.has_road)
             continue;
@@ -558,16 +579,11 @@ bool build_extra_cities(std::uintptr_t dialog) {
             = create_image(dialog, extra.road[0], extra.road[1], extra.road[2], extra.road[3], 0xD97 + SPRITE_SOURCE);
         if (!road)
             continue;
-        attach_map_pane(flag_group, road, slot_at(array, 211), static_cast<float>(extra.road[0]),
-            static_cast<float>(extra.road[1]));
+        // 구역 층(19번 칸의 부모)에 붙인다. 깃발 층(212)은 시나리오 고르기의 작은 지도에서 축척이 걸리지 않아
+        // 길이 지도 밖으로 크게 그려졌다(12-07). 구역 층 끝에 붙으므로 구역 위·깃발 아래에 그려진다.
+        attach_map_pane(get<std::uintptr_t>(slot_at(array, 19) + 0xD0), road, slot_at(array, 19),
+            static_cast<float>(extra.road[0]), static_cast<float>(extra.road[1]));
         paint(dialog, road, key, key);
-        const auto children_count = get<std::uint32_t>(flag_group + 0x38);
-        const auto children = get<std::uintptr_t>(flag_group + 0x48);
-        if (children_count && slot_at(children, children_count - 1) == road) {
-            for (std::uint32_t j = children_count - 1; j > 0; --j)
-                put<std::uintptr_t>(children + j * 8, slot_at(children, j - 1));
-            put<std::uintptr_t>(children, road);
-        }
     }
 
     // 칸 모음을 새 크기로 바꾼다(칸 기록 0x60 바이트, 칸 포인터 8바이트).
@@ -1194,11 +1210,17 @@ bool install_city_map(std::uintptr_t module, int extra_count, const std::filesys
         log("MinHook 을 켜지 못했습니다.");
         return false;
     }
+    void* safe_area_slot = register_safe(reinterpret_cast<void*>(&area_slot));
+    void* safe_cursor_slot = register_safe(reinterpret_cast<void*>(&cursor_slot));
+    if (!safe_area_slot || !safe_cursor_slot) {
+        log("지도 칸 훅의 디딤판을 만들지 못했습니다.");
+        return false;
+    }
     const HookSpec hooks[] = {
         {BUILD_MAP, reinterpret_cast<void*>(&build_map), &original_build},
         {CLEAR_MAP, reinterpret_cast<void*>(&clear_map), &original_clear},
-        {AREA_SLOT, reinterpret_cast<void*>(&area_slot), &original_area_slot},
-        {CURSOR_SLOT, reinterpret_cast<void*>(&cursor_slot), &original_cursor_slot},
+        {AREA_SLOT, safe_area_slot, &original_area_slot},
+        {CURSOR_SLOT, safe_cursor_slot, &original_cursor_slot},
         {MAP_CTOR, reinterpret_cast<void*>(&map_ctor), &original_map_ctor},
         {WAR_CTOR, reinterpret_cast<void*>(&war_ctor), &original_war_ctor},
         {WAR_PHASE, reinterpret_cast<void*>(&war_phase), &original_war_phase},
