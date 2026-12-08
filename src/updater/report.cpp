@@ -140,9 +140,21 @@ std::wstring windows_events() {
     return text.empty() ? text : L"----- 윈도우 오류 기록(최근 3일, 최신순) -----\n" + text + L"-----\n";
 }
 
+// 같은 사람이 보낸 신고끼리 묶으려고 스팀 번호를 해시해 붙인다. 원래 번호는 보내지 않는다.
+// 스팀이 기록한 로그인 계정(레지스트리 ActiveUser)을 읽어 64비트 번호로 바꾼 뒤 소금을 섞어 SHA-256 앞 16자만 쓴다.
+std::string reporter_tag() {
+    DWORD account = 0, size = sizeof(account);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"ActiveUser", RRF_RT_REG_DWORD,
+                     nullptr, &account, &size) != ERROR_SUCCESS || account == 0)
+        return {};
+    const auto steam_id = 76561197960265728ull + account;
+    const auto hash = sha256_text("s8modmanager-bug-report:" + std::to_string(steam_id));
+    return hash.substr(0, 16);
+}
+
 struct Report {
     HWND window = nullptr, owner = nullptr, text = nullptr, send = nullptr;
-    std::string manager;
+    std::string manager, reporter;
     std::vector<std::string> mods;
     std::vector<std::pair<std::string, std::wstring>> logs; // name -> masked text
     bool busy = false;
@@ -150,6 +162,7 @@ struct Report {
 Report *report = nullptr;
 
 void read_report(Report &state, const fs::path &game) {
+    state.reporter = reporter_tag();
     std::error_code error;
     for (const auto &entry : fs::directory_iterator(game / L"scripts" / L"mods", error)) {
         std::ifstream in(entry.path() / L"mod.json", std::ios::binary);
@@ -178,7 +191,8 @@ void read_report(Report &state, const fs::path &game) {
 }
 
 std::wstring preview(const Report &state) {
-    std::wstring text = L"모드매니저: " + from_utf8(state.manager.empty() ? "모름" : state.manager) + L"\n설치된 모드: ";
+    std::wstring text = L"모드매니저: " + from_utf8(state.manager.empty() ? "모름" : state.manager) +
+        L"\n신고자 구분 값: " + from_utf8(state.reporter.empty() ? "없음" : state.reporter) + L"\n설치된 모드: ";
     for (const auto &mod : state.mods)
         text += from_utf8(mod) + L", ";
     for (const auto &[name, log] : state.logs)
@@ -208,7 +222,7 @@ void on_send(Report &state) {
                     MB_OK | MB_ICONWARNING);
         return;
     }
-    json body{{"text", to_utf8(mask(text))}, {"manager", state.manager}, {"mods", state.mods}, {"logs", json::array()}};
+    json body{{"text", to_utf8(mask(text))}, {"manager", state.manager}, {"reporter", state.reporter}, {"mods", state.mods}, {"logs", json::array()}};
     for (const auto &[name, log] : state.logs)
         body["logs"].push_back({{"name", name}, {"text", to_utf8(log)}});
     state.busy = true;
@@ -331,7 +345,7 @@ void open_report(HWND owner) {
             id_preview);
     // 개인정보 수집·이용과 국외 이전 고지. 「보내기」가 동의다.
     control(state.window, L"STATIC",
-            L"「보내기」를 누르면 위의 글·모드 목록·로그를 버그를 고치는 데 쓰도록 보내는 데 동의하는 것입니다.\n"
+            L"「보내기」를 누르면 위의 글·모드 목록·로그·신고자 구분 값(스팀 번호를 되돌릴 수 없게 바꾼 값)을 버그를 고치는 데 쓰도록 보내는 데 동의하는 것입니다.\n"
             L"내용은 미국의 클라우드플레어 서버를 거쳐 깃허브(KamaeL-401/S8ModManager) 이슈로 누구나 볼 수 있게 "
             L"올라가며, 지울 때까지 남습니다.\n"
             L"보낼 때의 IP 주소는 너무 잦은 신고를 막는 데만 잠깐 쓰고 저장하지 않습니다.\n"

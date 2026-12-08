@@ -68,6 +68,7 @@ std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, c
 // --- verify.cpp (Windows CNG)
 bool verify_signature(std::span<const std::uint8_t> data, std::span<const std::uint8_t> signature);
 std::expected<std::string, std::wstring> sha256_file(const std::filesystem::path &file);
+std::string sha256_text(std::string_view text); // lower-case hex, empty on failure
 
 // --- manifest.cpp
 std::expected<Manifest, std::wstring> parse_manifest(std::span<const std::uint8_t> bytes);

@@ -60,7 +60,8 @@ export default {
     const logs = Array.isArray(report.logs) ? report.logs.slice(0, 2) : [];
 
     const firstLine = text.split("\n")[0].slice(0, 60);
-    let body = `${text}\n\n---\n- 모드매니저: ${manager || "모름"}\n- 설치된 모드: ${mods || "모름"}\n`;
+    const reporter = /^[0-9a-f]{16}$/.test(report.reporter ?? "") ? report.reporter : "";
+    let body = `${text}\n\n---\n- 모드매니저: ${manager || "모름"}\n- 신고자 구분 값: ${reporter || "없음"}\n- 설치된 모드: ${mods || "모름"}\n`;
     for (const log of logs) {
       const name = clip(log?.name, MAX_FIELD) || "로그";
       body += `\n<details><summary>${name}</summary>\n\n${fence(mask(clip(log?.text, MAX_LOG)))}\n\n</details>\n`;

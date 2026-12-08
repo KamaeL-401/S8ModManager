@@ -51,6 +51,17 @@ std::string to_hex(std::span<const std::uint8_t> bytes) {
 
 } // namespace
 
+std::string sha256_text(std::string_view text) {
+    Algorithm sha(BCRYPT_SHA256_ALGORITHM);
+    HashState hash(sha.handle);
+    std::array<std::uint8_t, 32> digest{};
+    if (!hash.handle ||
+        BCryptHashData(hash.handle, reinterpret_cast<PUCHAR>(const_cast<char *>(text.data())), static_cast<ULONG>(text.size()), 0) < 0 ||
+        BCryptFinishHash(hash.handle, digest.data(), static_cast<ULONG>(digest.size()), 0) < 0)
+        return {};
+    return to_hex(digest);
+}
+
 bool verify_signature(std::span<const std::uint8_t> data, std::span<const std::uint8_t> signature) {
     if (signature.size() != 64)
         return false;
