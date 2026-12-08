@@ -1,6 +1,7 @@
 #include "spy_missions.h"
 #include "city_expansion.h"
 #include "force_cities.h"
+#include "travel_plans.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
@@ -53,9 +54,12 @@ namespace s8::pungun::cities {
       mission.completed = 2;
       return false;
     }
+    // 첩보 임무 중이거나 자율 여행으로 길 위에 있는 장수. 둘 다 도시를 비웠으니 후보에서 뺀다.
     bool assigned(int officer) {
       if (!installed || !officer)
         return false;
+      if (travelling(officer))
+        return true;
       std::lock_guard lock(guard);
       for (auto &mission : missions)
         if (mission.officer == officer && pending(mission, world()))
@@ -264,6 +268,7 @@ namespace s8::pungun::cities {
       std::erase_if(missions, [](const auto &m) { return m.completed && !m.notice; });
     }
     std::uint64_t monthly_intel(Ptr state) {
+      begin_travel_month_turn();
       const auto result = native<std::uint64_t (*)(Ptr)>(0x1c790a0)(state);
       finish(false); // after the original expired last month's intelligence
       return result;

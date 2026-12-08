@@ -4,6 +4,7 @@
 
 #include "city_music.h"
 #include "mid_hook.h"
+#include "travel_plans.h"
 
 #include <MinHook.h>
 
@@ -58,6 +59,7 @@ T& at(std::uintptr_t address, std::uintptr_t offset = 0) {
 using SongFn = int (*)(std::uintptr_t);
 SongFn original_song = nullptr;
 int song_of_city(std::uintptr_t city) {
+    end_travel_month_turn(); // 플레이어 도시 화면이 열렸다: 달 넘김 처리가 끝났다
     int song = original_song(city);
     int track = -1;
     const int id = city ? at<std::uint8_t>(city, 8) : 0;

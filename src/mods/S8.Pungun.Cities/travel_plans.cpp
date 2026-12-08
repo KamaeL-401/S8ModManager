@@ -3,6 +3,9 @@
 #define NOMINMAX
 #include <Windows.h>
 #include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <filesystem>
 #include <istream>
 #include <mutex>
 #include <ostream>
@@ -17,6 +20,7 @@ namespace s8::pungun::cities {
     std::mutex guard;
     TravelPlans plans;
     ULONGLONG touched = 0; // 진척을 마지막으로 맞춘 때
+    std::atomic<bool> monthTurn{};
 
     Ptr world() {
       const auto game = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
@@ -74,6 +78,43 @@ namespace s8::pungun::cities {
       std::erase_if(list, [](const TravelPlan &p) { return !sane(p); });
     }
     restore_travel_plans(std::move(list));
+  }
+
+  void note(const char *text, int a, int b, int c);
+  void begin_travel_month_turn() { monthTurn = true; }
+  void end_travel_month_turn() { monthTurn = false; }
+
+  bool travelling(int officer) {
+    std::lock_guard lock(guard);
+    advance();
+    const int month = date();
+    const bool turn = monthTurn.load();
+    const bool away = std::ranges::any_of(plans, [&](const TravelPlan &p) {
+      return p.officer == officer && (p.month == month || (turn && p.month == month - 1)) && p.progress > 0 &&
+             p.progress < 2000;
+    });
+    // 후보에서 뺀 장수를 달마다 한 번 남긴다(cities.log).
+    static std::vector<std::pair<int, int>> noted;
+    if (away && std::ranges::find(noted, std::pair{officer, month}) == noted.end()) {
+      noted.emplace_back(officer, month);
+      note("travel-excluded", officer, month, turn);
+    }
+    return away;
+  }
+
+  void note(const char *text, int a, int b, int c) {
+    wchar_t path[MAX_PATH]{};
+    HMODULE self{};
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(&note), &self) ||
+        !GetModuleFileNameW(self, path, MAX_PATH))
+      return;
+    FILE *file{};
+    const auto log = std::filesystem::path(path).parent_path() / L"cities.log";
+    if (_wfopen_s(&file, log.c_str(), L"ab") == 0 && file) {
+      std::fprintf(file, "%s %d %d %d\r\n", text, a, b, c);
+      std::fclose(file);
+    }
   }
 
   // 지도가 장수를 그릴 때 묻는다. 이번 달·같은 출발 도시의 여정이 있으면 목적지와 진척을 돌려준다.
