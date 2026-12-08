@@ -151,12 +151,16 @@ void ensure_soldier_type_names() {
   }
 }
 
-// 혼인 장수(10PK 배우자) 성 글자. 장수 기록의 성(+0x28)은 글자 표 번호인데 「백·홍·지」는 쓸 칸이 없다
-// (백은 1011 하나뿐이고 1000~1499 는 등록무장 몫). 성 구역 끝의 빈 꼬리(1436~1500) 맨 끝 칸을 돌린다.
-// 이름 「낭」(홍낭)도 표에 없어 같은 꼬리에 둔다(이름 칸도 글자 표 번호라 어디를 가리켜도 된다).
+// 혼인 장수(10PK 배우자) 이름 글자. 장수 기록의 성(+0x28)·이름(+0x2A)은 글자 표 번호인데 성 「백·홍·지」와
+// 이름 「낭·향연·월화·옥봉·소청·앵앵·옥당」은 표에 없다. 남의 몫이 아닌 칸에 둔다: 자 칸은 「3000 + 장수 번호」라
+// 우리 장수(4034~4040, 4052~4059)의 자 칸 7034~7059 는 우리만 쓴다(등록무장 이름 칸 2500~2999 는 쓰지 않는다).
 // 장수 칸 쓰기가 기록을 쓰기 전에 부른다.
-constexpr std::uint32_t wind_surname_text = 1496;
-constexpr const wchar_t *wind_surnames[]{L"낭", L"백", L"홍", L"지"};
+struct WindText {
+  std::uint32_t id;
+  const wchar_t *text;
+};
+constexpr WindText wind_surnames[]{{7034, L"백"},   {7035, L"홍"},   {7052, L"향연"}, {7053, L"월화"}, {7054, L"옥봉"},
+                                   {7055, L"소청"}, {7056, L"앵앵"}, {7057, L"낭"},   {7058, L"지"},   {7059, L"옥당"}};
 std::byte *wind_surname_text_table{};
 std::byte *wind_surname_text_block{};
 
@@ -174,7 +178,7 @@ void ensure_wind_surnames() {
   std::array<std::size_t, std::size(wind_surnames)> starts{};
   for (std::size_t i = 0; i < starts.size(); ++i) {
     starts[i] = texts.size();
-    texts.append(wind_surnames[i]).push_back(L'\0');
+    texts.append(wind_surnames[i].text).push_back(L'\0');
   }
   if (wind_surname_text_table != table || !wind_surname_text_block) {
     wind_surname_text_block = soldier_type_text_storage(table, texts.size() * sizeof(wchar_t));
@@ -184,7 +188,7 @@ void ensure_wind_surnames() {
     std::memcpy(wind_surname_text_block, texts.data(), texts.size() * sizeof(wchar_t));
   }
   for (std::size_t i = 0; i < starts.size(); ++i) {
-    auto *slot = table + std::size_t{wind_surname_text + static_cast<std::uint32_t>(i)} * stride;
+    auto *slot = table + std::size_t{wind_surnames[i].id} * stride;
     const auto current = read_native<std::uint32_t>(slot).value_or(0);
     const auto offset = static_cast<std::uint32_t>(wind_surname_text_block + starts[i] * sizeof(wchar_t) - table);
     if (current == offset)
