@@ -133,7 +133,7 @@ namespace s8::scripting {
       char name[MAX_PATH * 3]{}; // the game folder may hold Hangul: UTF-8, like the rest of the log
       WideCharToMultiByte(CP_UTF8, 0, path, -1, name, sizeof(name), nullptr, nullptr);
       char line[MAX_PATH * 3 + 64]{};
-      sprintf_s(line, written ? "%s 덤프 %s\r\n" : "%s 덤프를 쓰지 못함 %s\r\n", pointers ? "[튕김]" : "[멈춤]", name);
+      sprintf_s(line, written ? "%s 덤프 %s\r\n" : "%s 덤프를 쓰지 못함 %s\r\n", !pointers ? "[멈춤]" : wcscmp(kind, L"fault") == 0 ? "[예외 관찰]" : "[튕김]", name);
       append_log(line);
     }
 
@@ -168,6 +168,10 @@ namespace s8::scripting {
         append_stack(context, line, sizeof(line));
       strcat_s(line, "\r\n");
       append_log(line);
+      // 이슈 27: 이 기록 1초 뒤 게임이 죽었는데 on_unhandled 는 불리지 않았다(나중에 다른
+      // 처리기가 최종 필터를 바꿔 낌). 그래서 게임 쪽 접근 위반은 처음 볼 때 덤프를 남긴다. 한 실행에 하나뿐이다.
+      if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+        write_minidump(pointers, L"fault");
       return EXCEPTION_CONTINUE_SEARCH;
     }
 
