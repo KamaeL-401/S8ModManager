@@ -117,7 +117,12 @@ public sealed partial class TitleMod
         var state = LoadSchemes();
         if (state.Jobs.Count == 0)
             return;
-        var result = SchemeWorkshop.AdvanceMonth(state, $"{month.Current.Year}-{month.Current.Month}", JobStatus);
+        // 바람 판 혼인 비책 편: 주인공이 맡은 공방 작업이 이번 달 실제로 나아가면 작업마다 1점.
+        string monthKey = $"{month.Current.Year}-{month.Current.Month}";
+        if (state.LastMonth != monthKey) // 같은 달을 두 번 넘기지 않는다(AdvanceMonth 와 같은 검사)
+            foreach (var job in state.Jobs.Where(job => job.Officer == ProtagonistOfficerId && JobStatus(job) == SchemeJobStatus.Active))
+                NoteSchemeUse(job.Officer, 1);
+        var result = SchemeWorkshop.AdvanceMonth(state, monthKey, JobStatus);
         if (ReferenceEquals(result.State, state))
             return;
         SaveSchemes(result.State);

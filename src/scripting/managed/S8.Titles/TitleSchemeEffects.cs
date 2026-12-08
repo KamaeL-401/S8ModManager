@@ -311,6 +311,7 @@ public sealed partial class TitleMod
         SaveSchemes(result.Schemes);
         World.SaveData.Set(SchemeOpsKey, result.Ops);
         World.SaveData.Set(SchemeEffectsKey, result.Effects);
+        NoteSchemeUse(context.Officer, 2); // 바람 판 혼인 비책 편: 건의·직접 사용 1건당 2점
         // 지도에서 대상을 고른 비책은 일람을 닫을 때(RunFromMenu)보다 늦게 여기 오므로, 쓴 자리에서 「비책」 칸을 잠근다.
         RefreshSchemeListMenu();
         RefreshSchemeEffects();

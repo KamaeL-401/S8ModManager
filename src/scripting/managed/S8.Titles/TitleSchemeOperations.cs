@@ -511,6 +511,7 @@ public sealed partial class TitleMod
             region, month, seed, counter, counterIntelligence);
         SaveSchemes(result.Schemes);
         World.SaveData.Set(SchemeOpsKey, result.Ops);
+        NoteSchemeUse(context.Officer, 2); // 바람 판 혼인 비책 편: 건의·직접 사용 1건당 2점
         RefreshSchemeListMenu(); // 지도에서 고른 뒤라 일람을 닫을 때의 새로 고침보다 늦다.
 
         var penalties = World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey) ?? [];

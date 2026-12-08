@@ -11,6 +11,8 @@ public sealed partial class TitleMod : ScriptMod
 {
     public sealed record OfficerTitle(int Points, string? Title, string[]? Unlocked = null, string? UniqueTitle = null, string[]? CompletedStories = null)
     {
+        // 위명을 처음 얻으며 실제로 깎은 명성의 누계(바람 판 혼인 위명 편 조건). 이 칸이 생기기 전 저장은 0 부터 센다.
+        public int SpentPoints { get; init; }
         public ushort PrivateSoldiers { get; init; }
         public byte PrivateTraining { get; init; }
         public ushort PrivateSoldiersAssigned { get; init; }
@@ -1628,6 +1630,7 @@ public sealed partial class TitleMod : ScriptMod
                         state[officer] = current with
                         {
                             Points = current.Points - Cost(current, candidate),
+                            SpentPoints = current.SpentPoints + Cost(current, candidate),
                             Title = candidate.Name,
                             Unlocked = unlocked.ToArray(),
                             UniqueTitle = uniqueName

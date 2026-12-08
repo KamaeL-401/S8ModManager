@@ -20,8 +20,9 @@ public sealed partial class TitleMod
         SpouseOption[]? Options = null, SpouseScene[]? ScenesA = null, SpouseScene[]? ScenesB = null);
     private sealed record SpouseFinal(string Title, SpouseScene[] Scenes, string Proposal, SpouseLine[] Accept,
         SpouseLine[] Wait, SpouseLine[] Decline, string Result);
+    // Kind: 바람 판 편(scheme·title·leader, TitleWindSpouseConditions). 있으면 주능력·지방·명성 사다리 대신 그 조건을 쓴다.
     private sealed record SpouseStory(ushort Id, int Slot, string Group, string Stat, string Fame, int[] Regions,
-        string[] Extra, SpouseStage Ki, SpouseStage Seung, SpouseStage Jeon, SpouseFinal Gyeol);
+        string[] Extra, SpouseStage Ki, SpouseStage Seung, SpouseStage Jeon, SpouseFinal Gyeol, string? Kind = null);
     private sealed record SpouseStories(SpouseStory[] Spouses);
 
     // 저장: 상대별 진행. Stage 는 마친 단계 수(0~4), Month 는 마지막 단계를 실행한 달(연*12+월), City 는 첫 도시.
@@ -30,6 +31,8 @@ public sealed partial class TitleMod
     private static readonly int[] SpouseFameLadder = [500, 700, 1000, 1500];
     private static readonly string[] RegionNames = ["하북", "중원", "서북", "오월", "형초", "파촉", "남만"];
     private const int CityRegionOffset = 0x289;
+    private static readonly HashSet<string> FerryCities =
+        ["영안", "이릉", "강릉", "강하", "강주", "양양", "신야", "시상", "여강", "건업", "오", "회계", "장사"];
     private const int CityTableOffset = 0x546808;
 
     private SpouseStories? spouseStories;
@@ -186,6 +189,11 @@ public sealed partial class TitleMod
                         yield return new("주인공이 술을 가지고 있다",
                             OfficerItems.List(hero.Id).Any(item => WineKinds.Contains(item.Kind)));
                         break;
+                    case "ferry" when stage == 0:
+                        // 게임에 나루 자료가 없어 장강·한수 물길에 닿은 도시를 이름으로 고른다.
+                        string name = city == 0 ? "" : world.TryGetCity(city)?.GetComponent<CityComponent>()?.Name ?? "";
+                        yield return new("나루가 있는 도시에 있다", FerryCities.Contains(name) || SpouseTest); // 임시 시험
+                        break;
                     case "home" when stage == 0:
                         yield return new("주인공의 자택이 있는 도시다", city != 0 && world.City(city).IsProtagonistHome);
                         break;
@@ -222,7 +230,7 @@ public sealed partial class TitleMod
                         partner!.Value.FreeRelationSlots(OfficerRelation.Spouse) > 0;
             rows.Add(new("주인공과 상대가 서로 다른 성별이다", pair));
             rows.Add(new("주인공과 상대 모두 배우자 자리가 남아 있다", free));
-            if (stage == 0)
+            if (stage == 0 && story.Kind is null)
             {
                 int region = CityRegion(city);
                 string where = string.Join("·", story.Regions.Select(r => RegionNames[r]));
@@ -230,14 +238,21 @@ public sealed partial class TitleMod
                 if (hero is { } self)
                     rows.Add(new($"주인공의 {StatName}이(가) 70 이상이다 (현재: {StatOf(self)})", StatOf(self) >= 70));
             }
-            else
+            else if (stage > 0)
             {
                 string first = progress.City != 0 ? world.City(progress.City).Name : "첫 만남의 도시";
-                rows.Add(new($"{StageNames[stage - 1]} 사건을 마쳤다", progress.Stage >= stage, Hidden: true));
+                // 숨기면 앞 단계 전엔 미발생이 되어 조건 칸이 통째로 안 보인다(「0/0 없음」). 미리 보이도록 드러낸다.
+                rows.Add(new($"「{story.Group}」 {StageNames[stage - 1]} 단계를 마쳤다", progress.Stage >= stage));
                 rows.Add(new($"{StageNames[stage - 1]} 사건 다음 달 이후다", progress.Stage >= stage && (MonthIndex(world) > progress.Month || SpouseTest))); // 임시 시험
                 rows.Add(new($"{first}에 있다", progress.City != 0 && city == progress.City));
             }
-            if (hero is { } me)
+            if (hero is { } wind && story.Kind is { } kind)
+            {
+                // 바람 판 편: 네 단계 모두 그 편의 조건을 보인다(승·전이 「조건 없음」이 되지 않게).
+                rows.AddRange(mod.WindSpouseConditions(kind, wind));
+                rows.AddRange(ExtraConditions(world, wind, city));
+            }
+            else if (hero is { } me)
             {
                 if (SpouseTest && FameOf(me) < 1500) { me.MartialFame = 1500; me.CivilFame = 1500; } // 임시 시험
                 int fame = FameOf(me), need = SpouseFameLadder[stage];
