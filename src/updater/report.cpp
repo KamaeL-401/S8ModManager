@@ -190,7 +190,7 @@ std::wstring windows_events(const fs::path &game) {
 // 스팀이 기록한 로그인 계정(레지스트리 ActiveUser)을 읽어 64비트 번호로 바꾼 뒤 소금을 섞어 SHA-256 앞 16자만 쓴다.
 std::string reporter_tag() {
     DWORD account = 0, size = sizeof(account);
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\Valve\Steam\ActiveProcess", L"ActiveUser", RRF_RT_REG_DWORD,
+    if (RegGetValueW(HKEY_CURRENT_USER, LR"(Software\Valve\Steam\ActiveProcess)", L"ActiveUser", RRF_RT_REG_DWORD,
                      nullptr, &account, &size) != ERROR_SUCCESS || account == 0)
         return {};
     const auto steam_id = 76561197960265728ull + account;
