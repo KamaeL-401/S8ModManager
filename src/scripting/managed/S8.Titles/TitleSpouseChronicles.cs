@@ -23,13 +23,15 @@ public sealed partial class TitleMod
     // Kind: 바람 판 편(scheme·title·leader, TitleWindSpouseConditions). 있으면 주능력·지방·명성 사다리 대신 그 조건을 쓴다.
     private sealed record SpouseStory(ushort Id, int Slot, string Group, string Stat, string Fame, int[] Regions,
         string[] Extra, SpouseStage Ki, SpouseStage Seung, SpouseStage Jeon, SpouseFinal Gyeol, string? Kind = null,
-        SpouseBranch? Fake = null);
+        SpouseBranch? Fake = null, SpouseLine[]? Epilogue = null);
     // 견희 편의 가짜 죽음 갈래(Wind_Gyeonhui_Swap.md 5장). 저장된 갈래가 fake 면 위의 네 단계 대신 쓴다.
     private sealed record SpouseBranch(SpouseStage Ki, SpouseStage Seung, SpouseStage Jeon, SpouseFinal Gyeol);
     private sealed record SpouseStories(SpouseStory[] Spouses);
 
     // 저장: 상대별 진행. Stage 는 마친 단계 수(0~4), Month 는 마지막 단계를 실행한 달(연*12+월), City 는 첫 도시.
-    private sealed record SpouseProgress(int Stage, int Month, ushort City, int Choice, string? End, bool Duel = false);
+    // Wed 는 혼인한 달(연*12+월, 이 칸이 생기기 전 혼인은 0), Epilogue 는 후일담을 본 것(TitleSpouseEpilogue.cs).
+    private sealed record SpouseProgress(int Stage, int Month, ushort City, int Choice, string? End, bool Duel = false,
+        int Wed = 0, bool Epilogue = false);
 
     private static readonly int[] SpouseFameLadder = [500, 700, 1000, 1500];
     private static readonly string[] RegionNames = ["하북", "중원", "서북", "오월", "형초", "파촉", "남만"];
@@ -479,7 +481,7 @@ public sealed partial class TitleMod
             // 수락 직전에 자격이 바뀌었으면 맺지 않고 완료로도 적지 않는다.
             if (!hero.Bond(partner, OfficerRelation.Spouse))
                 yield break;
-            Save(progress with { Stage = 4, End = "married" });
+            Save(progress with { Stage = 4, End = "married", Wed = MonthIndex(world) });
             mod.AddDeed($"{name}와(과) 부부의 연을 맺었다", story.Id);
             yield return new ChronicleResult(ChronicleText.Format(Fill(tale.Gyeol.Result)));
         }

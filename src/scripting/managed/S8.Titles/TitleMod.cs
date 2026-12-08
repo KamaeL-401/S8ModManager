@@ -248,6 +248,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterDuelPromise();
         RegisterFeastPromise();
         RegisterReadingPromise();
+        RegisterSpouseEpilogue();
         RegisterMarketFestival();
         RegisterCampDrill();
         RegisterNightCouncil();
@@ -276,6 +277,7 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady += RunTavernDuel;
         World.PlayerReady += RunTavernFeast;
         World.PlayerReady += RunShrineReading;
+        World.PlayerReady += RunSpouseEpilogue;
         World.PlayerReady += RunMarketFestival;
         World.PlayerReady += RunCampDrill;
         World.PlayerReady += RunRumor;
@@ -360,6 +362,7 @@ public sealed partial class TitleMod : ScriptMod
         World.PlayerReady -= RunTavernDuel;
         World.PlayerReady -= RunTavernFeast;
         World.PlayerReady -= RunShrineReading;
+        World.PlayerReady -= RunSpouseEpilogue;
         World.PlayerReady -= RunMarketFestival;
         World.PlayerReady -= RunCampDrill;
         World.PlayerReady -= RunRumor;
@@ -1118,6 +1121,8 @@ public sealed partial class TitleMod : ScriptMod
             }
             if (value == (int)MenuSurface.Shrine && World.SessionId != 0)
                 RefreshShrineReadingMenu();
+            if (value == (int)MenuSurface.Residence && World.SessionId != 0)
+                RefreshEpilogueMenu();
             if (value == (int)MenuSurface.Palace && World.SessionId != 0)
                 RefreshNightCouncilMenu();
             if (value == (int)MenuSurface.Camp && World.SessionId != 0)
