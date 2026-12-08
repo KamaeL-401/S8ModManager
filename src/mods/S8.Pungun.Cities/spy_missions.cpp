@@ -172,6 +172,8 @@ namespace s8::pungun::cities {
         skip_assignment(r, r.rbx, 0x189cd50);
     }
     void manual_city_attack_candidate(Registers &r) { skip_assignment(r, r.rdi, 0x189cb70); }
+    // City exchange (talk) candidates, 185AD00: rbx is the officer before the 0x324 flag test.
+    void exchange_candidate(Registers &r) { skip_assignment(r, r.rbx, 0x185aed0); }
     void council_self(Registers &r) {
       if (selectingCouncilOfficer)
         skip_assignment(r, r.r14, 0x17aabca);
@@ -410,6 +412,7 @@ namespace s8::pungun::cities {
                        {0x143d593, {0xf6, 0x81, 0x20, 0x03, 0, 0, 1}, depart_city_candidate},
                        {0x189cc8f, {0xf6, 0x83, 0x20, 0x03, 0, 0, 1}, manual_attack_candidate},
                        {0x189ca63, {0x84, 0x9f, 0x20, 0x03, 0, 0}, manual_city_attack_candidate},
+                       {0x185ae8c, {0x0f, 0xb6, 0x83, 0x24, 0x03, 0, 0}, exchange_candidate},
                        {0x17aabb0, {0x41, 0xf6, 0x86, 0x20, 0x03, 0, 0, 1}, council_self},
                        {0x17aac2b, {0x41, 0xf6, 0x86, 0x20, 0x03, 0, 0, 1}, council_leader},
                        {0x17aaccb, {0xf6, 0x83, 0x20, 0x03, 0, 0, 1}, council_subordinate},
