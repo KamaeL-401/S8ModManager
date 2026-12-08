@@ -46,6 +46,7 @@
     <ClCompile Include="transport_trace.cpp" />
     <ClCompile Include="city_intel.cpp" />
     <ClCompile Include="spy_missions.cpp" />
+    <ClCompile Include="travel_plans.cpp" />
     <ClCompile Include="city_links.cpp" />
     <ClCompile Include="city_map.cpp" />
     <ClCompile Include="city_music.cpp" />

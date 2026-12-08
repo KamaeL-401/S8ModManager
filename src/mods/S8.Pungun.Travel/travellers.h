@@ -8,6 +8,8 @@ struct TravelOfficer {
     bool woman{};
     int force{};
     int spyTarget{},issued{},progress{}; // 0..1000 outward, 1000..2000 homeward
+    int goal{}; // 자율 여행의 저장된 목적지(도시 모드 S8TravelPlan). 진척은 progress 를 같이 쓴다.
+    bool tracked() const {return spyTarget || goal;}
     bool operator==(const TravelOfficer& b) const {
         return id==b.id && home==b.home && woman==b.woman && force==b.force && spyTarget==b.spyTarget && issued==b.issued;
     }
@@ -24,9 +26,9 @@ struct Traveller {
 
     size_t legLength{};
     Traveller(const Field& field,TravelOfficer w,unsigned seed):who(w),
-        road(field,w.spyTarget && w.progress>=1000 && w.progress<2000 ? w.spyTarget : w.home),
+        road(field,w.tracked() && w.progress>=1000 && w.progress<2000 ? (w.spyTarget?w.spyTarget:w.goal) : w.home),
         dice(seed*2654435761u+unsigned(w.id)*40503u){
-        road.follow=false;away=w.spyTarget && w.progress>=1000;
+        road.follow=false;away=w.progress>=1000 && (w.spyTarget || (w.goal && w.progress<2000));
     }
     unsigned roll(unsigned sides){dice=dice*1664525u+1013904223u;return (dice>>16)%sides;}
     bool shown() const {return !road.path.empty() && who.id;}
@@ -35,7 +37,8 @@ struct Traveller {
         const Field& f=road.field;
         if(who.spyTarget) return f.gates[away?who.home:who.spyTarget];
         int goal=who.home;
-        if(!away){
+        if(!away && who.goal && who.progress<1000 && cities[who.goal])goal=who.goal; // 저장된 여정을 잇는다
+        else if(!away){
             std::array<std::pair<float,int>,3> nearby;
             nearby.fill({1e9f,0});
             for(int i=1;i<int(cities.size());++i){
@@ -44,6 +47,7 @@ struct Traveller {
                 if(next<nearby[2]){nearby[2]=next;std::sort(nearby.begin(),nearby.end());}
             }
             goal=nearby[roll(3)].second;
+            if(goal){who.goal=goal;who.progress=0;}
         }
         return goal?f.gates[goal]:-1;
     }
@@ -51,8 +55,9 @@ struct Traveller {
         if(path.empty()){wait=60;return;}
         road.path=std::move(path);
         away=!away;
-        if(who.spyTarget){
-            legLength=road.path.size();
+        if(who.tracked())legLength=road.path.size();
+        // 저장된 진척이 있으면 그만큼 간 자리에서, 처음 보는 자율 여행이면 이미 길을 가던 중으로 시작한다.
+        if(who.tracked() && (who.spyTarget || (who.progress>0 && who.progress<2000))){
             if(std::exchange(fresh,false) && who.progress%1000){
                 road.path.resize(std::max<size_t>(1,legLength-(legLength*(who.progress%1000))/1000));
                 road.at=road.path.back(); road.actor=road.field.xyz[road.at];
@@ -71,7 +76,7 @@ struct Traveller {
         if(halted)return;
         if(road.path.empty()){wait-=dt;return;}
         road.tick(dt*pace);
-        if(who.spyTarget && legLength)
+        if(who.tracked() && legLength)
             who.progress=int((legLength-road.path.size())*1000/legLength)+(away?0:1000);
         if(road.path.empty()){road.gate=0;wait=4+float(roll(12));}
     }

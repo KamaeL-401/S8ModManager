@@ -250,6 +250,7 @@ TravelOfficer travel_officer(uintptr_t world,uintptr_t person,int id){
 std::vector<TravelOfficer> travel_roster(uintptr_t world,uintptr_t player,const std::array<bool,66>& cities,unsigned seed){
     std::vector<std::pair<unsigned,TravelOfficer>> found;
     const auto trip=travel::cities<int(*)(int,int*,int*,int*)>("S8SpyTrip");
+    const auto plan=travel::cities<int(*)(int,int,int*,int*)>("S8TravelPlan");
     for(int id=1;id<=5200;++id){
         const auto person=officer(world,id);
         if(!person)continue;
@@ -262,9 +263,13 @@ std::vector<TravelOfficer> travel_roster(uintptr_t world,uintptr_t player,const 
             continue;
         }
         if(person==player || id>last_officer)continue;
-        const auto candidate=travel_officer(world,person,id);
-        if(candidate.home>0 && candidate.home<int(cities.size()) && cities[candidate.home])
-            found.push_back({(unsigned(id)*2654435761u)^(seed*40503u),candidate});
+        auto candidate=travel_officer(world,person,id);
+        if(candidate.home<=0 || candidate.home>=int(cities.size()) || !cities[candidate.home])continue;
+        // 이번 달 이미 떠난 여정이 있으면 이어 그리고, 명단에서도 먼저 뽑아 같은 사람이 계속 보이게 한다.
+        int goal=0,walked=0;
+        const bool planned=plan && plan(id,candidate.home,&goal,&walked) && goal>0 && goal<int(cities.size()) && cities[goal];
+        if(planned){candidate.goal=goal;candidate.progress=walked;log("plan-resumed",id,goal,walked);}
+        found.push_back({planned?unsigned(id):0x10000u+((unsigned(id)*2654435761u)^(seed*40503u))%0xffff0000u,candidate});
     }
     std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){
         if(bool(a.second.spyTarget)!=bool(b.second.spyTarget))return a.second.spyTarget!=0;
@@ -593,6 +598,23 @@ bool install_road_events(){
         {0x181b0d6,0x1b8b120,reinterpret_cast<uintptr_t>(&arrival_events)}
     });
 }
+// 성문 「외출」(명령 0x5A)은 행동 0x18 이다. 행동 자료 +0x20~+0x24 가 신분별 허용이고(0x17A8660),
+// 재야(신분 10)의 칸 +0x24 만 0 이라 재야 성문에 외출 단추가 없다.
+// 저장을 불러오면 자료가 새로 만들어져 0 으로 돌아가므로 계속 지켜보며 다시 켠다.
+DWORD WINAPI allow_unaffiliated_outing(void*){
+    constexpr int outingAction=0x18;
+    for(;;){
+        const auto game=*reinterpret_cast<uintptr_t*>(base+0x2e98bc8);
+        if(game){
+            const auto action=*reinterpret_cast<uint8_t**>(game+0x5469e0+outingAction*8);
+            if(action && action[8]==outingAction && !action[0x24]){
+                action[0x24]=1;
+                log("unaffiliated-outing-allowed");
+            }
+        }
+        Sleep(100);
+    }
+}
 DWORD WINAPI install(void* self){
     try{
         wchar_t path[MAX_PATH]{};
@@ -650,6 +672,16 @@ DWORD WINAPI install(void* self){
             log(roadEvents?"road-events-ready":"road-events-unavailable");
         }
         log(ok?"ready":"install-error");
+        // 외출 행선지를 모으는 0x181FF60 은 신분 10(재야)이면 곧바로 빈 목록을 돌려준다.
+        constexpr unsigned char unaffiliatedSkip[]{0x0f,0x84,0x31,0x05,0,0};
+        constexpr unsigned char sixNops[]{0x66,0x0f,0x1f,0x44,0,0};
+        if(ok && !memcmp(reinterpret_cast<void*>(base+0x181ffcf),unaffiliatedSkip,sizeof(unaffiliatedSkip))){
+            ok=write_code(base+0x181ffcf,sixNops,sizeof(sixNops));
+            log(ok?"unaffiliated-destinations-allowed":"install-error");
+        }
+        if(ok){
+            if(auto watcher=CreateThread(nullptr,0,allow_unaffiliated_outing,nullptr,0,nullptr))CloseHandle(watcher);
+        }
     }catch(...){log("install-error");}
     return 0;
 }

@@ -544,11 +544,15 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
             }
             static const auto storeSpy=reinterpret_cast<void(*)(int,int,int,int)>(
                 GetProcAddress(GetModuleHandleW(L"S8.Pungun.Cities.dll"),"S8SpyTravelled"));
+            static const auto storePlan=reinterpret_cast<void(*)(int,int,int,int)>(
+                GetProcAddress(GetModuleHandleW(L"S8.Pungun.Cities.dll"),"S8TravelPlanned"));
             for(auto& t:s.travellers){
-                const int before=t.who.progress;
+                const int before=t.who.progress,goal=t.who.goal;
                 t.tick(dt);
                 if(t.who.spyTarget && storeSpy && before!=t.who.progress)
                     storeSpy(t.who.id,t.who.issued,t.who.spyTarget,t.who.progress);
+                else if(!t.who.spyTarget && t.who.goal && t.who.id && storePlan && (before!=t.who.progress || goal==0))
+                    storePlan(t.who.id,t.who.home,t.who.goal,t.who.progress);
             }
             if(s.route.valid() && s.route.wait_for(std::chrono::seconds(0))==std::future_status::ready)
                 s.travellers[s.planning].depart(s.route.get());
