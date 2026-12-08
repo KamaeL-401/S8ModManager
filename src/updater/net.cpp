@@ -33,7 +33,8 @@ constexpr wchar_t get_headers[] = L"Accept: application/vnd.github+json, applica
 
 // GET by default; a POST passes its headers and body and reads every status itself.
 std::expected<Request, std::wstring> open(const std::wstring &url, const wchar_t *method = L"GET",
-                                          const wchar_t *request_headers = get_headers, std::string_view body = {}) {
+                                          const wchar_t *request_headers = get_headers, std::string_view body = {},
+                                          std::istream *dump = nullptr, DWORD dump_bytes = 0) {
     URL_COMPONENTS parts{sizeof(parts)};
     wchar_t host[256]{}, path[2048]{};
     parts.lpszHostName = host;
@@ -64,8 +65,28 @@ std::expected<Request, std::wstring> open(const std::wstring &url, const wchar_t
         return std::unexpected(last_error(L"WinHttpOpenRequest"));
     auto *data = body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char *>(body.data());
     const auto size_of_body = static_cast<DWORD>(body.size());
-    if (!WinHttpSendRequest(result.request.get(), request_headers, static_cast<DWORD>(-1L), data, size_of_body, size_of_body, 0) ||
-        !WinHttpReceiveResponse(result.request.get(), nullptr))
+    if (dump) {
+        DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        if (!WinHttpSetOption(result.request.get(), WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy)))
+            return std::unexpected(last_error(L"첨부 요청 설정"));
+    }
+    if (!WinHttpSendRequest(result.request.get(), request_headers, static_cast<DWORD>(-1L), data, size_of_body, size_of_body + dump_bytes, 0))
+        return std::unexpected(last_error(L"요청"));
+    if (dump) {
+        dump->clear();
+        dump->seekg(0);
+        std::vector<char> buffer(256 * 1024);
+        while (dump_bytes > 0) {
+            const auto count = (std::min)(dump_bytes, static_cast<DWORD>(buffer.size()));
+            if (!dump->read(buffer.data(), count))
+                return std::unexpected(std::wstring(L"선택한 덤프를 읽지 못했습니다."));
+            DWORD written = 0;
+            if (!WinHttpWriteData(result.request.get(), buffer.data(), count, &written) || written != count)
+                return std::unexpected(last_error(L"덤프 전송"));
+            dump_bytes -= count;
+        }
+    }
+    if (!WinHttpReceiveResponse(result.request.get(), nullptr))
         return std::unexpected(last_error(L"요청"));
 
     DWORD size = sizeof(result.status);
@@ -101,9 +122,7 @@ std::expected<std::vector<std::uint8_t>, std::wstring> http_get(const std::wstri
     }
 }
 
-std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, const std::string &body) {
-    constexpr wchar_t headers[] = L"Content-Type: application/json; charset=utf-8\r\nX-S8-Client: S8ModManager\r\n";
-    auto request = open(url, L"POST", headers, body);
+static std::expected<HttpReply, std::wstring> post_reply(std::expected<Request, std::wstring> request) {
     if (!request)
         return std::unexpected(request.error());
     HttpReply reply{static_cast<int>(request->status), {}};
@@ -118,6 +137,19 @@ std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, c
             return std::unexpected(std::wstring(L"응답이 너무 큽니다."));
         reply.body.append(buffer, read);
     }
+}
+
+std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, const std::string &body) {
+    return post_reply(open(url, L"POST", L"Content-Type: application/json; charset=utf-8\r\nX-S8-Client: S8ModManager\r\n", body));
+}
+
+std::expected<HttpReply, std::wstring> http_post_dump(const std::wstring &url, const std::string &report,
+                                                       std::istream &dump, std::uint64_t size) {
+    if (report.size() > 80000 || size == 0 || size > 96ull * 1024 * 1024)
+        return std::unexpected(std::wstring(L"신고 또는 덤프 크기가 전송 범위를 벗어났습니다."));
+    const auto headers = L"Content-Type: application/octet-stream\r\nX-S8-Client: S8ModManager\r\nX-Report-Bytes: " +
+                         std::to_wstring(report.size()) + L"\r\n";
+    return post_reply(open(url, L"POST", headers.c_str(), report, &dump, static_cast<DWORD>(size)));
 }
 
 std::expected<void, std::wstring> http_download(const std::wstring &url, const std::filesystem::path &file,

@@ -24,6 +24,7 @@
     <IntDir>$(MSBuildThisFileDirectory)..\out\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup>
+    <ClCompile><AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)..\third_party\nlohmann_json\single_include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
     <Link><AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -31,6 +32,9 @@
     <ClCompile Include="battle_ai_geometry_tests.cpp" />
     <ClCompile Include="mod_save_tests.cpp" />
     <ClCompile Include="mod_registry_tests.cpp" />
+    <ClCompile Include="release_channel_tests.cpp" />
+    <ClCompile Include="..\src\updater\release_channel.cpp" />
+    <ClCompile Include="..\src\updater\manifest.cpp" />
     <ClCompile Include="..\src\scripting\mod_registry.cpp" />
     <ClCompile Include="game_files_tests.cpp" />
     <ClCompile Include="koei_archive_tests.cpp" />

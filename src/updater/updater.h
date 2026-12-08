@@ -1,9 +1,12 @@
 #pragma once
 
+#include "../domain/package_version.h"
+
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <iosfwd>
 #include <memory>
 #include <optional>
 #include <span>
@@ -17,10 +20,7 @@
 // and writes them over the game folder before the game starts.
 namespace s8::updater {
 
-struct Version {
-    int major = 0, minor = 0, patch = 0;
-    auto operator<=>(const Version &) const = default;
-};
+using Version = s8::PackageVersion;
 std::optional<Version> parse_version(std::string_view text);
 std::string to_string(const Version &version);
 
@@ -64,6 +64,8 @@ struct HttpReply {
 };
 // Any status comes back as a reply; only a failure to talk to the server is an error.
 std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, const std::string &body);
+std::expected<HttpReply, std::wstring> http_post_dump(const std::wstring &url, const std::string &report,
+                                                       std::istream &dump, std::uint64_t size);
 
 // --- verify.cpp (Windows CNG)
 bool verify_signature(std::span<const std::uint8_t> data, std::span<const std::uint8_t> signature);
@@ -73,11 +75,15 @@ std::string sha256_text(std::string_view text); // lower-case hex, empty on fail
 // --- manifest.cpp
 std::expected<Manifest, std::wstring> parse_manifest(std::span<const std::uint8_t> bytes);
 struct ReleaseAssets {
+    bool prerelease = false;
     std::wstring tag;
     std::wstring manifest_url, signature_url;
     std::vector<std::pair<std::string, std::wstring>> assets; // name -> download url
 };
 std::expected<ReleaseAssets, std::wstring> parse_release(std::span<const std::uint8_t> bytes);
+std::optional<Manifest> fetch_signed_release(const std::wstring &url, ReleaseAssets &release);
+std::expected<void, std::wstring> select_release_channel(const std::filesystem::path &game, Manifest &catalog,
+                                                        ReleaseAssets &assets);
 // Our installed mods' versions and engine API, read from scripts\mods\<id>\mod.json.
 struct Installed {
     std::string id;

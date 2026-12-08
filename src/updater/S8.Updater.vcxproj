@@ -28,8 +28,11 @@
     <ClCompile Include="entry.cpp" />
     <ClCompile Include="net.cpp" />
     <ClCompile Include="report.cpp" />
+    <ClCompile Include="report_dump.cpp" />
+    <ClInclude Include="report_dump.h" />
     <ClCompile Include="verify.cpp" />
     <ClCompile Include="manifest.cpp" />
+    <ClCompile Include="release_channel.cpp" />
     <ClCompile Include="apply.cpp" />
     <ClCompile Include="dialog.cpp" />
     <ClCompile Include="launcher_ui.cpp" />

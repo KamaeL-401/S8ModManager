@@ -43,27 +43,10 @@ std::optional<json> read_json(const std::filesystem::path &file) {
 } // namespace
 
 std::optional<Version> parse_version(std::string_view text) {
-    Version version;
-    int *parts[] = {&version.major, &version.minor, &version.patch};
-    std::size_t index = 0;
-    const char *at = text.data(), *end = text.data() + text.size();
-    for (auto *part : parts) {
-        const auto [next, error] = std::from_chars(at, end, *part);
-        if (error != std::errc{} || *part < 0)
-            return std::nullopt;
-        at = next;
-        if (++index < 3) {
-            if (at == end || *at != '.')
-                return std::nullopt;
-            ++at;
-        }
-    }
-    return at == end ? std::optional(version) : std::nullopt;
+    return parse_package_version(text);
 }
 
-std::string to_string(const Version &version) {
-    return std::to_string(version.major) + '.' + std::to_string(version.minor) + '.' + std::to_string(version.patch);
-}
+std::string to_string(const Version &version) { return version.string(); }
 
 std::expected<Manifest, std::wstring> parse_manifest(std::span<const std::uint8_t> bytes) {
     const auto value = json::parse(bytes.begin(), bytes.end(), nullptr, false);
@@ -104,6 +87,7 @@ std::expected<ReleaseAssets, std::wstring> parse_release(std::span<const std::ui
     if (value.is_discarded() || !value.is_object() || !value.contains("assets"))
         return std::unexpected(std::wstring(L"릴리스 응답 형식이 다릅니다."));
     ReleaseAssets release;
+    release.prerelease = value.value("prerelease", false);
     release.tag = widen(value.value("tag_name", std::string{}));
     for (const auto &asset : value["assets"]) {
         const auto name = asset.value("name", std::string{});

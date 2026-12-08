@@ -1,10 +1,12 @@
 #include "updater.h"
+#include "report_dump.h"
 
 #include <nlohmann/json.hpp>
 
 #include <winevt.h>
 
 #include <fstream>
+#include <format>
 #include <regex>
 #include <thread>
 
@@ -21,9 +23,10 @@ using json = nlohmann::json;
 constexpr wchar_t report_url[] = L"https://s8-bug-report.s8modmanager.workers.dev/report";
 constexpr std::size_t log_tail_bytes = 24000; // the relay keeps at most this much of each log
 constexpr int min_text = 5;
+constexpr std::uint64_t max_dump_bytes = 96 * 1024 * 1024;
 
 constexpr wchar_t report_class[] = L"S8BugReport";
-constexpr int id_text = 401, id_preview = 402, id_send = 403, id_cancel = 404;
+constexpr int id_text = 401, id_preview = 402, id_send = 403, id_cancel = 404, id_dump = 405;
 constexpr UINT sent_message = WM_APP + 21;
 
 std::wstring from_utf8(std::string_view text) {
@@ -104,47 +107,90 @@ std::wstring with_crlf(const std::wstring &text) {
 // Windows' own record of the game ending badly (1000 crash, 1002 "not responding"), from the
 // last three days: it also covers a crash before the manager loaded and a kill after a hang.
 constexpr int max_windows_events = 5;
-constexpr std::size_t windows_event_chars = 360;
 constexpr std::size_t windows_events_reserve = 3000; // bytes taken from mod_manager.log's tail for these
 
-std::wstring windows_events() {
+std::wstring windows_events(const fs::path &game) {
     const EVT_HANDLE query = EvtQuery(nullptr, L"Application",
-                                      L"*[System[(EventID=1000 or EventID=1002) and "
+                                      L"*[System[((EventID=1000 and Provider[@Name='Application Error']) or "
+                                      L"(EventID=1002 and Provider[@Name='Application Hang'])) and "
                                       L"TimeCreated[timediff(@SystemTime) <= 259200000]]]",
                                       EvtQueryChannelPath | EvtQueryReverseDirection);
     if (!query)
-        return {};
+        return std::format(L"Windows 오류 기록 조회 실패 ({})\n", GetLastError());
+    LPCWSTR fields[]{L"Event/System/EventID", L"Event/System/TimeCreated/@SystemTime",
+                     L"Event/EventData/Data[@Name='AppName']", L"Event/EventData/Data[@Name='ModuleName']",
+                     L"Event/EventData/Data[@Name='ExceptionCode']", L"Event/EventData/Data[@Name='FaultingOffset']",
+                     L"Event/EventData/Data[@Name='ProcessId']", L"Event/EventData/Data[@Name='AppPath']"};
+    const auto context = EvtCreateRenderContext(static_cast<DWORD>(std::size(fields)), fields, EvtRenderContextValues);
+    if (!context) {
+        const auto error = GetLastError();
+        EvtClose(query);
+        return std::format(L"Windows 오류 필드 조회 실패 ({})\n", error);
+    }
     std::wstring text;
     int found = 0;
     EVT_HANDLE events[16]{};
     DWORD returned = 0;
-    while (found < max_windows_events && EvtNext(query, 16, events, 0, 0, &returned)) {
+    DWORD failure = ERROR_SUCCESS;
+    const auto executable = (game / L"SAN8RPK.exe").wstring();
+    while (found < max_windows_events) {
+        if (!EvtNext(query, 16, events, INFINITE, 0, &returned)) {
+            if (GetLastError() != ERROR_NO_MORE_ITEMS)
+                failure = GetLastError();
+            break;
+        }
         for (DWORD index = 0; index < returned; ++index) {
-            DWORD used = 0;
-            std::wstring message(4096, L'\0');
-            const bool formatted = EvtFormatMessage(nullptr, events[index], 0, 0, nullptr, EvtFormatMessageEvent,
-                                                    static_cast<DWORD>(message.size()), message.data(), &used);
+            DWORD used = 0, count = 0;
+            std::vector<EVT_VARIANT> values(64);
+            auto render = [&] { return EvtRender(context, events[index], EvtRenderEventValues,
+                static_cast<DWORD>(values.size() * sizeof(EVT_VARIANT)), values.data(), &used, &count); };
+            BOOL ok = render();
+            if (!ok && GetLastError() == ERROR_INSUFFICIENT_BUFFER && used < 1024 * 1024) {
+                values.resize((used + sizeof(EVT_VARIANT) - 1) / sizeof(EVT_VARIANT));
+                ok = render();
+            }
+            if (!ok)
+                failure = GetLastError();
             EvtClose(events[index]);
-            if (!formatted || found >= max_windows_events)
+            if (!ok || count != std::size(fields) || found >= max_windows_events)
                 continue;
-            message.resize(used ? used - 1 : 0);
-            if (message.find(L"SAN8RPK") == std::wstring::npos)
+            auto field = [&](int i) -> const wchar_t * {
+                return values[i].Type == EvtVarTypeString && values[i].StringVal ? values[i].StringVal : L"";
+            };
+            if (_wcsicmp(field(2), L"SAN8RPK.exe") || (*field(7) && _wcsicmp(field(7), executable.c_str())))
                 continue;
-            std::replace(message.begin(), message.end(), L'\r', L' ');
-            std::replace(message.begin(), message.end(), L'\n', L' ');
-            text += message.substr(0, windows_event_chars) + L"\n";
+            auto number = [&](int index) -> std::wstring {
+                const auto &value = values[index];
+                switch (value.Type) {
+                case EvtVarTypeUInt32:
+                case EvtVarTypeHexInt32: return std::format(L"0x{:X}", value.UInt32Val);
+                case EvtVarTypeUInt64:
+                case EvtVarTypeHexInt64: return std::format(L"0x{:X}", value.UInt64Val);
+                default: return *field(index) ? field(index) : L"미기록";
+                }
+            };
+            const ULARGE_INTEGER ticks{.QuadPart = values[1].FileTimeVal};
+            const FILETIME ft{ticks.LowPart, ticks.HighPart};
+            SYSTEMTIME utc{};
+            FileTimeToSystemTime(&ft, &utc);
+            text += std::format(L"{:04}-{:02}-{:02} {:02}:{:02}:{:02} UTC 이벤트 {} PID {} 모듈 {} 예외 {} 오프셋 {}\n",
+                utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond, values[0].UInt16Val,
+                number(6), fs::path(field(3)).filename().wstring(), number(4), number(5));
             ++found;
         }
     }
     EvtClose(query);
-    return text.empty() ? text : L"----- 윈도우 오류 기록(최근 3일, 최신순) -----\n" + text + L"-----\n";
+    EvtClose(context);
+    if (failure)
+        text += std::format(L"Windows 오류 기록 일부 조회 실패 ({})\n", failure);
+    return L"Windows 오류 기록 (최근 3일)\n" + (text.empty() ? L"일치하는 이벤트 없음\n" : text);
 }
 
 // 같은 사람이 보낸 신고끼리 묶으려고 스팀 번호를 해시해 붙인다. 원래 번호는 보내지 않는다.
 // 스팀이 기록한 로그인 계정(레지스트리 ActiveUser)을 읽어 64비트 번호로 바꾼 뒤 소금을 섞어 SHA-256 앞 16자만 쓴다.
 std::string reporter_tag() {
     DWORD account = 0, size = sizeof(account);
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"ActiveUser", RRF_RT_REG_DWORD,
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\Valve\Steam\ActiveProcess", L"ActiveUser", RRF_RT_REG_DWORD,
                      nullptr, &account, &size) != ERROR_SUCCESS || account == 0)
         return {};
     const auto steam_id = 76561197960265728ull + account;
@@ -158,11 +204,12 @@ struct Report {
     std::vector<std::string> mods;
     std::vector<std::pair<std::string, std::wstring>> logs; // name -> masked text
     bool busy = false;
+    ReportDump dump;
+    HWND attach = nullptr;
 };
 Report *report = nullptr;
 
 void read_report(Report &state, const fs::path &game) {
-    state.reporter = reporter_tag();
     std::error_code error;
     for (const auto &entry : fs::directory_iterator(game / L"scripts" / L"mods", error)) {
         std::ifstream in(entry.path() / L"mod.json", std::ios::binary);
@@ -179,12 +226,26 @@ void read_report(Report &state, const fs::path &game) {
     const std::pair<const char *, fs::path> files[] = {{"mod_manager.log", game / L"scripts" / L"mod_manager.log"},
                                                        {"update.log", game / L"scripts" / L"update" / L"update.log"}};
     // The relay keeps the start of each log, so Windows' record goes first and the tail shrinks for it.
-    const auto events = windows_events();
+    state.reporter = reporter_tag();
+    state.dump = recent_game_dump(game);
+    const auto events = windows_events(game) + L"최근 게임 덤프: " +
+        (state.dump.file ? state.dump.summary : L"최근 3일간 읽을 수 있는 일치 파일 없음") + L"\n";
+    std::wstring chronicle = L"[전투단 창설 진단]\n";
+    const auto folder = game / L"scripts" / L"mods" / L"s8.pungun";
+    for (const auto *relative : {L"S8.Titles.dll", L"assets/data/technique-facilities.json",
+                                 L"assets/data/battle-groups.json", L"assets/data/battle-group-story.json"}) {
+        std::error_code ec;
+        const auto size = fs::file_size(folder / relative, ec);
+        chronicle += fs::path(relative).filename().wstring() + L" " +
+            (ec ? L"확인 불가" : std::to_wstring(size) + L"바이트") + L"\n";
+    }
+    auto history = log_tail(game / L"scripts" / L"chronicle-1100.log", 3072);
+    chronicle += history.empty() ? L"연의전 등록·목록 기록 없음\n" : history + L"\n";
     for (const auto &[name, file] : files) {
         const bool first = &file == &files[0].second;
-        auto text = log_tail(file, first && !events.empty() ? log_tail_bytes - windows_events_reserve : log_tail_bytes);
+        auto text = log_tail(file, first ? log_tail_bytes - windows_events_reserve - to_utf8(chronicle).size() : log_tail_bytes);
         if (first)
-            text = events + text;
+            text = chronicle + events + text;
         if (!text.empty())
             state.logs.emplace_back(name, mask(std::move(text)));
     }
@@ -225,11 +286,13 @@ void on_send(Report &state) {
     json body{{"text", to_utf8(mask(text))}, {"manager", state.manager}, {"reporter", state.reporter}, {"mods", state.mods}, {"logs", json::array()}};
     for (const auto &[name, log] : state.logs)
         body["logs"].push_back({{"name", name}, {"text", to_utf8(log)}});
+    const bool attach = SendMessageW(state.attach, BM_GETCHECK, 0, 0) == BST_CHECKED && state.dump.file;
     state.busy = true;
+    EnableWindow(state.attach, FALSE);
     EnableWindow(state.send, FALSE);
     SetWindowTextW(state.send, L"보내는 중…");
-    std::thread([window = state.window, payload = body.dump()] {
-        const auto reply = http_post_json(report_url, payload);
+    std::thread([window = state.window, payload = body.dump(), dump = attach ? state.dump : ReportDump{}] {
+        const auto reply = dump.file ? http_post_dump(report_url, payload, *dump.file, dump.size) : http_post_json(report_url, payload);
         auto *message = new std::wstring(reply ? sent_text(*reply) : L"보내지 못했습니다.\n" + reply.error());
         log(L"버그 신고: " + *message);
         PostMessageW(window, sent_message, reply && reply->status == 200, reinterpret_cast<LPARAM>(message));
@@ -255,6 +318,7 @@ LRESULT CALLBACK report_procedure(HWND window, UINT message, WPARAM wparam, LPAR
             DestroyWindow(window);
         else {
             EnableWindow(state.send, TRUE);
+            EnableWindow(state.attach, state.dump.file && state.dump.size <= max_dump_bytes);
             SetWindowTextW(state.send, L"보내기");
         }
         return 0;
@@ -317,7 +381,7 @@ void open_report(HWND owner) {
     state.owner = owner;
     read_report(state, game_folder());
 
-    constexpr int width = 640, height = 690;
+    constexpr int width = 640, height = 720;
     RECT owner_rect{};
     GetWindowRect(owner, &owner_rect);
     state.window = CreateWindowExW(WS_EX_DLGMODALFRAME, report_class, L"버그 신고", WS_CAPTION | WS_SYSMENU,
@@ -343,14 +407,19 @@ void open_report(HWND owner) {
     control(state.window, L"EDIT", preview(state).c_str(),
             ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_HSCROLL | WS_BORDER, {12, 200, inner, 240},
             id_preview);
+    state.attach = control(state.window, L"BUTTON",
+            state.dump.size > max_dump_bytes ? L"원본 덤프가 96 MiB를 초과하여 요약만 전송합니다" :
+            L"위 덤프 원본도 개발자에게 비공개 전송 (게임 프로세스 메모리 포함)",
+            BS_AUTOCHECKBOX | WS_TABSTOP, {12, 443, inner, 26}, id_dump);
+    EnableWindow(state.attach, state.dump.file && state.dump.size <= max_dump_bytes);
     // 개인정보 수집·이용과 국외 이전 고지. 「보내기」가 동의다.
     control(state.window, L"STATIC",
             L"「보내기」를 누르면 위의 글·모드 목록·로그·신고자 구분 값(스팀 번호를 되돌릴 수 없게 바꾼 값)을 버그를 고치는 데 쓰도록 보내는 데 동의하는 것입니다.\n"
-            L"내용은 미국의 클라우드플레어 서버를 거쳐 깃허브(KamaeL-401/S8ModManager) 이슈로 누구나 볼 수 있게 "
-            L"올라가며, 지울 때까지 남습니다.\n"
+            L"글과 로그 요약은 미국의 클라우드플레어 서버를 거쳐 깃허브(KamaeL-401/S8ModManager) 이슈로 누구나 볼 수 있게 "
+            L"올라가며, 지울 때까지 남습니다. 선택한 덤프 원본은 클라우드플레어 비공개 저장소에 보관합니다.\n"
             L"보낼 때의 IP 주소는 너무 잦은 신고를 막는 데만 잠깐 쓰고 저장하지 않습니다.\n"
             L"지우고 싶으시면 이슈 번호와 함께 카페 쪽지로 알려 주십시오.",
-            SS_LEFT, {12, 450, inner, 140});
+            SS_LEFT, {12, 478, inner, 140});
     state.send = control(state.window, L"BUTTON", L"보내기", BS_DEFPUSHBUTTON | WS_TABSTOP, {width - 236, height - 80, 100, 30}, id_send);
     control(state.window, L"BUTTON", L"취소", BS_PUSHBUTTON | WS_TABSTOP, {width - 128, height - 80, 100, 30}, id_cancel);
     EnableWindow(owner, FALSE);

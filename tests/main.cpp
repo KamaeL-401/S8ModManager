@@ -3,6 +3,7 @@
 #include <crtdbg.h>
 
 void mod_selection();
+void release_channels();
 void battle_ai_geometry();
 void game_files();
 void koei_archive();
@@ -21,6 +22,7 @@ int main() {
   _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
   _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
   mod_selection();
+  release_channels();
   battle_ai_geometry();
   game_files();
   koei_archive();
