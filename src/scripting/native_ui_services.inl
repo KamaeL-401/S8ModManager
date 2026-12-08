@@ -270,6 +270,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_soldier_type_service(operation, target, argument))
     return result;
+  if (const auto result = invoke_wind_officer_service(operation, target))
+    return result;
   if (const auto result = invoke_domestic_gain_service(operation, target, argument))
     return result;
   if (const auto result = invoke_base_defense_service(operation, target, argument))
@@ -306,6 +308,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return exchange_command(target, argument, data, bytes);
   if (operation == Operation::StartPractice)
     return start_practice(target, argument);
+  if (operation == Operation::SceneDuel)
+    return scene_duel(target);
   if (operation == Operation::PlayEventTalkWaiting)
     return target && target <= UINT16_MAX ? play_event_talk_waiting(static_cast<std::uint16_t>(target), static_cast<std::uint64_t>(argument), data, bytes)
                                           : static_cast<std::int64_t>(Status::InvalidApi);

@@ -130,7 +130,7 @@ namespace s8::scripting {
     CouncilRecruitmentReported,
     // 출진 부대 상세 화면에서 부대장 이름 아래 전투단 명판을 눌렀다: owner = 부대장 무장 번호.
     BattleGroupPlaqueClicked,
-    // 플레이어가 연의전 화면에서 모드 연의전 사건(SetChronicleEvent)을 실행했다: owner = 칸(0~4). 사건은 이미 완료로
+    // 플레이어가 연의전 화면에서 모드 연의전 사건(SetChronicleEvent)을 실행했다: owner = 칸(0~16). 사건은 이미 완료로
     // 적혔다. 이 안에서 창을 띄울 수 있다.
     ChronicleEventRun,
     ChronicleSceneClosed,
@@ -378,15 +378,15 @@ namespace s8::scripting {
     // bit 2 appends one NUL-terminated result preview. Kind at bits 8..15, description GameMsg key at bits 32..63.
     // An empty payload clears the owner's slot. Native completion precedes ChronicleEventRun.
     SetChronicleEvent,
-    // 모드 연의전 사건 칸(target 0~4)이 완료됐는가: 1 완료, 0 아님.
+    // 모드 연의전 사건 칸(target 0~16)이 완료됐는가: 1 완료, 0 아님.
     ReadChronicleEventDone,
-    // 모드 연의전 사건 칸(target 0~4)의 완료를 지워 다시 실행할 수 있게 한다. 다음에 연의전 목록을 만들 때 적용된다.
+    // 모드 연의전 사건 칸(target 0~16)의 완료를 지워 다시 실행할 수 있게 한다. 다음에 연의전 목록을 만들 때 적용된다.
     RearmChronicleEvent,
     // ABI-compatible named-speaker modal pages: the payload is [left, right, side, speaker, face, length, text...] (u16).
     // Queue from ChronicleEventRun, Resume, or the current dialog's Closing. Returns on scheduling.
     PlayEventTalk,
     PlayChronicleScene,
-    // 연의전 결과창(원작이 장면 끝에 띄우는 것). target = SDK 가 준 UI 번호, argument = 칸(0~4),
+    // 연의전 결과창(원작이 장면 끝에 띄우는 것). target = SDK 가 준 UI 번호, argument = 칸(0~16),
     // data = 널로 끝나는 UTF-16 줄들(1~16줄, 줄당 279자). 닫히면 ChronicleSceneClosed(owner, 1).
     ShowChronicleResult,
     // 모드 각본이 도는 동안 연의전 화면이 목록으로 돌아가지 않게 붙든다: target = 칸, argument 1 붙듦·0 놓음.
@@ -431,7 +431,12 @@ namespace s8::scripting {
     // 임무 공적(야간 정산). target 장수 번호, argument 아래 2비트 동작, 위는 값:
     // 0 읽기 → (임무 << 16) | 실적 합(0~0xFFFF), 1 정산(값 = 이미 정산한 합) → 이번에 오른 공적,
     // 2 공적 빼기(값만큼) → 0.
-    DutyMerit
+    DutyMerit,
+    // 혼인 전용 장수 4034~4040·4052~4059 의 이름·성별·얼굴·능력·생몰년을 쓴다. target 지금 연도. 결과는 쓴 장수 수.
+    WriteWindOfficers,
+    // 원작 장면 명령 800(0x1BB7910)으로 주인공과 target 의 단기접전을 대사 도중에 연다. 게임 작업 안에서만.
+    // 결과 1 이김, 2 짐, 3 무승부, 10 이상은 못 엶(10 작업 없음, 11 장면기 없음, 12 안 열림).
+    SceneDuel
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

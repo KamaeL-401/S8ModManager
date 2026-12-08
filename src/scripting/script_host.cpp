@@ -36,7 +36,7 @@ namespace {
 
   // Mod calls are serialized by the native dispatch scope. Store manifest IDs,
   // since a settings rescan moves and reorders LoadedMod objects.
-  std::array<std::string, 5> chronicle_owners;
+  std::array<std::string, 68> chronicle_owners;  // 연의전 17칸 × 기·승·전·결
 
   std::int64_t invoke_chronicle(Operation operation, std::uint64_t slot, std::int64_t argument,
                                 void *data, std::uint32_t bytes) {

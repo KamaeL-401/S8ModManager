@@ -270,7 +270,9 @@ internal enum Operation
     MoveItem,
     AskTalkChoice,
     NightWorkDecide,
-    DutyMerit
+    DutyMerit,
+    WriteWindOfficers,
+    SceneDuel
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -330,7 +332,8 @@ public static unsafe class Native
             Operation.SetOfficerPrivates or Operation.ReadWorkGain or Operation.ReadCityWorkBalance or
             Operation.ReadOfficerSalary or Operation.SetWorkOrder or Operation.ReadWorkOrderLimit or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
-            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea
+            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea or
+            Operation.WriteWindOfficers
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
             Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,

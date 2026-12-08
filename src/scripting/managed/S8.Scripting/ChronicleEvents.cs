@@ -12,7 +12,8 @@ public enum ChronicleKind : byte
     Ending = 7,   // 종극
 }
 
-public sealed record ChronicleCondition(string Text, bool Met);
+// Hidden: 화면에 안 나오는 선행 조건. 못 채우면 사건이 미발생으로 남는다(원작 혼인 연의전의 숨은 조건).
+public sealed record ChronicleCondition(string Text, bool Met, bool Hidden = false);
 
 /// <summary>One illustrated-tale group and its event. Description is a GameMsg key.
 /// Representatives are up to three officer IDs in display order. The deadline month is inclusive.
@@ -21,6 +22,8 @@ public sealed record ChronicleDefinition(ChronicleKind Kind, string GroupTitle, 
     uint Description = 0, IReadOnlyList<ushort>? Representatives = null, GameDate? Deadline = null,
     string? ResultPreview = null)
 {
+    /// <summary>사건 제목 아래 설명 줄(150자까지). 있으면 Description 키 대신 쓴다.</summary>
+    public string? Summary { get; init; }
     public IReadOnlyList<ChronicleCondition>? Conditions { get; init; }
 }
 
@@ -29,10 +32,17 @@ public sealed record ChronicleDefinition(ChronicleKind Kind, string GroupTitle, 
 // 그 안에서 창을 띄워 연출을 이어 간다. 판을 불러오면 다시 등록해야 한다(칸 내용은 판에 남지 않는다).
 public static unsafe class ChronicleEvents
 {
-    public const int Slots = 5;
+    // 방금 닫힌 연의전 장면 안 질문의 답(0 첫째, 1 둘째, -1 질문 없음). ChronicleScene.Answer 가 읽는다.
+    internal static int LastSceneAnswer = -1;
+    // 연의전 칸 17개, 칸마다 단계(사건) 넷까지. 아래 메서드의 slot 은 「단위」 = 칸 × Stages + 단계다(사건 번호 1100 + 단위).
+    public const int Slots = 17;
+    public const int Stages = 4;
+    public const int Units = Slots * Stages;
+    public static int Unit(int slot, int stage = 0) => slot is >= 0 and < Slots && stage is >= 0 and < Stages
+        ? slot * Stages + stage : throw new ArgumentOutOfRangeException(nameof(slot));
 
-    // 칸마다 이번 실행이 확인창의 「결과」(연출 건너뛰기)였는가. 실행 알림이 적고 ChronicleScript 가 실행을 시작할 때 꺼내 간다.
-    private static readonly bool[] resultOnly = new bool[Slots];
+    // 단위마다 이번 실행이 확인창의 「결과」(연출 건너뛰기)였는가. 실행 알림이 적고 ChronicleScript 가 실행을 시작할 때 꺼내 간다.
+    private static readonly bool[] resultOnly = new bool[Units];
     internal static void MarkResultOnly(int slot, bool value) => resultOnly[slot] = value;
     internal static bool TakeResultOnly(int slot)
     {
@@ -62,6 +72,9 @@ public static unsafe class ChronicleEvents
             return false;
         ushort[] officers = definition.Representatives?.ToArray() ?? [];
         string preview = definition.ResultPreview ?? "";
+        string summary = definition.Summary ?? "";
+        if (summary.Length > 150 || summary.Any(char.IsControl))
+            return false;
         if (officers.Length > 3 || officers.Any(id => id is 0 or > 5200) ||
             officers.Distinct().Count() != officers.Length ||
             preview.Length > 150 || preview.Any(c => char.IsControl(c) && c != '\n') ||
@@ -76,7 +89,8 @@ public static unsafe class ChronicleEvents
         available &= conditions.All(c => c.Met);
         const int header = 6;
         int titleEnd = header + definition.GroupTitle.Length + definition.Title.Length + 2;
-        var data = new char[titleEnd + (preview.Length == 0 ? 0 : preview.Length + 1) + conditions.Sum(c => c.Text.Length + 2)];
+        var data = new char[titleEnd + (preview.Length == 0 ? 0 : preview.Length + 1) + (summary.Length == 0 ? 0 : summary.Length + 1) +
+                            conditions.Sum(c => c.Text.Length + 2)];
         data[0] = (char)1;
         for (int i = 0; i < officers.Length; ++i)
             data[1 + i] = (char)officers[i];
@@ -91,11 +105,17 @@ public static unsafe class ChronicleEvents
             argument |= 4L;
         }
         int cursor = titleEnd + (preview.Length == 0 ? 0 : preview.Length + 1);
+        if (summary.Length != 0)
+        {
+            summary.CopyTo(0, data, cursor, summary.Length);
+            cursor += summary.Length + 1;
+            argument |= 0x10L;
+        }
         if (conditions.Length != 0)
             argument |= 8L;
         foreach (var condition in conditions)
         {
-            data[cursor++] = condition.Met ? (char)1 : (char)0;
+            data[cursor++] = (char)((condition.Met ? 1 : 0) | (condition.Hidden ? 2 : 0));
             condition.Text.CopyTo(0, data, cursor, condition.Text.Length);
             cursor += condition.Text.Length + 1;
         }
@@ -104,7 +124,7 @@ public static unsafe class ChronicleEvents
     }
 
     private static bool ValidTitles(int slot, string group, string title) =>
-        slot is >= 0 and < Slots && group is { Length: > 0 and <= 64 } && title is { Length: > 0 and <= 64 } &&
+        slot is >= 0 and < Units && group is { Length: > 0 and <= 64 } && title is { Length: > 0 and <= 64 } &&
         !group.Contains('\0') && !title.Contains('\0');
 
     // 칸을 비운다. 연의전 목록에서 다음에 만들 때 빠진다.

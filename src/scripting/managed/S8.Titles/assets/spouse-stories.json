@@ -1,0 +1,2569 @@
+{
+  "spouses": [
+    {
+      "id": 4054,
+      "slot": 2,
+      "group": "떠돌이 여검객",
+      "stat": "Strength",
+      "fame": "Martial",
+      "regions": [
+        2
+      ],
+      "extra": [
+        "duel"
+      ],
+      "ki": {
+        "title": "여검객이 주점에서 승부를 청한다",
+        "scenes": [
+          {
+            "place": "Tavern",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "소문 들었소? 이 근방에 솜씨 좋은 여검객이 나타났다는데."
+              },
+              {
+                "who": "other",
+                "text": "주점에서 행패 부리던 취객을 한 방에 눕혔다더군."
+              },
+              {
+                "who": "hero",
+                "text": "여검객이라고요. 솜씨가 대단한가 보군요."
+              },
+              {
+                "who": "other",
+                "text": "힘을 시험하러 여기저기 다닌다던데, 멀리는 안 갔을 거요."
+              },
+              {
+                "who": "other",
+                "text": "마주치거든 조심하시구려."
+              },
+              {
+                "who": "hero",
+                "text": "충고 고맙습니다."
+              }
+            ]
+          },
+          {
+            "place": "Tavern",
+            "music": "MartialTraining",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "흥, 별것 아니잖아. 그 정도 솜씨로 내 상대가 되겠어?"
+              },
+              {
+                "who": "spouse",
+                "text": "이 고장에도 쓸 만한 사람은 없나 보네."
+              },
+              {
+                "who": "hero",
+                "text": "(소문으로 듣던 여검객이다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "거기, 방금 내 칼을 눈여겨봤지? 나는 {name}. 진짜 무인을 찾아 여행하는 중이야."
+              },
+              {
+                "who": "hero",
+                "text": "솜씨는 잘 봤습니다. 한 수 청하는 겁니까?"
+              },
+              {
+                "who": "spouse",
+                "text": "술집 바닥에서 칼을 뽑을 순 없지. 한 달쯤 뒤 밤, 이 도시 성문 앞에서 기다릴게."
+              },
+              {
+                "who": "hero",
+                "text": "좋습니다. 그날 성문 앞에서 뵙지요."
+              }
+            ]
+          }
+        ]
+      },
+      "seung": {
+        "title": "여검객과 성문 앞에서 칼을 맞댄다",
+        "scenes": [
+          {
+            "place": "GateNight",
+            "music": "MartialTraining",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "왔네. 도망갈 줄 알았는데."
+              },
+              {
+                "who": "hero",
+                "text": "약속은 지키는 편이라서요."
+              },
+              {
+                "who": "spouse",
+                "text": "말은 필요 없어. 칼이나 빼."
+              },
+              {
+                "who": "hero",
+                "text": "칼부터 뽑는 까닭이 궁금하긴 합니다."
+              },
+              {
+                "who": "spouse",
+                "text": "(칼자루에서 손을 떼지 않은 채 잠시 말이 없다.)"
+              }
+            ]
+          }
+        ],
+        "caption": "{name}이(가) 칼자루에 손을 얹은 채 기다린다. 어떻게 하시겠습니까?",
+        "options": [
+          {
+            "label": "정면으로 겨룬다",
+            "help": "말 대신 칼로 {name}의 실력을 받아 낸다.",
+            "scenes": [
+              {
+                "place": "GateNight",
+                "music": "WarriorFinale",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "좋습니다. 먼저 들어오세요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "그래야지! 간다!"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "(칼날이 부딪치며 불꽃이 튄다. 한참 합을 주고받았다.)"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "하아, 하아……. 이 정도로 받아 내다니."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "오늘은 여기까지야. 몸 푼 거나 다름없으니까."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "한 달 뒤 밤, 같은 자리. 그땐 끝까지 가려 보자."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "그날 다시 오지요."
+                  }
+                ]
+              }
+            ],
+            "duel": true
+          },
+          {
+            "label": "먼저 그녀의 사정을 듣는다",
+            "help": "칼을 뽑기 전에 {name}이(가) 떠도는 까닭을 묻는다.",
+            "scenes": [
+              {
+                "place": "GateNight",
+                "music": "WaterMirror",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "칼은 나중에 뽑지요. 먼저 왜 떠도는지 듣고 싶습니다."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "……별난 사람이네. 대련을 청했더니 사정부터 묻는 사람은 처음이야."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "사부님이 돌아가시기 전에 그러셨어. 약한 사람에게 등을 맡기지 말라고."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "그래서 사부님 칼에 어울리는 사람을 찾아 떠돌고 있어. 몇 해째인지도 모르겠네."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "그렇다면 칼보다 먼저 사람을 보는 눈이 필요하겠군요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "말은 잘하네. 그 말이 허풍인지 아닌지는 한 달 뒤 밤에 가려 주지. 같은 자리야."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "기다리게 하지 않겠습니다."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "jeon": {
+        "title": "여검객이 성문 앞에서 속마음을 보인다",
+        "scenes": [],
+        "scenesA": [
+          {
+            "place": "GateNight",
+            "music": "WarriorFinale",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "이번엔 처음부터 전력으로 간다!"
+              },
+              {
+                "who": "duel",
+                "text": ""
+              },
+              {
+                "who": "hero",
+                "text": "(밤바람 속에서 칼이 길게 울렸다. 마지막 한 합이 끝났을 때 {name}의 칼이 땅에 꽂혔다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "……세다. 정말로 세네요."
+              },
+              {
+                "who": "spouse",
+                "text": "지고도 이렇게 속이 시원한 건 처음이에요. 거짓말 같죠?"
+              },
+              {
+                "who": "hero",
+                "text": "저도 몇 번이나 위험했습니다. 대단한 솜씨였어요."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤, 다시 이 문 앞으로 와 줘요. 칼 말고 꼭 하고 싶은 말이 있어요."
+              },
+              {
+                "who": "hero",
+                "text": "알겠습니다. 그날 오지요."
+              }
+            ],
+            "loss": [
+              {
+                "who": "hero",
+                "text": "(마지막 한 합에 칼이 손에서 튕겨 나갔다. {name}의 칼끝이 목 앞에서 멈췄다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "……아직이네. 사부님 칼을 맡기기엔 모자라."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤, 같은 자리. 그때 다시 겨뤄 줄게."
+              },
+              {
+                "who": "hero",
+                "text": "다음엔 지지 않겠습니다."
+              }
+            ]
+          }
+        ],
+        "scenesB": [
+          {
+            "place": "GateNight",
+            "music": "MartialTraining",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "사정을 들어 준 값은 해야죠. 오늘은 칼 말고 목검으로 가요."
+              },
+              {
+                "who": "hero",
+                "text": "좋습니다. 이쪽도 오랜만에 몸 좀 풀지요."
+              },
+              {
+                "who": "hero",
+                "text": "(목검 부딪치는 소리가 성문 앞에 한참 울렸다. 어느새 {name}의 입가에 웃음이 걸렸다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "이상하네요. 칼을 쥐고 이렇게 즐거웠던 적이 없었는데."
+              },
+              {
+                "who": "spouse",
+                "text": "사부님이 말한 강함이 이런 거였을까요. 이기고 지는 것 말고도."
+              },
+              {
+                "who": "hero",
+                "text": "사부님이 보셨다면 흐뭇해하셨을 겁니다."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤, 다시 이 문 앞으로 와 줘요. 칼 말고 꼭 하고 싶은 말이 있어요."
+              },
+              {
+                "who": "hero",
+                "text": "알겠습니다. 그날 오지요."
+              }
+            ]
+          }
+        ]
+      },
+      "gyeol": {
+        "title": "여검객과 맺어진다",
+        "scenes": [
+          {
+            "place": "GateNight",
+            "music": "WarriorFinale",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "와 줘서 고마워요. 오늘은 칼 없이 왔어요."
+              },
+              {
+                "who": "spouse",
+                "text": "나는 지금까지 참된 무인을 찾아다녔어요."
+              },
+              {
+                "who": "spouse",
+                "text": "이상적인 반려자를 만나려고 칼을 쥐고 떠돌았죠."
+              },
+              {
+                "who": "spouse",
+                "text": "약한 사람에게 등을 맡길 수는 없으니까요."
+              },
+              {
+                "who": "hero",
+                "text": "그래서 나를 시험했군요."
+              },
+              {
+                "who": "spouse",
+                "text": "오늘 드디어 그 사람을 만난 것 같아요."
+              }
+            ]
+          }
+        ],
+        "proposal": "부탁이에요. 나를 당신의 아내로 삼아 주세요.",
+        "accept": [
+          {
+            "who": "hero",
+            "text": "당신 같은 사람이 곁에 있으면 든든하겠어요. 잘 부탁합니다."
+          },
+          {
+            "who": "spouse",
+            "text": "후회하게 만들지 않을게요. 앞으로도 잘 부탁해요."
+          }
+        ],
+        "wait": [
+          {
+            "who": "hero",
+            "text": "조금만 생각할 시간을 주시겠습니까?"
+          },
+          {
+            "who": "spouse",
+            "text": "좋아요, 기다릴게요. 내 여행은 아직 끝나지 않았으니까."
+          }
+        ],
+        "decline": [
+          {
+            "who": "hero",
+            "text": "고맙지만 사양하겠습니다. 당신에게 어울리는 검객은 얼마든지 있을 겁니다."
+          },
+          {
+            "who": "spouse",
+            "text": "그런가요. 아쉽지만 할 수 없죠. 내 여행은 당분간 계속될 것 같네요."
+          }
+        ],
+        "result": "<keyword>{name}</keyword>은(는) 그 재능을 살려 오래도록 {hero}을(를) 도왔다."
+      }
+    },
+    {
+      "id": 4052,
+      "slot": 3,
+      "group": "부호의 딸",
+      "stat": "Politics",
+      "fame": "Civil",
+      "regions": [
+        0
+      ],
+      "extra": [
+        "home",
+        "order",
+        "friends"
+      ],
+      "ki": {
+        "title": "유력자가 동포를 대표해 금을 보내 온다",
+        "scenes": [
+          {
+            "place": "CourtyardNight",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "갑작스럽게 찾아와 죄송합니다. 이 근방에 사는 사람입니다."
+              },
+              {
+                "who": "other",
+                "text": "덕망이 높으시다는 소문을 듣고, 오늘은 동포들을 대표해서 왔습니다."
+              },
+              {
+                "who": "hero",
+                "text": "이런 밤중에 어쩐 일이십니까?"
+              },
+              {
+                "who": "other",
+                "text": "변변치 않지만 금을 조금 모아 왔습니다. 큰 뜻에 보태 쓰십시오."
+              },
+              {
+                "who": "hero",
+                "text": "이렇게까지 마음을 써 주시니 고맙습니다. 잘 받겠습니다."
+              },
+              {
+                "who": "other",
+                "text": "별말씀을요. 한 달쯤 뒤에 다시 찾아뵙겠습니다. 그때 의논드릴 일이 있습니다."
+              },
+              {
+                "who": "hero",
+                "text": "기다리겠습니다."
+              }
+            ]
+          }
+        ]
+      },
+      "seung": {
+        "title": "유력자가 다시 찾아와 부탁을 꺼낸다",
+        "scenes": [
+          {
+            "place": "CourtyardNight",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "실례합니다. 지난번에 인사드렸던 사람입니다."
+              },
+              {
+                "who": "hero",
+                "text": "기억하고 있습니다. 오늘은 어쩐 일로 오셨습니까?"
+              },
+              {
+                "who": "other",
+                "text": "요즘 이 도시는 밤길이 참 평안하더군요. 당신을 믿고 따르는 사람도 몰라보게 늘었고요."
+              },
+              {
+                "who": "other",
+                "text": "그래서 부탁드릴 일이 생겼습니다. 부디 제 딸을 아내로 맞아 주십시오."
+              },
+              {
+                "who": "hero",
+                "text": "따님을요? 갑작스러운 말씀이군요."
+              },
+              {
+                "who": "other",
+                "text": "딸아이가 시집갈 나이가 되어 맡길 곳을 찾다가, 가장 먼저 떠오른 분이 당신이었습니다."
+              },
+              {
+                "who": "other",
+                "text": "얘야, 이리 오너라."
+              }
+            ]
+          }
+        ],
+        "caption": "부호가 딸 {name}의 혼담을 꺼냈다. 어떻게 하시겠습니까?",
+        "options": [
+          {
+            "label": "따님의 뜻부터 묻는다",
+            "help": "아버지의 청보다 {name}의 마음을 먼저 듣는다.",
+            "scenes": [
+              {
+                "place": "CourtyardNight",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "spouse",
+                    "text": "네, 아버님. ……처음 뵙겠습니다. {name}이라고 합니다."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "아버님께서 청하신 일입니다. 먼저 당신의 뜻을 듣고 싶습니다."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "부끄럽지만, 이 자리는 저도 바라던 자리입니다."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "덕망 있는 분이라는 이야기는 오래전부터 들었습니다."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "아버님 뒤에 숨지 않고 제 입으로 말씀드리고 싶었습니다."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "솔직하게 말해 주셔서 고맙습니다."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "한 달 뒤 밤에 제가 직접 찾아뵙겠습니다. 그때 다시 이야기를 나눌 수 있을까요?"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "기다리겠습니다."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "아버지의 사정부터 듣는다",
+            "help": "혼담을 서두르는 까닭을 {name}의 아버지에게 먼저 묻는다.",
+            "scenes": [
+              {
+                "place": "CourtyardNight",
+                "music": "WaterMirror",
+                "right": "civil",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "서두르시는 까닭이 있으시겠지요. 먼저 사정을 듣고 싶습니다."
+                  },
+                  {
+                    "who": "other",
+                    "text": "솔직히 말씀드리면, 저도 이제 나이가 들어 딸아이의 앞날이 걱정입니다."
+                  },
+                  {
+                    "who": "other",
+                    "text": "재물이 있어도 곁에서 기댈 사람이 없으면 소용이 없지요. 신망 받는 분이라면 안심입니다."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "따님의 뜻도 알고 싶습니다."
+                  },
+                  {
+                    "who": "other",
+                    "text": "물론이지요. 한 달 뒤 밤에 딸아이를 데려와 직접 이야기하게 하겠습니다."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "알겠습니다. 그날 뵙지요."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "jeon": {
+        "title": "부호의 딸이 찾아와 마음을 전한다",
+        "scenes": [],
+        "scenesA": [
+          {
+            "place": "CourtyardNight",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "약속대로 찾아왔습니다. 오늘은 아버님 없이 저 혼자입니다."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 사이에 당신 곁에 마음을 터놓는 분이 더 늘었다고 들었습니다. 스무 분이 넘는다지요."
+              },
+              {
+                "who": "hero",
+                "text": "소문이 빠르군요."
+              },
+              {
+                "who": "spouse",
+                "text": "사람이 모이는 데는 까닭이 있겠지요. 그 까닭이 궁금했습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "그리고 알았습니다. 조용히 사람을 믿는 분이라는 것을."
+              },
+              {
+                "who": "hero",
+                "text": "과분한 말씀입니다."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤, 아버님과 함께 마지막으로 답을 여쭙겠습니다."
+              },
+              {
+                "who": "hero",
+                "text": "그날 다시 뵙겠습니다."
+              }
+            ]
+          }
+        ],
+        "scenesB": [
+          {
+            "place": "CourtyardNight",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "약속대로 딸을 데려왔습니다. 그사이 당신 곁에 마음을 터놓는 분이 스무 분이 넘게 늘었다지요."
+              },
+              {
+                "who": "other",
+                "text": "이제 정말 안심이 됩니다. 향연아, 네 입으로 말씀드리거라."
+              }
+            ]
+          },
+          {
+            "place": "CourtyardNight",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "네, 아버님. 저도 당신의 반려가 될 수 있다면 이보다 기쁜 일은 없습니다."
+              },
+              {
+                "who": "hero",
+                "text": "따님의 마음, 잘 들었습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤, 아버님과 함께 마지막으로 답을 여쭙겠습니다."
+              },
+              {
+                "who": "hero",
+                "text": "그날 다시 뵙겠습니다."
+              }
+            ]
+          }
+        ]
+      },
+      "gyeol": {
+        "title": "부호의 딸과 맺어진다",
+        "scenes": [
+          {
+            "place": "CourtyardNight",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "오늘은 부탁드린 일의 답을 듣고 싶어 왔습니다."
+              },
+              {
+                "who": "other",
+                "text": "서두르지는 않겠습니다만, 마음은 정하셨습니까?"
+              }
+            ]
+          },
+          {
+            "place": "CourtyardNight",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "저도 이 자리를 오래 기다렸습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "아버님은 늘 제 걱정뿐이셨지요. 덕망 높은 분 곁이라면 저도, 아버님도 마음을 놓을 수 있습니다."
+              }
+            ]
+          }
+        ],
+        "proposal": "부디 저희 부탁을 들어 주시겠습니까?",
+        "accept": [
+          {
+            "who": "hero",
+            "text": "꿈도 꾸지 못했던 일이군요. 저도 이제 안정을 찾으려던 참이었습니다. 청을 받아들이겠습니다."
+          },
+          {
+            "who": "spouse",
+            "text": "감사합니다. 아버님께서도 이제 안심하고 여생을 보내시겠지요. 곁에서 조용히 집안을 돌보겠습니다."
+          }
+        ],
+        "wait": [
+          {
+            "who": "hero",
+            "text": "중요한 일이라 조금 생각할 시간을 주셨으면 합니다."
+          },
+          {
+            "who": "spouse",
+            "text": "서두르지 않겠습니다. 마음이 정해지면 알려 주십시오."
+          }
+        ],
+        "decline": [
+          {
+            "who": "hero",
+            "text": "고마운 말씀이지만 지금은 반려를 들일 생각이 없습니다."
+          },
+          {
+            "who": "spouse",
+            "text": "그러시군요. 이번 이야기는 없던 것으로 하겠습니다. 다만 벗으로라도 곁을 찾아도 될까요?"
+          }
+        ],
+        "result": "<keyword>{name}</keyword>은(는) 조용히 곁을 지키며 집안을 다스렸다."
+      }
+    },
+    {
+      "id": 4053,
+      "slot": 4,
+      "group": "주점의 취중 약속",
+      "stat": "Charm",
+      "fame": "Civil",
+      "regions": [
+        3
+      ],
+      "extra": [
+        "wine"
+      ],
+      "ki": {
+        "title": "주점의 아가씨와 술잔을 기울인다",
+        "scenes": [
+          {
+            "place": "Tavern",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "어머, 처음 보는 얼굴이네요. 혼자 마시려니 심심하던 참이에요!"
+              },
+              {
+                "who": "spouse",
+                "text": "저는 {name}이에요. 한잔 같이 하실래요?"
+              },
+              {
+                "who": "hero",
+                "text": "마침 좋은 술을 한 병 가져왔습니다. 이걸로 한잔 하지요."
+              },
+              {
+                "who": "spouse",
+                "text": "어머, 술을 들고 다니는 분이라니! 마음에 들어요. 건배!"
+              },
+              {
+                "who": "hero",
+                "text": "건배."
+              }
+            ]
+          },
+          {
+            "place": "Tavern",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "hero",
+                "text": "(술잔이 몇 번 오갔다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "아, 취한다……. 그래도 오늘은 정말 즐거웠어요."
+              },
+              {
+                "who": "spouse",
+                "text": "이 가게에서는 다들 제 술친구가 되어 주질 않거든요. 당신은 끝까지 앉아 있어 주네요."
+              },
+              {
+                "who": "hero",
+                "text": "저도 즐거웠습니다. 좋은 술도 마셨고요."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤에 여기서 또 마셔요! 그땐 제가 술을 가져올게요. 약속!"
+              },
+              {
+                "who": "hero",
+                "text": "약속하지요."
+              }
+            ]
+          }
+        ]
+      },
+      "seung": {
+        "title": "주점의 아가씨가 취중에 곁을 약속한다",
+        "scenes": [
+          {
+            "place": "Tavern",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "hero",
+                "text": "오랜만이네요. 이번엔 정말 술을 가져오셨군요."
+              },
+              {
+                "who": "spouse",
+                "text": "약속했잖아요! 자, 건배! ……그런데 이상하네, 오늘은 왜 이렇게 빨리 취하죠?"
+              },
+              {
+                "who": "hero",
+                "text": "(몇 시간이 흘렀다. {name}의 얼굴이 새빨갛다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "제 곁을 지켜 줄 사람은 당신밖에 없다고 했어요! 여기 계신 분들, 들으세요!"
+              },
+              {
+                "who": "spouse",
+                "text": "이분이 제 사람이에요! 약속했으니까 저는 이사 준비를 해야겠네요!"
+              }
+            ]
+          }
+        ],
+        "caption": "{name}이(가) 주점 한가운데서 큰 소리로 선언했다. 어떻게 하시겠습니까?",
+        "options": [
+          {
+            "label": "그 말을 받아 준다",
+            "help": "취중이라도 {name}의 말을 웃으며 받아 준다.",
+            "scenes": [
+              {
+                "place": "Tavern",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "좋아요, 들었습니다. 오늘 한 말, 제가 책임지고 기억하지요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "정말요? 그럼 이사 준비 시작해도 되죠? 헤헤!"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "다음 달쯤 짐 싸 들고 갈게요. 또 봐요!"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "조심해서 가세요. 이사는 천천히 하세요."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "집까지 바래다준다",
+            "help": "취한 {name}을(를) 달래 집 앞까지 데려다준다.",
+            "scenes": [
+              {
+                "place": "LanternStreet",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "많이 취하셨군요. 집까지 바래다 드리지요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "아니에요, 안 취했어요……. 아까 한 말, 진짜예요?"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "내일 아침에도 기억나면 그때 다시 이야기합시다."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "흥, 기억나면 책임지는 거예요. 다음 달쯤 짐 싸 들고 갈 테니 각오해요!"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "jeon": {
+        "title": "주점의 아가씨가 짐을 싸 들고 찾아온다",
+        "scenes": [],
+        "scenesA": [
+          {
+            "place": "TiledHouse",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "다녀오셨어요? 오늘은 일찍 오셨네요."
+              },
+              {
+                "who": "hero",
+                "text": "어, 정말 짐을 싸 들고 오셨군요."
+              },
+              {
+                "who": "spouse",
+                "text": "농담도 잘하셔. 그렇게 큰소리로 약속해 놓고서는."
+              },
+              {
+                "who": "spouse",
+                "text": "덕분에 방 하나는 벌써 제 술병이 차지했어요."
+              },
+              {
+                "who": "hero",
+                "text": "(웃음이 터졌다.) 방은 나눠 쓰기로 하지요."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤에 정식으로 대답을 들을게요. 그날 밤 집에서 기다릴 테니 일찍 와요!"
+              }
+            ]
+          }
+        ],
+        "scenesB": [
+          {
+            "place": "TiledHouse",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "저예요, 문 좀 열어 주세요. 그날 일이 생각나서 왔어요."
+              },
+              {
+                "who": "hero",
+                "text": "아침에도 기억이 나더군요. 큰 소동이었죠."
+              },
+              {
+                "who": "spouse",
+                "text": "농담이 아니었어요. 취했지만 한 말은 다 진심이었어요. 그 말 하려고 짐도 싸 왔고요."
+              },
+              {
+                "who": "hero",
+                "text": "짐이라니, 정말입니까?"
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤에 정식으로 대답을 들을게요. 그날 밤 집에서 기다릴 테니 일찍 와요!"
+              }
+            ]
+          }
+        ]
+      },
+      "gyeol": {
+        "title": "주점의 아가씨와 맺어진다",
+        "scenes": [
+          {
+            "place": "TiledHouse",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "다녀오셨어요? 등불 켜 두고 기다렸어요."
+              },
+              {
+                "who": "spouse",
+                "text": "그날 주점에서 제게 하신 말씀, 취하셨든 아니든 저는 하나도 안 잊었어요."
+              },
+              {
+                "who": "spouse",
+                "text": "이제 술 깬 맨정신으로 대답해 주세요."
+              }
+            ]
+          }
+        ],
+        "proposal": "그날 하신 말씀, 진심이었죠?",
+        "accept": [
+          {
+            "who": "hero",
+            "text": "기억합니다. 진심이었어요. 와 줘서 고맙습니다."
+          },
+          {
+            "who": "spouse",
+            "text": "저야말로요. 부족한 점은 많지만 잘 부탁드려요."
+          }
+        ],
+        "wait": [
+          {
+            "who": "hero",
+            "text": "아직 술기운이 덜 깼나 봅니다. 조금만 시간을 주세요."
+          },
+          {
+            "who": "spouse",
+            "text": "좋아요, 다 깰 때까지 기다릴게요. 대신 도망은 안 돼요."
+          }
+        ],
+        "decline": [
+          {
+            "who": "hero",
+            "text": "술기운에 한 말이었습니다. 미안합니다. 벗으로 지내면 안 될까요."
+          },
+          {
+            "who": "spouse",
+            "text": "뭐라구요! ……좋아요. 벗이라면 술은 계속 같이 마셔 줄 거죠?"
+          }
+        ],
+        "result": "<keyword>{name}</keyword>은(는) 그날 이후 밤마다 등불을 밝히고 {hero}을(를) 기다렸다."
+      }
+    },
+    {
+      "id": 4055,
+      "slot": 5,
+      "group": "거리의 점쟁이",
+      "stat": "Intelligence",
+      "fame": "Civil",
+      "regions": [
+        5
+      ],
+      "extra": [
+        "duel"
+      ],
+      "ki": {
+        "title": "거리의 점쟁이가 첫 점을 봐 준다",
+        "scenes": [
+          {
+            "place": "LanternStreet",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "가만히 앉아만 있어도 정확하게 맞는 점, 한번 보고 가세요!"
+              },
+              {
+                "who": "hero",
+                "text": "점이라고요. 그럼 한번 봐 볼까요."
+              },
+              {
+                "who": "spouse",
+                "text": "어서 오세요! 오늘 첫 손님이시니 값은 안 받을게요. 대신 결과가 어떻게 나와도 화는 내지 마세요."
+              },
+              {
+                "who": "spouse",
+                "text": "성함이 어떻게 되세요? 저는 {name}이에요."
+              },
+              {
+                "who": "hero",
+                "text": "(이름을 알려 주었다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "네, 나왔어요! 오늘은 일이 잘 풀리겠어요."
+              },
+              {
+                "who": "hero",
+                "text": "다행이군요. 어쩐지 기운이 나는 것 같습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달쯤 뒤 밤에도 이 자리에 있을게요. 점괘가 맞았는지 꼭 알려 주세요!"
+              }
+            ]
+          }
+        ]
+      },
+      "seung": {
+        "title": "점쟁이가 골목에서 납치당할 뻔한다",
+        "scenes": [
+          {
+            "place": "Alley",
+            "music": "BorderBandits",
+            "right": "soldier",
+            "lines": [
+              {
+                "who": "other",
+                "text": "얌전히 따라오너라. 네 점이 돈이 된다고들 하더구나."
+              },
+              {
+                "who": "hero",
+                "text": "(골목 안쪽에서 비명이 들렸다.) 점쟁이 아가씨 목소리다!"
+              },
+              {
+                "who": "hero",
+                "text": "그 손 놓으시오! 그 사람을 어디로 데려가는 겁니까?"
+              },
+              {
+                "who": "other",
+                "text": "웬 놈이냐. 상관없는 일이니 물러나라!"
+              }
+            ]
+          }
+        ],
+        "caption": "도적들이 {name}의 팔을 붙잡고 있다. 어떻게 하시겠습니까?",
+        "options": [
+          {
+            "label": "맞서 싸워 쫓아낸다",
+            "help": "도적들 앞으로 뛰어들어 힘으로 물리친다.",
+            "scenes": [
+              {
+                "place": "Alley",
+                "music": "BorderBandits",
+                "right": "soldier",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "한 걸음도 물러서지 않겠소. 덤비려면 덤벼 보시오."
+                  },
+                  {
+                    "who": "other",
+                    "text": "쳇, 솜씨가 보통이 아니군. 오늘은 물러가지. 두고 보자!"
+                  }
+                ]
+              },
+              {
+                "place": "Alley",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "spouse",
+                    "text": "고맙습니다. 뭐라고 고마움을 전해야 할지 모르겠어요."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "다치진 않았습니까?"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "네, 덕분에요. 그런데 그 사람들이 그냥 포기할 것 같지 않아요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "한 달 뒤 밤, 이 골목에서 다시 뵐 수 있을까요?"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "그렇게 하지요."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "꾀를 써서 따돌린다",
+            "help": "순라꾼을 부르는 척 소리쳐 도적들이 제 발로 물러나게 한다.",
+            "scenes": [
+              {
+                "place": "Alley",
+                "music": "BorderBandits",
+                "right": "soldier",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "순라꾼! 이쪽입니다! 사람이 끌려가요!"
+                  },
+                  {
+                    "who": "other",
+                    "text": "젠장, 관아 쪽에서 오는 소리다. 튀어라!"
+                  }
+                ]
+              },
+              {
+                "place": "Alley",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "spouse",
+                    "text": "순라꾼이 정말 왔나요?"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "아닙니다. 제 목소리뿐이었죠."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "어머, 지혜롭기도 하셔라! 하지만 그 사람들이 그냥 포기할 것 같지 않아요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "한 달 뒤 밤, 이 골목에서 다시 뵐 수 있을까요?"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "그렇게 하지요."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "jeon": {
+        "title": "점쟁이를 노리던 도적이 다시 나타난다",
+        "scenes": [],
+        "scenesA": [
+          {
+            "place": "Alley",
+            "music": "BanditHunt",
+            "right": "soldier",
+            "lines": [
+              {
+                "who": "other",
+                "text": "지난번엔 잘도 날뛰었겠다. 오늘은 우두머리가 직접 왔다."
+              },
+              {
+                "who": "hero",
+                "text": "그 사람을 가만두지 않겠소. 한 사람씩 덤비시오."
+              },
+              {
+                "who": "other",
+                "text": "큰소리는! 어디 한 합 받아 보아라!"
+              },
+              {
+                "who": "hero",
+                "text": "(짧은 승부 끝에 우두머리의 칼이 허공으로 튕겨 나갔다.)"
+              },
+              {
+                "who": "other",
+                "text": "으윽, 이 자식……. 후퇴하라!"
+              }
+            ]
+          },
+          {
+            "place": "Alley",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "다치지 않으셨어요? 정말 고마워요."
+              },
+              {
+                "who": "hero",
+                "text": "이젠 다시 오지 못할 겁니다."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤에 드릴 말씀이 있어요. 이 골목에서요."
+              },
+              {
+                "who": "hero",
+                "text": "그날 오지요."
+              }
+            ]
+          }
+        ],
+        "scenesB": [
+          {
+            "place": "LanternStreet",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "점을 봤더니 오늘 밤 골목 서쪽에 칼이 보여요. 그 사람들이 다시 올 것 같아요."
+              },
+              {
+                "who": "hero",
+                "text": "점괘를 믿어 보지요. 골목 입구에서 기다리겠습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "위험하면 도망가세요. 저는 괜찮아요."
+              }
+            ]
+          },
+          {
+            "place": "Alley",
+            "music": "BanditHunt",
+            "right": "soldier",
+            "lines": [
+              {
+                "who": "other",
+                "text": "점쟁이 계집은 어디 갔느냐."
+              },
+              {
+                "who": "hero",
+                "text": "여기서 기다리고 있었소. 점괘가 정확하더군요."
+              },
+              {
+                "who": "other",
+                "text": "뭣이? ……으윽, 단숨에 당했다! 후퇴하라!"
+              }
+            ]
+          },
+          {
+            "place": "Alley",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "다치지 않으셨어요? 정말 고마워요."
+              },
+              {
+                "who": "hero",
+                "text": "점괘 덕분입니다. 이젠 다시 오지 못할 겁니다."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤에 드릴 말씀이 있어요. 이 골목에서요."
+              },
+              {
+                "who": "hero",
+                "text": "그날 오지요."
+              }
+            ]
+          }
+        ]
+      },
+      "gyeol": {
+        "title": "점쟁이와 맺어진다",
+        "scenes": [
+          {
+            "place": "Alley",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "와 주셨군요. 늘 고마워서, 뭐라고 말해야 할지 모르겠어요."
+              },
+              {
+                "who": "spouse",
+                "text": "저는 두려워요. 또 이런 일이 생기면 어쩌나 싶어서."
+              },
+              {
+                "who": "spouse",
+                "text": "점으로는 제 앞날이 잘 읽히지 않아요. 그런데 당신 곁에 있는 장면만은 계속 보여요."
+              }
+            ]
+          }
+        ],
+        "proposal": "부탁이에요. 저를 계속 곁에 있게 해 주시겠어요?",
+        "accept": [
+          {
+            "who": "hero",
+            "text": "그렇다면 사양 말고 오세요. 함께 살도록 하지요."
+          },
+          {
+            "who": "spouse",
+            "text": "감사합니다! 앞으로는 제 점괘로 당신 앞길을 먼저 읽어 드릴게요."
+          }
+        ],
+        "wait": [
+          {
+            "who": "hero",
+            "text": "곁은 지켜 드리겠지만, 대답은 조금만 기다려 주세요."
+          },
+          {
+            "who": "spouse",
+            "text": "네, 기다릴게요. 그동안 점이라도 쳐 볼까요?"
+          }
+        ],
+        "decline": [
+          {
+            "who": "hero",
+            "text": "곁에서 지켜 드리겠습니다. 다만 혼인은 아직이에요."
+          },
+          {
+            "who": "spouse",
+            "text": "그렇군요. 갑작스러운 말씀을 드려 죄송해요. 저 힘낼게요."
+          }
+        ],
+        "result": "<keyword>{name}</keyword>은(는) 거리에서 점을 보며 {hero}의 앞날을 가장 먼저 읽었다."
+      }
+    },
+    {
+      "id": 4056,
+      "slot": 6,
+      "group": "쫓기는 아가씨",
+      "stat": "Charm",
+      "fame": "Civil",
+      "regions": [
+        1
+      ],
+      "extra": [
+        "duel"
+      ],
+      "ki": {
+        "title": "쫓기는 아가씨가 품 안으로 뛰어든다",
+        "scenes": [
+          {
+            "place": "LanternStreet",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "이 근방에서 낯선 아가씨를 못 보셨소? 차림이 아주 호화로운 분인데."
+              },
+              {
+                "who": "hero",
+                "text": "글쎄요, 못 봤습니다."
+              },
+              {
+                "who": "other",
+                "text": "이 도시에는 없나 보군. 실례했소."
+              }
+            ]
+          },
+          {
+            "place": "Alley",
+            "music": "BorderBandits",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "부탁이에요! 살려 주세요, 쫓기고 있어요!"
+              },
+              {
+                "who": "hero",
+                "text": "대체 무슨 일입니까?"
+              },
+              {
+                "who": "spouse",
+                "text": "아버님이 정하신 혼담이 싫어서 집을 나왔어요. 호위 무사가 저를 데려가려 해요."
+              },
+              {
+                "who": "hero",
+                "text": "그늘 안쪽에 계십시오. 지나갈 때까지 숨죽이고 있으면 됩니다."
+              },
+              {
+                "who": "spouse",
+                "text": "저는 {name}이라고 해요. 이 은혜는 잊지 않을게요."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달쯤 뒤 밤에 이 거리로 다시 올게요. 그때까지 무사히 지내고 있을 테니까요!"
+              },
+              {
+                "who": "hero",
+                "text": "몸조심하십시오."
+              }
+            ]
+          }
+        ]
+      },
+      "seung": {
+        "title": "호위 무사가 아가씨를 다시 찾아낸다",
+        "scenes": [
+          {
+            "place": "LanternStreet",
+            "music": "BanditHunt",
+            "right": "soldier",
+            "lines": [
+              {
+                "who": "other",
+                "text": "아가씨, 드디어 찾았습니다. 이러시면 곤란합니다."
+              },
+              {
+                "who": "hero",
+                "text": "싫다는 분을 억지로 끌고 갈 일은 아니지요."
+              },
+              {
+                "who": "other",
+                "text": "상관없는 일이니 물러나시오!"
+              }
+            ]
+          }
+        ],
+        "caption": "호위 무사가 {name}의 앞을 막아섰다. 어떻게 하시겠습니까?",
+        "options": [
+          {
+            "label": "호위 무사와 겨룬다",
+            "help": "호위 무사를 힘으로 꺾어 {name}을(를) 지킨다.",
+            "scenes": [
+              {
+                "place": "LanternStreet",
+                "music": "BanditHunt",
+                "right": "soldier",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "물러서지 않겠소. 정 데려가고 싶으면 나를 넘어서시오."
+                  },
+                  {
+                    "who": "other",
+                    "text": "좋소, 베어 주마!"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "(짧은 승부 끝에 호위 무사의 칼이 길바닥에 떨어졌다.)"
+                  },
+                  {
+                    "who": "other",
+                    "text": "……으윽, 이 사람 솜씨가 보통이 아니군. 아버님께 알려야겠다."
+                  }
+                ]
+              },
+              {
+                "place": "LanternStreet",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "spouse",
+                    "text": "휴, 가 버렸어요. 고맙습니다!"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "다친 데는 없습니까?"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "네……. 하지만 곧 아버님이 직접 오실 거예요. 한 달 뒤 밤, 이 거리에서 다시 만나요."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "그날 이 거리에서 뵙겠습니다."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "말로 설득한다",
+            "help": "칼 대신 말로 호위 무사를 물러나게 한다.",
+            "scenes": [
+              {
+                "place": "LanternStreet",
+                "music": "WaterMirror",
+                "right": "soldier",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "칼을 뽑지 마시오. 아가씨가 이렇게 싫어하는데 억지로 모셔 가면 주인께 도리어 누가 되지 않겠소."
+                  },
+                  {
+                    "who": "other",
+                    "text": "그건……."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "오늘은 돌아가 아가씨가 무사하다고만 전하시오. 제가 직접 설명하겠소."
+                  },
+                  {
+                    "who": "other",
+                    "text": "……알겠소. 그 말, 꼭 지키시오."
+                  }
+                ]
+              },
+              {
+                "place": "LanternStreet",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "spouse",
+                    "text": "말 한마디로 돌려보내시다니, 대단해요!"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "시간을 번 것뿐입니다. 곧 아버님이 직접 오시겠지요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "맞아요. 한 달 뒤 밤, 이 거리에서 다시 만나요. 그때는 제가 아버님께 말씀드릴게요."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "그날 이 거리에서 뵙겠습니다."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "jeon": {
+        "title": "아가씨의 아버지가 사실을 묻는다",
+        "scenes": [],
+        "scenesA": [
+          {
+            "place": "LanternStreet",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "앵앵! 이런 데 있었느냐. 호위가 상처를 입고 돌아왔다."
+              },
+              {
+                "who": "other",
+                "text": "(주인공을 보며) 그대인가? 내 딸을 숨겨 둔 게."
+              }
+            ]
+          },
+          {
+            "place": "LanternStreet",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "아버님, 제가 스스로 나온 거예요. 저는 이분 곁에 있기로 이미 정했어요!"
+              },
+              {
+                "who": "hero",
+                "text": "따님의 뜻이 그러하다면 제가 책임지겠습니다."
+              }
+            ]
+          },
+          {
+            "place": "LanternStreet",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "……뭐라고? 지금 그 말이 사실이오?"
+              },
+              {
+                "who": "hero",
+                "text": "사실입니다."
+              },
+              {
+                "who": "other",
+                "text": "……그대의 마음은 알았소. 두 사람을 인정하겠소. 혼담은 내가 거절하고 오겠소."
+              },
+              {
+                "who": "other",
+                "text": "한 달 뒤 밤, 앵앵이 할 말이 있다 하니 이 자리에 와 주시오."
+              }
+            ]
+          }
+        ],
+        "scenesB": [
+          {
+            "place": "LanternStreet",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "앵앵! 이런 데 있었느냐. 호위 무사에게 들었소. 말로 호위를 물러나게 했다지."
+              },
+              {
+                "who": "other",
+                "text": "입담이 제법이로군. 내 딸을 어찌하려는 것이오?"
+              },
+              {
+                "who": "hero",
+                "text": "어찌하려는 것이 아닙니다. 따님이 원하지 않는 길을 억지로 가게 하고 싶지 않을 뿐입니다."
+              }
+            ]
+          },
+          {
+            "place": "LanternStreet",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "아버님, 저는 이분 곁에 있기로 이미 정했어요!"
+              },
+              {
+                "who": "hero",
+                "text": "따님의 뜻이 그러하다면 제가 책임지겠습니다."
+              }
+            ]
+          },
+          {
+            "place": "LanternStreet",
+            "music": "WaterMirror",
+            "right": "civil",
+            "lines": [
+              {
+                "who": "other",
+                "text": "……뭐라고? 지금 그 말이 사실이오?"
+              },
+              {
+                "who": "hero",
+                "text": "사실입니다."
+              },
+              {
+                "who": "other",
+                "text": "……그대의 마음은 알았소. 두 사람을 인정하겠소. 혼담은 내가 거절하고 오겠소."
+              },
+              {
+                "who": "other",
+                "text": "한 달 뒤 밤, 앵앵이 할 말이 있다 하니 이 자리에 와 주시오."
+              }
+            ]
+          }
+        ]
+      },
+      "gyeol": {
+        "title": "쫓기던 아가씨와 맺어진다",
+        "scenes": [
+          {
+            "place": "LanternStreet",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "아버님이 혼담을 거절하셨어요. 그리고 저를 놓아 주셨고요."
+              },
+              {
+                "who": "hero",
+                "text": "급한 불은 껐지만, 아까 그 말은 지어낸 얘기가 아니었습니까?"
+              },
+              {
+                "who": "spouse",
+                "text": "아니에요, 지어낸 얘기가 아니에요. 저는 {name}, 당신 곁에 있기로 이미 정했어요."
+              },
+              {
+                "who": "spouse",
+                "text": "저를 아버님의 속박에서 풀어 주신 분은 당신이 처음이니까요."
+              }
+            ]
+          }
+        ],
+        "proposal": "제가 곁에 있는 건 싫으신가요?",
+        "accept": [
+          {
+            "who": "hero",
+            "text": "통쾌한 사람이군요. 당신과 함께라면 매일이 지루하지 않겠어요. 잘 부탁합니다."
+          },
+          {
+            "who": "spouse",
+            "text": "고맙습니다. 저도 잘 부탁드려요!"
+          }
+        ],
+        "wait": [
+          {
+            "who": "hero",
+            "text": "마음은 알겠습니다. 다만 조금만 생각할 시간을 주세요."
+          },
+          {
+            "who": "spouse",
+            "text": "기다릴게요. 하지만 오래는 말고요."
+          }
+        ],
+        "decline": [
+          {
+            "who": "hero",
+            "text": "벗으로 남아 돕겠습니다. 혼인은 아직 이르군요."
+          },
+          {
+            "who": "spouse",
+            "text": "……알겠어요. 그것만으로도 고맙습니다."
+          }
+        ],
+        "result": "<keyword>{name}</keyword>은(는) 집안의 속박을 벗고 {hero}의 곁에서 새 앞길을 열었다."
+      }
+    },
+    {
+      "id": 4057,
+      "slot": 7,
+      "group": "기도하는 처녀",
+      "stat": "Strength",
+      "fame": "Martial",
+      "regions": [
+        4
+      ],
+      "extra": [
+        "home",
+        "duel10"
+      ],
+      "ki": {
+        "title": "처녀가 승전을 빌어 주러 찾아온다",
+        "scenes": [
+          {
+            "place": "CourtyardNight",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "저기, 실례합니다. 혹시 여기가 일기토로 이름 높은 분의 댁인가요?"
+              },
+              {
+                "who": "hero",
+                "text": "그렇습니다만, 누구시죠?"
+              },
+              {
+                "who": "spouse",
+                "text": "처음 뵙겠습니다, {name}이라고 해요. 소문을 듣고 줄곧 만나 뵙고 싶었어요."
+              },
+              {
+                "who": "hero",
+                "text": "그렇게 말씀해 주시니 영광입니다."
+              },
+              {
+                "who": "spouse",
+                "text": "열 번도 넘게 이기셨다면서요. 저는 그때마다 소식이 올 때까지 기도했답니다."
+              },
+              {
+                "who": "spouse",
+                "text": "앞으로의 활약도 계속 기대할게요! 또 올게요!"
+              },
+              {
+                "who": "hero",
+                "text": "조심히 가세요."
+              }
+            ]
+          }
+        ]
+      },
+      "seung": {
+        "title": "승전 소식에 처녀가 축하하러 온다",
+        "scenes": [
+          {
+            "place": "LanternStreet",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "또 이기셨다면서요! 오늘은 축하해 드리려고 왔어요."
+              },
+              {
+                "who": "hero",
+                "text": "고마워요. 그런데 당신은 분명 지난번의……."
+              },
+              {
+                "who": "spouse",
+                "text": "{name}이에요. 그때부터 줄곧 당신을 위해 기도했어요."
+              },
+              {
+                "who": "spouse",
+                "text": "그런데 또 이기셨다는 소문을 들었어요. 제 기도가 닿았나 봐요?"
+              }
+            ]
+          }
+        ],
+        "caption": "{name}이(가) 눈을 반짝이며 대답을 기다린다. 어떻게 하시겠습니까?",
+        "options": [
+          {
+            "label": "기도 덕분이다",
+            "help": "{name}의 기도가 힘이 되었다고 말해 준다.",
+            "scenes": [
+              {
+                "place": "LanternStreet",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "당신 기도 덕분에 힘이 났습니다. 질 것 같다는 생각이 들지 않았어요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "정말요? 그럼 앞으로도 더 열심히 기도할게요!"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "다음에 이기시면 또 오겠어요. 한 달쯤 뒤, 이 거리에서 만나요."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "기다리겠습니다."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "내 실력이다",
+            "help": "승리는 내 실력이었다고 솔직히 말한다.",
+            "scenes": [
+              {
+                "place": "LanternStreet",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "기도가 힘이 된 건 사실입니다. 다만 마지막에는 제 실력으로 이겼습니다."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "후후, 솔직하시네요. 그래서 더 좋아요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "그럼 그 실력이 어떻게 만들어지는지 보고 싶어요. 한 달 뒤 밤에 댁으로 찾아갈게요."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "오세요."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "jeon": {
+        "title": "처녀가 곁에서 정성을 보인다",
+        "scenes": [],
+        "scenesA": [
+          {
+            "place": "CourtyardNight",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "오늘은 함께 기도하고 싶어서 왔어요. 승전을 비는 부적도 만들어 왔고요."
+              },
+              {
+                "who": "hero",
+                "text": "이런 정성을 받아도 될지 모르겠군요."
+              },
+              {
+                "who": "spouse",
+                "text": "받아 주세요. 당신이 싸움터에 나가 있는 동안 저는 매일 아침 이 부적 앞에서 빌게요."
+              },
+              {
+                "who": "hero",
+                "text": "정말 힘이 나겠습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤, 이 집에서 드릴 말씀이 있어요. 좋은 생각이니까 기대하세요!"
+              }
+            ]
+          }
+        ],
+        "scenesB": [
+          {
+            "place": "CourtyardNight",
+            "music": "MartialTraining",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "수련 중이셨군요. 방해 안 할게요. 곁에서 보기만 할게요."
+              },
+              {
+                "who": "hero",
+                "text": "(땀에 젖은 채 한참 무기를 휘두른 뒤 숨을 골랐다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "이렇게 땀을 흘리고 계셨군요. 이기신 건 하늘이 도운 게 아니라 이 땀 덕분이었네요."
+              },
+              {
+                "who": "hero",
+                "text": "알아봐 주니 고맙습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "기도는 제 몫, 땀은 당신 몫이에요. 한 달 뒤 밤, 이 집에서 드릴 말씀이 있어요. 기대하세요!"
+              }
+            ]
+          }
+        ]
+      },
+      "gyeol": {
+        "title": "기도하던 처녀와 맺어진다",
+        "scenes": [
+          {
+            "place": "CourtyardNight",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "와 주셨네요. 오늘은 제가 먼저 말씀드릴게요."
+              },
+              {
+                "who": "spouse",
+                "text": "지난 몇 달, 당신 곁에서 승전의 기쁨도 땀도 봤어요. 그래서 좋은 생각이 떠올랐어요."
+              },
+              {
+                "who": "spouse",
+                "text": "저, 당신의 부인이 되고 싶어요. 지금보다 훨씬 더 많이 도움이 되고 싶어요!"
+              }
+            ]
+          }
+        ],
+        "proposal": "저, 당신의 부인이 되어도 될까요?",
+        "accept": [
+          {
+            "who": "hero",
+            "text": "당신 같은 사람이 곁에 있다면 든든하겠어요. 잘 부탁합니다."
+          },
+          {
+            "who": "spouse",
+            "text": "정말요? 고맙습니다! 좋은 아내가 되겠어요!"
+          }
+        ],
+        "wait": [
+          {
+            "who": "hero",
+            "text": "마음은 기쁘지만 조금만 생각할 시간을 주겠습니까?"
+          },
+          {
+            "who": "spouse",
+            "text": "그럼 그때까지도 기도하며 기다릴게요."
+          }
+        ],
+        "decline": [
+          {
+            "who": "hero",
+            "text": "마음은 고맙지만 지금은 그럴 생각이 없습니다."
+          },
+          {
+            "who": "spouse",
+            "text": "이럴 수가, 좋은 생각이라 여겼는데……. 그래도 계속 응원할게요."
+          }
+        ],
+        "result": "<keyword>{name}</keyword>은(는) 아침마다 {hero}의 승전을 빌었다."
+      }
+    },
+    {
+      "id": 4058,
+      "slot": 8,
+      "group": "떠돌이 학자",
+      "stat": "Intelligence",
+      "fame": "Civil",
+      "regions": [
+        0,
+        1,
+        2
+      ],
+      "extra": [],
+      "ki": {
+        "title": "떠돌이 학자가 상처를 치료해 준다",
+        "scenes": [
+          {
+            "place": "MarketDusk",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "어, 상처를 입으셨군요. 괜찮으십니까?"
+              },
+              {
+                "who": "hero",
+                "text": "이 정도는 괜찮아요."
+              },
+              {
+                "who": "spouse",
+                "text": "그냥 두실 수는 없지요. 제가 치료해 드리겠습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "자, 이제 괜찮을 겁니다."
+              },
+              {
+                "who": "hero",
+                "text": "많이 나았어요. 고맙습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "저는 각지의 학당을 돌며 공부하는 {name}이라고 합니다."
+              },
+              {
+                "who": "spouse",
+                "text": "이 도시 학당에는 한 달쯤 머물 생각입니다. 또 인연이 닿으면 뵙지요."
+              }
+            ]
+          }
+        ]
+      },
+      "seung": {
+        "title": "떠돌이 학자가 학문소에서 토론을 청한다",
+        "scenes": [
+          {
+            "place": "Study",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "이런, 신기한 인연이로군요. 또 뵙네요."
+              },
+              {
+                "who": "spouse",
+                "text": "오늘도 기운이 없어 보이십니다. 치료해 드리지요."
+              },
+              {
+                "who": "spouse",
+                "text": "자, 됐습니다. 몸은 소중히 다루셔야 합니다."
+              },
+              {
+                "who": "hero",
+                "text": "매번 고마워요."
+              },
+              {
+                "who": "spouse",
+                "text": "모처럼 뵈었으니 이야기 상대가 되어 주시겠습니까? 학문 이야기를 하고 싶습니다."
+              }
+            ]
+          }
+        ],
+        "caption": "{name}이(가) 책 한 권을 사이에 놓고 기다린다. 어떻게 하시겠습니까?",
+        "options": [
+          {
+            "label": "설전에 응한다",
+            "help": "{name}의 논제를 받아 겨뤄 본다.",
+            "scenes": [
+              {
+                "place": "Study",
+                "music": "BeautyScheme",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "좋아요. 어디 한번 해 봐요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "그럼 첫 논제입니다. 사람을 다스리는 데 법과 덕 중 무엇이 앞서야 합니까?"
+                  },
+                  {
+                    "who": "hero",
+                    "text": "덕으로 이끌되 법으로 받쳐야지요. 법만으로는 마음이 따라오지 않으니까요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "날카로우시군요. 오늘은 논제만 나누고, 승부는 한 달 뒤 밤에 이 서재에서 가리지요."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "좋아요, 기다릴게요."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "학문 이야기부터 듣는다",
+            "help": "겨루기 전에 {name}이(가) 학문을 닦는 까닭을 묻는다.",
+            "scenes": [
+              {
+                "place": "Study",
+                "music": "WaterMirror",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "겨루기 전에 하나 묻고 싶어요. 왜 학당을 떠돌며 공부하시나요?"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "한곳에 오래 있으면 한 가지 생각만 굳어지거든요. 여러 곳의 책과 사람을 만나야 제 생각이 틀렸는지 알 수 있습니다."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "저와 이야기해 보면 틀린 점이 나올까요?"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "아직 모르겠습니다. 한 달 뒤 밤에 이 서재에서 더 이야기해 보지요."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "좋아요, 기다릴게요."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "jeon": {
+        "title": "떠돌이 학자와 밤이 깊도록 학문을 논한다",
+        "scenes": [],
+        "scenesA": [
+          {
+            "place": "Study",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "hero",
+                "text": "(밤이 깊도록 논의가 이어졌다.) 그 부분은 제 생각이 다르군요."
+              },
+              {
+                "who": "spouse",
+                "text": "과연 날카로우십니다. ……한 수 졌습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "생각했던 그대로의 분이시군요. 이야기가 즐거워서 괜한 말까지 하고 말았습니다."
+              },
+              {
+                "who": "hero",
+                "text": "저도 오랜만에 즐거운 토론이었어요."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤에 이 서재에서 한 번만 더 뵙고 싶습니다. 학문 말고 드릴 말씀이 있습니다."
+              },
+              {
+                "who": "hero",
+                "text": "그때 와요."
+              }
+            ]
+          }
+        ],
+        "scenesB": [
+          {
+            "place": "Study",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "지난번 이야기를 계속해 봅시다. 제 생각이 틀렸는지 확인하고 싶었습니다."
+              },
+              {
+                "who": "hero",
+                "text": "(책을 펴 놓고 밤이 깊도록 서로의 뜻을 주고받았다.)"
+              },
+              {
+                "who": "spouse",
+                "text": "놀랍군요. 제가 틀린 곳을 정확히 짚어 주시고도 비웃지 않으시니."
+              },
+              {
+                "who": "hero",
+                "text": "틀린 걸 알려 주는 게 토론인걸요. 저도 배웠고요."
+              },
+              {
+                "who": "spouse",
+                "text": "이런 분을 만나게 될 줄은 몰랐습니다. 한 달 뒤 밤에 이 서재에서 한 번만 더 뵙고 싶습니다."
+              },
+              {
+                "who": "hero",
+                "text": "그때 와요."
+              }
+            ]
+          }
+        ]
+      },
+      "gyeol": {
+        "title": "떠돌이 학자와 맺어진다",
+        "scenes": [
+          {
+            "place": "Study",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "와 주셨군요. 오늘은 책을 가져오지 않았습니다."
+              },
+              {
+                "who": "spouse",
+                "text": "오랫동안 학당을 돌았지만, 마음을 둘 곳은 책이 아니라 이야기 상대였다는 것을 이제 압니다."
+              }
+            ]
+          }
+        ],
+        "proposal": "저는 언제나 반려자로 당신 같은 분을 원해 왔습니다. 저와 함께 살아 주시겠습니까?",
+        "accept": [
+          {
+            "who": "hero",
+            "text": "기꺼이요. 잘 부탁합니다."
+          },
+          {
+            "who": "spouse",
+            "text": "흔쾌한 대답, 감사합니다. 아아, 꿈만 같습니다."
+          }
+        ],
+        "wait": [
+          {
+            "who": "hero",
+            "text": "조금만 생각할 시간을 주실래요?"
+          },
+          {
+            "who": "spouse",
+            "text": "물론입니다. 기다리겠습니다. 서두를 일이 아니지요."
+          }
+        ],
+        "decline": [
+          {
+            "who": "hero",
+            "text": "말씀은 고맙지만 지금은 그런 마음이 아니에요. 벗으로 남을 수는 없을까요."
+          },
+          {
+            "who": "spouse",
+            "text": "무리한 말씀을 드려 죄송합니다. 마음이 맞을 것이라 생각했는데, 아쉽군요."
+          }
+        ],
+        "result": "두 사람은 서로를 도우며 오래도록 행복하게 살았다고 한다."
+      }
+    },
+    {
+      "id": 4059,
+      "slot": 9,
+      "group": "굶주린 사냥꾼",
+      "stat": "Strength",
+      "fame": "Martial",
+      "regions": [
+        3,
+        4,
+        5
+      ],
+      "extra": [],
+      "ki": {
+        "title": "굶주려 쓰러진 사내를 돌본다",
+        "scenes": [
+          {
+            "place": "CityGate",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "으……. 안 되겠군. 무언가…… 먹을 것을……."
+              },
+              {
+                "who": "hero",
+                "text": "무슨 일이세요? 괜찮으세요?"
+              },
+              {
+                "who": "hero",
+                "text": "집에서 뭘 좀 준비할게요. 저기까지 걸으실 수 있겠어요?"
+              },
+              {
+                "who": "spouse",
+                "text": "고맙소……."
+              }
+            ]
+          },
+          {
+            "place": "GardenResidence",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "잘 먹었소. 정말 힘이 솟는군. 소개가 늦었소만, 나는 {name}이오."
+              },
+              {
+                "who": "hero",
+                "text": "길 한가운데 쓰러져 계셔서 무슨 큰일인가 했어요."
+              },
+              {
+                "who": "spouse",
+                "text": "털빛이 고른 말을 찾아 하루 종일 쫓아다니다 배가 고파 쓰러졌소."
+              },
+              {
+                "who": "hero",
+                "text": "건강을 되찾으셨으니 다행이에요. 다음에는 쓰러지도록 쫓지 마세요."
+              },
+              {
+                "who": "spouse",
+                "text": "하하하, 명심하겠소. 이 은혜는 언젠가 꼭 갚으리다. 한 달쯤 뒤 밤에 다시 들르겠소."
+              }
+            ]
+          }
+        ]
+      },
+      "seung": {
+        "title": "사내가 은혜를 갚으러 말 이야기를 들고 온다",
+        "scenes": [
+          {
+            "place": "MarketDusk",
+            "music": "WaterMirror",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "이보시오. 지난번엔 신세를 졌소."
+              },
+              {
+                "who": "spouse",
+                "text": "그 뒤로도 그 말을 쫓았소. 털빛이 어찌나 고른지, 달빛 아래서 보면 하나의 그림 같소."
+              },
+              {
+                "who": "spouse",
+                "text": "오늘은 말을 잡는 일을 거들어 줄 사람이 있으면 좋겠소. 함께 가 주겠소?"
+              }
+            ]
+          }
+        ],
+        "caption": "{name}이(가) 말 사냥을 거들어 달라고 청한다. 어떻게 하시겠습니까?",
+        "options": [
+          {
+            "label": "사냥길에 동행한다",
+            "help": "{name}과(와) 함께 말을 쫓는다.",
+            "scenes": [
+              {
+                "place": "PlainNight",
+                "music": "WaterMirror",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "좋아요. 같이 가요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "고맙소! 저 언덕 너머요. 소리를 죽이시오."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "(달빛 아래 털빛이 고른 말이 풀밭을 달리는 것이 보였다. 둘은 말없이 한참 그 모습을 보았다.)"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "오늘은 잡지 않겠소. 이토록 아름다운 것을 억지로 묶을 순 없지."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "한 달 뒤 밤, 이 도시에서 다시 보겠소. 당신에게 보일 것이 있소."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "기다릴게요."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "label": "말을 쫓는 까닭부터 묻는다",
+            "help": "굶으면서까지 말을 쫓는 까닭을 {name}에게 묻는다.",
+            "scenes": [
+              {
+                "place": "MarketDusk",
+                "music": "WaterMirror",
+                "right": "spouse",
+                "lines": [
+                  {
+                    "who": "hero",
+                    "text": "굶어 쓰러지면서까지 쫓는 까닭이 궁금해요."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "내 고향에서는 평생 곁을 지킬 말을 얻은 이가 평생 곁을 지킬 사람도 얻는다고들 하오."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "그럼 말은 찾으셨어요?"
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "말은 아직이오만, 이 사람이다 싶은 이는 만난 것 같소."
+                  },
+                  {
+                    "who": "spouse",
+                    "text": "한 달 뒤 밤, 이 도시에서 다시 보겠소. 당신에게 보일 것이 있소."
+                  },
+                  {
+                    "who": "hero",
+                    "text": "기다릴게요."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "jeon": {
+        "title": "사내가 사냥감을 안고 다시 찾아온다",
+        "scenes": [],
+        "scenesA": [
+          {
+            "place": "MarketDusk",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "이보시오. 약속대로 왔소."
+              },
+              {
+                "who": "spouse",
+                "text": "그날 밤 말을 쫓는 당신의 눈이 얼마나 맑은지 알았소. 그 뒤로 마음이 커지기만 했소."
+              },
+              {
+                "who": "spouse",
+                "text": "오늘은 당신을 위해 잡은 사냥감을 가져왔소. 내가 드릴 수 있는 가장 큰 증표요."
+              },
+              {
+                "who": "hero",
+                "text": "마음은 잘 받았어요. 고마워요."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤, 오늘 한 말의 대답을 들으러 오겠소."
+              }
+            ]
+          }
+        ],
+        "scenesB": [
+          {
+            "place": "GardenResidence",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "이보시오. 내 마음을 먼저 말하겠소."
+              },
+              {
+                "who": "spouse",
+                "text": "처음 만난 날 당신의 상냥함에 마음을 빼앗겼소. 그 뒤로 마음이 커지기만 했소."
+              },
+              {
+                "who": "spouse",
+                "text": "오늘은 당신을 위해 잡은 사냥감을 가져왔소. 내가 드릴 수 있는 가장 큰 증표요."
+              },
+              {
+                "who": "hero",
+                "text": "마음은 잘 받았어요. 고마워요."
+              },
+              {
+                "who": "spouse",
+                "text": "한 달 뒤 밤, 오늘 한 말의 대답을 들으러 오겠소."
+              }
+            ]
+          }
+        ]
+      },
+      "gyeol": {
+        "title": "사냥꾼과 맺어진다",
+        "scenes": [
+          {
+            "place": "MarketDusk",
+            "music": "BeautyScheme",
+            "right": "spouse",
+            "lines": [
+              {
+                "who": "spouse",
+                "text": "이보시오. 약속대로 대답을 들으러 왔소."
+              },
+              {
+                "who": "spouse",
+                "text": "이것을 보시오. 그날 쫓던 털빛 고른 말이오. 적로라 부르기로 했소. 드디어 내가 끌고 왔소."
+              },
+              {
+                "who": "spouse",
+                "text": "평생 곁에 둘 말을 찾았다 생각했는데, 먼저 떠오른 얼굴은 당신이었소."
+              },
+              {
+                "who": "spouse",
+                "text": "이 말도, 나도 당신 곁에서 달리고 싶소."
+              }
+            ]
+          }
+        ],
+        "proposal": "나와 함께 살아 주겠소?",
+        "accept": [
+          {
+            "who": "hero",
+            "text": "기꺼이 받겠어요. 당신의 청을 받아들일게요."
+          },
+          {
+            "who": "spouse",
+            "text": "흔쾌한 대답 고맙소. 나는 얼마나 행복한 사람인가."
+          }
+        ],
+        "wait": [
+          {
+            "who": "hero",
+            "text": "마음은 기쁘지만 조금만 생각할 시간을 주세요."
+          },
+          {
+            "who": "spouse",
+            "text": "기다리겠소. 말이 곁에 있으니 지루하진 않소."
+          }
+        ],
+        "decline": [
+          {
+            "who": "hero",
+            "text": "마음은 기쁘지만 받을 수는 없어요. 벗으로 지내요."
+          },
+          {
+            "who": "spouse",
+            "text": "억지를 부릴 일은 아니오. 오래오래 행복하게 살기를 바라오. 그럼."
+          }
+        ],
+        "result": "<keyword>{name}</keyword>은(는) 혼례 선물로 적로를 끌고 와 오래도록 {hero}을(를) 지켰다."
+      }
+    }
+  ]
+}

@@ -15,8 +15,11 @@ public sealed partial class TitleMod
 
     private void UnregisterExtraCityRefresh() => World.SessionStarted -= RefreshExtraCities;
 
-    private static void RefreshExtraCities(ulong _)
+    private void RefreshExtraCities(ulong _)
     {
+        // 혼인 전용 장수 기록도 판마다 쓴다(원본 표의 빈 칸이라 새 판·불러오기마다 비어 있을 수 있다).
+        if (World.Date is { } date)
+            World.WriteWindOfficers(date.Year);
         nint module = LoadedModule("S8.Pungun.Cities.dll");
         if (module != 0 && System.Runtime.InteropServices.NativeLibrary.TryGetExport(module, "S8RefreshExtraCities", out nint export))
             System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer<ExtraCityRefresher>(export)();

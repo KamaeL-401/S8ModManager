@@ -14,6 +14,9 @@ public sealed unsafe partial class GameWorld
 
     public void ClearForceSoldierTypes() => Native.Call(Operation.SetForceSoldierTypes, 0, 0);
 
+    // 풍운 혼인 전용 장수(4034~4040) 기록을 쓴다. year 는 지금 연도(처음 쓸 때 생년을 정한다). 결과는 쓴 장수 수.
+    public int WriteWindOfficers(int year) => (int)Native.Call(Operation.WriteWindOfficers, (ulong)year, 0);
+
     // 내정 치안이 ceiling 미만일 때 오른 양에 percent% 를 더한다(더한 몫은 ceiling 까지). percent 0 이면 지운다.
     public void SetForcePublicOrderBonus(byte forceId, int percent, int ceiling) =>
         Native.Call(Operation.SetForcePublicOrderBonus, forceId, Math.Clamp(percent, 0, 100) | (Math.Clamp(ceiling, 0, 100) << 8));

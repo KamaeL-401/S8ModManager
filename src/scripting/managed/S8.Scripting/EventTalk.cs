@@ -38,11 +38,14 @@ public static unsafe class EventTalk
 
     // 원작 사건 화면(제목 띠·배경·음악)에 이 대사를 띄우고 끝날 때까지 기다린다. 게임 작업 안(World.PlayerReady)에서만
     // 된다. eventNumber 가 제목 띠를 정한다(41 의형제의 연, 46 결혼 등). 띄웠으면 true.
-    public static bool PlayWaiting(IReadOnlyList<EventTalkLine> lines, ushort eventNumber, ushort place, ushort music)
+    // keep: 끝나고 사건 화면을 내리지 않는다(뒤에 단기접전·대사가 이어질 때). continued: 앞 호출이 이어 둔 화면에서 시작한다.
+    public static bool PlayWaiting(IReadOnlyList<EventTalkLine> lines, ushort eventNumber, ushort place, ushort music,
+        bool keep = false, bool continued = false)
     {
         ushort[] data = Encode(lines);
+        long flags = (keep ? 1L << 32 : 0) | (continued ? 1L << 33 : 0);
         fixed (ushort* words = data)
-            return Native.Call(Operation.PlayEventTalkWaiting, eventNumber, place | (long)music << 16, words,
+            return Native.Call(Operation.PlayEventTalkWaiting, eventNumber, place | (long)music << 16 | flags, words,
                 checked((uint)(data.Length * sizeof(ushort)))) >= 0;
     }
 

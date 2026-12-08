@@ -22,6 +22,21 @@ public sealed class ChronicleStage(ChronicleBackground background, ChronicleMusi
     public ChronicleSpeech Left(string text) => new(true, text);
     public ChronicleSpeech Right(string text) => new(false, text);
 
+    /// <summary>질문·갈래 같은 제어 줄을 섞은 장면. 줄은 EventTalkLine 그대로(왼쪽·오른쪽 인물은 이 무대의 것으로 바꾼다).</summary>
+    public ChronicleScene PlayLines(IReadOnlyList<EventTalkLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        return new(background, music, lines.Select(line => line with { Left = left.Id, Right = right.Id }).ToArray());
+    }
+
+    /// <summary>before 대사 뒤 rival 과 단기접전을 열고, 이기면 won, 지면 lost 대사를 잇는다(ChronicleDuel).</summary>
+    public ChronicleDuel Duel(ushort rival, ChronicleSpeech[] before, ChronicleSpeech[] won, ChronicleSpeech[] lost)
+    {
+        EventTalkLine[] Lines(ChronicleSpeech[] speech) =>
+            speech.Select(line => new EventTalkLine(left.Id, right.Id, line.Left, line.Text)).ToArray();
+        return new(rival, background.Place, music.Cue, Lines(before), Lines(won), Lines(lost));
+    }
+
     public ChronicleScene Play(params ChronicleSpeech[] lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
@@ -43,10 +58,14 @@ public sealed class ChronicleScene : ChronicleStep
     /// skipped it, or when the script was already skipping and the scene was not opened at all.</summary>
     public bool AllLinesShown { get; private set; }
 
+    /// <summary>장면 안 두 단추 질문(EventTalkLine.Question)의 답: 0 첫째, 1 둘째, 질문이 없거나 건너뛰면 -1.</summary>
+    public int Answer { get; private set; } = -1;
+
     internal override void Open(WorldEventContext context, int slot, Action<WorldEventContext> resume) =>
         context.PlayChronicleScene(slot, lines, background.Place, music.Cue, (next, read) =>
         {
             AllLinesShown = read;
+            Answer = ChronicleEvents.LastSceneAnswer;
             resume(next);
         });
 }
@@ -69,6 +88,42 @@ public sealed class ChronicleResult : ChronicleStep
 
     internal override void Open(WorldEventContext context, int slot, Action<WorldEventContext> resume) =>
         context.ShowChronicleResult(slot, lines, resume);
+}
+
+/// <summary>원작 「무예의 여인·승」(장면 36)처럼 대사 → 단기접전(장면 명령 800) → 이긴 대사나 진 대사를 한 번에 잇는다.
+/// 대결은 게임 작업 안에서만 열리므로 연의전 「실행」 직후의 첫 단계로 내야 한다. 대사는 원작 사건 대화(PlayWaiting)로 띄운다.
+/// 무승부는 Lost 로 둔다. 열지 못하면 Failed 이고 NativeCode 에 까닭이 남는다(10 작업 없음, 11 장면기 없음, 12 안 열림, 20 대사 못 띄움).</summary>
+public sealed class ChronicleDuel : ChronicleStep
+{
+    private readonly ushort rival, place, music;
+    private readonly EventTalkLine[] before, won, lost;
+
+    internal ChronicleDuel(ushort rival, ushort place, ushort music, EventTalkLine[] before, EventTalkLine[] won, EventTalkLine[] lost) =>
+        (this.rival, this.place, this.music, this.before, this.won, this.lost) = (rival, place, music, before, won, lost);
+
+    public PracticeResult Result { get; private set; } = PracticeResult.Failed;
+    public long NativeCode { get; private set; }
+
+    internal override void Open(WorldEventContext context, int slot, Action<WorldEventContext> resume)
+    {
+        ushort title = (ushort)(1100 + slot); // 연의전 사건 번호(제목 띠)
+        bool Talk(EventTalkLine[] lines, bool keep, bool continued)
+        {
+            try { return EventTalk.PlayWaiting(lines, title, place, music, keep, continued); }
+            catch (EngineCallException) { return false; }
+        }
+        if (before.Length == 0 || !Talk(before, keep: true, continued: false))
+            NativeCode = 20;
+        else
+        {
+            NativeCode = Practice.SceneDuel(rival);
+            Result = NativeCode switch { 1 => PracticeResult.Won, 2 or 3 => PracticeResult.Lost, _ => PracticeResult.Failed };
+            var tail = Result == PracticeResult.Won ? won : Result == PracticeResult.Lost ? lost : [];
+            if (tail.Length == 0 || !Talk(tail, keep: false, continued: true))
+                Practice.SceneDuel(0); // 이어 둔 사건 화면을 닫는다
+        }
+        resume(context);
+    }
 }
 
 public sealed record ChronicleOption<T>(T Value, string Label, string Description);
@@ -99,11 +154,13 @@ public sealed class ChronicleChoice<T>(string title, IEnumerable<ChronicleOption
     }
 }
 
-/// <summary>Attach a fresh instance in WorldSetup.Configure. Slots 0..4 are shared by managed mods.
+/// <summary>Attach a fresh instance in WorldSetup.Configure. Slots 0..16 are shared by managed mods; each slot is one
+/// chronicle group holding up to four stages (events), listed in stage order like the original marriage chronicles.
 /// Run is a C# iterator: yield scenes and choices; ordinary C# performs branching and applies effects.</summary>
-public abstract class ChronicleScript(string id, int slot) : WorldEvent(id, WorldEventTriggers.ChronicleRun(slot))
+public abstract class ChronicleScript(string id, int slot, int stage = 0)
+    : WorldEvent(id, WorldEventTriggers.ChronicleRun(ChronicleEvents.Unit(slot, stage)))
 {
-    private static readonly ChronicleScript?[] claims = new ChronicleScript?[ChronicleEvents.Slots];
+    private static readonly ChronicleScript?[] claims = new ChronicleScript?[ChronicleEvents.Units];
     private IEnumerator<ChronicleStep>? program;
     private GameCanvas? backdrop;
     // 건너뛰기(원작 연의전과 같다). 선택 일람과 결과창은 늘 연다.
@@ -111,7 +168,8 @@ public abstract class ChronicleScript(string id, int slot) : WorldEvent(id, Worl
     // - 대화 중에 건너뛰었으면(장면의 줄을 다 보지 않음) 다음 선택 일람까지만 대화를 열지 않는다(toChoice).
     //   선택 뒤의 대화는 다시 보이고, 거기서 또 건너뛰면 그다음 선택(없으면 결과창)까지 건너뛴다.
     private bool resultOnly, toChoice;
-    public int Slot { get; } = slot;
+    // 단위(칸 × 4 + 단계). 아래의 칸 API 와 장면 호출이 모두 이 값을 쓴다.
+    public int Slot { get; } = ChronicleEvents.Unit(slot, stage);
 
     protected abstract ChronicleDefinition Describe(GameWorld world);
 

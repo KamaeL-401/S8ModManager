@@ -251,6 +251,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterNightCouncil();
         RegisterDawnTavern();
         RegisterExtraCityRefresh();
+        RegisterSpouseChronicles();
         RegisterRumors();
         RegisterCentralDebater();
         RegisterLedgerAudit();
@@ -345,6 +346,7 @@ public sealed partial class TitleMod : ScriptMod
         UnregisterBattleGroups();
         UnregisterDawnTavern();
         UnregisterExtraCityRefresh();
+        UnregisterSpouseChronicles();
         OfficerDetailsTab.Unregister();
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();
@@ -1098,6 +1100,7 @@ public sealed partial class TitleMod : ScriptMod
             if (value == (int)MenuSurface.Tavern)
             {
                 RefreshMatchmakingMenu();
+                RefreshSpouseChronicles();
                 RefreshTavernDuelMenu();
                 RefreshTavernFeastMenu();
                 RefreshSageMenu();

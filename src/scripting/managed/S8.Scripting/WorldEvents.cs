@@ -16,7 +16,7 @@ public static class WorldEventTriggers
 
     /// <summary>Raised when the player runs the mod's registered chronicle slot.</summary>
     public static string ChronicleRun(int slot) =>
-        slot is >= 0 and < ChronicleEvents.Slots ? $"chronicle.run.{slot}" : throw new ArgumentOutOfRangeException(nameof(slot));
+        slot is >= 0 and < ChronicleEvents.Units ? $"chronicle.run.{slot}" : throw new ArgumentOutOfRangeException(nameof(slot));
 }
 
 // One instance belongs to one loaded session. Fields in derived events retain
@@ -290,7 +290,7 @@ public sealed class WorldEventRuntime
 
     internal bool DispatchChronicleRun(int slot, bool resultOnly)
     {
-        if (slot is < 0 or >= ChronicleEvents.Slots || World.SessionId == 0)
+        if (slot is < 0 or >= ChronicleEvents.Units || World.SessionId == 0)
             return false;
         string trigger = WorldEventTriggers.ChronicleRun(slot);
         if (!listeners.ContainsKey(trigger))
@@ -565,9 +565,9 @@ public sealed class WorldEventRuntime
         ArgumentNullException.ThrowIfNull(completed);
         if (scene.HasValue || source.AwaitingChoice)
             throw new InvalidOperationException("An event presentation is already pending.");
-        if ((uint)slot >= ChronicleEvents.Slots) throw new ArgumentOutOfRangeException(nameof(slot));
+        if ((uint)slot >= ChronicleEvents.Units) throw new ArgumentOutOfRangeException(nameof(slot));
         ArgumentNullException.ThrowIfNull(lines);
-        if (lines.Count > 10)
+        if (lines.Count > 30) // 네이티브 max_scene_lines
             throw new ArgumentOutOfRangeException(nameof(lines));
         ushort[] payload = EventTalk.Encode(lines);
         int owner = Native.NewUiId();
@@ -594,7 +594,7 @@ public sealed class WorldEventRuntime
         ArgumentNullException.ThrowIfNull(lines);
         if (scene.HasValue || source.AwaitingChoice)
             throw new InvalidOperationException("An event presentation is already pending.");
-        if ((uint)slot >= ChronicleEvents.Slots) throw new ArgumentOutOfRangeException(nameof(slot));
+        if ((uint)slot >= ChronicleEvents.Units) throw new ArgumentOutOfRangeException(nameof(slot));
         if (lines.Count is < 1 or > 16 || lines.Any(line => string.IsNullOrEmpty(line) || line.Length > 279 ||
             line.Any(char.IsControl)))
             throw new ArgumentException("A result window takes 1 to 16 single lines of up to 279 characters.", nameof(lines));
@@ -628,7 +628,8 @@ public sealed class WorldEventRuntime
             if (source.Attached && source.Enabled && request.Session == World.SessionId)
             {
                 var context = new WorldEventContext(this, source, "chronicle.scene.closed", null, null);
-                try { request.Finished(context, value > 0); }
+                ChronicleEvents.LastSceneAnswer = (value >> 1) - 1;
+                try { request.Finished(context, (value & 1) != 0); }
                 finally { context.Expire(); }
             }
             return true;

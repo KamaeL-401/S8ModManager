@@ -151,6 +151,54 @@ void ensure_soldier_type_names() {
   }
 }
 
+// 혼인 장수(10PK 배우자) 성 글자. 장수 기록의 성(+0x28)은 글자 표 번호인데 「백·홍·지」는 쓸 칸이 없다
+// (백은 1011 하나뿐이고 1000~1499 는 등록무장 몫). 성 구역 끝의 빈 꼬리(1436~1500) 맨 끝 칸을 돌린다.
+// 이름 「낭」(홍낭)도 표에 없어 같은 꼬리에 둔다(이름 칸도 글자 표 번호라 어디를 가리켜도 된다).
+// 장수 칸 쓰기가 기록을 쓰기 전에 부른다.
+constexpr std::uint32_t wind_surname_text = 1496;
+constexpr const wchar_t *wind_surnames[]{L"낭", L"백", L"홍", L"지"};
+std::byte *wind_surname_text_table{};
+std::byte *wind_surname_text_block{};
+
+void ensure_wind_surnames() {
+  std::lock_guard lock(soldier_type_text_mutex);
+  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  if (!header)
+    return;
+  const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
+  const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
+  if (!table_offset || stride < 4)
+    return;
+  std::byte *table = header + table_offset;
+  std::wstring texts;
+  std::array<std::size_t, std::size(wind_surnames)> starts{};
+  for (std::size_t i = 0; i < starts.size(); ++i) {
+    starts[i] = texts.size();
+    texts.append(wind_surnames[i]).push_back(L'\0');
+  }
+  if (wind_surname_text_table != table || !wind_surname_text_block) {
+    wind_surname_text_block = soldier_type_text_storage(table, texts.size() * sizeof(wchar_t));
+    wind_surname_text_table = table;
+    if (!wind_surname_text_block)
+      return;
+    std::memcpy(wind_surname_text_block, texts.data(), texts.size() * sizeof(wchar_t));
+  }
+  for (std::size_t i = 0; i < starts.size(); ++i) {
+    auto *slot = table + std::size_t{wind_surname_text + static_cast<std::uint32_t>(i)} * stride;
+    const auto current = read_native<std::uint32_t>(slot).value_or(0);
+    const auto offset = static_cast<std::uint32_t>(wind_surname_text_block + starts[i] * sizeof(wchar_t) - table);
+    if (current == offset)
+      continue;
+    if (const auto *text = reinterpret_cast<const wchar_t *>(table + current); current && *text)
+      continue; // 빈 칸이 아니면(게임 판이 바뀌었거나 다른 모드가 썼으면) 건드리지 않는다.
+    DWORD old = 0;
+    if (VirtualProtect(slot, sizeof(offset), PAGE_READWRITE, &old)) {
+      std::memcpy(slot, &offset, sizeof(offset));
+      VirtualProtect(slot, sizeof(offset), old, &old);
+    }
+  }
+}
+
 // ── 넓힌 병종 표 ──
 // 원래 표는 세계 +5841B8 에 0~20 의 21칸으로 고정이고 바로 뒤(+584260)에 다른 표가 붙어 있다. 그래서
 // 세계에서 2GB 안에 칸이 더 많은 표를 새로 잡고, 번호로 표를 읽는 19곳의 변위(세계 기준)와 번호 검사

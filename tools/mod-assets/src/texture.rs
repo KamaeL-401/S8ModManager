@@ -61,6 +61,29 @@ fn texture(input: &str) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+// 압축만 한 픽셀 자료(머리말 없음). 얼굴 추가 칸(EDIT_KAO) 그림처럼 머리말을 따로 붙이는 곳에 쓴다.
+pub fn bc_raw(format: &str, input: &str, output: &Path) -> Result<()> {
+    let format = match format {
+        "bc1" => texpresso::Format::Bc1,
+        "bc3" => texpresso::Format::Bc3,
+        _ => return Err(invalid("형식은 bc1 또는 bc3 이어야 합니다.")),
+    };
+    let image = image::ImageReader::with_format(
+        std::io::BufReader::new(fs::File::open(input)?),
+        image::ImageFormat::Png,
+    )
+    .decode()?
+    .into_rgba8();
+    let (width, height) = image.dimensions();
+    if width % 4 != 0 || height % 4 != 0 {
+        return Err(invalid("가로와 세로는 4의 배수여야 합니다."));
+    }
+    let mut pixels = vec![0; format.compressed_size(width as usize, height as usize)];
+    format.compress(image.as_raw(), width as usize, height as usize, Default::default(), &mut pixels);
+    fs::write(output, pixels)?;
+    Ok(())
+}
+
 // IDRK resource attributes and locator for the game's common UI archive.
 pub fn pack(
     input: &str,

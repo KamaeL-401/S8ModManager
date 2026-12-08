@@ -1894,7 +1894,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     // 완료 함수가 찾는 두 줄(청부 번호*2 + 0x10291B, +1)을 모드 의뢰의 현장·완료 대사로 돌린다.
     // 모드 연의전 사건의 설명 줄도 여기서 모드가 준 글 칸으로 돌린다.
     const wchar_t *chronicle_scene_line(std::uint32_t key);
+    const wchar_t *mod_chronicle_summary(std::uint32_t key); // chronicle_event_services.inl
     void *title_tavern_dialog(void *messages, std::uint32_t key) {
+      if (const auto *summary = mod_chronicle_summary(key))
+        return const_cast<wchar_t *>(summary);
       key = mod_chronicle_message_key(key);
       const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
       // 대사 줄(0x1B875E4)과 질문·단추 글(해석기 0x1B83040 등)이 모두 장면 해석기 안에서 글을 찾는다.
@@ -2071,6 +2074,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "raid_services.inl"
 #include "duel_services.inl"
 #include "soldier_type_services.inl"
+#include "wind_officer_services.inl"
 #include "domestic_gain_services.inl"
 #include "base_defense_services.inl"
 #include "action_cost_services.inl"

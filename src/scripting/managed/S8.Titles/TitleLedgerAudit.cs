@@ -35,7 +35,7 @@ public sealed partial class TitleMod
     private bool IsThisMonth(LedgerCase ledger) =>
         World.Date is { } date && ledger.Year == date.Year && ledger.Month == date.Month;
 
-    private ushort? ProtagonistCity() =>
+    internal ushort? ProtagonistCity() =>
         World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId;
 
     private bool CanSettleLedger(LedgerCase? ledger) =>

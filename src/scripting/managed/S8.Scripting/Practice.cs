@@ -22,6 +22,9 @@ public static unsafe class Practice
 
     // 게임 작업 안(World.PlayerReady)에서만. 승부가 끝날 때까지 기다린다.
     // quiet: 원본의 수락·마무리 대사, 명성 외 보상(경험·친밀), 행동력 차감, 승패 기록을 건너뛰고 승부 장면만 연다.
+    // 원작 장면 명령 800 으로 대사 도중 단기접전. 1 이김, 2 짐, 3 무승부, 10 이상은 못 엶(10 작업 없음, 11 장면기 없음, 12 안 열림).
+    public static long SceneDuel(ushort rival) => Native.Call(Operation.SceneDuel, rival, 0);
+
     public static PracticeResult Start(ushort rival, bool debate, bool quiet = false, bool anyone = false)
     {
         long result = Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | (quiet ? 8 : 0) | (anyone ? 16 : 0));

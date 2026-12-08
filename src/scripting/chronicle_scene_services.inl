@@ -8,6 +8,8 @@ constexpr size_t max_scene_lines = 30, xl_header = 60, xl_stride = 78;
 // 제어 행(질문·갈래)까지 센 행 상한. 대사 줄은 여전히 max_scene_lines 개(문구 번호 범위 때문).
 constexpr size_t max_scene_rows = 48;
 
+std::atomic<int> scene_last_choice{-1}; // 아래 scene_choice 훅이 적는 장면 안 질문의 답
+
 struct ChronicleScenePlayback {
   std::vector<std::wstring> lines;
   std::byte *bank{};
@@ -72,7 +74,9 @@ void finish_chronicle_scene(const std::shared_ptr<ChronicleScenePlayback> &scene
       native_ui_session.source = native_ui_publication;
   }
   const bool active = native_ui_active.exchange(true);
-  dispatch_mod_event(Event::ChronicleSceneClosed, scene->owner, read ? 1 : 0);
+  // 값: 비트 0 = 줄을 다 읽음, 그 위 = 장면 안 질문의 답 + 1(0 이면 질문 없음). 답했으면 갈래 줄을 못 본 것은 읽음으로 친다.
+  const int choice = scene_last_choice.exchange(-1, std::memory_order_acq_rel);
+  dispatch_mod_event(Event::ChronicleSceneClosed, scene->owner, (read || choice >= 0 ? 1 : 0) | (choice >= 0 ? (choice + 1) << 1 : 0));
   log_trait(L"[ChronicleScene] close continuation returned");
   // EventView 는 닫힐 때 화면을 검게 덮은 채로 둔다. 각본이 바로 다음 장면을 이었으면 그대로 두고(사이에 빈 하늘이
   // 비치지 않게), 일람·결과창으로 넘어갔거나 끝났을 때만 원작 호출자처럼 밝힌다.
@@ -219,6 +223,7 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
     scene->epoch = game_publication.epoch;
   }
   scene->owner = static_cast<int>(owner);
+  scene_last_choice.store(-1, std::memory_order_release);
   if (const auto status = publish_scene_rows(scene, argument, data, bytes))
     return status;
   auto *state_manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
@@ -278,7 +283,6 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
 // 장면 해석기(0x1B84B10~0x1B87894) 안 질문(0x17D8A00)의 마지막 답. play_event_talk_waiting 이 장면 전에 -1 로 비우고
 // 끝나면 돌려준다(0 첫째, 1 둘째). quiet_talk 처럼 인자 열 개를 그대로 넘기는 통과 훅이다.
 ui_detail::Hook scene_choice_hook{};
-std::atomic<int> scene_last_choice{-1};
 std::uint64_t scene_choice(std::uint64_t a, std::uint64_t b, std::uint64_t c, std::uint64_t d, std::uint64_t e, std::uint64_t f,
                            std::uint64_t g, std::uint64_t h, std::uint64_t i, std::uint64_t j) {
   using Call = std::uint64_t (*)(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
@@ -294,7 +298,89 @@ void *recent_exchange_state();
 void request_exchange_portraits();
 
 // 결과: 질문이 있었으면 고른 단추 번호 + 1(1 첫째, 2 둘째), 없거나 고르지 않았으면 0, 실패는 음수.
+// argument 비트 32(이어 둠): 끝나고 도시 화면·곡·밝기를 되돌리지 않는다. 비트 33(이어 받음): 앞 호출이 이어 둔 화면에서
+// 시작하므로 어둡게 덮지 않는다. 원작 장면 36 처럼 대사 → 단기접전 → 대사 동안 사건 배경이 내려가지 않게 한다
+// (원작 실행기도 사건이 다 끝날 때 한 번만 도시를 되살린다, 0x1B9717C).
+// 이어 두는 동안의 상태: 처음 호출이 기억한 곡, 그대로 둔 우리 대화 표와 사건 번호 칸(승부가 그 사건 배경을 읽게).
+static int held_song = -1;
+static std::shared_ptr<ChronicleScenePlayback> held_scene;
+static std::uint16_t *held_slot = nullptr;
+static std::uint16_t held_slot_saved = 0;
+
+// 원작 실행기(0x1B966C0)는 사건 시작 때 종류 0x35 화면 배치(사건 배경, 크기 0x1B0, 감싸기 0x162A680)를 만들어
+// 사건 내내 두고(0x1B96ABB~0x1B96B1D) 끝날 때 걷는다(0x1B96F7C~0x1B96FE2). 장면 명령의 배경 바꾸기(0x1B845AF)는
+// 같은 종류 배치에 묶음 0x35·배경 번호를 요청해 건다. 대사 화면은 장면기 +0x108 에 놓인 층에 장면 그림을 건다.
+static void *held_layer = nullptr;
+static void **held_layer_slot = nullptr;
+static void *held_layer_saved = nullptr;
+
+static void open_scene_layer() {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (held_layer || !root || native_field<std::uint8_t>(root, 0x1ED59F))
+    return;
+  auto *owner = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x14ED0)();
+  auto *factory = owner ? native_field<void *>(owner, 0x118) : nullptr;
+  if (!factory)
+    return;
+  struct { std::uint32_t kind, pad; void *extra; } request{0x35, 0, nullptr};
+  using Make = void *(*)(void *, std::uint32_t, void *);
+  auto *object = reinterpret_cast<Make>((*reinterpret_cast<void ***>(factory))[0x28 / 8])(factory, 0x1B0, &request);
+  if (!object)
+    return;
+  object = reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x162A680)(object);
+  auto **vt = *reinterpret_cast<void ***>(object);
+  reinterpret_cast<void (*)(void *, std::uint64_t)>(vt[0x30 / 8])(object, 0);
+  reinterpret_cast<void (*)(void *)>(vt[0x48 / 8])(object);
+  held_layer = object;
+  // 실행기는 이 층을 자기 기록(장면기 +0xE0)의 +0x28, 곧 장면기 +0x108 에 둔다. 원작 승부 확인창 때 이 칸은
+  // 채워져 있었고 우리는 비어 있었다(12-08 덤프 비교). 대사 화면이 여기 놓인 층에 장면 그림을 건다고 보고 넣는다.
+  if (auto *machine = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2EA65B8), 0)) {
+    held_layer_slot = &native_field<void *>(machine, 0x108);
+    held_layer_saved = *held_layer_slot;
+    *held_layer_slot = object;
+  }
+}
+
+static void close_scene_layer() {
+  auto *object = held_layer;
+  if (!object)
+    return;
+  held_layer = nullptr;
+  if (held_layer_slot && *held_layer_slot == object)
+    *held_layer_slot = held_layer_saved;
+  held_layer_slot = nullptr;
+  auto **vt = *reinterpret_cast<void ***>(object);
+  reinterpret_cast<void (*)(void *, std::uint64_t)>(vt[0x108 / 8])(object, 0);
+  auto *list = reinterpret_cast<void *(*)()>(native_ui_module + 0xF410)();
+  if (reinterpret_cast<int (*)(void *, void *)>(native_ui_module + 0x1EC1F90)(list, object))
+    reinterpret_cast<void (*)(void *)>(vt[0x50 / 8])(object);
+  auto *screen = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E99C98), 0);
+  reinterpret_cast<void (*)(void *, void *)>(vt[0x38 / 8])(object, screen ? native_field<void *>(screen, 0x190) : nullptr);
+  reinterpret_cast<void (*)(void *, std::uint64_t)>(vt[0])(object, 1);
+}
+
+void release_held_scene() {
+  if (held_scene) {
+    std::lock_guard lock(scene_mutex);
+    if (held_scene == playing_scene) {
+      auto *entry = held_scene->bank + 4 + 8 * scene_xl;
+      if (dialogue_bank() == held_scene->bank && scene_bank_writable(entry))
+        InterlockedCompareExchange(reinterpret_cast<volatile LONG *>(entry), held_scene->original, held_scene->published);
+      playing_scene.reset();
+    }
+    held_scene.reset();
+  }
+  if (held_slot)
+    *held_slot = held_slot_saved;
+  held_slot = nullptr;
+}
+
 std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument, const void *data, size_t bytes) {
+  const bool keep = (argument >> 32) & 1, continued = (argument >> 33) & 1;
+  // 앞 호출이 이어 둔 표가 있으면 먼저 내려 놓는다(새 줄을 같은 자리에 싣는다). 사건 번호 칸은 아래에서 다시 쓴다.
+  std::uint16_t chained_saved = held_slot_saved;
+  const bool chained = continued && held_slot;
+  release_held_scene();
   if (!event || !data || !bytes || bytes % 2 || !tavern_dialog_hook.original)
     return static_cast<int>(Status::InvalidApi);
   auto *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
@@ -304,7 +390,10 @@ std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument
   }
   auto scene = std::make_shared<ChronicleScenePlayback>();
   if (const auto status = publish_scene_rows(scene, argument & 0xFFFFFFFF, data, bytes)) {
-    log_trait(L"사건 장면: 행 자료가 맞지 않아 띄우지 않음");
+    wchar_t text[160];
+    swprintf_s(text, L"사건 장면: 행 자료가 맞지 않아 띄우지 않음(상태 %lld, 바이트 %zu, 인자 %llx)", static_cast<long long>(status), bytes,
+               static_cast<unsigned long long>(argument));
+    log_trait(text);
     return status;
   }
   auto *context = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E9C960), 0);
@@ -324,26 +413,42 @@ std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument
     restore();
     return static_cast<int>(Status::InvalidBinding);
   }
-  const auto saved = *slot;
+  const auto saved = chained ? chained_saved : *slot;
   *slot = event;
   // 사건 화면은 자기 곡(결혼 22 등)으로 바꾸고 되돌리지 않는다. 원작 실행기처럼 틀던 곡을 기억했다가 다시 건다.
   // 원작 실행기(0x1B966C0)처럼 요청 곡 칸(+0x10)을 기억했다가 저장 위치에서 이어 튼다.
   auto *sound = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E99738), 0);
-  const int song = sound ? native_field<int>(sound + 0x50, 0x10) : -1;
+  const int song = continued ? held_song : sound ? native_field<int>(sound + 0x50, 0x10) : -1;
+  held_song = song;
   // 교류 화면이면 원작 교류 대화 상태처럼 들어갈 때 초상을 내보내고(0x185E9E0) 나올 때 되살린다(0x185E780).
   // 둘 다 **(상태+0x18) 만 쓴다. 그러지 않으면 장면 뒤 상대 초상이 비어 있었다(12-06 시험).
-  void *exchange = recent_exchange_state();
+  void *exchange = continued ? nullptr : recent_exchange_state();
   if (exchange)
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x185E9E0)(exchange);
   scene_last_choice.store(-1, std::memory_order_release);
   {
     const DispatchYield yield;
-    reinterpret_cast<void (*)(unsigned, unsigned)>(native_ui_module + 0x127430)(200, 0);
-    show_city_view(false);
+    // 원작 실행기 순서: 어둡게 덮고(0x1B96846) 배경 층을 만든 뒤(0x1B96ABB) 도시를 숨긴다(0x1B96BA7).
+    if (!continued)
+      reinterpret_cast<void (*)(unsigned, unsigned)>(native_ui_module + 0x127430)(200, 0);
+    if (keep && !continued)
+      open_scene_layer();
+    if (!continued)
+      show_city_view(false);
     reinterpret_cast<void (*)(unsigned)>(native_ui_module + 0x1B42700)(scene_xl);
+  }
+  if (keep) {
+    // 표와 사건 번호를 그대로 둔다. 다음 이어 받는 호출이나 scene_duel(0) 이 되돌린다.
+    held_scene = scene;
+    held_slot = slot;
+    held_slot_saved = saved;
+    const int choice = scene_last_choice.load(std::memory_order_acquire);
+    return choice >= 0 ? choice + 1 : 0;
   }
   *slot = saved;
   restore();
+  close_scene_layer();
+  held_song = -1;
   show_city_view(true);
   if (sound && song >= 0 && song < 35)
     // (채널, 곡, 이어 틀기, 밝아짐 ms, 잦아듦 ms, 같은 곡이면 그대로, 변형)
@@ -366,18 +471,23 @@ ui_detail::Hook chronicle_command_hook{};
 
 // 원작 장면 실행기(0x1B966C0)는 사건 앞에서 도시 화면을 감추고(0x1808E40(view, 0), 0x1B96BA7) 끝에서
 // view->vt[0x20]() 뒤 다시 켠다(0x1B9717C). 장면 창만 직접 띄우면 도시가 꺼진 채 남아 안개만 보인다.
+// 끈 도시 화면 객체. 원작 실행기처럼 끌 때 잡아 두고 그걸로 되살린다([rsp+28], 0x1B9717C).
+static void *hidden_city_view = nullptr;
+
 void show_city_view(bool visible) {
   auto *manager = *reinterpret_cast<void **>(native_ui_module + 0x35100B8);
   if (!manager)
     return;
-  // 끄면 0x1808E40 이 객체를 관리자 +0 에서 +8 로 옮겨 둔다. 되살릴 때는 거기서 꺼낸다.
+  // 끄면 0x1808E40 이 객체를 관리자 +0 에서 +8 로 옮겨 둔다. 그런데 사이에 단기접전(0x1BB7910)이 지나가면
+  // +8 이 다른 값으로 바뀌어, 거기서 꺼낸 객체로 되살리다 꺼졌다(12-08, XINPUT1_4+105E93).
   auto *view = native_field<void *>(manager, 0);
   if (view && visible)
     return; // 끈 적이 없다
   if (!view && visible)
-    view = native_field<void *>(manager, 8);
+    view = hidden_city_view ? hidden_city_view : native_field<void *>(manager, 8);
   if (!view)
     return;
+  hidden_city_view = visible ? nullptr : view;
   if (visible)
     (*reinterpret_cast<void (***)(void *)>(view))[4](view);
   reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1808E40)(view, visible);
@@ -507,6 +617,44 @@ bool practice_accepts(void *me, void *you, bool debate) {
   if (kind == 6)
     return !(native_field<std::uint16_t>(me, 0x104) < weak && native_field<std::uint16_t>(me, 0x106) < weak);
   return stat(you) - stat(me) <= gap;
+}
+
+// 원작 장면 명령 800(단기접전, 처리 0x1BB7910)을 그대로 부른다. 「무예의 여인·승」(장면 36)이 대사 도중
+// `800, 9051(주인공), 4022(현희), 이김 블록, 짐 블록, 무승부 블록, 0` 으로 승부를 열고 끝날 때까지 기다린 뒤,
+// 장면기([0x2EA65B8]) +0xE0+0xC 에 다음 블록 번호를 쓴다. 우리는 그 칸을 잠시 빌려 승패만 읽고 되돌린다.
+// 게임 작업(관리자 +0x48)이 없으면 처리 함수가 아무것도 안 하므로 먼저 본다. 장면기가 없으면 처리 함수가
+// 빈 주소에 쓰므로 부르지 않는다. 결과 1 이김, 2 짐, 3 무승부, 못 열면 10 작업 없음, 11 장면기 없음, 12 안 열림.
+// (음수는 관리 쪽이 오류 상태로 읽어 예외를 던지므로 쓰지 않는다.)
+std::int64_t scene_duel(std::int64_t target) {
+  // target 0: 이어 둔 사건 화면을 닫는다(뒤 대사 없이 끝날 때). 도시를 되살리고 밝힌다.
+  if (target == 0) {
+    release_held_scene();
+    close_scene_layer();
+    held_song = -1;
+    show_city_view(true);
+    reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
+    return 0;
+  }
+  if (target < 0 || target >= 0x1450)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  auto *manager = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0xF0B0)();
+  if (!manager || !native_field<void *>(manager, 0x48))
+    return 10;
+  auto *machine = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2EA65B8), 0);
+  if (!machine)
+    return 11;
+  auto &next = native_field<std::int32_t>(machine, 0xEC);
+  const auto saved = next;
+  next = -1;
+  std::int32_t operands[8]{800, 9051, static_cast<std::int32_t>(target), 2, 3, 4, 0, 0};
+  {
+    const DispatchYield yield;
+    reinterpret_cast<void (*)(std::int32_t *)>(native_ui_module + 0x1BB7910)(operands);
+  }
+  close_scene_layer(); // 뒤 대사는 자기 배경을 그린다
+  const auto block = next;
+  next = saved;
+  return block == 2 ? 1 : block == 3 ? 2 : block == 4 ? 3 : 12;
 }
 
 std::int64_t start_practice(std::int64_t target, std::int64_t argument) {
