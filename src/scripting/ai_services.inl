@@ -3075,8 +3075,14 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
       else if (group.applied || group.uncertain)
         ai_policy_restore_pending |= 1u << item;
     }
-    if (!done)
+    // 설정을 다시 적용할 때마다 같은 실패가 수백 줄 쌓였다(이슈 26·27). 성공할 때까지 항목당 한 번만 남긴다.
+    static std::uint32_t failure_logged = 0;
+    if (done)
+      failure_logged &= ~(1u << item);
+    else if (!(failure_logged & (1u << item))) {
+      failure_logged |= 1u << item;
       log_trait(L"인공지능 판단 훅 실패 " + std::to_wstring(item));
+    }
     return done ? 1 : 0;
   }
   const auto war_item = item == 10 ? game::AiWarItem::GovernorCarries : static_cast<game::AiWarItem>(item);

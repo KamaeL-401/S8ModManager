@@ -1627,9 +1627,17 @@ bool ai_ensure_battle_hooks() {
   constexpr auto rank = game::native_hex("488BC45557415441564157488D6C2490");
   // 전체를 만들고 활성화한 뒤에만 기능 표시를 켠다. 중간 실패 시 이미 만든 훅도 비활성화한다.
   const std::array<std::span<const std::byte>, 6> heads{think, role, sight, rank, sight, role};
+  // 통합치트(V1.15~)가 이동 칸 표 1488000 등에 먼저 점프를 걸어 둔다(이슈 26·27). 기재 훅과 같이
+  // 그 점프 위에 얹는다: 우리 우회가 먼저 돌고, 원본 호출은 통합치트를 거쳐 원본으로 간다.
+  const bool cheat = overlay_cheat_present();
+  std::array<bool, 6> on_cheat{};
   for (std::size_t index = 0; index < sites.size(); ++index) {
     if (game::native_bytes_match(native_ui_module + sites[index], heads[index]))
       continue;
+    if (cheat && *reinterpret_cast<const std::uint8_t *>(native_ui_module + sites[index]) == 0xE9) {
+      on_cheat[index] = true;
+      continue;
+    }
     // 다른 모드나 통합치트가 먼저 고친 자리를 알 수 있게, 어긋난 자리와 지금 바이트를 한 번만 남긴다.
     static std::atomic_bool reported;
     if (!reported.exchange(true)) {
@@ -1664,6 +1672,12 @@ bool ai_ensure_battle_hooks() {
       return false;
     }
   }
+  for (std::size_t index = 0; index < sites.size(); ++index)
+    if (on_cheat[index]) {
+      wchar_t text[64];
+      swprintf_s(text, L"전장 인공지능 훅: %llX 통합 치트 연결 위에 얹음", static_cast<unsigned long long>(sites[index]));
+      log_trait(text);
+    }
   return ai_battle_hooks_ready = true;
 }
 
