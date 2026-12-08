@@ -272,7 +272,8 @@ internal enum Operation
     NightWorkDecide,
     DutyMerit,
     WriteWindOfficers,
-    SceneDuel
+    SceneDuel,
+    OfficerFate
 }
 
 [StructLayout(LayoutKind.Sequential)]

@@ -393,7 +393,8 @@ void apply_mod_chronicle_records(std::byte *game) {
         const char *reason = !chronicle.used ? "등록 해제" : !reserved ? "예약 레코드 없음" :
             !records ? "예약 칸 사용 중" : !representatives ? "대표 무장 조회 실패" :
             title_occupied ? "제목 칸 사용 중" : !use[stage] ? "제목 등록 실패" : "연결 성공";
-        trace_founding(ChronicleTrace::Binding, std::string("묶음 284 / 사건 1100: ") + reason);
+        trace_founding(ChronicleTrace::Binding, "묶음 " + std::to_string(mod_chronicle_first_romance + room) + " / 사건 " +
+                                                    std::to_string(mod_chronicle_first_event + slot) + ": " + reason);
       }
       if (!use[stage])
         chronicle_titles_for_slot(slot, nullptr);
@@ -445,6 +446,17 @@ void apply_mod_chronicle_records(std::byte *game) {
         if (previous)
           native_field<std::byte *>(previous, 0x50) = event;
         previous = event;
+      }
+    }
+    // 원작 연의전 창 목록(0x1B16A30)은 첫 사건 번호가 1151~1200(0x47F~0x4B0)이면 0x5B14A0 이 돌려준 객체 +0x510 의
+    // 비트표에서 (번호 - 451) 비트가 켜져 있어야 연의전을 올린다. 우리 칸 13~16(사건 1152~1167)이 이 구간이라 켜 준다.
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage) {
+      const auto id = mod_chronicle_first_event + base + stage;
+      if (!use[stage] || id < 0x47F || id > 0x4B0)
+        continue;
+      if (auto *flags = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x5B14A0)()) {
+        const auto bit = static_cast<std::size_t>(id - 451);
+        native_field<std::uint64_t>(flags, 0x510 + bit / 64 * 8) |= std::uint64_t{1} << (bit % 64);
       }
     }
     native_field<std::uint8_t>(romance, 0x58) = count;

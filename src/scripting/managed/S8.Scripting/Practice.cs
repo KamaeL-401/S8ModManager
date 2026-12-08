@@ -126,6 +126,14 @@ public static unsafe class OfficerStay
     }
 }
 
+// 원작 장면 명령으로 장수 운명을 바꾼다(사망 750·신분 720·부부 풀기 675). 성공하면 true.
+public static unsafe class OfficerFate
+{
+    public static bool Kill(ushort officer) => Native.Call(Operation.OfficerFate, officer, 1L << 16) == 1;
+    public static bool SetRole(ushort officer, byte role) => Native.Call(Operation.OfficerFate, officer, (2L << 16) | role) == 1;
+    public static bool Divorce(ushort officer, ushort spouse) => Native.Call(Operation.OfficerFate, officer, (3L << 16) | spouse) == 1;
+}
+
 // 「중원의 논객」 현자 효과용 장수 칸.
 public static unsafe class SageOfficer
 {

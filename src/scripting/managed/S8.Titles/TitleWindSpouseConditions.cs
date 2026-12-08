@@ -35,24 +35,28 @@ public sealed partial class TitleMod
         {
             case "scheme":
                 int exp = WindSchemeExperience(hero.Id);
-                yield return new($"주인공의 비책 경험이 {WindSchemeNeed}점 이상이다 (현재: {exp})", exp >= WindSchemeNeed || SpouseTest); // 임시 시험
+                yield return new($"주인공의 비책 경험이 {WindSchemeNeed}점 이상이다 (현재: {exp})", exp >= WindSchemeNeed);
                 break;
             case "title":
                 var title = (World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? []).GetValueOrDefault(hero.Id)
                             ?? new OfficerTitle(balance.StartingPoints, null);
                 int spent = title.SpentPoints, held = title.Points;
                 yield return new($"위명에 쓴 명성이 {WindTitleSpentNeed} 이상이다 (현재: {spent}, 이 판에서 기록한 것부터 셈)",
-                    spent >= WindTitleSpentNeed || SpouseTest); // 임시 시험
-                yield return new($"보유 명성이 {WindTitleHeldNeed} 이상이다 (현재: {held})", held >= WindTitleHeldNeed || SpouseTest); // 임시 시험
+                    spent >= WindTitleSpentNeed);
+                yield return new($"보유 명성이 {WindTitleHeldNeed} 이상이다 (현재: {held})", held >= WindTitleHeldNeed);
+                break;
+            case "swap":
+                // 견희의 가장 높은 능력이 매력 92 라 상대 주능력은 매력(10PK 사다리의 주능력 70).
+                yield return new($"주인공의 매력이 70 이상이다 (현재: {hero.Charm})", hero.Charm >= 70);
                 break;
             case "leader":
                 bool leader = World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().RoleId == LeaderRole;
-                yield return new("주인공이 방랑군 두령이다", leader || SpouseTest); // 임시 시험
+                yield return new("주인공이 방랑군 두령이다", leader);
                 int? prestige = leader ? WanderingPrestige() : null;
                 yield return new(prestige is { } p
                         ? $"방랑군의 위세가 {WindLeaderPrestigeNeed:N0} 이상이다 (현재: {p:N0})"
                         : $"방랑군의 위세가 {WindLeaderPrestigeNeed:N0} 이상이다",
-                    prestige >= WindLeaderPrestigeNeed || SpouseTest); // 임시 시험
+                    prestige >= WindLeaderPrestigeNeed);
                 break;
         }
     }

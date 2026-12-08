@@ -436,7 +436,11 @@ namespace s8::scripting {
     WriteWindOfficers,
     // 원작 장면 명령 800(0x1BB7910)으로 주인공과 target 의 단기접전을 대사 도중에 연다. 게임 작업 안에서만.
     // 결과 1 이김, 2 짐, 3 무승부, 10 이상은 못 엶(10 작업 없음, 11 장면기 없음, 12 안 열림).
-    SceneDuel
+    SceneDuel,
+    // 원작 장면 명령으로 장수의 운명을 바꾼다. argument = 종류 << 16 | 값.
+    // 종류 1 사망(750, 0x1BB8E70), 2 신분 쓰기(720, 0x1BBBED0, 값 = 신분 번호), 3 부부 관계 풀기(675, 0x1BC0FA0, 값 = 상대).
+    // 결과 1 성공, 음수 실패. 신분 읽기는 OfficerAffiliationComponent 로.
+    OfficerFate
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

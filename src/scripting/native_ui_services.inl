@@ -308,6 +308,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return exchange_command(target, argument, data, bytes);
   if (operation == Operation::StartPractice)
     return start_practice(target, argument);
+  if (operation == Operation::OfficerFate)
+    return officer_fate(target, argument);
   if (operation == Operation::SceneDuel)
     return scene_duel(target);
   if (operation == Operation::PlayEventTalkWaiting)

@@ -22,7 +22,10 @@ public sealed partial class TitleMod
         SpouseLine[] Wait, SpouseLine[] Decline, string Result);
     // Kind: 바람 판 편(scheme·title·leader, TitleWindSpouseConditions). 있으면 주능력·지방·명성 사다리 대신 그 조건을 쓴다.
     private sealed record SpouseStory(ushort Id, int Slot, string Group, string Stat, string Fame, int[] Regions,
-        string[] Extra, SpouseStage Ki, SpouseStage Seung, SpouseStage Jeon, SpouseFinal Gyeol, string? Kind = null);
+        string[] Extra, SpouseStage Ki, SpouseStage Seung, SpouseStage Jeon, SpouseFinal Gyeol, string? Kind = null,
+        SpouseBranch? Fake = null);
+    // 견희 편의 가짜 죽음 갈래(Wind_Gyeonhui_Swap.md 5장). 저장된 갈래가 fake 면 위의 네 단계 대신 쓴다.
+    private sealed record SpouseBranch(SpouseStage Ki, SpouseStage Seung, SpouseStage Jeon, SpouseFinal Gyeol);
     private sealed record SpouseStories(SpouseStory[] Spouses);
 
     // 저장: 상대별 진행. Stage 는 마친 단계 수(0~4), Month 는 마지막 단계를 실행한 달(연*12+월), City 는 첫 도시.
@@ -82,7 +85,6 @@ public sealed partial class TitleMod
             each.Refresh();
     }
 
-    private static readonly bool SpouseTest = Environment.GetEnvironmentVariable("S8_SPOUSE_TEST") == "1"; // 임시 시험
 
     private static int CityRegion(ushort city)
     {
@@ -151,14 +153,23 @@ public sealed partial class TitleMod
         private string PartnerName(GameWorld world) =>
             world.TryGetOfficer(story.Id)?.GetComponent<OfficerComponent>()?.Name ?? "";
 
+        private bool Swap => story.Kind == "swap";
+
+        private string? Branch(GameWorld world) => Swap && Hero(world) is { } hero ? mod.GyeonhuiBranch(hero) : null;
+
+        private SpouseStory Tale(GameWorld world) =>
+            Swap && story.Fake is { } fake && Branch(world) == "fake"
+                ? story with { Ki = fake.Ki, Seung = fake.Seung, Jeon = fake.Jeon, Gyeol = fake.Gyeol }
+                : story;
+
         private static int MonthIndex(GameWorld world) => world.Date is { } d ? d.Year * 12 + d.Month : 0;
 
-        private string Title => stage switch
+        private string Title(SpouseStory tale) => stage switch
         {
-            0 => story.Ki.Title,
-            1 => story.Seung.Title,
-            2 => story.Jeon.Title,
-            _ => story.Gyeol.Title
+            0 => tale.Ki.Title,
+            1 => tale.Seung.Title,
+            2 => tale.Jeon.Title,
+            _ => tale.Gyeol.Title
         };
 
         private int StatOf(Officer hero) => story.Stat switch
@@ -192,7 +203,7 @@ public sealed partial class TitleMod
                     case "ferry" when stage == 0:
                         // 게임에 나루 자료가 없어 장강·한수 물길에 닿은 도시를 이름으로 고른다.
                         string name = city == 0 ? "" : world.TryGetCity(city)?.GetComponent<CityComponent>()?.Name ?? "";
-                        yield return new("나루가 있는 도시에 있다", FerryCities.Contains(name) || SpouseTest); // 임시 시험
+                        yield return new("나루가 있는 도시에 있다", FerryCities.Contains(name));
                         break;
                     case "home" when stage == 0:
                         yield return new("주인공의 자택이 있는 도시다", city != 0 && world.City(city).IsProtagonistHome);
@@ -234,7 +245,7 @@ public sealed partial class TitleMod
             {
                 int region = CityRegion(city);
                 string where = string.Join("·", story.Regions.Select(r => RegionNames[r]));
-                rows.Add(new($"{where} 지방의 도시에 있다", story.Regions.Contains(region) || SpouseTest, Hidden: true)); // 임시 시험
+                rows.Add(new($"{where} 지방의 도시에 있다", story.Regions.Contains(region), Hidden: true));
                 if (hero is { } self)
                     rows.Add(new($"주인공의 {StatName}이(가) 70 이상이다 (현재: {StatOf(self)})", StatOf(self) >= 70));
             }
@@ -243,7 +254,7 @@ public sealed partial class TitleMod
                 string first = progress.City != 0 ? world.City(progress.City).Name : "첫 만남의 도시";
                 // 숨기면 앞 단계 전엔 미발생이 되어 조건 칸이 통째로 안 보인다(「0/0 없음」). 미리 보이도록 드러낸다.
                 rows.Add(new($"「{story.Group}」 {StageNames[stage - 1]} 단계를 마쳤다", progress.Stage >= stage));
-                rows.Add(new($"{StageNames[stage - 1]} 사건 다음 달 이후다", progress.Stage >= stage && (MonthIndex(world) > progress.Month || SpouseTest))); // 임시 시험
+                rows.Add(new($"{StageNames[stage - 1]} 사건 다음 달 이후다", progress.Stage >= stage && MonthIndex(world) > progress.Month));
                 rows.Add(new($"{first}에 있다", progress.City != 0 && city == progress.City));
             }
             if (hero is { } wind && story.Kind is { } kind)
@@ -251,10 +262,11 @@ public sealed partial class TitleMod
                 // 바람 판 편: 네 단계 모두 그 편의 조건을 보인다(승·전이 「조건 없음」이 되지 않게).
                 rows.AddRange(mod.WindSpouseConditions(kind, wind));
                 rows.AddRange(ExtraConditions(world, wind, city));
+                if (Swap)
+                    rows.AddRange(SwapConditions(world, wind, city));
             }
             else if (hero is { } me)
             {
-                if (SpouseTest && FameOf(me) < 1500) { me.MartialFame = 1500; me.CivilFame = 1500; } // 임시 시험
                 int fame = FameOf(me), need = SpouseFameLadder[stage];
                 rows.Add(new($"주인공의 {FameName}이(가) {need} 이상이다 (현재: {fame})", fame >= need));
                 // 기의 10PK 고유 조건(술·자택·일기토 10승)은 숨은 조건이다. 승·전의 것은 보인다.
@@ -263,17 +275,38 @@ public sealed partial class TitleMod
             return (rows, pair, free);
         }
 
+        // 견희 편: 기는 견씨가 이 도시에 있어야 열리고(숨김, 이스터에그), 가짜 죽음 갈래의 전은 금이 들며, 결은 교체가 끝나야 열린다.
+        private IEnumerable<ChronicleCondition> SwapConditions(GameWorld world, Officer hero, ushort city)
+        {
+            string? branch = mod.GyeonhuiBranch(hero);
+            if (stage == 0)
+            {
+                yield return new("견씨와 만날 수 있다", branch is not null, Hidden: true);
+                yield return new("견씨가 이 도시에 있다", branch is not null && mod.GyeonhuiMeetsHere(branch, city), Hidden: true);
+            }
+            if (stage == 2 && branch == "fake")
+            {
+                uint money = mod.PlayerMoney();
+                yield return new($"소지금이 {GyeonhuiFakeGold:N0} 이상이다 (현재: {money:N0})", money >= GyeonhuiFakeGold);
+            }
+            if (stage == 3)
+                yield return new("견희가 새 이름으로 세상에 나왔다", mod.GyeonhuiReplaced(), Hidden: true);
+        }
+
         protected override ChronicleDefinition Describe(GameWorld world)
         {
             var (rows, _, _) = Conditions(world);
+            var tale = Tale(world);
+            // 견희 편은 교체 전에 견희 얼굴을 내보이지 않는다.
+            bool showFace = world.TryGetOfficer(story.Id) is not null && (!Swap || mod.GyeonhuiReplaced());
             return new(ChronicleKind.Exchange, story.Group, $"{story.Group}{StageNames[stage]}" /* 원작 혼인 사건 제목처럼 게임 전용 가운뎃점 */, 0,
-                Representatives: world.TryGetOfficer(story.Id) is not null ? [story.Id] : null,
+                Representatives: showFace ? [story.Id] : null,
                 ResultPreview: stage == 3
                     ? ChronicleText.Format($"<keyword>{PartnerName(world)}</keyword>와(과) 혼인할 수 있다")
                     : ChronicleText.Format($"<keyword>{PartnerName(world)}</keyword>와(과)의 인연이 이어진다"))
             {
                 Conditions = rows,
-                Summary = Title
+                Summary = Title(tale)
             };
         }
 
@@ -286,7 +319,24 @@ public sealed partial class TitleMod
                 yield break;
             string heroName = world.Protagonist!.GetComponent<OfficerComponent>()!.Name;
             string name = PartnerName(world);
-            var spouseActor = SceneActor.FromOfficer(world.GetOfficer(story.Id).GetComponent<OfficerComponent>()!);
+            var tale = Tale(world);
+            string? branch = Branch(world);
+            ushort here = mod.ProtagonistCity() ?? 0;
+            if (Swap)
+            {
+                if (branch is null)
+                    yield break;
+                mod.DecideGyeonhui(branch, MonthIndex(world), here);
+                // 바로 교체(재야·미발견)와 등장만(미등장·사망)은 기의 첫 장면 전에 견희를 세운다.
+                if (stage == 0 && branch != "fake" && !mod.GyeonhuiReplaced() && !mod.SwapGyeonhui(here))
+                {
+                    yield return new ChronicleResult(ChronicleText.Format($"견희를 세상에 내보내지 못했다({mod.GyeonhuiSwapNote()}). 다음 밤에 다시 시도한다."));
+                    yield break;
+                }
+            }
+            // 가짜 죽음 갈래는 교체 전까지 원작 견씨의 얼굴로 만난다.
+            ushort face = Swap && branch == "fake" && !mod.GyeonhuiReplaced() ? HistoricalZhenId : story.Id;
+            var spouseActor = SceneActor.FromOfficer(world.GetOfficer(face).GetComponent<OfficerComponent>()!);
             string Fill(string text) => text.Replace("{hero}", heroName).Replace("{name}", name);
             ChronicleScene Play(SpouseScene scene) => Speak(scene.Place, scene.Music, scene.Right, scene.Lines);
             ChronicleStage View(string place, string music, string right) =>
@@ -333,7 +383,7 @@ public sealed partial class TitleMod
 
             if (stage < 3)
             {
-                var part = stage switch { 0 => story.Ki, 1 => story.Seung, _ => story.Jeon };
+                var part = stage switch { 0 => tale.Ki, 1 => tale.Seung, _ => tale.Jeon };
                 var scenes = stage == 2 ? (progress.Choice == 2 ? part.ScenesB : part.ScenesA) ?? part.Scenes : part.Scenes;
                 int choice = progress.Choice;
                 if (part.Options is { Length: 2 } options)
@@ -356,7 +406,7 @@ public sealed partial class TitleMod
                 {
                     // 전: 승에서 「겨룬다」를 골랐으면 대사 도중 duel 줄에서 원작 장면 명령 800 그대로 단기접전을 연다.
                     // 이기면 그 뒤 줄, 지면 Loss 줄을 잇는다. 지면 이 단계를 마치지 않고 다음 달에 다시 도전한다.
-                    bool duelStage = stage == 2 && story.Seung.Options is { Length: 2 } promised &&
+                    bool duelStage = stage == 2 && tale.Seung.Options is { Length: 2 } promised &&
                                      promised[Math.Clamp(choice, 1, 2) - 1].Duel;
                     foreach (var scene in scenes)
                     {
@@ -383,6 +433,14 @@ public sealed partial class TitleMod
                         }
                     }
                 }
+                // 가짜 죽음 갈래: 죽음이 꾸며지는 전의 마지막 장면 뒤에 값을 치르고 견씨를 물러나게 한다.
+                if (Swap && stage == 2 && branch == "fake" && !mod.GyeonhuiReplaced())
+                {
+                    if (!mod.PayGyeonhuiGold())
+                        yield break;
+                    if (!mod.SwapGyeonhui(progress.City))
+                        yield return new ChronicleResult(ChronicleText.Format($"견씨를 세상에서 지우는 일이 끝나지 않았다({mod.GyeonhuiSwapNote()}). 결은 그 뒤에 열린다."));
+                }
                 Save(new(stage + 1, MonthIndex(world), stage == 0 ? city : progress.City, choice, null));
                 yield return new ChronicleResult(ChronicleText.Format(
                     $"<keyword>{name}</keyword>와(과)의 이야기가 이어진다. 다음 달 이후 밤에 다시 만날 수 있다."));
@@ -390,19 +448,19 @@ public sealed partial class TitleMod
                 yield break;
             }
 
-            foreach (var scene in story.Gyeol.Scenes[..^1])
+            foreach (var scene in tale.Gyeol.Scenes[..^1])
                 yield return Play(scene);
-            var last = story.Gyeol.Scenes[^1];
+            var last = tale.Gyeol.Scenes[^1];
             // 청혼에 장면 안에서 답한다: 「함께 살겠다」 / 「다른 대답을 한다」 → 「생각할 시간을 달라」 / 「벗으로 남자」 → 벗이면 한 번 더 확인.
-            var proposal = Ask(last.Place, last.Music, last.Right, last.Lines, story.Gyeol.Proposal,
-                "함께 살겠다", "다른 대답을 한다", story.Gyeol.Accept, []);
+            var proposal = Ask(last.Place, last.Music, last.Right, last.Lines, tale.Gyeol.Proposal,
+                "함께 살겠다", "다른 대답을 한다", tale.Gyeol.Accept, []);
             yield return proposal;
             if (proposal.Answer < 0)
                 yield break;
             if (proposal.Answer == 1)
             {
                 var other = Ask(last.Place, last.Music, "spouse", [], "그럼 어떻게 하겠습니까?",
-                    "생각할 시간을 달라", "벗으로 남자", story.Gyeol.Wait, []);
+                    "생각할 시간을 달라", "벗으로 남자", tale.Gyeol.Wait, []);
                 yield return other;
                 if (other.Answer != 1)
                 {
@@ -412,7 +470,7 @@ public sealed partial class TitleMod
                 }
                 // 벗으로 남으면 이 편이 끝나므로 한 번 더 묻는다.
                 var sure = Ask(last.Place, last.Music, "spouse", [], "정말 벗으로 남겠습니까? 이 이야기는 다시 열리지 않습니다.",
-                    "벗으로 남는다", "다시 생각한다", story.Gyeol.Decline, []);
+                    "벗으로 남는다", "다시 생각한다", tale.Gyeol.Decline, []);
                 yield return sure;
                 if (sure.Answer == 0)
                     Save(progress with { Stage = 4, End = "friend" });
@@ -423,7 +481,7 @@ public sealed partial class TitleMod
                 yield break;
             Save(progress with { Stage = 4, End = "married" });
             mod.AddDeed($"{name}와(과) 부부의 연을 맺었다", story.Id);
-            yield return new ChronicleResult(ChronicleText.Format(Fill(story.Gyeol.Result)));
+            yield return new ChronicleResult(ChronicleText.Format(Fill(tale.Gyeol.Result)));
         }
     }
 }

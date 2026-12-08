@@ -243,6 +243,48 @@ std::int64_t sage_officer(std::uint64_t target, std::int64_t kind) {
   return me && (native_field<void *>(officer, 0x48) == me || native_field<void *>(officer, 0x50) == me) ? 1 : 0;
 }
 
+// 조사: docs/design/Wind_Gyeonhui_Swap.md 2.6·2.7. 원작 장면 명령의 실행 처리에 인자 배열을 넘긴다(621 선례와 같은 모양).
+std::int64_t officer_fate(std::uint64_t target, std::int64_t argument) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  const auto kind = static_cast<int>(argument >> 16);
+  const auto value = static_cast<std::int32_t>(argument & 0xFFFF);
+  if (!root || target == 0 || target >= 0x1450 || kind < 1 || kind > 3)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  auto *officer = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(target) * 8);
+  if (!officer || read_native<std::uintptr_t>(officer).value_or(0) != native_ui_module + 0x2688548)
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  const auto id = static_cast<std::int32_t>(target);
+  std::int32_t command[8]{};
+  std::uintptr_t handler = 0;
+  if (kind == 1) {
+    command[0] = 750, command[1] = id, command[3] = 1, command[4] = 1;
+    handler = 0x1BB8E70;
+  } else if (kind == 2) {
+    if (value < 0 || value > 14)
+      return static_cast<std::int64_t>(Status::InvalidApi);
+    // 넷째 칸(사유)이 목표 신분과 다르면 재야(10)는 「사직」 처리(0x17551D0)로 가서 죽은 칸 등은 바뀌지 않는다.
+    // 같게 주면 일반 신분 쓰기(0x1758B30)로 간다.
+    command[0] = 720, command[1] = id, command[2] = value, command[3] = value;
+    handler = 0x1BBBED0;
+  } else {
+    if (value == 0 || value >= 0x1450)
+      return static_cast<std::int64_t>(Status::InvalidApi);
+    command[0] = 675, command[1] = id, command[2] = value, command[3] = 2;
+    handler = 0x1BC0FA0;
+  }
+  // 신분 쓰기(0x1758B30)는 지금 신분이 12~14(미등장·사망·NPC)면 장수 +0x81 이 0xD 일 때만 바꾼다. 0xD 는 원작이 새로 태어난
+  // 아이에게 붙이는 표지(0x178E2F6)다. 빈 칸 장수(4040 등)는 13 으로 읽혀 막히므로 그 동안만 붙였다가 되돌린다.
+  auto &origin = native_field<std::uint8_t>(officer, 0x81);
+  const auto saved = origin;
+  auto *role = native_field<std::byte *>(officer, 0x10);
+  const auto current = role ? read_native<std::uint8_t>(role + 8).value_or(0) : 0;
+  if (kind == 2 && current >= 12 && current <= 14)
+    origin = 0xD;
+  reinterpret_cast<void (*)(void *)>(native_ui_module + handler)(command);
+  origin = saved;
+  return 1;
+}
+
 // 명품(ItemData, 가상표 0x26886E8): 전체 배열 root +0x574290 + 번호×8. +8 번호, +0xE 종류, +0x30 소유 장수.
 // 장수의 소지품은 장수 +0x360 이 가리키는 u32 칸 번호로 전역 목록(모듈 +0x34C8630, 칸 수 +0x34C8660)을 따라간다
 // (노드 {명품, 다음}). 이름은 공용 글자 표 9253 + 번호(술은 종류 23, 번호 199~218).

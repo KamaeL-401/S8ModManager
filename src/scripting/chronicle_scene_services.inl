@@ -18,11 +18,46 @@ struct ChronicleScenePlayback {
   unsigned seen{};
   int owner{};
   std::uint32_t fade_result{};
+  std::uint32_t *title_cell{}; // 빌린 사건의 제목 칸(아래 borrow_scene_title)
+  std::uint32_t title_original{}, title_published{};
 };
 
 std::mutex scene_mutex;
 std::shared_ptr<ChronicleScenePlayback> playing_scene;
 std::byte *scene_storage{}, *scene_storage_bank{};
+
+// 사건 1151~1200 은 원작이 따로 쓰는 번호대라(0x1B16A30 의 비트표 구간) EventView 에 그 번호를 주면 대사 열쇠가 0 으로
+// 나와 글이 빈다(12-08 확인: 같은 장면을 1148 로 열면 글이 나옴). 그 칸의 장면은 우리 사건 1150 번을 빌려 열고,
+// 열려 있는 동안만 1150 번 제목 칸을 원래 사건의 제목 글로 돌린다.
+constexpr std::uint16_t last_scene_event = 1150;
+
+std::uint32_t *scene_title_cell(std::uint16_t event) {
+  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  if (!header)
+    return nullptr;
+  const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
+  const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
+  const auto count = read_native<std::uint16_t>(header + 8).value_or(0);
+  const std::size_t index = 0x3D72 + event; // chronicle_event_title_text
+  if (!table_offset || stride < 4 || index >= count)
+    return nullptr;
+  return reinterpret_cast<std::uint32_t *>(header + table_offset + index * stride);
+}
+
+bool write_title_cell(std::uint32_t *cell, std::uint32_t value) {
+  DWORD old = 0;
+  if (!VirtualProtect(cell, sizeof(value), PAGE_READWRITE, &old))
+    return false;
+  *cell = value;
+  VirtualProtect(cell, sizeof(value), old, &old);
+  return true;
+}
+
+void restore_scene_title(ChronicleScenePlayback &scene) {
+  if (scene.title_cell && *scene.title_cell == scene.title_published)
+    write_title_cell(scene.title_cell, scene.title_original);
+  scene.title_cell = nullptr;
+}
 
 std::byte *dialogue_bank() {
   auto *manager = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + game_data_manager_rva)).value_or(nullptr);
@@ -37,8 +72,9 @@ bool scene_bank_writable(std::byte *entry) {
 } // namespace
 
 const wchar_t *chronicle_scene_line(std::uint32_t key) {
-  if (key < first_scene_key || key >= first_scene_key + max_scene_lines)
+  if (key < first_scene_key || key >= first_scene_key + max_scene_lines) {
     return nullptr;
+  }
   std::lock_guard lock(scene_mutex);
   const auto index = key - first_scene_key;
   if (!playing_scene || index >= playing_scene->lines.size())
@@ -64,6 +100,7 @@ void finish_chronicle_scene(const std::shared_ptr<ChronicleScenePlayback> &scene
         InterlockedCompareExchange(reinterpret_cast<volatile LONG *>(entry), scene->original, scene->published);
     }
     read = scene->seen == (1u << scene->lines.size()) - 1;
+    restore_scene_title(*scene);
     playing_scene.reset();
   }
   {
@@ -233,12 +270,25 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
     void *context;
     std::uint32_t first, second;
   } request{static_cast<std::uint16_t>(mod_chronicle_first_event + (argument >> 32)), 0, scene_xl, 3, 0, nullptr, 0, 1};
+  if (request.event > last_scene_event) {
+    auto *own = scene_title_cell(request.event), *borrowed = scene_title_cell(last_scene_event);
+    if (own && borrowed) {
+      std::lock_guard lock(scene_mutex);
+      scene->title_original = *borrowed;
+      scene->title_published = *own;
+      if (write_title_cell(borrowed, *own))
+        scene->title_cell = borrowed;
+    }
+    request.event = last_scene_event;
+  }
   static_assert(sizeof(std::function<void()>) == 0x40 && offsetof(ViewRequest, context) == 0x10);
   auto open = [scene, request]() mutable {
     {
       std::lock_guard lock(scene_mutex);
-      if (scene != playing_scene)
+      if (scene != playing_scene) {
+        restore_scene_title(*scene);
         return;
+      }
     }
     // 도시 화면은 검게 덮인 뒤에 끈다. 먼저 끄면 덮이는 동안 빈 하늘이 보인다.
     if (chronicle_hold_epoch.load())
