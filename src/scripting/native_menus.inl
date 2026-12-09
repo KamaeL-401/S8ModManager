@@ -1213,9 +1213,36 @@ void native_title_layout_hidden(void *layout) {
   reinterpret_cast<void (*)(void *)>(title_layout_hide_hook.original)(layout);
 }
 
+// 시설 명령 목록은 아이콘 아래로 쌓이고 게임은 화면 안으로 당기지 않는다. 모드 단추가 붙어 칸이 늘면 아이콘이
+// 화면 아래쪽인 도시(한중 자택 등)에서 끝 칸이 화면 밖으로 삐져나온다. 원본이 판을 놓은 뒤, 넘친 만큼 판을 올린다.
+// 배치 좌표는 1920x1080 기준(0x1600E60 이 그 크기로 맞춘다), +0x20/+0x24 가 부모 기준 자리, +0x2C 가 높이, +0x40 의 1 비트가 보임.
+void keep_facility_menu_on_screen(void *layout) {
+  if (native_field<std::uintptr_t>(layout, 0) != native_ui_module + 0x25E5250)
+    return;
+  auto *menu = native_field<void *>(layout, 0x1D8);
+  if (!menu || !(native_field<std::uint32_t>(menu, 0x40) & 1))
+    return;
+  float bottom = 0;
+  for (int slot = 0; slot < 8; ++slot) {
+    void *button = native_field<void *>(menu, 0x1A0 + slot * sizeof(void *));
+    if (button && (native_field<std::uint32_t>(button, 0x40) & 1))
+      bottom = (std::max)(bottom, native_field<float>(button, 0x24) + native_field<int>(button, 0x2C));
+  }
+  // 자리는 부모 기준이다: 단추는 목록 안, 목록은 판 안.
+  bottom += native_field<float>(layout, 0x24) + native_field<float>(menu, 0x24);
+  constexpr float screen_bottom = 1080.0f - 8.0f;
+  const float over = bottom - screen_bottom;
+  if (over <= 0)
+    return;
+  auto *vtable = native_field<std::uintptr_t *>(layout, 0);
+  reinterpret_cast<void (*)(void *, float, float)>(vtable[0x88 / 8])(layout, native_field<float>(layout, 0x20),
+                                                                     native_field<float>(layout, 0x24) - over);
+}
+
 void native_city_command_updated(void *layout) {
   steer_city_spare(layout);
   reinterpret_cast<void (*)(void *)>(city_command_update_hook.original)(layout);
+  keep_facility_menu_on_screen(layout);
   city_updating = nullptr;
   refresh_city_site(layout);
   refresh_night_facility(layout);
