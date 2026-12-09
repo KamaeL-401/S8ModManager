@@ -8,6 +8,8 @@ namespace s8::pungun::cities {
   // 지도가 닫혀 도시 화면에 있는 동안에도 실제 시간으로 진척을 더한다.
   struct TravelPlan {
     int officer{}, home{}, goal{}, month{}, progress{};
+    // 떠날 때 떼어 둔 평정 임무(+F8, 1~5)와 그때의 세력·신분·분기. 0 이면 떼어 둔 것이 없다.
+    int duty{}, force{}, role{}, quarter{};
   };
   using TravelPlans = std::vector<TravelPlan>;
   TravelPlans travel_plan_snapshot();
