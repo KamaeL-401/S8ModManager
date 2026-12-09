@@ -34,13 +34,17 @@ public sealed partial class TitleMod
     private List<Officer> ProtagonistSpouses(Officer me)
     {
         var list = new List<Officer>();
-        for (ushort id = 1; id < 0x1450; ++id)
+        // 장수 칸 전체(5,200)를 엔진에 하나씩 묻는 것이 메뉴마다 수십 밀리초였다(12-09). 배우자 수를 먼저 읽고 다 찾으면 멈춘다.
+        int wanted = me.RelationCount(OfficerRelation.Spouse);
+        for (ushort id = 1; id < 0x1450 && wanted > 0; ++id)
         {
             if (id == me.Id || World.TryGetOfficer(id) is not { } handle || handle.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is null)
                 continue;
             var other = World.Officer(id);
-            if (me.Relation(other) == OfficerRelation.Spouse)
-                list.Add(other);
+            if (me.Relation(other) != OfficerRelation.Spouse)
+                continue;
+            list.Add(other);
+            --wanted;
         }
         return list;
     }
@@ -55,7 +59,8 @@ public sealed partial class TitleMod
             SetMenuHidden(festivalMenu, true);
         if (!IsCityNight() || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
             return;
-        if (ProtagonistSpouses(World.Officer(self.Id)).Count == 0)
+        // 흐림에는 수만 쓴다(목록 찾기는 장수 칸을 훑어 느리다). 세상을 떠난 배우자가 세어져도 실행 쪽이 다시 확인해 알린다.
+        if (World.Officer(self.Id).RelationCount(OfficerRelation.Spouse) == 0)
             SetMenuDisabled(festivalMenu, true, "배우자와 함께하는 축제입니다.");
         else if (FestivalDoneThisQuarter())
             SetMenuDisabled(festivalMenu, true, "이번 분기에는 이미 축제에 다녀왔습니다.");

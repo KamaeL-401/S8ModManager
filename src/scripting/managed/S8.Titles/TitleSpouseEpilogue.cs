@@ -47,7 +47,8 @@ public sealed partial class TitleMod
     private void RefreshEpilogueMenu()
     {
         if (epilogueMenu != 0)
-            SetMenuHidden(epilogueMenu, DueEpilogue() is null);
+            // 시험 표식 epiloguemenu: 조건과 상관없이 보여 자택 메뉴에 버튼이 늘 때의 화면을 본다.
+            SetMenuHidden(epilogueMenu, DueEpilogue() is null && !ConstructionProbe("epiloguemenu"));
     }
 
     private void RunSpouseEpilogue()

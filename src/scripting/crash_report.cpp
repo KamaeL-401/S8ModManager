@@ -144,7 +144,7 @@ namespace s8::scripting {
       char name[MAX_PATH * 3]{}; // the game folder may hold Hangul: UTF-8, like the rest of the log
       WideCharToMultiByte(CP_UTF8, 0, path, -1, name, sizeof(name), nullptr, nullptr);
       char line[MAX_PATH * 3 + 64]{};
-      sprintf_s(line, written ? "%s 덤프 %s\r\n" : "%s 덤프를 쓰지 못함 %s\r\n", pointers ? "[튕김]" : "[멈춤]", name);
+      sprintf_s(line, written ? "%s 덤프 %s\r\n" : "%s 덤프를 쓰지 못함 %s\r\n", !pointers ? "[멈춤]" : wcscmp(kind, L"fault") == 0 ? "[예외 관찰]" : "[튕김]", name);
       append_log(line);
     }
 
@@ -188,8 +188,12 @@ namespace s8::scripting {
     LONG CALLBACK on_exception(EXCEPTION_POINTERS *pointers) {
       const auto &record = *pointers->ExceptionRecord;
       const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
-      if (fatal(record.ExceptionCode) && !runtime_module(address) && first_fault_at(address))
+      if (fatal(record.ExceptionCode) && !runtime_module(address) && first_fault_at(address)) {
         log_exception(pointers, "[예외 관찰]");
+        // 게임 쪽 첫 접근 위반은 바깥 처리기가 삼켜도 나중에 터질 수 있다. 그 자리를 덤프로 남긴다(한 판에 한 번).
+        if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+          write_minidump(pointers, L"fault");
+      }
       return EXCEPTION_CONTINUE_SEARCH;
     }
 

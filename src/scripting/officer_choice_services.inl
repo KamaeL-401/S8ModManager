@@ -36,10 +36,17 @@ struct PendingOfficerChoice {
   // 창이 닫힐 때까지 게임이 이 설정을 읽고 고른 결과를 +0x90 으로 쓴다. 띄운 뒤 바로 버리면 결과가 버린 자리에 써져 터진다.
   alignas(16) std::array<std::byte, 0x2600> config{};
   bool config_ready = false;
+  // 만든 그대로의 목록(함수표·손잡이)만 지운다. 창이 닫히면 게임이 미리 고른 묶음의 목록 칸을 다른 값으로 덮어
+  // 쓴다(12-09 확인: {함수표, 손잡이} → {0, 0x100000000}, 때로는 함수표는 남고 손잡이만 0x100000004). 덮인 값을
+  // 목록으로 지우면 0x10A20 이 그 손잡이를 읽다가 터졌다(혼인 중개 일람을 닫을 때).
+  std::array<std::uintptr_t, 3> created{};
   ~PendingOfficerChoice() {
-    for (auto *list : {&rows, &preset.list, &chosen})
-      if ((*list)[0])
-        reinterpret_cast<void (*)(void *)>(native_ui_module + 0x10A20)(list->data());
+    const std::array<std::array<std::uintptr_t, 2> *, 3> lists{&rows, &preset.list, &chosen};
+    for (std::size_t i = 0; i < lists.size(); ++i) {
+      auto &list = *lists[i];
+      if (list[0] == native_ui_module + 0x2578A30 && list[1] && list[1] == created[i])
+        reinterpret_cast<void (*)(void *)>(native_ui_module + 0x10A20)(list.data());
+    }
     if (config_ready)
       reinterpret_cast<void (*)(void *)>(native_ui_module + 0x179F0)(config.data());
   }
@@ -117,6 +124,7 @@ std::int64_t show_officer_choice(const OfficerChoiceSpec &spec, bool wait) {
   auto *first = pending->nodes.data();
   PendingOfficerChoice::Node *end = nullptr;
   reinterpret_cast<void (*)(void *, void *, void *)>(native_ui_module + 0x30340)(pending->rows.data(), &first, &end);
+  pending->created = {pending->rows[1], pending->preset.list[1], pending->chosen[1]};
 
   auto &config = pending->config;
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1B790)(config.data());

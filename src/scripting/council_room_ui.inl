@@ -22,6 +22,10 @@ struct CouncilRoomView {
   int city_guide_x = 0, city_guide_y = 0;
   std::array<void *, 4> city_info{}; // 감춘 도시 정보 부품과 그 표시 값(council_city_info_parts)
   std::array<std::uint32_t, 4> city_info_flags{};
+  std::array<void *, 2> palace_controls{};
+  std::array<std::uint32_t, 2> palace_control_flags{};
+  void *facility_screen = nullptr; // 시설(자택 등) 안에서 열었을 때의 도시 화면 하위 상태
+  void *facility_panel = nullptr;  // 그때 메뉴를 숨긴 시설 판(돌아온 뒤 다시 눌러 그 시설로 들어간다)
   bool closing = false;
   HWND window = nullptr;
   bool exit_game = false;
@@ -46,6 +50,9 @@ void close_council_dialog_for_exit() {
     }
   }
 }
+
+// 평정실에서 마지막으로 오른쪽 단추가 눌려 있던 때(GetTickCount64). 「진행」 눌림이 오른쪽 단추에서 왔는지 가른다.
+std::atomic<std::uint64_t> council_right_button_tick{0};
 
 LRESULT CALLBACK council_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam,
                                      UINT_PTR id, DWORD_PTR) {
@@ -81,9 +88,24 @@ bool council_room_active() { return council_room != nullptr; }
 // same way the engine does, then lifts the fade the loader leaves black.
 void *city_return_in_game = nullptr;
 bool city_return_loaded = false;
+void *city_return_facility = nullptr; // 복귀가 끝나면 누를 시설 판(평정실을 시설 안에서 열었을 때)
+bool city_return_overview = false;     // 복귀가 끝나면 시설 판·아이콘을 전경 표시로 켠다(전경에서 열었을 때)
+void *city_return_shown_in_game = nullptr;
+
+void *council_city_machine(); // 아래
+
+// 도시를 직접 다시 불러오면(0x1BE3D20) 원본이 도시 화면에 들어갈 때 하는 표시(장수 전신·우상단 메뉴)가 빠졌다.
+// 그래서 개인 단계 안 상태 기계를 원본의 「도시 다시 불러오기」 상태 44 로 바꾼다. 그 상태가 불러오기를 기다린 뒤
+// 스스로 도시 화면 상태 3 으로 넘어간다(공장 0x183E330, 44 들어가기 0x182AF70·갱신 0x182AEE0).
+constexpr int city_reload_state = 44;
 
 void begin_city_return(void *in_game) {
-  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1BE3D20)(in_game);
+  if (void *machine = council_city_machine()) {
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x168A00)(machine, city_reload_state);
+    log_trait(L"평정실 복귀: 원본 도시 다시 불러오기 상태로");
+  } else {
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1BE3D20)(in_game);
+  }
   city_return_in_game = in_game;
   city_return_loaded = false;
 }
@@ -100,6 +122,29 @@ void continue_city_return() {
   }
   if (reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)()) {
     city_return_in_game = nullptr;
+    // 시설 판 누름(0x15FF210) = 아이콘을 누른 것과 같은 길로 그 시설에 다시 들어간다.
+    void *pressed_panel = std::exchange(city_return_facility, nullptr);
+    if (pressed_panel)
+      reinterpret_cast<void (*)(void *, std::uintptr_t)>(native_ui_module + 0x15FF210)(pressed_panel, 0);
+    // 복귀(도시 다시 불러오기)가 시설 판·아이콘의 전경 표시와 보임을 꺼 둔다. 전경에서 열었으면 다시 켠다.
+    if (std::exchange(city_return_overview, false)) {
+      const auto show = [](void *part) {
+        if (!part)
+          return;
+        auto *methods = native_field<std::uintptr_t *>(part, 0);
+        reinterpret_cast<void (*)(void *, bool)>(methods[0x120 / 8])(part, true);
+        reinterpret_cast<void (*)(void *, bool)>(methods[0x108 / 8])(part, true);
+      };
+      if (void *city_layout = native_field<void *>(city_return_shown_in_game, 0xBB8)) {
+        // 시설 판·아이콘은 복귀가 보임까지 꺼서 함께 켠다(정상 전경 판 0x13500F·아이콘 0x135007).
+        // 시설 안에서 열었으면 위에서 그 판을 눌러 판들을 이미 되돌렸다.
+        for (std::size_t index = 0; !pressed_panel && index < 10; ++index)
+          if (void *facility = native_field<void *>(city_layout, 0x210 + index * sizeof(void *))) {
+            show(facility);
+            show(native_field<void *>(facility, 0x1E0));
+          }
+      }
+    }
     if (HWND window = std::exchange(city_return_exit_window, nullptr)) {
       RemoveWindowSubclass(window, council_window_proc, 0);
       PostMessageW(window, WM_SYSCOMMAND, SC_CLOSE, 0);
@@ -163,6 +208,9 @@ void council_command_update(void *state, void *b, void *c, void *d) {
   // Original entry/update also reset faction plans and consume game commands.
   auto &view = *council_room;
   view.command_state = state;
+  // 게임은 오른쪽 단추를 창 메시지로 넘기지 않는다. 매 프레임 단추 상태를 보고 눌린 시각을 남긴다.
+  if (GetAsyncKeyState(VK_RBUTTON) & 0x8001)
+    council_right_button_tick.store(GetTickCount64(), std::memory_order_relaxed);
   if (view.menu_entered) {
     if (!view.faded_in)
       view.faded_in = reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
@@ -291,6 +339,39 @@ void *council_city_screen(void *in_game) {
   return context ? native_field<void *>(context, 0x10) : nullptr;
 }
 
+// 도시 화면 하위 상태: 개인 단계 +0x478 → +0x138 → +0x40(함수표 0x2699018). +0x28 이 단계(6 전경, 자택 0xE).
+// 개인 단계 안 상태 기계: [개인 단계 +0x138] + 0x10 (지금 상태 +0x30 = 도시 화면, 함수표 0x2699018).
+void *council_city_machine() {
+  void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+  auto **states = native_field<void **>(manager, 0x20);
+  const auto count = native_field<std::size_t>(manager, 0x10);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto *state = static_cast<std::byte *>(states[index]);
+    if (std::strcmp(reinterpret_cast<const char *>(state) + 0x71, "UserPersonalPhaseGameState") != 0)
+      continue;
+    void *phase = native_field<void *>(state, 0x478);
+    auto *holder = phase ? native_field<std::byte *>(phase, 0x138) : nullptr;
+    return holder ? holder + 0x10 : nullptr;
+  }
+  return nullptr;
+}
+
+void *council_city_substate() {
+  void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+  auto **states = native_field<void **>(manager, 0x20);
+  const auto count = native_field<std::size_t>(manager, 0x10);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto *state = static_cast<std::byte *>(states[index]);
+    if (std::strcmp(reinterpret_cast<const char *>(state) + 0x71, "UserPersonalPhaseGameState") != 0)
+      continue;
+    void *phase = native_field<void *>(state, 0x478);
+    void *machine = phase ? native_field<void *>(phase, 0x138) : nullptr;
+    void *screen = machine ? native_field<void *>(machine, 0x40) : nullptr;
+    return screen && native_field<std::uintptr_t>(screen, 0) == native_ui_module + 0x2699018 ? screen : nullptr;
+  }
+  return nullptr;
+}
+
 void open_council_room(void *in_game, bool hide_palace_controls, bool command_menu = false) {
   council_room = std::make_shared<CouncilRoomView>();
   auto &view = *council_room;
@@ -310,22 +391,32 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
         }
       reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x15783D0)(screen, false);
     }
+  }
+  // 연 자리의 시설 메뉴(궁성, 또는 밤 부름이면 자택 등 지금 보이는 메뉴 하나)와 그 아이콘을 숨겼다가 닫을 때 깃발을 되돌린다.
+  // 자택에서 열면 자택 메뉴가 평정실 위에 남아 오른쪽 단추까지 받았다(12-09).
+  if (hide_palace_controls)
+    if (void *screen = council_city_substate(); screen && native_field<int>(screen, 0x28) > 6)
+      view.facility_screen = screen;
+  if (hide_palace_controls) {
     void *city_layout = native_field<void *>(in_game, 0xBB8);
     for (std::size_t index = 0; index < 10; ++index) {
       void *facility = native_field<void *>(city_layout, 0x210 + index * sizeof(void *));
-      if (!facility)
+      void *menu = facility ? native_field<void *>(facility, 0x1D8) : nullptr;
+      if (!menu || (native_field<std::uint32_t>(menu, 0x40) & 1) == 0)
         continue;
-      // 명령 목록과 그 옆 조작(+0x1D8, +0x1E0). 궁성 밖(자택 등)에서 열어도 그 시설 메뉴가 남지 않게 모두 숨긴다.
-      // 되살리지 않는다: 나갈 때 도시를 다시 불러와 전경으로 돌아가는데, 시설 안에서 연 값을 되써 넣으면 전경 위에
-      // 자택 메뉴가 남았다(12-09). 시설에 들어가면 게임이 다시 켠다.
-      for (std::size_t part = 0; part < 2; ++part) {
-        void *control = native_field<void *>(facility, 0x1D8 + part * 8);
+
+      view.palace_controls = {menu, native_field<void *>(facility, 0x1E0)};
+      view.facility_panel = facility;
+      for (std::size_t control_index = 0; control_index < view.palace_controls.size(); ++control_index) {
+        void *control = view.palace_controls[control_index];
         if (!control)
           continue;
+        view.palace_control_flags[control_index] = native_field<std::uint32_t>(control, 0x40);
         auto *methods = native_field<std::uintptr_t *>(control, 0);
         reinterpret_cast<void (*)(void *, bool)>(methods[0x108 / 8])(control, false);
         reinterpret_cast<void (*)(void *, bool)>(methods[0x120 / 8])(control, false);
       }
+      break;
     }
   }
   auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
@@ -371,6 +462,21 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
       void *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
       void *bar = native_field<void *>(global_ui, 0x10);
       set_global_menu_mode(global_ui, finished.previous_menu_mode);
+      // 시설 안에서 열었으면 도시를 전경으로 다시 불러온 뒤 그 시설 판을 눌러 시설 안으로 돌아간다. 시설 메뉴는 숨긴 채 두고,
+      // 단계를 6 으로 돌린 뒤 시설 판을 켠다(0x1840AB0 을 부르면 단계 0 에 멈췄다)(판 함수 0x120 = +0x40 의 0x1000, 전경 0x13500F·시설 안 0x13400F).
+      const bool to_overview = finished.facility_screen && finished.facility_screen == council_city_substate();
+      for (std::size_t index = to_overview ? 1 : 0; index < finished.palace_controls.size(); ++index)
+        if (void *control = finished.palace_controls[index])
+          native_field<std::uint32_t>(control, 0x40) = finished.palace_control_flags[index];
+      if (to_overview) {
+        native_field<int>(finished.facility_screen, 0x28) = 6;
+        void *city_layout = native_field<void *>(finished.in_game, 0xBB8);
+        for (std::size_t index = 0; index < 10; ++index)
+          if (void *facility = native_field<void *>(city_layout, 0x210 + index * sizeof(void *))) {
+            auto *methods = native_field<std::uintptr_t *>(facility, 0);
+            reinterpret_cast<void (*)(void *, bool)>(methods[0x120 / 8])(facility, true);
+          }
+      }
       native_field<std::uint32_t>(bar, 0x40) = finished.previous_bar_flags;
       native_field<std::uint32_t>(native_field<void *>(bar, 0x1B8), 0x40) = finished.previous_advance_flags;
       if (finished.city_guide && finished.city_guide == council_city_key_guide(finished.in_game))
@@ -382,6 +488,12 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
           native_field<std::uint32_t>(part, 0x40) = finished.city_info_flags[i];
         }
       begin_city_return(finished.in_game);
+      if (to_overview)
+        city_return_facility = finished.facility_panel;
+      if (finished.command_menu) {
+        city_return_overview = true;
+        city_return_shown_in_game = finished.in_game;
+      }
     }
     if (finished.window) {
       if (finished.exit_game && same_session) {

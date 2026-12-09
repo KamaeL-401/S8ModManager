@@ -81,8 +81,18 @@ public sealed partial class TitleMod
     }
 
     // 밤이 되거나 도시를 옮기면 조건이 달라진다.
-    private void RefreshSpouseChronicles()
+    private (ulong Session, int Month, ushort City, bool Night) spouseRefreshKey;
+    private long spouseRefreshedAt;
+
+    // 도시 화면을 지을 때 주점 메뉴 사건이 1초 안에 여러 번 와서, 60칸(15편 × 4단계)을 매번 다시 계산하면 한 번에
+    // 40~50ms 씩 렉이 났다(12-09). 같은 판·달·도시·낮밤이면 2초 안의 반복은 건너뛴다.
+    private void RefreshSpouseChronicles(bool force = false)
     {
+        var key = (World.SessionId, World.Date is { } d ? d.Year * 12 + d.Month : 0, ProtagonistCity() ?? 0, IsCityNight());
+        long now = Environment.TickCount64;
+        if (!force && key == spouseRefreshKey && now - spouseRefreshedAt < 2000)
+            return;
+        (spouseRefreshKey, spouseRefreshedAt) = (key, now);
         foreach (var each in spouseEvents)
             each.Refresh();
     }
@@ -241,8 +251,9 @@ public sealed partial class TitleMod
             bool pair = hero is { } h && partner is { } p && h.IsFemale != p.IsFemale;
             bool free = pair && hero!.Value.FreeRelationSlots(OfficerRelation.Spouse) > 0 &&
                         partner!.Value.FreeRelationSlots(OfficerRelation.Spouse) > 0;
-            rows.Add(new("주인공과 상대가 서로 다른 성별이다", pair));
-            rows.Add(new("주인공과 상대 모두 배우자 자리가 남아 있다", free));
+            // 성별·배우자 자리는 숨은 조건이다: 못 채우면 원작처럼 미발생으로 남는다(보이는 조건이면 발생 중이 된다).
+            rows.Add(new("주인공과 상대가 서로 다른 성별이다", pair, Hidden: true));
+            rows.Add(new("주인공과 상대 모두 배우자 자리가 남아 있다", free, Hidden: true));
             if (stage == 0 && story.Kind is null)
             {
                 int region = CityRegion(city);
@@ -430,7 +441,7 @@ public sealed partial class TitleMod
                             yield return new ChronicleResult(ChronicleText.Format(duel.Result == PracticeResult.Lost
                                 ? $"<keyword>{name}</keyword>에게 졌다. 다음 달 이후 밤에 다시 겨룰 수 있다."
                                 : $"<keyword>{name}</keyword>와(과)의 승부를 열지 못했다({duel.NativeCode}). 다음 달 이후 밤에 다시 겨룰 수 있다."));
-                            mod.RefreshSpouseChronicles();
+                            mod.RefreshSpouseChronicles(force: true);
                             yield break;
                         }
                     }
@@ -446,7 +457,7 @@ public sealed partial class TitleMod
                 Save(new(stage + 1, MonthIndex(world), stage == 0 ? city : progress.City, choice, null));
                 yield return new ChronicleResult(ChronicleText.Format(
                     $"<keyword>{name}</keyword>와(과)의 이야기가 이어진다. 다음 달 이후 밤에 다시 만날 수 있다."));
-                mod.RefreshSpouseChronicles();
+                mod.RefreshSpouseChronicles(force: true);
                 yield break;
             }
 

@@ -15,6 +15,7 @@ public sealed partial class TitleMod
     private const ushort NightCallEvent = 198, NightCallPlace = 53, NightCallMusic = 23; // 원작 교류 사건의 밤 방·곡
     private const string NightCallTitle = "태수의 부름"; // 원작 198 의 제목 띠 대신
     private bool nightCallPending;
+    private bool nightCallCouncilPending; // 부름에 응했다: 연출이 끝나 도시가 다시 조작 가능해지면 평정실을 연다
 
     private void RegisterNightCall() => World.PlayerReady += RunNightCall;
 
@@ -48,7 +49,7 @@ public sealed partial class TitleMod
             return;
         }
         bool eligible = NightCallGovernor() is not null;
-        bool called = eligible && Random.Shared.Next(100) < PungunRules.Current.NightOrDefault.CallPercent;
+        bool called = eligible && (Random.Shared.Next(100) < PungunRules.Current.NightOrDefault.CallPercent);
         World.SaveData.Set(NightCallSaveKey, new NightCall(date.Year, (byte)date.Month, city, called, false));
         ProbeSchemeBattle($"야간 호출 추첨: 대상 {eligible} 호출 {called}");
         if (called)
@@ -63,6 +64,12 @@ public sealed partial class TitleMod
 
     private void RunNightCall()
     {
+        if (nightCallCouncilPending)
+        {
+            nightCallCouncilPending = false;
+            OpenNightCallCouncil();
+            return;
+        }
         if (!nightCallPending)
             return;
         nightCallPending = false;
@@ -110,6 +117,16 @@ public sealed partial class TitleMod
             return;
         }
         ProbeSchemeBattle($"야간 호출: 태수 {governor} 의 부름에 응함");
+        // 연출 안에서 바로 열면 원본의 연출 끝 처리(도시 화면 부품·우상단 메뉴 되살리기)가 돌지 않아
+        // 돌아온 전경에 전신 그림과 메뉴가 빠졌다(12-09). 연출이 끝난 뒤의 PlayerReady 에서 연다.
+        nightCallCouncilPending = true;
+        World.RequestPlayerReady();
+    }
+
+    private void OpenNightCallCouncil()
+    {
+        if (!IsCityNight() || nightCouncilOpen)
+            return;
         Guard("야간 호출", () =>
         {
             nightCouncilOpening = true;

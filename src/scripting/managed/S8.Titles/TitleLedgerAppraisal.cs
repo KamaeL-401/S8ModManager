@@ -5,7 +5,7 @@ namespace S8.Titles;
 // 공방 「비단 감정」(docs/design/Wind_Travel_Night_Facilities.md): 시장의 장부 사건(TitleLedgerAudit.cs)이 아직
 // 정산되지 않았으면 밤 공방에서 비단의 각인과 장부의 표식을 장인에게 대조시킨다. 행동력 5, 사건당 한 번.
 // 감정만으로는 사건이 끝나지 않는다. 다음 낮(감정한 다음 달 이후) 시장의 「감정 제시」로 분쟁을 마무리한다.
-// 장부를 위조했어도 감정 결과는 쓸 수 있다(기획서: 다른 증거나 설득으로 분쟁을 마무리할 수 있다).
+// 감정은 장부를 위조했을 때의 길이다(기획서: 다른 증거나 설득으로 분쟁을 마무리할 수 있다).
 // 기획서가 감정·제시의 보상을 정하지 않았으므로 행동력만 쓰고 보상은 주지 않는다.
 public sealed partial class TitleMod
 {
@@ -26,8 +26,10 @@ public sealed partial class TitleMod
 
     private int CurrentMonthKey() => World.Date is { } date ? MonthKey(date.Year, date.Month) : 0;
 
+    // 위조한 장부(Choice 2)에서만 연다. 사실대로 적었으면 「장부 정산」으로 끝나 감정까지 하면 같은 분쟁을 두 번
+    // 정산하게 된다(12-09 사용자 결정). 중재 면담을 이미 했으면 막는다(같은 분쟁을 닫는 다른 갈래).
     private bool CanAppraise(LedgerCase? ledger) =>
-        ledger is { Settled: false, AppraisedOn: 0 } && IsCityNight() && ProtagonistCity() == ledger.City;
+        ledger is { Settled: false, AppraisedOn: 0, MediatedOn: 0, Choice: 2 } && IsCityNight() && ProtagonistCity() == ledger.City;
 
     private bool CanPresentAppraisal(LedgerCase? ledger) =>
         ledger is { Settled: false, AppraisedOn: > 0 } && ledger.AppraisedOn < CurrentMonthKey() && !IsCityNight() &&

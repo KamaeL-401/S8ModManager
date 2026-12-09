@@ -244,8 +244,11 @@ std::int64_t duty_merit(std::uint64_t id, std::int64_t argument) {
 }
 
 // 야간 평정실 명령 메뉴의 「진행」(docs/research/night-work-decide.md 「진행」). 원본 갱신(19798F0)은 진행 단추 P 의 눌림 표시
-// (+0x1F0)를 보고 평정을 끝낼지 묻는다(확인 뒤 끝 상태 0x3C). 야간에는 그 대신 메뉴를 거두고 임무명령 창을 연다.
+// (+0x1F0)를 보고 평정을 끝낼지 묻는다(「예」면 평정 상태를 통째로 끝내 임무명령 창을 열 자리가 없다). 야간에는 갱신 전에
+// 눌림을 가로채 메뉴를 거두고 임무명령 창을 연다. 오른쪽 단추도 이 단추의 단축 입력이라 그대로 두면 한 번에 방이 닫혀
+// 새벽이 됐다(12-09). 오른쪽 단추에서 온 눌림은 지우고 아무것도 하지 않는다.
 void council_command_exit(void *state, void *b, void *c, void *d); // council_room_ui.inl
+constexpr std::uint64_t council_right_button_window_ms = 500;
 
 bool council_menu_proceed(void *state) {
   void *owner = native_field<void *>(native_field<void *>(native_field<void *>(state, 0x18), 0), 0x60);
@@ -258,6 +261,8 @@ bool council_menu_proceed(void *state) {
   if (void *lines = global_ui ? native_field<void *>(global_ui, 0x10) : nullptr)
     if (void *line = native_field<void *>(lines, 0x1A0 + native_field<int>(lines, 0x21C) * 8))
       native_field<std::uint8_t>(line, 0x3D8) = 0;
+  if (GetTickCount64() - council_right_button_tick.load(std::memory_order_relaxed) < council_right_button_window_ms)
+    return true; // 오른쪽 단추: 진행하지 않는다
   council_command_exit(state, nullptr, nullptr, nullptr);
   const auto opened = open_night_work();
   log_trait(std::format(L"야간 평정: 진행 → 임무명령 {}", opened));

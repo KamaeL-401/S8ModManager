@@ -22,8 +22,9 @@ public sealed partial class TitleMod
             templateId: 0, insertAfter: 0);
     }
 
+    // 비단 감정을 이미 했으면 막는다(같은 분쟁을 닫는 다른 갈래, 12-09 사용자 결정).
     private bool CanMediate(LedgerCase? ledger) =>
-        ledger is { Settled: false, MediatedOn: 0 } && IsCityNight() && ProtagonistCity() == ledger.City && HasDeed(DeedTag.SageDebateWon);
+        ledger is { Settled: false, MediatedOn: 0, AppraisedOn: 0 } && IsCityNight() && ProtagonistCity() == ledger.City && HasDeed(DeedTag.SageDebateWon);
 
     private bool CanProposeInstallments(LedgerCase? ledger) =>
         ledger is { Settled: false, MediatedOn: > 0 } && ledger.MediatedOn < CurrentMonthKey() && !IsCityNight() &&

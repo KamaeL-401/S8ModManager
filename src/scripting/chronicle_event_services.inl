@@ -462,8 +462,17 @@ void apply_mod_chronicle_records(std::byte *game) {
     native_field<std::uint8_t>(romance, 0x58) = count;
     native_field<std::uint8_t>(romance, 0x0C) = kind;
     auto &open = native_field<std::uint8_t>(romance, 0x48);
+    // 목록의 「상황」 걸러 보기는 1B13140(묶음 상태)이 목록을 지을 때 정한 값을 쓴다. 그 함수는 열림이 0 이면
+    // 미발생(0)을 돌려준다. 끝나지 않은 단계가 모두 숨은 조건 미달이면 열림을 0 으로 둬 「발생 중」에서 빠지게 한다(12-09).
+    bool pending = false, all_dormant = true;
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage)
+      if (use[stage] && !native_field<std::uint8_t>(mod_chronicle_event(game, base + stage), 0xFD)) {
+        pending = true;
+        all_dormant = all_dormant && mod_chronicles[base + stage].dormant;
+      }
+    all_dormant = all_dormant && pending;
     if (count || open == 1)
-      open = count ? 1 : mod_chronicle_original_open[room];
+      open = count ? (all_dormant ? 0 : 1) : mod_chronicle_original_open[room];
     for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage)
       if (use[stage])
         mod_chronicle_bindings[base + stage].kind = kind;
@@ -511,6 +520,9 @@ int apply_mod_chronicle_states(std::byte *game, bool rebuilt, std::size_t list) 
     if (!*group)
       continue;
     auto *romance = native_field<std::byte *>(*group, 0);
+    // 묶음 머리(상태 배열의 첫 칸, 1B16A30 이 1B13140 으로 정함)도 제 상태 +0x54 를 갖고, 목록의 「상황」 걸러 보기는
+    // 머리를 본다. 단계가 모두 미발생이면 머리도 미발생(0)으로 둬야 「발생 중」에서 빠진다(12-09 시험 게임 확인).
+    bool ours = false, all_dormant = true;
     for (std::size_t slot = 0; slot < mod_chronicle_slots; ++slot) {
       const auto &binding = mod_chronicle_bindings[slot];
       if (!mod_chronicles[slot].used || romance != binding.romance || !active_chronicle_binding(game, slot))
@@ -550,12 +562,18 @@ int apply_mod_chronicle_states(std::byte *game, bool rebuilt, std::size_t list) 
             const chronicle_preview::Rows rows{&row, &row + 1, &row + 1};
             assign_chronicle_results(*state + 0x30, &rows);
           }
+          ours = true;
+          all_dormant = all_dormant && definition.dormant && !native_field<std::uint8_t>(event, 0xFD);
           if (!native_field<std::uint8_t>(event, 0xFD))
             native_field<std::uint32_t>(*state, 0x54) = definition.dormant ? 0 : chronicle_available(definition, game) ? 1 : 2;
           if (slot == 0)
             founding_state = native_field<std::uint32_t>(*state, 0x54);
         }
     }
+    auto **head = native_field<std::byte **>(*group, 8);
+    auto **head_end = native_field<std::byte **>(*group, 0x10);
+    if (ours && all_dormant && chronicle_pointer_range(head, head_end, 64) && head != head_end && *head)
+      native_field<std::uint32_t>(*head, 0x54) = 0;
   }
   return founding_state;
 }

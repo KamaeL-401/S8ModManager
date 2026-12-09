@@ -940,6 +940,22 @@ public sealed partial class TitleMod : ScriptMod
         _ => null
     };
 
+    // 렉 찾기: 오래 걸린 새로 고침을 scripts\mod_timing.log 에 적는다(ModDispatch 의 시간 기록과 같은 파일).
+    private static void Timed(string what, System.Action action)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        action();
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (ms < 3)
+            return;
+        try
+        {
+            File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "scripts", "mod_timing.log"),
+                $"{DateTime.Now:HH:mm:ss.fff} {ms,8:F1}ms   └ {what}{Environment.NewLine}");
+        }
+        catch (IOException) { }
+    }
+
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
         if (kind == ScriptEvent.Configure)
@@ -1100,37 +1116,37 @@ public sealed partial class TitleMod : ScriptMod
         // 행동력은 수시로 바뀌므로 주점 메뉴가 열릴 때마다 사병 모집·훈련의 흐림을 다시 정한다.
         if (kind == ScriptEvent.FacilityMenuOpening)
         {
-            RollNightCall(); // TitleNightCall.cs
+            Timed("RollNightCall", () => RollNightCall()); // TitleNightCall.cs
             // 판을 불러오는 도중에도 메뉴가 열릴 수 있다(이슈 6). 그때는 저장 자료가 없다.
             if (value == (int)MenuSurface.Tavern && World.SessionId != 0)
-                RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey));
+                Timed("RefreshTitleMenus", () => RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)));
             if (value == (int)MenuSurface.Tavern)
             {
-                RefreshMatchmakingMenu();
-                RefreshSpouseChronicles();
-                RefreshTavernDuelMenu();
-                RefreshTavernFeastMenu();
-                RefreshSageMenu();
-                RefreshRumorMenu();
-                RefreshMediationMenus();
+                Timed("RefreshMatchmakingMenu", () => RefreshMatchmakingMenu());
+                Timed("RefreshSpouseChronicles", () => RefreshSpouseChronicles());
+                Timed("RefreshTavernDuelMenu", () => RefreshTavernDuelMenu());
+                Timed("RefreshTavernFeastMenu", () => RefreshTavernFeastMenu());
+                Timed("RefreshSageMenu", () => RefreshSageMenu());
+                Timed("RefreshRumorMenu", () => RefreshRumorMenu());
+                Timed("RefreshMediationMenus", () => RefreshMediationMenus());
             }
             if (value == (int)MenuSurface.Market && World.SessionId != 0)
             {
-                RefreshFestivalMenu();
-                RefreshLedgerMenus();
-                RefreshAppraisalMenus();
-                RefreshMediationMenus();
+                Timed("RefreshFestivalMenu", () => RefreshFestivalMenu());
+                Timed("RefreshLedgerMenus", () => RefreshLedgerMenus());
+                Timed("RefreshAppraisalMenus", () => RefreshAppraisalMenus());
+                Timed("RefreshMediationMenus", () => RefreshMediationMenus());
             }
             if (value == (int)MenuSurface.Shrine && World.SessionId != 0)
-                RefreshShrineReadingMenu();
+                Timed("RefreshShrineReadingMenu", () => RefreshShrineReadingMenu());
             if (value == (int)MenuSurface.Residence && World.SessionId != 0)
-                RefreshEpilogueMenu();
+                Timed("RefreshEpilogueMenu", () => RefreshEpilogueMenu());
             if (value == (int)MenuSurface.Palace && World.SessionId != 0)
-                RefreshNightCouncilMenu();
+                Timed("RefreshNightCouncilMenu", () => RefreshNightCouncilMenu());
             if (value == (int)MenuSurface.Camp && World.SessionId != 0)
-                RefreshCampDrillMenu();
+                Timed("RefreshCampDrillMenu", () => RefreshCampDrillMenu());
             if (value == (int)MenuSurface.Workshop && World.SessionId != 0)
-                RefreshAppraisalMenus();
+                Timed("RefreshAppraisalMenus", () => RefreshAppraisalMenus());
             return;
         }
 
