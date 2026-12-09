@@ -22,6 +22,7 @@ std::atomic<int> talkTo{0}; // 길에서 만난 장수. entry.cpp 가 교류 화
 constexpr int mens=9001,womens=9002; // 공용 기수 모델
 constexpr double distancePerPoint=24.;
 static int fare(double carry,double length){return int((carry+length)/distancePerPoint);}
+constexpr float rushFactor=24; // 건녕→낙양(321)이 약 1초
 // 화면 안의 여행자를 그리는 자리. 카메라 상수를 저마다 한 벌씩 갖고 주인공의 자리만 바꿔 넣는다.
 struct Extra { int model; ComPtr<ID3D11Buffer> constants; };
 struct Scene {
@@ -39,6 +40,7 @@ struct Scene {
     bool turning=false;
     int destination=-1;
     bool fareAvailable=false,metered=false,freeReturn=false;
+    bool rush=false; // 이동 연출 생략: 남은 길을 같은 걸음으로 빨리 감는다(요금·길 위 사건·성문은 그대로).
     int points=0,hudChange=0;
     double carry=0,remaining=0,stepLength=0;
     float stepTime=0;
@@ -306,7 +308,7 @@ static bool answer(bool yes) noexcept {
             }
         }
         if(ok){
-            s.rider->follow=true;s.at=0;
+            s.rider->follow=true;s.at=0;s.rush=false;
             const int city=chosen<0?s.field.city(dest):0;
             s.roadCity=city && s.cities[city] && city!=s.origin ? city : 0;
             s.halfway=s.rider->path.size()/2;
@@ -343,7 +345,7 @@ void advance_distance_fare(int points,void (*settle)(int,double)){
         s.rider->path.clear();part(s);s.hudChange=2;
         return;
     }
-    const double walked=s.rider->tick<true>(dt);
+    const double walked=s.rider->tick<true>(s.rush?dt*rushFactor:dt);
     s.stepLength+=walked;
     s.remaining=std::max(0.,s.remaining-walked);
     if(s.freeReturn || walked<=0)return;
@@ -377,7 +379,8 @@ static int command(int kind,int value) noexcept {
     case SelectCity: if(known)s.destination=s.field.gates[value]; return known;
     case HomeCity: return s.home;
     case GateCity: return s.destination>=0 ? s.field.city(s.destination) : s.at;
-    case Stop: s.rider->path.clear(); part(s); return 1;
+    case Stop: s.rider->path.clear(); part(s); s.rush=false; return 1;
+    case Rush: s.rush=!s.rider->path.empty(); return s.rush;
     case Enter: s.entering=s.at>0; return s.entering;
     case Pause: s.paused=value!=0; return 1;
     case HasCity: return known;
@@ -569,7 +572,7 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
                 walked=std::exchange(s.stepLength,0.);
             }else{
                 const Point before=j.actor;
-                j.tick(dt);
+                j.tick(s.rush?dt*rushFactor:dt);
                 walked=distance(before,j.actor);
             }
             if(roadEvents.load() && !s.sampled && s.roadCity && !j.path.empty() &&
@@ -577,6 +580,7 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
                 s.sampled=true;
                 roadStop.store(s.roadCity);
             }
+            if(j.path.empty())s.rush=false;
             if(s.meeting>=0 && j.path.empty()){
                 j.gate=0;
                 const auto& t=s.travellers[s.meeting];

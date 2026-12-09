@@ -9,11 +9,11 @@ public sealed partial class TitleMod
     private enum TravelQuestion { None, Move, Enter, Register, Unregister, Meet }
     // map_controller.h 의 TravelCommand
     private const int SelectCity = 0, HomeCity = 1, GateCity = 2, StopWalking = 3, EnterCity = 4, PauseMap = 5, HasCity = 6, Walking = 7, OpenRequests = 8, FollowHero = 10, TravellerId = 11, ChosenTraveller = 12;
-    private const int EnableDistanceFare = 13, QuoteDistanceFare = 14;
+    private const int EnableDistanceFare = 13, QuoteDistanceFare = 14, RushWalking = 16;
     private bool travelMetered;
     private int travelEstimate, travelFare;
-    private const int TravelYes = 4, TravelNo = 5, TravelReturn = 10, TravelGo = 11, TravelRegister = 12, TravelRequests = 13, TravelAtlasClose = 14, TravelPanel = 15, TravelMinimap = 16, TravelPlaceAction = 20, TravelCityAction = 100;
-    private const int TravelPlaceCount = 5, AskPage = 1, AtlasPage = 2;
+    private const int TravelYes = 4, TravelNo = 5, TravelReturn = 10, TravelGo = 11, TravelRegister = 12, TravelRush = 17, TravelRequests = 13, TravelAtlasClose = 14, TravelPanel = 15, TravelMinimap = 16, TravelPlaceAction = 20, TravelRecentAction = 40, TravelCityAction = 100;
+    private const int TravelPlaceCount = 5, TravelRecentCount = 4, AskPage = 1, AtlasPage = 2;
     private const int TextCenter = 0x100; // native_canvas.inl 의 centered_text
     // 관문과, 전국도(passes-map.json 의 표식)에서 그 관문이 놓인 땅의 도시. 명승지는 도시가 0 이다.
     // 순서는 view.cpp 의 spots 와 같다.
@@ -26,15 +26,15 @@ public sealed partial class TitleMod
     ];
     private const int Moling = 44;
     private const int FirstTravellerPlace = 300, MostTravellers = 64; // entry.cpp 의 maxTravelOfficers
-    private const string TravelPlacesKey = "travel-places";
+    private const string TravelPlacesKey = "travel-places", TravelRecentKey = "travel-recent";
 
     private GameCanvas? mapViewCanvas;
     private TravelQuestion travelQuestion;
     private bool travelRegistering;
     private int[] travellerNames = [];
     private int travelCity, travelAsk, travelAtlasTitle, travelWhere, travelTarget, travelHovered;
-    private List<int> travelPlaces = [];
-    private (int Button, int Label)[] travelPlaceNodes = [];
+    private List<int> travelPlaces = [], travelRecent = [];
+    private (int Button, int Label)[] travelPlaceNodes = [], travelRecentNodes = [];
     private Dictionary<int, (int Node, int Plain, int Lit)> travelButtons = [];
 
     private bool HandleMapViewEvent(ScriptEvent kind, int owner, int value)
@@ -145,18 +145,27 @@ public sealed partial class TitleMod
         // 게임 원래의 상단 단추 줄이 이 위에 떠 있다. 누름이 지도까지 내려가지 않게 받아만 둔다.
         canvas.Image(blank, 1580, 0, 340, 100, 0, TravelPanel);
 
-        string[] commands = ["이동지", "등록"];
+        (string Text, int Action)[] commands = [("이동지", TravelGo), ("등록", TravelRegister), ("생략", TravelRush)];
         for (int i = 0; i < commands.Length; i++)
         {
-            Button("command", TravelGo + i, 34, 320 + i * 70, 192, 66);
-            Centered(commands[i], 34, 320 + i * 70, 192, 66, 27);
+            Button("command", commands[i].Action, 34, 320 + i * 70, 192, 66);
+            Centered(commands[i].Text, 34, 320 + i * 70, 192, 66, 27);
         }
         travelPlaces = [.. (World.SaveData.Get<int[]>(TravelPlacesKey) ?? []).Where(TravelCities.All.ContainsKey).Take(TravelPlaceCount)];
         travelPlaceNodes = new (int, int)[TravelPlaceCount];
         for (int i = 0; i < TravelPlaceCount; i++)
         {
-            Button("place", TravelPlaceAction + i, 44, 470 + i * 46, 172, 38);
-            travelPlaceNodes[i] = (travelButtons[TravelPlaceAction + i].Node, Centered(" ", 44, 470 + i * 46, 172, 38, 21));
+            Button("place", TravelPlaceAction + i, 44, 540 + i * 46, 172, 38);
+            travelPlaceNodes[i] = (travelButtons[TravelPlaceAction + i].Node, Centered(" ", 44, 540 + i * 46, 172, 38, 21));
+        }
+        // 최근에 들어간 도시. 위가 가장 최근이다.
+        travelRecent = [.. (World.SaveData.Get<int[]>(TravelRecentKey) ?? []).Where(TravelCities.All.ContainsKey).Take(TravelRecentCount)];
+        Centered("최근 방문", 44, 772, 172, 26, 19);
+        travelRecentNodes = new (int, int)[TravelRecentCount];
+        for (int i = 0; i < TravelRecentCount; i++)
+        {
+            Button("place", TravelRecentAction + i, 44, 800 + i * 44, 172, 38);
+            travelRecentNodes[i] = (travelButtons[TravelRecentAction + i].Node, Centered(" ", 44, 800 + i * 44, 172, 38, 21));
         }
 
         canvas.Image(Load("status"), 34, 984, 336, 84);
@@ -231,6 +240,20 @@ public sealed partial class TitleMod
             view.SetVisible(travelPlaceNodes[i].Label, used);
             if (used) view.SetText(travelPlaceNodes[i].Label, TravelCityName(travelPlaces[i]));
         }
+        for (int i = 0; i < travelRecentNodes.Length; i++)
+        {
+            bool used = i < travelRecent.Count;
+            view.SetVisible(travelRecentNodes[i].Button, used);
+            view.SetVisible(travelRecentNodes[i].Label, used);
+            if (used) view.SetText(travelRecentNodes[i].Label, TravelCityName(travelRecent[i]));
+        }
+    }
+
+    // 들어간 도시를 최근 방문 맨 위에 둔다(같은 도시는 한 번만).
+    private void RememberTravelVisit(int city)
+    {
+        travelRecent = [city, .. travelRecent.Where(c => c != city).Take(TravelRecentCount - 1)];
+        World.SaveData.Set(TravelRecentKey, travelRecent.ToArray());
     }
 
     private void ShowTravelStatus(GameCanvas view, string where, string? target)
@@ -353,7 +376,14 @@ public sealed partial class TitleMod
         }
         else if (value == TravelReturn) AskTravelReturn(view);
         else if (value is TravelGo or TravelRegister) OpenTravelAtlas(view, value == TravelRegister);
+        else if (value == TravelRush)
+        {
+            if (view.TravelCall(RushWalking) != 0) view.SetText(travelWhere, "이동 생략 중");
+            else view.SetText(travelTarget, "이동 중이 아닙니다");
+        }
         else if (value >= TravelCityAction) ChooseTravelCity(view, value - TravelCityAction);
+        else if (value >= TravelRecentAction && value - TravelRecentAction < travelRecent.Count)
+            AskTravelMove(view, travelRecent[value - TravelRecentAction]);
         else if (value >= TravelPlaceAction && value - TravelPlaceAction < travelPlaces.Count)
             AskTravelMove(view, travelPlaces[value - TravelPlaceAction]);
     }
@@ -400,7 +430,7 @@ public sealed partial class TitleMod
                 else if (yes) ShowTravelStatus(view, "이동 중", OfficerName(travelCity));
                 break;
             case TravelQuestion.Enter when yes:
-                view.TravelCall(EnterCity);
+                if (view.TravelCall(EnterCity) != 0) RememberTravelVisit(travelCity);
                 break;
             case TravelQuestion.Register or TravelQuestion.Unregister when yes:
                 travelPlaces = question == TravelQuestion.Register
