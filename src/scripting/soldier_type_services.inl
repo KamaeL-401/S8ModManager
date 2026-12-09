@@ -81,14 +81,27 @@ std::byte *soldier_type_text_storage(std::byte *table, std::size_t bytes) {
   std::array<HANDLE, 64> heaps{};
   const auto heap_count = std::min<DWORD>(GetProcessHeaps(static_cast<DWORD>(heaps.size()), heaps.data()),
                                           static_cast<DWORD>(heaps.size()));
+  // 한 번 받은 조각이 범위 밖이면 그것을 쥔 채 다시 받아야 다른 자리가 나온다(바로 돌려주면 같은 자리가 또 온다).
+  // 12-09: 표 위 4GB 에 64KB 빈 영역이 하나도 없어 장면 표·제목을 못 실었다. 힙마다 여러 번 받아 본다.
+  constexpr int tries_per_heap = 64;
   for (DWORD i = 0; i < heap_count; ++i) {
     auto heap = heaps[i];
-    auto *block = static_cast<std::byte *>(HeapAlloc(heap, HEAP_ZERO_MEMORY, bytes));
-    const auto at = reinterpret_cast<std::uintptr_t>(block);
-    if (block && at > origin && at + bytes < high)
-      return block;
-    if (block)
-      HeapFree(heap, 0, block);
+    std::vector<void *> misses;
+    std::byte *found = nullptr;
+    for (int attempt = 0; attempt < tries_per_heap && !found; ++attempt) {
+      auto *block = static_cast<std::byte *>(HeapAlloc(heap, HEAP_ZERO_MEMORY, bytes));
+      if (!block)
+        break;
+      const auto at = reinterpret_cast<std::uintptr_t>(block);
+      if (at > origin && at + bytes < high)
+        found = block;
+      else
+        misses.push_back(block);
+    }
+    for (void *miss : misses)
+      HeapFree(heap, 0, miss);
+    if (found)
+      return found;
   }
   auto *memory = allocate_free_region(origin, high, bytes, true);
   if (!memory)

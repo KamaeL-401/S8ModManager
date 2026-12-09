@@ -18,8 +18,10 @@ struct CouncilRoomView {
   bool load_pending = false;
   bool stage_entered = false;
   bool faded_in = false;
-  std::array<void *, 2> palace_controls{};
-  std::array<std::uint32_t, 2> palace_control_flags{};
+  void *city_guide = nullptr; // 화면 밖으로 치운 도시 조작 안내와 원래 자리
+  int city_guide_x = 0, city_guide_y = 0;
+  std::array<void *, 4> city_info{}; // 감춘 도시 정보 부품과 그 표시 값(council_city_info_parts)
+  std::array<std::uint32_t, 4> city_info_flags{};
   bool closing = false;
   HWND window = nullptr;
   bool exit_game = false;
@@ -66,9 +68,6 @@ LRESULT CALLBACK council_window_proc(HWND window, UINT message, WPARAM wparam, L
   return DefSubclassProc(window, message, wparam, lparam);
 }
 
-// Set by the palace command builder. The council is entered from this list,
-// and our click handler does not run the engine path that closes it.
-void *palace_command_layout = nullptr;
 
 // The engine's menu-mode setter takes a third, nullable context argument.
 // Engine callers pass null for plain mode changes; omitting it passes garbage.
@@ -231,36 +230,33 @@ void *council_room_state_factory(void *machine, int id) {
   return state;
 }
 
-// 평정실에서는 조작 안내가 둘 뜬다: 평정실 배치의 것(「전기상황」)과 밑에 남은 도시 배치의 것(「뒤로」). 둘 다
-// 「1860 - 항목 너비 합」 자리에 놓여 겹치므로, 도시 것을 평정실 것의 왼쪽에 붙인다(도시의 「휴양 | 전기상황」처럼).
-// 안내 묶음(KeyGuideSet): +0x20 x, +0x24 y(float), +0x1A0 배치(KeyGuideSetLayout), 그 +0x1A0 부터 항목 15개(+0x28 너비).
-// 뿌리 배치는 둘 다 「칸 → 문맥 → +0x10」 으로 닿는다: 도시는 배경 배치 +0x200 의 칸, 평정실은 상태 기계 +0x60.
-void align_council_key_guides(const CouncilRoomView &view) {
-  const auto guide = [](void *root, std::size_t layout, std::size_t set) -> std::byte * {
-    void *owner = root && layout ? native_field<void *>(root, layout) : root;
-    return owner ? native_field<std::byte *>(owner, set) : nullptr;
-  };
-  const auto root_of = [](void *slot) -> void * {
-    void *context = slot ? native_field<void *>(slot, 0) : nullptr;
-    return context ? native_field<void *>(context, 0x10) : nullptr;
-  };
-  const auto shown = [](void *layout) { return layout && (native_field<std::uint32_t>(layout, 0x40) & 1) != 0; };
-  void *city_layout = view.in_game ? native_field<void *>(view.in_game, 0xBB8) : nullptr;
-  auto *city = guide(root_of(city_layout ? native_field<void *>(city_layout, 0x200) : nullptr), 0, 0x218);
-  auto *room = guide(root_of(view.machine ? static_cast<std::byte *>(view.machine) + 0x60 : nullptr), 0x1B0, 0x208);
-  void *items = city ? native_field<void *>(city, 0x1A0) : nullptr;
-  if (!room || !shown(city) || !shown(room) || !shown(items))
+// 평정실에서는 조작 안내가 둘 뜬다: 평정실 배치의 것(「전기상황」)과 밑에 남은 도시 배치의 것(「휴양 | 전기상황」·「뒤로」).
+// 도시 것은 평정실에 있는 동안 화면 밖으로 치운다(도시 화면이 틀마다 표시를 다시 켜서 숨김은 먹지 않았다, 12-09).
+// 처음 치울 때 자리를 적어 두고 닫을 때 그 자리로 돌린다. 안내 묶음(KeyGuideSet): +0x20 x, +0x24 y(float), 함수표 0xB0 자리 옮기기.
+// 뿌리 배치는 「칸 → 문맥 → +0x10」: 도시는 배경 배치 +0x200 의 칸, 그 +0x218 이 안내 묶음.
+void *council_city_key_guide(void *in_game) {
+  void *city_layout = in_game ? native_field<void *>(in_game, 0xBB8) : nullptr;
+  void *slot = city_layout ? native_field<void *>(city_layout, 0x200) : nullptr;
+  void *context = slot ? native_field<void *>(slot, 0) : nullptr;
+  void *root = context ? native_field<void *>(context, 0x10) : nullptr;
+  return root ? native_field<void *>(root, 0x218) : nullptr;
+}
+void place_key_guide(void *guide, int x, int y) {
+  const auto place = static_cast<std::uint32_t>(x) | static_cast<std::uint64_t>(static_cast<std::uint32_t>(y)) << 32;
+  reinterpret_cast<void (*)(void *, std::uint64_t)>(native_field<std::uintptr_t *>(guide, 0)[0xB0 / 8])(guide, place);
+}
+constexpr int council_hidden_guide_x = 20000;
+void hide_city_key_guide(CouncilRoomView &view) {
+  void *guide = council_city_key_guide(view.in_game);
+  if (!guide)
     return;
-  int width = 0;
-  for (std::size_t index = 0; index < 15; ++index)
-    if (void *item = native_field<void *>(items, 0x1A0 + index * sizeof(void *)); shown(item))
-      width += native_field<std::int32_t>(item, 0x28);
-  const int x = static_cast<int>(native_field<float>(room, 0x20)) - width;
-  if (static_cast<int>(native_field<float>(city, 0x20)) == x)
+  const int x = static_cast<int>(native_field<float>(guide, 0x20)), y = static_cast<int>(native_field<float>(guide, 0x24));
+  if (x == council_hidden_guide_x)
     return;
-  const auto place = static_cast<std::uint32_t>(x) |
-                     static_cast<std::uint64_t>(static_cast<std::uint32_t>(native_field<float>(city, 0x24))) << 32;
-  reinterpret_cast<void (*)(void *, std::uint64_t)>(native_field<std::uintptr_t *>(city, 0)[0xB0 / 8])(city, place);
+  view.city_guide = guide;
+  view.city_guide_x = x;
+  view.city_guide_y = y;
+  place_key_guide(guide, council_hidden_guide_x, y);
 }
 
 void tick_night_work(); // night_work_decide.inl
@@ -268,7 +264,7 @@ void tick_night_work(); // night_work_decide.inl
 void council_room_update(void *state) {
   auto &view = *council_room;
   tick_night_work();
-  align_council_key_guides(view);
+  hide_city_key_guide(view);
   if (view.exit_game)
     close_council_dialog_for_exit();
   if (view.closing && !view.load_pending && native_ui_session.frames.empty()) {
@@ -284,6 +280,17 @@ void council_room_update(void *state) {
   reinterpret_cast<void (*)(void *)>(view.state_table[0x30 / 8])(state);
 }
 
+// 도시 화면의 정보 줄(연의전·의뢰)·의뢰 창·조작 안내(+0x1F8·+0x200·+0x208·+0x218). 원본 교류 화면은 15783D0 으로 넷을
+// 한꺼번에 켜고 끄지만, 도시에서 원래 꺼져 있던 부품(날짜 원판 사본)까지 켜면 원판이 겹쳐 보인다(12-09).
+// 그래서 끌 때 부품마다 표시 값을 적어 두고 닫을 때 그 값으로 되돌린다. 화면 객체는 배경 배치 +0x200 칸의 「칸 → 문맥 → +0x10」.
+constexpr std::array<std::size_t, 4> council_city_info_parts{0x1F8, 0x200, 0x208, 0x218};
+void *council_city_screen(void *in_game) {
+  void *city_layout = in_game ? native_field<void *>(in_game, 0xBB8) : nullptr;
+  void *slot = city_layout ? native_field<void *>(city_layout, 0x200) : nullptr;
+  void *context = slot ? native_field<void *>(slot, 0) : nullptr;
+  return context ? native_field<void *>(context, 0x10) : nullptr;
+}
+
 void open_council_room(void *in_game, bool hide_palace_controls, bool command_menu = false) {
   council_room = std::make_shared<CouncilRoomView>();
   auto &view = *council_room;
@@ -294,24 +301,31 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
     if (SetWindowSubclass(window, council_window_proc, 0, 0))
       view.window = window;
   native_ui_active.store(true, std::memory_order_release);
-  if (hide_palace_controls && palace_command_layout) {
+  if (hide_palace_controls) {
+    if (void *screen = council_city_screen(in_game)) {
+      for (std::size_t i = 0; i < council_city_info_parts.size(); ++i)
+        if (void *part = native_field<void *>(screen, council_city_info_parts[i])) {
+          view.city_info[i] = part;
+          view.city_info_flags[i] = native_field<std::uint32_t>(part, 0x40);
+        }
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x15783D0)(screen, false);
+    }
     void *city_layout = native_field<void *>(in_game, 0xBB8);
     for (std::size_t index = 0; index < 10; ++index) {
       void *facility = native_field<void *>(city_layout, 0x210 + index * sizeof(void *));
-      if (!facility || native_field<void *>(facility, 0x1D8) != palace_command_layout)
+      if (!facility)
         continue;
-
-      view.palace_controls = {palace_command_layout, native_field<void *>(facility, 0x1E0)};
-      for (std::size_t control_index = 0; control_index < view.palace_controls.size(); ++control_index) {
-        void *control = view.palace_controls[control_index];
+      // 명령 목록과 그 옆 조작(+0x1D8, +0x1E0). 궁성 밖(자택 등)에서 열어도 그 시설 메뉴가 남지 않게 모두 숨긴다.
+      // 되살리지 않는다: 나갈 때 도시를 다시 불러와 전경으로 돌아가는데, 시설 안에서 연 값을 되써 넣으면 전경 위에
+      // 자택 메뉴가 남았다(12-09). 시설에 들어가면 게임이 다시 켠다.
+      for (std::size_t part = 0; part < 2; ++part) {
+        void *control = native_field<void *>(facility, 0x1D8 + part * 8);
         if (!control)
           continue;
-        view.palace_control_flags[control_index] = native_field<std::uint32_t>(control, 0x40);
         auto *methods = native_field<std::uintptr_t *>(control, 0);
         reinterpret_cast<void (*)(void *, bool)>(methods[0x108 / 8])(control, false);
         reinterpret_cast<void (*)(void *, bool)>(methods[0x120 / 8])(control, false);
       }
-      break;
     }
   }
   auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
@@ -357,11 +371,16 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
       void *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
       void *bar = native_field<void *>(global_ui, 0x10);
       set_global_menu_mode(global_ui, finished.previous_menu_mode);
-      for (std::size_t index = 0; index < finished.palace_controls.size(); ++index)
-        if (void *control = finished.palace_controls[index])
-          native_field<std::uint32_t>(control, 0x40) = finished.palace_control_flags[index];
       native_field<std::uint32_t>(bar, 0x40) = finished.previous_bar_flags;
       native_field<std::uint32_t>(native_field<void *>(bar, 0x1B8), 0x40) = finished.previous_advance_flags;
+      if (finished.city_guide && finished.city_guide == council_city_key_guide(finished.in_game))
+        place_key_guide(finished.city_guide, finished.city_guide_x, finished.city_guide_y);
+      for (std::size_t i = 0; i < finished.city_info.size(); ++i)
+        if (void *part = finished.city_info[i]) {
+          auto *methods = native_field<std::uintptr_t *>(part, 0);
+          reinterpret_cast<void (*)(void *, bool)>(methods[0x108 / 8])(part, (finished.city_info_flags[i] & 1) != 0);
+          native_field<std::uint32_t>(part, 0x40) = finished.city_info_flags[i];
+        }
       begin_city_return(finished.in_game);
     }
     if (finished.window) {

@@ -6,8 +6,12 @@ namespace S8.Titles;
 // 난세의 암류의 연구·공방·비책 수치(rules.json). 환경설정 「풍운」 탭에서 고친 값은 settings.user.json 이 덮는다.
 // 게임의 계산 콜백(작업자 스레드)에서도 읽으므로 통째로 바꿔 끼우고, 만든 뒤에는 고치지 않는다.
 public sealed record PungunRules(PungunRules.ResearchRules Research, PungunRules.WorkshopRules Workshop,
-    PungunRules.SchemeRules Schemes)
+    PungunRules.SchemeRules Schemes, PungunRules.NightRules? Night = null)
 {
+    // 바람이 가는 길의 밤. 옛 rules.json·개인값에는 없을 수 있다.
+    public sealed record NightRules(int CallPercent = 20);
+    public NightRules NightOrDefault => Night ?? new();
+
     public sealed record ResearchRules(long RequiredTechnology = 2000, int PointsPerMonth = 160, int MaxResearchers = 2,
         int MaxTechniqueCities = 3, int InventorBonusPercent = 20);
 
@@ -51,6 +55,8 @@ public sealed record PungunRules(PungunRules.ResearchRules Research, PungunRules
         if (percents.Any(percent => percent is < 0 or > 100) || schemes.ReuseMonths < 1 || schemes.LoyaltyLoss is < 0 or > 100 ||
             schemes.LoyaltyRecoveryMonths < 1)
             throw new InvalidDataException($"{source}: 비책 수치를 확인하세요(비율 0~100, 재사용·회복 1개월 이상).");
+        if (rules.Night is { CallPercent: < 0 or > 50 })
+            throw new InvalidDataException($"{source}: 야간 호출 확률은 0~50 이어야 합니다.");
         return rules;
     }
 }

@@ -112,7 +112,7 @@ public sealed partial class TitleMod
             return;
         }
         TalkLines.Show((me.Id, reply));
-        // 승부 장면만 연다. 원본이 주는 명성은 되돌린다(주점 의뢰 승수·실전 약속과 따로 둔다).
+        // 승부 장면만 연다. 원본이 주는 명성은 되돌린다(승수는 아래에서 따로 올린다).
         var fame = (me.MartialFame, me.CivilFame, rival.MartialFame, rival.CivilFame);
         var result = Practice.Start(rival.Id, debate: false, quiet: true);
         (me.MartialFame, me.CivilFame, rival.MartialFame, rival.CivilFame) = fame;
@@ -121,6 +121,9 @@ public sealed partial class TitleMod
             World.Notify($"대련을 열지 못해 홀로 교련을 마쳤습니다.\n무력 경험 +{campDrillGain}");
             return;
         }
+        // 야간 교련 승리는 단기접전 승수(보주·위명 조건)에 넣는다.
+        if (result == PracticeResult.Won)
+            AddDuelWin();
         // 함께 교련한 상대도 자기 무력 기준으로 같은 양을 얻는다.
         int rivalGain = TrainingGain(rival);
         SageGrowth.AddExperience(rival.Id, StrengthAbility, rivalGain);

@@ -82,6 +82,8 @@ public sealed partial class TitleMod
             "【기법 상한: 연구】\n여러 기법을 합친 연구 속도 증가의 최대치입니다.", [20, 30, 40, 50, 60, 80], "%"),
         new(TechniqueFile, ["limits", "publicOrder"], "기법 상한: 치안",
             "【기법 상한: 치안】\n여러 기법을 합쳐 달마다 도시에 더하는 치안의 최대치입니다.", [1, 2, 3, 4, 5, 6, 8]),
+        new(RulesFile, ["night", "callPercent"], "야간 평정 호출",
+            "【야간 평정 호출】\n일반 신분 주인공이 밤으로 넘어갈 때 태수가 평정실로 부를 확률입니다.", [0, 10, 20, 30, 40, 50], "%"),
         new(BalanceFile, ["startingPoints"], "시작 명성포인트",
             "【시작 명성포인트】\n위명을 얻기 전 장수가 처음 가지는 명성포인트입니다.", [0, 20, 40, 60, 80, 100, 150, 200]),
         new(BalanceFile, ["privateRecruitment", "cost"], "사병 모집 비용",

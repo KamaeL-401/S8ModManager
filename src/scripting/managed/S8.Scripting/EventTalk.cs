@@ -39,10 +39,11 @@ public static unsafe class EventTalk
     // 원작 사건 화면(제목 띠·배경·음악)에 이 대사를 띄우고 끝날 때까지 기다린다. 게임 작업 안(World.PlayerReady)에서만
     // 된다. eventNumber 가 제목 띠를 정한다(41 의형제의 연, 46 결혼 등). 띄웠으면 true.
     // keep: 끝나고 사건 화면을 내리지 않는다(뒤에 단기접전·대사가 이어질 때). continued: 앞 호출이 이어 둔 화면에서 시작한다.
+    // title: 제목 띠 글을 이 글로 바꾼다(장면 동안만, 40자까지). null 이면 eventNumber 의 원래 제목.
     public static bool PlayWaiting(IReadOnlyList<EventTalkLine> lines, ushort eventNumber, ushort place, ushort music,
-        bool keep = false, bool continued = false)
+        bool keep = false, bool continued = false, string? title = null)
     {
-        ushort[] data = Encode(lines);
+        ushort[] data = WithTitle(Encode(lines), title);
         long flags = (keep ? 1L << 32 : 0) | (continued ? 1L << 33 : 0);
         fixed (ushort* words = data)
             return Native.Call(Operation.PlayEventTalkWaiting, eventNumber, place | (long)music << 16 | flags, words,
@@ -50,14 +51,25 @@ public static unsafe class EventTalk
     }
 
     // PlayWaiting 과 같고, 장면 안 질문의 답을 돌려준다(0 첫째, 1 둘째, 고르지 않음 -1). 띄우지 못했으면 null.
-    public static int? PlayWaitingChoice(IReadOnlyList<EventTalkLine> lines, ushort eventNumber, ushort place, ushort music)
+    public static int? PlayWaitingChoice(IReadOnlyList<EventTalkLine> lines, ushort eventNumber, ushort place, ushort music,
+        string? title = null)
     {
-        ushort[] data = Encode(lines);
+        ushort[] data = WithTitle(Encode(lines), title);
         long result;
         fixed (ushort* words = data)
             result = Native.Call(Operation.PlayEventTalkWaiting, eventNumber, place | (long)music << 16, words,
                 checked((uint)(data.Length * sizeof(ushort))));
         return result < 0 ? null : (int)result - 1;
+    }
+
+    // 제목 글은 자료 앞에 [0xFFFF, 글자 수, 글자…] 로 붙인다(대사 줄 첫 칸은 장수 번호라 0xFFFF 가 아니다).
+    private static ushort[] WithTitle(ushort[] rows, string? title)
+    {
+        if (title is null)
+            return rows;
+        if (title.Length is 0 or > 40)
+            throw new ArgumentException("제목은 1~40자입니다.", nameof(title));
+        return [0xFFFF, (ushort)title.Length, .. title.Select(c => (ushort)c), .. rows];
     }
 
     // 줄마다 [왼쪽, 오른쪽, 말하는 쪽(1 왼쪽·3 오른쪽), 말하는 사람, 표정, 글자 수, 글자…].

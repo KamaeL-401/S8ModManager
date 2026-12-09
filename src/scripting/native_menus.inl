@@ -848,7 +848,6 @@ int append_facility_commands(void *layout, MenuSurface surface, int first_id) {
 
 void native_palace_commands(void *layout, void *city) {
   reinterpret_cast<void (*)(void *, void *)>(palace_menu_hook.original)(layout, city);
-  palace_command_layout = layout;
   append_facility_commands(layout, MenuSurface::Palace, 0xFF00);
 }
 

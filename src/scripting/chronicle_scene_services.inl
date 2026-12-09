@@ -409,6 +409,17 @@ static void close_scene_layer() {
   reinterpret_cast<void (*)(void *, std::uint64_t)>(vt[0])(object, 1);
 }
 
+struct SceneTitleOverride {
+  std::uint32_t *cell{};
+  std::uint32_t original{}, published{};
+  void restore() {
+    if (cell && *cell == published)
+      write_title_cell(cell, original);
+    cell = nullptr;
+  }
+};
+SceneTitleOverride held_title{};
+
 void release_held_scene() {
   if (held_scene) {
     std::lock_guard lock(scene_mutex);
@@ -423,9 +434,68 @@ void release_held_scene() {
   if (held_slot)
     *held_slot = held_slot_saved;
   held_slot = nullptr;
+  held_title.restore();
 }
 
+// 사건 화면의 제목 띠 글을 바꾼다. 자료 맨 앞에 [0xFFFF, 글자 수, 글자…] 가 있으면 그 글을 제목으로 쓴다
+// (대사 줄의 첫 칸은 장수 번호라 0xFFFF 일 수 없다). 장면 동안만 그 사건의 제목 칸을 우리 글로 돌린다.
+// 글자 자리를 못 얻으면 원래 제목으로 띄운다.
+std::unordered_map<std::wstring, std::uint32_t> scene_title_offsets;
+std::byte *scene_title_table{};
+
+std::uint32_t scene_title_offset(const std::wstring &title) {
+  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  const auto table_offset = header ? read_native<std::uint32_t>(header + 0x10).value_or(0) : 0;
+  if (!table_offset)
+    return 0;
+  auto *table = header + table_offset;
+  if (table != scene_title_table) {
+    scene_title_table = table;
+    scene_title_offsets.clear();
+  }
+  if (const auto found = scene_title_offsets.find(title); found != scene_title_offsets.end())
+    return found->second;
+  const auto size = (title.size() + 1) * sizeof(wchar_t);
+  auto *storage = soldier_type_text_storage(table, size);
+  if (!storage)
+    return 0;
+  std::memcpy(storage, title.c_str(), size);
+  const auto offset = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(storage) - reinterpret_cast<std::uintptr_t>(table));
+  scene_title_offsets.emplace(title, offset);
+  return offset;
+}
+
+
+std::int64_t play_event_talk_waiting_rows(std::uint16_t event, std::uint64_t argument, const void *data, size_t bytes);
+
 std::int64_t play_event_talk_waiting(std::uint16_t event, std::uint64_t argument, const void *data, size_t bytes) {
+  const auto *words = static_cast<const std::uint16_t *>(data);
+  if (!words || bytes < 4 || words[0] != 0xFFFF)
+    return play_event_talk_waiting_rows(event, argument, data, bytes);
+  const std::size_t length = words[1];
+  if (!length || length > 40 || bytes / 2 < 2 + length)
+    return static_cast<int>(Status::InvalidApi);
+  const std::wstring text(reinterpret_cast<const wchar_t *>(words + 2), length);
+  held_title.restore(); // 앞 장면이 붙든 제목부터 돌려놓아야 아래 원래 값이 맞다
+  SceneTitleOverride title{};
+  if (auto *cell = scene_title_cell(event)) {
+    const auto original = *cell;
+    if (const auto offset = scene_title_offset(text); offset && write_title_cell(cell, offset))
+      title = {cell, original, offset};
+    else
+      log_trait(L"사건 장면: 제목 글자 자리를 얻지 못해 원래 제목으로 띄움");
+  }
+  const auto result = play_event_talk_waiting_rows(event, argument, words + 2 + length, bytes - (2 + length) * 2);
+  if ((argument >> 32) & 1) { // keep: 이어 받는 호출이나 release_held_scene 이 되돌린다
+    if (title.cell)
+      held_title = title;
+  } else {
+    title.restore();
+  }
+  return result;
+}
+
+std::int64_t play_event_talk_waiting_rows(std::uint16_t event, std::uint64_t argument, const void *data, size_t bytes) {
   const bool keep = (argument >> 32) & 1, continued = (argument >> 33) & 1;
   // 앞 호출이 이어 둔 표가 있으면 먼저 내려 놓는다(새 줄을 같은 자리에 싣는다). 사건 번호 칸은 아래에서 다시 쓴다.
   std::uint16_t chained_saved = held_slot_saved;
