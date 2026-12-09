@@ -819,7 +819,10 @@ int free_facility_slot(void *layout, int slot, void **button) {
 
 // Returns the slot after the last one it claimed.
 int append_facility_commands(void *layout, MenuSurface surface, int first_id) {
-  if (!ensure_application(true))
+  // 새로 고침(모든 모드에 Configure 다시 보내기)은 하지 않는다. 도시 화면은 시설마다 이 함수를 불러, 명령 하나에
+  // 모드 전체 설정 다시 읽기가 여러 번 돌아 렉이 났다(12-09 성능 기록: 바쁜 구간의 절반 넘게). 설정이 바뀌면 설정
+  // 화면이 새로 고치고, 수시로 바뀌는 흐림·숨김은 아래 FacilityMenuOpening 이 맡는다.
+  if (!ensure_application())
     return 0;
 
   // 행동력처럼 수시로 바뀌는 값으로 메뉴를 흐리게 할 수 있게, 붙이기 전에 모드에 알린다.
