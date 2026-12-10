@@ -2048,6 +2048,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "council_plot_menu.inl"
 #include "work_research_tab.inl"
 #include "city_facility_sites.inl"
+#include "title_movie.inl"
 #include "native_options.inl"
 #include "battle_stat_services.inl"
 #include "battle_group_services.inl"
@@ -2410,6 +2411,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x2699020, 0x1848AD0, reinterpret_cast<void *>(&city_command_main_step), &city_command_main_hook},
         {0x26A7B28, 0x19798F0, reinterpret_cast<void *>(&council_command_main_step), &council_command_main_hook},
         {0x26A7B30, 0x19797C0, reinterpret_cast<void *>(&council_command_main_update), &council_command_update_hook},
+        {0x26D3698, 0x1C08AD0, reinterpret_cast<void *>(&title_state_update), &title_state_update_hook},
     };
     for (const auto &binding : slot_bindings) {
       auto **slot = reinterpret_cast<void **>(module + binding.slot);
