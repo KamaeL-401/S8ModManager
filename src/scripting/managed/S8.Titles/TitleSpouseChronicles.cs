@@ -6,7 +6,7 @@ namespace S8.Titles;
 // 혼인 연의전(교류). 원작 혼인 연의전(118~122)처럼 상대마다 연의전 한 칸에 기·승·전·결 네 사건을 둔다.
 // - 각 단계는 앞 단계를 실행한 다음 달부터, 기를 실행한 「첫 도시」의 밤에만 열린다(외전 각본집 1 공통 규칙).
 // - 원작 사다리: 기에 주인공 주능력 70 이상, 명성은 기 500 · 승 700 · 전 1000 · 결 1500(원작 690~709).
-// - 상대별 조건(10PK 원작의 지방·술·자택·승부 등)은 각본의 `extra` 로 붙는다. 지방은 도시 기록 +0x289 다.
+// - 상대별 조건(10PK 원작의 지방·술·자택·승부 등)은 각본의 `extra` 로 붙는다. 지방은 `CityRegions` 표(지리 탭 기준)다.
 // - 승에서 해결 방법 가/나를 고르고 전에서 그대로 이행한다. 결은 「함께 살겠다 / 생각할 시간을 달라 / 벗으로 남자」.
 // 각본은 assets/spouse-stories.json(docs/design/Wind_10PK_Spouses.md 에서 옮김).
 public sealed partial class TitleMod
@@ -34,11 +34,8 @@ public sealed partial class TitleMod
         int Wed = 0, bool Epilogue = false);
 
     private static readonly int[] SpouseFameLadder = [500, 700, 1000, 1500];
-    private static readonly string[] RegionNames = ["하북", "중원", "서북", "오월", "형초", "파촉", "남만"];
-    private const int CityRegionOffset = 0x289;
     private static readonly HashSet<string> FerryCities =
         ["영안", "이릉", "강릉", "강하", "강주", "양양", "신야", "시상", "여강", "건업", "오", "회계", "장사"];
-    private const int CityTableOffset = 0x546808;
 
     private SpouseStories? spouseStories;
     private readonly List<SpouseEvent> spouseEvents = [];
@@ -98,16 +95,7 @@ public sealed partial class TitleMod
     }
 
 
-    private static int CityRegion(ushort city)
-    {
-        if (city is 0 or > 51)
-            return -1;
-        nint root = (nint)BitConverter.ToInt64(GameCode.Read(GameCode.ModuleBase + GameRootPointer, sizeof(long)));
-        if (root == 0)
-            return -1;
-        nint record = (nint)BitConverter.ToInt64(GameCode.Read(root + CityTableOffset + city * 8, sizeof(long)));
-        return record == 0 ? -1 : GameCode.Read(record + CityRegionOffset, 1)[0];
-    }
+    private static int CityRegion(ushort city) => CampaignRegionOf(city) is var r && r != 255 ? r : -1;
 
     private static ChronicleBackground SpousePlace(string name) => name switch
     {

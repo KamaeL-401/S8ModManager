@@ -424,9 +424,14 @@ void leave_council_step_under_canvas(bool leave) {
   void *button = nullptr;
   if (!leave) {
     button = std::exchange(council_proceed_hidden, nullptr);
-  } else if (void *state = last_council_main_step;
-             !council_proceed_hidden && state &&
-             native_field<std::uintptr_t>(state, 0) == native_ui_module + 0x26A7B18) {
+  } else if (void *state = council_room && council_room->menu_entered && council_room->command_state
+                               // 야간 평정실: 명령 단계는 따로 돈다(council_menu_proceed 가 같은 길로 진행 단추를 읽는다).
+                               ? council_room->command_state
+                               : last_council_main_step && native_field<std::uintptr_t>(last_council_main_step, 0) ==
+                                         native_ui_module + 0x26A7B18
+                                     ? last_council_main_step
+                                     : nullptr;
+             !council_proceed_hidden && state) {
     void *owner = native_field<void *>(native_field<void *>(native_field<void *>(state, 0x18), 0), 0x60);
     void *bar = owner ? native_field<void *>(owner, 0x10) : nullptr;
     button = bar ? native_field<void *>(bar, 0x1B0) : nullptr;
@@ -437,6 +442,20 @@ void leave_council_step_under_canvas(bool leave) {
   // asks to end the council, so a B pressed while the step was paused under the canvas must not survive.
   if (!leave) native_field<std::uint8_t>(button, 0x1F0) = 0;
   reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x108 / 8])(button, !leave);
+}
+
+// 전역 연출 동안 진행 단추를 화면에서도 뺀다(12-10). 위 함수가 숨기는 +0x1B0 은 누름을 받는 단추일 뿐이라
+// 밤 평정실에서 그림이 남았다. 원작이 명령 단계를 떠날 때(0x19797C0) 하는 대로 평정 화면 틀(0x2E99460)을
+// 0x1D0BCC0(틀, 0)으로 내린다(명령 메뉴 +0x10 과 그 진행 그림 +0x208). 1 을 넘기면 0x1D08780 으로 되살린다.
+bool council_frame_hidden_for_sequence = false;
+void hide_council_proceed_for_sequence(bool hide) {
+  leave_council_step_under_canvas(hide);
+  void *frame = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
+  // 평정 진행 단추를 찾았을 때(평정 중)만 내린다. 턴 중 선포에서는 틀을 건드리지 않는다.
+  if (!frame || council_frame_hidden_for_sequence == hide || (hide && !council_proceed_hidden))
+    return;
+  council_frame_hidden_for_sequence = hide;
+  reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D0BCC0)(frame, !hide);
 }
 
 std::uint64_t council_command_main_step(void *state, void *second, void *third, void *fourth) {
@@ -1051,6 +1070,13 @@ struct TurningPointPicture {
 };
 std::vector<TurningPointPicture> turning_point_pictures;
 
+// 전역 연출(12-10): 원작 「연계」 때 화면 아래에서 솟는 창병을, 모드 자산 campaign-soldiers.g1t
+// (tools/scheme-title/build_campaign_soldiers.py)로 화면 전체 칸에 끼운다. 비책 그림과 섞이지 않게 따로 두고,
+// 창병을 청한 연출(입구 깃발 0x400)이 도는 동안에만 쓴다. 이름은 "soldiers/" 를 떼고 칸 자원 이름으로 본다.
+bool turning_point_soldiers_wanted = false;
+bool turning_point_soldiers_active = false;
+std::vector<TurningPointPicture> turning_point_soldier_pictures;
+
 struct ResourcePicture {
   void *texture;
   std::uint8_t kind[3];
@@ -1078,6 +1104,10 @@ void *turning_point_resource_set(void *context, const char *name, ResourcePictur
   void *atlas = layer >= 0 && static_cast<std::size_t>(layer) < turning_point_title_atlases.size()
                     ? turning_point_title_atlases[static_cast<std::size_t>(layer)]
                     : nullptr;
+  if (!atlas && turning_point_loan.showing && turning_point_soldiers_active && name)
+    for (const auto &ours : turning_point_soldier_pictures)
+      if (ours.name == name)
+        atlas = ours.atlas;
   if (!atlas && turning_point_loan.showing && name)
     for (const auto &ours : turning_point_pictures)
       if (ours.name == name)
@@ -1378,6 +1408,8 @@ std::uint64_t turning_point_layout_build(void *layout, void *second, void *third
     lend_turning_point_text();
   else
     return_turning_point_entries();
+  if (turning_point_loan.showing)
+    turning_point_soldiers_active = std::exchange(turning_point_soldiers_wanted, false);
   const auto result = reinterpret_cast<Build>(turning_point_layout_hook.original)(layout, second, third, fourth);
   if (!turning_point_loan.showing)
     return result;
@@ -1400,7 +1432,9 @@ std::uint64_t turning_point_layout_build(void *layout, void *second, void *third
       "Null_tenki_gauge_l",       "045_prt_tenki_gauge",   "Null_045_00_02_00_pk_offset_gauge_l",
       "045_prt_highlight_rotation", "Null_045_00_02_10_pk", "045_prt_tenki_strom_color",
       "045_tenki_strom1",         "045_tenki_strom_alpha", "000_prt_ball_0_pk",
-      "000_prt_momentum_ball_view"};
+      "000_prt_momentum_ball_view",
+      // 구슬 효과를 그려 넣는 화면 밖 그림 칸. 구슬을 막으면 빈 그림이 가운데 검은 원으로 남았다(12-11).
+      "eff_ofsrender_view"};
   auto **panes = native_field<void **>(layout, 0x148);
   const int count = native_field<std::int32_t>(layout, 0x150);
   int hidden = 0;
@@ -1426,6 +1460,7 @@ void return_turning_point_text() {
   if (loan.shows == 0 || --loan.shows != 0)
     return;
   loan.showing = false;
+  turning_point_soldiers_active = false;
   return_turning_point_storm();
   hold_turning_point_storm();
 }
@@ -1445,6 +1480,7 @@ void turning_point_call(TurningPointCallable *self, void *) {
   if (!std::exchange(self->open, false))
     return;
   return_turning_point_text();
+  hide_council_proceed_for_sequence(false);
   if (self->over_council_menu)
     show_council_menu(true);
   std::uint64_t epoch;
@@ -1583,6 +1619,7 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
   if (native_field<void *>(manager, 0x48)) {
     if (over_council_menu)
       show_council_menu(false);
+    hide_council_proceed_for_sequence(true); // 진행 단추가 연출 위에 남지 않게
     {
       const DispatchYield yield;
       // The small notices (fame gained, bandits sighted...) scroll on their own while the game goes on, so
@@ -1591,6 +1628,7 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
       reinterpret_cast<void (*)(void *, void *)>(module + 0x1D11760)(nullptr, nullptr);
       reinterpret_cast<void (*)(void *, std::int32_t)>(module + 0x132CD80)(record.data(), 0);
     }
+    hide_council_proceed_for_sequence(false);
     if (over_council_menu)
       show_council_menu(true);
     return_turning_point_text();
@@ -1608,6 +1646,7 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
   alignas(16) std::array<void *, 8> function{};
   if (over_council_menu)
     show_council_menu(false);
+  hide_council_proceed_for_sequence(true); // 진행 단추가 연출 위에 남지 않게
   function[7] = new (function.data()) TurningPointCallable{turning_point_vtable, true, token, over_council_menu};
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0xCEBB0)(
       manager, reinterpret_cast<const char *>(module + 0x259DD58), &setup, function.data());
@@ -1721,9 +1760,21 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     }
     if (offset != bytes)
       return static_cast<int>(Status::InvalidApi);
-    for (auto &picture : pictures)
+    constexpr std::string_view soldier_prefix = "soldiers/";
+    std::vector<TurningPointPicture> effects, soldiers;
+    for (auto &picture : pictures) {
       picture.atlas = load_turning_point_picture(picture.bytes);
-    turning_point_pictures = std::move(pictures);
+      if (picture.name.starts_with(soldier_prefix)) {
+        picture.name.erase(0, soldier_prefix.size());
+        soldiers.push_back(std::move(picture));
+      } else {
+        effects.push_back(std::move(picture));
+      }
+    }
+    if (!effects.empty())
+      turning_point_pictures = std::move(effects);
+    if (!soldiers.empty())
+      turning_point_soldier_pictures = std::move(soldiers);
     return 1;
   }
   if (operation == Operation::ShowTurningPoint) {
@@ -1734,6 +1785,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     // the high half is the caller's token for Event::ConfirmAnswered, raised when a queued sequence closes.
     const bool lingers = target & 0x100;
     const bool over_council_menu = target & 0x200;
+    const bool soldiers = target & 0x400; // + 0x400: 연계의 창 병사 효과를 함께 띄운다(전역)
     const auto token = static_cast<std::int32_t>(target >> 32);
     target &= 0xFF;
     if (target > 4 || !data || bytes < target * sizeof(std::uint32_t))
@@ -1768,6 +1820,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       load_turning_point_title();
     }
     turning_point_held.wanted = lingers;
+    turning_point_soldiers_wanted = soldiers;
     return show_turning_point(text.data(), name_chars, description, description_chars, token, over_council_menu);
   }
   if (operation != Operation::ShowPersonality)

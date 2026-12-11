@@ -310,6 +310,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return start_practice(target, argument);
   if (operation == Operation::OfficerFate)
     return officer_fate(target, argument);
+  if (operation == Operation::PredictAlliance)
+    return predict_alliance(target, argument);
   if (operation == Operation::SceneDuel)
     return scene_duel(target);
   if (operation == Operation::PlayEventTalkWaiting)
@@ -357,7 +359,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
                                      ? item.template_id == 0 && item.insert_after == 0
                                      : item.template_id >= 1 && item.template_id < count && item.insert_after >= 1 &&
                                            item.insert_after < count;
-    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::Camp || item.action < 0 ||
+    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilCampaign || item.action < 0 ||
         item.owner <= 0 || !valid_placement || !item.label || wcsnlen_s(item.label, 256) == 256)
       return -1;
     const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [&](const auto &value) {
@@ -413,7 +415,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
         item.disabled = argument == 2;
         item.reason = reason;
         found = true;
-        plot |= item.surface >= MenuSurface::CouncilPlot && item.surface <= MenuSurface::CouncilPolicy;
+        plot |= (item.surface >= MenuSurface::CouncilPlot && item.surface <= MenuSurface::CouncilPolicy) ||
+                item.surface == MenuSurface::CouncilCampaign;
       }
     // At once only from the council's main command step (a mod's PlayerReady): elsewhere the menu may be
     // gone or another thread's, and it is filled anew with this state the next time it is built.

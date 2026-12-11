@@ -150,7 +150,7 @@ public sealed partial class TitleMod : ScriptMod
         typeof(BattleGroupState), typeof(ConstructionDutyState), typeof(Dictionary<ushort, ConstructionSlot[]>),
         typeof(Dictionary<ushort, int>), typeof(Dictionary<ushort, OfficerTitle>), typeof(int), typeof(int?),
         typeof(List<ushort>), typeof(ResearchState), typeof(SchemeEffectsState), typeof(SchemeOpsState),
-        typeof(SchemeState), typeof(WoundedState),
+        typeof(SchemeState), typeof(WoundedState), typeof(CampaignState),
     ];
 
     private static void PrecompileCode() => Task.Run(() =>
@@ -261,6 +261,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterLedgerAudit();
         RegisterLedgerAppraisal();
         RegisterLedgerMediation();
+        RegisterCampaign();
         fundingMenu = AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
         RefreshTitleMenus(null);
         OfficerDetailsTab.Register("위명");
@@ -350,6 +351,7 @@ public sealed partial class TitleMod : ScriptMod
         constructionMusic = null;
         UnregisterConstructionSites();
         UnregisterBattleGroups();
+        UnregisterCampaign();
         UnregisterDawnTavern();
         UnregisterExtraCityRefresh();
         UnregisterSpouseChronicles();
@@ -1118,6 +1120,11 @@ public sealed partial class TitleMod : ScriptMod
         if (kind == ScriptEvent.FacilityMenuOpening)
         {
             Timed("RollNightCall", () => RollNightCall()); // TitleNightCall.cs
+            if (World.SessionId != 0)
+            {
+                Timed("RunCampaignNightSorties", () => RunCampaignNightSorties()); // TitleCampaign.cs
+                Timed("RequestCampaignNotices", () => RequestCampaignNotices()); // TitleCampaign.cs
+            }
             // 판을 불러오는 도중에도 메뉴가 열릴 수 있다(이슈 6). 그때는 저장 자료가 없다.
             if (value == (int)MenuSurface.Tavern && World.SessionId != 0)
                 Timed("RefreshTitleMenus", () => RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)));

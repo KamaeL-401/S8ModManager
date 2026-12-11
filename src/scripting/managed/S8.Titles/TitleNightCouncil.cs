@@ -41,7 +41,17 @@ public sealed partial class TitleMod
         Guard("야간 평정", () =>
         {
             LockNightCouncilMenus(true);
-            CouncilRoomScene.OpenWithCommands();
+            try
+            {
+                CouncilRoomScene.OpenWithCommands(ProtagonistCampaignCity());
+            }
+            catch
+            {
+                // 행군 같은 원본 장면이 같은 경계에서 돌면 거절된다. 다시 누를 수 있게 되돌린다.
+                LockNightCouncilMenus(false);
+                nightCouncilOpen = false;
+                throw;
+            }
         });
     }
 
@@ -54,12 +64,16 @@ public sealed partial class TitleMod
             foreach (int menu in new[] { schemeListMenu, reformCouncilMenu, constructionCouncilMenu })
                 if (menu != 0)
                     SetMenuDisabled(menu, true, reason);
+            if (campaignMenu != 0)
+                SetMenuDisabled(campaignMenu, false); // 전역 선포는 야간 평정에서만 연다
             return;
         }
         RefreshSchemeListMenu();
         RefreshReformCouncilMenu();
         if (constructionCouncilMenu != 0)
             SetMenuDisabled(constructionCouncilMenu, false);
+        if (campaignMenu != 0)
+            SetMenuDisabled(campaignMenu, true, CampaignDayReason);
     }
 
     private Dictionary<ushort, NightDutyEntry> LoadNightDuty() =>
@@ -107,6 +121,7 @@ public sealed partial class TitleMod
         nightSettleScene?.Dispose();
         nightSettleScene = new UiScene();
         var list = nightSettleScene.Create("NightSettlement");
+        list.ViewOnly = true; // 고를 것 없는 일람표: 확인 단추만
         list.Closing = (_, _) =>
         {
             nightSettleScene?.Dispose();
@@ -203,7 +218,7 @@ public sealed partial class TitleMod
             return "통합치트의 매월 평정을 사용하는 중에는 야간 평정을 쓸 수 없습니다.";
         if (!IsLocalGovernor())
             return "이 도시의 태수나 군사만 밤에 평정실에 들어갈 수 있습니다.";
-        if (World.Date is { } date && BeforeCouncilMonth(date))
+        if (World.Date is { } date && BeforeCouncilMonth(date) && !ProtagonistCampaignCity()) // 전역 중엔 연다(12-09)
             return "다음 달 정규 평정을 앞두고 있어 야간 평정을 열 수 없습니다.";
         return null;
     }

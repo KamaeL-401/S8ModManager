@@ -53,6 +53,7 @@ internal static class SchemeAiChecks
 
         checks += ProducingCityChecks();
         checks += PurposeChecks();
+        checks += ReserveChecks();
         checks += PrepareResearchChecks();
         checks += BattleGainChecks();
         checks += TechniqueChoiceChecks();
@@ -171,6 +172,41 @@ internal static class SchemeAiChecks
                SchemeAi.BattleGain(SchemeEffects.Chain, even) < SchemeAi.BattleGain(SchemeEffects.Rally, even),
             "연환의 기대값이 고무와 견줘 어긋났습니다.");
         return 8;
+    }
+
+    private static int ReserveChecks()
+    {
+        TargetOutlook border = new(4, 80, 5000, 5000, 0, 0);
+        var self = Outlook(gold: ForceOutlook.GoldPerCity * 5, grain: 50000);
+        int Use(string id, ForceOutlook outlook, TargetOutlook? target = null) =>
+            SchemeAi.UseScore(new(id, target?.Force ?? Force, 10), Force, outlook, target, null, null, 0, 3000);
+        Expect(Use(SchemeEffects.Wealth, self) == 0 && Use(SchemeEffects.Granary, self) == 0 &&
+               Use(SchemeEffects.Rabble, self, border) == 0, "비축이 충분하거나 목표가 없는 평시 발동");
+        Expect(Use(SchemeEffects.Wealth, self with { Gold = self.Gold - 1 }) > 0 &&
+               Use(SchemeEffects.Granary, self with { Grain = self.Grain - 1 }) > 0, "비축 부족 시 발동");
+        int Goal(string id, bool guard, params TargetOutlook[] targets) =>
+            SchemeAi.StockGoal(id, guard, self, targets, 3000);
+        var stronger = border with { TheirBorder = border.OurBorder + 1 };
+        Expect(Goal(SchemeEffects.Rally, false) == 0 && Goal(SchemeEffects.Wealth, false, stronger) == 0 &&
+               Goal(SchemeEffects.Rally, false, border) == 1 && Goal(SchemeEffects.Rally, false, stronger) == 2 &&
+               Goal(Watch.Id, true, stronger) == 2 && Goal(Alienation.Id, false, stronger) == 1,
+            "접경 세력과 용도에 따른 비축 목표");
+        var known = Known(Watch.Id);
+        PlannedWork? Workshop(SchemeState state, int goal, params ResearchProject[] projects) =>
+            SchemeAi.PlanWork(state, [Watch], [City(13, 5000)], reserved:
+                id => SchemeAi.ReservedWithResearch(state, projects, Force, id), stockGoal: _ => goal);
+        Expect(Workshop(known, 0) is null && Workshop(SchemeState.Empty, 0)?.Kind == SchemeWorkKind.Research,
+            "비축 목표 0일 때 최초 연구만 허용");
+        Expect(Workshop(known, 1, PrepareProject(10)) is null &&
+               Workshop(known, 2, PrepareProject(10))?.Kind == SchemeWorkKind.Prepare &&
+               Workshop(WithPrepareJob(known, 12), 2, PrepareProject(10)) is null, "두 경로의 예약을 합산");
+        PrepareCity[] places = [new(10, [new(210, 80, false)]), new(11, [new(211, 80, false)])];
+        var old = new ResearchState([PrepareProject(10), PrepareProject(11) with { Points = 80 }]);
+        ResearchState Prepare(SchemeState state) => SchemeAi.PlanPrepareResearch(old, state, Force, [Watch],
+            places, _ => 1, _ => 160, _ => ResearchTrack.Guard);
+        Expect(Prepare(known).Projects.Single() is { City: 11, Points: 80 }, "진척이 높은 기존 예약 보존");
+        Expect(Prepare(WithPrepareJob(known, 12)).Projects.Count == 0, "기존 공방 작업을 중복 예약");
+        return 7;
     }
 
     // 기법 개방: 고유 기법이 있으면 그 길을 먼저, 아니면 형편에 맞는 기법.

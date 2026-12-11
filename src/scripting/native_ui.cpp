@@ -272,6 +272,7 @@ namespace s8::scripting {
 
     enum class NativeDialogStyle { List, Form, CompactForm, Text, MultilineText, Message, GemTree, MultiSelect, CityMap };
     constexpr int owned_event_page_flag = 1 << 8;
+    constexpr int view_only_page_flag = 1 << 9;
 
     struct NativeDialogFrame {
       std::vector<NativeListRow> visible;
@@ -297,6 +298,7 @@ namespace s8::scripting {
       int input_layer = 6;
       bool confirm_closes = true;
       bool owned_event_page = false;
+      bool view_only = false; // 보기 전용 일람표: 고르기 없이 확인 단추만
       bool owner_detached = false;
       bool hide_form_decoration = false;
       bool close_requested = false;
@@ -454,6 +456,43 @@ namespace s8::scripting {
     };
     void refresh_scene_backgrounds_if_stale();
     thread_local scripting::Event script_callback_event = scripting::Event::Closed;
+
+    // 목록 창 아래 단추 줄(+0x258)의 「결정」만 켜고 끈다. 단추는 줄 +0x1A8 → +0x1A0 부터 여섯 칸이고(0x1697A50 이 같은 길로
+    // 누름을 잇는다), 번호는 단추 +0x88, 켜기는 단추 함수표 +0x110 이다. 트리 창 켜기(0x1693230)는 +0x1A0 길이라 여기선 빈다.
+    void set_list_confirm_enabled(void *dialog, bool enabled) {
+      void *footer = native_field<void *>(dialog, 0x258);
+      void *config = native_field<void *>(dialog, 0x290);
+      if (!footer || !config)
+        return;
+      void *bar = native_field<void *>(footer, 0x1A8);
+      if (!bar)
+        return;
+      const int confirm_id = native_field<int>(config, 0x98) != 0 ? 1 : 0;
+      for (std::size_t slot = 0; slot < 6; ++slot) {
+        void *button = native_field<void *>(bar, 0x1A0 + slot * sizeof(void *));
+        if (!button || native_field<int>(button, 0x88) != confirm_id)
+          continue;
+        auto *vtable = native_field<std::uintptr_t *>(button, 0);
+        reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, enabled);
+      }
+    }
+
+    // 목록 창 아래 단추 줄에서 결정이 아닌 단추(뒤로)를 숨긴다. 숨기기는 단추 함수표 +0x108 이다.
+    void hide_list_back_button(void *dialog) {
+      void *footer = native_field<void *>(dialog, 0x258);
+      void *config = native_field<void *>(dialog, 0x290);
+      void *bar = footer ? native_field<void *>(footer, 0x1A8) : nullptr;
+      if (!bar || !config)
+        return;
+      const int confirm_id = native_field<int>(config, 0x98) != 0 ? 1 : 0;
+      for (std::size_t slot = 0; slot < 6; ++slot) {
+        void *button = native_field<void *>(bar, 0x1A0 + slot * sizeof(void *));
+        if (!button || native_field<int>(button, 0x88) == confirm_id)
+          continue;
+        auto *vtable = native_field<std::uintptr_t *>(button, 0);
+        reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(button, false);
+      }
+    }
 
     void restore_native_ui_dialog(void *dialog) {
       auto *vtable = native_field<std::uintptr_t *>(dialog, 0);
@@ -966,7 +1005,8 @@ namespace s8::scripting {
         bool confirmed = native_field<int>(button, 0x88) == confirm_id;
         auto &current = native_ui_session;
 
-        if (confirmed && current.frame().page == NativeDialogStyle::List && !current.frame().selection) {
+        if (confirmed && current.frame().page == NativeDialogStyle::List && !current.frame().selection &&
+            !current.frame().view_only) {
           if (!current.frame().owned_event_page)
             return;
           confirmed = false;
@@ -993,6 +1033,10 @@ namespace s8::scripting {
         if (session.frame().card_columns)
           narrow_card_list_frame(dialog);
         reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x38550)(dialog, true);
+        if (session.frame().view_only)
+          hide_list_back_button(dialog); // 보기 전용 일람표는 확인 단추 하나만 둔다
+        else if (session.frame().page == NativeDialogStyle::List)
+          set_list_confirm_enabled(dialog, session.frame().selection.has_value()); // 줄을 고르기 전에는 결정을 막는다
         cancel_detached_event_page(session.frame());
         return;
       }
@@ -1271,6 +1315,9 @@ namespace s8::scripting {
           }
         }
 
+        if (session.frame().page == NativeDialogStyle::List && !session.frame().view_only)
+          set_list_confirm_enabled(dialog, session.frame().selection.has_value());
+
         if (session.frame().selection) {
           const std::size_t action = *session.frame().selection;
           dispatch_mod_event(scripting::Event::Select, session.frame().script_owner, static_cast<int>(action));
@@ -1289,8 +1336,13 @@ namespace s8::scripting {
       auto &frame = session.frame();
       if (frame.owned_event_page)
         frame.close_requested = true;
+      // 마우스로 줄을 누르면 고름 훅을 거치지 않고 곧장 결정으로 닫혀 고른 값이 비어 0 줄이 넘어간다(12-09 전역 선포 창).
+      // 그때는 마우스가 올라가 있던 줄을 고른 것으로 친다.
+      if (frame.page == NativeDialogStyle::List && !frame.selection && frame.hovered_row >= 0 && frame.hovered_action >= 0 &&
+          native_field<int>(state, 8) == 0x7FFFFFFD)
+        frame.selection = static_cast<std::size_t>(frame.hovered_action);
       const bool accepted = native_field<int>(state, 8) == 0x7FFFFFFD && !frame.owner_detached &&
-                            !(frame.owned_event_page && frame.page == NativeDialogStyle::List && !frame.selection);
+                            !(frame.page == NativeDialogStyle::List && !frame.selection && !frame.view_only); // 고른 줄 없이 결정하면 뒤로로 친다
 
       if (frame.page == NativeDialogStyle::GemTree) {
         // Native tree construction pushes its caption; Exit only destroys layouts.
@@ -1416,6 +1468,7 @@ namespace s8::scripting {
       // DialogSpec.Padding bit 8 is reserved for the SDK's ordered world-event pages.
       frame.owned_event_page = (page == NativeDialogStyle::List || page == NativeDialogStyle::Message) &&
                                spec.padding == owned_event_page_flag;
+      frame.view_only = page == NativeDialogStyle::List && spec.padding == view_only_page_flag;
       frame.card_columns = page == NativeDialogStyle::List && (spec.padding == 1 || spec.padding == 2);
       frame.card_stock = spec.padding != 2;
       frame.title = spec.title;
@@ -1545,7 +1598,7 @@ namespace s8::scripting {
           session.frame().card_stock ? native_card_tabs.data() : native_plain_card_tabs.data();
       native_field<int>(config.data(), 0x10) = static_cast<int>(session.frame().visible.size());
       native_field<const void *>(config.data(), 0x18) = native_list_columns.data();
-      native_field<int>(config.data(), 0x20) = page == NativeDialogStyle::MultiSelect ? 2 : 1;
+      native_field<int>(config.data(), 0x20) = page == NativeDialogStyle::MultiSelect ? 2 : session.frame().view_only ? 0 : 1;
       native_field<bool>(config.data(), 0x9C) = true;
       native_field<const wchar_t *>(config.data(), 0x130) = session.frame().title.c_str();
       native_field<const wchar_t *>(config.data(), 0x138) = session.frame().caption.c_str();
@@ -2084,6 +2137,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "council_plot_menu.inl"
 #include "work_research_tab.inl"
 #include "city_facility_sites.inl"
+#include "title_movie.inl"
 #include "native_options.inl"
 #include "battle_stat_services.inl"
 #include "battle_group_services.inl"
@@ -2453,6 +2507,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x2699020, 0x1848AD0, reinterpret_cast<void *>(&city_command_main_step), &city_command_main_hook},
         {0x26A7B28, 0x19798F0, reinterpret_cast<void *>(&council_command_main_step), &council_command_main_hook},
         {0x26A7B30, 0x19797C0, reinterpret_cast<void *>(&council_command_main_update), &council_command_update_hook},
+        {0x26D3698, 0x1C08AD0, reinterpret_cast<void *>(&title_state_update), &title_state_update_hook},
     };
     for (const auto &binding : slot_bindings) {
       auto **slot = reinterpret_cast<void **>(module + binding.slot);

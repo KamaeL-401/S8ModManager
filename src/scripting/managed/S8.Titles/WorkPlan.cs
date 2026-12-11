@@ -8,7 +8,7 @@ namespace S8.Titles;
 //    보수가 1000 이하면 이 자리에 보수가 먼저 온다(보수를 1000 넘게).
 // 3. 건설: 공사 중인 건설 카드에 한 명씩 돌아가며, 정치가 높은 장수부터(카드마다 정원까지).
 // 4. 기술: 고급 연구가 열리는 기술(rules.json research.requiredTechnology, 기본 2000)이 될 때까지.
-// 5. 고급 연구: 열린 갈래에 한 명씩 돌아가며 고르게 붙인다.
+// 5. 비축이 부족한 도시의 상업·개간 한 자리를 먼저 확보하고, 열린 연구 갈래에 고르게 붙인다.
 // 6. 보수(급하지 않으면 3명까지).
 // 7. 흑자인 상업 → 개간(각 3명까지).
 // 8. 남은 장수는 단련: 그 장수의 가장 낮은 능력(같으면 카드 왼쪽, 통솔부터).
@@ -23,7 +23,8 @@ public sealed record WorkOfficer(ushort Id, IReadOnlyList<int> Gains, IReadOnlyL
 public sealed record WorkCity(
     IReadOnlyList<int> Values, IReadOnlyList<int> Limits, Func<int, int> GoldBalance, Func<int, int> GrainBalance,
     int OrderLimit, IReadOnlyDictionary<ResearchTrack, int> ResearchRooms,
-    IReadOnlySet<ResearchTrack>? UrgentStock = null, IReadOnlyDictionary<int, int>? ConstructionRooms = null);
+    IReadOnlySet<ResearchTrack>? UrgentStock = null, IReadOnlyDictionary<int, int>? ConstructionRooms = null,
+    IReadOnlyList<CityWork>? ReserveNeeds = null);
 
 // Research·Construction 몫은 게임에는 기술 임무다(연구·건설이 그 임무에 얹힌다).
 public readonly record struct WorkAssignment(ushort Officer, CityWork Work, WorkTraining Training,
@@ -35,6 +36,16 @@ public static class WorkPlan
 
     // 연구 문턱 설정을 따른다: 낮추면 기술 대신 연구로 일찍 가고, 높이면 그 문턱까지 기술을 올려 연구가 열린다.
     public static long TechnologyTarget => SchemeWorkshop.RequiredTechnology;
+
+    public static IReadOnlyList<CityWork> ReserveNeeds(long gold, long grain, long troops, bool canTrade, bool canFarm)
+    {
+        var needs = new List<CityWork>(2);
+        if (gold < ForceOutlook.GoldPerCity && canTrade)
+            needs.Add(CityWork.Commerce);
+        if (grain < troops && canFarm)
+            needs.Add(CityWork.Farming);
+        return needs;
+    }
 
     public static IReadOnlyList<WorkAssignment> Plan(WorkCity city, IReadOnlyList<WorkOfficer> officers)
     {
@@ -91,6 +102,11 @@ public static class WorkPlan
             }
 
         Fill(CityWork.Technology, () => Reached(CityWork.Technology) < TechnologyTarget);
+
+        if (city.ReserveNeeds is { Count: > 0 } needs && !needs.Any(work => count[(int)work] > 0))
+            foreach (var work in needs)
+                if (Take(work))
+                    break;
 
         // 고급 연구: 바닥난 재고의 준비 → 연구(비책·방책·기법) → 준비 차례로, 같은 차례 안에서는 갈래를 돌며
         // 한 명씩, 연구 기여가 큰 장수부터.

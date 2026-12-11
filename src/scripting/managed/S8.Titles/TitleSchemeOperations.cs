@@ -582,7 +582,7 @@ public sealed partial class TitleMod
         foreach (byte force in forces)
         {
             var cities = CitiesOf(force);
-            StartAiWork(force, cities, SchemeAi.PrepareOrder(Schemes, OutlookOf(force, cities)));
+            StartAiWork(force, cities);
             if (!HasSchemeStock(force))
                 continue;
             aiSchemeUses.Enqueue(() => UseAiAlienation(force));
@@ -601,8 +601,9 @@ public sealed partial class TitleMod
 
     // 태수가 있는 도시만 공방 작업을 맡긴다. 비용은 플레이어와 같다. 빈 자리(JobsPerForce)가 있는 만큼
     // 한 달에 여러 작업을 시작한다. 재고를 만드는 도시는 준비 연구와 합쳐 MaxProducingCities 까지다.
-    private void StartAiWork(byte force, List<ushort> cities, IReadOnlyList<SchemeDefinition> order)
+    private void StartAiWork(byte force, List<ushort> cities)
     {
+        var (order, goals) = AiSupplyPlan(force, cities);
         var research = LoadResearch().Projects;
         for (int slot = 0; slot < SchemeWorkshop.JobsPerForce; slot++)
         {
@@ -616,7 +617,8 @@ public sealed partial class TitleMod
                 }).ToList();
             var state = LoadSchemes();
             if (SchemeAi.PlanWork(state, order, contexts, SchemeWorkshop.ProducingCities(state, research, force),
-                    scheme => SchemeAi.ReservedWithResearch(state, research, force, scheme)) is not { } plan ||
+                    scheme => SchemeAi.ReservedWithResearch(state, research, force, scheme),
+                    scheme => goals[scheme.Id]) is not { } plan ||
                 !PayWork(plan.Scheme, plan.Kind, plan.Context))
                 return;
             SaveSchemes(SchemeWorkshop.Start(state, plan.Scheme, plan.Kind, plan.Context));

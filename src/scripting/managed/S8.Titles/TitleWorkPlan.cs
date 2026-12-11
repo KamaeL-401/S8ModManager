@@ -58,7 +58,15 @@ public sealed partial class TitleMod
         int[] limits = [0, (int)city.DevelopmentLimit, (int)city.CommerceLimit, (int)city.TechnologyLimit, (int)city.DefenseLimit, 100];
         return new(values, limits,
             gain => World.ReadCityWorkBalance(cityId, CityWork.Commerce, gain) - salaries,
-            gain => World.ReadCityWorkBalance(cityId, CityWork.Farming, gain), orderLimit, rooms, urgent, builds);
+            gain => World.ReadCityWorkBalance(cityId, CityWork.Farming, gain), orderLimit, rooms, urgent, builds,
+            CityReserveNeeds(cityId));
+    }
+
+    private IReadOnlyList<CityWork> CityReserveNeeds(ushort cityId)
+    {
+        var city = World.City(cityId);
+        return WorkPlan.ReserveNeeds(city.Gold, city.Grain, city.Troops, city.Commerce < city.CommerceLimit,
+            city.Development < city.DevelopmentLimit);
     }
 
     // 임무명령·임무지원 창이 열릴 때. 연구 목표가 정해진 state 를 받아 연구 몫을 넣은 state 를 돌려준다.

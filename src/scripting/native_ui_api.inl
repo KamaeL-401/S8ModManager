@@ -171,7 +171,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
 
   if (operation == Operation::OpenCouncilRoom || operation == Operation::CloseCouncilRoom) {
     const bool opening = operation == Operation::OpenCouncilRoom;
-    if (target || data || bytes || argument < 0 || argument > (opening ? 3 : 0))
+    if (target || data || bytes || argument < 0 || argument > (opening ? 7 : 0))
       return -1;
     if (!session.frames.empty() || opening == council_room_active())
       return -8;
@@ -183,7 +183,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       void *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
       if (!in_game || !root || native_field<int>(root, 0xD0) != 7 || city_return_in_game)
         return -8;
-      open_council_room(in_game, (argument & 1) != 0, (argument & 2) != 0);
+      open_council_room(in_game, (argument & 1) != 0, (argument & 2) != 0, (argument & 4) != 0);
     } else {
       close_council_room();
     }

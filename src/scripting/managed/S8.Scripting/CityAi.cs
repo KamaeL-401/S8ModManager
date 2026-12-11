@@ -77,6 +77,30 @@ public sealed class CityAiComponent : Component
     public MarchRequest RequestPrivilegedMarch(GameObject destination, ushort approvingOfficerId)
         => RequestMarch(destination, true, approvingOfficerId);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CampaignMarchSubmission
+    {
+        public ulong Session;
+        public ulong Ticket;
+        public ulong Flags; // 1 = campaign
+    }
+
+    /// <summary>
+    /// Queues a march like <see cref="RequestMarch(GameObject)"/> for a campaign: its support comes only from
+    /// cities near the battle (the AI mod's far-city support is left out).
+    /// </summary>
+    public unsafe MarchRequest RequestCampaignMarch(GameObject destination)
+    {
+        var target = destination.GetComponent<CityComponent>()
+            ?? throw new ArgumentException("The destination requires a city GameObject.", nameof(destination));
+        if (target.Memory.Session != city.Memory.Session)
+            throw new EngineCallException(ConnectionStatus.StaleSession, nameof(RequestCampaignMarch));
+        CampaignMarchSubmission request = new() { Session = city.Memory.Session, Flags = 1 };
+        if (Native.Call(Operation.RequestCityMarch, city.Id, target.Id, &request, (uint)sizeof(CampaignMarchSubmission)) == 0)
+            throw new InvalidOperationException("The march request queue is full. Read completed request results first.");
+        return new(request.Ticket, request.Session, city.Id, target.Id);
+    }
+
     private unsafe MarchRequest RequestMarch(GameObject destination, bool usePrivilege, ushort approvingOfficerId = 0)
     {
         var target = destination.GetComponent<CityComponent>()

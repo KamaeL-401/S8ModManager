@@ -32,6 +32,7 @@ public sealed partial class TitleMod
     private TravelQuestion travelQuestion;
     private bool travelRegistering;
     private int[] travellerNames = [];
+    private int travelOrigin; // 외출을 시작한 도시(전역 지방이면 나갈 수 없다)
     private int travelCity, travelAsk, travelAtlasTitle, travelWhere, travelTarget, travelHovered;
     private List<int> travelPlaces = [], travelRecent = [];
     private (int Button, int Label)[] travelPlaceNodes = [], travelRecentNodes = [];
@@ -50,6 +51,7 @@ public sealed partial class TitleMod
             {
                 int marker = canvas.LoadImage(textures.Read(Asset("wheel-body-marker.g1t")));
                 canvas.Image(marker, 0, 0, 1920, 1080);
+                travelOrigin = owner;
                 BuildTravelScreen(canvas, owner);
                 canvas.SetPage(0);
                 int result = canvas.StartMapView(marker, Shader("map-view", "vertex", "vs_5_0"),
@@ -317,6 +319,11 @@ public sealed partial class TitleMod
 
     private void AskTravelMove(GameCanvas view, int city)
     {
+        if (CampaignTravelBlocked(travelOrigin, city) is { } blocked)
+        {
+            ShowTravelStatus(view, blocked, null);
+            return;
+        }
         if (view.TravelCall(SelectCity, city) != 0)
             AskTravel(view, TravelQuestion.Move, city, TravelToward(TravelCityName(city)) + " 이동하겠습니까?");
     }
@@ -338,6 +345,11 @@ public sealed partial class TitleMod
         if (value == -3) // 성문에 닿았다
         {
             int gate = view.TravelCall(GateCity);
+            if (CampaignTravelBlocked(travelOrigin, gate) is { } blocked)
+            {
+                ShowTravelStatus(view, blocked, null);
+                return;
+            }
             ShowTravelStatus(view, $"{TravelCityName(gate)} 성문", null);
             AskTravel(view, TravelQuestion.Enter, gate, TravelCityName(gate) + "에 들어가겠습니까?");
             return;
@@ -391,6 +403,11 @@ public sealed partial class TitleMod
     private void AskTravelReturn(GameCanvas view)
     {
         int home = view.TravelCall(HomeCity);
+        if (CampaignTravelBlocked(travelOrigin, home) is { } blocked)
+        {
+            ShowTravelStatus(view, blocked, null);
+            return;
+        }
         if (view.TravelCall(SelectCity, home) != 0)
             AskTravel(view, TravelQuestion.Move, home, TravelToward(TravelCityName(home)) + " 귀환하겠습니까?");
     }

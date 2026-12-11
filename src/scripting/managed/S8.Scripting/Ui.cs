@@ -140,6 +140,9 @@ public sealed unsafe class DialogComponent : Component
     // DialogSpec.Padding bit 8 marks a session-owned message or confirmed list.
     private const int OwnedEventPage = 1 << 8;
     internal bool OwnedByEvent { get; set; }
+    private const int ViewOnlyPage = 1 << 9;
+    // List dialogs: a read-only table with only the confirm button; no row needs choosing.
+    public bool ViewOnly { get; set; }
     internal void CancelOwnedPage() => Native.Call(Operation.CloseDialog, (ulong)Owner, -1);
 
     public int Owner { get; internal set; }
@@ -222,7 +225,7 @@ public sealed unsafe class DialogComponent : Component
                     Count = rows.Count,
                     // A List of 비책 and 설명, narrower and moved right: room for a picture on its left. Without
                     // the stock column its rows carry two cells, 기간 and 설명.
-                    Padding = OwnedByEvent ? OwnedEventPage : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
+                    Padding = OwnedByEvent ? OwnedEventPage : ViewOnly && kind == DialogKind.List ? ViewOnlyPage : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
                     Selection = selected,
                     SelectionCount = selection.Length
                 };

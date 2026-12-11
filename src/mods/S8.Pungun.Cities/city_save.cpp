@@ -41,7 +41,7 @@ Log write_log;
 std::atomic<double> travel_distance{};
 std::atomic<bool> distance_save_ready{};
 std::mutex distance_mutex;
-struct SaveSnapshot { double remainder; SpyMissions spies; std::array<unsigned char,14> intel{}; std::uint32_t night{}; TravelPlans plans; };
+struct SaveSnapshot { double remainder; SpyMissions spies; std::array<unsigned char,14> intel{}; std::uint32_t night{}; bool dawn{}; TravelPlans plans; };
 std::unordered_map<std::uintptr_t,SaveSnapshot> distance_snapshots;
 
 std::filesystem::path utf8_path(std::string_view text) {
@@ -92,6 +92,7 @@ void write_sidecar(const std::filesystem::path& game,const SaveSnapshot& snapsho
         file.write("NGT1", 4);
         file.write(reinterpret_cast<const char*>(&snapshot.night), sizeof(snapshot.night));
         write_travel_plans(file, snapshot.plans);
+        if (snapshot.dawn) file.write("DWN1", 4);
         if (!file) {
             write_log("더한 도시 곁 파일을 쓰지 못했습니다: " + path.filename().string());
             return;
@@ -131,10 +132,13 @@ void read_sidecar(const std::filesystem::path& game) {
             read_spies(file);
             std::array<char, 4> tag{};
             std::uint32_t date{};
-            if (file.read(tag.data(), tag.size()) && tag == std::array{'N', 'G', 'T', '1'} &&
-                file.read(reinterpret_cast<char*>(&date), sizeof(date)) && (date >> 16) <= 12)
-                restore_night_month(date);
+            const bool has_night = file.read(tag.data(), tag.size()) && tag == std::array{'N', 'G', 'T', '1'} &&
+                file.read(reinterpret_cast<char*>(&date), sizeof(date)) && (date >> 16) <= 12;
             read_travel_plans(file);
+            if (has_night) {
+                const bool dawn = file.read(tag.data(), tag.size()) && tag == std::array{'D', 'W', 'N', '1'};
+                restore_night_month(date, dawn);
+            }
             write_log("더한 도시 곁 파일을 읽었습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65번 비트 "
                 + std::to_string(nonzero(bits)) + "개).");
             return;
@@ -154,6 +158,7 @@ std::uint32_t stage_save(std::uintptr_t archive,std::uintptr_t second,const char
         auto& snapshot=distance_snapshots[archive];
         snapshot.remainder=travel_distance.load();
         snapshot.night=night_month();
+        snapshot.dawn=is_city_dawn();
         snapshot.spies=spy_snapshot(&snapshot.intel);
         snapshot.plans=travel_plan_snapshot();
     }
@@ -167,6 +172,7 @@ void complete_save(std::uintptr_t archive) {
     SaveSnapshot saved{};
     saved.remainder=travel_distance.load();
     saved.night=night_month();
+    saved.dawn=is_city_dawn();
     saved.spies=spy_snapshot(&saved.intel);
     {
         std::lock_guard lock(distance_mutex);

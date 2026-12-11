@@ -5,7 +5,7 @@ namespace S8.Titles;
 // AI 세력의 비책 판단에 넘길 형편을 지도에서 읽는다. 판단 규칙은 SchemeAi 에 있다.
 public sealed partial class TitleMod
 {
-    private ForceOutlook OutlookOf(byte force, IReadOnlyList<ushort> cities)
+    private ForceOutlook OutlookOf(byte force, IReadOnlyList<ushort> cities, List<TargetOutlook>? targets = null)
     {
         long gold = 0, grain = 0, troops = 0, border = 0;
         foreach (ushort city in cities)
@@ -17,14 +17,14 @@ public sealed partial class TitleMod
             if (handle.AdjacentCityIds.Any(next => CityForce(next) is { } owner && owner != force))
                 border += handle.Troops;
         }
-        long enemy = TargetsOf(force, cities).Select(target => target.TheirBorder).DefaultIfEmpty(0).Max();
+        long enemy = (targets ?? TargetsOf(force, cities)).Select(target => target.TheirBorder).DefaultIfEmpty(0).Max();
         byte[] harmed = [.. activeEffects.Where(effect => effect.Target == force && effect.Force != force)
             .Select(effect => effect.Force).Distinct()];
         return new(gold, grain, troops, cities.Count, WoundedOf(force), border, enemy, harmed);
     }
 
     // 우리 도시와 길로 이어진 다른 세력들의 형편.
-    private List<TargetOutlook> TargetsOf(byte force, IReadOnlyList<ushort> cities)
+    private List<TargetOutlook> TargetsOf(byte force, IReadOnlyList<ushort> cities, bool enemiesOnly = false)
     {
         var schemes = LoadSchemes();
         var targets = new List<TargetOutlook>();
@@ -33,6 +33,8 @@ public sealed partial class TitleMod
             var ours = cities.Where(city => World.City(city).AdjacentCityIds.Any(next => CityForce(next) == other)).ToList();
             var theirs = ours.SelectMany(city => World.City(city).AdjacentCityIds)
                 .Where(next => CityForce(next) == other).Distinct().ToList();
+            if (enemiesOnly && World.City(ours[0]).AlliedWith(theirs[0]))
+                continue;
             targets.Add(new TargetOutlook(other, HostilityToward(ours[0], force, other),
                 theirs.Sum(city => World.City(city).Troops), ours.Sum(city => World.City(city).Troops), WoundedOf(other),
                 Schemes.Sum(scheme => SchemeWorkshop.StockOf(schemes, other, scheme.Id))));
@@ -40,21 +42,24 @@ public sealed partial class TitleMod
         return targets;
     }
 
+    private (IReadOnlyList<SchemeDefinition> Order, Dictionary<string, int> Goals) AiSupplyPlan(byte force,
+        IReadOnlyList<ushort> cities)
+    {
+        var targets = TargetsOf(force, cities, enemiesOnly: true);
+        var outlook = OutlookOf(force, cities, targets);
+        int bonus = SchemeStockBonus(force), woundedMinimum = AiWoundedMinimum;
+        var goals = Schemes.ToDictionary(scheme => scheme.Id, scheme => Math.Min(scheme.StockLimit + bonus,
+            SchemeAi.StockGoal(scheme.Id, IsGuard(scheme), outlook, targets, woundedMinimum)));
+        return (SchemeAi.PrepareOrder(Schemes, outlook), goals);
+    }
+
     // AI 의 준비 연구: 군주 도시 말고 기술 2000 이상인 도시에, 형편에 맞는 비책의 재고를 만들게 한다.
     // 플레이어 세력은 플레이어가 고르므로 건너뛴다.
-    private ResearchState WithAiPrepareResearch(ResearchState state)
+    private ResearchState WithAiPrepareResearch(ResearchState state,
+        Dictionary<(byte Force, ushort City), List<Researcher>> researchers)
     {
         byte? player = PlayerForce();
         var schemes = LoadSchemes();
-        var byCity = new Dictionary<ushort, List<Researcher>>();
-        for (ushort id = 1; id <= 5200; ++id)
-            if (World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
-                    { ForceId: { } force, CityId: { } city } && force != player && ResearcherOf(id) is { } researcher)
-            {
-                if (!byCity.TryGetValue(city, out var list))
-                    byCity[city] = list = [];
-                list.Add(researcher);
-            }
         var forces = Enumerable.Range(1, World.MaxCityId).Select(id => CityForce((ushort)id)).OfType<byte>()
             .Concat(state.Projects.Where(project => project.Prepare).Select(project => project.Force))
             .Where(force => force != player).Distinct().Order().ToList();
@@ -62,12 +67,12 @@ public sealed partial class TitleMod
         {
             var cities = CitiesOf(force);
             int count = cities.Count;
-            var order = SchemeAi.PrepareOrder(Schemes, OutlookOf(force, cities));
+            var (order, goals) = AiSupplyPlan(force, cities);
             PrepareCity[] places = [.. cities.Where(city => World.City(city).Technology >= SchemeWorkshop.RequiredTechnology)
-                .Select(city => new PrepareCity(city, byCity.GetValueOrDefault(city) ?? []))];
+                .Select(city => new PrepareCity(city, researchers.GetValueOrDefault((force, city)) ?? []))];
             var before = state;
             state = SchemeAi.PlanPrepareResearch(state, schemes, force, order, places,
-                scheme => SchemeStockLimit(force, scheme),
+                scheme => goals[scheme.Id],
                 scheme => SchemeResearch.Goal(scheme.Prepare.Months, count, PrepareGoalPercent(before, force, true)),
                 scheme => IsGuard(scheme) ? ResearchTrack.GuardStock : ResearchTrack.SchemeStock);
         }
@@ -88,8 +93,8 @@ public sealed partial class TitleMod
         var context = new WorkContext(force, lordCity, lord, true, 0, 0, World.Officer(lord).ActionPoints);
         var schemes = LoadSchemes();
         int month = SchemeMonth();
-        var self = OutlookOf(force, cities);
-        var targets = TargetsOf(force, cities);
+        var targets = TargetsOf(force, cities, enemiesOnly: true);
+        var self = OutlookOf(force, cities, targets);
         byte? focus = SchemeAi.Focus(targets);
         byte? threat = SchemeAi.Threat(targets);
 

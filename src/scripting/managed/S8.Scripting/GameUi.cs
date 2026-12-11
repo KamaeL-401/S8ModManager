@@ -94,7 +94,8 @@ public enum MenuSurface
     CouncilPolicy,
     Residence, // 자택·여관(시설 9): 본거지면 자택, 타지면 여관
     Market, // 시장(시설 4)
-    Camp // 둔영(시설 5)
+    Camp, // 둔영(시설 5)
+    CouncilCampaign // 평정 「군사」 소분류의 두 번째 모드 칸(CouncilMilitary 다음)
 }
 
 public sealed unsafe class MenuExtensionComponent : Component

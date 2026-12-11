@@ -276,7 +276,7 @@ bool council_menu_proceed(void *state) {
 ui_detail::Hook council_command_run_hook{};
 std::uint64_t council_command_run(void *button, std::uint32_t command, void *c, void *d) {
   if (council_room && council_room->command_menu &&
-      (command == 0x16 || command == 0x2F || (command >= 0x1F && command <= 0x27))) {
+      (((command == 0x16 || command == 0x2F) && !council_room->sortie_allowed) || (command >= 0x1F && command <= 0x27))) {
     log_trait(std::format(L"야간 평정: 막은 명령 {:#x}", command));
     // 누른 쪽이 메뉴를 잠가 두고 상태가 바뀌기를 기다린다. 원본 「진행 → 아니오」처럼 줄 표시를 풀고 초점을 돌려준다.
     void *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);

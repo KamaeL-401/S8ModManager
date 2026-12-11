@@ -274,6 +274,7 @@ internal enum Operation
     WriteWindOfficers,
     SceneDuel,
     OfficerFate,
+    PredictAlliance,
     SetNightPicture
 }
 
@@ -313,6 +314,7 @@ public static unsafe class Native
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
             Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
             Operation.AddFriendshipTokens => NativeCapability.GameData,
+            Operation.PredictAlliance => NativeCapability.GameData,
             Operation.ReadOfficerAffiliation or Operation.ReadCityAffiliation => NativeCapability.GameData,
             Operation.QueryOfficerActionAvailability => NativeCapability.GameData,
             Operation.ReadCityAttackCandidates or Operation.RequestDomesticActivity => NativeCapability.GameData,

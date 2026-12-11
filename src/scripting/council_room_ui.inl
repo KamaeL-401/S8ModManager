@@ -16,6 +16,8 @@ struct CouncilRoomView {
   std::uint32_t previous_bar_flags = 0;
   std::uint32_t previous_advance_flags = 0;
   bool load_pending = false;
+  using RoomLighting = void (*)(bool);
+  RoomLighting set_room_lighting = nullptr;
   bool stage_entered = false;
   bool faded_in = false;
   void *city_guide = nullptr; // 화면 밖으로 치운 도시 조작 안내와 원래 자리
@@ -31,6 +33,7 @@ struct CouncilRoomView {
   bool exit_game = false;
   // 야간 평정: 방이 불러와지면 원본 명령 메뉴(상태 3 의 원본 들어옴·갱신·나감)를 돌린다.
   bool command_menu = false, menu_entered = false, menu_exited = false;
+  bool sortie_allowed = false; // 전역 중인 도시: 출진·모의 출진을 막지 않는다(외교는 그대로 막음)
   void *command_state = nullptr;
   std::uintptr_t original_enter = 0, original_update = 0, original_exit = 0;
 };
@@ -198,6 +201,13 @@ void council_command_enter(void *state, void *b, void *c, void *d) {
   native_field<int>(root, 0xD0) = 4;
 
   // Request the same asynchronous room load as the quarterly council.
+  if (view.command_menu) {
+    if (auto cities = GetModuleHandleW(L"S8.Pungun.Cities.dll"))
+      view.set_room_lighting = reinterpret_cast<CouncilRoomView::RoomLighting>(
+          GetProcAddress(cities, "S8SetCouncilRoomLighting"));
+    if (view.set_room_lighting)
+      view.set_room_lighting(true);
+  }
   reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1BE3470)(in_game, true);
   view.load_pending = true;
   void *transition = reinterpret_cast<void *(*)()>(native_ui_module + 0xCD3B0)();
@@ -372,10 +382,11 @@ void *council_city_substate() {
   return nullptr;
 }
 
-void open_council_room(void *in_game, bool hide_palace_controls, bool command_menu = false) {
+void open_council_room(void *in_game, bool hide_palace_controls, bool command_menu = false, bool sortie_allowed = false) {
   council_room = std::make_shared<CouncilRoomView>();
   auto &view = *council_room;
   view.command_menu = command_menu;
+  view.sortie_allowed = sortie_allowed;
   view.epoch = native_ui_session.source.epoch.value;
   view.in_game = in_game;
   if (HWND window = GetActiveWindow())
@@ -434,6 +445,8 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
   // instance vtables alive until its stored completion is itself destroyed.
   std::function<void(void *)> completed = [retained = council_room](void *state) {
     auto &finished = *retained;
+    if (finished.set_room_lighting)
+      finished.set_room_lighting(false);
     native_field<std::uintptr_t *>(state, 0) = finished.state_table;
     native_field<std::uintptr_t *>(static_cast<std::byte *>(finished.machine) + 0x10, 0) = finished.machine_table;
     bool same_session;

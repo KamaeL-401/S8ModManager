@@ -2802,6 +2802,10 @@ std::wstring ai_support_drop(void *city) {
          (ai_alive(native_field<void *>(city, 0x98)) ? L"있음" : L"없음") + L" 장수 " + std::to_wstring(officers);
 }
 
+// 전역 출진(march_services.inl)을 실행하는 동안 켠다. 전역 원군은 싸우는 도시 가까이에서만 나오게, 먼 도시를
+// 얹고 거리를 넓히는 원군 확장을 하지 않는다.
+bool march_campaign_running = false;
+
 std::uintptr_t ai_support_cities(void *a, void *b, void *c, void *d, void *city, void *force, void *g, std::uint32_t h,
                                  std::uint32_t ranged, void *j, std::int32_t *count) {
   const auto original = reinterpret_cast<AiSupportCities>(ai_support_cities_hook.original);
@@ -2810,7 +2814,7 @@ std::uintptr_t ai_support_cities(void *a, void *b, void *c, void *d, void *city,
   const std::uint8_t battle = ai_alive(city) ? native_field<std::uint8_t>(city, 8) : std::uint8_t{};
   const std::uint8_t side = ai_alive(force) ? native_field<std::uint8_t>(force, 8) : std::uint8_t{};
   const bool thin = std::ranges::any_of(ai_reclaims, [&](const AiReclaim &each) { return each.city == battle && each.taker == side; });
-  ai_support_wide = !ranged && !thin && (ai_focus_enabled || ai_decision_items[5]) && ai_alive(city);
+  ai_support_wide = !ranged && !thin && !march_campaign_running && (ai_focus_enabled || ai_decision_items[5]) && ai_alive(city);
   ai_support_none = !ranged && thin;
   const bool wide = ai_support_wide;
   ai_support_force = wide ? force : nullptr;

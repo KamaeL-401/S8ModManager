@@ -103,6 +103,18 @@ internal static class WorkPlanChecks
         var limited = WorkPlan.Plan(City(limit: 5), many);
         Expect(limited.Count == 5, "임명 한도를 넘었습니다.");
         checks += 1;
+        var scarce = City(limit: 2, rooms: new() { [ResearchTrack.Scheme] = 2 }) with
+            { ReserveNeeds = WorkPlan.ReserveNeeds(1999, 4999, 5000, true, true) };
+        var saving = WorkPlan.Plan(scarce, officers);
+        Expect(saving[0].Work == CityWork.Commerce && saving[1].Research == ResearchTrack.Scheme,
+            "금·군량 비축 부족 시 내정 한 자리 먼저 배정");
+        var farm = WorkPlan.Plan(scarce with { ReserveNeeds = WorkPlan.ReserveNeeds(1999, 4999, 5000, false, true) }, officers);
+        Expect(farm[0].Work == CityWork.Farming && farm[1].Research == ResearchTrack.Scheme, "상업 상한에서 개간 배정");
+        var recovering = WorkPlan.Plan(scarce with { GrainBalance = gain => gain - 1 }, officers);
+        Expect(recovering[0].Work == CityWork.Farming && recovering[1].Research == ResearchTrack.Scheme,
+            "적자 해소에 이미 배정한 내정 담당자를 중복 배정");
+        Expect(WorkPlan.ReserveNeeds(2000, 5000, 5000, true, true).Count == 0, "비축 경계값에 내정 자리를 예약");
+        checks += 4;
         return checks;
     }
 }

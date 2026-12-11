@@ -16,7 +16,8 @@ Log lighting_log;
 
 constexpr u32 key(std::string_view name) {
     u32 result = 0, factor = 31;
-    for (unsigned char ch : name) { result += ch * factor; factor *= 31; }
+    // KIDS names include UTF-8 fullwidth brackets, hashed as signed bytes.
+    for (signed char ch : name) { result += ch * factor; factor *= 31; }
     return result;
 }
 
@@ -64,6 +65,37 @@ bool city_environment(u32 id) {
     return std::find(ids.begin(), ids.end(), id) != ids.end();
 }
 
+struct CouncilNode { u32 original, night; };
+struct CouncilEnvironment {
+    u32 database, character_light;
+    std::array<CouncilNode, 4> backdrop;
+};
+
+const CouncilEnvironment* council_environment(u32 id) {
+    static const auto presets = [] {
+        std::array<CouncilEnvironment, 40> result{};
+        size_t i = 0;
+        for (unsigned region = 0; region < 5; ++region)
+            for (const char* season : {"SPRING", "SUMMER", "AUTMUN", "WINTER"})
+                for (const char* quality : {"", "-LOW"}) {
+                    const auto name = "GMT00" + std::to_string(region) + "_" + season + quality;
+                    auto& room = result[i++];
+                    room.database = key("Envs_" + name + ".motor.kidsscndb.name");
+                    const auto pair = [](const std::string& base) {
+                        return CouncilNode{key(base), key(base + "［NIGHT］")};
+                    };
+                    room.backdrop[0] = pair("KIDSGlobalCamera［基本］");
+                    size_t slot = 1;
+                    for (const char* group : {"Stage", "Terrain", "Main"})
+                        room.backdrop[slot++] = pair("KIDSGlobalLight［Env_" + name + "_" + group + "］");
+                    room.character_light = pair("KIDSGlobalLight［Env_" + name + "_Character］").night;
+                }
+        return result;
+    }();
+    const auto it = std::find_if(presets.begin(), presets.end(), [id](auto p) { return p.database == id; });
+    return it == presets.end() ? nullptr : &*it;
+}
+
 template<class F> bool records(Bytes bytes, F visit) {
     while (!bytes.empty()) {
         if (bytes.size() < 24) return false;
@@ -101,7 +133,35 @@ template<class F> bool fields(Bytes record, F visit) {
     return values.empty();
 }
 
-bool darken_environment(Bytes bytes) {
+// The room's stock NIGHT camera has no skydome factory and its stage lights
+// are placeholders. Use this season's authored backdrop, transforms and fog.
+bool restore_council_backdrop(Bytes bytes, const CouncilEnvironment& room) {
+    struct Pair { Bytes original, night; };
+    std::array<Pair, std::tuple_size_v<decltype(room.backdrop)>> pairs{};
+    if (!records(bytes, [&](Bytes record) {
+        const auto id = read<u32>(record.data() + 12);
+        for (size_t i = 0; i < pairs.size(); ++i) {
+            if (id == room.backdrop[i].original) pairs[i].original = record;
+            if (id == room.backdrop[i].night) pairs[i].night = record;
+        }
+        return true;
+    })) return false;
+    for (const auto& [original, night] : pairs) {
+        if (original.empty() || original.size() != night.size() ||
+            std::memcmp(original.data(), "IDOK0000", 8) || std::memcmp(night.data(), "IDOK0000", 8))
+            return false;
+        const auto count = read<u32>(original.data()+20);
+        if (count > (original.size()-24)/12 ||
+            std::memcmp(original.data()+16, night.data()+16, 8+12*size_t(count))) return false;
+    }
+    for (const auto& [original, night] : pairs) {
+        const auto values = 24 + 12*size_t(read<u32>(original.data()+20));
+        std::memcpy(night.data()+values, original.data()+values, original.size()-values);
+    }
+    return true;
+}
+
+bool darken_environment(Bytes bytes, const CouncilEnvironment* council = nullptr) {
     // Each container identifies the region-specific light or camera by its NIGHT node.
     std::array<u32, 6> night{};
     size_t count = 0;
@@ -112,10 +172,12 @@ bool darken_environment(Bytes bytes) {
                 night[count++] = read<u32>(v.data() + 12 * 4);
         });
     }) || count != night.size()) return false;
+    if (council && !restore_council_backdrop(bytes, *council)) return false;
     return records(bytes, [&](Bytes r) {
         const auto id = read<u32>(r.data()+12);
         if (std::find(night.begin(), night.end(), id) == night.end()) return true;
-        return fields(r, [](u32 field, u32 type, u32 n, Bytes value) {
+        const bool face_light = council && id == council->character_light;
+        return fields(r, [&](u32 field, u32 type, u32 n, Bytes value) {
             if (type != 8) return;
             if (n == 1 && field == key("Sky2ExposureScale")) {
                 put(value.data(), read<float>(value.data()) * .28f);
@@ -128,8 +190,14 @@ bool darken_environment(Bytes bytes) {
                             || field == key("LightColor3") || field == key("LightColor4")
                             || field == key("AmbientColor") || field == key("HemiSkyLightColor")
                             || field == key("HemiGroundLightColor");
-            if (!fog && !light) return;
-            const std::array factors = fog ? std::array{.09f, .13f, .20f} : std::array{.17f, .22f, .32f};
+            // The original skydome is textured. Grade its camera RGB as well
+            // as the lit scenery so unlit parts keep their cloud detail.
+            const bool camera_color = council && field == key("ColorScale");
+            if (!fog && !light && !camera_color) return;
+            auto factors = fog ? std::array{.09f, .13f, .20f} : std::array{.17f, .22f, .32f};
+            if (camera_color) factors = {.62f, .73f, .90f};
+            // Keep the council's character key readable against the cooler room.
+            if (face_light && !fog) factors = {.72f, .55f, .41f};
             for (size_t ch = 0; ch < factors.size(); ++ch) {
                 auto* p = value.data() + ch * 4;
                 put(p, read<float>(p) * factors[ch]);
@@ -245,6 +313,13 @@ void fill_payload(Registers& r) {
         if (darken_environment(bytes)) lighting_log("City NIGHT environment loaded: " + std::to_string(id));
         return;
     }
+    if (const auto* council = council_environment(id)) {
+        // 야간 평정실에 들어갈 때만 손댄다. 낮 정규 평정에서 밤 기록에 낮 배경을 베껴 넣으면
+        // 불러오기 스레드가 같은 잠금을 두 번 잡아 「불러오는 중」에서 멈췄다(12-11, 5번 저장 3월→4월).
+        if (!council_room_night()) return;
+        if (darken_environment(bytes, council)) lighting_log("Council NIGHT environment loaded: " + std::to_string(id));
+        return;
+    }
     const auto* s = lookup(id);
     if (!s || bytes.size() != s->bytes-28 || read<u32>(h+16) != s->count+4 ||
         read<u32>(h+24) != s->bytes+s->extra) return;
@@ -260,7 +335,7 @@ void night_visibility(Registers& r) {
     auto* flags = reinterpret_cast<u32*>(r.rcx + 0x78);
     const bool night = is_city_night();
     for (size_t i = 0; i < 3; ++i) flags[27+i] = night ? 0 : flags[17+i];
-    flags[31] = night ? 1 : 0;
+    flags[31] = night && !is_city_dawn() ? 1 : 0;
 }
 }
 

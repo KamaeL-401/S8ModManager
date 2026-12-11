@@ -244,6 +244,31 @@ std::int64_t sage_officer(std::uint64_t target, std::int64_t kind) {
 }
 
 // 조사: docs/design/Wind_Gyeonhui_Swap.md 2.6·2.7. 원작 장면 명령의 실행 처리에 인자 배열을 넘긴다(621 선례와 같은 모양).
+// 원작 동맹 수락 예상. 인공지능 동맹 판단(0x1445931)과 같은 인자로 0x1940860 을 부른다: 상대 세력 기록, 사절, 사절,
+// 예물 종류 1(금), 금액(설정 +0x39B4), 명품 없음, 결과 칸, 나머지 0. 결과 칸 첫 바이트 1 이 수락이다. 대화·실행은 하지 않는다.
+std::int64_t predict_alliance(std::uint64_t envoy_id, std::int64_t lord_id) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root || envoy_id == 0 || envoy_id >= 0x1450 || lord_id <= 0 || lord_id >= 0x1450)
+    return static_cast<std::int64_t>(Status::InvalidApi);
+  auto officer = [&](std::uint64_t id) {
+    auto *found = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(id) * 8);
+    return found && read_native<std::uintptr_t>(found).value_or(0) == native_ui_module + 0x2688548 ? found : nullptr;
+  };
+  auto *envoy = officer(envoy_id);
+  auto *lord = officer(static_cast<std::uint64_t>(lord_id));
+  auto *force = lord ? native_field<std::byte *>(lord, 0x18) : nullptr;
+  if (!envoy || !force || !native_field<std::byte *>(envoy, 0x18))
+    return static_cast<std::int64_t>(Status::InvalidBinding);
+  auto *settings = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x685840)();
+  const auto gold = settings ? native_field<std::int32_t>(settings, 0x39B4) : 0;
+  struct alignas(8) { std::uint8_t accepted, reason; std::uint8_t pad[6]; void *first, *second; } result{0, 0x19, {}, nullptr, nullptr};
+  using Predict = void (*)(void *, void *, void *, std::uint8_t, std::int32_t, void *, void *, std::int32_t, void *, void *,
+                           std::uint8_t, std::uint8_t);
+  reinterpret_cast<Predict>(native_ui_module + 0x1940860)(force, envoy, envoy, 1, gold, nullptr, &result, 0, nullptr,
+                                                         nullptr, 0, 0);
+  return result.accepted | (static_cast<std::int64_t>(result.reason) << 8);
+}
+
 std::int64_t officer_fate(std::uint64_t target, std::int64_t argument) {
   auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
   const auto kind = static_cast<int>(argument >> 16);

@@ -441,6 +441,9 @@ namespace s8::scripting {
     // 종류 1 사망(750, 0x1BB8E70), 2 신분 쓰기(720, 0x1BBBED0, 값 = 신분 번호), 3 부부 관계 풀기(675, 0x1BC0FA0, 값 = 상대).
     // 결과 1 성공, 음수 실패. 신분 읽기는 OfficerAffiliationComponent 로.
     OfficerFate,
+    // 원작 동맹 수락 예상(0x1940860, 인공지능이 동맹을 보내기 전에 부르는 판정). target 사절 장수, argument 상대 군주 장수.
+    // 예물은 인공지능과 같은 금(설정 +0x39B4). 결과 = 결과 칸 첫 바이트(1 수락) | 둘째 바이트(까닭) << 8, 음수 실패.
+    PredictAlliance,
     // 밤 그림 등록. target = 그림 번호(1~255) | 밤 그림의 root.rdb 키 << 8 (키 0 은 지움).
     // 도시가 밤이면 그 그림(배경 자기 그림이나 다른 모드가 고른 그림) 대신 밤 그림을 보인다.
     SetNightPicture
@@ -669,7 +672,7 @@ namespace s8::scripting {
   };
 
   enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot, CouncilMilitary,
-                                 CouncilPolicy, Residence, Market, Camp };
+                                 CouncilPolicy, Residence, Market, Camp, CouncilCampaign };
 
   struct MenuItem {
     MenuSurface surface;

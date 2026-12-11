@@ -19,11 +19,14 @@ constexpr int result_button = 0x4c4;
 enum class RestChoice : int { result = 0, yes = 1, no = 2 };
 // NodeObjectNameHashArray[12] = Main / NIGHT in all 40 Envs_CITY motor databases.
 constexpr unsigned night_environment = 12;
+constexpr unsigned sunrise_environment = 8;
 
 std::uintptr_t image;
 std::atomic<std::uint32_t> saved_month{};
+std::atomic<std::uint32_t> dawn_month{};
 std::atomic<bool> installed{};
 std::atomic<bool> night_camera_active{};
+std::atomic<bool> night_council_active{};
 Log report;
 
 std::uint32_t player_month() {
@@ -38,9 +41,17 @@ std::uint32_t player_month() {
 void select_environment(Registers& registers) {
     const auto date = saved_month.load();
     const bool active = installed.load() && date && date == player_month();
-    night_camera_active.store(active, std::memory_order_release);
-    registers.rax = active ? night_environment :
-        reinterpret_cast<unsigned (*)()>(image + action_point_environment)();
+    const bool dawn = active && dawn_month.load() == date;
+    night_camera_active.store(active && !dawn, std::memory_order_release);
+    if (active) registers.rax = dawn ? sunrise_environment : night_environment;
+    else registers.rax = reinterpret_cast<unsigned (*)()>(image + action_point_environment)();
+}
+
+void select_council_environment(Registers& registers) {
+    // Council camera submission uses the same motor preset field as the city
+    // camera. Its descriptor begins at rbp-0x49 and the index is at +0x54.
+    if (night_council_active.load() && is_city_night())
+        *reinterpret_cast<unsigned*>(registers.rbp + 0x0b) = night_environment;
 }
 
 void confirm_rest(Registers& registers) {
@@ -96,16 +107,26 @@ bool is_city_night() {
 }
 extern "C" __declspec(dllexport) bool S8IsCityNight() { return is_city_night(); }
 // 새벽: 야간 평정을 마친 그 밤. 위명 모드가 정하고, 달이 바뀌면 저절로 풀린다.
-std::atomic<std::uint32_t> dawn_month{0};
-extern "C" __declspec(dllexport) void S8SetCityDawn(bool dawn) { dawn_month.store(dawn ? saved_month.load() : 0); }
-extern "C" __declspec(dllexport) bool S8IsCityDawn() {
+extern "C" __declspec(dllexport) void S8SetCityDawn(bool dawn) {
+    const auto date = dawn ? saved_month.load() : 0;
+    if (dawn_month.exchange(date) != date)
+        night_camera_active.store(!dawn && is_city_night(), std::memory_order_release);
+}
+bool is_city_dawn() {
     const auto month = dawn_month.load();
     return month && month == saved_month.load() && is_city_night();
 }
+extern "C" __declspec(dllexport) bool S8IsCityDawn() { return is_city_dawn(); }
 bool city_night_camera_active() { return night_camera_active.load(std::memory_order_acquire); }
-void restore_night_month(std::uint32_t date) {
+extern "C" __declspec(dllexport) void S8SetCouncilRoomLighting(bool entering) {
+    night_council_active.store(entering && is_city_night() && !S8IsCityDawn());
+}
+bool council_room_night() { return night_council_active.load() && is_city_night(); }
+void restore_night_month(std::uint32_t date, bool dawn) {
+    night_council_active.store(false);
+    dawn_month.store(dawn ? date : 0);
     saved_month.store(date);
-    night_camera_active.store(installed.load() && date && date == player_month(), std::memory_order_release);
+    night_camera_active.store(!dawn && installed.load() && date && date == player_month(), std::memory_order_release);
 }
 
 bool install_city_night(std::uintptr_t module, const Log& log) {
@@ -114,11 +135,13 @@ bool install_city_night(std::uintptr_t module, const Log& log) {
     // Only the four city camera callers use the override. UI and event eligibility
     // still receive the original action-point calculation.
     constexpr std::array<std::uintptr_t, 4> cameras{0x1bd1cc5, 0x1bda8dd, 0x1b97205, 0x1bdf9a8};
-    std::array<MidHook, cameras.size() + 1> hooks;
+    std::array<MidHook, cameras.size() + 2> hooks;
     for (std::size_t i = 0; i < cameras.size(); ++i)
         if (!prepare_call(cameras[i], action_point_environment, select_environment, hooks[i]))
             return false;
-    if (!prepare_call(0x182e8f9, yes_no_dialog, confirm_rest, hooks.back()))
+    if (!prepare_call(0x182e8f9, yes_no_dialog, confirm_rest, hooks[cameras.size()]) ||
+        !prepare_mid_hook(module, 0x1897149, {0x48,0x8b,0x03,0x48,0x8d,0x4d,0xb7},
+                          select_council_environment, hooks.back()))
         return false;
     std::array<MidHook, 4> lighting;
     if (!prepare_night_lighting(module, log, lighting))

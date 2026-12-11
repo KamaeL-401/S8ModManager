@@ -207,7 +207,9 @@ public static unsafe class CouncilRoomScene
     public static long Open() => Native.Call(Operation.OpenCouncilRoom, argument: 1);
 
     // 야간 평정: 방이 불러와지면 원본 명령 메뉴를 띄운다. 준비되면 CouncilRoomReady(값 1).
-    public static long OpenWithCommands() => Native.Call(Operation.OpenCouncilRoom, argument: 3);
+    // allowSortie: 전역 중인 도시라 출진·모의 출진을 막지 않는다(외교는 그대로 막는다).
+    public static long OpenWithCommands(bool allowSortie = false) =>
+        Native.Call(Operation.OpenCouncilRoom, argument: allowSortie ? 7 : 3);
 
     public static long Close() => Native.Call(Operation.CloseCouncilRoom);
 
@@ -230,4 +232,12 @@ public static unsafe class DutyMerit
         (int)Math.Max(0, Native.Call(Operation.DutyMerit, officer, 1 | ((long)alreadySettled << 2)));
 
     public static void Take(ushort officer, int merit) => Native.Call(Operation.DutyMerit, officer, 2 | ((long)merit << 2));
+}
+
+// 원작 외교 판정을 대화·실행 없이 묻는다.
+public static unsafe class Diplomacy
+{
+    // 원작 동맹 수락 예상(0x1940860). envoy 사절 장수, targetLord 상대 군주. 인공지능과 같은 금 예물로 잰다.
+    public static bool PredictAlliance(ushort envoy, ushort targetLord) =>
+        Native.Call(Operation.PredictAlliance, envoy, targetLord) is var result && result > 0 && (result & 0xFF) == 1;
 }

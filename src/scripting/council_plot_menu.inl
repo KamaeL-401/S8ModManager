@@ -17,8 +17,11 @@ struct CouncilCommand {
   std::atomic<void *> list{nullptr};
 };
 CouncilCommand council_commands[]{
-    {2, MenuSurface::CouncilPlot}, {1, MenuSurface::CouncilMilitary}, {-1, MenuSurface::CouncilPolicy}};
+    {2, MenuSurface::CouncilPlot}, {1, MenuSurface::CouncilMilitary}, {-1, MenuSurface::CouncilPolicy},
+    {1, MenuSurface::CouncilCampaign}};
 CouncilCommand &council_policy = council_commands[2];
+// council_commands[3]: 「군사」 소분류의 두 번째 모드 칸(바람이 가는 길 「전역」). 기법 다음에 붙는다.
+// 외교 소분류는 원본 명령 9칸이 꽉 차 붙일 수 없다(12-09 게임에서 확인).
 constexpr std::uint16_t council_policy_kind = 0;
 constexpr std::uint16_t council_policy_works[]{6, 7, 8, 9, 10};
 // 방침 소분류 칸마다 원래 권한이 있었는지(칸 번호 < 5).
@@ -146,7 +149,7 @@ void enable_night_council_locks() {
       auto *list = native_field<std::byte *>(owner, 0x210 + category * sizeof(void *));
       const int count = list ? native_field<int>(list, 0x264) : 0;
       for (int slot = 0; slot < count && slot < 9; ++slot)
-        if (const auto command = table[(category + 6 + 7 * mode) * 9 + slot]; command == 0x16 || command == 0x2F)
+        if (const auto command = table[(category + 6 + 7 * mode) * 9 + slot]; (command == 0x16 || command == 0x2F) && !council_room->sortie_allowed)
           lock(native_field<void *>(list, 0x1D0 + slot * sizeof(void *)));
     }
   }
@@ -259,7 +262,8 @@ void native_council_decide(void *functor, unsigned *slot, unsigned *mode) {
         native_field<int>(functor, 0x10) == command.category.load(std::memory_order_acquire)) {
       dispatching_council_command = true;
       bool handled = false;
-      if (command.surface == MenuSurface::CouncilMilitary || command.surface == MenuSurface::CouncilPolicy) {
+      if (command.surface == MenuSurface::CouncilMilitary || command.surface == MenuSurface::CouncilPolicy ||
+          command.surface == MenuSurface::CouncilCampaign) {
         // 기법·건설은 평정 화면에 직접 열린다. 목록 대화창의 준비 상태에 의존하지 않는다.
         if (const auto *item = council_registration(command.surface); item && !item->disabled) {
           dispatch_mod_event(Event::MenuClick, 0, item->action);

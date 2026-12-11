@@ -150,9 +150,10 @@ public sealed partial class GameWorld
     // up to four G1T pictures (one per character, as the game draws its own titles). Queued like the
     // game's own screens; false when it cannot be shown. closed runs once the sequence has closed: what
     // is shown after it belongs there, since outside the game's events this returns before it has played.
-    // A caller that was opened from the council's command menu passes overCouncilMenu.
+    // A caller that was opened from the council's command menu passes overCouncilMenu. soldiers adds the
+    // spear soldiers the game raises from the bottom of the screen on a chained attack.
     public unsafe bool ShowActivation(IReadOnlyList<byte[]> titlePictures, string name, string description,
-        bool lingers = false, Action? closed = null, bool overCouncilMenu = false)
+        bool lingers = false, Action? closed = null, bool overCouncilMenu = false, bool soldiers = false)
     {
         if (titlePictures.Count > 4)
             throw new ArgumentException("At most four title pictures.", nameof(titlePictures));
@@ -173,7 +174,7 @@ public sealed partial class GameWorld
         long shown;
         fixed (byte* data = request)
             shown = Native.Call(Operation.ShowTurningPoint, (ulong)(uint)titlePictures.Count | (lingers ? 0x100UL : 0) |
-                (overCouncilMenu ? 0x200UL : 0) | ((ulong)(uint)token << 32), 0, data, (uint)request.Length);
+                (overCouncilMenu ? 0x200UL : 0) | (soldiers ? 0x400UL : 0) | ((ulong)(uint)token << 32), 0, data, (uint)request.Length);
         // 1: shown and already closed. 2: queued, the closing comes as ConfirmAnswered.
         if (shown != 2 && confirmations.Remove(token) && shown == 1)
             closed!();
