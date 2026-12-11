@@ -176,6 +176,11 @@ namespace s8::scripting {
           if (!item.contains("size") || !item["size"].is_number_unsigned() || item["size"].get<std::uint64_t>() == 0)
             return std::unexpected(shape);
           change.size = item["size"].get<std::uint64_t>();
+          if (const auto shared = item.find("sharedFileId"); shared != item.end()) {
+            if (!shared->is_number_unsigned() || shared->get<std::uint64_t>() == 0 || shared->get<std::uint64_t>() > 0xFFFF)
+              return std::unexpected(shape);
+            change.shared_file_id = static_cast<std::uint16_t>(shared->get<std::uint64_t>());
+          }
           if (packed) {
             if (!item.contains("unpackedSize") || !item["unpackedSize"].is_number_unsigned() ||
                 !item.contains("md5") || !item["md5"].is_string() || !md5_text(item["md5"].get<std::string>()))

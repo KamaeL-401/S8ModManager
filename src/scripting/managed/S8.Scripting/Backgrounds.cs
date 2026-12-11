@@ -40,6 +40,13 @@ public sealed unsafe partial class GameWorld
     // Runs on the game thread while the scene waits; keep handlers short.
     public event Action<BackgroundRequest>? BackgroundRequested;
 
+    // While the city is at night (S8.Pungun.Cities), the background showing picture
+    // shows night instead: its own picture, or one another mod chose (a season
+    // picture). nightKey is the root.rdb key of a picture in a mod's package, not a
+    // picture number; 0 removes it.
+    public void SetNightPicture(byte picture, uint nightKey) =>
+        Native.Call(Operation.SetNightPicture, picture | (ulong)nightKey << 8);
+
     private bool DispatchBackground(int owner, int value)
     {
         var request = new BackgroundRequest(SessionId, (BackgroundScene)(owner & 0xF),

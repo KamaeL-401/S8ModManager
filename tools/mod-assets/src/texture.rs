@@ -3,9 +3,19 @@ use serde_json::{Value, json};
 use std::io::Write;
 use std::{fs, path::Path};
 
-const ARCHIVE: &str = "0002/0x01e1e380.fdata";
+// 그림을 덧붙일 게임 꾸러미: 경로, 게임 원래 크기, 색인 자리 표시의 파일 번호.
+struct Archive {
+    target: &'static str,
+    size: u64,
+    file_id: u16,
+}
+
+// 화면 부품 꾸러미.
+const UI: Archive = Archive { target: "0002/0x01e1e380.fdata", size: 84_442_447, file_id: 8 };
+// 사건 배경 꾸러미. 배경은 여기 있어야 불린다(화면 부품 꾸러미에 두면 게임이 멈춤, 12-11).
+// 계절 모드도 덧붙이므로 매니저의 공유 덧붙이기(sharedFileId)로 등록한다.
+const BACKGROUNDS: Archive = Archive { target: "0002/0x98561b5c.fdata", size: 74_431_859, file_id: 0x300 };
 const INDEX: &str = "0002/root.rdb";
-const ARCHIVE_SIZE: u64 = 84_442_447;
 
 fn number(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
@@ -15,13 +25,17 @@ fn put(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
 
-fn texture(input: &str) -> Result<Vec<u8>> {
-    let image = image::ImageReader::with_format(
+fn read_png(input: &str) -> Result<image::RgbaImage> {
+    Ok(image::ImageReader::with_format(
         std::io::BufReader::new(fs::File::open(input)?),
         image::ImageFormat::Png,
     )
     .decode()?
-    .into_rgba8();
+    .into_rgba8())
+}
+
+// flags: 화면 부품은 0x0800000a, 사건 배경은 게임 배경·계절 그림과 같은 0x0000000a.
+fn texture(image: &image::RgbaImage, flags: u32) -> Result<Vec<u8>> {
     let (width, height) = image.dimensions();
     if !(4..=2048).contains(&width)
         || !(4..=2048).contains(&height)
@@ -43,7 +57,7 @@ fn texture(input: &str) -> Result<Vec<u8>> {
     );
 
     let mut data = b"GT1G0600".to_vec();
-    for value in [56 + pixels.len() as u32, 32, 1, 0x0800000a, 0, 0, 4] {
+    for value in [56 + pixels.len() as u32, 32, 1, flags, 0, 0, 4] {
         word(&mut data, value);
     }
     data.extend([
@@ -101,6 +115,52 @@ pub fn pack(
     {
         return Err(invalid("그림 이름 또는 자원 키가 잘못되었습니다."));
     }
+    let atlas = texture(&read_png(input)?, 0x0800000a)?;
+    let mut sprite = vec![0; 108];
+    put(&mut sprite, 0, 1);
+    sprite[4..4 + name.len()].copy_from_slice(name.as_bytes());
+    for at in [80, 92, 96, 100] {
+        put(&mut sprite, at, 1_f32.to_bits());
+    }
+    put(&mut sprite, 104, 1);
+    add_records(
+        manifest,
+        &UI,
+        vec![
+            (atlas_key, 0xafbec60c, 8, &ATLAS_ATTRIBUTES[..], atlas),
+            (sprite_key, 0xf20de437, 0, &[0xdbe36edc, 0][..], sprite),
+        ],
+    )
+}
+
+const ATLAS_ATTRIBUTES: [u32; 10] = [
+    0x5e64a006, 2, 5, 1, 0xd69d6c64, 5, 1, 0x0fda9260, 0, 0x00100000,
+];
+
+// 사건 배경 그림 하나를 key 로 붙인다.
+// 키는 게임 색인에 없는 값이어야 한다(번호 셈식 키는 100 번부터 게임 자원과 겹친다).
+pub fn pack_background(input: &str, manifest: &Path, key: u32) -> Result<()> {
+    if key == 0 {
+        return Err(invalid("자원 키가 잘못되었습니다."));
+    }
+    // 게임은 2048x2048 판의 왼쪽 위 1920x1080 만 그린다. 늘리지 않고 그 자리에 놓는다.
+    let picture = read_png(input)?;
+    if picture.width() > 2048 || picture.height() > 2048 {
+        return Err(invalid("배경 그림은 2048x2048 보다 클 수 없습니다."));
+    }
+    let mut image = image::RgbaImage::from_pixel(2048, 2048, image::Rgba([0, 0, 0, 255]));
+    image::imageops::replace(&mut image, &picture, 0, 0);
+    add_records(
+        manifest,
+        &BACKGROUNDS,
+        vec![(key, 0xafbec60c, 8, &ATLAS_ATTRIBUTES[..], texture(&image, 0x0000000a)?)],
+    )
+}
+
+type Record<'a> = (u32, u32, u32, &'a [u32], Vec<u8>);
+
+fn add_records(manifest: &Path, dest: &Archive, records: Vec<Record>) -> Result<()> {
+    let keys: Vec<u32> = records.iter().map(|r| r.0).collect();
     let root = manifest.parent().unwrap().join(".");
     let mut doc: Value = serde_json::from_slice(&fs::read(manifest)?)?;
     let files = crate::game_files(&mut doc)?;
@@ -112,10 +172,10 @@ pub fn pack(
         let Some(target) = entry["target"].as_str() else {
             continue;
         };
-        if target.eq_ignore_ascii_case(ARCHIVE) {
+        if target.eq_ignore_ascii_case(dest.target) {
             let source = entry["append"]
                 .as_str()
-                .filter(|_| entry["size"].as_u64() == Some(ARCHIVE_SIZE) && append_entry.is_none())
+                .filter(|_| entry["size"].as_u64() == Some(dest.size) && append_entry.is_none())
                 .ok_or_else(|| invalid("그림 꾸러미의 기존 등록과 충돌합니다."))?;
             crate::relative_path(source)?;
             archive = fs::read(root.join(source))?;
@@ -141,35 +201,15 @@ pub fn pack(
         if length < 40 || length.next_multiple_of(4) > existing.len() {
             return Err(invalid("기존 게임 색인 기록의 길이가 잘못되었습니다."));
         }
-        if [atlas_key, sprite_key].contains(&number(existing, 36)) {
+        if keys.contains(&number(existing, 36)) {
             return Err(invalid("이미 등록된 자원 키입니다."));
         }
         existing = &existing[length.next_multiple_of(4)..];
     }
 
-    let atlas = texture(input)?;
-    let mut sprite = vec![0; 108];
-    put(&mut sprite, 0, 1);
-    sprite[4..4 + name.len()].copy_from_slice(name.as_bytes());
-    for at in [80, 92, 96, 100] {
-        put(&mut sprite, at, 1_f32.to_bits());
-    }
-    put(&mut sprite, 104, 1);
-
-    for (key, kind, metadata, attributes, data) in [
-        (
-            atlas_key,
-            0xafbec60c,
-            8,
-            &[
-                0x5e64a006, 2, 5, 1, 0xd69d6c64, 5, 1, 0x0fda9260, 0, 0x00100000,
-            ][..],
-            atlas,
-        ),
-        (sprite_key, 0xf20de437, 0, &[0xdbe36edc, 0][..], sprite),
-    ] {
-        let offset = (ARCHIVE_SIZE + archive.len() as u64).next_multiple_of(16);
-        archive.resize((offset - ARCHIVE_SIZE) as usize, 0);
+    for (key, kind, metadata, attributes, data) in records {
+        let offset = (dest.size + archive.len() as u64).next_multiple_of(16);
+        archive.resize((offset - dest.size) as usize, 0);
         let header_size = 48 + attributes.len() * 4;
         let size = u32::try_from(header_size + data.len())?;
         let mut header = vec![0; header_size];
@@ -187,7 +227,13 @@ pub fn pack(
         for (i, &value) in attributes.iter().enumerate() {
             put(&mut header, 48 + i * 4, value);
         }
-        archive.extend(&header);
+        // 배경 꾸러미의 그림은 꾸러미 쪽 머리의 앞 속성 두 칸이 0 이다(게임 배경·계절 그림과 같게).
+        // 색인 쪽은 그대로 둔다. 다르면 배경을 불러올 때 게임이 멈췄다(12-11).
+        let mut stored = header.clone();
+        if dest.file_id == BACKGROUNDS.file_id {
+            stored[48..56].fill(0);
+        }
+        archive.extend(&stored);
         archive.extend(data);
 
         if metadata == 0 {
@@ -202,7 +248,8 @@ pub fn pack(
         index.extend([1, 4]);
         word(&mut index, u32::try_from(offset)?);
         word(&mut index, size);
-        index.extend([8, 0, 0]);
+        index.extend(dest.file_id.to_le_bytes());
+        index.push(0);
         index.resize(index.len().next_multiple_of(4), 0);
     }
 
@@ -230,7 +277,11 @@ pub fn pack(
     for (slot, entry) in [
         (
             append_entry,
-            json!({"target": ARCHIVE, "append": append, "size": ARCHIVE_SIZE}),
+            if dest.file_id == UI.file_id {
+                json!({"target": dest.target, "append": append, "size": dest.size})
+            } else {
+                json!({"target": dest.target, "append": append, "size": dest.size, "sharedFileId": dest.file_id})
+            },
         ),
         (
             index_entry,

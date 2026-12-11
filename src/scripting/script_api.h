@@ -440,7 +440,10 @@ namespace s8::scripting {
     // 원작 장면 명령으로 장수의 운명을 바꾼다. argument = 종류 << 16 | 값.
     // 종류 1 사망(750, 0x1BB8E70), 2 신분 쓰기(720, 0x1BBBED0, 값 = 신분 번호), 3 부부 관계 풀기(675, 0x1BC0FA0, 값 = 상대).
     // 결과 1 성공, 음수 실패. 신분 읽기는 OfficerAffiliationComponent 로.
-    OfficerFate
+    OfficerFate,
+    // 밤 그림 등록. target = 그림 번호(1~255) | 밤 그림의 root.rdb 키 << 8 (키 0 은 지움).
+    // 도시가 밤이면 그 그림(배경 자기 그림이나 다른 모드가 고른 그림) 대신 밤 그림을 보인다.
+    SetNightPicture
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

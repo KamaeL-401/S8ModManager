@@ -256,7 +256,7 @@ static_assert(background_picture_key(73) == 0x4D2A7C7B && background_record_id(7
 struct BackgroundPictures {
   std::atomic<int> scan{0};
   std::unordered_map<std::uint32_t, std::vector<std::uint32_t *>> fields; // record id -> key fields
-  std::array<std::uint16_t, 0x100> shown{};                               // background -> picture (0 own)
+  std::array<std::uint32_t, 0x100> shown{};                               // background -> picture key (0 own)
 } background_pictures;
 
 // The list sits in private heap memory, so it is found by scanning, as the original
@@ -397,22 +397,25 @@ void drop_background_cache(int background) {
                  L" after=" + std::to_wstring(reinterpret_cast<std::uintptr_t>(after)));
 }
 
-// Game thread. picture 0 gives the background its own picture back.
-void show_background_picture(int background, int picture) {
+// Game thread. key 0 gives the background its own picture back. A key need not be a
+// numbered picture's: the night pictures have keys of their own.
+void show_background_key(int background, std::uint32_t key) {
   auto &pictures = background_pictures;
-  if (background <= 0 || background >= static_cast<int>(pictures.shown.size()) || picture < 0 ||
-      picture >= static_cast<int>(pictures.shown.size()) || pictures.shown[background] == picture)
+  if (background <= 0 || background >= static_cast<int>(pictures.shown.size()))
+    return;
+  if (key == background_picture_key(static_cast<std::uint32_t>(background)))
+    key = 0;
+  if (pictures.shown[background] == key)
     return;
   if (pictures.scan.load(std::memory_order_acquire) != 2) {
     start_background_picture_scan();
     return;
   }
-  const auto key = background_picture_key(static_cast<std::uint32_t>(picture ? picture : background));
   const auto found = pictures.fields.find(background_record_id(static_cast<std::uint32_t>(background)));
   // Pictures past 76 are only in root.rdb, not in the list, so the key is not checked
   // against the list (the original does not check it either).
   if (found == pictures.fields.end()) {
-    log_background(L"picture background=" + std::to_wstring(background) + L" picture=" + std::to_wstring(picture) +
+    log_background(L"picture background=" + std::to_wstring(background) + L" key=" + std::to_wstring(key) +
                    L" status=not_listed");
     return;
   }
@@ -421,8 +424,9 @@ void show_background_picture(int background, int picture) {
   // moved .NET object at an old address fails it; the key itself is swapped with a
   // compare-exchange, so nothing changes between that check and the write.
   const auto record_id = background_record_id(static_cast<std::uint32_t>(background));
-  const auto expected = background_picture_key(
-      static_cast<std::uint32_t>(pictures.shown[background] ? pictures.shown[background] : background));
+  const auto own = background_picture_key(static_cast<std::uint32_t>(background));
+  const auto expected = pictures.shown[background] ? pictures.shown[background] : own;
+  const auto wanted = key ? key : own;
   int written = 0, refused = 0;
   for (auto *field : found->second) {
     const auto *head = reinterpret_cast<const std::byte *>(field) - 0x3C;
@@ -437,7 +441,7 @@ void show_background_picture(int background, int picture) {
                              id == record_id && list == background_list_id;
     if (same_record &&
         static_cast<std::uint32_t>(InterlockedCompareExchange(reinterpret_cast<volatile LONG *>(field),
-                                                              static_cast<LONG>(key), static_cast<LONG>(expected))) ==
+                                                              static_cast<LONG>(wanted), static_cast<LONG>(expected))) ==
             expected)
       ++written;
     else
@@ -448,9 +452,14 @@ void show_background_picture(int background, int picture) {
                    L" written=" + std::to_wstring(written));
   if (!written)
     return;
-  pictures.shown[background] = static_cast<std::uint16_t>(picture);
+  pictures.shown[background] = key;
   drop_background_cache(background);
-  log_background(L"picture background=" + std::to_wstring(background) + L" shows=" + std::to_wstring(picture));
+  log_background(L"picture background=" + std::to_wstring(background) + L" shows_key=" + std::to_wstring(key));
+}
+
+void show_background_picture(int background, int picture) {
+  if (picture >= 0 && picture < static_cast<int>(background_pictures.shown.size()))
+    show_background_key(background, picture ? background_picture_key(static_cast<std::uint32_t>(picture)) : 0);
 }
 
 // Never starts the application; only mods already running are asked.
@@ -474,6 +483,12 @@ int player_location() {
   return city >= 1 && city <= 0xFF ? city : 0;
 }
 
+bool city_facilities_at_night();
+
+// 그림 번호 -> 밤 그림 키(0 없음). SetNightPicture 로 모드가 채운다. 키는 번호로 셈하지 않는다:
+// 셈식은 두 자리까지만 맞아 100 번 이상은 게임 자원 키와 겹친다.
+std::array<std::atomic<std::uint32_t>, 0x100> night_pictures{};
+
 // owner: kind (0 talk, 1 scene, 2 picture) | alternate << 4 | month << 8 | background count << 16
 // | player's location << 24; action: original | officer << 16.
 int request_background(int kind, int original, std::uint16_t officer, bool alternate) {
@@ -489,12 +504,17 @@ int request_background(int kind, int original, std::uint16_t officer, bool alter
       static_cast<int>(static_cast<std::uint32_t>(kind | (alternate ? 0x10 : 0) | (month << 8) | (std::min(limit, 0xFF) << 16)) |
                        static_cast<std::uint32_t>(player_location()) << 24),
       original | (static_cast<int>(officer) << 16));
-  const auto answer = background_answer, picture = background_picture_answer;
+  const auto answer = background_answer;
+  auto picture = background_picture_answer;
   background_answer = previous;
   background_picture_answer = previous_picture;
   // kind 2 asks only for the picture of original itself.
   const int selected = kind == 2 ? original : answer ? answer : original;
-  show_background_picture(selected, picture);
+  // 밤에는 보일 그림(모드가 고른 그림, 없으면 배경 자기 그림)의 밤 그림으로 바꾼다.
+  if (const auto night = night_pictures[picture ? picture : selected & 0xFF].load(); night && city_facilities_at_night())
+    show_background_key(selected, night);
+  else
+    show_background_picture(selected, picture);
   if (kind == 0) {
     const std::array<int, 8> decision{officer, alternate, month, limit, original, answer, selected, dispatched};
     static thread_local std::array<int, 8> last_decision{};
@@ -544,7 +564,9 @@ void sweep_background_pictures_if_stale() {
     std::lock_guard lock(native_ui_mutex);
     epoch = game_publication.epoch;
   }
-  const std::uint64_t state = epoch << 16 | ((date >> 16) & 0xFF) << 8 | static_cast<std::uint64_t>(player_location());
+  // 밤·낮이 바뀌어도 다시 묻는다: 밤 그림으로 바꾸거나 되돌린다.
+  const std::uint64_t state = epoch << 17 | (city_facilities_at_night() ? 1ull << 16 : 0) |
+                              ((date >> 16) & 0xFF) << 8 | static_cast<std::uint64_t>(player_location());
   if (state == background_pictures_swept)
     return;
   background_pictures_swept = state;
@@ -651,6 +673,14 @@ void refresh_scene_backgrounds_if_stale() {
 }
 
 std::optional<std::int64_t> invoke_background_service(Operation operation, std::uint64_t target) {
+  if (operation == Operation::SetNightPicture) {
+    const auto picture = target & 0xFF;
+    if (!picture || (target >> 40) != 0)
+      return -1;
+    night_pictures[picture].store(static_cast<std::uint32_t>(target >> 8));
+    background_pictures_swept = 0; // 이미 한 갱신에도 밤 그림이 들도록 다시 묻는다.
+    return 0;
+  }
   if (operation != Operation::SetBackground)
     return std::nullopt;
   // target: background (0 keeps the original) | picture << 16 (0 = its own picture).

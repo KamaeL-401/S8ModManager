@@ -273,7 +273,8 @@ internal enum Operation
     DutyMerit,
     WriteWindOfficers,
     SceneDuel,
-    OfficerFate
+    OfficerFate,
+    SetNightPicture
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -334,7 +335,7 @@ public static unsafe class Native
             Operation.ReadOfficerSalary or Operation.SetWorkOrder or Operation.ReadWorkOrderLimit or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
             Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea or
-            Operation.WriteWindOfficers
+            Operation.WriteWindOfficers or Operation.SetNightPicture
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
             Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,

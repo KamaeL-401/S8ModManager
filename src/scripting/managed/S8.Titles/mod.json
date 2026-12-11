@@ -23,6 +23,14 @@
       "size": 76741720
     },
     {
+      "target": "0002/0x98561b5c.fdata",
+      "appendLz4": "files/night.append.lz4",
+      "size": 74431859,
+      "unpackedSize": 155194589,
+      "md5": "558a1b794a537686dc10cece6e6ca722",
+      "sharedFileId": 768
+    },
+    {
       "target": "0002/root.rdb",
       "records": "files/root.records"
     }

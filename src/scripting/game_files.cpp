@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -364,9 +365,74 @@ namespace s8::scripting {
       return !error;
     }
 
+    std::vector<Applied> *active_applied = nullptr; // apply_game_files' list, for shared appends
+
+    const Applied *applied_entry(const std::string &mod, const fs::path &target, GameFileKind kind) {
+      if (!active_applied)
+        return nullptr;
+      const auto it = std::ranges::find_if(*active_applied, [&](const Applied &a) {
+        return a.mod == mod && a.target == target && a.kind == kind;
+      });
+      return it == active_applied->end() ? nullptr : &*it;
+    }
+
+    // The first position at or after from with the same remainder mod 16 as declared, so
+    // the data keeps the alignment its records were written for.
+    std::uint64_t aligned_like(std::uint64_t from, std::uint64_t declared) {
+      return from + ((declared - from) & 15);
+    }
+
+    // Where a shared append's data starts: where it was put, or where it would go now.
+    std::uint64_t shared_base(const ModManifest &mod, const GameFileChange &append) {
+      const auto *entry = applied_entry(mod.id, append.target, GameFileKind::Append);
+      return aligned_like(entry ? entry->size : size_of(game_folder / append.target), append.size);
+    }
+
+    std::uint64_t append_length(const ModManifest &mod, const GameFileChange &change) {
+      return change.unpacked_size ? change.unpacked_size : size_of(mod.directory / change.file);
+    }
+
+    // The mod's records, with locators into its shared appends moved to where the data is.
+    // A locator is the record's last 13 bytes: 01 04, offset, size, file id (u16), 0.
+    std::optional<Bytes> mod_records(const ModManifest &mod, const GameFileChange &change) {
+      auto records = read_bytes(mod.directory / change.file);
+      if (!records)
+        return records;
+      auto &bytes = *records;
+      for (const auto &append : mod.game_files) {
+        if (append.kind != GameFileKind::Append || !append.shared_file_id)
+          continue;
+        const auto delta = shared_base(mod, append) - append.size;
+        if (!delta)
+          continue;
+        for (std::size_t at = 0; at + 40 <= bytes.size();) {
+          std::uint32_t length = 0, locator = 0;
+          std::memcpy(&length, bytes.data() + at + 8, 4);
+          std::memcpy(&locator, bytes.data() + at + 16, 4);
+          if (std::memcmp(bytes.data() + at, "IDRK0000", 8) != 0 || length < 40 || length > bytes.size() - at)
+            return std::nullopt;
+          if (locator == 13) {
+            auto *place = bytes.data() + at + length - 13;
+            std::uint16_t file = 0;
+            std::uint32_t offset = 0;
+            std::memcpy(&file, place + 10, 2);
+            std::memcpy(&offset, place + 2, 4);
+            if (file == append.shared_file_id && offset >= append.size) {
+              if (offset + delta > UINT32_MAX)
+                return std::nullopt;
+              const auto moved = static_cast<std::uint32_t>(offset + delta);
+              std::memcpy(place + 2, &moved, 4);
+            }
+          }
+          at += (static_cast<std::size_t>(length) + 3) & ~std::size_t{3};
+        }
+      }
+      return records;
+    }
+
     std::optional<RecordsState> records_now(const ModManifest &mod, const GameFileChange &change) {
       const auto file = read_bytes(game_folder / change.target);
-      const auto records = read_bytes(mod.directory / change.file);
+      const auto records = mod_records(mod, change);
       if (!file || !records)
         return std::nullopt;
       const auto state = records_state(*file, *records);
@@ -381,6 +447,10 @@ namespace s8::scripting {
       const auto target = game_folder / change.target, source = mod.directory / change.file;
       switch (change.kind) {
       case GameFileKind::Append:
+        if (change.shared_file_id) {
+          const auto *entry = applied_entry(mod.id, change.target, GameFileKind::Append);
+          return entry && size_of(target) >= aligned_like(entry->size, change.size) + append_length(mod, change);
+        }
         return size_of(target) == change.size + (change.unpacked_size ? change.unpacked_size : size_of(source));
       case GameFileKind::Records:
         return records_now(mod, change) == RecordsState::Present;
@@ -399,8 +469,8 @@ namespace s8::scripting {
     bool is_games(const ModManifest &mod, const GameFileChange &change) {
       const auto target = game_folder / change.target;
       switch (change.kind) {
-      case GameFileKind::Append:
-        return size_of(target) == change.size;
+      case GameFileKind::Append: // a shared one goes after whatever other mods appended
+        return change.shared_file_id ? size_of(target) >= change.size : size_of(target) == change.size;
       case GameFileKind::Records:
         return records_now(mod, change) == RecordsState::Absent;
       case GameFileKind::Messages: { // any readable message file where every cell can be written
@@ -422,6 +492,25 @@ namespace s8::scripting {
       const auto target = game_folder / change.target, source = mod.directory / change.file;
       Applied entry{mod.id, change.target, change.kind, change.size, {}, change.index};
       std::error_code error;
+      if (change.kind == GameFileKind::Append && change.shared_file_id) {
+        const auto before = size_of(target);
+        const auto base = aligned_like(before, change.size);
+        entry.size = before; // taking it off cuts the file back to here
+        bool done = false;
+        {
+          std::ofstream pad(target, std::ios::binary | std::ios::app);
+          constexpr char zeros[16]{};
+          done = pad && pad.write(zeros, static_cast<std::streamsize>(base - before)) && pad.flush();
+        }
+        done = done && (change.unpacked_size ? append_lz4(target, source, change) : append_file(target, source)) &&
+               size_of(target) == base + append_length(mod, change);
+        if (!done) {
+          fs::resize_file(target, before, error);
+          return std::nullopt;
+        }
+        entry.append_md5 = change.md5;
+        return entry;
+      }
       if (change.kind == GameFileKind::Append) {
         if (change.unpacked_size) {
           const fs::path temporary = target.wstring() + L".s8append-" + std::to_wstring(GetCurrentProcessId());
@@ -461,7 +550,7 @@ namespace s8::scripting {
       }
       if (change.kind == GameFileKind::Records) {
         // The removal later works from this copy, even if the mod folder is gone.
-        const auto records = read_bytes(source);
+        const auto records = mod_records(mod, change);
         if (error || !records || !write_bytes(game_folder / backup, *records) ||
             !edit_game_records(change.target, change.index, *records, true))
           return std::nullopt;
@@ -546,6 +635,7 @@ namespace s8::scripting {
     replaced_game_files.clear();
     game_folder = game;
     auto applied = load_applied();
+    active_applied = &applied;
     const auto mods = enabled_mods();
     const auto wanted = [&](const Applied &entry) {
       const auto mod = std::ranges::find(mods, entry.mod, &ModManifest::id);
@@ -565,6 +655,36 @@ namespace s8::scripting {
       }
     }
 
+    // Shared appends sit one after another. If one is no longer whole (one before it was
+    // taken off), take all of them off with those mods' records and put them back in order.
+    std::vector<fs::path> broken;
+    for (const auto &entry : applied) {
+      const auto mod = std::ranges::find(mods, entry.mod, &ModManifest::id);
+      if (entry.kind != GameFileKind::Append || mod == mods.end())
+        continue;
+      const auto change = std::ranges::find_if(mod->game_files, [&](const GameFileChange &c) {
+        return c.kind == GameFileKind::Append && c.target == entry.target && c.shared_file_id;
+      });
+      if (change != mod->game_files.end() && !is_ours(*mod, *change) && std::ranges::find(broken, entry.target) == broken.end())
+        broken.push_back(entry.target);
+    }
+    for (const auto &target : broken) {
+      std::vector<std::string> owners;
+      for (const auto &entry : applied)
+        if (entry.kind == GameFileKind::Append && entry.target == target)
+          owners.push_back(entry.mod);
+      for (auto it = applied.begin(); it != applied.end();) {
+        const bool owned = std::ranges::find(owners, it->mod) != owners.end() &&
+                           ((it->kind == GameFileKind::Append && it->target == target) || it->kind == GameFileKind::Records);
+        if (owned && restore(*it))
+          it = applied.erase(it);
+        else
+          ++it;
+      }
+      log(target.wstring() + L" 의 공유 덧붙이기를 모두 되돌리고 차례대로 다시 붙입니다.");
+      save_applied(applied);
+    }
+
     std::uint32_t backgrounds = 0;
     for (const auto &mod : mods) {
       if (mod.game_files.empty())
@@ -574,7 +694,8 @@ namespace s8::scripting {
       bool usable = true;
       for (const auto &change : mod.game_files) {
         // Records (or message cells) from several mods share one file; any other change owns its file.
-        const bool shared = change.kind == GameFileKind::Records || change.kind == GameFileKind::Messages;
+        const bool shared = change.kind == GameFileKind::Records || change.kind == GameFileKind::Messages ||
+                            (change.kind == GameFileKind::Append && change.shared_file_id);
         const auto owner = std::ranges::find_if(applied, [&](const Applied &a) {
           return a.target == change.target && (a.mod == mod.id || a.kind != change.kind || !shared);
         });
@@ -644,6 +765,7 @@ namespace s8::scripting {
       save_applied(applied);
       backgrounds = std::max(backgrounds, mod.background_count);
     }
+    active_applied = nullptr;
     return backgrounds;
   }
 

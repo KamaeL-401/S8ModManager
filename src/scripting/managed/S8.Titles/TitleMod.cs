@@ -269,6 +269,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterSchemeWorkshop();
         RegisterSchemeResearch();
         RegisterSchemeOperations();
+        RegisterNightBackgrounds();
         AddMenu(MenuSurface.TitleEdit, "이상위명 편집", OpenIdealEditor);
         World.MonthChanged += RefreshOtherOfficerTitles;
         World.MonthChanged += RequestSpyReport;
