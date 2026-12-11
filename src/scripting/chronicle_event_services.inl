@@ -164,7 +164,7 @@ std::byte *mod_chronicle_event(std::byte *game, std::size_t slot) {
 }
 
 bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition, bool *occupied = nullptr) {
-  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  auto *header = text_table_header();
   if (!header)
     return false;
   const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);

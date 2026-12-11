@@ -139,49 +139,6 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
   return 0;
 }
 
-// 밤 도시에서 출진을 돌리는 동안 도시 화면(위 정보 띠·왼쪽 판·시설 아이콘과 메뉴)을 감춘다. 비책 연출·요격 창 위에
-// 시설 아이콘이 떠 있었다(12-11). 감출 때의 표시 값을 적어 두었다가 출진을 마치면 그대로 되돌린다.
-class CityScreenHidden {
-public:
-  void hide() {
-    if (hidden_)
-      return;
-    hidden_ = true;
-    void *in_game = council_room_in_game();
-    if (!in_game)
-      return;
-    if (void *screen = council_city_screen(in_game)) {
-      for (std::size_t i = 0; i < council_city_info_parts.size(); ++i)
-        if (void *part = native_field<void *>(screen, council_city_info_parts[i]))
-          info_[i] = {part, native_field<std::uint32_t>(part, 0x40)};
-      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x15783D0)(screen, false);
-    }
-    void *city_layout = native_field<void *>(in_game, 0xBB8);
-    for (std::size_t i = 0; city_layout && i < facilities_.size(); ++i)
-      if (void *facility = native_field<void *>(city_layout, 0x210 + i * sizeof(void *))) {
-        facilities_[i] = {facility, native_field<std::uint32_t>(facility, 0x40)};
-        set_facility_menu_visible(facility, false);
-      }
-  }
-  ~CityScreenHidden() {
-    for (const auto &[part, flags] : info_)
-      if (part) {
-        reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(part, 0)[0x108 / 8])(part, (flags & 1) != 0);
-        native_field<std::uint32_t>(part, 0x40) = flags;
-      }
-    for (const auto &[facility, flags] : facilities_)
-      if (facility) {
-        set_facility_menu_visible(facility, (flags & 1) != 0);
-        native_field<std::uint32_t>(facility, 0x40) = flags;
-      }
-  }
-
-private:
-  bool hidden_ = false;
-  std::array<std::pair<void *, std::uint32_t>, 4> info_{};
-  std::array<std::pair<void *, std::uint32_t>, 10> facilities_{};
-};
-
 void execute_pending_march(bool privileged_only) {
   CityScreenHidden city_screen;
   if (march_executing.test_and_set(std::memory_order_acquire))

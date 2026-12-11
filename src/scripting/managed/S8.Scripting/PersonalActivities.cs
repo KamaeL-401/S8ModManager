@@ -96,6 +96,10 @@ public sealed partial class GameWorld
 
     public unsafe void RequestPlayerReady() => Native.Call(Operation.RequestPlayerReady);
 
+    // 모드 창을 이어 띄우는 동안 원작 도시 사건이 끼어들지 못하게 한다. 켜기는 PlayerReady 처리기 안에서 부른다.
+    // 끝나면(실패해도) 반드시 false 로 푼다.
+    public unsafe void HoldCityEvents(bool hold) => Native.Call(Operation.HoldCityEvents, hold ? 1UL : 0UL);
+
     // Only inside MarchStarting: for this march a reinforcing unit brings at most soldiersPerUnit and at most
     // units of them come in all, on the defender's side, the attacker's or both.
     // How many more soldiers (percent, 0..100) the units of a force's officers may hold, up to 30000; null

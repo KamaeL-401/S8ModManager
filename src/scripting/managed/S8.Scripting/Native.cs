@@ -275,7 +275,8 @@ internal enum Operation
     SceneDuel,
     OfficerFate,
     PredictAlliance,
-    SetNightPicture
+    SetNightPicture,
+    HoldCityEvents
 }
 
 [StructLayout(LayoutKind.Sequential)]

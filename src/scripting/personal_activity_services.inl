@@ -370,6 +370,8 @@ void raise_player_ready(std::uintptr_t top_vtable) {
 using CommandStep = std::uint64_t (*)(void *, void *, void *, void *);
 std::uint64_t city_command_main_step(void *state, void *second, void *third, void *fourth) {
   const auto result = reinterpret_cast<CommandStep>(city_command_main_hook.original)(state, second, third, fourth);
+  // 판을 만들거나 불러올 때 글자를 쓰는 곳은 표가 실리기 전에 불려 옮겨 싣지 못한다. 도시 화면에서 한 번 옮겨 싣는다.
+  text_table_header();
   raise_player_ready(0x26CF258); // UserPersonalPhaseGameState
   return result;
 }
@@ -667,11 +669,72 @@ void leave_petition_row() {
   reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x167C1F0)(menu, 0);
 }
 
+// 밤 도시에서 출진을 돌리는 동안 도시 화면(위 정보 띠·왼쪽 판·시설 아이콘과 메뉴)을 감춘다. 비책 연출·요격 창 위에
+// 시설 아이콘이 떠 있었다(12-11). 감출 때의 표시 값을 적어 두었다가 출진을 마치면 그대로 되돌린다.
+class CityScreenHidden {
+public:
+  void hide() {
+    if (hidden_)
+      return;
+    hidden_ = true;
+    void *in_game = council_room_in_game();
+    if (!in_game)
+      return;
+    if (void *screen = council_city_screen(in_game)) {
+      for (std::size_t i = 0; i < council_city_info_parts.size(); ++i)
+        if (void *part = native_field<void *>(screen, council_city_info_parts[i]))
+          info_[i] = {part, native_field<std::uint32_t>(part, 0x40)};
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x15783D0)(screen, false);
+    }
+    void *city_layout = native_field<void *>(in_game, 0xBB8);
+    // 판만 숨기면 게임이 도시 화면을 다시 채울 때(0x1611150) 도로 보여 지도 위에 시설 아이콘이 남았다(12-12).
+    // 게임의 「도시 화면 숨김」(0x16111E0: 주인 +0x261 을 세우고 다시 채움)으로 숨긴다.
+    // 판 상태는 숨기기 전에 적어 둔다(숨긴 뒤에 적으면 되돌릴 때도 숨은 채로 남는다).
+    for (std::size_t i = 0; city_layout && i < facilities_.size(); ++i)
+      if (void *facility = native_field<void *>(city_layout, 0x210 + i * sizeof(void *)))
+        facilities_[i] = {facility, native_field<std::uint32_t>(facility, 0x40)};
+    if (city_layout) {
+      layout_ = city_layout;
+      layout_hidden_ = native_field<std::uint8_t>(city_layout, 0x261);
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x16111E0)(city_layout, true);
+    }
+    for (const auto &[facility, flags] : facilities_)
+      if (facility)
+        set_facility_menu_visible(facility, false);
+  }
+  ~CityScreenHidden() {
+    for (const auto &[part, flags] : info_)
+      if (part) {
+        reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(part, 0)[0x108 / 8])(part, (flags & 1) != 0);
+        native_field<std::uint32_t>(part, 0x40) = flags;
+      }
+    if (layout_)
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x16111E0)(layout_, layout_hidden_ != 0);
+    for (const auto &[facility, flags] : facilities_)
+      if (facility) {
+        set_facility_menu_visible(facility, (flags & 1) != 0);
+        native_field<std::uint32_t>(facility, 0x40) = flags;
+      }
+  }
+
+private:
+  bool hidden_ = false;
+  void *layout_ = nullptr;
+  std::uint8_t layout_hidden_ = 0;
+  std::array<std::pair<void *, std::uint32_t>, 4> info_{};
+  std::array<std::pair<void *, std::uint32_t>, 10> facilities_{};
+};
+
+// 도시 화면에서 연 지도(인공지능 전역의 진영 지도 등)는 시설 아이콘이 지도 위에 남았다(12-12).
+// 지도가 닫힐 때까지 도시 화면을 감췄다가 되돌린다.
+std::unique_ptr<CityScreenHidden> map_city_screen;
+
 void *map_copy(const MapCallable *self, void *where) { return new (where) MapCallable(*self); }
 void map_call(MapCallable *self, void *) {
   if (!self->cities)
     return;
   show_council_menu(true);
+  map_city_screen.reset();
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x9F3C0)(self->cities);
   delete[] static_cast<std::byte *>(self->cities);
   self->cities = nullptr;
@@ -703,6 +766,9 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
     if (over_council_menu)
       show_council_menu(false);
     {
+      CityScreenHidden city_screen;
+      if (!over_council_menu)
+        city_screen.hide();
       const DispatchYield yield;
       reinterpret_cast<void (*)(void *)>(module + 0x1783AA0)(list);
     }
@@ -722,6 +788,10 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
 
   if (over_council_menu)
     show_council_menu(false);
+  else {
+    map_city_screen = std::make_unique<CityScreenHidden>();
+    map_city_screen->hide();
+  }
   alignas(16) std::array<void *, 8> function{};
   function[7] = new (function.data()) MapCallable{map_vtable, list};
 
@@ -1321,10 +1391,10 @@ void turning_point_effect_update(void *instance, void *time) {
   for (std::size_t next = 0; next < queue.size() && GetTickCount64() - started < (packed ? 1500u : 200u); ++next) {
     const Node node = queue[next];
     const std::byte *block[0x80];
-    std::size_t size = sizeof(block);
-    while (size >= 0x40 && !guarded_copy(block, node.object, size))
-      size /= 2;
-    if (size < 0x40)
+    // 주소처럼 보이는 값은 먼저 VirtualQuery 로 걸러 낸다. 잡히는 예외라도 예외 관찰기가
+    // 그때마다 기록과 덤프를 남겨(12-12 fault-…065655.dmp) 연출이 끊기므로 읽기 전에 거른다.
+    const std::size_t size = (std::min)(sizeof(block), readable_bytes(node.object)) & ~std::size_t{7};
+    if (size < 0x40 || !guarded_copy(block, node.object, size))
       continue;
     for (std::size_t offset = 0; offset + 8 <= size; offset += 8) {
       const auto *value = block[offset / 8];
@@ -1476,9 +1546,13 @@ struct TurningPointCallable {
 void *turning_point_copy(const TurningPointCallable *self, void *where) {
   return new (where) TurningPointCallable(*self);
 }
+// 도시 화면에서 띄운 연출(인공지능 전역 등) 위에 시설 아이콘이 남았다(12-12). 연출이 닫힐 때까지 도시 화면을 감춘다.
+std::unique_ptr<CityScreenHidden> turning_point_city_screen;
+
 void turning_point_call(TurningPointCallable *self, void *) {
   if (!std::exchange(self->open, false))
     return;
+  turning_point_city_screen.reset();
   return_turning_point_text();
   hide_council_proceed_for_sequence(false);
   if (self->over_council_menu)
@@ -1535,7 +1609,7 @@ const void *const turning_point_vtable[] = {
 int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_t *description,
                        std::size_t description_chars, std::int32_t token, bool over_council_menu) {
   const auto module = native_ui_module;
-  auto *table = *reinterpret_cast<std::byte **>(module + 0x2C64390);
+  auto *table = text_table_header();
   void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
   if (!table || native_field<std::uint8_t>(table, 0xC) != 1 || native_field<std::uint8_t>(table, 0x14) != 0 ||
       native_field<std::uint16_t>(table, 0xA) != sizeof(std::uint32_t))
@@ -1621,6 +1695,9 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
       show_council_menu(false);
     hide_council_proceed_for_sequence(true); // 진행 단추가 연출 위에 남지 않게
     {
+      CityScreenHidden city_screen;
+      if (!over_council_menu)
+        city_screen.hide();
       const DispatchYield yield;
       // The small notices (fame gained, bandits sighted...) scroll on their own while the game goes on, so
       // a sequence started now would play over them or ahead of them. 0x1D11760 is the game's own wait: when
@@ -1646,6 +1723,10 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
   alignas(16) std::array<void *, 8> function{};
   if (over_council_menu)
     show_council_menu(false);
+  else {
+    turning_point_city_screen = std::make_unique<CityScreenHidden>();
+    turning_point_city_screen->hide();
+  }
   hide_council_proceed_for_sequence(true); // 진행 단추가 연출 위에 남지 않게
   function[7] = new (function.data()) TurningPointCallable{turning_point_vtable, true, token, over_council_menu};
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0xCEBB0)(
@@ -1672,6 +1753,15 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       return static_cast<int>(Status::InvalidApi);
     player_ready_requested.store(true, std::memory_order_release);
     return 0;
+  }
+  if (operation == Operation::HoldCityEvents) {
+    if (data || bytes || target > 1)
+      return static_cast<int>(Status::InvalidApi);
+    if (target)
+      push_city_hold();
+    else
+      city_hold_wanted.store(false, std::memory_order_release);
+    return 1;
   }
   if (operation == Operation::SetForceUnitCapacity) {
     const auto force = target & 0xFF, percent = target >> 8;

@@ -72,8 +72,124 @@ std::byte *allocate_free_region(std::uintptr_t low, std::uintptr_t high, std::si
   return nullptr;
 }
 
+// ── 옮겨 실은 공용 글자 표 ──
+// 칸 값이 표 시작에서의 u32 거리라 우리 글자는 표 뒤 4GB 안에 있어야 하는데, 그 범위를 게임 힙이 거의 다
+// 채워 판에 따라 자리를 못 얻었다(12-12, 신병종 이름이 빈 칸). 그래서 머리부터 칸 목록까지와 모든 글자를
+// 새 묶음에 베끼고 뒤에 우리 몫의 빈 칸을 붙인 뒤 [2C64390] 을 새 머리로 돌린다. 게임은 묶음을 [2C64348]
+// 파일 객체로 해제하고 머리는 0 으로 비우기만 하므로(1716630) 새 묶음을 해제하지 않는다. 다른 스레드가
+// 쥔 옛 머리도 옛 묶음이 그대로 있어 읽힌다. 이미 다른 모드가 바꾼 칸의 글자도 함께 베낀다.
+// 새 묶음은 옛 묶음 바로 아래에 둔다: 표 위쪽 힙에 자리를 받는 다른 코드(도시 모듈 이름)도 계속 닿는다.
+std::byte *relocated_text_header{};
+std::byte *relocated_text_arena{}, *relocated_text_arena_end{};
+constexpr std::size_t relocated_text_arena_bytes = 0x40000;
+constexpr std::size_t max_text_chars = 0x8000;
+
+// 칸이 가리키는 글자 길이(끝 0 제외). 읽을 수 없으면 SIZE_MAX.
+std::size_t guarded_text_length(const wchar_t *text) {
+  __try {
+    return wcsnlen(text, max_text_chars);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return SIZE_MAX;
+  }
+}
+
+std::byte *relocate_text_table(std::byte *header) {
+  const auto count = read_native<std::uint16_t>(header + 8).value_or(0);
+  const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
+  const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
+  if (!count || stride < 4 || !table_offset)
+    return nullptr;
+  std::byte *table = header + table_offset;
+  const std::size_t head_bytes = table_offset + std::size_t{count} * stride;
+  // 글자를 모으며 새 거리를 매긴다(같은 글자를 가리키는 칸은 한 번만 베낀다).
+  std::vector<std::byte> strings;
+  std::unordered_map<std::uint32_t, std::uint32_t> moved;
+  std::vector<std::uint32_t> offsets(count);
+  const std::size_t strings_start = (head_bytes + 1) & ~std::size_t{1};
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto offset = read_native<std::uint32_t>(table + i * stride).value_or(0);
+    if (!offset)
+      continue;
+    if (const auto found = moved.find(offset); found != moved.end()) {
+      offsets[i] = found->second;
+      continue;
+    }
+    const auto *text = reinterpret_cast<const wchar_t *>(table + offset);
+    const auto length = guarded_text_length(text);
+    if (length == SIZE_MAX)
+      continue; // 읽을 수 없는 칸은 비운다.
+    const auto at = static_cast<std::uint32_t>(strings_start - table_offset + strings.size());
+    const auto bytes = (length + 1) * sizeof(wchar_t);
+    strings.resize(strings.size() + bytes);
+    std::memcpy(strings.data() + strings.size() - bytes, text, bytes);
+    moved.emplace(offset, at);
+    offsets[i] = at;
+  }
+  const std::size_t total = strings_start + strings.size() + relocated_text_arena_bytes;
+  const auto origin = reinterpret_cast<std::uintptr_t>(header);
+  // 묶음은 1.7GB 쯤 되는 힙 덩어리 안에 있다. 그 아래를 영역 목록으로 훑으면 끝나지 않아 게임이 멈췄다(12-12),
+  // 64MB 간격의 자리를 3GB 아래까지 바로 잡아 본다(차 있으면 곧바로 실패한다).
+  std::byte *block = nullptr;
+  constexpr std::uintptr_t step = 0x4000000;
+  for (std::uintptr_t distance = step; !block && distance <= 0xC0000000 && distance < origin; distance += step)
+    block = static_cast<std::byte *>(VirtualAlloc(reinterpret_cast<void *>((origin - distance) & ~std::uintptr_t{0xFFFF}),
+                                                  total, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!block)
+    block = static_cast<std::byte *>(VirtualAlloc(nullptr, total, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!block)
+    return nullptr;
+  for (std::size_t i = 0; i < table_offset; ++i)
+    block[i] = read_native<std::byte>(header + i).value_or(std::byte{});
+  for (std::size_t i = 0; i < count; ++i) {
+    std::memcpy(block + table_offset + i * stride, &offsets[i], sizeof(std::uint32_t));
+    for (std::size_t k = 4; k < stride; ++k)
+      block[table_offset + i * stride + k] = read_native<std::byte>(table + i * stride + k).value_or(std::byte{});
+  }
+  std::memcpy(block + strings_start, strings.data(), strings.size());
+  relocated_text_arena = block + strings_start + strings.size();
+  relocated_text_arena_end = block + total;
+  log_trait(L"[글자 표] 옮겨 실음: 칸 " + std::to_wstring(count) + L", 글자 " + std::to_wstring(moved.size()));
+  return block;
+}
+
+// 공용 글자 표 머리. 처음 부를 때(그리고 게임이 표를 다시 읽었을 때) 옮겨 싣는다. 글자를 써 넣는 곳은
+// 표 시작을 이 머리로 계산해야 우리 빈 칸을 쓸 수 있다.
+std::byte *text_table_header() {
+  static std::mutex mutex;
+  std::lock_guard lock(mutex);
+  auto **global = reinterpret_cast<std::byte **>(native_ui_module + 0x2C64390);
+  auto *header = read_native<std::byte *>(global).value_or(nullptr);
+  if (!header || header == relocated_text_header)
+    return header;
+  static std::byte *failed_header{};
+  if (header == failed_header)
+    return header;
+  auto *block = relocate_text_table(header);
+  if (!block) {
+    failed_header = header;
+    log_trait(L"[글자 표] 옮겨 싣지 못해 원래 표를 씁니다.");
+    return header;
+  }
+  relocated_text_header = block;
+  InterlockedExchangePointer(reinterpret_cast<void *volatile *>(global), block);
+  return block;
+}
+
 // 글자 표 시작보다 뒤, 4GB 안쪽에 글자를 둘 자리를 잡는다(위치가 u32 라서).
 std::byte *soldier_type_text_storage(std::byte *table, std::size_t bytes) {
+  // 옮겨 실은 표면 붙여 둔 빈 칸에서 떼어 준다.
+  if (relocated_text_header &&
+      table == relocated_text_header + read_native<std::uint32_t>(relocated_text_header + 0x10).value_or(0)) {
+    static std::mutex arena_mutex;
+    std::lock_guard lock(arena_mutex);
+    const auto aligned = (bytes + 7) & ~std::size_t{7};
+    if (relocated_text_arena && relocated_text_arena + aligned <= relocated_text_arena_end) {
+      auto *memory = relocated_text_arena;
+      relocated_text_arena += aligned;
+      return memory;
+    }
+    log_trait(L"[글자 표] 붙여 둔 빈 칸이 모자랍니다.");
+  }
   const auto origin = reinterpret_cast<std::uintptr_t>(table);
   const auto high = origin + 0xFFFF0000;
   // 표 위 4GB 는 게임 힙이 거의 다 채우고 있어 64KB 빈 영역이 없을 때가 많다. 같은 힙에서 받은 조각이
@@ -111,7 +227,7 @@ std::byte *soldier_type_text_storage(std::byte *table, std::size_t bytes) {
 
 void ensure_soldier_type_names() {
   std::lock_guard lock(soldier_type_text_mutex);
-  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  auto *header = text_table_header();
   if (!header)
     return;
   const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
@@ -140,6 +256,10 @@ void ensure_soldier_type_names() {
     starts[4 + i] = texts.size();
     texts.append(extra_soldier_type_descriptions[i]).push_back(L'\0');
   }
+  // 자리를 못 얻은 표는 다시 찾지 않는다. 실패한 채로 목록이 불릴 때마다 힙 할당과 영역 훑기를 되풀이해
+  // 한 판에 1900번 넘게 돌며 랙이 걸렸다(12-12).
+  if (soldier_type_text_table == table && !soldier_type_text_block)
+    return;
   if (soldier_type_text_table != table || !soldier_type_text_block) {
     soldier_type_text_block = soldier_type_text_storage(table, texts.size() * sizeof(wchar_t));
     soldier_type_text_table = table;
@@ -179,7 +299,7 @@ std::byte *wind_surname_text_block{};
 
 void ensure_wind_surnames() {
   std::lock_guard lock(soldier_type_text_mutex);
-  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  auto *header = text_table_header();
   if (!header)
     return;
   const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
@@ -322,7 +442,7 @@ bool point_soldier_sites(std::byte *world) {
 void ensure_own_soldier_type_names() {
   static std::byte *names_table{};
   static std::byte *names_block{};
-  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  auto *header = text_table_header();
   if (!header)
     return;
   const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);

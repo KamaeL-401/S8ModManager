@@ -446,7 +446,10 @@ namespace s8::scripting {
     PredictAlliance,
     // 밤 그림 등록. target = 그림 번호(1~255) | 밤 그림의 root.rdb 키 << 8 (키 0 은 지움).
     // 도시가 밤이면 그 그림(배경 자기 그림이나 다른 모드가 고른 그림) 대신 밤 그림을 보인다.
-    SetNightPicture
+    SetNightPicture,
+    // 도시 사건 보류. target 1 = 도시 상태 위에 대기 상태를 얹어 원작 도시 사건이 끼어들지 못하게 한다
+    // (모드 처리기 안, 게임 논리 스레드에서), 0 = 푼다(대기 상태가 맨 위가 될 때 빠진다).
+    HoldCityEvents
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

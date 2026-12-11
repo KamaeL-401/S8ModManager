@@ -404,23 +404,42 @@ public sealed partial class TitleMod
         SaveCampaigns(state);
         foreach (var notice in notices)
             EventEffects.Say(World, MessengerOfficer, notice);
+        // 전역 연출부터 마지막 진영 지도까지 원작 도시 사건이 끼어들지 못하게 한다(12-12 사용자 지시).
+        if (camps.Count > 0)
+            World.HoldCityEvents(true);
         ShowAiCampaigns(camps);
     }
 
     // 인공지능 선포(12-10 결정 5): 전역 연출 → 전령 대사 → 전역 대응(회유·참전) → 진영 지도. 여럿이면 차례로.
+    // 다 끝나거나 한 단계가 실패하면 도시 사건 보류를 푼다(안 풀면 도시 화면이 멈춘다).
     private void ShowAiCampaigns(Queue<CampaignRecord> camps)
     {
         if (!camps.TryDequeue(out var campaign))
+        {
+            World.HoldCityEvents(false);
             return;
-        void Next() => Guard("전역 알림", () => ShowAiCampaigns(camps));
-        void After() => Guard("전역 알림", () =>
+        }
+        void Step(System.Action action) => Guard("전역 알림", () =>
+        {
+            try { action(); }
+            catch
+            {
+                World.HoldCityEvents(false);
+                throw;
+            }
+        });
+        void Next() => Step(() => ShowAiCampaigns(camps));
+        void After() => Step(() =>
         {
             EventEffects.Say(World, MessengerOfficer, CampaignAnnouncement(campaign));
             OpenCampaignResponse(campaign, () => ShowCampaignCamps(LiveCampaign(campaign) ?? campaign, overCouncilMenu: false, Next));
         });
-        SetCampaignSoldiers();
-        if (!World.ShowActivation(CampaignTitle(), "전역", "", closed: After, soldiers: true))
-            After();
+        Step(() =>
+        {
+            SetCampaignSoldiers();
+            if (!World.ShowActivation(CampaignTitle(), "전역", "", closed: After, soldiers: true))
+                After();
+        });
     }
 
     // 전역 연출의 창병 그림(campaign-soldiers.g1t, tools/scheme-title/build_campaign_soldiers.py). 이름 앞의

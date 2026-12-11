@@ -1473,6 +1473,55 @@ void push_council_guard() {
   leave_council_step_under_canvas(true);
 }
 
+// 도시 사건 보류(HoldCityEvents): 모드가 도시 화면에서 이어 띄우는 창들(전역 연출 → 대사 → 전역 대응 →
+// 진영 지도) 사이에 도시 상태가 다시 맨 위가 되면 원작 도시 사건이 끼어들어 다음 창을 밀어낸다(12-12,
+// 전역 대응 뒤 회유 사건이 돌고 진영 지도가 안 뜸). 평정 가림과 같은 대기 상태를 도시 상태 위에 얹어 둔다.
+// 모드 창의 상태는 그 위에 쌓인다. 풀면 대기 상태가 맨 위가 될 때 스스로 빠진다.
+std::array<std::uintptr_t, 21> city_hold_methods{};
+void *city_hold = nullptr;
+std::atomic<bool> city_hold_wanted{false};
+
+void city_hold_update(void *self) {
+  if (city_hold_wanted.load(std::memory_order_acquire))
+    return;
+  void *manager = state_manager();
+  const auto count = native_field<std::size_t>(manager, 0x10);
+  if (!count || native_field<void **>(manager, 0x20)[count - 1] != self)
+    return;
+  // 지도가 닫히는 프레임에 한 빼기 요청은 받아들여지지 않고 대기 상태가 남아 도시가 멈췄다(12-12). 그래서 빠질 때까지
+  // (city_hold_exit 가 비울 때까지) 대기열이 빌 때마다 다시 요청한다. 대기열이 차 있으면 겹쳐 빼지 않게 기다린다.
+  if (city_hold == self && native_field<std::size_t>(manager, 0x30) == 0)
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0xF150)(manager);
+}
+
+void city_hold_exit(void *self) {
+  if (city_hold == self)
+    city_hold = nullptr;
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0xD90D0)(self);
+}
+
+// 게임 논리 스레드(모드 처리기 안)에서 부른다.
+void push_city_hold() {
+  city_hold_wanted.store(true, std::memory_order_release);
+  if (city_hold)
+    return;
+  const auto *original = reinterpret_cast<const std::uintptr_t *>(native_ui_module + 0x268EEF0);
+  std::copy_n(original - 1, city_hold_methods.size(), city_hold_methods.begin());
+  city_hold_methods[1 + 3] = reinterpret_cast<std::uintptr_t>(&city_hold_exit);
+  city_hold_methods[1 + 6] = reinterpret_cast<std::uintptr_t>(&city_hold_update);
+  void *manager = state_manager();
+  std::uint64_t forever = ~std::uint64_t{} >> 1;
+  alignas(16) std::array<void *, 8> no_callback{};
+  reinterpret_cast<void (*)(void *, void *, void *, void *)>(native_ui_module + 0x5B3DD0)(
+      manager, nullptr, &forever, no_callback.data());
+  const auto queued = native_field<std::size_t>(manager, 0x30);
+  if (!queued)
+    return;
+  void *state = native_field<void *>(native_field<std::byte *>(manager, 0x40) + (queued - 1) * 16, 8);
+  native_field<const std::uintptr_t *>(state, 0) = city_hold_methods.data() + 1;
+  city_hold = state;
+}
+
 // The overlay over one of our dialogs has no layout of the city or the title to drive it: the dialog's own
 // update (0x28B10) does, every frame.
 //

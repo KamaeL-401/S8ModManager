@@ -32,7 +32,7 @@ std::byte *scene_storage{}, *scene_storage_bank{};
 constexpr std::uint16_t last_scene_event = 1150;
 
 std::uint32_t *scene_title_cell(std::uint16_t event) {
-  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  auto *header = text_table_header();
   if (!header)
     return nullptr;
   const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
@@ -444,7 +444,7 @@ std::unordered_map<std::wstring, std::uint32_t> scene_title_offsets;
 std::byte *scene_title_table{};
 
 std::uint32_t scene_title_offset(const std::wstring &title) {
-  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  auto *header = text_table_header();
   const auto table_offset = header ? read_native<std::uint32_t>(header + 0x10).value_or(0) : 0;
   if (!table_offset)
     return 0;

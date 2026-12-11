@@ -114,7 +114,7 @@
     },
     {
       "name": "파서",
-      "music": 9,
+      "music": 11,
       "neighbours": [25, 29, 30, 28],
       "kindFrom": 29,
       "statsFrom": 29,
@@ -122,7 +122,7 @@
     },
     {
       "name": "이릉",
-      "music": 10,
+      "music": 9,
       "neighbours": [28, 37],
       "kindFrom": 37,
       "statsFrom": 28,
