@@ -11,7 +11,7 @@
     {
       "name": "중산",
       "music": 5,
-      "neighbours": [3, 4],
+      "neighbours": [3, 4, 54, 9],
       "kindFrom": 4,
       "statsFrom": 4,
       "signboard": [216, 21, 24, 24]
@@ -27,7 +27,7 @@
     {
       "name": "감릉",
       "music": 5,
-      "neighbours": [54, 6],
+      "neighbours": [54, 6, 52],
       "kindFrom": 6,
       "statsFrom": 6,
       "signboard": [240, 32, 24, 24]
@@ -51,7 +51,7 @@
     {
       "name": "안정",
       "music": 7,
-      "neighbours": [22, 21, 59],
+      "neighbours": [22, 21, 59, 20],
       "kindFrom": 22,
       "statsFrom": 22,
       "signboard": [99, 37, 24, 24]
@@ -59,7 +59,7 @@
     {
       "name": "금성",
       "music": 7,
-      "neighbours": [24, 58],
+      "neighbours": [24, 58, 22],
       "kindFrom": 24,
       "statsFrom": 24,
       "signboard": [87, 35, 24, 24]
@@ -67,7 +67,7 @@
     {
       "name": "장가",
       "music": 11,
-      "neighbours": [49, 30],
+      "neighbours": [49, 30, 65],
       "kindFrom": 49,
       "statsFrom": 49,
       "signboard": [125, 154, 24, 24]
@@ -83,7 +83,7 @@
     {
       "name": "예장",
       "music": 8,
-      "neighbours": [47, 48, 64],
+      "neighbours": [47, 48, 64, 63],
       "kindFrom": 47,
       "statsFrom": 47,
       "signboard": [231, 154, 24, 24]
@@ -99,7 +99,7 @@
     {
       "name": "남해",
       "music": 8,
-      "neighbours": [63, 65, 62],
+      "neighbours": [63, 65, 62, 41],
       "kindFrom": 51,
       "statsFrom": 51,
       "signboard": [220, 191, 24, 24]
@@ -107,10 +107,41 @@
     {
       "name": "합포",
       "music": 8,
-      "neighbours": [51, 64],
+      "neighbours": [51, 64, 39],
       "kindFrom": 51,
       "statsFrom": 51,
       "signboard": [182, 195, 24, 24]
+    },
+    {
+      "name": "파서",
+      "music": 9,
+      "neighbours": [25, 29, 30, 28],
+      "kindFrom": 29,
+      "statsFrom": 29,
+      "signboard": [124, 108, 24, 24]
+    },
+    {
+      "name": "이릉",
+      "music": 10,
+      "neighbours": [28, 37],
+      "kindFrom": 37,
+      "statsFrom": 28,
+      "signboard": [172, 121, 24, 24]
     }
-  ]
+  ],
+  "roads": {
+    "addNative": [[16, 42], [33, 35], [35, 38], [21, 25], [26, 29]],
+    "removeNative": [[28, 37]],
+    "types": {
+      "가도": {"costPercent": 100, "maxUnits": 10},
+      "산길": {"costPercent": 135, "maxUnits": 7},
+      "수로": {"costPercent": 115, "maxUnits": 8},
+      "잔도": {"costPercent": 180, "maxUnits": 4}
+    },
+    "routes": {
+      "산길": [[21, 25], [25, 66], [28, 66], [9, 53], [60, 65], [39, 65], [41, 64], [62, 63], [21, 26], [25, 26], [27, 61], [49, 61], [30, 60], [49, 60], [25, 36], [9, 10], [10, 57]],
+      "수로": [[28, 67], [37, 67], [35, 38], [35, 37], [35, 47], [37, 47], [43, 47], [43, 44], [23, 44], [47, 48], [46, 51], [28, 30], [38, 47], [64, 65]],
+      "잔도": [[26, 29], [20, 25], [25, 29]]
+    }
+  }
 }

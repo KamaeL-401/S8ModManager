@@ -293,7 +293,7 @@ namespace s8::pungun::cities {
     m.owner = owner(city_at(r.r13, target));
     m.duration = static_cast<unsigned char>(r.r8);
   }
-  SpyMissions spy_snapshot(std::array<unsigned char, 14> *intel) {
+  SpyMissions spy_snapshot(std::array<unsigned char, 16> *intel) {
     std::lock_guard lock(guard);
     if (intel) {
       const auto forceBytes = force_city_array_bytes();
@@ -315,14 +315,14 @@ namespace s8::pungun::cities {
   }
   void read_spies(std::istream &in) {
     std::uint32_t header[2]{};
-    if (!in.read(reinterpret_cast<char *>(header), sizeof(header)) || header[0] != 0x31595053u || header[1] > 65536)
+    if (!in.read(reinterpret_cast<char *>(header), sizeof(header)) || header[0] != 0x31595053u || header[1] > 67536)
       return;
     SpyMissions list(header[1]);
     if (!list.empty() && !in.read(reinterpret_cast<char *>(list.data()), list.size() * sizeof(SpyMission)))
       return;
     for (auto &m : list) {
       if (m.month < 1 || m.officer < 1 || m.officer > 5200 || m.commander < 1 || m.commander > 5200 || m.force < 1 ||
-          m.force > 255 || m.target < 1 || m.target > 65 || m.origin < 1 || m.origin > 65 || m.duration < 0 ||
+          m.force > 255 || m.target < 1 || m.target > 67 || m.origin < 1 || m.origin > 67 || m.duration < 0 ||
           m.duration > 255 || m.completed < 0 || m.completed > 2 || m.progress < 0 || m.progress > 2000 ||
           m.notice < 0 || m.notice > 1 || m.logEntry < 0 || m.logEntry > 2 || m.credits < 0 || m.credits > 3)
         return;

@@ -41,7 +41,7 @@ Log write_log;
 std::atomic<double> travel_distance{};
 std::atomic<bool> distance_save_ready{};
 std::mutex distance_mutex;
-struct SaveSnapshot { double remainder; SpyMissions spies; std::array<unsigned char,14> intel{}; std::uint32_t night{}; bool dawn{}; TravelPlans plans; };
+struct SaveSnapshot { double remainder; SpyMissions spies; std::array<unsigned char,16> intel{}; std::uint32_t night{}; bool dawn{}; TravelPlans plans; };
 std::unordered_map<std::uintptr_t,SaveSnapshot> distance_snapshots;
 
 std::filesystem::path utf8_path(std::string_view text) {
@@ -83,7 +83,7 @@ void write_sidecar(const std::filesystem::path& game,const SaveSnapshot& snapsho
         file.write(reinterpret_cast<const char*>(&bits_size), 4);
         // Stage the extra cities' timers at the same instant as the pending missions.
         std::vector<unsigned char> forceCopy(force.begin(),force.end());
-        if (forceCopy.size() >= 255*16+14)
+        if (forceCopy.size() >= 255*16+16)
             std::copy(snapshot.intel.begin(),snapshot.intel.end(),forceCopy.begin()+255*16);
         file.write(reinterpret_cast<const char*>(forceCopy.data()), forceCopy.size());
         file.write(reinterpret_cast<const char*>(bits.data()), bits.size());
@@ -104,7 +104,7 @@ void write_sidecar(const std::filesystem::path& game,const SaveSnapshot& snapsho
         write_log("더한 도시 곁 파일을 바꾸지 못했습니다: " + error.message());
         return;
     }
-    write_log("더한 도시 곁 파일을 썼습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65번 비트 "
+    write_log("더한 도시 곁 파일을 썼습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65~67번 비트 "
         + std::to_string(nonzero(bits)) + "개): " + path.filename().string());
 }
 
@@ -139,7 +139,7 @@ void read_sidecar(const std::filesystem::path& game) {
                 const bool dawn = file.read(tag.data(), tag.size()) && tag == std::array{'D', 'W', 'N', '1'};
                 restore_night_month(date, dawn);
             }
-            write_log("더한 도시 곁 파일을 읽었습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65번 비트 "
+            write_log("더한 도시 곁 파일을 읽었습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65~67번 비트 "
                 + std::to_string(nonzero(bits)) + "개).");
             return;
         }

@@ -24,4 +24,7 @@ std::vector<CityDefinition> load_city_definitions(const std::filesystem::path& f
 // 둘이 돌아온 뒤 더한 도시를 다시 잇고 채운다.
 bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> definitions, const Log& log);
 
+// cities.json 「addNative」로 새로 이은 원래 도시끼리의 길인지(순서 무관).
+bool added_native_road(int a, int b);
+
 } // namespace s8::pungun::cities

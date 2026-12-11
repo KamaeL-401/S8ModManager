@@ -10,7 +10,7 @@
 
 namespace travel {
 constexpr int luoyang = 18;
-MapController prepare(const fs::path&, int, int, int, const std::array<bool, 66>&, const std::vector<TravelOfficer>&, unsigned);
+MapController prepare(const fs::path&, int, int, int, const std::array<bool,68>&, const std::vector<TravelOfficer>&, unsigned);
 void farewell(bool);
 extern std::atomic<int> talkTo;
 int reached();
@@ -26,7 +26,7 @@ static void check(bool result, const char* failure) {
 // Exercise the callbacks registered with the manager, using deployed travel assets.
 // 재야 장수가 이웃 도시로 떠나고, 주인공이 불러 만나면 교류를 부탁한다.
 static void check_travellers(const std::filesystem::path& root) {
-    std::array<bool, 66> cities; cities.fill(true); cities[0] = false;
+    std::array<bool,68> cities; cities.fill(true); cities[0] = false;
     std::vector<travel::TravelOfficer> people;
     for (int i = 0; i < 64; ++i) people.push_back({100 + i, i + 1, i % 3 == 0});
     auto controller = travel::prepare(root, 49, 565, 18, cities, people, 7);
@@ -67,7 +67,7 @@ static void check_outing(const std::filesystem::path& root) {
     field.load(roads);
     const auto start = field.xyz.at(field.gates.at(49));
     const auto target = field.xyz.at(field.gates.at(travel::luoyang));
-    auto controller = [&] { std::array<bool, 66> cities; cities.fill(true); cities[0] = false; return travel::prepare(root, 49, 565, 18, cities, {}, 1); }();
+    auto controller = [&] { std::array<bool,68> cities; cities.fill(true); cities[0] = false; return travel::prepare(root, 49, 565, 18, cities, {}, 1); }();
     ComPtr<ID3D11Device> device;
     HRESULT result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
         nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, nullptr);

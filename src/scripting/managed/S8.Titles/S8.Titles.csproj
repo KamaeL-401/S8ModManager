@@ -70,6 +70,10 @@
     <None Include="$(ModRoot)src\mods\S8.Pungun.Cities\map\*.g1t;$(ModRoot)src\mods\S8.Pungun.Cities\map\*.json" Link="map\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(TravelDataDir)\travel\*.bin;$(TravelDataDir)\travel\*.mesh;$(TravelDataDir)\travel\*.bc" Link="travel\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(TravelDataDir)\map-test\*" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The expansion only replaces four files from the original 3D bake. -->
+    <None Remove="$(TravelDataDir)\travel\roads.bin;$(TravelDataDir)\map-test\campaign.s8map;$(TravelDataDir)\map-test\roads.layer;$(TravelDataDir)\map-test\roads.grid" />
+    <None Include="$(TravelDataDir)\wind67\travel\roads.bin" Link="travel\roads.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(TravelDataDir)\wind67\map-test\*" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <CitySources Include="$(ModRoot)src\mods\S8.Pungun.Cities\*.cpp;$(ModRoot)src\mods\S8.Pungun.Cities\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\*.inl;$(ModRoot)src\mods\S8.Pungun.Cities\*.vcxproj" />
     <TravelSources Include="$(ModRoot)src\mods\S8.Pungun.Travel\*.cpp;$(ModRoot)src\mods\S8.Pungun.Travel\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\mid_hook.*;$(ModRoot)src\mods\S8.Pungun.Cities\city_expansion.*;$(ModRoot)tools\wind-travel\build.cmd" />
   </ItemGroup>
@@ -80,6 +84,7 @@
     <Exec Command="&quot;$(ModRoot)tools\wind-travel\build.cmd&quot;" />
   </Target>
   <Target Name="CheckTravelData" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(TravelDataDir)\wind67\travel\roads.bin') Or !Exists('$(TravelDataDir)\wind67\map-test\campaign.s8map') Or !Exists('$(TravelDataDir)\wind67\map-test\roads.layer') Or !Exists('$(TravelDataDir)\wind67\map-test\roads.grid')" Text="Build the 67-city map with python tools/wind-travel/expand67.py first." />
     <Error Condition="!Exists('$(TravelDataDir)\map-test\campaign.s8map') Or !Exists('$(TravelDataDir)\travel\roads.bin') Or !Exists('$(TravelDataDir)\travel\field.bin')" Text="TravelDataDir must contain the prepared map-test and travel assets." />
   </Target>
 </Project>

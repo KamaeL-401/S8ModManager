@@ -33,7 +33,7 @@ struct Traveller {
     unsigned roll(unsigned sides){dice=dice*1664525u+1013904223u;return (dice>>16)%sides;}
     bool shown() const {return !road.path.empty() && who.id;}
     // 가까운 세 도시 가운데 하나로 떠나거나, 다녀왔으면 집으로 돌아간다.
-    int destination(const std::array<bool,66>& cities){
+    int destination(const std::array<bool,68>& cities){
         const Field& f=road.field;
         if(who.spyTarget) return f.gates[away?who.home:who.spyTarget];
         int goal=who.home;

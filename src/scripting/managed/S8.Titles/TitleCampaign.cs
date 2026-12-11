@@ -548,7 +548,7 @@ public sealed partial class TitleMod
                                     here.Links.Any(id => map.Any(c => c.Id == id && c.Region == campaign.Region)));
     }
 
-    // 도시정보 「지리」 탭의 지방(도시 번호 1~65). 번호는 10PK 순서(0 하북 1 중원 2 서북 3 오월 4 형초 5 파촉)라
+    // 도시정보 「지리」 탭의 지방(도시 번호 1~67). 번호는 10PK 순서(0 하북 1 중원 2 서북 3 오월 4 형초 5 파촉)라
     // 혼인 사연 자료(`regions`)와 같다. 도시 +0x289 는 이 지방이 아니다(12-09 화면 대조).
     private static readonly byte[] CityRegions =
     [
@@ -560,6 +560,7 @@ public sealed partial class TitleMod
         4, 3, 3, 3, 3, 3, 3, 3, 5, 5,   // 41 계양 ~ 50 운남
         3, 1, 0, 0, 0, 1, 1, 2, 2, 5,   // 51 교지 ~ 60 장가
         5, 3, 3, 3, 3,   // 61 월수 ~ 65 합포
+        5, 4,            // 66 파서, 67 이릉
     ];
 
     private static readonly string[] RegionNames = ["하북", "중원", "서북", "오월", "형초", "파촉"];

@@ -12,7 +12,7 @@ namespace s8::pungun::cities {
     std::array<unsigned char, 0x298> history{};
   };
   using SpyMissions = std::vector<SpyMission>;
-  SpyMissions spy_snapshot(std::array<unsigned char, 14> *intel = nullptr);
+  SpyMissions spy_snapshot(std::array<unsigned char, 16> *intel = nullptr);
   void restore_spies(SpyMissions);
   void read_spies(std::istream &);
   void write_spies(std::ostream &, const SpyMissions &);

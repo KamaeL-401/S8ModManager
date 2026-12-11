@@ -15,7 +15,7 @@ SERIF = "C:/Windows/Fonts/HANBatangB.ttf"
 HEADER = bytes.fromhex("47543147303630303800100020000000010000000a0000000000000000000000040000001008aa00111021100c0000000000000000000001")
 KIT = Path(sys.argv[1])
 OUT = Path("src/scripting/managed/S8.Titles/assets")
-DATA = Path("out/wind-travel")
+DATA = Path("out/wind-travel/wind67")
 # 지도에서 보여 주는 범위(지도 칸). view.cpp 의 MiniPlace 도 같은 값을 쓴다.
 LEFT, BOTTOM, SIZE = 25, 75, 450
 
@@ -55,7 +55,7 @@ def terrain(pixels):
     """높이 자료로 그린 먹빛 전국 지도."""
     data = (DATA / "travel/roads.bin").read_bytes()
     width, height = struct.unpack_from("<2i", data, 4)
-    count, start = width * height, 12 + 66 * 4
+    count, start = width * height, 12 + (68 if data[:4] == b'W67E' else 66) * 4
     z = np.frombuffer(data, "<f4", count, start).reshape(height, width)
     cost = np.frombuffer(data, "u1", count, start + 4 * count).reshape(height, width)
     part = np.s_[BOTTOM * 3:(BOTTOM + SIZE) * 3, LEFT * 3:(LEFT + SIZE) * 3]

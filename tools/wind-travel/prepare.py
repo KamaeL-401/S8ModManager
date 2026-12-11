@@ -14,18 +14,24 @@ from fdata import records, unpack
 def prepare(coords, data, destination):
     mod = root / 'src/mods/S8.Pungun.Cities'
     cities = json.loads((mod/'map/cities-map.json').read_text(encoding='utf8'))['cities']
-    extra = json.loads((mod/'cities.json').read_text(encoding='utf8'))['cities']
+    config = json.loads((mod/'cities.json').read_text(encoding='utf8'))
+    extra = config['cities']
     anchors = {}
     with coords.open(encoding='utf-8-sig') as f:
         for row in list(csv.reader(f))[1:]:
             key, name = row[:2]
             assert key not in anchors and cities[key]['name'] == name
             anchors[key] = {'name':name, 'xyz':list(map(float,row[4:7]))}
-    assert anchors.keys() == cities.keys()
+    # The Blender export is the retained 65-city base. expand67.py owns
+    # both added castle instances and the twenty new road centre lines.
+    assert set(anchors) == {str(i) for i in range(1,66)}
+    overlay = {tuple(map(int,k.split('-'))) for k in
+               json.loads(Path(__file__).with_name('roads67.json').read_text('utf8'))}
     links = set()
-    for i,c in enumerate(extra,52):
+    for i,c in enumerate(extra[:14],52):
         assert anchors[str(i)]['name'] == c['name']
         for dest in c['neighbours']:
+            if tuple(sorted([i,dest])) in overlay: continue
             assert str(dest) in anchors
             links.add(tuple(sorted([i,dest])))
     bindings = {}

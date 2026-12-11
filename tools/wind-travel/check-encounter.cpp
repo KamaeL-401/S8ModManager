@@ -60,7 +60,7 @@ void run(const fs::path& assets,int event,Outcome effect=Outcome::Normal,int aft
         if(pending.rolling && outcome==Outcome::GameMove)worldData[0x1ed59e]=1;
     };
 
-    std::array<bool,66> cities{};
+    std::array<bool,68> cities{};
     cities[49]=cities[18]=true;
     auto map=prepare(assets,49,565,49,cities,{},1);
     roadEvents=true;

@@ -235,7 +235,7 @@ namespace s8::scripting {
     // 새 자리로 고친다. 그 변위를 그대로 읽어 표 자리와 도시 수를 안다(원본이면 0x546808, 51개).
     constexpr std::uintptr_t city_table_start_rva = 0xCDE46;  // [reg+0x546808] 의 변위
     constexpr std::uintptr_t city_table_end_rva = 0x164ED3E;  // 표 끝 [reg+0x5469A8] 의 변위
-    constexpr int city_id_capacity = 65;                      // 도시별 정적 배열이 받는 가장 큰 번호
+    constexpr int city_id_capacity = 67;                      // 도시별 정적 배열이 받는 가장 큰 번호
 
     int native_max_city_id();
     std::size_t native_city_offset() {

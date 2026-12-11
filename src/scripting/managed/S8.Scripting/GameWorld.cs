@@ -118,7 +118,7 @@ public sealed partial class GameWorld : IDisposable
     public ulong SessionId { get; private set; }
 
     // 원본은 도시 51개. 도시를 늘리는 패치가 있으면 52번 이후도 찾아진다. 판마다 한 번 센다.
-    public const ushort CityIdCapacity = 65;
+    public const ushort CityIdCapacity = 67;
     private ushort maxCityId;
 
     public ushort MaxCityId

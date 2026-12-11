@@ -132,7 +132,7 @@ DWORD WINAPI watch_game(void*) {
     cities::install_city_save(module, write_log);
     // 함수 첫머리 훅(16E91A0)이 경계 자리(16E91A4)를 덮으므로 경계를 고친 뒤에 건다.
     if (signboards.size() >= 14 && !cities::install_city_bitmask(module, write_log))
-        write_log("65번 도시는 비트 묶음(뿌리+0x1E4A10)에서 빠집니다.");
+        write_log("65~67번 도시는 비트 묶음(뿌리+0x1E4A10)에서 빠집니다.");
     if (cities::install_city_links(module, std::move(definitions), write_log))
         write_log("시나리오를 열거나 불러온 뒤 더한 도시를 잇습니다.");
     wchar_t image[MAX_PATH]{};

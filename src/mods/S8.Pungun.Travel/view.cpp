@@ -30,7 +30,7 @@ struct Scene {
     std::unique_ptr<Journey> rider;
     fs::path root;
     int hero,home=0,at=0; // 집 도시, 지금 서 있는 성문의 도시
-    std::array<bool,66> cities{};
+    std::array<bool,68> cities{};
     float matrix[12]{};
     bool entering=false,paused=false;
     float span=19,seconds=0,gallop=0,moving=0;
@@ -635,12 +635,15 @@ void farewell(bool leaves){
     }
     talkTo.store(0);
 }
-MapController prepare(const fs::path& root,int from,int hero,int home,const std::array<bool,66>& cities,
+MapController prepare(const fs::path& root,int from,int hero,int home,const std::array<bool,68>& cities,
                       const std::vector<TravelOfficer>& officers,unsigned era){
     auto next=std::make_unique<Scene>();
     next->root=root;next->hero=hero;
     std::ifstream file(root/"roads.bin",std::ios::binary);
     next->field.load(file);
+    if(auto module=GetModuleHandleW(L"S8.Pungun.Cities.dll"))
+        if(auto percent=reinterpret_cast<int(*)(unsigned)>(GetProcAddress(module,"S8RoadCostPercent")))
+            for(unsigned i=0;i<next->field.rate.size();++i)next->field.rate[i]=percent(i)/100.;
     next->border=outline(next->field);
     next->home=home;
     for(size_t i=1;i<cities.size();++i)next->cities[i]=cities[i] && next->field.gates[i]>=0;

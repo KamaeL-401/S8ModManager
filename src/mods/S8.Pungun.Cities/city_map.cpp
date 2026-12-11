@@ -1,7 +1,8 @@
-﻿// 중간 지도 창의 더한 도시. 시험 스크립트 tools/city52-test/middle-map.js 를 도시 여럿으로 넓혀 옮겼다.
+// 중간 지도 창의 더한 도시. 시험 스크립트 tools/city52-test/middle-map.js 를 도시 여럿으로 넓혀 옮겼다.
 // 게임 판 1.0.1.17109 주소.
 #include "city_map.h"
 #include "city_hit_map.h"
+#include "city_links.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -432,16 +433,20 @@ void map_hit(Registers& r) noexcept {
 void city_hit(Registers& r) noexcept { redirect_hit(r, r.rdx, r.r8); }
 
 // 출진 연출: 다음 시각이 1을 넘으면 바로 다음 단계로 가므로, 더한 도시가 낀 행군은 시각 1에서 한 번 더 그린다.
+// 원래 도시끼리 새로 이은 길(addNative)도 원본 행군 경로가 없으므로 같이 다룬다.
 std::uintptr_t war_phase(ARGS) {
     const std::uintptr_t war = a;
     const std::uintptr_t route = get<std::uintptr_t>(war + 0x368);
     bool linked = false;
     std::uint32_t phase = 0;
     if (route && get<float>(war + 0x370) < 1.0f) {
-        for (const int offset : {8, 0x20}) {
+        int ends[2]{};
+        for (int k = 0; const int offset : {8, 0x20}) {
             const auto city = get<std::uintptr_t>(route + offset);
+            ends[k++] = city ? get<std::uint8_t>(city + 8) : 0;
             linked = linked || (city && get<std::uint8_t>(city + 8) >= FIRST_EXTRA);
         }
+        linked = linked || added_native_road(ends[0], ends[1]);
         phase = get<std::uint32_t>(war + 0x364);
     }
     const std::uintptr_t result = FORWARD(original_war_phase);

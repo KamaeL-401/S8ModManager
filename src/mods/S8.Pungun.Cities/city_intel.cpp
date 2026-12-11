@@ -69,7 +69,7 @@ std::vector<std::uint8_t> stub_of(const IntelSite& site, std::uintptr_t module, 
 } // namespace
 
 void write_city_intel(std::uintptr_t world, int city, unsigned char duration) {
-    if (city < 1 || city > 65) return;
+    if (city < 1 || city > 67) return;
     if (city <= LAST_ORIGINAL)
         *reinterpret_cast<unsigned char*>(world + 0xFA + city) = duration;
     else {
@@ -107,7 +107,7 @@ bool install_city_intel(std::uintptr_t module, int extra, const Log& log) {
     if (grant == std::end(INTEL_SITES) || !prepare_mid_hook(module, grant->rva,
         {grant->original.begin(), grant->original.begin()+grant->length}, capture_spy_grant, grantHook, Replay::omit))
         return false;
-    if (extra <= 0 || extra > 14 || force.empty()) {
+    if (extra <= 0 || extra > 16 || force.empty()) {
         return write_code(grantHook.site, grantHook.patch.data(), grantHook.patch.size())
             && install_spy_missions(module, LAST_ORIGINAL);
     }

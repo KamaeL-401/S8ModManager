@@ -9,9 +9,17 @@
 namespace s8::pungun::cities {
 namespace {
 
-constexpr std::uint8_t CITY = 65; // 비트 64
-constexpr std::uintptr_t CITY_ID = 8;
+constexpr std::uint8_t FIRST_BIT = 65, MAX_CITY = 67;
+// 기존 곁 파일의 칸마다 하위 3비트만 사용한다. 65도시 저장의 0/1은 그대로 유지된다.
+constexpr std::uint8_t city_mask(unsigned id) {
+    return id >= FIRST_BIT && id <= MAX_CITY ? static_cast<std::uint8_t>(1u << (id - FIRST_BIT)) : 0;
+}
 std::array<std::uint8_t, 6> bits{}; // 칸 1~5
+void assign_bit(std::uint64_t slot, std::uint8_t city, bool on) {
+    const auto mask = city_mask(city);
+    bits[slot] = static_cast<std::uint8_t>(on ? bits[slot] | mask : bits[slot] & ~mask);
+}
+constexpr std::uintptr_t CITY_ID = 8;
 
 bool valid_slot(std::uint64_t slot) { return slot >= 1 && slot <= 5; }
 std::uint8_t id_at(std::uint64_t object) { return *reinterpret_cast<const std::uint8_t*>(object + CITY_ID); }
@@ -20,8 +28,8 @@ std::uint8_t id_at(std::uint64_t object) { return *reinterpret_cast<const std::u
 using SetFn = void (*)(std::uintptr_t, std::uint8_t, std::uint8_t, std::uint8_t);
 SetFn original_set = nullptr;
 void set_bit(std::uintptr_t root, std::uint8_t on, std::uint8_t city, std::uint8_t slot) {
-    if (city == CITY && valid_slot(slot)) {
-        bits[slot] = on ? 1 : 0;
+    if (city_mask(city) && valid_slot(slot)) {
+        assign_bit(slot, city, on != 0);
         return;
     }
     original_set(root, on, city, slot);
@@ -31,26 +39,26 @@ void set_bit(std::uintptr_t root, std::uint8_t on, std::uint8_t city, std::uint8
 using TestFn = bool (*)(std::uintptr_t, std::uint8_t, std::uint8_t);
 TestFn original_test = nullptr;
 bool test_bit(std::uintptr_t root, std::uint8_t city, std::uint8_t slot) {
-    if (city == CITY && valid_slot(slot))
-        return bits[slot] != 0;
+    if (city_mask(city) && valid_slot(slot))
+        return (bits[slot] & city_mask(city)) != 0;
     return original_test(root, city, slot);
 }
 
-// 1C762BC·1C7721D: 도시 rdi, 칸 r8 에 켜기(경계에서 65번은 건너뛰므로 여기서 켠다).
+// 1C762BC·1C7721D: 도시 rdi, 칸 r8 에 켜기(경계에서 65~67번은 건너뛰므로 여기서 켠다).
 void inline_set(Registers& r) {
-    if (id_at(r.rdi) == CITY && valid_slot(r.r8 & 0xFF))
-        bits[r.r8 & 0xFF] = 1;
+    if (city_mask(id_at(r.rdi)) && valid_slot(r.r8 & 0xFF))
+        assign_bit(r.r8 & 0xFF, id_at(r.rdi), true);
 }
 // 1C814D1: 도시 r15, 칸 r8, 결과 dil.
 void inline_test(Registers& r) {
-    if (id_at(r.r15) == CITY && valid_slot(r.r8 & 0xFF))
-        r.rdi = (r.rdi & ~0xFFull) | bits[r.r8 & 0xFF];
+    if (city_mask(id_at(r.r15)) && valid_slot(r.r8 & 0xFF))
+        r.rdi = (r.rdi & ~0xFFull) | ((bits[r.r8 & 0xFF] & city_mask(id_at(r.r15))) != 0);
 }
 // 1C82070: 도시 rdi, 칸 [r9] 에서 끄기.
 void inline_clear(Registers& r) {
     const std::uint8_t slot = *reinterpret_cast<const std::uint8_t*>(r.r9);
-    if (id_at(r.rdi) == CITY && valid_slot(slot))
-        bits[slot] = 0;
+    if (city_mask(id_at(r.rdi)) && valid_slot(slot))
+        assign_bit(slot, id_at(r.rdi), false);
 }
 
 // 130A0FD: 바로 앞에서 도시 r14 의 세력을 1309090 의 51칸 표에서 cl 로 읽었다. 52번 이후 도시는 표 밖이라 0(세력 없음)으로 둔다.
@@ -63,7 +71,7 @@ void force_table_read(Registers& r) {
 
 // 화면 쪽 함수 셋은 도시 번호로 스택의 51~52칸 배열을 쓴다. 더한 도시는 그 칸을 넘어 쿠키나 옆 변수를 덮으므로,
 // 칸 밖 도시의 쓰기·읽기만 아래 보관 칸으로 돌린다(원래 명령의 주소 계산은 그대로 두고 번호 레지스터만 바꾼다).
-constexpr std::uint8_t MAX_CITY = 65;
+
 alignas(16) std::uint8_t spill_bytes[2][32]{};
 alignas(16) std::uint8_t spill_words[0x200]{};
 
@@ -112,7 +120,7 @@ bool install_city_bitmask(std::uintptr_t module, const Log& log) {
         || !prepare_mid_hook(module, 0x130AE54, {0x88, 0x4C, 0x05, 0xA6, 0x48, 0x8B, 0x5B, 0x08}, byte_store_130, mids[8])
         || !prepare_mid_hook(module, 0x1C43DE5, {0x88, 0x44, 0x0C, 0x67, 0x45, 0x33, 0xC9}, byte_store_1c4_rcx, mids[9])
         || !prepare_mid_hook(module, 0x1C43EE4, {0x44, 0x88, 0x4C, 0x04, 0x67}, byte_store_1c4_rax, mids[10])) {
-        log("65번 비트 묶음 자리의 원래 바이트가 다릅니다.");
+        log("65~67번 비트 묶음 자리의 원래 바이트가 다릅니다.");
         return false;
     }
     const MH_STATUS init = MH_Initialize();
@@ -121,7 +129,7 @@ bool install_city_bitmask(std::uintptr_t module, const Log& log) {
                reinterpret_cast<void**>(&original_set)) != MH_OK
         || MH_CreateHook(reinterpret_cast<void*>(module + 0x16E91A0), reinterpret_cast<void*>(&test_bit),
                reinterpret_cast<void**>(&original_test)) != MH_OK) {
-        log("65번 비트 묶음 훅을 만들지 못했습니다.");
+        log("65~67번 비트 묶음 훅을 만들지 못했습니다.");
         return false;
     }
     for (const MidHook& mid : mids)

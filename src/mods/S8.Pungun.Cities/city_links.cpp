@@ -1,4 +1,5 @@
 #include "city_links.h"
+#include "road_rules.h"
 #include "city_music.h"
 #include "city_save.h"
 #include "city_night.h"
@@ -134,6 +135,80 @@ int slot_of(std::uintptr_t owner, std::uintptr_t other) {
 
 int free_slot(std::uintptr_t owner) { return slot_of(owner, 0); }
 
+RoadRules roads;
+
+// The army stores origin and target at +0 and +0x10. Only the attacking
+// main army (side 1) uses this limit. Relief groups have their own budgets.
+int road_limit(std::uintptr_t army, int original) {
+    if (!army || at<int>(army, 0x20) != 1) return original;
+    const auto from = at<std::uintptr_t>(army, 0), to = at<std::uintptr_t>(army, 0x10);
+    if (!from || !to) return original;
+    int a = 0, b = 0;
+    for (int id = 1; id < FIRST_EXTRA + static_cast<int>(cities.size()); ++id) {
+        const auto ptr = city(id);
+        if (ptr == from) a = id;
+        if (ptr == to) b = id;
+    }
+    return a && b && slot_of(from, to) >= 0 ? roads.limit(a, b, original) : original;
+}
+
+// 1462FDC follows the game's default/explicit maximum selection, before
+// officers are picked. The original stack starts after the saved registers.
+void road_auto(Registers& r) {
+    const auto stack = reinterpret_cast<std::uintptr_t>(&r) + sizeof(r);
+    auto& cap = at<int>(stack, 0x30);
+    if (cap > 0) cap = road_limit(r.r15, cap);
+}
+
+// 194A658 sets the dialog argument (+0x40) to ten on both entry and retry.
+void road_dialog(Registers& r) {
+    at<int>(r.rbp, 0x230) = road_limit(r.rbp + 0x4FB0, 10);
+}
+
+void change_native_roads(std::string& linked, std::string& failed) {
+    auto assign = [](std::uintptr_t owner, int slot, std::uintptr_t target,
+                     std::uintptr_t field, std::uint8_t flag) {
+        at<std::uintptr_t>(owner, CITY_NEIGHBOURS + slot * 8) = target;
+        at<std::uintptr_t>(owner, CITY_FIELDS + slot * 8) = field;
+        at<std::uint8_t>(owner, CITY_FIELD_FLAGS + slot) = flag;
+    };
+    // Drop the old direct road only after the intermediate city borrowed
+    // both original fields. Keep the row packed for native iteration.
+    for (auto [a,b] : roads.remove) {
+        const auto x = city(a), y = city(b);
+        if (!x || !y) continue;
+        bool split = false;
+        for (int n = FIRST_EXTRA; n < FIRST_EXTRA + static_cast<int>(cities.size()); ++n) {
+            const auto mid = city(n);
+            if (mid && slot_of(x, mid) >= 0 && slot_of(y, mid) >= 0 &&
+                slot_of(mid, x) >= 0 && slot_of(mid, y) >= 0) split = true;
+        }
+        if (!split) continue;
+        for (auto owner : {x, y}) {
+            const int slot = slot_of(owner, owner == x ? y : x);
+            if (slot < 0) continue;
+            int last = NEIGHBOUR_SLOTS - 1;
+            while (last > slot && !at<std::uintptr_t>(owner, CITY_NEIGHBOURS + last * 8)) --last;
+            if (last != slot)
+                assign(owner, slot, at<std::uintptr_t>(owner, CITY_NEIGHBOURS + last * 8),
+                    at<std::uintptr_t>(owner, CITY_FIELDS + last * 8), at<std::uint8_t>(owner, CITY_FIELD_FLAGS + last));
+            assign(owner, last, 0, 0, 0);
+        }
+    }
+    for (auto [a,b] : roads.add) {
+        const auto x = city(a), y = city(b);
+        const auto label = " " + std::to_string(a) + "-" + std::to_string(b);
+        if (!x || !y) { failed += label; continue; }
+        const int xy = slot_of(x, y), yx = slot_of(y, x);
+        const int i = xy < 0 ? free_slot(x) : xy, j = yx < 0 ? free_slot(y) : yx;
+        const auto fx = at<std::uintptr_t>(x, CITY_DEFAULT_FIELD), fy = at<std::uintptr_t>(y, CITY_DEFAULT_FIELD);
+        if (i < 0 || j < 0 || (!fx && !fy)) { failed += label; continue; }
+        if (xy < 0) assign(x, i, y, fy ? fy : fx, 1);
+        if (yx < 0) assign(y, j, x, fx ? fx : fy, 1);
+        linked += label;
+    }
+}
+
 // UI 할당기에서 글자 표 시작보다 뒤(32비트 거리 안)의 자리를 받아 이름을 쓴다. 한 번만 한다.
 wchar_t* name_text(std::size_t index, std::uintptr_t start) {
     if (name_texts.size() > index && name_texts[index])
@@ -253,27 +328,24 @@ void restore_cities(bool new_game) {
             const std::uintptr_t other = city(id);
             if (!other)
                 continue;
-            if (slot_of(extra, other) < 0) {
-                const int mine = free_slot(extra);
-                if (mine < 0) {
-                    failed += " " + std::to_string(self) + "-" + std::to_string(id);
-                    continue;
-                }
-                at<std::uintptr_t>(extra, CITY_NEIGHBOURS + mine * 8) = other;
+            const int forward = slot_of(extra, other), reverse = slot_of(other, extra);
+            const int mine = forward < 0 ? free_slot(extra) : forward;
+            const int theirs = reverse < 0 ? free_slot(other) : reverse;
+            if (mine < 0 || theirs < 0) {
+                failed += " " + std::to_string(self) + "-" + std::to_string(id);
+                continue;
             }
-            if (slot_of(other, extra) < 0) {
-                const int free = free_slot(other);
-                if (free < 0) {
-                    failed += " " + std::to_string(id) + "-" + std::to_string(self);
-                    continue;
-                }
-                at<std::uintptr_t>(other, CITY_NEIGHBOURS + free * 8) = extra;
-            }
+            at<std::uintptr_t>(extra, CITY_NEIGHBOURS + mine * 8) = other;
+            at<std::uintptr_t>(other, CITY_NEIGHBOURS + theirs * 8) = extra;
             linked += " " + std::to_string(self) + "-" + std::to_string(id);
         }
         if (const auto [a, b] = field_pair(definition); a)
             borrow_fields(extra, city(a), city(b));
         if (const std::uintptr_t kind = city(definition.kind_from)) {
+            // A city linked only to other added cities may have no adjacent
+            // native pair to borrow. Its regional donor still has a battlefield.
+            if (!at<std::uintptr_t>(extra, CITY_DEFAULT_FIELD))
+                at<std::uintptr_t>(extra, CITY_DEFAULT_FIELD) = at<std::uintptr_t>(kind, CITY_DEFAULT_FIELD);
             at<std::uintptr_t>(extra, CITY_KIND) = at<std::uintptr_t>(kind, CITY_KIND);
             at<std::uintptr_t>(extra, CITY_PROVINCE) = at<std::uintptr_t>(kind, CITY_PROVINCE);
         }
@@ -284,6 +356,7 @@ void restore_cities(bool new_game) {
         write_name(index, extra);
         register_city(extra);
     }
+    change_native_roads(linked, failed);
     // 전장이 없는 이음(더한 도시끼리, 또는 짝을 못 찾은 쪽)은 그 도시의 기본 전장을 양쪽에 둔다.
     for (std::size_t index = 0; index < cities.size(); ++index) {
         const std::uintptr_t extra = city(FIRST_EXTRA + static_cast<int>(index));
@@ -348,6 +421,17 @@ std::vector<CityDefinition> load_city_definitions(const std::filesystem::path& f
         log("cities.json 을 읽지 못했습니다.");
         return result;
     }
+    try {
+        RoadRules config;
+        if (!config.read(root, 51 + static_cast<int>(root["cities"].size()))) {
+            log("도시 수 또는 도로 설정이 잘못되었습니다.");
+            return {};
+        }
+        roads = std::move(config);
+    } catch (const nlohmann::json::exception& error) {
+        log(std::string("도로 설정 오류 ") + error.what());
+        return {};
+    }
     for (const auto& item : root["cities"]) {
         CityDefinition definition;
         if (!item.is_object() || !item.contains("name") || !item["name"].is_string()) {
@@ -385,6 +469,16 @@ bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> defin
     const MH_STATUS initialized = MH_Initialize();
     if (initialized != MH_OK && initialized != MH_ERROR_ALREADY_INITIALIZED)
         return false;
+    if (roads.enabled) {
+        MidHook auto_limit, dialog_limit;
+        if (!prepare_mid_hook(module, 0x1462FE3, {0x48,0x89,0x44,0x24,0x40}, road_auto, auto_limit)
+            || !prepare_mid_hook(module, 0x194A658, {0xC7,0x85,0x30,0x02,0,0,0x0A,0,0,0},
+                                 road_dialog, dialog_limit, Replay::omit)
+            || !write_code(auto_limit.site, auto_limit.patch.data(), auto_limit.patch.size())
+            || !write_code(dialog_limit.site, dialog_limit.patch.data(), dialog_limit.patch.size()))
+            log("도로별 출진 편성 상한을 모두 적용하지 못했습니다.");
+        else log("도로별 출진 편성 상한을 자동 편성과 편성 창에 적용했습니다.");
+    }
     auto* new_target = reinterpret_cast<void*>(module + NEW_SCENARIO_RVA);
     auto* load_target = reinterpret_cast<void*>(module + LOAD_SCENARIO_RVA);
     MidHook records_end;
@@ -406,6 +500,16 @@ bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> defin
         return false;
     }
     return true;
+}
+
+bool added_native_road(int a, int b) {
+    for (auto [x, y] : roads.add)
+        if ((x == a && y == b) || (x == b && y == a)) return true;
+    return false;
+}
+
+extern "C" __declspec(dllexport) int S8RoadCostPercent(unsigned kind) {
+    return kind < roads.percent.size() ? roads.percent[kind] : 100;
 }
 
 extern "C" __declspec(dllexport) int S8CityRegionSource(int id) {

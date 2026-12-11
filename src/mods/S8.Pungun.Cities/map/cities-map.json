@@ -3,7 +3,7 @@
     1920,
     1080
   ],
-  "cityCount": 65,
+  "cityCount": 67,
   "flagScale": 0.76,
   "cities": {
     "1": {
@@ -424,7 +424,7 @@
         344,
         256
       ],
-      "override": false
+      "override": true
     },
     "31": {
       "name": "영창",
@@ -522,7 +522,7 @@
         246,
         132
       ],
-      "override": false
+      "override": true
     },
     "38": {
       "name": "장사",
@@ -746,7 +746,9 @@
       ],
       "neighbours": [
         3,
-        4
+        4,
+        54,
+        9
       ],
       "splitFrom": 4,
       "frame": [
@@ -785,7 +787,8 @@
       ],
       "neighbours": [
         54,
-        6
+        6,
+        52
       ],
       "splitFrom": 6,
       "frame": [
@@ -843,7 +846,8 @@
       "neighbours": [
         22,
         21,
-        59
+        59,
+        20
       ],
       "splitFrom": 22,
       "frame": [
@@ -862,7 +866,8 @@
       ],
       "neighbours": [
         24,
-        58
+        58,
+        22
       ],
       "splitFrom": 24,
       "frame": [
@@ -881,7 +886,8 @@
       ],
       "neighbours": [
         49,
-        30
+        30,
+        65
       ],
       "splitFrom": 49,
       "frame": [
@@ -920,7 +926,8 @@
       "neighbours": [
         47,
         48,
-        64
+        64,
+        63
       ],
       "splitFrom": 47,
       "frame": [
@@ -959,7 +966,8 @@
       "neighbours": [
         63,
         65,
-        62
+        62,
+        41
       ],
       "splitFrom": 51,
       "frame": [
@@ -978,7 +986,8 @@
       ],
       "neighbours": [
         51,
-        64
+        64,
+        39
       ],
       "splitFrom": 51,
       "frame": [
@@ -986,6 +995,46 @@
         849,
         201,
         152
+      ],
+      "override": true
+    },
+    "66": {
+      "name": "파서",
+      "neighbours": [
+        25,
+        29,
+        30,
+        28
+      ],
+      "marker": [
+        620,
+        518
+      ],
+      "splitFrom": 30,
+      "frame": [
+        546,
+        472,
+        115,
+        100
+      ],
+      "override": true
+    },
+    "67": {
+      "name": "이릉",
+      "neighbours": [
+        28,
+        37
+      ],
+      "marker": [
+        840,
+        576
+      ],
+      "splitFrom": 37,
+      "frame": [
+        821,
+        514,
+        59,
+        94
       ],
       "override": true
     }

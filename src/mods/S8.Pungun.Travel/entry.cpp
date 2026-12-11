@@ -18,7 +18,7 @@
 namespace travel {
 namespace fs=std::filesystem;
 using namespace s8::pungun::cities;
-MapController prepare(const fs::path&,int,int,int,const std::array<bool,66>&,const std::vector<TravelOfficer>&,unsigned);
+MapController prepare(const fs::path&,int,int,int,const std::array<bool,68>&,const std::vector<TravelOfficer>&,unsigned);
 TravelOfficer meeting_officer();
 int reached();
 void offer_distance_fare(double,int);
@@ -247,7 +247,7 @@ TravelOfficer travel_officer(uintptr_t world,uintptr_t person,int id){
     }
     return {id,city(home),field<unsigned char>(person,0x81)==2,forceId};
 }
-std::vector<TravelOfficer> travel_roster(uintptr_t world,uintptr_t player,const std::array<bool,66>& cities,unsigned seed){
+std::vector<TravelOfficer> travel_roster(uintptr_t world,uintptr_t player,const std::array<bool,68>& cities,unsigned seed){
     std::vector<std::pair<unsigned,TravelOfficer>> found;
     const auto trip=travel::cities<int(*)(int,int*,int*,int*)>("S8SpyTrip");
     const auto plan=travel::cities<int(*)(int,int,int*,int*)>("S8TravelPlan");
@@ -523,9 +523,9 @@ void depart(Registers& r) noexcept {
     const int from=location(world,player),hero=field<unsigned short>(player,8),home=city(field(player,0x20));
     const int table=field<int>(base,0xcde46),end=field<int>(base,0x164ed3e);
     const auto room=int64_t(end)-table;
-    if(table<=0||room<52*8||room>66*8){log("city-table",hero,from);return;}
+    if(table<=0||room<52*8||room>68*8){log("city-table",hero,from);return;}
     try{
-        std::array<bool,66> cities{};
+        std::array<bool,68> cities{};
         for(int i=1;i*8<room;++i)cities[i]=city(field(world,table+i*8))==i;
         const int model=fs::exists(root/"travel"/(std::to_string(hero)+".mesh"))?hero:
             field<unsigned char>(player,0x81)==2?9002:9001; // 일기토 모델이 없으면 남자·여자 공용 모델

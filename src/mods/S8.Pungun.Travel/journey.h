@@ -31,22 +31,30 @@ template<class T> void read(std::istream& f,T* p,size_t n) {
 }
 struct Field {
     int W{}, H{}, N{};
-    std::array<int,66> gates;
+    std::array<int,68> gates;
+    // Road class and traversability are independent. A ford still requires a boat.
+    std::vector<unsigned char> kind;
+    std::array<double,4> rate{1.,1.35,1.15,1.8};
+    double multiplier(int i) const {return kind.empty()?1.:rate[kind[i]];}
     std::vector<Point> xyz;
     std::vector<unsigned char> cost;
 
     bool open(int i) const {return i>=0 && i<N && cost[i];}
     void load(std::istream& f){
         unsigned signature;
-        read(f,&signature,1); require(signature==0x45353657);
+        read(f,&signature,1); const bool typed=signature==0x45373657; // W67E
+        require(typed || signature==0x45353657);
         read(f,&W,1); read(f,&H,1);
         require(W>1 && H>1 && W<=4096 && H<=4096);
         N=W*H;
-        read(f,gates.data(),gates.size());
+        gates.fill(-1);
+        read(f,gates.data(),typed?gates.size():66);
         
         xyz.resize(N);cost.resize(N);
         std::vector<float> height(N);
         read(f,height.data(),N);read(f,cost.data(),N);
+        kind.clear();
+        if(typed){kind.resize(N);read(f,kind.data(),N);require(*std::max_element(kind.begin(),kind.end())<rate.size());}
         for(int i=0;i<N;++i) {
             require(std::isfinite(height[i]) && cost[i]<=3);
             xyz[i]={float(i%W)/3,float(i/W)/3,height[i]};
@@ -110,7 +118,7 @@ struct Field {
             }
             auto visit=[&](int j){
                 if(!open(j))return;
-                float next=g[i]+distance(xyz[i],xyz[j])*(cost[j]==1?1.f:cost[j]==3?2.f:2.5f);
+                float next=g[i]+distance(xyz[i],xyz[j])*float(multiplier(j))*(cost[j]==1?1.f:cost[j]==3?1.5f:2.5f);
                 if(next>=g[j])return;
                 prev[j]=i;g[j]=next;queue.emplace(next+h(j),j);
             };
@@ -152,7 +160,7 @@ struct Journey {
         double total=0;
         for(size_t k=route.size();k>0;--k){
             const auto next=waypoint(route,k-1);
-            total+=horizontal(from,next);
+            total+=horizontal(from,next)*field.multiplier(route[k-1]);
             from=next;
         }
         return total;
@@ -172,10 +180,10 @@ struct Journey {
             if constexpr(meter)left=horizontal(actor,goal);
             if(length>budget){
                 actor=mix(actor,goal,budget/length);
-                if constexpr(meter)walked+=left-horizontal(actor,goal);
+                if constexpr(meter)walked+=(left-horizontal(actor,goal))*field.multiplier(i);
                 break;
             }
-            if constexpr(meter)walked+=left;
+            if constexpr(meter)walked+=left*field.multiplier(i);
             budget-=length;actor=goal;at=i;path.pop_back();
             if(path.empty())gate=field.city(i);
         }

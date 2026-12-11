@@ -93,7 +93,7 @@ namespace s8::pungun::cities {
       touched = now;
     }
     bool sane(const TravelPlan &p) {
-      return p.officer >= 1 && p.officer <= 5200 && p.home >= 1 && p.home <= 65 && p.goal >= 1 && p.goal <= 65 &&
+      return p.officer >= 1 && p.officer <= 5200 && p.home >= 1 && p.home <= 67 && p.goal >= 1 && p.goal <= 67 &&
              p.goal != p.home && p.month > 0 && p.progress >= 0 && p.progress <= 2000;
     }
   } // namespace
