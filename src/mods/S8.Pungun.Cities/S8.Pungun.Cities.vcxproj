@@ -49,6 +49,8 @@
     <ClCompile Include="travel_plans.cpp" />
     <ClCompile Include="city_links.cpp" />
     <ClCompile Include="city_map.cpp" />
+    <ClInclude Include="city_boards.h" />
+    <None Include="city_boards.inl" />
     <ClCompile Include="city_music.cpp" />
     <ClCompile Include="force_cities.cpp" />
     <ClCompile Include="city_bitmask.cpp" />

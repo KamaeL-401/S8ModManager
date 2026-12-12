@@ -115,7 +115,7 @@ DWORD WINAPI watch_game(void*) {
         music.push_back(definition.music);
     }
     const bool with_map = cities::install_city_map(
-        module, static_cast<int>(definitions.size()), log_path.parent_path() / L"map", write_log);
+        module, signboards, log_path.parent_path() / L"map", write_log);
     if (cities::install_force_city_array(module, write_log))
         cities::allow_force_extra();
     std::error_code mode_error;

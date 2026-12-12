@@ -71,6 +71,10 @@ def terrain(pixels):
     picture *= (1 - .55 * (coast * (1 - coast) * 4))[..., None]
     picture[cost == 3] = (72, 100, 106)
     picture[(cost == 1) & ~sea] *= .74
+    if data[:4] == b'W67E':
+        kind = np.frombuffer(data, "u1", count, start + 5 * count).reshape(height,width)[part][::-1]
+        for idx,tint in enumerate([(119,93,57),(165,95,36),(47,103,127),(151,56,31)]):
+            picture[(cost==1) & (kind==idx) & ~sea] = tint
     return Image.fromarray(np.uint8(np.clip(picture, 0, 255))).convert("RGBA").resize((pixels, pixels), Image.Resampling.LANCZOS)
 
 

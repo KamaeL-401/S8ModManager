@@ -2,6 +2,7 @@
 // 게임 판 1.0.1.17109 주소.
 #include "city_map.h"
 #include "city_hit_map.h"
+#include "city_boards.h"
 #include "city_links.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -529,6 +530,8 @@ std::uintptr_t show_area(ARGS) {
 }
 
 std::uintptr_t slot_at(std::uintptr_t array, int index) { return get<std::uintptr_t>(array + index * 8); }
+
+#include "city_boards.inl"
 
 bool build_extra_cities(std::uintptr_t dialog) {
     const std::uintptr_t collection = dialog + 0x140;
@@ -1154,7 +1157,8 @@ struct HookSpec {
 std::vector<std::pair<std::uintptr_t, std::vector<std::uint8_t>>> pending_writes;
 std::vector<std::uintptr_t> pending_hooks;
 
-bool install_city_map(std::uintptr_t module, int extra_count, const std::filesystem::path& folder, const Log& log) {
+bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboards, const std::filesystem::path& folder, const Log& log) {
+    const int extra_count=static_cast<int>(signboards.size());
     state = new State;
     state->module = module;
     state->folder = folder;
@@ -1209,6 +1213,9 @@ bool install_city_map(std::uintptr_t module, int extra_count, const std::filesys
         log("점령, 도시 깃발 또는 도시 영역 판정 훅을 준비하지 못했습니다.");
         return false;
     }
+
+    if (!small_maps::prepare(signboards, mids))
+        log("소지도·평정실의 원본 배치 명령을 확인하지 못해 해당 화면의 확장을 생략합니다.");
 
     const MH_STATUS init = MH_Initialize();
     if (init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED) {

@@ -100,7 +100,44 @@ struct Field {
         }
         return -1;
     }
+    // 칸을 그대로 밟으면 꺾여 보이므로 앞뒤 칸의 평균 자리를 지난다. 마지막 칸은 제자리다.
+    Point waypoint(const std::vector<int>& route,size_t k) const {
+        const size_t reach=std::min<size_t>(k,3);
+        Point sum{};
+        for(size_t i=k-reach;i<=k;++i){const Point p=xyz[route[i]];sum.x+=p.x;sum.y+=p.y;sum.z+=p.z;}
+        const float n=float(reach+1);
+        return {sum.x/n,sum.y/n,sum.z/n};
+    }
+    struct TravelDistance {double length=0, fare=0;};
+    TravelDistance measure(Point from,const std::vector<int>& path) const {
+        TravelDistance result;
+        for(size_t k=path.size();k>0;--k){
+            const auto next=waypoint(path,k-1);
+            const double step=std::hypot(double(next.x)-from.x,double(next.y)-from.y);
+            result.length+=step;
+            result.fare+=step*multiplier(path[k-1]);
+            from=next;
+        }
+        return result;
+    }
+    // Keep road priority. Only reconsider a detour when the alternative is
+    // materially shorter and cannot increase the quoted action point fare.
     std::vector<int> route(int start,int goal) const {
+        auto main=search(start,goal,2.5f);
+        if(main.empty() || start==goal)return main;
+        const auto a=xyz[start],b=xyz[goal];
+        const double direct=std::hypot(double(b.x)-a.x,double(b.y)-a.y);
+        const auto original=measure(a,main);
+        if(original.length<direct*1.20)return main;
+        auto alternate=search(start,goal,1.8f);
+        if(!alternate.empty()){
+            const auto shorter=measure(a,alternate);
+            if(shorter.length<=original.length*.90 && shorter.fare<=original.fare)
+                return alternate;
+        }
+        return main;
+    }
+    std::vector<int> search(int start,int goal,float offRoad) const {
         if(!open(start)||!open(goal))return {};
         using Node=std::pair<float,int>;
         std::priority_queue<Node,std::vector<Node>,std::greater<Node>> queue;
@@ -118,7 +155,7 @@ struct Field {
             }
             auto visit=[&](int j){
                 if(!open(j))return;
-                float next=g[i]+distance(xyz[i],xyz[j])*float(multiplier(j))*(cost[j]==1?1.f:cost[j]==3?1.5f:2.5f);
+                float next=g[i]+distance(xyz[i],xyz[j])*float(multiplier(j))*(cost[j]==1?1.f:cost[j]==3?1.5f:offRoad);
                 if(next>=g[j])return;
                 prev[j]=i;g[j]=next;queue.emplace(next+h(j),j);
             };
@@ -145,26 +182,10 @@ struct Journey {
         if(next.empty())return false;
         path=std::move(next);return true;
     }
-    // 칸을 그대로 밟으면 꺾여 보이므로 앞뒤 칸의 평균 자리를 지난다. 마지막 칸은 제자리다.
-    Point waypoint(const std::vector<int>& route,size_t k) const {
-        const size_t reach=std::min<size_t>(k,3);
-        Point sum{};
-        for(size_t i=k-reach;i<=k;++i){const Point p=field.xyz[route[i]];sum.x+=p.x;sum.y+=p.y;sum.z+=p.z;}
-        const float n=float(reach+1);
-        return {sum.x/n,sum.y/n,sum.z/n};
-    }
+    Point waypoint(const std::vector<int>& route,size_t k) const {return field.waypoint(route,k);}
     Point waypoint() const {return waypoint(path,path.size()-1);}
     static double horizontal(Point a,Point b){return std::hypot(double(a.x)-b.x,double(a.y)-b.y);}
-    double route_length(const std::vector<int>& route) const {
-        Point from=actor;
-        double total=0;
-        for(size_t k=route.size();k>0;--k){
-            const auto next=waypoint(route,k-1);
-            total+=horizontal(from,next)*field.multiplier(route[k-1]);
-            from=next;
-        }
-        return total;
-    }
+    double route_length(const std::vector<int>& route) const {return field.measure(actor,route).fare;}
     template<bool meter=false> double tick(float dt){
         double walked=0;
         float budget=dt*16;

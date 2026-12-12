@@ -12,6 +12,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'map-view'))
 from roads_layer import smooth, field, chain
+from road_profiles import load_profiles, profile, TYPES
 
 src = Path("out/wind-travel")
 dest = src / "wind67"
@@ -27,6 +28,10 @@ pair = lambda x, y: tuple(sorted((x, y)))
 edges = {pair(i, j) for i, city in enumerate(config["cities"], 52) for j in city["neighbours"]}
 edges.update(pair(*row) for row in rules["addNative"])
 added = edges - {pair(*e) for e in bindings["addedEdges"]}
+profiles = load_profiles()
+for edge, runs in profiles.items():
+    caps = [rules["types"][TYPES[k]]["maxUnits"] for k,_ in runs]
+    assert rules["types"][TYPES[types.get(edge,0)]]["maxUnits"] == min(caps), edge
 overlay = json.loads(Path(__file__).with_name('roads67.json').read_text('utf8'))
 assert added == {tuple(map(int,k.split('-'))) for k in overlay}, "2D and 3D roads differ"
 bindings.update(addedEdges=sorted(edges), removedEdges=rules["removeNative"])
@@ -65,6 +70,14 @@ def route(a, b, kind, fresh):
     r, c = divmod(goal, width)
     weight = np.where(cost == 1, .83 if fresh else .22, np.where(cost == 2, 1., 1.3))
     weight[river] = .33 if kind == 2 else 2.2
+    if not fresh:
+        # Match the already baked road instead of cutting a new line on land.
+        weight[cost == 0] = np.inf
+        weight[cost == 1] = .22
+    elif (a,b) == (28,67):
+        # Both gates are on the same bank. Keep the waterway fare on its
+        # approach without sending the rider north to seek open water.
+        weight[river] = 1.3
     weight[block] = np.inf
     for k in gates[1:]:
         if k not in (start, goal):
@@ -102,6 +115,7 @@ def route(a, b, kind, fresh):
 classes = np.where(river,2,0).astype("u1")
 new_road = np.zeros(shape, "u1")
 tracks, paths = [], {}
+nearest = np.full(shape, 100, "i4")
 for a,b in sorted(added | types.keys(), key=lambda e: (e in added, e)):
     kind = types.get((a,b), 0)
     line = route(a,b,kind,(a,b) in added)
@@ -115,7 +129,22 @@ for a,b in sorted(added | types.keys(), key=lambda e: (e in added, e)):
         cost[band] = np.where(river[band], 3, 1)
         tracks.append(smooth(line / 3., .32))
         print(a,b,kind,len(line),flush=True)
-    classes[band] = np.where(river[band], 2, kind)
+    # Use the closest centreline at junctions. Preserve true water cells.
+    # On a shared pixel the same traversal cost must apply in both directions.
+    kinds = profile(profiles.get((a,b)), kind, line)
+    radius = 2 if (a,b) in added else 3
+    for dx in range(-radius,radius+1):
+        for dy in range(-radius,radius+1):
+            x,y = line[:,0]+dx, line[:,1]+dy
+            distance = dx*dx+dy*dy
+            valid = (x>=0)&(y>=0)&(x<width)&(y<height)
+            x,y = x[valid],y[valid]
+            take = band[y,x] & (distance < nearest[y,x]) & (cost[y,x]==1)
+            xx,yy = x[take],y[take]
+            classes[yy,xx] = kinds[valid][take]
+            nearest[yy,xx] = distance
+classes[cost == 3] = 2
+classes[cost == 0] = 0
 # Keep boat height on newly opened crossings.
 wet = (new_road>0) & river
 z[wet] = np.maximum(z[wet], water["level"][wet])

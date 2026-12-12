@@ -82,6 +82,8 @@ void verify(const std::filesystem::path& mod, const char* neighbours, const char
     travel::Field field;
     std::ifstream file(roadsFile,std::ios::binary);
     field.load(file);
+    for(unsigned k=0;k<field.rate.size();++k)field.rate[k]=roads.percent[k]/100.;
+    std::array<int,11> capCounts{};
     std::array<std::uint64_t,0x5100/8> frame{};
     struct Stack {Registers r; std::uint64_t home[8];} stack{};
     auto& r=stack.r;
@@ -92,6 +94,7 @@ void verify(const std::filesystem::path& mod, const char* neighbours, const char
         if(slot_of(city(i),city(j))<0)continue;
         const int cap=roads.limit(i,j,10);
         assert(cap==roads.limit(j,i,10));
+        capCounts.at(cap)++;
         at<std::uintptr_t>(r.r15,0)=city(i);
         at<std::uintptr_t>(r.r15,0x10)=city(j);
         at<int>(r.r15,0x20)=1;
@@ -113,6 +116,9 @@ void verify(const std::filesystem::path& mod, const char* neighbours, const char
             std::printf("%d -> %d cap %d weighted %.3f\n",i,j,cap,quote);
         ++tested;
     }
+    assert(capCounts[10]==146 && capCounts[7]==70 && capCounts[8]==44 && capCounts[4]==4);
+    assert(roads.limit(1,2,10)==7 && roads.limit(9,10,10)==10 && roads.limit(20,25,10)==4);
+    assert(roads.limit(42,44,10)==8 && roads.limit(25,29,10)==7);
     assert(roads.limit(26,29,10)==4 && roads.limit(21,25,10)==7 && roads.limit(28,67,10)==8);
     std::printf("67 cities, %d directed links, 3 restores, hit map, bitmask, auto/dialog caps, route and fare OK\n",tested);
 }
