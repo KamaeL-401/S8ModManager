@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ApplicationIcon>Pungun.ico</ApplicationIcon>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>풍운 에디터</AssemblyName>
+    <RootNamespace>Wind</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <DebugType>embedded</DebugType>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../scripting/managed/S8.Titles/TitleLineages.cs" Link="TitleLineages.cs" />
+    <Compile Include="../scripting/managed/S8.Titles/UserChronicleData.cs" Link="UserChronicleData.cs" />
+    <Compile Include="../scripting/managed/S8.Scripting/ChronicleAssets.cs" Link="ChronicleAssets.cs" />
+    <Compile Include="../scripting/managed/S8.Titles/UserStoryEffects.cs" Link="UserStoryEffects.cs" />
+    <InternalsVisibleTo Include="PungunAgent" />
+    <EmbeddedResource Include="Pungun.ico" LogicalName="Wind.Pungun.ico" />
+  </ItemGroup>
+</Project>
