@@ -56,7 +56,8 @@ public sealed partial class TitleMod
 
     private bool GyeonhuiReplaced() => LoadGyeonhuiSwap()?.State == "replaced";
 
-    // 견씨를 물러나게 하고 견희를 city 에 재야로 세운다. 이미 된 단계는 건너뛴다(다시 불러도 된다).
+    // 견씨를 물러나게 한다. 견희는 여기서 세우지 않고 결의 혼인 직전에 RaiseSpouse 로 세운다
+    // (미등장 견희가 이야기 도중 재야로 먼저 보이지 않게, 12-12). 이미 된 단계는 건너뛴다(다시 불러도 된다).
     private bool SwapGyeonhui(ushort city)
     {
         var swap = LoadGyeonhuiSwap();
@@ -81,20 +82,20 @@ public sealed partial class TitleMod
             if (note is null && AffiliationOf(HistoricalZhenId)?.RoleId != RoleDead)
                 note = $"견씨 사망 처리 뒤 신분 {AffiliationOf(HistoricalZhenId)?.RoleId}";
         }
-        // 견희는 아직 세상에 없을 때만 세운다(먼저 등용되었으면 그대로 둔다).
-        string before = AffiliationOf(GyeonhuiId)?.RoleId.ToString() ?? "없음";
-        bool roleCalled = false;
-        // 빈 칸으로 만든 4040 은 신분이 13(사망)으로 읽힌다(12-08 시험). 아직 세상에 나온 적 없는 것으로 본다.
-        if (AffiliationOf(GyeonhuiId)?.RoleId is 0 or RoleUndiscovered or RoleUnborn or RoleDead or null)
-        {
-            roleCalled = OfficerFate.SetRole(GyeonhuiId, RoleFree);
-            if (city != 0)
-                OfficerStay.Move(GyeonhuiId, city);
-        }
-        if (AffiliationOf(GyeonhuiId) is not { RoleId: not (0 or RoleUndiscovered or RoleUnborn or RoleDead) })
-            note ??= $"견희 신분 {before}→{AffiliationOf(GyeonhuiId)?.RoleId.ToString() ?? "없음"}, 720 호출 {roleCalled}";
         World.SaveData.Set(GyeonhuiSwapKey, swap with { State = note is null ? "replaced" : "pending", City = city, Note = note });
         return note is null;
+    }
+
+    // 혼인 전용 장수(4034~4040, 4052~4059)는 빈 칸이라 세상에 나온 적이 없다. 결의 혼인 직전에 city 에 재야로 세운다.
+    // 이미 나와 있으면(먼저 등용·재야) 그대로 둔다. 빈 칸은 신분이 13(사망)으로 읽힌다(12-08 시험).
+    private bool RaiseSpouse(ushort id, ushort city)
+    {
+        if (AffiliationOf(id)?.RoleId is not (0 or RoleUndiscovered or RoleUnborn or RoleDead or null))
+            return true;
+        OfficerFate.SetRole(id, RoleFree);
+        if (city != 0)
+            OfficerStay.Move(id, city);
+        return AffiliationOf(id) is { RoleId: not (0 or RoleUndiscovered or RoleUnborn or RoleDead) };
     }
 
     // 가짜 죽음 갈래의 전: 뇌물·의원 값·배 삯.

@@ -291,7 +291,7 @@ public sealed partial class TitleMod
                 yield return new($"소지금이 {GyeonhuiFakeGold:N0} 이상이다 (현재: {money:N0})", money >= GyeonhuiFakeGold);
             }
             if (stage == 3)
-                yield return new("견희가 새 이름으로 세상에 나왔다", mod.GyeonhuiReplaced(), Hidden: true);
+                yield return new("견씨의 자리가 정리되었다", mod.GyeonhuiReplaced(), Hidden: true);
         }
 
         protected override ChronicleDefinition Describe(GameWorld world)
@@ -328,10 +328,10 @@ public sealed partial class TitleMod
                 if (branch is null)
                     yield break;
                 mod.DecideGyeonhui(branch, MonthIndex(world), here);
-                // 바로 교체(재야·미발견)와 등장만(미등장·사망)은 기의 첫 장면 전에 견희를 세운다.
+                // 바로 교체(재야·미발견)와 등장만(미등장·사망)은 기의 첫 장면 전에 견씨를 물러나게 한다. 견희는 결에서 세운다.
                 if (stage == 0 && branch != "fake" && !mod.GyeonhuiReplaced() && !mod.SwapGyeonhui(here))
                 {
-                    yield return new ChronicleResult(ChronicleText.Format($"견희를 세상에 내보내지 못했다({mod.GyeonhuiSwapNote()}). 다음 밤에 다시 시도한다."));
+                    yield return new ChronicleResult(ChronicleText.Format($"견씨의 자리를 정리하지 못했다({mod.GyeonhuiSwapNote()}). 다음 밤에 다시 시도한다."));
                     yield break;
                 }
             }
@@ -475,6 +475,12 @@ public sealed partial class TitleMod
                 yield return sure;
                 if (sure.Answer == 0)
                     Save(progress with { Stage = 4, End = "friend" });
+                yield break;
+            }
+            // 상대는 이야기 내내 미등장으로 두었다가 혼인할 때 주인공이 있는 도시에 세운다(12-12).
+            if (!mod.RaiseSpouse(story.Id, here))
+            {
+                yield return new ChronicleResult(ChronicleText.Format($"<keyword>{name}</keyword>을(를) 세상에 내보내지 못했다. 다음 밤에 다시 시도한다."));
                 yield break;
             }
             // 수락 직전에 자격이 바뀌었으면 맺지 않고 완료로도 적지 않는다.
