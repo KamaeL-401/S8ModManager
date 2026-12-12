@@ -133,19 +133,10 @@ template<class F> bool fields(Bytes record, F visit) {
     return values.empty();
 }
 
-// The room's stock NIGHT camera has no skydome factory and its stage lights
-// are placeholders. Use this season's authored backdrop, transforms and fog.
-bool restore_council_backdrop(Bytes bytes, const CouncilEnvironment& room) {
-    struct Pair { Bytes original, night; };
-    std::array<Pair, std::tuple_size_v<decltype(room.backdrop)>> pairs{};
-    if (!records(bytes, [&](Bytes record) {
-        const auto id = read<u32>(record.data() + 12);
-        for (size_t i = 0; i < pairs.size(); ++i) {
-            if (id == room.backdrop[i].original) pairs[i].original = record;
-            if (id == room.backdrop[i].night) pairs[i].night = record;
-        }
-        return true;
-    })) return false;
+struct EnvironmentPair { Bytes original, target; };
+
+bool copy_environment_values(std::span<const EnvironmentPair> pairs) {
+    constexpr auto list_container = key("ListContainerObjectNameHash");
     for (const auto& [original, night] : pairs) {
         if (original.empty() || original.size() != night.size() ||
             std::memcmp(original.data(), "IDOK0000", 8) || std::memcmp(night.data(), "IDOK0000", 8))
@@ -153,10 +144,86 @@ bool restore_council_backdrop(Bytes bytes, const CouncilEnvironment& room) {
         const auto count = read<u32>(original.data()+20);
         if (count > (original.size()-24)/12 ||
             std::memcmp(original.data()+16, night.data()+16, 8+12*size_t(count))) return false;
+        // Validate the entire set before changing any records.
+        unsigned links = 0;
+        if (!fields(original, [&](u32 id, u32 type, u32 n, Bytes) {
+            if (id == list_container && type == 5 && n == 1) ++links;
+        }) || links != 1) return false;
     }
+    // Keep each destination's link. A parent container can point back at the destination.
     for (const auto& [original, night] : pairs) {
-        const auto values = 24 + 12*size_t(read<u32>(original.data()+20));
-        std::memcpy(night.data()+values, original.data()+values, original.size()-values);
+        if (!fields(original, [&](u32 id, u32, u32, Bytes value) {
+            if (id == list_container || value.empty()) return;
+            const auto offset = value.data() - original.data();
+            std::memcpy(night.data() + offset, value.data(), value.size());
+        })) return false;
+    }
+    return true;
+}
+
+bool restore_council_backdrop(Bytes bytes, const CouncilEnvironment& room) {
+    std::array<EnvironmentPair, std::tuple_size_v<decltype(room.backdrop)>> pairs{};
+    if (!records(bytes, [&](Bytes record) {
+        const auto id = read<u32>(record.data() + 12);
+        for (size_t i = 0; i < pairs.size(); ++i) {
+            if (id == room.backdrop[i].original) pairs[i].original = record;
+            if (id == room.backdrop[i].night) pairs[i].target = record;
+        }
+        return true;
+    })) return false;
+    return copy_environment_values(pairs);
+}
+
+// The city normally selects 4, 6, 8 or 10. Use the unused NIGHT_Bad_WX slot
+// for a separate dawn so reducing its haze never changes normal monthly play.
+constexpr unsigned dawn_slot = 14;
+std::atomic<bool> dawn_ready{};
+
+using Tint = std::array<float, 3>;
+void tint_rgb(Bytes v, const Tint& gain) {
+    for (size_t i = 0; i < 3; ++i) {
+        auto* p = v.data() + i * sizeof(float);
+        put(p, read<float>(p) * gain[i]);
+    }
+}
+
+bool prepare_city_dawn(Bytes bytes) {
+    constexpr unsigned sunrise = 8;
+    std::array<std::array<u32, 2>, 6> ids{};
+    size_t count = 0;
+    if (!records(bytes, [&](Bytes r) {
+        if (read<u32>(r.data()+16) != 0x2eb79141) return true;
+        return fields(r, [&](u32 k, u32 type, u32 n, Bytes v) {
+            if (k == key("NodeObjectNameHashArray") && type == 5 && n > dawn_slot && count < ids.size())
+                ids[count++] = {read<u32>(v.data()+4*sunrise), read<u32>(v.data()+4*dawn_slot)};
+        });
+    }) || count != ids.size()) return false;
+    std::array<EnvironmentPair, 6> pairs{};
+    if (!records(bytes, [&](Bytes r) {
+        const auto id = read<u32>(r.data()+12);
+        for (size_t i=0; i<ids.size(); ++i) {
+            if (id == ids[i][0]) pairs[i].original = r;
+            if (id == ids[i][1]) pairs[i].target = r;
+        }
+        return true;
+    }) || !copy_environment_values(pairs)) return false;
+    for (const auto& pair : pairs) {
+        if (!fields(pair.target, [](u32 k, u32 type, u32 n, Bytes v) {
+            if (type != 8) return;
+            if (n == 1) {
+                if (k == key("LensFlareWeight")) put(v.data(), 0.f);
+                if (k == key("Sky2ExposureScale")) put(v.data(), .42f);
+                if (k == key("LensSimulationBloomScale")) put(v.data(), .22f);
+                if (k == key("LensSimulationExposureDial")) put(v.data(), -.55f);
+                if (k == key("Exposure")) put(v.data(), .76f);
+            }
+            if (n < 3) return;
+            if (k == key("HeightFogLayer0Color") || k == key("HeightFogLayer1Color") ||
+                k == key("HeightFogLayer2Color")) tint_rgb(v, {.13f,.19f,.32f});
+            else if (k == key("ColorScale")) tint_rgb(v, {.80f,.82f,.88f});
+            else if (k == key("LightColor") || k == key("LightColor2") ||
+                     k == key("AmbientColor")) tint_rgb(v, {.44f,.49f,.60f});
+        })) return false;
     }
     return true;
 }
@@ -177,11 +244,19 @@ bool darken_environment(Bytes bytes, const CouncilEnvironment* council = nullptr
         const auto id = read<u32>(r.data()+12);
         if (std::find(night.begin(), night.end(), id) == night.end()) return true;
         const bool face_light = council && id == council->character_light;
+        const bool stage = council && id == council->backdrop[1].night;
         return fields(r, [&](u32 field, u32 type, u32 n, Bytes value) {
             if (type != 8) return;
             if (n == 1 && field == key("Sky2ExposureScale")) {
-                put(value.data(), read<float>(value.data()) * .28f);
+                put(value.data(), read<float>(value.data()) * (council ? .055f : .28f));
                 return;
+            }
+            if (council && n == 1) {
+                if (field == key("LensSimulationExposureDial")) put(value.data(), -.65f);
+                if (field == key("Exposure")) put(value.data(), .68f);
+                if (field == key("LensSimulationBloomScale")) put(value.data(), .16f);
+                if (field == key("LensFlareWeight") || field == key("LensSimulationLightShaft2BlendScale") ||
+                    field == key("LensSimulationDramaticHdrLutIntensity0")) put(value.data(), 0.f);
             }
             if (n < 3) return;
             const bool fog = field == key("HeightFogLayer0Color") || field == key("HeightFogLayer1Color")
@@ -190,18 +265,20 @@ bool darken_environment(Bytes bytes, const CouncilEnvironment* council = nullptr
                             || field == key("LightColor3") || field == key("LightColor4")
                             || field == key("AmbientColor") || field == key("HemiSkyLightColor")
                             || field == key("HemiGroundLightColor");
-            // The original skydome is textured. Grade its camera RGB as well
-            // as the lit scenery so unlit parts keep their cloud detail.
-            const bool camera_color = council && field == key("ColorScale");
-            if (!fog && !light && !camera_color) return;
-            auto factors = fog ? std::array{.09f, .13f, .20f} : std::array{.17f, .22f, .32f};
-            if (camera_color) factors = {.62f, .73f, .90f};
-            // Keep the council's character key readable against the cooler room.
-            if (face_light && !fog) factors = {.72f, .55f, .41f};
-            for (size_t ch = 0; ch < factors.size(); ++ch) {
-                auto* p = value.data() + ch * 4;
-                put(p, read<float>(p) * factors[ch]);
-            }
+            if (fog) tint_rgb(value, {.09f,.13f,.20f});
+            else if (!council) {
+                if (light) tint_rgb(value, {.17f,.22f,.32f});
+            } else if (field == key("LightShaftColor")) tint_rgb(value, {0.f,0.f,0.f});
+            else if (field == key("ColorScale")) tint_rgb(value, {.42f,.57f,.82f});
+            else if (field == key("CloudColor") || field == key("CloudParticleColor") ||
+                     field == key("EffectColorScaler")) tint_rgb(value, {.11f,.20f,.38f});
+            else if (light && face_light) tint_rgb(value, {.80f,.63f,.49f});
+            else if (light && stage) tint_rgb(value, {.035f,.065f,.14f});
+            else if (light) tint_rgb(value, {.11f,.17f,.29f});
+            else if (stage && (field == key("LightMapDiffuseScaler1") || field == key("LightMapDiffuseScaler3") ||
+                               field == key("LightMapSpecularScaler1") || field == key("IDLScalerOfAmbientDiffuseMapColorRGB") ||
+                               field == key("ISLScalerOfAmbientSpecularMapColorRGB")))
+                tint_rgb(value, {.14f,.24f,.43f});
         });
     });
 }
@@ -310,6 +387,9 @@ void fill_payload(Registers& r) {
     const auto id = read<u32>(h+20);
     Bytes bytes(reinterpret_cast<std::uint8_t*>(r.r12), r.rax);
     if (city_environment(id)) {
+        const bool ready = prepare_city_dawn(bytes);
+        dawn_ready.store(ready);
+        if (!ready) lighting_log("도시 새벽 환경을 만들 수 없어 기본 흐린 새벽을 사용합니다.");
         if (darken_environment(bytes)) lighting_log("City NIGHT environment loaded: " + std::to_string(id));
         return;
     }
@@ -317,7 +397,7 @@ void fill_payload(Registers& r) {
         // 야간 평정실에 들어갈 때만 손댄다. 낮 정규 평정에서 밤 기록에 낮 배경을 베껴 넣으면
         // 불러오기 스레드가 같은 잠금을 두 번 잡아 「불러오는 중」에서 멈췄다(12-11, 5번 저장 3월→4월).
         if (!council_room_night()) return;
-        if (darken_environment(bytes, council)) lighting_log("Council NIGHT environment loaded: " + std::to_string(id));
+        if (darken_environment(bytes, council)) lighting_log("Council NIGHT environment loaded: " + std::to_string(id) + " moonlight");
         return;
     }
     const auto* s = lookup(id);
@@ -338,6 +418,8 @@ void night_visibility(Registers& r) {
     flags[31] = night && !is_city_dawn() ? 1 : 0;
 }
 }
+
+unsigned city_dawn_environment() { return dawn_ready.load() ? dawn_slot : 10u; }
 
 bool prepare_night_lighting(std::uintptr_t module, const Log& log, std::array<MidHook, 4>& h) {
     lighting_log = log;
