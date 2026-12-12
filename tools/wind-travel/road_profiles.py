@@ -15,6 +15,13 @@ MOD = HERE.parents[1] / "src/mods/S8.Pungun.Cities"
 TYPES = ("가도", "산길", "수로", "잔도")
 
 
+# Original 10PK reference tracks, kept only for the physical map surface.
+SPLIT_PROFILES = {(4,5),(4,6),(5,6),(7,11),(21,22),(21,24),(22,24),(27,49)}
+# Other original tracks are plain roads. Keep the mixed crossings and coast
+# under the new junctions without making them neighbours for dispatch.
+SURFACE_ONLY = {(21,22):2, (21,24):2, (27,49):1, (46,51):2}
+
+
 def load_profiles():
     raw = json.loads((HERE / "profiles67.json").read_text("utf8"))
     return {tuple(map(int, key.split("-"))): runs for key, runs in raw.items()}
@@ -80,8 +87,11 @@ def import_profiles(exe, field):
     edges = {tuple(sorted((i//6+1,j))) for i,j in enumerate(native) if j}
     edges.update(tuple(sorted((i,j))) for i,row in enumerate(cfg["cities"],52) for j in row["neighbours"])
     edges.update(map(tuple,cfg["roads"]["addNative"]))
-    edges.difference_update(map(tuple,cfg["roads"]["removeNative"]))
-    assert len(edges)==132 and len(edges & traces.keys())==72
+    edges.difference_update((path[0],path[-1]) for path in cfg["roads"]["removeNative"])
+    assert len(edges)==125 and len(edges & traces.keys())==66
+    # Preserve source profiles for continuous ground under the split routes.
+    edges.update(SPLIT_PROFILES)
+    assert len(edges & traces.keys())==74
     # Keep the explicit restriction on the shortcut around Jiameng Pass.
     traces[26,29] = [3]
     lines = []

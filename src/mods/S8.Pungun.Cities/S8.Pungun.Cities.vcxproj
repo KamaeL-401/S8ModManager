@@ -76,10 +76,10 @@
     <None Include="city_tables.inl" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="cities.json"><DeploymentContent>true</DeploymentContent></None>
+    <None Include="cities.json;road-settings.json"><DeploymentContent>true</DeploymentContent></None>
   </ItemGroup>
   <Target Name="CopyModFiles" AfterTargets="Build">
-    <Copy SourceFiles="cities.json" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="cities.json;road-settings.json" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <ItemGroup><MapFiles Include="map\*.g1t;map\*.json" /></ItemGroup>
     <Copy SourceFiles="@(MapFiles)" DestinationFolder="$(OutDir)map" SkipUnchangedFiles="true" />
   </Target>

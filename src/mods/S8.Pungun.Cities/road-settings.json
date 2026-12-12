@@ -1,0 +1,6 @@
+{
+  "가도": {"distanceMultiplier": 1.00, "maxUnits": 10},
+  "산길": {"distanceMultiplier": 1.35, "maxUnits": 7},
+  "수로": {"distanceMultiplier": 1.15, "maxUnits": 8},
+  "잔도": {"distanceMultiplier": 1.80, "maxUnits": 4}
+}

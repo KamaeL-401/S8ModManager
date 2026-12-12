@@ -4,7 +4,7 @@
     1080
   ],
   "cityCount": 67,
-  "flagScale": 0.76,
+  "flagScale": 0.68,
   "cities": {
     "1": {
       "name": "양평",
@@ -60,7 +60,15 @@
         216,
         108
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -1,
+        6
+      ],
+      "troopOffset": [
+        18,
+        0
+      ]
     },
     "5": {
       "name": "업",
@@ -74,7 +82,15 @@
         188,
         124
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -68,
+        0
+      ],
+      "troopOffset": [
+        22,
+        62
+      ]
     },
     "6": {
       "name": "평원",
@@ -88,7 +104,15 @@
         172,
         80
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        0,
+        3
+      ],
+      "troopOffset": [
+        43,
+        0
+      ]
     },
     "7": {
       "name": "북해",
@@ -116,7 +140,15 @@
         140,
         104
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -63,
+        27
+      ],
+      "troopOffset": [
+        40,
+        0
+      ]
     },
     "9": {
       "name": "진양",
@@ -130,7 +162,11 @@
         182,
         134
       ],
-      "override": false
+      "override": false,
+      "portraitOffset": [
+        -1,
+        9
+      ]
     },
     "10": {
       "name": "상당",
@@ -144,7 +180,11 @@
         144,
         108
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        0,
+        -2
+      ]
     },
     "11": {
       "name": "하비",
@@ -158,7 +198,11 @@
         160,
         176
       ],
-      "override": true
+      "override": true,
+      "troopOffset": [
+        4,
+        3
+      ]
     },
     "12": {
       "name": "소패",
@@ -172,7 +216,11 @@
         146,
         156
       ],
-      "override": false
+      "override": false,
+      "portraitOffset": [
+        -1,
+        5
+      ]
     },
     "13": {
       "name": "복양",
@@ -186,7 +234,15 @@
         162,
         76
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -1,
+        7
+      ],
+      "troopOffset": [
+        6,
+        2
+      ]
     },
     "14": {
       "name": "진류",
@@ -200,7 +256,11 @@
         208,
         88
       ],
-      "override": false
+      "override": false,
+      "troopOffset": [
+        9,
+        0
+      ]
     },
     "15": {
       "name": "허창",
@@ -256,7 +316,11 @@
         136,
         104
       ],
-      "override": false
+      "override": false,
+      "portraitOffset": [
+        -68,
+        3
+      ]
     },
     "19": {
       "name": "홍농",
@@ -312,7 +376,11 @@
         292,
         192
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -68,
+        3
+      ]
     },
     "23": {
       "name": "광릉",
@@ -340,7 +408,11 @@
         176,
         136
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -68,
+        3
+      ]
     },
     "25": {
       "name": "한중",
@@ -410,7 +482,11 @@
         140,
         164
       ],
-      "override": false
+      "override": false,
+      "portraitOffset": [
+        -1,
+        5
+      ]
     },
     "30": {
       "name": "강주",
@@ -522,7 +598,11 @@
         246,
         132
       ],
-      "override": true
+      "override": true,
+      "troopOffset": [
+        9,
+        0
+      ]
     },
     "38": {
       "name": "장사",
@@ -736,7 +816,15 @@
         77,
         83
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -33,
+        36
+      ],
+      "troopOffset": [
+        13,
+        2
+      ]
     },
     "53": {
       "name": "중산",
@@ -757,7 +845,11 @@
         82,
         90
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -73,
+        3
+      ]
     },
     "54": {
       "name": "거록",
@@ -777,7 +869,15 @@
         112,
         94
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        0,
+        -1
+      ],
+      "troopOffset": [
+        7,
+        0
+      ]
     },
     "55": {
       "name": "감릉",
@@ -797,7 +897,15 @@
         77,
         63
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -68,
+        -4
+      ],
+      "troopOffset": [
+        18,
+        -7
+      ]
     },
     "56": {
       "name": "낭야",
@@ -816,7 +924,11 @@
         122,
         91
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        0,
+        -2
+      ]
     },
     "57": {
       "name": "하내",
@@ -826,7 +938,8 @@
       ],
       "neighbours": [
         10,
-        18
+        18,
+        5
       ],
       "splitFrom": 10,
       "frame": [
@@ -835,7 +948,15 @@
         98,
         65
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -33,
+        -36
+      ],
+      "troopOffset": [
+        15,
+        58
+      ]
     },
     "58": {
       "name": "안정",
@@ -856,7 +977,15 @@
         120,
         180
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        0,
+        2
+      ],
+      "troopOffset": [
+        16,
+        0
+      ]
     },
     "59": {
       "name": "금성",
@@ -876,7 +1005,15 @@
         94,
         127
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -65,
+        23
+      ],
+      "troopOffset": [
+        4,
+        0
+      ]
     },
     "60": {
       "name": "장가",
@@ -1017,13 +1154,18 @@
         115,
         100
       ],
-      "override": true
+      "override": true,
+      "troopOffset": [
+        12,
+        0
+      ]
     },
     "67": {
       "name": "이릉",
       "neighbours": [
         28,
-        37
+        37,
+        40
       ],
       "marker": [
         840,
@@ -1036,7 +1178,11 @@
         59,
         94
       ],
-      "override": true
+      "override": true,
+      "portraitOffset": [
+        -68,
+        3
+      ]
     }
   }
 }

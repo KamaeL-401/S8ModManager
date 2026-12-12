@@ -165,6 +165,24 @@ void road_dialog(Registers& r) {
     at<int>(r.rbp, 0x230) = road_limit(r.rbp + 0x4FB0, 10);
 }
 
+// A different detour (e.g. via Yuzhang) cannot stand in for a missing leg.
+bool has_split_road(const std::vector<int>& path) {
+    const auto joined = [](std::uintptr_t x, std::uintptr_t y) {
+        return x && y && slot_of(x, y) >= 0 && slot_of(y, x) >= 0;
+    };
+    if (path.size() == 2) {
+        // Older configurations only recorded the two endpoints of a single split.
+        for (int i = 0; i < static_cast<int>(cities.size()); ++i) {
+            const auto mid = city(FIRST_EXTRA + i);
+            if (joined(city(path.front()), mid) && joined(mid, city(path.back()))) return true;
+        }
+        return false;
+    }
+    for (std::size_t i = 1; i < path.size(); ++i)
+        if (!joined(city(path[i - 1]), city(path[i]))) return false;
+    return true;
+}
+
 void change_native_roads(std::string& linked, std::string& failed) {
     auto assign = [](std::uintptr_t owner, int slot, std::uintptr_t target,
                      std::uintptr_t field, std::uint8_t flag) {
@@ -172,18 +190,14 @@ void change_native_roads(std::string& linked, std::string& failed) {
         at<std::uintptr_t>(owner, CITY_FIELDS + slot * 8) = field;
         at<std::uint8_t>(owner, CITY_FIELD_FLAGS + slot) = flag;
     };
-    // Drop the old direct road only after the intermediate city borrowed
-    // both original fields. Keep the row packed for native iteration.
-    for (auto [a,b] : roads.remove) {
+    // Borrow fields before removing a shortcut. Keep each native row packed.
+    for (const auto& path : roads.remove) {
+        const int a = path.front(), b = path.back();
         const auto x = city(a), y = city(b);
-        if (!x || !y) continue;
-        bool split = false;
-        for (int n = FIRST_EXTRA; n < FIRST_EXTRA + static_cast<int>(cities.size()); ++n) {
-            const auto mid = city(n);
-            if (mid && slot_of(x, mid) >= 0 && slot_of(y, mid) >= 0 &&
-                slot_of(mid, x) >= 0 && slot_of(mid, y) >= 0) split = true;
+        if (!x || !y || !has_split_road(path)) {
+            failed += " split " + std::to_string(a) + "-" + std::to_string(b);
+            continue;
         }
-        if (!split) continue;
         for (auto owner : {x, y}) {
             const int slot = slot_of(owner, owner == x ? y : x);
             if (slot < 0) continue;
@@ -308,6 +322,21 @@ std::pair<int, int> field_pair(const CityDefinition& definition) {
 void restore_cities(bool new_game) {
     reset_city_music();
     std::string linked, failed;
+    // Ye's six slots fill before the old Nanpi and Pingyuan shortcuts are
+    // removed. Retry blocked pairs only after the replacement roads exist.
+    std::vector<RoadRules::Pair> deferred;
+    auto connect = [&](int self, int id) {
+        const auto extra = city(self), other = city(id);
+        if (!extra || !other) return false;
+        const int forward = slot_of(extra, other), reverse = slot_of(other, extra);
+        const int mine = forward < 0 ? free_slot(extra) : forward;
+        const int theirs = reverse < 0 ? free_slot(other) : reverse;
+        if (mine < 0 || theirs < 0) return false;
+        at<std::uintptr_t>(extra, CITY_NEIGHBOURS + mine * 8) = other;
+        at<std::uintptr_t>(other, CITY_NEIGHBOURS + theirs * 8) = extra;
+        linked += " " + std::to_string(self) + "-" + std::to_string(id);
+        return true;
+    };
     // 도시 객체는 프로세스 내내 같으므로, 지난 판의 이웃·전장을 먼저 모두 비운다(더한 도시끼리 잇기 전에).
     for (std::size_t index = 0; index < cities.size(); ++index) {
         const std::uintptr_t extra = city(FIRST_EXTRA + static_cast<int>(index));
@@ -324,21 +353,9 @@ void restore_cities(bool new_game) {
         const std::uintptr_t extra = city(self);
         if (!extra)
             continue;
-        for (const int id : definition.neighbours) {
-            const std::uintptr_t other = city(id);
-            if (!other)
-                continue;
-            const int forward = slot_of(extra, other), reverse = slot_of(other, extra);
-            const int mine = forward < 0 ? free_slot(extra) : forward;
-            const int theirs = reverse < 0 ? free_slot(other) : reverse;
-            if (mine < 0 || theirs < 0) {
-                failed += " " + std::to_string(self) + "-" + std::to_string(id);
-                continue;
-            }
-            at<std::uintptr_t>(extra, CITY_NEIGHBOURS + mine * 8) = other;
-            at<std::uintptr_t>(other, CITY_NEIGHBOURS + theirs * 8) = extra;
-            linked += " " + std::to_string(self) + "-" + std::to_string(id);
-        }
+        for (const int id : definition.neighbours)
+            if (!connect(self, id))
+                deferred.push_back({self, id});
         if (const auto [a, b] = field_pair(definition); a)
             borrow_fields(extra, city(a), city(b));
         if (const std::uintptr_t kind = city(definition.kind_from)) {
@@ -357,6 +374,9 @@ void restore_cities(bool new_game) {
         register_city(extra);
     }
     change_native_roads(linked, failed);
+    for (auto [self, id] : deferred)
+        if (!connect(self, id))
+            failed += " " + std::to_string(self) + "-" + std::to_string(id);
     // 전장이 없는 이음(더한 도시끼리, 또는 짝을 못 찾은 쪽)은 그 도시의 기본 전장을 양쪽에 둔다.
     for (std::size_t index = 0; index < cities.size(); ++index) {
         const std::uintptr_t extra = city(FIRST_EXTRA + static_cast<int>(index));
@@ -423,6 +443,17 @@ std::vector<CityDefinition> load_city_definitions(const std::filesystem::path& f
     }
     try {
         RoadRules config;
+        std::ifstream settings(file.parent_path() / "road-settings.json", std::ios::binary);
+        if (settings) {
+            const auto values = nlohmann::json::parse(settings, nullptr, false);
+            if (!config.settings.read(values))
+                log("road-settings.json 형식 또는 범위 오류. 거리 배율 1.00~4.00(소수 두 자리), 최대 부대 1~10. 기본값을 사용합니다.");
+        } else if (root.contains("roads") && root.at("roads").contains("types") &&
+                   config.settings.read(root.at("roads").at("types"), true)) {
+            log("road-settings.json이 없어 기존 cities.json의 roads.types를 사용합니다.");
+        } else {
+            log("road-settings.json을 읽지 못해 도로 기본값을 사용합니다.");
+        }
         if (!config.read(root, 51 + static_cast<int>(root["cities"].size()))) {
             log("도시 수 또는 도로 설정이 잘못되었습니다.");
             return {};
@@ -509,7 +540,7 @@ bool added_native_road(int a, int b) {
 }
 
 extern "C" __declspec(dllexport) int S8RoadCostPercent(unsigned kind) {
-    return kind < roads.percent.size() ? roads.percent[kind] : 100;
+    return kind < roads.settings.percent.size() ? roads.settings.percent[kind] : 100;
 }
 
 extern "C" __declspec(dllexport) int S8CityRegionSource(int id) {

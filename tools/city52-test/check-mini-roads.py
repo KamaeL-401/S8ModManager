@@ -29,7 +29,7 @@ centres = np.array([
     (455,124),(237,102),(209,96),(291,352),(175,332),(517,352),(631,350),(493,430),
     (413,440),(261,242),(363,278)
 ])
-assert len(centres) == 51 + len(config["cities"]) and len(edges) == 47
+assert len(centres) == 51 + len(config["cities"]) and len(edges) == 50 and {(40,67),(5,57),(12,42)} <= edges
 decode = runpy.run_path(str(here/"build-result-map.py"))["decode"]
 pixels = decode((folder/"map/mini-roads.g1t").read_bytes())[:472,:712]
 road = ((pixels[:,:,0] > 170) & (pixels[:,:,3] > 100)).astype("uint8")
@@ -46,4 +46,4 @@ for dx in (1,0,2):
                     for i,(x,y) in enumerate(points,1)}
         gaps = [(a,b) for a,b in sorted(edges) if not touching[a] & touching[b]]
         assert not gaps, (dx,dy,gaps)
-print("67 observed markers, 47 connected roads, 9 alignment offsets OK")
+print("67 observed markers, 50 connected roads, 9 alignment offsets OK")

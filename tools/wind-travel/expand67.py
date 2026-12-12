@@ -12,7 +12,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'map-view'))
 from roads_layer import smooth, field, chain
-from road_profiles import load_profiles, profile, TYPES
+from road_profiles import load_profiles, profile, TYPES, SURFACE_ONLY
 
 src = Path("out/wind-travel")
 dest = src / "wind67"
@@ -28,13 +28,29 @@ pair = lambda x, y: tuple(sorted((x, y)))
 edges = {pair(i, j) for i, city in enumerate(config["cities"], 52) for j in city["neighbours"]}
 edges.update(pair(*row) for row in rules["addNative"])
 added = edges - {pair(*e) for e in bindings["addedEdges"]}
+# The Yiling-Wuling fork already exists in the base field. Reuse it once
+# both approaches to the new castle have been built.
+shared = {(40,67)}
+assert shared <= added
+added -= shared
+types.update(SURFACE_ONLY)
 profiles = load_profiles()
+# Route labels describe the map. The player can change caps without rebaking
+# it, even reversing which surface has the tighter limit on a mixed route.
+removed = {pair(path[0], path[-1]) for path in rules["removeNative"]}
+extra = {(pair(a,b), TYPES.index(name)) for name, rows in rules["additionalSurfaces"].items() for a,b in rows}
+expected = set()
 for edge, runs in profiles.items():
-    caps = [rules["types"][TYPES[k]]["maxUnits"] for k,_ in runs]
-    assert rules["types"][TYPES[types.get(edge,0)]]["maxUnits"] == min(caps), edge
+    if edge in removed:
+        continue
+    kinds = {k for k,_ in runs}
+    primary = types.get(edge, 0)
+    assert primary in kinds, edge
+    expected.update((edge,k) for k in kinds if k != primary)
+assert extra == expected, extra ^ expected
 overlay = json.loads(Path(__file__).with_name('roads67.json').read_text('utf8'))
 assert added == {tuple(map(int,k.split('-'))) for k in overlay}, "2D and 3D roads differ"
-bindings.update(addedEdges=sorted(edges), removedEdges=rules["removeNative"])
+bindings.update(addedEdges=sorted(edges), removedEdges=[[p[0],p[-1]] for p in rules["removeNative"]])
 for folder in ["travel", "map-test"]:
     (dest / folder).mkdir(parents=True, exist_ok=True)
 
@@ -116,7 +132,7 @@ classes = np.where(river,2,0).astype("u1")
 new_road = np.zeros(shape, "u1")
 tracks, paths = [], {}
 nearest = np.full(shape, 100, "i4")
-for a,b in sorted(added | types.keys(), key=lambda e: (e in added, e)):
+for a,b in sorted(added | types.keys(), key=lambda e: (e in shared, e in added, e)):
     kind = types.get((a,b), 0)
     line = route(a,b,kind,(a,b) in added)
     paths[f"{a}-{b}"] = line.tolist()
@@ -156,6 +172,9 @@ with (dest / "travel/roads.bin").open("wb") as f:
     for v in (gates,z,cost,classes): v.tofile(f)
 (dest / "bindings.json").write_text(json.dumps(bindings, ensure_ascii=False, indent=2), "utf8")
 (dest / "paths.json").write_text(json.dumps(paths), "utf8")
+
+if "--routes-only" in sys.argv:
+    sys.exit(0)
 
 grid = np.fromfile(src / "map-test/roads.grid", "u1").reshape(600,600,4)
 grid[:height//3,:width//3,0][((new_road>0)&~river).reshape(height//3,3,width//3,3).any((1,3))] = 255

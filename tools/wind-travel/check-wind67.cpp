@@ -16,6 +16,57 @@ void restore_spies(SpyMissions) {}
 
 void verify(const std::filesystem::path& mod, const char* neighbours, const char* roadsFile) {
     write=[](const std::string& s){assert(s.find("못 이음")==std::string::npos);};
+    // Exercise the actual file loader away from the supplied mod directory.
+    const auto scratch=std::filesystem::temp_directory_path()/
+        ("wind-road-settings-"+std::to_string(GetCurrentProcessId()));
+    assert(std::filesystem::create_directory(scratch));
+    const auto local=scratch/"cities.json", settings=scratch/"road-settings.json";
+    std::filesystem::copy_file(mod/"cities.json",local);
+    auto load=[&](){assert(load_city_definitions(local,write).size()==16);};
+    load();
+    assert(S8RoadCostPercent(1)==135 && roads.limit(5,57,10)==10);
+    std::ofstream(settings)<<R"({
+      "가도":{"distanceMultiplier":1.25,"maxUnits":6},
+      "산길":{"distanceMultiplier":1.04,"maxUnits":9},
+      "수로":{"distanceMultiplier":2.01,"maxUnits":3},
+      "잔도":{"distanceMultiplier":4.00,"maxUnits":10}
+    })";
+    load();
+    assert(S8RoadCostPercent(0)==125 && S8RoadCostPercent(1)==104 &&
+           S8RoadCostPercent(2)==201 && S8RoadCostPercent(3)==400);
+    assert(roads.limit(5,57,10)==6 && roads.limit(12,42,10)==6);
+    assert(roads.limit(1,2,10)==6 && roads.limit(2,1,10)==6); // road + mountain
+    assert(roads.limit(10,18,10)==3 && roads.limit(20,25,10)==9);
+    assert(roads.limit(26,29,10)==10 && roads.limit(26,29,4)==4);
+    nlohmann::json values;
+    std::ifstream(settings)>>values;
+    for (auto cap : {0,11}) {
+        values["잔도"]["maxUnits"]=cap;
+        std::ofstream(settings)<<values;
+        load();
+        assert(S8RoadCostPercent(0)==100 && roads.limit(26,29,10)==4);
+    }
+    values["잔도"]["maxUnits"]=4;
+    for (double rate : {0.99,1.234,4.01}) {
+        values["수로"]["distanceMultiplier"]=rate;
+        std::ofstream(settings)<<values;
+        load();
+        assert(S8RoadCostPercent(0)==100 && roads.limit(5,57,10)==10);
+    }
+    std::ofstream(settings)<<"{";
+    load();
+    assert(S8RoadCostPercent(2)==115);
+    std::filesystem::remove(settings);
+    nlohmann::json legacy;
+    std::ifstream(local)>>legacy;
+    for(const auto* name:RoadSettings::names)
+        legacy["roads"]["types"][name]={{"costPercent",123},{"maxUnits",5}};
+    std::ofstream(local)<<legacy;
+    load();
+    assert(S8RoadCostPercent(3)==123 && roads.limit(12,42,10)==5);
+    std::filesystem::remove(local);
+    std::filesystem::remove(scratch);
+    std::puts("Road settings: custom rates, caps, mixed roads, fallback and legacy OK");
     cities=load_city_definitions(mod/"cities.json",write);
     assert(cities.size()==16);
     std::vector<std::uint8_t> module(CITY_SET_REGISTRY_RVA+128), world(TABLE_OFFSET+68*8);
@@ -45,8 +96,22 @@ void verify(const std::filesystem::path& mod, const char* neighbours, const char
     }
     for(bool fresh:{true,false,false}){
         restore_cities(fresh);
-        assert(slot_of(city(28),city(37))==-1);
-        assert(slot_of(city(37),city(67))>=0 && slot_of(city(28),city(67))>=0);
+        const int corridors[][5] = {
+            {4,54,5}, {4,54,55,6}, {5,54,55,6}, {7,56,11},
+            {21,58,22}, {21,58,59,24}, {22,59,24}, {27,61,49},
+            {28,67,37}, {28,67,40}, {46,63,64,65,51}
+        };
+        for (const auto& path : corridors) {
+            int last = path[0];
+            for (int i=1; i<5 && path[i]; ++i) {
+                assert(slot_of(city(last), city(path[i])) >= 0);
+                last = path[i];
+            }
+            assert(slot_of(city(path[0]),city(last)) < 0);
+            assert(slot_of(city(last),city(path[0])) < 0);
+        }
+        for (auto [a,b] : {RoadRules::Pair{8,13}, {10,18}, {3,9}, {35,37}, {26,29}, {21,25}})
+            assert(slot_of(city(a),city(b)) >= 0);
         int total=0;
         for(int i=1;i<=67;++i)for(int slot=0;slot<6;++slot){
             auto other=at<std::uintptr_t>(city(i),CITY_NEIGHBOURS+slot*8);
@@ -58,8 +123,22 @@ void verify(const std::filesystem::path& mod, const char* neighbours, const char
             assert(at<std::uint8_t>(city(i),CITY_FIELD_FLAGS+slot));
             ++total;
         }
-        assert(total==264);
+        assert(total==250);
+        for (auto [a,b] : {RoadRules::Pair{5,57}, {12,42}}) {
+            assert(slot_of(city(a),city(b))>=0 && slot_of(city(b),city(a))>=0);
+            assert(roads.limit(a,b,10)==10 && roads.limit(b,a,10)==10);
+        }
+        assert(free_slot(city(42))<0 && free_slot(city(5))>=0);
     }
+    // Remove only the return link of the central leg. Neither a one-way
+    // chain nor a detour via another stock city can justify a removal.
+    const int back=slot_of(city(64),city(63));
+    const std::vector<int> coast{46,63,64,65,51};
+    assert(back>=0 && has_split_road(coast) && has_split_road({28,37}));
+    auto& link=at<std::uintptr_t>(city(64),CITY_NEIGHBOURS+back*8);
+    link=0;
+    assert(!has_split_road(coast));
+    link=city(63);
     for(int i=65;i<=67;++i)set_bit(root,1,i,2);
     assert(city_bitmask_bytes()[2]==7);
     set_bit(root,0,66,2);
@@ -79,10 +158,16 @@ void verify(const std::filesystem::path& mod, const char* neighbours, const char
         auto xy=markers[std::to_string(id)]["marker"].get<std::array<int,2>>();
         assert(hit.ids[xy[0]*hit.height+xy[1]]==id);
     }
+    for(int id=52;id<=67;++id){
+        const auto& marker=markers[std::to_string(id)];
+        const auto xy=marker["marker"].get<std::array<int,2>>();
+        const auto offset=marker.value("flagOffset",std::array<int,2>{});
+        assert(hit.ids[(xy[0]+offset[0])*hit.height+xy[1]+offset[1]]==id);
+    }
     travel::Field field;
     std::ifstream file(roadsFile,std::ios::binary);
     field.load(file);
-    for(unsigned k=0;k<field.rate.size();++k)field.rate[k]=roads.percent[k]/100.;
+    for(unsigned k=0;k<field.rate.size();++k)field.rate[k]=S8RoadCostPercent(k)/100.;
     std::array<int,11> capCounts{};
     std::array<std::uint64_t,0x5100/8> frame{};
     struct Stack {Registers r; std::uint64_t home[8];} stack{};
@@ -112,12 +197,13 @@ void verify(const std::filesystem::path& mod, const char* neighbours, const char
         double walked=0;
         while(!trip.path.empty()) walked+=trip.tick<true>(.033f);
         assert(trip.gate==j && std::abs(quote-walked)<.001);
-        if(i==21&&j==25 || i==26&&j==29 || i==28&&j==67 || i==16&&j==42)
+        if(i==5&&j==57 || i==12&&j==42 || i==21&&j==25 || i==26&&j==29 || i==28&&j==67 || i==40&&j==67 || i==16&&j==42)
             std::printf("%d -> %d cap %d weighted %.3f\n",i,j,cap,quote);
         ++tested;
     }
-    assert(capCounts[10]==146 && capCounts[7]==70 && capCounts[8]==44 && capCounts[4]==4);
+    assert(capCounts[10]==138 && capCounts[7]==68 && capCounts[8]==40 && capCounts[4]==4);
     assert(roads.limit(1,2,10)==7 && roads.limit(9,10,10)==10 && roads.limit(20,25,10)==4);
+    assert(roads.limit(40,67,10)==8);
     assert(roads.limit(42,44,10)==8 && roads.limit(25,29,10)==7);
     assert(roads.limit(26,29,10)==4 && roads.limit(21,25,10)==7 && roads.limit(28,67,10)==8);
     std::printf("67 cities, %d directed links, 3 restores, hit map, bitmask, auto/dialog caps, route and fare OK\n",tested);

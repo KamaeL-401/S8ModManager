@@ -5,6 +5,7 @@
 import io
 import json
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,6 +18,13 @@ from build_titles import g1t
 
 MAP = ROOT / "src/mods/S8.Pungun.Cities/map"
 place = json.loads((MAP / "place.json").read_text(encoding="utf8"))
+
+
+if "road66" in place and "road67" in place:
+    # The 67-city map composes native road repairs and branches in one pass.
+    subprocess.run([sys.executable, str(Path(__file__).with_name("expand67.py")),
+                    str(Path(sys.argv[1]).parent), "--roads-only"], check=True)
+    sys.exit(0)
 
 
 def canvas(picture, frame):

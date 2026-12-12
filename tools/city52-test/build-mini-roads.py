@@ -57,7 +57,7 @@ out = Image.new("RGBA",(1024,512))
 out.paste(layer.resize(tuple(extent),Image.Resampling.LANCZOS))
 for x,y in markers:
     out.paste((0,0,0,0), (x-6,y-6,x+6,y+6))
-data = art["g1t"](out,(mod/"map/area52.g1t").read_bytes())
+data = art["road_g1t"](out,(mod/"map/area52.g1t").read_bytes())
 pixels = art["decode"](data)
 for x,y in markers:
     assert not pixels[y-6:y+6,x-6:x+6,3].any()

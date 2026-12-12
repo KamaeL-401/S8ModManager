@@ -17,7 +17,27 @@ from build_titles import g1t
 
 def decode(data):
     size = 1 << (data[38] & 15), 1 << (data[38] >> 4)
+    if data[37] == 1:
+        bgra = np.frombuffer(data, "u1", offset=56).reshape(size[1], size[0], 4)
+        return bgra[..., [2, 1, 0, 3]].copy()
     return np.array(Image.frombytes("RGBA", size, data[56:], "bcn", (3, "DXT5")))
+
+
+def road_g1t(picture, template):
+    # Match travel-minimap's uncompressed UI format. A BC3 block cannot keep
+    # the thin rim, coloured fill and transparent edge independent.
+    width, height = picture.size
+    if picture.mode != "RGBA" or width & (width-1) or height & (height-1):
+        raise ValueError("Expected a padded power-of-two RGBA road texture")
+    rgba = np.asarray(picture)
+    header = bytearray(template[:56])
+    header[37] = 1
+    header[38] = (height.bit_length()-1) << 4 | (width.bit_length()-1)
+    header[8:12] = (56 + rgba.nbytes).to_bytes(4, "little")
+    data = bytes(header) + rgba[..., [2, 1, 0, 3]].tobytes()
+    if not np.array_equal(decode(data), rgba):
+        raise ValueError("Road pixels changed during G1T encoding")
+    return data
 
 
 def build(source, folder):

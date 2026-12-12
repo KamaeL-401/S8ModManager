@@ -88,6 +88,10 @@ struct ExtraCity {
     Rect road{};
 };
 
+struct FlagLayout {
+    std::array<int, 2> marker{}, portrait{}, troops{};
+};
+
 struct State {
     std::uintptr_t module = 0;
     std::filesystem::path folder;
@@ -95,6 +99,7 @@ struct State {
     int extra = 0;
     int slot_count = 0;
     double flag_scale = 1.0;
+    std::vector<FlagLayout> flag_layout;
     CityHitMap hit_map;
     std::map<std::string, Rect> place;  // place.json
     std::vector<ExtraCity> extras;
@@ -329,14 +334,29 @@ void extend_war_binding(Registers& r) {
         r.r15 += state->extra;
 }
 
+// The game takes the anchor's top left when it binds or refreshes a window.
+// Correct that source once per binding, not the pane position it will replace.
+void align_flag_anchor(std::uintptr_t array, int slot, int id) noexcept {
+    if (!array || id <= 0 || id >= static_cast<int>(state->flag_layout.size())) return;
+    const auto& center = state->flag_layout[id].marker;
+    if (!center[0] || !center[1]) return;
+    const auto anchor = get<std::uintptr_t>(array + slot * sizeof(std::uintptr_t));
+    if (!anchor) return;
+    position(anchor, static_cast<float>(std::round(center[0] - FLAG_HALF_WIDTH * state->flag_scale)),
+        static_cast<float>(std::round(center[1] - FLAG_HALF_HEIGHT * state->flag_scale)));
+}
+
 // 원본은 [RAX + (212 + 도시 번호)*8]을 읽는다. 도시 번호는 입력 처리에도 쓰이므로 유지한다.
 void select_anchor(Registers& r, int id) noexcept {
-    if (id >= FIRST_EXTRA && id < FIRST_EXTRA + state->extra)
-        r.rax += (anchor_slot(id) - (212 + id)) * sizeof(std::uintptr_t);
+    const bool extra = id >= FIRST_EXTRA && id < FIRST_EXTRA + state->extra;
+    const int slot = extra ? anchor_slot(id) : 212 + id;
+    align_flag_anchor(r.rax, slot, id);
+    if (extra)
+        r.rax += (slot - (212 + id)) * sizeof(std::uintptr_t);
 }
 
 // 1538690에서 만든 깃발 창과 두 부속 창. 같은 트리의 자식은 이미 배율을 상속한다.
-void scale_flag(std::uintptr_t flag) noexcept {
+void scale_flag(std::uintptr_t flag, int id) noexcept {
     if (!flag || state->flag_scale == 1.0 || get<int>(flag + 0x150) != 44)
         return;
     const auto root = [](std::uintptr_t window) -> std::uintptr_t {
@@ -348,34 +368,37 @@ void scale_flag(std::uintptr_t flag) noexcept {
     const auto main = root(flag);
     if (!main)
         return;
+    const float scale = static_cast<float>(state->flag_scale);
+    const bool binding = get<float>(main + 0xF4) != scale || get<float>(main + 0xF8) != scale;
     const auto set = reinterpret_cast<void (*)(std::uintptr_t, int, double)>(fn(SET_PROPERTY));
-    for (const auto pane : {main, root(get<std::uintptr_t>(flag + 0x1D0)), root(get<std::uintptr_t>(flag + 0x1D8))}) {
-        if (!pane)
-            continue;
-        auto parent = get<std::uintptr_t>(pane + 0xD0);
-        while (parent && parent != main)
-            parent = get<std::uintptr_t>(parent + 0xD0);
-        if (!parent) {
-            const float scale = static_cast<float>(state->flag_scale);
-            const float dx = get<float>(pane + 0xF4) - scale;
-            const float dy = get<float>(pane + 0xF8) - scale;
-            if (dx == 0 && dy == 0)
-                continue;
-            // 깃발 창은 28×36 접점의 왼쪽 위에 붙는다. 재연결 때 보정이 누적되지 않게
-            // 배율 차이만큼만 움직인다. 부속 창의 기준점은 본창이 옮긴다.
-            const auto pos = pane == main
-                ? reinterpret_cast<std::uint64_t (*)(std::uintptr_t)>(fn(LOCAL_POSITION))(pane) : 0;
-            set(pane, 6, state->flag_scale);
-            set(pane, 7, state->flag_scale);
-            if (pane == main)
-                position(pane, static_cast<std::int32_t>(pos) + FLAG_HALF_WIDTH * dx,
-                    static_cast<std::int32_t>(pos >> 32) + FLAG_HALF_HEIGHT * dy);
+    const auto resize = [&](std::uintptr_t pane) {
+        if (get<float>(pane + 0xF4) != scale) set(pane, 6, state->flag_scale);
+        if (get<float>(pane + 0xF8) != scale) set(pane, 7, state->flag_scale);
+    };
+    resize(main);
+    if (id <= 0 || id >= static_cast<int>(state->flag_layout.size())) return;
+    const auto& layout = state->flag_layout[id];
+    const auto adjust = [&](std::uintptr_t window, const std::array<int, 2>& delta) {
+        const auto pane = root(window);
+        if (!window || pane == main) return;
+        if (pane) {
+            auto parent = get<std::uintptr_t>(pane + 0xD0);
+            while (parent && parent != main)
+                parent = get<std::uintptr_t>(parent + 0xD0);
+            if (!parent) resize(pane);
         }
-    }
+        if (!binding || (!delta[0] && !delta[1])) return;
+        // 1EE0A40 recomposes the pane from window coordinates (+20/+24)
+        // whenever the ancestor moves. These offsets are in unscaled pixels.
+        const auto move = reinterpret_cast<void (*)(std::uintptr_t, float, float)>(vfunc(window, 0x88 / 8));
+        move(window, get<float>(window + 0x20) + delta[0], get<float>(window + 0x24) + delta[1]);
+    };
+    adjust(get<std::uintptr_t>(flag + 0x1D0), layout.portrait);
+    adjust(get<std::uintptr_t>(flag + 0x1D8), layout.troops);
 }
 
 void select_war_anchor(Registers& r) noexcept {
-    scale_flag(r.r9);
+    scale_flag(r.r9, static_cast<int>(r.rdi));
     select_anchor(r, static_cast<int>(r.rdi));
 }
 void select_refresh_anchor(Registers& r) noexcept { select_anchor(r, static_cast<int>(r.rsi)); }
@@ -408,9 +431,10 @@ void extend_all_cities(Registers& r) noexcept {
 
 void select_map_anchor(Registers& r) {
     const int id = static_cast<int>(r.r13);
-    scale_flag(get<std::uintptr_t>(r.r14));
+    scale_flag(get<std::uintptr_t>(r.r14), id);
     if (id >= FIRST_EXTRA && id < FIRST_EXTRA + state->extra)
         r.rdx = anchor_slot(id);
+    align_flag_anchor(get<std::uintptr_t>(r.r15 + 0x148), static_cast<int>(r.rdx), id);
 }
 
 // 게임이 창 원점을 뺀 뒤 읽는 [게임 루트 + x*1080 + y + 0x5AD088].
@@ -667,7 +691,24 @@ std::uintptr_t build_map(ARGS) {
     const std::uintptr_t result = FORWARD(original_build);
     bool built = false;
     try {
-        built = get<std::uint8_t>(a + 0x21B) ? get<int>(a + 0x150) == state->slot_count : build_extra_cities(a);
+        const bool with_flags = get<std::uint8_t>(a + 0x21B) != 0;
+        built = with_flags ? get<int>(a + 0x150) == state->slot_count : build_extra_cities(a);
+        if (built && with_flags) {
+            // Sample after native attachment so the log includes the final window coordinates.
+            for (int id : {5, 54}) {
+                if (id >= FIRST_EXTRA + state->extra) continue;
+                const auto flag = get<std::uintptr_t>(a + FLAG_ARRAY + id * 8);
+                if (!flag || get<int>(flag + 0x150) != 44) continue;
+                const auto slots = get<std::uintptr_t>(flag + 0x148);
+                const auto pane = slots ? get<std::uintptr_t>(slots) : 0;
+                if (!pane) continue;
+                std::ostringstream line;
+                line << "Map flag " << id << " scale=" << get<float>(pane + 0xF4);
+                for (const auto window : {flag, get<std::uintptr_t>(flag + 0x1D0), get<std::uintptr_t>(flag + 0x1D8)})
+                    if (window) line << " (" << get<float>(window + 0x20) << "," << get<float>(window + 0x24) << ")";
+                report(line.str());
+            }
+        }
     } catch (...) {
         built = false;
     }
@@ -1092,6 +1133,34 @@ bool load_layout(const std::filesystem::path& folder, int extra_count) {
             return false;
         state->flag_scale = scale.get<double>();
     }
+    state->flag_layout.resize(FIRST_EXTRA + extra_count);
+    for (int id = 1; id < FIRST_EXTRA + extra_count; ++id) {
+        const auto it = cities["cities"].find(std::to_string(id));
+        if (it == cities["cities"].end()) continue;
+        auto read_delta = [&](const char* key, std::array<int, 2>& delta) {
+            if (!it->contains(key)) return true;
+            const auto& pair = it->at(key);
+            if (!pair.is_array() || pair.size() != 2) return false;
+            for (int axis = 0; axis < 2; ++axis) {
+                if (!pair[axis].is_number_integer() || pair[axis] < -96 || pair[axis] > 96)
+                    return false;
+                delta[axis] = pair[axis].get<int>();
+            }
+            return true;
+        };
+        auto& layout = state->flag_layout[id];
+        if (it->contains("marker")) {
+            const auto& marker = it->at("marker");
+            if (!marker.is_array() || marker.size() != 2) return false;
+            for (int axis = 0; axis < 2; ++axis) {
+                if (!marker[axis].is_number_integer() || marker[axis] < 1 || marker[axis] > (axis ? 1080 : 1920))
+                    return false;
+                layout.marker[axis] = marker[axis].get<int>();
+            }
+        }
+        if (!read_delta("portraitOffset", layout.portrait) || !read_delta("troopOffset", layout.troops))
+            return false;
+    }
     for (const auto& [key, value] : place.items()) {
         Rect rect{};
         if (!read_rect(value, rect))
@@ -1119,6 +1188,7 @@ bool load_layout(const std::filesystem::path& folder, int extra_count) {
                 if (!offset[axis].is_number_integer() || offset[axis] < -32 || offset[axis] > 32)
                     return false;
                 extra.flag[axis] += offset[axis].get<int>();
+                state->flag_layout[id].marker[axis] += offset[axis].get<int>();
             }
         }
         if (const auto road = state->place.find("road" + key); road != state->place.end()) {

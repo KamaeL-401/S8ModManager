@@ -41,7 +41,7 @@ int main(int argc,char** argv){
     require(out.good() && !f.kind.empty());
     out.precision(10);
     double worst=0;
-    for(int to:{66,67}){
+    for(int to:{66,67,5,57,12,42}){
         int goal=f.gates[to];
         require(f.open(goal));
         const auto optimum=dijkstra(f,goal,2.5);
