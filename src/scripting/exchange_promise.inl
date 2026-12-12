@@ -27,6 +27,36 @@ std::atomic<std::uint64_t> exchange_live_tick{0};
 std::atomic<std::uint64_t> exchange_portraits_until{0};
 bool exchange_portrait_done[2]{}; // 교류 갱신 스레드에서만 쓴다 // 사건 장면 뒤 초상 되살리기를 이 시각까지 시도
 
+// 1D122D0 reads the current resource name from each drawable and reuses
+// that name when the command bar is refilled. Leaving two promise resources
+// on seven panes aliases the normal and disabled art of the next command.
+struct PromisePictureBinding {
+  void *drawable;
+  void *original;
+  void *replacement;
+};
+constexpr int promise_panes[]{0x29, 0x2B, 0x2D, 0x2F, 0x31, 0x33, 0x34};
+std::vector<PromisePictureBinding> promise_bindings; // UI thread, both rows
+
+void *promise_drawable(void *button, int index) {
+  auto **panes = native_field<void **>(button, 0x148);
+  void *pane = panes && native_field<int>(button, 0x150) > index ? panes[index] : nullptr;
+  if (!pane || native_field<std::uint8_t>(pane, 0x112) != 1)
+    return nullptr;
+  auto *table = native_field<std::uintptr_t *>(pane, 0);
+  return reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(pane, 0, 0);
+}
+
+void *promise_resource(void *drawable) {
+  auto *table = native_field<std::uintptr_t *>(drawable, 0);
+  return reinterpret_cast<void *(*)(void *)>(table[0])(drawable);
+}
+
+void set_promise_resource(void *drawable, void *resource) {
+  auto *table = native_field<std::uintptr_t *>(drawable, 0);
+  reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, resource);
+}
+
 // 제목 그림(put_header_lettering)과 같은 방식: 판의 그릴 것에 우리 그림 자원을 꽂는다. 그림은 판을 가득 채운다.
 void put_exchange_promise_pictures(void *button) {
   std::lock_guard lock(exchange_promise_picture_mutex);
@@ -56,19 +86,23 @@ void put_exchange_promise_pictures(void *button) {
     if (!resources[kind])
       return;
   }
-  constexpr int promise_panes[]{0x29, 0x2B, 0x2D, 0x2F, 0x31, 0x33, 0x34};
   constexpr std::size_t kind_by_pane[]{0, 1, 1, 0, 1, 1, 1};
   for (std::size_t slot = 0; slot < std::size(promise_panes); ++slot) {
     const int index = promise_panes[slot];
-    void *pane = native_field<std::int32_t>(button, 0x150) > index ? panes[index] : nullptr;
-    if (!pane || native_field<std::uint8_t>(pane, 0x112) != 1)
-      continue;
-    auto *table = native_field<std::uintptr_t *>(pane, 0);
-    void *drawable = reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(pane, 0, 0);
+    auto *drawable = promise_drawable(button, index);
     if (!drawable)
       continue;
-    table = native_field<std::uintptr_t *>(drawable, 0);
-    reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, resources[kind_by_pane[slot]]);
+    auto *original = promise_resource(drawable);
+    if (!original)
+      continue;
+    auto *replacement = resources[kind_by_pane[slot]];
+    auto saved = std::find_if(promise_bindings.begin(), promise_bindings.end(),
+                              [drawable](const auto &entry) { return entry.drawable == drawable; });
+    if (saved == promise_bindings.end())
+      promise_bindings.push_back({drawable, original, replacement});
+    else
+      saved->replacement = replacement;
+    set_promise_resource(drawable, replacement);
   }
 }
 std::atomic<std::uint16_t> exchange_rival{0};
@@ -99,6 +133,40 @@ constexpr std::size_t exchange_rows[]{0x1A0, 0x1A8};
 void *exchange_row(void *bar, std::size_t row) {
   void *holder = bar ? native_field<void *>(bar, 0x10) : nullptr;
   return holder ? native_field<void *>(holder, row) : nullptr;
+}
+
+void restore_promise_pictures() {
+  if (promise_bindings.empty())
+    return;
+  // Resolve live panes again. Never write through a saved drawable after a layout change.
+  auto *bar = exchange_bar();
+  unsigned restored = 0;
+  for (auto offset : exchange_rows) {
+    auto *row = exchange_row(bar, offset);
+    for (int column = 0; row && column < 7; ++column) {
+      auto *button = native_field<void *>(row, 0x1D8 + 8 * column);
+      if (!button)
+        continue;
+      for (int index : promise_panes) {
+        auto *drawable = promise_drawable(button, index);
+        if (!drawable)
+          continue;
+        for (const auto &saved : promise_bindings)
+          if (saved.drawable == drawable && promise_resource(drawable) == saved.replacement) {
+            set_promise_resource(drawable, saved.original);
+            ++restored;
+            break;
+          }
+      }
+    }
+  }
+  log_trait(std::format(L"교류 약속 그림 복원 {}/{}", restored, promise_bindings.size()));
+  promise_bindings.clear();
+}
+
+std::uint64_t native_exchange_exit(void *state, void *b, void *c, void *d) {
+  restore_promise_pictures();
+  return reinterpret_cast<decltype(&native_exchange_exit)>(exchange_exit_hook.original)(state, b, c, d);
 }
 
 // 사용 가능 여부(+0x110: [단추+0x40] 의 4번 비트)를 정하고 새 그림을 얹는다. 막힌 달에는 원본 비활성이다.
@@ -174,7 +242,11 @@ void apply_exchange_promise_usable() {
 
 
 
+// Rebuild once after the entrance animation, when the final button states are known.
+bool exchange_focus_pending = false;
 void native_exchange_bar_layout(void *layout) {
+  restore_promise_pictures();
+  exchange_focus_pending = true;
   reinterpret_cast<void (*)(void *)>(exchange_bar_layout_hook.original)(layout);
   show_exchange_promise_button();
 }
@@ -246,6 +318,138 @@ void raise_exchange_ready() {
   dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(PlayerReadyPlace::Exchange), epoch);
 }
 
+// CommunicateUIMainLayout::update (187AE10) handles both Escape and RMB
+// independently of the exit button. Give it the entire release frame first.
+// Do not carry a press from a dialog, another character or the previous screen.
+struct ExchangeCancel {
+  void *owner = nullptr;
+  std::uint64_t tick = 0;
+  bool armed = false, down = false, released = false;
+
+  bool missed(void *state, std::uint64_t now, bool held) {
+    if (owner != state || now - tick > 250)
+      *this = {state};
+    tick = now;
+    if (!armed) {
+      armed = !held;
+      return false;
+    }
+    const bool retry = released && !held;
+    released = down && !held;
+    down = held;
+    return retry;
+  }
+};
+
+// 167D010 rebuilds the command row's directional links (167D260, 1EE2930)
+// and activates it. Preserve an existing command, but do not start on Exit
+// just because the shared row had it selected on a previous screen.
+void refresh_exchange_focus(void *bar, void *input, void *layout) {
+  const auto index = native_field<unsigned>(bar, 0x21C);
+  if (index >= std::size(exchange_rows) || native_field<std::uint8_t>(bar, 0x225) ||
+      native_field<std::uint8_t>(bar, 0x227) || exchange_promise_dirty.load(std::memory_order_acquire))
+    return;
+  void *row = native_field<void *>(bar, exchange_rows[index]);
+  if (!row || native_field<std::uintptr_t>(row, 0) != native_ui_module + 0x25FF528 ||
+      (native_field<unsigned>(row, 0x40) & 3) != 3 || native_field<std::uint8_t>(row, 0x3D8))
+    return;
+  void *focus = native_field<void *>(input, 0x5C0);
+  if (focus && focus != layout && focus != row && focus != native_field<void *>(bar, exchange_rows[1 - index]) &&
+      focus != native_field<void *>(bar, 0x1B8))
+    return; // SystemMenu, a child window, or a different active layout.
+  void *selected = native_field<void *>(row, 0x1C0);
+  void *first = nullptr;
+  unsigned choices = 0;
+  for (unsigned column = 0; column < 7; ++column) {
+    void *button = native_field<void *>(row, 0x1D8 + 8 * column);
+    if (button && (native_field<unsigned>(button, 0x40) & 0xF) == 7) {
+      ++choices;
+      if (!first || selected == button)
+        first = button;
+    }
+  }
+  if (!first)
+    return;
+  exchange_focus_pending = false;
+  auto *methods = native_field<std::uintptr_t *>(row, 0);
+  const auto links = [row] {
+    return (native_field<std::uintptr_t>(row, 0x1B0) - native_field<std::uintptr_t>(row, 0x1A8)) / 24;
+  };
+  const auto before = links();
+  reinterpret_cast<void (*)(void *, bool)>(methods[0x238 / 8])(row, false);
+  const bool active = native_field<void *>(input, 0x5C0) == row;
+  if (active && first != selected && native_field<int>(input, 0x550) == 1)
+    reinterpret_cast<void (*)(void *, void *)>(methods[0x288 / 8])(row, first);
+  log_trait(std::format(L"교류 명령띠: 줄 {} 사용 가능 {} 이동 {}→{} 초점 {}→{} 퇴장 선택 {}", index,
+                        choices, before, links(), focus == row, active, selected == native_field<void *>(bar, 0x1B8)));
+}
+
+bool exchange_cancel_held(void *input) {
+  if (back_held())
+    return true;
+  if (native_field<int>(input, 0x550) != 1)
+    return false;
+  auto *pad = reinterpret_cast<void *(*)()>(native_ui_module + 0xCFCA0)();
+  const unsigned current = native_field<unsigned>(pad, 0);
+  const unsigned cancel = native_field<int>(input, 0x5F8) ? 4u : 5u;
+  return current < 2 && (native_field<unsigned>(pad, 8 + current * 4) & (1u << cancel));
+}
+
+bool update_exchange_input(void *state, std::byte *shared, void *layout) {
+  static ExchangeCancel cancel;
+  const auto reset = [] { cancel = {}; return false; };
+  const bool promise = exchange_promise_enabled.load(std::memory_order_acquire);
+  if ((!promise && !last_night_council_epoch) || council_room || native_canvas || !native_ui_session.frames.empty() ||
+      native_ui_session.text_input_open || !layout || native_field<std::uintptr_t>(layout, 0) != native_ui_module + 0x269B438 ||
+      native_field<void *>(shared, 0x38) != state || native_field<std::uint8_t>(shared, 0x71) ||
+      native_field<std::uint8_t>(layout, 0x1A8) != 0xFF)
+    return reset();
+
+  auto *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+  const auto count = native_field<std::size_t>(manager, 0x10);
+  auto **stack = native_field<void **>(manager, 0x20);
+  auto *frame = exchange_bar();
+  auto *bar = frame ? native_field<void *>(frame, 0x10) : nullptr;
+  if (!count || native_field<std::size_t>(manager, 0x30) ||
+      std::strcmp(static_cast<const char *>(stack[count - 1]) + 0x71, "CommunicatePhaseGameState") ||
+      !bar || native_field<int>(bar, 0x218) != 0x10 || !(native_field<std::uint32_t>(bar, 0x40) & 1) ||
+      (native_field<std::uint32_t>(frame, 0x4C) & 0x1BFu))
+    return reset();
+
+  DWORD pid = 0;
+  GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+  if (pid != GetCurrentProcessId())
+    return reset();
+  auto *input = canvas_input();
+  if (exchange_focus_pending && promise)
+    refresh_exchange_focus(bar, input, layout);
+  if (!cancel.missed(state, GetTickCount64(), exchange_cancel_held(input)))
+    return false;
+  if (!promise) {
+    std::lock_guard lock(native_ui_mutex);
+    if (game_publication.epoch != last_night_council_epoch)
+      return reset();
+  }
+  auto *fade = reinterpret_cast<void *(*)()>(native_ui_module + 0xF740)();
+  const auto level = native_field<unsigned>(fade, 8);
+  const auto busy = native_field<unsigned>(input, 0x578);
+  const auto capture = native_field<std::uint8_t>(input, 0x604);
+  log_trait(std::format(L"교류 취소 보완: 화면 {} 입력 {} 캡처 {} 방식 {}", level, busy, capture,
+                        native_field<int>(input, 0x550)));
+  void *focus = native_field<void *>(input, 0x5C0);
+  if (level <= 1 || level == 4 || busy || capture ||
+      (focus && focus != layout && focus != native_field<void *>(bar, 0x1B8) &&
+       focus != native_field<void *>(bar, 0x1A0) && focus != native_field<void *>(bar, 0x1A8)))
+    return reset();
+
+  // Same state 5 -> 22 and input consumption as 187AF85. This destroys state.
+  cancel = {};
+  exchange_live_state.store(nullptr, std::memory_order_release);
+  reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0xECA90)(shared + 8, 22);
+  reinterpret_cast<void (*)()>(native_ui_module + 0x17EE130)();
+  return true;
+}
+
 std::uint64_t native_exchange_update(void *state, void *second, void *third, void *fourth) {
   using Update = std::uint64_t (*)(void *, void *, void *, void *);
   exchange_live_state.store(state, std::memory_order_release);
@@ -256,6 +460,8 @@ std::uint64_t native_exchange_update(void *state, void *second, void *third, voi
   if (shared && native_field<std::uint8_t>(shared, 0x71) == 0) {
     void *x = native_field<void *>(shared, 0x58);
     void *layout = x ? native_field<void *>(x, 0x20) : nullptr;
+    if (update_exchange_input(state, shared, layout))
+      return 0;
     if (layout && native_field<std::uint8_t>(layout, 0x1A8) == exchange_promise_pressed &&
         exchange_promise_enabled.load(std::memory_order_acquire) &&
         !exchange_promise_blocked.load(std::memory_order_acquire)) {

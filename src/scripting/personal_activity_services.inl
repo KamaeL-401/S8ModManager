@@ -451,6 +451,10 @@ void leave_council_step_under_canvas(bool leave) {
 // 0x1D0BCC0(틀, 0)으로 내린다(명령 메뉴 +0x10 과 그 진행 그림 +0x208). 1 을 넘기면 0x1D08780 으로 되살린다.
 bool council_frame_hidden_for_sequence = false;
 void hide_council_proceed_for_sequence(bool hide) {
+  // 정규 평정은 PlayerReady가 끝날 때까지 명령 단계 전체를 내린다.
+  // 여기서 먼저 되살리면 뒤따르는 권역 지도 위에 진행과 명령줄이 다시 나타난다.
+  if (council_main_step.left)
+    return;
   leave_council_step_under_canvas(hide);
   void *frame = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
   // 평정 진행 단추를 찾았을 때(평정 중)만 내린다. 턴 중 선포에서는 틀을 건드리지 않는다.
@@ -582,6 +586,7 @@ bool show_confirm(std::int32_t token, const wchar_t *text, bool narration = fals
 struct MapCallable {
   const void *const *vtable;
   void *cities;
+  bool council;
 };
 
 // The council's command menu (the owner 0x167F990 fills) is drawn over this map when the player opens it
@@ -733,8 +738,12 @@ void *map_copy(const MapCallable *self, void *where) { return new (where) MapCal
 void map_call(MapCallable *self, void *) {
   if (!self->cities)
     return;
-  show_council_menu(true);
-  map_city_screen.reset();
+  if (self->council) {
+    hide_council_proceed_for_sequence(false);
+    show_council_menu(true);
+  } else {
+    map_city_screen.reset();
+  }
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x9F3C0)(self->cities);
   delete[] static_cast<std::byte *>(self->cities);
   self->cities = nullptr;
@@ -751,6 +760,9 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
   auto *root = *reinterpret_cast<std::byte **>(module + 0x2E98BC8);
   if (!root)
     return false;
+  // Reports from other forces can also be delivered during the player’s council step.
+  over_council_menu = over_council_menu || council_main_step.state ||
+      (council_room && council_room->menu_entered && council_room->command_state);
   auto *list = new std::byte[0x10]{};
   reinterpret_cast<void (*)(void *)>(module + 0x1C860)(list);
   for (std::size_t index = 0; index < count; ++index)
@@ -763,8 +775,10 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
   // waits until it is closed, so a line said after this call comes after the map. It borrows the list.
   void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
   if (native_field<void *>(manager, 0x48)) {
-    if (over_council_menu)
+    if (over_council_menu) {
       show_council_menu(false);
+      hide_council_proceed_for_sequence(true);
+    }
     {
       CityScreenHidden city_screen;
       if (!over_council_menu)
@@ -772,8 +786,10 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
       const DispatchYield yield;
       reinterpret_cast<void (*)(void *)>(module + 0x1783AA0)(list);
     }
-    if (over_council_menu)
+    if (over_council_menu) {
+      hide_council_proceed_for_sequence(false);
       show_council_menu(true);
+    }
     reinterpret_cast<void (*)(void *)>(module + 0x9F3C0)(list);
     delete[] list;
     return true;
@@ -786,14 +802,15 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
   native_field<void *>(setup.data(), 0x30) = list;
   native_field<std::uint64_t>(setup.data(), 0x98) = 1;
 
-  if (over_council_menu)
+  if (over_council_menu) {
     show_council_menu(false);
-  else {
+    hide_council_proceed_for_sequence(true);
+  } else {
     map_city_screen = std::make_unique<CityScreenHidden>();
     map_city_screen->hide();
   }
   alignas(16) std::array<void *, 8> function{};
-  function[7] = new (function.data()) MapCallable{map_vtable, list};
+  function[7] = new (function.data()) MapCallable{map_vtable, list, over_council_menu};
 
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0x32E70)(
       manager, reinterpret_cast<const char *>(module + 0x20A01A0), setup.data(), function.data());
@@ -1237,20 +1254,17 @@ void *turning_point_effect_make(void *manager, int effect, void *third, void *fo
 // The effect instance (+0x10 handle, +0x20 body) has a pack like the ones 0x78E8D0 loads at body +0x148
 // (+0x20 count, from +0x28 pointers to 0x48-byte texture records): 24 records, six materials of four, the
 // first of each the picture and the rest 1x1 fillers. The clouds are 12, 16 and 20 (2048x2048). The emitters
-// do not draw through the records: they keep copies of a record's first three fields (the texture and what
-// belongs to it), all under body +0xA8 within four steps. Those copies are found by value and replaced by
-// the same fields of our pictures, and put back when the sequence closes. The instance is seen at each of
-// its updates, 0x1634900(instance, time); the copies exist a few updates after it is made.
+// copy the records as they start. Lend the three records before the first update with a valid pack.
+// Never walk the particle heap looking for copies. Already emitted particles keep their original colour.
 constexpr std::string_view turning_point_storm_name = "eff_045_00_TURNING_POINT_BACK_GROUND_00";
 struct TurningPointStorm {
   struct Lent {
     const std::byte **place;
     const std::byte *original, *given;
   };
-  std::vector<Lent> lent;
-  // The records' own fields as they were before the first lending, which also changes the records.
-  const std::byte *originals[9]{};
-  int updates = 0; // of the storm's instance in this sequence
+  std::array<Lent, 9> lent{};
+  bool active = false;
+  int updates = 0;
 };
 TurningPointStorm turning_point_storm;
 
@@ -1276,12 +1290,15 @@ bool guarded_copy(void *to, const void *from, std::size_t size) {
 }
 
 void return_turning_point_storm() {
-  // Particles come and go: a place is put back only while it still holds what it was lent.
+  if (!turning_point_storm.active) {
+    turning_point_storm.updates = 0;
+    return;
+  }
+  // Only restore fields that still hold our texture.
   for (const auto &lent : turning_point_storm.lent)
     if (const std::byte *now = nullptr; guarded_copy(&now, lent.place, sizeof(now)) && now == lent.given)
       guarded_copy(lent.place, &lent.original, sizeof(lent.original));
-  turning_point_storm.lent.clear();
-  turning_point_storm.updates = 0;
+  turning_point_storm = {};
 }
 
 bool turning_point_held_alive() {
@@ -1312,28 +1329,12 @@ void hold_turning_point_storm() {
                                          &turning_point_held_owner, held.layer);
 }
 
-void turning_point_effect_update(void *instance, void *time) {
-  reinterpret_cast<void (*)(void *, void *)>(turning_point_effect_update_hook.original)(instance, time);
-  const bool held = instance == turning_point_held.instance;
-  if (held) {
-    // The middle map is the state named at module +0x20A01A0; a state's name is at +0x71. Three minutes
-    // is for a sequence that no map follows.
-    void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
-    const int count = native_field<std::int32_t>(manager, 0x10);
-    void *top = count > 0 ? native_field<void **>(manager, 0x20)[count - 1] : nullptr;
-    if (++turning_point_held.updates > 60 * 180 ||
-        (top && !std::strcmp(reinterpret_cast<const char *>(top) + 0x71,
-                             reinterpret_cast<const char *>(native_ui_module + 0x20A01A0)))) {
-      release_turning_point_held();
-      return;
-    }
-  }
-  if ((!turning_point_loan.showing && !held) || native_field<std::int32_t>(instance, 0x1C) != 0x101)
+void lend_storm_clouds(void *instance) {
+  auto &storm = turning_point_storm;
+  if (storm.active || storm.updates >= 100)
     return;
-  // The emitters take their copies as they start, not all at once: looked for a few times. The storm made
-  // again is looked through once, which finds what its particles are made from as well.
-  const int updates = ++turning_point_storm.updates;
-  if (updates != 5 && (held || (updates != 12 && updates != 25 && updates != 50 && updates != 100)))
+  const int n = ++storm.updates;
+  if (n > 2 && n != 5 && n != 12 && n != 25 && n != 50 && n != 100)
     return;
   // Our three clouds are named after the effect, with .a, .b and .c; which goes on which picture was
   // settled by eye, against the game's own sequence.
@@ -1351,69 +1352,45 @@ void turning_point_effect_update(void *instance, void *time) {
   auto *body = native_field<std::byte *>(handle, 0x20);
   if (readable_bytes(body) < 0x150)
     return;
-  // The storm made again has no pack on its body (+0x148 is null): its copies are looked for by what the
-  // sequence's records held, from the whole body (about sixty thousand objects, a tenth of a second).
   auto *pack = native_field<std::byte *>(body, 0x148);
-  const bool packed = readable_bytes(pack) >= 0x28 + 24 * 8 &&
-                      native_field<std::uintptr_t>(pack, 0) == native_field<std::uintptr_t>(clouds[0], 0) &&
-                      native_field<std::int32_t>(pack, 0x20) == 24;
-  if (!packed && (!held || !turning_point_storm.originals[0]))
+  if (readable_bytes(pack) < 0x28 + 24 * 8 ||
+      native_field<std::uintptr_t>(pack, 0) != native_field<std::uintptr_t>(clouds[0], 0) ||
+      native_field<std::int32_t>(pack, 0x20) != 24)
     return;
-  // New particles take their fields from the records, so the records are lent them as well; the copies
-  // already made are then looked for by what the records held.
-  const bool first = turning_point_storm.lent.empty();
-  const std::byte *wanted[9]{}, *given[9]{};
-  for (int index = 0; index < 9; ++index) {
-    given[index] = native_field<const std::byte *>(native_field<std::byte *>(clouds[order[index / 3]], 0x28),
-                                                   (index % 3) * 8);
-    if (packed) {
-      auto *record = reinterpret_cast<std::byte **>(pack + 0x28)[pictures[index / 3]];
-      if (readable_bytes(record) < 0x48 || native_field<std::uint32_t>(record, 0x30) != 0x08000800)
-        return;
-      auto **field = reinterpret_cast<const std::byte **>(record + (index % 3) * 8);
-      if (first) {
-        turning_point_storm.originals[index] = *field;
-        turning_point_storm.lent.push_back({field, *field, given[index]});
-        *field = given[index];
-      }
+  // Validate all three materials before lending any field.
+  for (int layer = 0; layer < 3; ++layer) {
+    auto *record = reinterpret_cast<std::byte **>(pack + 0x28)[pictures[layer]];
+    auto *source = native_field<std::byte *>(clouds[order[layer]], 0x28);
+    if (!source || readable_bytes(record) < 0x48 || native_field<std::uint32_t>(record, 0x30) != 0x08000800)
+      return;
+    for (int i = 0; i < 3; ++i) {
+      auto **field = reinterpret_cast<const std::byte **>(record + i * 8);
+      storm.lent[layer * 3 + i] = {field, *field, native_field<const std::byte *>(source, i * 8)};
     }
-    wanted[index] = turning_point_storm.originals[index];
   }
-  struct Node {
-    const std::byte *object;
-    int depth;
-  };
-  const std::byte *root = packed ? native_field<const std::byte *>(body, 0xA8) : body;
-  std::vector<Node> queue{{root, packed ? 0 : -1}};
-  std::unordered_set<const std::byte *> seen{root, pack, handle, body, static_cast<const std::byte *>(instance)};
-  // About seventeen thousand objects and a twentieth of a second; the limits are for a pack unlike this one.
-  const auto started = GetTickCount64();
-  for (std::size_t next = 0; next < queue.size() && GetTickCount64() - started < (packed ? 1500u : 200u); ++next) {
-    const Node node = queue[next];
-    const std::byte *block[0x80];
-    // 주소처럼 보이는 값은 먼저 VirtualQuery 로 걸러 낸다. 잡히는 예외라도 예외 관찰기가
-    // 그때마다 기록과 덤프를 남겨(12-12 fault-…065655.dmp) 연출이 끊기므로 읽기 전에 거른다.
-    const std::size_t size = (std::min)(sizeof(block), readable_bytes(node.object)) & ~std::size_t{7};
-    if (size < 0x40 || !guarded_copy(block, node.object, size))
-      continue;
-    for (std::size_t offset = 0; offset + 8 <= size; offset += 8) {
-      const auto *value = block[offset / 8];
-      if (!value)
-        continue;
-      bool taken = false;
-      for (int index = 0; index < 9 && !taken; ++index)
-        if (value == wanted[index] && given[index]) {
-          auto **place = reinterpret_cast<const std::byte **>(const_cast<std::byte *>(node.object) + offset);
-          if (guarded_copy(place, &given[index], sizeof(given[index])))
-            turning_point_storm.lent.push_back({place, value, given[index]});
-          taken = true;
-        }
-      // Only what looks like a heap address near the instance's own is followed.
-      const auto address = reinterpret_cast<std::uintptr_t>(value);
-      if (taken || node.depth >= 4 || queue.size() >= 400000 || (address & 7) ||
-          (address >> 36) != (reinterpret_cast<std::uintptr_t>(instance) >> 36) || !seen.insert(value).second)
-        continue;
-      queue.push_back({value, node.depth + 1});
+  for (const auto &lent : storm.lent)
+    if (lent.given)
+      *lent.place = lent.given;
+  storm.active = true;
+}
+
+void turning_point_effect_update(void *instance, void *time) {
+  if (turning_point_loan.showing && instance != turning_point_held.instance &&
+      native_field<std::int32_t>(instance, 0x1C) == 0x101)
+    lend_storm_clouds(instance);
+  reinterpret_cast<void (*)(void *, void *)>(turning_point_effect_update_hook.original)(instance, time);
+  const bool held = instance == turning_point_held.instance;
+  if (held) {
+    // The middle map is the state named at module +0x20A01A0; a state's name is at +0x71. Three minutes
+    // is for a sequence that no map follows.
+    void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+    const int count = native_field<std::int32_t>(manager, 0x10);
+    void *top = count > 0 ? native_field<void **>(manager, 0x20)[count - 1] : nullptr;
+    if (++turning_point_held.updates > 60 * 180 ||
+        (top && !std::strcmp(reinterpret_cast<const char *>(top) + 0x71,
+                             reinterpret_cast<const char *>(native_ui_module + 0x20A01A0)))) {
+      release_turning_point_held();
+      return;
     }
   }
 }
@@ -1745,7 +1722,7 @@ std::vector<PendingActivation> pending_activations;
 // record +30, the line), for effects outside battle. target = officer | personality << 16,
 // data = the UTF-16 line with its terminator. Only while a month change is dispatched:
 // that runs in the game's own state step, after the month advanced, where the
-// presentation loop 0xAF530 waits on is running. The caller checks the officer holds it.
+// presentation loop 0xAF530 waits on is running. The caller markers the officer holds it.
 std::optional<std::int64_t> invoke_presentation_service(Operation operation, std::uint64_t target, void *data,
                                                         std::uint32_t bytes) {
   if (operation == Operation::RequestPlayerReady) {

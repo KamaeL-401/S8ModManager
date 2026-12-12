@@ -394,10 +394,13 @@ void fill_payload(Registers& r) {
         return;
     }
     if (const auto* council = council_environment(id)) {
-        // 야간 평정실에 들어갈 때만 손댄다. 낮 정규 평정에서 밤 기록에 낮 배경을 베껴 넣으면
-        // 불러오기 스레드가 같은 잠금을 두 번 잡아 「불러오는 중」에서 멈췄다(12-11, 5번 저장 3월→4월).
-        if (!council_room_night()) return;
-        if (darken_environment(bytes, council)) lighting_log("Council NIGHT environment loaded: " + std::to_string(id) + " moonlight");
+        // 정규 평정에서 읽은 지역·계절 환경을 야간 평정이 그대로 재사용한다.
+        // 첫 로드 때 NIGHT 6개만 준비하고, 실제 선택은 select_council_environment에서 한다.
+        // copy_environment_values는 순환을 만드는 낮의 ListContainerObjectNameHash를 옮기지 않는다.
+        if (darken_environment(bytes, council))
+            lighting_log("Council NIGHT environment prepared: " + std::to_string(id) + " moonlight");
+        else
+            lighting_log("Council NIGHT environment preparation failed: " + std::to_string(id));
         return;
     }
     const auto* s = lookup(id);

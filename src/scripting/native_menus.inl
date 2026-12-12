@@ -251,10 +251,22 @@ void native_officer_basic_refresh(void *basic_page, void *person, void *a3, void
       fill_officer_basic_row(row, person);
 }
 
+#include "force_details_tab.inl"
+
 void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t **labels,
                          void **pages, int count, int flags, void *action) {
   const auto original = reinterpret_cast<void (*)(void *, int, int, void *, const wchar_t **, void **, int, int,
                                                    void *)>(officer_tabs_hook.original);
+  if (!force_details_label.empty() && count == 2 && dialog && pages && labels &&
+      native_field<std::uintptr_t>(dialog, 0) == native_ui_module + 0x27008A0 &&
+      pages == reinterpret_cast<void **>(static_cast<std::byte *>(dialog) + 0x618)) {
+    if (void *extra = make_force_details_page(dialog)) {
+      const wchar_t *names[]{labels[0], labels[1], force_details_label.c_str()};
+      void *contents[]{pages[0], pages[1], extra};
+      original(owner, x, y, dialog, names, contents, 3, flags, action);
+      return;
+    }
+  }
   if ((officer_details_label.empty() && officer_basic_row_label.empty()) || count != 4 || !dialog ||
       native_field<std::uintptr_t>(dialog, 0) != native_ui_module + 0x25AA848) {
     original(owner, x, y, dialog, labels, pages, count, flags, action);
@@ -1327,6 +1339,8 @@ void native_menu_navigation(void *layout, void *output) {
 }
 
 // exchange_promise.inl(뒤에 포함)의 교류 명령띠 훅.
+ui_detail::Hook exchange_exit_hook{};
+std::uint64_t native_exchange_exit(void *, void *, void *, void *);
 void native_exchange_bar_layout(void *layout);
 std::uint64_t native_exchange_update(void *state, void *second, void *third, void *fourth);
 // practice_quiet.inl 의 조용한 대결 훅.
@@ -1374,6 +1388,7 @@ bool install_native_menu_hooks() {
                            {0x16080B0, reinterpret_cast<void *>(&native_camp_commands), &camp_menu_hook},
                            {0x187A250, reinterpret_cast<void *>(&native_exchange_bar_layout), &exchange_bar_layout_hook},
                            {0x1865800, reinterpret_cast<void *>(&native_exchange_update), &exchange_update_hook},
+                           {0x18655A0, reinterpret_cast<void *>(&native_exchange_exit), &exchange_exit_hook},
                            {0xB3E80, reinterpret_cast<void *>(&quiet_talk), &quiet_talk_hook},
                            {0x17ACE20, reinterpret_cast<void *>(&quiet_intimacy), &quiet_intimacy_hook},
                            {0x17B2F20, reinterpret_cast<void *>(&quiet_experience), &quiet_experience_hook},

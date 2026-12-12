@@ -12,6 +12,7 @@
 #include "../domain/city_management.h"
 #include "../domain/ids.h"
 #include "../game/ai_war_policy.h"
+#include "../game/native_patch.h"
 #include "../platform/windows/code_memory.h"
 #include "../platform/windows/code_patch.h"
 
@@ -2545,6 +2546,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_transport_pool_guard(module);
       install_loyalty_penalty_hook(module);
       install_council_plot_menu(module);
+      if (!install_night_council_system_menu(module))
+        log_trait(L"야간 평정 상단 메뉴 연결 실패. 원본 판정 유지");
       install_soldier_type_table(module);
       install_domestic_gain(module);
       install_base_defense(module);

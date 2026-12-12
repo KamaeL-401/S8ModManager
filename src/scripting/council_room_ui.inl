@@ -16,6 +16,7 @@ struct CouncilRoomView {
   std::uint32_t previous_bar_flags = 0;
   std::uint32_t previous_advance_flags = 0;
   bool load_pending = false;
+  void *picture_packs = nullptr;
   using RoomLighting = void (*)(bool);
   RoomLighting set_room_lighting = nullptr;
   bool stage_entered = false;
@@ -34,6 +35,7 @@ struct CouncilRoomView {
   // 야간 평정: 방이 불러와지면 원본 명령 메뉴(상태 3 의 원본 들어옴·갱신·나감)를 돌린다.
   bool command_menu = false, menu_entered = false, menu_exited = false;
   bool sortie_allowed = false; // 전역 중인 도시: 출진·모의 출진을 막지 않는다(외교는 그대로 막음)
+  std::uint64_t right_button_tick = 0;
   void *command_state = nullptr;
   std::uintptr_t original_enter = 0, original_update = 0, original_exit = 0;
 };
@@ -54,8 +56,8 @@ void close_council_dialog_for_exit() {
   }
 }
 
-// 평정실에서 마지막으로 오른쪽 단추가 눌려 있던 때(GetTickCount64). 「진행」 눌림이 오른쪽 단추에서 왔는지 가른다.
-std::atomic<std::uint64_t> council_right_button_tick{0};
+// Track night council return separately from the optional exchange command.
+std::uint64_t last_night_council_epoch = 0;
 
 LRESULT CALLBACK council_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam,
                                      UINT_PTR id, DWORD_PTR) {
@@ -86,6 +88,55 @@ void set_global_menu_mode(void *global_ui, int mode) {
 }
 
 bool council_room_active() { return council_room != nullptr; }
+
+// 1BDC010 discards SystemMenu requests (+4C) at 1BDC119 when the top state
+// isn't recognised. The game's ConferenceGameState case requires a stacked
+// UserStrategyPhaseGameState. We open the room above UserPersonalPhaseGameState.
+// Extend only the final fallback comparison, after the native queue and UI checks.
+int council_system_menu_match(const char *top, const char *expected) {
+  const int result = std::strcmp(top, expected);
+  const auto *view = council_room.get();
+  if (!result || !view || !view->state || top != static_cast<const char *>(view->state) + 0x71 ||
+      !view->command_menu || !view->stage_entered || !view->faded_in || !view->menu_entered ||
+      view->menu_exited || view->closing || !native_ui_session.frames.empty() || native_ui_session.text_input_open)
+    return result;
+
+  // Leave dispatch, temporary command-bar hiding, and return focus to InGameState.
+  auto *ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
+  const auto request = ui ? native_field<std::uint32_t>(ui, 0x4C) & 0x1BFu : 0u;
+  if (!request)
+    return result;
+  log_trait(std::format(L"야간 평정 상단 메뉴 요청 {:#x}", request));
+  return 0;
+}
+
+bool install_night_council_system_menu(std::uintptr_t module) {
+  namespace pw = s8::platform::windows;
+  // State name +0x71, DemoPlayPauseState comparison, branch to clear requests.
+  constexpr auto check = game::native_hex("4883C171488D15133E4C00E82EEB350085C00F853FFEFFFF");
+  const auto call = std::span(check).subspan<11, 5>();
+  const auto site = module + 0x1BDC2CD;
+  const auto callback = reinterpret_cast<std::uintptr_t>(&council_system_menu_match);
+  if (!game::native_bytes_match(site - 11, check) || !pw::retain_callback_module(callback))
+    return false;
+
+  // Relay this one call only. The shared string comparison stays untouched.
+  auto relay = game::native_hex("FF25000000000000000000000000");
+  const auto address = pw::allocate_code_near(site, relay.size());
+  if (!address)
+    return false;
+  game::put_native_pointer(relay, 6, callback);
+  auto *target = reinterpret_cast<void *>(address);
+  std::memcpy(target, relay.data(), relay.size());
+  game::NativePatchGroup group{};
+  if (FlushInstructionCache(GetCurrentProcess(), target, relay.size()) &&
+      game::append_native_branch(group, site, address, call, std::byte{0xE8}) &&
+      game::set_native_patch_group(group, true))
+    return true;
+  if (!group.uncertain)
+    pw::free_code(address);
+  return false;
+}
 
 // The council room replaced the city scene, so leaving reloads the city the
 // same way the engine does, then lifts the fade the loader leaves black.
@@ -175,6 +226,33 @@ void council_original_step(std::uintptr_t step, void *state, void *b, void *c, v
   reinterpret_cast<CouncilStep>(step)(state, b, c, d);
 }
 
+// 020_hyojo contains the technology row backgrounds, column heading and work cards.
+// Unlike the quarterly phase, the scripted room has no parent holding this pack.
+// Load synchronously before the first pane binds to 000_prt_image_loading.
+constexpr int council_picture_pack = 7;
+
+void hold_council_pictures(CouncilRoomView &view) {
+  if (view.picture_packs)
+    return;
+  auto *packs = *reinterpret_cast<void **>(native_ui_module + 0x2EA6838);
+  if (!packs)
+    return;
+  const int result = reinterpret_cast<int (*)(void *, int, bool)>(native_ui_module + 0x1EF4D40)(
+      packs, council_picture_pack, true);
+  view.picture_packs = packs;
+  log_trait(std::format(L"야간 평정 그림 020_hyojo 확보 결과 {}", result));
+}
+
+void release_council_pictures(CouncilRoomView &view) {
+  auto *packs = view.picture_packs;
+  view.picture_packs = nullptr;
+  if (packs && packs == *reinterpret_cast<void **>(native_ui_module + 0x2EA6838)) {
+    // The engine queues the reference decrement for the next frame.
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EF4E30)(packs, council_picture_pack);
+    log_trait(L"야간 평정 그림 020_hyojo 해제 예약");
+  }
+}
+
 bool council_menu_proceed(void *state); // night_work_decide.inl
 
 void council_command_enter(void *state, void *b, void *c, void *d) {
@@ -220,7 +298,7 @@ void council_command_update(void *state, void *b, void *c, void *d) {
   view.command_state = state;
   // 게임은 오른쪽 단추를 창 메시지로 넘기지 않는다. 매 프레임 단추 상태를 보고 눌린 시각을 남긴다.
   if (GetAsyncKeyState(VK_RBUTTON) & 0x8001)
-    council_right_button_tick.store(GetTickCount64(), std::memory_order_relaxed);
+    view.right_button_tick = GetTickCount64();
   if (view.menu_entered) {
     if (!view.faded_in)
       view.faded_in = reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
@@ -244,6 +322,7 @@ void council_command_update(void *state, void *b, void *c, void *d) {
     native_field<int>(root, 0xD0) = 5;
     view.stage_entered = true;
     if (view.command_menu) {
+      hold_council_pictures(view);
       view.faded_in = reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
       council_original_step(view.original_enter, state, b, c, d);
       view.menu_entered = true;
@@ -504,6 +583,7 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
       if (to_overview)
         city_return_facility = finished.facility_panel;
       if (finished.command_menu) {
+        last_night_council_epoch = finished.epoch;
         city_return_overview = true;
         city_return_shown_in_game = finished.in_game;
       }
@@ -517,6 +597,7 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
           PostMessageW(finished.window, WM_SYSCOMMAND, SC_CLOSE, 0);
       }
     }
+    release_council_pictures(finished);
     council_room.reset();
     dispatch_mod_event(Event::Closed, 0);
     native_ui_active.store(false, std::memory_order_release);
