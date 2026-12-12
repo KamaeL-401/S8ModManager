@@ -264,6 +264,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterCampaign();
         fundingMenu = AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
         RefreshTitleMenus(null);
+        ForceDetailsTab.Register("비책");
         OfficerDetailsTab.Register("위명");
         OfficerDetailsTab.RegisterBasicRow("극위");
         RegisterFameEdit();
@@ -355,6 +356,7 @@ public sealed partial class TitleMod : ScriptMod
         UnregisterDawnTavern();
         UnregisterExtraCityRefresh();
         UnregisterSpouseChronicles();
+        ForceDetailsTab.Unregister();
         OfficerDetailsTab.Unregister();
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();
@@ -1203,6 +1205,11 @@ public sealed partial class TitleMod : ScriptMod
             return;
         }
 
+        if (kind == ScriptEvent.ForceDetailsRequested)
+        {
+            ShowForceSchemes((byte)value, owner);
+            return;
+        }
         if (kind == ScriptEvent.OfficerDetailsRequested)
         {
             ushort officerId = (ushort)value;

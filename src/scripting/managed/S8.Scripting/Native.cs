@@ -105,7 +105,8 @@ public enum ScriptEvent
     // 교류 「기증」이 받아들여져 교류 화면으로 돌아왔다: officer = 준 장수 | 받은 장수가 술에 흥미 << 16, value = 받은 장수 | 명품 번호 << 16.
     PresentCompleted,
     // 야간 평정의 임무명령 창이 닫혔다(night_work_decide.inl). value 1 = 결과를 반영함.
-    NightWorkClosed
+    NightWorkClosed,
+    ForceDetailsRequested
 }
 
 internal enum Operation
@@ -276,7 +277,11 @@ internal enum Operation
     OfficerFate,
     PredictAlliance,
     SetNightPicture,
-    HoldCityEvents
+    HoldCityEvents,
+    RegisterForceDetailsTab,
+    SetForceDetailsPage,
+    SetForceDetailsPreview,
+    SetForceDetailsMap
 }
 
 [StructLayout(LayoutKind.Sequential)]

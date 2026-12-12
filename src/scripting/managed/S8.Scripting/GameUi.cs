@@ -2,6 +2,73 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
+public readonly record struct ForceDetailsRow(string Kind, string Name, string Source, string Effect, string Duration);
+
+public static unsafe class ForceDetailsTab
+{
+    public const int RowsPerPage = 8;
+    public static void Register(string label)
+    {
+        fixed (char* data = label)
+            Native.Call(Operation.RegisterForceDetailsTab, data: data, bytes: (uint)(label.Length * sizeof(char)));
+    }
+
+    public static void Unregister() => Native.Call(Operation.RegisterForceDetailsTab);
+
+    // Attach to a visible row after ShowPage. The card may be absent without disabling the map.
+    public static void SetRowPreview(int row, ReadOnlySpan<byte> card, IReadOnlyList<ushort> cities)
+    {
+        if ((uint)row >= RowsPerPage)
+            throw new ArgumentOutOfRangeException(nameof(row));
+        int size = checked(card.Length + cities.Count);
+        byte[] payload = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
+        try
+        {
+            card.CopyTo(payload);
+            for (int i = 0; i < cities.Count; ++i)
+                payload[card.Length + i] = checked((byte)cities[i]);
+            fixed (byte* data = payload)
+                Native.Call(Operation.SetForceDetailsPreview, (ulong)row, cities.Count, data, (uint)size);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(payload);
+        }
+    }
+
+    // 960 x 960 atlas coordinates, shared by every row of this page.
+    public static void SetMap(byte[] atlas, byte[] ring, byte[] caption, int captionX, int captionY)
+    {
+        static void Image(ulong slot, byte[] image, long position = 0)
+        {
+            fixed (byte* data = image)
+                Native.Call(Operation.SetForceDetailsMap, slot, position, data, (uint)image.Length);
+        }
+        Image(0, atlas);
+        Image(1, ring);
+        Image(2, caption, (uint)captionX | ((long)captionY << 16));
+    }
+
+    public static void SetMapCity(ushort id, string name, int x, int y)
+    {
+        fixed (char* data = name)
+            Native.Call(Operation.SetForceDetailsMap, 2UL + id, (uint)x | ((long)y << 16), data, (uint)(name.Length * sizeof(char)));
+    }
+
+    // Reply to ForceDetailsRequested (owner = page, value = force ID).
+    public static void ShowPage(string heading, string emptyMessage, IReadOnlyList<ForceDetailsRow> rows, int pages)
+    {
+        if (rows.Count > RowsPerPage)
+            throw new ArgumentOutOfRangeException(nameof(rows));
+        var fields = new List<string> { heading, emptyMessage };
+        foreach (var row in rows)
+            fields.AddRange([row.Kind, row.Name, row.Source, row.Effect, row.Duration]);
+        string text = string.Join('\0', fields);
+        fixed (char* data = text)
+            Native.Call(Operation.SetForceDetailsPage, argument: pages, data: data, bytes: (uint)(text.Length * sizeof(char)));
+    }
+}
+
 public static unsafe class OfficerDetailsTab
 {
     public static void Register(string label)

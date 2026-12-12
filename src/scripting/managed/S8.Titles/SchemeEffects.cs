@@ -7,6 +7,10 @@ namespace S8.Titles;
 // 수입을 바꾸는 넷은 게임의 도시 수입 계산에 더하는 값만 정한다(금·병력은 분기, 군량은 해마다 정산).
 // 그래서 12PK 의 2~3개월 대신 정산이 한 번은 끼도록 모두 3개월로 둔다. 수치는 시험값.
 
+// null denotes force-wide effects. An empty list denotes no mappable location.
+internal sealed record ForceSchemeRow(string Kind, string Scheme, string Caster, string Effect, string Remaining,
+    string Art, ushort[]? Cities);
+
 public enum TimedTarget { Self, EnemyForce, EnemyRegion }
 
 // Title 은 발동 연출 제목 그림의 이름(scheme-title-<Title>-<겹>.g1t), Counter 는 막는 방책(없으면 null).
@@ -116,6 +120,54 @@ public static class SchemeEffects
     public static bool IsSealed(SchemeOpsState ops, byte force, int month) =>
         ops.LastUse.TryGetValue(SealKey(force), out int until) && until >= month;
 
+    public static bool ReportVisible(int level, byte? player, byte source, byte target, byte? opponent = null,
+        bool benefitsSource = false) =>
+        level switch
+        {
+            0 => true,
+            1 => player.HasValue && (source == player || target == player || opponent == player),
+            2 => target == player || (benefitsSource && source == player),
+            _ => false,
+        };
+
+    internal static IEnumerable<ForceSchemeRow> ForceReports(byte force, int month, SchemeEffectsState effects,
+        SchemeOpsState ops, Func<byte, string> forceName)
+    {
+        foreach (var effect in effects.Active.OrderBy(effect => effect.Force != force).ThenBy(effect => effect.Scheme)
+                     .ThenBy(effect => effect.Force))
+        {
+            if (effect.Until < month || Find(effect.Scheme) is not { Months: > 0 } scheme)
+                continue;
+            bool plunderIncome = effect.Scheme == Plunder && effect.Force == force;
+            if (effect.Target != force && !plunderIncome)
+                continue;
+            string side = effect.Force == force ? "강화" : "약화";
+            string detail = effect.Scheme switch
+            {
+                Plunder when plunderIncome => $"{forceName(effect.Target)} 수입의 {PlunderPercent}% 획득",
+                Plunder => $"금·군량·병력 수입 −{PlunderPercent}%",
+                Rabble => $"징병 수입 −{RabblePercent}%",
+                Wealth => $"금·군량·병력 수입 +{WealthPercent}%",
+                Granary => $"봉록 면제 · 군량 수입 +{GranaryPercent}%",
+                Throng => $"지휘 병력 +{ThrongPercent}%",
+                Rally => $"부대 공격·방어 +{RallyPercent}%",
+                Cutoff => $"원군 장수당 {CutoffReliefSoldiers:N0}명 · 최대 {CutoffReliefUnits}부대",
+                Poison => "부상병 회복 시 사망",
+                Chain => $"이동력 −{ChainPercent}%",
+                Artless => "전법별 사용 횟수 −1",
+                _ => scheme.Summary.Replace('\n', ' '),
+            };
+            yield return new(side, scheme.Name, forceName(effect.Force), detail, $"{effect.Until - month + 1}개월",
+                scheme.Title, effect.Scheme is Plunder or Rabble or Wealth or Granary ? effect.Cities : null);
+        }
+        if (ops.LastUse.TryGetValue(SealKey(force), out int until) && until >= month)
+        {
+            string source = ops.LastUse.TryGetValue($"seal-source:{force}", out int id) && id is >= 0 and <= 255
+                ? forceName((byte)id) : "기록 없음";
+            yield return new("약화", "봉인지책", source, "비책 사용 봉인", $"{until - month + 1}개월", Seal, null);
+        }
+    }
+
     public static bool CanCounter(SchemeState schemes, byte force, string? counter) =>
         counter is not null && SchemeWorkshop.Knows(schemes, force, counter) &&
         SchemeWorkshop.StockOf(schemes, force, counter) > 0;
@@ -177,6 +229,7 @@ public static class SchemeEffects
             if (scheme.Id == Seal)
             {
                 lastUse[SealKey(targetForce)] = until;
+                lastUse[$"seal-source:{targetForce}"] = force;
                 active = [.. active.Where(effect => effect.Force != targetForce)];
             }
             else

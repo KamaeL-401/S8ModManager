@@ -212,7 +212,7 @@ public sealed partial class TitleMod
     }
 
     // 플레이어와 AI 가 함께 쓰는 실행. 차례는 이간(UseAlienation)과 같다.
-    // AI 가 자기 세력에 쓴 것은 플레이어와 상관이 없어 연출하지 않는다.
+    // 적용과 방책 선택을 마친 뒤 보고 단계에 맞는 연출만 띄운다.
     private void UseTimed(WorkContext context, TimedScheme scheme, ushort launchCity, byte targetForce)
     {
         var cities = TimedCities(scheme, launchCity, context.Force, targetForce);
@@ -238,8 +238,9 @@ public sealed partial class TitleMod
             return;
         }
 
-        EventEffects.Say(World, MessengerOfficer,
-            $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
+        if (ShowSchemeReport(context.Force, targetForce))
+            EventEffects.Say(World, MessengerOfficer,
+                $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
             $"{(scheme.Target == TimedTarget.EnemyForce ? "우리 세력" : $"{CityName(cities[0])} 일대")}에 {scheme.Name}을 걸어 왔습니다.");
         int month = SchemeMonth();
         var ops = LoadSchemeOps();
@@ -255,7 +256,7 @@ public sealed partial class TitleMod
                 FinishTimed(context, scheme, launchCity, targetForce, cities, counter, counterIntelligence);
             }
             counterAsking = World.Confirm(
-                $"대응 방책 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})", Answer);
+                $"{ForceName(context.Force)}의 {scheme.Name}에 대응해 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})", Answer);
             if (!counterAsking)
                 Answer(true);
             return;
@@ -263,17 +264,90 @@ public sealed partial class TitleMod
         FinishTimed(context, scheme, launchCity, targetForce, cities, counter: true, counterIntelligence);
     }
 
+    private bool ShowSchemeReport(byte source, byte target, byte? battleOpponent = null, bool benefitsSource = false) =>
+        SchemeEffects.ReportVisible(PungunRules.Current.Schemes.ReportLevel, PlayerForce(), source, target, battleOpponent, benefitsSource);
+
+    private readonly Dictionary<string, byte[]> forcePreviewCards = [];
+
+    private void ShowForceSchemes(byte force, int page)
+    {
+        if (World.SessionId == 0)
+        {
+            ForceDetailsTab.ShowPage("적용 중인 비책", "시나리오를 시작하면 확인할 수 있습니다.", [], 1);
+            return;
+        }
+        const int rowsPerPage = ForceDetailsTab.RowsPerPage;
+        int month = SchemeMonth();
+        var effects = SchemeEffects.Prune(LoadSchemeEffects(), month, CityForce);
+        var names = new Dictionary<byte, string>();
+        string Name(byte id) => names.TryGetValue(id, out var name) ? name : names[id] = ForceName(id);
+        var rows = SchemeEffects.ForceReports(force, month, effects, LoadSchemeOps(), Name).ToList();
+        var penalties = World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey);
+        if (penalties is { Count: > 0 })
+        {
+            var sources = World.SaveData.Get<Dictionary<ushort, List<LoyaltyLossSource>>>(LoyaltySourcesKey);
+            foreach (var (officer, penalty) in penalties.OrderBy(pair => pair.Key))
+            {
+                if (penalty <= 0 || World.TryGetOfficer(officer)?.GetComponent<OfficerAffiliationComponent>()?.Read()
+                    is not { } affiliation || affiliation.ForceId != force)
+                    continue;
+                foreach (var loss in SchemeOperations.OutstandingLosses(sources?.GetValueOrDefault(officer), penalty)
+                             .GroupBy(part => part.Force))
+                    rows.Add(new("약화", "이간지책", loss.Key is { } caster ? Name(caster) : "기록 없음",
+                        $"{OfficerName(officer)} 충성 −{loss.Sum(part => part.Points)}", "회복까지", SchemeOperations.Alienation,
+                        affiliation.CityId is byte city && CityForce(city) == force ? [city] : []));
+            }
+        }
+        int pages = Math.Max(1, (rows.Count + rowsPerPage - 1) / rowsPerPage);
+        page = Math.Clamp(page, 0, pages - 1);
+        var visible = rows.Skip(page * rowsPerPage).Take(rowsPerPage).ToArray();
+        var entries = visible.Select(row => new ForceDetailsRow(row.Kind, row.Scheme, row.Caster, row.Effect, row.Remaining)).ToArray();
+        ForceDetailsTab.ShowPage($"{Name(force)}  ·  비책 현황", rows.Count == 0 ? "적용 중인 비책이 없습니다." : "",
+            entries, pages);
+        if (visible.Length == 0)
+            return;
+        byte[] MapImage(string name)
+        {
+            string path = Asset($"travel-{name}.g1t");
+            return forcePreviewCards.TryGetValue(path, out var image) ? image :
+                forcePreviewCards[path] = textures.Exists(path) ? textures.Read(path) : [];
+        }
+        ForceDetailsTab.SetMap(MapImage("atlas"), MapImage("ring"),
+            MapImage(IsJianye() ? "atlas-jianye" : "atlas-moling"), TravelCities.MolingX, TravelCities.MolingY);
+        IReadOnlyList<ushort>? owned = null;
+        HashSet<ushort> sent = [];
+        for (int i = 0; i < visible.Length; ++i)
+        {
+            var row = visible[i];
+            if (!forcePreviewCards.TryGetValue(row.Art, out var card))
+            {
+                string path = Asset($"scheme-card-{row.Art}.g1t");
+                forcePreviewCards[row.Art] = card = textures.Exists(path) ? textures.Read(path) : [];
+            }
+            var cities = row.Cities ?? (owned ??= CitiesOf(force));
+            ForceDetailsTab.SetRowPreview(i, card, cities);
+            foreach (ushort id in cities)
+                if (sent.Add(id) && TravelCities.All.TryGetValue(id, out var place))
+                    ForceDetailsTab.SetMapCity(id, TravelCityName(id), (int)(30 + place.X * 900), (int)(30 + place.Y * 900));
+        }
+    }
+
     private void FinishTimed(WorkContext context, TimedScheme scheme, ushort launchCity, byte targetForce,
         IReadOnlyList<ushort> cities, bool counter, int counterIntelligence)
     {
         byte? player = PlayerForce();
-        if (ResolveTimed(context, scheme, launchCity, targetForce, cities, counter, counterIntelligence) is not { } result ||
-            (scheme.Target == TimedTarget.Self && context.Force != player))
+        if (ResolveTimed(context, scheme, launchCity, targetForce, cities, counter, counterIntelligence) is not { } result)
         {
             AskPendingCounter();
             return;
         }
 
+        bool gainedIncome = scheme.Id == SchemeEffects.Plunder && result.Counter is not { Countered: true };
+        if (!ShowSchemeReport(context.Force, targetForce, benefitsSource: gainedIncome))
+        {
+            RequestNextPending();
+            return;
+        }
         SetSchemeEffects();
         // 뒤의 대사와 지도는 연출이 닫힌 다음에 띄운다(PresentOutcome 과 같다).
         bool fromMenu = context.Force == player;
@@ -345,7 +419,9 @@ public sealed partial class TitleMod
         byte? player = PlayerForce();
         string effect = TimedEffectText(scheme);
         if (scheme.Target == TimedTarget.Self)
-            return $"보고드립니다. {scheme.Name}을 시행했습니다. 우리 세력은 {effect}.";
+            return context.Force == player
+                ? $"보고드립니다. {scheme.Name}을 시행했습니다. 우리 세력은 {effect}."
+                : $"보고드립니다. {ForceName(context.Force)}이(가) {scheme.Name}을 시행했습니다. 그 세력은 {effect}.";
 
         string counterName = scheme.Counter is { } guard ? SchemeName(guard) : "";
         string counter = result.Counter is { } outcome
@@ -355,6 +431,9 @@ public sealed partial class TitleMod
         string target = ForceName(targetForce);
         string user = ForceName(context.Force);
         bool blocked = result.Counter is { Countered: true };
+        if (context.Force == player && scheme.Id == SchemeEffects.Plunder && !blocked)
+            return $"수탈지책이 통했습니다{counter}. 앞으로 {scheme.Months}개월 동안 " +
+                $"{target}의 {string.Join(", ", cities.Select(CityName))}에서 금·군량·병력 수입의 {SchemeEffects.PlunderPercent}%를 우리 군이 거둡니다.";
         if (context.Force == player)
             return blocked
                 ? $"보고드립니다. {target}이(가) {counterName}으로 {scheme.Name}을 막아 냈습니다{counter}."

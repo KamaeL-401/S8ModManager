@@ -114,6 +114,90 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return 0;
   }
 
+  if (operation == Operation::SetForceDetailsPreview || operation == Operation::SetForceDetailsMap) {
+    if (!force_details_response || !data)
+      return -1;
+    auto *page = force_details_response->page;
+    auto &view = force_view(page);
+    auto size = bytes;
+    const auto *image = static_cast<const std::uint8_t *>(data);
+    void **destination = nullptr;
+    if (operation == Operation::SetForceDetailsMap) {
+      const auto x = static_cast<int>(argument & 0xffff);
+      const auto y = static_cast<int>((argument >> 16) & 0xffff);
+      if (x > 960 || y > 960)
+        return -1;
+      if (target > 2) {
+        if (target - 2 >= view.locations.size() || bytes > 64 || bytes % sizeof(wchar_t))
+          return -1;
+        view.locations[target - 2] = {x, y, std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))};
+        return 0;
+      }
+      if (target == 2) {
+        view.caption_x = x;
+        view.caption_y = y;
+      }
+      destination = &view.map_textures[target];
+      if (target < 2 && *destination)
+        return 0; // The atlas and marker are constant for this dialog.
+    } else {
+      if (target >= force_rows_per_page || argument < 0 || argument > 255 ||
+          bytes < static_cast<unsigned>(argument) ||
+          force_details_response->fields.size() < 2 + (target + 1) * force_columns)
+        return -1;
+      size -= static_cast<unsigned>(argument);
+      auto &row = view.previews[target];
+      row.cities.assign(image + size, image + bytes);
+      destination = &row.texture;
+    }
+    if (!size)
+      return 0;
+    if (size < 0x20 || size > 8 * 1024 * 1024 || std::memcmp(image, "GT1G0600", 8) ||
+        native_field<std::uint32_t>(data, 8) != size || native_field<std::uint32_t>(data, 16) != 1)
+      return -1;
+    const auto key = std::hash<std::string_view>{}({reinterpret_cast<const char *>(image), size});
+    auto found = view.images.find(key);
+    if (found == view.images.end()) {
+      auto *scene = native_field<void *>(native_field<void *>(page, 0x98), 0x10);
+      char name[40];
+      sprintf_s(name, "s8force_%zu", view.images.size());
+      auto registered = register_detail_image(scene, image, size, name);
+      if (!registered.atlas)
+        return 1;
+      found = view.images.emplace(key, registered).first;
+    }
+    *destination = found->second.resource;
+    return 0;
+  }
+
+  if (operation == Operation::RegisterForceDetailsTab || operation == Operation::SetForceDetailsPage) {
+    const bool registration = operation == Operation::RegisterForceDetailsTab;
+    if (target || bytes % sizeof(wchar_t) || (bytes && !data) || bytes > (registration ? 128u : 16384u))
+      return -1;
+    std::wstring_view value(bytes ? static_cast<const wchar_t *>(data) : L"", bytes / sizeof(wchar_t));
+    if (registration) {
+      if (argument || value.find(L'\0') != std::wstring_view::npos || (!value.empty() && !force_details_label.empty()))
+        return -1;
+      force_details_label.assign(value);
+    } else {
+      if (!force_details_response || argument < 1 || argument > INT_MAX)
+        return -1;
+      std::vector<std::wstring> fields;
+      for (;;) {
+        const auto end = value.find(L'\0');
+        fields.emplace_back(value.substr(0, end));
+        if (end == value.npos)
+          break;
+        value.remove_prefix(end + 1);
+      }
+      if (fields.size() < 2 || fields.size() > 2 + force_columns * force_rows_per_page || (fields.size() - 2) % force_columns)
+        return -1;
+      force_details_response->fields = std::move(fields);
+      force_details_response->pages = static_cast<int>(argument);
+    }
+    return 0;
+  }
+
   if (operation == Operation::RegisterOfficerDetailsTab) {
     if (!argument) {
       officer_details_label.clear();
@@ -164,26 +248,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       auto resource = page.badge_images.find(key);
       auto *scene = native_field<void *>(native_field<void *>(page.dialog, 0x98), 0x10);
       if (resource == page.badge_images.end()) {
-        struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
-            native_ui_module + 0x271FA68, image, image_size, 0};
-        auto *atlas = reinterpret_cast<void *(*)(void *, void *, int, int)>(native_ui_module + 0x78E8D0)(
-            *reinterpret_cast<void **>(native_ui_module + 0x2EA6880), &stream, 0, INT_MAX);
-        if (!atlas)
-          return 1;
         char name[40];
         sprintf_s(name, "s8ob_%zu", page.badge_images.size());
-        // The game checks the texture list capacity before inserting a named texture.
-        for (const auto offset : {0xB8, 0xF0}) {
-          auto *list = static_cast<std::byte *>(scene) + offset;
-          const auto *table = native_field<std::uintptr_t *>(list, 0);
-          const auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(list);
-          const auto capacity = reinterpret_cast<std::size_t (*)(void *)>(table[4])(list);
-          if (count == capacity)
-            reinterpret_cast<void (*)(void *, std::size_t)>(table[12])(list, count + 1);
-        }
-        auto *texture = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
-            scene, name, static_cast<std::byte *>(atlas) + 0x28, 1);
-        resource = page.badge_images.emplace(key, NativeCanvas::Image{atlas, texture}).first;
+        auto registered = register_detail_image(scene, image, image_size, name);
+        if (!registered.atlas)
+          return 1;
+        resource = page.badge_images.emplace(key, registered).first;
       }
       if (!resource->second.resource)
         return 2;

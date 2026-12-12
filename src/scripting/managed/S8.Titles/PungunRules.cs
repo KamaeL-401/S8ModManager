@@ -19,7 +19,7 @@ public sealed record PungunRules(PungunRules.ResearchRules Research, PungunRules
 
     public sealed record SchemeRules(int PlunderPercent = 20, int RabblePercent = 50, int WealthPercent = 10,
         int GranaryPercent = 20, int ThrongPercent = 20, int RallyPercent = 10, int ChainPercent = 50,
-        int ReuseMonths = 3, int LoyaltyLoss = 3, int LoyaltyRecoveryMonths = 3);
+        int ReuseMonths = 3, int LoyaltyLoss = 3, int LoyaltyRecoveryMonths = 3, int ReportLevel = 1);
 
     public static PungunRules Default { get; } = new(new(), new(), new());
 
@@ -53,7 +53,7 @@ public sealed record PungunRules(PungunRules.ResearchRules Research, PungunRules
         int[] percents = [schemes.PlunderPercent, schemes.RabblePercent, schemes.WealthPercent, schemes.GranaryPercent,
             schemes.ThrongPercent, schemes.RallyPercent, schemes.ChainPercent];
         if (percents.Any(percent => percent is < 0 or > 100) || schemes.ReuseMonths < 1 || schemes.LoyaltyLoss is < 0 or > 100 ||
-            schemes.LoyaltyRecoveryMonths < 1)
+            schemes.LoyaltyRecoveryMonths < 1 || schemes.ReportLevel is < 0 or > 3)
             throw new InvalidDataException($"{source}: 비책 수치를 확인하세요(비율 0~100, 재사용·회복 1개월 이상).");
         if (rules.Night is { CallPercent: < 0 or > 50 })
             throw new InvalidDataException($"{source}: 야간 호출 확률은 0~50 이어야 합니다.");

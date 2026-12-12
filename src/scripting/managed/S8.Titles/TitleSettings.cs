@@ -19,7 +19,7 @@ public sealed partial class TitleMod
 
     // 탭 한 줄: 파일, 그 안의 경로, 고를 값. 화면 글꼴에 가운뎃점이 없어 이름·설명에 쓰지 않는다.
     private sealed record SettingRow(string File, string[] Path, string Label, string Description, int[] Choices,
-        string Unit = "");
+        string Unit = "", string[]? Labels = null);
 
     private static readonly int[] Percents = [5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80];
 
@@ -95,6 +95,9 @@ public sealed partial class TitleMod
             [300, 400, 500, 600, 800, 1000], "명"),
         new(BalanceFile, ["privateRecruitment", "capacity"], "사병 보유 한도",
             "【사병 보유 한도】\n장수 한 명이 거느릴 수 있는 사병 수입니다.", [1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000], "명"),
+        new(RulesFile, ["schemes", "reportLevel"], "비책 보고",
+            "타세력 보고 끄기는 우리 세력이 쓰거나 받는 비책과 우리 전투 상대의 비책을 표시합니다. 아세력 효과만 보기는 우리 세력에 걸린 비책과 수탈로 우리 세력이 얻는 수입을 표시합니다. 보고를 꺼도 사용할 수 있는 방책은 선택할 수 있습니다.",
+            [0, 1, 2, 3], Labels: ["전부 보기", "타세력 보고 끄기", "아세력 효과만 보기", "전부 끄기"]),
     ];
 
     private void LoadUserSettings()
@@ -163,7 +166,7 @@ public sealed partial class TitleMod
             int[] values = ChoicesOf(row, ValueAt(files[row.File], row.Path));
             int current = ValueAt(files[row.File], row.Path) ?? values[0];
             rows.Add(new OptionRow(index, row.Label, row.Description + "\n\n바꾼 값은 다음에 시작하거나 불러온 게임부터 쓰입니다.",
-                [.. values.Select(value => $"{value:N0}{row.Unit}")], Math.Max(0, Array.IndexOf(values, current))));
+                row.Labels ?? [.. values.Select(value => $"{value:N0}{row.Unit}")], Math.Max(0, Array.IndexOf(values, current))));
         }
         SetOptionsTab(SettingsTab, rows, OnSettingChanged);
     }

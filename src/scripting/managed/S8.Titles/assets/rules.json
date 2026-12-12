@@ -11,6 +11,7 @@
     "jobsPerForce": 2
   },
   "schemes": {
+    "reportLevel": 1,
     "plunderPercent": 20,
     "rabblePercent": 50,
     "wealthPercent": 10,

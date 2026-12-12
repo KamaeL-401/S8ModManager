@@ -369,8 +369,9 @@ public sealed partial class TitleMod
     private void PresentAlienation(WorkContext context, ushort baseCity, byte targetForce,
         IReadOnlyList<RegionCity> region, int counterIntelligence)
     {
-        EventEffects.Say(World, MessengerOfficer,
-            $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
+        if (ShowSchemeReport(context.Force, targetForce))
+            EventEffects.Say(World, MessengerOfficer,
+                $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
             $"{CityName(baseCity)} 일대에 이간지책을 걸어 왔습니다.");
 
         int month = SchemeMonth();
@@ -438,7 +439,7 @@ public sealed partial class TitleMod
             FinishIncoming(context, baseCity, targetForce, region, counter, counterIntelligence);
         }
         counterAsking = World.Confirm(
-            $"대응 방책 「내부 단속」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})", Answer);
+            $"{ForceName(context.Force)}의 이간지책에 대응해 「내부 단속」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})", Answer);
         if (!counterAsking)
             Answer(true);
     }
@@ -475,6 +476,8 @@ public sealed partial class TitleMod
     private void PresentOutcome(WorkContext context, byte targetForce, IReadOnlyList<RegionCity> region,
         (AlienationResult Result, List<string> Lowered) outcome)
     {
+        if (!ShowSchemeReport(context.Force, targetForce))
+            return;
         SetSchemeEffects();
         // 내부 단속에 막히면 폭풍은 연출과 함께 걷히고, 막히지 않으면 지도가 뜰 때까지 이어진다.
         // 플레이어가 건 것은 평정 「계략」 메뉴에서 연 것이라, 연출과 지도 위에 그 메뉴가 겹치지 않게 숨긴다.
@@ -515,14 +518,25 @@ public sealed partial class TitleMod
         RefreshSchemeListMenu(); // 지도에서 고른 뒤라 일람을 닫을 때의 새로 고침보다 늦다.
 
         var penalties = World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey) ?? [];
+        var sources = World.SaveData.Get<Dictionary<ushort, List<LoyaltyLossSource>>>(LoyaltySourcesKey) ?? [];
         var lowered = new List<string>();
         foreach (var attempt in result.Attempts.Where(attempt => attempt.Success))
         {
-            penalties[attempt.Officer] = Math.Min(100, penalties.GetValueOrDefault(attempt.Officer) + SchemeOperations.LoyaltyLoss);
+            int before = penalties.GetValueOrDefault(attempt.Officer);
+            int after = Math.Min(100, before + SchemeOperations.LoyaltyLoss);
+            if (after > before)
+            {
+                var losses = SchemeOperations.OutstandingLosses(sources.GetValueOrDefault(attempt.Officer), before);
+                losses.Add(new(context.Force, after - before));
+                sources[attempt.Officer] = losses;
+            }
+            penalties[attempt.Officer] = after;
             World.Officer(attempt.Officer).LoyaltyPenalty = penalties[attempt.Officer];
             lowered.Add(OfficerName(attempt.Officer));
         }
         World.SaveData.Set(LoyaltyPenaltyKey, penalties);
+        if (lowered.Count > 0)
+            World.SaveData.Set(LoyaltySourcesKey, sources);
 
         System.Diagnostics.Trace.WriteLine($"[풍운] 이간: 세력 {context.Force} → {targetForce} 기준 {baseCity}, " +
             $"대응 {result.Counter?.Countered.ToString() ?? "없음"}, 성공 {lowered.Count}명");
