@@ -1157,6 +1157,8 @@ public sealed partial class TitleMod : ScriptMod
                 Timed("RefreshCampDrillMenu", () => RefreshCampDrillMenu());
             if (value == (int)MenuSurface.Workshop && World.SessionId != 0)
                 Timed("RefreshAppraisalMenus", () => RefreshAppraisalMenus());
+            if (World.SessionId != 0) // 교류는 시설에서 연다. 밤이 되면 「약속」을 끄도록 시설마다 다시 맞춘다.
+                Timed("RefreshExchangePromiseButton", () => RefreshExchangePromiseButton());
             return;
         }
 

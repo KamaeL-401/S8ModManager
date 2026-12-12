@@ -229,6 +229,8 @@ public sealed partial class TitleMod
     {
         if (StayingAway())
             return "다른 도시에 묵는 중에는 야간 평정을 열 수 없습니다.";
+        if (CurrentDawn() is not null) // 이 밤에 이미 평정을 마쳐 새벽이 됐다(12-12)
+            return "오늘 밤 평정은 이미 마쳤습니다.";
         if (CheatMonthlyCouncil())
             return "통합치트의 매월 평정을 사용하는 중에는 야간 평정을 쓸 수 없습니다.";
         if (!IsLocalGovernor())
@@ -291,7 +293,7 @@ public sealed partial class TitleMod
     {
         LockNightCouncilMenus(false);
         nightCouncilOpen = false;
-        RefreshNightCouncilMenu(); // 신분이 바뀌었으면 흐리게
-        BeginDawn(); // TitleDawnTavern.cs
+        BeginDawn(); // TitleDawnTavern.cs. 새벽을 먼저 적어야 아래 갱신이 단추를 흐린다.
+        RefreshNightCouncilMenu();
     }
 }

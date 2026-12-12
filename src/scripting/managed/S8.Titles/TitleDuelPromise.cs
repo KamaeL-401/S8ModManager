@@ -35,7 +35,8 @@ public sealed partial class TitleMod
     }
 
     // 약속은 달에 한 번, 한 명에게만 잡는다. 이번 달 약속이 있으면(이행했든 아니든) 「약속」 단추를 끈다.
-    private void RefreshExchangePromiseButton() => ExchangeCommand.SetBlocked(LoadDuelPromise() is not null);
+    // 약속은 낮 교류에서만 맺는다. 밤에는 끈다(12-12).
+    private void RefreshExchangePromiseButton() => ExchangeCommand.SetBlocked(LoadDuelPromise() is not null || IsCityNight());
     private void RefreshExchangePromiseOnSession(ulong _) => RefreshExchangePromiseButton();
     private void RefreshExchangePromiseOnMonth(MonthChangedInfo _) => RefreshExchangePromiseButton();
 
@@ -49,10 +50,10 @@ public sealed partial class TitleMod
             exchangeReadyClaimed = false;
             return;
         }
-        if (TryBookReadingPromise())
+        if (!IsCityNight() && TryBookReadingPromise())
             return;
-        // 단추가 꺼져 있어 오지 않아야 하지만, 이번 달 약속이 있으면 어떤 경로로도 다시 잡지 않는다.
-        if (LoadDuelPromise() is not null)
+        // 단추가 꺼져 있어 오지 않아야 하지만, 밤이거나 이번 달 약속이 있으면 어떤 경로로도 다시 잡지 않는다.
+        if (LoadDuelPromise() is not null || IsCityNight())
         {
             exchangeKindPending = null;
             RefreshExchangePromiseButton();
