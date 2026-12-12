@@ -9,6 +9,7 @@
 #include <array>
 #include <cstring>
 #include <iterator>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -151,6 +152,11 @@ DWORD WINAPI install(void*) {
 
 BOOL WINAPI DllMain(HMODULE, DWORD reason, void*) {
     if (reason == DLL_PROCESS_ATTACH) {
+        // 예전 따로 배포한 s8.pungun.greetings 폴더가 남아 있으면 같은 디엘엘이 두 번 올라온다.
+        // 먼저 올라온 쪽만 훅을 건다. 이름표는 프로세스가 끝날 때까지 쥐고 있는다.
+        const std::wstring name = L"Local\\S8.Pungun.Greetings." + std::to_wstring(GetCurrentProcessId());
+        if (!CreateMutexW(nullptr, FALSE, name.c_str()) || GetLastError() == ERROR_ALREADY_EXISTS)
+            return TRUE;
         HANDLE thread = CreateThread(nullptr, 0, install, nullptr, 0, nullptr);
         if (!thread)
             return FALSE;

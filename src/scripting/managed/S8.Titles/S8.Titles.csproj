@@ -64,9 +64,10 @@
     <TravelDataDir Condition="'$(TravelDataDir)' == ''">$(ModRoot)out\wind-travel</TravelDataDir>
     <CityDll>$(ModRoot)out\x64\$(Configuration)\pungun-components\S8.Pungun.Cities.dll</CityDll>
     <TravelDll>$(ModRoot)out\wind-travel\S8.Pungun.Travel.dll</TravelDll>
+    <GreetingsDll>$(ModRoot)out\officer-greetings\S8.Pungun.Greetings.dll</GreetingsDll>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="$(CityDll);$(TravelDll);$(ModRoot)src\mods\S8.Pungun.Cities\cities.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(CityDll);$(TravelDll);$(GreetingsDll);$(ModRoot)src\mods\S8.Pungun.Cities\cities.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(ModRoot)src\mods\S8.Pungun.Cities\map\*.g1t;$(ModRoot)src\mods\S8.Pungun.Cities\map\*.json" Link="map\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(TravelDataDir)\travel\*.bin;$(TravelDataDir)\travel\*.mesh;$(TravelDataDir)\travel\*.bc" Link="travel\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(TravelDataDir)\map-test\*" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
@@ -76,12 +77,16 @@
     <None Include="$(TravelDataDir)\wind67\map-test\*" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <CitySources Include="$(ModRoot)src\mods\S8.Pungun.Cities\*.cpp;$(ModRoot)src\mods\S8.Pungun.Cities\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\*.inl;$(ModRoot)src\mods\S8.Pungun.Cities\*.vcxproj" />
     <TravelSources Include="$(ModRoot)src\mods\S8.Pungun.Travel\*.cpp;$(ModRoot)src\mods\S8.Pungun.Travel\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\mid_hook.*;$(ModRoot)src\mods\S8.Pungun.Cities\city_expansion.*;$(ModRoot)tools\wind-travel\build.cmd" />
+    <GreetingSources Include="$(ModRoot)src\mods\S8.Pungun.Greetings\*.cpp;$(ModRoot)src\mods\S8.Pungun.Cities\mid_hook.*;$(ModRoot)src\mods\S8.Pungun.Cities\city_expansion.*;$(ModRoot)docs\design\Wind_Travel_Officer_Greetings_KR.csv;$(ModRoot)tools\wind-travel\build-greetings.py" />
   </ItemGroup>
   <Target Name="BuildPungunCities" BeforeTargets="PrepareForBuild" Inputs="@(CitySources);$(ModRoot)tools\wind-travel\build-cities.cmd" Outputs="$(CityDll)">
     <Exec Command="&quot;$(ModRoot)tools\wind-travel\build-cities.cmd&quot; $(Configuration)" />
   </Target>
   <Target Name="BuildPungunTravel" BeforeTargets="PrepareForBuild" Inputs="@(TravelSources)" Outputs="$(TravelDll)">
     <Exec Command="&quot;$(ModRoot)tools\wind-travel\build.cmd&quot;" />
+  </Target>
+  <Target Name="BuildPungunGreetings" BeforeTargets="PrepareForBuild" Inputs="@(GreetingSources)" Outputs="$(GreetingsDll)">
+    <Exec Command="python &quot;$(ModRoot)tools\wind-travel\build-greetings.py&quot;" />
   </Target>
   <Target Name="CheckTravelData" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(TravelDataDir)\wind67\travel\roads.bin') Or !Exists('$(TravelDataDir)\wind67\map-test\campaign.s8map') Or !Exists('$(TravelDataDir)\wind67\map-test\roads.layer') Or !Exists('$(TravelDataDir)\wind67\map-test\roads.grid')" Text="Build the 67-city map with python tools/wind-travel/expand67.py first." />
