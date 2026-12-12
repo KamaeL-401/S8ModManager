@@ -281,7 +281,8 @@ internal enum Operation
     RegisterForceDetailsTab,
     SetForceDetailsPage,
     SetForceDetailsPreview,
-    SetForceDetailsMap
+    SetForceDetailsMap,
+    ReadChronicleCompletions
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -328,7 +329,7 @@ public static unsafe class Native
             Operation.RequestCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.RequestPrivilegedCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ReadPlayerPrivilege or Operation.ReadCityName or Operation.ReadOfficerName => NativeCapability.GameData,
-            Operation.ReadWorldSaveData or Operation.StageWorldSaveData => NativeCapability.GameData,
+            Operation.ReadWorldSaveData or Operation.StageWorldSaveData or Operation.ReadChronicleCompletions => NativeCapability.GameData,
             Operation.ReadCityMarchResult => NativeCapability.GameData,
             Operation.ReadBattleUnits or Operation.SetBattleSoldiers or Operation.AddBattleMorale or Operation.ReadBattleSoldiers or Operation.GetBattleContext or Operation.GetWorldContext or
             Operation.GetPersonality or Operation.ReadPersonalityName or Operation.ReadPersonalityDescription

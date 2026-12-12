@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include "chronicle_slots.h"
 
 namespace s8::scripting::chronicle_preview {
   // 0x64DD30 appends this by-value row to a game vector. Text is terminated
@@ -24,7 +25,7 @@ namespace s8::scripting::chronicle_preview {
 
   inline bool show_authored(void *layout, std::uint16_t event, const void *input, std::uintptr_t caller,
                             CopyPreview snapshot, CopyRows copy_rows, Show show) {
-    if (caller != 0x17CB690 || event < 1100 || event > 1104 || !input)
+    if (caller != 0x17CB690 || chronicle_slots::unit(event) == chronicle_slots::units || !input)
       return false;
     Rows received;
     std::memcpy(&received, input, sizeof(received));

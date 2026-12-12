@@ -4,6 +4,9 @@ namespace S8.Scripting;
 public readonly record struct EventTalkLine(ushort Left, ushort Right, bool LeftSpeaks, string Text, ushort Face = 0xFFFF,
     EventTalkControl Control = EventTalkControl.None)
 {
+    public static EventTalkLine Center(ushort speaker, string text) => new(speaker, 0, true, text, 0xFFFF, EventTalkControl.SoloCenter);
+    // 원작 XL의 화자 없는 설명 행. 좌우 인물과 발화 위치가 모두 0이다.
+    public static EventTalkLine Narration(string text) => new(0, 0, false, text, 0xFFFF, EventTalkControl.Narration);
     // 장면 안 질문(원본 기본 두 단추). 다음 줄들은 FirstAnswer → … → SecondAnswer → … → Join 으로 갈래를 짠다.
     public static EventTalkLine Question(ushort left, ushort right, string text) => new(left, right, false, text, 0xFFFF, EventTalkControl.Question);
     // 글 지정 두 단추 질문: 질문 행 뒤에 단추 글 두 행이 붙는다.
@@ -16,7 +19,7 @@ public readonly record struct EventTalkLine(ushort Left, ushort Right, bool Left
 }
 
 // 원본 장면 제어(XL 2·727): 25 글 지정 질문, 1 단추 글, 19·20 갈래, 24 합류, 9·8·10 장면 바꿈.
-public enum EventTalkControl : ushort { None = 0, ButtonText = 1, Change = 8, Darken = 9, Brighten = 10, FirstAnswer = 19, SecondAnswer = 20, Join = 24, Question = 25 }
+public enum EventTalkControl : ushort { None = 0, ButtonText = 1, Change = 8, Darken = 9, Brighten = 10, FirstAnswer = 19, SecondAnswer = 20, Join = 24, Question = 25, SoloCenter = 0xFFFE, Narration = 0xFFFF }
 
 // 화자 이름과 대사를 모드 메시지 창에 한 줄씩 표시한다. 확인하면 다음 줄, 취소하면 대화가 끝난다.
 // ChronicleEventRun·Resume은 표시를 예약하고, Closing은 현재 창이 닫힌 뒤 표시를 예약한다.
@@ -81,6 +84,17 @@ public static unsafe class EventTalk
         var data = new List<ushort>();
         foreach (EventTalkLine line in lines)
         {
+            if (line.Control is EventTalkControl.Narration or EventTalkControl.SoloCenter)
+            {
+                if (string.IsNullOrEmpty(line.Text) || line.Text.Length > MaxText || line.Text.Contains('\0'))
+                    throw new ArgumentException("대사는 1~150자입니다.", nameof(lines));
+                bool center = line.Control == EventTalkControl.SoloCenter;
+                if (center && (line.Left is not (>= 1 and <= 5199 or Protagonist) || line.Right != 0))
+                    throw new ArgumentException("중앙에는 장수 한 명을 지정하세요.", nameof(lines));
+                data.AddRange([0, 0, (ushort)(center ? 2 : 0), (ushort)(center ? line.Left : 0), 0xFFFF, (ushort)line.Text.Length]);
+                foreach (char c in line.Text) data.Add(c);
+                continue;
+            }
             if (line.Control != EventTalkControl.None)
             {
                 string control = line.Control is EventTalkControl.Question or EventTalkControl.ButtonText ? line.Text : "";

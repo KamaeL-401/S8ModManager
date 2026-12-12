@@ -2021,7 +2021,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       const auto original = reinterpret_cast<void (*)(void *, std::uint8_t, int)>(
           chronicle_completion_hook.original);
       const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
-      if (caller != 0x1B8F087 || !stage) {
+      // Regular and deferred settlement both run with mode 0. Do not count
+      // scenario setup (notably pre-cleared fame milestones) as play.
+      if ((caller != 0x1B8F087 && caller != 0x17AA3E2) || mode != 0 || !stage) {
         original(stage, category, mode);
         return;
       }

@@ -454,7 +454,9 @@ namespace s8::scripting {
     RegisterForceDetailsTab,
     SetForceDetailsPage,
     SetForceDetailsPreview,
-    SetForceDetailsMap
+    SetForceDetailsMap,
+    // target = world epoch. Returns completed PK stage/group pairs, after scenario start month.
+    ReadChronicleCompletions
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

@@ -256,6 +256,7 @@ public sealed partial class TitleMod : ScriptMod
         RegisterDawnTavern();
         RegisterExtraCityRefresh();
         RegisterSpouseChronicles();
+        RegisterUserChronicles();
         RegisterRumors();
         RegisterCentralDebater();
         RegisterLedgerAudit();
@@ -307,6 +308,7 @@ public sealed partial class TitleMod : ScriptMod
         World.DomesticActivityCompleted += ApplyTitleDomesticBonus;
         World.SessionStarted += OnTitleSessionStarted;
         World.SessionEnded += OnTitleSessionEnded;
+        World.MonthChanged += ReconcileChronicleFameOnMonthChange;
         World.MonthChanged += PickTitleRequestsOnMonthChange;
         World.SessionStarted += PickTitleRequestsOnSessionStart;
         World.BattleStatRequested += ApplyTitleBattleTraits;
@@ -356,6 +358,7 @@ public sealed partial class TitleMod : ScriptMod
         UnregisterDawnTavern();
         UnregisterExtraCityRefresh();
         UnregisterSpouseChronicles();
+        UnregisterUserChronicles();
         ForceDetailsTab.Unregister();
         OfficerDetailsTab.Unregister();
         OfficerDetailsTab.UnregisterBasicRow();
@@ -395,6 +398,7 @@ public sealed partial class TitleMod : ScriptMod
         World.DomesticActivityCompleted -= ApplyTitleDomesticBonus;
         World.SessionStarted -= OnTitleSessionStarted;
         World.SessionEnded -= OnTitleSessionEnded;
+        World.MonthChanged -= ReconcileChronicleFameOnMonthChange;
         World.MonthChanged -= PickTitleRequestsOnMonthChange;
         UnregisterSchemeWorkshop();
         UnregisterSchemeResearch();
@@ -529,6 +533,7 @@ public sealed partial class TitleMod : ScriptMod
         if (canvas is not null || World.Protagonist?.GetComponent<OfficerComponent>() is not { } protagonist)
             return;
 
+        ReconcileChronicleFame();
         var view = new GameCanvas();
         officer = protagonist.Id;
         displayedHistoricalTitle = balance.HistoricalTitles.GetValueOrDefault(protagonist.Id);
@@ -963,6 +968,12 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
+        // owner is a chronicle group, never a canvas or dialog identifier.
+        if (kind is ScriptEvent.ChronicleResultRequested or ScriptEvent.ChronicleEventCompleted)
+        {
+            HandleChronicleFame(kind, owner, value);
+            return;
+        }
         if (kind == ScriptEvent.Configure)
             RegisterSettingsTab();
         if (HandleNightCouncilEvent(kind, owner) || HandleStartLogoEvent(kind, owner, value) || HandleMapViewEvent(kind, owner, value))
@@ -1174,29 +1185,10 @@ public sealed partial class TitleMod : ScriptMod
             return;
         }
 
-        if (kind == ScriptEvent.ChronicleResultRequested)
+        if (kind == ScriptEvent.TavernMissionCompleted && value is >= 574 and <= 600 &&
+            CompleteTitleRequest(value) is { } completedStory)
         {
-            if (balance.ChronicleFameByGroup.TryGetValue(owner, out var preview) &&
-                preview.Endings.ContainsKey(value) &&
-                World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
-                World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(protagonist.Id)
-                    ?.CompletedStories?.Contains($"chronicle.{owner}", StringComparer.Ordinal) != true)
-                EventEffects.SetChronicleResultFame(preview.Points);
-            return;
-        }
-
-        var completedStory = (kind, owner, value) switch
-        {
-            (ScriptEvent.TavernMissionCompleted, _, >= 574 and <= 600) => CompleteTitleRequest(value),
-            (ScriptEvent.ChronicleEventCompleted, var chronicle, var stage)
-                when balance.ChronicleFameByGroup.TryGetValue(chronicle, out var reward) &&
-                    reward.Endings.ContainsKey(stage) =>
-                new FameStory($"chronicle.{chronicle}", reward.Points),
-            _ => null
-        };
-        if (completedStory is not null)
-        {
-            if (AwardStoryFame(completedStory) && kind == ScriptEvent.TavernMissionCompleted)
+            if (AwardStoryFame(completedStory))
                 EventEffects.ShowTavernFameReward(completedStory.Reward);
             return;
         }
@@ -2163,13 +2155,7 @@ public sealed partial class TitleMod : ScriptMod
     }
 
     // 게임 특기 번호 1~24는 무장정보 기능 탭의 순서(임무·지모·병과·군사 줄, 왼쪽부터)와 같다.
-    private static readonly string[] SkillNames =
-    [
-        "경작", "상재", "축성", "경비", "발명", "천성",
-        "교섭", "허보", "공작", "화술", "열변", "귀모",
-        "보장", "기장", "궁장", "수군", "조기", "신산",
-        "원호", "파성", "행군", "여력", "과감", "위풍",
-    ];
+    private static readonly string[] SkillNames = Wind.Stories.StoryRule.Skills;
 
     private static string SkillName(byte id) =>
         id is >= 1 && id <= SkillNames.Length ? SkillNames[id - 1] : $"{id}번";

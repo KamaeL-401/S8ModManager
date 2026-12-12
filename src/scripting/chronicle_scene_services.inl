@@ -154,7 +154,9 @@ std::int64_t publish_scene_rows(const std::shared_ptr<ChronicleScenePlayback> &s
     const auto length = line[5], side = line[2];
     // 제어 행: 말하는 쪽 0, [3] = 제어(25 글 지정 두 단추 질문 · 1 단추 글 · 19 첫째 답 갈래 · 20 둘째 답 갈래 · 24 합류).
     // 원본 XL 2 의 5~13행과 같다. 질문 바로 뒤 두 행이 단추 글이다(0x1B83DA0). 27 은 기본 질문이라 글이 원본 것으로 바뀌어 안 쓴다.
-    if (side == 0) {
+    // Stock XL 29 row 10 has no cast, speaker or control, only a message.
+    const bool narration = side == 0 && line[3] == 0 && !line[0] && !line[1] && line[4] == UINT16_MAX;
+    if (side == 0 && !narration) {
       const auto command = line[3];
       const bool question = command == 25 || command == 1;
       if ((command != 25 && command != 1 && command != 19 && command != 20 && command != 24 && command != 8 && command != 9 &&
@@ -189,12 +191,16 @@ std::int64_t publish_scene_rows(const std::shared_ptr<ChronicleScenePlayback> &s
     if (raw->lines.size() == max_scene_lines)
       return static_cast<int>(Status::InvalidApi);
     const auto valid_actor = [](unsigned id) { return (id >= 1 && id <= 5199) || id == 9051; };
-    if (!valid_actor(line[0]) || !valid_actor(line[1]) || (side != 1 && side != 3) ||
-        line[3] != line[side == 1 ? 0 : 1] || !length || length > 150 || count - at - 6 < length)
+    // PK XL 21:7, 38:1. Side 2 has a single actor in the middle slot, flag zero.
+    const bool solo_center = side == 2 && !line[0] && !line[1] && valid_actor(line[3]) && line[4] == UINT16_MAX;
+    if ((!narration && !solo_center && ((side != 1 && side != 3) || !valid_actor(line[3]) ||
+         line[3] != line[side == 1 ? 0 : 1] || (line[0] && !valid_actor(line[0])) ||
+         (line[1] && !valid_actor(line[1])))) || !length || length > 150 || count - at - 6 < length)
       return static_cast<int>(Status::InvalidApi);
     Row row = blank;
     row[0] = place;
-    row[1] = line[0]; row[2] = 2; row[5] = line[1]; row[6] = 2;
+    row[1] = line[0]; row[2] = line[0] ? 2 : 0; row[5] = line[1]; row[6] = line[1] ? 2 : 0;
+    if (solo_center) row[3] = line[3];
     row[7] = side; row[8] = line[3]; row[9] = static_cast<std::uint16_t>(first_scene_message + raw->lines.size());
     row[10] = line[4]; row[21] = line[3]; row[22] = line[side == 1 ? 1 : 0];
     rows.push_back(row);
@@ -269,7 +275,7 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
     std::uint32_t xl, mode, reserved;
     void *context;
     std::uint32_t first, second;
-  } request{static_cast<std::uint16_t>(mod_chronicle_first_event + (argument >> 32)), 0, scene_xl, 3, 0, nullptr, 0, 1};
+  } request{static_cast<std::uint16_t>(chronicle_slots::event(argument >> 32)), 0, scene_xl, 3, 0, nullptr, 0, 1};
   if (request.event > last_scene_event) {
     auto *own = scene_title_cell(request.event), *borrowed = scene_title_cell(last_scene_event);
     if (own && borrowed) {
@@ -673,7 +679,7 @@ std::int64_t show_chronicle_result_window(std::uint64_t owner, std::uint64_t slo
   struct ResultRequest {
     std::uint16_t event;
     chronicle_preview::Rows rows;
-  } request{static_cast<std::uint16_t>(mod_chronicle_first_event + slot),
+  } request{static_cast<std::uint16_t>(chronicle_slots::event(slot)),
             {rows.data(), rows.data() + rows.size(), rows.data() + rows.size()}};
   static_assert(offsetof(ResultRequest, rows) == 8);
   std::function<void()> closed = [owner = static_cast<int>(owner), epoch] {

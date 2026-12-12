@@ -84,6 +84,49 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return is_game_file_replaced(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))) ? 1 : 0;
   }
 
+  if (operation == Operation::ReadChronicleCompletions) {
+    struct Completion { std::uint16_t group, stage; };
+    constexpr int first = 501, last = 938;
+    if (!target || argument || !data || bytes != (last - first + 1) * sizeof(Completion))
+      return static_cast<int>(Status::InvalidApi);
+    std::lock_guard lock(native_ui_mutex);
+    if (target != game_publication.epoch)
+      return static_cast<int>(Status::StaleSession);
+    auto *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
+    if (!root || !game_publication.ready || game_publication.protagonist_id == UINT16_MAX)
+      return 0;
+
+    // Dates are a uint16 year and a byte month, not sortable packed integers.
+    const auto month = [](void *object, std::size_t offset) -> int {
+      const auto year = native_field<std::uint16_t>(object, offset);
+      const auto m = native_field<std::uint8_t>(object, offset + 2);
+      return year && m >= 1 && m <= 12 ? year * 12 + m : 0;
+    };
+    const int start = month(root, 0x72E6), now = month(root, 0x72D0);
+    if (!start || now <= start)
+      return 0;
+    auto *rows = static_cast<Completion *>(data);
+    int count = 0;
+    for (std::uint16_t id = first; id <= last; ++id) {
+      auto *stage = native_field<void *>(root, 0x554E08 + id * sizeof(void *));
+      if (!stage || native_field<std::uint16_t>(stage, 8) != id ||
+          native_field<std::uint8_t>(stage, 0x0C) != 1 || !native_field<std::uint8_t>(stage, 0xFD))
+        continue;
+      auto *group = native_field<void *>(stage, 0x10);
+      if (!group || !native_field<std::uint8_t>(group, 0x61))
+        continue;
+      const auto kind = native_field<std::uint8_t>(group, 0x0C);
+      if (kind != 3 && kind != 4 && kind != 7)
+        continue;
+      // Require both completion records. The starting month alone cannot
+      // distinguish a player's first turn from pre-completed scenario data.
+      const int completed = month(stage, 0x100);
+      if (completed > start && completed <= now && completed == month(group, 0x6E))
+        rows[count++] = {native_field<std::uint16_t>(group, 8), id};
+    }
+    return count;
+  }
+
   if (operation == Operation::SetChronicleResultFame) {
     if (script_callback_event != Event::ChronicleResultRequested || !chronicle_result_fame ||
         target || data || bytes || argument <= 0 || argument > INT_MAX)

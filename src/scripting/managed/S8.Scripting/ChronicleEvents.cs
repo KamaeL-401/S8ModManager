@@ -34,8 +34,12 @@ public static unsafe class ChronicleEvents
 {
     // 방금 닫힌 연의전 장면 안 질문의 답(0 첫째, 1 둘째, -1 질문 없음). ChronicleScene.Answer 가 읽는다.
     internal static int LastSceneAnswer = -1;
-    // 연의전 칸 17개, 칸마다 단계(사건) 넷까지. 아래 메서드의 slot 은 「단위」 = 칸 × Stages + 단계다(사건 번호 1100 + 단위).
-    public const int Slots = 17;
+    // 기존 17개와 사용자 40개, 칸마다 단계(사건) 넷까지. 아래 메서드의 slot 은 「단위」 = 칸 × Stages + 단계다(사건 번호는 EventId로 변환).
+    public const int LegacySlots = 17;
+    public const int Slots = LegacySlots + 40;
+    public static ushort EventId(int unit) => unit is < 0 or >= Units
+        ? throw new ArgumentOutOfRangeException(nameof(unit))
+        : (ushort)(unit < LegacySlots * Stages ? 1100 + unit : 1096 - (unit / Stages - LegacySlots) * Stages + unit % Stages);
     public const int Stages = 4;
     public const int Units = Slots * Stages;
     public static int Unit(int slot, int stage = 0) => slot is >= 0 and < Slots && stage is >= 0 and < Stages

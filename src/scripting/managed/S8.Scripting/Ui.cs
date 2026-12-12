@@ -72,6 +72,12 @@ public sealed class UiScene : IDisposable
 
     internal static bool Route(ScriptEvent kind, int owner, int value, object mod)
     {
+        // Only DialogComponent events use a dialog ID. World events reuse owner
+        // for unrelated IDs (e.g. a chronicle group can equal a live dialog ID).
+        if (kind is not (ScriptEvent.Select or ScriptEvent.Click or ScriptEvent.Closing or
+            ScriptEvent.Resume or ScriptEvent.TextInput or ScriptEvent.TreeClick or
+            ScriptEvent.NumberInput or ScriptEvent.TabChanged or ScriptEvent.RowHovered))
+            return false;
         if (!owners.TryGetValue(owner, out var entry) || !ReferenceEquals(entry.Mod, mod))
             return false;
         entry.Scene.Dispatch(kind, owner, value);

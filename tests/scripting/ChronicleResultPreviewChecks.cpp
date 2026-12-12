@@ -50,7 +50,7 @@ int main() {
   Row stock;
   wcscpy_s(stock.text, L"stock");
   Rows existing{&stock, &stock + 1, &stock + 1}, reserved{&stock, &stock, &stock + 1};
-  for (int id : {501, 932, 934, 1099, 1105})
+  for (int id : {501, 932, 934, 939, 1168})
     assert(!render(id, &empty));
   assert(!render(1100, nullptr) && !render(1100, &empty, 0x17CCBF3));
   assert(!render(1100, &existing) && !render(1100, &reserved));
@@ -67,4 +67,10 @@ int main() {
   text.clear();
   assert(!render(1104, &empty));
   assert(panel[0].text[149] == L'가' && allocations == 2 && releases == 2);
+  text = L"사용자 연의전";
+  for (int id : {940, 943, 1096, 1099}) {
+    registered = static_cast<std::uint16_t>(id);
+    assert(render(id, &empty) && panel[0].text == text);
+  }
+  assert(allocations == 6 && releases == 6);
 }

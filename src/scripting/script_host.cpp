@@ -27,6 +27,7 @@ namespace s8::scripting {
   const Connection &game_connection();
 }
 
+#include "chronicle_slots.h"
 namespace {
   using namespace s8::scripting;
   thread_local const EngineApi *current = nullptr;
@@ -36,7 +37,7 @@ namespace {
 
   // Mod calls are serialized by the native dispatch scope. Store manifest IDs,
   // since a settings rescan moves and reorders LoadedMod objects.
-  std::array<std::string, 68> chronicle_owners;  // 연의전 17칸 × 기·승·전·결
+  std::array<std::string, chronicle_slots::units> chronicle_owners;
 
   std::int64_t invoke_chronicle(Operation operation, std::uint64_t slot, std::int64_t argument,
                                 void *data, std::uint32_t bytes) {

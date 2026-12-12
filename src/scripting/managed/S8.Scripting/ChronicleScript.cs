@@ -26,7 +26,7 @@ public sealed class ChronicleStage(ChronicleBackground background, ChronicleMusi
     public ChronicleScene PlayLines(IReadOnlyList<EventTalkLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        return new(background, music, lines.Select(line => line with { Left = left.Id, Right = right.Id }).ToArray());
+        return new(background, music, lines.Select(line => line.Control is EventTalkControl.Narration or EventTalkControl.SoloCenter ? line : line with { Left = left.Id, Right = right.Id }).ToArray());
     }
 
     /// <summary>before 대사 뒤 rival 과 단기접전을 열고, 이기면 won, 지면 lost 대사를 잇는다(ChronicleDuel).</summary>
@@ -106,7 +106,7 @@ public sealed class ChronicleDuel : ChronicleStep
 
     internal override void Open(WorldEventContext context, int slot, Action<WorldEventContext> resume)
     {
-        ushort title = (ushort)(1100 + slot); // 연의전 사건 번호(제목 띠)
+        ushort title = ChronicleEvents.EventId(slot); // 연의전 사건 번호(제목 띠)
         bool Talk(EventTalkLine[] lines, bool keep, bool continued)
         {
             try { return EventTalk.PlayWaiting(lines, title, place, music, keep, continued); }
@@ -154,7 +154,7 @@ public sealed class ChronicleChoice<T>(string title, IEnumerable<ChronicleOption
     }
 }
 
-/// <summary>Attach a fresh instance in WorldSetup.Configure. Slots 0..16 are shared by managed mods; each slot is one
+/// <summary>Attach a fresh instance in WorldSetup.Configure. Slots 0..56 are shared by managed mods; each slot is one
 /// chronicle group holding up to four stages (events), listed in stage order like the original marriage chronicles.
 /// Run is a C# iterator: yield scenes and choices; ordinary C# performs branching and applies effects.</summary>
 public abstract class ChronicleScript(string id, int slot, int stage = 0)

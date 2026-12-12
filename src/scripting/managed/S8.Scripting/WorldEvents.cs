@@ -65,6 +65,23 @@ public sealed class ScriptedWorldEvent(
 
 public static class EventEffects
 {
+    public readonly record struct ChronicleCompletion(ushort Group, ushort Stage);
+
+    // Includes stages run in the same month as their group's ending. The
+    // consumer must match the pair against its own list of rewarding endings.
+    public static unsafe ChronicleCompletion[] ReadChronicleCompletions(GameWorld world)
+    {
+        if (world.SessionId == 0)
+            return [];
+        Span<ChronicleCompletion> rows = stackalloc ChronicleCompletion[938 - 501 + 1];
+        fixed (ChronicleCompletion* pointer = rows)
+        {
+            int count = checked((int)Native.Call(Operation.ReadChronicleCompletions, world.SessionId,
+                data: pointer, bytes: (uint)(rows.Length * sizeof(ChronicleCompletion))));
+            return rows[..count].ToArray();
+        }
+    }
+
     public static unsafe void SetChronicleResultFame(int points) =>
         Native.Call(Operation.SetChronicleResultFame, argument: points);
 

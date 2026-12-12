@@ -92,6 +92,8 @@ public sealed partial class TitleMod
         (spouseRefreshKey, spouseRefreshedAt) = (key, now);
         foreach (var each in spouseEvents)
             each.Refresh();
+        foreach (var each in userEvents)
+            each.Refresh();
     }
 
 

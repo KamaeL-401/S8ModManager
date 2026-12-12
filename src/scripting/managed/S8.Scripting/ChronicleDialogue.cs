@@ -76,3 +76,16 @@ public static class ChronicleDialogue
         return stream.ToArray();
     }
 }
+
+public sealed class SceneActor
+{
+    private SceneActor(ushort id) => Id = id;
+    internal ushort Id { get; }
+    public EventTalkLine Center(string text) => EventTalkLine.Center(Id, text);
+    public static SceneActor Empty { get; } = new(0);
+    public static SceneActor Protagonist { get; } = new(EventTalk.Protagonist);
+    public static SceneActor CivilOfficer { get; } = new(5014);
+    public static SceneActor Soldier { get; } = new(5017);
+    public static SceneActor SimaHui { get; } = new(5005);
+    public static SceneActor FromOfficer(OfficerComponent officer) => new(officer.Id);
+}
