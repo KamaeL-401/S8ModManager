@@ -48,7 +48,7 @@ sealed partial class Editor
                 _=>"& "+Quote(exe)+" "+string.Join(" ",args.SkipLast(1).Select(Quote))+" status"
             };
             code.Select(0,0);code.ScrollToCaret();
-            notice.Text=edit.Checked?"저장 허용 · 게임 종료 후 적용하세요. 에이전트가 변경한 파일은 다시 읽기로 확인하세요."
+            notice.Text=edit.Checked?"저장 및 사용자 각본 삭제 허용 · 게임을 종료한 뒤 적용하고 변경한 파일을 다시 읽으세요."
                                     :"읽기 전용 · 검색, 미리보기와 변경안 검증만 가능합니다.";
         }
         format.SelectedIndexChanged+=(_,_)=>RefreshConfig();

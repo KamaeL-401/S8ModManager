@@ -38,7 +38,8 @@ sealed partial class Editor : WindWindow
         apply=ActionButton("변경 저장",102,Commit,true);
         export=ActionButton("세이브 사본",108,Export);
         report=ActionButton("파일 상태",93,Report);
-        header.Controls.AddRange([ActionButton("연의전 제작",113,OpenStories,true),ActionButton("풍운 폴더",100,OpenMod),ActionButton("원작 파일",91,OpenFixed),
+        header.Controls.AddRange([ActionButton("연의전 편집",116,()=>OpenStories(AuthoringMode.Chronicles),true),
+            ActionButton("이벤트 편집",116,()=>OpenStories(AuthoringMode.Events),true),ActionButton("풍운 폴더",100,OpenMod),ActionButton("원작 파일",91,OpenFixed),
             ActionButton("세이브 열기",113,OpenSave),export,ActionButton("백업 복원",95,Restore),report,ActionButton("에이전트",98,AgentSettings),apply]);
         header.Name="toolbar";
         var left=new Panel{Dock=DockStyle.Left,Width=255,Name="surface",BackColor=PanelColor,Padding=new Padding(8,6,8,9)};
@@ -330,7 +331,7 @@ sealed partial class Editor : WindWindow
             if(!Review("백업 복원","게임을 종료한 뒤 다음 파일을 복원하세요.\n\n"+string.Join("\n",items.Select(i=>i.Path)),true))return;
             string backup=Transactions.Restore(dir);
             LoadFiles(mod,save,fix,current?.Group??"",current?.Title??"");
-            MessageBox.Show(this,"복원했습니다.\n복원 전 백업\n"+backup,"풍운 에디터");
+            MessageBox.Show(this,backup==""?"삭제한 각본을 원래 칸에 복원했습니다. 게임을 다시 시작해 적용하세요.":"복원했습니다.\n복원 전 백업\n"+backup,"풍운 에디터");
         }catch(Exception x){Error(x.Message);}
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
@@ -361,7 +362,13 @@ sealed partial class Editor : WindWindow
         }
         SwitchTheme();SwitchTheme();
         Require(grid.DefaultCellStyle.BackColor==PanelColor && grid.AlternatingRowsDefaultCellStyle.BackColor.GetBrightness()<.5f,"dark grid");
+        var toolbar=Controls.OfType<FlowLayoutPanel>().Single(panel=>panel.Name=="toolbar");
+        foreach(string label in new[]{"연의전 편집","이벤트 편집"})
+            Require(toolbar.Controls.OfType<Button>().Single(button=>button.Text==label).Enabled,"authoring entry "+label);
         DrawToBitmapAndSave();
+        using(var direct=new StoryForm("",model,AuthoringMode.Events)){
+            direct.Show();direct.TestDirectEvents();
+        }
         using(var form=new StoryForm(Path.Combine(Path.GetDirectoryName(slot)!,"story-test"),model)){
             form.Show();form.Test(Path.Combine(Path.GetDirectoryName(output)!,"story.png"));form.Close();
         }

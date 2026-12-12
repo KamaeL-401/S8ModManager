@@ -84,6 +84,9 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return is_game_file_replaced(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))) ? 1 : 0;
   }
 
+  if (operation == Operation::SetOfficialScenes)
+    return set_official_scenes(target,argument,data,bytes);
+
   if (operation == Operation::ReadChronicleCompletions) {
     struct Completion { std::uint16_t group, stage; };
     constexpr int first = 501, last = 938;

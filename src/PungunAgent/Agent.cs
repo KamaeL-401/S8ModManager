@@ -34,11 +34,7 @@ sealed class Agent(string mod,string? saves,bool writes)
         Catalog.Check(name,args);
         if(args.TryGetProperty("confirm",out _)){
             Require(writes,"읽기 전용입니다. 에디터에서 저장 허용을 선택하고 연결 설정을 갱신하세요.");
-            using var gate=new Mutex(false,@"Local\PungunEditor.AgentWrite.1");
-            try{if(!gate.WaitOne(0))throw new IOException("다른 에이전트가 저장 중입니다.");}
-            catch(AbandonedMutexException){} // Acquired an abandoned mutex.
-            try{return Invoke(name,args);}
-            finally{gate.ReleaseMutex();}
+            return Transactions.WithWriteLock(()=>Invoke(name,args));
         }
         return Invoke(name,args);
     }
@@ -105,6 +101,16 @@ sealed class Agent(string mod,string? saves,bool writes)
         var old=File.Exists(path)?UserBook.Read(path,out original):null;
         string revision=Digest(new{path,original=original==null?"new":Hash(original)});
         if(name=="story_read")return new{slot,revision,empty=old==null,book=old??new UserBook()};
+        if(name=="story_delete"){
+            if(old==null || original==null)throw new InvalidDataException("삭제할 각본이 없는 빈 칸입니다.");
+            Require(Str(args,"revision")==revision,"각본이 바뀌었습니다. 다시 읽어 주세요.");
+            string deletionToken=Digest(new{operation="story_delete",revision});
+            bool remove=Confirmed(args,deletionToken);
+            string? directory=null;
+            if(remove)directory=StoryStore.Delete(mod,slot,original);
+            else StoryStore.CheckDeletion(mod,slot,original);
+            return new{slot,applied=remove,token=deletionToken,backup=directory,title=old.Title,id=old.Id,stages=old.Stages.Count};
+        }
         var book=args.TryGetProperty("book",out var payload)?payload.Deserialize<UserBook>(Strict):old;
         if(book==null)throw new ArgumentException("각본 내용 또는 저장된 칸을 지정하세요.");
         var bytes=book.Encode();

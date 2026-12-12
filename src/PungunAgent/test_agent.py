@@ -26,7 +26,7 @@ def session(options, test):
         init=rpc(dict(id=0,method="initialize",params=dict(protocolVersion="2025-11-25",capabilities={},clientInfo=dict(name="check",version="1"))))
         assert init["protocolVersion"]=="2025-11-25"
         rpc(dict(method="notifications/initialized"),True)
-        assert len(rpc(dict(id=2,method="tools/list"))["tools"])==9
+        assert len(rpc(dict(id=2,method="tools/list"))["tools"])==10
         assert rpc(dict(id=3,method="ping"))=={}
         test(call)
         p.stdin.close()
@@ -34,6 +34,7 @@ def session(options, test):
 
 def readonly(call):
     assert not call('status')['writes']
+    call('story_delete',True,slot=1,revision="readonly",confirm="readonly")
     assert not call('saves')['connected']
     assert len(call('story_options')['places'])==65
     stories=call('story_list')['stories']
@@ -93,7 +94,41 @@ def write(call):
     again['book']['Title']="두 번째"
     edit=dict(slot=1,revision=again['revision'],book=again['book'])
     saved=call("story_write",**edit,confirm=call("story_write",**edit)['token'])
-    assert saved["backup"] and call("story_read",slot=1)["book"]["Title"]=="두 번째"
+    target=call("story_read",slot=1)
+    assert saved["backup"] and target["book"]["Title"]=="두 번째"
+    call('story_delete',True,slot=0,revision=target['revision'])
+    call('story_delete',True,slot=2,revision=other['revision'])
+    call('story_delete',True,slot=1,revision=again['revision'])
+    deletion=dict(slot=1,revision=target['revision'])
+    plan=call('story_delete',**deletion)
+    assert not plan['applied'] and not plan['backup'] and plan['title']=="두 번째"
+    call('story_delete',True,**deletion,confirm=saved['token'])
+    assert call('story_read',slot=1)==target
+
+    # A reference added between review and confirmation must block deletion, even when disabled.
+    dependent=other['book']
+    dependent['Enabled']=False
+    key="user."+target['book']['Id'].replace("-","")+".0"
+    dependent['Stages'][0]['Rules']=[dict(Field="선행 연의전",Test="완료",Key=key)]
+    def save_second():
+        args=dict(slot=2,revision=call('story_read',slot=2)['revision'],book=dependent)
+        call("story_write",**args,confirm=call("story_write",**args)['token'])
+    save_second()
+    assert '02번' in call('story_delete',True,**deletion,confirm=plan['token'])[0]['text']
+    assert call('story_read',slot=1)==target
+    dependent['Stages'][0]['Rules']=[]
+    save_second()
+    kept=call('story_read',slot=2)
+    path=sandbox/'user-chronicles'/'01.json'
+    before=path.read_bytes()
+    cli=run('--mod',sandbox,'story_delete',data=deletion)
+    assert cli==plan
+    run('--mod',sandbox,'story_delete',data=dict(deletion,confirm=plan['token']),fail=True)
+    deleted=call('story_delete',**deletion,confirm=plan['token'])
+    assert deleted['applied'] and (Path(deleted['backup'])/'000.bak').read_bytes()==before
+    assert not path.exists() and call('story_read',slot=1)['empty']
+    assert call('story_read',slot=2)==kept
+    call('story_delete',True,**deletion,confirm=plan['token'])
 
 assert run('--mod',game,'search',data={"query":"거리 배율"})["total"]==4
 session(["--mod",game],readonly)
@@ -107,4 +142,4 @@ with tempfile.TemporaryDirectory() as folder:
     for file in sample.parent.glob(sample.name+"*"):
         shutil.copyfile(file,root/file.name)
     session(["--mod",sandbox,"--saves",root,"--allow-write"],write)
-print("PASS patch, backup, stale revision, paired save and stories")
+print("PASS patch, backup, stale revision, paired save, stories and protected deletion")

@@ -282,7 +282,8 @@ internal enum Operation
     SetForceDetailsPage,
     SetForceDetailsPreview,
     SetForceDetailsMap,
-    ReadChronicleCompletions
+    ReadChronicleCompletions,
+    SetOfficialScenes
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -317,7 +318,7 @@ public static unsafe class Native
         {
             Operation.ShowBattlePersonality or Operation.ShowPersonality or Operation.QueueTacticActivation
                 => NativeCapability.GameData | NativeCapability.Ui,
-            Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene or Operation.ShowChronicleResult or Operation.HoldChronicleScreen => NativeCapability.GameData | NativeCapability.Ui,
+            Operation.SetOfficialScenes or Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene or Operation.ShowChronicleResult or Operation.HoldChronicleScreen => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
             Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
             Operation.AddFriendshipTokens => NativeCapability.GameData,

@@ -25,15 +25,50 @@ public sealed partial class TitleMod
 
     void DetachUserEvents(ulong _)
     {
+        if(officialSceneSession!=0){
+            try{EventEffects.SetOfficialScenes(officialSceneSession,[]);}
+            catch(Exception e){ProbeSchemeBattle($"공식 연출 해제 · {e.Message}");}
+            officialSceneSession=0;
+        }
         foreach (var story in userEvents) World.Events.Detach(story.Id);
         userEvents.Clear();
         userStoriesDone.Clear();
         loadedStoryHero = null;
     }
 
+    ulong officialSceneSession;
+    void RegisterOfficialScenes(ulong session)
+    {
+        try{
+            string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"KoeiTecmo","SAN8R","ADD_EVENT");
+            string path=Path.Combine(folder,OfficialSceneData.Scenes);
+            if(!File.Exists(path))return;
+            static byte[] Read(string path){
+                using var input=File.OpenRead(path);
+                if(input.Length is <2 or >215222)throw new InvalidDataException("공식 이벤트 또는 연출 파일 크기 오류");
+                byte[] data=new byte[input.Length];input.ReadExactly(data);return data;
+            }
+            var runtime=Read(Path.Combine(folder,"S8RUSREV.bin"));
+            var matches=OfficialSceneData.Match(Read(path),runtime,out bool mismatch);
+            if(mismatch)ProbeSchemeBattle("공식 이벤트와 일치하지 않는 연출 제외");
+            List<EventEffects.OfficialScene> scenes=[];
+            foreach(var (index,direction) in matches){
+                if(direction.Enabled==false)continue;
+                var row=runtime.AsMemory(18+index*1850,1850);
+                scenes.Add(new(UserBook.Places[direction.Place],UserBook.Music[direction.Music],
+                    OfficialSceneData.Layout(direction.Cast,row.Span),row));
+            }
+            if(scenes.Count==0)return;
+            int count=EventEffects.SetOfficialScenes(session,scenes);
+            officialSceneSession=session;
+            ProbeSchemeBattle($"공식 이벤트 풍운 연출 {count}건 등록");
+        }catch(Exception e){ProbeSchemeBattle($"공식 이벤트 기본 연출 유지 · {e.Message}");}
+    }
+
     void AttachUserEvents(ulong session)
     {
         DetachUserEvents(session);
+        RegisterOfficialScenes(session);
         var ids = new HashSet<Guid>();
         for (int n = 1; n <= UserBook.Slots; ++n)
         {

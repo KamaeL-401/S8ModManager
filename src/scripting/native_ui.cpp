@@ -4,6 +4,7 @@
 #include "battle_ai_geometry.h"
 #include "native_ui_input.h"
 #include "chronicle_result_preview.h"
+#include "official_scene.h"
 #include "script_api.h"
 #include "engine_services.h"
 #include "game_files.h"
@@ -2157,6 +2158,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "event_talk_services.inl"
 #include "practice_quiet.inl"
 #include "chronicle_scene_services.inl"
+#include "official_scene_services.inl"
 #include "exchange_promise.inl"
 #include "native_ui_services.inl"
 

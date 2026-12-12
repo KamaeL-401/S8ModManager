@@ -19,6 +19,7 @@
     <Compile Include="../scripting/managed/S8.Titles/UserChronicleData.cs" Link="UserChronicleData.cs" />
     <Compile Include="../scripting/managed/S8.Scripting/ChronicleAssets.cs" Link="ChronicleAssets.cs" />
     <Compile Include="../scripting/managed/S8.Titles/UserStoryEffects.cs" Link="UserStoryEffects.cs" />
+    <Compile Include="../scripting/managed/S8.Titles/OfficialSceneData.cs" Link="OfficialSceneData.cs" />
     <InternalsVisibleTo Include="PungunAgent" />
     <EmbeddedResource Include="Pungun.ico" LogicalName="Wind.Pungun.ico" />
   </ItemGroup>

@@ -55,7 +55,7 @@ sealed partial class Editor
                         var priorBook=UserBook.Read(path,out _);
                         if(priorBook.Id==book.Id || !priorBook.Enabled)continue;
                         for(int j=0;j<priorBook.Stages.Count;j++)
-                            items.Add(new(priorBook.Key(j),$"{i:D2} · {priorBook.Title} · {j+1}장 {priorBook.Stages[j].Title}"));
+                            items.Add(new(priorBook.Key(j),$"{StorySlot(i)} · {priorBook.Title} · {j+1}장 {priorBook.Stages[j].Title}"));
                     }catch(Exception ex) when(ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException){continue;}
                 }
             }else if(field is "기법" or "보주" or "도시 시설 단계"){

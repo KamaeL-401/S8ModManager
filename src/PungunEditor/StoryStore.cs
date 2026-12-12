@@ -33,6 +33,38 @@ static class StoryStore
         Visit(book.Key(book.Stages.Count-1));
     }
 
+    internal static UserBook CheckDeletion(string root,int slot,byte[] original){
+        var saved=UserBook.Read(UserBook.FileAt(root,slot),out var current);
+        Require(original.SequenceEqual(current),"외부에서 각본이 변경되었습니다. 다시 열어 주세요.");
+        string prefix=$"user.{saved.Id:N}.";
+        List<string> dependent=[];
+        for(int i=1;i<=UserBook.Slots;i++){
+            if(i==slot)continue;
+            string path=UserBook.FileAt(root,i);
+            UserBook other;
+            try{other=UserBook.Read(path,out _);}
+            catch(FileNotFoundException){continue;}
+            catch(Exception ex) when(ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException){
+                throw new InvalidDataException($"연의전 {i:D2}번 각본의 선행 조건을 확인할 수 없습니다.\n{ex.Message}",ex);
+            }
+            // A disabled book can be enabled again, so protect its references too.
+            if(other.Stages.Any(s=>s.Rules.Any(r=>r.Field=="선행 연의전" && r.Key.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))))
+                dependent.Add($"연의전 {i:D2}번 「{other.Title}」");
+        }
+        Require(dependent.Count==0,"다음 각본에서 선행 연의전 조건을 먼저 변경해 주세요.\n"+string.Join("\n",dependent));
+        return saved;
+    }
+
+    internal static string Delete(string root,int slot,byte[] original)=>Transactions.WithWriteLock(()=>{
+        CheckDeletion(root,slot,original);
+        return Transactions.DeleteStory(root,slot,original);
+    });
+
+    internal static string? Save(string root,int slot,UserBook book,byte[] bytes,byte[]? original)=>Transactions.WithWriteLock(()=>{
+        Validate(root,slot,book);
+        return Write(UserBook.FileAt(root,slot),bytes,original);
+    });
+
     internal static string? Write(string path,byte[] bytes,byte[]? original){
         if(original==null){
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

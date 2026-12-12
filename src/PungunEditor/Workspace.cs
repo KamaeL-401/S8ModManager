@@ -3,6 +3,7 @@ global using System.Text;
 global using System.Text.Json;
 global using System.Security.Cryptography;
 global using static Wind.Codec;
+using Wind.Stories;
 namespace Wind;
 
 sealed class Entry(string path,string name,string value,string hint, Action<string> validate, Action<string> write)
@@ -120,6 +121,34 @@ static class Transactions
     internal record Item(string Path,string Backup,string Before,string After);
     static string Hash(byte[] data)=>Convert.ToHexString(SHA256.HashData(data));
     public static string Home=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PungunEditor","Backups");
+    const string Deleted="deleted";
+    internal static T WithWriteLock<T>(Func<T> action){
+        using var gate=new Mutex(false,@"Local\PungunEditor.AgentWrite.1");
+        try{if(!gate.WaitOne(0))throw new IOException("다른 창이나 에이전트가 저장 중입니다.");}
+        catch(AbandonedMutexException){} // The current thread now owns the mutex.
+        try{return action();}
+        finally{gate.ReleaseMutex();}
+    }
+    internal static string DeleteStory(string root,int slot,byte[] original){
+        string path=Path.GetFullPath(UserBook.FileAt(root,slot));
+        // Keep writers out until deletion. The file disappears when the last handle closes.
+        using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Delete);
+        Require(input.Length==original.Length,"외부에서 각본이 변경되었습니다.");
+        byte[] current=new byte[original.Length];
+        input.ReadExactly(current);
+        Require(current.SequenceEqual(original),"외부에서 각본이 변경되었습니다.");
+        string dir=Directory.CreateDirectory(Path.Combine(Home,$"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}-story-{slot:D2}")).FullName;
+        var item=new Item(path,"000.bak",Hash(current),Deleted);
+        string backup=Path.Combine(dir,item.Backup);
+        using(var stream=new FileStream(backup,FileMode.CreateNew,FileAccess.Write)){
+            stream.Write(current);stream.Flush(true);
+        }
+        Require(Hash(File.ReadAllBytes(backup))==item.Before,"각본 백업 검증 실패");
+        File.WriteAllText(Path.Combine(dir,"changes.json"),JsonSerializer.Serialize(new[]{item}));
+        Require(Receipt(dir).Single()==item,"각본 백업 내역 검증 실패");
+        File.Delete(path);
+        return dir;
+    }
     public static string Replace(Dictionary<string,byte[]> next,Dictionary<string,byte[]> previous,Action check){
         string id=Guid.NewGuid().ToString("N");
         string dir=Directory.CreateDirectory(Path.Combine(Home,DateTime.Now.ToString("yyyyMMdd-HHmmss-")+id[..8])).FullName;
@@ -160,8 +189,20 @@ static class Transactions
         Require(items.Length>0 && items.Select((i,n)=>i.Backup==$"{n:D3}.bak" && Path.IsPathFullyQualified(i.Path)).All(v=>v),"잘못된 백업 내역입니다.");
         return items;
     }
-    public static string Restore(string dir){
+    public static string Restore(string dir)=>WithWriteLock(()=>RestoreLocked(dir));
+    static string RestoreLocked(string dir){
         var items=Receipt(dir);
+        if(items is [{After:Deleted} item]){
+            string? root=Directory.GetParent(item.Path)?.Parent?.FullName;
+            if(root==null || !int.TryParse(Path.GetFileNameWithoutExtension(item.Path),out int slot) ||
+                item.Path!=UserBook.FileAt(root,slot))throw new InvalidDataException("각본 백업 경로가 잘못되었습니다.");
+            Require(!File.Exists(item.Path),"이미 사용 중인 각본 칸입니다. 기존 각본을 덮어쓰지 않습니다.");
+            var book=UserBook.Read(Path.Combine(dir,item.Backup),out var bytes);
+            Require(Hash(bytes)==item.Before,"각본 백업이 변경되었습니다.");
+            StoryStore.Validate(root,slot,book);
+            StoryStore.Write(item.Path,bytes,null);
+            return "";
+        }
         Dictionary<string,byte[]> old=new(), now=new();
         foreach(var i in items){
             old[i.Path]=File.ReadAllBytes(Path.Combine(dir,i.Backup));now[i.Path]=File.ReadAllBytes(i.Path);

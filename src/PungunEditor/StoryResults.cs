@@ -17,10 +17,14 @@ sealed partial class Editor
             var effect=StoryEffect.Summary(list,(int)points,"",500);
             return heading+(effect.Length>0?"\n"+effect:"")+"\n"+(second?resultB.Text:resultA.Text);
         }
-        protected override void OnPaletteChanged()=>RefreshOutcome();
+        protected override void OnPaletteChanged(){
+            if(nativeMode)UpdateScene();else RefreshOutcome();
+        }
         void RefreshOutcome(){
             editA.Text=$"결과 편집 ({effectsA.Count})";editB.Text=$"결과 편집 ({effectsB.Count})";
-            var text=OutcomeText(false)+(branch.Checked?"\n\n"+OutcomeText(true):"");
+            PaintSummary(OutcomeText(false)+(branch.Checked?"\n\n"+OutcomeText(true):""));
+        }
+        void PaintSummary(string text){
             var spans=new List<(int Start,int Length,char Code)>();
             outcome.Text=StoryColors.Plain(StoryColors.Paint(text,3000,HeroName,OtherName),spans);
             outcome.SelectAll();outcome.SelectionColor=Ink;

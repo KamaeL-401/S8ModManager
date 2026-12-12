@@ -27,6 +27,8 @@ static class Catalog
         ["story_list"]=new("사용자 연의전 40칸과 등록 상태 조회",new(),[]),
         ["story_options"]=new("연의전 배경, 음악, 인물 배치, 조건 및 효과 목록",new(),[]),
         ["story_read"]=new("각본 전체 조회. 빈 칸이면 새 각본 예시 반환",new(){["slot"]=Slot},["slot"]),
+        ["story_delete"]=new("사용자 각본의 모든 단계 삭제 검토. 삭제 전용 token을 confirm에 넣으면 백업 후 삭제",new(){
+            ["slot"]=Slot,["revision"]=Revision,["confirm"]=Confirm},["slot","revision"],true),
         ["story_write"]=new("사용자 연의전 전체 검증. confirm이 있으면 지정 칸에 저장",new(){
             ["slot"]=Slot,["revision"]=Revision,["book"]=Book,["confirm"]=Confirm},["slot","revision","book"],true),
         ["story_preview"]=new("저장된 각본 또는 전달한 초안의 장면을 에디터에서 PNG로 렌더링. 단계와 대사는 1부터 시작",new(){

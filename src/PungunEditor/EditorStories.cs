@@ -23,18 +23,46 @@ sealed partial class Editor
             form.Location=new Point(area.Left+(area.Width-form.Width)/2,area.Top+(area.Height-form.Height)/2);
         };
     }
-    void OpenStories(){
-        if(string.IsNullOrEmpty(mod))OpenMod();
-        if(string.IsNullOrEmpty(mod))return;
-        using var stories=new StoryForm(mod,model);
+    enum AuthoringMode { Chronicles, Events }
+    void OpenStories(AuthoringMode mode){
+        if(mode==AuthoringMode.Chronicles && string.IsNullOrEmpty(mod)){
+            OpenMod();
+            if(string.IsNullOrEmpty(mod))return;
+        }
+        using var stories=new StoryForm(mod,model,mode);
         stories.ShowDialog(this);
     }
 
     sealed partial class StoryForm : WindWindow
     {
         readonly string root;
-        readonly ListBox books=new(){Dock=DockStyle.Fill,IntegralHeight=false,BorderStyle=BorderStyle.None,
-            BackColor=PanelColor,ForeColor=Ink,Font=Face(11),HorizontalScrollbar=true};
+        readonly ListBox books=SlotList();
+        static ListBox SlotList()=>new(){Dock=DockStyle.Fill,IntegralHeight=false,BorderStyle=BorderStyle.None,
+            DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=54,Font=Face(10)};
+        void DrawSlot(object? sender,DrawItemEventArgs e){
+            if(sender is not ListBox list || (uint)e.Index>=list.Items.Count)return;
+            bool official=list==events,selected=e.State.HasFlag(DrawItemState.Selected);
+            string label=official?EventSlot(e.Index):StorySlot(e.Index+1);
+            string caption=list.Items[e.Index]?.ToString()??"";
+            string description=caption.StartsWith(label)?caption[label.Length..].TrimStart():caption;
+            bool vacant=!official && description=="＋ 새 연의전";
+            Color accent=official?Shade(0xF5CF8A,0x804915):Teal;
+            var r=e.Bounds;
+            int pad=Math.Max(6,r.Height/6);
+            using var bg=new SolidBrush(selected?(official?Warm:Selected):PanelColor);
+            using var edge=new SolidBrush(selected?accent:Field);
+            e.Graphics.FillRectangle(bg,r);
+            e.Graphics.FillRectangle(edge,r.Left,r.Bottom-1,r.Width,1);
+            if(selected)e.Graphics.FillRectangle(edge,r.Left,r.Top,4,r.Height);
+            var first=new Rectangle(r.Left+pad,r.Top+2,r.Width-2*pad,r.Height/2-1);
+            const TextFormatFlags flags=TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|
+                TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding;
+            TextRenderer.DrawText(e.Graphics,label,list.Font,first,accent,flags);
+            if(official && collection!=null && e.Index<collection.Entries.Count)
+                TextRenderer.DrawText(e.Graphics,$"ID {collection.Entries[e.Index].Id:D3}",list.Font,first,Gray,flags|TextFormatFlags.Right);
+            first.Y+=r.Height/2-2;
+            TextRenderer.DrawText(e.Graphics,description,list.Font,first,vacant?Gray:Ink,flags);
+        }
         readonly Label status=LabelOf("",10);
         readonly Panel scroll=new(){Name="surface",Dock=DockStyle.Fill,AutoScroll=true,BackColor=PanelColor,Padding=new Padding(16,8,18,16)};
         readonly TableLayoutPanel fields=new(){Dock=DockStyle.Top,AutoSize=true,ColumnCount=2,RowCount=0,AutoSizeMode=AutoSizeMode.GrowAndShrink};
@@ -45,7 +73,7 @@ sealed partial class Editor
         readonly NumericUpDown year=Number(999),month=Number(12,1),hero=Number(5199),actor=Number(5199),
             city=Number(67),fameA=Number(1000),fameB=Number(1000);
         readonly CheckBox enabled=new(){Text="게임에 등록",AutoSize=true},branch=new(){Text="두 선택지 사용",AutoSize=true};
-        readonly Button saveStory,add,remove;
+        readonly Button saveStory,deleteStory,add,remove;
         UserBook book=new();
         byte[]? original;
         int slot,step;
@@ -87,35 +115,60 @@ sealed partial class Editor
             field.Margin=new Padding(3,4,3,4);
             fields.Controls.Add(caption,0,row);fields.Controls.Add(field,1,row);
         }
-        public StoryForm(string folder,Workspace workspace){
+        public StoryForm(string folder,Workspace workspace,AuthoringMode mode=AuthoringMode.Chronicles){
             data=workspace;
             root=folder;
-            Text="연의전 제작  ·  풍운 에디터";Font=Face(11);ForeColor=Ink;BackColor=Soft;
+            books.DrawItem+=DrawSlot;
+            events.DrawItem+=DrawSlot;
+            Text=mode==AuthoringMode.Events?"이벤트 편집  ·  풍운 에디터":"연의전 편집  ·  풍운 에디터";Font=Face(11);ForeColor=Ink;BackColor=Soft;
             AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
             ConfigureWindow(this);
             var bar=new FlowLayoutPanel{Dock=DockStyle.Top,BackColor=Ink,AutoSize=true,Padding=new Padding(14,12,8,9)};
             bar.Name="toolbar";
-            saveStory=ActionButton("각본 저장   Ctrl+S",152,()=>SaveBook(),true);
-            bar.Controls.AddRange([saveStory,ActionButton("미리 보기",110,Preview),ActionButton("닫기",80,Close)]);
-            var left=new Panel{Name="surface",Dock=DockStyle.Left,Width=220,Padding=new Padding(10,6,10,10),BackColor=PanelColor};
-            var head=LabelOf("내 연의전   ·   40칸",12,true);head.Height=44;head.Dock=DockStyle.Top;
+            saveStory=ActionButton("연의전 저장   Ctrl+S",162,()=>SaveBook(),true);
+            deleteStory=ActionButton("연의전 삭제",115,()=>{
+                try{
+                    DeleteBook(prompt=>MessageBox.Show(this,prompt,"연의전 삭제",MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes);
+                }catch(Exception ex){MessageBox.Show(this,ex.Message,"삭제하지 못했습니다",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+            });
+            bar.Controls.AddRange([saveStory,ActionButton("미리 보기",110,Preview),deleteStory]);
+            var left=new Panel{Name="surface",Dock=DockStyle.Left,Width=255,Padding=new Padding(10,6,10,10),BackColor=PanelColor};
+            var head=LabelOf($"연의전 슬롯    01 – {UserBook.Slots:D2}",11,true);head.Name="accent";head.Height=44;head.Dock=DockStyle.Top;
             left.Controls.Add(books);left.Controls.Add(head);
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,108));
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             add=ActionButton("단계 추가",102,()=>ChangeCount(true));
             remove=ActionButton("마지막 삭제",115,()=>ChangeCount(false));
+            void Only(bool official,Action build){
+                int start=fields.Controls.Count;
+                build();
+                foreach(var control in fields.Controls.Cast<Control>().Skip(start)){
+                    (official?eventRows:storyRows).Add(control);
+                    control.Visible=!official;
+                }
+            }
             Section("사건 정보",0);
-            Row("연의전 이름",Line(title,kind,enabled));
-            Row("진행 순서",Line(stage,add,remove,Hint("이전 단계 완료 후 개방")));
-            Row("사건 이름",Line(name));
-            Row("사건 설명",summary);
+            Only(true,BuildEventInfo);
+            Only(false,()=>{
+                Row("연의전 이름",Line(title,kind,enabled));
+                Row("진행 순서",Line(stage,add,remove,Hint("이전 단계 완료 후 개방")));
+                Row("사건 이름",Line(name));
+                Row("사건 설명",summary);
+            });
             Section("발생 조건과 등장인물",1);
-            Row("시작 조건",Line(year,Hint("년"),month,Hint("월부터"),time,Hint("0년이면 날짜 제한 없음")));
-            Row("종료 조건",Line(endYear,Hint("년"),endMonth,Hint("월까지"),Hint("0년이면 기한 없음")));
-            Row("추가 조건",Line(ActionButton("조건 편집",107,EditRules),ruleInfo));
-            Row("도시",Line(city,cityInfo,Hint("0은 모든 도시")));
-            Row("주인공",Line(hero,ActionButton("장수 검색",93,()=>Pick(hero)),heroInfo,Hint("0은 제한 없음")));
-            Row("상대",Line(actor,ActionButton("장수 검색",93,()=>Pick(actor)),actorInfo,Hint("0은 문관")));
+            Only(true,BuildEventConditions);
+            Only(false,()=>{
+                Row("시작 조건",Line(year,Hint("년"),month,Hint("월부터"),time,Hint("0년이면 날짜 제한 없음")));
+                Row("종료 조건",Line(endYear,Hint("년"),endMonth,Hint("월까지"),Hint("0년이면 기한 없음")));
+                Row("추가 조건",Line(ActionButton("조건 편집",107,EditRules),ruleInfo));
+            });
+            Label StoryHint(string text){
+                var hint=Hint(text);storyRows.Add(hint);return hint;
+            }
+            Row("도시",Line(city,cityInfo,StoryHint("0은 모든 도시")));
+            Row("주인공",Line(hero,ActionButton("장수 검색",93,()=>Pick(hero)),heroInfo,StoryHint("0은 제한 없음")));
+            Row("상대",Line(actor,ActionButton("장수 검색",93,()=>Pick(actor)),actorInfo,StoryHint("0은 문관")));
             music.Width=164;
             Section("장면 연출",2);
             Row("장면",Line(place,ActionButton("배경 둘러보기",126,Gallery),Hint("음악"),music));
@@ -129,20 +182,26 @@ sealed partial class Editor
                 _=>e.ListItem
             };
             Row("인물 표시",Line(cast,Hint("장면 기본 배치")));
-            Row("현재 대사",Line(ActionButton("주인공",84,()=>SetVoice("주인공")),ActionButton("상대",75,()=>SetVoice("상대")),
-                ActionButton("내레이션",103,()=>SetVoice("내레이션"))));
-            Row("중앙 독백",Line(ActionButton("주인공 중앙",123,()=>SetVoice("주인공(중앙)")),
-                ActionButton("상대 중앙",110,()=>SetVoice("상대(중앙)")),Hint("현재 줄만 한 명 표시")));
-            Row("대사",dialogue);
-            Row("",Line(Hint("윗단추로 현재 줄의 화자를 바꿉니다. 내레이션은 인물을 숨깁니다.")));
+            Only(true,BuildEventDialogue);
+            Only(false,()=>{
+                Row("현재 대사",Line(ActionButton("주인공",84,()=>SetVoice("주인공")),ActionButton("상대",75,()=>SetVoice("상대")),
+                    ActionButton("내레이션",103,()=>SetVoice("내레이션"))));
+                Row("중앙 독백",Line(ActionButton("주인공 중앙",123,()=>SetVoice("주인공(중앙)")),
+                    ActionButton("상대 중앙",110,()=>SetVoice("상대(중앙)")),Hint("현재 줄만 한 명 표시")));
+                Row("대사",dialogue);
+                Row("",Line(Hint("윗단추로 현재 줄의 화자를 바꿉니다. 내레이션은 인물을 숨깁니다.")));
+            });
             editA=ActionButton("",143,()=>EditOutcome(false));editB=ActionButton("",143,()=>EditOutcome(true));
-            Section("선택지와 결과",3);
-            Row("결과 설정",Line(branch,Hint("선택지를 끄면 첫 번째 결과만 적용됩니다.")));
-            Row("선택 질문",question);
-            Row("선택 1",Line(choiceA,Hint("명성"),fameA,editA));
-            Row("결과 1",resultA);
-            Row("선택 2",Line(choiceB,Hint("명성"),fameB,editB));
-            Row("결과 2",resultB);
+            Only(true,BuildEventResults);
+            Only(false,()=>{
+                Section("선택지와 결과",3);
+                Row("결과 설정",Line(branch,Hint("선택지를 끄면 첫 번째 결과만 적용됩니다.")));
+                Row("선택 질문",question);
+                Row("선택 1",Line(choiceA,Hint("명성"),fameA,editA));
+                Row("결과 1",resultA);
+                Row("선택 2",Line(choiceB,Hint("명성"),fameB,editB));
+                Row("결과 2",resultB);
+            });
             scroll.Controls.Add(fields);
             status.Name="accent";status.Dock=DockStyle.Bottom;status.Height=42;status.Padding=new Padding(14,0,5,0);status.ForeColor=Teal;
             var body=new Panel{Dock=DockStyle.Fill};
@@ -154,7 +213,7 @@ sealed partial class Editor
             body.Resize+=(_,_)=>ResizeScene();
             ScaleChanged+=ResizeScene;
             Controls.AddRange([body,left,status,bar]);
-            for(int i=1;i<=UserBook.Slots;i++)books.Items.Add(Caption(i));
+            BuildOfficial(bar,left);
             Watch(fields);
             branch.CheckedChanged+=(_,_)=>Toggle();
             books.SelectedIndexChanged+=(_,_)=>{
@@ -168,20 +227,33 @@ sealed partial class Editor
                 if(busy || stage.SelectedIndex<0)return;
                 CaptureFields();ShowStage(stage.SelectedIndex);
             };
-            FormClosing+=(_,e)=>e.Cancel=!CanLeave();
-            books.SelectedIndex=0;
+            FormClosing+=(_,e)=>e.Cancel=nativeMode ? !CanLeaveOfficial() || !CanLeave() : !CanLeave() || !CanLeaveOfficial();
+            if(mode==AuthoringMode.Events){
+                switchMode(true);
+                Load+=(_,_)=>OpenOfficial(false);
+            }else EnsureBooks();
         }
+        void EnsureBooks(){
+            if(books.Items.Count!=0)return;
+            Require(!string.IsNullOrEmpty(root),"먼저 메인 화면에서 풍운 폴더를 선택하세요.");
+            books.BeginUpdate();
+            try{
+                for(int i=1;i<=UserBook.Slots;i++)books.Items.Add(Caption(i));
+                books.SelectedIndex=0;
+            }finally{books.EndUpdate();}
+        }
+        static string StorySlot(int n)=>$"연의전 {n:D2}";
         string Caption(int n){
             var path=UserBook.FileAt(root,n);
-            if(!File.Exists(path))return $"{n:D2}    ＋ 새 연의전";
+            if(!File.Exists(path))return $"{StorySlot(n)}    ＋ 새 연의전";
             try{
                 var saved=UserBook.Read(path,out _);
-                return $"{n:D2}    {(saved.Enabled?"":"[끔] ")}{saved.Title}";
-            }catch{return $"{n:D2}    읽기 오류";}
+                return $"{StorySlot(n)}    {(saved.Enabled?"":"[끔] ")}{saved.Title}";
+            }catch{return $"{StorySlot(n)}    읽기 오류";}
         }
         void Watch(Control parent){
             foreach(Control child in parent.Controls){
-                if(child==stage)continue;
+                if(child==stage || eventRows.Contains(child))continue;
                 if(child is TextBox t)t.TextChanged+=Mark;
                 else if(child is ComboBox c)c.SelectedIndexChanged+=Mark;
                 else if(child is NumericUpDown num)num.ValueChanged+=Mark;
@@ -190,9 +262,11 @@ sealed partial class Editor
             }
         }
         void Mark(object? sender,EventArgs args){
-            if(busy || invalid)return;
+            if(busy || updating)return;
+            if(nativeMode){SaveDirection();return;}
+            if(invalid)return;
             UpdateScene();
-            dirty=true;status.Text=$"{slot:D2}   저장하지 않은 변경 사항이 있습니다.";
+            dirty=true;status.Text=$"{StorySlot(slot)}   저장하지 않은 변경 사항이 있습니다.";
         }
         void Toggle(){
             question.Enabled=editB.Enabled=choiceA.Enabled=choiceB.Enabled=fameB.Enabled=resultB.Enabled=branch.Checked;
@@ -204,11 +278,11 @@ sealed partial class Editor
                 previewPanel.Visible=fields.Visible=saveStory.Enabled=true;
                 title.Text=book.Title;kind.SelectedItem=book.Kind;enabled.Checked=book.Enabled;
                 ShowStage(0);
-                status.Text=original==null?"새 각본 예시입니다. 각본 저장을 눌러야 게임에 등록됩니다.":FileName;
+                status.Text=StorySlot(slot)+"   ·   "+(original==null?"새 각본 예시입니다. 연의전 저장을 눌러야 반영됩니다.":FileName);
             }catch(Exception ex){
                 invalid=true;previewPanel.Visible=false;fields.Visible=saveStory.Enabled=false;
-                status.Text="파일 보호 중 · "+ex.Message;
-            }finally{busy=false;}
+                status.Text=StorySlot(slot)+"   ·   파일 보호 중 · "+ex.Message;
+            }finally{deleteStory.Enabled=!invalid && original!=null;busy=false;RefreshEditorTitle();}
         }
         void ShowStage(int index){
             busy=true;step=index;
@@ -253,25 +327,38 @@ sealed partial class Editor
         }
         bool CanLeave(){
             if(!dirty)return true;
-            var result=MessageBox.Show(this,"현재 각본을 저장할까요?","연의전 제작",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
+            var result=MessageBox.Show(this,$"{StorySlot(slot)} 「{title.Text}」의 변경 내용을 저장할까요?","연의전 편집",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
             return result==DialogResult.No || result==DialogResult.Yes && SaveBook();
+        }
+        string? DeleteBook(Func<string,bool> confirm){
+            if(invalid || original==null)return null;
+            var saved=StoryStore.CheckDeletion(root,slot,original);
+            string prompt=$"{StorySlot(slot)} 「{saved.Title}」의 {saved.Stages.Count}개 단계를 모두 삭제할까요?\n\n"+
+                "마지막 저장본은 백업 복원에서 되살릴 수 있습니다. 세이브의 완료 기록은 유지됩니다."+
+                (dirty?"\n저장하지 않은 편집 내용은 사라집니다.":"");
+            if(!confirm(prompt))return null;
+            string backup=StoryStore.Delete(root,slot,original);
+            LoadBook(slot);
+            busy=true;
+            try{books.Items[slot-1]=Caption(slot);}finally{busy=false;}
+            status.Text=$"{StorySlot(slot)} 삭제 완료 · 게임 재시작 후 적용 · 백업 복원 → {Path.GetFileName(backup)}";
+            return backup;
         }
         bool SaveBook(){
             if(invalid)return false;
             try{
-                ValidateChildren();CaptureFields();
+                if(!nativeMode){ValidateChildren();CaptureFields();}
                 byte[] bytes=book.Encode();
                 string path=FileName;
-                StoryStore.Validate(root,slot,book);
-                StoryStore.Write(path,bytes,original);
-                original=bytes;dirty=false;
+                StoryStore.Save(root,slot,book,bytes,original);
+                original=bytes;dirty=false;deleteStory.Enabled=true;
                 busy=true;books.Items[slot-1]=Caption(slot);busy=false;
-                status.Text=$"{slot:D2}   저장했습니다. 게임을 다시 시작해 적용하세요.   ·   {path}";
+                status.Text=$"{StorySlot(slot)}   저장했습니다. 게임을 다시 시작해 적용하세요.   ·   {path}";
                 return true;
             }catch(Exception e){busy=false;MessageBox.Show(this,e.Message,"저장하지 못했습니다",MessageBoxButtons.OK,MessageBoxIcon.Warning);return false;}
         }
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData){
-            if(keyData==(Keys.Control|Keys.S)){SaveBook();return true;}
+            if(keyData==(Keys.Control|Keys.S)){if(nativeMode)SaveOfficial();else SaveBook();return true;}
             if(keyData==Keys.Escape){Close();return true;}
             return base.ProcessCmdKey(ref msg,keyData);
         }
@@ -287,7 +374,7 @@ sealed partial class Editor
         SceneAssets.Picture PictureFor(S8.Scripting.ChronicleBackground bg)=>assets?.Background(bg,
             previewSeason.SelectedIndex,previewTime.SelectedIndex==1,(int)city.Value)??new(bg.Texture,"기본 배경");
         void PreviewChanged(object? sender,EventArgs e){
-            if(busy || invalid || IsDisposed)return;
+            if(busy || updating || NoScene || IsDisposed)return;
             delay.Stop();
             _=Fetch();
         }
@@ -342,11 +429,13 @@ sealed partial class Editor
             Filter();form.Controls.AddRange([list,query,ok]);form.ActiveControl=query;form.ShowDialog(this);
         }
         int LeftId=>hero.Value==0?952:(int)hero.Value;
-        int RightId=>actor.Value==0?440:(int)actor.Value;
+        int RightId=>nativeMode && eventActor>0?eventActor:actor.Value==0?440:(int)actor.Value;
         string HeroName=>hero.Value==0?"주인공":data.OfficerLabel(LeftId);
-        string OtherName=>actor.Value==0?"문관":data.OfficerLabel(RightId);
+        string OtherName=>nativeMode && eventActor>0?eventActorName:actor.Value==0?"문관":data.OfficerLabel(RightId);
+        bool NoScene=>nativeMode?CurrentEvent==null:invalid;
         void UpdateScene(){
-            if(busy || invalid)return;
+            if(busy || updating || NoScene)return;
+            if(nativeMode){RefreshEventPreview();return;}
             heroInfo.Text=HeroName;actorInfo.Text=OtherName;cityInfo.Text=data.CityLabel((int)city.Value);
             RefreshOutcome();
             script=dialogue.Lines;
@@ -374,6 +463,7 @@ sealed partial class Editor
             scene.Invalidate();
         }
         void Navigate(int delta){
+            if(nativeMode){NavigateEvent(delta);return;}
             if(script.Length==0)return;
             int n=Math.Clamp(cursor+delta,0,script.Length-1);
             int start=dialogue.GetFirstCharIndexFromLine(n);
@@ -383,7 +473,7 @@ sealed partial class Editor
         string[] KeysForScene()=>[PictureFor(UserBook.Places[place.Text]).Key,
             $"face{data.FaceId(LeftId):D4}",$"face{data.FaceId(RightId):D4}"];
         async Task Fetch(){
-            if(invalid || IsDisposed || Disposing)return;
+            if(NoScene || IsDisposed || Disposing)return;
             if(working){pending=true;return;}
             working=true;
             try{
@@ -398,7 +488,7 @@ sealed partial class Editor
                             scene.Windows=chrome;
                         }catch(Exception e){System.Diagnostics.Debug.WriteLine(e.Message);}
                     }
-                    if(invalid || IsDisposed || Disposing)return;
+                    if(NoScene || IsDisposed || Disposing)return;
                     var keys=KeysForScene();
                     foreach(string key in keys.Distinct()){
                         if(cache.ContainsKey(key))continue;
@@ -410,7 +500,7 @@ sealed partial class Editor
                         if(IsDisposed || Disposing){img?.Dispose();return;}
                         cache[key]=img;
                     }
-                    if(invalid)break;
+                    if(NoScene)break;
                     if(!keys.SequenceEqual(KeysForScene())){pending=true;continue;}
                     Display(keys);
                 }while(pending);
@@ -419,7 +509,7 @@ sealed partial class Editor
                 working=false;
                 if(queuedPreview is bool onlyResult && !IsDisposed && !Disposing){
                     queuedPreview=null;
-                    if(KeysForScene().All(cache.ContainsKey))BeginInvoke(()=>Preview(onlyResult));
+                    if(!NoScene && KeysForScene().All(cache.ContainsKey))BeginInvoke(()=>{if(!NoScene)Preview(onlyResult);});
                     else status.Text="미리보기 자료를 불러올 수 없습니다.";
                 }
             }
@@ -427,7 +517,7 @@ sealed partial class Editor
         void Display(string[] keys){
             scene.Backdrop=cache[keys[0]];scene.Hero=cache[keys[1]];scene.Guest=cache[keys[2]];
             if(enlarged is {IsDisposed:false} view){
-                view.Backdrop=scene.Backdrop;
+                view.Backdrop=scene.Backdrop;view.Hero=scene.Hero;view.Guest=scene.Guest;
                 view.Invalidate();
             }
             scene.Invalidate();
@@ -439,7 +529,11 @@ sealed partial class Editor
         void DescribeAssets(){
             var notes=new List<string>{place.Text+"   ·   "+PictureFor(UserBook.Places[place.Text]).Description+"   ·   "+music.Text};
             if(!scene.Narrating && scene.ShowHero && hero.Value==0)notes.Add("주인공 예시 · 유비");
-            if(!scene.Narrating && scene.ShowOther && actor.Value==0)notes.Add("문관 예시 · 제갈량");
+            if(!scene.Narrating && scene.ShowOther && actor.Value==0 && (!nativeMode || eventActor==0))notes.Add("상대 예시 · 제갈량");
+            if(nativeMode){
+                if(CurrentLine is {Kind:2 or 3} line && !IsLead(line))notes.Add("관계에 따른 화자는 예시입니다");
+                notes.Add(playScene.Checked?"게임 재생 · 풍운 연출":"게임 재생 · 공식 대사");
+            }
             if(!scene.Windows.ContainsKey("090_prt_frame_paper_hole"))notes.Add("대화창 자료 없음");
             if(scene.Backdrop==null)notes.Add("배경 자료 없음");
             if(!scene.Narrating && (scene.ShowHero && scene.Hero==null || scene.ShowOther && scene.Guest==null))notes.Add("일부 초상화 없음");
@@ -521,14 +615,20 @@ sealed partial class Editor
         }
         void Preview()=>Preview(false);
         void Preview(bool resultOnly){
-            if(invalid)return;
-            try{CaptureFields();_=book.Encode();}
-            catch(Exception e){MessageBox.Show(this,e.Message,"각본 확인");return;}
-            using var popup=new WindWindow{Text=$"{book.Title}  ·  {name.Text}",Icon=Brand,Font=Font,StartPosition=FormStartPosition.CenterParent,
+            if(NoScene)return;
+            if(!nativeMode){
+                try{CaptureFields();_=book.Encode();}
+                catch(Exception e){MessageBox.Show(this,e.Message,"각본 확인");return;}
+            }
+            using var popup=new WindWindow{Text=nativeMode?$"{SelectedEvent}  ·  {eventName.Text}":$"{book.Title}  ·  {name.Text}",Icon=Brand,Font=Font,StartPosition=FormStartPosition.CenterParent,
                 Size=Fit(new Size(1936,1180),Screen.FromControl(this).WorkingArea.Size),BackColor=DarkText,KeyPreview=true};
             var large=new SceneView{Dock=DockStyle.Fill};
-            var chapter=book.Stages[step];
+            var chapter=nativeMode?new UserChapter{Branch=false}:book.Stages[step];
             void Ending(bool second){
+                if(nativeMode){
+                    large.Overlay=new OutcomeOverlay("이벤트 결과",eventName.Text,EventResults(),[],0,HeroName,OtherName);
+                    large.Windows=scene.Windows;large.Invalidate();return;
+                }
                 var rows=second?chapter.EffectsB:chapter.EffectsA;
                 int fame=second?chapter.FameB:chapter.FameA;
                 large.Overlay=new OutcomeOverlay(book.Title,chapter.Title,second?chapter.ResultB:chapter.ResultA,
@@ -561,8 +661,8 @@ sealed partial class Editor
                 large.Invalidate();
             }
             var row=Line(ActionButton("이전",90,()=>MoveLine(-1)),ActionButton("다음",90,()=>MoveLine(1),true),ActionButton("닫기",90,popup.Close));
-            row.Controls.Add(ActionButton(branch.Checked?"①  "+choiceA.Text:"결과 보기",260,()=>Ending(false)));
-            if(branch.Checked)row.Controls.Add(ActionButton("②  "+choiceB.Text,260,()=>Ending(true)));
+            row.Controls.Add(ActionButton(chapter.Branch?"①  "+choiceA.Text:"결과 보기",260,()=>Ending(false)));
+            if(chapter.Branch)row.Controls.Add(ActionButton("②  "+choiceB.Text,260,()=>Ending(true)));
             Button Switch(ComboBox picker,int width){
                 var button=ActionButton(picker.Text,width,()=>picker.SelectedIndex=(picker.SelectedIndex+1)%picker.Items.Count);
                 button.Click+=(_,_)=>button.Text=picker.Text;
@@ -570,7 +670,7 @@ sealed partial class Editor
             }
             row.Controls.Add(Switch(previewSeason,78));
             row.Controls.Add(Switch(previewTime,78));
-            row.Controls.Add(Hint("미리보기는 설정한 증감량을 표시합니다."));
+            row.Controls.Add(Hint(nativeMode?"공식 결과를 요약한 미리보기입니다.":"미리보기는 설정한 증감량을 표시합니다."));
             row.Dock=DockStyle.Bottom;
             popup.Controls.AddRange([large,row]);BindScene(large,MoveLine);
             large.MouseMove+=(_,e)=>{
@@ -596,7 +696,9 @@ sealed partial class Editor
                 status.Text="미리보기 장면을 불러오고 있습니다.";
                 delay.Stop();_ = Fetch();return;
             }
-            Display(KeysForScene());MoveLine(resultOnly?script.Length-1-cursor:0);if(resultOnly)ShowChoices();
+            Display(KeysForScene());
+            if(nativeMode && (resultOnly || script.Length==0))Ending(false);
+            else {MoveLine(resultOnly?script.Length-1-cursor:0);if(resultOnly)ShowChoices();}
             enlarged=large;
             try{popup.ShowDialog(this);}finally{enlarged=null;}
         }
@@ -931,7 +1033,22 @@ sealed partial class Editor
             using(var portrait=assets.Load("face0002"))Require(portrait!=null,"Guan Yu portrait");
             using(var portrait=assets.Load("face0060"))Require(portrait!=null,"Cao Cao portrait");
             books.SelectedIndex=39;Require(slot==40 && original==null,"empty slot");
-            books.SelectedIndex=0;Require(slot==1 && book.Id==id,"reopen");
+            Require(!deleteStory.Enabled,"cannot delete empty slot");
+            books.SelectedIndex=0;Require(slot==1 && book.Id==id && deleteStory.Enabled,"reopen");
+            var savedBytes=File.ReadAllBytes(FileName);
+            title.Text="저장 안 한 제목";
+            Require(DeleteBook(prompt=>{
+                Require(prompt.Contains(reloaded.Title) && prompt.Contains("4개 단계") && prompt.Contains("저장하지 않은"),"delete warning");
+                return false;
+            })==null && dirty && File.Exists(FileName),"cancel deletion");
+            var receipt=DeleteBook(_=>true)!;
+            Require(!File.Exists(FileName) && slot==1 && original==null && !dirty && !deleteStory.Enabled &&
+                book.Id!=id && books.Items[0]!.ToString()!.Contains("새 연의전"),"delete saved story only");
+            Require(Transactions.Restore(receipt)=="" && File.ReadAllBytes(FileName).SequenceEqual(savedBytes),"restore deleted story");
+            try{Transactions.Restore(receipt);throw new Exception("overwrote occupied slot");}catch(InvalidDataException){}
+            LoadBook(1);
+            Require(book.Id==id && deleteStory.Enabled,"restored story identity");
+            TestOfficialPane(output);
             delay.Stop();
         }
 #endif

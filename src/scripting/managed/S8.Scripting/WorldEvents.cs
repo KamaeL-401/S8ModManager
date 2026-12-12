@@ -65,6 +65,26 @@ public sealed class ScriptedWorldEvent(
 
 public static class EventEffects
 {
+    public sealed record OfficialScene(ChronicleBackground Background,ChronicleMusic Music,byte Layout,ReadOnlyMemory<byte> Record);
+
+    // One session snapshot. Runtime record bytes identify the event loaded by the game.
+    public static unsafe int SetOfficialScenes(ulong session,IReadOnlyList<OfficialScene> scenes)
+    {
+        if (scenes.Count>100) throw new ArgumentOutOfRangeException(nameof(scenes));
+        var request=new byte[scenes.Count*1854];
+        int offset=0;
+        foreach(var scene in scenes){
+            if (scene.Record.Length!=1850 || scene.Layout>15)throw new ArgumentException(nameof(scenes));
+            request[offset]=checked((byte)scene.Background.Place);
+            request[offset+1]=checked((byte)scene.Music.Cue);
+            request[offset+2]=scene.Layout;
+            scene.Record.Span.CopyTo(request.AsSpan(offset+4));
+            offset+=1854;
+        }
+        fixed(byte* pointer=request)
+            return checked((int)Native.Call(Operation.SetOfficialScenes,session,data:pointer,bytes:(uint)request.Length));
+    }
+
     public readonly record struct ChronicleCompletion(ushort Group, ushort Stage);
 
     // Includes stages run in the same month as their group's ending. The

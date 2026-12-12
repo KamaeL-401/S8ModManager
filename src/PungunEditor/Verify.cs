@@ -7,6 +7,31 @@ static class Verify
         using var log=new StreamWriter(args[2],false,Encoding.UTF8){AutoFlush=true};
         try{
             string mod=Path.GetFullPath(args[0]), saves=args[1];
+            if(args.Length>3){
+                var official=OfficialEvents.Open(args[3]);
+                string officialCopy=Path.Combine(Path.GetDirectoryName(args[2])!,"sample-"+Guid.NewGuid().ToString("N"));
+                official.Save(officialCopy);
+                foreach(string name in new[]{OfficialEvents.Source,OfficialEvents.Runtime}){
+                    string path=Path.Combine(args[3],name);
+                    if(File.Exists(path))Require(File.ReadAllBytes(path).SequenceEqual(File.ReadAllBytes(Path.Combine(officialCopy,name))),"sample mismatch");
+                }
+                log.WriteLine($"Official sample roundtrip: {official.Entries.Count} events, identical to input");
+                if(official.Entries.Count>1){
+                    var first=official.Entries[0];
+                    var second=official.Entries[1];
+                    second.Priority=(short)((second.Priority+1)%101);
+                    official.Save(officialCopy);
+                    var edited=OfficialEvents.Open(officialCopy);
+                    Require(edited.Entries[0].Id==first.Id && edited.Entries[1].Id==second.Id &&
+                        edited.Entries[1].Priority==second.Priority,"sample edit");
+                    edited.Entries.RemoveAt(0);
+                    edited.Save(officialCopy);
+                    Require(OfficialEvents.Open(officialCopy).Entries[0].Id==second.Id,"sample ID after deletion");
+                    log.WriteLine("Official sample edit and deletion on copy PASS");
+                }
+            }
+            OfficialTests.VerifyFiles(Path.Combine(Path.GetDirectoryName(args[2])!,"event-"+Guid.NewGuid().ToString("N")));
+            log.WriteLine("Official binary, conversion, backup and stale writes PASS");
             var w=Workspace.Open(mod);
             log.WriteLine(string.Join("\n",w.Notes));
             log.WriteLine($"{w.Files.Count} files, {w.Pages.Count()} pages, {w.Pages.Sum(p=>p.Rows.Count)} rows");
