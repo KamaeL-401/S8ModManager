@@ -802,9 +802,19 @@ std::int64_t start_practice(std::int64_t target, std::int64_t argument) {
   // +16: 원본이 거절하는 신분(현자 등)도 받아 준다.
   practice_forced_rival.store((argument & 16) != 0 ? you : nullptr, std::memory_order_release);
   practice_quiet.store(quiet, std::memory_order_release);
+  // 원본 대련 상태 진입(0x18621B0)처럼 승부 전에 초상 관리자(0x350A4B8)의 왼쪽 주인공 초상을 내보낸다
+  // (0x168CA70(관리자, 0, 1, 0, 1)). 시설(주점·둔영)에서 열면 그 초상이 승부 장면 위에 남았다(12-12).
+  // 끝나면 교류 들어옴(0x1865BC0)처럼 (0, 0) 으로 들인다. 상태 +0x10: 2 숨음.
+  using PortraitMove = void (*)(void *, int, int, int, int);
+  auto *portraits = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x350A4B8), 0);
+  const bool portrait_shown = portraits && native_field<int>(portraits, 0x10) != 2;
   {
     const DispatchYield yield;
+    if (portrait_shown)
+      reinterpret_cast<PortraitMove>(native_ui_module + 0x168CA70)(portraits, 0, 1, 0, 1);
     reinterpret_cast<void (*)(void *, void *, bool)>(native_ui_module + 0x1856A00)(me, you, debate);
+    if (portrait_shown)
+      reinterpret_cast<PortraitMove>(native_ui_module + 0x168CA70)(portraits, 0, 0, 0, 1);
   }
   practice_quiet.store(false, std::memory_order_release);
   practice_forced_rival.store(nullptr, std::memory_order_release);
