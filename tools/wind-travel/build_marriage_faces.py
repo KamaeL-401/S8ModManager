@@ -8,7 +8,7 @@
 - zp1 묶음: "zp1\0", 풀린 길이, 블록 크기 0x40000, 블록 수, 블록별 (압축 길이+4) 표, 2048 바이트부터 블록들.
   블록마다 u32 압축 길이 + zlib 자료, 128 바이트 정렬.
 - 안은 G1T 그림 하나(머리말 0x34 바이트, 밉맵 1장).
-  L·M 1024x1024 BC3(투명 바탕 상반신), S 512x512 BC1(회색 바탕), SS 64x64 BC3(얼굴 확대).
+  L·M 1024x1024 BC3(투명 바탕 상반신), S 512x512 BC1(회색 바탕), SS 64x64 BC3(투명 바탕, 머리~어깨).
 - 구도: L 은 x 184~838, 위에서 900줄까지, M 은 x 28~607, 위에서 900줄까지 상반신이 놓인다.
 """
 import struct
@@ -60,17 +60,18 @@ def place(portrait: Image.Image, left: int, right: int, bottom: int) -> Image.Im
     return canvas
 
 
-def face_box(portrait: Image.Image) -> tuple[int, int, int, int]:
-    # 머리 윗부분(투명도 기준)에서 얼굴 쪽 정사각형을 잡는다: 위끝에서 아래로 머리 폭만큼.
-    alpha = np.array(portrait)[:, :, 3] > 128
+def icon_box(large: Image.Image) -> tuple[int, int, int, int]:
+    # 원본 장수 목록 아이콘처럼 머리 끝부터 어깨까지 들어가는 정사각형(L 1024 안에서 한 변 430).
+    # 얼굴만 크게 잡으면 목록 액자에서 이마·눈만 보였다(12-12).
+    side = 430
+    alpha = np.array(large)[:, :, 3] > 128
     rows = np.where(alpha.any(axis=1))[0]
     top = int(rows[0])
-    band = alpha[top:top + 300]
-    cols = np.where(band.any(axis=0))[0]
+    cols = np.where(alpha[top:top + 240].sum(axis=0) > 3)[0]
     center = (int(cols[0]) + int(cols[-1])) // 2
-    side = 440
-    y = top + 130
-    return center - side // 2, y, center + side // 2, y + side
+    left = min(max(center - side // 2, 0), 1024 - side)
+    y = min(max(top - 12, 0), 1024 - side)
+    return left, y, left + side, y + side
 
 
 def images(portrait: Image.Image) -> dict[str, Image.Image]:
@@ -79,8 +80,7 @@ def images(portrait: Image.Image) -> dict[str, Image.Image]:
     background = Image.new("RGBA", (654, 654), (108, 118, 132, 255))
     background.alpha_composite(large.crop((184, 30, 838, 684)))
     small = background.resize((512, 512), Image.LANCZOS)
-    tiny = Image.new("RGBA", (440, 440), (108, 118, 132, 255))
-    tiny.alpha_composite(portrait.crop(face_box(portrait)))
+    tiny = large.crop(icon_box(large))  # 투명 바탕 그대로
     return {"L": large, "M": middle, "S": small, "SS": tiny.resize((64, 64), Image.LANCZOS)}
 
 
