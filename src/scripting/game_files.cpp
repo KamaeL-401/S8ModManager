@@ -399,6 +399,10 @@ namespace s8::scripting {
       if (!records)
         return records;
       auto &bytes = *records;
+      // 위치값은 root.rdb 기록(IDRK)에만 있다. 목록 파일 기록(IDOK)은 그대로 둔다:
+      // 고치려 들면 모양 검사에서 걸려 그 모드 전체가 「원본 아님」으로 빠진다.
+      if (bytes.size() < 8 || std::memcmp(bytes.data(), "IDRK0000", 8) != 0)
+        return records;
       for (const auto &append : mod.game_files) {
         if (append.kind != GameFileKind::Append || !append.shared_file_id)
           continue;
