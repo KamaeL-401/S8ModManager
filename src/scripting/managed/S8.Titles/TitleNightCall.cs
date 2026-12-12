@@ -38,7 +38,7 @@ public sealed partial class TitleMod
     private void RollNightCall()
     {
         if (World.SessionId == 0 || nightCouncilOpen || !IsCityNight() || World.Date is not { } date ||
-            ProtagonistCity() is not { } city)
+            ProtagonistCity() is not { } city || StayingAway())
             return;
         if (World.SaveData.Get<NightCall>(NightCallSaveKey) is { } night && night.Year == date.Year &&
             night.Month == date.Month && night.City == city)
@@ -73,7 +73,8 @@ public sealed partial class TitleMod
         if (!nightCallPending)
             return;
         nightCallPending = false;
-        if (!IsCityNight() || World.SaveData.Get<NightCall>(NightCallSaveKey) is not { Called: true, Answered: false } night)
+        if (!IsCityNight() || StayingAway() ||
+            World.SaveData.Get<NightCall>(NightCallSaveKey) is not { Called: true, Answered: false } night)
             return;
         World.SaveData.Set(NightCallSaveKey, night with { Answered = true });
         // 부름을 받은 뒤 신분·도시·태수가 바뀌었으면 부름은 끝난다.
@@ -125,7 +126,7 @@ public sealed partial class TitleMod
 
     private void OpenNightCallCouncil()
     {
-        if (!IsCityNight() || nightCouncilOpen)
+        if (!IsCityNight() || nightCouncilOpen || StayingAway())
             return;
         Guard("야간 호출", () =>
         {

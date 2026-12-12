@@ -212,8 +212,23 @@ public sealed partial class TitleMod
     [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetPrivateProfileIntW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
     private static extern int ProfileInt(string section, string key, int fallback, string file);
 
+    // 거주 도시가 아닌 곳에서 밤을 맞아 묵는 중. 야간 평정과 밤 부름은 열지 않는다(12-12).
+    // [게임 뿌리 +0xF0] 은 외출해 가 있는 도시(본거지면 0), [+0xE0] 주인공 기록의 +0x20 은 본거지.
+    // 둘 다 +8 이 도시 번호다(S8.Pungun.Travel 의 location 과 같다).
+    private static bool StayingAway()
+    {
+        nint root = ReadPointer(GameCode.ModuleBase + GameRootPointer);
+        nint away = root == 0 ? 0 : ReadPointer(root + 0xF0);
+        nint hero = root == 0 ? 0 : ReadPointer(root + 0xE0);
+        nint home = hero == 0 ? 0 : ReadPointer(hero + 0x20);
+        ushort City(nint place) => BitConverter.ToUInt16(GameCode.Read(place + 8, sizeof(ushort)));
+        return away != 0 && home != 0 && City(away) != City(home);
+    }
+
     private string? NightCouncilBlocked()
     {
+        if (StayingAway())
+            return "다른 도시에 묵는 중에는 야간 평정을 열 수 없습니다.";
         if (CheatMonthlyCouncil())
             return "통합치트의 매월 평정을 사용하는 중에는 야간 평정을 쓸 수 없습니다.";
         if (!IsLocalGovernor())
