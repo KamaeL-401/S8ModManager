@@ -119,7 +119,7 @@ internal sealed class UserChapter
     internal static bool IsHero(string voice)=>voice is "주인공" or "주인공(중앙)";
     internal static bool IsGuest(string voice)=>voice is "상대" or "상대(중앙)";
     internal static (bool Hero,bool Other) Visible(string cast,IEnumerable<string> speakers)=>cast switch {
-        "자동" => (speakers.Contains("주인공"),speakers.Contains("상대")),
+        "자동" => (speakers.Any(IsHero),speakers.Any(IsGuest)),
         "화자만 중앙" => (speakers.Any(IsHero),speakers.Any(IsGuest)),
         "두 사람" or "두 사람 좌우 반전" => (true,true),
         "주인공만" or "주인공 중앙" or "주인공 오른쪽" => (true,false),
@@ -151,7 +151,6 @@ internal sealed class UserChapter
         UserBook.Check(Casts.Contains(Cast),"인물 표시 방식을 확인하세요.");
         var speakers=Lines().Select(line=>line.Speaker).ToArray();
         var show=Visible(Cast,speakers);
-        if(Cast=="자동")show=(speakers.Any(IsHero),speakers.Any(IsGuest));
         UserBook.Check((show.Hero || !speakers.Any(IsHero)) && (show.Other || !speakers.Any(IsGuest)),
             "숨긴 인물에게 대사가 있습니다. 인물 표시를 자동으로 바꾸거나 대사를 수정하세요.");
         UserBook.Check(EndYear is >=0 and <=999 && EndMonth is >=1 and <=12 &&

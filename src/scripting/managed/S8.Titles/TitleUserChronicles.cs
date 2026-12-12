@@ -121,8 +121,9 @@ public sealed partial class TitleMod
                 { Summary=c.Summary, Conditions=rows };
         }
 
-        internal static ChronicleScene ComposeScene(UserChapter c,SceneActor other)=>ColoredScene(c,other);
-        static ChronicleScene ColoredScene(UserChapter c,SceneActor other,params string?[] names)
+        internal static ChronicleScene ComposeScene(UserChapter c,SceneActor other)=>ColoredScene(c,other,false);
+        // ask: 선택지 단계는 원작 연의전처럼 마지막 대사 뒤 같은 장면 안에서 두 단추로 묻는다.
+        static ChronicleScene ColoredScene(UserChapter c,SceneActor other,bool ask,params string?[] names)
         {
             var lines=c.Lines().ToArray();
             var show=UserChapter.Visible(c.Cast,lines.Select(l=>l.Speaker));
@@ -131,14 +132,21 @@ public sealed partial class TitleMod
             var right=show.Other ? other : SceneActor.Empty;
             var scene=new ChronicleStage(UserBook.Places[c.Place],UserBook.Music[c.Music],
                 reverse ? right : left,reverse ? left : right);
-            return scene.PlayLines(lines.Select(line=>{
+            var talk=lines.Select(line=>{
                 var body=StoryColors.Paint(line.Text,150,names);
                 if(line.Speaker=="내레이션")return EventTalkLine.Narration(body);
                 bool hero=UserChapter.IsHero(line.Speaker);
                 if(UserChapter.Centered(c.Cast,line.Speaker))
                     return (hero ? SceneActor.Protagonist : other).Center(body);
                 return new EventTalkLine(0,0,hero!=reverse,body);
-            }).ToArray());
+            }).ToList();
+            if(ask && c.Branch)
+                talk.AddRange([
+                    ..EventTalkLine.Question(0,0,StoryColors.Paint(c.Question,150,names),c.ChoiceA,c.ChoiceB),
+                    EventTalkLine.Branch(0,0,EventTalkControl.FirstAnswer),
+                    EventTalkLine.Branch(0,0,EventTalkControl.SecondAnswer),
+                    EventTalkLine.Branch(0,0,EventTalkControl.Join)]);
+            return scene.PlayLines(talk);
         }
 
         protected override IEnumerable<ChronicleStep> Run(GameWorld world)
@@ -148,15 +156,10 @@ public sealed partial class TitleMod
             var actor = Actor(world);
             if (hero == null || (actor == null && c.Actor != 0)) yield break;
             string?[] names=[world.Protagonist?.GetComponent<OfficerComponent>()?.Name,actor?.Name];
-            yield return ColoredScene(c, actor==null ? SceneActor.CivilOfficer : SceneActor.FromOfficer(actor),names);
-            bool second = false;
-            if (c.Branch)
-            {
-                var choice = new ChronicleChoice<bool>(c.Title,
-                    [new(false,c.ChoiceA,c.Outcome(false)),new(true,c.ChoiceB,c.Outcome(true))],c.Question);
-                yield return choice;
-                if (!choice.TryGetSelection(out second)) yield break;
-            }
+            var scene = ColoredScene(c, actor==null ? SceneActor.CivilOfficer : SceneActor.FromOfficer(actor),true,names);
+            yield return scene;
+            if (c.Branch && scene.Answer is not (0 or 1)) yield break; // 고르지 않으면 완료로 적지 않는다.
+            bool second = c.Branch && scene.Answer == 1;
             if (world.Protagonist?.GetComponent<OfficerComponent>()?.Id != hero ||
                 Describe(world).Conditions!.Any(row => !row.Met) || IsComplete(world)) yield break;
             int points = second ? c.FameB : c.FameA;
