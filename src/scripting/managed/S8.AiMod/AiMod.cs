@@ -11,7 +11,7 @@ public sealed class AiMod : ScriptMod
 
     protected override void OnDisabled()
     {
-        for (int policy = 1; policy <= 25; ++policy)
+        for (int policy = 1; policy <= 27; ++policy)
             StrategicAi.SetPolicy(policy, false);
         for (int parameter = 1; parameter <= 40; ++parameter)
             StrategicAi.SetParameter(parameter, null);

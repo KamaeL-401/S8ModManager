@@ -951,9 +951,87 @@ bool ai_turn_enabled = false;
 
 // Holding back what a neighbour could counterattack with left the sorties too thin to win (seed runs:
 // 27.6 cities changing hands against 33.4 with a flat tenth), so only the tenth stays.
+// 차등 잔류: 뒤가 빈 후방 도시는 십분의 일만, 대상 말고도 적 도시와 맞닿은 전선 도시는
+// 그 적 가운데 가장 큰 도시 병력의 절반을 남긴다(병사의 40% 까지). 1000명만 남겨 뒤를 털리던 일 때문.
 int ai_home_reserve(void *city, void *target, void *, bool = false) {
   const int home = native_field<std::int32_t>(city, 0xC4);
-  return ai_force_of(target) ? (home + 9) / 10 : 0;
+  if (!ai_force_of(target))
+    return 0;
+  void *force = ai_force_of(city);
+  std::int64_t threat = 0;
+  for (void *other : ai_neighbours(city)) {
+    void *owner = other && other != target ? ai_force_of(other) : nullptr;
+    if (owner && owner != force && !ai_allied(owner, force))
+      threat = std::max<std::int64_t>(threat, ai_city_soldiers(other));
+  }
+  const int tenth = (home + 9) / 10;
+  return static_cast<int>(std::clamp<std::int64_t>(threat / 2, tenth, std::max(tenth, home * 4 / 10)));
+}
+
+// 전선 퇴각(26)·극악 부상병 퇴각(27). 함락된 도시에 이웃한 자기 도시가 새 전선이 되므로, 물러나는 수비
+// 무장(battle_stat_services.inl)을 그 가운데 병사가 가장 적은 곳으로 보낸다. 주인공이 군주인 세력과 주인공이
+// 도독인 군단(도시 + 90 군단 + 20)은 건드리지 않는다. 그런 도시가 없으면 fallback 을 돌려준다.
+bool ai_front_retreat_enabled = false, ai_retreat_wounded_enabled = false;
+
+bool ai_retreat_wounded_on() { return ai_front_retreat_enabled && ai_retreat_wounded_enabled; }
+
+thread_local std::unordered_map<void *, int> ai_retreat_sent; // apply_battle 이 정산마다 비운다
+void *ai_front_retreat_city(void *force, void *battle_city, void *fallback) {
+  void *world = ai_world();
+  if (!ai_front_retreat_enabled || !world || !ai_alive(force) || force == ai_player_force(world))
+    return fallback;
+  void *player = native_field<void *>(world, 0xE0);
+  const auto led_by_player = [&](void *city) {
+    void *corps = native_field<void *>(city, 0x90);
+    return ai_alive(player) && ai_alive(corps) && native_field<void *>(corps, 0x20) == player;
+  };
+  if (led_by_player(battle_city) || (fallback && led_by_player(fallback)))
+    return fallback;
+  // 이번 함락으로 처음 적과 맞닿게 된 도시(함락된 도시 말고는 적 이웃이 없던 후방)로 간다.
+  // 원래부터 다른 적과 맞닿은 전선 도시는 이미 병력을 두고 있으니 고르지 않는다. 여럿이면 병사가 적은 곳.
+  const auto newly_exposed = [&](void *city) {
+    for (void *other : ai_neighbours(city)) {
+      void *owner = other && other != battle_city ? ai_force_of(other) : nullptr;
+      if (owner && owner != force && !ai_allied(owner, force)) return false;
+    }
+    return true;
+  };
+  // 그런 도시가 여럿이면 이번 정산에서 보낸 장수 수가 적은 곳부터 나눠 보낸다(같으면 병사가 적은 곳).
+  const auto sent = [](void *city) {
+    const auto found = ai_retreat_sent.find(city);
+    return found == ai_retreat_sent.end() ? 0 : found->second;
+  };
+  void *chosen = nullptr;
+  for (void *city : ai_neighbours(battle_city))
+    if (city && ai_force_of(city) == force && !led_by_player(city) && newly_exposed(city) &&
+        (!chosen || sent(city) < sent(chosen) ||
+         (sent(city) == sent(chosen) && ai_city_soldiers(city) < ai_city_soldiers(chosen))))
+      chosen = city;
+  if (chosen) ++ai_retreat_sent[chosen];
+  return chosen ? chosen : fallback;
+}
+
+int march_city_number(void *candidate);
+std::wstring ai_city_name(void *city) {
+  static const wchar_t *const names[] = {
+      L"양평", L"북평", L"계", L"남피", L"업", L"평원", L"북해", L"제남", L"진양", L"상당", L"하비", L"소패",
+      L"복양", L"진류", L"허창", L"초", L"여남", L"낙양", L"홍농", L"장안", L"천수", L"무위", L"광릉", L"서평",
+      L"한중", L"무도", L"성도", L"영안", L"자동", L"강주", L"영창", L"완", L"신야", L"양양", L"강하", L"상용",
+      L"강릉", L"장사", L"영릉", L"무릉", L"계양", L"수춘", L"여강", L"건업", L"오", L"회계", L"시상", L"파양",
+      L"건녕", L"운남", L"교지"};
+  const int number = city ? march_city_number(city) : 0;
+  return number >= 1 && number <= 51 ? names[number - 1] : (city ? L"52번 이후" : L"없음");
+}
+std::wstring ai_neighbour_summary(void *city) {
+  std::wstring text;
+  for (void *other : ai_neighbours(city)) {
+    if (!other) continue;
+    void *owner = ai_force_of(other);
+    text += L" " + ai_city_name(other) + L"(세력 " +
+            std::to_wstring(owner ? native_field<std::uint8_t>(owner, 8) : 0) + L" 병사 " +
+            std::to_wstring(ai_city_soldiers(other)) + L")";
+  }
+  return text;
 }
 
 std::int64_t ai_sortie_power(void *city, void *target, void *force, std::int64_t power) {
@@ -3027,7 +3105,7 @@ void reset_ai_runtime() {
 // battle, 14 income by office, 15 main effort, 16 historical regions.
 // 17 수비측 자동 부대의 전체 시야, 18 전장 역할과 목표 판단, 19 원군 즉시 행동, 20 수비 원군 배치.
 std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
-  if (item < 1 || item > 25 || (enabled != 0 && enabled != 1))
+  if (item < 1 || item > 27 || (enabled != 0 && enabled != 1))
     return static_cast<int>(Status::InvalidApi);
   std::lock_guard lock(ai_war_policy_mutex);
   const bool on = enabled != 0;
@@ -3077,6 +3155,14 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
     case 23: done = set_ai_transport(on); break;
     case 25:
       ai_battle_outposts_enabled = on;
+      done = true;
+      break;
+    case 26:
+      ai_front_retreat_enabled = on;
+      done = true;
+      break;
+    case 27:
+      ai_retreat_wounded_enabled = on;
       done = true;
       break;
     case 24:

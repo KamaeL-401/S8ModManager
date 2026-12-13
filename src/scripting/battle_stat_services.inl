@@ -818,15 +818,47 @@ std::uintptr_t return_private_share(UnitReturn original, void *record, void *cit
   return returned;
 }
 
+// 전선 퇴각(ai_services.inl): 전투 결과를 적용하는 동안의 전투 도시(apply_battle).
+thread_local void *applying_battle_city = nullptr;
+void *ai_front_retreat_city(void *force, void *battle_city, void *fallback);
+bool ai_retreat_wounded_on();
+std::wstring ai_neighbour_summary(void *city);
+std::wstring ai_city_name(void *city);
+extern thread_local std::unordered_map<void *, int> ai_retreat_sent;
+thread_local void *retreated_to = nullptr, *retreat_from = nullptr;
+thread_local std::vector<int> pending_wounded;
+void flush_pending_wounded() {
+  const int number = retreated_to ? march_city_number(retreated_to) : 0;
+  if (!number) return;
+  for (const int packed : pending_wounded) {
+    log_trait(L"[전선 퇴각] 부상병 도시 " + ai_city_name(retreated_to) + L" 출진 " + std::to_wstring(packed >> 16) +
+              L" 생존 " + std::to_wstring(packed & 0xFFFF));
+    dispatch_mod_event(Event::UnitReturned, number, packed);
+  }
+  pending_wounded.clear();
+}
+
 std::uintptr_t fall_back_unit(void *record, void *force, std::uint32_t deployed, std::uint32_t percent,
                               std::uint32_t other) {
-  return return_private_share(reinterpret_cast<UnitReturn>(unit_fallback_hook.original), record, force, deployed,
-                              percent, other);
+  const auto survivors = record ? native_field<std::uint32_t>(record, 8) : 0;
+  const auto returned = return_private_share(reinterpret_cast<UnitReturn>(unit_fallback_hook.original), record, force,
+                                             deployed, percent, other);
+  // 극악: 함락된 도시에서 세력으로 물러나는 수비군의 부상병은 수비 무장이 물러난 도시에 남긴다.
+  // 무장이 옮겨지기 전이면 모아 두었다가 옮겨질 때(move_officer)나 정산 끝(apply_battle)에 보낸다.
+  if (applying_battle_city && deployed && ai_retreat_wounded_on()) {
+    pending_wounded.push_back(static_cast<int>(std::min<std::uint32_t>(survivors, 0xFFFF) |
+                                               std::min<std::uint32_t>(deployed, 0xFFFF) << 16));
+    flush_pending_wounded();
+  }
+  return returned;
 }
 
 std::uintptr_t return_unit(void *record, void *city, std::uint32_t deployed, std::uint32_t percent,
                            std::uint32_t other) {
   const auto survivors = record ? native_field<std::uint32_t>(record, 8) : 0;
+  // 수비 무장을 전선 도시로 돌렸으면, 원작이 같은 도시(원작 퇴각지)로 보내는 수비 병사도 함께 돌린다.
+  if (applying_battle_city && retreat_from && city == retreat_from && retreated_to && retreated_to != retreat_from)
+    city = retreated_to;
   const auto returned = return_private_share(reinterpret_cast<UnitReturn>(unit_return_hook.original), record, city,
                                              deployed, percent, other);
   if (const int number = march_city_number(city); number && deployed)
@@ -836,7 +868,61 @@ std::uintptr_t return_unit(void *record, void *city, std::uint32_t deployed, std
   return returned;
 }
 
+// 함락된 도시의 수비 무장은 1E4C450 안에서 17B0BA0(무장, 도시, 세력, ...)으로 이웃한 자기 도시에 옮겨진다
+// (시험 판: 48번 함락, 수비 넷이 48→45, 이긴 쪽은 43→48). 전투 도시에 있던 무장이 다른 도시로 갈 때만 바꾼다.
+ui_detail::Hook battle_apply_hook{}, officer_move_hook{};
+using BattleApply = std::uintptr_t (*)(void *, void *, void *, void *, void *, void *);
+using OfficerMove = std::uintptr_t (*)(void *, void *, void *, void *, std::uint8_t, std::uint8_t, std::uint8_t,
+                                       std::uint8_t, std::uint8_t);
+
+// 전투 도시는 첫째 인자가 아니라 세계 + 1EDFB0(전투 상태 + 110)이다(1E4C450 이 [rbp-20] 에 담아 쓴다).
+std::uintptr_t apply_battle(void *a, void *b, void *c, void *d, void *e, void *f) {
+  void *world = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  void *const previous = std::exchange(applying_battle_city, world ? native_field<void *>(world, 0x1EDFB0) : nullptr);
+  void *const previous_retreat = std::exchange(retreated_to, nullptr);
+  void *const previous_from = std::exchange(retreat_from, nullptr);
+  ai_retreat_sent.clear();
+  const auto result = reinterpret_cast<BattleApply>(battle_apply_hook.original)(a, b, c, d, e, f);
+  flush_pending_wounded();
+  pending_wounded.clear();
+  retreated_to = previous_retreat;
+  retreat_from = previous_from;
+  applying_battle_city = previous;
+  return result;
+}
+
+std::uintptr_t move_officer(void *officer, void *city, void *force, void *r9, std::uint8_t s0, std::uint8_t s1,
+                            std::uint8_t s2, std::uint8_t s3, std::uint8_t s4) {
+  if (applying_battle_city && officer && city && city != applying_battle_city &&
+      native_field<void *>(officer, 0x20) == applying_battle_city) {
+    void *owner = reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1712A60)(officer);
+    void *front = ai_front_retreat_city(owner, applying_battle_city, city);
+    if (front != city)
+      log_trait(L"[전선 퇴각] 무장 " + std::to_wstring(native_field<std::uint16_t>(officer, 8)) + L" 세력 " +
+              std::to_wstring(owner ? native_field<std::uint8_t>(owner, 8) : 0) + L" " +
+              ai_city_name(applying_battle_city) + L" 함락, 원작 " + ai_city_name(city) + L" → " + ai_city_name(front) +
+              L" 병사 " + std::to_wstring(native_field<std::int32_t>(city, 0xC4)) + L"/" +
+              std::to_wstring(native_field<std::int32_t>(front, 0xC4)) + L" 이웃" +
+              ai_neighbour_summary(applying_battle_city));
+    retreat_from = city;
+    city = front;
+    retreated_to = front;
+    flush_pending_wounded();
+  }
+  return reinterpret_cast<OfficerMove>(officer_move_hook.original)(officer, city, force, r9, s0, s1, s2, s3, s4);
+}
+
 void install_private_troop_hooks(std::uintptr_t module) {
+  if (const auto apply = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1E4C450),
+          reinterpret_cast<void *>(&apply_battle))) {
+    battle_apply_hook = *apply;
+    ui_detail::enable_hook(battle_apply_hook);
+  }
+  if (const auto move = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x17B0BA0),
+          reinterpret_cast<void *>(&move_officer))) {
+    officer_move_hook = *move;
+    ui_detail::enable_hook(officer_move_hook);
+  }
   wchar_t executable[MAX_PATH];
   const auto length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
   if (length && length < MAX_PATH) {
