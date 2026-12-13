@@ -6,6 +6,7 @@
 #define NOMINMAX
 
 #include <Windows.h>
+#include <shellapi.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -199,11 +200,16 @@ namespace {
     if (const HANDLE thread = CreateThread(
             nullptr, 0,
             [](void *) -> DWORD {
-              MessageBoxW(nullptr,
-                          L"닷넷 10 런타임(x64)을 찾지 못해 풍운·편집기·전략 인공지능 같은 모드를 불러오지 못했습니다.\n\n"
-                          L"https://dotnet.microsoft.com/download/dotnet/10.0 에서 「.NET Runtime 10」의 Windows x64 "
-                          L"설치 파일을 받아 설치한 뒤 게임을 다시 켜 주세요.",
-                          L"삼국지8 리메이크 모드 매니저", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+              constexpr auto url = L"https://dotnet.microsoft.com/download/dotnet/10.0";
+              // A message box cannot hold a link, so ask and open the page on 예.
+              const int answer = MessageBoxW(
+                  nullptr,
+                  L"닷넷 10 런타임(x64)을 찾지 못해 풍운·편집기·전략 인공지능 같은 모드를 불러오지 못했습니다.\n\n"
+                  L"https://dotnet.microsoft.com/download/dotnet/10.0 에서 「.NET Runtime 10」의 Windows x64 "
+                  L"설치 파일을 받아 설치한 뒤 게임을 다시 켜 주세요.\n\n내려받기 화면을 지금 열까요?",
+                  L"삼국지8 리메이크 모드 매니저", MB_YESNO | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+              if (answer == IDYES)
+                ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
               return 0;
             },
             nullptr, 0, nullptr))
