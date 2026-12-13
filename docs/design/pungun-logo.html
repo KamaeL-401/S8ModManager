@@ -22,8 +22,8 @@
       <stop offset="1" stop-color="#7e0d0a"/>
     </linearGradient>
     <filter id="brush" x="-10%" y="-10%" width="120%" height="120%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="7" result="n"/>
-      <feDisplacementMap in="SourceGraphic" in2="n" scale="7"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.09" numOctaves="3" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="A"/>
     </filter>
     <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
       <feGaussianBlur in="SourceAlpha" stdDeviation="8" result="b"/>
@@ -32,10 +32,33 @@
       <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.7" result="s"/>
       <feMerge><feMergeNode in="s"/><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
+    <linearGradient id="gust" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffe9a0" stop-opacity="0"/>
+      <stop offset="0.25" stop-color="#ffe9a0"/>
+      <stop offset="0.7" stop-color="#e3b23c"/>
+      <stop offset="1" stop-color="#e3b23c" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bdf3f0"/>
+      <stop offset="1" stop-color="#3fa3b4"/>
+    </linearGradient>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">
       <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#000" flood-opacity="0.75"/>
     </filter>
   </defs>
+
+  <!-- 바람결: 왼쪽 아래에서 말려 올라와 글자 뒤를 지나 오른쪽으로 흩어진다 -->
+  <g filter="url(#shadow)" fill="none" stroke-linecap="round">
+    <path d="M18 150 C 10 95, 78 78, 86 118 C 92 146, 52 150, 50 128 C 49 114, 64 110, 70 120"
+          stroke="#120c04" stroke-width="13"/>
+    <path d="M18 150 C 10 95, 78 78, 86 118 C 92 146, 52 150, 50 128 C 49 114, 64 110, 70 120"
+          stroke="#f3c94a" stroke-width="6"/>
+    <path d="M24 196 C 140 170, 300 214, 470 176" stroke="#120c04" stroke-width="11"/>
+    <path d="M24 196 C 140 170, 300 214, 470 176" stroke="url(#gust)" stroke-width="5"/>
+    <path d="M60 60 C 200 30, 340 70, 455 22" stroke="#120c04" stroke-width="9"/>
+    <path d="M60 60 C 200 30, 340 70, 455 22" stroke="url(#gust)" stroke-width="3.5"/>
+    <path d="M430 196 q 40 -8 72 -26 M448 210 q 30 -4 58 -16" stroke="#ffe9a0" stroke-width="3" opacity="0.85"/>
+  </g>
 
   <!-- 큰 금빛 글자 -->
   <g filter="url(#glow)">
@@ -63,8 +86,8 @@
     <path d="M78 236 l8 -6 l8 6 l-8 6 z M406 236 l8 -6 l8 6 l-8 6 z" fill="#f3c94a"/>
   </g>
   <text x="250" y="252" text-anchor="middle" font-family="Malgun Gothic" font-weight="900"
-        font-size="44" letter-spacing="10" fill="#fff" stroke="#000" stroke-width="9"
-        stroke-linejoin="round" paint-order="stroke" filter="url(#shadow)">구주의 <tspan fill="#2f9e5f">번영</tspan></text>
+        font-size="38" letter-spacing="6" fill="#fff" stroke="#000" stroke-width="9"
+        stroke-linejoin="round" paint-order="stroke" filter="url(#shadow)"><tspan fill="url(#jade)">바람</tspan>이 가는 길</text>
 
 </svg>
 </body></html>
