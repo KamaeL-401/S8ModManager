@@ -2,6 +2,7 @@
 #include "map_controller.h"
 #include "crash_report.h"
 #include "battle_ai_geometry.h"
+#include "battle_group_panel.h"
 #include "native_ui_input.h"
 #include "chronicle_result_preview.h"
 #include "official_scene.h"
@@ -2426,6 +2427,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x755F70, reinterpret_cast<void *>(&set_unit_panel_row), &unit_panel_row_hook},
         {0x1D947C0, reinterpret_cast<void *>(&war_unit_layout_update), &war_unit_layout_hook},
         {0x1D91A60, reinterpret_cast<void *>(&war_unit_root_init), &war_unit_root_hook},
+        {0x1E05500, reinterpret_cast<void *>(&fill_war_active_panel), &war_active_panel_hook},
+        {0x1DF9D50, reinterpret_cast<void *>(&fill_war_right_panel), &war_right_panel_hook},
         {0x1DA95A0, reinterpret_cast<void *>(&war_root_layout_update), &war_root_layout_hook},
         {0x1B16A30, reinterpret_cast<void *>(&register_chronicles), &chronicle_register_hook},
         {0x1B17080, reinterpret_cast<void *>(&build_chronicle_bar_list), &chronicle_bar_hook},

@@ -19,7 +19,7 @@ public sealed unsafe partial class GameWorld
             return Native.Call(Operation.SetBattleGroupPlaque, officer, 0, bytes, (uint)data.Length) == 0;
     }
 
-    // 전투맵 표시: 지도 위 부대 번호표의 테두리(128 x 128 G1T)와 선택 부대 정보판 오른쪽의 장식(512 x 512 G1T).
+    // 전투맵 표시: 지도 위 부대 번호표의 테두리(128 x 128 G1T)와 양쪽 정보판의 장식(512 x 512 BGRA G1T).
     // 그 부대장이 이끄는 부대에만 그려진다. ClearBattleGroupPlaques 가 함께 지운다.
     public bool SetBattleGroupMark(ushort officer, byte[] numberFrame, byte[] panelOrnament) =>
         SetBattleGroupMark(officer, 1, numberFrame) & SetBattleGroupMark(officer, 2, panelOrnament);
