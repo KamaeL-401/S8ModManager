@@ -8,9 +8,8 @@ struct WindowRegistration {
 struct WindowBinding {
   int id = 0;
   void *window = nullptr, *state = nullptr;
-  bool dirty = false, pending = true, settled = false;
-  std::vector<void *> rows;
-  std::vector<int> slots;
+  bool dirty = false, settled = false;
+  std::array<void *, 6> rows{}; // Registered slots 4..9.
 };
 
 std::vector<WindowRegistration> window_registrations;
@@ -28,43 +27,72 @@ void bind_native_window(void *window) {
   binding = {++next_window_id, window};
 }
 
-void bind_native_window_row(void *window, WindowBinding &binding, const WindowRegistration &registration) {
-  // Reuse the managed registration's spare native row slot and cursor hierarchy.
-  void *list = native_field<void *>(native_field<void *>(window, 0x238), 0x1A0);
-  void *handle = native_field<void *>(list, 0x68);
+// The native row handles kinds 0..3 and reads an optional edit context at +0x20.
+// Mod actions live in the button callback. Keep their descriptors alive across list rebuilds.
+struct WindowRowItem {
+  std::byte prefix[0x18]{};
+  std::int32_t kind = -1;
+  void *context = nullptr;
+};
+static_assert(offsetof(WindowRowItem, kind) == 0x18 && offsetof(WindowRowItem, context) == 0x20);
+std::array<WindowRowItem, 6> mod_window_items; // RegisterWindowRow accepts slots 4..9.
 
-  if (!handle)
-    return;
+void *ensure_native_window_item(void *list, int slot, void *bound_row) {
+  auto &items = native_field<void **>(list, 0x1D0);
+  auto &count = native_field<int>(list, 0x1D8);
+  auto **rows = native_field<void **>(list, 0x1E0);
+  const int capacity = native_field<int>(list, 0x1F4);
+  if (!rows || count < 0 || count > capacity || (count && !items))
+    return nullptr;
 
-  const auto index = native_field<std::uint32_t>(handle, 0);
-  auto **heads = *reinterpret_cast<void ***>(native_ui_module + 0x34C8630);
-  void *row = nullptr;
+  auto *item = &mod_window_items[slot - 4];
+  int index = 0;
+  while (index < count && items[index] != item)
+    ++index;
+  if (index >= capacity)
+    return nullptr;
 
-  for (void *node = heads[index]; node; node = native_field<void *>(node, 8)) {
-    void *child = native_field<void *>(node, 0);
-
-    if (native_field<std::uintptr_t>(child, 0) != native_ui_module + 0x258E050)
-      continue;
-
-    // Ours take the first spare rows in slot order, with no gap. Rows another module already shows
-    // (the cheat's 편집기 확장 fills spare rows itself) and rows we took are skipped, so ours go below theirs.
-    // Visibility is bit 0 of +0x40, the bit the row's set-visible (vtable +0x108, 1EDE560) writes.
-    if ((native_field<std::uint32_t>(child, 0x40) & 1) ||
-        std::find(binding.rows.begin(), binding.rows.end(), child) != binding.rows.end())
-      continue;
-    row = child;
-    break;
+  // The editor binds its rows before scrolling. Only claim the physical row that the
+  // native redraw (1EE3D30) will actually associate with this data index.
+  const int top = native_field<int>(list, 0x200);
+  if (top < 0 || index < top || native_field<int>(list, 0x1FC) <= 0)
+    return nullptr;
+  auto **methods = *static_cast<void ***>(list);
+  const int first = reinterpret_cast<int (*)(void *)>(methods[0x2B8 / 8])(list);
+  if (first < 0 || first >= capacity)
+    return nullptr;
+  void *row = rows[(static_cast<std::size_t>(first) + index - top) % capacity];
+  if (!row || native_field<std::uintptr_t>(row, 0) != native_ui_module + 0x258E050)
+    return nullptr;
+  if (index == count) {
+    if (row != bound_row && (native_field<std::uint32_t>(row, 0x40) & 1))
+      return nullptr;
+    // Match the game's pointer-table allocation (205CD) and destructor (1EE3716).
+    void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0x14ED0)();
+    void *heap = native_field<void *>(manager, 0x28);
+    auto **heap_methods = *static_cast<void ***>(heap);
+    const std::array<std::uint64_t, 2> tag{0x37, 0};
+    auto **extended = reinterpret_cast<void **(*)(void *, std::size_t, const void *)>(
+        heap_methods[0x28 / 8])(heap, (static_cast<std::size_t>(count) + 1) * sizeof(void *), tag.data());
+    if (!extended)
+      return nullptr;
+    void **previous = items;
+    if (count)
+      std::copy_n(previous, count, extended);
+    extended[count] = item;
+    items = extended;
+    ++count;
+    if (previous)
+      reinterpret_cast<void (*)(void *, void *)>(heap_methods[0x58 / 8])(heap, previous);
   }
+  native_field<void *>(row, 0x218) = item;
+  return row;
+}
 
-  if (!row)
-    return;
-
-  binding.rows.push_back(row);
-  binding.slots.push_back(registration.slot);
-  // +0x218 is the row's game item (kind at +0x18: 0 금, 1, 2, 3 친밀). The cheat's 편집기 확장 leaves its
-  // item there when it is turned off, so the window's redraw (vtable +0x2C0, 12CAC10) would make our row
-  // a 「금」 row reading the freed item, and a click on it (vtable +0x2A0) follows it and crashes.
-  native_field<void *>(row, 0x218) = nullptr;
+void bind_native_window_row(void *window, void *row, const WindowRegistration &registration) {
+  EditWindowTrace trace("행 및 버튼 연결", window, registration.slot);
+  trace.row = row;
+  auto **heads = *reinterpret_cast<void ***>(native_ui_module + 0x34C8630);
   void *button = native_field<void *>(row, 0x1B8);
   // The spare row has the game's value-edit callback but no backing value.
   // Keep its hover cursor and replace that callback with ours (bound below).
@@ -118,9 +146,11 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
   reinterpret_cast<void (*)(void *, bool)>(button_vtable[0x110 / 8])(button, true);
   reinterpret_cast<void (*)(void *, const wchar_t *)>(button_vtable[0x298 / 8])(button, registration.button.c_str());
 
-  std::function<void(void *)> clicked = [window, action = registration.action](void *) {
+  std::function<void(void *)> clicked = [window, slot = registration.slot, action = registration.action](void *) {
     if (native_ui_active.load(std::memory_order_acquire))
       return;
+    EditWindowTrace click_trace("행 클릭", window, slot);
+    log_trait(L"주인공 편집: 클릭 슬롯 " + std::to_wstring(slot));
     auto &binding = native_windows.at(window);
     {
       std::lock_guard lock(native_ui_mutex);
@@ -158,48 +188,52 @@ void bind_native_window_row(void *window, WindowBinding &binding, const WindowRe
   // have no event list (+0x80 null); registering creates it.
   reinterpret_cast<void (*)(void *, int, void *)>(native_ui_module + 0xEF40)(row, 0x7FFFFFFE, &clicked);
 
-  // The list's pad cursor stops at +0x1D8 rows, set when the window was built; count ours in.
-  std::int32_t shown = 0;
-  for (void *node = heads[index]; node; node = native_field<void *>(node, 8)) {
-    void *child = native_field<void *>(node, 0);
-    if (native_field<std::uintptr_t>(child, 0) == native_ui_module + 0x258E050 &&
-        (native_field<std::uint32_t>(child, 0x40) & 1))
-      ++shown;
-  }
-  auto &cursor_rows = *reinterpret_cast<std::int32_t *>(static_cast<std::byte *>(list) + 0x1D8);
-  cursor_rows = std::max(cursor_rows, shown);
+  log_trait(L"주인공 편집: 행 연결 완료 " + registration.label + L" 슬롯 " + std::to_wstring(registration.slot));
 }
 
 void update_native_window(void *window, void *event) {
   if (window == native_tree_view.parent_window)
     return;
+  EditWindowTrace trace("원본 창 갱신", window);
   reinterpret_cast<void (*)(void *, void *)>(window_update_hook.original)(window, event);
   const auto found = native_windows.find(window);
   if (found == native_windows.end())
     return;
   auto &binding = found->second;
-  if (!binding.state)
+  if (!binding.state) {
+    trace.stage = "창 상태 조회";
     binding.state = native_field<void *>(native_field<void *>(window, 0x288), 8);
+  }
 
-  for (void *row : binding.rows) {
+  // Bind on the second update: the cheat's rows are shown by then, so the free rows are known.
+  if (!binding.settled) {
+    binding.settled = true;
+    log_trait(L"주인공 편집: 첫 갱신 완료");
+    return;
+  }
+  void *list = native_field<void *>(native_field<void *>(window, 0x238), 0x1A0);
+  if (!list)
+    return;
+  trace.stage = "기존 행 갱신";
+  for (const auto &registration : window_registrations) {
+    auto &previous = binding.rows[registration.slot - 4];
+    trace.slot = registration.slot;
+    void *row = ensure_native_window_item(list, registration.slot, previous);
+    trace.row = row;
+    if (!row)
+      continue;
+    if (row != previous) {
+      bind_native_window_row(window, row, registration);
+      previous = row;
+    }
     auto *vtable = native_field<std::uintptr_t *>(row, 0);
     reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(row, true);
     reinterpret_cast<void (*)(void *, bool)>(vtable[0x120 / 8])(row, true);
   }
-  if (!binding.pending)
-    return;
-  // Bind on the second update: the cheat's rows are shown by then, so the free rows are known.
-  if (!binding.settled) {
-    binding.settled = true;
-    return;
-  }
-  for (const auto &registration : window_registrations)
-    if (std::find(binding.slots.begin(), binding.slots.end(), registration.slot) == binding.slots.end())
-      bind_native_window_row(window, binding, registration);
-  binding.pending = binding.rows.size() != window_registrations.size();
 }
 
 bool native_window_dirty(void *window) {
+  EditWindowTrace trace("변경 여부 확인", window);
   const bool changed = reinterpret_cast<bool (*)(void *)>(window_dirty_hook.original)(window);
   const auto found = native_windows.find(window);
   return changed || (found != native_windows.end() && found->second.dirty);
@@ -210,6 +244,7 @@ void native_window_exit(void *state) {
                                   [state](const auto &item) { return item.second.state == state; });
   int window_id = 0;
   bool accepted = false;
+  EditWindowTrace trace("닫기 결과 조회", found != native_windows.end() ? found->first : nullptr);
   if (found != native_windows.end()) {
     window_id = found->second.id;
     void *context = *native_field<void **>(state, 0x18);
@@ -219,9 +254,13 @@ void native_window_exit(void *state) {
     native_windows.erase(found);
   }
 
+  trace.stage = "원본 창 닫기";
   reinterpret_cast<void (*)(void *)>(window_exit_hook.original)(state);
-  if (window_id)
+  if (window_id) {
+    trace.stage = accepted ? "결정 콜백" : "취소 콜백";
     dispatch_mod_event(Event::WindowClosing, window_id, accepted ? 1 : 0);
+    log_trait(accepted ? L"주인공 편집: 결정 완료" : L"주인공 편집: 취소 완료");
+  }
 }
 
 void suspend_native_window() {

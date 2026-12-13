@@ -47,23 +47,7 @@ namespace s8::scripting {
   } // namespace
 
   std::optional<ModVersion> parse_mod_version(std::string_view text) {
-    std::uint32_t parts[3]{};
-    const char *cursor = text.data();
-    const char *end = text.data() + text.size();
-    for (int index = 0; index < 3; ++index) {
-      const auto [next, error] = std::from_chars(cursor, end, parts[index]);
-      if (error != std::errc{} || next == cursor)
-        return std::nullopt;
-      cursor = next;
-      if (index < 2) {
-        if (cursor == end || *cursor != '.')
-          return std::nullopt;
-        ++cursor;
-      }
-    }
-    if (cursor != end)
-      return std::nullopt;
-    return ModVersion{parts[0], parts[1], parts[2]};
+    return parse_package_version(text);
   }
 
   std::expected<ModManifest, std::wstring> parse_mod_manifest(std::string_view json,
@@ -90,7 +74,7 @@ namespace s8::scripting {
     const auto version = text("version");
     const auto parsed = version ? parse_mod_version(*version) : std::nullopt;
     if (!parsed)
-      return std::unexpected(L"version은 주.부.수 형식이어야 합니다.");
+      return std::unexpected(L"version은 주.부.수 또는 주.부.수-fix.이슈번호.차수 형식이어야 합니다.");
     manifest.version = *parsed;
 
     manifest.name = widen(text("name").value_or(*id));
@@ -326,8 +310,7 @@ namespace s8::scripting {
             if (found != active.end() && found->version >= dependency.minimum)
               continue;
             const auto &minimum = dependency.minimum;
-            skip(std::move(*mod), L"필요한 모드 " + widen(dependency.id) + L" " + std::to_wstring(minimum.major) + L"." +
-                                      std::to_wstring(minimum.minor) + L"." + std::to_wstring(minimum.patch) +
+            skip(std::move(*mod), L"필요한 모드 " + widen(dependency.id) + L" " + widen(minimum.string()) +
                                       (found == active.end() ? L" 이상이 없거나 꺼져 있습니다." : L" 이상보다 버전이 낮습니다."));
             active.erase(mod);
             changed = true;

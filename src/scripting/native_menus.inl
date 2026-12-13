@@ -22,7 +22,7 @@ struct NativeMenuControl {
 };
 
 static_assert(sizeof(NativeMenuControl) == 0x60);
-ui_detail::Hook menu_factory_hook{}, title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
+ui_detail::Hook title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
 ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, city_command_click_hook{},
     facility_pad_links_hook{}, facility_pad_first_hook{}, facility_pad_panes_hook{};
 ui_detail::Hook city_command_hover_hook{};
@@ -585,8 +585,7 @@ template <class T> std::optional<T> menu_read(const void *address) {
   return value;
 }
 
-void city_basic_controls(void *group, const NativeMenuControl *controls, int count, void *parent,
-                         void (*original)(void *, const NativeMenuControl *, int, void *)) {
+void city_basic_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
   std::array<NativeMenuControl, city_basic_count> laid;
   std::copy_n(controls, laid.size(), laid.begin());
   laid[12].height -= city_basic_row;
@@ -599,7 +598,7 @@ void city_basic_controls(void *group, const NativeMenuControl *controls, int cou
   laid[city_spent_rule].y = laid[9].y + city_basic_row;
   laid[city_spent_label].y = laid[10].y + city_basic_row;
   laid[city_spent_value].y = laid[11].y + city_basic_row;
-  original(group, laid.data(), count, parent);
+  s8_build_menu_controls(group, laid.data(), count, parent);
 
   // 칸 묶음(1D13E60): +0 칸 표 사본, +8 만든 칸 목록, +0x10 칸 수. 칸 목록은 원본 안에서 다 채워진다.
   city_private_row = {};
@@ -637,8 +636,7 @@ const wchar_t *city_private_text(void *pane, const wchar_t *text) {
 }
 
 void native_menu_controls(void *group, const NativeMenuControl *controls, int count, void *parent) {
-  const auto original =
-      reinterpret_cast<void (*)(void *, const NativeMenuControl *, int, void *)>(menu_factory_hook.original);
+  const auto original = &s8_build_menu_controls;
   if (!parent) {
     original(group, controls, count, parent);
     return;
@@ -647,7 +645,7 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
   // a save: the trait mod must publish its custom traits before the save is read.
   const auto type = native_field<std::uintptr_t>(parent, 0) - native_ui_module;
   if (type == city_basic_page && count == city_basic_count) {
-    city_basic_controls(group, controls, count, parent, original);
+    city_basic_controls(group, controls, count, parent);
     return;
   }
   // The work-support window and the governor's work-order window get slots for their research cards.
@@ -675,21 +673,30 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
     return;
   }
   if (type == 0x2590970 && count == 8) {
+    EditWindowTrace trace("원본 편집창 생성", parent);
+    log_trait(L"주인공 편집: 창 생성 시작");
     const bool ready = ensure_application(true);
     original(group, controls, count, parent);
     if (ready)
       bind_native_window(parent);
+    log_trait(ready ? L"주인공 편집: 창 등록 완료" : L"주인공 편집: 원본 창 생성 완료, 모드 미등록");
     return;
   }
 
-  const auto surface = type == 0x271EB28 && count == 6   ? MenuSurface::TitleEdit
-                       : type == 0x271EDC0 && count == 6 ? MenuSurface::InGameEdit
-                                                         : MenuSurface::Function;
-  if (!((type == 0x271EB28 || type == 0x271EDC0) && count == 6) && !(type == 0x2701888 && count == 13)) {
+  // The 1.15 title editor inserts its marriage-officer button at index 4,
+  // shifting both item editors. Mod registrations refer to the original indices.
+  const bool marriage_editor = type == 0x271EB28 && count == 7 &&
+                               controls[4].text_id % 0x10000 == 0xFFFF && controls[4].text &&
+                               std::wstring_view(controls[4].text) == L"범용무장편집";
+  const bool title_edit = type == 0x271EB28 && (count == 6 || marriage_editor);
+  const bool game_edit = type == 0x271EDC0 && count == 6;
+  if (!title_edit && !game_edit && !(type == 0x2701888 && count == 13)) {
     ensure_application();
     original(group, controls, count, parent);
     return;
   }
+  const auto surface = title_edit ? MenuSurface::TitleEdit : game_edit ? MenuSurface::InGameEdit : MenuSurface::Function;
+  const auto layout_index = [marriage_editor](int index) { return index + (marriage_editor && index >= 4); };
   if (!ensure_application(true)) {
     original(group, controls, count, parent);
     return;
@@ -708,14 +715,14 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
   extended[0].height += spacing * static_cast<int>(additions.size());
   for (int i = 1; i < count; ++i)
     for (const auto *item : additions)
-      if (i > item->insert_after)
+      if (i > layout_index(item->insert_after))
         extended[i].y += spacing;
 
   for (std::size_t i = 0; i < additions.size(); ++i) {
     auto &item = *additions[i];
-    auto control = controls[item.template_id];
+    auto control = controls[layout_index(item.template_id)];
     control.x = controls[1].x;
-    control.y = controls[item.insert_after].y + spacing;
+    control.y = controls[layout_index(item.insert_after)].y + spacing;
     for (std::size_t earlier = 0; earlier < i; ++earlier)
       if (additions[earlier]->insert_after <= item.insert_after)
         control.y += spacing;
@@ -1239,7 +1246,17 @@ bool install_native_menu_hooks() {
     ui_detail::Hook *hook;
   };
 
-  const Binding bindings[]{{0x1D13E60, reinterpret_cast<void *>(&native_menu_controls), &menu_factory_hook},
+  // V1.15 changes the first five bytes for grade editing and the next five for display.
+  // Both paths rejoin with the same four registers saved. Bind once at that continuation
+  // so the cheat can install or restore either option while the manager is active.
+  constexpr std::uintptr_t after_cheat = 0x1D13E6A;
+  constexpr std::uint8_t saved_registers[]{0x41, 0x55, 0x41, 0x56, 0x41, 0x57}; // push r13, r14, r15
+  if (std::memcmp(reinterpret_cast<const void *>(native_ui_module + after_cheat), saved_registers,
+                  sizeof(saved_registers)) != 0) {
+    log_trait(L"메뉴 생성 함수 연결 실패: 통합치트 뒤의 게임 코드가 다릅니다");
+    return false;
+  }
+  const Binding bindings[]{{after_cheat, reinterpret_cast<void *>(&s8_menu_factory_after_cheat), &s8_menu_factory_hook},
                            {0x76EC40, reinterpret_cast<void *>(&native_title_menu_clicked), &title_menu_hook},
                            {0x76E930, reinterpret_cast<void *>(&native_edit_menu_clicked), &edit_menu_hook},
                            {0x744990, reinterpret_cast<void *>(&native_function_menu_clicked), &function_menu_hook},

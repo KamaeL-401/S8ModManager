@@ -2364,7 +2364,6 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1E2C050, reinterpret_cast<void *>(&find_status_to_extend), &status_extension_hook},
         {0x1D789B0, reinterpret_cast<void *>(&move_budget), &move_budget_hook},
         {0x1465F60, reinterpret_cast<void *>(&check_trap_approach), &trap_preview_hook},
-        {0x1E43020, reinterpret_cast<void *>(&apply_trap_morale), &trap_morale_hook},
         {0x3C190, reinterpret_cast<void *>(&native_ui_selected), &native_ui_select_hook},
         {0x1631F60, reinterpret_cast<void *>(&native_ui_button_hover), &native_ui_button_hover_hook},
         {0x1D154E0, reinterpret_cast<void *>(&native_ui_set_text), &native_ui_set_text_hook},
@@ -2438,6 +2437,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_burn_loss_sites(module);
       install_tactic_immunity_site(module);
       install_tactic_tab_site(module);
+      install_trap_morale_calls(module);
       install_full_leadership_initiative(module);
       install_battle_initiative_site(module);
       install_ambush_detection_site(module);

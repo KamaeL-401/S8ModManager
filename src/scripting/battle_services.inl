@@ -409,6 +409,8 @@ bool battle_unit_action_end(void *state) {
   void *unit = native_field<void *>(state, 0x38);
 
   const bool completed = reinterpret_cast<bool (*)(void *)>(battle_unit_end_hook.original)(state);
+  if (completed)
+    note_battle_progress(true);
 
   // The step can wait for presentation. Emit once only after native cleanup
   // transitions away; a battle result has no subsequent unit callback.
@@ -423,6 +425,7 @@ bool battle_unit_action_end(void *state) {
 }
 
 void *battle_state_machine_destroy(void *manager, unsigned flags) {
+  note_battle_progress(false);
   if (manager == battle_session_manager)
     reset_battle_session();
   if (manager == battle_day_one_manager)

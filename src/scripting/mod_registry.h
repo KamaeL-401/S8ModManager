@@ -1,6 +1,6 @@
 #pragma once
 
-#include <compare>
+#include "../domain/package_version.h"
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -16,10 +16,7 @@ namespace s8::scripting {
   // cannot be stopped in a session; switching it changes the next launch.
   enum class ModRuntime { Jit, Aot, Native };
 
-  struct ModVersion {
-    std::uint32_t major = 0, minor = 0, patch = 0;
-    auto operator<=>(const ModVersion &) const = default;
-  };
+  using ModVersion = s8::PackageVersion;
 
   struct ModDependency {
     std::string id;

@@ -127,24 +127,16 @@ void battle_ai_geometry() {
   assert(!camp.inner_depth);
   camp.update(2, 6, 5, 4, 59, false);
   assert(camp.inner_depth == 4 && !castle.inner_depth);
-  assert(ai_battle_rear_step(9, 10, 10));
-  assert(!ai_battle_rear_step(10, 10, 10));
-  assert(!ai_battle_rear_step(12, 10, 10));
-  assert(!ai_battle_rear_step(9, 10, 8)); // Lead is still approaching.
-  assert(!ai_battle_rear_step(INT32_MAX, 10, 10));
-  // Unit 13 starts outside the new inner line. A reachable intermediate
-  // cell need not be behind the leader yet, but cannot advance farther out.
-  const int rear_depth[] = {7, 1, 6, 8, 7};
-  const int remaining[] = {8, 0, 6, 4, 9};
-  const auto approach = [&](bool joining) {
-    return ai_battle_front_step(5, 0, 1, [&](int i) {
-      return i >= 2 && ai_battle_rear_approach(7, rear_depth[i], 2, 2, joining) ? 1 : 0;
-    }, [&](int i) { return remaining[i]; });
-  };
-  assert(approach(true) == 2);
-  assert(approach(false) == -1);
-  assert(!ai_battle_rear_approach(1, 2, 2, 2, true));
-  assert(!ai_battle_rear_approach(7, INT32_MAX, 2, 2, true));
+  // Issue 28: a raider circling 9 cells out (outer 10, inner 2) held the line inside for good.
+  AiBattleDefenseLine gate;
+  gate.update(9, 9, 10, 2, 100, false);
+  assert(gate.inner_depth == 2);
+  gate.update(10, 9, 10, 2, 100, false);
+  assert(!gate.inner_depth); // Only an enemy within inner + 3 keeps it.
+  gate.update(11, 9, 10, 2, 100, false);
+  assert(!gate.inner_depth); // Not back in the next day for the same raider.
+  gate.update(12, 4, 10, 2, 100, false);
+  assert(gate.inner_depth == 2); // A real approach still pulls it in.
   // Unit 16 attacked without a move request. Never replace an existing
   // move, a special action, or an attack after moving or reaching the post.
   for (int action = 0; action <= 6; ++action)

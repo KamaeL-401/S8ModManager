@@ -15,6 +15,7 @@ param(
     [string]$Notice = '',
     [string]$Summaries = '',
     [string]$Removes = '',
+    [ValidateRange(0, 2147483647)][int]$Issue = 0,
     [string]$KeyDir = (Join-Path $HOME '.s8-release'),
     [string]$BackupDir = 'D:\S8ModManager-release-key'
 )
@@ -85,6 +86,19 @@ switch ($Command) {
                 requires   = @(@($mod.dependencies) | Where-Object { $_ } | ForEach-Object { if ($_ -is [string]) { $_ } else { $_.id } })
             }
             $entry
+        }
+        foreach ($entry in $mods) {
+            $version = [string]$entry.version
+            if ($Issue) {
+                if ($version -cnotmatch ('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-fix\.' + $Issue + '\.(0|[1-9][0-9]*)$')) {
+                    throw "$($entry.id) $version : 이슈 $Issue 진단판 버전이 필요합니다."
+                }
+            } elseif ($version -notmatch '^\d+\.\d+\.\d+$') {
+                throw "$($entry.id) $version : 진단판은 -Issue 옵션으로 별도 배포하십시오."
+            }
+        }
+        if ($Issue -and 's8.manager' -notin @($mods.id)) {
+            throw '진단판에는 채널을 선택하는 s8.manager 패키지가 필요합니다.'
         }
         $manifest = [ordered]@{
             format    = 1

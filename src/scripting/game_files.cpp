@@ -648,6 +648,10 @@ namespace s8::scripting {
     log(message, L"[기재] ");
   }
 
+  void log_mods(std::wstring_view message) {
+    log(message, L"[모드] ");
+  }
+
   // The game's scene background limit (65) lives in a static object; it is read
   // when a background is requested, so it is raised once the code is decrypted.
   void apply_background_count(std::uintptr_t module, std::uint32_t count) {

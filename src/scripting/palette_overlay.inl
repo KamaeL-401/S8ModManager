@@ -126,14 +126,22 @@ void pick_palette_value(int step) {
   ++palette.text_version;
 }
 
-// Enter/Space: 고른 값을 적용한다. 고른 값이 없으면 아무것도 하지 않는다.
+void close_palette();
+
+// Enter/Space confirms a setting or opens the selected editor.
 void commit_palette_value() {
   std::lock_guard guard(palette.text_lock);
   auto *item = selected_palette_item();
-  if (!item || item->draft < 0 || item->draft == item->current)
+  if (!item)
     return;
-  item->current = item->draft;
-  item->draft = -1;
+  if (item->owner == cheat_palette::editor_owner) {
+    close_palette(); // Give the editor the next input after the launch key is released.
+  } else {
+    if (item->draft < 0 || item->draft == item->current)
+      return;
+    item->current = item->draft;
+    item->draft = -1;
+  }
   item->changed_at = ++palette_list.change_count;
   palette_list.pending.push_back({item->owner, item->action, item->current});
   ++palette.text_version;
@@ -161,6 +169,10 @@ void apply_palette_changes() {
     pending.swap(palette_list.pending);
   }
   for (const auto &change : pending) {
+    if (change.owner == cheat_palette::editor_owner) {
+      cheat_palette::request_editor(change.action);
+      continue;
+    }
     if (change.owner == cheat_palette::owner) {
       cheat_palette::request(change.action, change.value);
       continue;
@@ -197,9 +209,11 @@ void refresh_palette_items() {
     }
   if (cheat_palette::bound.load(std::memory_order_acquire)) {
     cheat_palette::Values values;
+    cheat_palette::EditorFlags editors;
     {
       std::lock_guard lock(cheat_palette::state_lock);
       values = cheat_palette::latest;
+      editors = cheat_palette::available_editors;
     }
     for (size_t i = 0; i < values.size(); ++i) {
       if (values[i] < 0)
@@ -212,6 +226,18 @@ void refresh_palette_items() {
       item.source = cheat_palette::source_name;
       item.choices = {L"꺼짐", L"켜짐"};
       item.key = palette_fold(item.name + item.source) + L"종합치트hid.dll";
+      item.initials = palette_initials(item.name);
+      items.push_back(std::move(item));
+    }
+    for (size_t i = 0; i < editors.size(); ++i) {
+      if (!editors[i])
+        continue;
+      PaletteItem item;
+      item.owner = cheat_palette::editor_owner;
+      item.action = static_cast<int>(i);
+      item.name = cheat_palette::editors[i].name;
+      item.source = cheat_palette::source_name;
+      item.key = palette_fold(item.name + item.source) + L"실행편집창열기종합치트hid.dll";
       item.initials = palette_initials(item.name);
       items.push_back(std::move(item));
     }
@@ -631,6 +657,8 @@ void palette_text(std::wstring_view text, IDWriteTextFormat *format, D2D1_RECT_F
 }
 
 std::wstring palette_value_text(const PaletteItem &item) {
+  if (item.owner == cheat_palette::editor_owner)
+    return L"실행";
   const auto &value = item.choices[static_cast<std::size_t>(item.draft >= 0 ? item.draft : item.current)];
   return item.choices.size() == 2 ? L"[ " + value + L" ]" : L"◀ " + value + L" ▶";
 }
@@ -712,7 +740,9 @@ void paint_palette_text(ID3D11DeviceContext *context) {
     top += line;
   }
   canvas.target->DrawLine(D2D1::Point2F(0, top), D2D1::Point2F(width, top), frame.Get());
-  const std::wstring hint = L"↑↓ 줄 · ←→ 값 고르기 · Enter/Space 적용 · Esc 닫기" +
+  const bool launch = !rows.empty() && rows[static_cast<std::size_t>(selected)].owner == cheat_palette::editor_owner;
+  const std::wstring hint = std::wstring(launch ? L"↑↓ 줄 · Enter/Space 편집창 열기 · Esc 닫기" :
+                                                 L"↑↓ 줄 · ←→ 값 고르기 · Enter/Space 적용 · Esc 닫기") +
                             (total > palette_visible_rows ? L"   (" + std::to_wstring(total) + L"개)" : std::wstring());
   palette_text(hint, canvas.note_format.Get(), D2D1::RectF(pad, top, width - pad, top + line), dim.Get());
   canvas.used_height = static_cast<LONG>(top + line);
@@ -774,7 +804,10 @@ HRESULT STDMETHODCALLTYPE palette_present(IDXGISwapChain *chain, UINT interval, 
   }
   if (palette.open.load(std::memory_order_acquire))
     draw_palette(chain);
-  return reinterpret_cast<PresentFunction>(palette.hook.original)(chain, interval, flags);
+  auto *previous_chain = std::exchange(cheat_palette::present_chain, chain);
+  const auto result = reinterpret_cast<PresentFunction>(palette.hook.original)(chain, interval, flags);
+  cheat_palette::present_chain = previous_chain;
+  return result;
 }
 
 // 치트와 같은 방법: 숨은 창에 가짜 장치를 만들어 스왑체인 표의 8번(Present)을 읽는다.
@@ -817,7 +850,7 @@ void subclass_palette_window(std::uint64_t now) {
   GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                      static_cast<LPCWSTR>(current), &owner);
   const HMODULE cheat = overlay_cheat();
-  if (cheat && owner != cheat && now - palette.first_tick < palette_cheat_wait_ms) {
+  if ((!cheat || owner != cheat) && now - palette.first_tick < palette_cheat_wait_ms && overlay_cheat_present()) {
     if (!palette.window_wait_logged)
       log_trait(L"명령 팔레트: 통합 치트가 창 처리 함수를 먼저 바꾸도록 기다림");
     palette.window_wait_logged = true;
@@ -864,7 +897,7 @@ void tick_palette_overlay() {
   const auto head = static_cast<const std::uint8_t *>(palette.present);
   const bool cheat = overlay_cheat() != nullptr;
   const bool on_cheat = cheat && head[0] == 0xE9;
-  if (cheat && !on_cheat && now - palette.first_tick < palette_cheat_wait_ms) {
+  if (!on_cheat && now - palette.first_tick < palette_cheat_wait_ms && overlay_cheat_present()) {
     if (!palette.wait_logged)
       log_trait(L"명령 팔레트: 통합 치트가 Present 를 먼저 걸도록 기다림");
     palette.wait_logged = true;
