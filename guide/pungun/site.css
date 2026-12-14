@@ -3,7 +3,7 @@
 .global a { color: #faf6ea; padding: .45rem 0; }
 .global a[aria-current] { text-decoration: underline; text-underline-offset: .48em; text-decoration-color: #f4cf84; text-decoration-thickness: 2px; }
 .global a:hover, .global a:focus-visible { text-decoration: underline; }
-.brand { display: inline-block; flex: none; width: 6.5rem; height: 3.2rem; background: url("pungun-logo.png") center / contain no-repeat; }
+.brand { display: inline-block; flex: none; width: 6.5rem; height: 3.2rem; background: url("pungun-logo.png?v=119") center / contain no-repeat; }
 .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .mod-logo { display: block; width: min(100%, 17.5rem); height: auto; }
 .home .links { align-items: center; }
@@ -38,3 +38,20 @@ details summary small { font-weight: normal; }
   .pagehead h1 { font-size: 2.8rem; }
 }
 @media print { .global { display: none; } .tablewrap { overflow: visible; } }
+
+.home .intro { min-width: 0; }
+.home .mod-logo { width: min(100%, 21rem); background: transparent; }
+.home .cover img { box-shadow: 0 6px 20px #2c21171a; }
+.home .button { color: #fff; }
+.layout article a:has(img), .cover a { display: block; cursor: zoom-in; }
+.layout .tablewrap th, .layout .tablewrap td { font-variant-numeric: tabular-nums; }
+.layout .tablewrap tbody th { width: 28%; }
+@media(max-width: 960px) {
+  .mast .bar { flex-wrap: wrap; padding-block: .55rem; gap: .3rem 1.1rem; }
+  .global { gap: .15rem 1rem; }
+  .global a { font-size: .87rem; }
+}
+@media(max-width: 780px) {
+  .home .mod-logo { width: min(100%, 16rem); }
+  .layout .tablewrap tbody th { min-width: 4rem; }
+}

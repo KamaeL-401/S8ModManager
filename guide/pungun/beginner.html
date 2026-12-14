@@ -3,36 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="삼국지 8 리메이크 PK 풍운 1.1.8 초보자 가이드. 첫 시설을 짓고, 직속 전투단을 창설해 출진하고, 위명과 비책을 활용하는 방법.">
-  <title>풍운 초보자 가이드 · 구주의 번영</title>
+  <meta name="description" content="삼국지 8 리메이크 PK 풍운 1.1.9 초보자 가이드. 첫 시설을 짓고, 직속 전투단을 창설해 출진하고, 위명과 비책을 활용하는 방법.">
+  <title>풍운 초보자 가이드 · 바람이 가는 길</title>
   <link rel="stylesheet" href="guide.css"><link rel="stylesheet" href="site.css">
 </head>
 <body>
   <a class="skip" href="#start">본문으로 이동</a>
-  <header class="mast"><div class="frame bar"><a href="index.html" class="brand" aria-label="풍운 소개"><span lang="zh-Hant">風雲</span></a><nav class="global" aria-label="사이트 메뉴"><a href="index.html">풍운 소개</a><a href="beginner.html" aria-current="page">초보자 가이드</a><a href="features.html">기능별 안내</a><a href="patches.html">패치 현황</a></nav></div></header>
+  <header class="mast"><div class="frame bar"><a href="index.html" class="brand" aria-label="풍운 소개"><span lang="zh-Hant">風雲</span></a><nav class="global" aria-label="사이트 메뉴"><a href="index.html">풍운 소개</a><a href="wind.html">바람이 가는 길</a><a href="beginner.html" aria-current="page">초보자 가이드</a><a href="features.html">기능별 안내</a><a href="patches.html">패치 현황</a></nav></div></header>
   <main id="top">
     <div class="frame hero">
       <div class="intro">
-        <p class="edition">풍운 v1.1.8 · 11PK 「구주의 번영」</p>
+        <p class="edition">풍운 v1.1.9 · 10PK 「바람이 가는 길」</p>
         <h1>풍운 <br>초보자 가이드</h1>
-        <p>도시에는 시설을, 출진하는 장수에게는 전투단을 더합니다. 첫 공사를 시작하고 내 장수의 이름으로 전투단을 창설해 보세요.</p>
-        <a class="button" href="#build">첫 시설 짓기 <span aria-hidden="true">↓</span></a>
+        <p>성문에서 외출하고, 밤에는 약속한 장수를 만나 보세요. 도시의 첫 공사부터 직속 전투단 창설까지 차례로 안내합니다.</p>
+        <a class="button" href="#start">설치와 첫 실행 <span aria-hidden="true">↓</span></a>
       </div>
-      <figure class="cover"><img src="founding.webp" width="1600" height="900" alt="직속 전투단 창설 연의전에서 손상향이 병사의 이야기를 듣는 장면"><figcaption>연의전 「직속 전투단 창설」</figcaption></figure>
+      <figure class="cover"><a href="wind-travel.webp" aria-label="강주에서 파서와 한중을 바라본 여포의 3D 외출 지도 크게 보기"><img src="wind-travel.webp" width="2560" height="1440" alt="강주에서 파서와 한중을 바라본 여포의 3D 외출 지도"></a><figcaption>여포가 강주 성문에 서 있습니다. 왼쪽에는 이동지·등록·생략 명령과 최근 방문한 건녕이 보입니다.</figcaption></figure>
     </div>
     <div class="frame layout">
       <nav aria-label="가이드 목차"><div class="navinner"><h2>차례</h2>
-        <a href="#start">설치와 첫 실행</a><a href="#build">도시의 첫 시설</a><a href="#effects">시설 효과와 도시 금</a><a href="#group">전투단 창설과 출진</a><a href="#titles">위명과 사병</a><a href="#research">비책·방책·기법</a><a href="#help">막혔을 때</a>
+        <a href="#start">설치와 첫 실행</a><a href="#outing">첫 외출과 밤</a><a href="#build">도시의 첫 시설</a><a href="#effects">시설 효과와 도시 금</a><a href="#group">전투단 창설과 출진</a><a href="#titles">위명과 사병</a><a href="#research">비책·방책·기법</a><a href="#help">막혔을 때</a>
       </div></nav>
       <article>
         <section id="start"><h2>설치와 첫 실행</h2>
-          <p>삼국지 8 리메이크 파워업키트 v1.1.3 기준입니다. 처음이라면 게임을 종료하고 <strong>모드매니저 1.2.10</strong>를 설치하세요. 그다음 게임 런처 왼쪽 아래 <b>「모드 매니저」 → 「풍운」 → 설치</b>를 선택합니다.</p>
-          <p>업데이트가 「덮어쓰지 못했습니다」에서 멈추면 게임과 런처를 모두 종료한 뒤 다시 실행하세요. 1.1.6 설치 후 다음 업데이트부터는 사용 중인 파일도 교체할 수 있습니다.</p>
+          <p>삼국지 8 리메이크 파워업키트 v1.1.3 기준입니다. 처음이라면 게임을 종료하고 <strong>모드매니저 1.2.14</strong>를 설치하세요. 그다음 게임 런처 왼쪽 아래 <b>「모드 매니저」 → 「풍운」 → 설치</b>를 선택합니다.</p>
+          <p>설치 중 런타임 안내가 나오면 .NET Runtime 10의 Windows x64 버전을 설치한 다음 MSI를 다시 실행합니다.</p>
+          <p>업데이트가 「덮어쓰지 못했습니다」에서 멈추면 게임과 런처를 모두 종료한 뒤 다시 실행하세요. 직접 수정한 모드 파일은 업데이트 전에 백업해 두세요.</p>
           <p>게임을 실행해 환경설정에 「풍운」 탭이 보이면 준비가 끝났습니다. 여기에서 사병 보유 한도나 연구 조건 등을 바꿀 수 있습니다. 아래 수치는 기본 설정 기준입니다.</p>
-          <p><strong>자동 업데이트가 「압축 풀기에 실패했습니다(1)」에서 멈추면</strong> 게임과 런처를 모두 종료하세요. <a href="https://github.com/KamaeL-401/S8ModManager/releases/tag/release-20261210">1.2.10 공식 릴리스</a>에서 <code>S8ModManager-1.2.10.zip</code>을 받아 게임 폴더에 풀어 덮어쓰세요. 풍운이나 전략 인공지능도 받지 못했다면 같은 릴리스에서 해당 모드의 ZIP을 받아 같은 방법으로 설치하세요.</p>
-          <p class="links"><a href="https://github.com/KamaeL-401/S8ModManager/releases/download/release-20261210/S8ModManager-1.2.10.msi">모드매니저 1.2.10 MSI 받기 ↓</a><a href="https://cafe.naver.com/sam10/703063">모드매니저 설치 안내 ↗</a></p>
+          <p><strong>자동 업데이트가 「압축 풀기에 실패했습니다(1)」에서 멈추면</strong> 게임과 런처를 모두 종료하세요. <a href="https://github.com/KamaeL-401/S8ModManager/releases/tag/release-20261214">1.2.14 공식 릴리스</a>에서 <code>S8ModManager-1.2.14.zip</code>을 받아 게임 폴더에 풀어 덮어쓰세요. 풍운이나 전략 인공지능도 받지 못했다면 같은 릴리스에서 해당 모드의 ZIP을 받아 같은 방법으로 설치하세요.</p>
+          <p class="links"><a href="https://github.com/KamaeL-401/S8ModManager/releases/download/release-20261214/S8ModManager-1.2.14.msi">모드매니저 1.2.14 MSI 받기 ↓</a><a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET Runtime 10 · Windows x64 ↗</a></p>
         <p class="links"><a href="patches.html">패치 현황 자세히 보기 →</a></p></section>
-        <section id="build"><h2>도시의 첫 시설</h2>
+        <section id="outing"><h2>첫 외출과 밤</h2>
+<ol><li>낮에 「성문 → 외출 → 이동지」에서 가까운 도시를 고릅니다. 예상 행동력을 보고 이동을 결정합니다. 성문에 도착하면 「예」로 입성하세요.</li>
+<li>낮에 장수와 교류하며 대련을 약속합니다. 그 도시에서 「휴양 → 예」를 고르고 밤에 주점으로 가세요. 밤을 건너뛰려면 휴양할 때 「결과」를 누릅니다.</li>
+<li>태수나 군사라면 본거지의 궁성에서 야간 평정을 열어 보세요. 평정이 끝나면 새벽에 「연의전 → 교류 → 퇴청 후의 주점」을 확인합니다.</li></ol>
+<p class="links"><a href="wind.html">외출과 야간 활동 자세히 보기 →</a><a href="wind.html#council">야간 평정이 열리지 않을 때</a></p></section>
+<section id="build"><h2>도시의 첫 시설</h2>
           <p>직접 착공해 보고 싶다면 <strong>태수나 군주</strong>로 시작하세요. 일반 장수라면 도시에서 이미 시작한 공사에 참여할 수 있습니다.</p>
           <ol>
             <li><b>평정에서 「방침 → 건설」을 엽니다.</b> 왼쪽 한 칸은 새 특수 시설을 짓는 자리이고, 오른쪽 네 칸은 기존 시설을 증축하는 자리입니다. 성도처럼 고유 시설이 있는 도시는 기존 시설 증축부터 해 보세요.</li>
@@ -87,6 +93,6 @@
       </article>
     </div>
   </main>
-  <footer><div class="frame"><span>풍운 「구주의 번영」 · 2026.11.29</span><a href="https://cafe.naver.com/sam10/703065">배포글과 전체 시설·전투단 표 ↗</a><a href="#top">맨 위로 ↑</a></div></footer>
+  <footer><div class="frame"><span>풍운 「바람이 가는 길」 · 2026.12.14</span><a href="https://github.com/KamaeL-401/S8ModManager/releases/tag/release-20261214">배포 파일 ↗</a><a href="#top">맨 위로 ↑</a></div></footer>
 </body>
 </html>
