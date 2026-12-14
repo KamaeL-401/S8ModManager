@@ -16,7 +16,7 @@ python tools\face-pack\build_face_pack.py --game "C:\Program Files (x86)\Steam\s
 |---|---|
 | `faces.append` | `0x01e1e380.fdata` 에 `--prefix` 다음으로 붙인다 |
 | `faces.records` | `root.rdb` 의 `records` 에 더한다 |
-| `faces.overrides` | `root.rdb` 의 등록표 기록을 같은 길이로 덮는다. 관리자는 아직 못 한다 |
+| `faces.overrides` | `root.rdb` 의 `overrides` 로 등록표 기록을 덮는다 |
 | `dlcFaces.json` | `mod.json` 의 `dlcFaces` |
 
 ## 꼭 지킬 것

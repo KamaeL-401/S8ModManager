@@ -201,6 +201,23 @@ namespace s8::scripting {
     return present == mine->size() ? RecordsState::Present : RecordsState::Conflict;
   }
 
+  std::expected<Bytes, std::wstring> existing_records(const Bytes &file, const Bytes &records) {
+    auto parsed = parse(file);
+    if (!parsed)
+      return std::unexpected(parsed.error());
+    auto mine = split(records, *parsed->layout);
+    if (!mine)
+      return std::unexpected(mine.error());
+    Bytes out;
+    for (const auto &record : *mine) {
+      const auto found = parsed->table.records.find(get<std::uint32_t>(record, parsed->layout->key_at));
+      if (found == parsed->table.records.end())
+        return std::unexpected(L"덮을 항목이 색인에 없습니다.");
+      out.insert(out.end(), found->second.begin(), found->second.end());
+    }
+    return out;
+  }
+
   std::expected<ArchiveEdit, std::wstring> edit_records(const Bytes &file, const Bytes &records, bool add) {
     auto parsed = parse(file);
     if (!parsed)

@@ -33,12 +33,13 @@ namespace s8::scripting {
       fs::path target;
       GameFileKind kind = GameFileKind::Replace;
       std::uint64_t size = 0; // append: the game's own size
-      fs::path backup;        // replace: the game's own file; records: a copy of the records
+      fs::path backup;        // replace: the game's own file; records: a copy of the records;
+                              // overrides: the records they replaced
       fs::path index;         // records: the root.rdb that lists the target
       std::string append_md5; // verified decoded content of a compressed append
     };
 
-    constexpr const char *kind_names[]{"append", "replace", "records", "messages"};
+    constexpr const char *kind_names[]{"append", "replace", "records", "messages", "overrides"};
 
     fs::path game_folder;
 
@@ -356,6 +357,14 @@ namespace s8::scripting {
         }
         fs::remove(game_folder / entry.backup, error);
         error.clear();
+      } else if (entry.kind == GameFileKind::Overrides) {
+        const auto originals = read_bytes(game_folder / entry.backup);
+        if (!originals || !edit_game_records(entry.target, entry.index, *originals, true)) {
+          log(L"덮은 항목을 되돌리지 못했습니다: " + entry.target.wstring());
+          return false;
+        }
+        fs::remove(game_folder / entry.backup, error);
+        error.clear();
       } else if (!entry.backup.empty() && fs::is_regular_file(game_folder / entry.backup, error)) {
         fs::copy_file(game_folder / entry.backup, target, fs::copy_options::overwrite_existing, error);
         if (!error)
@@ -448,6 +457,19 @@ namespace s8::scripting {
       return *state;
     }
 
+    std::optional<Bytes> overridden(const ModManifest &mod, const GameFileChange &change) {
+      const auto file = read_bytes(game_folder / change.target);
+      const auto records = mod_records(mod, change);
+      if (!file || !records)
+        return std::nullopt;
+      auto originals = existing_records(*file, *records);
+      if (!originals) {
+        log(wide(mod.id) + L": " + change.target.wstring() + L": " + originals.error());
+        return std::nullopt;
+      }
+      return std::move(*originals);
+    }
+
     bool is_ours(const ModManifest &mod, const GameFileChange &change) {
       const auto target = game_folder / change.target, source = mod.directory / change.file;
       switch (change.kind) {
@@ -458,6 +480,7 @@ namespace s8::scripting {
         }
         return size_of(target) == change.size + (change.unpacked_size ? change.unpacked_size : size_of(source));
       case GameFileKind::Records:
+      case GameFileKind::Overrides:
         return records_now(mod, change) == RecordsState::Present;
       case GameFileKind::Messages: {
         const auto edits = message_edits(mod, change);
@@ -478,6 +501,8 @@ namespace s8::scripting {
         return change.shared_file_id ? size_of(target) >= change.size : size_of(target) == change.size;
       case GameFileKind::Records:
         return records_now(mod, change) == RecordsState::Absent;
+      case GameFileKind::Overrides: // every key is there, still with other bytes
+        return records_now(mod, change) == RecordsState::Conflict && overridden(mod, change).has_value();
       case GameFileKind::Messages: { // any readable message file where every cell can be written
         const auto edits = message_edits(mod, change);
         auto messages = edits ? read_messages(change.target) : std::nullopt;
@@ -536,6 +561,8 @@ namespace s8::scripting {
       auto backup = fs::path(L"scripts") / L"game_files_backup" / wide(mod.id) / change.target;
       if (change.kind == GameFileKind::Records)
         backup += L".records";
+      if (change.kind == GameFileKind::Overrides)
+        backup += L".overridden";
       if (change.kind == GameFileKind::Messages)
         backup += L".cells.json";
       fs::create_directories((game_folder / backup).parent_path(), error);
@@ -557,6 +584,16 @@ namespace s8::scripting {
         // The removal later works from this copy, even if the mod folder is gone.
         const auto records = mod_records(mod, change);
         if (error || !records || !write_bytes(game_folder / backup, *records) ||
+            !edit_game_records(change.target, change.index, *records, true))
+          return std::nullopt;
+        entry.backup = std::move(backup);
+        return entry;
+      }
+      if (change.kind == GameFileKind::Overrides) {
+        // What the keys held before, saved first so the game's records can always come back.
+        const auto originals = overridden(mod, change);
+        const auto records = mod_records(mod, change);
+        if (error || !originals || !records || !write_bytes(game_folder / backup, *originals) ||
             !edit_game_records(change.target, change.index, *records, true))
           return std::nullopt;
         entry.backup = std::move(backup);
@@ -678,6 +715,7 @@ namespace s8::scripting {
   // Targets that an enabled mod replaced whole in this run. Native features that rely on
   // extra entries in a game file ask for the file, never for a particular mod.
   static std::vector<std::filesystem::path> replaced_game_files;
+  static std::vector<std::uint16_t> dlc_faces;
 
   bool is_game_file_replaced(const std::filesystem::path &target) {
     return std::ranges::find(replaced_game_files, target) != replaced_game_files.end();
@@ -753,7 +791,8 @@ namespace s8::scripting {
           owners.push_back(entry.mod);
       for (auto it = applied.begin(); it != applied.end();) {
         const bool owned = std::ranges::find(owners, it->mod) != owners.end() &&
-                           ((it->kind == GameFileKind::Append && it->target == target) || it->kind == GameFileKind::Records);
+                           ((it->kind == GameFileKind::Append && it->target == target) || it->kind == GameFileKind::Records ||
+                            it->kind == GameFileKind::Overrides);
         if (owned && restore(*it))
           it = applied.erase(it);
         else
@@ -772,11 +811,19 @@ namespace s8::scripting {
       bool usable = true;
       for (const auto &change : mod.game_files) {
         // Records (or message cells) from several mods share one file; any other change owns its file.
-        const bool shared = change.kind == GameFileKind::Records || change.kind == GameFileKind::Messages ||
+        const bool shared = change.kind == GameFileKind::Records || change.kind == GameFileKind::Overrides ||
+                            change.kind == GameFileKind::Messages ||
                             (change.kind == GameFileKind::Append && change.shared_file_id);
-        const auto owner = std::ranges::find_if(applied, [&](const Applied &a) {
-          return a.target == change.target && (a.mod == mod.id || a.kind != change.kind || !shared);
+        // Records and overrides edit the same index side by side, so they never own it against each other.
+        const auto index_kind = [](GameFileKind k) { return k == GameFileKind::Records || k == GameFileKind::Overrides; };
+        const auto beside = [&](const Applied &a) { return shared && index_kind(a.kind) && index_kind(change.kind); };
+        auto owner = std::ranges::find_if(applied, [&](const Applied &a) {
+          return a.target == change.target && a.mod == mod.id && a.kind == change.kind;
         });
+        if (owner == applied.end())
+          owner = std::ranges::find_if(applied, [&](const Applied &a) {
+            return a.target == change.target && !beside(a) && (a.mod == mod.id || a.kind != change.kind || !shared);
+          });
         if (owner != applied.end() && owner->mod != mod.id) {
           log(wide(mod.id) + L": " + change.target.wstring() + L" 은(는) 이미 " + wide(owner->mod) + L" 이(가) 쓰고 있습니다.");
           usable = false;
@@ -844,10 +891,27 @@ namespace s8::scripting {
       backgrounds = std::max(backgrounds, mod.background_count);
     }
     active_applied = nullptr;
-    for (const auto &mod : mods)
+    dlc_faces.clear();
+    for (const auto &mod : mods) {
       if (!mod.add_faces.empty())
         install_add_faces(mod);
+      dlc_faces.insert(dlc_faces.end(), mod.dlc_faces.begin(), mod.dlc_faces.end());
+    }
     return backgrounds;
+  }
+
+  // The game draws a DLC face (5000~5999) only when its bit (face - 5000) is set in both
+  // bit sets of the object at 3B8DC50 (+0 and +0x810, read by 12E830). It fills them from
+  // the owned DLC, so the bits are set again on every call.
+  void mark_dlc_faces(std::uintptr_t module) {
+    constexpr std::uintptr_t owned_faces_rva = 0x3B8DC50;
+    for (const auto face : dlc_faces) {
+      const unsigned index = face - 5000u;
+      auto *words = reinterpret_cast<volatile std::uint64_t *>(module + owned_faces_rva);
+      const std::uint64_t bit = std::uint64_t{1} << (index % 64);
+      words[index / 64] |= bit;
+      words[0x810 / 8 + index / 64] |= bit;
+    }
   }
 
   void log_background(std::wstring_view message) {

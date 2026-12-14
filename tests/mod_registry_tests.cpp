@@ -85,6 +85,13 @@ void mod_selection() {
   assert(rejected_file(R"({"target":"x","replace":"a","md5":"ABC"})"));
   assert(rejected_file(R"({"target":"x","append":"a","replace":"b","size":1})"));
   assert(rejected_file(R"({"target":"x","append":"a","size":1},{"target":"x","append":"b","size":1})"));
+  assert(rejected_file(R"({"target":"x","records":"a"},{"target":"x","records":"b"})"));
+  const auto index_pair = parse_mod_manifest(
+      R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameFiles":[
+        {"target":"0002/root.rdb","records":"files/new.records"},
+        {"target":"0002/root.rdb","overrides":"files/old.records"}]})",
+      L"m");
+  assert(index_pair && index_pair->game_files[1].kind == GameFileKind::Overrides);
   assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","backgroundCount":64})", L"m"));
 
   // Declarations: dependencies, conflicts and the API version.

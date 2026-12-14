@@ -215,7 +215,7 @@ def patch_registry(game, app, nums):
     over = bytearray(rec)
     struct.pack_into('<Q', over, 24, len(new))
     struct.pack_into('<IIH', over, len(over) - 11, pos, stored, DEST_FID)
-    return bytes(over)
+    return bytes(over) + bytes(-len(over) % 4)  # records are 4-byte aligned in root.rdb
 
 
 def main():

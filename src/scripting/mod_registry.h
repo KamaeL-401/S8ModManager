@@ -31,7 +31,7 @@ namespace s8::scripting {
   //   listed in, so its entry follows the rewritten list.
   // messages: file lists message cells ({"group": {"index": "text"}}) written into
   //   the target (a zp1 message file); only cells still holding that text are put back.
-  enum class GameFileKind { Append, Replace, Records, Messages };
+  enum class GameFileKind { Append, Replace, Records, Messages, Overrides };
 
   struct GameFileChange {
     std::filesystem::path target; // relative to the game folder
@@ -67,6 +67,9 @@ namespace s8::scripting {
     // "addFaces": folder in the mod laid out like Documents\KoeiTecmo\SAN8R\ADD_FACE
     // (EDIT_KAO_<kind>\EDIT_KAO_<kind>_<slot>.bin.zp). Copied there before the game reads it.
     std::filesystem::path add_faces;
+    // "dlcFaces": face numbers (5000~5399, 5500~5899) whose DLCFace_<n> packs the mod adds
+    // through gameFiles. The manager marks them usable so the game does not swap in face 2167.
+    std::vector<std::uint16_t> dlc_faces;
     std::vector<std::wstring> native_entries; // Early native components owned by a managed mod.
   };
 

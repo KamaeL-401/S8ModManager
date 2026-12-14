@@ -151,7 +151,7 @@ namespace s8::scripting {
     }
     if (const auto files = root.find("gameFiles"); files != root.end()) {
       const wchar_t *shape =
-          L"gameFiles는 {\"target\", \"append\"+\"size\", \"appendLz4\"+\"size\"+\"unpackedSize\"+\"md5\", \"replace\"+\"md5\", \"records\" 또는 \"messages\"} 배열이어야 합니다.";
+          L"gameFiles는 {\"target\", \"append\"+\"size\", \"appendLz4\"+\"size\"+\"unpackedSize\"+\"md5\", \"replace\"+\"md5\", \"records\", \"overrides\" 또는 \"messages\"} 배열이어야 합니다.";
       if (!files->is_array())
         return std::unexpected(shape);
       for (const auto &item : *files) {
@@ -159,14 +159,17 @@ namespace s8::scripting {
           return std::unexpected(shape);
         GameFileChange change;
         const bool packed = item.contains("appendLz4");
-        const int kinds = packed + item.contains("append") + item.contains("replace") + item.contains("records") + item.contains("messages");
+        const int kinds = packed + item.contains("append") + item.contains("replace") + item.contains("records") + item.contains("messages") +
+                          item.contains("overrides");
         change.kind = (packed || item.contains("append")) ? GameFileKind::Append
                       : item.contains("records")  ? GameFileKind::Records
                       : item.contains("messages") ? GameFileKind::Messages
+                      : item.contains("overrides") ? GameFileKind::Overrides
                                                   : GameFileKind::Replace;
         const char *source = packed ? "appendLz4" : change.kind == GameFileKind::Append ? "append"
                              : change.kind == GameFileKind::Records  ? "records"
                              : change.kind == GameFileKind::Messages ? "messages"
+                             : change.kind == GameFileKind::Overrides ? "overrides"
                                                                      : "replace";
         if (kinds != 1 || !item[source].is_string())
           return std::unexpected(shape);
@@ -201,7 +204,12 @@ namespace s8::scripting {
         }
         if (!contained_path(change.target) || !contained_path(change.file))
           return std::unexpected(L"gameFiles의 경로는 게임 폴더·모드 폴더 안의 상대 경로여야 합니다.");
-        if (std::ranges::any_of(manifest.game_files, [&](const auto &other) { return other.target == change.target; }))
+        // root.rdb may take new records and overrides from the same mod; any other file one change.
+        const auto index_kind = [](GameFileKind k) { return k == GameFileKind::Records || k == GameFileKind::Overrides; };
+        if (std::ranges::any_of(manifest.game_files, [&](const auto &other) {
+              return other.target == change.target &&
+                     !(index_kind(other.kind) && index_kind(change.kind) && other.kind != change.kind);
+            }))
           return std::unexpected(L"gameFiles에 같은 대상 파일이 두 번 있습니다.");
         manifest.game_files.push_back(std::move(change));
       }
@@ -216,6 +224,17 @@ namespace s8::scripting {
       if (!faces->is_string() || !contained_path(widen(faces->get<std::string>())))
         return std::unexpected(L"addFaces는 모드 폴더 안의 상대 경로여야 합니다.");
       manifest.add_faces = widen(faces->get<std::string>());
+    }
+    if (const auto faces = root.find("dlcFaces"); faces != root.end()) {
+      const wchar_t *shape = L"dlcFaces는 5000~5399 또는 5500~5899 얼굴 번호 배열이어야 합니다.";
+      if (!faces->is_array())
+        return std::unexpected(shape);
+      for (const auto &face : *faces) {
+        const auto value = face.is_number_unsigned() ? face.get<std::uint64_t>() : 0;
+        if (!((value >= 5000 && value <= 5399) || (value >= 5500 && value <= 5899)))
+          return std::unexpected(shape);
+        manifest.dlc_faces.push_back(static_cast<std::uint16_t>(value));
+      }
     }
     return manifest;
   }

@@ -45,6 +45,7 @@
     <ClCompile Include="..\src\scripting\game_messages.cpp" />
     <ClCompile Include="..\src\scripting\game_files.cpp" />
     <ClCompile Include="..\src\scripting\koei_archive.cpp" />
+    <ClCompile Include="..\src\platform\windows\process_memory.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

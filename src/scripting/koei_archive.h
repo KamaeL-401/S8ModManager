@@ -39,6 +39,10 @@ namespace s8::scripting {
   // part of them are there.
   std::expected<RecordsState, std::wstring> records_state(const Bytes &file, const Bytes &records);
 
+  // The records file now holds under the same keys, back to back; an error when a key is missing.
+  // An "overrides" change keeps them to put back.
+  std::expected<Bytes, std::wstring> existing_records(const Bytes &file, const Bytes &records);
+
   // Adds the records in key order, or removes those keys when add is false.
   // A list file comes back uncompressed, with the root.rdb entry to update.
   std::expected<ArchiveEdit, std::wstring> edit_records(const Bytes &file, const Bytes &records, bool add);

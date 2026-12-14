@@ -59,6 +59,16 @@ void koei_archive() {
   assert(edit_records(added->file, b, false)->file == game);
   assert(!records_state(Bytes{1, 2, 3}, b));
 
+  // Overrides: an existing key is replaced, the old record comes back from what was kept.
+  const auto a2 = record("IDRK0000", 0x30, 0x24, 10, 7);
+  const auto kept = existing_records(game, a2);
+  assert(kept && *kept == a);
+  const auto overridden = edit_records(game, a2, true);
+  assert(overridden && overridden->file == root({a2, c}));
+  assert(records_state(overridden->file, a2) == RecordsState::Present);
+  assert(edit_records(overridden->file, *kept, true)->file == game);
+  assert(!existing_records(game, b));
+
   // A list file: rewritten unpacked, and root.rdb learns its new sizes.
   Bytes table(0x1C, 0);
   std::memcpy(table.data(), "_DOK0000", 8);
