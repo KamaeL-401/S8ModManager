@@ -17,17 +17,20 @@ BIN_US = 250_000  # CPU 사용 묶음 간격 0.25초
 GROUPS = {
     "ntoskrnl.exe": "커널", "ntkrnlmp.exe": "커널",
     "ntdll.dll": "ntdll",
-    "SAN8RPK.exe": "게임 본체",
+    "san8rpk.exe": "게임 본체",
     "nvwgf2umx.dll": "그래픽 드라이버", "nvwgf2um.dll": "그래픽 드라이버", "nvlddmkm.sys": "그래픽 드라이버",
     "d3d11.dll": "그래픽 드라이버", "dxgkrnl.sys": "그래픽 드라이버", "dxgmms2.sys": "그래픽 드라이버",
     "hid.dll": "통합 치트",
     "xinput1_4.dll": "우리 네이티브",
-    "coreclr.dll": "우리 관리형", "clrjit.dll": "우리 관리형", "Unknown": "우리 관리형",
+    "coreclr.dll": "우리 관리형", "clrjit.dll": "우리 관리형", "unknown": "우리 관리형",
 }
 
 
 def group_of(image_function: str) -> str:
-    module = image_function.split("!", 1)[0].strip().strip('"')
+    # 덤프는 XInput1_4.dll 처럼 대소문자를 섞어 쓰므로 소문자로 맞춰 찾는다.
+    module = image_function.split("!", 1)[0].strip().strip('"').lower()
+    if module.startswith("s8."):  # AOT 로 낸 우리 모드 dll(S8.SortiePreview.dll 등)
+        return "우리 관리형"
     return GROUPS.get(module, "기타")
 
 
