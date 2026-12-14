@@ -24,7 +24,7 @@ constexpr wchar_t button_class[] = L"S8ModsButton";
 constexpr wchar_t list_class[] = L"S8ModsList";
 // Small, in the launcher's bottom-left corner (the user's choice, 2026-11-29).
 constexpr int button_width = 160, button_height = 36, corner_margin = 8;
-constexpr UINT loaded_message = WM_APP + 10, done_message = WM_APP + 11;
+constexpr UINT loaded_message = WM_APP + 10, done_message = WM_APP + 11, auto_done_message = WM_APP + 12;
 constexpr int id_list = 301, id_install = 302, id_update = 303, id_remove = 304, id_close = 305, id_status = 306, id_report = 307;
 
 HMODULE self_module() {
@@ -47,6 +47,7 @@ struct ButtonState {
 ButtonState button;
 HWND launcher_window = nullptr;
 std::atomic<bool> list_open = false;
+std::atomic<HWND> list_window = nullptr; // the open mod list, for the automatic update thread to notify
 void open_list(HWND owner);
 
 LRESULT CALLBACK button_procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -284,7 +285,8 @@ const Row *selected(const ListState &state) {
 }
 
 void refresh_buttons(ListState &state) {
-    const Row *row = state.busy ? nullptr : selected(state);
+    // While the automatic update runs, the list may be stale and a second download would race it.
+    const Row *row = state.busy || auto_update_running() ? nullptr : selected(state);
     EnableWindow(state.install, row && !row->installed);
     EnableWindow(state.update, row && row->installed && wants_update(row->mod, *row->installed));
     EnableWindow(state.remove, row && row->installed && row->mod.id != "s8.manager");
@@ -427,9 +429,16 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         break;
     case loaded_message:
         fill_rows(state);
-        set_status(state, state.manifest ? L"릴리스 " + state.release.tag + L" 기준입니다. 모드를 고르십시오."
-                                         : L"릴리스를 읽지 못했습니다. 인터넷 연결을 확인해 주십시오.");
+        set_status(state, !state.manifest       ? L"릴리스를 읽지 못했습니다. 인터넷 연결을 확인해 주십시오."
+                          : auto_update_running() ? L"자동 업데이트 중입니다. 끝나면 목록이 바뀝니다."
+                                                  : L"릴리스 " + state.release.tag + L" 기준입니다. 모드를 고르십시오.");
         refresh_buttons(state);
+        return 0;
+    case auto_done_message:
+        fill_rows(state);
+        refresh_buttons(state);
+        if (state.manifest && !state.busy)
+            set_status(state, L"자동 업데이트가 끝났습니다. 릴리스 " + state.release.tag + L" 기준입니다.");
         return 0;
     case done_message: {
         std::unique_ptr<std::wstring> result(reinterpret_cast<std::wstring *>(lparam));
@@ -445,6 +454,7 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         return 0;
     case WM_DESTROY:
         list_open = false;
+        list_window = nullptr;
         EnableWindow(launcher_window, TRUE);
         SetForegroundWindow(launcher_window);
         return 0;
@@ -496,6 +506,7 @@ void open_list(HWND owner) {
     add(state.window, L"BUTTON", L"닫기", BS_PUSHBUTTON, width - 128, height - 70, 100, 30, id_close);
     refresh_buttons(state);
     list_open = true;
+    list_window = state.window;
     EnableWindow(owner, FALSE);
     ShowWindow(state.window, SW_SHOW);
     std::thread([window = state.window, target = list_state] {
@@ -509,6 +520,11 @@ void open_list(HWND owner) {
 }
 
 } // namespace
+
+void auto_update_finished() {
+    if (HWND window = list_window)
+        PostMessageW(window, auto_done_message, 0, 0);
+}
 
 void start_launcher_button() {
     std::thread([] {
