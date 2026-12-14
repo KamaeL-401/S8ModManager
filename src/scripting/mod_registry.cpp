@@ -212,6 +212,11 @@ namespace s8::scripting {
         return std::unexpected(L"backgroundCount는 65~255 사이의 정수여야 합니다.");
       manifest.background_count = count->get<std::uint32_t>();
     }
+    if (const auto faces = root.find("addFaces"); faces != root.end()) {
+      if (!faces->is_string() || !contained_path(widen(faces->get<std::string>())))
+        return std::unexpected(L"addFaces는 모드 폴더 안의 상대 경로여야 합니다.");
+      manifest.add_faces = widen(faces->get<std::string>());
+    }
     return manifest;
   }
 

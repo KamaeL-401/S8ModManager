@@ -12,7 +12,7 @@
     <None Update="assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json;assets\technique-*.json;assets\unique-facilities.json;assets\battle-groups.json;assets\battle-group-story.json;assets\spouse-stories.json;assets\rules.json;assets\sage-script.json"
           Link="assets\data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\resources\jewel_definitions.json" Link="assets\data\jewel_definitions.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="assets\*.g1t;assets\lineage-cost-digit-*.bin;assets\unique-title-art.zip;assets\lineage-battle-badges.zip;assets\add-face.zip"
+    <None Update="assets\*.g1t;assets\lineage-cost-digit-*.bin;assets\unique-title-art.zip;assets\lineage-battle-badges.zip"
           Link="assets\textures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- 도시 화면 시설 아이콘(tools/scheme-title/build_city_icons.py): 열쇠마다 폴더 하나. -->
     <None Remove="assets\city-icons\**" />
@@ -29,6 +29,8 @@
     <!-- 기법 화면 그림·노드 표: tools/scheme-title/build_reform_distribution.py 등이 만든 배포 폴더를 그대로 싣는다. -->
     <None Include="$(ReformTextureDir)\**\*" Link="reform-bloom\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="files\*.append;files\root.records" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 혼인 장수 초상(얼굴 추가 칸 984~999). 매니저가 mod.json 의 addFaces 로 게임 시작 전에 문서 폴더에 깐다. -->
+    <None Update="add-face\**\*.bin.zp" CopyToOutputDirectory="PreserveNewest" />
     <None Update="files\story-messages.json" CopyToOutputDirectory="Always" />
     <!-- 생성 도구의 원본·중간 결과라 배포하지 않는다. -->
     <None Update="assets\lineage-rim-*.g1t;assets\lineage-ceremony-rim.g1t;assets\lineage-ceremony-assembly.zip;assets\lineage-ceremony-motion.zip;assets\title-background.g1t;assets\lineage-links.g1t;assets\lineage-info-panel.g1t;assets\lineage-effect-strip.g1t;assets\lineage-button-cancel.g1t;assets\lineage-button-blank.g1t;assets\candidate-plate.g1t;assets\lineage-connector.g1t" CopyToOutputDirectory="Never" />

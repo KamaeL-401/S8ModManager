@@ -64,6 +64,9 @@ namespace s8::scripting {
     // How many scene backgrounds the game should accept while game_files are in
     // place (the game's own limit is 65). 0 = not declared.
     std::uint32_t background_count = 0;
+    // "addFaces": folder in the mod laid out like Documents\KoeiTecmo\SAN8R\ADD_FACE
+    // (EDIT_KAO_<kind>\EDIT_KAO_<kind>_<slot>.bin.zp). Copied there before the game reads it.
+    std::filesystem::path add_faces;
     std::vector<std::wstring> native_entries; // Early native components owned by a managed mod.
   };
 

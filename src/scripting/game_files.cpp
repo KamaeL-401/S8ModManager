@@ -600,6 +600,79 @@ namespace s8::scripting {
       });
       return found;
     }
+
+    // Documents folder from the registry: DllMain may not load shell32 (loader lock).
+    fs::path documents_folder() {
+      wchar_t raw[MAX_PATH]{};
+      DWORD size = sizeof(raw);
+      if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+                       L"Personal", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, raw, &size) != ERROR_SUCCESS)
+        return {};
+      wchar_t expanded[MAX_PATH]{};
+      const DWORD length = ExpandEnvironmentStringsW(raw, expanded, MAX_PATH);
+      return length && length <= MAX_PATH ? fs::path(expanded) : fs::path{};
+    }
+
+    // Copies a mod's "addFaces" files into ADD_FACE and marks their slots used in
+    // S8RMngDa.bin (3 bytes a slot, first byte 1 = used). A different picture already
+    // in a slot is moved once to ADD_FACE\<mod id>-backup before it is replaced.
+    void install_add_faces(const ModManifest &mod) {
+      constexpr std::size_t slot_count = 1000;
+      const auto documents = documents_folder();
+      if (documents.empty()) {
+        log(wide(mod.id) + L": 문서 폴더를 찾지 못해 얼굴을 넣지 않았습니다.");
+        return;
+      }
+      const auto folder = documents / L"KoeiTecmo" / L"SAN8R" / L"ADD_FACE";
+      const auto source = mod.directory / mod.add_faces;
+      std::vector<std::size_t> slots;
+      std::size_t written = 0;
+      std::error_code error;
+      for (const auto &item : fs::recursive_directory_iterator(source, error)) {
+        if (!item.is_regular_file())
+          continue;
+        const auto name = item.path().filename().wstring();
+        const auto mark = name.rfind(L'_');
+        const auto dot = name.find(L".bin.zp");
+        if (mark == std::wstring::npos || dot == std::wstring::npos || dot <= mark + 1)
+          continue;
+        const auto slot = std::wcstoul(name.substr(mark + 1, dot - mark - 1).c_str(), nullptr, 10);
+        if (slot >= slot_count)
+          continue;
+        slots.push_back(slot);
+        const auto relative = fs::relative(item.path(), source);
+        const auto target = folder / relative;
+        const auto data = read_bytes(item.path());
+        if (!data)
+          continue;
+        if (const auto existing = read_bytes(target)) {
+          if (*existing == *data)
+            continue;
+          const auto backup = folder / (wide(mod.id) + L"-backup") / relative;
+          if (!fs::exists(backup)) {
+            fs::create_directories(backup.parent_path(), error);
+            fs::copy_file(target, backup, error);
+          }
+        }
+        fs::create_directories(target.parent_path(), error);
+        written += write_bytes(target, *data);
+      }
+
+      const auto management = folder / L"S8RMngDa.bin";
+      auto flags = read_bytes(management).value_or(Bytes{});
+      const bool missing = flags.empty();
+      if (flags.size() < slot_count * 3)
+        flags.resize(slot_count * 3);
+      bool changed = missing && !slots.empty();
+      for (const auto slot : slots) {
+        changed |= flags[slot * 3] != 1;
+        flags[slot * 3] = 1;
+      }
+      if (changed)
+        write_bytes(management, flags);
+      if (written || changed)
+        log(wide(mod.id) + L": 얼굴 " + std::to_wstring(written) + L"개를 ADD_FACE 에 넣었습니다.");
+    }
   } // namespace
 
   // Targets that an enabled mod replaced whole in this run. Native features that rely on
@@ -771,6 +844,9 @@ namespace s8::scripting {
       backgrounds = std::max(backgrounds, mod.background_count);
     }
     active_applied = nullptr;
+    for (const auto &mod : mods)
+      if (!mod.add_faces.empty())
+        install_add_faces(mod);
     return backgrounds;
   }
 
