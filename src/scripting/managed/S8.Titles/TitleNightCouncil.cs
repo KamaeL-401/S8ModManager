@@ -274,8 +274,19 @@ public sealed partial class TitleMod
         }
         if (kind == ScriptEvent.NightWorkClosed && nightCouncilOpen)
         {
-            CouncilRoomScene.Close();
-            EndNightCouncil();
+            try
+            {
+                CouncilRoomScene.Close();
+            }
+            catch (EngineCallException error) when (error.Status == ConnectionStatus.StaleSession)
+            {
+                // 창이 떠 있는 동안 세션이 바뀌었다. 네이티브가 방을 직접 닫았고 임무 반영도 건너뛰었다.
+                ProbeSchemeBattle("야간 평정: 세션이 바뀌어 평정실을 네이티브가 닫음");
+            }
+            finally
+            {
+                EndNightCouncil(); // 닫기가 거절돼도 메뉴 잠금 해제와 새벽 전환은 해야 한다
+            }
             return true;
         }
         return false;

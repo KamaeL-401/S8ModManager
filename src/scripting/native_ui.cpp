@@ -60,6 +60,7 @@
 #include <wrl/client.h>
 #include <CommCtrl.h>
 #include <intrin.h>
+#include "soldier_catalog.h"
 
 #pragma comment(lib, "Comctl32.lib")
 #pragma comment(lib, "d2d1.lib")
@@ -2653,9 +2654,15 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     static std::uint32_t last_generation = 0;
     static std::uint64_t epoch = 0;
 
+    // 진단: 세션이 바뀐 까닭(진짜 세이브 교체인지, 시나리오 자료만 다시 읽었는지 가르려고). 잠금 밖에서 적는다.
+    std::wstring epoch_reason;
     {
       std::lock_guard lock(native_ui_mutex);
       if (epoch == 0 || root != last_root || player != last_player || world_save_generation != last_generation) {
+        if (epoch != 0)
+          epoch_reason = std::format(L"세션 {} → {}: 뿌리 {} 플레이어 {} 저장 세대 {}→{}", epoch, epoch + 1,
+                                     root != last_root ? L"바뀜" : L"같음", player != last_player ? L"바뀜" : L"같음",
+                                     last_generation, world_save_generation);
         ++epoch;
         last_root = root;
         last_player = player;
@@ -2674,6 +2681,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       game_publication = publication;
       native_ui_publication = {{epoch}, publication.ready};
     }
+    if (!epoch_reason.empty())
+      log_trait(epoch_reason);
     // Outside the UI lock: applying the trait catalog may install hooks or write the trait table.
     tick_trait_catalog(root, epoch);
     if (ui_hooks_installed)

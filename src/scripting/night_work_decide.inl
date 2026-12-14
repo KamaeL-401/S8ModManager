@@ -8,6 +8,8 @@ struct NightWorkDecide {
   std::byte *phase = nullptr;
   void *city = nullptr;
   bool applied = false;
+  bool stale = false;       // 창이 떠 있는 동안 게임 세션이 바뀌었다(시나리오 자료를 다시 읽는 등)
+  std::uint64_t epoch = 0;  // 창을 열 때의 game_publication.epoch
   int last_state = -1, last_step = -1;
   int shown_frames = 0; // 창이 뜬(하위 2) 뒤 지난 틀
   std::vector<std::pair<std::byte *, std::uint16_t>> opened; // 창을 지금 임무로 채운 직후의 명령(+0x351 | +0x352 << 8)
@@ -129,6 +131,10 @@ std::int64_t open_night_work() {
   hold_council_pictures(*council_room); // also covers a scripted room without the command menu
   night_work = NightWorkDecide{};
   night_work->city = city;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    night_work->epoch = game_publication.epoch;
+  }
   night_work->phase = reinterpret_cast<std::byte *(*)(void *, void *)>(native_ui_module + 0x1BCDCB0)(memory, pair);
   void *app = night_app();
   auto *methods = native_field<std::uintptr_t *>(night_work->phase, 0);
@@ -165,8 +171,20 @@ void tick_night_work() {
       auto *sm = native_field<std::byte *>(native_field<std::byte *>(phase, 0x488), 8);
       if (void *window = native_field<void *>(native_field<std::byte *>(sm, 0x58), 0x50))
         preload_night_work_orders(window);
-    } else if (id == 8 && step >= 4 && !night_work->applied) {
-      apply_night_work_orders(); // 창이 닫혔다(하위 4~6 은 원본 임명 대사). 결과를 옮기고 끝낸다
+    } else if (id == 8 && step >= 4 && !night_work->applied && !night_work->stale) {
+      // 창이 닫혔다(하위 4~6 은 원본 임명 대사). 세션이 그대로면 결과를 옮기고 끝낸다.
+      // 세션이 바뀌었으면 열 때 잡은 장수·도시 포인터를 믿을 수 없으니 옮기지 않는다.
+      std::uint64_t now = 0;
+      {
+        std::lock_guard lock(native_ui_mutex);
+        now = game_publication.epoch;
+      }
+      if (now == night_work->epoch) {
+        apply_night_work_orders();
+      } else {
+        night_work->stale = true;
+        log_trait(std::format(L"야간 평정: 세션이 바뀜({} → {}), 임무 반영을 건너뜀", night_work->epoch, now));
+      }
       force_work_state(machine, 10);
     } else if (id == 9) {
       force_work_state(machine, 10);
@@ -178,8 +196,12 @@ void tick_night_work() {
   reinterpret_cast<void (*)(void *, void *, void *)>(methods[3])(phase, native_field<void *>(app, 0x190), app);
   reinterpret_cast<void (*)(void *, int)>(methods[0])(phase, 1);
   const bool applied = night_work->applied;
+  const bool stale = night_work->stale;
   log_trait(std::format(L"야간 평정: 끝, 반영 {}", applied));
   night_work.reset();
+  // 세션이 바뀌면 모드 쪽 닫기 요청은 세션 검사에서 거절된다. 여기서 직접 방을 닫는다.
+  if (stale)
+    close_council_room();
   dispatch_mod_event(Event::NightWorkClosed, applied ? 1 : 0);
 }
 
