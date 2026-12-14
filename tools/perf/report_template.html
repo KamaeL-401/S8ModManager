@@ -59,34 +59,39 @@ th{color:var(--ink2);font-weight:600}
 <p class="note" style="margin-top:10px">사용자 스택 없이 커널 스택만 남은 표본(평정 켬 4만 8천 개)도 같은 호출로 판정: 가장 많은 커널 경로 <code>c31d75 → c32ae0 → e5a3b2 → 3ccd65</code> 가 <code>VirtualQuery</code> 표본과 같음(스택 있음 5,814 중 2,757 · 없음 48,067 중 23,143).
 결과: 치트 켬일 때 평균 0.3~0.55 코어, 게임 CPU 의 16.5~22.3%.</p></div>
 
+<h2>우리 쪽 수정: 자기 메모리 읽기 (<code>pungun-next</code> 11ea106)</h2>
+<div class="panel pad"><p class="note" style="margin:0">src/scripting 의 <code>ReadProcessMemory(GetCurrentProcess(), …)</code> 를 예외 처리 읽기 <code>read_self</code> 로 바꿈(충돌 기록·코드 덮어쓰기는 제외).
+평정 구간·치트 켬: 우리 네이티브 몫 <b>3.13% → 0.64%</b>, 그 가운데 <code>ReadProcessMemory</code> 몫 <b>1.29% → 0%</b>. 남은 큰 것은 훅 설치 때 스레드 목록 훑기(<code>hook.c:312</code>, <code>code_patch.cpp:284</code>, 주로 시작 구간).</p></div>
+
 <div id="sections"></div>
 </main>
 <script>
 const D=/*DATA*/null;
 const G=D.groups,COL=G.map((_,i)=>getComputedStyle(document.documentElement).getPropertyValue(`--g${i}`).trim());
-const MODE={off:"치트 끔",on:"치트 켬"};
+const MODE={off:"치트 끔",on:"치트 켬",fixed:"치트 켬 · 우리 읽기 수정 뒤"};
+const MODES=["off","on","fixed"];
 const DIG="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 function decode(s){const o=[];for(let i=0;i<s.length;i++){const c=s[i];if(c==="~"){o.push(DIG.indexOf(s[i+1])*3844+DIG.indexOf(s[i+2])*62+DIG.indexOf(s[i+3]));i+=3}else o.push(DIG.indexOf(c))}return o}
 const pc=(n,t)=>(100*n/t).toFixed(1)+"%";
 
 // 요약 표
 {const r=[`<tr><th class="l">구간</th><th>길이</th><th>평균 코어</th>${G.slice(0,5).map(g=>`<th>${g}</th>`).join("")}<th>틀 가운데값</th><th>99%</th><th>33ms 넘는 틀</th><th>100ms 넘는 틀</th></tr>`];
-for(const k in D.sections){const s=D.sections[k];for(const m of ["off","on"]){const x=s.runs[m];if(!x)continue;const t=x.stats;
+for(const k in D.sections){const s=D.sections[k];for(const m of MODES){const x=s.runs[m];if(!x)continue;const t=x.stats;
 r.push(`<tr><td>${s.title} · ${MODE[m]}</td><td>${t.duration}초</td><td>${t.cores}</td>${G.slice(0,5).map(g=>`<td${g==="통합 치트"&&x.totals[g]?' class="cheat"':""}>${pc(x.totals[g],x.total_samples)}</td>`).join("")}<td>${t.median}ms</td><td>${t.p99}ms</td><td>${t.over33}</td><td>${t.over100}</td></tr>`)}}
 document.getElementById("stats").innerHTML=r.join("")}
 
 // 커널 진입 표: 켬 기록 기준, 끔 기록 같은 줄과 나란히
-{const r=[`<tr><th class="l">구간</th><th class="l">호출자</th><th class="l">부른 위치</th><th class="l">부른 시스템 함수</th><th>치트 끔</th><th>치트 켬</th></tr>`];
+{const r=[`<tr><th class="l">구간</th><th class="l">호출자</th><th class="l">부른 위치</th><th class="l">부른 시스템 함수</th><th>치트 끔</th><th>치트 켬</th><th>수정 뒤</th></tr>`];
 for(const k in D.sections){const s=D.sections[k];if(!s.runs.on)continue;const off=s.runs.off;
-const keyOf=e=>e.caller+"|"+e.where+"|"+e.api;const offMap=new Map((off?off.entries:[]).map(e=>[keyOf(e),e.samples]));
+const keyOf=e=>e.caller+"|"+e.where.replace(/스레드 \d+/,"스레드")+"|"+e.api;const offMap=new Map((off?off.entries:[]).map(e=>[keyOf(e),e.samples]));const fx=s.runs.fixed;const fxMap=new Map((fx?fx.entries:[]).map(e=>[keyOf(e),e.samples]));
 s.runs.on.entries.slice(0,8).forEach((e,i)=>{const o=offMap.get(keyOf(e));
-r.push(`<tr><td>${i?"":s.title}</td><td class="l${e.caller==="통합 치트"?" cheat":""}">${e.caller}</td><td class="l">${e.where}</td><td class="l">${e.api}</td><td>${o&&off?pc(o,off.total_samples):"–"}</td><td>${pc(e.samples,s.runs.on.total_samples)}</td></tr>`)})}
+r.push(`<tr><td>${i?"":s.title}</td><td class="l${e.caller==="통합 치트"?" cheat":""}">${e.caller}</td><td class="l">${e.where}</td><td class="l">${e.api}</td><td>${o&&off?pc(o,off.total_samples):"–"}</td><td>${pc(e.samples,s.runs.on.total_samples)}</td><td>${fx?(fxMap.has(keyOf(e))?pc(fxMap.get(keyOf(e)),fx.total_samples):"목록 밖"):"–"}</td></tr>`)})}
 document.getElementById("entries").innerHTML=r.join("")}
 
 // 프로파일러 꼴 그래프
 const host=document.getElementById("sections");
 for(const k in D.sections){const s=D.sections[k];const h=document.createElement("h2");h.textContent=s.title;host.appendChild(h);
-for(const m of ["off","on"])if(s.runs[m])profiler(host,`${s.title} · ${MODE[m]}`,s.runs[m])}
+for(const m of MODES)if(s.runs[m])profiler(host,`${s.title} · ${MODE[m]}`,s.runs[m])}
 
 function profiler(parent,title,run){
 const frame=decode(run.frame),series={main:G.map(g=>decode(run.main[g])),all:G.map(g=>decode(run.all[g]))};

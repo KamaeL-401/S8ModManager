@@ -1,7 +1,7 @@
 """out/perf/*.json 측정 결과를 유니티 프로파일러 꼴 그래프 한 장짜리 HTML 로 묶는다.
 
 사용: python tools/perf/build_report.py out/perf out/perf/report.html
-같은 구간 이름에 -off / -on 짝이 있으면 나란히 그린다.
+같은 구간 이름에 -off / -on / -fixed(우리 쪽 수정 뒤, 치트 켬) 가 있으면 나란히 그린다.
 """
 import json
 import statistics
@@ -59,7 +59,7 @@ def main() -> None:
     data = {}
     for key, title in SECTIONS.items():
         runs = {}
-        for mode in ("off", "on"):
+        for mode in ("off", "on", "fixed"):
             f = src / f"{key}-{mode}.json"
             if f.exists():
                 runs[mode] = summarize(json.loads(f.read_text(encoding="utf-8")))
