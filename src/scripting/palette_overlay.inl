@@ -804,6 +804,7 @@ HRESULT STDMETHODCALLTYPE palette_present(IDXGISwapChain *chain, UINT interval, 
   }
   if (palette.open.load(std::memory_order_acquire))
     draw_palette(chain);
+  kick_map_prepare(chain);
   auto *previous_chain = std::exchange(cheat_palette::present_chain, chain);
   const auto result = reinterpret_cast<PresentFunction>(palette.hook.original)(chain, interval, flags);
   cheat_palette::present_chain = previous_chain;

@@ -136,6 +136,8 @@ bool facility_closed_at_dawn(int facility) { return facility != 8 && facility !=
 
 // 밤에 막는 명령: 외출, 내정 수치를 올리는 상업(80)·보수(81)·치안(82)·기술(83). 개간(79)은 농촌째 막힌다.
 const wchar_t *night_blocked_command_reason(int command) {
+  if (command == city_outing_command && outing_blocked_by_campaign)
+    return L"전역 지방에서는 외출할 수 없습니다.";
   if (!city_facilities_at_night())
     return nullptr;
   if (command == city_outing_command)
@@ -153,6 +155,10 @@ ui_detail::Hook city_command_enabled_hook{};
 // Both command-list construction and reopening call this button override. Its disabled
 // branch clears the input flag and applies the game's disabled caption palette (0x35).
 std::uintptr_t native_city_command_enabled(void *button, int enabled) {
+  if (native_field<std::uint16_t>(button, 0x288) == city_outing_command) {
+    outing_blocked_by_campaign = false;
+    dispatch_mod_event(Event::OutingBlockQuery, 0);
+  }
   if (enabled && night_blocked_command_reason(native_field<std::uint16_t>(button, 0x288)))
     enabled = 0;
   return reinterpret_cast<std::uintptr_t (*)(void *, int)>(city_command_enabled_hook.original)(button, enabled);

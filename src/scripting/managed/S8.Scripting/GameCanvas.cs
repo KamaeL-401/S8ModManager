@@ -4,7 +4,7 @@ namespace S8.Scripting;
 
 public sealed unsafe class GameCanvas
 {
-    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace }
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace, PrepareMapView, SetOutingBlocked }
 
     public int Owner { get; } = Native.NewUiId();
 
@@ -327,6 +327,22 @@ public sealed unsafe class GameCanvas
         MemoryMarshal.AsBytes(path.AsSpan()).CopyTo(request.AsSpan(offset + vertexShader.Length + pixelShader.Length));
         fixed (byte* data = request)
             return checked((int)Call(Command.StartMapView, data, request.Length));
+    }
+
+    /// Asks the native side to build the map file's textures and buffers on a worker thread ahead of time, so
+    /// StartMapView does not stall the game. Needs no open canvas; StartMapView builds them itself if not ready.
+    public static void PrepareMapView(string path)
+    {
+        string text = path + '\0';
+        fixed (char* data = text)
+            Native.Call(Operation.Canvas, 1, (long)Command.PrepareMapView, data, checked((uint)(text.Length * sizeof(char))));
+    }
+
+    /// Answers OutingBlockQuery: greys out the gate's 「외출」 and shows the campaign reason on hover. Needs no open canvas.
+    public static void SetOutingBlocked(bool blocked)
+    {
+        int value = blocked ? 1 : 0;
+        Native.Call(Operation.Canvas, 1, (long)Command.SetOutingBlocked, &value, sizeof(int));
     }
 
     /// Average time between map frames, in microseconds (-1 when no map is drawn).

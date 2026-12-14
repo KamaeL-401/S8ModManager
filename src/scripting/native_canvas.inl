@@ -644,9 +644,27 @@ void reserve_canvas_nodes(void *layout) {
     reinterpret_cast<void (*)(void *, std::size_t)>(table[0x60 / 8])(nodes, count + margin - capacity);
 }
 
+// 전역 지방이라 외출을 막는지. 성문 메뉴를 만들 때 모드에 묻고(OutingBlockQuery), 마우스 올림·누름은 이 값을 쓴다.
+bool outing_blocked_by_campaign = false;
+
 std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *data, std::uint32_t bytes) {
   if (!target || target > INT_MAX)
     return -1;
+  // 46 = OutingBlockQuery 의 답: 외출을 막는다(int 1) / 연다(0). 화면이 없어도 된다.
+  if (command == 46) {
+    if (!data || bytes != sizeof(int))
+      return -1;
+    outing_blocked_by_campaign = *static_cast<const int *>(data) != 0;
+    return 0;
+  }
+  // 45 = 외출 지도 자원을 미리 만들어 두라는 부탁(지도 파일 경로, UTF-16, 끝 0 포함). 화면이 없어도 된다.
+  if (command == 45) {
+    if (!data || bytes < 2 * sizeof(wchar_t) || bytes % sizeof(wchar_t) ||
+        static_cast<const wchar_t *>(data)[bytes / sizeof(wchar_t) - 1])
+      return -1;
+    request_map_prepare(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t) - 1));
+    return 0;
+  }
   if (command == 0) {
     if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) < 1 ||
                             *static_cast<int *>(data) > 6))

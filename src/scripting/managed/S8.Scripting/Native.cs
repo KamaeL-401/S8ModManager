@@ -106,7 +106,9 @@ public enum ScriptEvent
     PresentCompleted,
     // 야간 평정의 임무명령 창이 닫혔다(night_work_decide.inl). value 1 = 결과를 반영함.
     NightWorkClosed,
-    ForceDetailsRequested
+    ForceDetailsRequested,
+    // Asked while the gate menu builds 「외출」. Call GameCanvas.SetOutingBlocked(true) to grey it out.
+    OutingBlockQuery
 }
 
 internal enum Operation

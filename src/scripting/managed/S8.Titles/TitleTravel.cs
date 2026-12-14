@@ -38,12 +38,29 @@ public sealed partial class TitleMod
     private (int Button, int Label)[] travelPlaceNodes = [], travelRecentNodes = [];
     private Dictionary<int, (int Node, int Plain, int Lit)> travelButtons = [];
 
+    private string TravelMapPath => Path.Combine(Context.ModDirectory, "map-test", "campaign.s8map");
+
+    // 지도 텍스처·버퍼를 일꾼 스레드에서 미리 만들어 둔다. 외출할 때 주 스레드에서 만들면 2초 넘게 멈췄다.
+    private void PrepareTravelMap()
+    {
+        if (File.Exists(TravelMapPath)) GameCanvas.PrepareMapView(TravelMapPath);
+    }
+
     private bool HandleMapViewEvent(ScriptEvent kind, int owner, int value)
     {
+        // 전역 지방 도시에서는 성문 「외출」을 흐리게 하고 마우스를 올리면 까닭을 보인다(city_facility_sites.inl).
+        if (kind == ScriptEvent.OutingBlockQuery)
+        {
+            if (World.SessionId != 0 && ProtagonistCity() is { } city && InCampaignRegion(city))
+                GameCanvas.SetOutingBlocked(true);
+            return true;
+        }
         if (kind == ScriptEvent.OutingMapRequested)
         {
-            var path = Path.Combine(Context.ModDirectory, "map-test", "campaign.s8map");
+            var path = TravelMapPath;
             if (!File.Exists(path)) return false;
+            // 성문 메뉴에서 이미 흐리게 막지만, 다른 길로 들어와도 지도는 열지 않는다(외출 모드가 있던 도시로 돌려보낸다).
+            if (InCampaignRegion(owner)) return true;
             var canvas = new GameCanvas();
             canvas.OpenHidden();
             mapViewCanvas = canvas;
@@ -73,7 +90,11 @@ public sealed partial class TitleMod
         if (mapViewCanvas is not { } view || view.Owner != owner) return false;
         if (kind == ScriptEvent.Select) HighlightTravelButton(view, value);
         else if (kind == ScriptEvent.Click) ClickTravelScreen(view, value);
-        else if (kind == ScriptEvent.Closing) mapViewCanvas = null;
+        else if (kind == ScriptEvent.Closing)
+        {
+            mapViewCanvas = null;
+            PrepareTravelMap(); // 다음 외출용
+        }
         return true;
     }
 

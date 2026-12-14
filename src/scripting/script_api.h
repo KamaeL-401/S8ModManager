@@ -142,7 +142,9 @@ namespace s8::scripting {
     PresentCompleted,
     // 야간 평정의 임무명령 창이 닫혔다(night_work_decide.inl). value 1 = 결과를 반영함.
     NightWorkClosed,
-    ForceDetailsRequested
+    ForceDetailsRequested,
+    // 성문 메뉴의 「외출」을 만들 때 묻는다. 막아야 하면 모드가 캔버스 46 번 명령으로 알린다(전역 지방).
+    OutingBlockQuery
   };
   enum class Operation : int {
     ShowDialog,

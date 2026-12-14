@@ -42,6 +42,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <thread>
+#include <condition_variable>
 #include <chrono>
 #include <cmath>
 #include <span>

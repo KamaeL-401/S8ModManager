@@ -104,15 +104,28 @@ struct MappedFile {
 
 #include "map_battle_environment.inl"
 
-// 0 이면 성공, 아니면 실패한 단계 번호.
-int start_map_view(void *marker_texture, const wchar_t *path, std::span<const std::byte> vertex_code,
-                   std::span<const std::byte> pixel_code) {
-  using namespace map_view_detail;
-  constexpr UINT width = 1920, height = 1080, vertex_stride = 32, instance_stride = 48;
-  const MappedFile file(path);
+namespace map_view_detail {
+// 장치만 쓰는 무거운 준비(파일·텍스처·버퍼·전장 환경). 즉시 문맥을 안 쓰므로 일꾼 스레드에서 미리 만들 수 있다.
+// 외출할 때 이것을 주 스레드에서 만들면 2초 넘게 멈췄다(ETW 측정, 12-14).
+struct MapAssets {
+  std::wstring path;
+  std::unique_ptr<MappedFile> file;
+  Header header{};
+  std::vector<ComPtr<ID3D11ShaderResourceView>> textures, leaf_materials;
+  const std::byte *materials{}, *draws{}, *bounds{}, *far_trees{}, *instances{};
+  ComPtr<ID3D11Buffer> vertex_buffer, index_buffer, instance_buffer;
+  std::shared_ptr<BattleMapEnvironment> environment;
+};
+
+// 0 이면 성공, 아니면 실패한 단계 번호(start_map_view 와 같은 번호).
+int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &assets) {
+  constexpr UINT vertex_stride = 32, instance_stride = 48;
+  assets.path = path;
+  assets.file = std::make_unique<MappedFile>(path);
+  const auto &file = *assets.file;
   if (file.size < sizeof(Header))
     return 1;
-  Header header;
+  auto &header = assets.header;
   std::memcpy(&header, file.data, sizeof(header));
   if (std::memcmp(header.magic, "S8MP", 4) || header.version < 1 || header.version > 4 || !header.vertices || !header.indices ||
       !header.instances || !header.draws || !header.materials || header.textures > 4096)
@@ -126,20 +139,13 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     return at;
   };
 
-  auto output = std::make_shared<MapViewOutput>();
-  output->marker = native_field<ID3D11ShaderResourceView *>(marker_texture, 0x08);
-  output->marker_srgb = native_field<ID3D11ShaderResourceView *>(marker_texture, 0x10);
-  if (!output->marker)
-    return 3;
-  ComPtr<ID3D11Device> device;
-  output->marker->GetDevice(&device);
-  device->GetImmediateContext(&output->context);
   if (header.version >= 2) {
-    output->environment=std::make_shared<BattleMapEnvironment>();
-    if (!output->environment->load(device.Get(),std::filesystem::path(path).parent_path())) return 14;
+    assets.environment=std::make_shared<BattleMapEnvironment>();
+    if (!assets.environment->load(device,std::filesystem::path(path).parent_path())) return 14;
   }
 
-  std::vector<ComPtr<ID3D11ShaderResourceView>> textures(header.textures);
+  auto &textures = assets.textures;
+  textures.resize(header.textures);
   std::vector<std::span<const std::byte>> base_levels;
   base_levels.reserve(header.textures);
   for (auto &view : textures) {
@@ -177,23 +183,147 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       return 5;
   }
 
-  const auto *materials = take(std::uint64_t{header.materials} * sizeof(Material));
-  const auto *draws = take(std::uint64_t{header.draws} * sizeof(Draw));
+  assets.materials = take(std::uint64_t{header.materials} * sizeof(Material));
+  assets.draws = take(std::uint64_t{header.draws} * sizeof(Draw));
   // 판 3 은 그리기마다 구역 범위를 갖는다(tools/map-view/pack_map.py).
-  const auto *bounds = header.version >= 3 ? take(std::uint64_t{header.draws} * 24) : nullptr;
+  assets.bounds = header.version >= 3 ? take(std::uint64_t{header.draws} * 24) : nullptr;
   // 판 4 는 가벼운 나무를 더한다(tools/map-view/far_trees.py).
-  const auto *far_trees = header.version == 4 ? take(std::uint64_t{header.draws} * 24) : nullptr;
+  assets.far_trees = header.version == 4 ? take(std::uint64_t{header.draws} * 24) : nullptr;
   const auto vertex_bytes = std::uint64_t{header.vertices} * vertex_stride;
   const auto index_bytes = std::uint64_t{header.indices} * sizeof(std::uint32_t);
   const auto instance_bytes = std::uint64_t{header.instances} * instance_stride;
   const auto *vertices = take(vertex_bytes);
   const auto *indices = take(index_bytes);
   const auto *instances = take(instance_bytes);
-  if (!materials || !draws || (header.version >= 3 && !bounds) ||
-      (header.version == 4 && !far_trees) || !vertices || !indices || !instances || offset != file.size ||
+  const auto *materials = assets.materials;
+  if (!materials || !assets.draws || (header.version >= 3 && !assets.bounds) ||
+      (header.version == 4 && !assets.far_trees) || !vertices || !indices || !instances || offset != file.size ||
       vertex_bytes > UINT_MAX || index_bytes > UINT_MAX || instance_bytes > UINT_MAX)
     return 6;
+  assets.instances = instances;
 
+  auto &vertex_buffer = assets.vertex_buffer, &index_buffer = assets.index_buffer, &instance_buffer = assets.instance_buffer;
+  const D3D11_BUFFER_DESC vertex_desc{static_cast<UINT>(vertex_bytes), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
+  const D3D11_BUFFER_DESC index_desc{static_cast<UINT>(index_bytes), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
+  const D3D11_BUFFER_DESC instance_desc{static_cast<UINT>(instance_bytes), D3D11_USAGE_IMMUTABLE,
+                                        D3D11_BIND_VERTEX_BUFFER};
+  const D3D11_SUBRESOURCE_DATA vertex_data{vertices}, index_data{indices}, instance_data{instances};
+  if (FAILED(device->CreateBuffer(&vertex_desc, &vertex_data, &vertex_buffer)) ||
+      FAILED(device->CreateBuffer(&index_desc, &index_data, &index_buffer)) ||
+      FAILED(device->CreateBuffer(&instance_desc, &instance_data, &instance_buffer)))
+    return 8;
+  // 잎 재질: 판 2 이상에서 blend 6 이고 그림이 있는 재질이 하나라도 있으면 읽는다.
+  if (assets.environment) {
+    assets.leaf_materials.resize(header.materials);
+    for (std::uint32_t i = 0; i < header.materials; ++i) {
+      Material material;
+      std::memcpy(&material, materials + i * sizeof(Material), sizeof(material));
+      if (material.blend != 6 || material.texture < 0 || material.texture >= static_cast<int>(header.textures))
+        continue;
+      if (!BattleMapEnvironment::loadFoliage(device,std::filesystem::path(path).parent_path(),
+            {materials,size_t(header.materials)*sizeof(Material)},base_levels,assets.leaf_materials)) return 14;
+      break;
+    }
+  }
+  return 0;
+}
+} // namespace map_view_detail
+
+// 미리 만든 지도 자원 한 벌. 한 번 쓰면 비우고, 다음 외출용은 모드가 다시 부탁한다.
+struct PreparedMap {
+  std::mutex lock;
+  std::condition_variable done;
+  std::shared_ptr<map_view_detail::MapAssets> ready;
+  std::wstring wanted;
+  bool working{};
+  std::atomic<bool> pending{};
+} prepared_map;
+
+void request_map_prepare(std::wstring path) {
+  std::scoped_lock lock(prepared_map.lock);
+  if (prepared_map.ready && prepared_map.ready->path == path)
+    return;
+  prepared_map.wanted = std::move(path);
+  prepared_map.pending.store(true, std::memory_order_release);
+}
+
+// Present 훅에서 부른다: 부탁이 있으면 게임 장치로 일꾼 스레드를 띄운다.
+void kick_map_prepare(IDXGISwapChain *chain) {
+  if (!prepared_map.pending.load(std::memory_order_acquire))
+    return;
+  ComPtr<ID3D11Device> device;
+  if (FAILED(chain->GetDevice(IID_PPV_ARGS(&device))))
+    return;
+  std::wstring path;
+  {
+    std::scoped_lock lock(prepared_map.lock);
+    if (prepared_map.working)
+      return;
+    prepared_map.pending.store(false, std::memory_order_relaxed);
+    // 한 스레드 전용 장치면 다른 스레드에서 만들 수 없다: 외출할 때 주 스레드에서 만든다.
+    if (device->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED) {
+      log_background(L"외출 지도 미리 만들기 건너뜀: 한 스레드 전용 장치");
+      return;
+    }
+    path = std::move(prepared_map.wanted);
+    prepared_map.working = true;
+  }
+  std::thread([device, path = std::move(path)] {
+    const auto started = std::chrono::steady_clock::now();
+    auto assets = std::make_shared<map_view_detail::MapAssets>();
+    const int step = map_view_detail::prepare_map_assets(device.Get(), path.c_str(), *assets);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    {
+      std::scoped_lock lock(prepared_map.lock);
+      prepared_map.working = false;
+      if (!step)
+        prepared_map.ready = std::move(assets);
+    }
+    prepared_map.done.notify_all();
+    log_background(step ? L"외출 지도 미리 만들기 실패: 단계 " + std::to_wstring(step)
+                        : L"외출 지도 미리 만듦: " + std::to_wstring(ms) + L"ms");
+  }).detach();
+}
+
+// 만드는 중이면 끝날 때까지 기다린다(처음부터 다시 만드는 것보다 짧다).
+std::shared_ptr<map_view_detail::MapAssets> take_prepared_map(const wchar_t *path) {
+  std::unique_lock lock(prepared_map.lock);
+  prepared_map.done.wait(lock, [] { return !prepared_map.working; });
+  if (!prepared_map.ready || prepared_map.ready->path != path)
+    return nullptr;
+  return std::exchange(prepared_map.ready, nullptr);
+}
+
+// 0 이면 성공, 아니면 실패한 단계 번호.
+int start_map_view(void *marker_texture, const wchar_t *path, std::span<const std::byte> vertex_code,
+                   std::span<const std::byte> pixel_code) {
+  using namespace map_view_detail;
+  constexpr UINT width = 1920, height = 1080, vertex_stride = 32, instance_stride = 48;
+  auto output = std::make_shared<MapViewOutput>();
+  output->marker = native_field<ID3D11ShaderResourceView *>(marker_texture, 0x08);
+  output->marker_srgb = native_field<ID3D11ShaderResourceView *>(marker_texture, 0x10);
+  if (!output->marker)
+    return 3;
+  ComPtr<ID3D11Device> device;
+  output->marker->GetDevice(&device);
+  device->GetImmediateContext(&output->context);
+  auto assets = take_prepared_map(path);
+  if (!assets) {
+    assets = std::make_shared<MapAssets>();
+    if (const int step = prepare_map_assets(device.Get(), path, *assets))
+      return step;
+  }
+  const auto &header = assets->header;
+  output->environment = assets->environment;
+  const auto &textures = assets->textures;
+  const auto &leaf_materials = assets->leaf_materials;
+  const auto *materials = assets->materials, *draws = assets->draws, *bounds = assets->bounds,
+             *far_trees = assets->far_trees, *instances = assets->instances;
+  const auto &vertex_buffer = assets->vertex_buffer, &index_buffer = assets->index_buffer,
+             &instance_buffer = assets->instance_buffer;
+  const D3D11_BUFFER_DESC camera_desc{128, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE};
+  if (FAILED(device->CreateBuffer(&camera_desc, nullptr, &output->camera)))
+    return 8;
   struct MaterialConstants {
     float color[4], other[4], mix[4], flags[4];
   };
@@ -205,8 +335,6 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     ComPtr<ID3D11ShaderResourceView> leafBase;
   };
   std::vector<MaterialState> states(header.materials);
-  std::vector<ComPtr<ID3D11ShaderResourceView>> leaf_materials(header.materials);
-  bool foliage_loaded=false;
   for (std::uint32_t i = 0; i < header.materials; ++i) {
     Material material;
     std::memcpy(&material, materials + i * sizeof(Material), sizeof(material));
@@ -226,12 +354,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     if (material.detail >= 0)
       states[i].views[1] = textures[material.detail].Get();
     if(output->environment && material.blend==6 && states[i].views[0]) {
-      if (!foliage_loaded) {
-        if (!BattleMapEnvironment::loadFoliage(device.Get(),std::filesystem::path(path).parent_path(),
-              {materials,size_t(header.materials)*sizeof(Material)},base_levels,leaf_materials)) return 14;
-        foliage_loaded=true;
-      }
-      states[i].leafBase=leaf_materials[i];
+      states[i].leafBase=i<leaf_materials.size()?leaf_materials[i]:nullptr;
       if (!states[i].leafBase) return 14;
     }
     const D3D11_BUFFER_DESC desc{static_cast<UINT>(sizeof(constants)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_CONSTANT_BUFFER};
@@ -240,18 +363,6 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       return 7;
   }
 
-  ComPtr<ID3D11Buffer> vertex_buffer, index_buffer, instance_buffer;
-  const D3D11_BUFFER_DESC vertex_desc{static_cast<UINT>(vertex_bytes), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
-  const D3D11_BUFFER_DESC index_desc{static_cast<UINT>(index_bytes), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
-  const D3D11_BUFFER_DESC instance_desc{static_cast<UINT>(instance_bytes), D3D11_USAGE_IMMUTABLE,
-                                        D3D11_BIND_VERTEX_BUFFER};
-  const D3D11_BUFFER_DESC camera_desc{128, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE};
-  const D3D11_SUBRESOURCE_DATA vertex_data{vertices}, index_data{indices}, instance_data{instances};
-  if (FAILED(device->CreateBuffer(&vertex_desc, &vertex_data, &vertex_buffer)) ||
-      FAILED(device->CreateBuffer(&index_desc, &index_data, &index_buffer)) ||
-      FAILED(device->CreateBuffer(&instance_desc, &instance_data, &instance_buffer)) ||
-      FAILED(device->CreateBuffer(&camera_desc, nullptr, &output->camera)))
-    return 8;
 
   ComPtr<ID3D11VertexShader> vertex_shader;
   ComPtr<ID3D11PixelShader> pixel_shader;
