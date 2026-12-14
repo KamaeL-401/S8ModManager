@@ -4,113 +4,106 @@
 <meta charset="utf-8">
 <title>삼국지8 리메이크 성능 측정 (치트 끔/켬)</title>
 <style>
-:root{--bg:#fafafa;--surface:#fff;--ink:#1d1d1d;--ink2:#6b6b6b;--grid:#e6e6e6;
---s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#9a9a9a}
-@media (prefers-color-scheme:dark){:root{--bg:#111;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#2c2c2c;
---s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#7a7a7a}}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Malgun Gothic",system-ui,sans-serif}
-main{max-width:1180px;margin:0 auto;padding:32px 24px 64px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:40px 0 4px}h3{font-size:14px;margin:18px 0 4px;color:var(--ink2);font-weight:600}
-p.note{color:var(--ink2);margin:0 0 12px}
-.card{background:var(--surface);border-radius:10px;padding:16px 18px;box-shadow:0 1px 2px #0001;margin-top:10px}
+:root{--bg:#191919;--panel:#282828;--panel2:#202020;--ink:#e4e4e4;--ink2:#9c9c9c;--grid:#3a3a3a;--sel:#ffffff;
+--g0:#338ced;--g1:#e76624;--g2:#00a888;--g3:#9887ef;--g4:#d28e05;--g5:#e24d8b;--g6:#0aac23;--g7:#7a7a7a;--g8:#5a5a5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 "Malgun Gothic",system-ui,sans-serif}
+main{max-width:1320px;margin:0 auto;padding:28px 20px 64px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:36px 0 6px}
+p.note{color:var(--ink2);margin:0 0 10px}
+.panel{background:var(--panel);border:1px solid #111;border-radius:4px;margin-top:8px}
+.bar{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--panel2);border-bottom:1px solid #111;font-weight:600}
+.bar .sp{flex:1}
+button{background:#3a3a3a;color:var(--ink);border:1px solid #111;border-radius:3px;padding:2px 10px;font:inherit;cursor:pointer}
+button.on{background:#46607c}
+button:focus-visible{outline:2px solid var(--g0);outline-offset:1px}
+.prof{display:grid;grid-template-columns:230px 1fr}
+.legend{padding:8px 10px;border-right:1px solid #111;font-variant-numeric:tabular-nums}
+.legend div{display:flex;align-items:center;gap:7px;padding:2px 0;cursor:pointer;user-select:none}
+.legend div.off{opacity:.35}
+.legend i{width:11px;height:11px;border-radius:2px;flex:none}
+.legend b{margin-left:auto;font-weight:400;color:var(--ink2)}
+.legend .head{color:var(--ink2);cursor:default;border-bottom:1px solid var(--grid);margin-bottom:4px;padding-bottom:4px}
+canvas{display:block;width:100%;height:220px;cursor:crosshair}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--grid)}th:first-child,td:first-child{text-align:left}
+th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--grid)}th:first-child,td:first-child,td.l,th.l{text-align:left}
 th{color:var(--ink2);font-weight:600}
-.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0}
-.legend span{display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
-.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
-svg{display:block;width:100%;height:auto;overflow:visible}
-svg text{fill:var(--ink2);font-size:11px}
-.grid line{stroke:var(--grid)}
-#tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--grid);border-radius:8px;
-padding:6px 10px;font-size:12px;box-shadow:0 4px 12px #0003;display:none;white-space:nowrap;font-variant-numeric:tabular-nums}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cheat{color:var(--g1);font-weight:600}
+.pad{padding:10px 12px}
 </style>
 </head>
 <body>
 <main>
 <h1>성능 측정 결과: 통합 치트 끔 / 켬</h1>
-<p class="note">ETW 표본 1밀리초 간격, 0.25초 묶음. 화면 갱신 간격은 DXGI 「Present」 사건 사이 시간. 2026-12-14, 새 xinput1_4.dll 판.</p>
+<p class="note">ETW 표본 1밀리초 간격(표본 1개 = CPU 1밀리초). 표본마다 스택을 훑어 커널·ntdll·KernelBase 를 건너뛴 첫 모듈을 「호출자」로 셈 → 커널 안에서 잡힌 시간도 그 커널 진입을 부른 모듈 몫.
+스택에 사용자 영역이 없는 표본은 같은 스레드의 나머지 표본이 90% 넘게 한 무리면 그 무리 몫(치트 스레드가 이 경우).</p>
 
-<h2>요약 수치</h2>
-<div class="card"><table id="stats"></table></div>
+<h2>요약</h2>
+<div class="panel pad"><table id="stats"></table></div>
 
-<h2>무리별 CPU 비중</h2>
-<p class="note">게임 프로세스 표본 전체를 100으로 본 비중.</p>
-<div class="card"><div class="legend" id="lg1"></div><svg id="share"></svg></div>
+<h2>커널 진입 원인 (호출자 → 부른 시스템 함수)</h2>
+<p class="note">잎이 커널·시스템 dll 인 표본만. 비율은 그 기록의 게임 프로세스 전체 표본 대비.</p>
+<div class="panel pad"><table id="entries"></table></div>
 
 <div id="sections"></div>
 </main>
-<div id="tip"></div>
 <script>
 const D=/*DATA*/null;
-const COL=D.groups.map((_,i)=>`var(--s${i+1})`);
-const MODE={off:"치트 끔",on:"치트 켬"},MCOL={off:"var(--s1)",on:"var(--s2)"};
-const NS="http://www.w3.org/2000/svg",tip=document.getElementById("tip");
-const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
-const showTip=(ev,html)=>{tip.innerHTML=html;tip.style.display="block";tip.style.left=Math.min(ev.clientX+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=ev.clientY+14+"px"};
-const hideTip=()=>tip.style.display="none";
-const legend=(id,items)=>{document.getElementById(id).innerHTML=items.map(([n,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join("")};
+const G=D.groups,COL=G.map((_,i)=>getComputedStyle(document.documentElement).getPropertyValue(`--g${i}`).trim());
+const MODE={off:"치트 끔",on:"치트 켬"};
+const DIG="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function decode(s){const o=[];for(let i=0;i<s.length;i++){const c=s[i];if(c==="~"){o.push(DIG.indexOf(s[i+1])*3844+DIG.indexOf(s[i+2])*62+DIG.indexOf(s[i+3]));i+=3}else o.push(DIG.indexOf(c))}return o}
+const pc=(n,t)=>(100*n/t).toFixed(1)+"%";
 
 // 요약 표
-const rows=[];for(const k in D.sections){const s=D.sections[k];for(const m of ["off","on"]){const r=s.runs[m];if(!r)continue;const t=r.stats;
-rows.push(`<tr><td>${s.title} · ${MODE[m]}</td><td>${t.duration}초</td><td>${t.cores}</td><td>${t.median}</td><td>${t.p95}</td><td>${t.p99}</td><td>${t.max}</td><td>${t.over33}</td><td>${t.over100}</td></tr>`)}}
-document.getElementById("stats").innerHTML=`<tr><th>구간</th><th>길이</th><th>평균 코어 수</th><th>틀 가운데값(ms)</th><th>95%(ms)</th><th>99%(ms)</th><th>최대(ms)</th><th>33ms 넘는 틀</th><th>100ms 넘는 틀</th></tr>`+rows.join("");
+{const r=[`<tr><th class="l">구간</th><th>길이</th><th>평균 코어</th>${G.slice(0,5).map(g=>`<th>${g}</th>`).join("")}<th>틀 가운데값</th><th>99%</th><th>33ms 넘는 틀</th><th>100ms 넘는 틀</th></tr>`];
+for(const k in D.sections){const s=D.sections[k];for(const m of ["off","on"]){const x=s.runs[m];if(!x)continue;const t=x.stats;
+r.push(`<tr><td>${s.title} · ${MODE[m]}</td><td>${t.duration}초</td><td>${t.cores}</td>${G.slice(0,5).map(g=>`<td${g==="통합 치트"&&x.totals[g]?' class="cheat"':""}>${pc(x.totals[g],x.total_samples)}</td>`).join("")}<td>${t.median}ms</td><td>${t.p99}ms</td><td>${t.over33}</td><td>${t.over100}</td></tr>`)}}
+document.getElementById("stats").innerHTML=r.join("")}
 
-// 비중 막대
-legend("lg1",D.groups.map((g,i)=>[g,COL[i]]));
-(()=>{const svg=document.getElementById("share"),W=1100,L=210,R=20,H=30,G=10;const list=[];
-for(const k in D.sections)for(const m of ["off","on"])if(D.sections[k].runs[m])list.push([D.sections[k].title+" · "+MODE[m],D.sections[k].runs[m].totals]);
-svg.setAttribute("viewBox",`0 0 ${W} ${list.length*(H+G)+20}`);
-list.forEach(([name,tot],i)=>{const y=i*(H+G);const sum=Object.values(tot).reduce((a,b)=>a+b,0);let x=L;
-el("text",{x:L-8,y:y+H/2+4,"text-anchor":"end"},svg).textContent=name;
-D.groups.forEach((g,gi)=>{const w=(W-L-R)*tot[g]/sum;if(w<=0)return;const r=el("rect",{x:x,y:y,width:Math.max(0,w-2),height:H,rx:3,fill:COL[gi]},svg);
-const p=(100*tot[g]/sum).toFixed(1);r.onmousemove=ev=>showTip(ev,`<b>${name}</b><br>${g}: ${p}% (${(tot[g]/1000).toFixed(1)}초)`);r.onmouseleave=hideTip;
-if(w>44)el("text",{x:x+w/2-1,y:y+H/2+4,"text-anchor":"middle",style:"fill:#fff;font-weight:600"},svg).textContent=p+"%";x+=w})})})();
+// 커널 진입 표: 켬 기록 기준, 끔 기록 같은 줄과 나란히
+{const r=[`<tr><th class="l">구간</th><th class="l">호출자</th><th class="l">부른 위치</th><th class="l">부른 시스템 함수</th><th>치트 끔</th><th>치트 켬</th></tr>`];
+for(const k in D.sections){const s=D.sections[k];if(!s.runs.on)continue;const off=s.runs.off;
+const keyOf=e=>e.caller+"|"+e.where+"|"+e.api;const offMap=new Map((off?off.entries:[]).map(e=>[keyOf(e),e.samples]));
+s.runs.on.entries.slice(0,8).forEach((e,i)=>{const o=offMap.get(keyOf(e));
+r.push(`<tr><td>${i?"":s.title}</td><td class="l${e.caller==="통합 치트"?" cheat":""}">${e.caller}</td><td class="l">${e.where}</td><td class="l">${e.api}</td><td>${o&&off?pc(o,off.total_samples):"–"}</td><td>${pc(e.samples,s.runs.on.total_samples)}</td></tr>`)})}
+document.getElementById("entries").innerHTML=r.join("")}
 
-// 구간별
+// 프로파일러 꼴 그래프
 const host=document.getElementById("sections");
-for(const k in D.sections){const s=D.sections[k];const div=document.createElement("div");
-div.innerHTML=`<h2>${s.title}</h2><div class="card"><h3>화면 갱신 간격, 0.1초마다 가장 긴 틀 (100ms 위는 잘려서 점으로)</h3><div class="legend" id="lgf-${k}"></div><svg id="ft-${k}"></svg></div>
-<div class="card"><h3>무리별 CPU 사용 (코어 수, 0.25초 묶음)</h3><div class="two"><div><h3>${MODE.off}</h3><svg id="cpu-${k}-off"></svg></div><div><h3>${MODE.on}</h3><svg id="cpu-${k}-on"></svg></div></div></div>`;
-host.appendChild(div);
-legend("lgf-"+k,Object.keys(s.runs).map(m=>[MODE[m],MCOL[m]]));
-frameChart(document.getElementById("ft-"+k),s.runs);
-const maxC=Math.max(...["off","on"].flatMap(m=>s.runs[m]?s.runs[m].cpu.map(b=>D.groups.reduce((a,g)=>a+b[g],0)/250):[0]));
-for(const m of ["off","on"])if(s.runs[m])cpuChart(document.getElementById(`cpu-${k}-${m}`),s.runs[m].cpu,Math.ceil(maxC));}
+for(const k in D.sections){const s=D.sections[k];const h=document.createElement("h2");h.textContent=s.title;host.appendChild(h);
+for(const m of ["off","on"])if(s.runs[m])profiler(host,`${s.title} · ${MODE[m]}`,s.runs[m])}
 
-function axes(svg,W,H,L,B,xmax,ymax,yticks,yfmt){const g=el("g",{class:"grid"},svg);
-yticks.forEach(v=>{const y=H-B-(H-B-10)*v/ymax;el("line",{x1:L,x2:W,y1:y,y2:y},g);el("text",{x:L-6,y:y+4,"text-anchor":"end"},svg).textContent=yfmt(v)});
-const raw=xmax/(W/70),step=[1,2,5,10,20,30,60].find(s=>s>=raw)||60;for(let t=0;t<=xmax;t+=step){const x=L+(W-L)*t/xmax;el("text",{x:x,y:H-B+16,"text-anchor":"middle"},svg).textContent=t+"초"}}
-
-function frameChart(svg,runs){const W=1100,H=260,L=44,B=24,CAP=100;
-const xmax=Math.max(...Object.values(runs).map(r=>r.frames.length?r.frames[r.frames.length-1][0]:0));
-svg.setAttribute("viewBox",`0 0 ${W} ${H}`);axes(svg,W,H,L,B,xmax,CAP,[0,16.7,33.3,50,100],v=>v.toFixed(v%1?1:0));
-const X=t=>L+(W-L)*t/xmax,Y=f=>H-B-(H-B-10)*Math.min(f,CAP)/CAP;
-for(const m of ["off","on"]){const r=runs[m];if(!r)continue;
-el("path",{d:r.frames.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(""),fill:"none",stroke:MCOL[m],"stroke-width":1.2,"stroke-opacity":.85},svg);
-r.frames.filter(p=>p[1]>CAP).forEach(p=>el("circle",{cx:X(p[0]),cy:Y(CAP),r:4,fill:MCOL[m],stroke:"var(--surface)","stroke-width":2},svg))}
-const cross=el("line",{y1:10,y2:H-B,stroke:"var(--ink2)","stroke-dasharray":"3 3",visibility:"hidden"},svg);
-const hit=el("rect",{x:L,y:0,width:W-L,height:H-B,fill:"transparent"},svg);
-hit.onmousemove=ev=>{const b=svg.getBoundingClientRect();const t=((ev.clientX-b.left)*W/b.width-L)/(W-L)*xmax;cross.setAttribute("x1",X(t));cross.setAttribute("x2",X(t));cross.setAttribute("visibility","visible");
-let h=`<b>${t.toFixed(2)}초 부근 가장 긴 틀</b>`;for(const m of ["off","on"]){const r=runs[m];if(!r)continue;const near=r.frames.filter(p=>Math.abs(p[0]-t)<xmax/200);
-const mx=near.length?Math.max(...near.map(p=>p[1])):null;h+=`<br><span style="color:${MCOL[m]}">■</span> ${MODE[m]}: ${mx==null?"–":mx.toFixed(1)+" ms"}`}showTip(ev,h)};
-hit.onmouseleave=()=>{hideTip();cross.setAttribute("visibility","hidden")}}
-
-function cpuChart(svg,cpu,ymax){const W=540,H=220,L=32,B=24;svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
-const t0=cpu[0].t,xmax=cpu[cpu.length-1].t-t0+.25;const ticks=[];for(let v=0;v<=ymax;v++)ticks.push(v);
-axes(svg,W,H,L,B,xmax,ymax,ticks,v=>v);const X=t=>L+(W-L)*(t-t0)/xmax,Y=v=>H-B-(H-B-10)*v/ymax;
-let base=cpu.map(()=>0);
-D.groups.forEach((g,gi)=>{const top=cpu.map((b,i)=>base[i]+b[g]/250);
-const up=cpu.map((b,i)=>X(b.t).toFixed(1)+","+Y(top[i]).toFixed(1)),dn=cpu.map((b,i)=>X(b.t).toFixed(1)+","+Y(base[i]).toFixed(1)).reverse();
-el("path",{d:"M"+up.join("L")+"L"+dn.join("L")+"Z",fill:COL[gi],stroke:"var(--surface)","stroke-width":.6},svg);base=top});
-const cross=el("line",{y1:10,y2:H-B,stroke:"var(--ink2)","stroke-dasharray":"3 3",visibility:"hidden"},svg);
-const hit=el("rect",{x:L,y:0,width:W-L,height:H-B,fill:"transparent"},svg);
-hit.onmousemove=ev=>{const b=svg.getBoundingClientRect();const t=t0+((ev.clientX-b.left)*W/b.width-L)/(W-L)*xmax;
-const bin=cpu.reduce((a,c)=>Math.abs(c.t-t)<Math.abs(a.t-t)?c:a);cross.setAttribute("x1",X(bin.t));cross.setAttribute("x2",X(bin.t));cross.setAttribute("visibility","visible");
-const tot=D.groups.reduce((a,g)=>a+bin[g],0);
-showTip(ev,`<b>${(bin.t-t0).toFixed(2)}초 · 합계 ${(tot/250).toFixed(2)}코어</b>`+D.groups.slice().reverse().map(g=>`<br><span style="color:${COL[D.groups.indexOf(g)]}">■</span> ${g}: ${(bin[g]/250).toFixed(2)}`).join(""))};
-hit.onmouseleave=()=>{hideTip();cross.setAttribute("visibility","hidden")}}
+function profiler(parent,title,run){
+const frame=decode(run.frame),series={main:G.map(g=>decode(run.main[g])),all:G.map(g=>decode(run.all[g]))};
+const n=frame.length,hidden=new Set();let view="main",sel=null;
+const wrap=document.createElement("div");wrap.className="panel";
+wrap.innerHTML=`<div class="bar"><span>CPU 사용 · ${title}</span><span class="sp"></span><button data-v="main" class="on">주 스레드(화면 그리는 스레드)</button><button data-v="all">모든 스레드</button></div>
+<div class="prof"><div class="legend"></div><canvas></canvas></div>`;
+parent.appendChild(wrap);
+const cv=wrap.querySelector("canvas"),lg=wrap.querySelector(".legend");
+wrap.querySelectorAll("button").forEach(b=>b.onclick=()=>{view=b.dataset.v;wrap.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));draw()});
+cv.onmousedown=ev=>{pick(ev);cv.onmousemove=pick};addEventListener("mouseup",()=>cv.onmousemove=null);
+function pick(ev){const b=cv.getBoundingClientRect();const x=ev.clientX-b.left;sel=columns(b.width)[Math.max(0,Math.min(Math.floor(x),Math.floor(b.width)-1))];draw()}
+// 한 픽셀 열에 틀 여러 개가 들어가면 그 가운데 가장 긴 틀을 그린다(끊김이 묻히지 않게).
+function columns(w){const cols=[];const per=n/w;for(let x=0;x<w;x++){const a=Math.floor(x*per),b=Math.max(a+1,Math.floor((x+1)*per));let best=a;for(let i=a;i<b&&i<n;i++)if(frame[i]>frame[best])best=i;cols.push(Math.min(best,n-1))}return cols}
+function legend(){const f=sel;const ser=series[view];
+lg.innerHTML=`<div class="head">${f==null?"틀을 눌러 고르기":`틀 ${f+1} / ${n} · ${frame[f]}ms`}</div>`+G.map((g,i)=>{const v=f==null?null:ser[i][f];
+if(f==null&&!ser[i].some(x=>x))return"";return`<div data-i="${i}" class="${hidden.has(i)?"off":""}"><i style="background:${COL[i]}"></i>${g}<b>${v==null?"":v+"ms"}</b></div>`}).join("");
+lg.querySelectorAll("div[data-i]").forEach(d=>d.onclick=()=>{const i=+d.dataset.i;hidden.has(i)?hidden.delete(i):hidden.add(i);draw()})}
+function draw(){const dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;const c=cv.getContext("2d");c.scale(dpr,dpr);
+const ser=series[view];const ymax=view==="main"?50:100;const Y=v=>h-4-(h-14)*Math.min(v,ymax)/ymax;
+c.fillStyle="#1e1e1e";c.fillRect(0,0,w,h);
+const cols=columns(w);
+cols.forEach((f,x)=>{let acc=0;G.forEach((_,i)=>{if(hidden.has(i))return;const v=ser[i][f];if(!v)return;c.fillStyle=COL[i];c.fillRect(x,Y(acc+v),1,Y(acc)-Y(acc+v));acc+=v})});
+// 틀 시간 윤곽(흰 선)
+c.strokeStyle="rgba(255,255,255,.55)";c.lineWidth=1;c.beginPath();cols.forEach((f,x)=>{const y=Y(frame[f]);x?c.lineTo(x+.5,y):c.moveTo(x+.5,y)});c.stroke();
+c.font="11px Malgun Gothic";[[16.7,"16ms (60FPS)"],[33.3,"33ms (30FPS)"],[66.7,"66ms (15FPS)"]].forEach(([v,t])=>{if(v>ymax)return;const y=Math.round(Y(v))+.5;
+c.strokeStyle="rgba(255,255,255,.18)";c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();c.setLineDash([]);c.fillStyle="#bbb";c.fillText(t,4,y-3)});
+if(view==="all"){c.fillStyle="#bbb";c.fillText("모든 스레드 합: 틀 시간(흰 선)보다 높으면 여러 코어를 쓴 것",w-330,12)}
+if(sel!=null){const x=cols.findIndex(f=>f>=sel);const xx=(x<0?w-1:x)+.5;c.strokeStyle="#fff";c.beginPath();c.moveTo(xx,0);c.lineTo(xx,h);c.stroke()}
+legend()}
+new ResizeObserver(draw).observe(cv)}
 </script>
 </body>
 </html>
