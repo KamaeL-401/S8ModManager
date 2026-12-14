@@ -157,15 +157,35 @@ std::wstring percent_text(const Offer &offer, std::uint64_t done, std::uint64_t 
     return offer.mod.name + L" 받는 중  " + std::to_wstring(done >> 20) + L" / " + std::to_wstring(total >> 20) + L"MB";
 }
 
+// The launcher allows one copy of itself, so the new one starts from a hidden shell after this one is gone.
+bool restart_launcher() {
+    wchar_t exe[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const auto folder = fs::path(exe).parent_path();
+    std::wstring command = L"cmd.exe /d /c ping -n 3 127.0.0.1 >nul & start \"\" /d \"" + folder.wstring() + L"\" \"" +
+                           exe + L"\"";
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, folder.c_str(),
+                        &startup, &process))
+        return false;
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return true;
+}
+
 // Downloads, checks and writes every offer; stops at the first failure (earlier mods stay applied,
-// each one is whole on its own).
-std::wstring download_and_apply(const fs::path &game, const ReleaseAssets &release, const std::vector<Offer> &offers) {
+// each one is whole on its own). With restart, a full success closes the launcher and opens it again
+// so the freshly installed updater picks the rest; the game stays blocked until then.
+std::wstring download_and_apply(const fs::path &game, const ReleaseAssets &release, const std::vector<Offer> &offers,
+                                bool restart = false) {
     ProgressWindow window;
     const auto folder = game / L"scripts" / L"update" / L"download";
     std::error_code error;
     fs::create_directories(folder, error);
     applying = true;
     std::wstring result = L"적용했습니다. 게임을 시작하면 새 판으로 실행됩니다.";
+    std::size_t done = 0;
     for (const auto &offer : offers) {
         const auto asset = std::ranges::find(release.assets, offer.mod.asset, &std::pair<std::string, std::wstring>::first);
         if (asset == release.assets.end()) {
@@ -192,6 +212,14 @@ std::wstring download_and_apply(const fs::path &game, const ReleaseAssets &relea
             break;
         }
         fs::remove(file, error);
+        ++done;
+    }
+    if (restart && done == offers.size()) {
+        window.set(L"모드매니저를 새로 깔았습니다. 실행 창을 다시 엽니다…", 100);
+        log(L"모드매니저를 먼저 깔았습니다. 실행 창을 다시 열어 남은 모드를 받습니다.");
+        if (restart_launcher())
+            ExitProcess(0);
+        result = L"모드매니저를 새로 깔았습니다. 실행 창을 닫고 다시 열면 남은 모드를 받습니다.";
     }
     applying = false;
     log(result);
@@ -220,6 +248,14 @@ void run() {
         return;
     if (game_running(game)) {
         log(L"게임이 이미 실행 중이라 이번에는 받지 않습니다.");
+        return;
+    }
+    // 매니저 새 판이 다른 모드와 함께 오면 매니저만 먼저 깔고 실행 창을 다시 연다. 남은 모드는 새 업데이터가
+    // 자기 규칙(새로 생긴 요구 모드 등)으로 다시 고른다.
+    const auto manager = std::ranges::find(offers, std::string("s8.manager"),
+                                           [](const Offer &offer) -> const std::string & { return offer.mod.id; });
+    if (manager != offers.end() && offers.size() > 1) {
+        download_and_apply(game, release, {*manager}, true);
         return;
     }
     // 자동 업데이트가 켜져 있으면 묻지 않고 받는다(2026-11-29 사용자 결정). 진행 창은 그대로 띄운다.
