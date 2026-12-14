@@ -75,6 +75,7 @@ public sealed partial class TitleMod
     private void OnTitleSessionStarted(ulong session)
     {
         ResetDeployablePrivates();
+        ReconcileChronicleFame();
         RefreshTitleBattleTraits(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? []);
         ApplyJewelBoost();
     }

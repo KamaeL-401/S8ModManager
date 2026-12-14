@@ -1,0 +1,34 @@
+
+/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+
+void FUN_141d0be10(longlong param_1)
+
+{
+  longlong *plVar1;
+  longlong lVar2;
+  undefined4 uVar3;
+  int iVar4;
+  
+  plVar1 = *(longlong **)(param_1 + 0x28);
+  if (plVar1 != (longlong *)0x0) {
+    (**(code **)(*plVar1 + 0x108))(plVar1,1);
+    lVar2 = *(longlong *)(param_1 + 0x28);
+    if (lVar2 != 0) {
+      iVar4 = FUN_141ed1040(lVar2 + 0xa8,_DAT_142116c48);
+      if (iVar4 == 0) {
+        iVar4 = FUN_141ed1040(lVar2 + 0xa8,_DAT_142116c50);
+        if (iVar4 == 0) {
+          FUN_141ede800(lVar2);
+          *(undefined1 *)(lVar2 + 0x299) = 0;
+          FUN_141ede560(lVar2,1);
+          uVar3 = _DAT_142756574;
+          FUN_141ed4990(lVar2 + 0xa8,0,_DAT_142116c48,0,_DAT_142756574,1,1);
+          FUN_141ed4990(lVar2 + 0xa8,0,_DAT_142116c50,1,uVar3,1,1);
+          FUN_141639fb0(lVar2);
+        }
+      }
+    }
+  }
+  return;
+}
+

@@ -19,7 +19,7 @@ DEFAULT_LOG = pathlib.Path(__file__).resolve().parents[4] / "out/scheme-battle-t
 START = re.compile(r"전장 배치 시작 (\d+)일 x (-?\d+)\.\.(-?\d+) y (-?\d+)\.\.(-?\d+) 판단 편 (\d+) 판단 부대 (\d+)")
 BUILDING = re.compile(r"전장 배치 건물 (\d+) 종류 (\d+) 편 (\d+) 위치 (-?\d+),(-?\d+) 핵심 (\d+) 요격 (\d+)")
 UNIT = re.compile(r"전장 배치 부대 (\d+) 편 (\d+) 병종 (\d+) 병사 (\d+) 위치 (-?\d+),(-?\d+) 전력 (\d+) 이동 (\d+) "
-                  r"자동 (\d) 지휘관 (\d) 수비 (\S+)")
+                  r"자동 (\d) 지휘관 (\d) (?:상태 \S+ )?수비 (\S+)")
 TERRAIN = re.compile(r"전장 배치 지형 (-?\d+) (.*)$")
 END = re.compile(r"전장 배치 끝 (\d+)일")
 

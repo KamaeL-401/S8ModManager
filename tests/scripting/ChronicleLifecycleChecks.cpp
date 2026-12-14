@@ -8,6 +8,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <span>
 #include <iostream>
 #include <mutex>
 #include <optional>
@@ -17,6 +21,10 @@
 #include <vector>
 
 using DWORD = unsigned long;
+constexpr int MAX_PATH = 260;
+DWORD GetModuleFileNameW(void *, wchar_t *, DWORD) { return 0; }
+struct SYSTEMTIME { unsigned wYear, wMonth, wDay, wHour, wMinute, wSecond; };
+void GetLocalTime(SYSTEMTIME *) {}
 constexpr DWORD PAGE_READWRITE = 4;
 bool fail_next_title_write{};
 bool VirtualProtect(void *, std::size_t, DWORD, DWORD *previous) {
@@ -35,9 +43,9 @@ bool council_room_active() { return false; }
 enum class Event { ChronicleEventRun };
 enum class Operation { ReadChronicleEventDone, RearmChronicleEvent, SetChronicleEvent };
 enum class Status { InvalidApi = -1, InvalidBinding = -8 };
-int deliveries{};
-void dispatch_mod_event(Event, int slot) {
-  if (slot != 0 || dispatch_depth != 1)
+int deliveries{}, expected_slot{}, expected_result{};
+void dispatch_mod_event(Event, int slot, int result) {
+  if (slot != expected_slot || result != expected_result || dispatch_depth != 1)
     std::abort();
   ++deliveries;
 }
@@ -67,6 +75,9 @@ std::wstring displayed_result;
 void assign_chronicle_results(void *, const chronicle_preview::Rows *rows) {
   displayed_result = rows->begin->text;
 }
+std::byte *text_table_header() {
+  return native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module), 0x2C64390);
+}
 #include "../../src/scripting/chronicle_event_services.inl"
 
 std::vector<ChronicleConditionRow> displayed_conditions;
@@ -88,8 +99,9 @@ std::uint64_t original_run(std::uint16_t event, std::uint64_t flag) {
   original_runs.emplace_back(event, flag);
   if (auto callback = std::exchange(on_original_finish, nullptr))
     callback();
-  if (event == 1100)
-    native_field<std::uint8_t>(event_row.data(), 0xFD) = 1;
+  if (const auto slot = chronicle_slots::unit(event); slot < chronicle_slots::units)
+    if (auto *row = mod_chronicle_event(game.data(), slot))
+      native_field<std::uint8_t>(row, 0xFD) = 1;
   return event + flag;
 }
 std::uint64_t original_registry(void *, int, int, int) { return 71; }
@@ -125,6 +137,72 @@ std::int64_t set_result(const std::wstring &result, bool with_header) {
   return invoke_chronicle_event_service(Operation::SetChronicleEvent, 0, (4u << 8) | (with_header ? 7u : 5u),
                                         payload.c_str(), (payload.size() + 1) * sizeof(wchar_t)).value();
 }
+
+#ifdef PUNGUN_NEXT_CHRONICLES
+// Register every published book and all candidate rooms against the same registry.
+// 256..259 must reach managed dispatch without wrapping back to the founding tale.
+void check_next_rooms() {
+  using namespace chronicle_slots;
+  static std::array<std::byte, 0x600> flags{};
+  auto publish = [] { apply_mod_chronicle_records(game.data(), [] { return flags.data(); }); };
+  static std::array<std::array<std::byte, 0x110>, units> events{};
+  static std::array<std::array<std::byte, 0xC8>, groups> rooms{};
+  auto *table = text_header.data() + 24;
+  for (std::size_t room = 0; room < groups; ++room) {
+    auto *row = rooms[room].data();
+    native_field<std::byte *>(game.data(), 0x583038 + group(room) * 8) = row;
+    for (auto pos : {8, 10}) native_field<std::uint16_t>(row, pos) = group(room);
+    native_field<std::uint32_t>(table, (0x46D4 + group(room)) * 4) = 0x20000;
+    for (std::size_t i = 0; i < stages; ++i) {
+      const auto slot = room * stages + i;
+      auto *entry = events[slot].data();
+      native_field<std::byte *>(game.data(), 0x554E08 + event(slot) * 8) = entry;
+      for (auto pos : {8, 10}) native_field<std::uint16_t>(entry, pos) = event(slot);
+      native_field<std::uint32_t>(table, (0x3D72 + event(slot)) * 4) = 0x20004;
+      constexpr wchar_t titles[] = L"next\0stage";
+      CHECK(invoke_chronicle_event_service(Operation::SetChronicleEvent, slot,
+                (4u << 8) | 1u, titles, sizeof(titles)) == 0);
+    }
+  }
+  // Foreign event and group rows must remain untouched.
+  native_field<std::uint8_t>(events[228].data(), 12) = 3;
+  native_field<std::uint8_t>(rooms[64].data(), 12) = 4;
+  publish();
+  CHECK(!mod_chronicle_bindings[228].event && !mod_chronicle_bindings[259].event);
+  CHECK(native_field<std::uint8_t>(events[228].data(), 12) == 3);
+  CHECK(native_field<std::uint8_t>(rooms[64].data(), 12) == 4);
+  native_field<std::uint8_t>(events[228].data(), 12) = 0;
+  native_field<std::uint8_t>(rooms[64].data(), 12) = 0;
+  publish();
+  for (std::size_t slot = 0; slot < units; ++slot) {
+    CHECK(active_chronicle_binding(game.data(), slot));
+    auto *room = rooms[slot / stages].data();
+    CHECK(native_field<std::uint8_t>(room, 0x58) == 4);
+    CHECK(native_field<std::uint16_t>(room, 0x4A + 2 * (slot % stages)) == event(slot));
+    CHECK(native_field<std::byte *>(events[slot].data(), 0x10) == room);
+  }
+  const auto before = deliveries;
+  for (int slot = int(first_extra * stages); slot < int(units); ++slot) {
+    expected_slot = slot;
+    expected_result = slot % 2;
+    native_field<std::uint8_t>(module.data(), 0x2E9A58A) = static_cast<std::uint8_t>(expected_result);
+    run_chronicle_event(event(slot), 0);
+    run_chronicle_event(event(slot), 0);
+    CHECK(native_field<std::uint8_t>(events[slot].data(), 0xFD) == 1);
+    CHECK(invoke_chronicle_event_service(Operation::RearmChronicleEvent, slot, 0, nullptr, 0) == 0);
+  }
+  CHECK(deliveries == before + 32);
+  publish();
+  for (std::size_t slot = first_extra * stages; slot < units; ++slot) {
+    CHECK(!native_field<std::uint8_t>(events[slot].data(), 0xFD));
+    CHECK(invoke_chronicle_event_service(Operation::SetChronicleEvent, slot, 0, nullptr, 0) == 0);
+  }
+  publish();
+  for (std::size_t slot = 0; slot < units; ++slot)
+    CHECK(active_chronicle_binding(game.data(), slot) == (slot < first_extra * stages));
+  std::cout << "260 simultaneous stages, 32 next-stage dispatch/rearm/clear checks passed\n";
+}
+#endif
 
 int main(int argc, char **argv) {
   std::array<std::uint32_t, 6> stock_keys{560001, 560010, 520060, 520065, 4320002, 4320047};
@@ -190,7 +268,8 @@ int main(int argc, char **argv) {
   CHECK(!registered.available && registered.result_preview == L"reward" && registered.conditions.size() == 2);
   CHECK(registered.conditions[0].met && std::wstring(registered.conditions[0].text) == L"in force");
   CHECK(!registered.conditions[1].met && std::wstring(registered.conditions[1].text) == L"unclaimed");
-  constexpr wchar_t invalid_condition[] = L"group\0event\0reward\0\2text";
+  // Bits 0 (met) and 1 (hidden) are both valid.
+  constexpr wchar_t invalid_condition[] = L"group\0event\0reward\0\4text";
   CHECK(set_conditions(invalid_condition, std::size(invalid_condition)) == static_cast<int>(Status::InvalidApi));
   CHECK(registered.conditions.size() == 2);
   refresh();
@@ -340,5 +419,8 @@ int main(int argc, char **argv) {
     refresh();
   }
   check_stock();
+#ifdef PUNGUN_NEXT_CHRONICLES
+  check_next_rooms();
+#endif
   std::cout << "Chronicle lifecycle checks passed\n";
 }

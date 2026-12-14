@@ -2,10 +2,56 @@
 namespace Wind;
 static class Verify
 {
+    static void CheckSoldiers(string source, string output)
+    {
+        string root = Path.Combine(output, "soldier-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "assets/data"));
+        string file = Path.Combine(root, "assets/data/technique-balance.json");
+        File.Copy(source, file);
+        var book = new SoldierBook(root);
+        Require(book.Rows.Count == 6 && book.Linked("s8_unique_mobilization", 25), "default catalog");
+        ApplicationConfiguration.Initialize();
+        using (var form = new Editor.SoldierWindow(book))
+        {
+            form.Show();
+            Application.DoEvents();
+            using var image = new Bitmap(form.Width, form.Height);
+            form.DrawToBitmap(image, form.ClientRectangle);
+            image.Save(Path.Combine(output, "soldiers.png"));
+            form.Close();
+        }
+        const string unique = "s8_unique_mobilization";
+        string common = book.Keys.First(k => book.Name(k) == "마갑");
+        var unit = book.Add() with { Name = "시험기병", Description = "새 설명", Base = 5, Model = 8 };
+        book.Rows[6] = unit;
+        book.Add();
+        book.Add();
+        bool rejected = false;
+        try { book.Add(); } catch (InvalidOperationException) { rejected = true; }
+        Require(rejected, "unexpected slot 30");
+        book.Toggle(unique, 25);
+        book.Toggle(unique, 27);
+        book.Toggle(common, 27);
+        book.SetIntro(common, "새 소개");
+        var backup = book.Save();
+        var check = new SoldierBook(root);
+        Require(check.Rows.Count == 9 && check.Rows[6] == unit && check.Intro(common) == "새 소개" &&
+            check.Linked(common, 20) && check.Linked(common, 27) && check.Linked(unique, 27) &&
+            check.Linked(unique, 23) && !check.Linked(unique, 25), "soldier roundtrip");
+        File.Copy(file, Path.Combine(output, "custom.json"), true);
+        Transactions.Restore(backup);
+        Require(File.ReadAllBytes(file).SequenceEqual(File.ReadAllBytes(source)), "soldier rollback");
+    }
+
     [STAThread]
     static void Main(string[] args){
         using var log=new StreamWriter(args[2],false,Encoding.UTF8){AutoFlush=true};
         try{
+            if (args[0] == "--soldiers") {
+                CheckSoldiers(args[1], Path.GetDirectoryName(Path.GetFullPath(args[2]))!);
+                log.WriteLine("Soldier editor PASS");
+                return;
+            }
             string mod=Path.GetFullPath(args[0]), saves=args[1];
             if(args.Length>3){
                 var official=OfficialEvents.Open(args[3]);

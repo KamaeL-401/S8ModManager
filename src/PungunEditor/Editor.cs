@@ -39,7 +39,8 @@ sealed partial class Editor : WindWindow
         export=ActionButton("세이브 사본",108,Export);
         report=ActionButton("파일 상태",93,Report);
         header.Controls.AddRange([ActionButton("연의전 편집",116,()=>OpenStories(AuthoringMode.Chronicles),true),
-            ActionButton("이벤트 편집",116,()=>OpenStories(AuthoringMode.Events),true),ActionButton("풍운 폴더",100,OpenMod),ActionButton("원작 파일",91,OpenFixed),
+            ActionButton("이벤트 편집",116,()=>OpenStories(AuthoringMode.Events),true),
+            ActionButton("병종 편집",105,OpenSoldiers,true),ActionButton("풍운 폴더",100,OpenMod),ActionButton("원작 파일",91,OpenFixed),
             ActionButton("세이브 열기",113,OpenSave),export,ActionButton("백업 복원",95,Restore),report,ActionButton("에이전트",98,AgentSettings),apply]);
         header.Name="toolbar";
         var left=new Panel{Dock=DockStyle.Left,Width=255,Name="surface",BackColor=PanelColor,Padding=new Padding(8,6,8,9)};

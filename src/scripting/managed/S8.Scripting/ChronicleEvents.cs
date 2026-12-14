@@ -27,7 +27,7 @@ public sealed record ChronicleDefinition(ChronicleKind Kind, string GroupTitle, 
     public IReadOnlyList<ChronicleCondition>? Conditions { get; init; }
 }
 
-// 모드 연의전 사건. 게임 자료의 빈 연의전·사건 칸(0~4)을 빌려 연의전 화면에 묶음 하나와 하위 사건 하나로 올린다.
+// 모드 연의전 사건. 게임 자료의 빈 묶음과 하위 사건 칸을 빌려 연의전 화면에 올린다.
 // 플레이어가 「실행」을 누르면 사건이 완료로 적히고 ScriptEvent.ChronicleEventRun(owner = 칸)이 온다.
 // 그 안에서 창을 띄워 연출을 이어 간다. 판을 불러오면 다시 등록해야 한다(칸 내용은 판에 남지 않는다).
 public static unsafe class ChronicleEvents
@@ -36,10 +36,19 @@ public static unsafe class ChronicleEvents
     internal static int LastSceneAnswer = -1;
     // 기존 17개와 사용자 40개, 칸마다 단계(사건) 넷까지. 아래 메서드의 slot 은 「단위」 = 칸 × Stages + 단계다(사건 번호는 EventId로 변환).
     public const int LegacySlots = 17;
-    public const int Slots = LegacySlots + 40;
-    public static ushort EventId(int unit) => unit is < 0 or >= Units
-        ? throw new ArgumentOutOfRangeException(nameof(unit))
-        : (ushort)(unit < LegacySlots * Stages ? 1100 + unit : 1096 - (unit / Stages - LegacySlots) * Stages + unit % Stages);
+    private const int FirstExtra = LegacySlots + 40;
+#if PUNGUN_NEXT_CHRONICLES
+    public const int Slots = FirstExtra + 8;
+#else
+    public const int Slots = FirstExtra;
+#endif
+    public static ushort EventId(int unit)
+    {
+        if (unit is < 0 or >= Units) throw new ArgumentOutOfRangeException(nameof(unit));
+        if (unit < LegacySlots * Stages) return (ushort)(1100 + unit);
+        if (unit >= FirstExtra * Stages) return (ushort)(1168 + unit - FirstExtra * Stages);
+        return (ushort)(1096 - (unit / Stages - LegacySlots) * Stages + unit % Stages);
+    }
     public const int Stages = 4;
     public const int Units = Slots * Stages;
     public static int Unit(int slot, int stage = 0) => slot is >= 0 and < Slots && stage is >= 0 and < Stages

@@ -368,19 +368,38 @@ constexpr SoldierTypeSite soldier_type_sites[]{
 };
 
 // 우리 병종: 베낄 원본 병종 번호와 바꿀 값(편제금 +11, 공격 +15, 방어 +16)과 이름.
-struct OwnSoldierType {
-  std::uint8_t id, base, cost, attack, defense;
-  const wchar_t *name;
-};
-constexpr OwnSoldierType own_soldier_types[]{
-    {21, 5, 20, 125, 95, L"서량철기"},
-    // 원래 값: 정예보병 15/110/130, 경기병 0/105/90, 연노병 20/100/60, hid.dll 근위병 30/120/140.
-    {22, 3, 10, 110, 125, L"청주병"},
-    {23, 3, 20, 115, 145, L"대극사"},
-    {24, 3, 20, 125, 125, L"단양병"},
-    {25, 5, 20, 130, 80, L"오환돌기"},
-    {26, 12, 25, 110, 60, L"원융노병"},
-};
+const std::vector<OwnSoldierType> &soldier_catalog() {
+  static const auto catalog = []() -> std::vector<OwnSoldierType> {
+    try {
+      std::wstring exe(32768, L'\0');
+      const auto size = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
+      if (size && size < exe.size()) {
+        exe.resize(size);
+        std::ifstream input(std::filesystem::path(exe).parent_path() /
+                            L"scripts/mods/s8.pungun/assets/data/technique-balance.json", std::ios::binary);
+        if (input) {
+          const auto root = nlohmann::json::parse(input);
+          if (root.contains("soldierTypes")) {
+            auto rows = read_soldier_catalog(root);
+            log_trait(L"[병종 표] 설정에서 " + std::to_wstring(rows.size()) + L"종 등록");
+            return rows;
+          }
+        }
+      }
+    } catch (const std::exception &) {
+      log_trait(L"[병종 표] 잘못된 병종 설정. 기본 6종 유지");
+    }
+    return {
+    {21, 5, 20, 125, 95, L"서량철기", L"돌격에 능한 서량의 정예 기병．풍운 기법 「맹습돌격」으로 편제"},
+    {22, 3, 10, 110, 125, L"청주병", L"청주 황건의 항복병으로 이룬 보병．풍운 기법 「둔전제」로 편제"},
+    {23, 3, 20, 115, 145, L"대극사", L"큰 극을 들고 전열을 지키는 보병．풍운 기법 「동원술」로 편제"},
+    {24, 3, 20, 125, 125, L"단양병", L"공격과 방어에 두루 능한 단양의 정예 보병．풍운 기법 「사병운용」으로 편제"},
+    {25, 5, 20, 130, 80, L"오환돌기", L"공격력이 높은 북방 오환의 기병．풍운 기법 「동원술」로 편제"},
+    {26, 12, 25, 110, 60, L"원융노병", L"연발 쇠뇌를 쓰는 궁병．풍운 기법 「한실부흥」으로 편제"},
+    };
+  }();
+  return catalog;
+}
 
 // 우리 병종은 전용 모형이 없어 바탕 병종과 같은 병과의 정예 병종 모형을 빌린다.
 // 육상 병종은 병과마다 넷씩(보병 1~4, 기병 5~8, 궁병 9~12)이고 셋째가 정예(3·7·11)다.
@@ -392,7 +411,7 @@ std::mutex soldier_table_mutex;
 std::byte *soldier_table{};        // 새 표(soldier_type_capacity 칸)
 std::byte *soldier_table_world{};  // 지금 변위가 가리키는 세계(없으면 원래 변위 그대로)
 std::byte *soldier_table_pointed{};  // 지금 변위가 가리키는 표(옮겨 잡으면 soldier_table 과 잠시 다르다)
-alignas(16) std::byte own_soldier_records[std::size(own_soldier_types)][soldier_type_record_size]{};
+alignas(16) std::byte own_soldier_records[soldier_type_capacity - first_own_soldier_type][soldier_type_record_size]{};
 
 std::byte *soldier_world() {
   return read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8)).value_or(nullptr);
@@ -473,7 +492,7 @@ void ensure_own_soldier_type_names() {
   std::byte *table = header + table_offset;
   std::wstring texts;
   std::vector<std::size_t> starts;
-  for (const auto &type : own_soldier_types) {
+  for (const auto &type : soldier_catalog()) {
     starts.push_back(texts.size());
     texts.append(type.name).push_back(L'\0');
   }
@@ -484,8 +503,8 @@ void ensure_own_soldier_type_names() {
       return;
     std::memcpy(names_block, texts.data(), texts.size() * sizeof(wchar_t));
   }
-  for (std::size_t i = 0; i < std::size(own_soldier_types); ++i) {
-    auto *slot = table + std::size_t{soldier_type_name_text + own_soldier_types[i].id} * stride;
+  for (std::size_t i = 0; i < std::size(soldier_catalog()); ++i) {
+    auto *slot = table + std::size_t{soldier_type_name_text + soldier_catalog()[i].id} * stride;
     const auto current = read_native<std::uint32_t>(slot).value_or(0);
     // 저장을 다시 불러오면 칸에 지난번 우리 글 자리가 남아 풀린 곳을 가리킬 수 있다. 칸 값이 표 밖을 가리킬 수 있어
     // 글자도 안전하게 읽는다. 바로 읽다 접근 위반이 나면 게임 쪽 처리기가 삼키고 넘어가, 병종 표 잠금이 풀리지 않은 채
@@ -526,8 +545,8 @@ void sync_soldier_table() {
   auto **slots = reinterpret_cast<std::byte **>(soldier_table);
   auto **original = reinterpret_cast<std::byte **>(world + soldier_type_table_offset);
   std::copy_n(original, original_soldier_type_count, slots);
-  for (std::size_t i = 0; i < std::size(own_soldier_types); ++i) {
-    const auto &type = own_soldier_types[i];
+  for (std::size_t i = 0; i < std::size(soldier_catalog()); ++i) {
+    const auto &type = soldier_catalog()[i];
     std::byte *base = original[type.base];
     auto *record = own_soldier_records[i];
     // 원래 기록이 아직 읽히지 않았어도(공격 0) 칸은 비우지 않고 우리 기록을 걸어 둔다. 비워 두면 게임을 켜자마자
@@ -562,8 +581,8 @@ void install_soldier_visual_sites(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
   constexpr std::uint8_t first = first_own_soldier_type, last = soldier_type_capacity - 1;
   std::array<std::uint8_t, soldier_type_capacity - first_own_soldier_type> visuals{};
-  for (const auto &type : own_soldier_types)
-    visuals[type.id - first] = elite_visual(type.base);
+  for (const auto &type : soldier_catalog())
+    visuals[type.id - first] = type.model ? type.model : elite_visual(type.base);
   const auto pick = module + 0x1D34DC6, pick_back = module + 0x1D34DCF;
   const auto scan = module + 0x1D3518C, scan_match = module + 0x1D35194, scan_skip = module + 0x1D35199;
   constexpr std::uint8_t pick_expected[]{0x0F, 0xB6, 0xC2, 0x84, 0xC9, 0x41, 0x0F, 0x44, 0xC5};
@@ -649,6 +668,8 @@ std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
   return result;
 }
 
+#include "soldier_type_info.inl"
+
 void install_soldier_type_table(std::uintptr_t module) {
   const std::pair<std::uintptr_t, std::pair<void *, ui_detail::Hook *>> bindings[]{
       {0x16C8DB0, {reinterpret_cast<void *>(&after_soldier_world_change<soldier_world_create_hook>), &soldier_world_create_hook}},
@@ -662,6 +683,7 @@ void install_soldier_type_table(std::uintptr_t module) {
     }
   install_soldier_visual_sites(module);
   sync_soldier_table();
+  install_soldier_info(module);
 }
 
 void soldier_type_list(std::byte *output, std::byte *person) {

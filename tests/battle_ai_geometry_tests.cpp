@@ -140,7 +140,7 @@ void battle_ai_geometry() {
   // Unit 16 attacked without a move request. Never replace an existing
   // move, a special action, or an attack after moving or reaching the post.
   for (int action = 0; action <= 6; ++action)
-    assert(ai_battle_retry_move(action, true, true, false) == (action == 2 || action == 6));
+    assert(ai_battle_retry_move(action, true, true, false) == (action == 6));
   assert(!ai_battle_retry_move(2, false, true, false));
   assert(!ai_battle_retry_move(2, true, false, false));
   assert(!ai_battle_retry_move(2, true, true, true));

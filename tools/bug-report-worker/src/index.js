@@ -4,6 +4,57 @@
 const MAX_TEXT = 4000; // 플레이어가 쓴 설명
 const MAX_LOG = 24000; // 로그 한 개(이슈 본문은 65536자까지라 둘이면 넉넉하다)
 const MAX_FIELD = 64;
+const MAX_REPORT_BYTES = 80000;
+const MAX_DUMP_BYTES = 96 * 1024 * 1024;
+
+// Only the JSON and MDMP signature are buffered. R2 receives the original file as a stream.
+async function readAttachment(request, length) {
+  const jsonSize = Number(request.headers.get("x-report-bytes"));
+  const size = length - jsonSize;
+  if (!Number.isSafeInteger(jsonSize) || jsonSize < 2 || jsonSize > MAX_REPORT_BYTES ||
+      !Number.isSafeInteger(size) || size < 32 || size > MAX_DUMP_BYTES || !request.body)
+    throw new Error("첨부 크기를 확인할 수 없습니다.");
+  const reader = request.body.getReader();
+  const prefix = new Uint8Array(jsonSize + 4);
+  let offset = 0, rest;
+  while (offset < prefix.length) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error("첨부가 중간에 끊겼습니다.");
+    const n = Math.min(prefix.length - offset, value.length);
+    prefix.set(value.subarray(0, n), offset);
+    offset += n;
+    rest = value.subarray(n);
+  }
+  const signature = prefix.subarray(jsonSize);
+  if (new TextDecoder().decode(signature) !== "MDMP")
+    throw new Error("미니덤프 파일을 확인할 수 없습니다.");
+  const report = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(prefix.subarray(0, jsonSize)));
+  async function save(bucket, key) {
+    const stream = new FixedLengthStream(size);
+    const file = new ReadableStream({
+      start(controller) {
+        controller.enqueue(signature);
+        if (rest.length) controller.enqueue(rest);
+      },
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      }
+    });
+    const abort = new AbortController();
+    try {
+      await Promise.all([file.pipeTo(stream.writable, { signal: abort.signal }), bucket.put(key, stream.readable)]);
+    } catch (error) {
+      abort.abort();
+      throw error;
+    }
+  }
+  return { report, save };
+}
 
 function reply(status, body) {
   return new Response(JSON.stringify(body), {
@@ -40,12 +91,21 @@ export default {
       return reply(429, { error: "잠시 뒤에 다시 보내 주십시오." });
 
     const length = Number(request.headers.get("content-length") || 0);
-    if (length > 80000)
+    const binary = request.headers.get("content-type") === "application/octet-stream";
+    if (binary && !env.CRASH_DUMPS)
+      return reply(503, { error: "비공개 덤프 저장소가 준비되지 않았습니다. 첨부를 해제하면 로그를 보낼 수 있습니다." });
+    if (length > MAX_REPORT_BYTES + (binary ? MAX_DUMP_BYTES : 0))
       return reply(413, { error: "보낼 내용이 너무 큽니다." });
 
-    let report;
+    let report, attachment;
     try {
-      report = await request.json();
+      if (binary) {
+        attachment = await readAttachment(request, length);
+        report = attachment.report;
+      } else {
+        report = await request.json();
+      }
+      if (!report || typeof report !== "object") throw new Error();
     } catch {
       return reply(400, { error: "내용을 읽지 못했습니다." });
     }
@@ -67,6 +127,15 @@ export default {
       body += `\n<details><summary>${name}</summary>\n\n${fence(mask(clip(log?.text, MAX_LOG)))}\n\n</details>\n`;
     }
 
+    const key = attachment ? `reports/${crypto.randomUUID()}.dmp` : null;
+    if (key) {
+      try {
+        await attachment.save(env.CRASH_DUMPS, key);
+      } catch {
+        return reply(502, { error: "비공개 덤프 저장에 실패했습니다. 다시 시도하거나 첨부를 해제해 주십시오." });
+      }
+      body += `\n비공개 덤프 접수 번호: ${key.slice(8, -4)}\n`;
+    }
     const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues`, {
       method: "POST",
       headers: {
@@ -76,9 +145,10 @@ export default {
         "x-github-api-version": "2022-11-28",
       },
       body: JSON.stringify({ title: `[버그 신고] ${firstLine}`, body }),
-    });
-    if (!response.ok) {
-      console.log("github", response.status, await response.text());
+    }).catch(() => null);
+    if (!response?.ok) {
+      if (key) await env.CRASH_DUMPS.delete(key);
+      console.log("github", response?.status);
       return reply(502, { error: "이슈를 올리지 못했습니다. 잠시 뒤에 다시 보내 주십시오." });
     }
     const issue = await response.json();

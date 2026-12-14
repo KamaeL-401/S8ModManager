@@ -103,7 +103,11 @@ public sealed partial class TitleMod
                 current.ProtagonistKey is not null || !table.ProtagonistChoicesFor(id).Contains(selected))
                 yield break;
 
-            mod.SaveBattleGroups(BattleGroups.ChooseProtagonist(current, selected));
+            var founded = BattleGroups.ChooseProtagonist(current, selected);
+#if PUNGUN_NEXT_CHRONICLES
+            founded = founded with { FounderId = id };
+#endif
+            mod.SaveBattleGroups(founded);
             mod.ProbeSchemeBattle($"전투단 창설 지급: 주인공 {id} {selected.Name} ★1");
             if (story.Chosen.GetValueOrDefault(selected.Key) is { Length: > 0 } drill)
             {

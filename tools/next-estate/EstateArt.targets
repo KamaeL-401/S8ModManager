@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <EstateArtDir>$(MSBuildThisFileDirectory)art</EstateArtDir>
+    <EstatePack>$(BaseIntermediateOutputPath)$(Configuration)\estate.pack</EstatePack>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(EstatePack)" LogicalName="Estate.pack" WithCulture="false" />
+  </ItemGroup>
+  <Target Name="MakeEstateArt" BeforeTargets="PrepareForBuild"
+          Inputs="$(EstateArtDir)\garden.png;$(EstateArtDir)\houses.png;$(EstateArtDir)\works.png;$(EstateArtDir)\Program.cs;$(EstateArtDir)\EstateArt.csproj"
+          Outputs="$(EstatePack)">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)$(Configuration)\" />
+    <Exec Command="dotnet run --project &quot;$(EstateArtDir)\EstateArt.csproj&quot; -c Release --no-launch-profile -- &quot;$(EstateArtDir)&quot; &quot;$(EstatePack)&quot;" />
+  </Target>
+</Project>
