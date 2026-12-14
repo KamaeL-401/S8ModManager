@@ -25,6 +25,8 @@ if ($Start) {
     $xperf = "${env:ProgramFiles(x86)}\Windows Kits\10\Windows Performance Toolkit\xperf.exe"
     $etl = Join-Path $env:TEMP 's8-kernel.etl'
     & $xperf -on PROC_THREAD+LOADER+PROFILE+CSWITCH+DISPATCHER -stackwalk Profile -f $etl -BufferSize 1024 -MaxFile 4096 -FileMode Circular
+    # 화면 갱신(Present) 시각으로 틀 시간 타임라인을 그린다. DXGI 공급자만 켠 사용자 세션.
+    & $xperf -start S8Frames -on Microsoft-Windows-DXGI -f (Join-Path $env:TEMP 's8-frames.etl') -BufferSize 256
     Write-Host '기록 시작. 장면을 돌린 뒤 -Stop 으로 멈추세요.'
     return
 }
@@ -33,8 +35,9 @@ $outDir = Join-Path $PSScriptRoot '..\..\out\perf'
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $file = Join-Path (Resolve-Path $outDir) ("{0}-{1:yyyyMMdd-HHmmss}.etl" -f $Name, (Get-Date))
 $xperf = "${env:ProgramFiles(x86)}\Windows Kits\10\Windows Performance Toolkit\xperf.exe"
+& $xperf -stop S8Frames
 & $xperf -stop
 # 모듈 정보를 합쳐야 다른 컴퓨터·나중 분석에서도 기호를 찾는다.
-& $xperf -merge (Join-Path $env:TEMP 's8-kernel.etl') $file
-Remove-Item (Join-Path $env:TEMP 's8-kernel.etl') -ErrorAction SilentlyContinue
+& $xperf -merge (Join-Path $env:TEMP 's8-kernel.etl') (Join-Path $env:TEMP 's8-frames.etl') $file
+Remove-Item (Join-Path $env:TEMP 's8-kernel.etl'), (Join-Path $env:TEMP 's8-frames.etl') -ErrorAction SilentlyContinue
 Write-Host "저장: $file"
