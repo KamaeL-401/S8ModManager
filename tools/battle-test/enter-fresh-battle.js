@@ -128,7 +128,9 @@ const frame = Interceptor.attach(base.add(0x685690), {
             call(0x189B9D0, "uint8", ["pointer"])(formation);
             departed = true;
             send({ event: "battle-departure", source: 14, destination: 12 });
-            call(0x194A050, "uint8", ["pointer"])(packet);
+            // 출진 처리는 안에서 C++ 예외를 던지고 게임이 받는다. 기본(steal)은 Frida 가 먼저 가로채
+            // 「system error」로 멈추므로 게임의 처리기로 흘려보낸다.
+            new NativeFunction(base.add(0x194A050), "uint8", ["pointer"], { exceptions: "propagate" })(packet);
         } finally {
             call(0x1228DA4, "void", ["pointer", "size_t", "size_t", "pointer"])(
                 packet.add(0x48), 0x48, 10, base.add(0x189E780));

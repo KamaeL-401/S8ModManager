@@ -55,19 +55,25 @@ inline bool ai_battle_keep_post(int assigned, int today, bool engaged) {
 
 struct AiBattleDefenseLine {
   std::int64_t peak = 0;
-  int inner_depth = 0, threatened_day = -1;
+  int inner_depth = 0, threatened_day = -1, released_day = -100;
 
   // 붕괴·돌파 후에는 같은 날 또는 재배치 중에 바깥 전선으로 되돌아가지 않는다.
+  // 물러난 뒤에는 거점 가까이(inner + 3 안)까지 온 적만 위협으로 센다. 바깥 깊이 안을 맴도는 적 하나가
+  // 수비를 계속 안쪽에 묶어 두던 것을 막는다(이슈 28). 풀린 뒤 사흘은 같은 기준으로 다시 물러나 날마다
+  // 안팎을 오가지 않게 한다.
   void update(int day, int nearest, int outer, int inner, std::int64_t strength, bool moving) {
     if (!inner_depth)
       peak = std::max(peak, strength);
-    if (nearest < outer || (!inner_depth && strength * 100 < peak * 60)) {
+    const int close = inner + 3;
+    const int threat = inner_depth || day - released_day <= 3 ? std::min(outer, close) : outer;
+    if (nearest < threat || (!inner_depth && strength * 100 < peak * 60)) {
       const int depth = std::clamp(nearest - 1, 2, inner);
       inner_depth = inner_depth ? std::min(inner_depth, depth) : depth;
       threatened_day = day;
     } else if (inner_depth && day > threatened_day && !moving) {
       inner_depth = 0;
       peak = 0;
+      released_day = day;
     }
   }
 };
@@ -79,19 +85,6 @@ inline bool ai_battle_hold_reserve(bool regroup, bool has_reserve, bool reserve_
 
 inline bool ai_battle_join_defense(int policy, bool tactics, bool commander, bool regroup) {
   return policy == 1 && tactics && !commander && regroup;
-}
-
-// 깊이는 거점에서 지형을 따라 센 걸음 수다. 짝 궁병은 선두보다 거점 쪽에 선다.
-inline bool ai_battle_rear_step(int depth, int line_depth, int leader_depth) {
-  return depth < line_depth && depth < leader_depth;
-}
-
-// 이미 선두 밖에 있는 궁병은 합류 경로의 중간 칸도 쓸 수 있다.
-// 후보 중 목표까지의 경로가 짧아지는 칸만 front_step에서 선택한다.
-inline bool ai_battle_rear_approach(int current, int next, int line, int leader, bool regroup) {
-  return ai_battle_rear_step(next, line, leader) ||
-         (regroup && current != INT32_MAX && next <= current &&
-          !ai_battle_rear_step(current, line, leader));
 }
 
 inline bool ai_battle_retry_move(int action, bool joining, bool fresh, bool attempted) {

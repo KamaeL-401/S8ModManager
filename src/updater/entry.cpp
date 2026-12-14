@@ -120,8 +120,10 @@ std::wstring release_url() {
     return latest_release;
 }
 
-std::optional<Manifest> fetch_manifest(ReleaseAssets &release) {
-    auto body = http_get(release_url(), small_limit);
+} // namespace
+
+std::optional<Manifest> fetch_signed_release(const std::wstring &url, ReleaseAssets &release) {
+    auto body = http_get(url, small_limit);
     if (!body) {
         log(L"릴리스 확인 실패: " + body.error());
         return std::nullopt;
@@ -150,6 +152,7 @@ std::optional<Manifest> fetch_manifest(ReleaseAssets &release) {
     return std::move(*manifest);
 }
 
+namespace {
 std::wstring percent_text(const Offer &offer, std::uint64_t done, std::uint64_t total) {
     return offer.mod.name + L" 받는 중  " + std::to_wstring(done >> 20) + L" / " + std::to_wstring(total >> 20) + L"MB";
 }
@@ -208,7 +211,7 @@ void run() {
     if (!state.enabled)
         return;
     ReleaseAssets release;
-    const auto manifest = fetch_manifest(release);
+    const auto manifest = fetch_latest(release);
     if (!manifest)
         return;
     const auto offers = choose_offers(*manifest, read_installed(game, *manifest), state.skipped);
@@ -236,7 +239,18 @@ DWORD WINAPI worker(void *) {
 
 } // namespace
 
-std::optional<Manifest> fetch_latest(ReleaseAssets &release) { return fetch_manifest(release); }
+std::optional<Manifest> fetch_latest(ReleaseAssets &release) {
+    const auto url = release_url();
+    auto manifest = fetch_signed_release(url, release);
+    if (manifest && url == latest_release) {
+        auto selected = select_release_channel(game_folder(), *manifest, release);
+        if (!selected) {
+            log(selected.error());
+            return std::nullopt;
+        }
+    }
+    return manifest;
+}
 
 std::wstring install_offers(const fs::path &game, const ReleaseAssets &release, const std::vector<Offer> &offers) {
     return download_and_apply(game, release, offers);

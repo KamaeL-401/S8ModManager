@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>삼국지8 리메이크 성능 측정 (치트 끔/켬)</title>
+<style>
+:root{--bg:#191919;--panel:#282828;--panel2:#202020;--ink:#e4e4e4;--ink2:#9c9c9c;--grid:#3a3a3a;--sel:#ffffff;
+--g0:#338ced;--g1:#e76624;--g2:#00a888;--g3:#9887ef;--g4:#d28e05;--g5:#e24d8b;--g6:#0aac23;--g7:#7a7a7a;--g8:#5a5a5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 "Malgun Gothic",system-ui,sans-serif}
+main{max-width:1320px;margin:0 auto;padding:28px 20px 64px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:36px 0 6px}
+p.note{color:var(--ink2);margin:0 0 10px}
+.panel{background:var(--panel);border:1px solid #111;border-radius:4px;margin-top:8px}
+.bar{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--panel2);border-bottom:1px solid #111;font-weight:600}
+.bar .sp{flex:1}
+button{background:#3a3a3a;color:var(--ink);border:1px solid #111;border-radius:3px;padding:2px 10px;font:inherit;cursor:pointer}
+button.on{background:#46607c}
+button:focus-visible{outline:2px solid var(--g0);outline-offset:1px}
+.prof{display:grid;grid-template-columns:230px 1fr}
+.legend{padding:8px 10px;border-right:1px solid #111;font-variant-numeric:tabular-nums}
+.legend div{display:flex;align-items:center;gap:7px;padding:2px 0;cursor:pointer;user-select:none}
+.legend div.off{opacity:.35}
+.legend i{width:11px;height:11px;border-radius:2px;flex:none}
+.legend b{margin-left:auto;font-weight:400;color:var(--ink2)}
+.legend .head{color:var(--ink2);cursor:default;border-bottom:1px solid var(--grid);margin-bottom:4px;padding-bottom:4px}
+canvas{display:block;width:100%;height:220px;cursor:crosshair}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--grid)}th:first-child,td:first-child,td.l,th.l{text-align:left}
+th{color:var(--ink2);font-weight:600}
+.cheat{color:var(--g1);font-weight:600}
+.pad{padding:10px 12px}
+</style>
+</head>
+<body>
+<main>
+<h1>성능 측정 결과: 통합 치트 끔 / 켬</h1>
+<p class="note">ETW 표본 1밀리초 간격(표본 1개 = CPU 1밀리초). 표본마다 스택을 훑어 커널·ntdll·KernelBase 를 건너뛴 첫 모듈을 「호출자」로 셈 → 커널 안에서 잡힌 시간도 그 커널 진입을 부른 모듈 몫.
+스택에 사용자 영역이 없는 표본은 같은 스레드의 나머지 표본이 90% 넘게 한 무리면 그 무리 몫(치트 스레드가 이 경우).</p>
+
+<h2>요약</h2>
+<div class="panel pad"><table id="stats"></table></div>
+
+<h2>커널 진입 원인 (호출자 → 부른 시스템 함수)</h2>
+<p class="note">잎이 커널·시스템 dll 인 표본만. 비율은 그 기록의 게임 프로세스 전체 표본 대비.</p>
+<div class="panel pad"><table id="entries"></table></div>
+
+<h2>통합 치트 비용의 출처 (hid.dll 판 0.880, 2026-12-14 분석)</h2>
+<p class="note">기록에는 스레드 생성 스택이 없어 치트 dll 을 정적 분석(Ghidra)해 이었다. 주소는 hid.dll 시작 기준 오프셋.</p>
+<div class="panel pad"><table>
+<tr><th class="l">순서</th><th class="l">위치</th><th class="l">하는 일</th></tr>
+<tr><td>1</td><td class="l"><code>+0xda330</code></td><td class="l">dll 진입 함수. 적재 알림에서 <code>CreateThread(+0x1f6060)</code></td></tr>
+<tr><td>2</td><td class="l"><code>+0x1f6060</code></td><td class="l">치트 주 스레드. 「V0.880」 머리말, 30밀리초마다 단축키 확인</td></tr>
+<tr><td>3</td><td class="l"><code>+0x1f6750</code></td><td class="l"><code>_beginthreadex</code> 로 일꾼 스레드 생성 (측정 기록의 스레드 33912, 시작 주소가 ucrtbase 로 보임)</td></tr>
+<tr><td>4</td><td class="l"><code>+0x1f5e60</code></td><td class="l">일꾼 고리: 끌 때까지 <code>+0x13f150</code> 부르고 30밀리초 쉼</td></tr>
+<tr><td>5</td><td class="l"><code>+0x13f150</code></td><td class="l">한 바퀴마다 「읽어도 되나」 검사 <code>+0x9a270</code> 을 여러 번 부름 (많은 곳: <code>+0x13f133</code> 1,498 · <code>+0x13f4c7</code> 455 · <code>+0x13f4a1</code> 299 표본, 평정 켬)</td></tr>
+<tr><td>6</td><td class="l cheat"><code>+0x9a270</code></td><td class="l"><code>VirtualQuery</code> 두 번으로 주소 검사. 치트 안 호출처 126곳. <b>비용 대부분이 여기서 커널로 들어감</b></td></tr>
+</table>
+<p class="note" style="margin-top:10px">사용자 스택 없이 커널 스택만 남은 표본(평정 켬 4만 8천 개)도 같은 호출로 판정: 가장 많은 커널 경로 <code>c31d75 → c32ae0 → e5a3b2 → 3ccd65</code> 가 <code>VirtualQuery</code> 표본과 같음(스택 있음 5,814 중 2,757 · 없음 48,067 중 23,143).
+결과: 치트 켬일 때 평균 0.3~0.55 코어, 게임 CPU 의 16.5~22.3%.</p></div>
+
+<h2>우리 쪽 수정</h2>
+<div class="panel pad"><p class="note" style="margin:0">① src/scripting 의 <code>ReadProcessMemory(GetCurrentProcess(), …)</code> 를 예외 처리 읽기 <code>read_self</code> 로 바꿈(충돌 기록·코드 덮어쓰기는 제외).
+평정 구간·치트 켬: 우리 네이티브 몫 <b>3.13% → 0.64%</b>, 그 가운데 <code>ReadProcessMemory</code> 몫 <b>1.29% → 0%</b>. (<code>pungun-next</code> 11ea106, 평정 구간 「수정 뒤」 측정에 반영)</p>
+<p class="note" style="margin:10px 0 0">② 훅 켜기(MinHook <code>hook.c</code>)와 코드 덮어쓰기(<code>code_patch.cpp</code>)가 스레드를 얼리기 전에 <code>CreateToolhelp32Snapshot</code> 으로 <b>컴퓨터 전체 스레드</b>를 훑던 것을 <code>NtGetNextThread</code> 로 자기 프로세스 스레드만 훑게 바꿈.
+시작 구간·치트 켬: 우리 네이티브 CPU <b>13.7초 → 5.2초</b>(4.03% → 1.64%), 스레드 훑기 <b>9.6초 → 0초</b>. 시작 구간 「수정 뒤」는 ①② 모두 반영.</p></div>
+
+<div id="sections"></div>
+</main>
+<script>
+const D=/*DATA*/null;
+const G=D.groups,COL=G.map((_,i)=>getComputedStyle(document.documentElement).getPropertyValue(`--g${i}`).trim());
+const MODE={off:"치트 끔",on:"치트 켬",fixed:"치트 켬 · 우리 수정 뒤"};
+const MODES=["off","on","fixed"];
+const DIG="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function decode(s){const o=[];for(let i=0;i<s.length;i++){const c=s[i];if(c==="~"){o.push(DIG.indexOf(s[i+1])*3844+DIG.indexOf(s[i+2])*62+DIG.indexOf(s[i+3]));i+=3}else o.push(DIG.indexOf(c))}return o}
+const pc=(n,t)=>(100*n/t).toFixed(1)+"%";
+
+// 요약 표
+{const r=[`<tr><th class="l">구간</th><th>길이</th><th>평균 코어</th>${G.slice(0,5).map(g=>`<th>${g}</th>`).join("")}<th>틀 가운데값</th><th>99%</th><th>33ms 넘는 틀</th><th>100ms 넘는 틀</th></tr>`];
+for(const k in D.sections){const s=D.sections[k];for(const m of MODES){const x=s.runs[m];if(!x)continue;const t=x.stats;
+r.push(`<tr><td>${s.title} · ${MODE[m]}</td><td>${t.duration}초</td><td>${t.cores}</td>${G.slice(0,5).map(g=>`<td${g==="통합 치트"&&x.totals[g]?' class="cheat"':""}>${pc(x.totals[g],x.total_samples)}</td>`).join("")}<td>${t.median}ms</td><td>${t.p99}ms</td><td>${t.over33}</td><td>${t.over100}</td></tr>`)}}
+document.getElementById("stats").innerHTML=r.join("")}
+
+// 커널 진입 표: 켬 기록 기준, 끔 기록 같은 줄과 나란히
+{const r=[`<tr><th class="l">구간</th><th class="l">호출자</th><th class="l">부른 위치</th><th class="l">부른 시스템 함수</th><th>치트 끔</th><th>치트 켬</th><th>수정 뒤</th></tr>`];
+for(const k in D.sections){const s=D.sections[k];if(!s.runs.on)continue;const off=s.runs.off;
+const keyOf=e=>e.caller+"|"+e.where.replace(/스레드 \d+/,"스레드")+"|"+e.api;const offMap=new Map((off?off.entries:[]).map(e=>[keyOf(e),e.samples]));const fx=s.runs.fixed;const fxMap=new Map((fx?fx.entries:[]).map(e=>[keyOf(e),e.samples]));
+s.runs.on.entries.slice(0,8).forEach((e,i)=>{const o=offMap.get(keyOf(e));
+r.push(`<tr><td>${i?"":s.title}</td><td class="l${e.caller==="통합 치트"?" cheat":""}">${e.caller}</td><td class="l">${e.where}</td><td class="l">${e.api}</td><td>${o&&off?pc(o,off.total_samples):"–"}</td><td>${pc(e.samples,s.runs.on.total_samples)}</td><td>${fx?(fxMap.has(keyOf(e))?pc(fxMap.get(keyOf(e)),fx.total_samples):"목록 밖"):"–"}</td></tr>`)})}
+document.getElementById("entries").innerHTML=r.join("")}
+
+// 프로파일러 꼴 그래프
+const host=document.getElementById("sections");
+for(const k in D.sections){const s=D.sections[k];const h=document.createElement("h2");h.textContent=s.title;host.appendChild(h);
+for(const m of MODES)if(s.runs[m])profiler(host,`${s.title} · ${MODE[m]}`,s.runs[m])}
+
+function profiler(parent,title,run){
+const frame=decode(run.frame),series={main:G.map(g=>decode(run.main[g])),all:G.map(g=>decode(run.all[g]))};
+const n=frame.length,hidden=new Set();let view="main",sel=null;
+const wrap=document.createElement("div");wrap.className="panel";
+wrap.innerHTML=`<div class="bar"><span>CPU 사용 · ${title}</span><span class="sp"></span><button data-v="main" class="on">주 스레드(화면 그리는 스레드)</button><button data-v="all">모든 스레드</button></div>
+<div class="prof"><div class="legend"></div><canvas></canvas></div>`;
+parent.appendChild(wrap);
+const cv=wrap.querySelector("canvas"),lg=wrap.querySelector(".legend");
+wrap.querySelectorAll("button").forEach(b=>b.onclick=()=>{view=b.dataset.v;wrap.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));draw()});
+cv.onmousedown=ev=>{pick(ev);cv.onmousemove=pick};addEventListener("mouseup",()=>cv.onmousemove=null);
+function pick(ev){const b=cv.getBoundingClientRect();const x=ev.clientX-b.left;sel=columns(b.width)[Math.max(0,Math.min(Math.floor(x),Math.floor(b.width)-1))];draw()}
+// 한 픽셀 열에 틀 여러 개가 들어가면 그 가운데 가장 긴 틀을 그린다(끊김이 묻히지 않게).
+function columns(w){const cols=[];const per=n/w;for(let x=0;x<w;x++){const a=Math.floor(x*per),b=Math.max(a+1,Math.floor((x+1)*per));let best=a;for(let i=a;i<b&&i<n;i++)if(frame[i]>frame[best])best=i;cols.push(Math.min(best,n-1))}return cols}
+function legend(){const f=sel;const ser=series[view];
+lg.innerHTML=`<div class="head">${f==null?"틀을 눌러 고르기":`틀 ${f+1} / ${n} · ${frame[f]}ms`}</div>`+G.map((g,i)=>{const v=f==null?null:ser[i][f];
+if(f==null&&!ser[i].some(x=>x))return"";return`<div data-i="${i}" class="${hidden.has(i)?"off":""}"><i style="background:${COL[i]}"></i>${g}<b>${v==null?"":v+"ms"}</b></div>`}).join("");
+lg.querySelectorAll("div[data-i]").forEach(d=>d.onclick=()=>{const i=+d.dataset.i;hidden.has(i)?hidden.delete(i):hidden.add(i);draw()})}
+function draw(){const dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;const c=cv.getContext("2d");c.scale(dpr,dpr);
+const ser=series[view];const ymax=view==="main"?50:100;const Y=v=>h-4-(h-14)*Math.min(v,ymax)/ymax;
+c.fillStyle="#1e1e1e";c.fillRect(0,0,w,h);
+const cols=columns(w);
+cols.forEach((f,x)=>{let acc=0;G.forEach((_,i)=>{if(hidden.has(i))return;const v=ser[i][f];if(!v)return;c.fillStyle=COL[i];c.fillRect(x,Y(acc+v),1,Y(acc)-Y(acc+v));acc+=v})});
+// 틀 시간 윤곽(흰 선)
+c.strokeStyle="rgba(255,255,255,.55)";c.lineWidth=1;c.beginPath();cols.forEach((f,x)=>{const y=Y(frame[f]);x?c.lineTo(x+.5,y):c.moveTo(x+.5,y)});c.stroke();
+c.font="11px Malgun Gothic";[[16.7,"16ms (60FPS)"],[33.3,"33ms (30FPS)"],[66.7,"66ms (15FPS)"]].forEach(([v,t])=>{if(v>ymax)return;const y=Math.round(Y(v))+.5;
+c.strokeStyle="rgba(255,255,255,.18)";c.setLineDash([4,4]);c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();c.setLineDash([]);c.fillStyle="#bbb";c.fillText(t,4,y-3)});
+if(view==="all"){c.fillStyle="#bbb";c.fillText("모든 스레드 합: 틀 시간(흰 선)보다 높으면 여러 코어를 쓴 것",w-330,12)}
+if(sel!=null){const x=cols.findIndex(f=>f>=sel);const xx=(x<0?w-1:x)+.5;c.strokeStyle="#fff";c.beginPath();c.moveTo(xx,0);c.lineTo(xx,h);c.stroke()}
+legend()}
+new ResizeObserver(draw).observe(cv)}
+</script>
+</body>
+</html>

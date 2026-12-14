@@ -23,6 +23,7 @@ public static partial class HidAi
         "ai_combat_governor_transport_fallback", "ai_combat_support_assessment", "ai_combat_stagnation_response",
         "ai_combat_coordinated_planning", "ai_combat_initiative_rotation", "ai_combat_event_attack_adjustment",
         "ai_combat_rivalry_safety", "ai_combat_free_force_routes", "ai_combat_income_jurisdiction",
+        "ai_combat_wandering_reserve", // V1.16 의 19번. 방랑군 전선·증원·침공 판단을 바꾼다.
     };
 
     [GeneratedRegex("(\"ai_combat_(?!legacy_)[a-z_]+\"\\s*:\\s*)(true|false)")]
@@ -132,14 +133,24 @@ public static partial class HidAi
             File.Move(temporary, path);
     }
 
-    public static void Set(string gameDirectory, bool on) => ApplySaved(gameDirectory, AiProfile.Read(gameDirectory), on);
+    public static void Set(string gameDirectory, bool on)
+    {
+        try
+        {
+            ApplySaved(gameDirectory, AiProfile.Read(gameDirectory), on);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // 치트나 게임이 설정 파일을 잡고 있으면 이번엔 넘긴다. AiProfile.Apply 와 같은 처리다.
+        }
+    }
 
     public static void RestoreAll(string gameDirectory) =>
         ApplySaved(gameDirectory, AiProfile.Read(gameDirectory), shared: false, governorsEnabled: false);
 
     public static OptionRow RowOf(string gameDirectory) => File.Exists(ConfigOf(gameDirectory))
         ? new OptionRow(Row, "치트의 공유 인공지능 기능",
-            "【치트의 공유 인공지능 기능】\n「중복 방지」는 같은 판단을 함께 수정하는 치트 본항목 18개를 꺼 둡니다.\n" +
+            "【치트의 공유 인공지능 기능】\n「중복 방지」는 같은 판단을 함께 수정하는 치트 본항목 19개(1.16 이전 판은 18개)를 꺼 둡니다.\n" +
             "우리 모드가 그 기능을 전부 똑같이 대체한다는 뜻은 아닙니다.\n" +
             "공동 전후방 집중의 요청값은 보존합니다. 치트의 무장 배정·수송 항목이 꺼져 있으면 공동 집중도 작동하지 않습니다.\n" +
             "독립 태수 등용·계략은 아래의 우리 해당 항목을 켰을 때만 끄고, 끄면 보관한 선택으로 복원합니다.\n" +

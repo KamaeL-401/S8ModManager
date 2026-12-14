@@ -818,15 +818,47 @@ std::uintptr_t return_private_share(UnitReturn original, void *record, void *cit
   return returned;
 }
 
+// 전선 퇴각(ai_services.inl): 전투 결과를 적용하는 동안의 전투 도시(apply_battle).
+thread_local void *applying_battle_city = nullptr;
+void *ai_front_retreat_city(void *force, void *battle_city, void *fallback);
+bool ai_retreat_wounded_on();
+std::wstring ai_neighbour_summary(void *city);
+std::wstring ai_city_name(void *city);
+extern thread_local std::unordered_map<void *, int> ai_retreat_sent;
+thread_local void *retreated_to = nullptr, *retreat_from = nullptr;
+thread_local std::vector<int> pending_wounded;
+void flush_pending_wounded() {
+  const int number = retreated_to ? march_city_number(retreated_to) : 0;
+  if (!number) return;
+  for (const int packed : pending_wounded) {
+    log_trait(L"[전선 퇴각] 부상병 도시 " + ai_city_name(retreated_to) + L" 출진 " + std::to_wstring(packed >> 16) +
+              L" 생존 " + std::to_wstring(packed & 0xFFFF));
+    dispatch_mod_event(Event::UnitReturned, number, packed);
+  }
+  pending_wounded.clear();
+}
+
 std::uintptr_t fall_back_unit(void *record, void *force, std::uint32_t deployed, std::uint32_t percent,
                               std::uint32_t other) {
-  return return_private_share(reinterpret_cast<UnitReturn>(unit_fallback_hook.original), record, force, deployed,
-                              percent, other);
+  const auto survivors = record ? native_field<std::uint32_t>(record, 8) : 0;
+  const auto returned = return_private_share(reinterpret_cast<UnitReturn>(unit_fallback_hook.original), record, force,
+                                             deployed, percent, other);
+  // 극악: 함락된 도시에서 세력으로 물러나는 수비군의 부상병은 수비 무장이 물러난 도시에 남긴다.
+  // 무장이 옮겨지기 전이면 모아 두었다가 옮겨질 때(move_officer)나 정산 끝(apply_battle)에 보낸다.
+  if (applying_battle_city && deployed && ai_retreat_wounded_on()) {
+    pending_wounded.push_back(static_cast<int>(std::min<std::uint32_t>(survivors, 0xFFFF) |
+                                               std::min<std::uint32_t>(deployed, 0xFFFF) << 16));
+    flush_pending_wounded();
+  }
+  return returned;
 }
 
 std::uintptr_t return_unit(void *record, void *city, std::uint32_t deployed, std::uint32_t percent,
                            std::uint32_t other) {
   const auto survivors = record ? native_field<std::uint32_t>(record, 8) : 0;
+  // 수비 무장을 전선 도시로 돌렸으면, 원작이 같은 도시(원작 퇴각지)로 보내는 수비 병사도 함께 돌린다.
+  if (applying_battle_city && retreat_from && city == retreat_from && retreated_to && retreated_to != retreat_from)
+    city = retreated_to;
   const auto returned = return_private_share(reinterpret_cast<UnitReturn>(unit_return_hook.original), record, city,
                                              deployed, percent, other);
   if (const int number = march_city_number(city); number && deployed)
@@ -836,7 +868,61 @@ std::uintptr_t return_unit(void *record, void *city, std::uint32_t deployed, std
   return returned;
 }
 
+// 함락된 도시의 수비 무장은 1E4C450 안에서 17B0BA0(무장, 도시, 세력, ...)으로 이웃한 자기 도시에 옮겨진다
+// (시험 판: 48번 함락, 수비 넷이 48→45, 이긴 쪽은 43→48). 전투 도시에 있던 무장이 다른 도시로 갈 때만 바꾼다.
+ui_detail::Hook battle_apply_hook{}, officer_move_hook{};
+using BattleApply = std::uintptr_t (*)(void *, void *, void *, void *, void *, void *);
+using OfficerMove = std::uintptr_t (*)(void *, void *, void *, void *, std::uint8_t, std::uint8_t, std::uint8_t,
+                                       std::uint8_t, std::uint8_t);
+
+// 전투 도시는 첫째 인자가 아니라 세계 + 1EDFB0(전투 상태 + 110)이다(1E4C450 이 [rbp-20] 에 담아 쓴다).
+std::uintptr_t apply_battle(void *a, void *b, void *c, void *d, void *e, void *f) {
+  void *world = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  void *const previous = std::exchange(applying_battle_city, world ? native_field<void *>(world, 0x1EDFB0) : nullptr);
+  void *const previous_retreat = std::exchange(retreated_to, nullptr);
+  void *const previous_from = std::exchange(retreat_from, nullptr);
+  ai_retreat_sent.clear();
+  const auto result = reinterpret_cast<BattleApply>(battle_apply_hook.original)(a, b, c, d, e, f);
+  flush_pending_wounded();
+  pending_wounded.clear();
+  retreated_to = previous_retreat;
+  retreat_from = previous_from;
+  applying_battle_city = previous;
+  return result;
+}
+
+std::uintptr_t move_officer(void *officer, void *city, void *force, void *r9, std::uint8_t s0, std::uint8_t s1,
+                            std::uint8_t s2, std::uint8_t s3, std::uint8_t s4) {
+  if (applying_battle_city && officer && city && city != applying_battle_city &&
+      native_field<void *>(officer, 0x20) == applying_battle_city) {
+    void *owner = reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1712A60)(officer);
+    void *front = ai_front_retreat_city(owner, applying_battle_city, city);
+    if (front != city)
+      log_trait(L"[전선 퇴각] 무장 " + std::to_wstring(native_field<std::uint16_t>(officer, 8)) + L" 세력 " +
+              std::to_wstring(owner ? native_field<std::uint8_t>(owner, 8) : 0) + L" " +
+              ai_city_name(applying_battle_city) + L" 함락, 원작 " + ai_city_name(city) + L" → " + ai_city_name(front) +
+              L" 병사 " + std::to_wstring(native_field<std::int32_t>(city, 0xC4)) + L"/" +
+              std::to_wstring(native_field<std::int32_t>(front, 0xC4)) + L" 이웃" +
+              ai_neighbour_summary(applying_battle_city));
+    retreat_from = city;
+    city = front;
+    retreated_to = front;
+    flush_pending_wounded();
+  }
+  return reinterpret_cast<OfficerMove>(officer_move_hook.original)(officer, city, force, r9, s0, s1, s2, s3, s4);
+}
+
 void install_private_troop_hooks(std::uintptr_t module) {
+  if (const auto apply = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1E4C450),
+          reinterpret_cast<void *>(&apply_battle))) {
+    battle_apply_hook = *apply;
+    ui_detail::enable_hook(battle_apply_hook);
+  }
+  if (const auto move = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x17B0BA0),
+          reinterpret_cast<void *>(&move_officer))) {
+    officer_move_hook = *move;
+    ui_detail::enable_hook(officer_move_hook);
+  }
   wchar_t executable[MAX_PATH];
   const auto length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
   if (length && length < MAX_PATH) {
@@ -924,6 +1010,138 @@ void tick_private_troop_march() {
 ui_detail::Hook ambush_forecast_hook{}, ambush_forecast_chance_hook{};
 ui_detail::Hook status_eligibility_hook{}, status_extension_hook{};
 thread_local bool resolving_tactic_status = false;
+
+// 전법 기록: 누가 어떤 전법을 누구에게 썼고 병사·사기·상태 이상이 어떻게 됐는지 전투 기록에 남긴다.
+// 대상은 실행 전후 전장 부대 전체의 병사·사기 차이로 잡는다(피해 계산 경로를 따로 훅하지 않는다).
+struct TacticLogUnit {
+  void *unit;
+  unsigned soldiers;
+  int morale;
+  std::uint8_t number, side;
+  int x = -1, y = -1;
+};
+thread_local std::wstring tactic_log_statuses;
+// 전법에 맞아 병사 0 이 된 부대 번호(1..60). 전장 이탈 기록이 「전법에 전멸」로 적는 데 쓴다.
+std::array<bool, 60> tactic_wiped_units{};
+std::uint64_t tactic_wiped_session = ~0ull;
+// 한 번에 상대 편 두 부대 이상을 깎은 전법을 쓴 부대(1..60, 그 편). 전장 AI 가 이 적 근처에서 간격을 벌린다.
+std::array<bool, 60> tactic_area_casters{};
+std::uint64_t tactic_area_session = ~0ull;
+// 전법 실행 중(1E0F3D0 안)에 원본이 고른 겨냥 칸과 범위 칸. 범위형 전법이 어디를 덮었는지 남긴다.
+thread_local bool tactic_log_running = false;
+thread_local std::wstring tactic_log_area;
+std::uint64_t tactic_log_session = ~0ull;
+int tactic_log_lines = 0;
+constexpr int tactic_log_limit = 600;
+
+std::uint8_t tactic_log_number(void *unit) {
+  return reinterpret_cast<std::uint8_t (*)(void *)>((*static_cast<void ***>(unit))[1])(unit);
+}
+
+std::vector<TacticLogUnit> tactic_log_snapshot(void *caster) {
+  std::vector<TacticLogUnit> out;
+  auto *model = native_field<void *>(caster, 8);
+  auto *root = model ? native_field<void *>(native_field<void *>(model, 0x10), 0) : nullptr;
+  auto *services = root ? native_field<void *>(root, 0x50) : nullptr;
+  auto *collection = services ? native_field<void *>(services, 0x108) : nullptr;
+  if (!collection)
+    return out;
+  auto **begin = native_field<void **>(collection, 0x20);
+  auto **end = native_field<void **>(collection, 0x28);
+  if (!begin || end < begin || end - begin > 120)
+    return out;
+  for (auto **entry = begin; entry != end; ++entry) {
+    auto *unit = *entry;
+    if (!unit || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
+      continue;
+    TacticLogUnit entry_unit{unit, reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit),
+                             reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E3A5D0)(unit), tactic_log_number(unit),
+                             reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit)};
+    // 전장 AI 기록과 같은 좌표(모델 +0x48). 칸 객체 +8·+0xC 는 다른 좌표계라 맞지 않았다(12-11: 4,5 가 4,3 으로 찍힘).
+    if (auto *model = native_field<void *>(unit, 8)) {
+      entry_unit.x = native_field<std::int32_t>(model, 0x48);
+      entry_unit.y = native_field<std::int32_t>(model, 0x4C);
+    }
+    out.push_back(entry_unit);
+  }
+  return out;
+}
+
+std::wstring tactic_cell_text(void *tile) {
+  return std::to_wstring(read_native<std::int32_t>(static_cast<std::byte *>(tile) + 8).value_or(-1)) + L"," +
+         std::to_wstring(read_native<std::int32_t>(static_cast<std::byte *>(tile) + 0xC).value_or(-1));
+}
+
+// affected 는 칸 포인터 배열(시작·끝)로 읽힐 때만 쓴다. 모양이 다르면 겨냥 칸만 남긴다.
+std::wstring describe_tactic_area(void *cell, void *affected) {
+  std::wstring text = cell ? L" 겨냥 " + tactic_cell_text(cell) : L"";
+  auto **begin = affected ? read_native<void **>(affected).value_or(nullptr) : nullptr;
+  auto **end = affected ? read_native<void **>(static_cast<std::byte *>(affected) + 8).value_or(nullptr) : nullptr;
+  if (!begin || end < begin || end - begin > 64)
+    return text;
+  text += L" 범위 " + std::to_wstring(end - begin) + L"칸";
+  for (auto **tile = begin; tile != end; ++tile)
+    if (auto *at = read_native<void *>(tile).value_or(nullptr))
+      text += L" " + tactic_cell_text(at);
+  return text;
+}
+
+void note_tactic_status(void *target, std::uint8_t status, int chance) {
+  if (!target || native_field<std::uintptr_t>(target, 0) != native_ui_module + 0x2718188)
+    return;
+  tactic_log_statuses += L" 상태" + std::to_wstring(status) + L"→" + std::to_wstring(tactic_log_number(target)) +
+                         L"(확률 " + std::to_wstring(chance) + L")";
+}
+
+void write_tactic_log(void *caster, int tactic, bool success, const std::vector<TacticLogUnit> &before) {
+  if (tactic_log_session != battle_session_id) {
+    tactic_log_session = battle_session_id;
+    tactic_log_lines = 0;
+  }
+  if (tactic_log_lines >= tactic_log_limit)
+    return;
+  const auto after = tactic_log_snapshot(caster);
+  const auto caster_side = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(caster);
+  const auto caster_number = tactic_log_number(caster);
+  std::wstring hits, where;
+  int enemy_hits = 0;
+  for (const auto &unit : before)
+    if (unit.unit == caster)
+      where = L" 위치 " + std::to_wstring(unit.x) + L"," + std::to_wstring(unit.y);
+  for (const auto &old : before) {
+    const auto now = std::find_if(after.begin(), after.end(), [&](const auto &unit) { return unit.unit == old.unit; });
+    const unsigned soldiers = now == after.end() ? 0 : now->soldiers;
+    const int morale = now == after.end() ? 0 : now->morale;
+    if (soldiers == old.soldiers && morale == old.morale)
+      continue;
+    if (soldiers == 0 && old.number >= 1 && old.number <= tactic_wiped_units.size()) {
+      if (tactic_wiped_session != battle_session_id) {
+        tactic_wiped_units = {};
+        tactic_wiped_session = battle_session_id;
+      }
+      tactic_wiped_units[old.number - 1] = true;
+    }
+    if (old.side != caster_side && soldiers < old.soldiers)
+      ++enemy_hits;
+    hits += L" / " + std::to_wstring(old.number) + L"(편 " + std::to_wstring(old.side) + L") " +
+            std::to_wstring(old.x) + L"," + std::to_wstring(old.y) + L" 병사 " +
+            std::to_wstring(old.soldiers) + L"→" + std::to_wstring(soldiers) + L" 사기 " +
+            std::to_wstring(old.morale) + L"→" + std::to_wstring(morale) + (soldiers == 0 ? L" 전멸" : L"");
+  }
+  if (enemy_hits >= 2 && caster_number >= 1 && caster_number <= tactic_area_casters.size()) {
+    if (tactic_area_session != battle_session_id) {
+      tactic_area_casters = {};
+      tactic_area_session = battle_session_id;
+    }
+    tactic_area_casters[caster_number - 1] = true;
+  }
+  ++tactic_log_lines;
+  log_trait(L"전장 전법 " + std::to_wstring(tactic_log_number(caster)) + L"(편 " +
+            std::to_wstring(reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(caster)) +
+            L")" + where + L" 전법 " + std::to_wstring(tactic) + (enemy_hits >= 2 ? L" 범위 " + std::to_wstring(enemy_hits) + L"부대" : L"") +
+            (success ? L"" : L" 실행 실패") +
+            tactic_log_area + (hits.empty() ? L" / 변화 없음" : hits) + tactic_log_statuses);
+}
 thread_local void *ambush_forecast_caster = nullptr;
 thread_local void *ambush_forecast_target = nullptr;
 
@@ -955,6 +1173,8 @@ std::uint64_t tactic_status_chance(void *effect, void *caster, void *target, voi
   const bool executing = resolving_tactic_status && caller == 0x1D6DFE7;
   if (!tactic || (!executing && caller != 0x1D6DD77))
     return chance;
+  if (executing)
+    note_tactic_status(target, native_field<std::uint8_t>(effect, 2), static_cast<int>(chance));
   return resolve_status_chance(static_cast<int>(chance), caster, target, tactic,
                                native_field<std::uint8_t>(effect, 2),
                                executing ? combat_activations : nullptr);
@@ -1526,8 +1746,12 @@ int adjust_burn_loss(void *unit, int damage) noexcept {
   return static_cast<int>(std::clamp<std::int64_t>(damage + delta, 0, INT32_MAX));
 }
 
+void *apply_trap_morale(void *context, void *result, void *target, int amount);
+
+// 불 사기 자리(1E495F3)는 이 함수로 돌려져 있다. 사기 함수 입구에 훅이 없으니 사기 감소 사건이 빠지지 않게
+// 다른 호출 자리와 같은 apply_trap_morale 을 거쳐 원본으로 간다.
 void *apply_burn_morale(void *context, void *result, void *unit, int change) {
-  const auto original = reinterpret_cast<decltype(&apply_burn_morale)>(native_ui_module + 0x1E43020);
+  const auto original = &apply_trap_morale;
   if (change < 0) {
     change = -adjust_burn_loss<7>(unit, -change);
     if (change == 0)
@@ -2034,7 +2258,7 @@ void install_ambush_detection_site(std::uintptr_t module) {
   }
 }
 
-ui_detail::Hook trap_preview_hook{}, trap_detect_hook{}, trap_immunity_hook{}, trap_morale_hook{};
+ui_detail::Hook trap_preview_hook{}, trap_detect_hook{}, trap_immunity_hook{};
 
 std::int64_t defending_trap_rule(void *root, void *target, int kind, int amount) {
   if (!root || !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
@@ -2163,7 +2387,7 @@ void install_trap_immunity_sites(std::uintptr_t module) {
 }
 
 void *apply_trap_morale(void *context, void *result, void *target, int amount) {
-  const auto original = reinterpret_cast<decltype(&apply_trap_morale)>(trap_morale_hook.original);
+  const auto original = reinterpret_cast<decltype(&apply_trap_morale)>(native_ui_module + 0x1E43020);
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
   if ((caller == 0x14667D8 || caller == 0x1467240) && amount < 0 &&
       native_field<std::uintptr_t>(target, 0) == native_ui_module + 0x2718188) {
@@ -2187,6 +2411,53 @@ void *apply_trap_morale(void *context, void *result, void *target, int amount) {
     }
   }
   return original(context, result, target, amount);
+}
+
+// 사기 함수(1E43020) 입구는 통합치트 「군규」가 원본 그대로를 기대하고 고친다. 그래서 입구에 훅을 걸지 않고,
+// 그 함수를 부르는 call 의 대상만 우리 함수로 돌린다(돌아올 자리 = 표의 값). 본체는 원본 그대로 남는다.
+// 34곳 가운데 불 사기 자리(1E495F8)는 install_burn_loss_sites 가 apply_burn_morale 로 돌려 두어 여기서 뺐다.
+constexpr std::uint32_t trap_morale_call_returns[]{
+    0x1354B49, 0x1354EFD, 0x139552B, 0x1395829, 0x13959D7, 0x1395B4A, 0x1395E4D, 0x14667D8, 0x1467240,
+    0x1D50394, 0x1D547BD, 0x1D578FF, 0x1E1B49A, 0x1E1B716, 0x1E1EBE8, 0x1E1ED9B, 0x1E1EF91, 0x1E1F231,
+    0x1E309FF, 0x1E30C38, 0x1E30E60, 0x1E30FE8, 0x1E372C3, 0x1E3864D, 0x1E38E0E, 0x1E3C544,
+    0x1E5F768, 0x1E60279, 0x1E60346, 0x1E604E7, 0x1E605BE, 0x1E61DB3, 0x1E643B4};
+s8::game::NativePatchGroup trap_morale_calls{};
+
+void install_trap_morale_calls(std::uintptr_t module) {
+  namespace pw = s8::platform::windows;
+  const auto target = module + 0x1E43020;
+  const auto thunk = pw::allocate_code_near(target, 16);
+  if (!thunk) {
+    log_trait(L"함정 사기 호출 연결: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  std::uint8_t code[14]{0xFF, 0x25, 0, 0, 0, 0}; // jmp [rip] to apply_trap_morale
+  const auto callback = reinterpret_cast<std::uintptr_t>(&apply_trap_morale);
+  std::memcpy(code + 6, &callback, sizeof(callback));
+  std::memcpy(reinterpret_cast<void *>(thunk), code, sizeof(code));
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(thunk), sizeof(code));
+
+  int skipped = 0;
+  // 통합치트 「178 군규」는 이 가운데 1E61DAE 의 call 을 원본 그대로 기대하고 고친다(1.16 화면의 오류 주소).
+  // 통합치트가 있으면 그 한 곳은 원본으로 둔다.
+  const bool cheat = overlay_cheat_present();
+  for (const auto returned : trap_morale_call_returns) {
+    if (cheat && returned == 0x1E61DB3)
+      continue;
+    const auto call = module + returned - 5;
+    std::array<std::byte, 5> original{};
+    std::memcpy(original.data(), reinterpret_cast<const void *>(call), original.size());
+    std::int32_t relative = 0;
+    std::memcpy(&relative, original.data() + 1, sizeof(relative));
+    if (original[0] != std::byte{0xE8} || module + returned + relative != target ||
+        !s8::game::append_native_branch(trap_morale_calls, call, thunk, original, std::byte{0xE8}))
+      ++skipped;
+  }
+  if (s8::game::set_native_patch_group(trap_morale_calls, true))
+    log_trait(L"함정 사기 호출 연결 완료 " + std::to_wstring(trap_morale_calls.count) + L"곳" +
+              (skipped ? L", 건너뜀 " + std::to_wstring(skipped) : L""));
+  else
+    log_trait(L"함정 사기 호출 연결 실패 " + std::to_wstring(static_cast<int>(trap_morale_calls.last_result)));
 }
 
 bool bypass_tactic_immunity(void *caster, void *recipient, void *tactic) {
@@ -2378,8 +2649,15 @@ bool allow_tactic_in_first_tab(void *popup, void *row) {
   return true;
 }
 
+// 통합치트(게임 폴더의 hid.dll)가 올라와 있으면 참. 시스템 hid.dll 은 따지지 않는다.
 void install_tactic_tab_site(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
+  // 이 자리(1DDEE96·1E0841A)는 통합치트 「기재로 열린 전법을 사용 가능 탭에 표시」가 같은 바이트를 고친다.
+  // 같은 바이트는 함께 고칠 수 없고 하는 일도 같으니, 통합치트가 있으면 표시는 그쪽 설정에 맡긴다.
+  if (overlay_cheat_present()) {
+    log_trait(L"전법 사용가능 목록 연결: 통합치트가 있어 그쪽 「기재로 열린 전법 표시」 설정을 따릅니다.");
+    return;
+  }
   const auto site = module + 0x1DDEE96;
   const auto first_build = module + 0x1E0841A;
   const auto count_result = module + 0x1D9E510;
@@ -2697,12 +2975,32 @@ void tactic_affected_cells(void *caster, void **entry, void *cell, void *target,
   const auto original = reinterpret_cast<decltype(&tactic_affected_cells)>(tactic_affected_cells_hook.original);
   const TacticEnvironmentScope scope(entry, caster);
   original(caster, entry, cell, target, affected, blocked);
+  if (tactic_log_running && tactic_log_area.empty())
+    tactic_log_area = describe_tactic_area(cell, affected);
+}
+
+// 전법 실행(1E0FE40 의 호출)에서 왔는지. 통합치트 「추가 기재」는 이 호출을 자기 코드(따로 잡은 메모리)로 바꿔
+// 그 안에서 원본을 부른다. 그때 돌아올 주소는 1E0FE45 가 아니라 그 메모리 안이다(12-11: 전법 기록 0줄,
+// 우리 전법 효과 35·38 도 함께 빠짐).
+bool from_tactic_execute_site(std::uintptr_t return_address) {
+  if (return_address == native_ui_module + 0x1E0FE45)
+    return true;
+  const auto *site = reinterpret_cast<const std::uint8_t *>(native_ui_module + 0x1E0FE40);
+  if (site[0] != 0xE8)
+    return false;
+  const auto target = reinterpret_cast<std::uintptr_t>(site) + 5 + *reinterpret_cast<const std::int32_t *>(site + 1);
+  if (target == native_ui_module + 0x1E0F3D0)
+    return false;
+  MEMORY_BASIC_INFORMATION patched{}, caller{};
+  return VirtualQuery(reinterpret_cast<void *>(target), &patched, sizeof(patched)) &&
+         VirtualQuery(reinterpret_cast<void *>(return_address), &caller, sizeof(caller)) &&
+         patched.AllocationBase && patched.AllocationBase == caller.AllocationBase;
 }
 
 bool prepare_tactic_effects(void **context) {
   const auto original = reinterpret_cast<decltype(&prepare_tactic_effects)>(tactic_prepare_hook.original);
   auto *command = tactic_command;
-  const bool executing = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x1E0FE45;
+  const bool executing = from_tactic_execute_site(reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
   const auto activations = executing && command && native_field<void *>(command->state, 8) == context[1]
                                ? &command->activations : nullptr;
   const TacticEnvironmentScope scope(static_cast<void **>(context[0]), context[1], context[2], activations);
@@ -2711,6 +3009,26 @@ bool prepare_tactic_effects(void **context) {
   const auto previous_activations = std::exchange(combat_activations, activations);
   const auto previous_status = std::exchange(resolving_tactic_status, executing);
   BattleStatUnit committed{};
+  int logged_tactic = -1;
+  std::vector<TacticLogUnit> logged_before;
+  // 진단: 전투마다 처음 불릴 때 한 번, 실제 실행 판정과 시전자 유무를 남긴다(12-11 전법 기록 0줄 원인 찾기).
+  static std::uint64_t first_call_session = ~0ull;
+  if (first_call_session != battle_session_id) {
+    first_call_session = battle_session_id;
+    wchar_t text[48];
+    swprintf_s(text, L" 돌아올 곳 %llX", static_cast<unsigned long long>(
+        reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module));
+    log_trait(std::wstring(L"전장 전법 효과 준비 첫 호출 실행 ") + (executing ? L"1" : L"0") + L" 시전자 " +
+              (context[1] ? L"있음" : L"없음") + text);
+  }
+  if (executing && context[1]) {
+    auto **entry = static_cast<void **>(context[0]);
+    logged_tactic = entry && entry[0] ? native_field<std::uint8_t>(entry[0], 8) : 0;
+    logged_before = tactic_log_snapshot(context[1]);
+    tactic_log_statuses.clear();
+    tactic_log_area.clear();
+    tactic_log_running = true;
+  }
   if (executing && battle_stat_watched.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
     auto **entry = static_cast<void **>(context[0]);
     if (entry && entry[0] && read_battle_stat_unit(context[1], committed.self)) {
@@ -2726,6 +3044,9 @@ bool prepare_tactic_effects(void **context) {
   resolving_tactic_status = previous_status;
   combat_activations = previous_activations;
   tactic_area_execution = previous;
+  tactic_log_running = false;
+  if (logged_tactic >= 0)
+    write_tactic_log(context[1], logged_tactic, success, logged_before);
   if (success && committed.self.present) {
     std::unique_lock guard(dispatch_lock, std::try_to_lock);
     if (guard) {
@@ -2737,8 +3058,12 @@ bool prepare_tactic_effects(void **context) {
   return success;
 }
 
+void sync_soldier_table();
+
 std::uint64_t initialize_tactic_list(void **list) {
   const auto original = reinterpret_cast<std::uint64_t (*)(void **)>(tactic_list_hook.original);
+  // 저장을 곧바로 불러와 병종 자료 읽기 훅보다 부대가 먼저 만들어진 경우, 우리 병종 기록 내용을 여기서라도 채운다.
+  sync_soldier_table();
   const auto result = original(list);
   const bool watch_uses = tactic_uses_watchers.load(std::memory_order_relaxed) != 0;
   const bool watch_stats = battle_stat_watched.load(std::memory_order_relaxed);

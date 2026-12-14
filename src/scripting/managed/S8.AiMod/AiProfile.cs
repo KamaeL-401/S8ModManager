@@ -103,6 +103,11 @@ public static class AiProfile
             "기록은 저장을 불러오거나 시나리오를 바꾸면 초기화합니다. 플레이어가 낀 전투의 패배는 세지 않습니다.", 12, 1),
         new("resupply", "싸운 도시 먼저 채우기",
             "【싸운 도시 먼저 채우기】\n다른 세력의 도시로 출진한 도시는 석 달 동안 군량·병사·금을 평소의 1.5배 요청하고,\n500명만 뽑을 수 있어도 징병합니다. 후방은 그만큼 그 도시로 먼저 보냅니다.\n자원을 만들어 주지는 않습니다.", 13, 1),
+        new("front_retreat", "함락 때 새 전선 도시로 퇴각",
+            "【함락 때 새 전선 도시로 퇴각】\n컴퓨터 세력의 도시가 함락되면, 물러나는 수비 무장과 병사를 함락된 도시와 맞닿은 자기 도시 가운데\n이번 함락으로 처음 적과 맞닿게 된 후방 도시로 보냅니다. 그런 도시가 여럿이면 나눠 보내고, 없으면 게임 그대로 둡니다.\n" +
+            "주인공이 군주인 세력과 주인공이 도독인 군단은 게임 그대로 둡니다.", 26, 1),
+        new("retreat_wounded", "물러난 수비군의 부상병을 전선 도시에",
+            "【물러난 수비군의 부상병을 전선 도시에】\n「함락 때 새 전선 도시로 퇴각」이 켜져 있을 때, 함락된 도시에서 물러난 수비군의 부상병도\n그 전선 도시에 남겨 회복시킵니다. 풍운 모드의 부상병 규칙을 씁니다.", 27, 2),
         new("income_by_office", "플레이어 수입 판정을 직위에 맞춤",
             "【플레이어 수입 판정을 직위에 맞춤】\n게임은 플레이어가 속한 세력의 모든 도시에 플레이어용 수입·징병 기준을 씁니다.\n켜면 군주일 때는 세력 전체, 도독일 때는 맡은 군단, 태수일 때는 맡은 도시에만 그 기준을 쓰고\n나머지 도시는 컴퓨터 세력의 도시와 같은 기준으로 계산합니다.\n수입을 몇 배로 늘리는 기능은 아닙니다.", 14, 1),
         new("main_effort", "주공 집중",
@@ -141,6 +146,11 @@ public static class AiProfile
             "【전투: 수비 원군의 본진 인근 배치】\n컴퓨터 수비측 원군이 지휘관 주변 1~5칸의 빈칸에 도착하도록 합니다.\n" +
             "지휘관 위치가 없으면 본진을 기준으로 삼고, 배치 가능한 칸이 없으면 원래 위치 선택을 사용합니다.\n" +
             "공격측과 플레이어 수비측은 그대로입니다. 다른 모드가 도착 위치 호출을 바꿨으면 중복 적용하지 않습니다.", 20, 1),
+        new("battle_outposts", "전투: 첫날 외곽 거점 수비대 편성",
+            "【전투: 첫날 외곽 거점 수비대 편성】\n컴퓨터 수비측의 요새·관문 같은 외곽 거점에, 1일째에 성 수비대 일부를 수비대로 보냅니다.\n" +
+            "거점마다 우리 전력의 3할이 될 때까지 거점에 가까운 부대부터 보내고, 성에는 지휘관 말고 두 부대 이상을 남깁니다.\n" +
+            "원래 그 거점을 지키던 부대가 있으면 그만큼 덜 보냅니다. 수비 지정은 게임의 원래 함수를 씁니다.\n" +
+            "게임은 「전투: 수비측 거점 철수 시작 턴」(기본 5턴)부터 주변에 적이 없는 외곽 수비대를 본진으로 되돌립니다.", 25, 3),
         new("governor_employ", "부하 후보가 없으면 태수도 등용",
             "【부하 후보가 없으면 태수도 등용】\n컴퓨터 도시의 등용 담당 후보가 없을 때 태수를 추가로 검토합니다.\n" +
             "행동 가능 여부와 등용 대상·자원·성공 조건은 게임의 원래 검사를 사용합니다.\n" +
@@ -163,6 +173,8 @@ public static class AiProfile
             "표는 모드 폴더 assets 의 historical-regions.json, historical-events.json 이고\n" +
             "직접 고칠 수 있습니다. 표에 없는 군주는 지역을 가리지 않습니다.\n" +
             "단계로는 켜지지 않고, 여기서 직접 켤 때만 적용됩니다.", 16, 3),
+        new("wide_relief", "원군 범위 확대",
+            "주인공이 군주인 세력은 공격·수비 모두 게임의 보주 개방 상태에 따릅니다. 그 밖의 세력은 두 도시 거리까지 원군을 찾고, 주인공이 속하지 않은 세력은 더 먼 자국 도시 한 곳도 검토합니다. 끄면 모든 세력이 게임의 원군 범위를 사용합니다. 단계 따름은 주공 집중 또는 역사적 AI가 켜져 있을 때 적용됩니다.", 24, 3),
     ];
 
     public static readonly IReadOnlyList<Value> Values =
@@ -223,7 +235,9 @@ public static class AiProfile
     public static bool IsOn(IReadOnlyDictionary<string, string> saved, Item item) =>
         saved.TryGetValue("item." + item.Key, out var choice) && choice is "on" or "off"
             ? choice == "on"
-            : LevelOf(saved) >= item.From;
+            : item.Key == "wide_relief"
+                ? Items.Any(other => (other.Key is "main_effort" or "historical") && IsOn(saved, other))
+                : LevelOf(saved) >= item.From;
 
     // The value a row's parameter takes; null leaves the game's own value.
     public static int? ValueOf(IReadOnlyDictionary<string, string> saved, Value value)

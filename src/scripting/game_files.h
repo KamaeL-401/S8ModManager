@@ -20,4 +20,6 @@ namespace s8::scripting {
   bool is_game_file_replaced(const std::filesystem::path &target);
   void log_background(std::wstring_view message);
   void log_trait(std::wstring_view message);
+  // Mod loading problems (manifest, state file, .NET host) go to mod_manager.log under [모드].
+  void log_mods(std::wstring_view message);
 } // namespace s8::scripting

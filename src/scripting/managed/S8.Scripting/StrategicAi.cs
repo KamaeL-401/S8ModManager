@@ -1,9 +1,10 @@
 namespace S8.Scripting;
 
 // The strategic (map) AI policy items the manager can switch. Item numbers are the
-// native side's, 1..23, listed above set_ai_policy in ai_services.inl.
+// native side's, 1..25, listed above set_ai_policy in ai_services.inl.
 // 17..20은 전장 시야·전술·원군 처리다.
 // 21·22는 태수 등용·계략의 담당 후보 보강이다.
+// 24는 원군 탐색 범위와 그 병력을 예상하는 전략 판단이다.
 // 23은 수송 담당 보전과 목적지·운반량 재판단이다.
 public static class StrategicAi
 {

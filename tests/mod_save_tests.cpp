@@ -29,6 +29,7 @@ namespace {
     std::uint64_t epoch = 1;
   } game_publication;
   std::uintptr_t native_ui_module = 0;
+  void *ai_runtime_world = nullptr;
   template <class T> T &native_field(void *object, std::size_t offset) {
     return *reinterpret_cast<T *>(static_cast<char *>(object) + offset);
   }

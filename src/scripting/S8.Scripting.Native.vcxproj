@@ -42,6 +42,7 @@
     <None Include="native_tree.inl" />
     <None Include="native_window.inl" />
     <None Include="native_menus.inl" />
+    <None Include="force_details_tab.inl" />
     <None Include="native_ui_services.inl" />
     <None Include="native_options.inl" />
     <ClCompile Include="script_host.cpp" />

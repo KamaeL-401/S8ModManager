@@ -1,10 +1,12 @@
 #include "engine_services.h"
+#include "game_files.h"
 #include "mod_registry.h"
 #include "script_api.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 
 #include <Windows.h>
+#include <shellapi.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -178,8 +180,41 @@ namespace {
     ManagedUnload managed_unload = nullptr;
   } host;
 
+  // Also in mod_manager.log: a report carries only that file, and a mod that failed to load
+  // used to leave nothing there (issue 30: no .NET runtime, every managed mod silently absent).
   void log(const std::wstring &message) {
     OutputDebugStringW((L"[S8 mods] " + message + L"\n").c_str());
+    log_mods(message);
+  }
+
+  std::wstring hex_code(int code) {
+    wchar_t text[16]{};
+    swprintf_s(text, L"0x%08X", static_cast<unsigned>(code));
+    return text;
+  }
+
+  // Once per run, off the loading thread so the game is not held while the box is open.
+  void tell_dotnet_missing() {
+    static std::atomic<bool> told{false};
+    if (told.exchange(true))
+      return;
+    if (const HANDLE thread = CreateThread(
+            nullptr, 0,
+            [](void *) -> DWORD {
+              constexpr auto url = L"https://dotnet.microsoft.com/download/dotnet/10.0";
+              // A message box cannot hold a link, so ask and open the page on 예.
+              const int answer = MessageBoxW(
+                  nullptr,
+                  L"닷넷 10 런타임(x64)을 찾지 못해 풍운·편집기·전략 인공지능 같은 모드를 불러오지 못했습니다.\n\n"
+                  L"https://dotnet.microsoft.com/download/dotnet/10.0 에서 「.NET Runtime 10」의 Windows x64 "
+                  L"설치 파일을 받아 설치한 뒤 게임을 다시 켜 주세요.\n\n내려받기 화면을 지금 열까요?",
+                  L"삼국지8 리메이크 모드 매니저", MB_YESNO | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+              if (answer == IDYES)
+                ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
+              return 0;
+            },
+            nullptr, 0, nullptr))
+      CloseHandle(thread);
   }
 
   // The game's job system links queued objects by 32-bit offsets (in 4-byte units) from
@@ -231,14 +266,19 @@ namespace {
     wchar_t fxr_path[32768]{};
     std::size_t capacity = std::size(fxr_path);
 
-    if (get_hostfxr_path(fxr_path, &capacity, nullptr) != 0)
+    if (const int found = get_hostfxr_path(fxr_path, &capacity, nullptr); found != 0) {
+      log(L"닷넷 호스트: 닷넷 런타임을 찾지 못했습니다(" + hex_code(found) + L"). 닷넷 10 런타임(x64)이 필요합니다.");
+      tell_dotnet_missing();
       return false;
+    }
 
     HMODULE fxr =
         LoadLibraryExW(fxr_path, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 
-    if (!fxr)
+    if (!fxr) {
+      log(std::wstring(L"닷넷 호스트: ") + fxr_path + L" 를 불러오지 못했습니다(오류 " + std::to_wstring(GetLastError()) + L").");
       return false;
+    }
 
     const auto init = reinterpret_cast<hostfxr_initialize_for_runtime_config_fn>(
         GetProcAddress(fxr, "hostfxr_initialize_for_runtime_config"));
@@ -248,8 +288,10 @@ namespace {
 
     const auto close = reinterpret_cast<hostfxr_close_fn>(GetProcAddress(fxr, "hostfxr_close"));
 
-    if (!init || !get_delegate || !close)
+    if (!init || !get_delegate || !close) {
+      log(L"닷넷 호스트: hostfxr 함수를 찾지 못했습니다.");
       return false;
+    }
 
     // Lets the host apply method-body edits to Debug-built mods in place (hot
     // reload). The runtime reads it once at start; Release assemblies are unaffected.
@@ -261,8 +303,13 @@ namespace {
     const auto config = directory / L"S8.Scripting.Host.runtimeconfig.json";
     const int result = init(config.c_str(), nullptr, &context);
 
-    if (result < 0 || !context)
+    if (result < 0 || !context) {
+      // 0x80008096: the framework (Microsoft.NETCore.App 10) is not installed; others are listed
+      // in the .NET host error codes.
+      log(L"닷넷 호스트: 런타임을 시작하지 못했습니다(" + hex_code(result) + L"). 닷넷 10 런타임(x64)이 없거나 맞지 않습니다.");
+      tell_dotnet_missing();
       return false;
+    }
 
     load_assembly_and_get_function_pointer_fn load = nullptr;
 
@@ -270,19 +317,24 @@ namespace {
         get_delegate(context, hdt_load_assembly_and_get_function_pointer, reinterpret_cast<void **>(&load));
     close(context);
 
-    if (delegate_result != 0 || !load)
+    if (delegate_result != 0 || !load) {
+      log(L"닷넷 호스트: 어셈블리 불러오기 함수를 얻지 못했습니다(" + hex_code(delegate_result) + L").");
       return false;
+    }
 
     const auto assembly = directory / L"S8.Scripting.Host.dll";
     constexpr auto type = L"S8.Scripting.Host.Entry, S8.Scripting.Host";
 
-    return load(assembly.c_str(), type, L"Register", UNMANAGEDCALLERSONLY_METHOD, nullptr,
-                reinterpret_cast<void **>(&host.managed_register)) == 0 &&
-           load(assembly.c_str(), type, L"Dispatch", UNMANAGEDCALLERSONLY_METHOD, nullptr,
-                reinterpret_cast<void **>(&host.managed_dispatch)) == 0 &&
-           load(assembly.c_str(), type, L"Unload", UNMANAGEDCALLERSONLY_METHOD, nullptr,
-                reinterpret_cast<void **>(&host.managed_unload)) == 0 &&
-           host.managed_register && host.managed_dispatch && host.managed_unload;
+    const bool entered = load(assembly.c_str(), type, L"Register", UNMANAGEDCALLERSONLY_METHOD, nullptr,
+                              reinterpret_cast<void **>(&host.managed_register)) == 0 &&
+                         load(assembly.c_str(), type, L"Dispatch", UNMANAGEDCALLERSONLY_METHOD, nullptr,
+                              reinterpret_cast<void **>(&host.managed_dispatch)) == 0 &&
+                         load(assembly.c_str(), type, L"Unload", UNMANAGEDCALLERSONLY_METHOD, nullptr,
+                              reinterpret_cast<void **>(&host.managed_unload)) == 0 &&
+                         host.managed_register && host.managed_dispatch && host.managed_unload;
+    if (!entered)
+      log(L"닷넷 호스트: " + assembly.wstring() + L" 의 진입 함수를 찾지 못했습니다.");
+    return entered;
   }
 
   std::vector<ModManifest> scan_mods(const std::filesystem::path &root) {
@@ -344,8 +396,12 @@ namespace {
     for (const auto &entry : mod.manifest.native_entries)
       if (!GetModuleHandleW((mod.manifest.directory / entry).c_str()))
         return false;
-    if (!host.managed_dispatch && !load_managed_host(host.base / L"scripts"))
+    // Once per run: without .NET every managed mod would retry and log the same failure.
+    static bool host_failed = false;
+    if (!host.managed_dispatch && (host_failed || !load_managed_host(host.base / L"scripts"))) {
+      host_failed = true;
       return false;
+    }
 
     const auto id = std::filesystem::path(std::u8string(mod.manifest.id.begin(), mod.manifest.id.end())).wstring();
     const auto assembly = mod.manifest.directory / mod.manifest.entry;

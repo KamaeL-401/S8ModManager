@@ -466,7 +466,9 @@ void ensure_own_soldier_type_names() {
   for (std::size_t i = 0; i < std::size(own_soldier_types); ++i) {
     auto *slot = table + std::size_t{soldier_type_name_text + own_soldier_types[i].id} * stride;
     const auto current = read_native<std::uint32_t>(slot).value_or(0);
-    // 저장을 다시 불러오면 칸에 지난번 우리 글 자리가 남아 풀린 곳을 가리킬 수 있다. 읽을 수 있을 때만 본다.
+    // 저장을 다시 불러오면 칸에 지난번 우리 글 자리가 남아 풀린 곳을 가리킬 수 있다. 칸 값이 표 밖을 가리킬 수 있어
+    // 글자도 안전하게 읽는다. 바로 읽다 접근 위반이 나면 게임 쪽 처리기가 삼키고 넘어가, 병종 표 잠금이 풀리지 않은 채
+    // 남아 다음 맞춤에서 게임이 멈췄다(12-11 출진 직후 멈춤 덤프).
     if (current && current != static_cast<std::uint32_t>(names_block + starts[i] * sizeof(wchar_t) - table) &&
         read_native<wchar_t>(table + current).value_or(L'\0'))
       continue;
@@ -500,12 +502,15 @@ void sync_soldier_table() {
   for (std::size_t i = 0; i < std::size(own_soldier_types); ++i) {
     const auto &type = own_soldier_types[i];
     std::byte *base = original[type.base];
-    // 원래 기록이 없거나 아직 읽히지 않았으면(공격 0) 우리 칸도 비워 둔다.
+    auto *record = own_soldier_records[i];
+    // 원래 기록이 아직 읽히지 않았어도(공격 0) 칸은 비우지 않고 우리 기록을 걸어 둔다. 비워 두면 게임을 켜자마자
+    // 불러온 저장의 우리 병종 부대가 빈 병종 기록(편성 +0x20 = 0)으로 만들어져, 전법 목록(1E0E0B0)이 그
+    // +0x10 을 읽다 터졌다(12-11 덤프 fault-20261211-075356). 내용은 바탕이 읽힌 뒤의 다음 맞춤에서 채운다.
     if (!base || !std::to_integer<int>(base[0x15])) {
-      slots[type.id] = nullptr;
+      record[0x8] = std::byte{type.id};
+      slots[type.id] = record;
       continue;
     }
-    auto *record = own_soldier_records[i];
     std::memcpy(record, base, soldier_type_record_size);
     record[0x8] = std::byte{type.id};
     const std::uint32_t name = type.id;

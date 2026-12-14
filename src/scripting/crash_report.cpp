@@ -36,7 +36,18 @@ namespace s8::scripting {
       }
       return false;
     }
-    std::atomic<bool> dumped{false};
+    // One dump per kind and run. A shared flag let an early handled fault use up the run's
+    // only dump, so a later hang or crash left none (issue 29).
+    std::atomic<bool> dumped_fault{false}, dumped_hang{false}, dumped_stall{false}, dumped_crash{false};
+    std::atomic<bool> &dump_budget(const wchar_t *kind) {
+      if (wcscmp(kind, L"fault") == 0)
+        return dumped_fault;
+      if (wcscmp(kind, L"hang") == 0)
+        return dumped_hang;
+      if (wcscmp(kind, L"stall") == 0)
+        return dumped_stall;
+      return dumped_crash;
+    }
 
     bool fatal(DWORD code) {
       switch (code) {
@@ -125,7 +136,7 @@ namespace s8::scripting {
 
     // kind: "crash" (pointers set) or "hang" (no exception).
     void write_minidump(EXCEPTION_POINTERS *pointers, const wchar_t *kind = L"crash") {
-      if (!write_dump || dumped.exchange(true))
+      if (!write_dump || dump_budget(kind).exchange(true))
         return;
       SYSTEMTIME now{};
       GetLocalTime(&now);
@@ -144,7 +155,10 @@ namespace s8::scripting {
       char name[MAX_PATH * 3]{}; // the game folder may hold Hangul: UTF-8, like the rest of the log
       WideCharToMultiByte(CP_UTF8, 0, path, -1, name, sizeof(name), nullptr, nullptr);
       char line[MAX_PATH * 3 + 64]{};
-      sprintf_s(line, written ? "%s 덤프 %s\r\n" : "%s 덤프를 쓰지 못함 %s\r\n", !pointers ? "[멈춤]" : wcscmp(kind, L"fault") == 0 ? "[예외 관찰]" : "[튕김]", name);
+      const char *label = !pointers ? (wcscmp(kind, L"stall") == 0 ? "[전투 진행 없음]" : "[멈춤]")
+                          : wcscmp(kind, L"fault") == 0 ? "[예외 관찰]"
+                                                        : "[튕김]";
+      sprintf_s(line, written ? "%s 덤프 %s\r\n" : "%s 덤프를 쓰지 못함 %s\r\n", label, name);
       append_log(line);
     }
 
@@ -190,7 +204,8 @@ namespace s8::scripting {
       const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
       if (fatal(record.ExceptionCode) && !runtime_module(address) && first_fault_at(address)) {
         log_exception(pointers, "[예외 관찰]");
-        // 게임 쪽 첫 접근 위반은 바깥 처리기가 삼켜도 나중에 터질 수 있다. 그 자리를 덤프로 남긴다(한 판에 한 번).
+        // 이슈 27: 「예외 관찰」 1초 뒤 게임이 죽었는데 on_unhandled 는 불리지 않았다(나중에 다른
+        // 처리기가 최종 필터를 바꿔 낌). 그래서 게임 쪽 접근 위반은 처음 볼 때 덤프를 남긴다. 한 실행에 하나뿐이다.
         if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
           write_minidump(pointers, L"fault");
       }
@@ -338,12 +353,36 @@ namespace s8::scripting {
       }
     }
 
+    // Battle stall: the window keeps answering but no unit finishes an action (issue 29: the
+    // spectated battle stopped while Windows never marked the window "not responding").
+    // A player who waits on their own turn looks the same, so the limit is long and it is
+    // reported once per run.
+    constexpr ULONGLONG battle_stall_ms = 180'000;
+    std::atomic<ULONGLONG> battle_progress_at{0}; // 0: not in a battle
+
+    void check_battle_stall() {
+      static bool reported = false;
+      const auto last = battle_progress_at.load(std::memory_order_relaxed);
+      if (reported || !last || GetTickCount64() - last < battle_stall_ms)
+        return;
+      reported = true;
+      SYSTEMTIME now{};
+      GetLocalTime(&now);
+      char line[200]{};
+      sprintf_s(line, "[전투 진행 없음] %02u:%02u:%02u 전투 중 %llu초째 부대 행동이 끝나지 않음(내 차례에 쉬는 중이면 무시). 스레드:\r\n",
+                now.wHour, now.wMinute, now.wSecond, battle_stall_ms / 1000);
+      append_log(line);
+      log_thread_stacks();
+      write_minidump(nullptr, L"stall");
+    }
+
     DWORD WINAPI watch_hangs(void *) {
       HWND window = nullptr;
       int unanswered = 0;
       bool reported = false;
       for (;;) {
         Sleep(1000);
+        check_battle_stall();
         if (!window || !IsWindow(window))
           window = find_game_window();
         const bool hung = window && IsHungAppWindow(window);
@@ -412,6 +451,10 @@ namespace s8::scripting {
     append_log(line);
     if (const HANDLE thread = CreateThread(nullptr, 0, &watch_hangs, nullptr, 0, nullptr))
       CloseHandle(thread);
+  }
+
+  void note_battle_progress(bool in_battle) {
+    battle_progress_at.store(in_battle ? GetTickCount64() : 0, std::memory_order_relaxed);
   }
 
   void mark_clean_exit() {

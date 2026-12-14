@@ -35,6 +35,7 @@ unsafe class Program
     static int[] selectedJewels = [];
     static bool windowDirty;
     static (byte Present, int Voice, string? Name)? publishedTraits;
+    static ushort liveVoice = 99;
     static (int Owner, string[] Labels, byte[] RowTabs)? dialogTabs;
     static (int Owner, int Action, int Resource, int Palette)? rowBadge;
     static int councilUiRequests;
@@ -236,6 +237,11 @@ unsafe class Program
         catalog = views[^1].Owner;
         Check(Send(ScriptEvent.Select, catalog, 0) == 0, "Record reopened");
         detail = views[^1];
+        Check(detail.Rows.Single(r => r.Action == 9).Text == "99 — 대덕", "No override uses the live voice");
+        Check(Send(ScriptEvent.Closing, detail.Owner, 0) == 0 && publishedTraits?.Voice == -1,
+            "Saving without selecting a voice keeps it unset");
+        Check(Send(ScriptEvent.Select, catalog, 0) == 0, "Reopen after saving without an override");
+        detail = views[^1];
         Check(Send(ScriptEvent.Click, detail.Owner, 9) == 0, "Voice list reopened");
         Check(Send(ScriptEvent.Closing, views[^1].Owner, 3) == 0, "Voice selected");
         Check(Send(ScriptEvent.Closing, detail.Owner, 0) == 0 && File.Exists(config), "C# mod persists values");
@@ -245,6 +251,20 @@ unsafe class Program
         Check(BitConverter.ToUInt16(memory, 0x30) == 0, "Managed editor does not write voice directly");
         Check(publishedTraits is { } published && published.Present == 1 && published.Voice == 3 && published.Name == "대덕",
             "Saved trait is published to the native trait runtime");
+        liveVoice = 0;
+        Check(Send(ScriptEvent.Select, catalog, 0) == 0 &&
+              views[^1].Rows.Single(r => r.Action == 9).Text == "3 — 일신시담", "Saved voice survives a live reset");
+        Check(Send(ScriptEvent.Closing, views[^1].Owner, 0) == 0 && publishedTraits?.Voice == 3,
+            "Resaving after a live reset preserves the override");
+        Check(Send(ScriptEvent.Select, catalog, 0) == 0, "Reopen to mute");
+        detail = views[^1];
+        Check(Send(ScriptEvent.Click, detail.Owner, 9) == 0 &&
+              Send(ScriptEvent.Closing, views[^1].Owner, 0) == 0 &&
+              Send(ScriptEvent.Closing, detail.Owner, 0) == 0 && publishedTraits?.Voice == 0, "Explicit mute published");
+        liveVoice = 99;
+        Check(Send(ScriptEvent.Select, catalog, 0) == 0 &&
+              views[^1].Rows.Single(r => r.Action == 9).Text == "0 — 없음", "Explicit mute overrides live voice");
+        Check(Send(ScriptEvent.Closing, views[^1].Owner, -1) == 0, "Close muted record");
         CheckScriptEffectParameter(catalog, mod);
         int menu = views.Last(v => v.Rows.Any(r => r.Label == "기재 삭제")).Owner;
         Check(Send(ScriptEvent.Select, menu, 3) == 0 && views[^1].Kind == DialogKind.MultiSelect, "Reset list is a multi-select");
@@ -491,7 +511,7 @@ unsafe class Program
                 *(ulong*)data = 0x10000;
                 *((ulong*)data + 1) = 1;
                 *((ushort*)((byte*)data + 16)) = 1;
-                *((ushort*)((byte*)data + 18)) = 99;
+                *((ushort*)((byte*)data + 18)) = liveVoice;
                 return 1;
             case 7:
             case 8:
