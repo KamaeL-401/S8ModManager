@@ -205,6 +205,11 @@ public sealed partial class TitleMod
         string a = OfficerName(first), b = OfficerName(second);
         if (World.AskConfirm($"금 {FriendshipGold:N0} 을 들여 {a}와(과) {b}의 자리를 마련하시겠습니까?") != true)
             return;
+        // 혼인·의형제처럼 원작 「의형제의 연」(41) 화면을 빌려 주점 술자리로 보인다. 대사는 지금 사이에 따라 다르다.
+        var talk = FriendshipTalk(self, first.Id, second.Id, a, b, first.Stage(second));
+        if (!EventTalk.PlayWaiting(talk, 41, 15, 23))
+            foreach (var line in talk)
+                EventEffects.Say(World, line.LeftSpeaks ? line.Left : line.Right, line.Text);
         // 묻는 동안 바뀌었을 수 있어 다시 본다.
         uint before = funds.Money;
         string? refusal = before < FriendshipGold ? "소지금이 부족합니다" : PairRefusal(first, second, OfficerRelation.None);
@@ -227,6 +232,39 @@ public sealed partial class TitleMod
         EventEffects.Say(World, self, $"{a}와(과) {b}의 사이가 「{StageName(from)}」에서 「{StageName(first.Stage(second))}」(으)로 가까워졌습니다.");
         AddDeed($"{a}와(과) {b}의 친목을 주선했다", first.Id);
     }
+
+    private static EventTalkLine[] FriendshipTalk(ushort me, ushort x, ushort y, string a, string b, IntimacyStage stage) =>
+        stage switch
+        {
+            IntimacyStage.Hatred or IntimacyStage.Disregard =>
+            [
+                new(me, x, true, $"{a}, {b}. 오늘은 지난 일을 접어 두고 한 잔 나눠 보시지요."),
+                new(x, y, true, $"{b}… 그대와 마주 앉을 날이 올 줄은 몰랐소."),
+                new(x, y, false, $"나도 마찬가지요. 허나 술잔 앞에서까지 날을 세울 까닭은 없겠지."),
+                new(x, y, true, "좋소. 오늘 이 잔으로 묵은 감정은 조금 덜어 두겠소."),
+            ],
+            IntimacyStage.Unknown or IntimacyStage.Acquainted =>
+            [
+                new(me, x, true, $"{a}, 이쪽은 {b}이오. 두 분이 한번 이야기를 나눠 보셨으면 했소."),
+                new(x, y, true, $"{b}, 이름은 들었소만 이렇게 마주하는 건 처음이구려."),
+                new(x, y, false, "반갑소. 듣던 대로 시원스러운 분이시오."),
+                new(x, y, true, "자, 첫 잔은 내가 따르리다."),
+            ],
+            IntimacyStage.Favor =>
+            [
+                new(me, x, true, $"{a}, {b}. 오늘은 마음 편히 드시지요. 자리는 제가 마련했습니다."),
+                new(x, y, true, $"{b}, 지난번 이야기 마저 들려주시오. 늘 궁금했소."),
+                new(x, y, false, "하하, 그 이야기라면 밤을 새워도 모자라오."),
+                new(x, y, true, "그대와 마시는 술은 유난히 달구려."),
+            ],
+            _ =>
+            [
+                new(me, x, true, $"{a}, {b}. 두 분의 정을 이 자리에서 더 깊이 다지시지요."),
+                new(x, y, true, $"{b}, 그대만큼 믿는 이도 드물다오. 오늘은 속을 다 털어놓겠소."),
+                new(x, y, false, "나 역시 그렇소. 이 잔에 내 마음을 담으리다."),
+                new(me, y, true, "두 분의 우정이 오래 이어지기를 바랍니다."),
+            ]
+        };
 
     // 게임 장수 일람(교류의 무장 선택 창)을 기다리며 띄운다. 둘째는 첫 장수를 기준으로 친밀·관계 칸을 보이고 맺을 수
     // 있는 장수만 싣는다. 후보가 없으면 알리고, 고르지 않으면 null.
