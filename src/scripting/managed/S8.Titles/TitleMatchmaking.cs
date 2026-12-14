@@ -205,9 +205,9 @@ public sealed partial class TitleMod
         string a = OfficerName(first), b = OfficerName(second);
         if (World.AskConfirm($"금 {FriendshipGold:N0} 을 들여 {a}와(과) {b}의 자리를 마련하시겠습니까?") != true)
             return;
-        // 원작 「의형제의 연」(41) 화면을 빌리되 배경은 주점(11), 제목 띠는 우리 것이다. 대사는 지금 사이에 따라 다르다.
+        // 원작 「의형제의 연」(41) 화면을 빌리되 배경은 주점(11), 음악은 새벽 주점과 같은 「수경의 가르침」(21), 제목 띠는 우리 것이다. 대사는 지금 사이에 따라 다르다.
         var talk = FriendshipTalk(self, first.Id, second.Id, a, b, first.Stage(second));
-        if (!EventTalk.PlayWaiting(talk, 41, 11, 23, title: "친목의 술자리"))
+        if (!EventTalk.PlayWaiting(talk, 41, 11, 21, title: "친목의 술자리"))
             foreach (var line in talk)
                 EventEffects.Say(World, line.LeftSpeaks ? line.Left : line.Right, line.Text);
         // 묻는 동안 바뀌었을 수 있어 다시 본다.
@@ -215,7 +215,7 @@ public sealed partial class TitleMod
         string? refusal = before < FriendshipGold ? "소지금이 부족합니다" : PairRefusal(first, second, OfficerRelation.None);
         if (refusal is not null)
         {
-            EventEffects.Say(World, self, refusal + ".");
+            World.Notify(refusal + ".");
             return;
         }
         var from = first.Stage(second);
@@ -226,10 +226,10 @@ public sealed partial class TitleMod
         if (first.Stage(second) == from)
         {
             funds.SetMoney(before);
-            EventEffects.Say(World, self, "두 사람의 사이를 바꾸지 못했습니다.");
+            World.Notify("두 사람의 사이를 바꾸지 못했습니다.");
             return;
         }
-        EventEffects.Say(World, self, $"{a}와(과) {b}의 사이가 「{StageName(from)}」에서 「{StageName(first.Stage(second))}」(으)로 가까워졌습니다.");
+        World.Notify($"{a}와(과) {b}의 사이가 「{StageName(from)}」에서 「{StageName(first.Stage(second))}」(으)로 가까워졌습니다.");
         AddDeed($"{a}와(과) {b}의 친목을 주선했다", first.Id);
     }
 
