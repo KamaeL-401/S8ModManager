@@ -694,8 +694,11 @@ public:
     void *city_layout = native_field<void *>(in_game, 0xBB8);
     // 다시 채우기(0x1611150)는 +0x200 을 검사 없이 읽는다. 도시 화면이 아닐 때 인공지능 비책 출진 연출에서
     // 이 칸이 비어 튕겼다(이슈 39, 12-15). 그때는 감출 도시 화면도 없다.
-    if (city_layout && !native_field<void *>(city_layout, 0x200))
+    // 그래도 연출이 끝날 때 다시 채워야 연출 그림(소용돌이)이 도시 화면에 남지 않는다. 그때 칸이 찼으면 채운다.
+    if (city_layout && !native_field<void *>(city_layout, 0x200)) {
+      unfilled_layout_ = city_layout;
       city_layout = nullptr;
+    }
     // 판만 숨기면 게임이 도시 화면을 다시 채울 때(0x1611150) 도로 보여 지도 위에 시설 아이콘이 남았다(12-12).
     // 게임의 「도시 화면 숨김」(0x16111E0: 주인 +0x261 을 세우고 다시 채움)으로 숨긴다.
     // 판 상태는 숨기기 전에 적어 둔다(숨긴 뒤에 적으면 되돌릴 때도 숨은 채로 남는다).
@@ -719,6 +722,9 @@ public:
       }
     if (layout_)
       reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x16111E0)(layout_, layout_hidden_ != 0);
+    else if (unfilled_layout_ && unfilled_layout_ == current_city_layout() && native_field<void *>(unfilled_layout_, 0x200))
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x16111E0)(
+          unfilled_layout_, native_field<std::uint8_t>(unfilled_layout_, 0x261) != 0);
     for (const auto &[facility, flags] : facilities_)
       if (facility) {
         set_facility_menu_visible(facility, (flags & 1) != 0);
@@ -728,7 +734,12 @@ public:
 
 private:
   bool hidden_ = false;
+  static void *current_city_layout() {
+    void *in_game = council_room_in_game();
+    return in_game ? native_field<void *>(in_game, 0xBB8) : nullptr;
+  }
   void *layout_ = nullptr;
+  void *unfilled_layout_ = nullptr;
   std::uint8_t layout_hidden_ = 0;
   std::array<std::pair<void *, std::uint32_t>, 4> info_{};
   std::array<std::pair<void *, std::uint32_t>, 10> facilities_{};
