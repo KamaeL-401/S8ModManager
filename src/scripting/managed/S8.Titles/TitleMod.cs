@@ -191,7 +191,7 @@ public sealed partial class TitleMod : ScriptMod
         textures = new TitleTextures(Context.ModDirectory);
         try
         {
-            TitleFaceInstall.Install(Asset("add-face.zip"));
+            TitleFaceInstall.Install(Path.Combine(Context.ModDirectory, "add-face"));
         }
         catch (Exception error)
         {
@@ -349,7 +349,7 @@ public sealed partial class TitleMod : ScriptMod
         {
             ".csv" or ".json" => "data",
             ".mesh" => "models",
-            ".zip" when name is "unique-title-art.zip" or "lineage-battle-badges.zip" or "add-face.zip" => "textures",
+            ".zip" when name is "unique-title-art.zip" or "lineage-battle-badges.zip" => "textures",
             ".zip" => "models",
             ".hlsl" or ".cso" => "shaders",
             ".wav" => "sounds",
