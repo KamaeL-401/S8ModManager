@@ -3,7 +3,7 @@
 시험게임은 Steam이 실행되어 있고 로그인된 상태에서 아래 PowerShell 명령으로 시작한다. `SAN8RPK.exe` 직접 실행은 사용하지 않는다.
 
 ```powershell
-& C:\Users\lance\source\S8ModManager-pungun-next\tools\battle-test\Start-S8WithoutLauncher.ps1 -GameDirectory C:\Users\lance\source\S8ModManager-pungun-next\out\scheme-battle-test\game
+& C:\Users\lance\source\S8ModManager\tools\battle-test\Start-S8WithoutLauncher.ps1 -GameDirectory C:\Users\lance\source\S8ModManager\out\scheme-battle-test\game
 ```
 
 - 삼국지 8이나 실행 창이 이미 열려 있어 도구가 거절하면 그대로 두고 사용자에게 종료해도 되는지 묻는다.
