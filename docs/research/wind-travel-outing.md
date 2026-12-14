@@ -72,4 +72,10 @@ PK `0010_PK/fixdata.bin`의 사건 레코드 1,201행을 읽고 한국어 이름
 - `tools/wind-travel/check-entry.py`는 분석용 `SAN8RPK-live.exe`에서 원본 입성 수락·취소·소재 24건을 통과했다. 분석본 SHA-256은 `0ce6b3cd5b0a7ed303ed449e7190b7833c7f38f89d9c0a824339f3f4c9b4e42b`이다.
 - 별도 모의 호출로 건녕 → 장가와 타지 → 건녕의 사건 전달 순서를 확인했다. 목적 도시를 각각 60과 49로 전달했고 24번 비용 호출은 전자에서만 발생했다. 사건 실행기와 비용 변경 자체는 이 시험에서 대역으로 관찰했다.
 - 게임 쪽 연결은 `src/mods/S8.Pungun.Travel/entry.cpp`, `view.cpp`, `journey.h`, `src/scripting/native_map_view.inl`에 있다. 원본 각본은 `docs/research/engi_20261128/data/event_programs.jsonl`, 행동력 보정 API의 범위는 `src/scripting/action_cost_services.inl`에서 대조했다.
+
+### 외출 지도 미리 만들기 (12-14)
+
+- 성문 「외출」을 누른 뒤 멈칫하던 것은 지도 파일 열기·텍스처·버퍼를 그 자리에서 만들던 탓이다(`OutingMapRequested` 2,149밀리초). 이제 위명 모드가 불러올 때와 지도를 닫을 때 `GameCanvas.PrepareMapView` 로 미리 만들기를 부탁하고, 다음 화면 그리기(`palette_present` → `kick_map_prepare`)에서 분리된 일꾼 스레드가 묶음(`map_view_detail::MapAssets`)을 만든다. `start_map_view` 는 그 묶음을 꺼내 쓰고, 만드는 중이면 끝날 때까지 기다리며, 없으면 그 자리에서 직접 만든다. 측정: 445.9밀리초, 미리 만들기 1,381밀리초(`mod_timing.log`).
+- 장치가 한 스레드 전용(`D3D11_CREATE_DEVICE_SINGLETHREADED`)이면 미리 만들기를 건너뛰고 예전처럼 그 자리에서 만든다.
+- 주인공이 있는 도시가 전역 지방이면 성문 「외출」을 흐리게 막는다(`Wind_Campaign.md` 1장 「외출」).
 - [코에이 테크모 PK 공식 매뉴얼 · 성문](https://www.gamecity.ne.jp/manual/sangokushi8-re/wpk/kor/5200.html)

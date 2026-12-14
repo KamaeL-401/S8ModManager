@@ -149,7 +149,8 @@ public sealed partial class TitleMod
     }
 
     // 인공지능 선포는 정기 평정 달(1·4·7·10월, MonthIndex % 3 == 0)에만 한 번, 플레이어가 야간에 들어갈 때 굴린다.
-    // 무조건 선포하던 것을 설정 확률(기본 20%, 최대 50%)로 줄였다(12-14 사용자 지시).
+    // 무조건 선포하던 것을 설정 확률(기본 20%, 최대 50%, PungunRules.Campaign)로 줄였다(12-14 사용자 지시).
+    // 통합치트 「매월 평정」을 켜도 분기 기준은 그대로다. 나머지 달은 굴린 것으로만 적는다.
     private void RollAiCampaigns(CampaignState state, List<CampaignCity> map, int month)
     {
         state.DeclareMonth = month;
