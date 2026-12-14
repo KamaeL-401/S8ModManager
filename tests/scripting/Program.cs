@@ -70,6 +70,11 @@ unsafe class Program
 
     static int Main(string[] args)
     {
+        if (args is ["--techniques"])
+        {
+            Console.WriteLine($"Technique checks passed: {TechniqueChecks.Run()}");
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "--battle-group-story")
         {
             Console.WriteLine($"Battle group story checks passed: {FoundingEventChecks.Run()}");

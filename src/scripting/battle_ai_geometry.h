@@ -88,7 +88,7 @@ inline bool ai_battle_join_defense(int policy, bool tactics, bool commander, boo
 }
 
 inline bool ai_battle_retry_move(int action, bool joining, bool fresh, bool attempted) {
-  return joining && fresh && !attempted && (action == 2 || action == 6);
+  return joining && fresh && !attempted && action == 6;
 }
 
 // 비용이 양수인 빈 칸만 후보로 받는다. 같은 거리면 이동 비용이 낮은 칸을 쓴다.

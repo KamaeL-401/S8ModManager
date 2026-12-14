@@ -5,6 +5,10 @@ compatibility_date = "2026-11-01"
 [vars]
 GITHUB_REPO = "KamaeL-401/S8ModManager"
 
+[[r2_buckets]]
+binding = "CRASH_DUMPS"
+bucket_name = "s8-private-crash-dumps"
+
 # 한 주소(IP)에서 1분에 3번까지만 받는다.
 [[ratelimits]]
 name = "REPORT_LIMIT"

@@ -222,8 +222,13 @@ assert not set(unique) & set(techniques)
 assert all(u["replaces"] in techniques for u in unique.values())
 techniques.update(unique)
 
+# Keep the stable troop IDs when regenerating technique data. The runtime draws unlocks from effects.
+soldiers = json.loads((assets / "technique-balance.json").read_text(encoding="utf8"))["soldierTypes"]
+for technique in techniques.values():
+    if technique.get("art") and technique.get("description", "").endswith("편제할 수 있다."):
+        technique["description"] = technique["description"].rsplit(". ", 1)[0] + "."
 (assets / "technique-balance.json").write_text(
-    json.dumps({"limits": limits, "techniques": techniques}, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    json.dumps({"limits": limits, "techniques": techniques, "soldierTypes": soldiers}, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
 
 # --- 시나리오 시작 기법 ---
 WEI = ["wood", "fire", "metal", "earth", "water"]

@@ -21,7 +21,7 @@ public enum TechniqueEffectKind
 public enum TechniqueTroop { All, Infantry, Cavalry, Archer, Ship }
 public enum TechniqueSide { Any, Defending, Attacking }
 
-// Percent: 백분율 가감. PublicOrder 는 Amount(달마다 도시마다 더하는 치안), SoldierType 은 Amount(병종 번호 17~20)를 쓴다.
+// Percent: 백분율 가감. PublicOrder 는 Amount(달마다 도시마다 더하는 치안), SoldierType 은 Amount(병종 번호 17~29)를 쓴다.
 // Troop·Side·Tactics 는 공격·방어에, Track 은 연구에만 쓴다(Track 이 없으면 모든 고급 연구).
 // Tactics 는 게임 전법 번호(효과 157 의 번호: 4 맹돌, 7 돌격 …)이고, 있으면 그 전법으로 싸울 때만 붙는다.
 public sealed record TechniqueEffect(TechniqueEffectKind Kind, int Percent = 0, int Amount = 0,
@@ -31,7 +31,7 @@ public sealed record TechniqueEffect(TechniqueEffectKind Kind, int Percent = 0, 
 // Name 은 표를 손으로 고칠 때 기법을 알아보기 위한 표기이고 동작에는 쓰이지 않는다.
 // Lineage 가 있으면 세력 고유 기법이다: 그 계통 세력에서는 Replaces(공통 기법) 노드가 이 기법으로 바뀐다.
 // 자리·선행은 그 노드 그대로이고, 그 노드를 선행으로 둔 기법은 이 기법으로 선행을 채운다.
-// Art 는 기법 화면 그림 폴더(reform-bloom/unique/<Art>), Description 은 설명판 글(그림을 만들 때 쓴다).
+// Art 는 기법 화면 그림 폴더(reform-bloom/unique/<Art>), Description 은 설명판 본문.
 public sealed record TechniqueDefinition(string? Name, TechniqueEffect[] Effects, string? Lineage = null,
     string? Replaces = null, string? Art = null, string? Description = null);
 
@@ -40,6 +40,8 @@ public sealed class TechniqueBalance
     // 종류마다 여러 기법을 합친 최종 한도. 비용을 줄이는 종류(Salary·GrainUpkeep)는 음수 한도다.
     public Dictionary<TechniqueEffectKind, int> Limits { get; init; } = [];
     public Dictionary<string, TechniqueDefinition> Techniques { get; init; } = [];
+
+    public SoldierDefinition[]? SoldierTypes { get; init; }
 
     public static TechniqueBalance Empty { get; } = new();
 
@@ -53,6 +55,8 @@ public sealed class TechniqueBalance
     public static TechniqueBalance Parse(string json, string source)
     {
         var balance = Read<TechniqueBalance>(json, source);
+        if (balance.SoldierTypes is { } catalog)
+            SoldierDefinition.Validate(catalog);
         foreach (var (key, definition) in balance.Techniques)
         {
             if (definition?.Effects is null)
@@ -73,7 +77,9 @@ public sealed class TechniqueBalance
                 bool bad = effect.Kind switch
                 {
                     TechniqueEffectKind.PublicOrder => effect.Amount is <= 0 or > 20,
-                    TechniqueEffectKind.SoldierType => !TechniqueText.SoldierTypeNames.ContainsKey(effect.Amount),
+                    TechniqueEffectKind.SoldierType => effect.Amount >= 21 && balance.SoldierTypes != null
+                        ? !balance.SoldierTypes.Any(row => row.Id == effect.Amount)
+                        : !TechniqueText.SoldierTypeNames.ContainsKey(effect.Amount),
                     TechniqueEffectKind.SchemeStock => effect.Amount is <= 0 or > 3,
                     TechniqueEffectKind.Mandate => effect.Percent is >= 0 or < -50,
                     TechniqueEffectKind.OrderRecovery => effect.Percent is <= 0 or > 100 || effect.Amount is <= 0 or > 100,
@@ -195,6 +201,7 @@ public sealed class TechniqueBalance
 public sealed class TechniqueBonus
 {
     private readonly TechniqueEffect[] effects;
+    private readonly SoldierDefinition[]? soldiers;
     private readonly IReadOnlyDictionary<TechniqueEffectKind, int> limits;
 
     public TechniqueBonus(TechniqueBalance balance, IEnumerable<string> opened)
@@ -202,6 +209,7 @@ public sealed class TechniqueBonus
         effects = [.. opened.Distinct().SelectMany(key =>
             balance.Techniques.GetValueOrDefault(key)?.Effects ?? [])];
         limits = balance.Limits;
+        soldiers = balance.SoldierTypes;
     }
 
     public bool IsEmpty => effects.Length == 0;
@@ -267,7 +275,14 @@ public sealed class TechniqueBonus
         effects.Where(effect => effect.Kind == TechniqueEffectKind.PrivateIncomeShare).Select(effect => effect.Percent)
             .DefaultIfEmpty(0).Max();
 
-    private static bool Fits(TechniqueTroop wanted, byte troop) => wanted switch
+    private bool Fits(TechniqueTroop wanted, byte troop)
+    {
+        if (soldiers != null && troop >= 21 && troop - 21 < soldiers.Length)
+            troop = (byte)soldiers[troop - 21].Base;
+        return FitsBase(wanted, troop);
+    }
+
+    private static bool FitsBase(TechniqueTroop wanted, byte troop) => wanted switch
     {
         TechniqueTroop.All => true,
         // 17~20 은 hid.dll 신병종이다(17 근위병 보병, 18 친위대·20 호표기 기병, 19 금위궁 궁병). 21 부터는 모드 병종:
@@ -334,7 +349,9 @@ public static class TechniqueText
         string.Join("/", tactics.Select(tactic => tactic <= TacticNames.Length ? TacticNames[tactic - 1] : $"전법{tactic}")) + " ";
 
     // 설명판에 적는 한 줄. 효과 수치가 바뀌면 설명도 따라 바뀐다.
-    public static string Describe(TechniqueEffect effect) => effect.Kind switch
+    public static string Describe(TechniqueEffect effect) => Describe(effect, null);
+
+    public static string Describe(TechniqueEffect effect, SoldierDefinition[]? soldiers) => effect.Kind switch
     {
         TechniqueEffectKind.Gold => $"도시 금 수입 {Signed(effect.Percent)}%",
         TechniqueEffectKind.Grain => $"도시 군량 수입 {Signed(effect.Percent)}%",
@@ -346,7 +363,7 @@ public static class TechniqueText
         TechniqueEffectKind.Move => $"부대 이동력 {Signed(effect.Percent)}%",
         TechniqueEffectKind.Research => $"{Track(effect.Track)} 점수 {Signed(effect.Percent)}%",
         TechniqueEffectKind.PublicOrder => $"매달 도시 치안 +{effect.Amount}",
-        TechniqueEffectKind.SoldierType => $"출진 병종 「{SoldierTypeNames.GetValueOrDefault(effect.Amount)}」 편제",
+        TechniqueEffectKind.SoldierType => $"출진 병종 「{soldiers?.FirstOrDefault(row => row.Id == effect.Amount)?.Name ?? SoldierTypeNames.GetValueOrDefault(effect.Amount)}」 편제",
         TechniqueEffectKind.SchemeStock => $"익힌 비책마다 재고 상한 +{effect.Amount}",
         TechniqueEffectKind.Mandate => $"분기마다 명분 +{TechniqueBonus.MandatePerQuarter}(최대 {TechniqueBonus.MandateMax}), " +
             $"명분 {TechniqueBonus.MandateStep}마다 비책 준비 점수 -1%(최대 {effect.Percent}%)",

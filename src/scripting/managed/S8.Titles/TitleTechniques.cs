@@ -55,7 +55,10 @@ public sealed partial class TitleMod
     }
 
     // 게임 폴더의 hid.dll(삼국지8 리메이크 PK 편집기) 설정에서 신병종(bBattleUnit)이 켜져 있는가.
-    private static bool HidSoldierTypesEnabled(string gameDirectory)
+    private static bool HidSoldierTypesEnabled(string gameDirectory) => HidOptionEnabled(gameDirectory, "bBattleUnit");
+
+    // hid.dll 설정의 켬/끔 항목 하나. hid.dll 이나 설정 파일이 없으면 꺼진 것으로 본다.
+    private static bool HidOptionEnabled(string gameDirectory, string key)
     {
         string config = Path.Combine(gameDirectory, "S8RPK_cheat_config.json");
         if (!File.Exists(Path.Combine(gameDirectory, "hid.dll")) || !File.Exists(config))
@@ -63,7 +66,7 @@ public sealed partial class TitleMod
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(config));
-            return document.RootElement.TryGetProperty("bBattleUnit", out var value) &&
+            return document.RootElement.TryGetProperty(key, out var value) &&
                    value.ValueKind == System.Text.Json.JsonValueKind.True;
         }
         catch (System.Text.Json.JsonException)

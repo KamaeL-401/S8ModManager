@@ -9,6 +9,7 @@ internal static class TitleBattleTraitChecks
 {
     private static byte[] seasonalSave = [];
     private static long resultFame;
+    private static EventEffects.ChronicleCompletion[] chronicleHistory = [];
     private static (uint Soldiers, uint Before, uint After) trainingPreview;
     private static long actionPoints = 100;
     private static BattleUnitRecord[] openingUnits = [];
@@ -46,6 +47,12 @@ internal static class TitleBattleTraitChecks
             case Operation.SetBattleSoldiers:
                 openingUnits[(int)target - 1].Soldiers = (uint)argument;
                 return 0;
+            case Operation.NewUiId:
+                return 26; // Deliberately collides with 인근도시 조사.
+            case Operation.ReadChronicleCompletions:
+                chronicleHistory.AsSpan().CopyTo(new Span<EventEffects.ChronicleCompletion>(data,
+                    (int)bytes / sizeof(EventEffects.ChronicleCompletion)));
+                return chronicleHistory.Length;
             case Operation.SetChronicleResultFame:
             case Operation.ShowTavernFameReward:
                 resultFame = argument;
@@ -790,6 +797,46 @@ internal static class TitleBattleTraitChecks
             if (openingUnits[0].Soldiers != 800 || openingUnits[1].Soldiers != 1000 || openingUnits[2].Soldiers != 800)
                 throw new InvalidOperationException("Neighbor recovery did not apply to a unit first observed on day two.");
             ++checks;
+            var module = (IScriptModule)mod;
+            using (var scene = new UiScene())
+            {
+                var prior = UiScene.Dispatching;
+                int clicked = 0;
+                try
+                {
+                    UiScene.Dispatching = mod;
+                    scene.Create("chronicle collision").Clicked = value => clicked = value;
+                }
+                finally { UiScene.Dispatching = prior; }
+                save.Set(titleSaveKey, new Dictionary<ushort, TitleMod.OfficerTitle> { [1] = new(60, null) });
+                resultFame = 0;
+                module.Dispatch(ScriptEvent.ChronicleResultRequested, 26, 724);
+                module.Dispatch(ScriptEvent.ChronicleEventCompleted, 26, 724);
+                module.Dispatch(ScriptEvent.Click, 26, 93);
+                var paid = save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)![1];
+                if (clicked != 93 || resultFame != 8 || paid.Points != 68 || paid.CompletedStories is not ["chronicle.26"])
+                    throw new InvalidOperationException("A live dialog absorbed a chronicle or lost its own click.");
+                ++checks;
+            }
+            var reconcile = type.GetMethod("ReconcileChronicleFame", instance)!;
+            save.Set(titleSaveKey, new Dictionary<ushort, TitleMod.OfficerTitle>
+            {
+                [1] = new(60, "용사", CompletedStories: ["request.574", "chronicle.26"]) { SpentPoints = 20 },
+                [2] = new(68, null, CompletedStories: ["chronicle.41"])
+            });
+            chronicleHistory = [new(26, 724), new(7, 525), new(7, 526), new(41, 896), new(42, 900),
+                new(2, 505), new(2, 724), new(126, 904)];
+            reconcile.Invoke(mod, null);
+            var settled = seasonalSave;
+            reconcile.Invoke(mod, null);
+            module.Dispatch(ScriptEvent.ChronicleEventCompleted, 7, 526);
+            var restored = save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)!;
+            if (restored[1] is not { Points: 84, SpentPoints: 20, Title: "용사",
+                    CompletedStories: ["request.574", "chronicle.26", "chronicle.7", "chronicle.42", "chronicle.126"] } ||
+                restored[2].Points != 68 || !ReferenceEquals(settled, seasonalSave))
+                throw new InvalidOperationException("Chronicle reconciliation duplicated awards or changed existing records.");
+            chronicleHistory = [];
+            ++checks;
             using var balanceJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "title-balance.json")));
             foreach (var group in balanceJson.RootElement.GetProperty("chronicleFameByGroup").EnumerateObject())
             {
@@ -802,10 +849,10 @@ internal static class TitleBattleTraitChecks
                 {
                     save.Set(titleSaveKey, new Dictionary<ushort, TitleMod.OfficerTitle> { [1] = new(60, null) });
                     resultFame = 0;
-                    onEvent.Invoke(mod, [ScriptEvent.ChronicleResultRequested, groupId, stageId]);
+                    module.Dispatch(ScriptEvent.ChronicleResultRequested, groupId, stageId);
                     if (resultFame != reward)
                         throw new InvalidOperationException($"Incorrect preview for chronicle {groupId}, stage {stageId}.");
-                    onEvent.Invoke(mod, [ScriptEvent.ChronicleEventCompleted, groupId, stageId]);
+                    module.Dispatch(ScriptEvent.ChronicleEventCompleted, groupId, stageId);
                     if (save.Get<Dictionary<ushort, TitleMod.OfficerTitle>>(titleSaveKey)![1].Points != 60 + reward)
                         throw new InvalidOperationException($"Incorrect settlement for chronicle {groupId}, stage {stageId}.");
                     using var reloaded = new GameWorld(scriptAssembly: typeof(int).Assembly);

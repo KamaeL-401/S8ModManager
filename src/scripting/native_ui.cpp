@@ -4,6 +4,8 @@
 #include "crash_report.h"
 #include "battle_ai_geometry.h"
 #include "battle_group_panel.h"
+#include "battle_ai_planner.h"
+#include "soldier_catalog.h"
 #include "native_ui_input.h"
 #include "chronicle_result_preview.h"
 #include "official_scene.h"
@@ -2128,6 +2130,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "native_canvas.inl"
 #include "native_menus.inl"
 #include "battle_services.inl"
+#include "battle_ai_journal.inl"
 #include "background_services.inl"
 #include "income_services.inl"
 #include "scheme_services.inl"
@@ -2279,7 +2282,6 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
                                      std::uintptr_t base) {
     {
       std::lock_guard guard(deferred_hooks_lock);
-      yield_full_leadership_patch(address);
       for (auto &entry : deferred_hooks)
         if (entry.installed && native_ui_module + entry.rva == address) {
           if (entry.hook->target && ui_detail::remove_hook(*entry.hook) != 0) {
@@ -2313,7 +2315,6 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       log_trait(L"추가 기재 검사 함수 연결 실패");
       return;
     }
-    full_leadership_inspection_ready = true;
     log_trait(L"추가 기재 검사 함수 연결");
   }
 

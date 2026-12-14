@@ -47,6 +47,28 @@ internal static class SchemeEffectsChecks
         var none = SchemeEffectsState.Empty;
         var ready = Ready();
 
+        foreach (var (source, target, opponent, expected) in new (byte, byte, byte?, bool[])[]
+        {
+            (Them, Them, Us, [true, true, false, false]),
+            (Them, Them, null, [true, false, false, false]),
+            (Us, Them, null, [true, true, false, false]),
+            (Them, Us, null, [true, true, true, false]),
+            (Us, Us, null, [true, true, true, false]),
+        })
+        {
+            Expect(Enumerable.Range(0, 4).Select(level => SchemeEffects.ReportVisible(level, Us, source, target, opponent))
+                .SequenceEqual(expected), "보고 단계가 대상 세력 또는 전투 상대를 잘못 구별합니다.");
+            ++checks;
+        }
+        Expect(Enumerable.Range(0, 4).Select(level =>
+                SchemeEffects.ReportVisible(level, Us, Us, Them, benefitsSource: true)).SequenceEqual([true, true, true, false]) &&
+               !SchemeEffects.ReportVisible(2, Us, Them, 3, benefitsSource: true), "수탈 이득을 받는 세력의 보고 단계");
+        ++checks;
+        var losses = SchemeOperations.OutstandingLosses([new(Us, 5), new(Them, 3)], 4);
+        Expect(losses.SequenceEqual([new LoyaltyLossSource(Us, 1), new LoyaltyLossSource(Them, 3)]) &&
+               SchemeOperations.OutstandingLosses(null, 2).Single() == new LoyaltyLossSource(null, 2), "이간 감점 출처 복원");
+        ++checks;
+
         // 사용 조건
         Expect(SchemeEffects.All.Where(scheme => scheme.Target != TimedTarget.Self)
             .All(scheme => Check(scheme.Id, ready, ops, none) is null), "조건을 갖췄는데 적 대상 비책을 쓸 수 없습니다.");
@@ -98,6 +120,19 @@ internal static class SchemeEffectsChecks
         Expect(SchemeEffects.IsSealed(sealedResult.Ops, Them, Month) && SchemeEffects.IsSealed(sealedResult.Ops, Them, Month + 1) &&
                !SchemeEffects.IsSealed(sealedResult.Ops, Them, Month + 2) && !SchemeEffects.IsSealed(sealedResult.Ops, Us, Month),
             "봉인 기간이 2개월이 아닙니다.");
+        var ledger = new SchemeEffectsState([
+            new(SchemeEffects.Plunder, Us, Them, 10, [20], Month),
+            new(SchemeEffects.Rally, Us, Us, 10, [10], Month),
+            new(SchemeEffects.Artless, Them, Us, 20, [10], Month - 1)]);
+        var ownRows = SchemeEffects.ForceReports(Us, Month, ledger, sealedResult.Ops, id => $"F{id}").ToList();
+        var enemyRows = SchemeEffects.ForceReports(Them, Month, ledger, sealedResult.Ops, id => $"F{id}").ToList();
+        Expect(ownRows.Count == 2 && ownRows.All(row => row.Kind == "강화" && row.Caster == "F1" && row.Remaining.Length > 0) &&
+               enemyRows.Count == 2 && enemyRows.All(row => row.Kind == "약화" && row.Caster == "F1" && row.Effect.Length > 0),
+            "세력 기법 탭의 강화·약화·시전자·만료 판정");
+        Expect(SchemeEffects.ForceReports(Them, Month, none,
+            new SchemeOpsState(new Dictionary<string, int> { [SchemeEffects.SealKey(Them)] = Month }), id => $"F{id}")
+            .Single().Caster == "기록 없음", "구버전 봉인의 시전 세력을 추측했습니다.");
+        checks += 2;
         var theirReady = ready with
         {
             Known = new Dictionary<string, string[]> { [Them.ToString()] = [SchemeEffects.Rabble, SchemeOperations.Alienation] },

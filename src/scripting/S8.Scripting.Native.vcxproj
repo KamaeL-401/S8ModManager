@@ -24,7 +24,7 @@
     <DotNetHostPack Condition="'$(DotNetHostPack)'==''">$(ProgramW6432)\dotnet\packs\Microsoft.NETCore.App.Host.win-x64\10.0.16\runtimes\win-x64\native</DotNetHostPack>
   </PropertyGroup>
   <ItemDefinitionGroup>
-    <ClCompile><AdditionalIncludeDirectories>$(DotNetHostPack);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
+    <ClCompile><AdditionalIncludeDirectories>$(DotNetHostPack);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions></ClCompile>
     <Link><AdditionalDependencies>$(DotNetHostPack)\nethost.lib;Advapi32.lib;bcrypt.lib;d3dcompiler.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>

@@ -75,7 +75,13 @@ internal static class OptionsChecks
         Check(owned.Count == owned.Distinct().Count() && owned.All(parameter => parameter is >= 1 and <= 40),
             "Each tuning parameter belongs to one row");
         var codeItems = AiProfile.Items.Where(candidate => candidate.Policy != 0).Select(candidate => candidate.Policy).ToList();
-        Check(codeItems.Order().SequenceEqual(Enumerable.Range(1, 16)), "The sixteen code items are each on one row");
+        Check(codeItems.Order().SequenceEqual(Enumerable.Range(1, 24)), "Each native AI policy has one settings row");
+        var reach = item("wide_relief");
+        Check(!AiProfile.IsOn(basic, reach) && AiProfile.IsOn(extreme, reach) &&
+              AiProfile.IsOn(new Dictionary<string, string> { ["item.historical"] = "on" }, reach) &&
+              !AiProfile.IsOn(new Dictionary<string, string>(extreme) { ["item.wide_relief"] = "off" }, reach) &&
+              AiProfile.IsOn(new Dictionary<string, string> { ["item.wide_relief"] = "on" }, reach),
+              "Explicit reinforcement reach overrides the inherited historical and main-effort policies");
         Check(AiProfile.IsOn(extreme, item("main_effort")) && !AiProfile.IsOn(hard, item("main_effort")),
             "The main effort comes on at the extreme level only");
         Check(new[] { "formation_budget", "support", "governor_carries", "turn_order", "repeated_defeats", "resupply", "income_by_office" }

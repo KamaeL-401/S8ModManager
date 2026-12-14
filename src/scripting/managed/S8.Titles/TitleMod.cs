@@ -137,7 +137,11 @@ public sealed partial class TitleMod : ScriptMod
     private readonly (int Header, int Status, int Caption, int Track, int Fill, int Badge)[] hoverConditions = new (int, int, int, int, int, int)[HoverConditionSlots];
     private int conditionMet, conditionUnmet;
 
+#if PUNGUN_NEXT_ESTATE
+    public override bool CanReload => canvas is null && estateCanvas is null;
+#else
     public override bool CanReload => canvas is null;
+#endif
 
     private TitleTextures textures = null!;
 
@@ -185,11 +189,11 @@ public sealed partial class TitleMod : ScriptMod
     {
         PrecompileCode();
         textures = new TitleTextures(Context.ModDirectory);
+        PrepareTravelMap();
         LoadUserSettings();
         LoadSettingFiles();
         RegisterSettingsTab();
         LoadIdealOverrides();
-        PrepareTravelMap();
         RegisterTitleRequests();
         conditions = TitleCondition.Load(Asset("title-conditions.csv"));
         // 개방 비트맵에는 보주가 아닌 비트도 섞여 있어, 보주 정의의 원본 번호 칸만 센다.
@@ -259,6 +263,9 @@ public sealed partial class TitleMod : ScriptMod
         RegisterSpouseChronicles();
         RegisterUserChronicles();
         RegisterRumors();
+#if PUNGUN_NEXT_ESTATE
+        RegisterEstate();
+#endif
         RegisterCentralDebater();
         RegisterLedgerAudit();
         RegisterLedgerAppraisal();
@@ -345,6 +352,9 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnUnload()
     {
+#if PUNGUN_NEXT_ESTATE
+        UnregisterEstate();
+#endif
         fundingCanvas?.Close();
         startLogoCanvas?.Close();
         reformMusic?.Dispose();
@@ -977,6 +987,10 @@ public sealed partial class TitleMod : ScriptMod
         }
         if (kind == ScriptEvent.Configure)
             RegisterSettingsTab();
+#if PUNGUN_NEXT_ESTATE
+        if (HandleEstateEvent(kind, owner, value))
+            return;
+#endif
         if (HandleNightCouncilEvent(kind, owner) || HandleStartLogoEvent(kind, owner, value) || HandleMapViewEvent(kind, owner, value))
             return;
         if (kind == ScriptEvent.BattleGroupPlaqueClicked)
@@ -1196,7 +1210,10 @@ public sealed partial class TitleMod : ScriptMod
 
         if (kind == ScriptEvent.OfficerBasicRowRequested)
         {
-            OfficerDetailsTab.SetBasicRow(balance.IdealTitles.GetValueOrDefault((ushort)value)?.BaseTitle ?? "-");
+            // hid.dll 의 무장 등급 표시가 같은 칸에 그려지므로, 켜져 있으면 빈 값으로 줄을 숨긴다.
+            OfficerDetailsTab.SetBasicRow(HidOptionEnabled(Context.GameDirectory, "bOfficerGradeDisplay")
+                ? ""
+                : balance.IdealTitles.GetValueOrDefault((ushort)value)?.BaseTitle ?? "-");
             return;
         }
 

@@ -50,8 +50,10 @@ int main() {
   Row stock;
   wcscpy_s(stock.text, L"stock");
   Rows existing{&stock, &stock + 1, &stock + 1}, reserved{&stock, &stock, &stock + 1};
-  for (int id : {501, 932, 934, 939, 1168})
+  for (int id : {501, 932, 934, 939, 1200})
     assert(!render(id, &empty));
+  if (!chronicle_slots::extra)
+    assert(!render(1168, &empty));
   assert(!render(1100, nullptr) && !render(1100, &empty, 0x17CCBF3));
   assert(!render(1100, &existing) && !render(1100, &reserved));
   assert(lookups == 0 && allocations == 0 && existing.begin == &stock && wcscmp(stock.text, L"stock") == 0);
@@ -73,4 +75,11 @@ int main() {
     assert(render(id, &empty) && panel[0].text == text);
   }
   assert(allocations == 6 && releases == 6);
+  if (chronicle_slots::extra) {
+    for (int id : {1168, 1195, 1196, 1199}) {
+      registered = static_cast<std::uint16_t>(id);
+      assert(render(id, &empty) && panel[0].text == text);
+    }
+    assert(allocations == 10 && releases == 10);
+  }
 }

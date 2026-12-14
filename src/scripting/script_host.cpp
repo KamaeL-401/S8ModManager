@@ -45,6 +45,12 @@ namespace {
                                 void *data, std::uint32_t bytes) {
     if (slot >= chronicle_owners.size())
       return static_cast<int>(Status::InvalidApi);
+#ifdef PUNGUN_NEXT_CHRONICLES
+    // The extra rooms are internal stories, never part of the shared editor pool.
+    if (slot >= chronicle_slots::first_extra * chronicle_slots::stages &&
+        (!calling_mod || *calling_mod != "s8.pungun"))
+      return static_cast<int>(Status::InvalidBinding);
+#endif
     auto &owner = chronicle_owners[slot];
     if (!owner.empty() && (!calling_mod || owner != *calling_mod))
       return static_cast<int>(Status::InvalidBinding);

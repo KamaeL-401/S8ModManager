@@ -19,7 +19,7 @@ public sealed partial class TitleMod
     private int reformStatus;
     // 설명판의 효과 줄(technique-balance.json 에서 그 기법의 효과를 한 줄씩).
     private readonly int[] reformEffectLines = new int[ReformEffectLineCount];
-    private const int ReformEffectLineCount = 8, ReformEffectLineHeight = 22;
+    private const int ReformEffectLineCount = 22, ReformEffectLineHeight = 19;
     private int reformUnlockButton;
     private int[] reformUnlockImages = [];
     private int reformGlow;
@@ -543,6 +543,31 @@ public sealed partial class TitleMod
             InkConstants(TreeInk, delay, mode: 2, rect: [MarkerFade, 0, 0, 0]));
 
     // 설명창 먹을 처음부터 다시 번지게 한다(다른 기법으로 바뀔 때마다).
+    private readonly HashSet<int> printedDetails = [];
+    private bool LiveDescription(ReformNode node) => techniqueBalance.SoldierTypes != null &&
+        !string.IsNullOrWhiteSpace(techniqueBalance.Techniques.GetValueOrDefault(node.Key)?.Description);
+
+    internal static bool IsDetailSheet(byte[] data) => data.Length == 56 + 512 * 512 * 4 &&
+        data.AsSpan(0, 4).SequenceEqual("GT1G"u8) && data[37] == 1 && data[38] == 0x99;
+
+    private IEnumerable<string> ReformBody(ReformNode node, TechniqueEffect[] effects, bool live)
+    {
+        if (live)
+        {
+            var definition = techniqueBalance.Techniques[node.Key];
+            string Name(string key) => techniqueBalance.Techniques.GetValueOrDefault(key)?.Name ?? key;
+            if (definition.Replaces != null) yield return $"세력 고유 기법, '{Name(definition.Replaces)}' 자리";
+            yield return "선행 기법  " + (node.Requires.Length > 0 ? string.Join(", ", node.Requires.Select(Name)) : "없음");
+        }
+        foreach (var effect in effects.Where(e => e.Kind != TechniqueEffectKind.SoldierType))
+            yield return TechniqueText.Describe(effect);
+        var names = effects.Where(e => e.Kind == TechniqueEffectKind.SoldierType)
+            .Select(e => techniqueBalance.SoldierTypes?.FirstOrDefault(t => t.Id == e.Amount)?.Name
+                ?? TechniqueText.SoldierTypeNames.GetValueOrDefault(e.Amount)).Distinct().ToArray();
+        if (names.Length > 0)
+            yield return $"출진 병종 「{string.Join(", ", names)}」 편제";
+    }
+
     private static IEnumerable<string> WrapReformEffect(string text)
     {
         // 210px pane, 15px font. Reserve a little room for punctuation and glyph bearings.
@@ -760,7 +785,14 @@ public sealed partial class TitleMod
                     int index = value - 2;
                     if (!reformDetails.TryGetValue(index, out int image))
                     {
-                        image = view.LoadAnimationFrame(textures.Read(ReformArt("detail", index)));
+                        var detail = textures.Read(ReformArt("detail", index));
+                        // The shipped 512² RGBA sheet contains a title and rule through row 180.
+                        // Keep both, replacing only the printed paragraph with editable text.
+                        if (LiveDescription(reformNodes[index]) && IsDetailSheet(detail))
+                            Array.Clear(detail, 56 + 182 * 512 * 4, (512 - 182) * 512 * 4);
+                        else
+                            printedDetails.Add(index);
+                        image = view.LoadAnimationFrame(detail);
                         reformDetails[index] = image;
                     }
                     var node = reformNodes[index];
@@ -841,20 +873,32 @@ public sealed partial class TitleMod
                     var effects = (techniqueBalance.Techniques.GetValueOrDefault(node.Key)?.Effects ?? [])
                         .Where(effect => hidSoldierTypes || effect.Kind != TechniqueEffectKind.SoldierType ||
                                          !TechniqueText.IsHidSoldierType(effect.Amount)).ToArray();
-                    var effectRows = effects.SelectMany(effect => WrapReformEffect(TechniqueText.Describe(effect))).ToArray();
-                    int effectTop = 400 + node.DetailExtra + drop;
+                    bool live = !printedDetails.Contains(index);
+                    int effectTop = (live ? 200 : 400 + node.DetailExtra) + drop;
+                    int available = ReformPanel[1] + ReformPanelHeight + drop - effectTop - 36;
+                    int capacity = Math.Min(ReformEffectLineCount, available / 16);
+                    var effectRows = ReformBody(node, effects, live).SelectMany(WrapReformEffect).ToArray();
+                    // Reserve space for prerequisites, bonuses and every unlock before fitting the editable introduction.
+                    if (live && effectRows.Length < capacity)
+                    {
+                        int room = capacity - effectRows.Length;
+                        var intro = WrapReformEffect(techniqueBalance.Techniques[node.Key].Description!).ToArray();
+                        if (intro.Length > room) intro[room - 1] = intro[room - 1][..^1] + "…";
+                        effectRows = [.. intro.Take(room), .. effectRows];
+                    }
+                    int spacing = Math.Clamp(available / Math.Max(1, effectRows.Length), 16, ReformEffectLineHeight);
                     for (int line = 0; line < ReformEffectLineCount; line++)
                     {
                         bool used = line < effectRows.Length;
                         if (used)
                         {
-                            view.SetPosition(reformEffectLines[line], 1697, effectTop + line * ReformEffectLineHeight);
+                            view.SetPosition(reformEffectLines[line], 1697, effectTop + line * spacing);
                             view.SetText(reformEffectLines[line], effectRows[line]);
                         }
                         view.SetVisible(reformEffectLines[line], used);
                     }
                     int shown = Math.Min(effectRows.Length, ReformEffectLineCount);
-                    view.SetPosition(reformStatus, 1697, effectTop + shown * ReformEffectLineHeight + (shown > 0 ? 6 : 0));
+                    view.SetPosition(reformStatus, 1697, effectTop + shown * spacing + (shown > 0 ? 6 : 0));
                     view.SetText(reformStatus, status);
                     if (reformShowingDetail != index)
                         RevealReformPanel(view, index, image);
@@ -884,6 +928,7 @@ public sealed partial class TitleMod
                 reformBloom = -1;
                 reformPinned = -1;
                 reformDetails.Clear();
+                printedDetails.Clear();
                 reformBranches.Clear();
                 reformMarkers.Clear();
                 reformFocused = -1;

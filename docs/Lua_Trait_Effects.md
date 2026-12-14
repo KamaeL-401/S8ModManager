@@ -231,7 +231,7 @@ effect "격려" {
 | `e.morale`, `e.soldiers`, `e.capacity` | 내 부대 전의, 병력, 최대 병력 |
 | `e.defending` | 내가 수비측인가 |
 | `e.opponent` | 상대 부대 (`morale`, `soldiers`, `capacity`, `defending`, `terrain`, `troop`, `officers`). `e.opponent.officers[1]` 이 대장이며 `strength` 같은 능력치를 읽을 수 있음. 상대가 없는 계산이면 `nil` |
-| `e.terrain` | 내 칸 지형: 1 가도 2 평지 3 황무지 4 초원 5 삼림 6 습지 7 산 8 강 9 호수 10 다리 11 도하구 12 암석 |
+| `e.terrain` | 내 칸 지형(칸 값 그대로): 11 강 12 호수 16 도하구 확인, 나머지 미확인. 게임 효과 185번 번호와 다름 |
 | `e.troop` | 병종: 1–4 보병, 5–8 기병, 9–12 궁병, 13–16 함선 |
 | `e.tactic`, `e.tactic_kind` | 이번 공격의 전법 번호와 계통(1 보병 2 기병 3 궁병 4 함선 5 군략 6 보조 7 둔갑 8 병기). 일반 공격이면 0 |
 | `e.allies`, `e.enemies` | 살아 있는 아군(나 포함)·적군 부대 수 |

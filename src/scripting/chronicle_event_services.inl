@@ -1,5 +1,5 @@
 #include "chronicle_slots.h"
-// Original mod rooms 284..300 and user rooms 283..244 share the same PK UI.
+// Mod groups 284..300, editor groups 283..244 and optional next groups 243..236.
 // Never reassign a published ID. Only touch explicitly registered rows.
 // - 등록: 연의전 목록을 만드는 1B16A30(목록, 1, ?, 1) 앞에서 연의전 기록 +0xC 종류, +0x48 열림, +0x58 사건 수 1,
 //   +0x4A 사건 번호와 사건 기록 +0xC 유형 1, +0x10 소속 연의전을 쓴다. 목록이 사건 객체를 쥔 동안 소속이
@@ -78,7 +78,7 @@ ChronicleWorld current_chronicle_world() {
 
 // One line per state change. Keep the last visits across restarts so a report opened
 // before the next game loads still contains the incident. Call with mod_chronicle_mutex held.
-enum class ChronicleTrace { Registration, Binding, List, TitleCells, Count };
+enum class ChronicleTrace { Registration, Binding, List, Count };
 std::array<std::string, static_cast<size_t>(ChronicleTrace::Count)> chronicle_last_trace{};
 void trace_founding(ChronicleTrace stage, const std::string &message) {
   auto &previous = chronicle_last_trace[static_cast<size_t>(stage)];
@@ -157,35 +157,6 @@ std::byte *mod_chronicle_romance(std::byte *game, std::size_t slot) {
 }
 std::byte *mod_chronicle_event(std::byte *game, std::size_t slot) {
   return native_field<std::byte *>(game, 0x554E08 + (chronicle_slots::event(slot)) * 8);
-}
-
-// Issue 22: capture the two message-table cells before the failed binding is released.
-// Only inspect a short readable prefix. A malformed entry must not interrupt list creation.
-std::string founding_title_cell(const std::byte *table, std::size_t index, std::uint16_t stride) {
-  auto result = std::to_string(index) + " ";
-  const auto offset = read_native<std::uint32_t>(table + index * stride);
-  if (!offset)
-    return result + "오프셋 읽기 실패";
-  result += "오프셋 " + std::to_string(*offset) + " ";
-  wchar_t sample[32]{};
-  int size = 0;
-  bool readable = true;
-  for (; size < static_cast<int>(std::size(sample)); ++size) {
-    const auto ch = read_native<wchar_t>(table + *offset + size * sizeof(wchar_t));
-    if (!ch) {
-      readable = false;
-      break;
-    }
-    if (!*ch)
-      break;
-    sample[size] = *ch < L' ' || *ch == L'"' ? L' ' : *ch;
-  }
-  if (!size)
-    return result + (readable ? "빈 문자열" : "문자열 읽기 실패");
-  char utf8[sizeof(sample) * 2]{};
-  const int bytes = WideCharToMultiByte(CP_UTF8, 0, sample, size, utf8, static_cast<int>(sizeof(utf8)), nullptr, nullptr);
-  return result + "\"" + std::string(utf8, bytes) + "\"" +
-         (!readable ? " (이후 읽기 실패)" : size == std::size(sample) ? " (앞 32자)" : "");
 }
 
 // 제목 바꿔치기: 글자 표 칸에 쓰지 않고, 게임이 제목을 읽는 자리에서 예약 번호일 때만 우리 글을 돌려준다.
@@ -325,11 +296,6 @@ bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition,
     if (!title.owned && read_native<wchar_t>(table + current[n]).value_or(L'?') != L'\0') {
       if (occupied)
         *occupied = true;
-      if (slot == 0)
-        trace_founding(ChronicleTrace::TitleCells,
-                       std::string("제목 거부 위치 ") + (n == 0 ? "묶음" : "사건") +
-                       " / 묶음 제목 " + founding_title_cell(table, indices[0], stride) +
-                       " / 사건 제목 " + founding_title_cell(table, indices[1], stride));
       return false;
     }
     const auto &text = n == 0 ? definition->group_title : definition->title;
@@ -474,7 +440,11 @@ bool is_mod_chronicle_romance(std::byte *game, std::byte *romance) {
   return false;
 }
 
-void apply_mod_chronicle_records(std::byte *game) {
+std::byte *chronicle_list_flags() {
+  return reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x5B14A0)();
+}
+
+void apply_mod_chronicle_records(std::byte *game, std::byte *(*list_flags)() = chronicle_list_flags) {
   for (std::size_t room = 0; room < mod_chronicle_romances; ++room) {
     const auto base = room * mod_chronicle_stages;
     bool touched = false;
@@ -581,12 +551,12 @@ void apply_mod_chronicle_records(std::byte *game) {
       }
     }
     // 원작 연의전 창 목록(0x1B16A30)은 첫 사건 번호가 1151~1200(0x47F~0x4B0)이면 0x5B14A0 이 돌려준 객체 +0x510 의
-    // 비트표에서 (번호 - 451) 비트가 켜져 있어야 연의전을 올린다. 우리 칸 13~16(사건 1152~1167)이 이 구간이라 켜 준다.
+    // 비트표에서 (번호 - 451) 비트가 켜져 있어야 연의전을 올린다. 실제로 등록에 성공한 사건만 처리한다.
     for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage) {
       const auto id = chronicle_slots::event(base + stage);
       if (!use[stage] || id < 0x47F || id > 0x4B0)
         continue;
-      if (auto *flags = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x5B14A0)()) {
+      if (auto *flags = list_flags()) {
         const auto bit = static_cast<std::size_t>(id - 451);
         native_field<std::uint64_t>(flags, 0x510 + bit / 64 * 8) |= std::uint64_t{1} << (bit % 64);
       }

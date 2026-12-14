@@ -286,6 +286,29 @@ internal static class TechniqueChecks
                            "h":{"effects":[{"kind":"soldierType","amount":20},{"kind":"attack","percent":4,"troop":"cavalry"}]}}}
             """, "시험");
         var guard = new TechniqueBonus(guards, ["g", "h"]);
+        var custom = new SoldierDefinition(27, 5, 20, 120, 95, "시험기병", "외형과 기반 분리", 8);
+        var customBalance = new TechniqueBalance {
+            SoldierTypes = [..shipped.SoldierTypes!, custom],
+            Techniques = new() {
+                ["a"] = new("일반", [new(TechniqueEffectKind.SoldierType, Amount: 27),
+                    new(TechniqueEffectKind.Attack, Percent: 5, Troop: TechniqueTroop.Cavalry)]),
+                ["b"] = new("추가", [new(TechniqueEffectKind.SoldierType, Amount: 27)])
+            }
+        };
+        var reread = TechniqueBalance.Parse(System.Text.Json.JsonSerializer.Serialize(customBalance,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) {
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase) }
+            }), "신규 병종");
+        var cavalry = new TechniqueBonus(reread, ["a", "b"]);
+        Expect(cavalry.SoldierTypes.SequenceEqual([27]) && cavalry.BattlePercent(TechniqueEffectKind.Attack, 27, false) == 5 &&
+               cavalry.BattlePercent(TechniqueEffectKind.Attack, 22, false) == 0 &&
+               !new TechniqueBonus(reread, []).SoldierTypes.Any() &&
+               new TechniqueBonus(reread, ["b"]).SoldierTypes.SequenceEqual([27]), "병종 해금 또는 병과 판정 오류");
+        Expect(TechniqueText.Describe(new(TechniqueEffectKind.SoldierType, Amount: 27), reread.SoldierTypes)
+            .Contains(custom.Name), "새 이름이 기법에 표시되지 않습니다.");
+        Rejects(() => SoldierDefinition.Validate([..shipped.SoldierTypes!, custom with { Model = 3 }]), "다른 병과의 모형 허용");
+        Rejects(() => SoldierDefinition.Validate([..shipped.SoldierTypes!, custom with { Id = 30 }]), "미지원 번호 허용");
+        checks += 4;
         Expect(guard.SoldierTypes.Order().SequenceEqual([17, 20]), "신병종 목록이 다릅니다.");
         Expect(new TechniqueBonus(guards, ["g"]).SoldierTypes.SequenceEqual([17]), "연 기법의 신병종만 모으지 않았습니다.");
         Expect(guard.BattlePercent(TechniqueEffectKind.Attack, 17, false) == 4 &&

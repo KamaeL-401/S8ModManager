@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="S8.Scripting.Smoke" />
     <ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" />
     <None Update="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 배포 폴더의 assets 는 종류별 하위 폴더로 나눈다. 코드는 TitleMod.Asset() 이 같은 규칙으로 찾는다. -->
@@ -92,4 +93,5 @@
     <Error Condition="!Exists('$(TravelDataDir)\wind67\travel\roads.bin') Or !Exists('$(TravelDataDir)\wind67\map-test\campaign.s8map') Or !Exists('$(TravelDataDir)\wind67\map-test\roads.layer') Or !Exists('$(TravelDataDir)\wind67\map-test\roads.grid')" Text="Build the 67-city map with python tools/wind-travel/expand67.py first." />
     <Error Condition="!Exists('$(TravelDataDir)\map-test\campaign.s8map') Or !Exists('$(TravelDataDir)\travel\roads.bin') Or !Exists('$(TravelDataDir)\travel\field.bin')" Text="TravelDataDir must contain the prepared map-test and travel assets." />
   </Target>
+  <Import Project="../../../../tools/next-estate/EstateArt.targets" Condition="$([System.String]::Copy('$(DefineConstants)').Contains('PUNGUN_NEXT_ESTATE'))" />
 </Project>

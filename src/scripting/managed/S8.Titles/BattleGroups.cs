@@ -49,6 +49,10 @@ public sealed record BattleGroupTable(BattleGroupDefinition[] Groups, int Unique
 public sealed record BattleGroupState(string? ProtagonistKey = null, int ProtagonistLevel = 0,
     Dictionary<ushort, string>? Assigned = null)
 {
+#if PUNGUN_NEXT_CHRONICLES
+    // A common group (e.g. 호분위) has no fixed Officer. Never infer the founder from the current hero.
+    public ushort? FounderId { get; init; }
+#endif
     public IReadOnlyDictionary<ushort, string> Assignments => Assigned ?? [];
 }
 
