@@ -337,7 +337,9 @@ public sealed partial class TitleMod
     private void PresentBattleActivation(TimedScheme scheme, byte force, byte target)
     {
         SetSchemeEffects();
-        if (!World.ShowActivation(TimedTitle(scheme), scheme.Name, scheme.Summary, lingers: true, closed: After,
+        // 남기지 않는다: 남긴 폭풍은 중간 지도가 열려야 풀리는데, 이 연출 뒤에는 지도가 열리지 않아 도시 화면에
+        // 소용돌이가 3분 동안 남았다(12-15).
+        if (!World.ShowActivation(TimedTitle(scheme), scheme.Name, scheme.Summary, closed: After,
                 overCouncilMenu: false))
             After();
         void After()
