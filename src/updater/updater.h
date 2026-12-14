@@ -138,8 +138,12 @@ std::optional<Manifest> fetch_latest(ReleaseAssets &release);
 std::wstring install_offers(const std::filesystem::path &game, const ReleaseAssets &release,
                             const std::vector<Offer> &offers);
 bool is_game_running(const std::filesystem::path &game);
+// True while the automatic update started with the launcher is downloading or applying.
+bool auto_update_running();
 
 // --- launcher_ui.cpp
+// Tells an open mod list that the automatic update ended, so it rereads what is installed.
+void auto_update_finished();
 // Adds the 「모드 매니저」 button to the launcher (its own thread) and opens the mod list on click.
 void start_launcher_button();
 // Deletes one installed mod folder after backing it up; the manager undoes its game-file changes

@@ -36,6 +36,7 @@ constexpr std::uint64_t small_limit = 1 << 20;
 // The game must not start from half-written files: while this is set, the launcher's
 // ShellExecute calls for the game wait.
 std::atomic<bool> applying = false;
+std::atomic<bool> auto_applying = false; // only the automatic run, not installs from the mod list
 std::mutex log_lock;
 fs::path log_file;
 
@@ -269,6 +270,7 @@ void run() {
 }
 
 DWORD WINAPI worker(void *) {
+    auto_applying = true;
     try {
         run();
     } catch (const std::exception &error) {
@@ -276,6 +278,8 @@ DWORD WINAPI worker(void *) {
         log(L"업데이트 중 예외: " + std::wstring(what.begin(), what.end()));
         applying = false;
     }
+    auto_applying = false;
+    auto_update_finished();
     return 0;
 }
 
@@ -299,6 +303,8 @@ std::wstring install_offers(const fs::path &game, const ReleaseAssets &release, 
 }
 
 bool is_game_running(const fs::path &game) { return game_running(game); }
+
+bool auto_update_running() { return auto_applying; }
 
 fs::path game_folder() {
     wchar_t path[MAX_PATH]{};
