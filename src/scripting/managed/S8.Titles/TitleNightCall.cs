@@ -29,7 +29,7 @@ public sealed partial class TitleMod
         if (World.TryGetCity(city)?.GetComponent<CityAffiliationComponent>()?.Read().GovernorId is not { } governor ||
             governor == self.Id)
             return null;
-        if (CheatMonthlyCouncil() || World.Date is not { } date || BeforeCouncilMonth(date))
+        if (ProtagonistActionDone() || CheatMonthlyCouncil() || World.Date is not { } date || BeforeCouncilMonth(date))
             return null;
         return governor;
     }
@@ -126,7 +126,8 @@ public sealed partial class TitleMod
 
     private void OpenNightCallCouncil()
     {
-        if (!IsCityNight() || nightCouncilOpen || StayingAway())
+        // 응한 뒤 연출이 끝나기 전에 행동 끝 비트가 켜졌으면 열지 않는다(열면 원본이 바로 닫고 새벽이 된다, 이슈 38).
+        if (!IsCityNight() || nightCouncilOpen || StayingAway() || ProtagonistActionDone())
             return;
         Guard("야간 호출", () =>
         {

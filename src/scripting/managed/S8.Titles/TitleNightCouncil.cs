@@ -38,6 +38,13 @@ public sealed partial class TitleMod
         if (!nightCouncilEnterPending)
             return;
         nightCouncilEnterPending = false;
+        if (ProtagonistActionDone())
+        {
+            // 정산창이 떠 있는 동안 비트가 켜졌다. 방은 열자마자 원본이 닫으므로 열지 않고, 새벽으로 넘기지도 않는다.
+            nightCouncilOpen = false;
+            RefreshNightCouncilMenu();
+            return;
+        }
         Guard("야간 평정", () =>
         {
             LockNightCouncilMenus(true);
@@ -225,8 +232,19 @@ public sealed partial class TitleMod
         return away != 0 && home != 0 && City(away) != City(home);
     }
 
+    // 주인공 기록 +0x320 비트 1: 이번 달 행동이 끝났다(도시를 옮겨지거나 신분이 바뀌면 켜지고 월초에 꺼진다).
+    // 원본 평정 갱신(19798F0 의 1979B77)은 이 비트가 있으면 「진행」을 보기 전에 평정을 끝낸다(이슈 38).
+    private static bool ProtagonistActionDone()
+    {
+        nint root = ReadPointer(GameCode.ModuleBase + GameRootPointer);
+        nint hero = root == 0 ? 0 : ReadPointer(root + 0xE0);
+        return hero != 0 && (GameCode.Read(hero + 0x320, 1)[0] & 2) != 0;
+    }
+
     private string? NightCouncilBlocked()
     {
+        if (ProtagonistActionDone())
+            return "이번 달에는 더 행동할 수 없어 야간 평정을 열 수 없습니다.";
         if (StayingAway())
             return "다른 도시에 묵는 중에는 야간 평정을 열 수 없습니다.";
         if (CurrentDawn() is not null) // 이 밤에 이미 평정을 마쳐 새벽이 됐다(12-12)
