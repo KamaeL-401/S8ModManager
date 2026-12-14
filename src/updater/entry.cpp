@@ -157,6 +157,10 @@ std::wstring percent_text(const Offer &offer, std::uint64_t done, std::uint64_t 
     return offer.mod.name + L" 받는 중  " + std::to_wstring(done >> 20) + L" / " + std::to_wstring(total >> 20) + L"MB";
 }
 
+constexpr wchar_t restarted_variable[] = L"S8_UPDATER_RESTARTED";
+
+bool restarted() { return GetEnvironmentVariableW(restarted_variable, nullptr, 0) != 0; }
+
 // The launcher allows one copy of itself, so the new one starts from a hidden shell after this one is gone.
 bool restart_launcher() {
     wchar_t exe[MAX_PATH]{};
@@ -164,6 +168,8 @@ bool restart_launcher() {
     const auto folder = fs::path(exe).parent_path();
     std::wstring command = L"cmd.exe /d /c ping -n 3 127.0.0.1 >nul & start \"\" /d \"" + folder.wstring() + L"\" \"" +
                            exe + L"\"";
+    // The reopened launcher inherits this and never restarts again, even if the manager offer keeps coming back.
+    SetEnvironmentVariableW(restarted_variable, L"1");
     STARTUPINFOW startup{sizeof(startup)};
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, folder.c_str(),
@@ -254,7 +260,7 @@ void run() {
     // 자기 규칙(새로 생긴 요구 모드 등)으로 다시 고른다.
     const auto manager = std::ranges::find(offers, std::string("s8.manager"),
                                            [](const Offer &offer) -> const std::string & { return offer.mod.id; });
-    if (manager != offers.end() && offers.size() > 1) {
+    if (manager != offers.end() && offers.size() > 1 && !restarted()) {
         download_and_apply(game, release, {*manager}, true);
         return;
     }
