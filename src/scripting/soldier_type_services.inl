@@ -72,6 +72,36 @@ std::byte *allocate_free_region(std::uintptr_t low, std::uintptr_t high, std::si
   return nullptr;
 }
 
+// 게임 힙에서 [low, high) 안에 떨어진 조각을 받는다(돌려주지 않는다). 없으면 nullptr.
+// 한 번 받은 조각이 범위 밖이면 그것을 쥔 채 다시 받아야 다른 자리가 나온다(바로 돌려주면 같은 자리가 또 온다).
+// 12-09: 표 위 4GB 에 64KB 빈 영역이 하나도 없어 장면 표·제목을 못 실었다. 힙마다 여러 번 받아 본다.
+std::byte *heap_block_in_range(std::uintptr_t low, std::uintptr_t high, std::size_t bytes) {
+  std::array<HANDLE, 64> heaps{};
+  const auto heap_count = std::min<DWORD>(GetProcessHeaps(static_cast<DWORD>(heaps.size()), heaps.data()),
+                                          static_cast<DWORD>(heaps.size()));
+  constexpr int tries_per_heap = 64;
+  for (DWORD i = 0; i < heap_count; ++i) {
+    auto heap = heaps[i];
+    std::vector<void *> misses;
+    std::byte *found = nullptr;
+    for (int attempt = 0; attempt < tries_per_heap && !found; ++attempt) {
+      auto *block = static_cast<std::byte *>(HeapAlloc(heap, HEAP_ZERO_MEMORY, bytes));
+      if (!block)
+        break;
+      const auto at = reinterpret_cast<std::uintptr_t>(block);
+      if (at >= low && at + bytes < high)
+        found = block;
+      else
+        misses.push_back(block);
+    }
+    for (void *miss : misses)
+      HeapFree(heap, 0, miss);
+    if (found)
+      return found;
+  }
+  return nullptr;
+}
+
 // ── 옮겨 실은 공용 글자 표 ──
 // 칸 값이 표 시작에서의 u32 거리라 우리 글자는 표 뒤 4GB 안에 있어야 하는데, 그 범위를 게임 힙이 거의 다
 // 채워 판에 따라 자리를 못 얻었다(12-12, 신병종 이름이 빈 칸). 그래서 머리부터 칸 목록까지와 모든 글자를
@@ -192,33 +222,9 @@ std::byte *soldier_type_text_storage(std::byte *table, std::size_t bytes) {
   }
   const auto origin = reinterpret_cast<std::uintptr_t>(table);
   const auto high = origin + 0xFFFF0000;
-  // 표 위 4GB 는 게임 힙이 거의 다 채우고 있어 64KB 빈 영역이 없을 때가 많다. 같은 힙에서 받은 조각이
-  // 범위 안에 떨어지면 그것을 쓴다(돌려주지 않는다).
-  std::array<HANDLE, 64> heaps{};
-  const auto heap_count = std::min<DWORD>(GetProcessHeaps(static_cast<DWORD>(heaps.size()), heaps.data()),
-                                          static_cast<DWORD>(heaps.size()));
-  // 한 번 받은 조각이 범위 밖이면 그것을 쥔 채 다시 받아야 다른 자리가 나온다(바로 돌려주면 같은 자리가 또 온다).
-  // 12-09: 표 위 4GB 에 64KB 빈 영역이 하나도 없어 장면 표·제목을 못 실었다. 힙마다 여러 번 받아 본다.
-  constexpr int tries_per_heap = 64;
-  for (DWORD i = 0; i < heap_count; ++i) {
-    auto heap = heaps[i];
-    std::vector<void *> misses;
-    std::byte *found = nullptr;
-    for (int attempt = 0; attempt < tries_per_heap && !found; ++attempt) {
-      auto *block = static_cast<std::byte *>(HeapAlloc(heap, HEAP_ZERO_MEMORY, bytes));
-      if (!block)
-        break;
-      const auto at = reinterpret_cast<std::uintptr_t>(block);
-      if (at > origin && at + bytes < high)
-        found = block;
-      else
-        misses.push_back(block);
-    }
-    for (void *miss : misses)
-      HeapFree(heap, 0, miss);
-    if (found)
-      return found;
-  }
+  // 표 위 4GB 는 게임 힙이 거의 다 채우고 있어 64KB 빈 영역이 없을 때가 많다.
+  if (auto *found = heap_block_in_range(origin + 1, high, bytes))
+    return found;
   auto *memory = allocate_free_region(origin, high, bytes, true);
   if (!memory)
     log_trait(L"[병종 이름] 글자를 둘 자리를 얻지 못했습니다.");
@@ -385,27 +391,41 @@ ui_detail::Hook soldier_world_create_hook{}, soldier_world_clear_hook{}, soldier
 std::mutex soldier_table_mutex;
 std::byte *soldier_table{};        // 새 표(soldier_type_capacity 칸)
 std::byte *soldier_table_world{};  // 지금 변위가 가리키는 세계(없으면 원래 변위 그대로)
+std::byte *soldier_table_pointed{};  // 지금 변위가 가리키는 표(옮겨 잡으면 soldier_table 과 잠시 다르다)
 alignas(16) std::byte own_soldier_records[std::size(own_soldier_types)][soldier_type_record_size]{};
 
 std::byte *soldier_world() {
   return read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8)).value_or(nullptr);
 }
 
-// 세계에서 변위(부호 있는 32비트) 안의 빈 영역에 표 자리를 잡는다. 위쪽부터, 없으면 아래쪽.
+constexpr std::uintptr_t soldier_table_reach = 0x7FF00000;
+
+// 세계에서 변위(부호 있는 32비트) 안에 표 자리를 잡는다. 게임 힙 조각을 먼저 쓴다. 빈 영역 훑기는 2GB 를
+// VirtualQuery 로 따라가 오래 걸릴 수 있어 힙에서 못 받을 때만 한다(위쪽부터, 없으면 아래쪽).
 std::byte *allocate_soldier_table(std::byte *world) {
-  constexpr std::uintptr_t reach = 0x7FF00000;
+  const auto started = std::chrono::steady_clock::now();
   const auto origin = reinterpret_cast<std::uintptr_t>(world);
+  const auto low = origin > soldier_table_reach ? origin - soldier_table_reach : 0x10000;
   constexpr std::size_t bytes = soldier_type_capacity * sizeof(void *);
-  if (auto *memory = allocate_free_region(origin, origin + reach, bytes, true))
-    return memory;
-  return allocate_free_region(origin > reach ? origin - reach : 0x10000, origin, bytes, false);
+  const wchar_t *how = L"힙";
+  auto *memory = heap_block_in_range(low, origin + soldier_table_reach, bytes);
+  if (!memory) {
+    how = L"빈 영역";
+    memory = allocate_free_region(origin, origin + soldier_table_reach, bytes, true);
+    if (!memory)
+      memory = allocate_free_region(low, origin, bytes, false);
+  }
+  const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+  if (memory)
+    log_trait(L"[병종 표] 새 표 자리(" + std::wstring(how) + L") " + std::to_wstring(ms) + L"밀리초");
+  return memory;
 }
 
 // 19곳의 변위와 번호 검사를 이 세계의 새 표로 돌린다. 세계가 바뀌면 다시 돌린다.
 bool point_soldier_sites(std::byte *world) {
   namespace pw = s8::platform::windows;
   const auto old_displacement = soldier_table_world
-                                    ? static_cast<std::int32_t>(soldier_table - soldier_table_world)
+                                    ? static_cast<std::int32_t>(soldier_table_pointed - soldier_table_world)
                                     : static_cast<std::int32_t>(soldier_type_table_offset);
   const auto new_displacement = static_cast<std::int32_t>(soldier_table - world);
   const std::uint8_t old_below = soldier_table_world ? soldier_type_capacity - 2 : 0x13;
@@ -434,6 +454,7 @@ bool point_soldier_sites(std::byte *world) {
     return false;
   }
   soldier_table_world = world;
+  soldier_table_pointed = soldier_table;
   log_trait(L"[병종 표] " + std::to_wstring(soldier_type_capacity) + L"칸으로 넓힘");
   return true;
 }
@@ -491,10 +512,16 @@ void sync_soldier_table() {
     log_trait(L"[병종 표] 새 표 자리를 얻지 못했습니다.");
     return;
   }
-  const auto distance = soldier_table - world;
-  if (distance < -0x7FF00000LL || distance > 0x7FF00000LL) {
-    log_trait(L"[병종 표] 새 표가 세계에서 너무 멉니다.");
-    return;
+  const auto reach = static_cast<std::ptrdiff_t>(soldier_table_reach);
+  if (const auto distance = soldier_table - world; distance < -reach || distance > reach) {
+    // 새 세계가 옛 표에서 변위 밖이면 새 세계 근처에 다시 잡는다. 옛 표는 다른 스레드가 아직 읽고 있을 수
+    // 있어 풀지 않는다(240바이트).
+    auto *moved = allocate_soldier_table(world);
+    if (!moved) {
+      log_trait(L"[병종 표] 새 표가 세계에서 너무 멀고 다시 잡지도 못했습니다.");
+      return;
+    }
+    soldier_table = moved;
   }
   auto **slots = reinterpret_cast<std::byte **>(soldier_table);
   auto **original = reinterpret_cast<std::byte **>(world + soldier_type_table_offset);
