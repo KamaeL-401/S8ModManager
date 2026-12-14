@@ -5,6 +5,8 @@ Usage:
       5892=IMGDIR [5893=IMGDIR ...]
 
 IMGDIR holds anime.png, center.png, ss.png, otomo.png at the template's sizes.
+Instead of a folder, an ADD_FACE large portrait (EDIT_KAO_L_<slot>.bin.zp) may be given;
+the four pictures are then cut from it.
 
 Outputs in OUT:
   faces.append     append to 0002/0x01e1e380.fdata after PREFIX (packs + registry db)
@@ -20,7 +22,7 @@ Why each step matters (all found the hard way, see docs/research/face-pack.md):
     (504 of them). The game reads the copy for the current screen, so all must get the entry,
     or the request misses and later portraits stop drawing too.
 """
-import argparse, glob, json, os, re, struct, subprocess, sys, zlib
+import argparse, glob, io, json, os, re, struct, subprocess, sys, zlib
 
 M32 = 1 << 32
 DEST_FID = 0x8
@@ -74,6 +76,59 @@ def read_resource(path, at):
         out += lz4(d[p + 10:p + 10 + n], min(0x4000, us - len(out)))
         p += 10 + n
     return header, bytes(out)
+
+
+def unzp(path):
+    d = open(path, 'rb').read(); n = struct.unpack_from('<I', d, 12)[0]; at = 2048; out = b''
+    for _ in range(n):
+        size = struct.unpack_from('<I', d, at)[0]
+        out += zlib.decompress(d[at + 4:at + 4 + size]); at += 4 + size; at += -at % 128
+    return out
+
+
+def g1t_image(b):
+    from PIL import Image
+    tb = struct.unpack_from('<I', b, 0x0C)[0]; t = tb + struct.unpack_from('<I', b, tb)[0]
+    w = 1 << (b[t + 2] & 15); h = 1 << (b[t + 2] >> 4)
+    four = b'DXT1' if b[t + 1] in (0x06, 0x59) else b'DXT5'
+    px = b[t + 8 + struct.unpack_from('<I', b, t + 8)[0]:]
+    dds = (b'DDS ' + struct.pack('<7I', 124, 0x81007, h, w, 0, 0, 0) + b'\0' * 44 +
+           struct.pack('<2I4s5I', 32, 4, four, 0, 0, 0, 0, 0) + struct.pack('<5I', 0x1000, 0, 0, 0, 0))
+    return Image.open(io.BytesIO(dds + px)).convert('RGBA')
+
+
+# Where the eyes (midpoint) sit in the game's own DLCFace5500 pictures, and the scale used.
+EYES_AT = {'anime': (332, 222, 1.0), 'center': (240, 148, 0.8), 'otomo': (544, 312, 1.0)}
+
+
+def placed(big, eyes, size, where):
+    from PIL import Image
+    ex, ey = eyes; tx, ty, scale = where
+    im = big if scale == 1 else big.resize((round(1024 * scale),) * 2, Image.LANCZOS)
+    out = Image.new('RGBA', (size, size))
+    out.paste(im, (round(tx - ex * scale), round(ty - ey * scale)), im)
+    return out
+
+
+def pictures_from_add_face(path, out, eyes):
+    """Cuts anime/center/ss/otomo from a 1024 transparent bust, lining its eyes up with the
+    game's own pictures (eyes = midpoint between the eyes in the 1024 bust)."""
+    import numpy as np
+    from PIL import Image
+    big = g1t_image(unzp(path))
+    pics = {k: placed(big, eyes, 512 if k == 'center' else 1024, w) for k, w in EYES_AT.items()}
+    side = 430; ex, ey = eyes
+    x1 = max(0, min(ex - side // 2, 1024 - side)); y1 = max(0, ey - 190)
+    pics['ss'] = Image.new('RGBA', (512, 512))
+    pics['ss'].alpha_composite(big.crop((x1, y1, x1 + side, y1 + side)).resize((64, 64), Image.LANCZOS))
+    os.makedirs(out, exist_ok=True)
+    for name, im in pics.items():
+        # Some screens draw these without alpha; the game's own pictures keep a grey-brown
+        # under the clear parts (101, 99, 87 in texture_chara_center_0001), ours would show black.
+        px = np.array(im); clear = px[:, :, 3] == 0
+        px[clear, :3] = (101, 99, 87)
+        Image.fromarray(px).save(os.path.join(out, f'{name}.png'))
+    return out
 
 
 class Game:
@@ -226,8 +281,11 @@ def main():
     ap.add_argument('--base', type=int, default=DEST_BASE, help='unmodded size of 0x01e1e380.fdata')
     ap.add_argument('--encoder', default=os.path.join(os.path.dirname(__file__), '..', 'mod-assets',
                                                        'target', 'release', 's8-mod-assets.exe'))
-    ap.add_argument('faces', nargs='+', help='NUMBER=IMAGE_FOLDER')
+    ap.add_argument('--eyes', action='append', default=[],
+                    help='NUMBER=X,Y: midpoint between the eyes in an ADD_FACE bust')
+    ap.add_argument('faces', nargs='+', help='NUMBER=IMAGE_FOLDER or NUMBER=EDIT_KAO_L_<slot>.bin.zp')
     a = ap.parse_args()
+    eyes_of = {int(n): v for n, v in (x.split('=', 1) for x in a.eyes)}
     faces = sorted((int(n), img) for n, img in (x.split('=', 1) for x in a.faces))
     game = Game(a.game)
     base = a.base
@@ -235,6 +293,9 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     app = Appender(base); records = bytearray()
     for num, img in faces:
+        if os.path.isfile(img):
+            eyes = tuple(map(int, eyes_of[num].split(','))) if num in eyes_of else (520, 230)
+            img = pictures_from_add_face(img, os.path.join(a.out, 'pictures', str(num)), eyes)
         records += build_pack(game, app, num, img, a.encoder, a.out); print(f'pack {num}')
     over = patch_registry(game, app, [n for n, _ in faces])
     open(os.path.join(a.out, 'faces.append'), 'wb').write(app.blob)

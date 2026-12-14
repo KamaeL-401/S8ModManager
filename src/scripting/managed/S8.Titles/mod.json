@@ -7,7 +7,7 @@
   "nativeEntries": ["S8.Pungun.Cities.dll", "S8.Pungun.Travel.dll", "S8.Pungun.Greetings.dll"],
   "entry": "S8.Titles.dll",
   "type": "S8.Titles.TitleMod",
-  "addFaces": "add-face",
+  "dlcFaces": [5884, 5885, 5886, 5887, 5888, 5889, 5890, 5891, 5892, 5893, 5894, 5895, 5896, 5897, 5898, 5899],
   "gameFiles": [
     {
       "target": "0001_PK_KR/GameMsg.bin",
@@ -15,7 +15,7 @@
     },
     {
       "target": "0002/0x01e1e380.fdata",
-      "append": "files/candidate.append",
+      "append": "files/candidate-faces.append",
       "size": 84442447
     },
     {
@@ -34,6 +34,10 @@
     {
       "target": "0002/root.rdb",
       "records": "files/root.records"
+    },
+    {
+      "target": "0002/root.rdb",
+      "overrides": "files/faces.overrides"
     }
   ]
 }

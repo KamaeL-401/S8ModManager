@@ -189,14 +189,6 @@ public sealed partial class TitleMod : ScriptMod
     {
         PrecompileCode();
         textures = new TitleTextures(Context.ModDirectory);
-        try
-        {
-            TitleFaceInstall.Install(Path.Combine(Context.ModDirectory, "add-face"));
-        }
-        catch (Exception error)
-        {
-            File.WriteAllText(Path.Combine(Context.ModDirectory, "add-face-error.log"), error.ToString());
-        }
         PrepareTravelMap();
         LoadUserSettings();
         LoadSettingFiles();
