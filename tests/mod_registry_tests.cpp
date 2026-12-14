@@ -60,6 +60,8 @@ void mod_selection() {
   const auto native = parse_mod_manifest(R"({"id":"s8r.usertab","version":"3.5.0","runtime":"native","entry":"s8r_usertab.dll"})", L"m");
   assert(native && native->runtime == ModRuntime::Native && native->entry == L"s8r_usertab.dll");
   assert(!parse_mod_manifest(R"({"id":"s8r.usertab","version":"3.5.0","runtime":"native","entry":"..\\x.dll"})", L"m"));
+  const auto data = parse_mod_manifest(R"({"id":"s8.pungun-data","version":"1.0.0","runtime":"data","apiVersion":23})", L"m");
+  assert(data && data->runtime == ModRuntime::Data && data->entry.empty());
   assert(!parse_mod_manifest(R"({"id":"s8.editors","version":"0.0.1","runtime":"aot","entry":"..\\x.dll"})", L"m"));
   assert(!parse_mod_manifest(R"({"id":"S8 Editors","version":"0.0.1","runtime":"aot","entry":"x.dll"})", L"m"));
   assert(!parse_mod_manifest("not json", L"m"));

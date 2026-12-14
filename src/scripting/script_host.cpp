@@ -570,7 +570,10 @@ namespace {
       for (const auto &conflict : mod.conflicts)
         conflicts += (conflicts.empty() ? L"" : L",") + widen_id(conflict);
       text += field(widen_id(mod.id)) + L"\t" + field(mod.name) + L"\t" + version_text(mod.version) + L"\t" +
-              (mod.runtime == ModRuntime::Native ? L"native" : mod.runtime == ModRuntime::Aot ? L"aot" : L"jit") + L"\t" + (item.enabled ? L"1" : L"0") + L"\t" +
+              (mod.runtime == ModRuntime::Native ? L"native"
+               : mod.runtime == ModRuntime::Aot  ? L"aot"
+               : mod.runtime == ModRuntime::Data ? L"data"
+                                                 : L"jit") + L"\t" + (item.enabled ? L"1" : L"0") + L"\t" +
               item.state + L"\t" + field(item.reason) + L"\t" + std::to_wstring(mod.api) + L"\t" +
               hex(mod.game_build) + L"\t" + dependencies + L"\t" + conflicts + L"\t" +
               field(mod.author) + L"\n";
@@ -675,6 +678,11 @@ namespace {
     std::vector<std::string> failed;
     for (auto &manifest : selection.active) {
       ModListing listing{manifest, true};
+      if (manifest.runtime == ModRuntime::Data) { // nothing to load; its files are already in place
+        listing.state = L"loaded";
+        host.listing.push_back(std::move(listing));
+        continue;
+      }
       const auto kept = std::ranges::find_if(host.mods, [&](const LoadedMod &mod) { return same_mod(mod.manifest, manifest); });
       if (kept != host.mods.end()) {
         kept->active = true;

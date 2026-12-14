@@ -14,7 +14,9 @@
 namespace s8::scripting {
   // Native: a plain DLL (no S8 API) the native loader loads at process start. It
   // cannot be stopped in a session; switching it changes the next launch.
-  enum class ModRuntime { Jit, Aot, Native };
+  // Data: files only (for example a mod's large assets shipped as their own package so the
+  // updater can version them apart). Nothing is loaded; the folder exists for its mod.json.
+  enum class ModRuntime { Jit, Aot, Native, Data };
 
   using ModVersion = s8::PackageVersion;
 

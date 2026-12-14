@@ -87,12 +87,14 @@ namespace s8::scripting {
       manifest.runtime = ModRuntime::Aot;
     else if (runtime == "native")
       manifest.runtime = ModRuntime::Native;
+    else if (runtime == "data")
+      manifest.runtime = ModRuntime::Data;
     else
-      return std::unexpected(L"runtime은 jit, aot 또는 native여야 합니다.");
+      return std::unexpected(L"runtime은 jit, aot, native 또는 data여야 합니다.");
 
     const auto entry = text("entry");
     manifest.entry = entry ? widen(*entry) : std::wstring{};
-    if (!plain_file_name(manifest.entry))
+    if (!(manifest.runtime == ModRuntime::Data && !entry) && !plain_file_name(manifest.entry))
       return std::unexpected(L"entry는 모드 폴더 안의 파일 이름이어야 합니다.");
 
     if (manifest.runtime == ModRuntime::Jit) {
