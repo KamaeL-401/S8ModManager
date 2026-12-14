@@ -3,7 +3,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
-#include <TlHelp32.h>
 
 #include <algorithm>
 #include <array>
@@ -100,53 +99,54 @@ bool write_bytes(const PreparedPatch& patch, const std::byte* source) {
     return written && protected_again && flushed;
 }
 
+// 자기 프로세스 스레드만 차례로 연다. CreateToolhelp32Snapshot 은 컴퓨터 전체 스레드를 훑어
+// 덮어쓰기마다 수 밀리초가 들었다(12-14 ETW: 시작 구간 우리 네이티브 몫의 대부분).
+using NtGetNextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+constexpr LONG STATUS_NO_MORE_ENTRIES_VALUE = static_cast<LONG>(0x8000001AL);
+
 CodePatchResult prepare_threads(PeerThreads& peers) {
-    const DWORD process_id = GetCurrentProcessId();
+    static const auto next_thread = reinterpret_cast<NtGetNextThreadFn>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtGetNextThread"));
+    if (!next_thread) {
+        return CodePatchResult::ThreadEnumerationFailed;
+    }
+
     const DWORD caller_id = GetCurrentThreadId();
-    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-
-    if (snapshot == INVALID_HANDLE_VALUE) {
-        return CodePatchResult::ThreadEnumerationFailed;
-    }
-
-    THREADENTRY32 entry{};
-
-    entry.dwSize = sizeof(entry);
-    if (!Thread32First(snapshot, &entry)) {
-        CloseHandle(snapshot);
-        return CodePatchResult::ThreadEnumerationFailed;
-    }
-
+    constexpr ACCESS_MASK access = THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION;
+    HANDLE cursor = nullptr;
+    HANDLE caller = nullptr; // 이어 찾기에 필요해서, 다음 스레드를 얻은 뒤에 닫는다
     CodePatchResult result = CodePatchResult::Applied;
 
-    do {
-        if (entry.th32OwnerProcessID != process_id || entry.th32ThreadID == caller_id) {
+    for (;;) {
+        HANDLE next = nullptr;
+        const LONG status = next_thread(GetCurrentProcess(), cursor, access, 0, 0, &next);
+        if (caller) {
+            CloseHandle(caller);
+            caller = nullptr;
+        }
+        if (status == STATUS_NO_MORE_ENTRIES_VALUE) {
+            break;
+        }
+        if (status < 0) {
+            result = CodePatchResult::ThreadEnumerationFailed;
+            break;
+        }
+        cursor = next;
+        if (GetThreadId(next) == caller_id) {
+            caller = next;
             continue;
         }
         if (peers.count == peers.entries.size()) {
+            CloseHandle(next);
             result = CodePatchResult::ThreadCapacityExceeded;
             break;
         }
-
-        const HANDLE handle = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT |
-            THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
-
-        if (!handle) {
-            // A thread that ended after the snapshot was taken runs nothing any more.
-            if (GetLastError() == ERROR_INVALID_PARAMETER) {
-                continue;
-            }
-            result = CodePatchResult::ThreadAccessFailed;
-            break;
-        }
-        peers.entries[peers.count].handle = handle;
+        peers.entries[peers.count].handle = next;
         ++peers.count;
-    } while (Thread32Next(snapshot, &entry));
-
-    if (result == CodePatchResult::Applied && GetLastError() != ERROR_NO_MORE_FILES) {
-        result = CodePatchResult::ThreadEnumerationFailed;
     }
-    CloseHandle(snapshot);
+    if (caller) {
+        CloseHandle(caller);
+    }
     return result;
 }
 
