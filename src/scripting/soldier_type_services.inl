@@ -613,6 +613,11 @@ void install_soldier_visual_sites(std::uintptr_t module) {
 template <ui_detail::Hook &hook>
 std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(hook.original)(a, b, c, d);
+  // 세계를 비울 때(게임 종료·시작 화면) 표가 아직 없으면 새로 잡지 않는다. 비우는 세계에는 표가 필요 없고, 자리를
+  // 잡으려 세계 위아래 2GB 를 훑다 종료가 20초 넘게 멈췄다(12-14 hang-20261214-165404.dmp).
+  if constexpr (&hook == &soldier_world_clear_hook)
+    if (!soldier_table)
+      return result;
   sync_soldier_table();
   return result;
 }
