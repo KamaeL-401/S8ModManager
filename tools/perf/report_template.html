@@ -59,16 +59,18 @@ th{color:var(--ink2);font-weight:600}
 <p class="note" style="margin-top:10px">사용자 스택 없이 커널 스택만 남은 표본(평정 켬 4만 8천 개)도 같은 호출로 판정: 가장 많은 커널 경로 <code>c31d75 → c32ae0 → e5a3b2 → 3ccd65</code> 가 <code>VirtualQuery</code> 표본과 같음(스택 있음 5,814 중 2,757 · 없음 48,067 중 23,143).
 결과: 치트 켬일 때 평균 0.3~0.55 코어, 게임 CPU 의 16.5~22.3%.</p></div>
 
-<h2>우리 쪽 수정: 자기 메모리 읽기 (<code>pungun-next</code> 11ea106)</h2>
-<div class="panel pad"><p class="note" style="margin:0">src/scripting 의 <code>ReadProcessMemory(GetCurrentProcess(), …)</code> 를 예외 처리 읽기 <code>read_self</code> 로 바꿈(충돌 기록·코드 덮어쓰기는 제외).
-평정 구간·치트 켬: 우리 네이티브 몫 <b>3.13% → 0.64%</b>, 그 가운데 <code>ReadProcessMemory</code> 몫 <b>1.29% → 0%</b>. 남은 큰 것은 훅 설치 때 스레드 목록 훑기(<code>hook.c:312</code>, <code>code_patch.cpp:284</code>, 주로 시작 구간).</p></div>
+<h2>우리 쪽 수정</h2>
+<div class="panel pad"><p class="note" style="margin:0">① src/scripting 의 <code>ReadProcessMemory(GetCurrentProcess(), …)</code> 를 예외 처리 읽기 <code>read_self</code> 로 바꿈(충돌 기록·코드 덮어쓰기는 제외).
+평정 구간·치트 켬: 우리 네이티브 몫 <b>3.13% → 0.64%</b>, 그 가운데 <code>ReadProcessMemory</code> 몫 <b>1.29% → 0%</b>. (<code>pungun-next</code> 11ea106, 평정 구간 「수정 뒤」 측정에 반영)</p>
+<p class="note" style="margin:10px 0 0">② 훅 켜기(MinHook <code>hook.c</code>)와 코드 덮어쓰기(<code>code_patch.cpp</code>)가 스레드를 얼리기 전에 <code>CreateToolhelp32Snapshot</code> 으로 <b>컴퓨터 전체 스레드</b>를 훑던 것을 <code>NtGetNextThread</code> 로 자기 프로세스 스레드만 훑게 바꿈.
+시작 구간·치트 켬: 우리 네이티브 CPU <b>13.7초 → 5.2초</b>(4.03% → 1.64%), 스레드 훑기 <b>9.6초 → 0초</b>. 시작 구간 「수정 뒤」는 ①② 모두 반영.</p></div>
 
 <div id="sections"></div>
 </main>
 <script>
 const D=/*DATA*/null;
 const G=D.groups,COL=G.map((_,i)=>getComputedStyle(document.documentElement).getPropertyValue(`--g${i}`).trim());
-const MODE={off:"치트 끔",on:"치트 켬",fixed:"치트 켬 · 우리 읽기 수정 뒤"};
+const MODE={off:"치트 끔",on:"치트 켬",fixed:"치트 켬 · 우리 수정 뒤"};
 const MODES=["off","on","fixed"];
 const DIG="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 function decode(s){const o=[];for(let i=0;i<s.length;i++){const c=s[i];if(c==="~"){o.push(DIG.indexOf(s[i+1])*3844+DIG.indexOf(s[i+2])*62+DIG.indexOf(s[i+3]));i+=3}else o.push(DIG.indexOf(c))}return o}
