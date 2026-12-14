@@ -8,6 +8,7 @@ namespace S8.Titles;
 public sealed partial class TitleMod
 {
     private const string SchemeSaveKey = "s8.pungun.schemes.v1";
+    private const string LoyaltySourcesKey = "s8.pungun.loyaltySources.v1";
     private const string LoyaltyPenaltyKey = "s8.pungun.loyaltyPenalties.v1";
 
     // 수치는 기획서 v0.2 시험값. 연구·준비 자리는 비책과 방책이 함께 쓴다.
@@ -103,6 +104,13 @@ public sealed partial class TitleMod
         foreach (var (id, penalty) in recovered)
             if (World.TryGetOfficer(id) is not null)
                 World.Officer(id).LoyaltyPenalty = penalty;
+        if (World.SaveData.Get<Dictionary<ushort, List<LoyaltyLossSource>>>(LoyaltySourcesKey) is { Count: > 0 } sources)
+        {
+            foreach (var (id, value) in recovered)
+                if (value == 0)
+                    sources.Remove(id);
+            World.SaveData.Set(LoyaltySourcesKey, sources);
+        }
         World.SaveData.Set(LoyaltyPenaltyKey, recovered.Where(pair => pair.Value > 0)
             .ToDictionary(pair => pair.Key, pair => pair.Value));
     }
@@ -117,7 +125,12 @@ public sealed partial class TitleMod
         var state = LoadSchemes();
         if (state.Jobs.Count == 0)
             return;
-        var result = SchemeWorkshop.AdvanceMonth(state, $"{month.Current.Year}-{month.Current.Month}", JobStatus);
+        // 바람 판 혼인 비책 편: 주인공이 맡은 공방 작업이 이번 달 실제로 나아가면 작업마다 1점.
+        string monthKey = $"{month.Current.Year}-{month.Current.Month}";
+        if (state.LastMonth != monthKey) // 같은 달을 두 번 넘기지 않는다(AdvanceMonth 와 같은 검사)
+            foreach (var job in state.Jobs.Where(job => job.Officer == ProtagonistOfficerId && JobStatus(job) == SchemeJobStatus.Active))
+                NoteSchemeUse(job.Officer, 1);
+        var result = SchemeWorkshop.AdvanceMonth(state, monthKey, JobStatus);
         if (ReferenceEquals(result.State, state))
             return;
         SaveSchemes(result.State);

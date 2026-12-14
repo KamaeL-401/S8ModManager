@@ -1,7 +1,8 @@
 """out/perf/*.json 측정 결과를 유니티 프로파일러 꼴 그래프 한 장짜리 HTML 로 묶는다.
 
-사용: python tools/perf/build_report.py out/perf out/perf/report.html
+사용: python tools/perf/build_report.py out/perf out/perf/report.html [회차 접두어=r2] [머리글 HTML 파일]
 같은 구간 이름에 -off / -on / -fixed(우리 쪽 수정 뒤, 치트 켬) 가 있으면 나란히 그린다.
+머리글 파일을 주면 「요약」 앞에 그대로 넣는다(그 회차에서 달라진 점을 적는 칸).
 """
 import json
 import statistics
@@ -10,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 GROUPS = ["게임 본체", "통합 치트", "우리 네이티브", "우리 관리형", "그래픽 드라이버", "스팀", "소리", "기타", "시스템 스레드"]
-SECTIONS = {"r2-1-boot": "1. 시작 화면까지", "r2-2-outing": "2. 도시 → 외출", "r2-3-council": "3. 야간 평정 → 새벽"}
+SECTIONS = {"1-boot": "1. 시작 화면까지", "2-outing": "2. 도시 → 외출", "3-council": "3. 야간 평정 → 새벽"}
 DIGITS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
@@ -56,15 +57,18 @@ def summarize(d: dict) -> dict:
 
 def main() -> None:
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
+    prefix = sys.argv[3] if len(sys.argv) > 3 else "r2"
+    header = Path(sys.argv[4]).read_text(encoding="utf-8") if len(sys.argv) > 4 else ""
     data = {}
     for key, title in SECTIONS.items():
         runs = {}
         for mode in ("off", "on", "fixed"):
-            f = src / f"{key}-{mode}.json"
+            f = src / f"{prefix}-{key}-{mode}.json"
             if f.exists():
                 runs[mode] = summarize(json.loads(f.read_text(encoding="utf-8")))
         data[key] = {"title": title, "runs": runs}
     template = (Path(__file__).parent / "report_template.html").read_text(encoding="utf-8")
+    template = template.replace("<h2>요약</h2>", header + "<h2>요약</h2>", 1)
     html = template.replace("/*DATA*/null", json.dumps({"groups": GROUPS, "sections": data}, ensure_ascii=False))
     out.write_text(html, encoding="utf-8")
     print(out, f"{len(html) // 1024}KB")

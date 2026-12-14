@@ -117,6 +117,28 @@ public sealed partial class GameWorld : IDisposable
 
     public ulong SessionId { get; private set; }
 
+    // 원본은 도시 51개. 도시를 늘리는 패치가 있으면 52번 이후도 찾아진다. 판마다 한 번 센다.
+    public const ushort CityIdCapacity = 67;
+    private ushort maxCityId;
+
+    public ushort MaxCityId
+    {
+        get
+        {
+            RefreshSession();
+            if (SessionId == 0)
+                return 51;
+            if (maxCityId == 0)
+            {
+                ushort id = 51;
+                while (id < CityIdCapacity && TryGetCity((ushort)(id + 1)) is not null)
+                    ++id;
+                maxCityId = id;
+            }
+            return maxCityId;
+        }
+    }
+
     public GameScene? CurrentScene { get; private set; }
 
     public GameObject? Protagonist { get; private set; }
@@ -321,7 +343,7 @@ public sealed partial class GameWorld : IDisposable
         WorldEntityBinding binding;
 
         if (Native.Call(Operation.ResolveCity, id, checked((long)SessionId), &binding,
-                (uint)sizeof(WorldEntityBinding)) == 0)
+                (uint)sizeof(WorldEntityBinding)) <= 0)
             return null;
 
         if (gameObject == null)
@@ -397,6 +419,7 @@ public sealed partial class GameWorld : IDisposable
 
         saveData?.Invalidate();
         saveData = null;
+        maxCityId = 0;
         SessionId = 0;
         Protagonist = null;
         for (int index = setups.Count - 1; index >= 0; --index)

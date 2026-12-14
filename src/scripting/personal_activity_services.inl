@@ -1,7 +1,7 @@
 // Measured personal activity and calendar/state-transition boundaries.
 // Initializers and screen teardown callbacks can run on worker threads.
 ui_detail::Hook domestic_activity_hook{}, communicate_talk_hook{}, month_advance_hook{}, council_entry_hook{},
-    settlement_hook{};
+    settlement_hook{}, present_give_hook{}, present_grade_hook{};
 
 void dispatch_personal_activity(Event event, int officer, int value, std::uint64_t epoch) {
   {
@@ -106,6 +106,80 @@ void communicate_talk_step(void *state) {
   }
 }
 
+// 교류 「기증」: 기증 실행 0x1857F70(주인공, 상대, 명품)이 받은 것을 적어 두고, 교류 주 명령 상태 갱신
+// (exchange_promise.inl 의 0x1865800 훅)이 다시 돌 때 성립했는지 본다. 기증 상태 자신은 끝나는 갱신 뒤로 다시 불리지 않는다. 일반 명품은 소유자가 상대로 바뀌었을 때,
+// 금 선물 칸(종류 0x1A)은 주인공 금이 줄었을 때 성립이다. 거절(반응 등급 4·5)이면 둘 다 그대로다.
+// PresentCompleted: officer = 주인공 | 상대가 술에 흥미(상대 +0x83 비트 0) << 16, value = 상대 | 명품 번호 << 16.
+struct PendingPresent {
+  std::uint16_t officer = 0, partner = 0, item = 0, kind = 0;
+  bool likes_wine = false;
+  void *item_record = nullptr, *officer_record = nullptr;
+  unsigned gold = 0;
+};
+PendingPresent pending_present{};
+
+// 즉석 주연이 열릴 기증(술 + 낮엔 술 흥미, 밤엔 배우자)이 받아들여지면 원본 기증 대사를 건너뛰고 바로 주연으로 간다
+// (12-06 사용자 지시). 반응 등급 0x18598B0(돌아올 주소 0x185804D)이 4·5(거절)가 아니면 기증 함수 안 대사 창
+// 0xB3E80(돌아올 주소 0x1858D31)만 practice_quiet.inl 의 quiet_talk 이 건너뛴다. 소유권·행동력·친밀은 원본 그대로다.
+bool city_facilities_at_night(); // city_facility_sites.inl
+bool present_feast_candidate = false;
+std::atomic<bool> present_talk_quiet{false};
+
+bool present_feast_site(std::uintptr_t back) {
+  return present_talk_quiet.load(std::memory_order_acquire) && back == native_ui_module + 0x1858D31;
+}
+
+void present_grade(void *officer, void *partner, void *item, int *grade) {
+  reinterpret_cast<void (*)(void *, void *, void *, int *)>(present_grade_hook.original)(officer, partner, item, grade);
+  if (present_feast_candidate && grade &&
+      reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x185804D)
+    present_talk_quiet.store(*grade < 4, std::memory_order_release);
+}
+
+void present_give(void *officer, void *partner, void *item) {
+  if (officer && partner && item) {
+    pending_present.officer = native_field<std::uint16_t>(officer, 8);
+    pending_present.partner = native_field<std::uint16_t>(partner, 8);
+    pending_present.likes_wine = (native_field<std::uint8_t>(partner, 0x83) & 1) != 0;
+    pending_present.item = native_field<std::uint16_t>(item, 8);
+    pending_present.kind = native_field<std::uint16_t>(item, 0xE);
+    pending_present.item_record = item;
+    pending_present.officer_record = officer;
+    pending_present.gold = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x17122D0)(officer);
+  }
+  if (officer && partner && item) {
+    const bool wine = pending_present.kind == 23 || pending_present.item == 251;
+    const bool night = city_facilities_at_night();
+    const bool spouse = reinterpret_cast<std::uint8_t (*)(void *, void *, void *)>(native_ui_module + 0x17B6AA0)(
+                            officer, partner, nullptr) == 2;
+    present_feast_candidate = wine && (night ? spouse : pending_present.likes_wine);
+  }
+  reinterpret_cast<void (*)(void *, void *, void *)>(present_give_hook.original)(officer, partner, item);
+  present_feast_candidate = false;
+  present_talk_quiet.store(false, std::memory_order_release);
+}
+
+// 교류 주 명령 상태가 다시 돌 때 부른다(기증 상태는 이미 빠졌다).
+void flush_present() {
+  if (!pending_present.item_record)
+    return;
+  const auto present = pending_present;
+  pending_present = {};
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    epoch = game_publication.epoch;
+  }
+  void *owner = native_field<void *>(present.item_record, 0x30); // 소유 장수 객체(없으면 0)
+  const bool given = present.kind == 0x1A
+                         ? reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x17122D0)(present.officer_record) <
+                               present.gold
+                         : owner && native_field<std::uint16_t>(owner, 8) == present.partner;
+  if (given)
+    dispatch_personal_activity(Event::PresentCompleted, present.officer | (present.likes_wine ? 1 << 16 : 0),
+                               present.partner | static_cast<int>(present.item) << 16, epoch);
+}
+
 void raise_work_order_limit(); // work_research_tab.inl
 
 void month_advance(void *state) {
@@ -133,7 +207,7 @@ extern std::atomic<bool> player_ready_requested;
 bool player_phase_idle(std::uintptr_t top_vtable);
 // PlayerReady 의 값: 어디서 답했는가(GameWorld.PlayerReadyPlace). AI 비책은 전쟁 재생 끝(War)과 평정실 입장
 // 보고 뒤(CouncilEntry)에만 보여 준다. 평정 명령 메뉴(CouncilMenu)와 도시 화면(City)은 플레이어의 차례다.
-enum class PlayerReadyPlace : int { City = 0, CouncilEntry = 1, War = 2, CouncilMenu = 3 };
+enum class PlayerReadyPlace : int { City = 0, CouncilEntry = 1, War = 2, CouncilMenu = 3, Exchange = 4 };
 
 // The other forces' battles of the month run in MapWarStrategyPhaseGameState; its update (0x1BD96A0) is a
 // step machine at +0x478 whose step 8 ends the state. A waiting PlayerReady request is answered just
@@ -296,6 +370,8 @@ void raise_player_ready(std::uintptr_t top_vtable) {
 using CommandStep = std::uint64_t (*)(void *, void *, void *, void *);
 std::uint64_t city_command_main_step(void *state, void *second, void *third, void *fourth) {
   const auto result = reinterpret_cast<CommandStep>(city_command_main_hook.original)(state, second, third, fourth);
+  // 판을 만들거나 불러올 때 글자를 쓰는 곳은 표가 실리기 전에 불려 옮겨 싣지 못한다. 도시 화면에서 한 번 옮겨 싣는다.
+  text_table_header();
   raise_player_ready(0x26CF258); // UserPersonalPhaseGameState
   return result;
 }
@@ -350,9 +426,14 @@ void leave_council_step_under_canvas(bool leave) {
   void *button = nullptr;
   if (!leave) {
     button = std::exchange(council_proceed_hidden, nullptr);
-  } else if (void *state = last_council_main_step;
-             !council_proceed_hidden && state &&
-             native_field<std::uintptr_t>(state, 0) == native_ui_module + 0x26A7B18) {
+  } else if (void *state = council_room && council_room->menu_entered && council_room->command_state
+                               // 야간 평정실: 명령 단계는 따로 돈다(council_menu_proceed 가 같은 길로 진행 단추를 읽는다).
+                               ? council_room->command_state
+                               : last_council_main_step && native_field<std::uintptr_t>(last_council_main_step, 0) ==
+                                         native_ui_module + 0x26A7B18
+                                     ? last_council_main_step
+                                     : nullptr;
+             !council_proceed_hidden && state) {
     void *owner = native_field<void *>(native_field<void *>(native_field<void *>(state, 0x18), 0), 0x60);
     void *bar = owner ? native_field<void *>(owner, 0x10) : nullptr;
     button = bar ? native_field<void *>(bar, 0x1B0) : nullptr;
@@ -363,6 +444,24 @@ void leave_council_step_under_canvas(bool leave) {
   // asks to end the council, so a B pressed while the step was paused under the canvas must not survive.
   if (!leave) native_field<std::uint8_t>(button, 0x1F0) = 0;
   reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x108 / 8])(button, !leave);
+}
+
+// 전역 연출 동안 진행 단추를 화면에서도 뺀다(12-10). 위 함수가 숨기는 +0x1B0 은 누름을 받는 단추일 뿐이라
+// 밤 평정실에서 그림이 남았다. 원작이 명령 단계를 떠날 때(0x19797C0) 하는 대로 평정 화면 틀(0x2E99460)을
+// 0x1D0BCC0(틀, 0)으로 내린다(명령 메뉴 +0x10 과 그 진행 그림 +0x208). 1 을 넘기면 0x1D08780 으로 되살린다.
+bool council_frame_hidden_for_sequence = false;
+void hide_council_proceed_for_sequence(bool hide) {
+  // 정규 평정은 PlayerReady가 끝날 때까지 명령 단계 전체를 내린다.
+  // 여기서 먼저 되살리면 뒤따르는 권역 지도 위에 진행과 명령줄이 다시 나타난다.
+  if (council_main_step.left)
+    return;
+  leave_council_step_under_canvas(hide);
+  void *frame = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
+  // 평정 진행 단추를 찾았을 때(평정 중)만 내린다. 턴 중 선포에서는 틀을 건드리지 않는다.
+  if (!frame || council_frame_hidden_for_sequence == hide || (hide && !council_proceed_hidden))
+    return;
+  council_frame_hidden_for_sequence = hide;
+  reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D0BCC0)(frame, !hide);
 }
 
 std::uint64_t council_command_main_step(void *state, void *second, void *third, void *fourth) {
@@ -428,7 +527,8 @@ constexpr std::size_t confirm_text_chars = 0x7D2 / sizeof(wchar_t);
 wchar_t confirm_texts[4][confirm_text_chars];
 std::size_t confirm_text_next = 0;
 
-bool show_confirm(std::int32_t token, const wchar_t *text) {
+// narration: 단추 없는 게임 알림(CmnNarrationState, 0xF990 이 띄우는 것). 누르면 닫히고 token 으로 알린다.
+bool show_confirm(std::int32_t token, const wchar_t *text, bool narration = false) {
   const auto module = native_ui_module;
   auto *line = confirm_texts[confirm_text_next++ % std::size(confirm_texts)];
   line[0] = L'\0';
@@ -447,14 +547,21 @@ bool show_confirm(std::int32_t token, const wchar_t *text) {
   auto put = [&](std::size_t offset, auto value) { std::memcpy(setup.data() + offset, &value, sizeof(value)); };
   put(0x00, head);
   put(0x08, std::size_t{1});
-  put(0x10, std::int32_t{1232}); // 예
-  put(0x14, std::int32_t{1196}); // 아니요
-  put(0x20, std::uint8_t{1});
-  put(0x24, std::int32_t{1});
-  put(0x28, std::uint8_t{1});
-  put(0x2A, std::uint32_t{0x01010101});
-  put(0x38, std::uint16_t{0x100});
-  put(0x58, std::int32_t{0x7FFFFFFF});
+  if (narration) {
+    // 0xF990 이 채우는 그대로: 답 글 없음, +0x28 0x1010001, +0x2C 0x101, +0x38 0x100, 나머지 0.
+    put(0x28, std::uint32_t{0x01010001});
+    put(0x2C, std::uint16_t{0x101});
+    put(0x38, std::uint16_t{0x100});
+  } else {
+    put(0x10, std::int32_t{1232}); // 예
+    put(0x14, std::int32_t{1196}); // 아니요
+    put(0x20, std::uint8_t{1});
+    put(0x24, std::int32_t{1});
+    put(0x28, std::uint8_t{1});
+    put(0x2A, std::uint32_t{0x01010101});
+    put(0x38, std::uint16_t{0x100});
+    put(0x58, std::int32_t{0x7FFFFFFF});
+  }
 
   alignas(16) std::array<void *, 8> function{};
   auto *callable = new (function.data()) ConfirmCallable{confirm_vtable, token};
@@ -462,7 +569,8 @@ bool show_confirm(std::int32_t token, const wchar_t *text) {
 
   void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0x11B30)(
-      manager, reinterpret_cast<const char *>(module + 0x2591B08), setup.data(), function.data());
+      manager, reinterpret_cast<const char *>(module + (narration ? 0x2575A60 : 0x2591B08)), setup.data(),
+      function.data());
 
   // The dialog copied the list; free ours the way 0x16710 does.
   reinterpret_cast<void (*)(void *)>(module + 0x10C50)(setup.data());
@@ -478,6 +586,7 @@ bool show_confirm(std::int32_t token, const wchar_t *text) {
 struct MapCallable {
   const void *const *vtable;
   void *cities;
+  bool council;
 };
 
 // The council's command menu (the owner 0x167F990 fills) is drawn over this map when the player opens it
@@ -565,11 +674,76 @@ void leave_petition_row() {
   reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x167C1F0)(menu, 0);
 }
 
+// 밤 도시에서 출진을 돌리는 동안 도시 화면(위 정보 띠·왼쪽 판·시설 아이콘과 메뉴)을 감춘다. 비책 연출·요격 창 위에
+// 시설 아이콘이 떠 있었다(12-11). 감출 때의 표시 값을 적어 두었다가 출진을 마치면 그대로 되돌린다.
+class CityScreenHidden {
+public:
+  void hide() {
+    if (hidden_)
+      return;
+    hidden_ = true;
+    void *in_game = council_room_in_game();
+    if (!in_game)
+      return;
+    if (void *screen = council_city_screen(in_game)) {
+      for (std::size_t i = 0; i < council_city_info_parts.size(); ++i)
+        if (void *part = native_field<void *>(screen, council_city_info_parts[i]))
+          info_[i] = {part, native_field<std::uint32_t>(part, 0x40)};
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x15783D0)(screen, false);
+    }
+    void *city_layout = native_field<void *>(in_game, 0xBB8);
+    // 판만 숨기면 게임이 도시 화면을 다시 채울 때(0x1611150) 도로 보여 지도 위에 시설 아이콘이 남았다(12-12).
+    // 게임의 「도시 화면 숨김」(0x16111E0: 주인 +0x261 을 세우고 다시 채움)으로 숨긴다.
+    // 판 상태는 숨기기 전에 적어 둔다(숨긴 뒤에 적으면 되돌릴 때도 숨은 채로 남는다).
+    for (std::size_t i = 0; city_layout && i < facilities_.size(); ++i)
+      if (void *facility = native_field<void *>(city_layout, 0x210 + i * sizeof(void *)))
+        facilities_[i] = {facility, native_field<std::uint32_t>(facility, 0x40)};
+    if (city_layout) {
+      layout_ = city_layout;
+      layout_hidden_ = native_field<std::uint8_t>(city_layout, 0x261);
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x16111E0)(city_layout, true);
+    }
+    for (const auto &[facility, flags] : facilities_)
+      if (facility)
+        set_facility_menu_visible(facility, false);
+  }
+  ~CityScreenHidden() {
+    for (const auto &[part, flags] : info_)
+      if (part) {
+        reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(part, 0)[0x108 / 8])(part, (flags & 1) != 0);
+        native_field<std::uint32_t>(part, 0x40) = flags;
+      }
+    if (layout_)
+      reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x16111E0)(layout_, layout_hidden_ != 0);
+    for (const auto &[facility, flags] : facilities_)
+      if (facility) {
+        set_facility_menu_visible(facility, (flags & 1) != 0);
+        native_field<std::uint32_t>(facility, 0x40) = flags;
+      }
+  }
+
+private:
+  bool hidden_ = false;
+  void *layout_ = nullptr;
+  std::uint8_t layout_hidden_ = 0;
+  std::array<std::pair<void *, std::uint32_t>, 4> info_{};
+  std::array<std::pair<void *, std::uint32_t>, 10> facilities_{};
+};
+
+// 도시 화면에서 연 지도(인공지능 전역의 진영 지도 등)는 시설 아이콘이 지도 위에 남았다(12-12).
+// 지도가 닫힐 때까지 도시 화면을 감췄다가 되돌린다.
+std::unique_ptr<CityScreenHidden> map_city_screen;
+
 void *map_copy(const MapCallable *self, void *where) { return new (where) MapCallable(*self); }
 void map_call(MapCallable *self, void *) {
   if (!self->cities)
     return;
-  show_council_menu(true);
+  if (self->council) {
+    hide_council_proceed_for_sequence(false);
+    show_council_menu(true);
+  } else {
+    map_city_screen.reset();
+  }
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x9F3C0)(self->cities);
   delete[] static_cast<std::byte *>(self->cities);
   self->cities = nullptr;
@@ -586,11 +760,14 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
   auto *root = *reinterpret_cast<std::byte **>(module + 0x2E98BC8);
   if (!root)
     return false;
+  // Reports from other forces can also be delivered during the player’s council step.
+  over_council_menu = over_council_menu || council_main_step.state ||
+      (council_room && council_room->menu_entered && council_room->command_state);
   auto *list = new std::byte[0x10]{};
   reinterpret_cast<void (*)(void *)>(module + 0x1C860)(list);
   for (std::size_t index = 0; index < count; ++index)
-    if (cities[index] >= 1 && cities[index] <= 51)
-      if (auto *city = *reinterpret_cast<void **>(root + 0x546808 + cities[index] * sizeof(void *)))
+    if (cities[index] >= 1 && cities[index] <= native_max_city_id())
+      if (auto *city = *reinterpret_cast<void **>(root + native_city_offset() + cities[index] * sizeof(void *)))
         // 0x1A0C0 appends one element. (0xAEBC0 replaces the list with a city's neighbours instead.)
         reinterpret_cast<void (*)(void *, void **)>(module + 0x1A0C0)(list, &city);
 
@@ -598,14 +775,21 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
   // waits until it is closed, so a line said after this call comes after the map. It borrows the list.
   void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
   if (native_field<void *>(manager, 0x48)) {
-    if (over_council_menu)
+    if (over_council_menu) {
       show_council_menu(false);
+      hide_council_proceed_for_sequence(true);
+    }
     {
+      CityScreenHidden city_screen;
+      if (!over_council_menu)
+        city_screen.hide();
       const DispatchYield yield;
       reinterpret_cast<void (*)(void *)>(module + 0x1783AA0)(list);
     }
-    if (over_council_menu)
+    if (over_council_menu) {
+      hide_council_proceed_for_sequence(false);
       show_council_menu(true);
+    }
     reinterpret_cast<void (*)(void *)>(module + 0x9F3C0)(list);
     delete[] list;
     return true;
@@ -618,10 +802,15 @@ bool show_city_map(const std::uint8_t *cities, std::size_t count, bool over_coun
   native_field<void *>(setup.data(), 0x30) = list;
   native_field<std::uint64_t>(setup.data(), 0x98) = 1;
 
-  if (over_council_menu)
+  if (over_council_menu) {
     show_council_menu(false);
+    hide_council_proceed_for_sequence(true);
+  } else {
+    map_city_screen = std::make_unique<CityScreenHidden>();
+    map_city_screen->hide();
+  }
   alignas(16) std::array<void *, 8> function{};
-  function[7] = new (function.data()) MapCallable{map_vtable, list};
+  function[7] = new (function.data()) MapCallable{map_vtable, list, over_council_menu};
 
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0x32E70)(
       manager, reinterpret_cast<const char *>(module + 0x20A01A0), setup.data(), function.data());
@@ -968,6 +1157,13 @@ struct TurningPointPicture {
 };
 std::vector<TurningPointPicture> turning_point_pictures;
 
+// 전역 연출(12-10): 원작 「연계」 때 화면 아래에서 솟는 창병을, 모드 자산 campaign-soldiers.g1t
+// (tools/scheme-title/build_campaign_soldiers.py)로 화면 전체 칸에 끼운다. 비책 그림과 섞이지 않게 따로 두고,
+// 창병을 청한 연출(입구 깃발 0x400)이 도는 동안에만 쓴다. 이름은 "soldiers/" 를 떼고 칸 자원 이름으로 본다.
+bool turning_point_soldiers_wanted = false;
+bool turning_point_soldiers_active = false;
+std::vector<TurningPointPicture> turning_point_soldier_pictures;
+
 struct ResourcePicture {
   void *texture;
   std::uint8_t kind[3];
@@ -995,6 +1191,10 @@ void *turning_point_resource_set(void *context, const char *name, ResourcePictur
   void *atlas = layer >= 0 && static_cast<std::size_t>(layer) < turning_point_title_atlases.size()
                     ? turning_point_title_atlases[static_cast<std::size_t>(layer)]
                     : nullptr;
+  if (!atlas && turning_point_loan.showing && turning_point_soldiers_active && name)
+    for (const auto &ours : turning_point_soldier_pictures)
+      if (ours.name == name)
+        atlas = ours.atlas;
   if (!atlas && turning_point_loan.showing && name)
     for (const auto &ours : turning_point_pictures)
       if (ours.name == name)
@@ -1054,20 +1254,17 @@ void *turning_point_effect_make(void *manager, int effect, void *third, void *fo
 // The effect instance (+0x10 handle, +0x20 body) has a pack like the ones 0x78E8D0 loads at body +0x148
 // (+0x20 count, from +0x28 pointers to 0x48-byte texture records): 24 records, six materials of four, the
 // first of each the picture and the rest 1x1 fillers. The clouds are 12, 16 and 20 (2048x2048). The emitters
-// do not draw through the records: they keep copies of a record's first three fields (the texture and what
-// belongs to it), all under body +0xA8 within four steps. Those copies are found by value and replaced by
-// the same fields of our pictures, and put back when the sequence closes. The instance is seen at each of
-// its updates, 0x1634900(instance, time); the copies exist a few updates after it is made.
+// copy the records as they start. Lend the three records before the first update with a valid pack.
+// Never walk the particle heap looking for copies. Already emitted particles keep their original colour.
 constexpr std::string_view turning_point_storm_name = "eff_045_00_TURNING_POINT_BACK_GROUND_00";
 struct TurningPointStorm {
   struct Lent {
     const std::byte **place;
     const std::byte *original, *given;
   };
-  std::vector<Lent> lent;
-  // The records' own fields as they were before the first lending, which also changes the records.
-  const std::byte *originals[9]{};
-  int updates = 0; // of the storm's instance in this sequence
+  std::array<Lent, 9> lent{};
+  bool active = false;
+  int updates = 0;
 };
 TurningPointStorm turning_point_storm;
 
@@ -1093,12 +1290,15 @@ bool guarded_copy(void *to, const void *from, std::size_t size) {
 }
 
 void return_turning_point_storm() {
-  // Particles come and go: a place is put back only while it still holds what it was lent.
+  if (!turning_point_storm.active) {
+    turning_point_storm.updates = 0;
+    return;
+  }
+  // Only restore fields that still hold our texture.
   for (const auto &lent : turning_point_storm.lent)
     if (const std::byte *now = nullptr; guarded_copy(&now, lent.place, sizeof(now)) && now == lent.given)
       guarded_copy(lent.place, &lent.original, sizeof(lent.original));
-  turning_point_storm.lent.clear();
-  turning_point_storm.updates = 0;
+  turning_point_storm = {};
 }
 
 bool turning_point_held_alive() {
@@ -1129,28 +1329,12 @@ void hold_turning_point_storm() {
                                          &turning_point_held_owner, held.layer);
 }
 
-void turning_point_effect_update(void *instance, void *time) {
-  reinterpret_cast<void (*)(void *, void *)>(turning_point_effect_update_hook.original)(instance, time);
-  const bool held = instance == turning_point_held.instance;
-  if (held) {
-    // The middle map is the state named at module +0x20A01A0; a state's name is at +0x71. Three minutes
-    // is for a sequence that no map follows.
-    void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
-    const int count = native_field<std::int32_t>(manager, 0x10);
-    void *top = count > 0 ? native_field<void **>(manager, 0x20)[count - 1] : nullptr;
-    if (++turning_point_held.updates > 60 * 180 ||
-        (top && !std::strcmp(reinterpret_cast<const char *>(top) + 0x71,
-                             reinterpret_cast<const char *>(native_ui_module + 0x20A01A0)))) {
-      release_turning_point_held();
-      return;
-    }
-  }
-  if ((!turning_point_loan.showing && !held) || native_field<std::int32_t>(instance, 0x1C) != 0x101)
+void lend_storm_clouds(void *instance) {
+  auto &storm = turning_point_storm;
+  if (storm.active || storm.updates >= 100)
     return;
-  // The emitters take their copies as they start, not all at once: looked for a few times. The storm made
-  // again is looked through once, which finds what its particles are made from as well.
-  const int updates = ++turning_point_storm.updates;
-  if (updates != 5 && (held || (updates != 12 && updates != 25 && updates != 50 && updates != 100)))
+  const int n = ++storm.updates;
+  if (n > 2 && n != 5 && n != 12 && n != 25 && n != 50 && n != 100)
     return;
   // Our three clouds are named after the effect, with .a, .b and .c; which goes on which picture was
   // settled by eye, against the game's own sequence.
@@ -1168,69 +1352,45 @@ void turning_point_effect_update(void *instance, void *time) {
   auto *body = native_field<std::byte *>(handle, 0x20);
   if (readable_bytes(body) < 0x150)
     return;
-  // The storm made again has no pack on its body (+0x148 is null): its copies are looked for by what the
-  // sequence's records held, from the whole body (about sixty thousand objects, a tenth of a second).
   auto *pack = native_field<std::byte *>(body, 0x148);
-  const bool packed = readable_bytes(pack) >= 0x28 + 24 * 8 &&
-                      native_field<std::uintptr_t>(pack, 0) == native_field<std::uintptr_t>(clouds[0], 0) &&
-                      native_field<std::int32_t>(pack, 0x20) == 24;
-  if (!packed && (!held || !turning_point_storm.originals[0]))
+  if (readable_bytes(pack) < 0x28 + 24 * 8 ||
+      native_field<std::uintptr_t>(pack, 0) != native_field<std::uintptr_t>(clouds[0], 0) ||
+      native_field<std::int32_t>(pack, 0x20) != 24)
     return;
-  // New particles take their fields from the records, so the records are lent them as well; the copies
-  // already made are then looked for by what the records held.
-  const bool first = turning_point_storm.lent.empty();
-  const std::byte *wanted[9]{}, *given[9]{};
-  for (int index = 0; index < 9; ++index) {
-    given[index] = native_field<const std::byte *>(native_field<std::byte *>(clouds[order[index / 3]], 0x28),
-                                                   (index % 3) * 8);
-    if (packed) {
-      auto *record = reinterpret_cast<std::byte **>(pack + 0x28)[pictures[index / 3]];
-      if (readable_bytes(record) < 0x48 || native_field<std::uint32_t>(record, 0x30) != 0x08000800)
-        return;
-      auto **field = reinterpret_cast<const std::byte **>(record + (index % 3) * 8);
-      if (first) {
-        turning_point_storm.originals[index] = *field;
-        turning_point_storm.lent.push_back({field, *field, given[index]});
-        *field = given[index];
-      }
+  // Validate all three materials before lending any field.
+  for (int layer = 0; layer < 3; ++layer) {
+    auto *record = reinterpret_cast<std::byte **>(pack + 0x28)[pictures[layer]];
+    auto *source = native_field<std::byte *>(clouds[order[layer]], 0x28);
+    if (!source || readable_bytes(record) < 0x48 || native_field<std::uint32_t>(record, 0x30) != 0x08000800)
+      return;
+    for (int i = 0; i < 3; ++i) {
+      auto **field = reinterpret_cast<const std::byte **>(record + i * 8);
+      storm.lent[layer * 3 + i] = {field, *field, native_field<const std::byte *>(source, i * 8)};
     }
-    wanted[index] = turning_point_storm.originals[index];
   }
-  struct Node {
-    const std::byte *object;
-    int depth;
-  };
-  const std::byte *root = packed ? native_field<const std::byte *>(body, 0xA8) : body;
-  std::vector<Node> queue{{root, packed ? 0 : -1}};
-  std::unordered_set<const std::byte *> seen{root, pack, handle, body, static_cast<const std::byte *>(instance)};
-  // About seventeen thousand objects and a twentieth of a second; the limits are for a pack unlike this one.
-  const auto started = GetTickCount64();
-  for (std::size_t next = 0; next < queue.size() && GetTickCount64() - started < (packed ? 1500u : 200u); ++next) {
-    const Node node = queue[next];
-    const std::byte *block[0x80];
-    std::size_t size = sizeof(block);
-    while (size >= 0x40 && !guarded_copy(block, node.object, size))
-      size /= 2;
-    if (size < 0x40)
-      continue;
-    for (std::size_t offset = 0; offset + 8 <= size; offset += 8) {
-      const auto *value = block[offset / 8];
-      if (!value)
-        continue;
-      bool taken = false;
-      for (int index = 0; index < 9 && !taken; ++index)
-        if (value == wanted[index] && given[index]) {
-          auto **place = reinterpret_cast<const std::byte **>(const_cast<std::byte *>(node.object) + offset);
-          if (guarded_copy(place, &given[index], sizeof(given[index])))
-            turning_point_storm.lent.push_back({place, value, given[index]});
-          taken = true;
-        }
-      // Only what looks like a heap address near the instance's own is followed.
-      const auto address = reinterpret_cast<std::uintptr_t>(value);
-      if (taken || node.depth >= 4 || queue.size() >= 400000 || (address & 7) ||
-          (address >> 36) != (reinterpret_cast<std::uintptr_t>(instance) >> 36) || !seen.insert(value).second)
-        continue;
-      queue.push_back({value, node.depth + 1});
+  for (const auto &lent : storm.lent)
+    if (lent.given)
+      *lent.place = lent.given;
+  storm.active = true;
+}
+
+void turning_point_effect_update(void *instance, void *time) {
+  if (turning_point_loan.showing && instance != turning_point_held.instance &&
+      native_field<std::int32_t>(instance, 0x1C) == 0x101)
+    lend_storm_clouds(instance);
+  reinterpret_cast<void (*)(void *, void *)>(turning_point_effect_update_hook.original)(instance, time);
+  const bool held = instance == turning_point_held.instance;
+  if (held) {
+    // The middle map is the state named at module +0x20A01A0; a state's name is at +0x71. Three minutes
+    // is for a sequence that no map follows.
+    void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+    const int count = native_field<std::int32_t>(manager, 0x10);
+    void *top = count > 0 ? native_field<void **>(manager, 0x20)[count - 1] : nullptr;
+    if (++turning_point_held.updates > 60 * 180 ||
+        (top && !std::strcmp(reinterpret_cast<const char *>(top) + 0x71,
+                             reinterpret_cast<const char *>(native_ui_module + 0x20A01A0)))) {
+      release_turning_point_held();
+      return;
     }
   }
 }
@@ -1295,6 +1455,8 @@ std::uint64_t turning_point_layout_build(void *layout, void *second, void *third
     lend_turning_point_text();
   else
     return_turning_point_entries();
+  if (turning_point_loan.showing)
+    turning_point_soldiers_active = std::exchange(turning_point_soldiers_wanted, false);
   const auto result = reinterpret_cast<Build>(turning_point_layout_hook.original)(layout, second, third, fourth);
   if (!turning_point_loan.showing)
     return result;
@@ -1317,7 +1479,9 @@ std::uint64_t turning_point_layout_build(void *layout, void *second, void *third
       "Null_tenki_gauge_l",       "045_prt_tenki_gauge",   "Null_045_00_02_00_pk_offset_gauge_l",
       "045_prt_highlight_rotation", "Null_045_00_02_10_pk", "045_prt_tenki_strom_color",
       "045_tenki_strom1",         "045_tenki_strom_alpha", "000_prt_ball_0_pk",
-      "000_prt_momentum_ball_view"};
+      "000_prt_momentum_ball_view",
+      // 구슬 효과를 그려 넣는 화면 밖 그림 칸. 구슬을 막으면 빈 그림이 가운데 검은 원으로 남았다(12-11).
+      "eff_ofsrender_view"};
   auto **panes = native_field<void **>(layout, 0x148);
   const int count = native_field<std::int32_t>(layout, 0x150);
   int hidden = 0;
@@ -1343,6 +1507,7 @@ void return_turning_point_text() {
   if (loan.shows == 0 || --loan.shows != 0)
     return;
   loan.showing = false;
+  turning_point_soldiers_active = false;
   return_turning_point_storm();
   hold_turning_point_storm();
 }
@@ -1358,10 +1523,15 @@ struct TurningPointCallable {
 void *turning_point_copy(const TurningPointCallable *self, void *where) {
   return new (where) TurningPointCallable(*self);
 }
+// 도시 화면에서 띄운 연출(인공지능 전역 등) 위에 시설 아이콘이 남았다(12-12). 연출이 닫힐 때까지 도시 화면을 감춘다.
+std::unique_ptr<CityScreenHidden> turning_point_city_screen;
+
 void turning_point_call(TurningPointCallable *self, void *) {
   if (!std::exchange(self->open, false))
     return;
+  turning_point_city_screen.reset();
   return_turning_point_text();
+  hide_council_proceed_for_sequence(false);
   if (self->over_council_menu)
     show_council_menu(true);
   std::uint64_t epoch;
@@ -1416,7 +1586,7 @@ const void *const turning_point_vtable[] = {
 int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_t *description,
                        std::size_t description_chars, std::int32_t token, bool over_council_menu) {
   const auto module = native_ui_module;
-  auto *table = *reinterpret_cast<std::byte **>(module + 0x2C64390);
+  auto *table = text_table_header();
   void *manager = reinterpret_cast<void *(*)()>(module + 0xF0B0)();
   if (!table || native_field<std::uint8_t>(table, 0xC) != 1 || native_field<std::uint8_t>(table, 0x14) != 0 ||
       native_field<std::uint16_t>(table, 0xA) != sizeof(std::uint32_t))
@@ -1500,7 +1670,11 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
   if (native_field<void *>(manager, 0x48)) {
     if (over_council_menu)
       show_council_menu(false);
+    hide_council_proceed_for_sequence(true); // 진행 단추가 연출 위에 남지 않게
     {
+      CityScreenHidden city_screen;
+      if (!over_council_menu)
+        city_screen.hide();
       const DispatchYield yield;
       // The small notices (fame gained, bandits sighted...) scroll on their own while the game goes on, so
       // a sequence started now would play over them or ahead of them. 0x1D11760 is the game's own wait: when
@@ -1508,6 +1682,7 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
       reinterpret_cast<void (*)(void *, void *)>(module + 0x1D11760)(nullptr, nullptr);
       reinterpret_cast<void (*)(void *, std::int32_t)>(module + 0x132CD80)(record.data(), 0);
     }
+    hide_council_proceed_for_sequence(false);
     if (over_council_menu)
       show_council_menu(true);
     return_turning_point_text();
@@ -1525,6 +1700,11 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
   alignas(16) std::array<void *, 8> function{};
   if (over_council_menu)
     show_council_menu(false);
+  else {
+    turning_point_city_screen = std::make_unique<CityScreenHidden>();
+    turning_point_city_screen->hide();
+  }
+  hide_council_proceed_for_sequence(true); // 진행 단추가 연출 위에 남지 않게
   function[7] = new (function.data()) TurningPointCallable{turning_point_vtable, true, token, over_council_menu};
   reinterpret_cast<void (*)(void *, const char *, void *, void *)>(module + 0xCEBB0)(
       manager, reinterpret_cast<const char *>(module + 0x259DD58), &setup, function.data());
@@ -1542,7 +1722,7 @@ std::vector<PendingActivation> pending_activations;
 // record +30, the line), for effects outside battle. target = officer | personality << 16,
 // data = the UTF-16 line with its terminator. Only while a month change is dispatched:
 // that runs in the game's own state step, after the month advanced, where the
-// presentation loop 0xAF530 waits on is running. The caller checks the officer holds it.
+// presentation loop 0xAF530 waits on is running. The caller markers the officer holds it.
 std::optional<std::int64_t> invoke_presentation_service(Operation operation, std::uint64_t target, void *data,
                                                         std::uint32_t bytes) {
   if (operation == Operation::RequestPlayerReady) {
@@ -1550,6 +1730,15 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       return static_cast<int>(Status::InvalidApi);
     player_ready_requested.store(true, std::memory_order_release);
     return 0;
+  }
+  if (operation == Operation::HoldCityEvents) {
+    if (data || bytes || target > 1)
+      return static_cast<int>(Status::InvalidApi);
+    if (target)
+      push_city_hold();
+    else
+      city_hold_wanted.store(false, std::memory_order_release);
+    return 1;
   }
   if (operation == Operation::SetForceUnitCapacity) {
     const auto force = target & 0xFF, percent = target >> 8;
@@ -1568,7 +1757,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
   }
   if (operation == Operation::ShowCityMap) {
     // target = 1 when the caller was opened from the council's command menu, which is then hidden meanwhile.
-    if (target > 1 || !data || !bytes || bytes > 51)
+    if (target > 1 || !data || !bytes || bytes > static_cast<std::uint32_t>(native_max_city_id()))
       return static_cast<int>(Status::InvalidApi);
     return show_city_map(static_cast<const std::uint8_t *>(data), bytes, target == 1) ? 1 : 0;
   }
@@ -1590,12 +1779,13 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
                                static_cast<const std::uint8_t *>(data), count, caption.c_str());
   }
   if (operation == Operation::ShowConfirm) {
-    if ((target >> 32) != 0 || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))
+    // target 아래 32비트는 알림 번호, 33번째 비트는 단추 없는 알림(내레이션)이다.
+    if ((target >> 33) != 0 || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))
       return static_cast<int>(Status::InvalidApi);
     const auto *text = static_cast<const wchar_t *>(data);
     if (wcsnlen_s(text, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
       return static_cast<int>(Status::InvalidApi);
-    return show_confirm(static_cast<std::int32_t>(target), text) ? 1 : 0;
+    return show_confirm(static_cast<std::int32_t>(target), text, (target >> 32) != 0) ? 1 : 0;
   }
   if (operation == Operation::AskConfirm) {
     if (target || !data || bytes < 2 * sizeof(wchar_t) || bytes > 800 || bytes % sizeof(wchar_t))
@@ -1637,9 +1827,21 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     }
     if (offset != bytes)
       return static_cast<int>(Status::InvalidApi);
-    for (auto &picture : pictures)
+    constexpr std::string_view soldier_prefix = "soldiers/";
+    std::vector<TurningPointPicture> effects, soldiers;
+    for (auto &picture : pictures) {
       picture.atlas = load_turning_point_picture(picture.bytes);
-    turning_point_pictures = std::move(pictures);
+      if (picture.name.starts_with(soldier_prefix)) {
+        picture.name.erase(0, soldier_prefix.size());
+        soldiers.push_back(std::move(picture));
+      } else {
+        effects.push_back(std::move(picture));
+      }
+    }
+    if (!effects.empty())
+      turning_point_pictures = std::move(effects);
+    if (!soldiers.empty())
+      turning_point_soldier_pictures = std::move(soldiers);
     return 1;
   }
   if (operation == Operation::ShowTurningPoint) {
@@ -1650,6 +1852,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     // the high half is the caller's token for Event::ConfirmAnswered, raised when a queued sequence closes.
     const bool lingers = target & 0x100;
     const bool over_council_menu = target & 0x200;
+    const bool soldiers = target & 0x400; // + 0x400: 연계의 창 병사 효과를 함께 띄운다(전역)
     const auto token = static_cast<std::int32_t>(target >> 32);
     target &= 0xFF;
     if (target > 4 || !data || bytes < target * sizeof(std::uint32_t))
@@ -1684,6 +1887,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
       load_turning_point_title();
     }
     turning_point_held.wanted = lingers;
+    turning_point_soldiers_wanted = soldiers;
     return show_turning_point(text.data(), name_chars, description, description_chars, token, over_council_menu);
   }
   if (operation != Operation::ShowPersonality)

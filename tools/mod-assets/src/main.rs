@@ -205,6 +205,12 @@ fn main() -> Result<()> {
                 u32::from_str_radix(sprite_key, 16)?,
             )
         }
+        [command, input, manifest, key] if command == "bg-pack" => {
+            texture::pack_background(input, Path::new(manifest), u32::from_str_radix(key, 16)?)
+        }
+        [command, format, input, output] if command == "bc-raw" => {
+            texture::bc_raw(format, input, Path::new(output))
+        }
         [mode, output, paths @ ..]
             if mode == "audio" && !paths.is_empty() && paths.len() % 2 == 0 =>
         {

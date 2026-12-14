@@ -1,0 +1,161 @@
+{
+  "canvas": [
+    1920,
+    1080
+  ],
+  "base": "910_prt_map_base_m_road",
+  "cursor": "pass-cursor.g1t",
+  "passes": [
+    {
+      "message13": 570,
+      "name": "호관",
+      "cityIds": [
+        10,
+        5
+      ],
+      "link": "상당–업",
+      "marker": [
+        1027,
+        214
+      ],
+      "cursorFrame": [
+        1011,
+        198,
+        32,
+        32
+      ]
+    },
+    {
+      "message13": 571,
+      "name": "호로관",
+      "cityIds": [
+        18,
+        14
+      ],
+      "link": "낙양–진류",
+      "marker": [
+        1009,
+        303
+      ],
+      "cursorFrame": [
+        993,
+        287,
+        32,
+        32
+      ]
+    },
+    {
+      "message13": 572,
+      "name": "함곡관",
+      "cityIds": [
+        19,
+        18
+      ],
+      "link": "홍농–낙양",
+      "marker": [
+        920,
+        312
+      ],
+      "cursorFrame": [
+        904,
+        296,
+        32,
+        32
+      ]
+    },
+    {
+      "message13": 573,
+      "name": "동관",
+      "cityIds": [
+        20,
+        19
+      ],
+      "link": "장안–홍농",
+      "marker": [
+        832,
+        321
+      ],
+      "cursorFrame": [
+        816,
+        305,
+        32,
+        32
+      ]
+    },
+    {
+      "message13": 574,
+      "name": "무관",
+      "cityIds": [
+        20,
+        32
+      ],
+      "link": "장안–완",
+      "marker": [
+        797,
+        357
+      ],
+      "cursorFrame": [
+        781,
+        341,
+        32,
+        32
+      ]
+    },
+    {
+      "message13": 575,
+      "name": "양평관",
+      "cityIds": [
+        25
+      ],
+      "link": "한중 서쪽 진입로",
+      "marker": [
+        630,
+        422
+      ],
+      "cursorFrame": [
+        614,
+        406,
+        32,
+        32
+      ]
+    },
+    {
+      "message13": 576,
+      "name": "가맹관",
+      "cityIds": [
+        29,
+        25
+      ],
+      "link": "자동–한중",
+      "marker": [
+        544,
+        458
+      ],
+      "cursorFrame": [
+        528,
+        442,
+        32,
+        32
+      ]
+    },
+    {
+      "message13": 577,
+      "name": "면죽관",
+      "cityIds": [
+        27,
+        29
+      ],
+      "link": "성도–자동",
+      "marker": [
+        450,
+        552
+      ],
+      "cursorFrame": [
+        434,
+        536,
+        32,
+        32
+      ]
+    }
+  ]
+}

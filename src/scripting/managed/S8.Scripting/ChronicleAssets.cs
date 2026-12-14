@@ -92,14 +92,3 @@ public sealed class ChronicleMusic
     public static ChronicleMusic Revenge { get; } = new(26, "복수 의뢰 · XL 85", 0xdd6c8e6f);
     public static ChronicleMusic WarriorFinale { get; } = new(33, "무예의 여인 · 결 · XL 318", 0x94d425f6);
 }
-
-public sealed class SceneActor
-{
-    private SceneActor(ushort id) => Id = id;
-    internal ushort Id { get; }
-    public static SceneActor Protagonist { get; } = new(EventTalk.Protagonist);
-    public static SceneActor CivilOfficer { get; } = new(5014);
-    public static SceneActor Soldier { get; } = new(5017);
-    public static SceneActor SimaHui { get; } = new(5005);
-    public static SceneActor FromOfficer(OfficerComponent officer) => new(officer.Id);
-}

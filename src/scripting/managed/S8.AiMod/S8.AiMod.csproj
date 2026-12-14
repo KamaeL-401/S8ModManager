@@ -11,5 +11,6 @@
     <None Include="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="assets\historical-regions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="assets\historical-events.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets\extra-cities.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

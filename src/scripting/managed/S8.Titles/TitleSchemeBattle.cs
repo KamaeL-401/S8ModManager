@@ -272,9 +272,9 @@ public sealed partial class TitleMod
             World.LimitMarchRelief(SchemeEffects.CutoffReliefSoldiers, SchemeEffects.CutoffReliefUnits, defenderCut, attackerCut);
             ProbeSchemeBattle($"원군 한도: 수비 {defenderCut} 공격 {attackerCut}");
         }
-        if (use is not null)
+        if (use is not null && ShowSchemeReport(attacker, defender))
             PresentBattleScheme(use);
-        else if (PlayerForce() is { } player && ((defenderCut && defender == player) || (attackerCut && attacker == player)))
+        else if (PungunRules.Current.Schemes.ReportLevel != 3 && PlayerForce() is { } player && ((defenderCut && defender == player) || (attackerCut && attacker == player)))
             EventEffects.Say(World, MessengerOfficer, $"보고드립니다. 절도지책에 걸려 있어 우리 원군은 {CutoffLimit}만 나설 수 있습니다.");
     }
 
@@ -329,15 +329,12 @@ public sealed partial class TitleMod
         if (ResolveTimed(context, scheme, lordCity, target, CitiesOf(target), counter: false, 0, command: false) is null)
             return;
         ProbeSchemeBattle($"{scheme.Name} 사용: 세력 {force}→{target} ({(attacking ? "공격" : "수비")})");
-        if (againstPlayer && target == force)
-            EventEffects.Say(World, MessengerOfficer,
-                $"보고드립니다. {ForceName(force)}이(가) {scheme.Name}을 시행했습니다. 그 세력은 {TimedEffectText(scheme)}.");
-        else if (againstPlayer)
-            PresentEnemyScheme(scheme, force);
+        if (ShowSchemeReport(force, target, opponent))
+            PresentBattleActivation(scheme, force, target);
     }
 
-    // AI 가 전투 직전에 우리 세력에 건 비책(연환·무책): 발동 연출 → 전령의 보고(절도와 같은 차례).
-    private void PresentEnemyScheme(TimedScheme scheme, byte force)
+    // 적의 자기 강화와 아군에 걸린 약화를 같은 발동 연출과 전령 보고로 보여 준다.
+    private void PresentBattleActivation(TimedScheme scheme, byte force, byte target)
     {
         SetSchemeEffects();
         if (!World.ShowActivation(TimedTitle(scheme), scheme.Name, scheme.Summary, lingers: true, closed: After,
@@ -345,8 +342,10 @@ public sealed partial class TitleMod
             After();
         void After()
         {
-            EventEffects.Say(World, MessengerOfficer,
-                $"큰일입니다! {ForceName(force)}이(가) 우리 세력에 {scheme.Name}을 걸었습니다. 우리 세력은 {TimedEffectText(scheme)}.");
+            string report = target == force
+                ? $"{ForceName(force)}이(가) {scheme.Name}을 시행했습니다. 그 세력은 {TimedEffectText(scheme)}."
+                : $"{ForceName(force)}이(가) 우리 세력에 {scheme.Name}을 걸었습니다. 우리 세력은 {TimedEffectText(scheme)}.";
+            EventEffects.Say(World, MessengerOfficer, report);
             ProbeSchemeBattle($"{scheme.Name} 연출 끝: 세력 {force}");
         }
     }
@@ -411,12 +410,13 @@ public sealed partial class TitleMod
             !SchemeOperations.MayAsk(ops, defender, month))
             return true;
         World.SaveData.Set(SchemeOpsKey, SchemeOperations.MarkAsked(ops, defender, month));
-        EventEffects.Say(World, MessengerOfficer,
-            $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) 우리 세력에 {scheme.Name}을 걸어 왔습니다.");
+        if (ShowSchemeReport(context.Force, defender))
+            EventEffects.Say(World, MessengerOfficer,
+                $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) 우리 세력에 {scheme.Name}을 걸어 왔습니다.");
         int chance = SchemeOperations.CounterChance(counterIntelligence, World.Officer(context.Officer).Intelligence);
         int stock = SchemeWorkshop.StockOf(LoadSchemes(), defender, scheme.Counter!);
         bool? answer = World.AskConfirm(
-            $"대응 방책 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})");
+            $"{ForceName(context.Force)}의 {scheme.Name}에 대응해 「{SchemeName(scheme.Counter!)}」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})");
         ProbeSchemeBattle($"방책 물음: 답 {answer?.ToString() ?? "묻지 못함"}");
         return answer ?? true;
     }

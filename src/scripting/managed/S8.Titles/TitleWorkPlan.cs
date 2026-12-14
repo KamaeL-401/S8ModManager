@@ -58,7 +58,15 @@ public sealed partial class TitleMod
         int[] limits = [0, (int)city.DevelopmentLimit, (int)city.CommerceLimit, (int)city.TechnologyLimit, (int)city.DefenseLimit, 100];
         return new(values, limits,
             gain => World.ReadCityWorkBalance(cityId, CityWork.Commerce, gain) - salaries,
-            gain => World.ReadCityWorkBalance(cityId, CityWork.Farming, gain), orderLimit, rooms, urgent, builds);
+            gain => World.ReadCityWorkBalance(cityId, CityWork.Farming, gain), orderLimit, rooms, urgent, builds,
+            CityReserveNeeds(cityId));
+    }
+
+    private IReadOnlyList<CityWork> CityReserveNeeds(ushort cityId)
+    {
+        var city = World.City(cityId);
+        return WorkPlan.ReserveNeeds(city.Gold, city.Grain, city.Troops, city.Commerce < city.CommerceLimit,
+            city.Development < city.DevelopmentLimit);
     }
 
     // 임무명령·임무지원 창이 열릴 때. 연구 목표가 정해진 state 를 받아 연구 몫을 넣은 state 를 돌려준다.
@@ -82,7 +90,7 @@ public sealed partial class TitleMod
                                                      SchemeWorkshop.ReservedStock(known, context.Force, project.Target) == 0)
             .Select(project => project.Track).ToHashSet();
         var leaders = CityLeaders(context.City);
-        var officers = everyone.Where(id => id != context.Officer && !leaders.Contains(id)).Select(WorkOfficerOf).ToList();
+        var officers = everyone.Where(id => id != context.Officer && !leaders.Contains(id) && !SpyAssigned(id)).Select(WorkOfficerOf).ToList();
         var duty = LoadConstructionDuty();
         // 임명 한 건마다 도시 금이 든다. 금이 모자라면 창이 한도를 금 ÷ 임명비로 줄이고 「결정」을 막으므로,
         // 낼 수 있는 수까지만 나눈다(우선순위 뒤쪽부터 빠진다).
@@ -117,7 +125,7 @@ public sealed partial class TitleMod
         // 일반 장수인 주인공의 명령은 건드리지 않는다(지원한 것이거나 게임이 준 것).
         ushort? self = ProtagonistId();
         researchers.RemoveWhere(id => id == self);
-        var officers = everyone.Where(id => id != self && !researchers.Contains(id) && !leaders.Contains(id))
+        var officers = everyone.Where(id => id != self && !researchers.Contains(id) && !leaders.Contains(id) && !SpyAssigned(id))
             .Select(WorkOfficerOf).ToList();
         int held = everyone.Count(researchers.Contains);
         var plan = WorkPlan.Plan(WorkCityOf(cityId, everyone, Math.Max(WorkOrdersFor(everyone, leaders) - held, 0),
@@ -137,7 +145,7 @@ public sealed partial class TitleMod
     private void GiveWorkOrders(IEnumerable<ushort> officers, IReadOnlyList<WorkAssignment> plan)
     {
         var given = plan.ToDictionary(assignment => assignment.Officer);
-        foreach (ushort id in officers)
+        foreach (ushort id in officers.Where(id => !SpyAssigned(id)))
             if (given.TryGetValue(id, out var assignment))
                 World.SetWorkOrder(id, assignment.Work, assignment.Training);
             else

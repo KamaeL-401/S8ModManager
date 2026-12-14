@@ -1,0 +1,74 @@
+{
+  "sha256": {
+    "fixdata.bin": "ed7d043ee075d6e24c159b240eecea7fa4364398ebb4a3480f7089985fd2fb77",
+    "res_0004.bin": "624d33bcf610d5024f285e8adfde8e39d0a321941a1782be28acd962b7ee8329",
+    "SAN8RPK-live.exe": "0ce6b3cd5b0a7ed303ed449e7190b7833c7f38f89d9c0a824339f3f4c9b4e42b",
+    "SAN8RPK.exe": "000d450345728c23bebca581ab37b8bcf25266172767b5e6defb10a72a8c9457"
+  },
+  "fixed_rows": 1801,
+  "pk_scenarios": 25,
+  "commands": 16518,
+  "original_routes": {
+    "4022": [
+      0,
+      38,
+      7
+    ],
+    "4021": [
+      0,
+      192,
+      1
+    ],
+    "4023": [
+      0,
+      196,
+      8
+    ],
+    "4024": [
+      0,
+      200,
+      3
+    ],
+    "4025": [
+      0,
+      204,
+      4
+    ],
+    "4026": [
+      0,
+      208,
+      4
+    ],
+    "4027": [
+      0,
+      212,
+      1
+    ],
+    "4028": [
+      0,
+      382,
+      1
+    ],
+    "4029": [
+      0,
+      385,
+      1
+    ],
+    "4030": [
+      0,
+      428,
+      3
+    ]
+  },
+  "emulation": {
+    "valid_target_handoffs": 9,
+    "missing_target_skips": 9,
+    "mutation_tested": false,
+    "condition_300_ge_3000": {
+      "2999": 0,
+      "3000": 1,
+      "3001": 1,
+      "missing_group": 0
+    }
+  }
+}

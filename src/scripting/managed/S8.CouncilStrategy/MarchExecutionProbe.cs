@@ -62,7 +62,7 @@ public sealed class MarchExecutionProbe : Component,
         Write($"boundary={boundary} playerCity={affiliation.CityId} playerRole={affiliation.RoleId} " +
             $"playerCityOnly={PlayerCityOnly}");
 
-        for (ushort id = 1; id <= 51; ++id)
+        for (ushort id = 1; id <= world.MaxCityId; ++id)
         {
             if (PlayerCityOnly && id != affiliation.CityId)
                 continue;

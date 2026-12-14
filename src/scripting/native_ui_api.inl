@@ -171,7 +171,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
 
   if (operation == Operation::OpenCouncilRoom || operation == Operation::CloseCouncilRoom) {
     const bool opening = operation == Operation::OpenCouncilRoom;
-    if (target || data || bytes || argument < 0 || argument > (opening ? 1 : 0))
+    if (target || data || bytes || argument < 0 || argument > (opening ? 7 : 0))
       return -1;
     if (!session.frames.empty() || opening == council_room_active())
       return -8;
@@ -183,7 +183,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       void *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
       if (!in_game || !root || native_field<int>(root, 0xD0) != 7 || city_return_in_game)
         return -8;
-      open_council_room(in_game, argument != 0);
+      open_council_room(in_game, (argument & 1) != 0, (argument & 2) != 0, (argument & 4) != 0);
     } else {
       close_council_room();
     }
@@ -268,22 +268,24 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     if (!session.frames.empty() && !session.frame().dialog)
       return -8;
 
+    const int row_limit = spec.kind == DialogKind::CityMap ? city_id_capacity :
+        (spec.kind == DialogKind::List || spec.kind == DialogKind::MultiSelect) ? 8192 : 64;
     if (spec.owner <= 0 || static_cast<int>(spec.kind) < 0 || static_cast<int>(spec.kind) > 8 || spec.count < 0 ||
-        spec.count > ((spec.kind == DialogKind::List || spec.kind == DialogKind::MultiSelect) ? 8192 : 64) ||
+        spec.count > row_limit ||
         !spec.title || !spec.caption || wcsnlen_s(spec.title, 4096) == 4096 || wcsnlen_s(spec.caption, 4096) == 4096 ||
         (spec.count && !spec.rows))
       return -1;
 
     if (spec.kind == DialogKind::CityMap) {
-      if (!council_room_active() || !session.frames.empty() || spec.reserved < 1 || spec.reserved > 51 ||
-          spec.count < 1 || spec.count > 51)
+      if (!council_room_active() || !session.frames.empty() || spec.reserved < 1 || spec.reserved > native_max_city_id() ||
+          spec.count < 1 || spec.count > native_max_city_id())
         return -1;
       auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
       for (int index = -1; index < spec.count; ++index) {
         const int id = index == -1 ? spec.reserved : spec.rows[index].action;
-        if (id < 1 || id > 51)
+        if (id < 1 || id > native_max_city_id())
           return -1;
-        void *city = native_field<void *>(root, 0x546808 + id * sizeof(void *));
+        void *city = native_field<void *>(root, native_city_offset() + id * sizeof(void *));
         if (!city || native_field<std::uintptr_t>(city, 0) != native_ui_module + 0x2689638)
           return -8;
       }
@@ -293,7 +295,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       if (frame->script_owner == spec.owner)
         return -8;
 
-    std::array<bool, 64> actions{};
+    std::array<bool, city_id_capacity + 1> actions{};
 
     for (int i = 0; i < spec.count; ++i) {
       const auto &row = spec.rows[i];
@@ -303,7 +305,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
         return -1;
 
       if (spec.kind != DialogKind::List && spec.kind != DialogKind::MultiSelect) {
-        if (row.action >= 64 || actions[row.action])
+        if (row.action >= (spec.kind == DialogKind::CityMap ? city_id_capacity + 1 : 64) || actions[row.action])
           return -1;
 
         actions[row.action] = true;

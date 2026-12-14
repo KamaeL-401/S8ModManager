@@ -102,6 +102,18 @@ namespace s8::scripting {
       manifest.type = widen(*type);
     }
 
+    if (const auto entries = root.find("nativeEntries"); entries != root.end()) {
+      if (!entries->is_array() || manifest.runtime != ModRuntime::Jit)
+        return std::unexpected(L"nativeEntries requires a JIT mod and an array of DLL names.");
+      for (const auto &item : *entries) {
+        auto name = item.is_string() ? widen(item.get<std::string>()) : std::wstring{};
+        if (!plain_file_name(name) || !name.ends_with(L".dll") || name.find_first_of(L":/\\") != name.npos ||
+            name.find(L'\0') != name.npos || std::ranges::find(manifest.native_entries, name) != manifest.native_entries.end())
+          return std::unexpected(L"Invalid native component name.");
+        manifest.native_entries.push_back(std::move(name));
+      }
+    }
+
     if (const auto api = root.find("apiVersion"); api != root.end()) {
       if (!api->is_number_unsigned() || api->get<std::uint64_t>() == 0 || api->get<std::uint64_t>() > UINT32_MAX)
         return std::unexpected(L"apiVersion은 1 이상의 정수여야 합니다.");
@@ -164,6 +176,11 @@ namespace s8::scripting {
           if (!item.contains("size") || !item["size"].is_number_unsigned() || item["size"].get<std::uint64_t>() == 0)
             return std::unexpected(shape);
           change.size = item["size"].get<std::uint64_t>();
+          if (const auto shared = item.find("sharedFileId"); shared != item.end()) {
+            if (!shared->is_number_unsigned() || shared->get<std::uint64_t>() == 0 || shared->get<std::uint64_t>() > 0xFFFF)
+              return std::unexpected(shape);
+            change.shared_file_id = static_cast<std::uint16_t>(shared->get<std::uint64_t>());
+          }
           if (packed) {
             if (!item.contains("unpackedSize") || !item["unpackedSize"].is_number_unsigned() ||
                 !item.contains("md5") || !item["md5"].is_string() || !md5_text(item["md5"].get<std::string>()))
@@ -321,6 +338,24 @@ namespace s8::scripting {
         }
       }
     };
+    remove_unmet();
+
+    // A native mod whose DLL another active mod now ships as a native entry is an old
+    // standalone copy (s8.pungun.greetings folded into s8.pungun). Loading both would hook twice.
+    for (auto mod = active.begin(); mod != active.end();) {
+      const auto owner = mod->runtime != ModRuntime::Native ? active.end() :
+          std::ranges::find_if(active, [&](const ModManifest &other) {
+            return &other != &*mod && std::ranges::any_of(other.native_entries, [&](const std::wstring &name) {
+              return _wcsicmp(name.c_str(), mod->entry.c_str()) == 0;
+            });
+          });
+      if (owner == active.end()) {
+        ++mod;
+        continue;
+      }
+      skip(std::move(*mod), widen(owner->id) + L" 모드에 같은 구성 요소가 들어 있어 따로 불러오지 않습니다.");
+      mod = active.erase(mod);
+    }
     remove_unmet();
 
     // A conflict keeps whichever mod comes first in the base order.

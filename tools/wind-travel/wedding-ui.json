@@ -1,0 +1,74 @@
+{
+  "hashes": {
+    "res_0004.bin": "624d33bcf610d5024f285e8adfde8e39d0a321941a1782be28acd962b7ee8329",
+    "GameMsg.bin": "f8d250460327e257433473f6866b95511764c6ac881fb10c9949a3693f4abcaa",
+    "SAN8RPK-live.exe": "0ce6b3cd5b0a7ed303ed449e7190b7833c7f38f89d9c0a824339f3f4c9b4e42b",
+    "SAN8RPK.exe": "000d450345728c23bebca581ab37b8bcf25266172767b5e6defb10a72a8c9457"
+  },
+  "messages": {
+    "200350": "이벤트를 실행하면 인간관계가 크게 변화할 가능성이\n있습니다만, 정말로 실행하시겠습니까?",
+    "220052": "{10} 및 {11}, {0}(으)로",
+    "240310": "{10}, {11}이(가) 배우자가 되었습니다"
+  },
+  "assets": {
+    "0c6db03b": [
+      197,
+      "eff_170_02_personrelation_build_marriage",
+      "0x777527e9",
+      26676,
+      "5ee364ffd841d03d4a80a6e7a25cb4f3a6a4c04861b3b0a03598816cd53d82be"
+    ],
+    "efadd18f": [
+      198,
+      "eff_170_02_personrelation_build_marriage_text",
+      "0x777527e9",
+      26436,
+      "2270a99737fb258cc496270970af13a4b0f9b2ab3dce1a5148f9d045ff01721f"
+    ],
+    "7604bfa8": [
+      197,
+      "eff_170_02_personrelation_build_marriage",
+      "0x8baaa1ce",
+      224,
+      "41af8d6bf760233ec92dc21d164202c478a12022f230a2dbf78cb94799181795"
+    ],
+    "fac8c8d4": [
+      198,
+      "eff_170_02_personrelation_build_marriage_text",
+      "0x8baaa1ce",
+      224,
+      "893087b72a4a9f63d61510180e0b5939869051dbc13af7fcc2e968b028757588"
+    ]
+  },
+  "relation_layout": [
+    "b11ddc73",
+    41765,
+    "aba3acf8ff836275969f6a3ca11d48f3782e10049dd465182add18c4bf49816c"
+  ],
+  "940_warning_predicate_pass": 16,
+  "type_2_animation_calls": [
+    [
+      "0x1b10786",
+      "in_spouse"
+    ],
+    [
+      "0x1b1085d",
+      "out_spouse"
+    ]
+  ],
+  "940_suppress_flag_by_partner_sex_and_rank": {
+    "0/None": 1,
+    "0/10": 0,
+    "0/12": 1,
+    "0/13": 1,
+    "0/14": 1,
+    "1/None": 1,
+    "1/10": 0,
+    "1/12": 1,
+    "1/13": 1,
+    "1/14": 1
+  },
+  "city_comparisons_cap_51": 195,
+  "city_comparisons_cap_65": 195,
+  "live_render_or_month_transition_tested": false
+}

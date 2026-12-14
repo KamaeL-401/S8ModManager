@@ -6,6 +6,17 @@ const base = Process.getModuleByName("SAN8RPK.exe").base;
 const worldAddress = base.add(0x2E98BC8);
 let first = 0, last = 0;
 
+// The expansion relocates the ID-indexed table. Slot zero is unused.
+function demoCities(world) {
+    const start = base.add(0xCDE46).readS32();
+    const end = base.add(0x164ED3E).readS32();
+    const count = (end - start) / Process.pointerSize - 1;
+    if (start <= 0 || !Number.isInteger(count) || count < 51 || count > 65)
+        throw new Error("Invalid demo city table: " + start + ".." + end);
+    return Array.from({ length: count }, (_, index) =>
+        world.add(start + (index + 1) * Process.pointerSize).readPointer());
+}
+
 // A fault that would close the game, with where it was; the game's own raised
 // exceptions (type "system") are its business.
 const where = address => {
@@ -145,8 +156,7 @@ if (fixture.bare !== 1) Interceptor.attach(base.add(0x13A1CB0), { onEnter(args) 
     // the war before is the one that marched, and the next war's entry says how this one came out.
     if (fixture.bare === 2) {
         const world = worldAddress.readPointer();
-        const cities = Array.from({ length: 51 }, (unused, index) => {
-            const city = world.add(0x546808 + (index + 1) * 8).readPointer();
+        const cities = demoCities(world).map(city => {
             return city.isNull() ? [0, 0] : [owner(city), city.add(0xC4).readS32()];
         });
         send(Object.assign({ event: "ai-demo-war", cities }, ended));
@@ -237,8 +247,7 @@ const topState = () => {
 const seatPlayer = world => {
     const forceOf = new NativeFunction(base.add(0x17121D0), "pointer", ["pointer"]);
     const held = new Map();
-    for (let index = 1; index <= 51; ++index) {
-        const city = world.add(0x546808 + index * 8).readPointer();
+    for (const city of demoCities(world)) {
         const force = city.isNull() ? NULL : forceOf(city);
         const ruler = force.isNull() ? NULL : force.add(0xC0).readPointer();
         if (!ruler.isNull())
@@ -343,9 +352,9 @@ if (fixture.probe && fixture.probe.length) {
         if (world.isNull())
             return;
         // Every ruler who holds a city is watched from the next scan on.
+        const cities = demoCities(world);
         if (calls++ % 256 === 0)
-            for (let index = 1; index <= 51; ++index) {
-                const city = world.add(0x546808 + index * 8).readPointer();
+            for (const city of cities) {
                 const force = city.isNull() ? NULL : forceOfCity(city);
                 const ruler = force.isNull() ? NULL : force.add(0xC0).readPointer();
                 if (!ruler.isNull() && !lords.has(ruler.toString()))
@@ -357,7 +366,9 @@ if (fixture.probe && fixture.probe.length) {
         // instruction that hands a city over.
         if (!watching && Number(fixture.watchCity) && world.add(0x72D0).readU16() * 12 + world.add(0x72D2).readU8() >= 195 * 12 + 5) {
             watching = true;
-            const spot = world.add(0x546808 + Number(fixture.watchCity) * 8).readPointer().add(0x90);
+            const watched = cities[Number(fixture.watchCity) - 1];
+            if (!watched || watched.isNull()) return;
+            const spot = watched.add(0x90);
             const me = Process.getCurrentThreadId();
             const thread = Process.enumerateThreads().find(each => each.id === me);
             try {
@@ -373,9 +384,9 @@ if (fixture.probe && fixture.probe.length) {
             } catch (error) { send({ event: "ai-demo-city-watch-failed", error: String(error) }); }
         }
         const gone = [];
-        for (let index = 1; index <= 51; ++index) {
-            const city = world.add(0x546808 + index * 8).readPointer();
+        for (const city of cities) {
             if (city.isNull()) continue;
+            const index = city.add(8).readU8();
             const corps = city.add(0x90).readPointer().toString();
             if (homes[index] !== undefined && homes[index] !== corps) gone.push(index);
             homes[index] = corps;
@@ -576,6 +587,7 @@ const watch = setInterval(() => {
     }
     last = month;
     stalled = 0;
+    const citiesThisMonth = demoCities(world);
     send(Object.assign(romanceOf(world), { eventCalls: Object.assign({}, eventCalls), eventsFired: eventsFired.splice(0), dialogsClosed, eventLooks, decidesPressed, eventAnswers: eventAnswers.splice(0), eventsReady, eventsHistoric, eventsTried: eventsTried.slice(), event: "ai-demo-month", date: [Math.floor((month - 1) / 12), (month - 1) % 12 + 1], passed: month - first,
         held: marches.map(march => [march.to, march.attacker, owner(march.toPointer)]),
         // REA 17A5750: a force's activity adds [2E5C..2E68] by the game's option 0x55.
@@ -591,12 +603,8 @@ const watch = setInterval(() => {
             return [id, number(force), force.isNull() ? 0 : force.add(0x1E0).readU8(), number(home), number(stands),
                 force.isNull() || force.add(0xC0).readPointer().isNull() ? 0 : force.add(0xC0).readPointer().add(8).readU16()];
         }),
-        // Who holds each city (REA: world + 546808 + number * 8), for counting what changed hands.
-        owners: Array.from({ length: 51 }, (unused, index) => owner(world.add(0x546808 + (index + 1) * 8).readPointer())),
-        soldiers: Array.from({ length: 51 }, (unused, index) => {
-            const city = world.add(0x546808 + (index + 1) * 8).readPointer();
-            return city.isNull() ? 0 : city.add(0xC4).readS32();
-        }) }));
+        owners: citiesThisMonth.map(owner),
+        soldiers: citiesThisMonth.map(city => city.isNull() ? 0 : city.add(0xC4).readS32()) }));
     if (month - first >= fixture.demo) {
         clearInterval(watch);
         send({ event: "ai-test-result", demo: true, months: month - first });

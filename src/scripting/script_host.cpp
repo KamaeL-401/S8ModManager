@@ -29,6 +29,7 @@ namespace s8::scripting {
   const Connection &game_connection();
 }
 
+#include "chronicle_slots.h"
 namespace {
   using namespace s8::scripting;
   thread_local const EngineApi *current = nullptr;
@@ -38,7 +39,7 @@ namespace {
 
   // Mod calls are serialized by the native dispatch scope. Store manifest IDs,
   // since a settings rescan moves and reorders LoadedMod objects.
-  std::array<std::string, 5> chronicle_owners;
+  std::array<std::string, chronicle_slots::units> chronicle_owners;
 
   std::int64_t invoke_chronicle(Operation operation, std::uint64_t slot, std::int64_t argument,
                                 void *data, std::uint32_t bytes) {
@@ -392,6 +393,9 @@ namespace {
   }
 
   bool load_jit(LoadedMod &mod) {
+    for (const auto &entry : mod.manifest.native_entries)
+      if (!GetModuleHandleW((mod.manifest.directory / entry).c_str()))
+        return false;
     // Once per run: without .NET every managed mod would retry and log the same failure.
     static bool host_failed = false;
     if (!host.managed_dispatch && (host_failed || !load_managed_host(host.base / L"scripts"))) {
@@ -614,7 +618,7 @@ namespace {
   // Stops a mod: it releases its registrations and undoes its own changes. An AOT
   // library without S8ModUnload cannot be stopped and keeps running this session.
   bool unload(LoadedMod &mod, const EngineApi *api) {
-    if (mod.aot ? !mod.aot_unload : mod.handle < 0)
+    if (!mod.manifest.native_entries.empty() || (mod.aot ? !mod.aot_unload : mod.handle < 0))
       return false;
     auto aot_api = *api;
     if (mod.manifest.api != 0)
@@ -652,7 +656,7 @@ namespace {
       });
       if (running != host.mods.end() && !unload(*running, api)) {
         listing.state = L"loaded";
-        listing.reason = skipped.manifest.runtime == ModRuntime::Native
+        listing.reason = skipped.manifest.runtime == ModRuntime::Native || !skipped.manifest.native_entries.empty()
                              ? L"네이티브 모드는 내릴 수 없어 다음 실행부터 빠집니다."
                              : L"이 AOT 모드는 내릴 수 없어 다음 실행부터 빠집니다.";
       }
@@ -689,7 +693,7 @@ namespace {
           failed.push_back(manifest.id);
           log(manifest.directory.wstring() + L": 모드를 불러오지 못했습니다.");
           listing.state = L"failed";
-          listing.reason = manifest.runtime == ModRuntime::Native
+          listing.reason = manifest.runtime == ModRuntime::Native || !manifest.native_entries.empty()
                                ? L"네이티브 모드는 게임을 다시 켜야 적용됩니다."
                                : L"모드를 불러오지 못했습니다.";
         }

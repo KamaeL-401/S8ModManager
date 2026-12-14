@@ -13,6 +13,7 @@ internal static unsafe class EntityDataChecks
     }
 
     private static ulong session = 5;
+    private static int cityCount = 51;
     private static Request last;
     private static ulong lastTarget, submittedMask;
     private static ushort submittedRaw;
@@ -33,6 +34,8 @@ internal static unsafe class EntityDataChecks
         if (operation is 30 or 31)
         {
             new Span<byte>(data, (int)bytes).Clear();
+            if (operation == (int)Operation.ResolveCity && (target < 1 || target > (ulong)cityCount))
+                return 0;
             *(ulong*)data = 0x100000 + target * 0x1000;
             *(ulong*)((byte*)data + 8) = session;
             *(ushort*)((byte*)data + 16) = (ushort)target;
@@ -120,6 +123,16 @@ internal static unsafe class EntityDataChecks
             var catalog = JewelCatalog.Load(Path.Combine("resources", "jewel_definitions.json"));
             using var world = new GameWorld(catalog);
             world.BeginSession(session, 565);
+            foreach (int count in new[] { 65, 51, 65 })
+            {
+                world.EndSession();
+                cityCount = count;
+                world.BeginSession(session, 565);
+                Check(world.MaxCityId == count, $"City enumeration after loading a {count}-city scenario");
+                for (ushort id = 51; id <= 66; ++id)
+                    Check(world.TryGetCity(id)?.GetComponent<CityComponent>()?.Id == (id <= count ? id : (ushort?)null),
+                        $"City lookup {id} in a {count}-city scenario");
+            }
             var officer = world.GetOfficer(565);
             var stats = officer.GetComponent<OfficerStatsComponent>()!;
             Check(stats.Set(OfficerStat.Intelligence, 95) == 95 && lastTarget == 565 && last.Index == 3,

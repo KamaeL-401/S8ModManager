@@ -16,7 +16,7 @@ public static class WorldEventTriggers
 
     /// <summary>Raised when the player runs the mod's registered chronicle slot.</summary>
     public static string ChronicleRun(int slot) =>
-        slot is >= 0 and < ChronicleEvents.Slots ? $"chronicle.run.{slot}" : throw new ArgumentOutOfRangeException(nameof(slot));
+        slot is >= 0 and < ChronicleEvents.Units ? $"chronicle.run.{slot}" : throw new ArgumentOutOfRangeException(nameof(slot));
 }
 
 // One instance belongs to one loaded session. Fields in derived events retain
@@ -65,6 +65,43 @@ public sealed class ScriptedWorldEvent(
 
 public static class EventEffects
 {
+    public sealed record OfficialScene(ChronicleBackground Background,ChronicleMusic Music,byte Layout,ReadOnlyMemory<byte> Record);
+
+    // One session snapshot. Runtime record bytes identify the event loaded by the game.
+    public static unsafe int SetOfficialScenes(ulong session,IReadOnlyList<OfficialScene> scenes)
+    {
+        if (scenes.Count>100) throw new ArgumentOutOfRangeException(nameof(scenes));
+        var request=new byte[scenes.Count*1854];
+        int offset=0;
+        foreach(var scene in scenes){
+            if (scene.Record.Length!=1850 || scene.Layout>15)throw new ArgumentException(nameof(scenes));
+            request[offset]=checked((byte)scene.Background.Place);
+            request[offset+1]=checked((byte)scene.Music.Cue);
+            request[offset+2]=scene.Layout;
+            scene.Record.Span.CopyTo(request.AsSpan(offset+4));
+            offset+=1854;
+        }
+        fixed(byte* pointer=request)
+            return checked((int)Native.Call(Operation.SetOfficialScenes,session,data:pointer,bytes:(uint)request.Length));
+    }
+
+    public readonly record struct ChronicleCompletion(ushort Group, ushort Stage);
+
+    // Includes stages run in the same month as their group's ending. The
+    // consumer must match the pair against its own list of rewarding endings.
+    public static unsafe ChronicleCompletion[] ReadChronicleCompletions(GameWorld world)
+    {
+        if (world.SessionId == 0)
+            return [];
+        Span<ChronicleCompletion> rows = stackalloc ChronicleCompletion[938 - 501 + 1];
+        fixed (ChronicleCompletion* pointer = rows)
+        {
+            int count = checked((int)Native.Call(Operation.ReadChronicleCompletions, world.SessionId,
+                data: pointer, bytes: (uint)(rows.Length * sizeof(ChronicleCompletion))));
+            return rows[..count].ToArray();
+        }
+    }
+
     public static unsafe void SetChronicleResultFame(int points) =>
         Native.Call(Operation.SetChronicleResultFame, argument: points);
 
@@ -290,7 +327,7 @@ public sealed class WorldEventRuntime
 
     internal bool DispatchChronicleRun(int slot, bool resultOnly)
     {
-        if (slot is < 0 or >= ChronicleEvents.Slots || World.SessionId == 0)
+        if (slot is < 0 or >= ChronicleEvents.Units || World.SessionId == 0)
             return false;
         string trigger = WorldEventTriggers.ChronicleRun(slot);
         if (!listeners.ContainsKey(trigger))
@@ -565,9 +602,9 @@ public sealed class WorldEventRuntime
         ArgumentNullException.ThrowIfNull(completed);
         if (scene.HasValue || source.AwaitingChoice)
             throw new InvalidOperationException("An event presentation is already pending.");
-        if ((uint)slot >= ChronicleEvents.Slots) throw new ArgumentOutOfRangeException(nameof(slot));
+        if ((uint)slot >= ChronicleEvents.Units) throw new ArgumentOutOfRangeException(nameof(slot));
         ArgumentNullException.ThrowIfNull(lines);
-        if (lines.Count > 10)
+        if (lines.Count > 30) // 네이티브 max_scene_lines
             throw new ArgumentOutOfRangeException(nameof(lines));
         ushort[] payload = EventTalk.Encode(lines);
         int owner = Native.NewUiId();
@@ -594,7 +631,7 @@ public sealed class WorldEventRuntime
         ArgumentNullException.ThrowIfNull(lines);
         if (scene.HasValue || source.AwaitingChoice)
             throw new InvalidOperationException("An event presentation is already pending.");
-        if ((uint)slot >= ChronicleEvents.Slots) throw new ArgumentOutOfRangeException(nameof(slot));
+        if ((uint)slot >= ChronicleEvents.Units) throw new ArgumentOutOfRangeException(nameof(slot));
         if (lines.Count is < 1 or > 16 || lines.Any(line => string.IsNullOrEmpty(line) || line.Length > 279 ||
             line.Any(char.IsControl)))
             throw new ArgumentException("A result window takes 1 to 16 single lines of up to 279 characters.", nameof(lines));
@@ -628,7 +665,8 @@ public sealed class WorldEventRuntime
             if (source.Attached && source.Enabled && request.Session == World.SessionId)
             {
                 var context = new WorldEventContext(this, source, "chronicle.scene.closed", null, null);
-                try { request.Finished(context, value > 0); }
+                ChronicleEvents.LastSceneAnswer = (value >> 1) - 1;
+                try { request.Finished(context, (value & 1) != 0); }
                 finally { context.Expire(); }
             }
             return true;
@@ -650,7 +688,8 @@ public sealed class WorldEventRuntime
                     context.Expire();
                 }
             }
-            return true;
+            // 이 처리기가 장면을 연 것이 아니면 삼키지 않는다: 모드가 직접 연 장면(야간 평정)은 OnEvent 로 받는다.
+            return pending != null;
         }
         if (kind == ScriptEvent.Resume && owner == 0 && uiContinuations.Count != 0)
         {

@@ -100,7 +100,15 @@ public enum ScriptEvent
     ChronicleSceneClosed,
     // 시설 메뉴(궁성·사당·주점·공방)에 모드 메뉴를 붙이기 직전: value = MenuSurface.
     // 여기서 SetMenuHidden·SetMenuDisabled 로 바꾼 상태가 지금 열리는 메뉴에 바로 쓰인다.
-    FacilityMenuOpening
+    FacilityMenuOpening,
+    OutingMapRequested,
+    // 교류 「기증」이 받아들여져 교류 화면으로 돌아왔다: officer = 준 장수 | 받은 장수가 술에 흥미 << 16, value = 받은 장수 | 명품 번호 << 16.
+    PresentCompleted,
+    // 야간 평정의 임무명령 창이 닫혔다(night_work_decide.inl). value 1 = 결과를 반영함.
+    NightWorkClosed,
+    ForceDetailsRequested,
+    // Asked while the gate menu builds 「외출」. Call GameCanvas.SetOutingBlocked(true) to grey it out.
+    OutingBlockQuery
 }
 
 internal enum Operation
@@ -252,7 +260,32 @@ internal enum Operation
     PlayChronicleScene,
     ShowChronicleResult,
     HoldChronicleScreen,
-    ReadWorkOrderLimit
+    ReadWorkOrderLimit,
+    ChooseOfficer,
+    PlayEventTalkWaiting,
+    StartPractice,
+    ExchangeCommand,
+    ShowTalkLines,
+    PickTalent,
+    SetOfficerCity,
+    SageOfficer,
+    OfficerItems,
+    MoveItem,
+    AskTalkChoice,
+    NightWorkDecide,
+    DutyMerit,
+    WriteWindOfficers,
+    SceneDuel,
+    OfficerFate,
+    PredictAlliance,
+    SetNightPicture,
+    HoldCityEvents,
+    RegisterForceDetailsTab,
+    SetForceDetailsPage,
+    SetForceDetailsPreview,
+    SetForceDetailsMap,
+    ReadChronicleCompletions,
+    SetOfficialScenes
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -287,10 +320,11 @@ public static unsafe class Native
         {
             Operation.ShowBattlePersonality or Operation.ShowPersonality or Operation.QueueTacticActivation
                 => NativeCapability.GameData | NativeCapability.Ui,
-            Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene or Operation.ShowChronicleResult or Operation.HoldChronicleScreen => NativeCapability.GameData | NativeCapability.Ui,
+            Operation.SetOfficialScenes or Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene or Operation.ShowChronicleResult or Operation.HoldChronicleScreen => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
             Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
             Operation.AddFriendshipTokens => NativeCapability.GameData,
+            Operation.PredictAlliance => NativeCapability.GameData,
             Operation.ReadOfficerAffiliation or Operation.ReadCityAffiliation => NativeCapability.GameData,
             Operation.QueryOfficerActionAvailability => NativeCapability.GameData,
             Operation.ReadCityAttackCandidates or Operation.RequestDomesticActivity => NativeCapability.GameData,
@@ -298,7 +332,7 @@ public static unsafe class Native
             Operation.RequestCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.RequestPrivilegedCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ReadPlayerPrivilege or Operation.ReadCityName or Operation.ReadOfficerName => NativeCapability.GameData,
-            Operation.ReadWorldSaveData or Operation.StageWorldSaveData => NativeCapability.GameData,
+            Operation.ReadWorldSaveData or Operation.StageWorldSaveData or Operation.ReadChronicleCompletions => NativeCapability.GameData,
             Operation.ReadCityMarchResult => NativeCapability.GameData,
             Operation.ReadBattleUnits or Operation.SetBattleSoldiers or Operation.AddBattleMorale or Operation.ReadBattleSoldiers or Operation.GetBattleContext or Operation.GetWorldContext or
             Operation.GetPersonality or Operation.ReadPersonalityName or Operation.ReadPersonalityDescription
@@ -312,7 +346,8 @@ public static unsafe class Native
             Operation.SetOfficerPrivates or Operation.ReadWorkGain or Operation.ReadCityWorkBalance or
             Operation.ReadOfficerSalary or Operation.SetWorkOrder or Operation.ReadWorkOrderLimit or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
-            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea
+            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea or
+            Operation.WriteWindOfficers or Operation.SetNightPicture
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
             Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,

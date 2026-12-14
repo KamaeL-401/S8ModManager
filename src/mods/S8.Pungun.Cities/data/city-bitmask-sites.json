@@ -1,0 +1,644 @@
+[
+ {
+  "rva": "16E9158",
+  "ins": "cmp al, 0x32",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "16E9160",
+  "ins": "cmp al, 4",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "16E91A3",
+  "ins": "cmp al, 0x32",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "16E91AB",
+  "ins": "cmp al, 4",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C762C3",
+  "ins": "cmp al, 0x32",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C762CB",
+  "ins": "cmp al, 4",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C77224",
+  "ins": "cmp al, 0x32",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C77228",
+  "ins": "lea eax, [r8 - 1]",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C814A4",
+  "ins": "cmp al, 0x32",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C814AC",
+  "ins": "cmp al, 4",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C8207B",
+  "ins": "cmp dl, 0x32",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C82080",
+  "ins": "lea eax, [r10 - 1]",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "1C820AC",
+  "ins": "cmp dl, 0x32",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "16E9173",
+  "ins": "mov rax, qword ptr [rcx + 0x1e4a10]",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "16E917F",
+  "ins": "bts rax, rdx",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "16E9183",
+  "ins": "mov qword ptr [rcx + 0x1e4a10], rax",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "1C762CF",
+  "ins": "lea rax, [rsi + 0x1e4a10]",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "1C762E3",
+  "ins": "bts rax, rcx",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "1C762E7",
+  "ins": "mov qword ptr [rdx], rax",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "1C77230",
+  "ins": "lea rax, [rsi + 0x1e4a10]",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "1C77244",
+  "ins": "bts rax, rcx",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "1C77248",
+  "ins": "mov qword ptr [rdx], rax",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "16E918B",
+  "ins": "btr rax, rdx",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16E918F",
+  "ins": "mov qword ptr [rcx + 0x1e4a10], rax",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "1C820B1",
+  "ins": "btr rax, r11",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "1C820B5",
+  "ins": "mov qword ptr [r10], rax",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16EB638",
+  "ins": "mov qword ptr [rbx + 0x1e4a18], rsi",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16EB646",
+  "ins": "mov qword ptr [rbx + 0x1e4a20], rsi",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16EB652",
+  "ins": "mov qword ptr [rbx + 0x1e4a28], rsi",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16EB659",
+  "ins": "mov qword ptr [rbx + 0x1e4a30], rsi",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16EB660",
+  "ins": "mov qword ptr [rbx + 0x1e4a38], rsi",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16E91B7",
+  "ins": "bts rdx, rax",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "16E91BF",
+  "ins": "test qword ptr [rcx + rax*8 + 0x1e4a10], rdx",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "1C814B9",
+  "ins": "bts rcx, rax",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "1C814C5",
+  "ins": "test qword ptr [rdx + rax*8 + 0x1e4a10], rcx",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "1C82092",
+  "ins": "bts rcx, r11",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "1C8209A",
+  "ins": "add rax, 0x3c942",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "1C820A4",
+  "ins": "mov rax, qword ptr [r10]",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "1C820A7",
+  "ins": "test rcx, rax",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "16EAC90",
+  "ins": "lea rdx, [rdi + 0x1e4a18]",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "save"
+ },
+ {
+  "rva": "16EAC79",
+  "ins": "mov eax, dword ptr [rbx + 0x88]",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "save"
+ },
+ {
+  "rva": "16EACA3",
+  "ins": "call 0x15510",
+  "store": "뿌리+0x1E4A10 칸1~5 u64 5개(비트=도시-1, 저장파일 40바이트)",
+  "role": "save"
+ },
+ {
+  "rva": "15C3A4",
+  "ins": "cmp dl, 0x33",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "15C3B3",
+  "ins": "cmp rdx, 0x33",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "16EA5A8",
+  "ins": "cmp rdi, 0x33",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "16EA619",
+  "ins": "cmp rdi, 0x33",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "16EA571",
+  "ins": "cmp rdi, 0x33",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "other"
+ },
+ {
+  "rva": "15C3C9",
+  "ins": "bts rax, rdx",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "15C3CD",
+  "ins": "mov qword ptr [rcx], rax",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "16EA5CD",
+  "ins": "bts rax, rcx",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "16EA637",
+  "ins": "bts rcx, rdi",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "16EA63B",
+  "ins": "mov qword ptr [rdx + 0x18bca8], rcx",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "set"
+ },
+ {
+  "rva": "16EA5D3",
+  "ins": "btr rax, rcx",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16EA579",
+  "ins": "mov qword ptr [rsi + 0x18bca8], r13",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16EB499",
+  "ins": "mov qword ptr [rbx + 0x18bca8], rsi",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "clear"
+ },
+ {
+  "rva": "16EA54A",
+  "ins": "mov rax, qword ptr [rsi + rax*8 + 0x18bca8]",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "16EA552",
+  "ins": "bt rax, rcx",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "test"
+ },
+ {
+  "rva": "16EA50E",
+  "ins": "mov qword ptr [rsp + 0x28], 0x33",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "save"
+ },
+ {
+  "rva": "16EA5D7",
+  "ins": "mov qword ptr [rdx + 0x18bca8], rax",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "save"
+ },
+ {
+  "rva": "170672F",
+  "ins": "mov qword ptr [rdi + 0x18bca8], rax",
+  "store": "뿌리+0x18BCA8 51비트 묶음(저장: 크기0x33+칸당 1바이트)",
+  "role": "copy"
+ },
+ {
+  "rva": "1319808",
+  "ins": "cmp qword ptr [rcx + rax*8], 0",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "test"
+ },
+ {
+  "rva": "13199D2",
+  "ins": "cmp rax, 0x33",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "test"
+ },
+ {
+  "rva": "13199E9",
+  "ins": "mov rcx, qword ptr [r15 + rax*8]",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "test"
+ },
+ {
+  "rva": "13199ED",
+  "ins": "bt rcx, rdx",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "test"
+ },
+ {
+  "rva": "B1C66",
+  "ins": "cmp rcx, 0x33",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "test"
+ },
+ {
+  "rva": "B1C7A",
+  "ins": "mov rdx, qword ptr [r11 + rcx*8]",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "test"
+ },
+ {
+  "rva": "B1C82",
+  "ins": "bt rdx, r8",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "test"
+ },
+ {
+  "rva": "1C74D7C",
+  "ins": "cmp rdx, 0x33",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "set"
+ },
+ {
+  "rva": "1C74D9B",
+  "ins": "bts rax, rdx",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "set"
+ },
+ {
+  "rva": "1C7513C",
+  "ins": "cmp rdx, 0x33",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "set"
+ },
+ {
+  "rva": "1C7515B",
+  "ins": "bts rax, rdx",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "set"
+ },
+ {
+  "rva": "1C753CE",
+  "ins": "cmp rdx, 0x33",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "set"
+ },
+ {
+  "rva": "1C753ED",
+  "ins": "bts rax, rdx",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "set"
+ },
+ {
+  "rva": "1C75FC4",
+  "ins": "call 0x13197e0",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "other"
+ },
+ {
+  "rva": "1334FF0",
+  "ins": "jmp 0x13197e0",
+  "store": "13197E0 인자 구조체(+0 u64 비트, +8 u32 깃발), 지역",
+  "role": "other"
+ },
+ {
+  "rva": "1C7412D",
+  "ins": "cmp rdx, 0x33",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "1C74148",
+  "ins": "bts rax, rdx",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "1C7422E",
+  "ins": "cmp rdx, 0x33",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "1C74249",
+  "ins": "bts rax, rdx",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "13356F3",
+  "ins": "cmp rdx, 0x33",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "133570B",
+  "ins": "bts rax, rdx",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "13091A4",
+  "ins": "cmp r8, 0x33",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "13091C7",
+  "ins": "bts rax, rcx",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "13093CB",
+  "ins": "cmp rdx, 0x33",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "13093EB",
+  "ins": "bts rax, rdx",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "set"
+ },
+ {
+  "rva": "13092CA",
+  "ins": "cmp r8, 0x33",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "test"
+ },
+ {
+  "rva": "13092ED",
+  "ins": "bt rcx, rdx",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "test"
+ },
+ {
+  "rva": "1309387",
+  "ins": "cmp r8, 0x33",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "test"
+ },
+ {
+  "rva": "13093A4",
+  "ins": "bt rcx, rdx",
+  "store": "지역/매개 51비트 묶음(스택)",
+  "role": "test"
+ },
+ {
+  "rva": "151B743",
+  "ins": "cmp r8, 0x33",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "set"
+ },
+ {
+  "rva": "151B75F",
+  "ins": "bts rcx, r8",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "set"
+ },
+ {
+  "rva": "151BB7B",
+  "ins": "cmp r8, 0x33",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "set"
+ },
+ {
+  "rva": "151BB9B",
+  "ins": "bts rax, r8",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "set"
+ },
+ {
+  "rva": "151B6E7",
+  "ins": "bts rdx, 0x28",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "set"
+ },
+ {
+  "rva": "15287B6",
+  "ins": "mov rax, qword ptr [r8 + 0x192f70]",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "set"
+ },
+ {
+  "rva": "15287E3",
+  "ins": "bts rax, 0x2d",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "set"
+ },
+ {
+  "rva": "1C3EC38",
+  "ins": "mov rax, qword ptr [rcx + 0x192f70]",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "set"
+ },
+ {
+  "rva": "151C419",
+  "ins": "cmp al, 0x33",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "test"
+ },
+ {
+  "rva": "151C454",
+  "ins": "mov rcx, qword ptr [rdi + r8*8 + 0x192f70]",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "test"
+ },
+ {
+  "rva": "151C45C",
+  "ins": "bt rcx, rdx",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "test"
+ },
+ {
+  "rva": "15260C9",
+  "ins": "cmp dl, 0x33",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "test"
+ },
+ {
+  "rva": "15260E5",
+  "ins": "mov rdx, qword ptr [rax + rdx*8 + 0x192f70]",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "test"
+ },
+ {
+  "rva": "15260ED",
+  "ins": "bt rdx, r8",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "test"
+ },
+ {
+  "rva": "151B91F",
+  "ins": "test qword ptr [rax + 0x192f70], rcx",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "test"
+ },
+ {
+  "rva": "151C0A2",
+  "ins": "test qword ptr [rax + 0x192f70], rcx",
+  "store": "뿌리+0x192F70 51비트 묶음(도시 여부 중간 확신, 저장 못 찾음)",
+  "role": "test"
+ },
+ {
+  "rva": "1528806",
+  "ins": "bt rax, rcx",
+  "store": "뿌리+0x73B0 묶음(도시 여부 낮은 확신)",
+  "role": "test"
+ },
+ {
+  "rva": "150F832",
+  "ins": "test qword ptr [rcx + 0x73b0], rax",
+  "store": "뿌리+0x73B0 묶음(도시 여부 낮은 확신)",
+  "role": "test"
+ }
+]

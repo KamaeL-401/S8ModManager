@@ -21,7 +21,7 @@
     <S8CouncilModDir>$(MSBuildThisFileDirectory)..\..\out\$(Platform)\$(Configuration)\scripts\mods\s8.council-strategy</S8CouncilModDir>
     <OutDir>$(MSBuildThisFileDirectory)..\..\out\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)..\..\out\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
-    <DotNetHostPack Condition="'$(DotNetHostPack)'==''">$(ProgramW6432)\dotnet\packs\Microsoft.NETCore.App.Host.win-x64\10.0.15\runtimes\win-x64\native</DotNetHostPack>
+    <DotNetHostPack Condition="'$(DotNetHostPack)'==''">$(ProgramW6432)\dotnet\packs\Microsoft.NETCore.App.Host.win-x64\10.0.16\runtimes\win-x64\native</DotNetHostPack>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile><AdditionalIncludeDirectories>$(DotNetHostPack);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
@@ -32,6 +32,8 @@
     <MASM Include="menu_factory.asm" />
     <ClCompile Include="native_ui_input.cpp" />
     <ClInclude Include="native_ui.h" />
+    <ClInclude Include="official_scene.h" />
+    <ClInclude Include="official_scene_services.inl" />
     <ClInclude Include="native_ui_input.h" />
     <None Include="native_ui_api.inl" />
     <None Include="native_canvas.inl" />

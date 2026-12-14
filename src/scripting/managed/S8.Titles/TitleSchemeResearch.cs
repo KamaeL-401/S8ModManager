@@ -141,7 +141,7 @@ public sealed partial class TitleMod
     private int CityCount(byte force)
     {
         int count = 0;
-        for (ushort id = 1; id <= 51; ++id)
+        for (ushort id = 1; id <= World.MaxCityId; ++id)
             if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId == force)
                 ++count;
         return count;
@@ -201,6 +201,7 @@ public sealed partial class TitleMod
     // 게임 쪽에서 그 장수의 임명이 풀린다).
     private ResearchState AssignResearch(ResearchState state, WorkContext context, ResearchTrack track, ushort officer)
     {
+        if (SpyAssigned(officer)) return state;
         // 플레이어 장수는 정원에 세지 않는다(스스로 지원할 때와 같다). 빠뜨리면 플레이어가 든 카드에 한 명밖에 못 넣는다.
         if (SchemeResearch.CheckApply(state, context.Force, context.City, track, officer, context.CityTechnology,
                 player: context.Officer) is not { } reason)
@@ -404,6 +405,7 @@ public sealed partial class TitleMod
         var withdrawn = SchemeResearch.Withdraw(state, context.Officer);
         if (applied)
             return withdrawn;
+        if (SpyAssigned(context.Officer)) return state;
         if (SchemeResearch.CheckApply(withdrawn, context.Force, context.City, track, context.Officer,
                 context.CityTechnology, player: context.Officer) is not { } reason)
             return SchemeResearch.Apply(withdrawn, context.Force, context.City, track, context.Officer);
@@ -458,7 +460,7 @@ public sealed partial class TitleMod
 
     // AI 세력은 임무지원 화면이 없으니 달마다 기법 연구 지원을 짠다. 연구 도시는 기술 2000 이상인 도시 가운데 군주가
     // 있는 도시를 먼저, 그다음 기술이 높은 차례로 세력당 세 곳까지다(SchemeResearch.MaxTechniqueCities).
-    private ResearchState WithAiTechniqueResearch(ResearchState state)
+    private Dictionary<(byte Force, ushort City), List<Researcher>> AiResearchCandidates()
     {
         byte? player = PlayerForce();
         ushort? self = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
@@ -466,14 +468,44 @@ public sealed partial class TitleMod
         for (ushort id = 1; id <= 5200; ++id)
             if (id != self &&
                 World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
-                    { ForceId: { } force, CityId: { } city } && force != player && ResearcherOf(id) is { } researcher)
+                    { ForceId: { } force, CityId: { } city } && force != player && !SpyAssigned(id) && ResearcherOf(id) is { } researcher)
             {
                 if (!researchers.TryGetValue((force, city), out var list))
                     researchers[(force, city)] = list = [];
                 list.Add(researcher);
             }
+        // 컴퓨터 태수는 월간 연구 장수를 먼저 확정한다. 분기 임무를 나눌 때 내정에 쓸 장수를 남겨 둔다.
+        var builders = LoadConstructionDuty().Duties.SelectMany(duty => duty.Officers).ToHashSet();
+        foreach (var ((force, city), candidates) in researchers)
+        {
+            if (CityForce(city) != force || World.City(city).Technology < SchemeWorkshop.RequiredTechnology)
+                continue;
+            var needs = CityReserveNeeds(city);
+            if (needs.Count == 0)
+                continue;
+            ushort? governor = CityAffiliationOf(city).GovernorId;
+            foreach (var work in needs)
+            {
+                var best = candidates.Where(each => each.Officer != governor && !builders.Contains(each.Officer))
+                    .Select(each => (Researcher: each, Gain: World.ReadWorkGain(each.Officer, work)))
+                    .Where(each => each.Gain > 0).OrderByDescending(each => each.Gain)
+                    .ThenBy(each => each.Researcher.Officer).FirstOrDefault();
+                if (best.Gain > 0)
+                {
+                    candidates.Remove(best.Researcher);
+                    break;
+                }
+            }
+        }
+        return researchers;
+    }
+
+    private ResearchState WithAiTechniqueResearch(ResearchState state,
+        Dictionary<(byte Force, ushort City), List<Researcher>> researchers)
+    {
+        byte? player = PlayerForce();
         var cities = new Dictionary<byte, List<(ushort City, long Technology)>>();
-        for (ushort id = 1; id <= 51; ++id)
+        for (ushort id = 1; id <= World.MaxCityId; ++id)
             if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId is { } force &&
                 force != player && World.City(id).Technology is var technology &&
                 technology >= SchemeWorkshop.RequiredTechnology)
@@ -511,12 +543,18 @@ public sealed partial class TitleMod
 
     private void AdvanceResearch(MonthChangedInfo month)
     {
-        var state = WithAiPrepareResearch(WithAiTechniqueResearch(LoadResearch()));
+        var before = LoadResearch();
+        var candidates = AiResearchCandidates();
+        var state = WithAiPrepareResearch(WithAiTechniqueResearch(before, candidates), candidates);
         // 끝난 달에 평정이 있었는가: 실제로 들어간 평정이거나, 재야처럼 평정에 들 수 없을 때를 위해 분기 첫 달.
         bool councilMonth = month.Previous.Month % 3 == 1 ||
             World.SaveData.Get<int>(CouncilMonthSaveKey) == month.Previous.Year * 12 + month.Previous.Month;
         if (state.Projects.Count == 0 && (!councilMonth || state.Techniques.Count == 0))
+        {
+            if (!ReferenceEquals(before, state))
+                SaveResearch(state);
             return;
+        }
         // 주인공은 공방에서 직접 실행해 점수를 올리므로 달마다 저절로 쌓이지 않는다.
         ushort? self = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
         var result = SchemeResearch.Advance(state, id => id == self ? null : ResearcherOf(id), TechniqueResearchPercent,

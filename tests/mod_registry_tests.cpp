@@ -38,6 +38,17 @@ void mod_selection() {
                                manifest("other.mod", {1, 0, 0}, ModRuntime::Aot, L"b")});
   assert(distinct.active.size() == 2 && distinct.skipped.empty());
 
+  // An old standalone native mod is dropped when another mod ships its DLL as a native entry.
+  auto host = manifest("s8.pungun", {1, 1, 9}, ModRuntime::Jit, L"a");
+  host.native_entries = {L"S8.Pungun.Greetings.dll"};
+  auto old = manifest("s8.pungun.greetings", {0, 0, 3}, ModRuntime::Native, L"b");
+  old.entry = L"s8.pungun.greetings.DLL";
+  auto folded = select_mods({host, old});
+  assert(folded.active.size() == 1 && folded.active[0].id == "s8.pungun");
+  assert(folded.skipped.size() == 1 && folded.skipped[0].manifest.id == "s8.pungun.greetings");
+  old.entry = L"Other.dll";
+  assert(select_mods({host, old}).active.size() == 2);
+
   assert((parse_mod_version("0.0.1") == ModVersion{0, 0, 1}));
   assert(!parse_mod_version("0.1") && !parse_mod_version("1.2.3.4") && !parse_mod_version("a.b.c"));
 

@@ -23,7 +23,8 @@ public sealed record MonthChangedInfo(ulong SessionId, GameDate Previous, GameDa
 public sealed record CouncilEnteredInfo(ulong SessionId, GameDate Date);
 
 // CouncilEntry: after the council's entrance reports, before its command menu. CouncilMenu: the menu is up.
-public enum PlayerReadyPlace { City, CouncilEntry, War, CouncilMenu }
+// Exchange: 낮 교류 화면(모드 「약속」 단추를 눌렀거나 그 화면에서 다시 청했을 때).
+public enum PlayerReadyPlace { City, CouncilEntry, War, CouncilMenu, Exchange }
 
 // A march about to be carried out. TargetCity and Commander are 0 where the game gave none (the player's own
 // march comes without a commander; MarchEnded never carries one).
@@ -45,6 +46,9 @@ public sealed record UnitReturnInfo(ulong SessionId, byte City, int Deployed, in
 // One of the month's battles, about to be shown on the map. Index is its place among the month's battles;
 // a city is 0 where the game gave none (a force without a city).
 public sealed record BattleReplayInfo(ulong SessionId, int Index, byte AttackerCity, byte DefenderCity, bool AttackerWon);
+
+// 교류 「기증」이 받아들여졌다. Item 은 명품 번호(종류 0x1A 는 금으로 사는 선물 칸 251~254).
+public sealed record PresentInfo(ulong SessionId, Officer Officer, Officer Partner, ushort Item, bool PartnerLikesWine);
 
 public interface IDomesticActivityCompletedHandler
 {
@@ -74,6 +78,9 @@ public sealed partial class GameWorld
 
     public event Action<TalkInfo>? TalkCompleted;
 
+    // 교류 화면으로 돌아온 뒤 한 번. 대사 창은 여기서 RequestPlayerReady 로 미뤄 연다.
+    public event Action<PresentInfo>? PresentCompleted;
+
     public event Action<MonthChangedInfo>? MonthChanged;
 
     public event Action<CouncilEnteredInfo>? CouncilEntered;
@@ -88,6 +95,10 @@ public sealed partial class GameWorld
     public PlayerReadyPlace PlayerReadyPlace { get; private set; }
 
     public unsafe void RequestPlayerReady() => Native.Call(Operation.RequestPlayerReady);
+
+    // 모드 창을 이어 띄우는 동안 원작 도시 사건이 끼어들지 못하게 한다. 켜기는 PlayerReady 처리기 안에서 부른다.
+    // 끝나면(실패해도) 반드시 false 로 푼다.
+    public unsafe void HoldCityEvents(bool hold) => Native.Call(Operation.HoldCityEvents, hold ? 1UL : 0UL);
 
     // Only inside MarchStarting: for this march a reinforcing unit brings at most soldiersPerUnit and at most
     // units of them come in all, on the defender's side, the attacker's or both.
@@ -132,7 +143,7 @@ public sealed partial class GameWorld
     // opened from the council's command menu passes overCouncilMenu, or that menu is drawn over the map.
     public unsafe bool ShowCityMap(IReadOnlyCollection<ushort> cityIds, bool overCouncilMenu = false)
     {
-        byte[] ids = cityIds.Where(id => id is >= 1 and <= 51).Distinct().Select(id => (byte)id).ToArray();
+        byte[] ids = cityIds.Where(id => id >= 1 && id <= MaxCityId).Distinct().Select(id => (byte)id).ToArray();
         if (ids.Length == 0)
             return false;
         fixed (byte* data = ids)
@@ -143,9 +154,10 @@ public sealed partial class GameWorld
     // up to four G1T pictures (one per character, as the game draws its own titles). Queued like the
     // game's own screens; false when it cannot be shown. closed runs once the sequence has closed: what
     // is shown after it belongs there, since outside the game's events this returns before it has played.
-    // A caller that was opened from the council's command menu passes overCouncilMenu.
+    // A caller that was opened from the council's command menu passes overCouncilMenu. soldiers adds the
+    // spear soldiers the game raises from the bottom of the screen on a chained attack.
     public unsafe bool ShowActivation(IReadOnlyList<byte[]> titlePictures, string name, string description,
-        bool lingers = false, Action? closed = null, bool overCouncilMenu = false)
+        bool lingers = false, Action? closed = null, bool overCouncilMenu = false, bool soldiers = false)
     {
         if (titlePictures.Count > 4)
             throw new ArgumentException("At most four title pictures.", nameof(titlePictures));
@@ -166,7 +178,7 @@ public sealed partial class GameWorld
         long shown;
         fixed (byte* data = request)
             shown = Native.Call(Operation.ShowTurningPoint, (ulong)(uint)titlePictures.Count | (lingers ? 0x100UL : 0) |
-                (overCouncilMenu ? 0x200UL : 0) | ((ulong)(uint)token << 32), 0, data, (uint)request.Length);
+                (overCouncilMenu ? 0x200UL : 0) | (soldiers ? 0x400UL : 0) | ((ulong)(uint)token << 32), 0, data, (uint)request.Length);
         // 1: shown and already closed. 2: queued, the closing comes as ConfirmAnswered.
         if (shown != 2 && confirmations.Remove(token) && shown == 1)
             closed!();
@@ -233,8 +245,8 @@ public sealed partial class GameWorld
                 (uint)(picture?.Length ?? 0)) == 1;
     }
 
-    // The game's own yes/no dialog, waited for. Only inside MarchStarting (where the game itself asks);
-    // null anywhere else, where Confirm is the way to ask.
+    // The game's own yes/no dialog, waited for. Only inside the game's logic thread (MarchStarting, a menu
+    // action, OnUiClosed); null anywhere else, where Confirm is the way to ask.
     public unsafe bool? AskConfirm(string text)
     {
         fixed (char* line = text)
@@ -246,12 +258,17 @@ public sealed partial class GameWorld
             };
     }
 
-    public unsafe bool Confirm(string text, Action<bool> answered)
+    public bool Confirm(string text, Action<bool> answered) => ShowConfirm(text, false, answered);
+
+    // The game's own notice without buttons (the narration box); closed is called when the player clicks it away.
+    public bool Notify(string text, Action? closed = null) => ShowConfirm(text, true, _ => closed?.Invoke());
+
+    private unsafe bool ShowConfirm(string text, bool narration, Action<bool> answered)
     {
         int token = nextConfirmation++;
         fixed (char* line = text)
         {
-            if (Native.Call(Operation.ShowConfirm, unchecked((ulong)(uint)token), 0, line,
+            if (Native.Call(Operation.ShowConfirm, unchecked((ulong)(uint)token) | (narration ? 1UL << 32 : 0), 0, line,
                     checked((uint)((text.Length + 1) * sizeof(char)))) != 1)
                 return false;
         }
@@ -312,6 +329,11 @@ public sealed partial class GameWorld
                 Events.Publish(WorldEventTriggers.MonthChanged, month);
                 return true;
             }
+
+            case ScriptEvent.PresentCompleted:
+                ModDispatch.Raise(PresentCompleted, new PresentInfo(SessionId, Officer((ushort)(officerId & 0xFFFF)),
+                    Officer((ushort)(value & 0xFFFF)), (ushort)((uint)value >> 16), (officerId & 1 << 16) != 0), nameof(PresentCompleted));
+                return true;
 
             case ScriptEvent.PlayerReady:
                 PlayerReadyPlace = Enum.IsDefined((PlayerReadyPlace)value) ? (PlayerReadyPlace)value : PlayerReadyPlace.City;

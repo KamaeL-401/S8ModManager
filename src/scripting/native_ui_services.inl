@@ -1,10 +1,17 @@
 #include "world_services.inl"
+#include "officer_choice_services.inl"
 
 // Public service boundary. Each POD request is checked once before native use.
 std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t target, std::int64_t argument,
                                               void *data, std::uint32_t bytes) {
   if (operation == Operation::ScenarioTab)
     return invoke_scenario_tab(target, argument, data, bytes);
+
+  if (operation == Operation::ChooseOfficer) {
+    if (target || (argument != 0 && argument != 1) || !data || bytes != sizeof(OfficerChoiceSpec))
+      return static_cast<int>(Status::InvalidApi);
+    return show_officer_choice(*static_cast<const OfficerChoiceSpec *>(data), argument == 1);
+  }
 
   if (operation == Operation::Canvas)
     return invoke_canvas(target, argument, data, bytes);
@@ -77,6 +84,52 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return is_game_file_replaced(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))) ? 1 : 0;
   }
 
+  if (operation == Operation::SetOfficialScenes)
+    return set_official_scenes(target,argument,data,bytes);
+
+  if (operation == Operation::ReadChronicleCompletions) {
+    struct Completion { std::uint16_t group, stage; };
+    constexpr int first = 501, last = 938;
+    if (!target || argument || !data || bytes != (last - first + 1) * sizeof(Completion))
+      return static_cast<int>(Status::InvalidApi);
+    std::lock_guard lock(native_ui_mutex);
+    if (target != game_publication.epoch)
+      return static_cast<int>(Status::StaleSession);
+    auto *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
+    if (!root || !game_publication.ready || game_publication.protagonist_id == UINT16_MAX)
+      return 0;
+
+    // Dates are a uint16 year and a byte month, not sortable packed integers.
+    const auto month = [](void *object, std::size_t offset) -> int {
+      const auto year = native_field<std::uint16_t>(object, offset);
+      const auto m = native_field<std::uint8_t>(object, offset + 2);
+      return year && m >= 1 && m <= 12 ? year * 12 + m : 0;
+    };
+    const int start = month(root, 0x72E6), now = month(root, 0x72D0);
+    if (!start || now <= start)
+      return 0;
+    auto *rows = static_cast<Completion *>(data);
+    int count = 0;
+    for (std::uint16_t id = first; id <= last; ++id) {
+      auto *stage = native_field<void *>(root, 0x554E08 + id * sizeof(void *));
+      if (!stage || native_field<std::uint16_t>(stage, 8) != id ||
+          native_field<std::uint8_t>(stage, 0x0C) != 1 || !native_field<std::uint8_t>(stage, 0xFD))
+        continue;
+      auto *group = native_field<void *>(stage, 0x10);
+      if (!group || !native_field<std::uint8_t>(group, 0x61))
+        continue;
+      const auto kind = native_field<std::uint8_t>(group, 0x0C);
+      if (kind != 3 && kind != 4 && kind != 7)
+        continue;
+      // Require both completion records. The starting month alone cannot
+      // distinguish a player's first turn from pre-completed scenario data.
+      const int completed = month(stage, 0x100);
+      if (completed > start && completed <= now && completed == month(group, 0x6E))
+        rows[count++] = {native_field<std::uint16_t>(group, 8), id};
+    }
+    return count;
+  }
+
   if (operation == Operation::SetChronicleResultFame) {
     if (script_callback_event != Event::ChronicleResultRequested || !chronicle_result_fame ||
         target || data || bytes || argument <= 0 || argument > INT_MAX)
@@ -104,6 +157,90 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     officer_basic_row_label.assign(text);
     if (text.empty())
       officer_basic_rows.clear();
+    return 0;
+  }
+
+  if (operation == Operation::SetForceDetailsPreview || operation == Operation::SetForceDetailsMap) {
+    if (!force_details_response || !data)
+      return -1;
+    auto *page = force_details_response->page;
+    auto &view = force_view(page);
+    auto size = bytes;
+    const auto *image = static_cast<const std::uint8_t *>(data);
+    void **destination = nullptr;
+    if (operation == Operation::SetForceDetailsMap) {
+      const auto x = static_cast<int>(argument & 0xffff);
+      const auto y = static_cast<int>((argument >> 16) & 0xffff);
+      if (x > 960 || y > 960)
+        return -1;
+      if (target > 2) {
+        if (target - 2 >= view.locations.size() || bytes > 64 || bytes % sizeof(wchar_t))
+          return -1;
+        view.locations[target - 2] = {x, y, std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))};
+        return 0;
+      }
+      if (target == 2) {
+        view.caption_x = x;
+        view.caption_y = y;
+      }
+      destination = &view.map_textures[target];
+      if (target < 2 && *destination)
+        return 0; // The atlas and marker are constant for this dialog.
+    } else {
+      if (target >= force_rows_per_page || argument < 0 || argument > 255 ||
+          bytes < static_cast<unsigned>(argument) ||
+          force_details_response->fields.size() < 2 + (target + 1) * force_columns)
+        return -1;
+      size -= static_cast<unsigned>(argument);
+      auto &row = view.previews[target];
+      row.cities.assign(image + size, image + bytes);
+      destination = &row.texture;
+    }
+    if (!size)
+      return 0;
+    if (size < 0x20 || size > 8 * 1024 * 1024 || std::memcmp(image, "GT1G0600", 8) ||
+        native_field<std::uint32_t>(data, 8) != size || native_field<std::uint32_t>(data, 16) != 1)
+      return -1;
+    const auto key = std::hash<std::string_view>{}({reinterpret_cast<const char *>(image), size});
+    auto found = view.images.find(key);
+    if (found == view.images.end()) {
+      auto *scene = native_field<void *>(native_field<void *>(page, 0x98), 0x10);
+      char name[40];
+      sprintf_s(name, "s8force_%zu", view.images.size());
+      auto registered = register_detail_image(scene, image, size, name);
+      if (!registered.atlas)
+        return 1;
+      found = view.images.emplace(key, registered).first;
+    }
+    *destination = found->second.resource;
+    return 0;
+  }
+
+  if (operation == Operation::RegisterForceDetailsTab || operation == Operation::SetForceDetailsPage) {
+    const bool registration = operation == Operation::RegisterForceDetailsTab;
+    if (target || bytes % sizeof(wchar_t) || (bytes && !data) || bytes > (registration ? 128u : 16384u))
+      return -1;
+    std::wstring_view value(bytes ? static_cast<const wchar_t *>(data) : L"", bytes / sizeof(wchar_t));
+    if (registration) {
+      if (argument || value.find(L'\0') != std::wstring_view::npos || (!value.empty() && !force_details_label.empty()))
+        return -1;
+      force_details_label.assign(value);
+    } else {
+      if (!force_details_response || argument < 1 || argument > INT_MAX)
+        return -1;
+      std::vector<std::wstring> fields;
+      for (;;) {
+        const auto end = value.find(L'\0');
+        fields.emplace_back(value.substr(0, end));
+        if (end == value.npos)
+          break;
+        value.remove_prefix(end + 1);
+      }
+      if (fields.size() < 2 || fields.size() > 2 + force_columns * force_rows_per_page || (fields.size() - 2) % force_columns)
+        return -1;
+      force_details_response->fields = std::move(fields);
+      force_details_response->pages = static_cast<int>(argument);
+    }
     return 0;
   }
 
@@ -157,26 +294,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       auto resource = page.badge_images.find(key);
       auto *scene = native_field<void *>(native_field<void *>(page.dialog, 0x98), 0x10);
       if (resource == page.badge_images.end()) {
-        struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
-            native_ui_module + 0x271FA68, image, image_size, 0};
-        auto *atlas = reinterpret_cast<void *(*)(void *, void *, int, int)>(native_ui_module + 0x78E8D0)(
-            *reinterpret_cast<void **>(native_ui_module + 0x2EA6880), &stream, 0, INT_MAX);
-        if (!atlas)
-          return 1;
         char name[40];
         sprintf_s(name, "s8ob_%zu", page.badge_images.size());
-        // The game checks the texture list capacity before inserting a named texture.
-        for (const auto offset : {0xB8, 0xF0}) {
-          auto *list = static_cast<std::byte *>(scene) + offset;
-          const auto *table = native_field<std::uintptr_t *>(list, 0);
-          const auto count = reinterpret_cast<std::size_t (*)(void *)>(table[3])(list);
-          const auto capacity = reinterpret_cast<std::size_t (*)(void *)>(table[4])(list);
-          if (count == capacity)
-            reinterpret_cast<void (*)(void *, std::size_t)>(table[12])(list, count + 1);
-        }
-        auto *texture = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
-            scene, name, static_cast<std::byte *>(atlas) + 0x28, 1);
-        resource = page.badge_images.emplace(key, NativeCanvas::Image{atlas, texture}).first;
+        auto registered = register_detail_image(scene, image, image_size, name);
+        if (!registered.atlas)
+          return 1;
+        resource = page.badge_images.emplace(key, registered).first;
       }
       if (!resource->second.resource)
         return 2;
@@ -263,6 +386,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_soldier_type_service(operation, target, argument))
     return result;
+  if (const auto result = invoke_wind_officer_service(operation, target))
+    return result;
   if (const auto result = invoke_domestic_gain_service(operation, target, argument))
     return result;
   if (const auto result = invoke_base_defense_service(operation, target, argument))
@@ -277,6 +402,37 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return result;
   if (const auto result = invoke_chronicle_event_service(operation, target, argument, data, bytes))
     return result;
+  if (operation == Operation::OfficerItems)
+    return officer_items(target, data, bytes);
+  if (operation == Operation::MoveItem)
+    return move_item(target, argument, data, bytes);
+  if (operation == Operation::SageOfficer)
+    return sage_officer(target, argument);
+  if (operation == Operation::SetOfficerCity)
+    return set_officer_city(target, argument);
+  if (operation == Operation::PickTalent)
+    return pick_talent(target);
+  if (operation == Operation::DutyMerit)
+    return duty_merit(target, argument);
+  if (operation == Operation::NightWorkDecide)
+    return open_night_work();
+  if (operation == Operation::AskTalkChoice)
+    return ask_talk_choice(data, bytes);
+  if (operation == Operation::ShowTalkLines)
+    return show_talk_lines(data, bytes, argument == 1);
+  if (operation == Operation::ExchangeCommand)
+    return exchange_command(target, argument, data, bytes);
+  if (operation == Operation::StartPractice)
+    return start_practice(target, argument);
+  if (operation == Operation::OfficerFate)
+    return officer_fate(target, argument);
+  if (operation == Operation::PredictAlliance)
+    return predict_alliance(target, argument);
+  if (operation == Operation::SceneDuel)
+    return scene_duel(target);
+  if (operation == Operation::PlayEventTalkWaiting)
+    return target && target <= UINT16_MAX ? play_event_talk_waiting(static_cast<std::uint16_t>(target), static_cast<std::uint64_t>(argument), data, bytes)
+                                          : static_cast<std::int64_t>(Status::InvalidApi);
   if (operation == Operation::PlayChronicleScene)
     return play_chronicle_scene(target, argument, data, bytes);
   if (operation == Operation::ShowChronicleResult)
@@ -314,11 +470,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     const int count = item.surface == MenuSurface::Function ? 13 : 6;
     const bool valid_placement = item.surface == MenuSurface::Palace || item.surface == MenuSurface::Shrine ||
                                  item.surface == MenuSurface::Tavern || item.surface == MenuSurface::Workshop ||
+                                 item.surface == MenuSurface::Residence || item.surface == MenuSurface::Market || item.surface == MenuSurface::Camp ||
                                  item.surface >= MenuSurface::CouncilPlot
                                      ? item.template_id == 0 && item.insert_after == 0
                                      : item.template_id >= 1 && item.template_id < count && item.insert_after >= 1 &&
                                            item.insert_after < count;
-    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilPolicy || item.action < 0 ||
+    if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilCampaign || item.action < 0 ||
         item.owner <= 0 || !valid_placement || !item.label || wcsnlen_s(item.label, 256) == 256)
       return -1;
     const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [&](const auto &value) {
@@ -366,14 +523,16 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       if (item.action == static_cast<int>(target)) {
         // 시설 메뉴는 다시 만들 차례(facility_command_generation)가 바뀔 때만 다시 채워지므로, 열린 메뉴의 칸이
         // 숨김·흐림을 바꾸면 차례를 올린다. 바뀌지 않으면 올리지 않는다: 메뉴를 채우며 모드에 묻기 때문에 올리면 매 틀 다시 채운다.
-        if (item.surface >= MenuSurface::Palace && item.surface <= MenuSurface::Workshop &&
+        if (((item.surface >= MenuSurface::Palace && item.surface <= MenuSurface::Workshop) ||
+             item.surface == MenuSurface::Residence || item.surface == MenuSurface::Market || item.surface == MenuSurface::Camp) &&
             (item.hidden != (argument == 1) || item.disabled != (argument == 2)))
           ++facility_command_generation;
         item.hidden = argument == 1;
         item.disabled = argument == 2;
         item.reason = reason;
         found = true;
-        plot |= item.surface >= MenuSurface::CouncilPlot;
+        plot |= (item.surface >= MenuSurface::CouncilPlot && item.surface <= MenuSurface::CouncilPolicy) ||
+                item.surface == MenuSurface::CouncilCampaign;
       }
     // At once only from the council's main command step (a mod's PlayerReady): elsewhere the menu may be
     // gone or another thread's, and it is filled anew with this state the next time it is built.

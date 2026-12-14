@@ -26,7 +26,9 @@ public static unsafe partial class ModDispatch
             if (module == null)
                 return (int)ConnectionStatus.ScriptFailure;
 
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             module.Dispatch((ScriptEvent)kind, owner, value);
+            DispatchTiming.Note($"{module.GetType().Name} {(ScriptEvent)kind} {owner} {value}", started);
             return 0;
         }
         catch (Exception error)
@@ -80,6 +82,7 @@ public static unsafe partial class ModDispatch
             return;
         foreach (Action<T> handler in handlers.GetInvocationList())
         {
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 handler(argument);
@@ -88,6 +91,7 @@ public static unsafe partial class ModDispatch
             {
                 Report(what, error);
             }
+            DispatchTiming.Note($"{what} {handler.Method.DeclaringType?.Name}.{handler.Method.Name}", started);
         }
     }
 
@@ -96,7 +100,18 @@ public static unsafe partial class ModDispatch
         if (handlers == null)
             return;
         foreach (Action handler in handlers.GetInvocationList())
-            Raise<int>(_ => handler(), 0, what);
+        {
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                handler();
+            }
+            catch (Exception error) when (error is not EngineCallException { Status: ConnectionStatus.StaleSession })
+            {
+                Report(what, error);
+            }
+            DispatchTiming.Note($"{what} {handler.Method.DeclaringType?.Name}.{handler.Method.Name}", started);
+        }
     }
 
     // Runs a host action (such as stopping a module) with the engine API entered.

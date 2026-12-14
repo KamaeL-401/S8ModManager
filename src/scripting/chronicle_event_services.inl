@@ -1,6 +1,6 @@
-// 모드 연의전 사건. 게임 자료의 빈 연의전 284~288 과 빈 사건 1100~1104 를 칸 0~4 로 빌려, 연의전 화면 목록에
-// 묶음 하나와 하위 사건 하나로 올린다(Scripted_World_Events.md 「연의전과 편집 이벤트」).
-//
+#include "chronicle_slots.h"
+// Original mod rooms 284..300 and user rooms 283..244 share the same PK UI.
+// Never reassign a published ID. Only touch explicitly registered rows.
 // - 등록: 연의전 목록을 만드는 1B16A30(목록, 1, ?, 1) 앞에서 연의전 기록 +0xC 종류, +0x48 열림, +0x58 사건 수 1,
 //   +0x4A 사건 번호와 사건 기록 +0xC 유형 1, +0x10 소속 연의전을 쓴다. 목록이 사건 객체를 쥔 동안 소속이
 //   비면 게임이 터지므로(140CF27) 판 동안 그대로 둔다. 지운 칸은 다음 목록 만들기 앞에서 되돌린다.
@@ -11,9 +11,9 @@
 //   빈 칸의 위치만 우리 글자로 돌린다.
 // - 실행: 1B8E720(사건 번호, 0) 이 게임의 실행(확인창 「예」 뒤)이다. 각본이 없는 사건이라 원래 함수는 완료만 적고
 //   돌아온다. 그 뒤 Event::ChronicleEventRun(칸)을 보내 모드가 연출을 띄우게 한다.
-constexpr std::uint16_t mod_chronicle_first_romance = 284;
-constexpr std::uint16_t mod_chronicle_first_event = 1100;
-constexpr std::size_t mod_chronicle_slots = 5;
+constexpr std::size_t mod_chronicle_romances = chronicle_slots::groups;
+constexpr std::size_t mod_chronicle_stages = chronicle_slots::stages;
+constexpr std::size_t mod_chronicle_slots = chronicle_slots::units;
 constexpr std::uint32_t chronicle_group_title_text = 0x46D4;
 constexpr std::uint32_t chronicle_event_title_text = 0x3D72;
 
@@ -37,6 +37,8 @@ struct ModChronicle {
   bool details{};
   std::wstring result_preview;
   std::vector<ChronicleConditionRow> conditions;
+  std::wstring summary;  // 오른쪽 사건 제목 아래 설명 줄(원작은 게임 글 키). 비면 description 키를 쓴다.
+  bool dormant = false;  // 숨은 조건을 못 채웠다: 원작 혼인 연의전처럼 미발생(상태 0)으로 둔다.
 };
 
 std::mutex mod_chronicle_mutex;
@@ -130,21 +132,31 @@ ui_detail::Hook chronicle_register_hook{}, chronicle_run_hook{};
 // 연의전 화면이 사건 설명을 찾는 키(0x41E90D + 사건 번호, 1B17B75)를 모드가 준 글 칸으로 돌린다.
 constexpr std::uint32_t chronicle_description_key = 0x41E90D;
 std::uint32_t mod_chronicle_message_key(std::uint32_t key) {
-  const auto first = chronicle_description_key + mod_chronicle_first_event;
-  if (key < first || key >= first + mod_chronicle_slots)
+  const auto slot = chronicle_slots::unit(key - chronicle_description_key);
+  if (slot == mod_chronicle_slots)
     return key;
   std::lock_guard lock(mod_chronicle_mutex);
-  const auto &chronicle = mod_chronicles[key - first];
-  const auto &binding = mod_chronicle_bindings[key - first];
-  return chronicle.used && binding.event && binding.version == mod_chronicle_versions[key - first] &&
+  const auto &chronicle = mod_chronicles[slot];
+  const auto &binding = mod_chronicle_bindings[slot];
+  return chronicle.used && binding.event && binding.version == mod_chronicle_versions[slot] &&
          chronicle.description ? chronicle.description : key;
 }
 
+// 설명 줄을 모드 글로 줄 때(summary). 키가 모드 사건 설명이면 그 글을 돌려준다(native_ui.cpp 글 찾기 훅).
+const wchar_t *mod_chronicle_summary(std::uint32_t key) {
+  const auto slot = chronicle_slots::unit(key - chronicle_description_key);
+  if (slot == mod_chronicle_slots)
+    return nullptr;
+  std::lock_guard lock(mod_chronicle_mutex);
+  const auto &chronicle = mod_chronicles[slot];
+  return chronicle.used && !chronicle.summary.empty() ? chronicle.summary.c_str() : nullptr;
+}
+
 std::byte *mod_chronicle_romance(std::byte *game, std::size_t slot) {
-  return native_field<std::byte *>(game, 0x583038 + (mod_chronicle_first_romance + slot) * 8);
+  return native_field<std::byte *>(game, 0x583038 + (chronicle_slots::group(slot / mod_chronicle_stages)) * 8);
 }
 std::byte *mod_chronicle_event(std::byte *game, std::size_t slot) {
-  return native_field<std::byte *>(game, 0x554E08 + (mod_chronicle_first_event + slot) * 8);
+  return native_field<std::byte *>(game, 0x554E08 + (chronicle_slots::event(slot)) * 8);
 }
 
 // Issue 22: capture the two message-table cells before the failed binding is released.
@@ -179,7 +191,15 @@ std::string founding_title_cell(const std::byte *table, std::size_t index, std::
 // 제목 바꿔치기: 글자 표 칸에 쓰지 않고, 게임이 제목을 읽는 자리에서 예약 번호일 때만 우리 글을 돌려준다.
 // 다른 모드나 치트가 표 칸을 채워 두어도(이슈 22) 등록이 막히지 않는다. 묶음 제목은 읽개 170D800 말고도
 // 네 함수가 같은 계산을 직접 한다. 사건 제목은 읽개 17101F0 하나뿐이다.
-// 칸 0~4 는 묶음 284~288, 5~9 는 사건 1100~1104. 0 이면 원래 읽기로 간다.
+// 묶음 번호 244~300, 사건 번호 940~1167 을 번호 그대로 칸으로 쓴다(chronicle_slots.h). 0 이면 원래 읽기로 간다.
+// mod_chronicle_title_texts 는 논리 칸 순서(묶음 제목 slot, 사건 제목 slots + slot)로 같은 값을 둔 사본이다.
+constexpr std::uint32_t chronicle_title_group_low = 244, chronicle_title_group_span = 57;
+constexpr std::uint32_t chronicle_title_event_low = 940, chronicle_title_event_span = 228;
+static_assert(chronicle_slots::group(chronicle_slots::groups - 1) == chronicle_title_group_low &&
+              chronicle_slots::event(chronicle_slots::units - chronicle_slots::stages) == chronicle_title_event_low &&
+              chronicle_slots::event(chronicle_slots::legacy * chronicle_slots::stages - 1) ==
+                  chronicle_title_event_low + chronicle_title_event_span - 1);
+std::array<std::atomic<const wchar_t *>, chronicle_title_group_span + chronicle_title_event_span> mod_chronicle_title_by_id{};
 std::array<std::atomic<const wchar_t *>, mod_chronicle_slots * 2> mod_chronicle_title_texts{};
 std::unordered_set<std::wstring> mod_chronicle_title_strings; // 게임이 읽는 동안 바꿔도 남도록 지우지 않는다.
 bool mod_chronicle_title_redirect = false;
@@ -202,9 +222,10 @@ bool install_chronicle_title_site(std::uintptr_t module, const ChronicleTitleSit
   emit({0x74, 0}); to_original.push_back(c.size() - 1);                                                     // jz original
   if (rex_b) emit({0x41});
   emit({0x0F, 0xB7, static_cast<std::uint8_t>(0x40 | low), 0x0A});                                         // movzx eax, word [r+0Ah]
-  const std::uint32_t first = site.event ? mod_chronicle_first_event : mod_chronicle_first_romance;
+  const std::uint32_t first = site.event ? chronicle_title_event_low : chronicle_title_group_low;
+  const std::uint32_t span = site.event ? chronicle_title_event_span : chronicle_title_group_span;
   emit({0x2D}); for (int i = 0; i < 4; ++i) c.push_back(static_cast<std::uint8_t>(first >> i * 8));         // sub eax, first
-  emit({0x83, 0xF8, static_cast<std::uint8_t>(mod_chronicle_slots)});                                       // cmp eax, slots
+  emit({0x3D}); for (int i = 0; i < 4; ++i) c.push_back(static_cast<std::uint8_t>(span >> i * 8));          // cmp eax, span
   emit({0x73, 0}); to_original.push_back(c.size() - 1);                                                     // jae original
   emit({0xC1, 0xE0, 0x03, 0x48, 0x03, 0x05, 0, 0, 0, 0});                                                   // shl eax,3; add rax,[rip+table]
   const auto table_fixup = c.size() - 4;
@@ -221,7 +242,7 @@ bool install_chronicle_title_site(std::uintptr_t module, const ChronicleTitleSit
   const std::uint64_t back = module + site.address + site.length;
   emit({0xFF, 0x25, 0, 0, 0, 0}); for (int i = 0; i < 8; ++i) c.push_back(static_cast<std::uint8_t>(back >> i * 8));
   const auto table_at = c.size();
-  const auto table = reinterpret_cast<std::uint64_t>(&mod_chronicle_title_texts[site.event ? mod_chronicle_slots : 0]);
+  const auto table = reinterpret_cast<std::uint64_t>(&mod_chronicle_title_by_id[site.event ? chronicle_title_group_span : 0]);
   for (int i = 0; i < 8; ++i) c.push_back(static_cast<std::uint8_t>(table >> i * 8));
   const auto disp = static_cast<std::int32_t>(table_at - (table_fixup + 4));
   std::memcpy(c.data() + table_fixup, &disp, 4);
@@ -257,22 +278,28 @@ void install_chronicle_title_redirect(std::uintptr_t module) {
 
 bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition, bool *occupied = nullptr) {
   if (mod_chronicle_title_redirect) {
-    for (std::size_t n = 0; n < 2; ++n) {
+    // 묶음 제목은 연의전 칸의 첫 단계만 맡는다(아래 표 쓰기와 같은 규칙).
+    for (std::size_t n = slot % mod_chronicle_stages ? 1 : 0; n < 2; ++n) {
       const wchar_t *text = nullptr;
       if (definition)
         text = mod_chronicle_title_strings.insert(n == 0 ? definition->group_title : definition->title).first->c_str();
       mod_chronicle_title_texts[n * mod_chronicle_slots + slot].store(text);
+      const auto id = n == 0 ? chronicle_slots::group(slot / mod_chronicle_stages) - chronicle_title_group_low
+                             : chronicle_title_group_span + chronicle_slots::event(slot) - chronicle_title_event_low;
+      mod_chronicle_title_by_id[id].store(text);
     }
     return true;
   }
-  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
+  auto *header = text_table_header();
   if (!header)
     return false;
   const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
   const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
   const auto count = read_native<std::uint16_t>(header + 8).value_or(0);
-  const std::array<std::size_t, 2> indices{chronicle_group_title_text + mod_chronicle_first_romance + slot,
-                                          chronicle_event_title_text + mod_chronicle_first_event + slot};
+  const std::array<std::size_t, 2> indices{chronicle_group_title_text + chronicle_slots::group(slot / mod_chronicle_stages),
+                                          chronicle_event_title_text + chronicle_slots::event(slot)};
+  // 묶음 제목은 연의전 칸의 첫 단계만 맡는다(같은 연의전의 다른 단계는 사건 제목만).
+  const std::size_t first_title = slot % mod_chronicle_stages ? 1 : 0;
   if (!table_offset || stride < 4 || indices[0] >= count || indices[1] >= count)
     return false;
   auto *table = header + table_offset;
@@ -282,7 +309,7 @@ bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition,
     mod_chronicle_title_offsets.clear();
   }
   std::array<std::uint32_t, 2> current{}, desired{};
-  for (std::size_t n = 0; n < indices.size(); ++n) {
+  for (std::size_t n = first_title; n < indices.size(); ++n) {
     auto &title = mod_chronicle_titles[2 * slot + n];
     const auto offset = read_native<std::uint32_t>(table + indices[n] * stride);
     if (!offset)
@@ -318,7 +345,7 @@ bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition,
     }
     desired[n] = found->second;
   }
-  for (std::size_t n = 0; n < indices.size(); ++n) {
+  for (std::size_t n = first_title; n < indices.size(); ++n) {
     auto &title = mod_chronicle_titles[2 * slot + n];
     if (current[n] != desired[n]) {
       auto *address = table + indices[n] * stride;
@@ -338,18 +365,22 @@ bool chronicle_titles_for_slot(std::size_t slot, const ModChronicle *definition,
 
 bool reserved_chronicle_records(std::byte *romance, std::byte *event, std::size_t slot) {
   return romance && event &&
-         native_field<std::uint16_t>(romance, 8) == mod_chronicle_first_romance + slot &&
-         native_field<std::uint16_t>(romance, 0xA) == mod_chronicle_first_romance + slot &&
-         native_field<std::uint16_t>(event, 8) == mod_chronicle_first_event + slot &&
-         native_field<std::uint16_t>(event, 0xA) == mod_chronicle_first_event + slot;
+         native_field<std::uint16_t>(romance, 8) == chronicle_slots::group(slot / mod_chronicle_stages) &&
+         native_field<std::uint16_t>(romance, 0xA) == chronicle_slots::group(slot / mod_chronicle_stages) &&
+         native_field<std::uint16_t>(event, 8) == chronicle_slots::event(slot) &&
+         native_field<std::uint16_t>(event, 0xA) == chronicle_slots::event(slot);
 }
 
+// 사건 하나의 모양. 연의전 쪽(+0xC 종류, +0x4A 사건 목록, +0x58 수)은 apply_mod_chronicle_records 가 연의전 단위로 본다.
 bool chronicle_record_shape(std::byte *romance, std::byte *event, std::uint8_t kind, std::size_t slot) {
-  return native_field<std::uint8_t>(romance, 0x0C) == kind &&
-         native_field<std::uint16_t>(romance, 0x4A) == (kind ? mod_chronicle_first_event + slot : 0) &&
-         native_field<std::uint8_t>(romance, 0x58) == (kind ? 1 : 0) &&
-         native_field<std::uint8_t>(event, 0x0C) == (kind ? 1 : 0) &&
-         native_field<std::byte *>(event, 0x10) == (kind ? romance : nullptr);
+  if (!kind)
+    return native_field<std::uint8_t>(event, 0x0C) == 0 && native_field<std::byte *>(event, 0x10) == nullptr;
+  const auto count = native_field<std::uint8_t>(romance, 0x58);
+  bool listed = false;
+  for (std::size_t i = 0; i < count && i < mod_chronicle_stages; ++i)
+    listed = listed || native_field<std::uint16_t>(romance, 0x4A + i * 2) == chronicle_slots::event(slot);
+  return native_field<std::uint8_t>(romance, 0x0C) == kind && listed &&
+         native_field<std::uint8_t>(event, 0x0C) == 1 && native_field<std::byte *>(event, 0x10) == romance;
 }
 
 bool active_chronicle_binding(std::byte *game, std::size_t slot) {
@@ -361,9 +392,9 @@ bool active_chronicle_binding(std::byte *game, std::size_t slot) {
 }
 
 bool copy_mod_chronicle_result_preview(std::uint16_t event_id, wchar_t *buffer, std::size_t capacity) {
-  if (event_id < mod_chronicle_first_event || event_id >= mod_chronicle_first_event + mod_chronicle_slots || !buffer)
+  const auto slot = chronicle_slots::unit(event_id);
+  if (slot == mod_chronicle_slots || !buffer)
     return false;
-  const auto slot = static_cast<std::size_t>(event_id - mod_chronicle_first_event);
   const auto world = current_chronicle_world();
   std::lock_guard lock(mod_chronicle_mutex);
   const auto &chronicle = mod_chronicles[slot];
@@ -433,66 +464,150 @@ bool chronicle_available(const ModChronicle &chronicle, std::byte *game) {
 
 // Called before rebuilding the registry. Only blank pairs may be claimed, and
 // only a pair still matching this provider's publication may be cleared.
+// 연의전 한 칸에 단계(사건)가 넷까지 있어, 연의전 기록(종류·열림·사건 수·사건 목록)은 칸마다 한 번에 쓴다.
+std::array<std::uint8_t, mod_chronicle_romances> mod_chronicle_original_open{};
+
+bool is_mod_chronicle_romance(std::byte *game, std::byte *romance) {
+  for (std::size_t room = 0; romance && room < chronicle_slots::legacy; ++room)
+    if (mod_chronicle_romance(game, room * mod_chronicle_stages) == romance)
+      return true;
+  return false;
+}
+
 void apply_mod_chronicle_records(std::byte *game) {
-  for (std::size_t slot = 0; slot < mod_chronicle_slots; ++slot) {
-    auto &binding = mod_chronicle_bindings[slot];
-    const auto &chronicle = mod_chronicles[slot];
-    const bool titles_owned = mod_chronicle_titles[slot * 2].owned || mod_chronicle_titles[slot * 2 + 1].owned ||
-                              mod_chronicle_title_texts[slot] || mod_chronicle_title_texts[mod_chronicle_slots + slot];
-    if (!chronicle.used && !binding.event && !titles_owned)
+  for (std::size_t room = 0; room < mod_chronicle_romances; ++room) {
+    const auto base = room * mod_chronicle_stages;
+    bool touched = false;
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage) {
+      const auto slot = base + stage;
+      touched = touched || mod_chronicles[slot].used || mod_chronicle_bindings[slot].event ||
+                mod_chronicle_titles[slot * 2].owned || mod_chronicle_titles[slot * 2 + 1].owned ||
+                mod_chronicle_title_texts[slot] || mod_chronicle_title_texts[mod_chronicle_slots + slot];
+    }
+    if (!touched)
       continue;
-    auto *romance = mod_chronicle_romance(game, slot);
-    auto *event = mod_chronicle_event(game, slot);
-    const bool reserved = reserved_chronicle_records(romance, event, slot);
-    const bool owned = reserved && binding.event == event && binding.romance == romance &&
-                       chronicle_record_shape(romance, event, binding.kind, slot);
-    if (!owned)
-      binding = {};
-    const bool empty = reserved && chronicle_record_shape(romance, event, 0, slot) &&
-                       native_field<std::uint8_t>(romance, 0x48) <= 1;
-    ChronicleDetails details{};
-    bool title_occupied = false;
-    const bool records = chronicle.used && (owned || empty);
-    const bool representatives = records && (!chronicle.details || resolve_chronicle_details(game, chronicle, details));
-    const bool use = representatives && chronicle_titles_for_slot(slot, &chronicle, &title_occupied);
-    if (slot == 0) {
-      const char *reason = !chronicle.used ? "등록 해제" : !reserved ? "예약 레코드 없음" :
-          !records ? "예약 칸 사용 중" : !representatives ? "대표 무장 조회 실패" :
-          title_occupied ? "제목 칸 사용 중" : !use ? "제목 등록 실패" : "연결 성공";
-      trace_founding(ChronicleTrace::Binding, std::string("묶음 284 / 사건 1100: ") + reason);
+    auto *romance = mod_chronicle_romance(game, base);
+    const bool romance_reserved = romance && native_field<std::uint16_t>(romance, 8) == chronicle_slots::group(room) &&
+                                  native_field<std::uint16_t>(romance, 0xA) == chronicle_slots::group(room);
+    // 우리가 쓴 연의전인지: 이 칸의 단위 중 하나라도 묶여 있고 그 종류가 지금 기록과 같다.
+    bool romance_owned = false;
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage) {
+      const auto &binding = mod_chronicle_bindings[base + stage];
+      romance_owned = romance_owned || (romance_reserved && binding.romance == romance && binding.event &&
+                                        native_field<std::uint8_t>(romance, 0x0C) == binding.kind);
     }
-    if (!use) {
-      chronicle_titles_for_slot(slot, nullptr);
+    const bool romance_empty = romance_reserved && native_field<std::uint8_t>(romance, 0x0C) == 0 &&
+                               native_field<std::uint8_t>(romance, 0x58) == 0 && native_field<std::uint8_t>(romance, 0x48) <= 1;
+    if (romance_empty && !romance_owned)
+      mod_chronicle_original_open[room] = native_field<std::uint8_t>(romance, 0x48);
+
+    std::array<bool, mod_chronicle_stages> use{};
+    std::array<ChronicleDetails, mod_chronicle_stages> details{};
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage) {
+      const auto slot = base + stage;
+      auto &binding = mod_chronicle_bindings[slot];
+      const auto &chronicle = mod_chronicles[slot];
+      auto *event = mod_chronicle_event(game, slot);
+      const bool reserved = romance_reserved && reserved_chronicle_records(romance, event, slot);
+      const bool owned = reserved && binding.event == event && binding.romance == romance &&
+                         native_field<std::uint8_t>(event, 0x0C) == 1 && native_field<std::byte *>(event, 0x10) == romance;
       if (!owned)
+        binding = {};
+      // 옛 판(칸 하나에 사건 하나)이 저장 파일에 남긴 묶음: 사건이 우리 연의전 칸(284~300) 중 하나를 가리키면 우리 것이다.
+      const bool stale = room < chronicle_slots::legacy && reserved && native_field<std::uint8_t>(event, 0x0C) == 1 &&
+                         is_mod_chronicle_romance(game, native_field<std::byte *>(event, 0x10));
+      const bool empty = reserved && (chronicle_record_shape(romance, event, 0, slot) || stale);
+      bool title_occupied = false;
+      const bool records = chronicle.used && (owned || empty) && (romance_owned || romance_empty);
+      const bool representatives = records && (!chronicle.details || resolve_chronicle_details(game, chronicle, details[stage]));
+      use[stage] = representatives && chronicle_titles_for_slot(slot, &chronicle, &title_occupied);
+      if (slot == 0) {
+        const char *reason = !chronicle.used ? "등록 해제" : !reserved ? "예약 레코드 없음" :
+            !records ? "예약 칸 사용 중" : !representatives ? "대표 무장 조회 실패" :
+            title_occupied ? "제목 칸 사용 중" : !use[stage] ? "제목 등록 실패" : "연결 성공";
+        trace_founding(ChronicleTrace::Binding, "묶음 " + std::to_string(chronicle_slots::group(room)) + " / 사건 " +
+                                                    std::to_string(chronicle_slots::event(slot)) + ": " + reason);
+      }
+      if (!use[stage])
+        chronicle_titles_for_slot(slot, nullptr);
+      if (!use[stage] && !owned)
         continue;
+      if (!owned)
+        binding = {romance, event, chronicle.kind};
+      publish_chronicle_details(binding, use[stage] && chronicle.details ? &details[stage] : nullptr);
+      native_field<std::uint8_t>(event, 0x0C) = use[stage] ? 1 : 0;
+      native_field<std::byte *>(event, 0x10) = use[stage] ? romance : nullptr;
+      if (use[stage]) {
+        binding.kind = chronicle.kind;
+        binding.version = mod_chronicle_versions[slot];
+      } else {
+        binding = {};
+      }
+      if (use[stage] && std::exchange(mod_chronicle_rearm[slot], false)) {
+        for (const auto field : {0xF8, 0xF9, 0xFA, 0xFC, 0xFD})
+          native_field<std::uint8_t>(event, field) = 0;
+        native_field<std::uint32_t>(event, 0x100) = 0;
+        for (const auto field : {0x61, 0x64, 0x65})
+          native_field<std::uint8_t>(romance, field) = 0;
+        native_field<std::uint32_t>(romance, 0x6E) = 0;
+      }
     }
-    if (!owned) {
-      binding = {romance, event, chronicle.kind};
-      binding.original_open = native_field<std::uint8_t>(romance, 0x48);
+    if (!romance_reserved || (!romance_owned && !romance_empty))
+      continue;
+    // 연의전 기록: 쓰는 단계를 차례대로 목록에 올린다. 종류는 첫 단계의 것을 쓴다.
+    std::uint8_t count = 0, kind = 0;
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage) {
+      if (!use[stage])
+        continue;
+      if (!count)
+        kind = mod_chronicles[base + stage].kind;
+      native_field<std::uint16_t>(romance, 0x4A + count * 2) = static_cast<std::uint16_t>(chronicle_slots::event(base + stage));
+      ++count;
     }
-    publish_chronicle_details(binding, use && chronicle.details ? &details : nullptr);
-    native_field<std::uint8_t>(romance, 0x0C) = use ? chronicle.kind : 0;
+    for (std::size_t i = count; i < mod_chronicle_stages; ++i)
+      native_field<std::uint16_t>(romance, 0x4A + i * 2) = 0;
+    // 사건끼리 잇는다: 사건 기록 +0x20 앞 사건, +0x50 다음 사건(원작 501→502→503). 비면 화면 나무가 첫 사건에서 끊긴다.
+    {
+      std::byte *previous = nullptr;
+      for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage) {
+        if (!use[stage])
+          continue;
+        auto *event = mod_chronicle_event(game, base + stage);
+        native_field<std::byte *>(event, 0x20) = previous;
+        native_field<std::byte *>(event, 0x50) = nullptr;
+        if (previous)
+          native_field<std::byte *>(previous, 0x50) = event;
+        previous = event;
+      }
+    }
+    // 원작 연의전 창 목록(0x1B16A30)은 첫 사건 번호가 1151~1200(0x47F~0x4B0)이면 0x5B14A0 이 돌려준 객체 +0x510 의
+    // 비트표에서 (번호 - 451) 비트가 켜져 있어야 연의전을 올린다. 우리 칸 13~16(사건 1152~1167)이 이 구간이라 켜 준다.
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage) {
+      const auto id = chronicle_slots::event(base + stage);
+      if (!use[stage] || id < 0x47F || id > 0x4B0)
+        continue;
+      if (auto *flags = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x5B14A0)()) {
+        const auto bit = static_cast<std::size_t>(id - 451);
+        native_field<std::uint64_t>(flags, 0x510 + bit / 64 * 8) |= std::uint64_t{1} << (bit % 64);
+      }
+    }
+    native_field<std::uint8_t>(romance, 0x58) = count;
+    native_field<std::uint8_t>(romance, 0x0C) = kind;
     auto &open = native_field<std::uint8_t>(romance, 0x48);
-    if (use || open == 1)
-      open = use ? 1 : binding.original_open;
-    native_field<std::uint8_t>(romance, 0x58) = use ? 1 : 0;
-    native_field<std::uint16_t>(romance, 0x4A) = use ? static_cast<std::uint16_t>(mod_chronicle_first_event + slot) : 0;
-    native_field<std::uint8_t>(event, 0x0C) = use ? 1 : 0;
-    native_field<std::byte *>(event, 0x10) = use ? romance : nullptr;
-    if (use) {
-      binding.kind = chronicle.kind;
-      binding.version = mod_chronicle_versions[slot];
-    } else {
-      binding = {};
-    }
-    if (use && std::exchange(mod_chronicle_rearm[slot], false)) {
-      for (const auto field : {0xF8, 0xF9, 0xFA, 0xFC, 0xFD})
-        native_field<std::uint8_t>(event, field) = 0;
-      native_field<std::uint32_t>(event, 0x100) = 0;
-      for (const auto field : {0x61, 0x64, 0x65})
-        native_field<std::uint8_t>(romance, field) = 0;
-      native_field<std::uint32_t>(romance, 0x6E) = 0;
-    }
+    // 목록의 「상황」 걸러 보기는 1B13140(묶음 상태)이 목록을 지을 때 정한 값을 쓴다. 그 함수는 열림이 0 이면
+    // 미발생(0)을 돌려준다. 끝나지 않은 단계가 모두 숨은 조건 미달이면 열림을 0 으로 둬 「발생 중」에서 빠지게 한다(12-09).
+    bool pending = false, all_dormant = true;
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage)
+      if (use[stage] && !native_field<std::uint8_t>(mod_chronicle_event(game, base + stage), 0xFD)) {
+        pending = true;
+        all_dormant = all_dormant && mod_chronicles[base + stage].dormant;
+      }
+    all_dormant = all_dormant && pending;
+    if (count || open == 1)
+      open = count ? (all_dormant ? 0 : 1) : mod_chronicle_original_open[room];
+    for (std::size_t stage = 0; stage < mod_chronicle_stages; ++stage)
+      if (use[stage])
+        mod_chronicle_bindings[base + stage].kind = kind;
   }
 }
 
@@ -518,10 +633,28 @@ int apply_mod_chronicle_states(std::byte *game, bool rebuilt, std::size_t list) 
   auto **last = native_field<std::byte **>(groups, 8);
   if (!chronicle_pointer_range(first, last, 1000))
     return -2;
+  // 상태 +0x10 은 원작 사건의 조건 자료(1B147E0 가 사건 조건 표에서 찾음)다. 비어 있으면 화면이 조건 미달 행의
+  // 「조건 n/m」 막대를 그리지 않는다. 우리 사건은 조건 자료가 없으므로 목록의 원작 사건 하나의 것을 빌려 둔다
+  // (줄과 개수는 아래에서 우리 값으로 덮는다).
+  void *borrowed_conditions = nullptr;
+  for (auto **group = first; group != last && !borrowed_conditions; ++group) {
+    if (!*group)
+      continue;
+    auto **state = native_field<std::byte **>(*group, 8);
+    auto **end = native_field<std::byte **>(*group, 0x10);
+    if (!chronicle_pointer_range(state, end, 64))
+      continue;
+    for (; state != end && !borrowed_conditions; ++state)
+      if (*state)
+        borrowed_conditions = native_field<void *>(*state, 0x10);
+  }
   for (auto **group = first; group != last; ++group) {
     if (!*group)
       continue;
     auto *romance = native_field<std::byte *>(*group, 0);
+    // 묶음 머리(상태 배열의 첫 칸, 1B16A30 이 1B13140 으로 정함)도 제 상태 +0x54 를 갖고, 목록의 「상황」 걸러 보기는
+    // 머리를 본다. 단계가 모두 미발생이면 머리도 미발생(0)으로 둬야 「발생 중」에서 빠진다(12-09 시험 게임 확인).
+    bool ours = false, all_dormant = true;
     for (std::size_t slot = 0; slot < mod_chronicle_slots; ++slot) {
       const auto &binding = mod_chronicle_bindings[slot];
       if (!mod_chronicles[slot].used || romance != binding.romance || !active_chronicle_binding(game, slot))
@@ -539,7 +672,16 @@ int apply_mod_chronicle_states(std::byte *game, bool rebuilt, std::size_t list) 
               if (binding.officer_claims[i])
                 native_field<std::byte *>(*state, 0x98 + i * sizeof(void *)) = binding.published.officers[i];
           }
-          if (rebuilt && !definition.conditions.empty()) {
+          // 미발생이면 원작처럼 막대·단추 없이 둔다. 우리 사건은 제 조건 자료가 없으니 0x10 은 늘 빌린 것이고,
+          // 앞서 발생 상태일 때 빌려 둔 것이 남으면 막대가 그대로 그려지므로 비운다. 조건 줄도 넣지 않는다.
+          if (rebuilt && definition.dormant) {
+            native_field<void *>(*state, 0x10) = nullptr;
+            native_field<std::uint32_t>(*state, 0x48) = 0;
+            native_field<std::uint32_t>(*state, 0x50) = 0;
+          }
+          if (rebuilt && !definition.dormant && !native_field<void *>(*state, 0x10))
+            native_field<void *>(*state, 0x10) = borrowed_conditions;
+          if (rebuilt && !definition.dormant && !definition.conditions.empty()) {
             const auto *first_row = definition.conditions.data();
             assign_chronicle_conditions(*state + 0x18, first_row, first_row + definition.conditions.size());
             native_field<std::uint32_t>(*state, 0x48) = static_cast<std::uint32_t>(definition.conditions.size());
@@ -552,12 +694,18 @@ int apply_mod_chronicle_states(std::byte *game, bool rebuilt, std::size_t list) 
             const chronicle_preview::Rows rows{&row, &row + 1, &row + 1};
             assign_chronicle_results(*state + 0x30, &rows);
           }
+          ours = true;
+          all_dormant = all_dormant && definition.dormant && !native_field<std::uint8_t>(event, 0xFD);
           if (!native_field<std::uint8_t>(event, 0xFD))
-            native_field<std::uint32_t>(*state, 0x54) = chronicle_available(definition, game) ? 1 : 2;
+            native_field<std::uint32_t>(*state, 0x54) = definition.dormant ? 0 : chronicle_available(definition, game) ? 1 : 2;
           if (slot == 0)
             founding_state = native_field<std::uint32_t>(*state, 0x54);
         }
     }
+    auto **head = native_field<std::byte **>(*group, 8);
+    auto **head_end = native_field<std::byte **>(*group, 0x10);
+    if (ours && all_dormant && chronicle_pointer_range(head, head_end, 64) && head != head_end && *head)
+      native_field<std::uint32_t>(*head, 0x54) = 0;
   }
   return founding_state;
 }
@@ -606,9 +754,9 @@ std::uint64_t build_chronicle_bar_list(void *registry, std::uint64_t second, std
 std::uint64_t run_chronicle_event(std::uint16_t event_id, std::uint64_t flag) {
   using Original = std::uint64_t (*)(std::uint16_t, std::uint64_t);
   const auto original = reinterpret_cast<Original>(chronicle_run_hook.original);
-  if (event_id < mod_chronicle_first_event || event_id >= mod_chronicle_first_event + mod_chronicle_slots)
+  const auto slot = chronicle_slots::unit(event_id);
+  if (slot == mod_chronicle_slots)
     return original(event_id, flag);
-  const auto slot = static_cast<std::size_t>(event_id - mod_chronicle_first_event);
   const auto world = current_chronicle_world();
   std::optional<std::uint64_t> version;
   {
@@ -702,7 +850,7 @@ std::optional<std::int64_t> invoke_chronicle_event_service(Operation operation, 
   // Bit 1 adds six u16s before the two UTF-16 titles: version, three officer IDs, year, month.
   const auto kind = static_cast<std::uint8_t>((argument >> 8) & 0xFF);
   const auto description = static_cast<std::uint32_t>(argument >> 32);
-  if (!data || bytes % sizeof(wchar_t) || kind < 1 || kind > 8 || (argument & 0xFFFF00F0ULL))
+  if (!data || bytes % sizeof(wchar_t) || kind < 1 || kind > 8 || (argument & 0xFFFF00E0ULL))
     return static_cast<int>(Status::InvalidApi);
   std::array<std::uint16_t, 6> header{};
   const bool has_details = (argument & 2) != 0;
@@ -737,16 +885,27 @@ std::optional<std::int64_t> invoke_chronicle_event_service(Operation operation, 
     result = remaining.substr(0, end);
     remaining.remove_prefix(end + 1);
   }
+  // +0x10: 설명 줄 하나가 결과 줄 뒤에 온다.
+  std::wstring_view summary;
+  if ((argument & 0x10) != 0) {
+    const auto end = remaining.find(L'\0');
+    if (end == std::wstring_view::npos || end == 0 || end > 150)
+      return static_cast<int>(Status::InvalidApi);
+    summary = remaining.substr(0, end);
+    remaining.remove_prefix(end + 1);
+  }
   std::vector<ChronicleConditionRow> conditions;
   const bool has_conditions = (argument & 8) != 0;
   while (has_conditions && !remaining.empty()) {
     const wchar_t met = remaining.front();
     remaining.remove_prefix(1);
     const auto end = remaining.find(L'\0');
-    if (met > 1 || end == 0 || end >= 280 || conditions.size() == 32)
+    // 첫 글자: 1 채움, 2 숨김(화면에 안 나오고 못 채우면 미발생).
+    if (met > 3 || end == 0 || end >= 280 || conditions.size() == 32)
       return static_cast<int>(Status::InvalidApi);
     auto &row = conditions.emplace_back();
-    row.met = met;
+    row.met = met & 1;
+    row.hidden = met >> 1;
     if (std::any_of(remaining.begin(), remaining.begin() + end, [](wchar_t c){ return c < 32 || (c >= 127 && c <= 159); }))
       return static_cast<int>(Status::InvalidApi);
     std::copy_n(remaining.begin(), end, row.text);
@@ -762,7 +921,15 @@ std::optional<std::int64_t> invoke_chronicle_event_service(Operation operation, 
   const std::wstring group_title(text.substr(0, split));
   ModChronicle next{true, (argument & 1) != 0, kind, description, group_title, std::wstring(title),
                     {header[1], header[2], header[3]}, header[4], static_cast<std::uint8_t>(header[5]), has_details,
-                    std::wstring(result), std::move(conditions)};
+                    std::wstring(result), {}, std::wstring(summary)};
+  for (auto &condition : conditions) {
+    if (condition.hidden) {
+      next.dormant = next.dormant || !condition.met;
+      next.available = next.available && condition.met;
+    } else {
+      next.conditions.push_back(condition);
+    }
+  }
   for (const auto &condition : next.conditions)
     next.available = next.available && condition.met;
   ChronicleDetails resolved{};

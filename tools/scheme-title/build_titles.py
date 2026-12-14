@@ -43,6 +43,11 @@ GLOW_NAME = (96, 150, 255)
 GLOW_WHITE = (36, 84, 214)
 GLOW_MASK = (58, 104, 240)
 GLOW_BLUR = (52, 104, 230)
+NAME_FILL, NAME_SHADE = (16, 23, 40), (17, 21, 32)
+# 붉은 제목(전역 선포, 12-10 결정): 같은 네 장을 붉은 빛으로 그린다. 파일 이름 → 낱말.
+RED_SHIPPED = {"campaign": "전역"}
+RED = dict(GLOW_NAME=(255, 96, 72), GLOW_WHITE=(196, 30, 24), GLOW_MASK=(232, 58, 44), GLOW_BLUR=(224, 52, 40),
+           NAME_FILL=(44, 10, 8), NAME_SHADE=(40, 14, 10))
 
 
 def lettering(font_path: str, text: str) -> Image.Image:
@@ -106,7 +111,7 @@ def name_layer(word: Image.Image) -> Image.Image:
     rows = np.linspace(0, 1, mask.shape[0], dtype=np.float32)
     top, bottom = 147 / 1024, 751 / 1024
     shade = np.clip((rows - top) / (bottom - top), 0, 1) ** 1.6
-    fill = np.asarray([16, 23, 40], np.float32) + shade[:, None] * np.asarray([17, 21, 32], np.float32)
+    fill = np.asarray(NAME_FILL, np.float32) + shade[:, None] * np.asarray(NAME_SHADE, np.float32)
     fill = np.broadcast_to(fill[:, None, :], mask.shape + (3,))
     glow = np.maximum(np.clip(blurred(mask, 7) * 2.6, 0, 1) * 0.9, np.clip(blurred(mask, 15) * 1.8, 0, 1) * 0.45)
     return over(fill, mask, GLOW_NAME, glow)
@@ -180,6 +185,12 @@ def main() -> None:
             for layer, draw, place_in in LAYERS:
                 picture = stretched(draw(word), place_in)
                 (assets / f"scheme-title-{file_name}-{layer}.g1t").write_bytes(g1t(picture, template))
+        globals().update(RED)
+        for file_name, text in RED_SHIPPED.items():
+            word = lettering(font, text)
+            for layer, draw, place_in in LAYERS:
+                draw(word).save(preview / f"{text}_{layer}.png")
+                (assets / f"scheme-title-{file_name}-{layer}.g1t").write_bytes(g1t(stretched(draw(word), place_in), template))
 
 
 if __name__ == "__main__":

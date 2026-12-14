@@ -11,6 +11,8 @@ public sealed partial class TitleMod : ScriptMod
 {
     public sealed record OfficerTitle(int Points, string? Title, string[]? Unlocked = null, string? UniqueTitle = null, string[]? CompletedStories = null)
     {
+        // 위명을 처음 얻으며 실제로 깎은 명성의 누계(바람 판 혼인 위명 편 조건). 이 칸이 생기기 전 저장은 0 부터 센다.
+        public int SpentPoints { get; init; }
         public ushort PrivateSoldiers { get; init; }
         public byte PrivateTraining { get; init; }
         public ushort PrivateSoldiersAssigned { get; init; }
@@ -148,7 +150,7 @@ public sealed partial class TitleMod : ScriptMod
         typeof(BattleGroupState), typeof(ConstructionDutyState), typeof(Dictionary<ushort, ConstructionSlot[]>),
         typeof(Dictionary<ushort, int>), typeof(Dictionary<ushort, OfficerTitle>), typeof(int), typeof(int?),
         typeof(List<ushort>), typeof(ResearchState), typeof(SchemeEffectsState), typeof(SchemeOpsState),
-        typeof(SchemeState), typeof(WoundedState),
+        typeof(SchemeState), typeof(WoundedState), typeof(CampaignState),
     ];
 
     private static void PrecompileCode() => Task.Run(() =>
@@ -187,6 +189,7 @@ public sealed partial class TitleMod : ScriptMod
         LoadSettingFiles();
         RegisterSettingsTab();
         LoadIdealOverrides();
+        PrepareTravelMap();
         RegisterTitleRequests();
         conditions = TitleCondition.Load(Asset("title-conditions.csv"));
         // 개방 비트맵에는 보주가 아닌 비트도 섞여 있어, 보주 정의의 원본 번호 칸만 센다.
@@ -242,16 +245,61 @@ public sealed partial class TitleMod : ScriptMod
             throw new InvalidDataException("군령·전술 배지나 설명이 누락됐습니다.");
         recruitmentMenu = AddMenu(MenuSurface.Tavern, "사병 모집", OpenPrivateRecruitment, templateId: 0, insertAfter: 0);
         trainingMenu = AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
+        RegisterMatchmaking();
+        RegisterDuelPromise();
+        RegisterFeastPromise();
+        RegisterReadingPromise();
+        RegisterSpouseEpilogue();
+        RegisterMarketFestival();
+        RegisterCampDrill();
+        RegisterNightCouncil();
+        RegisterNightCall();
+        RegisterDawnTavern();
+        RegisterExtraCityRefresh();
+        RegisterSpouseChronicles();
+        RegisterUserChronicles();
+        RegisterRumors();
+        RegisterCentralDebater();
+        RegisterLedgerAudit();
+        RegisterLedgerAppraisal();
+        RegisterLedgerMediation();
+        RegisterCampaign();
         fundingMenu = AddMenu(MenuSurface.Palace, "도시 자금 지원", OpenPrivateFunding, templateId: 0, insertAfter: 0);
         RefreshTitleMenus(null);
+        ForceDetailsTab.Register("비책");
         OfficerDetailsTab.Register("위명");
         OfficerDetailsTab.RegisterBasicRow("극위");
         RegisterFameEdit();
         RegisterSchemeWorkshop();
         RegisterSchemeResearch();
         RegisterSchemeOperations();
+        RegisterNightBackgrounds();
         AddMenu(MenuSurface.TitleEdit, "이상위명 편집", OpenIdealEditor);
         World.MonthChanged += RefreshOtherOfficerTitles;
+        World.MonthChanged += RequestSpyReport;
+        World.CouncilEntered += OnSpyCouncil;
+        World.PlayerReady += OnSpyReady;
+        World.PlayerReady += RunMatchmaking;
+        World.PlayerReady += RunTavernDuel;
+        World.PlayerReady += RunTavernFeast;
+        World.PlayerReady += RunShrineReading;
+        World.PlayerReady += RunSpouseEpilogue;
+        World.PlayerReady += RunMarketFestival;
+        World.PlayerReady += RunCampDrill;
+        World.PlayerReady += RunRumor;
+        World.PlayerReady += TopUpFestivalBonus;
+        World.MonthChanged += OnFestivalMonth;
+        World.PlayerReady += RunPresentFeast;
+        World.PresentCompleted += OnPresentCompleted;
+        World.PlayerReady += RunSageDebate;
+        World.PlayerReady += RunLedgerAudit;
+        World.PlayerReady += RunLedgerAppraisal;
+        World.PlayerReady += RunLedgerMediation;
+        World.MonthChanged += RollSageOnMonth;
+        World.MonthChanged += OpenStatLimitsOnMonth;
+        World.PlayerReady += RunExchangePromise;
+        World.SessionStarted += RefreshExchangePromiseOnSession;
+        World.MonthChanged += RefreshExchangePromiseOnMonth;
         World.MonthChanged += PublishDeployablePrivatesOnMonthChange;
         World.MonthChanged += ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered += ApplySeasonalDefenseOnCouncilEntry;
@@ -261,6 +309,7 @@ public sealed partial class TitleMod : ScriptMod
         World.DomesticActivityCompleted += ApplyTitleDomesticBonus;
         World.SessionStarted += OnTitleSessionStarted;
         World.SessionEnded += OnTitleSessionEnded;
+        World.MonthChanged += ReconcileChronicleFameOnMonthChange;
         World.MonthChanged += PickTitleRequestsOnMonthChange;
         World.SessionStarted += PickTitleRequestsOnSessionStart;
         World.BattleStatRequested += ApplyTitleBattleTraits;
@@ -306,10 +355,40 @@ public sealed partial class TitleMod : ScriptMod
         constructionMusic = null;
         UnregisterConstructionSites();
         UnregisterBattleGroups();
+        UnregisterCampaign();
+        UnregisterDawnTavern();
+        UnregisterExtraCityRefresh();
+        UnregisterSpouseChronicles();
+        UnregisterUserChronicles();
+        ForceDetailsTab.Unregister();
         OfficerDetailsTab.Unregister();
         OfficerDetailsTab.UnregisterBasicRow();
         TavernRequests.Unregister();
         World.MonthChanged -= RefreshOtherOfficerTitles;
+        World.MonthChanged -= RequestSpyReport;
+        World.CouncilEntered -= OnSpyCouncil;
+        World.PlayerReady -= OnSpyReady;
+        World.PlayerReady -= RunMatchmaking;
+        World.PlayerReady -= RunTavernDuel;
+        World.PlayerReady -= RunTavernFeast;
+        World.PlayerReady -= RunShrineReading;
+        World.PlayerReady -= RunSpouseEpilogue;
+        World.PlayerReady -= RunMarketFestival;
+        World.PlayerReady -= RunCampDrill;
+        World.PlayerReady -= RunRumor;
+        World.PlayerReady -= TopUpFestivalBonus;
+        World.MonthChanged -= OnFestivalMonth;
+        World.PlayerReady -= RunPresentFeast;
+        World.PresentCompleted -= OnPresentCompleted;
+        World.PlayerReady -= RunSageDebate;
+        World.PlayerReady -= RunLedgerAudit;
+        World.PlayerReady -= RunLedgerAppraisal;
+        World.PlayerReady -= RunLedgerMediation;
+        World.MonthChanged -= RollSageOnMonth;
+        World.MonthChanged -= OpenStatLimitsOnMonth;
+        World.PlayerReady -= RunExchangePromise;
+        World.SessionStarted -= RefreshExchangePromiseOnSession;
+        World.MonthChanged -= RefreshExchangePromiseOnMonth;
         World.MonthChanged -= PublishDeployablePrivatesOnMonthChange;
         World.MonthChanged -= ApplySeasonalDefenseOnMonthChange;
         World.CouncilEntered -= ApplySeasonalDefenseOnCouncilEntry;
@@ -320,6 +399,7 @@ public sealed partial class TitleMod : ScriptMod
         World.DomesticActivityCompleted -= ApplyTitleDomesticBonus;
         World.SessionStarted -= OnTitleSessionStarted;
         World.SessionEnded -= OnTitleSessionEnded;
+        World.MonthChanged -= ReconcileChronicleFameOnMonthChange;
         World.MonthChanged -= PickTitleRequestsOnMonthChange;
         UnregisterSchemeWorkshop();
         UnregisterSchemeResearch();
@@ -454,6 +534,7 @@ public sealed partial class TitleMod : ScriptMod
         if (canvas is not null || World.Protagonist?.GetComponent<OfficerComponent>() is not { } protagonist)
             return;
 
+        ReconcileChronicleFame();
         var view = new GameCanvas();
         officer = protagonist.Id;
         displayedHistoricalTitle = balance.HistoricalTitles.GetValueOrDefault(protagonist.Id);
@@ -789,6 +870,7 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnUiClosed()
     {
+        EndNightCouncilIfRoomClosed();
         if (privateRecruitmentResult is not { } recruitment)
             return;
 
@@ -869,11 +951,33 @@ public sealed partial class TitleMod : ScriptMod
         _ => null
     };
 
+    // 렉 찾기: 오래 걸린 새로 고침을 scripts\mod_timing.log 에 적는다(ModDispatch 의 시간 기록과 같은 파일).
+    private static void Timed(string what, System.Action action)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        action();
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (ms < 3)
+            return;
+        try
+        {
+            File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "scripts", "mod_timing.log"),
+                $"{DateTime.Now:HH:mm:ss.fff} {ms,8:F1}ms   └ {what}{Environment.NewLine}");
+        }
+        catch (IOException) { }
+    }
+
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
+        // owner is a chronicle group, never a canvas or dialog identifier.
+        if (kind is ScriptEvent.ChronicleResultRequested or ScriptEvent.ChronicleEventCompleted)
+        {
+            HandleChronicleFame(kind, owner, value);
+            return;
+        }
         if (kind == ScriptEvent.Configure)
             RegisterSettingsTab();
-        if (HandleStartLogoEvent(kind, owner, value))
+        if (HandleNightCouncilEvent(kind, owner) || HandleStartLogoEvent(kind, owner, value) || HandleMapViewEvent(kind, owner, value))
             return;
         if (kind == ScriptEvent.BattleGroupPlaqueClicked)
         {
@@ -1029,9 +1133,44 @@ public sealed partial class TitleMod : ScriptMod
         // 행동력은 수시로 바뀌므로 주점 메뉴가 열릴 때마다 사병 모집·훈련의 흐림을 다시 정한다.
         if (kind == ScriptEvent.FacilityMenuOpening)
         {
+            Timed("RollNightCall", () => RollNightCall()); // TitleNightCall.cs
+            if (World.SessionId != 0)
+            {
+                Timed("RunCampaignNightSorties", () => RunCampaignNightSorties()); // TitleCampaign.cs
+                Timed("RequestCampaignNotices", () => RequestCampaignNotices()); // TitleCampaign.cs
+            }
             // 판을 불러오는 도중에도 메뉴가 열릴 수 있다(이슈 6). 그때는 저장 자료가 없다.
             if (value == (int)MenuSurface.Tavern && World.SessionId != 0)
-                RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey));
+                Timed("RefreshTitleMenus", () => RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)));
+            if (value == (int)MenuSurface.Tavern)
+            {
+                Timed("RefreshMatchmakingMenu", () => RefreshMatchmakingMenu());
+                Timed("RefreshSpouseChronicles", () => RefreshSpouseChronicles());
+                Timed("RefreshTavernDuelMenu", () => RefreshTavernDuelMenu());
+                Timed("RefreshTavernFeastMenu", () => RefreshTavernFeastMenu());
+                Timed("RefreshSageMenu", () => RefreshSageMenu());
+                Timed("RefreshRumorMenu", () => RefreshRumorMenu());
+                Timed("RefreshMediationMenus", () => RefreshMediationMenus());
+            }
+            if (value == (int)MenuSurface.Market && World.SessionId != 0)
+            {
+                Timed("RefreshFestivalMenu", () => RefreshFestivalMenu());
+                Timed("RefreshLedgerMenus", () => RefreshLedgerMenus());
+                Timed("RefreshAppraisalMenus", () => RefreshAppraisalMenus());
+                Timed("RefreshMediationMenus", () => RefreshMediationMenus());
+            }
+            if (value == (int)MenuSurface.Shrine && World.SessionId != 0)
+                Timed("RefreshShrineReadingMenu", () => RefreshShrineReadingMenu());
+            if (value == (int)MenuSurface.Residence && World.SessionId != 0)
+                Timed("RefreshEpilogueMenu", () => RefreshEpilogueMenu());
+            if (value == (int)MenuSurface.Palace && World.SessionId != 0)
+                Timed("RefreshNightCouncilMenu", () => RefreshNightCouncilMenu());
+            if (value == (int)MenuSurface.Camp && World.SessionId != 0)
+                Timed("RefreshCampDrillMenu", () => RefreshCampDrillMenu());
+            if (value == (int)MenuSurface.Workshop && World.SessionId != 0)
+                Timed("RefreshAppraisalMenus", () => RefreshAppraisalMenus());
+            if (World.SessionId != 0) // 교류는 시설에서 연다. 밤이 되면 「약속」을 끄도록 시설마다 다시 맞춘다.
+                Timed("RefreshExchangePromiseButton", () => RefreshExchangePromiseButton());
             return;
         }
 
@@ -1047,29 +1186,10 @@ public sealed partial class TitleMod : ScriptMod
             return;
         }
 
-        if (kind == ScriptEvent.ChronicleResultRequested)
+        if (kind == ScriptEvent.TavernMissionCompleted && value is >= 574 and <= 600 &&
+            CompleteTitleRequest(value) is { } completedStory)
         {
-            if (balance.ChronicleFameByGroup.TryGetValue(owner, out var preview) &&
-                preview.Endings.ContainsKey(value) &&
-                World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
-                World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(protagonist.Id)
-                    ?.CompletedStories?.Contains($"chronicle.{owner}", StringComparer.Ordinal) != true)
-                EventEffects.SetChronicleResultFame(preview.Points);
-            return;
-        }
-
-        var completedStory = (kind, owner, value) switch
-        {
-            (ScriptEvent.TavernMissionCompleted, _, >= 574 and <= 600) => CompleteTitleRequest(value),
-            (ScriptEvent.ChronicleEventCompleted, var chronicle, var stage)
-                when balance.ChronicleFameByGroup.TryGetValue(chronicle, out var reward) &&
-                    reward.Endings.ContainsKey(stage) =>
-                new FameStory($"chronicle.{chronicle}", reward.Points),
-            _ => null
-        };
-        if (completedStory is not null)
-        {
-            if (AwardStoryFame(completedStory) && kind == ScriptEvent.TavernMissionCompleted)
+            if (AwardStoryFame(completedStory))
                 EventEffects.ShowTavernFameReward(completedStory.Reward);
             return;
         }
@@ -1080,6 +1200,11 @@ public sealed partial class TitleMod : ScriptMod
             return;
         }
 
+        if (kind == ScriptEvent.ForceDetailsRequested)
+        {
+            ShowForceSchemes((byte)value, owner);
+            return;
+        }
         if (kind == ScriptEvent.OfficerDetailsRequested)
         {
             ushort officerId = (ushort)value;
@@ -1538,6 +1663,7 @@ public sealed partial class TitleMod : ScriptMod
                         state[officer] = current with
                         {
                             Points = current.Points - Cost(current, candidate),
+                            SpentPoints = current.SpentPoints + Cost(current, candidate),
                             Title = candidate.Name,
                             Unlocked = unlocked.ToArray(),
                             UniqueTitle = uniqueName
@@ -1893,6 +2019,14 @@ public sealed partial class TitleMod : ScriptMod
         return root == 0 ? 0 : BitConverter.ToUInt16(GameCode.Read(root + DuelWinsOffset, sizeof(ushort)));
     }
 
+    // 조용한 대련(Practice quiet)은 원본 승패 기록을 건너뛰므로, 승수에 넣을 곳에서 직접 하나 올린다.
+    private static void AddDuelWin()
+    {
+        nint root = (nint)BitConverter.ToInt64(GameCode.Read(GameCode.ModuleBase + GameRootPointer, sizeof(long)));
+        if (root != 0)
+            GameCode.Write(root + DuelWinsOffset, BitConverter.GetBytes((ushort)Math.Min(ushort.MaxValue, ReadDuelWins() + 1)));
+    }
+
     private void ShowCeremonyCaption()
     {
         var view = canvas!;
@@ -2022,13 +2156,7 @@ public sealed partial class TitleMod : ScriptMod
     }
 
     // 게임 특기 번호 1~24는 무장정보 기능 탭의 순서(임무·지모·병과·군사 줄, 왼쪽부터)와 같다.
-    private static readonly string[] SkillNames =
-    [
-        "경작", "상재", "축성", "경비", "발명", "천성",
-        "교섭", "허보", "공작", "화술", "열변", "귀모",
-        "보장", "기장", "궁장", "수군", "조기", "신산",
-        "원호", "파성", "행군", "여력", "과감", "위풍",
-    ];
+    private static readonly string[] SkillNames = Wind.Stories.StoryRule.Skills;
 
     private static string SkillName(byte id) =>
         id is >= 1 && id <= SkillNames.Length ? SkillNames[id - 1] : $"{id}번";

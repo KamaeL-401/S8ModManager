@@ -7,6 +7,7 @@ struct BattleGroupPlaque {
   void *atlas = nullptr; // 화면 스레드에서 처음 쓸 때 읽는다
   std::wstring name;
   std::uint16_t face = 0xFFFF; // 전투맵 표시만: 그 부대장의 얼굴 번호(부대 표시 + 0x200 과 맞춘다)
+  void *right_atlas = nullptr;
 };
 
 std::mutex battle_group_plaque_mutex;
@@ -138,7 +139,7 @@ void update_sortie_battle_group(void *scene) {
 
 std::uint16_t officer_face(std::uint64_t officer); // native_ui_services.inl
 
-// 전투맵 표시: 인자 1 은 지도 위 부대 번호표의 테두리, 2 는 선택 부대 정보판 오른쪽의 용 장식. 형식은 명판과 같고 이름은 비운다.
+// 전투맵 표시: 인자 1 은 지도 위 부대 번호표의 테두리, 2 는 양쪽 부대 정보판의 용 장식.
 std::unordered_map<std::uint32_t, BattleGroupPlaque> battle_group_marks[2];
 
 std::optional<std::int64_t> invoke_battle_group_service(Operation operation, std::uint64_t target, std::int64_t argument,
@@ -149,7 +150,7 @@ std::optional<std::int64_t> invoke_battle_group_service(Operation operation, std
     return static_cast<int>(Status::InvalidApi);
   // 전투맵의 부대 표시는 부대장을 얼굴 번호(장수 기록 + 0x2E)로만 안다. 표시를 받을 때 그 번호를 같이 적어 둔다.
   unsigned face = 0xFFFF;
-  if (argument && bytes) {
+  if (argument == 1 && bytes) {
     face = officer_face(target);
     if (face == 0xFFFF)
       return static_cast<int>(Status::InvalidBinding);
@@ -186,17 +187,19 @@ std::optional<std::int64_t> invoke_battle_group_service(Operation operation, std
   // 같은 그림은 한 번만 읽는다(부대장마다 같은 명판을 쓰는 일이 많다).
   std::shared_ptr<std::vector<std::byte>> picture;
   void *atlas = nullptr;
+  void *right_atlas = nullptr;
   for (const auto &[_, each] : plaques)
     if (each.picture && each.picture->size() == size && std::memcmp(each.picture->data(), raw + 4, size) == 0) {
       picture = each.picture;
       atlas = each.atlas;
+      right_atlas = each.right_atlas;
       break;
     }
   if (!picture)
     picture = std::make_shared<std::vector<std::byte>>(raw + 4, raw + 4 + size);
   auto &entry = plaques[static_cast<std::uint32_t>(target)] = {picture, atlas, std::move(name)};
-  if (argument)
-    entry.face = static_cast<std::uint16_t>(face);
+  entry.face = static_cast<std::uint16_t>(face);
+  entry.right_atlas = right_atlas;
   return 0;
 }
 
@@ -245,38 +248,52 @@ void set_unit_panel_row(void *panel, int row, int value, int compare) {
 // 화면 뿌리 WarUIRootLayout + 0x1C8 의 UnitRootLayout 이 40 개를 가진다)이고 매 프레임 1D947C0 으로 갱신된다. 표시는
 // 부대장을 얼굴 번호(+ 0x200, 장수 기록 + 0x2E 와 같은 값)로만 가진다.
 ui_detail::Hook war_unit_layout_hook{}, war_unit_root_hook{}, war_root_layout_hook{};
+ui_detail::Hook war_active_panel_hook{}, war_right_panel_hook{};
 
 struct WarMarkPane {
-  std::uint32_t officer = battle_group_default_plaque;
   void *pane = nullptr;
   void *atlas = nullptr;
   bool failed = false;
 };
 std::unordered_map<void *, WarMarkPane> war_mark_panes; // 화면 스레드에서만 만진다
-std::uint16_t war_active_face = 0xFFFF;
+struct WarPanelOwner {
+  void *panel = nullptr;
+  std::uint16_t leader = battle_group_default_plaque;
+};
+WarPanelOwner war_left_owner, war_right_owner;
 
-// 번호표 가운데는 표시 안에서 (16, 39), 테두리는 37 x 41. 정보판 오른쪽 꼭짓점은 정보판 안에서 (545, 115), 흰 판 높이는
-// 약 125. 용 장식은 위아래 몸통이 꼭짓점의 두 빗면을 감싸도록 240 x 240 이고, 꼭짓점이 용의 벌어진 안쪽으로 들어가도록 그림 안 (280, 256)이
-// 꼭짓점에 온다. 더 왼쪽으로 당기면 위쪽 구름이 공격 수치(꼭짓점에서 왼쪽 88, 위 36~54)를 덮는다.
 constexpr int war_number_x = -3, war_number_y = 18, war_number_width = 37, war_number_height = 41;
-constexpr int war_panel_x = 414, war_panel_y = -5, war_panel_size = 240;
+enum class WarMark { number, left, right };
 
-void show_war_mark(void *layout, int kind, std::uint16_t face, int x, int y, int width, int height) {
-  void *atlas = nullptr;
-  if (face != 0xFFFF) {
-    std::lock_guard lock(battle_group_plaque_mutex);
-    for (auto &[officer, mark] : battle_group_marks[kind])
-      if (mark.face == face) {
+void *war_mark_atlas(WarMark kind, std::uint16_t id) {
+  if (id == battle_group_default_plaque)
+    return nullptr;
+  std::lock_guard lock(battle_group_plaque_mutex);
+  if (kind == WarMark::number) {
+    for (auto &[officer, mark] : battle_group_marks[0])
+      if (mark.face == id) {
         if (!mark.atlas && mark.picture)
           mark.atlas = load_turning_point_picture(*mark.picture);
-        atlas = mark.atlas;
-        break;
+        return mark.atlas;
       }
+    return nullptr;
   }
+  auto found = battle_group_marks[1].find(id);
+  if (found == battle_group_marks[1].end())
+    return nullptr;
+  auto &mark = found->second;
+  const bool right = kind == WarMark::right;
+  auto &atlas = right ? mark.right_atlas : mark.atlas;
+  if (!atlas && mark.picture)
+    atlas = load_turning_point_picture(battle_group_panel::texture(*mark.picture, right));
+  return atlas;
+}
+
+void show_war_mark(void *layout, WarMark kind, std::uint16_t id, int x, int y, int width, int height) {
+  void *atlas = war_mark_atlas(kind, id);
   if (!atlas && !war_mark_panes.contains(layout))
     return;
   auto &state = war_mark_panes[layout];
-  state.officer = face;
   const auto visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
   if (!atlas) {
     if (state.pane)
@@ -294,8 +311,8 @@ void show_war_mark(void *layout, int kind, std::uint16_t face, int x, int y, int
     state.pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
         layout, x, y, width, height, 0x93);
     wchar_t line[160];
-    swprintf_s(line, L"war_mark kind=%d layout=%p officer=%u pane=%p nodes=%zu", kind, layout, state.officer, state.pane,
-               count);
+    swprintf_s(line, L"war_mark kind=%d layout=%p id=%u pane=%p nodes=%zu", static_cast<int>(kind), layout,
+               static_cast<unsigned>(id), state.pane, count);
     log_background(line);
     if (!state.pane) {
       state.failed = true;
@@ -303,9 +320,10 @@ void show_war_mark(void *layout, int kind, std::uint16_t face, int x, int y, int
     }
   }
   if (state.atlas != atlas) {
+    const auto *name = kind == WarMark::number ? "s8_battle_group_number" :
+                       kind == WarMark::right  ? "s8_battle_group_right" : "s8_battle_group_panel";
     void *picture = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
-        native_field<void *>(resource, 0x10), kind ? "s8_battle_group_panel" : "s8_battle_group_number",
-        static_cast<std::byte *>(atlas) + 0x28, 1);
+        native_field<void *>(resource, 0x10), name, static_cast<std::byte *>(atlas) + 0x28, 1);
     auto *table = native_field<std::uintptr_t *>(state.pane, 0);
     void *drawable = picture ? reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(state.pane, 0, 0) : nullptr;
     if (drawable) {
@@ -314,30 +332,53 @@ void show_war_mark(void *layout, int kind, std::uint16_t face, int x, int y, int
       state.atlas = atlas;
     }
   }
-  visible(state.pane, true);
+  visible(state.pane, state.atlas == atlas);
 }
 
 void war_unit_root_init(void *root, void *a2, void *a3, void *a4) {
   war_mark_panes.clear(); // 새 전투 화면: 앞 전투의 표시 객체는 모두 사라졌다
+  war_left_owner = war_right_owner = {};
   reinterpret_cast<decltype(&war_unit_root_init)>(war_unit_root_hook.original)(root, a2, a3, a4);
 }
 
 void war_unit_layout_update(void *layout, void *argument) {
   reinterpret_cast<decltype(&war_unit_layout_update)>(war_unit_layout_hook.original)(layout, argument);
-  show_war_mark(layout, 0, native_field<std::uint16_t>(layout, 0x200), war_number_x, war_number_y, war_number_width,
+  show_war_mark(layout, WarMark::number, native_field<std::uint16_t>(layout, 0x200), war_number_x, war_number_y, war_number_width,
                 war_number_height);
-  if (native_field<std::uint8_t>(layout, 0x1E8) & 1)
-    war_active_face = native_field<std::uint16_t>(layout, 0x200);
 }
 
-// 선택 부대 정보판은 ui::war::ActiveUnitLayout(화면 뿌리 + 0x1B8 의 묶음 + 0x1B8, 자리 0,802 크기 556 x 278)이고 부대를
-// 따로 담아 두지 않는다. 지금 행동하는 부대의 표시만 + 0x1E8 의 첫 비트가 켜지므로, 그 표시의 얼굴 번호를 쓴다.
+// 두 정보판 모두 이름을 채울 때 세 번째 인자의 가상 함수 +0x20(1E3A900)이 돌려준 첫 장수를 쓴다.
+// 부대 포인터는 보관하지 않는다. 같은 부대가 다시 그려지기 전에 AI 전투단이 배정될 수도 있어 그림은 매 프레임 찾는다.
+std::uint16_t war_panel_leader(void *unit) {
+  if (!unit || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
+    return battle_group_default_plaque;
+  auto *model = native_field<void *>(unit, 8);
+  auto *leader = model ? native_field<void *>(model, 0x60) : nullptr;
+  return leader ? native_field<std::uint16_t>(leader, 8) : battle_group_default_plaque;
+}
+
+bool fill_war_active_panel(void *context, void *panel, void *unit, std::uintptr_t arg4, std::uintptr_t check) {
+  const bool filled = reinterpret_cast<decltype(&fill_war_active_panel)>(war_active_panel_hook.original)(
+      context, panel, unit, arg4, check);
+  war_left_owner = {panel, war_panel_leader(filled ? unit : nullptr)};
+  return filled;
+}
+
+bool fill_war_right_panel(void *context, void *panel, void *unit) {
+  const bool filled = reinterpret_cast<decltype(&fill_war_right_panel)>(war_right_panel_hook.original)(context, panel, unit);
+  war_right_owner = {panel, war_panel_leader(filled ? unit : nullptr)};
+  return filled;
+}
 
 void war_root_layout_update(void *layout, void *argument) {
   reinterpret_cast<decltype(&war_root_layout_update)>(war_root_layout_hook.original)(layout, argument);
-  const auto face = std::exchange(war_active_face, std::uint16_t{0xFFFF});
-  auto *group = native_field<void *>(layout, 0x1B8);
-  auto *panel = group ? native_field<void *>(group, 0x1B8) : nullptr;
-  if (panel && native_field<std::uintptr_t>(panel, 0) == native_ui_module + 0x2713480)
-    show_war_mark(panel, 1, face, war_panel_x, war_panel_y, war_panel_size, war_panel_size);
+  using namespace battle_group_panel;
+  const auto draw = [&](const WarPanelOwner &owner, int offset, std::uintptr_t table, WarMark kind, int x) {
+    auto *group = native_field<void *>(layout, offset);
+    auto *panel = group ? native_field<void *>(group, 0x1B8) : nullptr;
+    if (panel && native_field<std::uintptr_t>(panel, 0) == native_ui_module + table)
+      show_war_mark(panel, kind, panel == owner.panel ? owner.leader : battle_group_default_plaque, x, top, size, size);
+  };
+  draw(war_left_owner, 0x1B8, 0x2713480, WarMark::left, left_x);
+  draw(war_right_owner, 0x1C0, 0x270DF30, WarMark::right, right_x);
 }

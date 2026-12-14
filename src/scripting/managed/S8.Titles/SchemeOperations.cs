@@ -17,6 +17,8 @@ public sealed record SchemeOpsState(IReadOnlyDictionary<string, int> LastUse)
 public sealed record AlienationAttempt(ushort City, ushort Officer, int Chance, bool Success);
 
 // 대응: 방어 측이 내부 단속을 썼는지와 그 판정. Countered 면 이간 전체가 무효다.
+public sealed record LoyaltyLossSource(byte? Force, int Points);
+
 public sealed record CounterOutcome(int Chance, bool Countered);
 
 public sealed record AlienationResult(SchemeState Schemes, SchemeOpsState Ops, IReadOnlyList<AlienationAttempt> Attempts,
@@ -45,6 +47,25 @@ public static class SchemeOperations
         month % interval != 0
             ? penalties
             : penalties.ToDictionary(pair => pair.Key, pair => Math.Max(0, pair.Value - 1));
+
+    // Each recovered point retires the oldest outstanding loss first. Older
+    // saves only contain the total, so an unattributed balance stays explicit.
+    public static List<LoyaltyLossSource> OutstandingLosses(IReadOnlyList<LoyaltyLossSource>? sources, int total)
+    {
+        var remaining = new List<LoyaltyLossSource>();
+        for (int i = (sources?.Count ?? 0) - 1; i >= 0 && total > 0; --i)
+        {
+            var entry = sources![i];
+            int points = Math.Clamp(entry.Points, 0, total);
+            if (points > 0)
+                remaining.Add(entry with { Points = points });
+            total -= points;
+        }
+        if (total > 0)
+            remaining.Add(new(null, total));
+        remaining.Reverse();
+        return remaining;
+    }
 
     public static int Chance(int executorIntelligence, int defenderIntelligence) =>
         Math.Clamp(65 + executorIntelligence - defenderIntelligence, 35, 90);

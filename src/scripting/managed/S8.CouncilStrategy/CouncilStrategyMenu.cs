@@ -287,7 +287,7 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
         var force = world.GetPlayer().Character.GetComponent<OfficerAffiliationComponent>()!.Read().ForceId;
         ushort officer = PlayerId(world);
         var cities = new List<ushort>();
-        for (ushort id = 1; id <= 51; ++id)
+        for (ushort id = 1; id <= world.MaxCityId; ++id)
         {
             var city = world.GetCity(id).GetComponent<CityAffiliationComponent>()!.Read();
             if (force != null && city.ForceId == force && Commands(officer, city))

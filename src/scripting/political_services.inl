@@ -37,7 +37,7 @@ std::optional<std::int64_t> invoke_political_service(Operation operation, std::u
       return 0;
     std::array<std::byte, 16> header{};
     SIZE_T copied = 0;
-    if (!ReadProcessMemory(GetCurrentProcess(), object, header.data(), header.size(), &copied))
+    if (!s8::platform::windows::read_self(object, header.data(), header.size(), &copied))
       return std::nullopt;
     std::uintptr_t vtable = 0;
     std::uint16_t id = 0;
@@ -69,7 +69,7 @@ std::optional<std::int64_t> invoke_political_service(Operation operation, std::u
     }
   }
 
-  const auto city_id = officer ? identity(city, 0x2689638, 51, 1)
+  const auto city_id = officer ? identity(city, 0x2689638, static_cast<unsigned>(native_max_city_id()), 1)
                                : std::optional<std::uint16_t>(binding.id);
   if (!city_id)
     return static_cast<int>(Status::InvalidBinding);
@@ -93,7 +93,7 @@ std::optional<std::int64_t> invoke_political_service(Operation operation, std::u
       if (district) {
         SIZE_T copied = 0;
         std::array<std::uintptr_t, 2> links{};
-        if (!ReadProcessMemory(GetCurrentProcess(), static_cast<std::byte *>(district) + 0x10,
+        if (!s8::platform::windows::read_self(static_cast<std::byte *>(district) + 0x10,
                                links.data(), sizeof(links), &copied))
           return static_cast<int>(Status::InvalidBinding);
         force = reinterpret_cast<void *>(links[0]);
@@ -101,7 +101,7 @@ std::optional<std::int64_t> invoke_political_service(Operation operation, std::u
         output.flags |= 16;
         // district+20 links the corps commander's PersonData (measured on live DistrictData).
         void *commander = nullptr;
-        if (!ReadProcessMemory(GetCurrentProcess(), static_cast<std::byte *>(district) + 0x20,
+        if (!s8::platform::windows::read_self(static_cast<std::byte *>(district) + 0x20,
                                &commander, sizeof(commander), &copied))
           return static_cast<int>(Status::InvalidBinding);
         if (const auto commander_id = identity(commander, 0x2688548, 5200, 2); commander_id && *commander_id) {

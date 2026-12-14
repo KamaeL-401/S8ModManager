@@ -9,7 +9,7 @@
     <ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" />
     <None Update="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 배포 폴더의 assets 는 종류별 하위 폴더로 나눈다. 코드는 TitleMod.Asset() 이 같은 규칙으로 찾는다. -->
-    <None Update="assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json;assets\technique-*.json;assets\unique-facilities.json;assets\battle-groups.json;assets\battle-group-story.json;assets\rules.json"
+    <None Update="assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json;assets\technique-*.json;assets\unique-facilities.json;assets\battle-groups.json;assets\battle-group-story.json;assets\spouse-stories.json;assets\rules.json;assets\sage-script.json"
           Link="assets\data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\resources\jewel_definitions.json" Link="assets\data\jewel_definitions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\*.g1t;assets\lineage-cost-digit-*.bin;assets\unique-title-art.zip;assets\lineage-battle-badges.zip"
@@ -20,7 +20,7 @@
           Link="assets\textures\city-icons\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="assets\*.mesh;assets\wheel-cell-masks.zip;assets\lineage-ceremony-*.zip"
           Link="assets\models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="assets\wheel-body.*.cso;assets\wheel-*.hlsl;assets\ceremony-mesh.hlsl;assets\reform-*.hlsl;assets\reform-*.cso"
+    <None Update="assets\wheel-body.*.cso;assets\wheel-*.hlsl;assets\ceremony-mesh.hlsl;assets\map-view.hlsl;assets\reform-*.hlsl;assets\reform-*.cso"
           Link="assets\shaders\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <TitleWave Include="assets\lineage-music.wav" Condition="Exists('assets\lineage-music.wav')" />
     <TitleWave Include="assets\title-acquisition.wav" Condition="Exists('assets\title-acquisition.wav')" />
@@ -49,7 +49,7 @@
     <MakeDir Directories="$(BaseIntermediateOutputPath)$(Configuration)" />
     <WriteLinesToFile File="$(BaseIntermediateOutputPath)$(Configuration)\texture-inputs.txt" Lines="@(PungunTexture->'%(FullPath)|%(Link)')" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
   </Target>
-  <Target Name="PackPungunAudio" BeforeTargets="PrepareForBuild;GetCopyToOutputDirectoryItems"
+  <Target Name="PackPungunAudio" Condition="'@(TitleWave)' != ''"  BeforeTargets="PrepareForBuild;GetCopyToOutputDirectoryItems"
           Inputs="%(TitleWave.FullPath);..\..\..\..\tools\title-music\pack_flac.py"
           Outputs="$(BaseIntermediateOutputPath)$(Configuration)\sounds\%(TitleWave.Filename).flac">
     <Exec Command="python &quot;..\..\..\..\tools\title-music\pack_flac.py&quot; &quot;%(TitleWave.FullPath)&quot; &quot;$(BaseIntermediateOutputPath)$(Configuration)\sounds\%(TitleWave.Filename).flac&quot;" />
@@ -58,5 +58,38 @@
           Inputs="$(BaseIntermediateOutputPath)$(Configuration)\texture-inputs.txt;@(PungunTexture);..\..\..\..\tools\scheme-title\pack_textures.py"
           Outputs="$(BaseIntermediateOutputPath)$(Configuration)\pungun-textures.zip">
     <Exec Command="python &quot;..\..\..\..\tools\scheme-title\pack_textures.py&quot; &quot;$(BaseIntermediateOutputPath)$(Configuration)\texture-inputs.txt&quot; &quot;$(BaseIntermediateOutputPath)$(Configuration)\pungun-textures.zip&quot;" />
+  </Target>
+  <PropertyGroup>
+    <ModRoot>$(MSBuildThisFileDirectory)..\..\..\..\</ModRoot>
+    <TravelDataDir Condition="'$(TravelDataDir)' == ''">$(ModRoot)out\wind-travel</TravelDataDir>
+    <CityDll>$(ModRoot)out\x64\$(Configuration)\pungun-components\S8.Pungun.Cities.dll</CityDll>
+    <TravelDll>$(ModRoot)out\wind-travel\S8.Pungun.Travel.dll</TravelDll>
+    <GreetingsDll>$(ModRoot)out\officer-greetings\S8.Pungun.Greetings.dll</GreetingsDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(CityDll);$(TravelDll);$(GreetingsDll);$(ModRoot)src\mods\S8.Pungun.Cities\cities.json;$(ModRoot)src\mods\S8.Pungun.Cities\road-settings.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(ModRoot)src\mods\S8.Pungun.Cities\map\*.g1t;$(ModRoot)src\mods\S8.Pungun.Cities\map\*.json" Link="map\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(TravelDataDir)\travel\*.bin;$(TravelDataDir)\travel\*.mesh;$(TravelDataDir)\travel\*.bc" Link="travel\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(TravelDataDir)\map-test\*" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The expansion only replaces four files from the original 3D bake. -->
+    <None Remove="$(TravelDataDir)\travel\roads.bin;$(TravelDataDir)\map-test\campaign.s8map;$(TravelDataDir)\map-test\roads.layer;$(TravelDataDir)\map-test\roads.grid" />
+    <None Include="$(TravelDataDir)\wind67\travel\roads.bin" Link="travel\roads.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(TravelDataDir)\wind67\map-test\*" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <CitySources Include="$(ModRoot)src\mods\S8.Pungun.Cities\*.cpp;$(ModRoot)src\mods\S8.Pungun.Cities\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\*.inl;$(ModRoot)src\mods\S8.Pungun.Cities\*.vcxproj" />
+    <TravelSources Include="$(ModRoot)src\mods\S8.Pungun.Travel\*.cpp;$(ModRoot)src\mods\S8.Pungun.Travel\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\mid_hook.*;$(ModRoot)src\mods\S8.Pungun.Cities\city_expansion.*;$(ModRoot)tools\wind-travel\build.cmd" />
+    <GreetingSources Include="$(ModRoot)src\mods\S8.Pungun.Greetings\*.cpp;$(ModRoot)src\mods\S8.Pungun.Cities\mid_hook.*;$(ModRoot)src\mods\S8.Pungun.Cities\city_expansion.*;$(ModRoot)docs\design\Wind_Travel_Officer_Greetings_KR.csv;$(ModRoot)tools\wind-travel\build-greetings.py" />
+  </ItemGroup>
+  <Target Name="BuildPungunCities" BeforeTargets="PrepareForBuild" Inputs="@(CitySources);$(ModRoot)tools\wind-travel\build-cities.cmd" Outputs="$(CityDll)">
+    <Exec Command="&quot;$(ModRoot)tools\wind-travel\build-cities.cmd&quot; $(Configuration)" />
+  </Target>
+  <Target Name="BuildPungunTravel" BeforeTargets="PrepareForBuild" Inputs="@(TravelSources)" Outputs="$(TravelDll)">
+    <Exec Command="&quot;$(ModRoot)tools\wind-travel\build.cmd&quot;" />
+  </Target>
+  <Target Name="BuildPungunGreetings" BeforeTargets="PrepareForBuild" Inputs="@(GreetingSources)" Outputs="$(GreetingsDll)">
+    <Exec Command="python &quot;$(ModRoot)tools\wind-travel\build-greetings.py&quot;" />
+  </Target>
+  <Target Name="CheckTravelData" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(TravelDataDir)\wind67\travel\roads.bin') Or !Exists('$(TravelDataDir)\wind67\map-test\campaign.s8map') Or !Exists('$(TravelDataDir)\wind67\map-test\roads.layer') Or !Exists('$(TravelDataDir)\wind67\map-test\roads.grid')" Text="Build the 67-city map with python tools/wind-travel/expand67.py first." />
+    <Error Condition="!Exists('$(TravelDataDir)\map-test\campaign.s8map') Or !Exists('$(TravelDataDir)\travel\roads.bin') Or !Exists('$(TravelDataDir)\travel\field.bin')" Text="TravelDataDir must contain the prepared map-test and travel assets." />
   </Target>
 </Project>

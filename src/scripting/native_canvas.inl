@@ -73,6 +73,9 @@ struct NativeCanvas {
     int end_image = -1;
   };
   std::vector<Move> moves;
+  // 외출 지도의 사물을 따라다니는 칸: 무엇(TravelPlace), 그 자리에서 떨어진 거리.
+  struct Tracked { int node, what, dx, dy; };
+  std::vector<Tracked> tracked;
 };
 
 // 시작 화면 메뉴 배치의 가상 함수 표(시작 화면에서 초점을 쥔 배치).
@@ -137,6 +140,16 @@ bool set_canvas_image(NativeCanvas &canvas, int node, int image, const char *ani
   return true;
 }
 
+// 게임의 전체 화면이 위에 떠 있는 동안 지도 판을 감춘다.
+extern "C" __declspec(dllexport) void S8ShowControlledMap(bool visible) {
+  if (!map_view_output.load() || !native_canvas || native_canvas->retired != std::chrono::steady_clock::time_point{})
+    return;
+  void *layout = native_canvas->layout.data();
+  reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(native_field<void *>(layout, 0xA0), visible);
+  // 감춘 판도 마우스를 가로채므로 누름 영역까지 줄인다.
+  native_field<int>(layout, 0x28) = visible ? 1920 : 1;
+  native_field<int>(layout, 0x2C) = visible ? 1080 : 1;
+}
 void show_game_cursor(bool show);
 void retire_native_canvas() {
   auto &canvas = *native_canvas;
@@ -149,6 +162,8 @@ void retire_native_canvas() {
   clear_reform_ink();
   title_wheel_output.store(nullptr);
   title_ceremony_output.store(nullptr);
+  if(auto map=map_view_output.exchange(nullptr);map && map->controller.frame)
+    map_result.store(map->done.load()==1?1:-1);
   if (canvas.effect) {
     title_particle_output.store(nullptr);
     const auto offset = native_field<void *>(canvas.effect, 0x10) ? 0x1635FC0 : 0x16350E0;
@@ -163,6 +178,16 @@ void retire_native_canvas() {
   if (std::exchange(canvas.pad_cursor_shown, false))
     show_game_cursor(false);
   canvas.retired = std::chrono::steady_clock::now();
+}
+
+// 외출 중에 저장을 불러오거나 시작 화면으로 나가면 지도 판만 남는다. 그때 걷는다.
+extern "C" __declspec(dllexport) void S8StopControlledMap() {
+  if (!map_view_output.load() || !native_canvas ||
+      native_canvas->retired != std::chrono::steady_clock::time_point{})
+    return;
+  const int owner = native_canvas->owner;
+  retire_native_canvas();
+  dispatch_mod_event(scripting::Event::Closing, owner, -1);
 }
 
 // 화면 누름 처리에서 대화창(일람표 등)을 열 수 있게, 메뉴 누름(native_menus.inl)처럼 대화창 원천을 싣고
@@ -298,6 +323,36 @@ void update_native_canvas(void *city_layout) {
 
   if (canvas.number_open || canvas.backdrop)
     return;
+  if(auto map=map_view_output.load();map && map->done.load()){
+    dispatch_mod_event(scripting::Event::Click,canvas.owner,-2);
+    return;
+  }
+  if (auto map = map_view_output.load(); map && map->controller.place) {
+    if (map->controller.command) {
+      const int change=map->controller.command(FareHudChange,0);
+      if(change==1 || change==2)
+        dispatch_mod_event(scripting::Event::Click,canvas.owner,change==1?-4:-5);
+    }
+    for (const auto &item : canvas.tracked) {
+      auto &node = canvas.nodes[item.node];
+      int x{}, y{};
+      const bool shown = canvas.page != 2 && map->controller.place(item.what, &x, &y);
+      if (shown) {
+        node.x = x + item.dx;
+        node.y = y + item.dy;
+        reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
+            node.pane, static_cast<float>(node.x), static_cast<float>(node.y));
+      }
+      if (shown == node.hidden) {
+        node.hidden = !shown;
+        reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(node.pane, shown);
+      }
+    }
+    if (map->arrived.exchange(false)) {
+      dispatch_mod_event(scripting::Event::Click, canvas.owner, -3);
+      return;
+    }
+  }
   if (!canvas.moves.empty()) {
     const auto now = std::chrono::steady_clock::now();
     for (auto &move : canvas.moves) {
@@ -337,8 +392,13 @@ void update_native_canvas(void *city_layout) {
           native_field<void *>(canvas.layout.data(), 0xA0), focused);
       canvas.passive_shown = focused;
     }
+  } else if (const auto map = map_view_output.load();
+             map && map->controller.command && map->controller.command(GameWindow, 0)) {
+    // 외출 지도 위에 게임이 연 창(의뢰 목록, 상단 단추의 화면)은 초점을 가져가지 않는 것도 있다.
+    canvas.dialog_above = true;
+    return;
   } else if (canvas.transition != NativeCanvas::Transition::Leaving &&
-             native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data()) {
+             ((map && canvas.dialog_above) || native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data())) {
     // 우리 대화창(일람표 등)이 위에 뜨면 초점이 그리로 가지만 화면은 남긴다. 닫히면 단추를 뗀 뒤 초점을 돌려준다.
     if (!native_ui_session.frames.empty()) {
       canvas.dialog_above = true;
@@ -490,6 +550,18 @@ void update_native_canvas(void *city_layout) {
     move_pad_cursor(canvas, x, y);
   else if (!game_cursor(x, y))
     return;
+  if (auto map = map_view_output.load(); map && map->controller.pick) {
+    const bool inside = x >= 0 && x < 1920 && y >= 0 && y < 1080;
+    map->cursor.store(inside ? int(x) | (int(y) << 16) : -1);
+    const bool on_button = std::any_of(canvas.nodes.begin(), canvas.nodes.end(), [&](const auto &node) {
+      return !node.hidden && node.action >= 0 && (node.page < 0 || node.page == canvas.page) && x >= node.x &&
+             x < node.x + node.width && y >= node.y && y < node.y + node.height;
+    });
+    if (click && inside && canvas.page == 0 && !on_button) {
+      dispatch_canvas_click(canvas.owner, map->controller.pick(int(x), int(y)) ? 2 : 3);
+      return;
+    }
+  }
   if (!canvas.moving_hits.empty()) {
     const int offset = static_cast<int>(std::lround((960 - std::clamp<std::int64_t>(x, 0, 1920)) * 0.015));
     const int lift = static_cast<int>(std::lround(
@@ -572,9 +644,27 @@ void reserve_canvas_nodes(void *layout) {
     reinterpret_cast<void (*)(void *, std::size_t)>(table[0x60 / 8])(nodes, count + margin - capacity);
 }
 
+// 전역 지방이라 외출을 막는지. 성문 메뉴를 만들 때 모드에 묻고(OutingBlockQuery), 마우스 올림·누름은 이 값을 쓴다.
+bool outing_blocked_by_campaign = false;
+
 std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *data, std::uint32_t bytes) {
   if (!target || target > INT_MAX)
     return -1;
+  // 46 = OutingBlockQuery 의 답: 외출을 막는다(int 1) / 연다(0). 화면이 없어도 된다.
+  if (command == 46) {
+    if (!data || bytes != sizeof(int))
+      return -1;
+    outing_blocked_by_campaign = *static_cast<const int *>(data) != 0;
+    return 0;
+  }
+  // 45 = 외출 지도 자원을 미리 만들어 두라는 부탁(지도 파일 경로, UTF-16, 끝 0 포함). 화면이 없어도 된다.
+  if (command == 45) {
+    if (!data || bytes < 2 * sizeof(wchar_t) || bytes % sizeof(wchar_t) ||
+        static_cast<const wchar_t *>(data)[bytes / sizeof(wchar_t) - 1])
+      return -1;
+    request_map_prepare(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t) - 1));
+    return 0;
+  }
   if (command == 0) {
     if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) < 1 ||
                             *static_cast<int *>(data) > 6))
@@ -765,7 +855,12 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     struct Spec { int x, y, width, height, page, action, image, font, palette; };
     if (!data || bytes < sizeof(Spec))
       return -1;
-    const auto &spec = *static_cast<const Spec *>(data);
+    auto spec = *static_cast<const Spec *>(data);
+    // 글자 크기에 더한 이 값은 칸 한가운데 맞춤이다(없으면 왼쪽 위).
+    constexpr int centered_text = 0x100;
+    const bool centered = spec.image < 0 && spec.font >= 0 && (spec.font & centered_text);
+    if (centered)
+      spec.font &= ~centered_text;
     // 시차 칸은 좌우로 움직이므로 가장자리가 비지 않게 화면 양옆으로 parallax_margin 까지 넘칠 수 있다.
     const int margin = command == 36 ? parallax_margin : 0;
     if (spec.x < -margin || spec.y < 0 || spec.width < 1 || spec.height < 1 ||
@@ -803,7 +898,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
       if (!node)
         return -8;
       reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(
-          node, (static_cast<std::uint64_t>(spec.font) << 25) | 1);
+          node, (static_cast<std::uint64_t>(spec.font) << 25) | (centered ? 0x10 : 1));
       reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(node, spec.palette);
     }
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
@@ -1104,6 +1199,53 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     }
     return start_title_ceremony(textures, parts[0], parts[1], parts[2]) ? 1 : 0;
   }
+  // 40 = 지도 렌더 시험 시작: 표식 그림, 셰이더 둘, 지도 파일 경로(UTF-16, 끝 0 포함). 0 이면 성공, 아니면 실패 단계.
+  if (command == 40) {
+    std::array<std::uint32_t, 4> request;
+    if (!data || bytes < sizeof(request))
+      return -1;
+    std::memcpy(request.data(), data, sizeof(request));
+    const auto [image, vertex_bytes, pixel_bytes, path_bytes] = request;
+    const std::uint64_t total = sizeof(request) + std::uint64_t{vertex_bytes} + pixel_bytes + path_bytes;
+    if (image >= canvas.images.size() || total != bytes || path_bytes < 2 * sizeof(wchar_t) ||
+        path_bytes % sizeof(wchar_t))
+      return -1;
+    const auto *payload = static_cast<const std::byte *>(data) + sizeof(request);
+    std::wstring path(path_bytes / sizeof(wchar_t) - 1, L' ');
+    std::memcpy(path.data(), payload + vertex_bytes + pixel_bytes, path.size() * sizeof(wchar_t));
+    auto *texture = native_field<void *>(canvas.images[image].atlas, 0x28);
+    return texture ? start_map_view(texture, path.c_str(), {payload, vertex_bytes}, {payload + vertex_bytes, pixel_bytes})
+                   : -1;
+  }
+  if (command == 42 && data && bytes == sizeof(int)) {
+    const auto map = map_view_output.load();
+    return map && map->controller.answer && map->controller.answer(*reinterpret_cast<const int*>(data) != 0);
+  }
+  // 43 = 외출 지도에 시키거나 묻기(TravelCommand, 값).
+  if (command == 43 && data && bytes == 2 * sizeof(int)) {
+    const auto *request = static_cast<const int *>(data);
+    const auto map = map_view_output.load();
+    const int answer = map && map->controller.command ? map->controller.command(request[0], request[1]) : 0;
+    // 게임 창이 떠 있는 동안 갱신이 안 불려도, 닫힌 뒤 화면이 초점을 되찾게 한다.
+    if (request[0] == Requests && answer > 0)
+      canvas.dialog_above = true;
+    return answer;
+  }
+  // 44 = 칸이 외출 지도의 사물을 따라다니게 한다(칸, TravelPlace, 떨어진 거리).
+  if (command == 44) {
+    if (!data || bytes != sizeof(NativeCanvas::Tracked))
+      return -1;
+    const auto &item = *static_cast<const NativeCanvas::Tracked *>(data);
+    if (item.node < 0 || static_cast<std::size_t>(item.node) >= canvas.nodes.size())
+      return -1;
+    canvas.tracked.push_back(item);
+    return 0;
+  }
+  // 41 = 지도 렌더의 평균 프레임 간격(마이크로초).
+  if (command == 41) {
+    const auto map = map_view_output.load();
+    return map ? map->frame_microseconds.load(std::memory_order_relaxed) : -1;
+  }
   if (command == 30) {
     const auto ceremony = title_ceremony_output.load();
     if (!ceremony)
@@ -1347,6 +1489,55 @@ void push_council_guard() {
   council_guard = state;
   hide_council_menu_under_canvas(true);
   leave_council_step_under_canvas(true);
+}
+
+// 도시 사건 보류(HoldCityEvents): 모드가 도시 화면에서 이어 띄우는 창들(전역 연출 → 대사 → 전역 대응 →
+// 진영 지도) 사이에 도시 상태가 다시 맨 위가 되면 원작 도시 사건이 끼어들어 다음 창을 밀어낸다(12-12,
+// 전역 대응 뒤 회유 사건이 돌고 진영 지도가 안 뜸). 평정 가림과 같은 대기 상태를 도시 상태 위에 얹어 둔다.
+// 모드 창의 상태는 그 위에 쌓인다. 풀면 대기 상태가 맨 위가 될 때 스스로 빠진다.
+std::array<std::uintptr_t, 21> city_hold_methods{};
+void *city_hold = nullptr;
+std::atomic<bool> city_hold_wanted{false};
+
+void city_hold_update(void *self) {
+  if (city_hold_wanted.load(std::memory_order_acquire))
+    return;
+  void *manager = state_manager();
+  const auto count = native_field<std::size_t>(manager, 0x10);
+  if (!count || native_field<void **>(manager, 0x20)[count - 1] != self)
+    return;
+  // 지도가 닫히는 프레임에 한 빼기 요청은 받아들여지지 않고 대기 상태가 남아 도시가 멈췄다(12-12). 그래서 빠질 때까지
+  // (city_hold_exit 가 비울 때까지) 대기열이 빌 때마다 다시 요청한다. 대기열이 차 있으면 겹쳐 빼지 않게 기다린다.
+  if (city_hold == self && native_field<std::size_t>(manager, 0x30) == 0)
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0xF150)(manager);
+}
+
+void city_hold_exit(void *self) {
+  if (city_hold == self)
+    city_hold = nullptr;
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0xD90D0)(self);
+}
+
+// 게임 논리 스레드(모드 처리기 안)에서 부른다.
+void push_city_hold() {
+  city_hold_wanted.store(true, std::memory_order_release);
+  if (city_hold)
+    return;
+  const auto *original = reinterpret_cast<const std::uintptr_t *>(native_ui_module + 0x268EEF0);
+  std::copy_n(original - 1, city_hold_methods.size(), city_hold_methods.begin());
+  city_hold_methods[1 + 3] = reinterpret_cast<std::uintptr_t>(&city_hold_exit);
+  city_hold_methods[1 + 6] = reinterpret_cast<std::uintptr_t>(&city_hold_update);
+  void *manager = state_manager();
+  std::uint64_t forever = ~std::uint64_t{} >> 1;
+  alignas(16) std::array<void *, 8> no_callback{};
+  reinterpret_cast<void (*)(void *, void *, void *, void *)>(native_ui_module + 0x5B3DD0)(
+      manager, nullptr, &forever, no_callback.data());
+  const auto queued = native_field<std::size_t>(manager, 0x30);
+  if (!queued)
+    return;
+  void *state = native_field<void *>(native_field<std::byte *>(manager, 0x40) + (queued - 1) * 16, 8);
+  native_field<const std::uintptr_t *>(state, 0) = city_hold_methods.data() + 1;
+  city_hold = state;
 }
 
 // The overlay over one of our dialogs has no layout of the city or the title to drive it: the dialog's own

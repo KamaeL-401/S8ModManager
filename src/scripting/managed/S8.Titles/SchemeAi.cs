@@ -96,15 +96,15 @@ public static class SchemeAi
         return option.Scheme switch
         {
             SchemeEffects.Heal => self.Wounded >= woundedMinimum ? 80 + Math.Min(self.Wounded / 1000, 20) : 0,
-            SchemeEffects.Wealth => self.GoldShort ? 60 : 20,
-            SchemeEffects.Granary => self.GrainShort ? 65 : 15,
+            SchemeEffects.Wealth => self.GoldShort ? 60 : 0,
+            SchemeEffects.Granary => self.GrainShort ? 65 : 0,
             SchemeEffects.Seal => target is null ? 0
                 : self.HarmedBy.Contains(target.Force) ? 85
                 : target.Stock >= 3 && MaySeal(force, month) ? 35 : 0,
             SchemeEffects.Poison => target is not null && target.Wounded >= woundedMinimum
                 ? 55 + Math.Min(target.Wounded / 1000, 25) + (focused ? 10 : 0) : 0,
             SchemeEffects.Plunder => 30 + 5 * option.RegionCities + (focused ? 20 : 0) + hostility / 5,
-            SchemeEffects.Rabble => (threatening ? 70 : focused ? 40 : 25) + hostility / 10,
+            SchemeEffects.Rabble => threatening || focused ? (threatening ? 70 : 40) + hostility / 10 : 0,
             SchemeOperations.Alienation => 40 + 3 * option.Officers + (focused ? 20 : 0) + hostility / 10,
             _ => 0,
         };
@@ -170,6 +170,25 @@ public static class SchemeAi
         SchemeWorkshop.ReservedStock(state, force, scheme) +
         projects.Count(project => project.Force == force && project.Prepare && project.Target == scheme);
 
+    // 세력 전체의 비축 목표. targets에는 동맹·연합을 제외한 접경 세력만 들어온다.
+    public static int StockGoal(string scheme, bool guard, ForceOutlook self, IReadOnlyList<TargetOutlook> targets,
+        int woundedMinimum)
+    {
+        if (scheme == SchemeEffects.Wealth)
+            return self.GoldShort ? 1 : 0;
+        if (scheme == SchemeEffects.Granary)
+            return self.GrainShort ? 1 : 0;
+        if (scheme == SchemeEffects.Heal)
+            return self.Wounded >= woundedMinimum ? 1 : 0;
+        if (scheme == SchemeEffects.Poison)
+            return targets.Any(target => target.Wounded >= woundedMinimum) ? 1 : 0;
+        if (targets.Count == 0)
+            return 0;
+        if ((guard || SchemeEffects.BeforeBattle(scheme)) && targets.Any(target => target.TheirBorder > target.OurBorder))
+            return 2;
+        return 1;
+    }
+
     // AI 의 준비 연구를 달마다 다시 짠다. 이미 있는 준비 목표는 장수를 새로 맞추고(도시를 잃었거나 맡을 장수가
     // 없으면 거둔다), 재고를 만드는 도시가 MaxProducingCities 에 못 미치면 남는 도시에 order 순으로 재고가 빈
     // 비책의 준비를 맡긴다. 장수는 다른 연구·공방 작업을 맡지 않은 기여 큰 장수(정원만큼)다.
@@ -181,7 +200,16 @@ public static class SchemeAi
         var jobOfficers = schemes.Jobs.Select(job => job.Officer).ToHashSet();
         bool Mine(ResearchProject project) =>
             project.Force == force && project.Prepare && project.Track != ResearchTrack.Technique;
-        var projects = research.Projects.Where(project => !Mine(project) || byCity.ContainsKey(project.City)).ToList();
+        // 이미 비용을 치른 공방 작업을 먼저 세고, 남은 자리에는 가장 많이 진척된 준비 연구부터 남긴다.
+        var limits = order.ToDictionary(scheme => scheme.Id, limit);
+        var retained = research.Projects.Where(project => Mine(project) && byCity.ContainsKey(project.City) &&
+                byCity[project.City].Researchers.Count > 0)
+            .GroupBy(project => project.Target)
+            .SelectMany(group => group.OrderByDescending(project => (double)project.Points / Math.Max(1, project.Goal))
+                .ThenBy(project => project.City)
+                .Take(limits.GetValueOrDefault(group.Key) - SchemeWorkshop.ReservedStock(schemes, force, group.Key)))
+            .ToHashSet();
+        var projects = research.Projects.Where(project => !Mine(project) || retained.Contains(project)).ToList();
         ushort[] Pick(ushort city, ResearchProject self)
         {
             var busy = projects.Where(project => project != self).SelectMany(project => project.Officers).ToHashSet();
@@ -204,7 +232,7 @@ public static class SchemeAi
             if (SchemeWorkshop.CheckProducingCity(producing, city.City) is not null)
                 break;
             var scheme = order.FirstOrDefault(each => SchemeWorkshop.Knows(schemes, force, each.Id) &&
-                ReservedWithResearch(schemes, projects, force, each.Id) < limit(each) &&
+                ReservedWithResearch(schemes, projects, force, each.Id) < limits[each.Id] &&
                 SchemeResearch.Find(new ResearchState(projects), force, city.City, track(each)) is null);
             if (scheme is null)
                 break;
@@ -229,10 +257,18 @@ public static class SchemeAi
     // producing 은 재고를 만드는 도시(SchemeWorkshop.ProducingCities)다. reserved 는 준비 연구까지 친 예약 재고로,
     // 아는데 예약까지 바닥난 비책의 준비가 맨 먼저다(배워 놓고 못 쓰는 일이 없게).
     public static PlannedWork? PlanWork(SchemeState state, IReadOnlyList<SchemeDefinition> schemes,
-        IReadOnlyList<WorkContext> cities, IReadOnlySet<ushort>? producing = null, Func<string, int>? reserved = null)
+        IReadOnlyList<WorkContext> cities, IReadOnlySet<ushort>? producing = null, Func<string, int>? reserved = null,
+        Func<SchemeDefinition, int>? stockGoal = null)
     {
+        if (cities.Count == 0)
+            return null;
+        byte force = cities[0].Force;
+        int Reserved(string id) => reserved?.Invoke(id) ?? SchemeWorkshop.ReservedStock(state, force, id);
         PlannedWork? Try(SchemeDefinition scheme, SchemeWorkKind kind)
         {
+            if (kind == SchemeWorkKind.Prepare &&
+                Reserved(scheme.Id) >= (stockGoal?.Invoke(scheme) ?? Math.Min(1, scheme.StockLimit + cities[0].StockBonus)))
+                return null;
             var cost = SchemeWorkshop.CostOf(scheme, kind);
             return cities
                 .Where(context => context.CityGold >= (long)cost.Gold * GoldReserveFactor &&
@@ -240,19 +276,12 @@ public static class SchemeAi
                 .OrderByDescending(context => context.CityGold).ThenBy(context => context.City)
                 .Select(context => new PlannedWork(scheme, kind, context)).FirstOrDefault();
         }
-        if (cities.Count > 0)
-        {
-            byte force = cities[0].Force;
-            foreach (var scheme in schemes.Where(scheme => SchemeWorkshop.Knows(state, force, scheme.Id) &&
-                         (reserved?.Invoke(scheme.Id) ?? SchemeWorkshop.ReservedStock(state, force, scheme.Id)) == 0))
-                if (Try(scheme, SchemeWorkKind.Prepare) is { } empty)
-                    return empty;
-        }
+        foreach (var scheme in schemes.Where(scheme => SchemeWorkshop.Knows(state, force, scheme.Id) && Reserved(scheme.Id) == 0))
+            if (Try(scheme, SchemeWorkKind.Prepare) is { } empty)
+                return empty;
         foreach (var scheme in schemes)
             foreach (var kind in new[] { SchemeWorkKind.Research, SchemeWorkKind.Prepare })
-                if ((kind == SchemeWorkKind.Research || reserved is null ||
-                     reserved(scheme.Id) < scheme.StockLimit + cities.FirstOrDefault().StockBonus) &&
-                    Try(scheme, kind) is { } plan)
+                if (Try(scheme, kind) is { } plan)
                     return plan;
         return null;
     }

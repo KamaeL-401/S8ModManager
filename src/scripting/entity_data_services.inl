@@ -1,3 +1,5 @@
+#include "relation_services.inl"
+
 // Included after world entity resolution. Requests use IDs and a session,
 // never a caller-supplied object pointer or function address.
 std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std::uint64_t target,
@@ -18,7 +20,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
   const auto request = *static_cast<const Request *>(data);
   const bool reading = operation == Operation::ReadEntityValue;
   const bool adding = operation == Operation::AddEntityValue;
-  if (!request.session || request.session > INT64_MAX || request.kind > 18 ||
+  if (!request.session || request.session > INT64_MAX || request.kind > 23 ||
       (reading && request.value != 0) ||
       (adding && (request.value < INT32_MIN || request.value > INT32_MAX)) ||
       (!reading && !adding && (request.value < 0 || request.value > UINT32_MAX)))
@@ -154,7 +156,27 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
       return static_cast<int>(Status::InvalidApi);
     break;
   case 18: // Whether this city's force stands with the force owning city `index` (ai_allied: one force, ally or coalition). Read only.
-    if (!reading || index < 1 || index > 51)
+    if (!reading || index < 1 || index > native_max_city_id())
+      return static_cast<int>(Status::InvalidApi);
+    break;
+  case 19: // 친밀 toward officer `index`, written as 친밀 + 30 (relation_services.inl).
+    maximum = 130;
+    break;
+  case 20: // 의형제 1 / 배우자 2 / 원수 3 with officer `index`; a write bonds 1 or 2, +0x100 with the game's notice
+           // and scene (relation_services.inl).
+    if (!reading && (request.value & 0xFF) != 1 && (request.value & 0xFF) != 2 || (request.value & ~0x1FFu) != 0)
+      return static_cast<int>(Status::InvalidApi);
+    break;
+  case 21: // How many relations of kind `index` (1..3) this officer has. Read only.
+    if (!reading || index < 1 || index > 3)
+      return static_cast<int>(Status::InvalidApi);
+    break;
+  case 22: // 성별: 0 male. Read only.
+    if (!reading || index)
+      return static_cast<int>(Status::InvalidApi);
+    break;
+  case 23: // 1 when this city's 시설 9 is the protagonist's 자택 (0x17ABB60), 0 when it is an inn (여관). Read only.
+    if (!reading || index)
       return static_cast<int>(Status::InvalidApi);
     break;
   case 11: // Adjacent city link 0..5 (CityData +20, see ai_services.inl); 0 when empty.
@@ -170,13 +192,19 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
 
   WorldEntityBinding binding{};
   const auto status = invoke_world_service(request.kind == 7 || request.kind == 8 || request.kind == 11 || request.kind == 13 ||
-                                               request.kind == 18
+                                               request.kind == 18 || request.kind == 23
                                                ? Operation::ResolveCity : Operation::ResolveOfficer,
                                            target, static_cast<std::int64_t>(request.session), &binding, sizeof(binding));
   if (*status <= 0)
     return *status == 0 ? static_cast<int>(Status::InvalidBinding) : *status;
   auto *record = reinterpret_cast<void *>(binding.memory.address);
   const auto value = static_cast<unsigned>(request.value);
+
+  if (request.kind == 23)
+    return reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x17ABB60)(record) ? 1 : 0;
+
+  if (const auto relation = relation_entity_value(request.kind, index, reading, value, request.session, record))
+    return *relation;
 
   if (request.kind == 0 || request.kind == 4 || request.kind == 5) {
     const auto getter = native_ui_module + (request.kind == 0 ? 0x17118D0 : request.kind == 4 ? 0x1713280 : 0x1713150);
@@ -199,7 +227,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     auto *personality = reinterpret_cast<void *(*)(void *, unsigned)>(native_ui_module + 0x1711920)(record, index);
     std::uint16_t id = 0;
     SIZE_T copied = 0;
-    if (personality && !ReadProcessMemory(GetCurrentProcess(), static_cast<std::byte *>(personality) + 8,
+    if (personality && !s8::platform::windows::read_self(static_cast<std::byte *>(personality) + 8,
                                         &id, sizeof(id), &copied))
       return static_cast<int>(Status::InvalidBinding);
     return id;
@@ -219,7 +247,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
 
   if (request.kind == 18) {
     void *world = ai_world();
-    void *other = world ? native_field<void *>(world, 0x546808 + static_cast<std::size_t>(index) * 8) : nullptr;
+    void *other = world ? native_field<void *>(world, native_city_offset() + static_cast<std::size_t>(index) * 8) : nullptr;
     void *ours = ai_force_of(record), *theirs = other ? ai_force_of(other) : nullptr;
     return ours && theirs && ai_allied(ours, theirs) ? 1 : 0;
   }

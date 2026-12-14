@@ -7,10 +7,11 @@ background music stream file. TitleEngineSound.cs reads the table at the start
 count from the table's start). Track numbers are TitleEngineSound's constants.
 
   python build_append.py <13PK pk/bgm/BGM67.g1l> <title-acquisition.wav> <12PK SND/BGM/Common/BGM01.kvs> <out>
-  python build_append.py --extend <existing bgm.append> <audio> <out>
+  python build_append.py --extend <existing bgm.append> <audio> <out> [loudness]
 
---extend keeps the existing tracks as they are and adds one looping track
-(the 13PK source of track 0 is not needed). Needs ffmpeg (libvorbis) on PATH.
+--extend keeps the existing tracks as they are and adds one looping track,
+brought to the loudness of the game's own tracks (the 13PK source of track 0 is
+not needed). Needs ffmpeg (libvorbis) on PATH.
 The original technique KVS carries the loop point. A replacement supplied as
 plain audio loops from its beginning.
 """
@@ -23,6 +24,7 @@ from pathlib import Path
 MAGIC = b"S8TM"
 CHANNEL_MASK = 3
 NO_LOOP = 0xFFFFFFFF
+GAME_LOUDNESS = -14.0  # LUFS. The game's tracks measure about -13 to -15.5.
 
 
 def ogg_samples(ogg: bytes) -> int:
@@ -73,10 +75,17 @@ def write_append(tracks: list[tuple[bytes, int]], out: Path) -> None:
     print(f"{out}: {out.stat().st_size} bytes, tracks {[(len(o), l) for o, l in tracks]}")
 
 
-def ogg_from_wav(path: Path) -> bytes:
+def game_level(path: Path, target: float) -> str:
+    report = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
+                            check=True, capture_output=True, text=True, encoding="utf-8").stderr
+    loudness = float(report.rsplit("I:", 1)[1].split()[0])
+    return f"volume={target - loudness:.2f}dB,alimiter=limit=0.95:level=disabled"
+
+
+def ogg_from_wav(path: Path, filters: str = "anull") -> bytes:
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "out.ogg"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-c:a", "libvorbis", "-q:a", "6",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-af", filters, "-c:a", "libvorbis", "-q:a", "6",
                         "-ar", "48000", "-ac", "2", str(out)], check=True)
         return out.read_bytes()
 
@@ -84,7 +93,8 @@ def ogg_from_wav(path: Path) -> bytes:
 def main() -> None:
     if sys.argv[1] == "--extend":
         existing, audio, out = (Path(arg) for arg in sys.argv[2:5])
-        write_append(tracks_from_append(existing) + [(ogg_from_wav(audio), 0)], out)
+        target = float(sys.argv[5]) if len(sys.argv) > 5 else GAME_LOUDNESS
+        write_append(tracks_from_append(existing) + [(ogg_from_wav(audio, game_level(audio, target)), 0)], out)
         return
     g1l, wav, technique, out = (Path(arg) for arg in sys.argv[1:5])
     technique_track = (music_from_kovs(technique) if technique.suffix.lower() == ".kvs"

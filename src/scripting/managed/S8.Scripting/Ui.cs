@@ -72,6 +72,12 @@ public sealed class UiScene : IDisposable
 
     internal static bool Route(ScriptEvent kind, int owner, int value, object mod)
     {
+        // Only DialogComponent events use a dialog ID. World events reuse owner
+        // for unrelated IDs (e.g. a chronicle group can equal a live dialog ID).
+        if (kind is not (ScriptEvent.Select or ScriptEvent.Click or ScriptEvent.Closing or
+            ScriptEvent.Resume or ScriptEvent.TextInput or ScriptEvent.TreeClick or
+            ScriptEvent.NumberInput or ScriptEvent.TabChanged or ScriptEvent.RowHovered))
+            return false;
         if (!owners.TryGetValue(owner, out var entry) || !ReferenceEquals(entry.Mod, mod))
             return false;
         entry.Scene.Dispatch(kind, owner, value);
@@ -140,6 +146,9 @@ public sealed unsafe class DialogComponent : Component
     // DialogSpec.Padding bit 8 marks a session-owned message or confirmed list.
     private const int OwnedEventPage = 1 << 8;
     internal bool OwnedByEvent { get; set; }
+    private const int ViewOnlyPage = 1 << 9;
+    // List dialogs: a read-only table with only the confirm button; no row needs choosing.
+    public bool ViewOnly { get; set; }
     internal void CancelOwnedPage() => Native.Call(Operation.CloseDialog, (ulong)Owner, -1);
 
     public int Owner { get; internal set; }
@@ -222,7 +231,7 @@ public sealed unsafe class DialogComponent : Component
                     Count = rows.Count,
                     // A List of 비책 and 설명, narrower and moved right: room for a picture on its left. Without
                     // the stock column its rows carry two cells, 기간 and 설명.
-                    Padding = OwnedByEvent ? OwnedEventPage : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
+                    Padding = OwnedByEvent ? OwnedEventPage : ViewOnly && kind == DialogKind.List ? ViewOnlyPage : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
                     Selection = selected,
                     SelectionCount = selection.Length
                 };
@@ -262,6 +271,50 @@ public sealed unsafe class DialogComponent : Component
         {
             spec.Labels = pointers;
             Native.Call(Operation.SetDialogTabs, (ulong)Owner, data: &spec, bytes: (uint)sizeof(DialogTabs));
+        }
+    }
+
+    // The same officer list, waited for inside the game's logic thread (a menu action or OnUiClosed), the way
+    // the game's own 교류 asks. Returns the chosen officer's ID, -1 when the player backs out, or null outside
+    // that thread.
+    public static int? ChooseOfficer(IReadOnlyList<ushort> candidates, ushort viewer, string caption)
+    {
+        if (candidates.Count is 0 or > 1000)
+            throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
+        ushort[] ids = candidates.ToArray();
+        fixed (ushort* idPointer = ids)
+        fixed (char* captionPointer = caption)
+        {
+            OfficerChoiceSpec spec = new() { Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer };
+            long result = Native.Call(Operation.ChooseOfficer, argument: 1, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
+            return result >= 0 ? (int)result - 1 : null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OfficerChoiceSpec
+    {
+        public int Owner;
+        public ushort Viewer, Count;
+        public ushort* Ids;
+        public char* Caption;
+    }
+
+    // The game's own officer list (the 교류 picker: faces, tabs, 친밀 and 관계 toward `viewer`). Selected
+    // reports the chosen officer's ID, or -1 when the player backs out, and may open the next dialog;
+    // Closing follows with the same value but cannot open one.
+    public void ShowOfficers(IReadOnlyList<ushort> candidates, ushort viewer, string caption)
+    {
+        if (candidates.Count is 0 or > 1000)
+            throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
+        ushort[] ids = candidates.ToArray();
+        fixed (ushort* idPointer = ids)
+        fixed (char* captionPointer = caption)
+        {
+            OfficerChoiceSpec spec = new() { Owner = Owner, Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer };
+            long status = Native.Call(Operation.ChooseOfficer, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
+            if (status != 0)
+                throw new InvalidOperationException($"The officer list could not open ({status}).");
         }
     }
 

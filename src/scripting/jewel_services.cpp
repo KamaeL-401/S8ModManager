@@ -1,4 +1,5 @@
 #include "native_ui.h"
+#include "../platform/windows/process_memory.h"
 #include "../game/jewel_open.h"
 #include "../game/secondary_jewel_hook.h"
 
@@ -49,7 +50,7 @@ namespace s8::scripting {
     if (command.raw_id) {
       std::uintptr_t game_base = 0;
       SIZE_T copied = 0;
-      if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(module_base() + game_root_rva),
+      if (!s8::platform::windows::read_self(reinterpret_cast<const void *>(module_base() + game_root_rva),
                              &game_base, sizeof(game_base), &copied) ||
           !game_base || !game::set_jewel_open(jewel_open, game_base, command.raw_id, command.open))
         return false;

@@ -120,7 +120,7 @@ public sealed partial class TitleMod
 
         var titles = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
         var lowestCity = new Dictionary<ushort, (CityAdministrationComponent City, CityValue Field, uint Value, uint Limit, uint Gain)>();
-        for (ushort id = 1; id <= 51; id++)
+        for (ushort id = 1; id <= World.MaxCityId; id++)
         {
             if (World.TryGetCity(id) is not { } city ||
                 city.GetComponent<CityAffiliationComponent>()!.Read().LordId is not { } lord ||

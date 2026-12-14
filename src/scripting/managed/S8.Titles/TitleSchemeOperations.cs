@@ -25,9 +25,8 @@ public sealed partial class TitleMod
     {
         if (Directory.Exists(Path.Combine(Context.ModDirectory, "reform-bloom")))
         {
-            int reformMenu = AddMenu(MenuSurface.CouncilMilitary, "기법", OpenCouncilReforms, templateId: 0, insertAfter: 0);
-            // 평정 설명띠에 뜨는 글(마우스를 올리거나 패드로 골랐을 때).
-            SetMenuDisabled(reformMenu, false, "기법 개방서로 세력의 기법을 엽니다.\n연 기법은 세력의 모든 도시와 부대에 효과를 냅니다.");
+            reformCouncilMenu = AddMenu(MenuSurface.CouncilMilitary, "기법", OpenCouncilReforms, templateId: 0, insertAfter: 0);
+            RefreshReformCouncilMenu();
         }
         schemeListMenu = AddMenu(MenuSurface.CouncilPlot, "비책", OpenSchemeList, templateId: 0, insertAfter: 0);
         RegisterConstruction();
@@ -55,6 +54,15 @@ public sealed partial class TitleMod
     // 게임 날짜를 읽는다. 이때 0 을 쓰면 그달에 건 기간 비책의 만료가 0 에서 세어져 다음 달에 바로 지워진다.
     private int SchemeMonth() => World.SaveData.Get<int?>(SchemeMonthKey) ??
         (World.Date is { } date ? SchemeOperations.MonthIndex(date.Year, date.Month) : 0);
+
+    private int reformCouncilMenu;
+
+    // 평정 설명띠에 뜨는 글(마우스를 올리거나 패드로 골랐을 때).
+    private void RefreshReformCouncilMenu()
+    {
+        if (reformCouncilMenu != 0)
+            SetMenuDisabled(reformCouncilMenu, false, "기법 개방서로 세력의 기법을 엽니다.\n연 기법은 세력의 모든 도시와 부대에 효과를 냅니다.");
+    }
 
     // 비책은 한 달에 한 번이다. 이번 달에 이미 썼으면 「비책」 칸을 꺼 둔다(다음 달에 다시 켜진다).
     // 글은 평정 설명띠에 뜬다(마우스를 올리거나 패드로 골랐을 때).
@@ -361,8 +369,9 @@ public sealed partial class TitleMod
     private void PresentAlienation(WorkContext context, ushort baseCity, byte targetForce,
         IReadOnlyList<RegionCity> region, int counterIntelligence)
     {
-        EventEffects.Say(World, MessengerOfficer,
-            $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
+        if (ShowSchemeReport(context.Force, targetForce))
+            EventEffects.Say(World, MessengerOfficer,
+                $"큰일입니다! {ForceName(context.Force)}의 {OfficerName(context.Officer)}이(가) " +
             $"{CityName(baseCity)} 일대에 이간지책을 걸어 왔습니다.");
 
         int month = SchemeMonth();
@@ -430,7 +439,7 @@ public sealed partial class TitleMod
             FinishIncoming(context, baseCity, targetForce, region, counter, counterIntelligence);
         }
         counterAsking = World.Confirm(
-            $"대응 방책 「내부 단속」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})", Answer);
+            $"{ForceName(context.Force)}의 이간지책에 대응해 「내부 단속」을 발동하시겠습니까?\n(막을 확률 {chance}%, 재고 {stock}→{stock - 1})", Answer);
         if (!counterAsking)
             Answer(true);
     }
@@ -467,6 +476,8 @@ public sealed partial class TitleMod
     private void PresentOutcome(WorkContext context, byte targetForce, IReadOnlyList<RegionCity> region,
         (AlienationResult Result, List<string> Lowered) outcome)
     {
+        if (!ShowSchemeReport(context.Force, targetForce))
+            return;
         SetSchemeEffects();
         // 내부 단속에 막히면 폭풍은 연출과 함께 걷히고, 막히지 않으면 지도가 뜰 때까지 이어진다.
         // 플레이어가 건 것은 평정 「계략」 메뉴에서 연 것이라, 연출과 지도 위에 그 메뉴가 겹치지 않게 숨긴다.
@@ -503,17 +514,29 @@ public sealed partial class TitleMod
             region, month, seed, counter, counterIntelligence);
         SaveSchemes(result.Schemes);
         World.SaveData.Set(SchemeOpsKey, result.Ops);
+        NoteSchemeUse(context.Officer, 2); // 바람 판 혼인 비책 편: 건의·직접 사용 1건당 2점
         RefreshSchemeListMenu(); // 지도에서 고른 뒤라 일람을 닫을 때의 새로 고침보다 늦다.
 
         var penalties = World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey) ?? [];
+        var sources = World.SaveData.Get<Dictionary<ushort, List<LoyaltyLossSource>>>(LoyaltySourcesKey) ?? [];
         var lowered = new List<string>();
         foreach (var attempt in result.Attempts.Where(attempt => attempt.Success))
         {
-            penalties[attempt.Officer] = Math.Min(100, penalties.GetValueOrDefault(attempt.Officer) + SchemeOperations.LoyaltyLoss);
+            int before = penalties.GetValueOrDefault(attempt.Officer);
+            int after = Math.Min(100, before + SchemeOperations.LoyaltyLoss);
+            if (after > before)
+            {
+                var losses = SchemeOperations.OutstandingLosses(sources.GetValueOrDefault(attempt.Officer), before);
+                losses.Add(new(context.Force, after - before));
+                sources[attempt.Officer] = losses;
+            }
+            penalties[attempt.Officer] = after;
             World.Officer(attempt.Officer).LoyaltyPenalty = penalties[attempt.Officer];
             lowered.Add(OfficerName(attempt.Officer));
         }
         World.SaveData.Set(LoyaltyPenaltyKey, penalties);
+        if (lowered.Count > 0)
+            World.SaveData.Set(LoyaltySourcesKey, sources);
 
         System.Diagnostics.Trace.WriteLine($"[풍운] 이간: 세력 {context.Force} → {targetForce} 기준 {baseCity}, " +
             $"대응 {result.Counter?.Countered.ToString() ?? "없음"}, 성공 {lowered.Count}명");
@@ -573,7 +596,7 @@ public sealed partial class TitleMod
         foreach (byte force in forces)
         {
             var cities = CitiesOf(force);
-            StartAiWork(force, cities, SchemeAi.PrepareOrder(Schemes, OutlookOf(force, cities)));
+            StartAiWork(force, cities);
             if (!HasSchemeStock(force))
                 continue;
             aiSchemeUses.Enqueue(() => UseAiAlienation(force));
@@ -592,8 +615,9 @@ public sealed partial class TitleMod
 
     // 태수가 있는 도시만 공방 작업을 맡긴다. 비용은 플레이어와 같다. 빈 자리(JobsPerForce)가 있는 만큼
     // 한 달에 여러 작업을 시작한다. 재고를 만드는 도시는 준비 연구와 합쳐 MaxProducingCities 까지다.
-    private void StartAiWork(byte force, List<ushort> cities, IReadOnlyList<SchemeDefinition> order)
+    private void StartAiWork(byte force, List<ushort> cities)
     {
+        var (order, goals) = AiSupplyPlan(force, cities);
         var research = LoadResearch().Projects;
         for (int slot = 0; slot < SchemeWorkshop.JobsPerForce; slot++)
         {
@@ -607,7 +631,8 @@ public sealed partial class TitleMod
                 }).ToList();
             var state = LoadSchemes();
             if (SchemeAi.PlanWork(state, order, contexts, SchemeWorkshop.ProducingCities(state, research, force),
-                    scheme => SchemeAi.ReservedWithResearch(state, research, force, scheme)) is not { } plan ||
+                    scheme => SchemeAi.ReservedWithResearch(state, research, force, scheme),
+                    scheme => goals[scheme.Id]) is not { } plan ||
                 !PayWork(plan.Scheme, plan.Kind, plan.Context))
                 return;
             SaveSchemes(SchemeWorkshop.Start(state, plan.Scheme, plan.Kind, plan.Context));

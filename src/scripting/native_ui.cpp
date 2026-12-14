@@ -1,8 +1,12 @@
 #include "native_ui.h"
+#include "../platform/windows/process_memory.h"
+#include "map_controller.h"
 #include "crash_report.h"
 #include "battle_ai_geometry.h"
+#include "battle_group_panel.h"
 #include "native_ui_input.h"
 #include "chronicle_result_preview.h"
+#include "official_scene.h"
 #include "script_api.h"
 #include "engine_services.h"
 #include "game_files.h"
@@ -11,6 +15,7 @@
 #include "../domain/city_management.h"
 #include "../domain/ids.h"
 #include "../game/ai_war_policy.h"
+#include "../game/native_patch.h"
 #include "../platform/windows/code_memory.h"
 #include "../platform/windows/code_patch.h"
 
@@ -37,6 +42,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <thread>
+#include <condition_variable>
 #include <chrono>
 #include <cmath>
 #include <span>
@@ -49,6 +55,7 @@
 #include <d3d11.h>
 #include <d3d11_1.h>
 #include <d3dcompiler.h>
+#include <DirectXMath.h>
 #include <d2d1.h>
 #include <dwrite.h>
 #include <imm.h>
@@ -228,6 +235,34 @@ namespace s8::scripting {
     NativeUiPublication native_ui_publication;
     std::atomic<bool> native_ui_active{false};
     std::uintptr_t native_ui_module = 0;
+
+    // 도시 포인터 표(root+0x546808)는 도시를 늘리는 패치가 다른 자리로 옮기고, 게임 명령의 변위를
+    // 새 자리로 고친다. 그 변위를 그대로 읽어 표 자리와 도시 수를 안다(원본이면 0x546808, 51개).
+    constexpr std::uintptr_t city_table_start_rva = 0xCDE46;  // [reg+0x546808] 의 변위
+    constexpr std::uintptr_t city_table_end_rva = 0x164ED3E;  // 표 끝 [reg+0x5469A8] 의 변위
+    constexpr int city_id_capacity = 67;                      // 도시별 정적 배열이 받는 가장 큰 번호
+
+    int native_max_city_id();
+    std::size_t native_city_offset() {
+      // 끝 자리까지 맞아떨어질 때만 옮긴 표로 본다. 게임 판이 달라 엉뚱한 바이트를 읽으면 원래 자리.
+      if (!native_ui_module || native_max_city_id() <= 51)
+        return 0x546808;
+      return static_cast<std::uint32_t>(*reinterpret_cast<const std::int32_t *>(native_ui_module + city_table_start_rva));
+    }
+
+    // 0번 칸을 뺀 도시 번호 최대값. 읽은 값이 이상하면 원본의 51 로 둔다.
+    int native_max_city_id() {
+      if (!native_ui_module)
+        return 51;
+      const auto start = *reinterpret_cast<const std::int32_t *>(native_ui_module + city_table_start_rva);
+      const auto end = *reinterpret_cast<const std::int32_t *>(native_ui_module + city_table_end_rva);
+      const auto bytes = static_cast<std::int64_t>(end) - start;
+      if (start <= 0 || bytes % 8 != 0)
+        return 51;
+      const auto slots = bytes / 8;
+      return slots >= 52 && slots <= city_id_capacity + 1 ? static_cast<int>(slots - 1) : 51;
+    }
+
     ui_detail::Hook native_ui_select_hook{};
     ui_detail::Hook native_ui_dialog_hook{};
     ui_detail::Hook native_list_init_hook{};
@@ -242,6 +277,7 @@ namespace s8::scripting {
 
     enum class NativeDialogStyle { List, Form, CompactForm, Text, MultilineText, Message, GemTree, MultiSelect, CityMap };
     constexpr int owned_event_page_flag = 1 << 8;
+    constexpr int view_only_page_flag = 1 << 9;
 
     struct NativeDialogFrame {
       std::vector<NativeListRow> visible;
@@ -267,6 +303,7 @@ namespace s8::scripting {
       int input_layer = 6;
       bool confirm_closes = true;
       bool owned_event_page = false;
+      bool view_only = false; // 보기 전용 일람표: 고르기 없이 확인 단추만
       bool owner_detached = false;
       bool hide_form_decoration = false;
       bool close_requested = false;
@@ -424,6 +461,43 @@ namespace s8::scripting {
     };
     void refresh_scene_backgrounds_if_stale();
     thread_local scripting::Event script_callback_event = scripting::Event::Closed;
+
+    // 목록 창 아래 단추 줄(+0x258)의 「결정」만 켜고 끈다. 단추는 줄 +0x1A8 → +0x1A0 부터 여섯 칸이고(0x1697A50 이 같은 길로
+    // 누름을 잇는다), 번호는 단추 +0x88, 켜기는 단추 함수표 +0x110 이다. 트리 창 켜기(0x1693230)는 +0x1A0 길이라 여기선 빈다.
+    void set_list_confirm_enabled(void *dialog, bool enabled) {
+      void *footer = native_field<void *>(dialog, 0x258);
+      void *config = native_field<void *>(dialog, 0x290);
+      if (!footer || !config)
+        return;
+      void *bar = native_field<void *>(footer, 0x1A8);
+      if (!bar)
+        return;
+      const int confirm_id = native_field<int>(config, 0x98) != 0 ? 1 : 0;
+      for (std::size_t slot = 0; slot < 6; ++slot) {
+        void *button = native_field<void *>(bar, 0x1A0 + slot * sizeof(void *));
+        if (!button || native_field<int>(button, 0x88) != confirm_id)
+          continue;
+        auto *vtable = native_field<std::uintptr_t *>(button, 0);
+        reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, enabled);
+      }
+    }
+
+    // 목록 창 아래 단추 줄에서 결정이 아닌 단추(뒤로)를 숨긴다. 숨기기는 단추 함수표 +0x108 이다.
+    void hide_list_back_button(void *dialog) {
+      void *footer = native_field<void *>(dialog, 0x258);
+      void *config = native_field<void *>(dialog, 0x290);
+      void *bar = footer ? native_field<void *>(footer, 0x1A8) : nullptr;
+      if (!bar || !config)
+        return;
+      const int confirm_id = native_field<int>(config, 0x98) != 0 ? 1 : 0;
+      for (std::size_t slot = 0; slot < 6; ++slot) {
+        void *button = native_field<void *>(bar, 0x1A0 + slot * sizeof(void *));
+        if (!button || native_field<int>(button, 0x88) == confirm_id)
+          continue;
+        auto *vtable = native_field<std::uintptr_t *>(button, 0);
+        reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(button, false);
+      }
+    }
 
     void restore_native_ui_dialog(void *dialog) {
       auto *vtable = native_field<std::uintptr_t *>(dialog, 0);
@@ -936,7 +1010,8 @@ namespace s8::scripting {
         bool confirmed = native_field<int>(button, 0x88) == confirm_id;
         auto &current = native_ui_session;
 
-        if (confirmed && current.frame().page == NativeDialogStyle::List && !current.frame().selection) {
+        if (confirmed && current.frame().page == NativeDialogStyle::List && !current.frame().selection &&
+            !current.frame().view_only) {
           if (!current.frame().owned_event_page)
             return;
           confirmed = false;
@@ -963,6 +1038,10 @@ namespace s8::scripting {
         if (session.frame().card_columns)
           narrow_card_list_frame(dialog);
         reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x38550)(dialog, true);
+        if (session.frame().view_only)
+          hide_list_back_button(dialog); // 보기 전용 일람표는 확인 단추 하나만 둔다
+        else if (session.frame().page == NativeDialogStyle::List)
+          set_list_confirm_enabled(dialog, session.frame().selection.has_value()); // 줄을 고르기 전에는 결정을 막는다
         cancel_detached_event_page(session.frame());
         return;
       }
@@ -1241,6 +1320,9 @@ namespace s8::scripting {
           }
         }
 
+        if (session.frame().page == NativeDialogStyle::List && !session.frame().view_only)
+          set_list_confirm_enabled(dialog, session.frame().selection.has_value());
+
         if (session.frame().selection) {
           const std::size_t action = *session.frame().selection;
           dispatch_mod_event(scripting::Event::Select, session.frame().script_owner, static_cast<int>(action));
@@ -1259,8 +1341,13 @@ namespace s8::scripting {
       auto &frame = session.frame();
       if (frame.owned_event_page)
         frame.close_requested = true;
+      // 마우스로 줄을 누르면 고름 훅을 거치지 않고 곧장 결정으로 닫혀 고른 값이 비어 0 줄이 넘어간다(12-09 전역 선포 창).
+      // 그때는 마우스가 올라가 있던 줄을 고른 것으로 친다.
+      if (frame.page == NativeDialogStyle::List && !frame.selection && frame.hovered_row >= 0 && frame.hovered_action >= 0 &&
+          native_field<int>(state, 8) == 0x7FFFFFFD)
+        frame.selection = static_cast<std::size_t>(frame.hovered_action);
       const bool accepted = native_field<int>(state, 8) == 0x7FFFFFFD && !frame.owner_detached &&
-                            !(frame.owned_event_page && frame.page == NativeDialogStyle::List && !frame.selection);
+                            !(frame.page == NativeDialogStyle::List && !frame.selection && !frame.view_only); // 고른 줄 없이 결정하면 뒤로로 친다
 
       if (frame.page == NativeDialogStyle::GemTree) {
         // Native tree construction pushes its caption; Exit only destroys layouts.
@@ -1386,6 +1473,7 @@ namespace s8::scripting {
       // DialogSpec.Padding bit 8 is reserved for the SDK's ordered world-event pages.
       frame.owned_event_page = (page == NativeDialogStyle::List || page == NativeDialogStyle::Message) &&
                                spec.padding == owned_event_page_flag;
+      frame.view_only = page == NativeDialogStyle::List && spec.padding == view_only_page_flag;
       frame.card_columns = page == NativeDialogStyle::List && (spec.padding == 1 || spec.padding == 2);
       frame.card_stock = spec.padding != 2;
       frame.title = spec.title;
@@ -1414,7 +1502,7 @@ namespace s8::scripting {
         auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
         std::vector<CityNode> nodes(spec.count);
         for (int index = 0; index < spec.count; ++index)
-          nodes[index] = {native_field<void *>(root, 0x546808 + spec.rows[index].action * sizeof(void *)),
+          nodes[index] = {native_field<void *>(root, native_city_offset() + spec.rows[index].action * sizeof(void *)),
                           index + 1 < spec.count ? &nodes[index + 1] : nullptr};
 
         alignas(16) std::array<std::byte, 0x80> config{};
@@ -1427,7 +1515,7 @@ namespace s8::scripting {
         CityNode *first = nodes.data(), *end = nullptr;
         reinterpret_cast<void (*)(void *, CityNode **, CityNode **)>(native_ui_module + 0x30340)(
             frame.city_lists[3].data(), &first, &end);
-        void *source = native_field<void *>(root, 0x546808 + spec.reserved * sizeof(void *));
+        void *source = native_field<void *>(root, native_city_offset() + spec.reserved * sizeof(void *));
         frame.city_source = source;
         native_field<std::uint8_t>(config.data(), 0x30) = 3;
         native_field<void *>(config.data(), 0x38) = source;
@@ -1515,7 +1603,7 @@ namespace s8::scripting {
           session.frame().card_stock ? native_card_tabs.data() : native_plain_card_tabs.data();
       native_field<int>(config.data(), 0x10) = static_cast<int>(session.frame().visible.size());
       native_field<const void *>(config.data(), 0x18) = native_list_columns.data();
-      native_field<int>(config.data(), 0x20) = page == NativeDialogStyle::MultiSelect ? 2 : 1;
+      native_field<int>(config.data(), 0x20) = page == NativeDialogStyle::MultiSelect ? 2 : session.frame().view_only ? 0 : 1;
       native_field<bool>(config.data(), 0x9C) = true;
       native_field<const wchar_t *>(config.data(), 0x130) = session.frame().title.c_str();
       native_field<const wchar_t *>(config.data(), 0x138) = session.frame().caption.c_str();
@@ -1549,6 +1637,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
                                                      std::uint32_t);
 
 #include "council_room_ui.inl"
+#include "night_work_decide.inl"
 #include "native_ui_api.inl"
 
     bool dispatch_mod_event(scripting::Event event, int owner, int action) {
@@ -1863,10 +1952,14 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     // 완료 함수가 찾는 두 줄(청부 번호*2 + 0x10291B, +1)을 모드 의뢰의 현장·완료 대사로 돌린다.
     // 모드 연의전 사건의 설명 줄도 여기서 모드가 준 글 칸으로 돌린다.
     const wchar_t *chronicle_scene_line(std::uint32_t key);
+    const wchar_t *mod_chronicle_summary(std::uint32_t key); // chronicle_event_services.inl
     void *title_tavern_dialog(void *messages, std::uint32_t key) {
+      if (const auto *summary = mod_chronicle_summary(key))
+        return const_cast<wchar_t *>(summary);
       key = mod_chronicle_message_key(key);
       const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
-      if (caller == 0x1B875E4)
+      // 대사 줄(0x1B875E4)과 질문·단추 글(해석기 0x1B83040 등)이 모두 장면 해석기 안에서 글을 찾는다.
+      if (caller >= 0x1B80000 && caller < 0x1B90000)
         if (const auto *text = chronicle_scene_line(key))
           return const_cast<wchar_t *>(text);
       const std::uint32_t line = caller == 0x175F2A5 ? 0 : caller == 0x175F402 ? 1 : 2;
@@ -1932,7 +2025,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       const auto original = reinterpret_cast<void (*)(void *, std::uint8_t, int)>(
           chronicle_completion_hook.original);
       const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
-      if (caller != 0x1B8F087 || !stage) {
+      // Regular and deferred settlement both run with mode 0. Do not count
+      // scenario setup (notably pre-cleared fame milestones) as play.
+      if ((caller != 0x1B8F087 && caller != 0x17AA3E2) || mode != 0 || !stage) {
         original(stage, category, mode);
         return;
       }
@@ -2039,6 +2134,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "raid_services.inl"
 #include "duel_services.inl"
 #include "soldier_type_services.inl"
+#include "wind_officer_services.inl"
 #include "domestic_gain_services.inl"
 #include "base_defense_services.inl"
 #include "action_cost_services.inl"
@@ -2063,7 +2159,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     }
 #include "chronicle_event_services.inl"
 #include "event_talk_services.inl"
+#include "practice_quiet.inl"
 #include "chronicle_scene_services.inl"
+#include "official_scene_services.inl"
+#include "exchange_promise.inl"
 #include "native_ui_services.inl"
 
   } // namespace
@@ -2114,6 +2213,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       {0x1E11A90, reinterpret_cast<void *>(&build_tactic_range), &tactic_range_hook, L"전법 범위", false, &tactic_area_watchers},
       {0x1726190, reinterpret_cast<void *>(&native_work_commit), &work_commit_hook, L"임무 확정", true},
       {0x1C80A90, reinterpret_cast<void *>(&native_work_evaluate), &work_evaluate_hook, L"임무 분기 평가", true},
+      {0x19D2A30, reinterpret_cast<void *>(&council_command_run), &council_command_run_hook, L"평정 명령 실행"},
   };
 
   // The cheat's 「매월 평정 실시」 checkbox calls its apply (hid.dll +145330, cl = on) the moment it is ticked, and
@@ -2315,6 +2415,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1683320, reinterpret_cast<void *>(&header_caption_number), &header_caption_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
+        {0x1857F70, reinterpret_cast<void *>(&present_give), &present_give_hook},
+        {0x18598B0, reinterpret_cast<void *>(&present_grade), &present_grade_hook},
+        {0x17D8A00, reinterpret_cast<void *>(&scene_choice), &scene_choice_hook},
         {0xB10A0, reinterpret_cast<void *>(&copy_battle_personality_page), &battle_personality_page_hook},
         {0x13FBB10, reinterpret_cast<void *>(&show_battle_personality_page), &battle_personality_view_hook},
         {0x1D86520, reinterpret_cast<void *>(&battle_turn_step), &battle_turn_hook},
@@ -2326,11 +2429,14 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x755F70, reinterpret_cast<void *>(&set_unit_panel_row), &unit_panel_row_hook},
         {0x1D947C0, reinterpret_cast<void *>(&war_unit_layout_update), &war_unit_layout_hook},
         {0x1D91A60, reinterpret_cast<void *>(&war_unit_root_init), &war_unit_root_hook},
+        {0x1E05500, reinterpret_cast<void *>(&fill_war_active_panel), &war_active_panel_hook},
+        {0x1DF9D50, reinterpret_cast<void *>(&fill_war_right_panel), &war_right_panel_hook},
         {0x1DA95A0, reinterpret_cast<void *>(&war_root_layout_update), &war_root_layout_hook},
         {0x1B16A30, reinterpret_cast<void *>(&register_chronicles), &chronicle_register_hook},
         {0x1B17080, reinterpret_cast<void *>(&build_chronicle_bar_list), &chronicle_bar_hook},
         {0x1B8E720, reinterpret_cast<void *>(&run_chronicle_event), &chronicle_run_hook},
         {0x17D4030, reinterpret_cast<void *>(&chronicle_command_step), &chronicle_command_hook},
+        {0x5BFD20, reinterpret_cast<void *>(&relation_detail::open_game_state), &relation_detail::social_record_hook},
         {0x1E1C610, reinterpret_cast<void *>(&complete_battle_action), &action_completed_hook},
         {0x1D85AC0, reinterpret_cast<void *>(&next_battle_action_state), &next_action_state_hook},
         {0x1D79C50, reinterpret_cast<void *>(&battle_command_auto_wait), &command_auto_wait_hook},
@@ -2451,6 +2557,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_chronicle_title_redirect(module);
       install_loyalty_penalty_hook(module);
       install_council_plot_menu(module);
+      if (!install_night_council_system_menu(module))
+        log_trait(L"야간 평정 상단 메뉴 연결 실패. 원본 판정 유지");
       install_soldier_type_table(module);
       install_domestic_gain(module);
       install_base_defense(module);
@@ -2529,7 +2637,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 
     const auto read = [](std::uintptr_t address, void *output, std::size_t bytes) {
       SIZE_T copied = 0;
-      return address && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(address), output, bytes,
+      return address && s8::platform::windows::read_self(reinterpret_cast<const void *>(address), output, bytes,
                                           &copied) &&
              copied == bytes;
     };
@@ -2549,9 +2657,15 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     static std::uint32_t last_generation = 0;
     static std::uint64_t epoch = 0;
 
+    // 진단: 세션이 바뀐 까닭(진짜 세이브 교체인지, 시나리오 자료만 다시 읽었는지 가르려고). 잠금 밖에서 적는다.
+    std::wstring epoch_reason;
     {
       std::lock_guard lock(native_ui_mutex);
       if (epoch == 0 || root != last_root || player != last_player || world_save_generation != last_generation) {
+        if (epoch != 0)
+          epoch_reason = std::format(L"세션 {} → {}: 뿌리 {} 플레이어 {} 저장 세대 {}→{}", epoch, epoch + 1,
+                                     root != last_root ? L"바뀜" : L"같음", player != last_player ? L"바뀜" : L"같음",
+                                     last_generation, world_save_generation);
         ++epoch;
         last_root = root;
         last_player = player;
@@ -2570,6 +2684,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       game_publication = publication;
       native_ui_publication = {{epoch}, publication.ready};
     }
+    if (!epoch_reason.empty())
+      log_trait(epoch_reason);
     // Outside the UI lock: applying the trait catalog may install hooks or write the trait table.
     tick_trait_catalog(root, epoch);
     if (ui_hooks_installed)

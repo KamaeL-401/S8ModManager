@@ -4,7 +4,7 @@ struct AiTransportStaff {
   void *courier = nullptr, *administrator = nullptr;
   int month = -1;
 };
-std::array<AiTransportStaff, 52> ai_transport_staff{};
+std::array<AiTransportStaff, city_id_capacity + 1> ai_transport_staff{};
 std::atomic<bool> ai_transport_enabled{false};
 thread_local AiTransportStaff *ai_transport_current = nullptr;
 ui_detail::Hook ai_transport_driver_hook{}, ai_transport_actor_hook{}, ai_transport_next_hook{};
@@ -47,8 +47,8 @@ bool ai_transport_refresh_administrator(void *city) {
   bool exporting = reinterpret_cast<bool (*)(void *, int *)>(native_ui_module + 0x17A6430)(city, surplus.data());
   if (exporting) {
     exporting = false;
-    for (std::size_t target = 1; target <= 51 && !exporting; ++target) {
-      auto *destination = native_field<void *>(world, 0x546808 + target * 8);
+    for (std::size_t target = 1; target <= static_cast<std::size_t>(native_max_city_id()) && !exporting; ++target) {
+      auto *destination = native_field<void *>(world, native_city_offset() + target * 8);
       if (!ai_alive(destination) || destination == city || ai_force_of(destination) != force)
         continue;
       std::array<int, 3> demand{};

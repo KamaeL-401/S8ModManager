@@ -11,6 +11,7 @@
     "jobsPerForce": 2
   },
   "schemes": {
+    "reportLevel": 1,
     "plunderPercent": 20,
     "rabblePercent": 50,
     "wealthPercent": 10,
@@ -21,5 +22,11 @@
     "reuseMonths": 3,
     "loyaltyLoss": 3,
     "loyaltyRecoveryMonths": 3
+  },
+  "night": {
+    "callPercent": 20
+  },
+  "campaign": {
+    "declarePercent": 20
   }
 }

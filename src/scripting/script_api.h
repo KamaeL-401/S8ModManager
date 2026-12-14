@@ -130,13 +130,21 @@ namespace s8::scripting {
     CouncilRecruitmentReported,
     // 출진 부대 상세 화면에서 부대장 이름 아래 전투단 명판을 눌렀다: owner = 부대장 무장 번호.
     BattleGroupPlaqueClicked,
-    // 플레이어가 연의전 화면에서 모드 연의전 사건(SetChronicleEvent)을 실행했다: owner = 칸(0~4). 사건은 이미 완료로
+    // 플레이어가 연의전 화면에서 모드 연의전 사건(SetChronicleEvent)을 실행했다: owner = 칸(0~16). 사건은 이미 완료로
     // 적혔다. 이 안에서 창을 띄울 수 있다.
     ChronicleEventRun,
     ChronicleSceneClosed,
     // 시설 메뉴(궁성·사당·주점·공방)에 모드 메뉴를 붙이기 직전: value = MenuSurface. 여기서 SetMenuHidden 으로
     // 바꾼 상태가 지금 열리는 메뉴에 바로 쓰인다.
-    FacilityMenuOpening
+    FacilityMenuOpening,
+    OutingMapRequested,
+    // 교류 「기증」이 받아들여져 교류 화면으로 돌아왔다: officer = 준 장수 | 받은 장수가 술에 흥미 << 16, value = 받은 장수 | 명품 번호 << 16.
+    PresentCompleted,
+    // 야간 평정의 임무명령 창이 닫혔다(night_work_decide.inl). value 1 = 결과를 반영함.
+    NightWorkClosed,
+    ForceDetailsRequested,
+    // 성문 메뉴의 「외출」을 만들 때 묻는다. 막아야 하면 모드가 캔버스 46 번 명령으로 알린다(전역 지방).
+    OutingBlockQuery
   };
   enum class Operation : int {
     ShowDialog,
@@ -373,22 +381,85 @@ namespace s8::scripting {
     // bit 2 appends one NUL-terminated result preview. Kind at bits 8..15, description GameMsg key at bits 32..63.
     // An empty payload clears the owner's slot. Native completion precedes ChronicleEventRun.
     SetChronicleEvent,
-    // 모드 연의전 사건 칸(target 0~4)이 완료됐는가: 1 완료, 0 아님.
+    // 모드 연의전 사건 칸(target 0~16)이 완료됐는가: 1 완료, 0 아님.
     ReadChronicleEventDone,
-    // 모드 연의전 사건 칸(target 0~4)의 완료를 지워 다시 실행할 수 있게 한다. 다음에 연의전 목록을 만들 때 적용된다.
+    // 모드 연의전 사건 칸(target 0~16)의 완료를 지워 다시 실행할 수 있게 한다. 다음에 연의전 목록을 만들 때 적용된다.
     RearmChronicleEvent,
     // ABI-compatible named-speaker modal pages: the payload is [left, right, side, speaker, face, length, text...] (u16).
     // Queue from ChronicleEventRun, Resume, or the current dialog's Closing. Returns on scheduling.
     PlayEventTalk,
     PlayChronicleScene,
-    // 연의전 결과창(원작이 장면 끝에 띄우는 것). target = SDK 가 준 UI 번호, argument = 칸(0~4),
+    // 연의전 결과창(원작이 장면 끝에 띄우는 것). target = SDK 가 준 UI 번호, argument = 칸(0~16),
     // data = 널로 끝나는 UTF-16 줄들(1~16줄, 줄당 279자). 닫히면 ChronicleSceneClosed(owner, 1).
     ShowChronicleResult,
     // 모드 각본이 도는 동안 연의전 화면이 목록으로 돌아가지 않게 붙든다: target = 칸, argument 1 붙듦·0 놓음.
     // 붙든 채 판이 바뀌면 저절로 풀린다.
     HoldChronicleScreen,
     // 도시 하나가 분기에 명할 수 있는 장수 수(게임 설정 +3B38). 12 아래면 12로 올린 뒤 돌려준다(치트가 키운 값은 그대로).
-    ReadWorkOrderLimit
+    ReadWorkOrderLimit,
+    // 게임 장수 일람(교류의 무장 선택 창)으로 한 명을 고른다. data = OfficerChoiceSpec(owner, 기준 장수, 후보 수,
+    // 후보 번호들, 위 안내 글). 닫히면 Closing(owner, 고른 장수 번호 또는 -1).
+    ChooseOfficer,
+    // 원작 사건 대화(0x1B42700)로 대사를 띄우고 끝날 때까지 기다린다. 게임 작업 안(PlayerReady)에서만.
+    // target = 사건 번호(제목 띠), argument = 배경 | 음악 << 16, data = PlayEventTalk 와 같은 줄들(최대 10줄).
+    PlayEventTalkWaiting,
+    // 원본 교류 대련·토론(0x1856A00)을 주인공과 target 장수 사이에 연다. argument 1 이면 토론. 게임 작업 안에서만.
+    // argument +4 는 승부 없이 원본 수락 판정만 본다(1 수락·3 거절). +16 은 원본이 신분으로 거절하는 상대(현자 등)도 받는다.
+    // argument 에 2 를 더하면 열지 않고 주인공의 행동력 비용만 돌려준다. 결과 1 이김, 2 짐, 3 거절(행동력은 깎임).
+    StartPractice,
+    // 낮 교류 명령띠의 모드 단추 「약속」. argument 0 은 지금 교류 상대 번호(없으면 0), 1 은 단추 켜기, 2 는 끄기.
+    ExchangeCommand,
+    // 화자가 바뀌는 여러 줄(최대 10)을 한 대화로 띄우고 닫힐 때까지 기다린다. data 는 줄마다 {u16 화자, u16 글자 수, 글자}.
+    ShowTalkLines,
+    // 원본 「기라성」(932) 장면의 기재 고르기(0x1BC6F10)를 target 장수에게 연다. 닫힐 때까지 기다린다.
+    // 결과 1 기재가 바뀜, 0 그대로.
+    PickTalent,
+    // target 장수의 머무는 도시(장수 +0x20)를 argument 도시로 바꾼다. 0 이면 도시 없음. 결과는 앞 도시 번호(없으면 0).
+    // 도시 장수 목록(0x16E7390)은 이 칸만 보고 거른다. 「중원의 논객」 현자를 잠시 옮길 때 쓴다.
+    SetOfficerCity,
+    // 「중원의 논객」 현자 효과용 장수 칸. argument 0 은 연명 표식(장수 +0x309, 켜지면 사망 연도가 설정 +0x2D64 = 20년
+    // 늦어짐) 읽기, 1 은 켜기, 2 는 주인공의 자식인지(장수 +0x48 아버지·+0x50 어머니가 주인공이면 1),
+    // 3~7 은 통솔·무력·지력·정치·매력 경험치를 원본 명령 621 단계 3(100)으로 더한다(상한을 지키고, 등장 전 장수는 건너뜀).
+    SageOfficer,
+    // target 장수의 소지 명품을 data 에 {u16 번호, u16 종류, u16 이름 글자 수, 이름(UTF-16)} 으로 채운다. 결과는 개수.
+    OfficerItems,
+    // target 명품이 argument 장수(0 은 주인 없음)의 것이면 data 의 u16 장수에게 넘긴다(원본 0x17114E0).
+    // data 가 없으면 주인 없음으로 돌린다. 결과 1 옮김, 0 지금 주인이 argument 가 아님.
+    MoveItem,
+    // 원본 질문 띠 + 가로 단추(0x17D8A00). data = {u16 단추 수 2~3, u16 질문 글자 수, 질문, (u16 글자 수, 단추 글)…}.
+    // 게임 작업 안에서만. 결과는 고른 단추 번호(0부터), 고르지 않고 끝나면 -1.
+    AskTalkChoice,
+    // 야간 평정: 모드가 연 평정실 장면 안에서 주인공 도시의 원본 임무명령 창을 연다. 0 성공, -2 태수 아님.
+    NightWorkDecide,
+    // 임무 공적(야간 정산). target 장수 번호, argument 아래 2비트 동작, 위는 값:
+    // 0 읽기 → (임무 << 16) | 실적 합(0~0xFFFF), 1 정산(값 = 이미 정산한 합) → 이번에 오른 공적,
+    // 2 공적 빼기(값만큼) → 0.
+    DutyMerit,
+    // 혼인 전용 장수 4034~4040·4052~4059 의 이름·성별·얼굴·능력·생몰년을 쓴다. target 지금 연도. 결과는 쓴 장수 수.
+    WriteWindOfficers,
+    // 원작 장면 명령 800(0x1BB7910)으로 주인공과 target 의 단기접전을 대사 도중에 연다. 게임 작업 안에서만.
+    // 결과 1 이김, 2 짐, 3 무승부, 10 이상은 못 엶(10 작업 없음, 11 장면기 없음, 12 안 열림).
+    SceneDuel,
+    // 원작 장면 명령으로 장수의 운명을 바꾼다. argument = 종류 << 16 | 값.
+    // 종류 1 사망(750, 0x1BB8E70), 2 신분 쓰기(720, 0x1BBBED0, 값 = 신분 번호), 3 부부 관계 풀기(675, 0x1BC0FA0, 값 = 상대).
+    // 결과 1 성공, 음수 실패. 신분 읽기는 OfficerAffiliationComponent 로.
+    OfficerFate,
+    // 원작 동맹 수락 예상(0x1940860, 인공지능이 동맹을 보내기 전에 부르는 판정). target 사절 장수, argument 상대 군주 장수.
+    // 예물은 인공지능과 같은 금(설정 +0x39B4). 결과 = 결과 칸 첫 바이트(1 수락) | 둘째 바이트(까닭) << 8, 음수 실패.
+    PredictAlliance,
+    // 밤 그림 등록. target = 그림 번호(1~255) | 밤 그림의 root.rdb 키 << 8 (키 0 은 지움).
+    // 도시가 밤이면 그 그림(배경 자기 그림이나 다른 모드가 고른 그림) 대신 밤 그림을 보인다.
+    SetNightPicture,
+    // 도시 사건 보류. target 1 = 도시 상태 위에 대기 상태를 얹어 원작 도시 사건이 끼어들지 못하게 한다
+    // (모드 처리기 안, 게임 논리 스레드에서), 0 = 푼다(대기 상태가 맨 위가 될 때 빠진다).
+    HoldCityEvents,
+    RegisterForceDetailsTab,
+    SetForceDetailsPage,
+    SetForceDetailsPreview,
+    SetForceDetailsMap,
+    // target = world epoch. Returns completed PK stage/group pairs, after scenario start month.
+    ReadChronicleCompletions,
+    SetOfficialScenes
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every
@@ -614,7 +685,7 @@ namespace s8::scripting {
   };
 
   enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot, CouncilMilitary,
-                                 CouncilPolicy };
+                                 CouncilPolicy, Residence, Market, Camp, CouncilCampaign };
 
   struct MenuItem {
     MenuSurface surface;

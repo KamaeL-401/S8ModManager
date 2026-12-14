@@ -10,6 +10,7 @@ src/scripting/managed/S8.Titles/assets/*
 !src/scripting/managed/S8.Titles/assets/title-tactic-effects.csv
 !src/scripting/managed/S8.Titles/assets/*.json
 !src/scripting/managed/S8.Titles/assets/ceremony-mesh.hlsl
+!src/scripting/managed/S8.Titles/assets/map-battle.hlsl
 __pycache__/
 # 시안·갈무리·지도 같은 자산은 저장소에 두지 않는다
 docs/design/*.zip
@@ -27,3 +28,5 @@ docs/research/city-facility/market-states/
 docs/research/romance-events/evdump.json
 *.pyc
 docs/research/city-facility/*.g1t
+
+!src/scripting/managed/S8.Titles/assets/map-view.hlsl

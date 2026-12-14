@@ -23,7 +23,7 @@ struct NativeMenuControl {
 
 static_assert(sizeof(NativeMenuControl) == 0x60);
 ui_detail::Hook title_menu_hook{}, edit_menu_hook{}, function_menu_hook{}, navigation_hook{};
-ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, city_command_click_hook{},
+ui_detail::Hook palace_menu_hook{}, shrine_menu_hook{}, tavern_menu_hook{}, workshop_menu_hook{}, residence_menu_hook{}, market_menu_hook{}, camp_menu_hook{}, exchange_bar_layout_hook{}, exchange_update_hook{}, city_command_click_hook{},
     facility_pad_links_hook{}, facility_pad_first_hook{}, facility_pad_panes_hook{};
 ui_detail::Hook city_command_hover_hook{};
 ui_detail::Hook city_command_update_hook{};
@@ -251,10 +251,22 @@ void native_officer_basic_refresh(void *basic_page, void *person, void *a3, void
       fill_officer_basic_row(row, person);
 }
 
+#include "force_details_tab.inl"
+
 void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t **labels,
                          void **pages, int count, int flags, void *action) {
   const auto original = reinterpret_cast<void (*)(void *, int, int, void *, const wchar_t **, void **, int, int,
                                                    void *)>(officer_tabs_hook.original);
+  if (!force_details_label.empty() && count == 2 && dialog && pages && labels &&
+      native_field<std::uintptr_t>(dialog, 0) == native_ui_module + 0x27008A0 &&
+      pages == reinterpret_cast<void **>(static_cast<std::byte *>(dialog) + 0x618)) {
+    if (void *extra = make_force_details_page(dialog)) {
+      const wchar_t *names[]{labels[0], labels[1], force_details_label.c_str()};
+      void *contents[]{pages[0], pages[1], extra};
+      original(owner, x, y, dialog, names, contents, 3, flags, action);
+      return;
+    }
+  }
   if ((officer_details_label.empty() && officer_basic_row_label.empty()) || count != 4 || !dialog ||
       native_field<std::uintptr_t>(dialog, 0) != native_ui_module + 0x25AA848) {
     original(owner, x, y, dialog, labels, pages, count, flags, action);
@@ -555,6 +567,11 @@ const wchar_t *construction_reason(void *button);
 std::uint8_t construction_menu(void *button);
 void steer_city_spare(void *panel);
 void refresh_city_site(void *layout);
+void refresh_night_facility(void *layout);
+// City gate command 0x5A dispatches to the personal outing state (13).
+constexpr std::uint16_t city_outing_command = 0x5A;
+bool city_facilities_at_night();
+const wchar_t *night_blocked_command_reason(int command);
 extern void *city_updating;
 
 // 도시정보 「기본」 쪽(칸 표 2700508, 50칸). 2026-11-26 칸 표 기록으로 본 배치(쪽 좌표, 줄 간격 40):
@@ -579,7 +596,7 @@ std::int64_t ai_city_held_privates(void *city);
 template <class T> std::optional<T> menu_read(const void *address) {
   T value{};
   SIZE_T copied = 0;
-  if (!address || !ReadProcessMemory(GetCurrentProcess(), address, &value, sizeof(value), &copied) ||
+  if (!address || !s8::platform::windows::read_self(address, &value, sizeof(value), &copied) ||
       copied != sizeof(value))
     return std::nullopt;
   return value;
@@ -814,7 +831,10 @@ int free_facility_slot(void *layout, int slot, void **button) {
 
 // Returns the slot after the last one it claimed.
 int append_facility_commands(void *layout, MenuSurface surface, int first_id) {
-  if (!ensure_application(true))
+  // 새로 고침(모든 모드에 Configure 다시 보내기)은 하지 않는다. 도시 화면은 시설마다 이 함수를 불러, 명령 하나에
+  // 모드 전체 설정 다시 읽기가 여러 번 돌아 렉이 났다(12-09 성능 기록: 바쁜 구간의 절반 넘게). 설정이 바뀌면 설정
+  // 화면이 새로 고치고, 수시로 바뀌는 흐림·숨김은 아래 FacilityMenuOpening 이 맡는다.
+  if (!ensure_application())
     return 0;
 
   // 행동력처럼 수시로 바뀌는 값으로 메뉴를 흐리게 할 수 있게, 붙이기 전에 모드에 알린다.
@@ -843,7 +863,6 @@ int append_facility_commands(void *layout, MenuSurface surface, int first_id) {
 
 void native_palace_commands(void *layout, void *city) {
   reinterpret_cast<void (*)(void *, void *)>(palace_menu_hook.original)(layout, city);
-  palace_command_layout = layout;
   append_facility_commands(layout, MenuSurface::Palace, 0xFF00);
 }
 
@@ -859,6 +878,27 @@ void native_shrine_commands(void *layout, void *city) {
 void native_tavern_commands(void *layout, void *city) {
   reinterpret_cast<void (*)(void *, void *)>(tavern_menu_hook.original)(layout, city);
   append_facility_commands(layout, MenuSurface::Tavern, 0xFF10);
+}
+
+// 자택·여관(시설 9, 0x1606070). 본거지면 자택, 타지면 여관이다. 모드 메뉴는 0xFF28~0xFF2F.
+constexpr int residence_first_id = 0xFF28;
+void native_residence_commands(void *layout, void *city) {
+  reinterpret_cast<void (*)(void *, void *)>(residence_menu_hook.original)(layout, city);
+  append_facility_commands(layout, MenuSurface::Residence, residence_first_id);
+}
+
+// 시장(시설 4, 0x16085C0). 모드 메뉴는 0xFF30~0xFF37.
+constexpr int market_first_id = 0xFF30;
+void native_market_commands(void *layout, void *city) {
+  reinterpret_cast<void (*)(void *, void *)>(market_menu_hook.original)(layout, city);
+  append_facility_commands(layout, MenuSurface::Market, market_first_id);
+}
+
+// 둔영(시설 5, 0x16080B0). 모드 메뉴는 0xFF38~0xFF3F.
+constexpr int camp_first_id = 0xFF38;
+void native_camp_commands(void *layout, void *city) {
+  reinterpret_cast<void (*)(void *, void *)>(camp_menu_hook.original)(layout, city);
+  append_facility_commands(layout, MenuSurface::Camp, camp_first_id);
 }
 
 // 공방(시설 6). Scripted_World_Events.md 의 시설 번호표 참조.
@@ -950,7 +990,12 @@ void complete_title_request_command(std::uint16_t button_id) {
   ++facility_command_generation;
 }
 
+void raise_player_ready(std::uintptr_t top_vtable);
+
+// 시설(주점 등)이 열린 동안은 도시 명령 단계(1848AD0)가 돌지 않는다. 이 단계는 게임 작업 안에서 돌므로 모드가
+// 시설 메뉴에서 청한 PlayerReady 도 여기서 답한다(만남 주선의 대사·확인·맺기 연출).
 std::uintptr_t native_city_facility_step(std::uintptr_t state, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  raise_player_ready(0x26CF258); // UserPersonalPhaseGameState
   restore_active_tavern_requests(*reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8));
   if (const auto id = pending_title_request.exchange(0))
     complete_title_request_command(id);
@@ -980,6 +1025,12 @@ void native_city_command_hovered(void *callback, void **argument) {
   if (!listed)
     return;
   const int command = native_field<std::uint16_t>(button, 0x288);
+  if (const wchar_t *reason = night_blocked_command_reason(command)) {
+    auto *vtable = native_field<std::uintptr_t *>(strip, 0);
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(vtable[0x240 / 8])(strip, reason);
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(strip, true);
+    return;
+  }
   if (command == construction_button_id) {
     const bool enabled = (native_field<std::uint32_t>(button, 0x40) & 4) != 0;
     const wchar_t *reason = construction_reason(button);
@@ -1015,6 +1066,8 @@ void native_city_command_clicked(void *callback, void **argument) {
     return;
   }
   const auto id = native_field<std::uint16_t>(button, 0x288);
+  if (night_blocked_command_reason(id))
+    return;
   work_command_pressed();
   if (id == construction_button_id) {
     if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
@@ -1032,6 +1085,21 @@ void native_city_command_clicked(void *callback, void **argument) {
     facility_menu_held.store(menu, std::memory_order_release);
     set_command_menu_shown(menu, false);
     pending_title_request = id;
+    return;
+  }
+  if (id >= residence_first_id && id < residence_first_id + 8) {
+    if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
+      dispatch_menu_action(MenuSurface::Residence, id);
+    return;
+  }
+  if (id >= market_first_id && id < market_first_id + 8) {
+    if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
+      dispatch_menu_action(MenuSurface::Market, id);
+    return;
+  }
+  if (id >= camp_first_id && id < camp_first_id + 8) {
+    if ((native_field<std::uint32_t>(button, 0x40) & 4) != 0)
+      dispatch_menu_action(MenuSurface::Camp, id);
     return;
   }
   if (id >= 0xFF00 && id < 0xFF20) {
@@ -1107,7 +1175,8 @@ std::uintptr_t call_with_mod_pad_buttons(const ui_detail::Hook &hook, void *layo
     if (void *button = native_field<void *>(menu, 0x1A0 + slot * sizeof(void *))) {
       auto &id = native_field<std::uint16_t>(button, 0x288);
       saved[slot] = id;
-      if (id >= 0xFF00 && id <= construction_button_id)
+      if ((id >= 0xFF00 && id <= construction_button_id) || (id >= residence_first_id && id < residence_first_id + 8) ||
+          (id >= market_first_id && id < market_first_id + 8) || (id >= camp_first_id && id < camp_first_id + 8))
         id = 0xA5;
     }
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(hook.original)(
@@ -1133,6 +1202,8 @@ std::uintptr_t native_facility_pad_panes(void *layout, void *second, void *third
 // 시작 화면 메뉴 배치: 매 프레임 갱신(가상 함수 표 +0x20)과 숨김(+0x50).
 void native_title_layout_updated(void *layout) {
   reinterpret_cast<void (*)(void *)>(title_layout_update_hook.original)(layout);
+  if (native_field<std::uintptr_t>(layout, 0) == native_ui_module + title_menu_layout_class)
+    S8StopControlledMap();
   update_native_canvas(layout);
   // 하위 메뉴(환경설정의 모드 켜기 포함)로 초점이 떠나면 다시 알릴 수 있게 한다.
   // 덧그림이 남아 있으면 초점이 돌아올 때 다시 보이기만 하므로 알림은 덧그림이 없을 때만 간다.
@@ -1157,11 +1228,39 @@ void native_title_layout_hidden(void *layout) {
   reinterpret_cast<void (*)(void *)>(title_layout_hide_hook.original)(layout);
 }
 
+// 시설 명령 목록은 아이콘 아래로 쌓이고 게임은 화면 안으로 당기지 않는다. 모드 단추가 붙어 칸이 늘면 아이콘이
+// 화면 아래쪽인 도시(한중 자택 등)에서 끝 칸이 화면 밖으로 삐져나온다. 원본이 판을 놓은 뒤, 넘친 만큼 판을 올린다.
+// 배치 좌표는 1920x1080 기준(0x1600E60 이 그 크기로 맞춘다), +0x20/+0x24 가 부모 기준 자리, +0x2C 가 높이, +0x40 의 1 비트가 보임.
+void keep_facility_menu_on_screen(void *layout) {
+  if (native_field<std::uintptr_t>(layout, 0) != native_ui_module + 0x25E5250)
+    return;
+  auto *menu = native_field<void *>(layout, 0x1D8);
+  if (!menu || !(native_field<std::uint32_t>(menu, 0x40) & 1))
+    return;
+  float bottom = 0;
+  for (int slot = 0; slot < 8; ++slot) {
+    void *button = native_field<void *>(menu, 0x1A0 + slot * sizeof(void *));
+    if (button && (native_field<std::uint32_t>(button, 0x40) & 1))
+      bottom = (std::max)(bottom, native_field<float>(button, 0x24) + native_field<int>(button, 0x2C));
+  }
+  // 자리는 부모 기준이다: 단추는 목록 안, 목록은 판 안.
+  bottom += native_field<float>(layout, 0x24) + native_field<float>(menu, 0x24);
+  constexpr float screen_bottom = 1080.0f - 8.0f;
+  const float over = bottom - screen_bottom;
+  if (over <= 0)
+    return;
+  auto *vtable = native_field<std::uintptr_t *>(layout, 0);
+  reinterpret_cast<void (*)(void *, float, float)>(vtable[0x88 / 8])(layout, native_field<float>(layout, 0x20),
+                                                                     native_field<float>(layout, 0x24) - over);
+}
+
 void native_city_command_updated(void *layout) {
   steer_city_spare(layout);
   reinterpret_cast<void (*)(void *)>(city_command_update_hook.original)(layout);
+  keep_facility_menu_on_screen(layout);
   city_updating = nullptr;
   refresh_city_site(layout);
+  refresh_night_facility(layout);
   void *held = facility_menu_held.load(std::memory_order_acquire);
   if (held && native_field<void *>(layout, 0x1D8) == held &&
       native_field<std::uintptr_t>(layout, 0) == native_ui_module + 0x25E5250) {
@@ -1239,6 +1338,27 @@ void native_menu_navigation(void *layout, void *output) {
   }
 }
 
+// exchange_promise.inl(뒤에 포함)의 교류 명령띠 훅.
+ui_detail::Hook exchange_exit_hook{};
+std::uint64_t native_exchange_exit(void *, void *, void *, void *);
+void native_exchange_bar_layout(void *layout);
+std::uint64_t native_exchange_update(void *state, void *second, void *third, void *fourth);
+// practice_quiet.inl 의 조용한 대결 훅.
+extern ui_detail::Hook quiet_talk_hook, quiet_intimacy_hook, quiet_experience_hook, quiet_notice_hook,
+    quiet_scene_line_hook, quiet_cost_hook, practice_ready_hook;
+std::uint8_t practice_ready(void *);
+std::uint64_t quiet_talk(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                         std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+std::uint64_t quiet_intimacy(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                             std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+std::uint64_t quiet_experience(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                               std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+std::uint64_t quiet_notice(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                           std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+std::uint64_t quiet_scene_line(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                               std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+void quiet_cost(void *, void *, std::uint64_t);
+
 bool install_native_menu_hooks() {
   struct Binding {
     std::uintptr_t rva;
@@ -1263,6 +1383,19 @@ bool install_native_menu_hooks() {
                            {0x16094B0, reinterpret_cast<void *>(&native_palace_commands), &palace_menu_hook},
                            {0x1605E20, reinterpret_cast<void *>(&native_shrine_commands), &shrine_menu_hook},
                            {0x16066D0, reinterpret_cast<void *>(&native_tavern_commands), &tavern_menu_hook},
+                           {0x1606070, reinterpret_cast<void *>(&native_residence_commands), &residence_menu_hook},
+                           {0x16085C0, reinterpret_cast<void *>(&native_market_commands), &market_menu_hook},
+                           {0x16080B0, reinterpret_cast<void *>(&native_camp_commands), &camp_menu_hook},
+                           {0x187A250, reinterpret_cast<void *>(&native_exchange_bar_layout), &exchange_bar_layout_hook},
+                           {0x1865800, reinterpret_cast<void *>(&native_exchange_update), &exchange_update_hook},
+                           {0x18655A0, reinterpret_cast<void *>(&native_exchange_exit), &exchange_exit_hook},
+                           {0xB3E80, reinterpret_cast<void *>(&quiet_talk), &quiet_talk_hook},
+                           {0x17ACE20, reinterpret_cast<void *>(&quiet_intimacy), &quiet_intimacy_hook},
+                           {0x17B2F20, reinterpret_cast<void *>(&quiet_experience), &quiet_experience_hook},
+                           {0x1565F40, reinterpret_cast<void *>(&quiet_notice), &quiet_notice_hook},
+                           {0xFD60, reinterpret_cast<void *>(&quiet_scene_line), &quiet_scene_line_hook},
+                           {0x1856970, reinterpret_cast<void *>(&quiet_cost), &quiet_cost_hook},
+                           {0x179DC10, reinterpret_cast<void *>(&practice_ready), &practice_ready_hook},
                            {0x1607BA0, reinterpret_cast<void *>(&native_workshop_commands), &workshop_menu_hook},
                            {0x182FF30, reinterpret_cast<void *>(&native_recruitment_update), &recruitment_update_hook},
                            {0x1830470, reinterpret_cast<void *>(&native_recruitment_close), &recruitment_close_hook},

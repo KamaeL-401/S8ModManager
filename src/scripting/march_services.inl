@@ -12,6 +12,7 @@ struct MarchRecord {
   std::uint32_t game_return = 0;
   std::uint8_t source_force = 0, destination_force = 0;
   std::uint16_t proposer = 0, governor = 0, lord = 0;
+  bool campaign = false; // 전역 출진: 원군을 싸우는 도시 가까이에서만(우리 먼 도시 원군 끔)
 };
 
 std::vector<MarchRecord> march_requests;
@@ -49,6 +50,10 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
     return std::nullopt;
 
   struct Submission { std::uint64_t session, ticket; };
+  struct CampaignSubmission {
+    Submission request;
+    std::uint64_t flags; // 1 = 전역 출진
+  };
   struct PrivilegedSubmission {
     Submission request;
     std::uint16_t proposer, approver, governor, lord;
@@ -60,13 +65,14 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
     std::uint32_t reserved;
   };
   static_assert(sizeof(Submission) == 16 && sizeof(Receipt) == 16);
-  if (!data || bytes != (privileged ? sizeof(PrivilegedSubmission) :
-                        submitting ? sizeof(Submission) : sizeof(Receipt)))
+  const bool campaign_submission = submitting && !privileged && bytes == sizeof(CampaignSubmission);
+  if (!data || (!campaign_submission && bytes != (privileged ? sizeof(PrivilegedSubmission) :
+                                                  submitting ? sizeof(Submission) : sizeof(Receipt))))
     return static_cast<int>(Status::InvalidApi);
 
   if (submitting) {
     auto &request = *static_cast<Submission *>(data);
-    if (!request.session || request.session > INT64_MAX || target < 1 || target > 51 || argument < 1 || argument > 51)
+    if (!request.session || request.session > INT64_MAX || target < 1 || target > static_cast<std::uint64_t>(native_max_city_id()) || argument < 1 || argument > native_max_city_id())
       return static_cast<int>(Status::InvalidApi);
     WorldEntityBinding source{}, destination{};
     for (auto [id, binding] : {std::pair{target, &source},
@@ -86,6 +92,8 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
                        static_cast<std::uint16_t>(argument), MarchStatus::Queued, 0,
                        source_force ? native_field<std::uint8_t>(source_force, 8) : std::uint8_t{0},
                        destination_force ? native_field<std::uint8_t>(destination_force, 8) : std::uint8_t{0}};
+    if (campaign_submission)
+      queued.campaign = (static_cast<CampaignSubmission *>(data)->flags & 1) != 0;
     if (privileged) {
       const auto &approval = *static_cast<PrivilegedSubmission *>(data);
       if (!approval.proposer || !approval.approver || approval.approver == approval.proposer ||
@@ -132,6 +140,7 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
 }
 
 void execute_pending_march(bool privileged_only) {
+  CityScreenHidden city_screen;
   if (march_executing.test_and_set(std::memory_order_acquire))
     return;
 
@@ -180,13 +189,14 @@ void execute_pending_march(bool privileged_only) {
     const auto destination_status = *invoke_world_service(Operation::ResolveCity, request.destination,
         static_cast<std::int64_t>(request.session), &destination, sizeof(destination));
 
+    bool player_battle_started = false;
     request.status = MarchStatus::InvalidEntity;
     if (source_status == 1 && destination_status == 1) {
       auto *city = reinterpret_cast<void *>(source.memory.address);
       auto *target_city = reinterpret_cast<void *>(destination.memory.address);
       std::array<std::uintptr_t, 6> adjacent{};
       SIZE_T copied = 0;
-      if (ReadProcessMemory(GetCurrentProcess(), static_cast<std::byte *>(city) + 0x20,
+      if (s8::platform::windows::read_self(static_cast<std::byte *>(city) + 0x20,
                              adjacent.data(), sizeof(adjacent), &copied)) {
         request.status = MarchStatus::DestinationNotAdjacent;
         if (std::find(adjacent.begin(), adjacent.end(), destination.memory.address) != adjacent.end()) {
@@ -215,9 +225,19 @@ void execute_pending_march(bool privileged_only) {
                 // game notifications. Never perform a managed memory decrement.
                 if (request.proposer)
                   reinterpret_cast<void (*)()>(native_ui_module + 0x17275E0)();
+                city_screen.hide();
+                march_campaign_running = request.campaign;
                 const auto result = reinterpret_cast<TryMarch>(native_ui_module + 0x145A6B0)(0, city, target_city, 0);
+                march_campaign_running = false;
                 request.game_return = static_cast<std::uint8_t>(result);
                 request.status = request.game_return ? MarchStatus::Invoked : MarchStatus::RejectedByGame;
+                // 플레이어 세력이 낀 출진은 방어전·공격전 상태만 넣어 두고 돌아온다. 같은 묶음에서 다음 출진이
+                // 또 전쟁 지도 상태를 넣으면 상태 관리자 현재 칸이 비어 0xE2743 에서 터진다(12-10 방어전 진입).
+                auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+                auto *player = root ? native_field<void *>(root, 0xE0) : nullptr;
+                auto *player_force = player ? reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1707410)(player)
+                                            : nullptr;
+                player_battle_started = request.game_return && player_force && (player_force == force || player_force == defender);
               }
             }
           }
@@ -232,5 +252,7 @@ void execute_pending_march(bool privileged_only) {
                                    [&](const auto &value) { return value.ticket == request.ticket; });
     if (found != march_requests.end())
       *found = request;
+    if (player_battle_started)
+      return; // 남은 출진은 대기열에 둔 채 다음 경계(전투가 끝난 뒤)에 돈다
   }
 }
