@@ -223,9 +223,15 @@ void change_native_roads(std::string& linked, std::string& failed) {
     }
 }
 
-// UI 할당기에서 글자 표 시작보다 뒤(32비트 거리 안)의 자리를 받아 이름을 쓴다. 한 번만 한다.
+// UI 할당기에서 글자 표 시작보다 뒤(32비트 거리 안)의 자리를 받아 이름을 쓴다.
+// 저장을 불러오면 표가 새 자리로 옮겨지므로(매니저가 옮겨 싣기도 한다) 받아 둔 글자가 새 표에서 범위를
+// 벗어날 수 있다. 그때 거리가 잘려 엉뚱한 주소를 가리켜 게임이 튕겼다(12-14). 범위 밖이면 다시 받는다.
 wchar_t* name_text(std::size_t index, std::uintptr_t start) {
-    if (name_texts.size() > index && name_texts[index])
+    const auto in_range = [start](const void* text) {
+        const auto address = reinterpret_cast<std::uintptr_t>(text);
+        return address > start && address - start < 0xFFFFFFF0;
+    };
+    if (name_texts.size() > index && name_texts[index] && in_range(name_texts[index]))
         return name_texts[index];
     struct Tag {
         std::uint32_t kind;
@@ -241,8 +247,7 @@ wchar_t* name_text(std::size_t index, std::uintptr_t start) {
     wchar_t* text = nullptr;
     for (int attempt = 0; attempt < 64 && !text; ++attempt) {
         auto* candidate = static_cast<wchar_t*>(allocate(allocator, 64, &tag));
-        const auto address = reinterpret_cast<std::uintptr_t>(candidate);
-        if (candidate && address > start && address - start < 0xFFFFFFF0)
+        if (candidate && in_range(candidate))
             text = candidate;
     }
     if (!text)
