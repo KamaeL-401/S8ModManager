@@ -85,7 +85,7 @@ public sealed partial class TitleMod
         new(RulesFile, ["night", "callPercent"], "야간 평정 호출",
             "【야간 평정 호출】\n일반 신분 주인공이 밤으로 넘어갈 때 태수가 평정실로 부를 확률입니다.", [0, 10, 20, 30, 40, 50], "%"),
         new(RulesFile, ["campaign", "declarePercent"], "전역 선포",
-            "【전역 선포】\n정기 평정 달(1·4·7·10월)마다 인공지능 세력이 전역을 선포할 확률입니다.", [10, 20, 30, 40, 50], "%"),
+            "【전역 선포】\n정기 평정 달(1, 4, 7, 10월)마다 인공지능 세력이 전역을 선포할 확률입니다.", [10, 20, 30, 40, 50], "%"),
         new(BalanceFile, ["startingPoints"], "시작 명성포인트",
             "【시작 명성포인트】\n위명을 얻기 전 장수가 처음 가지는 명성포인트입니다.", [0, 20, 40, 60, 80, 100, 150, 200]),
         new(BalanceFile, ["privateRecruitment", "cost"], "사병 모집 비용",
