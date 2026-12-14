@@ -1,4 +1,5 @@
 #include "native_ui.h"
+#include "../platform/windows/process_memory.h"
 #include "map_controller.h"
 #include "crash_report.h"
 #include "battle_ai_geometry.h"
@@ -2634,7 +2635,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 
     const auto read = [](std::uintptr_t address, void *output, std::size_t bytes) {
       SIZE_T copied = 0;
-      return address && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(address), output, bytes,
+      return address && s8::platform::windows::read_self(reinterpret_cast<const void *>(address), output, bytes,
                                           &copied) &&
              copied == bytes;
     };

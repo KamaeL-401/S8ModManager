@@ -1,4 +1,5 @@
 #include "engine_services.h"
+#include "../platform/windows/process_memory.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -14,7 +15,7 @@ namespace s8::scripting {
     if (invoke_engine(Operation::GetPersonality, id, 0, &personality, sizeof(personality), 0) != 1)
       return false;
     std::uint16_t grade = 0;
-    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(personality.memory.address + 0x2E),
+    return s8::platform::windows::read_self(reinterpret_cast<const void *>(personality.memory.address + 0x2E),
                              &grade, sizeof(grade), nullptr) && grade == 1;
   }
 
@@ -28,13 +29,13 @@ namespace s8::scripting {
       std::uintptr_t root = 0, record = 0;
       std::uint8_t category = 0;
       SIZE_T copied = 0;
-      if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(module + 0x2E98BC8), &root, sizeof(root),
+      if (!s8::platform::windows::read_self(reinterpret_cast<void *>(module + 0x2E98BC8), &root, sizeof(root),
                              &copied) ||
           !root ||
-          !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(root + 0x588EF0 + target * 8), &record,
+          !s8::platform::windows::read_self(reinterpret_cast<void *>(root + 0x588EF0 + target * 8), &record,
                              sizeof(record), &copied) ||
           !record ||
-          !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(record + 0xC), &category, sizeof(category),
+          !s8::platform::windows::read_self(reinterpret_cast<void *>(record + 0xC), &category, sizeof(category),
                              &copied))
         return -8;
       return category;
@@ -47,10 +48,10 @@ namespace s8::scripting {
       std::uintptr_t root = 0, record = 0;
       SIZE_T copied = 0;
 
-      if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(module + 0x2E98BC8), &root, sizeof(root),
+      if (!s8::platform::windows::read_self(reinterpret_cast<void *>(module + 0x2E98BC8), &root, sizeof(root),
                              &copied) ||
           !root ||
-          !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(root + 0x57A4D0 + target * 8), &record,
+          !s8::platform::windows::read_self(reinterpret_cast<void *>(root + 0x57A4D0 + target * 8), &record,
                              sizeof(record), &copied))
         return -8;
 
@@ -59,7 +60,7 @@ namespace s8::scripting {
 
       std::array<std::byte, 0x40> image{};
 
-      if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(record), image.data(), image.size(),
+      if (!s8::platform::windows::read_self(reinterpret_cast<void *>(record), image.data(), image.size(),
                              &copied))
         return operation == Operation::GetPersonality ? 0 : -8;
 
@@ -101,7 +102,7 @@ namespace s8::scripting {
       auto *output = static_cast<wchar_t *>(data);
 
       for (std::uint32_t i = 0; i < bytes / 2; ++i) {
-        if (!ReadProcessMemory(GetCurrentProcess(), text + i, output + i, 2, &copied))
+        if (!s8::platform::windows::read_self(text + i, output + i, 2, &copied))
           return -8;
 
         if (!output[i])
@@ -156,7 +157,7 @@ namespace s8::scripting {
       SIZE_T copied = 0;
       const BOOL result =
           writing ? WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(target), data, bytes, &copied)
-                  : ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(target), data, bytes, &copied);
+                  : s8::platform::windows::read_self(reinterpret_cast<void *>(target), data, bytes, &copied);
       return result && copied == bytes ? static_cast<std::int64_t>(copied) : -9;
     }
 

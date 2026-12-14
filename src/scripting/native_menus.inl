@@ -596,7 +596,7 @@ std::int64_t ai_city_held_privates(void *city);
 template <class T> std::optional<T> menu_read(const void *address) {
   T value{};
   SIZE_T copied = 0;
-  if (!address || !ReadProcessMemory(GetCurrentProcess(), address, &value, sizeof(value), &copied) ||
+  if (!address || !s8::platform::windows::read_self(address, &value, sizeof(value), &copied) ||
       copied != sizeof(value))
     return std::nullopt;
   return value;

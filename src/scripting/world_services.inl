@@ -195,19 +195,19 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
 
   std::uintptr_t root = 0, record = 0;
   SIZE_T copied = 0;
-  if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(native_ui_module + 0x2E98BC8),
+  if (!s8::platform::windows::read_self(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8),
                          &root, sizeof(root), &copied) || !root)
     return static_cast<int>(Status::InvalidBinding);
 
   // These are the game's ID-indexed PersonData / CityData pointer tables.
   const auto slot = root + (officer ? std::size_t{0x21BDF0} : native_city_offset()) + target * sizeof(void *);
-  if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(slot), &record, sizeof(record), &copied))
+  if (!s8::platform::windows::read_self(reinterpret_cast<void *>(slot), &record, sizeof(record), &copied))
     return static_cast<int>(Status::InvalidBinding);
   if (!record)
     return 0;
 
   std::array<std::byte, 0xA0> image{};
-  if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(record), image.data(),
+  if (!s8::platform::windows::read_self(reinterpret_cast<void *>(record), image.data(),
                          officer ? image.size() : 0x10, &copied))
     return static_cast<int>(Status::InvalidBinding);
 
@@ -284,7 +284,7 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     for (unsigned index = 0; index < 3; ++index) {
       std::uintptr_t personality = 0;
       std::memcpy(&personality, image.data() + 0x88 + index * sizeof(void *), sizeof(personality));
-      if (personality && !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(personality + 8),
+      if (personality && !s8::platform::windows::read_self(reinterpret_cast<void *>(personality + 8),
                                            &output.personalities[index], sizeof(std::uint16_t), &copied))
         return static_cast<int>(Status::InvalidBinding);
     }
@@ -344,11 +344,11 @@ std::optional<std::int64_t> invoke_officer_action_service(Operation operation, s
 
   std::uintptr_t root = 0, action = 0, role = 0;
   SIZE_T copied = 0;
-  if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(native_ui_module + 0x2E98BC8),
+  if (!s8::platform::windows::read_self(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8),
                          &root, sizeof(root), &copied) || !root ||
-      !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(root + 0x5469E0 + argument * 8),
+      !s8::platform::windows::read_self(reinterpret_cast<void *>(root + 0x5469E0 + argument * 8),
                          &action, sizeof(action), &copied) || !action ||
-      !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(binding.memory.address + 0x10),
+      !s8::platform::windows::read_self(reinterpret_cast<void *>(binding.memory.address + 0x10),
                          &role, sizeof(role), &copied) || !role)
     return static_cast<int>(Status::InvalidBinding);
 

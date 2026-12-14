@@ -196,7 +196,7 @@ void execute_pending_march(bool privileged_only) {
       auto *target_city = reinterpret_cast<void *>(destination.memory.address);
       std::array<std::uintptr_t, 6> adjacent{};
       SIZE_T copied = 0;
-      if (ReadProcessMemory(GetCurrentProcess(), static_cast<std::byte *>(city) + 0x20,
+      if (s8::platform::windows::read_self(static_cast<std::byte *>(city) + 0x20,
                              adjacent.data(), sizeof(adjacent), &copied)) {
         request.status = MarchStatus::DestinationNotAdjacent;
         if (std::find(adjacent.begin(), adjacent.end(), destination.memory.address) != adjacent.end()) {

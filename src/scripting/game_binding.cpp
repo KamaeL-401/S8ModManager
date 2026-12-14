@@ -1,4 +1,5 @@
 #include "script_api.h"
+#include "../platform/windows/process_memory.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 
@@ -17,9 +18,9 @@ namespace s8::scripting {
       IMAGE_NT_HEADERS64 nt{};
       SIZE_T copied = 0;
 
-      if (!ReadProcessMemory(GetCurrentProcess(), module, &dos, sizeof(dos), &copied) ||
+      if (!s8::platform::windows::read_self(module, &dos, sizeof(dos), &copied) ||
           dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0 || dos.e_lfanew > 0x100000 ||
-          !ReadProcessMemory(GetCurrentProcess(), module + dos.e_lfanew, &nt, sizeof(nt), &copied) ||
+          !s8::platform::windows::read_self(module + dos.e_lfanew, &nt, sizeof(nt), &copied) ||
           nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
           nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
         return connection;
@@ -186,7 +187,7 @@ namespace s8::scripting {
       for (const auto &entry : entries) {
         std::array<unsigned char, 16> actual{};
 
-        if (!ReadProcessMemory(GetCurrentProcess(), module + entry.rva, actual.data(), actual.size(), &copied) ||
+        if (!s8::platform::windows::read_self(module + entry.rva, actual.data(), actual.size(), &copied) ||
             actual != entry.bytes)
           return connection;
       }

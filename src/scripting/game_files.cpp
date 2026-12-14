@@ -1,4 +1,5 @@
 #include "game_files.h"
+#include "../platform/windows/process_memory.h"
 #include "game_messages.h"
 #include "koei_archive.h"
 #include "mod_registry.h"
@@ -789,7 +790,7 @@ namespace s8::scripting {
     std::uint32_t current = 0;
     SIZE_T copied = 0;
     const auto requested = L"limit requested=" + std::to_wstring(count);
-    if (!ReadProcessMemory(GetCurrentProcess(), limit, &current, sizeof(current), &copied) || copied != sizeof(current)) {
+    if (!s8::platform::windows::read_self(limit, &current, sizeof(current), &copied) || copied != sizeof(current)) {
       log_background(requested + L" status=read_failed");
       return;
     }

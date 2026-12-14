@@ -227,7 +227,7 @@ std::optional<std::int64_t> invoke_entity_data_service(Operation operation, std:
     auto *personality = reinterpret_cast<void *(*)(void *, unsigned)>(native_ui_module + 0x1711920)(record, index);
     std::uint16_t id = 0;
     SIZE_T copied = 0;
-    if (personality && !ReadProcessMemory(GetCurrentProcess(), static_cast<std::byte *>(personality) + 8,
+    if (personality && !s8::platform::windows::read_self(static_cast<std::byte *>(personality) + 8,
                                         &id, sizeof(id), &copied))
       return static_cast<int>(Status::InvalidBinding);
     return id;

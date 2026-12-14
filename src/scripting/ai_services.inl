@@ -3245,7 +3245,7 @@ std::optional<std::int64_t> invoke_ai_service(Operation operation, std::uint64_t
   // Read only these links; eligibility and evaluation use the game routines.
   std::array<std::uintptr_t, 6> adjacent{};
   SIZE_T copied = 0;
-  if (!ReadProcessMemory(GetCurrentProcess(), static_cast<std::byte *>(city) + 0x20,
+  if (!s8::platform::windows::read_self(static_cast<std::byte *>(city) + 0x20,
                          adjacent.data(), sizeof(adjacent), &copied))
     return static_cast<int>(Status::InvalidBinding);
 
@@ -3260,7 +3260,7 @@ std::optional<std::int64_t> invoke_ai_service(Operation operation, std::uint64_t
       std::uint8_t id;
       std::byte reserved[7];
     } header{};
-    if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void *>(address), &header, sizeof(header), &copied) ||
+    if (!s8::platform::windows::read_self(reinterpret_cast<void *>(address), &header, sizeof(header), &copied) ||
         header.vtable != native_ui_module + 0x2689638 || header.id < 1 || header.id > native_max_city_id())
       return static_cast<int>(Status::InvalidBinding);
 

@@ -1,4 +1,5 @@
 #include "crash_report.h"
+#include "../platform/windows/process_memory.h"
 #include "game_files.h"
 #include "native_ui.h"
 #include "script_api.h"
@@ -100,7 +101,7 @@ namespace {
     for (const auto &probe : probes) {
       std::array<std::uint8_t, 16> current{};
       SIZE_T copied = 0;
-      if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(module + probe.rva), current.data(),
+      if (!s8::platform::windows::read_self(reinterpret_cast<const void *>(module + probe.rva), current.data(),
                              current.size(), &copied) ||
           current != probe.bytes)
         return false;

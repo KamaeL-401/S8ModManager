@@ -22,7 +22,7 @@ constexpr std::uint32_t scene_count = 0x435;
 template <class T> std::optional<T> read_native(const void *address) {
   T value{};
   SIZE_T copied = 0;
-  if (!address || !ReadProcessMemory(GetCurrentProcess(), address, &value, sizeof(value), &copied) ||
+  if (!address || !s8::platform::windows::read_self(address, &value, sizeof(value), &copied) ||
       copied != sizeof(value))
     return std::nullopt;
   return value;
@@ -305,7 +305,7 @@ void scan_background_pictures_once() {
         const std::size_t offset = 0, length = (last - first) * page_size;
         first = last;
       SIZE_T copied = 0;
-      if (length < record || !ReadProcessMemory(GetCurrentProcess(), base + offset, buffer.data(), length, &copied) ||
+      if (length < record || !s8::platform::windows::read_self(base + offset, buffer.data(), length, &copied) ||
           copied != length)
         continue;
       for (std::size_t i = 0; i + record <= length; i += 4) {
