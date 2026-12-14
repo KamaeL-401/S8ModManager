@@ -205,9 +205,9 @@ public sealed partial class TitleMod
         string a = OfficerName(first), b = OfficerName(second);
         if (World.AskConfirm($"금 {FriendshipGold:N0} 을 들여 {a}와(과) {b}의 자리를 마련하시겠습니까?") != true)
             return;
-        // 혼인·의형제처럼 원작 「의형제의 연」(41) 화면을 빌려 주점 술자리로 보인다. 대사는 지금 사이에 따라 다르다.
+        // 원작 「의형제의 연」(41) 화면을 빌리되 배경은 주점(11), 제목 띠는 우리 것이다. 대사는 지금 사이에 따라 다르다.
         var talk = FriendshipTalk(self, first.Id, second.Id, a, b, first.Stage(second));
-        if (!EventTalk.PlayWaiting(talk, 41, 15, 23))
+        if (!EventTalk.PlayWaiting(talk, 41, 11, 23, title: "친목의 술자리"))
             foreach (var line in talk)
                 EventEffects.Say(World, line.LeftSpeaks ? line.Left : line.Right, line.Text);
         // 묻는 동안 바뀌었을 수 있어 다시 본다.
