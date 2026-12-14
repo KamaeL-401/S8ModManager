@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <dbghelp.h>
+#include <psapi.h>
 #include <tlhelp32.h>
 
 #include <atomic>
@@ -38,10 +39,15 @@ namespace s8::scripting {
     }
     // One dump per kind and run. A shared flag let an early handled fault use up the run's
     // only dump, so a later hang or crash left none (issue 29).
-    std::atomic<bool> dumped_fault{false}, dumped_hang{false}, dumped_stall{false}, dumped_exit{false}, dumped_crash{false};
+    std::atomic<bool> dumped_fault{false}, dumped_hang{false}, dumped_stall{false}, dumped_exit{false}, dumped_crash{false},
+        dumped_code{false}, dumped_memory{false};
     std::atomic<bool> &dump_budget(const wchar_t *kind) {
       if (wcscmp(kind, L"exit") == 0)
         return dumped_exit;
+      if (wcscmp(kind, L"code") == 0)
+        return dumped_code;
+      if (wcscmp(kind, L"memory") == 0)
+        return dumped_memory;
       if (wcscmp(kind, L"fault") == 0)
         return dumped_fault;
       if (wcscmp(kind, L"hang") == 0)
@@ -97,6 +103,22 @@ namespace s8::scripting {
       name = name ? name + 1 : path;
       return _wcsicmp(name, L"coreclr.dll") == 0 || _wcsicmp(name, L"clrjit.dll") == 0 ||
              _wcsicmp(name, L"ntdll.dll") == 0 || _wcsicmp(name, L"KERNELBASE.dll") == 0 || _wcsicmp(name, L"hid.dll") == 0;
+    }
+
+    // Code in no loaded image: managed code the runtime compiled, or a hook stub. Issue 39: six
+    // crashes at the same such place (…10FD) left nothing, because runtime_module skips these and
+    // the runtime ends the process itself on an access violation it does not handle, so the
+    // unhandled filter never runs. Managed null references fault near zero and are caught, so
+    // only reads and writes above the first 64KB, and any execute fault, count here.
+    bool code_fault(const EXCEPTION_RECORD &record) {
+      if (record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.NumberParameters < 2)
+        return false;
+      HMODULE module = nullptr;
+      if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                             static_cast<LPCWSTR>(record.ExceptionAddress), &module) &&
+          module)
+        return false;
+      return record.ExceptionInformation[0] == 8 || record.ExceptionInformation[1] >= 0x10000;
     }
 
     void append_log(const char *text) {
@@ -157,8 +179,10 @@ namespace s8::scripting {
       char name[MAX_PATH * 3]{}; // the game folder may hold Hangul: UTF-8, like the rest of the log
       WideCharToMultiByte(CP_UTF8, 0, path, -1, name, sizeof(name), nullptr, nullptr);
       char line[MAX_PATH * 3 + 64]{};
-      const char *label = !pointers ? (wcscmp(kind, L"stall") == 0 ? "[전투 진행 없음]" : "[멈춤]")
-                          : wcscmp(kind, L"fault") == 0 ? "[예외 관찰]"
+      const char *label = !pointers ? (wcscmp(kind, L"stall") == 0    ? "[전투 진행 없음]"
+                                       : wcscmp(kind, L"memory") == 0 ? "[메모리 부족]"
+                                                                      : "[멈춤]")
+                          : wcscmp(kind, L"fault") == 0 || wcscmp(kind, L"code") == 0 ? "[예외 관찰]"
                                                         : "[튕김]";
       sprintf_s(line, written ? "%s 덤프 %s\r\n" : "%s 덤프를 쓰지 못함 %s\r\n", label, name);
       append_log(line);
@@ -210,6 +234,9 @@ namespace s8::scripting {
         // 처리기가 최종 필터를 바꿔 낌). 그래서 게임 쪽 접근 위반은 처음 볼 때 덤프를 남긴다. 한 실행에 하나뿐이다.
         if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
           write_minidump(pointers, L"fault");
+      } else if (code_fault(record) && first_fault_at(address)) {
+        log_exception(pointers, "[예외 관찰: 모듈 밖 코드]");
+        write_minidump(pointers, L"code");
       }
       return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -400,6 +427,33 @@ namespace s8::scripting {
       write_minidump(nullptr, L"exit");
     }
 
+    // Memory watch: issue 39 filled the machine's memory to 99% while the window kept answering, so
+    // the hang watch never fired. Once the machine is nearly full and this process holds a large
+    // share, the stacks show what keeps taking memory. Once a run.
+    constexpr DWORD memory_load_percent = 95;
+    constexpr ULONGLONG memory_private_bytes = 4ull << 30;
+
+    void check_memory() {
+      static bool reported = false;
+      if (reported)
+        return;
+      MEMORYSTATUSEX system{sizeof(system)};
+      PROCESS_MEMORY_COUNTERS_EX own{};
+      if (!GlobalMemoryStatusEx(&system) || system.dwMemoryLoad < memory_load_percent ||
+          !K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&own), sizeof(own)) ||
+          own.PrivateUsage < memory_private_bytes)
+        return;
+      reported = true;
+      SYSTEMTIME now{};
+      GetLocalTime(&now);
+      char line[200]{};
+      sprintf_s(line, "[메모리 부족] %02u:%02u:%02u 컴퓨터 메모리 %lu%%, 게임이 %lluMB 사용. 스레드:\r\n", now.wHour,
+                now.wMinute, now.wSecond, system.dwMemoryLoad, static_cast<unsigned long long>(own.PrivateUsage >> 20));
+      append_log(line);
+      log_thread_stacks();
+      write_minidump(nullptr, L"memory");
+    }
+
     DWORD WINAPI watch_hangs(void *) {
       HWND window = nullptr;
       int unanswered = 0;
@@ -408,6 +462,7 @@ namespace s8::scripting {
         Sleep(1000);
         check_battle_stall();
         check_cleanup();
+        check_memory();
         if (!window || !IsWindow(window))
           window = find_game_window();
         const bool hung = window && IsHungAppWindow(window);
@@ -461,7 +516,9 @@ namespace s8::scripting {
     // Loaded now: a crashing process may not be able to load a library.
     if (const HMODULE dbghelp = LoadLibraryW(L"dbghelp.dll"))
       write_dump = reinterpret_cast<MiniDumpWrite>(GetProcAddress(dbghelp, "MiniDumpWriteDump"));
-    AddVectoredExceptionHandler(0, &on_exception);
+    // First in line: on_exception only looks and passes on, and the runtime's own handler, ahead of
+    // a handler added last, can resume a managed fault before a later handler sees it.
+    AddVectoredExceptionHandler(1, &on_exception);
     previous_filter = SetUnhandledExceptionFilter(&on_unhandled);
 
     read_manager_version();
