@@ -197,9 +197,10 @@ public sealed partial class TitleMod
             return;
         // 묻는 동안 바뀌었을 수 있어 다시 본다.
         uint before = funds.Money;
-        if (PairRefusal(first, second, OfficerRelation.None) is { } refusal || before < FriendshipGold)
+        string? refusal = before < FriendshipGold ? "소지금이 부족합니다" : PairRefusal(first, second, OfficerRelation.None);
+        if (refusal is not null)
         {
-            EventEffects.Say(World, self, (before < FriendshipGold ? "소지금이 부족합니다" : refusal!) + ".");
+            EventEffects.Say(World, self, refusal + ".");
             return;
         }
         funds.SetMoney(before - FriendshipGold);
