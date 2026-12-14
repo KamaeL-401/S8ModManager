@@ -38,8 +38,10 @@ namespace s8::scripting {
     }
     // One dump per kind and run. A shared flag let an early handled fault use up the run's
     // only dump, so a later hang or crash left none (issue 29).
-    std::atomic<bool> dumped_fault{false}, dumped_hang{false}, dumped_stall{false}, dumped_crash{false};
+    std::atomic<bool> dumped_fault{false}, dumped_hang{false}, dumped_stall{false}, dumped_exit{false}, dumped_crash{false};
     std::atomic<bool> &dump_budget(const wchar_t *kind) {
+      if (wcscmp(kind, L"exit") == 0)
+        return dumped_exit;
       if (wcscmp(kind, L"fault") == 0)
         return dumped_fault;
       if (wcscmp(kind, L"hang") == 0)
@@ -376,6 +378,28 @@ namespace s8::scripting {
       write_minidump(nullptr, L"stall");
     }
 
+    // Cleanup watch: the game ends a run (quit or back to the title) in 169D100, which frees the
+    // world's resources. The window stays up until ExitProcess, so the hang test above never fires
+    // when this part stops (issue 38: over 20 seconds at exit, no dump). If one call runs longer
+    // than cleanup_seconds, the stacks and a dump. A stop after ExitProcess has begun is not seen:
+    // that ends this thread too.
+    constexpr int cleanup_seconds = 10;
+    std::atomic<ULONGLONG> cleanup_started{0}, cleanup_last_started{0};
+
+    void check_cleanup() {
+      const auto started = cleanup_started.load();
+      if (!started || dumped_exit.load() || GetTickCount64() - started < cleanup_seconds * 1000ull)
+        return;
+      SYSTEMTIME now{};
+      GetLocalTime(&now);
+      char line[160]{};
+      sprintf_s(line, "[종료 지연] %02u:%02u:%02u 게임 정리(169D100)가 %d초째 끝나지 않음. 스레드:\r\n", now.wHour,
+                now.wMinute, now.wSecond, cleanup_seconds);
+      append_log(line);
+      log_thread_stacks();
+      write_minidump(nullptr, L"exit");
+    }
+
     DWORD WINAPI watch_hangs(void *) {
       HWND window = nullptr;
       int unanswered = 0;
@@ -383,6 +407,7 @@ namespace s8::scripting {
       for (;;) {
         Sleep(1000);
         check_battle_stall();
+        check_cleanup();
         if (!window || !IsWindow(window))
           window = find_game_window();
         const bool hung = window && IsHungAppWindow(window);
@@ -457,8 +482,38 @@ namespace s8::scripting {
     battle_progress_at.store(in_battle ? GetTickCount64() : 0, std::memory_order_relaxed);
   }
 
+  void note_game_cleanup(bool begin) {
+    if (!scripts_folder[0])
+      return;
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    char line[128]{};
+    if (begin) {
+      cleanup_started = cleanup_last_started = GetTickCount64();
+      sprintf_s(line, "[종료] %02u:%02u:%02u 게임 정리 시작\r\n", now.wHour, now.wMinute, now.wSecond);
+    } else {
+      const auto started = cleanup_started.exchange(0);
+      sprintf_s(line, "[종료] 게임 정리 끝(%.1f초)\r\n", started ? (GetTickCount64() - started) / 1000.0 : 0.0);
+    }
+    append_log(line);
+  }
+
   void mark_clean_exit() {
-    if (scripts_folder[0] && !run_faulted)
+    if (!scripts_folder[0])
+      return;
+    // ExitProcess has begun (DLL detach): the whole shutdown time from the last cleanup start, so
+    // a slow exit shows even when it stays under the cleanup watch's limit.
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    char line[128]{};
+    if (const auto started = cleanup_last_started.load())
+      sprintf_s(line, "[종료] %02u:%02u:%02u 프로세스 끝남(게임 정리 시작부터 %.1f초)\r\n", now.wHour, now.wMinute,
+                now.wSecond, (GetTickCount64() - started) / 1000.0);
+    else
+      sprintf_s(line, "[종료] %02u:%02u:%02u 프로세스 끝남(게임 정리를 거치지 않음)\r\n", now.wHour, now.wMinute,
+                now.wSecond);
+    append_log(line);
+    if (!run_faulted)
       write_state("clean");
   }
 } // namespace s8::scripting

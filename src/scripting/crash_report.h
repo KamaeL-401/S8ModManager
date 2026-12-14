@@ -22,4 +22,6 @@ namespace s8::scripting {
   void mark_clean_exit();
   // A battle unit finished an action (true) or the battle ended (false); see the stall watch.
   void note_battle_progress(bool in_battle);
+  // The game's run cleanup (169D100: quit or back to the title) begins (true) or returns (false).
+  void note_game_cleanup(bool begin);
 }
