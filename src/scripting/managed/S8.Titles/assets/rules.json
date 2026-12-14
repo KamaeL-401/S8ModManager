@@ -25,5 +25,8 @@
   },
   "night": {
     "callPercent": 20
+  },
+  "campaign": {
+    "declarePercent": 20
   }
 }

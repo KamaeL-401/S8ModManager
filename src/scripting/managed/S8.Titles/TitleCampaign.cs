@@ -38,8 +38,6 @@ public sealed partial class TitleMod
     private const int CampaignMinCorps = 2;
     private const int CampaignLowestRank = 31; // 관작 번호: 1 황제, 2~15 왕, 16~28 공, 29 승상, 30 대장군, 31 주목
     private const int CampaignTroopRatio = 150; // 지방 안 병력 합이 방어 쪽의 1.5배 이상
-    // 인공지능 선포 확률(%). 나중에 설정 항목으로 낸다(12-09 사용자 지시).
-    private const int CampaignDeclareChance = 100;
 
     // 세력 기록: +0x1D8 관작 기록(+8 번호), +0x149+상대 번호 동맹 표. 장수 +0x18 이 세력.
     private const int ForceRankOffset = 0x1D8, ForceAllianceOffset = 0x149;
@@ -150,11 +148,12 @@ public sealed partial class TitleMod
         return id is >= 1 and <= CampaignLowestRank;
     }
 
-    // 인공지능 선포는 달마다 한 번, 플레이어가 야간에 들어갈 때 굴린다.
+    // 인공지능 선포는 정기 평정 달(1·4·7·10월, MonthIndex % 3 == 0)에만 한 번, 플레이어가 야간에 들어갈 때 굴린다.
+    // 무조건 선포하던 것을 설정 확률(기본 20%, 최대 50%)로 줄였다(12-14 사용자 지시).
     private void RollAiCampaigns(CampaignState state, List<CampaignCity> map, int month)
     {
         state.DeclareMonth = month;
-        if (Random.Shared.Next(100) < CampaignDeclareChance)
+        if (month % 3 == 0 && Random.Shared.Next(100) < PungunRules.Current.CampaignOrDefault.DeclarePercent)
             DeclareAiCampaigns(state, map, month);
     }
 
