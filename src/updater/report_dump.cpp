@@ -119,7 +119,8 @@ ReportDump recent_game_dump(const fs::path &game) {
             const auto name = path.filename().wstring();
             if (_wcsicmp(path.extension().c_str(), L".dmp") != 0 ||
                 (windows ? _wcsnicmp(name.c_str(), L"SAN8RPK.exe.", 11) != 0 :
-                           !(name.starts_with(L"crash-") || name.starts_with(L"hang-") || name.starts_with(L"fault-"))))
+                           !(name.starts_with(L"crash-") || name.starts_with(L"hang-") || name.starts_with(L"fault-") ||
+                             name.starts_with(L"exit-"))))
                 continue;
             std::error_code error;
             const auto time = it->last_write_time(error);

@@ -670,11 +670,23 @@ std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
 
 #include "soldier_type_info.inl"
 
+// 169D100 ends a run (quit or back to the title) and first frees the world (16A9970 → 16E39B0, the
+// clear hooked above). Its start and end go to the cleanup watch in crash_report.cpp, so a long stop
+// here leaves stacks and a dump although the window still answers.
+ui_detail::Hook game_cleanup_hook{};
+std::uintptr_t game_cleanup(void *a, void *b, void *c, void *d) {
+  note_game_cleanup(true);
+  const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(game_cleanup_hook.original)(a, b, c, d);
+  note_game_cleanup(false);
+  return result;
+}
+
 void install_soldier_type_table(std::uintptr_t module) {
   const std::pair<std::uintptr_t, std::pair<void *, ui_detail::Hook *>> bindings[]{
       {0x16C8DB0, {reinterpret_cast<void *>(&after_soldier_world_change<soldier_world_create_hook>), &soldier_world_create_hook}},
       {0x16E39B0, {reinterpret_cast<void *>(&after_soldier_world_change<soldier_world_clear_hook>), &soldier_world_clear_hook}},
-      {0x16D7A60, {reinterpret_cast<void *>(&after_soldier_world_change<soldier_data_load_hook>), &soldier_data_load_hook}}};
+      {0x16D7A60, {reinterpret_cast<void *>(&after_soldier_world_change<soldier_data_load_hook>), &soldier_data_load_hook}},
+      {0x169D100, {reinterpret_cast<void *>(&game_cleanup), &game_cleanup_hook}}};
   for (const auto &[rva, binding] : bindings)
     if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + rva), binding.first)) {
       *binding.second = *hook;
