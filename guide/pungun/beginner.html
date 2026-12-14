@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="삼국지 8 리메이크 PK 풍운 1.1.9 초보자 가이드. 첫 시설을 짓고, 직속 전투단을 창설해 출진하고, 위명과 비책을 활용하는 방법.">
+  <meta name="description" content="삼국지 8 리메이크 PK 풍운 1.1.15 초보자 가이드. 첫 시설을 짓고, 직속 전투단을 창설해 출진하고, 위명과 비책을 활용하는 방법.">
   <title>풍운 초보자 가이드 · 바람이 가는 길</title>
-  <link rel="stylesheet" href="guide.css"><link rel="stylesheet" href="site.css?v=119">
+  <link rel="stylesheet" href="guide.css"><link rel="stylesheet" href="site.css?v=115-1218">
 </head>
 <body>
   <a class="skip" href="#start">본문으로 이동</a>
@@ -13,7 +13,7 @@
   <main id="top">
     <div class="frame hero">
       <div class="intro">
-        <p class="edition">풍운 v1.1.9 · 10PK 「바람이 가는 길」</p>
+        <p class="edition">풍운 v1.1.15 · 10PK 「바람이 가는 길」</p>
         <h1>풍운 <br>초보자 가이드</h1>
         <p>성문에서 외출하고, 밤에는 약속한 장수를 만나 보세요. 도시의 첫 공사부터 직속 전투단 창설까지 차례로 안내합니다.</p>
         <a class="button" href="#start">설치와 첫 실행 <span aria-hidden="true">↓</span></a>
@@ -26,12 +26,17 @@
       </div></nav>
       <article>
         <section id="start"><h2>설치와 첫 실행</h2>
-          <p>삼국지 8 리메이크 파워업키트 v1.1.3 기준입니다. 처음이라면 게임을 종료하고 <strong>모드매니저 1.2.14</strong>를 설치하세요. 그다음 게임 런처 왼쪽 아래 <b>「모드 매니저」 → 「풍운」 → 설치</b>를 선택합니다.</p>
+<aside class="install-warnings" id="warnings" aria-label="설치 전 주의사항">
+<p><strong>경고 1 · 결혼 장수 초상화</strong>초상화 배치 문제를 해결했습니다. 수정 전에 풍운을 받으셨다면 등록무장 목록 끝부분에 결혼 장수들의 초상화가 남아 있을 수 있습니다.</p>
+<p><strong>경고 2 · 「바람이 가는 길」을 처음 받는 경우</strong>업데이트 용량과 트래픽을 줄이기 위해 게임 에셋을 모드 본체에서 분리해 「풍운 자료」로 묶었습니다. 「바람이 가는 길」을 이전에 받지 않으셨다면 <b>게임을 한 번 켰다가 종료한 뒤 다시 실행해 주세요.</b></p>
+</aside>
+          <p>삼국지 8 리메이크 파워업키트 v1.1.3 기준입니다. 처음이라면 게임을 종료하고 <strong>모드매니저 1.2.18</strong>을 설치하세요. 그다음 게임 런처 왼쪽 아래 <b>「모드 매니저」 → 「풍운」 → 설치</b>를 선택합니다. 모드매니저가 「풍운 자료」(약 1.2GB)를 함께 받습니다.</p>
           <p>풍운·전략 인공지능·편집기를 사용하려면 .NET 10 런타임(Windows x64)이 필요합니다. <strong>이미 .NET 10 데스크톱 런타임(Windows x64)을 설치했다면 기본 런타임이 포함되어 있어 별도로 설치할 필요가 없습니다.</strong></p><p>런타임 안내가 나오면 <a href="https://dotnet.microsoft.com/ko-kr/download/dotnet/10.0">Microsoft 공식 다운로드</a>에서 「.NET 런타임 10.0」을 찾으세요. Windows 행의 「설치 관리자」에서 x64를 골라 설치한 뒤 MSI를 다시 실행합니다.</p>
           <p>업데이트가 「덮어쓰지 못했습니다」에서 멈추면 게임과 런처를 모두 종료한 뒤 다시 실행하세요. 직접 수정한 모드 파일은 업데이트 전에 백업해 두세요.</p>
           <p>게임을 실행해 환경설정에 「풍운」 탭이 보이면 준비가 끝났습니다. 여기에서 사병 보유 한도나 연구 조건 등을 바꿀 수 있습니다. 아래 수치는 기본 설정 기준입니다.</p>
-          <p><strong>자동 업데이트가 「압축 풀기에 실패했습니다(1)」에서 멈추면</strong> 게임과 런처를 모두 종료하세요. <a href="https://github.com/KamaeL-401/S8ModManager/releases/tag/release-20261214">1.2.14 공식 릴리스</a>에서 <code>S8ModManager-1.2.14.zip</code>을 받아 게임 폴더에 풀어 덮어쓰세요. 풍운이나 전략 인공지능도 받지 못했다면 같은 릴리스에서 해당 모드의 ZIP을 받아 같은 방법으로 설치하세요.</p>
-          <p class="links"><a href="https://github.com/KamaeL-401/S8ModManager/releases/download/release-20261214/S8ModManager-1.2.14.msi">모드매니저 1.2.14 MSI 받기 ↓</a><a href="https://dotnet.microsoft.com/ko-kr/download/dotnet/10.0">.NET Runtime 10 · Windows x64 ↗</a></p>
+          <p><strong>자동 업데이트가 「압축 풀기에 실패했습니다(1)」에서 멈추면</strong> 게임과 런처를 모두 종료하세요. <a href="https://github.com/KamaeL-401/S8ModManager/releases/tag/release-20261215-2">공식 릴리스</a>에서 <code>S8ModManager-1.2.18.zip</code>을 받아 게임 폴더에 풀어 덮어쓰세요. 전략 인공지능도 받지 못했다면 같은 방법으로 해당 모드를 설치하세요.</p>
+<p><strong>풍운을 직접 설치할 때는 ZIP 두 개가 필요합니다.</strong> 같은 릴리스에서 본체 <a href="https://github.com/KamaeL-401/S8ModManager/releases/download/release-20261215-2/s8.pungun-1.1.15.zip"><code>s8.pungun-1.1.15.zip</code></a>과 자료 <a href="https://github.com/KamaeL-401/S8ModManager/releases/download/release-20261215-2/s8.pungun-data-1.0.0.zip"><code>s8.pungun-data-1.0.0.zip</code></a>을 모두 받아 게임 폴더에 풀어 주세요.</p>
+          <p class="links"><a href="https://github.com/KamaeL-401/S8ModManager/releases/download/release-20261215-2/S8ModManager-1.2.18.msi">모드매니저 1.2.18 MSI 받기 ↓</a><a href="https://dotnet.microsoft.com/ko-kr/download/dotnet/10.0">.NET Runtime 10 · Windows x64 ↗</a></p>
         <p class="links"><a href="patches.html">패치 현황 자세히 보기 →</a></p></section>
         <section id="outing"><h2>첫 외출과 밤</h2>
 <ol><li>낮에 「성문 → 외출 → 이동지」에서 가까운 도시를 고릅니다. 예상 행동력을 보고 이동을 결정합니다. 성문에 도착하면 「예」로 입성하세요.</li>
@@ -93,6 +98,6 @@
       </article>
     </div>
   </main>
-  <footer><div class="frame"><span>풍운 「바람이 가는 길」 · 2026.12.14</span><a href="https://github.com/KamaeL-401/S8ModManager/releases/tag/release-20261214">배포 파일 ↗</a><a href="#top">맨 위로 ↑</a></div></footer>
+  <footer><div class="frame"><span>풍운 「바람이 가는 길」 · 2026.12.15</span><a href="https://github.com/KamaeL-401/S8ModManager/releases/latest">배포 파일 ↗</a><a href="#top">맨 위로 ↑</a></div></footer>
 </body>
 </html>

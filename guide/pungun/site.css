@@ -12,6 +12,11 @@
 .pagehead { padding-block: clamp(2.5rem,6vw,5rem) 2.3rem; border-bottom: 1px solid var(--rule); }
 .pagehead > p:last-child { max-width: 46rem; font-size: 1.08rem; margin: 1rem 0 0; }
 .pagehead a { color: inherit; }
+.install-warnings { border-color: var(--red); background: #f3e9db; }
+.install-warnings strong { display: block; color: var(--red); }
+.install-warnings p { margin: 0; }
+.install-warnings p + p { border-top: 1px solid #decbb6; margin-top: .8rem; padding-top: .8rem; }
+.install-warnings + section { padding-top: 1rem; }
 .entries { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: 1rem 2rem; margin-top: 1.3rem; }
 .entry { display: block; padding: .95rem 0 .4rem; border-top: 2px solid #a7ae9b; text-decoration: none; }
 .entry strong { display: block; font: 700 1.4rem/1.5 var(--serif); }
