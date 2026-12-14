@@ -2,7 +2,7 @@
 #
 #   pwsh tools/release/release_manifest.ps1 new-key
 #       서명 키 쌍을 만든다. 비밀 키는 $KeyDir 에, 사본은 $BackupDir 에 둔다. 공개 키를 C++ 배열로 찍는다.
-#   pwsh tools/release/release_manifest.ps1 build -Release out/release -Assets a.zip,b.zip [-Notice url] [-Summaries json] [-Removes json]
+#   pwsh tools/release/release_manifest.ps1 build -Release out/release -Assets a.zip,b.zip [-Notice url] [-Summaries json] [-Removes json] [-Requires json]
 #       압축들에서 mod.json 을 읽어 manifest.json 을 만들고 서명(manifest.json.sig)한다.
 #   pwsh tools/release/release_manifest.ps1 verify -Release out/release
 #       manifest.json 의 서명과 압축 해시를 확인한다.
@@ -15,6 +15,7 @@ param(
     [string]$Notice = '',
     [string]$Summaries = '',
     [string]$Removes = '',
+    [string]$Requires = '',
     [ValidateRange(0, 2147483647)][int]$Issue = 0,
     [string]$KeyDir = (Join-Path $HOME '.s8-release'),
     [string]$BackupDir = 'D:\S8ModManager-release-key'
@@ -70,6 +71,9 @@ switch ($Command) {
         # -Removes: { 모드 id: [게임 폴더 기준 경로...] } — 새 판에서 빠진 지난 판 파일을 받는 쪽에서 지운다.
         $removal = if ($Removes) { Get-Content $Removes -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
         $summary = if ($Summaries) { Get-Content $Summaries -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
+        # -Requires: { 모드 id: [모드 id...] } — 업데이트 때만 함께 받을 모드(예: 따로 낸 자료 묶음).
+        # mod.json 의 dependencies 와 달리 게임을 띄울 때는 검사하지 않아, 아직 못 받은 이용자의 모드가 꺼지지 않는다.
+        $required = if ($Requires) { Get-Content $Requires -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
         $mods = foreach ($asset in $Assets) {
             $file = Join-Path $Release $asset
             $mod = Get-ModJson $file
@@ -83,7 +87,8 @@ switch ($Command) {
                 sha256     = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
                 summary    = [string]$summary[$mod.id]
                 remove     = @($removal[$mod.id] | Where-Object { $_ })
-                requires   = @(@($mod.dependencies) | Where-Object { $_ } | ForEach-Object { if ($_ -is [string]) { $_ } else { $_.id } })
+                requires   = @(@(@($mod.dependencies) | Where-Object { $_ } | ForEach-Object { if ($_ -is [string]) { $_ } else { $_.id } }) +
+                               @($required[$mod.id] | Where-Object { $_ }) | Select-Object -Unique)
             }
             $entry
         }

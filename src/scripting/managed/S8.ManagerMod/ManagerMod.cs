@@ -131,6 +131,7 @@ public sealed class ManagerMod : ScriptMod
         lines.Add(mod.Id == SelfId ? "이 탭을 표시하는 모드라 끌 수 없습니다."
             : mod.Runtime == ExternalRuntime ? "게임 폴더의 외부 DLL입니다. 게임이 직접 불러오므로 여기서 끌 수 없습니다."
             : mod.Runtime == "native" ? "네이티브 DLL 모드입니다. 켜고 끄면 게임을 다시 켤 때 적용됩니다."
+            : mod.Runtime == "data" ? "다른 모드가 쓰는 자료 묶음입니다. 실행되는 코드는 없습니다."
             : "켜고 끄면 바로 적용됩니다.");
         return string.Join("\n", lines);
     }

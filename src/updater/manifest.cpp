@@ -147,6 +147,21 @@ std::vector<Offer> choose_offers(const Manifest &manifest, const std::vector<Ins
         offers.push_back({mod, have->version});
     }
 
+    // A mod we have (or are about to update) may require one that is not installed yet, such as
+    // a data package split off from it. Install those too, before the mods that need them.
+    std::vector<Offer> missing;
+    const auto add_missing = [&](const std::string &id) {
+        const auto found = std::ranges::find(manifest.mods, id, &ManifestMod::id);
+        if (found == manifest.mods.end() || find_installed(id) != installed.end() || found->api != api ||
+            std::ranges::any_of(missing, [&](const Offer &offer) { return offer.mod.id == id; }))
+            return;
+        missing.push_back({*found, Version{}});
+    };
+    for (const auto &mod : manifest.mods)
+        if (find_installed(mod.id) != installed.end())
+            std::ranges::for_each(mod.needs, add_missing);
+    offers.insert(offers.begin(), missing.begin(), missing.end());
+
     // A manager that raises the API must come with every installed mod of ours rebuilt for it;
     // otherwise those mods would stop loading after the update.
     if (manager_newer && release_manager->api != manager->api) {

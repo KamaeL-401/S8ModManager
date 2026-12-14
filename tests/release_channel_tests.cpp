@@ -84,5 +84,25 @@ void release_channels() {
     check("1.2.2-fix.22.1", "closed", "1.2.1", "1.2.1", false);
     check("1.2.2-fix.22.1", "closed", "1.2.2", "1.2.2", true);
     check("1.2.2-fix.22.1", "unknown", "1.2.2", "", false);
+
+    // An installed mod that now requires a data package not installed yet: the package is offered
+    // first, then the mod's own update. Once installed, an unchanged package is not offered again.
+    std::ofstream(dir / "mod.json") << R"({"id":"s8.manager","apiVersion":23,"version":"1.2.17"})";
+    const auto pungun = game / "scripts/mods/s8.pungun";
+    std::filesystem::create_directories(pungun);
+    std::ofstream(pungun / "mod.json") << R"({"id":"s8.pungun","apiVersion":23,"version":"1.1.13"})";
+    ManifestMod code = manager("1.1.14"), data = manager("1.0.0");
+    code.id = "s8.pungun";
+    code.needs = {"s8.pungun-data"};
+    data.id = "s8.pungun-data";
+    Manifest split{{manager("1.2.17"), code, data}};
+    auto offers = choose_offers(split, read_installed(game, split), {});
+    assert(offers.size() == 2 && offers[0].mod.id == "s8.pungun-data" && offers[0].installed == Version{} &&
+           offers[1].mod.id == "s8.pungun");
+    const auto data_dir = game / "scripts/mods/s8.pungun-data";
+    std::filesystem::create_directories(data_dir);
+    std::ofstream(data_dir / "mod.json") << R"({"id":"s8.pungun-data","apiVersion":23,"version":"1.0.0"})";
+    offers = choose_offers(split, read_installed(game, split), {});
+    assert(offers.size() == 1 && offers[0].mod.id == "s8.pungun");
     std::filesystem::remove_all(game);
 }
