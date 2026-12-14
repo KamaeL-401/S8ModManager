@@ -48,7 +48,7 @@ public sealed partial class TitleMod
         matchmakingScene?.Dispose();
         matchmakingScene = new UiScene();
         var menu = matchmakingScene.Create("MatchmakingKind");
-        // None 은 「친목 주선」: 관계를 맺지 않고 신뢰인 두 장수의 친밀만 경애로 올린다.
+        // None 은 「친목 주선」: 관계를 맺지 않고 두 장수의 친밀만 한 단계 올린다.
         OfficerRelation[] kinds = [OfficerRelation.Spouse, OfficerRelation.SwornSibling, OfficerRelation.None];
         // 종류만 우리 창에서 고른다. 뒤의 장수 일람·대사·확인·연출은 모두 기다리는 게임 함수라 게임 작업(로직 스레드)
         // 안에서만 돈다. 창을 닫고 PlayerReady 를 청하면 주점 시설 단계가 그 작업 안에서 RunMatchmaking 을 부른다.
@@ -71,7 +71,7 @@ public sealed partial class TitleMod
         menu.Show(DialogKind.List, "만남 주선",
             [new UiRow(0, "혼인 중매", "경애하는 두 남녀를 배우자로 맺어 줍니다"),
              new UiRow(1, "의형제 결연", "경애하는 두 장수를 의형제로 맺어 줍니다"),
-             new UiRow(2, "친목 주선", $"신뢰하는 두 장수를 경애하는 사이로 만듭니다(금 {FriendshipGold:N0})")],
+             new UiRow(2, "친목 주선", $"두 장수의 친밀을 한 단계 올립니다(금 {FriendshipGold:N0})")],
             caption: "오늘은 누구와 누구를 한자리에 모실까요?");
     }
 
@@ -120,7 +120,7 @@ public sealed partial class TitleMod
     private static string? PairRefusal(Officer first, Officer second, OfficerRelation kind)
     {
         if (kind == OfficerRelation.None)
-            return first.Stage(second) == IntimacyStage.Trust ? null : "두 사람의 친밀이 신뢰가 아닙니다";
+            return first.Stage(second) == IntimacyStage.Devotion ? "두 사람은 이미 경애하는 사이입니다" : null;
         if (first.Relation(second) is not OfficerRelation.None and var current)
             return $"이미 {RelationName(current)} 관계입니다";
         if (kind == OfficerRelation.Spouse && first.IsFemale == second.IsFemale)
@@ -180,7 +180,17 @@ public sealed partial class TitleMod
         });
     }
 
-    // 친목 주선: 금 500 을 내고, 신뢰인 두 장수의 친밀을 서로 경애(100)로 올린다.
+    // 친목 주선: 금 500 을 내고, 두 장수의 친밀을 서로 다음 단계의 맨 아래 값으로 올린다(이미 더 높으면 그대로).
+    private static int NextStageIntimacy(IntimacyStage stage) => stage switch
+    {
+        IntimacyStage.Hatred => -29,
+        IntimacyStage.Disregard => 0,
+        IntimacyStage.Unknown => 1,
+        IntimacyStage.Acquainted => 15,
+        IntimacyStage.Favor => 45,
+        _ => 100
+    };
+
     private void RunFriendship(List<Officer> locals, ushort self)
     {
         var funds = World.GetPlayer().Resources;
@@ -203,16 +213,18 @@ public sealed partial class TitleMod
             EventEffects.Say(World, self, refusal + ".");
             return;
         }
+        var from = first.Stage(second);
+        int target = NextStageIntimacy(from);
         funds.SetMoney(before - FriendshipGold);
-        first.SetIntimacy(second, 100);
-        second.SetIntimacy(first, 100);
-        if (first.Stage(second) != IntimacyStage.Devotion)
+        first.SetIntimacy(second, Math.Max(first.Intimacy(second), target));
+        second.SetIntimacy(first, Math.Max(second.Intimacy(first), target));
+        if (first.Stage(second) == from)
         {
             funds.SetMoney(before);
             EventEffects.Say(World, self, "두 사람의 사이를 바꾸지 못했습니다.");
             return;
         }
-        EventEffects.Say(World, self, $"{a}와(과) {b}이(가) 서로 경애하는 사이가 되었습니다.");
+        EventEffects.Say(World, self, $"{a}와(과) {b}의 사이가 「{StageName(from)}」에서 「{StageName(first.Stage(second))}」(으)로 가까워졌습니다.");
         AddDeed($"{a}와(과) {b}의 친목을 주선했다", first.Id);
     }
 
@@ -234,7 +246,7 @@ public sealed partial class TitleMod
         {
             World.Notify(first is { } b
                 ? kind == OfficerRelation.None
-                    ? $"{OfficerName(b)}와(과) 친목을 주선할 장수가 없습니다.\n친밀이 신뢰인 장수여야 합니다."
+                    ? $"{OfficerName(b)}와(과) 친목을 주선할 장수가 없습니다.\n친밀이 아직 경애가 아닌 장수여야 합니다."
                     : $"{OfficerName(b)}와(과) 맺을 수 있는 장수가 없습니다.\n친밀이 경애이고 자리가 남은 장수여야 합니다."
                 : "이 도시에는 맺어 줄 수 있는 장수가 없습니다.");
             return null;
