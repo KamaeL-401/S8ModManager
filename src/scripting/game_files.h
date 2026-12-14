@@ -14,6 +14,9 @@ namespace s8::scripting {
   // DllMain (loader lock). Each DLL waits for the decrypted code on its own.
   void load_native_mods(const std::filesystem::path &game);
 
+  // Marks the enabled mods' "dlcFaces" as owned DLC faces. Call after the code is decrypted, repeatedly.
+  void mark_dlc_faces(std::uintptr_t module);
+
   // Raises the game's scene background limit from 65 to count.
   void apply_background_count(std::uintptr_t module, std::uint32_t count);
   // True when an enabled mod replaced this game file (path as written in "gameFiles").

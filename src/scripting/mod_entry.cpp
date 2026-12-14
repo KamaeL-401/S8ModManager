@@ -175,6 +175,7 @@ namespace {
       Sleep(poll_interval_ms);
     }
 
+    mark_dlc_faces(module);
     // game_connection() compares in-memory code and caches the result for the
     // process, so it must run only after the executable has been decrypted.
     const auto status = game_connection().status;
@@ -195,6 +196,7 @@ namespace {
     apply_background_count(module, background_count);
 
     while (!stopping.load()) {
+      mark_dlc_faces(module);
       refresh_game_publication();
       Sleep(poll_interval_ms);
     }

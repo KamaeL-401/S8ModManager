@@ -678,6 +678,7 @@ namespace s8::scripting {
   // Targets that an enabled mod replaced whole in this run. Native features that rely on
   // extra entries in a game file ask for the file, never for a particular mod.
   static std::vector<std::filesystem::path> replaced_game_files;
+  static std::vector<std::uint16_t> dlc_faces;
 
   bool is_game_file_replaced(const std::filesystem::path &target) {
     return std::ranges::find(replaced_game_files, target) != replaced_game_files.end();
@@ -844,10 +845,27 @@ namespace s8::scripting {
       backgrounds = std::max(backgrounds, mod.background_count);
     }
     active_applied = nullptr;
-    for (const auto &mod : mods)
+    dlc_faces.clear();
+    for (const auto &mod : mods) {
       if (!mod.add_faces.empty())
         install_add_faces(mod);
+      dlc_faces.insert(dlc_faces.end(), mod.dlc_faces.begin(), mod.dlc_faces.end());
+    }
     return backgrounds;
+  }
+
+  // The game draws a DLC face (5000~5999) only when its bit (face - 5000) is set in both
+  // bit sets of the object at 3B8DC50 (+0 and +0x810, read by 12E830). It fills them from
+  // the owned DLC, so the bits are set again on every call.
+  void mark_dlc_faces(std::uintptr_t module) {
+    constexpr std::uintptr_t owned_faces_rva = 0x3B8DC50;
+    for (const auto face : dlc_faces) {
+      const unsigned index = face - 5000u;
+      auto *words = reinterpret_cast<volatile std::uint64_t *>(module + owned_faces_rva);
+      const std::uint64_t bit = std::uint64_t{1} << (index % 64);
+      words[index / 64] |= bit;
+      words[0x810 / 8 + index / 64] |= bit;
+    }
   }
 
   void log_background(std::wstring_view message) {

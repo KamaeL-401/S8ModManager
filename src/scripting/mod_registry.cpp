@@ -219,6 +219,17 @@ namespace s8::scripting {
         return std::unexpected(L"addFaces는 모드 폴더 안의 상대 경로여야 합니다.");
       manifest.add_faces = widen(faces->get<std::string>());
     }
+    if (const auto faces = root.find("dlcFaces"); faces != root.end()) {
+      const wchar_t *shape = L"dlcFaces는 5000~5399 또는 5500~5899 얼굴 번호 배열이어야 합니다.";
+      if (!faces->is_array())
+        return std::unexpected(shape);
+      for (const auto &face : *faces) {
+        const auto value = face.is_number_unsigned() ? face.get<std::uint64_t>() : 0;
+        if (!((value >= 5000 && value <= 5399) || (value >= 5500 && value <= 5899)))
+          return std::unexpected(shape);
+        manifest.dlc_faces.push_back(static_cast<std::uint16_t>(value));
+      }
+    }
     return manifest;
   }
 
