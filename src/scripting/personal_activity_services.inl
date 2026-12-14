@@ -692,6 +692,10 @@ public:
       reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x15783D0)(screen, false);
     }
     void *city_layout = native_field<void *>(in_game, 0xBB8);
+    // 다시 채우기(0x1611150)는 +0x200 을 검사 없이 읽는다. 도시 화면이 아닐 때 인공지능 비책 출진 연출에서
+    // 이 칸이 비어 튕겼다(이슈 39, 12-15). 그때는 감출 도시 화면도 없다.
+    if (city_layout && !native_field<void *>(city_layout, 0x200))
+      city_layout = nullptr;
     // 판만 숨기면 게임이 도시 화면을 다시 채울 때(0x1611150) 도로 보여 지도 위에 시설 아이콘이 남았다(12-12).
     // 게임의 「도시 화면 숨김」(0x16111E0: 주인 +0x261 을 세우고 다시 채움)으로 숨긴다.
     // 판 상태는 숨기기 전에 적어 둔다(숨긴 뒤에 적으면 되돌릴 때도 숨은 채로 남는다).
