@@ -39,8 +39,21 @@ namespace s8::scripting {
     }
     // One dump per kind and run. A shared flag let an early handled fault use up the run's
     // only dump, so a later hang or crash left none (issue 29).
-    std::atomic<bool> dumped_fault{false}, dumped_hang{false}, dumped_stall{false}, dumped_exit{false}, dumped_crash{false},
+    std::atomic<bool> dumped_hang{false}, dumped_stall{false}, dumped_exit{false}, dumped_crash{false},
         dumped_code{false}, dumped_memory{false};
+    // 같은 스레드에서 바로 앞에 본 예외. 이슈 39 시험(12-15)에서 게임이 먼저 다른 예외를 던지고
+    // 원작 튕김 처리기 안에서 다시 접근 위반으로 죽었는데, 첫 예외는 접근 위반이 아니라 기록에 없었다.
+    struct SeenException {
+      DWORD code;
+      std::uintptr_t address;
+      ULONGLONG ticks;
+    };
+    thread_local SeenException last_seen{};
+    // 관찰 덤프는 세 장까지. 한 장이면 앞서 넘어간 예외가 써 버려 진짜 튕김 때 남지 않았다(12-15).
+    constexpr int fault_dump_limit = 3;
+    std::atomic<int> fault_dumps{0};
+    bool take_fault_dump() { return fault_dumps.fetch_add(1) < fault_dump_limit; }
+
     std::atomic<bool> &dump_budget(const wchar_t *kind) {
       if (wcscmp(kind, L"exit") == 0)
         return dumped_exit;
@@ -48,8 +61,6 @@ namespace s8::scripting {
         return dumped_code;
       if (wcscmp(kind, L"memory") == 0)
         return dumped_memory;
-      if (wcscmp(kind, L"fault") == 0)
-        return dumped_fault;
       if (wcscmp(kind, L"hang") == 0)
         return dumped_hang;
       if (wcscmp(kind, L"stall") == 0)
@@ -160,7 +171,9 @@ namespace s8::scripting {
 
     // kind: "crash" (pointers set) or "hang" (no exception).
     void write_minidump(EXCEPTION_POINTERS *pointers, const wchar_t *kind = L"crash") {
-      if (!write_dump || dump_budget(kind).exchange(true))
+      if (!write_dump)
+        return;
+      if (wcscmp(kind, L"fault") == 0 ? !take_fault_dump() : dump_budget(kind).exchange(true))
         return;
       SYSTEMTIME now{};
       GetLocalTime(&now);
@@ -212,6 +225,16 @@ namespace s8::scripting {
                   static_cast<unsigned long long>(record.ExceptionInformation[1]));
         strcat_s(line, access);
       }
+      const SeenException previous = last_seen;
+      if (previous.code && GetTickCount64() - previous.ticks < 2000) {
+        char before[160]{};
+        if (!describe(previous.address, before, sizeof(before)))
+          sprintf_s(before, "%p", reinterpret_cast<void *>(previous.address));
+        char text[256]{};
+        sprintf_s(text, " 앞선 예외 %08lX 자리 %s (%llu ms 전)", previous.code, before,
+                  GetTickCount64() - previous.ticks);
+        strcat_s(line, text);
+      }
       const CONTEXT &context = *pointers->ContextRecord;
       char registers[400]{};
       sprintf_s(registers,
@@ -238,6 +261,7 @@ namespace s8::scripting {
         log_exception(pointers, "[예외 관찰: 모듈 밖 코드]");
         write_minidump(pointers, L"code");
       }
+      last_seen = {record.ExceptionCode, address, GetTickCount64()};
       return EXCEPTION_CONTINUE_SEARCH;
     }
 
