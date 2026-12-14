@@ -48,12 +48,13 @@ public sealed partial class TitleMod
         matchmakingScene?.Dispose();
         matchmakingScene = new UiScene();
         var menu = matchmakingScene.Create("MatchmakingKind");
-        OfficerRelation[] kinds = [OfficerRelation.Spouse, OfficerRelation.SwornSibling];
+        // None 은 「친목 주선」: 관계를 맺지 않고 신뢰인 두 장수의 친밀만 경애로 올린다.
+        OfficerRelation[] kinds = [OfficerRelation.Spouse, OfficerRelation.SwornSibling, OfficerRelation.None];
         // 종류만 우리 창에서 고른다. 뒤의 장수 일람·대사·확인·연출은 모두 기다리는 게임 함수라 게임 작업(로직 스레드)
         // 안에서만 돈다. 창을 닫고 PlayerReady 를 청하면 주점 시설 단계가 그 작업 안에서 RunMatchmaking 을 부른다.
         menu.Selected = index =>
         {
-            if (index is not (0 or 1))
+            if (index is not (0 or 1 or 2))
                 return;
             matchmakingPending = (kinds[index], locals);
             menu.Close();
@@ -61,7 +62,7 @@ public sealed partial class TitleMod
         };
         menu.Closing = (accepted, index) =>
         {
-            if (matchmakingPending is null && accepted && index is 0 or 1)
+            if (matchmakingPending is null && accepted && index is 0 or 1 or 2)
             {
                 matchmakingPending = (kinds[index], locals);
                 World.RequestPlayerReady();
@@ -69,7 +70,8 @@ public sealed partial class TitleMod
         };
         menu.Show(DialogKind.List, "만남 주선",
             [new UiRow(0, "혼인 중매", "경애하는 두 남녀를 배우자로 맺어 줍니다"),
-             new UiRow(1, "의형제 결연", "경애하는 두 장수를 의형제로 맺어 줍니다")],
+             new UiRow(1, "의형제 결연", "경애하는 두 장수를 의형제로 맺어 줍니다"),
+             new UiRow(2, "친목 주선", $"신뢰하는 두 장수를 경애하는 사이로 만듭니다(금 {FriendshipGold:N0})")],
             caption: "오늘은 누구와 누구를 한자리에 모실까요?");
     }
 
@@ -108,13 +110,17 @@ public sealed partial class TitleMod
         _ => "경애"
     };
 
-    // 첫 장수가 맺을 자리가 없으면 고를 수 없다.
+    private const uint FriendshipGold = 500;
+
+    // 첫 장수가 맺을 자리가 없으면 고를 수 없다. 친목 주선은 자리를 쓰지 않는다.
     private static string? FirstRefusal(Officer officer, OfficerRelation kind) =>
-        officer.FreeRelationSlots(kind) > 0 ? null
+        kind == OfficerRelation.None || officer.FreeRelationSlots(kind) > 0 ? null
         : kind == OfficerRelation.Spouse ? "배우자 자리가 없습니다" : "의형제 자리가 없습니다";
 
     private static string? PairRefusal(Officer first, Officer second, OfficerRelation kind)
     {
+        if (kind == OfficerRelation.None)
+            return first.Stage(second) == IntimacyStage.Trust ? null : "두 사람의 친밀이 신뢰가 아닙니다";
         if (first.Relation(second) is not OfficerRelation.None and var current)
             return $"이미 {RelationName(current)} 관계입니다";
         if (kind == OfficerRelation.Spouse && first.IsFemale == second.IsFemale)
@@ -140,6 +146,11 @@ public sealed partial class TitleMod
         {
             if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
                 return;
+            if (kind == OfficerRelation.None)
+            {
+                RunFriendship(locals, self.Id);
+                return;
+            }
             if (ChooseMatchmakingOfficer(kind, locals, self.Id, null) is not { } first ||
                 ChooseMatchmakingOfficer(kind, locals, self.Id, first) is not { } second)
                 return;
@@ -169,6 +180,41 @@ public sealed partial class TitleMod
         });
     }
 
+    // 친목 주선: 금 500 을 내고, 신뢰인 두 장수의 친밀을 서로 경애(100)로 올린다.
+    private void RunFriendship(List<Officer> locals, ushort self)
+    {
+        var funds = World.GetPlayer().Resources;
+        if (funds.Money < FriendshipGold)
+        {
+            World.Notify($"소지금이 부족합니다. 친목 주선에는 금 {FriendshipGold:N0} 이 듭니다.");
+            return;
+        }
+        if (ChooseMatchmakingOfficer(OfficerRelation.None, locals, self, null) is not { } first ||
+            ChooseMatchmakingOfficer(OfficerRelation.None, locals, self, first) is not { } second)
+            return;
+        string a = OfficerName(first), b = OfficerName(second);
+        if (World.AskConfirm($"금 {FriendshipGold:N0} 을 들여 {a}와(과) {b}의 자리를 마련하시겠습니까?") != true)
+            return;
+        // 묻는 동안 바뀌었을 수 있어 다시 본다.
+        uint before = funds.Money;
+        if (PairRefusal(first, second, OfficerRelation.None) is { } refusal || before < FriendshipGold)
+        {
+            EventEffects.Say(World, self, (before < FriendshipGold ? "소지금이 부족합니다" : refusal!) + ".");
+            return;
+        }
+        funds.SetMoney(before - FriendshipGold);
+        first.SetIntimacy(second, 100);
+        second.SetIntimacy(first, 100);
+        if (first.Stage(second) != IntimacyStage.Devotion)
+        {
+            funds.SetMoney(before);
+            EventEffects.Say(World, self, "두 사람의 사이를 바꾸지 못했습니다.");
+            return;
+        }
+        EventEffects.Say(World, self, $"{a}와(과) {b}이(가) 서로 경애하는 사이가 되었습니다.");
+        AddDeed($"{a}와(과) {b}의 친목을 주선했다", first.Id);
+    }
+
     // 게임 장수 일람(교류의 무장 선택 창)을 기다리며 띄운다. 둘째는 첫 장수를 기준으로 친밀·관계 칸을 보이고 맺을 수
     // 있는 장수만 싣는다. 후보가 없으면 알리고, 고르지 않으면 null.
     private Officer? ChooseMatchmakingOfficer(OfficerRelation kind, List<Officer> locals, ushort self, Officer? first)
@@ -180,11 +226,15 @@ public sealed partial class TitleMod
             : locals;
         var candidates = first is { } a
             ? pool.Where(officer => officer != a && PairRefusal(a, officer, kind) is null).ToList()
-            : pool.Where(officer => FirstRefusal(officer, kind) is null).ToList();
+            : kind == OfficerRelation.None
+                ? pool.Where(officer => pool.Any(other => other != officer && PairRefusal(officer, other, kind) is null)).ToList()
+                : pool.Where(officer => FirstRefusal(officer, kind) is null).ToList();
         if (candidates.Count == 0)
         {
             World.Notify(first is { } b
-                ? $"{OfficerName(b)}와(과) 맺을 수 있는 장수가 없습니다.\n친밀이 경애이고 자리가 남은 장수여야 합니다."
+                ? kind == OfficerRelation.None
+                    ? $"{OfficerName(b)}와(과) 친목을 주선할 장수가 없습니다.\n친밀이 신뢰인 장수여야 합니다."
+                    : $"{OfficerName(b)}와(과) 맺을 수 있는 장수가 없습니다.\n친밀이 경애이고 자리가 남은 장수여야 합니다."
                 : "이 도시에는 맺어 줄 수 있는 장수가 없습니다.");
             return null;
         }
