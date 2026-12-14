@@ -1,6 +1,7 @@
 [submodule "third_party/minhook"]
 	path = third_party/minhook
-	url = https://github.com/TsudaKageyu/minhook.git
+	url = https://github.com/KamaeL-401/minhook.git
+	branch = s8/thread-scan
 [submodule "third_party/nlohmann_json"]
 	path = third_party/nlohmann_json
 	url = https://github.com/nlohmann/json.git
