@@ -79,6 +79,11 @@ public sealed partial class TitleMod
         if (File.Exists(SchemeBattleProbe) && File.ReadAllText(SchemeBattleProbe).Split().Contains("shareall"))
             foreach (byte force in CurrentRulers().Keys)
                 opened[force] = opened.GetValueOrDefault(force, []).Append("s8_unique_private_army");
+        // 시험 표식에 troopall 이 있으면 플레이어 세력이 모드 병종(21~26)을 여는 고유 기법을 모두 연 것으로 친다(저장하지 않는다).
+        if (File.Exists(SchemeBattleProbe) && File.ReadAllText(SchemeBattleProbe).Split().Contains("troopall") &&
+            PlayerForce() is { } player)
+            opened[player] = opened.GetValueOrDefault(player, []).Concat(["s8_unique_tuntian", "s8_unique_mobilization",
+                "s8_unique_fierce_charge", "s8_unique_han_restoration", "s8_unique_private_army"]);
         var bonuses = opened
             .Select(entry => (entry.Key, Bonus: new TechniqueBonus(techniqueBalance, entry.Value)))
             .Where(entry => !entry.Bonus.IsEmpty)
