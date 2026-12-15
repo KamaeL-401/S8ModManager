@@ -536,7 +536,7 @@ namespace s8::scripting {
     }
 
     void log_hardware() {
-      char line[512]{}, name[256]{};
+      char line[768]{}, name[256]{};
       using RtlGetVersionFn = LONG(WINAPI *)(OSVERSIONINFOW *);
       OSVERSIONINFOW os{sizeof(os)};
       if (const auto get = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")))
@@ -550,8 +550,21 @@ namespace s8::scripting {
       GlobalMemoryStatusEx(&memory);
       SYSTEM_INFO system{};
       GetNativeSystemInfo(&system);
-      sprintf_s(line, "[하드웨어] 윈도우 %lu.%lu.%lu, 처리기 %s(논리 %lu개), 메모리 %.1fGB 중 여유 %.1fGB\r\n", os.dwMajorVersion,
-                os.dwMinorVersion, os.dwBuildNumber, name[0] ? name : "?", system.dwNumberOfProcessors,
+      // Edition, feature update (23H2) and patch level (UBR): the build number alone does not tell them apart.
+      constexpr wchar_t windows_key[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+      char edition[64]{}, release[32]{};
+      DWORD patch = 0;
+      bytes = sizeof(text);
+      if (RegGetValueW(HKEY_LOCAL_MACHINE, windows_key, L"EditionID", RRF_RT_REG_SZ, nullptr, text, &bytes) == ERROR_SUCCESS)
+        utf8(text, edition, sizeof(edition));
+      bytes = sizeof(text);
+      if (RegGetValueW(HKEY_LOCAL_MACHINE, windows_key, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, text, &bytes) == ERROR_SUCCESS)
+        utf8(text, release, sizeof(release));
+      bytes = sizeof(patch);
+      RegGetValueW(HKEY_LOCAL_MACHINE, windows_key, L"UBR", RRF_RT_REG_DWORD, nullptr, &patch, &bytes);
+      sprintf_s(line, "[하드웨어] 윈도우 %d %s %s (%lu.%lu.%lu.%lu), 처리기 %s(논리 %lu개), 메모리 %.1fGB 중 여유 %.1fGB\r\n",
+                os.dwBuildNumber >= 22000 ? 11 : 10, edition[0] ? edition : "?", release[0] ? release : "?", os.dwMajorVersion,
+                os.dwMinorVersion, os.dwBuildNumber, patch, name[0] ? name : "?", system.dwNumberOfProcessors,
                 memory.ullTotalPhys / 1073741824.0, memory.ullAvailPhys / 1073741824.0);
       append_log(line);
 

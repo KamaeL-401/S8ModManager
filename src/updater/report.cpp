@@ -187,6 +187,27 @@ std::wstring windows_events(const fs::path &game) {
     return L"Windows 오류 기록 (최근 3일)\n" + (text.empty() ? L"일치하는 이벤트 없음\n" : text);
 }
 
+// "윈도우 11 Professional 23H2 (10.0.22631.4460)": the game log has it too, but only from the last start,
+// and that line can fall off the log's tail.
+std::wstring windows_version() {
+    constexpr wchar_t key[] = LR"(SOFTWARE\Microsoft\Windows NT\CurrentVersion)";
+    auto text = [&](const wchar_t *name) {
+        wchar_t value[128]{};
+        DWORD size = sizeof(value);
+        return RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ, nullptr, value, &size) == ERROR_SUCCESS
+            ? std::wstring(value) : std::wstring(L"?");
+    };
+    auto number = [&](const wchar_t *name) {
+        DWORD value = 0, size = sizeof(value);
+        RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_DWORD, nullptr, &value, &size);
+        return value;
+    };
+    const auto build = text(L"CurrentBuildNumber");
+    return std::format(L"윈도우 {} {} {} ({}.{}.{}.{})\n", _wtoi(build.c_str()) >= 22000 ? 11 : 10, text(L"EditionID"),
+                       text(L"DisplayVersion"), number(L"CurrentMajorVersionNumber"), number(L"CurrentMinorVersionNumber"),
+                       build, number(L"UBR"));
+}
+
 // 같은 사람이 보낸 신고끼리 묶으려고 스팀 번호를 해시해 붙인다. 원래 번호는 보내지 않는다.
 // 스팀이 기록한 로그인 계정(레지스트리 ActiveUser)을 읽어 64비트 번호로 바꾼 뒤 소금을 섞어 SHA-256 앞 16자만 쓴다.
 std::string reporter_tag() {
@@ -231,7 +252,7 @@ void read_report(Report &state, const fs::path &game) {
     state.reporter = reporter_tag();
     state.dump = recent_game_dump(game);
     state.files = report_files(game);
-    const auto events = windows_events(game) + L"최근 게임 덤프: " +
+    const auto events = windows_version() + windows_events(game) + L"최근 게임 덤프: " +
         (state.dump.file ? state.dump.summary : L"최근 3일간 읽을 수 있는 일치 파일 없음") + L"\n" +
         cheat_config_line(game);
     std::wstring chronicle = L"[전투단 창설 진단]\n";
@@ -248,7 +269,7 @@ void read_report(Report &state, const fs::path &game) {
     const auto cheat_bytes = to_utf8(cheat_config_line(game)).size();
     for (const auto &[name, file] : files) {
         const bool first = &file == &files[0].second;
-        auto text = log_tail(file, first ? log_tail_bytes - std::min(log_tail_bytes - 4000, windows_events_reserve + to_utf8(chronicle).size() + cheat_bytes) : log_tail_bytes);
+        auto text = log_tail(file, first ? log_tail_bytes - std::min(log_tail_bytes - 4000, windows_events_reserve + to_utf8(chronicle).size() + cheat_bytes + 96) : log_tail_bytes);
         if (first)
             text = chronicle + events + text;
         if (!text.empty())
