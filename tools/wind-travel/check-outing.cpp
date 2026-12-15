@@ -67,18 +67,35 @@ static void check_outing(const std::filesystem::path& root) {
     field.load(roads);
     const auto start = field.xyz.at(field.gates.at(49));
     const auto target = field.xyz.at(field.gates.at(travel::luoyang));
-    auto controller = [&] { std::array<bool,68> cities; cities.fill(true); cities[0] = false; return travel::prepare(root, 49, 565, 18, cities, {}, 1); }();
+    auto prepare = [&](int hero) {
+        std::array<bool,68> cities; cities.fill(true); cities[0] = false;
+        return travel::prepare(root, 49, hero, 18, cities, {}, 1);
+    };
     ComPtr<ID3D11Device> device;
     HRESULT result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
         nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, nullptr);
     if (FAILED(result)) result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
         nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, nullptr);
     check(SUCCEEDED(result), "create D3D11 device");
+    ComPtr<ID3D11DeviceContext> immediate;
+    device->GetImmediateContext(&immediate);
+    auto refs = [&] { immediate->AddRef(); return immediate->Release(); };
+    const auto baseline = refs();
+    {
+        // A missing rider fails after the six per-traveller buffers are created.
+        auto missing = prepare(-1);
+        ComPtr<ID3D11DeviceContext> failed;
+        check(SUCCEEDED(device->CreateDeferredContext(0, &failed)), "create failed recording context");
+        check(!missing.record(failed.Get()), "missing model should fail");
+    }
+    check(refs() == baseline, "failed recording retained the immediate context");
+    auto controller = prepare(565);
     ComPtr<ID3D11DeviceContext> context;
     check(SUCCEEDED(device->CreateDeferredContext(0, &context)), "create deferred context");
     check(controller.record(context.Get()), "record rider and horse with their materials");
     ComPtr<ID3D11CommandList> commands;
     check(SUCCEEDED(context->FinishCommandList(FALSE, &commands)), "finish actor draw commands");
+    check(refs() > baseline, "active scene needs the immediate context");
 
     float m[32]{};
     auto actor = [&] { return travel::Point{m[24], m[25], m[26] - .015f}; };
@@ -122,6 +139,12 @@ static void check_outing(const std::filesystem::path& root) {
                 travel::reached() == travel::luoyang, "enter the city");
             check(followed, "camera follow");
             check(travel::distance(actor(), target) < .001f, "arrival position");
+            check(controller.command(ReleaseGraphics, 0) && controller.command(ReleaseGraphics, 0),
+                  "releasing twice is safe");
+            commands.Reset();
+            context.Reset();
+            check(refs() == baseline, "closed scene retained the immediate context");
+            check(travel::reached() == travel::luoyang, "graphics cleanup lost arrival");
             std::printf("Jianning -> Luoyang: arrival at tick %d, click (%ld,%ld)\n",tick,x,y);
             return;
         }

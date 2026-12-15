@@ -72,9 +72,20 @@ struct BattleMapEnvironment {
     return SUCCEEDED(dev->CreateTexture2D(&desc,&level,&tex)) &&
         SUCCEEDED(dev->CreateShaderResourceView(tex.Get(),nullptr,&roadGrid));
   }
+  // 수풀 자료는 압축 전 RGBA 첫 밉을 기준으로 만든다. BC7은 판 5에 함께 기록한 원본 지문으로 대조한다.
+  struct FoliageSource {
+    std::span<const std::byte> rgba;
+    std::uint64_t original_hash{};
+    std::uint64_t hash() const {
+      if (rgba.empty()) return original_hash;
+      std::uint64_t value=14695981039346656037ull;
+      for (auto b:rgba) value=(value^std::to_integer<unsigned char>(b))*1099511628211ull;
+      return value;
+    }
+  };
   static bool loadFoliage(Device* dev,const std::filesystem::path& dir,
                           std::span<const std::byte> materials,
-                          std::span<const std::span<const std::byte>> bases,
+                          std::span<const FoliageSource> bases,
                           std::vector<ComPtr<SRV>>& resolved) {
     map_view_detail::MappedFile file((dir/L"foliage.materials").c_str());
     if (file.size<20 || std::memcmp(file.data,"S8LEAF01",8)) return false;
@@ -97,9 +108,7 @@ struct BattleMapEnvironment {
     for (UINT i=0;i<counts[1];++i) {
       UINT index{};std::uint64_t expected{};
       if (!read(index) || index>=bases.size() || !read(expected)) return false;
-      std::uint64_t hash=14695981039346656037ull;
-      for (auto b:bases[index]) hash=(hash^std::to_integer<unsigned char>(b))*1099511628211ull;
-      if (expected!=hash) return false;
+      if (expected!=bases[index].hash()) return false;
     }
     std::vector<ComPtr<SRV>> variants(counts[2]);
     for (auto& variant:variants) {

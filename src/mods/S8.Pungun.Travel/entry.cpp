@@ -21,6 +21,7 @@ using namespace s8::pungun::cities;
 MapController prepare(const fs::path&,int,int,int,const std::array<bool,68>&,const std::vector<TravelOfficer>&,unsigned);
 TravelOfficer meeting_officer();
 int reached();
+void release_graphics() noexcept;
 void offer_distance_fare(double,int);
 bool distance_fare_active();
 void advance_distance_fare(int,void(*)(int,double));
@@ -63,6 +64,8 @@ struct Pending {
     bool rolling=false, sceneShown=false, gateGuard=false;
     unsigned sampledMonth=0;
     enum Talk {None,Darkening,Talking,Over} talk=None; // 길에서 만난 장수와의 교류
+    // 이전 매니저는 종료 시 ReleaseGraphics를 보내지 않는다.
+    void cancel() const { release_graphics(); stop(); }
 };
 static Pending pending;
 constexpr int outing_music=4; // 풍운 bgm.append 의 「맹아」
@@ -321,11 +324,11 @@ void open_talk(){
 void menus(Registers&) noexcept {
     if(!pending.poll)return;
     if(loads()!=pending.loads){ // 외출 중에 저장을 불러왔다. 도시 화면의 부품도 이미 없다.
-        const auto stop=pending.stop;
+        const auto a=pending;
         pending={}; raised={}; asked=menu=false;
         roadStop=0;talkTo=0;
         log("abandoned");
-        stop();
+        a.cancel();
         return;
     }
     if(asked || pending.rolling)return;
@@ -426,7 +429,7 @@ void road_encounter(int to){
     if(pending.task!=a.task)return;
     if(loads()!=a.loads || field(base,0x2e98bc8)!=a.world){
         pending={};raised={};asked=menu=false;roadStop=0;
-        a.stop();
+        a.cancel();
         return;
     }
     if(field(base,0x2ea65b8)==ctx)clearEventContext(ctx+0x110);
@@ -436,7 +439,7 @@ void road_encounter(int to){
         if(field<int>(a.task,0x50)==6)*reinterpret_cast<int*>(a.task+0x50)=2;
         pending={};
         roadStop=0;
-        a.stop();
+        a.cancel();
         play_music(-1);
         return;
     }
@@ -448,7 +451,7 @@ void road_encounter(int to){
         mark_paid_arrival(a,field(a.world,a.table+to*8));
         pending={};
         roadStop=0;
-        a.stop();
+        a.cancel();
         play_music(-1);
         *reinterpret_cast<uintptr_t*>(a.task+0x48)=field(a.world,a.table+to*8);
         arriving=true;
@@ -493,6 +496,7 @@ void depart(Registers& r) noexcept {
             return;
         }
         auto a=pending; pending={};
+        release_graphics();
         play_music(-1);
         if(task==a.task && state==6){
             lower_requests();
@@ -546,7 +550,7 @@ void depart(Registers& r) noexcept {
             storeDistance=travel::cities<void(*)(double)>("S8StoreTravelDistance");
             if(read && storeDistance)offer_distance_fare(read(),field<unsigned char>(player,0xee));
         }
-        if(!start(from,hero,&controller)){log("canvas-failed");return;}
+        if(!start(from,hero,&controller)){release_graphics();log("canvas-failed");return;}
         pending={poll,task,world,player,from,hero,table,phase(),visible,stop,loads()};
         state=6;
         raise_requests(task);

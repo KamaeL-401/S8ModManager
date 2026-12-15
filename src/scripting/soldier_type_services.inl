@@ -676,6 +676,8 @@ std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
 ui_detail::Hook game_cleanup_hook{};
 std::uintptr_t game_cleanup(void *a, void *b, void *c, void *d) {
   note_game_cleanup(true);
+  S8StopControlledMap();
+  discard_prepared_map();
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(game_cleanup_hook.original)(a, b, c, d);
   note_game_cleanup(false);
   return result;

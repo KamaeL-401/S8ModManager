@@ -48,7 +48,8 @@ struct MapViewOutput {
   std::atomic<std::uint32_t> frame_microseconds{};
 };
 
-std::atomic<std::shared_ptr<MapViewOutput>> map_view_output;
+// 정상 종료는 S8StopControlledMap에서 처리한다. ExitProcess로 곧장 나갈 때의 전역 소멸은 피한다(#42).
+auto &map_view_output = *new std::atomic<std::shared_ptr<MapViewOutput>>;
 
 extern "C" __declspec(dllexport) bool S8StartControlledMapV3(int city,int hero,const MapController* controller) {
   if (!controller || !controller->record || !controller->frame || !controller->pick || !controller->answer || !controller->command || !controller->place || starting_map || map_view_output.load()) return false;
@@ -62,6 +63,17 @@ extern "C" __declspec(dllexport) int S8PollControlledMap() {
   return map_result.load();
 }
 namespace map_view_detail {
+bool low_map_memory(const MEMORYSTATUSEX &ram) {
+  return ram.dwMemoryLoad >= 90 || ram.ullAvailPhys < (2ull << 30) || ram.ullAvailPageFile < (1ull << 30);
+}
+
+bool stop_preparation(const std::atomic<bool> *cancelled) {
+  if (!cancelled)
+    return false; // 플레이어가 실제로 연 지도는 사전 준비의 제한을 받지 않는다.
+  MEMORYSTATUSEX ram{sizeof(ram)};
+  return cancelled->load(std::memory_order_relaxed) || !GlobalMemoryStatusEx(&ram) || low_map_memory(ram);
+}
+
 struct Header {
   char magic[4];
   std::uint32_t version, vertices, indices, instances, draws, materials, textures;
@@ -109,25 +121,28 @@ namespace map_view_detail {
 // 외출할 때 이것을 주 스레드에서 만들면 2초 넘게 멈췄다(ETW 측정, 12-14).
 struct MapAssets {
   std::wstring path;
-  std::unique_ptr<MappedFile> file;
   Header header{};
   std::vector<ComPtr<ID3D11ShaderResourceView>> textures, leaf_materials;
-  const std::byte *materials{}, *draws{}, *bounds{}, *far_trees{}, *instances{};
+  std::vector<Material> materials;
+  std::vector<Draw> draws;
+  std::vector<std::array<float, 6>> bounds;
+  std::vector<std::array<UINT, 6>> far_trees;
+  float low[2]{FLT_MAX, FLT_MAX}, high[2]{-FLT_MAX, -FLT_MAX}, average_height{};
   ComPtr<ID3D11Buffer> vertex_buffer, index_buffer, instance_buffer;
   std::shared_ptr<BattleMapEnvironment> environment;
 };
 
 // 0 이면 성공, 아니면 실패한 단계 번호(start_map_view 와 같은 번호).
-int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &assets) {
+int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &assets,
+                       const std::atomic<bool> *cancelled = nullptr) {
   constexpr UINT vertex_stride = 32, instance_stride = 48;
   assets.path = path;
-  assets.file = std::make_unique<MappedFile>(path);
-  const auto &file = *assets.file;
+  MappedFile file(path);
   if (file.size < sizeof(Header))
     return 1;
   auto &header = assets.header;
   std::memcpy(&header, file.data, sizeof(header));
-  if (std::memcmp(header.magic, "S8MP", 4) || header.version < 1 || header.version > 4 || !header.vertices || !header.indices ||
+  if (std::memcmp(header.magic, "S8MP", 4) || header.version < 1 || header.version > 5 || !header.vertices || !header.indices ||
       !header.instances || !header.draws || !header.materials || header.textures > 4096)
     return 2;
   std::uint64_t offset = sizeof(Header);
@@ -139,6 +154,8 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
     return at;
   };
 
+  if (stop_preparation(cancelled))
+    return 15;
   if (header.version >= 2) {
     assets.environment=std::make_shared<BattleMapEnvironment>();
     if (!assets.environment->load(device,std::filesystem::path(path).parent_path())) return 14;
@@ -146,9 +163,11 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
 
   auto &textures = assets.textures;
   textures.resize(header.textures);
-  std::vector<std::span<const std::byte>> base_levels;
+  std::vector<BattleMapEnvironment::FoliageSource> base_levels;
   base_levels.reserve(header.textures);
   for (auto &view : textures) {
+    if (stop_preparation(cancelled))
+      return 15;
     std::uint32_t size[3];
     const auto *fields = take(sizeof(size));
     if (!fields)
@@ -157,51 +176,94 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
     const auto [texture_width, texture_height, mips] = size;
     if (!texture_width || !texture_height || texture_width > 16384 || texture_height > 16384 || !mips || mips > 15)
       return 4;
+    // 판 5는 기존 크기 뒤에 DXGI 포맷(u32)과 원본 첫 밉 FNV-1a(u64)를 붙인다.
+    std::uint32_t format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    BattleMapEnvironment::FoliageSource base{};
+    if (header.version >= 5) {
+      const auto *extra = take(sizeof(format) + sizeof(base.original_hash));
+      if (!extra)
+        return 4;
+      std::memcpy(&format, extra, sizeof(format));
+      std::memcpy(&base.original_hash, extra + sizeof(format), sizeof(base.original_hash));
+      if (format != DXGI_FORMAT_R8G8B8A8_UNORM && format != DXGI_FORMAT_BC7_UNORM)
+        return 4;
+    }
+    const bool bc7 = format == DXGI_FORMAT_BC7_UNORM;
+    if (bc7 && ((texture_width | texture_height) & 3))
+      return 4;
     std::array<D3D11_SUBRESOURCE_DATA, 15> levels{};
     for (std::uint32_t mip = 0; mip < mips; ++mip) {
       const UINT mip_width = (std::max)(texture_width >> mip, 1u), mip_height = (std::max)(texture_height >> mip, 1u);
-      levels[mip].pSysMem = take(std::uint64_t{mip_width} * mip_height * 4);
-      levels[mip].SysMemPitch = mip_width * 4;
+      // 2x2, 1x1도 최소 한 블록이다. GPU가 그대로 읽으므로 로딩 때 RGBA 복사본이 생기지 않는다.
+      const UINT pitch = bc7 ? ((mip_width + 3) / 4) * 16 : mip_width * 4;
+      const UINT rows = bc7 ? (mip_height + 3) / 4 : mip_height;
+      levels[mip].pSysMem = take(std::uint64_t{pitch} * rows);
+      levels[mip].SysMemPitch = pitch;
       if (!levels[mip].pSysMem)
         return 4;
     }
     D3D11_TEXTURE2D_DESC desc{};
-    base_levels.emplace_back(static_cast<const std::byte*>(levels[0].pSysMem),size_t(levels[0].SysMemPitch)*texture_height);
+    if (!bc7)
+      base.rgba = {static_cast<const std::byte *>(levels[0].pSysMem), size_t(levels[0].SysMemPitch) * texture_height};
+    base_levels.push_back(base);
     desc.Width = texture_width;
     desc.Height = texture_height;
     desc.MipLevels = mips;
     desc.ArraySize = desc.SampleDesc.Count = 1;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_TYPELESS;
+    desc.Format = bc7 ? DXGI_FORMAT_BC7_TYPELESS : DXGI_FORMAT_R8G8B8A8_TYPELESS;
     desc.Usage = D3D11_USAGE_IMMUTABLE;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     ComPtr<ID3D11Texture2D> texture;
     D3D11_SHADER_RESOURCE_VIEW_DESC baseView{};
-    baseView.Format=DXGI_FORMAT_R8G8B8A8_UNORM;baseView.ViewDimension=D3D11_SRV_DIMENSION_TEXTURE2D;
+    baseView.Format = static_cast<DXGI_FORMAT>(format);
+    baseView.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
     baseView.Texture2D.MipLevels=mips;
     if (FAILED(device->CreateTexture2D(&desc, levels.data(), &texture)) ||
         FAILED(device->CreateShaderResourceView(texture.Get(), &baseView, &view)))
       return 5;
   }
 
-  assets.materials = take(std::uint64_t{header.materials} * sizeof(Material));
-  assets.draws = take(std::uint64_t{header.draws} * sizeof(Draw));
+  const auto *materials = take(std::uint64_t{header.materials} * sizeof(Material));
+  const auto *draws = take(std::uint64_t{header.draws} * sizeof(Draw));
   // 판 3 은 그리기마다 구역 범위를 갖는다(tools/map-view/pack_map.py).
-  assets.bounds = header.version >= 3 ? take(std::uint64_t{header.draws} * 24) : nullptr;
+  const auto *bounds = header.version >= 3 ? take(std::uint64_t{header.draws} * 24) : nullptr;
   // 판 4 는 가벼운 나무를 더한다(tools/map-view/far_trees.py).
-  assets.far_trees = header.version == 4 ? take(std::uint64_t{header.draws} * 24) : nullptr;
+  const auto *far_trees = header.version >= 4 ? take(std::uint64_t{header.draws} * 24) : nullptr;
   const auto vertex_bytes = std::uint64_t{header.vertices} * vertex_stride;
   const auto index_bytes = std::uint64_t{header.indices} * sizeof(std::uint32_t);
   const auto instance_bytes = std::uint64_t{header.instances} * instance_stride;
   const auto *vertices = take(vertex_bytes);
   const auto *indices = take(index_bytes);
   const auto *instances = take(instance_bytes);
-  const auto *materials = assets.materials;
-  if (!materials || !assets.draws || (header.version >= 3 && !assets.bounds) ||
-      (header.version == 4 && !assets.far_trees) || !vertices || !indices || !instances || offset != file.size ||
+  if (!materials || !draws || (header.version >= 3 && !bounds) ||
+      (header.version >= 4 && !far_trees) || !vertices || !indices || !instances || offset != file.size ||
       vertex_bytes > UINT_MAX || index_bytes > UINT_MAX || instance_bytes > UINT_MAX)
     return 6;
-  assets.instances = instances;
+  // 업로드가 끝나면 1.22 GiB 파일 매핑을 닫는다. 외출 시작에 필요한 표와 카메라 범위만 남긴다.
+  auto copy_table = []<class T>(std::vector<T> &out, const std::byte *data, std::size_t count) {
+    if (!data)
+      return;
+    out.resize(count);
+    std::memcpy(out.data(), data, count * sizeof(T));
+  };
+  copy_table(assets.materials, materials, header.materials);
+  copy_table(assets.draws, draws, header.draws);
+  copy_table(assets.bounds, bounds, header.draws);
+  copy_table(assets.far_trees, far_trees, header.draws);
+  double height_sum = 0;
+  for (std::uint32_t i = 0; i < header.instances; ++i) {
+    float rows[12];
+    std::memcpy(rows, instances + std::uint64_t{i} * instance_stride, sizeof(rows));
+    for (int axis = 0; axis < 2; ++axis) {
+      assets.low[axis] = (std::min)(assets.low[axis], rows[axis * 4 + 3]);
+      assets.high[axis] = (std::max)(assets.high[axis], rows[axis * 4 + 3]);
+    }
+    height_sum += rows[11];
+  }
+  assets.average_height = static_cast<float>(height_sum / header.instances);
 
+  if (stop_preparation(cancelled))
+    return 15;
   auto &vertex_buffer = assets.vertex_buffer, &index_buffer = assets.index_buffer, &instance_buffer = assets.instance_buffer;
   const D3D11_BUFFER_DESC vertex_desc{static_cast<UINT>(vertex_bytes), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
   const D3D11_BUFFER_DESC index_desc{static_cast<UINT>(index_bytes), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
@@ -216,8 +278,7 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
   if (assets.environment) {
     assets.leaf_materials.resize(header.materials);
     for (std::uint32_t i = 0; i < header.materials; ++i) {
-      Material material;
-      std::memcpy(&material, materials + i * sizeof(Material), sizeof(material));
+      const auto &material = assets.materials[i];
       if (material.blend != 6 || material.texture < 0 || material.texture >= static_cast<int>(header.textures))
         continue;
       if (!BattleMapEnvironment::loadFoliage(device,std::filesystem::path(path).parent_path(),
@@ -234,20 +295,138 @@ struct PreparedMap {
   std::mutex lock;
   std::condition_variable done;
   std::shared_ptr<map_view_detail::MapAssets> ready;
-  std::wstring wanted;
+  std::wstring wanted, building;
   bool working{};
-  std::atomic<bool> pending{};
+  std::atomic<bool> pending{}, cancelled{};
+  std::atomic<ULONGLONG> next_check{};
 };
-// 프로세스가 끝날 때 전역 소멸자로 이 자원을 놓으면, 이미 정리된 그래픽 드라이버 안에서 터져 게임이 안 꺼진다
-// (이슈 42, atidxx64.dll). 일부러 놓지 않고 운영체제가 거두게 둔다.
+// 정상 경로에서는 게임 정리 전에 비운다. 타이틀에서 바로 종료해도 DLL 분리 중에는 D3D를 부르지 않는다(#42).
 PreparedMap &prepared_map = *new PreparedMap;
+
+namespace map_view_detail {
+struct Memory {
+  MEMORYSTATUSEX ram{sizeof(MEMORYSTATUSEX)};
+  DXGI_QUERY_VIDEO_MEMORY_INFO gpu{};
+  bool can_prepare() const {
+    // 기존 RGBA 지도 한 벌(약 1.53 GiB) 기준. 업로드, 도시 화면, 게임 본체가 쓸 여유도 남긴다.
+    return !under_pressure() && ram.ullAvailPhys >= (4ull << 30) && ram.ullAvailPageFile >= (3ull << 30) &&
+           gpu.Budget > gpu.CurrentUsage && gpu.Budget - gpu.CurrentUsage >= (2560ull << 20);
+  }
+  bool under_pressure() const {
+    return low_map_memory(ram) || (gpu.Budget && gpu.CurrentUsage >= gpu.Budget);
+  }
+  void log(const wchar_t *action) const {
+    PROCESS_MEMORY_COUNTERS_EX own{sizeof(own)};
+    K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&own), sizeof(own));
+    wchar_t line[256]{};
+    swprintf_s(line, L"외출 지도 %ls (MiB) RAM 여유 %llu, 커밋 여유 %llu, 게임 커밋 %zu, 작업 집합 %zu, GPU 로컬 사용/예산 %llu/%llu",
+               action, ram.ullAvailPhys >> 20, ram.ullAvailPageFile >> 20, own.PrivateUsage >> 20, own.WorkingSetSize >> 20,
+               gpu.CurrentUsage >> 20, gpu.Budget >> 20);
+    log_background(line);
+  }
+};
+
+Memory memory(ID3D11Device *device) {
+  Memory value;
+  GlobalMemoryStatusEx(&value.ram);
+  ComPtr<IDXGIDevice> dx;
+  ComPtr<IDXGIAdapter> adapter;
+  ComPtr<IDXGIAdapter3> budget;
+  if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dx))) && SUCCEEDED(dx->GetAdapter(&adapter)) &&
+      SUCCEEDED(adapter.As(&budget)))
+    budget->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &value.gpu);
+  return value;
+}
+} // namespace map_view_detail
+
+// D3D Release는 드라이버에서 대기할 수 있으므로 준비 잠금 밖에서 처리한다.
+void discard_prepared_map() {
+  std::shared_ptr<map_view_detail::MapAssets> old;
+  {
+    std::scoped_lock lock(prepared_map.lock);
+    prepared_map.cancelled = true;
+    prepared_map.pending = false;
+    prepared_map.next_check = 0;
+    prepared_map.wanted.clear();
+    old = std::move(prepared_map.ready);
+  }
+}
+
+// 통합 치트가 Present를 교체한 뒤에도 대기분은 회수할 수 있도록 매니저의 주기 검사에서 호출한다.
+void check_prepared_map_memory() {
+  const auto next = prepared_map.next_check.load(std::memory_order_relaxed);
+  if (!next || GetTickCount64() < next)
+    return;
+  std::shared_ptr<map_view_detail::MapAssets> idle;
+  {
+    std::scoped_lock lock(prepared_map.lock);
+    idle = prepared_map.ready;
+  }
+  if (!idle)
+    return;
+  ComPtr<ID3D11Device> device;
+  idle->vertex_buffer->GetDevice(&device);
+  const auto mem = map_view_detail::memory(device.Get());
+  const bool trim = mem.under_pressure();
+  {
+    std::scoped_lock lock(prepared_map.lock);
+    if (idle != prepared_map.ready)
+      return; // 검사 중 외출을 시작했거나 자원이 바뀌었다.
+    if (trim)
+      prepared_map.ready.reset(); // 마지막 참조인 idle은 잠금 밖에서 해제
+    prepared_map.next_check = trim ? 0 : GetTickCount64() + 2000;
+  }
+  if (trim || next == 1)
+    mem.log(trim ? L"메모리 부족으로 대기 자원 정리" : L"사전 준비 완료");
+}
 
 void request_map_prepare(std::wstring path) {
   std::scoped_lock lock(prepared_map.lock);
-  if (prepared_map.ready && prepared_map.ready->path == path)
+  if (map_view_output.load() || (prepared_map.ready && prepared_map.ready->path == path) ||
+      (prepared_map.working && !prepared_map.cancelled && prepared_map.building == path))
     return;
   prepared_map.wanted = std::move(path);
   prepared_map.pending.store(true, std::memory_order_release);
+}
+
+void finish_map_prepare(std::shared_ptr<map_view_detail::MapAssets> assets) {
+  std::unique_lock lock(prepared_map.lock);
+  if (assets && !prepared_map.cancelled) {
+    prepared_map.ready = std::move(assets);
+    prepared_map.next_check = 1;
+  } else {
+    lock.unlock();
+    assets.reset();
+    lock.lock();
+  }
+  prepared_map.building.clear();
+  prepared_map.working = false;
+  lock.unlock();
+  prepared_map.done.notify_all();
+}
+
+void prepare_map_in_background(ComPtr<ID3D11Device> device, std::wstring path) {
+  const auto started = GetTickCount64();
+  std::shared_ptr<map_view_detail::MapAssets> assets;
+  int step = 16;
+  try {
+    assets = std::make_shared<map_view_detail::MapAssets>();
+    step = map_view_detail::prepare_map_assets(device.Get(), path.c_str(), *assets, &prepared_map.cancelled);
+  } catch (const std::exception &) {
+    // 메모리 부족 등으로 준비하지 못해도 대기 중인 외출 요청을 깨워야 한다.
+  }
+  if (step)
+    assets.reset();
+  const bool cancelled = prepared_map.cancelled;
+  finish_map_prepare(std::move(assets));
+  if (!cancelled) {
+    wchar_t line[120]{};
+    if (step)
+      swprintf_s(line, L"외출 지도 미리 만들기 실패: 단계 %d", step);
+    else
+      swprintf_s(line, L"외출 지도 미리 만듦: %llums", GetTickCount64() - started);
+    log_background(line);
+  }
 }
 
 // Present 훅에서 부른다: 부탁이 있으면 게임 장치로 일꾼 스레드를 띄운다.
@@ -257,44 +436,55 @@ void kick_map_prepare(IDXGISwapChain *chain) {
   ComPtr<ID3D11Device> device;
   if (FAILED(chain->GetDevice(IID_PPV_ARGS(&device))))
     return;
+  const auto mem = map_view_detail::memory(device.Get());
   std::wstring path;
+  std::shared_ptr<map_view_detail::MapAssets> previous;
   {
     std::scoped_lock lock(prepared_map.lock);
-    if (prepared_map.working)
+    if (prepared_map.working || !prepared_map.pending.exchange(false))
       return;
-    prepared_map.pending.store(false, std::memory_order_relaxed);
     // 한 스레드 전용 장치면 다른 스레드에서 만들 수 없다: 외출할 때 주 스레드에서 만든다.
     if (device->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED) {
       log_background(L"외출 지도 미리 만들기 건너뜀: 한 스레드 전용 장치");
       return;
     }
+    if (!mem.can_prepare()) {
+      mem.log(L"여유 부족으로 외출할 때 생성");
+      return;
+    }
+    previous = std::move(prepared_map.ready);
     path = std::move(prepared_map.wanted);
+    prepared_map.building = path;
+    prepared_map.cancelled = false;
     prepared_map.working = true;
   }
-  std::thread([device, path = std::move(path)] {
-    const auto started = std::chrono::steady_clock::now();
-    auto assets = std::make_shared<map_view_detail::MapAssets>();
-    const int step = map_view_detail::prepare_map_assets(device.Get(), path.c_str(), *assets);
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
-    {
-      std::scoped_lock lock(prepared_map.lock);
-      prepared_map.working = false;
-      if (!step)
-        prepared_map.ready = std::move(assets);
-    }
-    prepared_map.done.notify_all();
-    log_background(step ? L"외출 지도 미리 만들기 실패: 단계 " + std::to_wstring(step)
-                        : L"외출 지도 미리 만듦: " + std::to_wstring(ms) + L"ms");
-  }).detach();
+  previous.reset();
+  mem.log(L"사전 준비 시작");
+  try {
+    std::thread(prepare_map_in_background, std::move(device), std::move(path)).detach();
+  } catch (const std::exception &) {
+    finish_map_prepare(nullptr);
+    log_background(L"외출 지도 준비 스레드를 시작하지 못함");
+  }
 }
 
 // 만드는 중이면 끝날 때까지 기다린다(처음부터 다시 만드는 것보다 짧다).
-std::shared_ptr<map_view_detail::MapAssets> take_prepared_map(const wchar_t *path) {
+std::shared_ptr<map_view_detail::MapAssets> take_prepared_map(ID3D11Device *device, const wchar_t *path) {
   std::unique_lock lock(prepared_map.lock);
   prepared_map.done.wait(lock, [] { return !prepared_map.working; });
-  if (!prepared_map.ready || prepared_map.ready->path != path)
+  // 첫 Present보다 외출이 먼저면 이 요청은 여기서 동기적으로 처리한다.
+  if (prepared_map.wanted == path) {
+    prepared_map.pending = false;
+    prepared_map.wanted.clear();
+  }
+  auto ready = std::move(prepared_map.ready);
+  prepared_map.next_check = 0;
+  lock.unlock();
+  if (!ready || ready->path != path)
     return nullptr;
-  return std::exchange(prepared_map.ready, nullptr);
+  ComPtr<ID3D11Device> owner;
+  ready->vertex_buffer->GetDevice(&owner);
+  return owner.Get() == device ? ready : nullptr;
 }
 
 // 0 이면 성공, 아니면 실패한 단계 번호.
@@ -310,7 +500,8 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   ComPtr<ID3D11Device> device;
   output->marker->GetDevice(&device);
   device->GetImmediateContext(&output->context);
-  auto assets = take_prepared_map(path);
+  auto assets = take_prepared_map(device.Get(), path);
+  map_view_detail::memory(device.Get()).log(assets ? L"사전 준비분 사용" : L"즉시 생성");
   if (!assets) {
     assets = std::make_shared<MapAssets>();
     if (const int step = prepare_map_assets(device.Get(), path, *assets))
@@ -320,8 +511,6 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   output->environment = assets->environment;
   const auto &textures = assets->textures;
   const auto &leaf_materials = assets->leaf_materials;
-  const auto *materials = assets->materials, *draws = assets->draws, *bounds = assets->bounds,
-             *far_trees = assets->far_trees, *instances = assets->instances;
   const auto &vertex_buffer = assets->vertex_buffer, &index_buffer = assets->index_buffer,
              &instance_buffer = assets->instance_buffer;
   const D3D11_BUFFER_DESC camera_desc{128, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE};
@@ -339,8 +528,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   };
   std::vector<MaterialState> states(header.materials);
   for (std::uint32_t i = 0; i < header.materials; ++i) {
-    Material material;
-    std::memcpy(&material, materials + i * sizeof(Material), sizeof(material));
+    const auto &material = assets->materials[i];
     if (material.texture >= static_cast<int>(header.textures) || material.detail >= static_cast<int>(header.textures))
       return 7;
     MaterialConstants constants{};
@@ -467,21 +655,16 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   struct Queued { UINT material, arguments; };
   std::vector<Queued> water,leaves;
   output->arguments.resize(header.draws);
-  if (bounds) {
-    output->bounds.resize(header.draws);
-    std::memcpy(output->bounds.data(), bounds, std::size_t{header.draws} * 24);
-  }
-  if (far_trees) {
-    output->far_trees.resize(header.draws);
-    std::memcpy(output->far_trees.data(), far_trees, std::size_t{header.draws} * 24);
+  output->bounds = std::move(assets->bounds);
+  output->far_trees = std::move(assets->far_trees);
+  if (!output->far_trees.empty()) {
     for (const auto &tree : output->far_trees)
       for (int level = 0; level < 6; level += 3)
         if (tree[level + 1] > header.indices || tree[level] > header.indices - tree[level + 1] || tree[level + 2] >= header.vertices)
           return 11;
   }
   for (std::uint32_t i = 0; i < header.draws; ++i) {
-    Draw draw;
-    std::memcpy(&draw, draws + i * sizeof(Draw), sizeof(draw));
+    const auto &draw = assets->draws[i];
     output->arguments[i] = {draw.count, draw.instances, draw.index, draw.vertex, draw.instance};
   }
   const UINT argument_bytes = header.draws * 20;
@@ -491,8 +674,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     return 8;
   std::uint32_t bound_material = UINT_MAX;
   for (std::uint32_t i = 0; i < header.draws; ++i) {
-    Draw draw;
-    std::memcpy(&draw, draws + i * sizeof(Draw), sizeof(draw));
+    const auto &draw = assets->draws[i];
     if (draw.material >= header.materials || draw.index > header.indices ||
         draw.count > header.indices - draw.index || draw.vertex >= header.vertices || draw.vertex > INT_MAX ||
         draw.instance > header.instances || draw.instances > header.instances - draw.instance)
@@ -547,23 +729,13 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
 
   std::memcpy(output->view_projection, header.view_projection, sizeof(float) * 24);
   // 지도 범위는 인스턴스(나무·도시·명산)가 놓인 자리로 잡는다. 처음에는 지도 전체가 들어오게 물러난다.
-  float low[3]{FLT_MAX, FLT_MAX, FLT_MAX}, high[3]{-FLT_MAX, -FLT_MAX, -FLT_MAX};
-  double height_sum = 0;
-  for (std::uint32_t i = 0; i < header.instances; ++i) {
-    float rows[12];
-    std::memcpy(rows, instances + std::uint64_t{i} * instance_stride, sizeof(rows));
-    for (int axis = 0; axis < 3; ++axis) {
-      low[axis] = (std::min)(low[axis], rows[axis * 4 + 3]);
-      high[axis] = (std::max)(high[axis], rows[axis * 4 + 3]);
-    }
-    height_sum += rows[11];
-  }
+  const auto &low = assets->low, &high = assets->high;
   for (int axis = 0; axis < 2; ++axis) {
     output->low[axis] = low[axis];
     output->high[axis] = high[axis];
     output->target[axis] = (low[axis] + high[axis]) / 2;
   }
-  output->target[2] = static_cast<float>(height_sum / header.instances);
+  output->target[2] = assets->average_height;
   output->reach = (std::max)((high[0] - low[0]) * 9 / 16, high[1] - low[1]) * 1.9f;
   output->distance = output->reach * 0.6f;
   // 메뉴를 막 누른 참이라 앞 창이 게임 창이다. 그 창의 스레드에서 휠을 받는다.

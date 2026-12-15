@@ -361,6 +361,7 @@ public sealed partial class TitleMod
         {
             mapViewCanvas = null;
             view.Close();
+            PrepareTravelMap(); // 직접 닫으면 Closing 이 오지 않으므로 다음 외출용을 여기서 부탁한다
             return;
         }
         if (value == -3) // 성문에 닿았다

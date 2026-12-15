@@ -56,6 +56,7 @@
 #include <bcrypt.h>
 #include <d3d11.h>
 #include <d3d11_1.h>
+#include <dxgi1_4.h>
 #include <d3dcompiler.h>
 #include <DirectXMath.h>
 #include <d2d1.h>
@@ -2637,6 +2638,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     if (!native_ui_module)
       return;
 
+    check_prepared_map_memory();
     const auto read = [](std::uintptr_t address, void *output, std::size_t bytes) {
       SIZE_T copied = 0;
       return address && s8::platform::windows::read_self(reinterpret_cast<const void *>(address), output, bytes,

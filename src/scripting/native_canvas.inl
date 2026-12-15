@@ -162,8 +162,11 @@ void retire_native_canvas() {
   clear_reform_ink();
   title_wheel_output.store(nullptr);
   title_ceremony_output.store(nullptr);
-  if(auto map=map_view_output.exchange(nullptr);map && map->controller.frame)
-    map_result.store(map->done.load()==1?1:-1);
+  if (auto map = map_view_output.exchange(nullptr); map && map->controller.frame) {
+    if (map->controller.command)
+      map->controller.command(ReleaseGraphics, 0);
+    map_result.store(map->done.load() == 1 ? 1 : -1);
+  }
   if (canvas.effect) {
     title_particle_output.store(nullptr);
     const auto offset = native_field<void *>(canvas.effect, 0x10) ? 0x1635FC0 : 0x16350E0;

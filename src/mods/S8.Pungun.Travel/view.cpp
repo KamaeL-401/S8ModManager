@@ -25,6 +25,10 @@ static int fare(double carry,double length){return int((carry+length)/distancePe
 constexpr float rushFactor=24; // 건녕→낙양(321)이 약 1초
 // 화면 안의 여행자를 그리는 자리. 카메라 상수를 저마다 한 벌씩 갖고 주인공의 자리만 바꿔 넣는다.
 struct Extra { int model; ComPtr<ID3D11Buffer> constants; };
+struct SceneGraphics {
+    std::array<Extra,6> extras{{{mens},{mens},{mens},{mens},{womens},{womens}}};
+    ComPtr<ID3D11DeviceContext> immediate;
+};
 struct Scene {
     Field field;
     std::unique_ptr<Journey> rider;
@@ -52,8 +56,7 @@ struct Scene {
     size_t planning=0;
     unsigned era=0; // 여행 일정이 이어지는 동안(같은 달, 같은 저장)은 같은 값이다.
     int chosen=-1,meeting=-1; // 지도에서 고른 여행자, 만나러 가는 여행자
-    std::array<Extra,6> extras{{{mens},{mens},{mens},{mens},{womens},{womens}}};
-    ComPtr<ID3D11DeviceContext> immediate;
+    SceneGraphics graphics;
     int origin=0, roadCity=0;
     size_t halfway=0;
     bool sampled=false;
@@ -68,7 +71,14 @@ struct Scene {
 };
 constexpr int ship=9999; // 배 모델의 파일 번호(tools/wind-travel/rider.py)
 static std::mutex lock;
-static std::unique_ptr<Scene> scene;
+// 입성·취소 때 그리기 참조를 놓는다. ExitProcess 직행 시 DLL 소멸자에서 D3D를 부르지 않는다(#42).
+static auto& scene=*new std::unique_ptr<Scene>;
+// 입성 판정과 다음 외출에는 도착지와 여행 일정이 필요하다. 그리기 참조만 떼어 잠금을 놓은 뒤 해제한다.
+void release_graphics() noexcept {
+    SceneGraphics retired;
+    std::lock_guard guard(lock);
+    if(scene)retired=std::move(scene->graphics);
+}
 static ComPtr<ID3D11ShaderResourceView> texture(ID3D11Device* device,UINT key,const wchar_t* kind) {
     wchar_t name[32]{};
     swprintf_s(name,L"%08x%s.bc",key,kind);
@@ -175,14 +185,16 @@ static bool record(ID3D11DeviceContext* ctx) noexcept {
         ctx->RSSetState(single.Get());
         ComPtr<ID3D11Buffer> camera;
         ctx->VSGetConstantBuffers(0,1,&camera);
-        device->GetImmediateContext(scene->immediate.ReleaseAndGetAddressOf());
+        // 모든 모델을 기록하기 전에 실패해도 장면에 부분적으로 만든 버퍼가 남지 않게 한다.
+        SceneGraphics graphics;
+        device->GetImmediateContext(&graphics.immediate);
         std::vector<ID3D11Buffer*> all{camera.Get()};
         std::map<int,std::vector<ID3D11Buffer*>> riders{{scene->hero,{camera.Get()}}};
-        for(auto& extra:scene->extras){
+        for(auto& extra:graphics.extras){
             const float nobody[32]{};
             const D3D11_BUFFER_DESC size{sizeof(nobody),D3D11_USAGE_DEFAULT,D3D11_BIND_CONSTANT_BUFFER};
             const D3D11_SUBRESOURCE_DATA initial{nobody};
-            require(SUCCEEDED(device->CreateBuffer(&size,&initial,extra.constants.ReleaseAndGetAddressOf())));
+            require(SUCCEEDED(device->CreateBuffer(&size,&initial,&extra.constants)));
             all.push_back(extra.constants.Get());
             riders[extra.model].push_back(extra.constants.Get());
         }
@@ -191,6 +203,7 @@ static bool record(ID3D11DeviceContext* ctx) noexcept {
         mesh(ctx,ship,all);
         ctx->VSSetConstantBuffers(0,1,camera.GetAddressOf());
         ctx->RSSetState(before.Get());
+        scene->graphics=std::move(graphics);
         return true;
     }catch(...){return false;}
 }
@@ -356,6 +369,7 @@ void advance_distance_fare(int points,void (*settle)(int,double)){
     if(cost)s.hudChange=1;
 }
 static int command(int kind,int value) noexcept {
+    if(kind==ReleaseGraphics){release_graphics();return 1;}
     std::lock_guard guard(lock);
     auto& s=*scene;
     const bool known=value>0 && value<int(s.cities.size()) && s.cities[value];
@@ -493,7 +507,7 @@ static void confine(Scene& s){
 }
 // 주인공에게 가까운 여행자부터 남녀 자리에 나눠 그린다. m 은 주인공의 카메라 상수다.
 static void show_travellers(Scene& s,const float* m){
-    if(!s.immediate)return;
+    if(!s.graphics.immediate)return;
     std::vector<std::pair<float,size_t>> nearby;
     for(size_t i=0;i<s.travellers.size();++i){
         int x,y;
@@ -501,7 +515,7 @@ static void show_travellers(Scene& s,const float* m){
             nearby.push_back({std::hypot(float(x-960),float(y-540)),i});
     }
     std::sort(nearby.begin(),nearby.end());
-    for(auto& extra:s.extras){
+    for(auto& extra:s.graphics.extras){
         float own[32]{};
         const auto found=std::find_if(nearby.begin(),nearby.end(),[&](const auto& n){
             return s.travellers[n.second].who.woman==(extra.model==womens);
@@ -516,7 +530,7 @@ static void show_travellers(Scene& s,const float* m){
             own[28]=std::fmod(s.seconds*24+phase,1800.f);own[29]=s.seconds*15+phase;own[30]=t.moving;
             nearby.erase(found);
         }
-        s.immediate->UpdateSubresource(extra.constants.Get(),0,nullptr,own,0,0);
+        s.graphics.immediate->UpdateSubresource(extra.constants.Get(),0,nullptr,own,0,0);
     }
 }
 static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {

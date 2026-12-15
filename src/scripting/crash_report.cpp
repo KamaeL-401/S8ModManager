@@ -169,6 +169,9 @@ namespace s8::scripting {
       }
     }
 
+    // #42: CLR 정보를 읽는 도중 MiniDumpWriteDump 자체가 처리하는 예외로 덤프를 다시 쓰지 않는다.
+    thread_local bool writing_dump = false;
+
     // kind: "crash" (pointers set) or "hang" (no exception).
     void write_minidump(EXCEPTION_POINTERS *pointers, const wchar_t *kind = L"crash") {
       if (!write_dump)
@@ -184,10 +187,12 @@ namespace s8::scripting {
       if (file == INVALID_HANDLE_VALUE)
         return;
       MINIDUMP_EXCEPTION_INFORMATION exception{GetCurrentThreadId(), pointers, FALSE};
+      writing_dump = true;
       const bool written = write_dump(GetCurrentProcess(), GetCurrentProcessId(), file,
                                       static_cast<MINIDUMP_TYPE>(MiniDumpWithIndirectlyReferencedMemory |
                                                                  MiniDumpScanMemory),
                                       pointers ? &exception : nullptr, nullptr, nullptr);
+      writing_dump = false;
       CloseHandle(file);
       char name[MAX_PATH * 3]{}; // the game folder may hold Hangul: UTF-8, like the rest of the log
       WideCharToMultiByte(CP_UTF8, 0, path, -1, name, sizeof(name), nullptr, nullptr);
@@ -249,6 +254,8 @@ namespace s8::scripting {
     }
 
     LONG CALLBACK on_exception(EXCEPTION_POINTERS *pointers) {
+      if (writing_dump)
+        return EXCEPTION_CONTINUE_SEARCH;
       const auto &record = *pointers->ExceptionRecord;
       const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
       if (fatal(record.ExceptionCode) && !runtime_module(address) && first_fault_at(address)) {
@@ -470,10 +477,11 @@ namespace s8::scripting {
       reported = true;
       SYSTEMTIME now{};
       GetLocalTime(&now);
-      char line[200]{};
-      sprintf_s(line, "[메모리 부족] %02u:%02u:%02u 컴퓨터 메모리 %lu%%(%.1fGB 중 여유 %.1fGB), 게임이 %lluMB 사용. 스레드:\r\n", now.wHour,
+      char line[256]{};
+      sprintf_s(line, "[메모리 부족] %02u:%02u:%02u 컴퓨터 메모리 %lu%%(%.1fGiB 중 여유 %.1fGiB), 게임 커밋 %lluMiB, 작업 집합 %lluMiB. 스레드:\r\n", now.wHour,
                 now.wMinute, now.wSecond, system.dwMemoryLoad, system.ullTotalPhys / 1073741824.0,
-                system.ullAvailPhys / 1073741824.0, static_cast<unsigned long long>(own.PrivateUsage >> 20));
+                system.ullAvailPhys / 1073741824.0, static_cast<unsigned long long>(own.PrivateUsage >> 20),
+                static_cast<unsigned long long>(own.WorkingSetSize >> 20));
       append_log(line);
       log_thread_stacks();
       write_minidump(nullptr, L"memory");

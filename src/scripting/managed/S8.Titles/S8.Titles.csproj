@@ -68,6 +68,11 @@
   <PropertyGroup>
     <ModRoot>$(MSBuildThisFileDirectory)..\..\..\..\</ModRoot>
     <TravelDataDir Condition="'$(TravelDataDir)' == ''">$(ModRoot)out\wind-travel</TravelDataDir>
+    <!-- expand67.py의 원본은 유지한다. 새 지도를 만든 뒤에는 오래된 압축본을 쓰지 않는다. -->
+    <CampaignSource>$(TravelDataDir)\wind67\map-test\campaign.s8map</CampaignSource>
+    <CampaignBC7>$(TravelDataDir)\wind67\bc7\campaign.s8map</CampaignBC7>
+    <CampaignMap>$(CampaignSource)</CampaignMap>
+    <CampaignMap Condition="Exists('$(CampaignBC7)') and $([System.IO.File]::GetLastWriteTimeUtc('$(CampaignBC7)').Ticks) &gt;= $([System.IO.File]::GetLastWriteTimeUtc('$(CampaignSource)').Ticks)">$(CampaignBC7)</CampaignMap>
     <CityDll>$(ModRoot)out\x64\$(Configuration)\pungun-components\S8.Pungun.Cities.dll</CityDll>
     <TravelDll>$(ModRoot)out\wind-travel\S8.Pungun.Travel.dll</TravelDll>
     <GreetingsDll>$(ModRoot)out\officer-greetings\S8.Pungun.Greetings.dll</GreetingsDll>
@@ -80,7 +85,8 @@
     <!-- The expansion only replaces four files from the original 3D bake. -->
     <None Remove="$(TravelDataDir)\travel\roads.bin;$(TravelDataDir)\map-test\campaign.s8map;$(TravelDataDir)\map-test\roads.layer;$(TravelDataDir)\map-test\roads.grid" />
     <None Include="$(TravelDataDir)\wind67\travel\roads.bin" Link="travel\roads.bin" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(TravelDataDir)\wind67\map-test\*" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(TravelDataDir)\wind67\map-test\*" Exclude="$(CampaignSource)" Link="map-test\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(CampaignMap)" Link="map-test\campaign.s8map" CopyToOutputDirectory="IfDifferent" />
     <CitySources Include="$(ModRoot)src\mods\S8.Pungun.Cities\*.cpp;$(ModRoot)src\mods\S8.Pungun.Cities\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\*.inl;$(ModRoot)src\mods\S8.Pungun.Cities\*.vcxproj" />
     <TravelSources Include="$(ModRoot)src\mods\S8.Pungun.Travel\*.cpp;$(ModRoot)src\mods\S8.Pungun.Travel\*.h;$(ModRoot)src\mods\S8.Pungun.Cities\mid_hook.*;$(ModRoot)src\mods\S8.Pungun.Cities\city_expansion.*;$(ModRoot)tools\wind-travel\build.cmd" />
     <GreetingSources Include="$(ModRoot)src\mods\S8.Pungun.Greetings\*.cpp;$(ModRoot)src\mods\S8.Pungun.Cities\mid_hook.*;$(ModRoot)src\mods\S8.Pungun.Cities\city_expansion.*;$(ModRoot)docs\design\Wind_Travel_Officer_Greetings_KR.csv;$(ModRoot)tools\wind-travel\build-greetings.py" />
