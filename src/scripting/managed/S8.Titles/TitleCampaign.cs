@@ -65,7 +65,11 @@ public sealed partial class TitleMod
 
     private CampaignState LoadCampaigns() => World.SaveData.Get<CampaignState>(CampaignSaveKey) ?? new();
 
-    private void SaveCampaigns(CampaignState state) => World.SaveData.Set(CampaignSaveKey, state);
+    private void SaveCampaigns(CampaignState state)
+    {
+        World.SaveData.Set(CampaignSaveKey, state);
+        SyncSpyCampaignCities(state); // TitleSpyReports.cs
+    }
 
     private static int MonthIndex(GameDate date) => date.Year * 12 + date.Month - 1;
 

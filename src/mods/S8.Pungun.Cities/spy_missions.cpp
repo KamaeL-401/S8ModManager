@@ -9,6 +9,7 @@
 #include <intrin.h>
 #include <algorithm>
 #include <atomic>
+#include <bitset>
 #include <cstring>
 #include <filesystem>
 #include <istream>
@@ -27,6 +28,7 @@ namespace s8::pungun::cities {
     // The accepted-command wrapper constructs exactly one city node for 18AB860.
     // Only calls on its stack are deferred. Failed/cancelled orders never enter here.
     thread_local SpyMission *staging{};
+    int reportedMerit{};
     template <class T> T field(Ptr p, int n) { return p ? *reinterpret_cast<const T *>(p + n) : T{}; }
     template <class F> F native(int rva) { return reinterpret_cast<F>(game + rva); }
     Ptr world() { return field<Ptr>(game, 0x2e98bc8); }
@@ -45,6 +47,38 @@ namespace s8::pungun::cities {
         return false;
       const auto role = native<unsigned char (*)(Ptr)>(0x17126c0)(agent);
       return role >= 1 && role <= 9;
+    }
+    // 주인공이 담당인 첩보는 대상 도시를 직접 찾아가야 한다(이슈 43). 원본의 도시 방문 의뢰(청부 424,
+    // 「…을(를) 찾아가라」)를 걸어 두고, 그 도시에 들어서면 수행으로 친다. 수행하면 credits 의 이 비트가 켜진다.
+    constexpr int performedOnSite = 4;
+    // 정산 18AB860 이 끝에서 주는 공적(18AB250 → 1759CA0)과 담당자 능력 경험(179E1B0, 종류 3)도 다음 평정으로 미룬다.
+    constexpr int meritDeferred = 8, experienceDeferred = 16;
+    bool hero_mission(const SpyMission &m, Ptr w) { return m.officer == id(field<Ptr>(w, 0xe0)); }
+    // 청부 표 world+0x5759C0[번호], 진행 중 의뢰 열 칸 world+0x5960+칸*0x30(+0 청부, +0x18 대상 도시).
+    constexpr int visitRequest = 424, requestSlots = 10;
+    Ptr visit_record(Ptr w) {
+      const Ptr record = field<Ptr>(w, 0x5759c0 + visitRequest * 8);
+      return active(record) && field<unsigned char>(record, 0x18) == 7 ? record : 0;
+    }
+    int visit_slot(Ptr w, int target) {
+      const Ptr record = visit_record(w), city = city_at(w, target);
+      for (int slot = 0; record && city && slot < requestSlots; ++slot)
+        if (field<Ptr>(w, 0x5960 + slot * 0x30) == record && field<Ptr>(w, 0x5960 + slot * 0x30 + 0x18) == city)
+          return slot;
+      return -1;
+    }
+    // 군주 지시(1762B90)가 부르는 것과 같은 인자로 진행 중 의뢰에 올린다. 빈 칸이 없으면 올라가지 않지만
+    // 도착 판정은 임무 기록으로 하므로 수행은 된다.
+    void issue_visit(const SpyMission &m, Ptr w) {
+      const Ptr record = visit_record(w), client = person(w, m.commander), city = city_at(w, m.target);
+      if (!record || !active(client) || !city || visit_slot(w, m.target) >= 0)
+        return;
+      native<void (*)(Ptr, Ptr, Ptr, Ptr, int, bool)>(0x1762d70)(record, client, city, 0,
+                                                                  field<unsigned short>(record, 0x40), true);
+    }
+    void clear_visit(const SpyMission &m, Ptr w) {
+      if (const int slot = visit_slot(w, m.target); slot >= 0)
+        native<void (*)(int, bool)>(0x1761b90)(slot, true);
     }
     bool pending(SpyMission &mission, Ptr w) {
       if (mission.completed || !w)
@@ -99,6 +133,38 @@ namespace s8::pungun::cities {
       }
       return originalEligibility(agent, reason, command, mode);
     }
+    // 임무지원 단계(WorkSuggestUserState 갱신 1E8C250). 주인공이 이번 평정에서 첩보를 맡았으면 그것이 이번 분기의
+    // 임무이므로 지원 창을 열지 않는다. 원본이 주인공 도시가 아닐 때·「결정」 뒤에 가는 다음 단계(7)로 바로 넘긴다.
+    using WorkSuggest = std::uint64_t (*)(Ptr, Ptr, Ptr, Ptr);
+    WorkSuggest originalWorkSuggest{};
+    std::uint64_t work_suggest(Ptr state, Ptr b, Ptr c, Ptr d) {
+      bool serving = false;
+      if (const Ptr w = world(); w && field<Ptr>(w, 0xe0)) {
+        std::lock_guard lock(guard);
+        for (auto &mission : missions)
+          serving = serving || (hero_mission(mission, w) && pending(mission, w));
+      }
+      if (!serving)
+        return originalWorkSuggest(state, b, c, d);
+      return native<std::uint64_t (*)(Ptr, int)>(0x1c090)(field<Ptr>(state, 0x10), 7);
+    }
+    // 의뢰 진행 판정 1760C40(행동 종류, …, 대상). 종류 7 은 도시 화면(1847868·1847EA7)이 주인공이 있는 도시를 넘겨
+    // 방문 의뢰를 끝내는 자리다. 여기서 주인공 첩보의 대상 도시면 수행으로 치고 도시 정보를 바로 연다.
+    using RequestProgress = bool (*)(unsigned char, Ptr, Ptr, Ptr, int, bool);
+    RequestProgress originalRequestProgress{};
+    bool request_progress(unsigned char kind, Ptr b, Ptr c, Ptr place, int e, bool f) {
+      if (kind == 7 && place && installed) {
+        std::lock_guard lock(guard);
+        const Ptr w = world();
+        for (auto &m : missions)
+          if (w && hero_mission(m, w) && pending(m, w) && !(m.credits & performedOnSite) && number(place) == m.target &&
+              place == city_at(w, m.target)) {
+            m.credits |= performedOnSite;
+            write_city_intel(w, m.target, static_cast<unsigned char>(m.duration));
+          }
+      }
+      return originalRequestProgress(kind, b, c, place, e, f);
+    }
     bool hook_eligibility() {
       const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(game);
       gameEnd = game + reinterpret_cast<const IMAGE_NT_HEADERS64 *>(game + dos->e_lfanew)->OptionalHeader.SizeOfImage;
@@ -113,7 +179,13 @@ namespace s8::pungun::cities {
       auto *target = reinterpret_cast<void *>(game + 0x1933340);
       return (init == MH_OK || init == MH_ERROR_ALREADY_INITIALIZED) &&
              MH_CreateHook(target, reinterpret_cast<void *>(&eligibility_entry), reinterpret_cast<void **>(&originalEligibility)) == MH_OK &&
-             MH_EnableHook(target) == MH_OK;
+             MH_EnableHook(target) == MH_OK &&
+             MH_CreateHook(reinterpret_cast<void *>(game + 0x1e8c250), reinterpret_cast<void *>(&work_suggest),
+                           reinterpret_cast<void **>(&originalWorkSuggest)) == MH_OK &&
+             MH_EnableHook(reinterpret_cast<void *>(game + 0x1e8c250)) == MH_OK &&
+             MH_CreateHook(reinterpret_cast<void *>(game + 0x1760c40), reinterpret_cast<void *>(&request_progress),
+                           reinterpret_cast<void **>(&originalRequestProgress)) == MH_OK &&
+             MH_EnableHook(reinterpret_cast<void *>(game + 0x1760c40)) == MH_OK;
     }
     void skip_assignment(Registers &regs, Ptr candidate, int skip) {
       if (assigned(id(candidate)))
@@ -205,6 +277,8 @@ namespace s8::pungun::cities {
       if (record.target) {
         std::lock_guard lock(guard);
         missions.push_back(record);
+        if (const Ptr w = world(); w && hero_mission(record, w))
+          issue_visit(record, w);
       }
     }
     using Order = void (*)(Ptr, Ptr, Ptr, Ptr, bool);
@@ -244,6 +318,54 @@ namespace s8::pungun::cities {
       // These two sites use 0x37/0x39 for the issuer and 0x38 for a different agent.
       staging->credits |= code == 0x38 ? 2 : 1;
     }
+    using Merit = void (*)(Ptr, Ptr, int);
+    void merit(Ptr commander, Ptr agent, int count) {
+      if (!staging || !staging->target) {
+        native<Merit>(0x18ab250)(commander, agent, count);
+        return;
+      }
+      staging->credits |= meritDeferred;
+    }
+    using Experience = void (*)(Ptr, unsigned char, int, int, Ptr, bool, bool, bool);
+    void experience(Ptr who, unsigned char kind, int amount, int d, Ptr e, bool show, bool g, bool h) {
+      if (!staging || !staging->target) {
+        native<Experience>(0x179e1b0)(who, kind, amount, d, e, show, g, h);
+        return;
+      }
+      staging->credits |= experienceDeferred;
+    }
+    // 전역(풍운 TitleCampaign.cs)이 벌어진 지방의 도시. 출발 도시와 대상 도시가 모두 여기 들면 파견으로 미루지 않고
+    // 원본처럼 그 자리에서 끝낸다(전역 지방은 드나들 수 없고, 전쟁 중이라 정보가 바로 필요하다).
+    std::bitset<68> campaignCities;
+    // 주인공은 직접 찾아가야 하는데 전역 지방은 드나들 수 없으므로, 한쪽만 전역 지방이어도 해당한다.
+    bool campaign_spy(int origin, int target, bool hero) {
+      if (origin <= 0 || origin >= 68 || target <= 0 || target >= 68)
+        return false;
+      return hero ? campaignCities[origin] || campaignCities[target] : campaignCities[origin] && campaignCities[target];
+    }
+    // 임무 하나를 완료로 정산한다: 도시 정보, 이력, 공적, 경험.
+    void complete(SpyMission &m, Ptr w) {
+      m.completed = 1;
+      if (!(m.credits & performedOnSite)) // 주인공은 찾아간 자리에서 이미 열었다
+        write_city_intel(w, m.target, static_cast<unsigned char>(m.duration));
+      if (m.logEntry)
+        native<History>(0x1389590)(game + 0x2edbb60, m.history.data(), m.logEntry == 2);
+      const Ptr issuer = person(w, m.commander), agent = person(w, m.officer), hero = field<Ptr>(w, 0xe0);
+      const int meritBefore = field<unsigned short>(agent, 0x100); // 장수 공적(16비트)
+      auto grant = native<Credit>(0x17b2f20);
+      if ((m.credits & 1) && active(issuer) && force(issuer) == m.force)
+        grant(issuer, 2, issuer == agent ? 0x39 : 0x37, 0, 0, 1, 0, 0, 0, issuer == hero);
+      if (m.credits & 2)
+        grant(agent, 2, 0x38, 0, 0, 1, 0, 0, 0, agent == hero);
+      if ((m.credits & meritDeferred) && active(issuer) && force(issuer) == m.force)
+        native<Merit>(0x18ab250)(issuer, agent, 1);
+      if (m.credits & experienceDeferred) // 원본 18ABD0D 처럼 설정값 [0x685840()+0xA78] 만큼
+        native<Experience>(0x179e1b0)(agent, 3, field<int>(native<Ptr (*)()>(0x685840)(), 0xa78), 0, 0, agent == hero,
+                                      false, false);
+      // 주인공 임무는 지도 진척(progress)을 쓰지 않는다. 정산으로 오른 공적을 담아 보고 대화 뒤 안내에 쓴다.
+      if (agent == hero)
+        m.progress = std::clamp(field<unsigned short>(agent, 0x100) - meritBefore, 0, 2000);
+    }
     void finish(bool actualCouncil) {
       std::lock_guard lock(guard);
       if (missions.empty())
@@ -256,17 +378,16 @@ namespace s8::pungun::cities {
       for (auto &m : missions) {
         if (!pending(m, w) || !council || now <= m.month)
           continue;
-        m.completed = 1;
-        write_city_intel(w, m.target, static_cast<unsigned char>(m.duration));
-        if (m.logEntry)
-          native<History>(0x1389590)(game + 0x2edbb60, m.history.data(), m.logEntry == 2);
-        const Ptr issuer = person(w, m.commander), agent = person(w, m.officer), hero = field<Ptr>(w, 0xe0);
-        auto grant = native<Credit>(0x17b2f20);
-        if ((m.credits & 1) && active(issuer) && force(issuer) == m.force)
-          grant(issuer, 2, issuer == agent ? 0x39 : 0x37, 0, 0, 1, 0, 0, 0, issuer == hero);
-        if (m.credits & 2)
-          grant(agent, 2, 0x38, 0, 0, 1, 0, 0, 0, agent == hero);
+        // 주인공이 기한까지 현장에서 수행하지 못했으면 임무 무효와 같게 끝낸다(정보·공적 없음).
+        if (hero_mission(m, w) && !(m.credits & performedOnSite)) {
+          m.completed = 2;
+          continue;
+        }
+        complete(m, w);
       }
+      for (const auto &m : missions) // 못 간 채 끝났거나 무효가 된 주인공 임무의 방문 의뢰를 거둔다
+        if (m.completed && hero_mission(m, w))
+          clear_visit(m, w);
       std::erase_if(missions, [](const auto &m) { return m.completed && !m.notice; });
     }
     std::uint64_t monthly_intel(Ptr state) {
@@ -279,7 +400,8 @@ namespace s8::pungun::cities {
 
   void capture_spy_grant(Registers &r) {
     const auto target = static_cast<int>(r.rcx);
-    if (!staging) {
+    // 전역 지방끼리의 첩보는 미루지 않는다. 기록을 비워 두면 뒤따르는 대사·이력·공적·경험도 원본 그대로 나간다.
+    if (!staging || campaign_spy(number(field<Ptr>(r.rsi, 0x20)), target, r.rsi == field<Ptr>(r.r13, 0xe0))) {
       write_city_intel(r.r13, target, static_cast<unsigned char>(r.r8));
       return;
     }
@@ -324,7 +446,7 @@ namespace s8::pungun::cities {
       if (m.month < 1 || m.officer < 1 || m.officer > 5200 || m.commander < 1 || m.commander > 5200 || m.force < 1 ||
           m.force > 255 || m.target < 1 || m.target > 67 || m.origin < 1 || m.origin > 67 || m.duration < 0 ||
           m.duration > 255 || m.completed < 0 || m.completed > 2 || m.progress < 0 || m.progress > 2000 ||
-          m.notice < 0 || m.notice > 1 || m.logEntry < 0 || m.logEntry > 2 || m.credits < 0 || m.credits > 3)
+          m.notice < 0 || m.notice > 1 || m.logEntry < 0 || m.logEntry > 2 || m.credits < 0 || m.credits > 31)
         return;
       m.history[0x84] = m.history[0x85] = 0;
       m.history[0x292] = m.history[0x293] = 0;
@@ -335,7 +457,8 @@ namespace s8::pungun::cities {
   extern "C" __declspec(dllexport) int S8SpyTrip(int officer, int *origin, int *issued, int *progress) {
     std::lock_guard lock(guard);
     for (auto &m : missions)
-      if (m.officer == officer && pending(m, world())) {
+      // 주인공은 스스로 길을 가므로 지도에 임무 기수를 따로 세우지 않는다.
+      if (m.officer == officer && pending(m, world()) && !hero_mission(m, world())) {
         *origin = m.origin;
         *issued = m.month;
         const int elapsed = std::max(0, date(world()) - m.month);
@@ -351,6 +474,33 @@ namespace s8::pungun::cities {
       if (m.officer == officer && m.month == issued && m.target == target && !m.completed)
         m.progress = std::clamp(progress, m.progress, 2000);
   }
+  // 풍운이 전역 지방의 도시 번호들을 넘긴다(전역이 시작·종결될 때, 평정에 들어갈 때). 새로 전역 지방에 걸린
+  // 진행 중 첩보는 여기서 바로 정산한다. 주인공이 아직 찾아가지 못한 것은 취소한다(전역 지방은 드나들 수 없다.
+  // 정보·공적 없음, progress 1 = 전역으로 취소됨).
+  extern "C" __declspec(dllexport) void S8SpyCampaignCities(const unsigned char *cities, int count) {
+    if (!installed)
+      return;
+    std::lock_guard lock(guard);
+    campaignCities.reset();
+    for (int i = 0; cities && i < count; ++i)
+      if (cities[i] > 0 && cities[i] < campaignCities.size())
+        campaignCities.set(cities[i]);
+    const Ptr w = world();
+    for (auto &m : missions)
+      if (w && pending(m, w) && campaign_spy(m.origin, m.target, hero_mission(m, w))) {
+        if (!hero_mission(m, w))
+          complete(m, w);
+        else {
+          if (m.credits & performedOnSite)
+            complete(m, w);
+          else {
+            m.completed = 2;
+            m.progress = 1;
+          }
+          clear_visit(m, w);
+        }
+      }
+  }
   extern "C" __declspec(dllexport) int S8SpyCouncil(int action) {
     if (!installed)
       return 0;
@@ -365,9 +515,12 @@ namespace s8::pungun::cities {
     if (it == missions.end())
       return 0;
     const int packed = it->target | (it->officer << 8) | (it->completed << 24);
+    reportedMerit = !hero_mission(*it, world()) ? 0 : it->completed == 1 ? it->progress : it->progress == 1 ? -1 : 0;
     missions.erase(it);
     return packed;
   }
+  // 방금 S8SpyCouncil 이 내준 보고가 주인공 첩보의 완료였으면 그 정산으로 오른 공적, 전역으로 취소된 것이면 -1.
+  extern "C" __declspec(dllexport) int S8SpyReportedMerit(int) { return reportedMerit; }
 
   bool install_spy_missions(Ptr module, int maximum) {
     game = module;
@@ -379,6 +532,7 @@ namespace s8::pungun::cities {
     std::vector<Site> sites{{0x19348f4, 0x18ab860, Ptr(settle_order)}, {0x145822c, 0x1934630, Ptr(ai_order)},
                             {0x18aba60, 0x18ab5a0, Ptr(dialogue)},     {0x18abbba, 0x1389590, Ptr(history)},
                             {0x18abcb7, 0x17b2f20, Ptr(credit)},       {0x18abcee, 0x17b2f20, Ptr(credit)},
+                            {0x18abc53, 0x18ab250, Ptr(merit)},        {0x18abd20, 0x179e1b0, Ptr(experience)},
                             {0x1c7ac5d, 0x1c790a0, Ptr(monthly_intel)}, {0x1ea2074, 0x1355a10, Ptr(work_picker)}};
     // New council command predicates and their officer lists. General purpose and
     // defense eligibility callers continue to call the game's routine directly.
