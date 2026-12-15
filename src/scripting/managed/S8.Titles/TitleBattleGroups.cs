@@ -74,6 +74,11 @@ public sealed partial class TitleMod
                 CityAffiliationOf(group.City).ForceId == force)
                 units[leader] = (group, table.UniqueLevel);
         }
+        // 주인공이 일반 장수면 출진을 군주(인공지능)가 짜서 고르기 메뉴를 열 기회가 없다. 주인공 전투단이 있고 주인공에게
+        // 따로 붙인 전투단이 없으면 주인공 부대에 저절로 붙인다(사용자 결정 2026-12-15).
+        if (protagonist is { } hero && !state.Assignments.ContainsKey(hero) && state.ProtagonistKey is { } own &&
+            table.Find(own) is { Protagonist: true } mine && state.ProtagonistLevel >= 1)
+            units[hero] = (mine, state.ProtagonistLevel);
         battleGroupUnits = units;
         RefreshAiBattleGroups();
         RefreshBattleGroupChronicle();
