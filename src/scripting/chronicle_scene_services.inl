@@ -307,11 +307,6 @@ std::int64_t play_chronicle_scene(std::uint64_t owner, std::uint64_t argument, c
   // 원작 사건 실행 함수(0x1B966C0)는 장면을 열기 전에 화면을 0.2초 동안 검게 덮는다(0x127430). EventView 는 그 안에서
   // 배경과 인물을 읽고 한꺼번에 밝힌다. 덮지 않고 열면 글이 먼저 나오고 인물은 2~3초 뒤에야 뜬다.
   // 0x127430 은 논리 스레드를 멈춰 기다리므로, 어둡게 하기와 기다림 상태 예약(0x127690)만 따로 부른다.
-  // 아래 작은 알림이 남아 있으면 장면을 가린다. 게임 작업 안일 때만 원작 알림 기다리기(0x1D11760)를 부른다.
-  if (state_manager && native_field<void *>(state_manager, 0x48)) {
-    const DispatchYield yield;
-    reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x1D11760)(nullptr, nullptr);
-  }
   constexpr unsigned fade_ms = 200;
   auto *fade = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0xF740)();
   const auto fade_state = fade ? native_field<std::uint32_t>(fade, 8) : 4u;
