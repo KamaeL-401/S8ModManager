@@ -120,7 +120,16 @@ namespace s8::scripting {
     // crashes at the same such place (…10FD) left nothing, because runtime_module skips these and
     // the runtime ends the process itself on an access violation it does not handle, so the
     // unhandled filter never runs. Managed null references fault near zero and are caught, so
-    // only reads and writes above the first 64KB, and any execute fault, count here.
+    // far from the game only reads and writes above the first 64KB, and any execute fault, count.
+    // Issue 44: the same crash kept leaving nothing, so it reads or writes near zero. Hook stubs
+    // and patch code sit within a rel32 jump (2GB) of the game image, where the runtime does not
+    // put compiled code (it allocates beside coreclr.dll), so there a fault near zero counts too.
+    bool near_game(std::uintptr_t address) {
+      const auto game = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+      constexpr std::uintptr_t reach = 0x80000000;
+      return address + reach >= game && address < game + reach;
+    }
+
     bool code_fault(const EXCEPTION_RECORD &record) {
       if (record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.NumberParameters < 2)
         return false;
@@ -129,7 +138,8 @@ namespace s8::scripting {
                              static_cast<LPCWSTR>(record.ExceptionAddress), &module) &&
           module)
         return false;
-      return record.ExceptionInformation[0] == 8 || record.ExceptionInformation[1] >= 0x10000;
+      return record.ExceptionInformation[0] == 8 || record.ExceptionInformation[1] >= 0x10000 ||
+             near_game(reinterpret_cast<std::uintptr_t>(record.ExceptionAddress));
     }
 
     void append_log(const char *text) {
@@ -212,7 +222,8 @@ namespace s8::scripting {
       const auto &record = *pointers->ExceptionRecord;
       const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
       char where[160]{};
-      if (!describe(address, where, sizeof(where)))
+      const bool in_module = describe(address, where, sizeof(where));
+      if (!in_module)
         sprintf_s(where, "%p", record.ExceptionAddress);
       char line[4096]{};
       SYSTEMTIME now{};
@@ -247,6 +258,26 @@ namespace s8::scripting {
                 context.Rax, context.Rbx, context.Rcx, context.Rdx, context.Rsi, context.Rdi, context.R8, context.R9,
                 context.Rsp);
       strcat_s(line, registers);
+      if (!in_module) {
+        // No image to look the instruction up in later: keep the bytes around it, the rest of the
+        // registers, and where the code sits from the game image.
+        sprintf_s(registers, "\r\n  rbp %llX r10 %llX r11 %llX r12 %llX r13 %llX r14 %llX r15 %llX 게임 기준 %llX",
+                  context.Rbp, context.R10, context.R11, context.R12, context.R13, context.R14, context.R15,
+                  static_cast<unsigned long long>(address - reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))));
+        strcat_s(line, registers);
+        constexpr int before = 16, after = 32;
+        std::uint8_t code[before + after]{};
+        SIZE_T copied = 0;
+        if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(address - before), code, sizeof(code),
+                              &copied) && copied == sizeof(code)) {
+          strcat_s(line, "\r\n  code");
+          for (int index = 0; index < before + after; ++index) {
+            char byte[8]{};
+            sprintf_s(byte, index == before ? " | %02X" : " %02X", code[index]);
+            strcat_s(line, byte);
+          }
+        }
+      }
       if (record.ExceptionCode != EXCEPTION_STACK_OVERFLOW)
         append_stack(context, line, sizeof(line));
       strcat_s(line, "\r\n");
