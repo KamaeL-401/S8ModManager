@@ -1142,7 +1142,7 @@ struct AiProbe {
   std::int32_t until = 0; // the month of the event the gap ends with
   std::uint8_t marches = 0;
 };
-std::array<AiProbe, 64> ai_probes{};
+std::array<AiProbe, 121> ai_probes{};
 
 // A city a probe took against the history: kept at `keep` soldiers by its taker until
 // the ruler it was taken from has it again, another force has it, or a year is over.
@@ -1455,7 +1455,7 @@ thread_local bool ai_posting_own = false; // the corps being posted is a compute
 constexpr std::int32_t ai_hammer_officers = 11, ai_hammer_front_officers = 15, ai_second_officers = 4,
                        ai_front_officers = 5, ai_rear_officers = 1;
 constexpr int ai_posting_moves = 40;
-std::array<std::int32_t, 64> ai_posted_month{}; // by force id: the month its officers were last posted
+std::array<std::int32_t, 121> ai_posted_month{}; // by force id: the month its officers were last posted
 
 bool ai_vacant_takeable(void *city, void *other, void *force); // below, with the vacant cities
 bool ai_front_beyond(void *city, void *target, void *force);
