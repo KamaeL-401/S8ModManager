@@ -382,3 +382,98 @@ void war_root_layout_update(void *layout, void *argument) {
   draw(war_left_owner, 0x1B8, 0x2713480, WarMark::left, left_x);
   draw(war_right_owner, 0x1C0, 0x270DF30, WarMark::right, right_x);
 }
+
+// 전투맵 「부대정보」 창(CInfoDetailUnitDlg, 함수표 26F8288)의 기본 탭 초상 왼쪽 위에 출진 화면과 같은 전투단 명판을 얹는다.
+// 창이 입력 관리자의 활성 배치(+0x5C0)이고, 기본 탭(창 + 0x618)의 초상(+ 0x370, FaceStillAnimeLayout)일 때만 그린다.
+// 초상은 부대장을 얼굴 번호(+ 0x1D4)로만 가진다. 명판은 부대장 번호로 받았으니 얼굴 번호를 맞춰 찾는다.
+// 초상 갱신 16620E0 은 다른 화면의 초상도 부르므로 창을 먼저 가른다.
+// 명판은 초상 칸이 아니라 기본 탭의 공통 배치(+ 0x1D0, 화면 전체 0,0 1920 x 1080)에 화면 좌표로 붙인다. 부대를 바꾸면
+// 초상 칸이 아래에서 올라오는 연출로 자기 안의 그림을 모두 옮기고 줄여서, 초상 칸에 붙인 명판은 작아지고 이름이 사라졌다.
+ui_detail::Hook unit_info_face_hook{};
+constexpr int unit_info_plaque_x = 546 + 8, unit_info_plaque_y = 231 + 8;
+
+void unit_info_face_update(void *face, void *a2, void *a3, void *a4) {
+  reinterpret_cast<decltype(&unit_info_face_update)>(unit_info_face_hook.original)(face, a2, a3, a4);
+  static void *active_face = nullptr, *image_pane = nullptr, *text_pane = nullptr, *shown_atlas = nullptr;
+  static std::wstring shown_name;
+  static std::size_t built_count = 0;
+  static bool parts_failed = false;
+  auto *dialog = native_field<void *>(canvas_input(), 0x5C0);
+  if (!dialog || native_field<std::uintptr_t>(dialog, 0) != native_ui_module + 0x26F8288)
+    return;
+  auto *page = native_field<void *>(dialog, 0x618);
+  if (!page || native_field<void *>(page, 0x370) != face)
+    return;
+  const auto face_number = native_field<std::uint16_t>(face, 0x1D4);
+  BattleGroupPlaque plaque;
+  {
+    std::lock_guard lock(battle_group_plaque_mutex);
+    for (auto &[officer, each] : battle_group_plaques)
+      if (officer != battle_group_default_plaque && officer_face(officer) == face_number) {
+        if (!each.atlas && each.picture)
+          each.atlas = load_turning_point_picture(*each.picture);
+        plaque = each;
+        break;
+      }
+  }
+  auto *host = static_cast<std::byte *>(page) + 0x1D0;
+  auto *resource = native_field<void *>(host, 0x98);
+  auto *nodes = resource ? static_cast<std::byte *>(native_field<void *>(resource, 0x10)) + 0x18 : nullptr;
+  const auto *methods = nodes ? native_field<std::uintptr_t *>(nodes, 0) : nullptr;
+  const auto count = methods ? reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes) : 0;
+  // 창을 다시 열면 같은 주소에 새 탭이 설 수 있다. 칸 수가 줄었으면 옛 칸은 지워졌으니 다시 만든다.
+  if (active_face != face || (image_pane && count < built_count)) {
+    active_face = face;
+    image_pane = text_pane = shown_atlas = nullptr;
+    shown_name.clear();
+    parts_failed = false;
+  }
+  const auto visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
+  if (!plaque.atlas) {
+    if (image_pane) {
+      visible(image_pane, false);
+      visible(text_pane, false);
+    }
+    return;
+  }
+  if (!image_pane) {
+    if (parts_failed || !resource || !methods)
+      return;
+    reinterpret_cast<void (*)(void *, std::size_t)>(methods[12])(nodes, count + 2);
+    image_pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(native_ui_module + 0x1ED5570)(
+        host, unit_info_plaque_x, unit_info_plaque_y, plaque_width, plaque_height, 0x93);
+    text_pane = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(native_ui_module + 0x1EDAB20)(
+        host, unit_info_plaque_x + (plaque_text_x - plaque_x), unit_info_plaque_y + (plaque_text_y - plaque_y),
+        plaque_text_width, plaque_text_height, L"");
+    wchar_t line[160];
+    swprintf_s(line, L"unit_info_plaque face=%p number=%u image=%p text=%p nodes=%zu", face, face_number, image_pane,
+               text_pane, count);
+    log_background(line);
+    if (!image_pane || !text_pane) {
+      parts_failed = true;
+      image_pane = text_pane = nullptr;
+      return;
+    }
+    reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(text_pane,
+                                                                                    plaque_font << 25 | plaque_text_middle);
+    reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(text_pane, 0);
+    built_count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
+  }
+  if (shown_atlas != plaque.atlas) {
+    void *picture = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
+        native_field<void *>(resource, 0x10), "s8_battle_group_unit_info", static_cast<std::byte *>(plaque.atlas) + 0x28, 1);
+    auto *table = native_field<std::uintptr_t *>(image_pane, 0);
+    void *drawable = picture ? reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(image_pane, 0, 0) : nullptr;
+    if (drawable) {
+      table = native_field<std::uintptr_t *>(drawable, 0);
+      reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, picture);
+      shown_atlas = plaque.atlas;
+    }
+  }
+  if (shown_name != plaque.name) {
+    reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0)(text_pane, plaque.name.c_str());
+    shown_name = plaque.name;
+  }
+  visible(image_pane, shown_atlas == plaque.atlas);
+  visible(text_pane, true);
+}

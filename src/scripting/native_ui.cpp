@@ -2433,6 +2433,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1E05500, reinterpret_cast<void *>(&fill_war_active_panel), &war_active_panel_hook},
         {0x1DF9D50, reinterpret_cast<void *>(&fill_war_right_panel), &war_right_panel_hook},
         {0x1DA95A0, reinterpret_cast<void *>(&war_root_layout_update), &war_root_layout_hook},
+        {0x16620E0, reinterpret_cast<void *>(&unit_info_face_update), &unit_info_face_hook},
         {0x1B16A30, reinterpret_cast<void *>(&register_chronicles), &chronicle_register_hook},
         {0x1B17080, reinterpret_cast<void *>(&build_chronicle_bar_list), &chronicle_bar_hook},
         {0x1B8E720, reinterpret_cast<void *>(&run_chronicle_event), &chronicle_run_hook},
