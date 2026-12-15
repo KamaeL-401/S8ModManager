@@ -13,6 +13,7 @@
 #include <MinHook.h>
 
 #include <array>
+#include <optional>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -683,6 +684,57 @@ void extend_map_flags(Registers& r) noexcept {
     }
 }
 
+// 작은 지도(시나리오 고르기·신세력 설정·설정확인)에서는 더한 도시 간판 단추가 제자리에 놓이지 않는다(원인 미확인, 12-15).
+// 원래 도시 단추는 작은 지도 간판표(134D369 가 가리키는 표)에 일정 비율로 놓이므로, 같은 지도의 1·51번 단추로 비율을 잡아
+// 더한 도시 간판 자리를 단추 좌표로 바꾼다. 0x88 은 창 좌표(+0x20/+0x24)로 옮긴다(scale_flag 와 같다).
+std::optional<std::array<float, 2>> signboard_point(std::uintptr_t map, int id) {
+    constexpr std::uintptr_t SIGNBOARD_LEA = 0x134D369;
+    constexpr int NEAR_CITY = 1, FAR_CITY = 51;
+    const std::uintptr_t lea = fn(SIGNBOARD_LEA);
+    const std::uintptr_t signs = lea + 7 + get<std::int32_t>(lea + 3);
+    const std::uintptr_t near_button = get<std::uintptr_t>(map + FLAG_ARRAY + NEAR_CITY * 8);
+    const std::uintptr_t far_button = get<std::uintptr_t>(map + FLAG_ARRAY + FAR_CITY * 8);
+    if (!near_button || !far_button)
+        return std::nullopt;
+    const auto sign = [&](int city_id, int axis) { return static_cast<float>(get<std::int32_t>(signs + city_id * 16 + axis * 4)); };
+    std::array<float, 2> point{};
+    for (int axis = 0; axis < 2; ++axis) {
+        const float span = sign(FAR_CITY, axis) - sign(NEAR_CITY, axis);
+        const float near_at = get<float>(near_button + 0x20 + axis * 4), far_at = get<float>(far_button + 0x20 + axis * 4);
+        const float scale = span != 0 ? (far_at - near_at) / span : 1.0f;
+        point[axis] = near_at + (sign(id, axis) - sign(NEAR_CITY, axis)) * scale;
+    }
+    return point;
+}
+
+void move_window(std::uintptr_t window, float x, float y) {
+    reinterpret_cast<void (*)(std::uintptr_t, float, float)>(vfunc(window, 0x88 / 8))(window, x, y);
+}
+
+// 작은 지도 맞추기(164E760(지도), fit_small_map 훅) 뒤 더한 도시 단추를 간판 자리로 옮긴다. 이미 그 자리 가까이 있으면 두고 넘어간다.
+void place_small_map_signboards(std::uintptr_t a) {
+    // +0x4A8 은 원본 지도 너비(1920), +0x4B0 은 이 지도의 너비다. 큰 지도(같은 너비)는 건드리지 않는다.
+    if (!a || get<std::int32_t>(a + 0x4B0) >= get<std::int32_t>(a + 0x4A8))
+        return;
+    constexpr float TOLERANCE = 12.0f;
+    for (const ExtraCity& extra : state->extras) {
+        const std::uintptr_t button = a ? get<std::uintptr_t>(a + FLAG_ARRAY + extra.id * 8) : 0;
+        const auto point = button ? signboard_point(a, extra.id) : std::nullopt;
+        if (!point)
+            continue;
+        if (std::abs(get<float>(button + 0x20) - (*point)[0]) + std::abs(get<float>(button + 0x24) - (*point)[1]) > TOLERANCE)
+            move_window(button, (*point)[0], (*point)[1]);
+    }
+}
+
+// 작은 지도 화면은 지도를 만든(1656160) 뒤 164E760 으로 틀에 맞춘다(+0x4B0 크기를 여기서 쓴다). 그 뒤에 옮긴다.
+Fn2 original_fit_small_map = nullptr;
+std::uintptr_t fit_small_map(ARGS) {
+    const std::uintptr_t result = FORWARD(original_fit_small_map);
+    place_small_map_signboards(a);
+    return result;
+}
+
 std::uintptr_t build_map(ARGS) {
     {
         std::lock_guard guard(state->mutex);
@@ -895,6 +947,26 @@ std::uintptr_t flag_update(ARGS) {
         return 0;
     }
     return FORWARD(original_flag_update);
+}
+
+// 설정확인 상세(1C0CEC0(상세, 장수, …)) 는 작은 지도(상세 +0x1B0)의 초상(+0x4A0)을 장수 도시의 간판 단추 왼쪽 4 자리에
+// 놓는다. 더한 도시면 어느 경로에선가 건너뛰어 초상이 기본 자리에 남는다(원인 미확인, 12-15). 원본 뒤에 간판 자리로 옮긴다.
+Fn2 original_confirm_detail = nullptr;
+std::uintptr_t confirm_detail(ARGS) {
+    const std::uintptr_t result = FORWARD(original_confirm_detail);
+    const std::uintptr_t city = b ? get<std::uintptr_t>(b + 0x20) : 0;
+    const int id = city ? get<std::uint8_t>(city + 8) : 0;
+    const std::uintptr_t map = a ? get<std::uintptr_t>(a + 0x1B0) : 0;
+    if (id < FIRST_EXTRA || id >= FIRST_EXTRA + state->extra || !map)
+        return result;
+    const std::uintptr_t face = get<std::uintptr_t>(map + 0x4A0);
+    const auto point = signboard_point(map, id);
+    if (!face || !point)
+        return result;
+    constexpr float FACE_OFFSET_X = -4.0f;
+    move_window(face, (*point)[0] + FACE_OFFSET_X, (*point)[1]);
+    reinterpret_cast<void (*)(std::uintptr_t, int)>(vfunc(face, 0x108 / 8))(face, 1);
+    return result;
 }
 
 // 개관의 비트 연산 직후 RAX는 폐기된다. 미등록 도시의 경우 이 쓰기만
@@ -1311,6 +1383,8 @@ bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboar
         {SHOW_AREA, reinterpret_cast<void*>(&show_area), &original_show_area},
         {CITY_COUNTS, reinterpret_cast<void*>(&city_counts), &original_city_counts},
         {0x1537960, reinterpret_cast<void*>(&flag_update), &original_flag_update},
+        {0x1C0CEC0, reinterpret_cast<void*>(&confirm_detail), &original_confirm_detail},
+        {0x164E760, reinterpret_cast<void*>(&fit_small_map), &original_fit_small_map},
     };
     for (const HookSpec& hook : hooks)
         if (MH_CreateHook(reinterpret_cast<void*>(module + hook.rva), hook.detour,
