@@ -11,7 +11,7 @@ function demoCities(world) {
     const start = base.add(0xCDE46).readS32();
     const end = base.add(0x164ED3E).readS32();
     const count = (end - start) / Process.pointerSize - 1;
-    if (start <= 0 || !Number.isInteger(count) || count < 51 || count > 65)
+    if (start <= 0 || !Number.isInteger(count) || count < 51 || count > 67)
         throw new Error("Invalid demo city table: " + start + ".." + end);
     return Array.from({ length: count }, (_, index) =>
         world.add(start + (index + 1) * Process.pointerSize).readPointer());
