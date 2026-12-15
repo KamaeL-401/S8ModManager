@@ -471,8 +471,9 @@ namespace s8::scripting {
       SYSTEMTIME now{};
       GetLocalTime(&now);
       char line[200]{};
-      sprintf_s(line, "[메모리 부족] %02u:%02u:%02u 컴퓨터 메모리 %lu%%, 게임이 %lluMB 사용. 스레드:\r\n", now.wHour,
-                now.wMinute, now.wSecond, system.dwMemoryLoad, static_cast<unsigned long long>(own.PrivateUsage >> 20));
+      sprintf_s(line, "[메모리 부족] %02u:%02u:%02u 컴퓨터 메모리 %lu%%(%.1fGB 중 여유 %.1fGB), 게임이 %lluMB 사용. 스레드:\r\n", now.wHour,
+                now.wMinute, now.wSecond, system.dwMemoryLoad, system.ullTotalPhys / 1073741824.0,
+                system.ullAvailPhys / 1073741824.0, static_cast<unsigned long long>(own.PrivateUsage >> 20));
       append_log(line);
       log_thread_stacks();
       write_minidump(nullptr, L"memory");
@@ -518,6 +519,63 @@ namespace s8::scripting {
       }
     }
 
+    // Hardware in the start record: issue 42 (exit hang in an AMD driver, memory at 95%) could
+    // not tell the player's graphics card or memory from the log. Display adapters are read from
+    // the registry, not DXGI: dxgi.dll in the game folder may be a cheat proxy that must not load early.
+    void utf8(const wchar_t *text, char *out, int size) {
+      if (!WideCharToMultiByte(CP_UTF8, 0, text, -1, out, size, nullptr, nullptr))
+        out[0] = 0;
+    }
+
+    void log_hardware() {
+      char line[512]{}, name[256]{};
+      using RtlGetVersionFn = LONG(WINAPI *)(OSVERSIONINFOW *);
+      OSVERSIONINFOW os{sizeof(os)};
+      if (const auto get = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")))
+        get(&os);
+      wchar_t text[256]{};
+      DWORD bytes = sizeof(text);
+      if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString",
+                       RRF_RT_REG_SZ, nullptr, text, &bytes) == ERROR_SUCCESS)
+        utf8(text, name, sizeof(name));
+      MEMORYSTATUSEX memory{sizeof(memory)};
+      GlobalMemoryStatusEx(&memory);
+      SYSTEM_INFO system{};
+      GetNativeSystemInfo(&system);
+      sprintf_s(line, "[하드웨어] 윈도우 %lu.%lu.%lu, 처리기 %s(논리 %lu개), 메모리 %.1fGB 중 여유 %.1fGB\r\n", os.dwMajorVersion,
+                os.dwMinorVersion, os.dwBuildNumber, name[0] ? name : "?", system.dwNumberOfProcessors,
+                memory.ullTotalPhys / 1073741824.0, memory.ullAvailPhys / 1073741824.0);
+      append_log(line);
+
+      constexpr wchar_t display_class[] = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+      for (int index = 0; index < 16; ++index) {
+        wchar_t key[160]{};
+        swprintf_s(key, L"%ls\\%04d", display_class, index);
+        wchar_t description[256]{}, version[64]{};
+        DWORD size = sizeof(description);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"DriverDesc", RRF_RT_REG_SZ, nullptr, description, &size) != ERROR_SUCCESS)
+          continue;
+        size = sizeof(version);
+        RegGetValueW(HKEY_LOCAL_MACHINE, key, L"DriverVersion", RRF_RT_REG_SZ, nullptr, version, &size);
+        ULONGLONG video = 0;
+        size = sizeof(video);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"HardwareInformation.qwMemorySize", RRF_RT_REG_QWORD, nullptr, &video,
+                         &size) != ERROR_SUCCESS) {
+          DWORD video32 = 0;
+          size = sizeof(video32);
+          if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"HardwareInformation.MemorySize", RRF_RT_DWORD, nullptr, &video32, &size) ==
+              ERROR_SUCCESS)
+            video = video32;
+        }
+        char description8[256]{}, version8[64]{};
+        utf8(description, description8, sizeof(description8));
+        utf8(version, version8, sizeof(version8));
+        sprintf_s(line, "[하드웨어] 그래픽 %s, 드라이버 %s, 전용 메모리 %.1fGB\r\n", description8, version8[0] ? version8 : "?",
+                  video / 1073741824.0);
+        append_log(line);
+      }
+    }
+
     LONG WINAPI on_unhandled(EXCEPTION_POINTERS *pointers) {
       if (!run_faulted.exchange(true)) {
         write_running_state();
@@ -555,6 +613,7 @@ namespace s8::scripting {
     char line[128]{};
     sprintf_s(line, "[실행] 시작 매니저 %s %s\r\n", manager_version, run_started);
     append_log(line);
+    log_hardware();
     if (const HANDLE thread = CreateThread(nullptr, 0, &watch_hangs, nullptr, 0, nullptr))
       CloseHandle(thread);
   }
