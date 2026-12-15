@@ -35,6 +35,7 @@ constexpr int MAX_EXTRA = 44; // 옮긴 도시 표 96칸 - 52
 
 constexpr std::uintptr_t NEW_SCENARIO_RVA = 0x16C84F0;
 constexpr std::uintptr_t LOAD_SCENARIO_RVA = 0x16C8BD0;
+constexpr std::uintptr_t PERSON_SETTING_ENTER_RVA = 0x1C60BB0; // 등록무장 배치 화면 들어옴(함수표 칸 2)
 constexpr std::uintptr_t CITY_RECORDS_END = 0x16CDB66;
 constexpr std::uintptr_t RESET_CITY = 0x1704720; // CityData 생성자도 호출하는 초기화 함수
 
@@ -70,6 +71,7 @@ std::vector<wchar_t*> name_texts;
 Log write;
 ScenarioFn original_new = nullptr;
 ScenarioFn original_load = nullptr;
+ScenarioFn original_person_setting_enter = nullptr;
 
 template<typename T>
 T& at(std::uintptr_t address, std::uintptr_t offset = 0) {
@@ -89,9 +91,13 @@ void seed_stats(std::uintptr_t extra, const CityDefinition& definition) {
             CITY_STATS_SIZE);
 }
 
+// 내정 넷은 +0xCE 부터 (현재 u16, 최대 u16) 짝이다(+0xCC 는 늘 1 인 다른 칸). 새 판을 짜면 최대는 남고 현재만 0 이 되므로 현재값만 본다.
 bool stats_empty(std::uintptr_t extra) {
-    const auto* stats = reinterpret_cast<const std::uint8_t*>(extra + CITY_STATS);
-    return std::all_of(stats, stats + CITY_STATS_SIZE, [](std::uint8_t byte) { return byte == 0; });
+    constexpr std::uintptr_t DOMESTIC_PAIRS = 0xCE;
+    for (std::size_t pair = 0; pair < 4; ++pair)
+        if (at<std::uint16_t>(extra, DOMESTIC_PAIRS + pair * 4) != 0)
+            return false;
+    return true;
 }
 
 // 저장의 도시 기록을 읽고 나면 RDI는 마지막으로 읽은 칸 바로 다음을 가리킨다.
@@ -427,6 +433,15 @@ std::uintptr_t after_load(std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, 
     return result;
 }
 
+// 등록무장 배치 화면(EditPersonSettingGameState)은 들어올 때(1C60BB0) 뿌리+0x10 도시 집합을 후보로 복사한다.
+// 이때 집합은 시나리오 자료를 읽기 전이라 1~51번뿐이므로, 복사 앞에 더한 도시를 넣는다.
+std::uintptr_t person_setting_enter(std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+    for (std::size_t index = 0; index < cities.size(); ++index)
+        if (const std::uintptr_t extra = city(FIRST_EXTRA + static_cast<int>(index)))
+            register_city(extra);
+    return original_person_setting_enter(a, b, c, d);
+}
+
 std::wstring widen(const std::string& text) {
     const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
     std::wstring wide(static_cast<std::size_t>(size), L'\0');
@@ -517,6 +532,8 @@ bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> defin
     }
     auto* new_target = reinterpret_cast<void*>(module + NEW_SCENARIO_RVA);
     auto* load_target = reinterpret_cast<void*>(module + LOAD_SCENARIO_RVA);
+    auto* person_setting_target = reinterpret_cast<void*>(module + PERSON_SETTING_ENTER_RVA);
+    constexpr std::uint8_t person_setting_head[] = {0x48, 0x8B, 0xC4, 0x56, 0x57, 0x41, 0x56, 0x48, 0x81, 0xEC, 0x80, 0, 0, 0};
     MidHook records_end;
     constexpr std::uint8_t reset_head[] = {0x48, 0x89, 0x7C, 0x24, 8, 0x45, 0x33, 0xC0, 0x48, 0x8D, 0x79, 0x50};
     if (std::memcmp(reinterpret_cast<const void*>(module + RESET_CITY), reset_head, sizeof(reset_head)) != 0
@@ -527,6 +544,9 @@ bool install_city_links(std::uintptr_t module, std::vector<CityDefinition> defin
     }
     if (MH_CreateHook(new_target, reinterpret_cast<void*>(&after_new), reinterpret_cast<void**>(&original_new)) != MH_OK
         || MH_CreateHook(load_target, reinterpret_cast<void*>(&after_load), reinterpret_cast<void**>(&original_load)) != MH_OK
+        || std::memcmp(person_setting_target, person_setting_head, sizeof(person_setting_head)) != 0
+        || MH_CreateHook(person_setting_target, reinterpret_cast<void*>(&person_setting_enter),
+               reinterpret_cast<void**>(&original_person_setting_enter)) != MH_OK
         || MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
         log("시나리오 훅을 걸지 못했습니다.");
         return false;

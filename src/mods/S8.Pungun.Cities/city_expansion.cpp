@@ -104,6 +104,10 @@ void select_expanded_city(Registers& regs) {
 }
 
 constexpr std::uintptr_t VALIDITY_BOUND_RVA = 0x1704947; // cmp al, 0x32 (CityData 유효 검사)
+// 등록무장 배치: 짝(0x34) 없이 홀로 있는 「번호-1 <= 50」 검사라 생성 표에서 빠졌다.
+// 1C5A3D3: 고른 도시로 장수를 옮기는 부분(1C5A300). 1C61498: 배치된 장수 세기(1C61370).
+// 1C5E9D6(다시 열 때 고른 도시 강조)은 그 뒤 1654320 의 52칸 스택 표를 읽으므로 넓히지 않는다.
+constexpr std::array<std::uintptr_t, 2> PLACEMENT_BOUND_RVAS{0x1C5A3D3, 0x1C61498};
 constexpr std::uintptr_t SAVE_WRITE_COUNT_RVA = 0x16CDB03; // mov dword [rsp+0x20], 0x34 의 즉값
 constexpr std::uintptr_t SAVE_READ_COUNT_RVA = 0x16D0E33;  // mov dword [rbp+0x28], 0x34 의 즉값
 
@@ -516,6 +520,8 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     for (const BoundSite& site : BOUND_SITES)
         mismatched += read<std::uint8_t>(module + site.rva) != site.original;
     mismatched += read<std::uint8_t>(module + VALIDITY_BOUND_RVA) != 0x32;
+    for (const std::uintptr_t rva : PLACEMENT_BOUND_RVAS)
+        mismatched += read<std::uint8_t>(module + rva) != 0x32;
     mismatched += read<std::uint32_t>(module + SAVE_WRITE_COUNT_RVA) != ORIGINAL_SLOTS;
     mismatched += read<std::uint32_t>(module + SAVE_READ_COUNT_RVA) != ORIGINAL_SLOTS;
     mismatched += !pair_table_matches(module);
@@ -593,6 +599,8 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
             written = write_code(module + site.rva, &value, sizeof(value)) && written;
         }
         written = write_code(module + VALIDITY_BOUND_RVA, &validity, sizeof(validity)) && written;
+        for (const std::uintptr_t rva : PLACEMENT_BOUND_RVAS)
+            written = write_code(module + rva, &validity, sizeof(validity)) && written;
         written = write_code(module + SAVE_WRITE_COUNT_RVA, &save_count, sizeof(save_count)) && written;
         written = write_code(module + SAVE_READ_COUNT_RVA, &save_count, sizeof(save_count)) && written;
         written = hook_pair_table(module, pair_page) && written;
