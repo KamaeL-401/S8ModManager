@@ -1746,6 +1746,7 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
   // The strategy map's battles (computed without a battlefield) use MapWarUnit, whose model keeps its
   // officers at + 0x40 and its soldiers at + 0x30. Those ask as kinds 42 and 43, with the unit alone:
   // handlers written for the battlefield (terrain, opponent, neighbours) never see them as Attack or Defense.
+  // Troop and side come from the same table slots WarUnit answers in read_battle_stat_unit (+F8, +28, +78).
   if (read_native<std::uintptr_t>(self).value_or(0) == native_ui_module + 0x25AE958) {
     auto *map_model = read_native<std::byte *>(static_cast<std::byte *>(self) + 8).value_or(nullptr);
     if (!map_model)
@@ -1755,6 +1756,10 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
       read_battle_stat_officer(read_native<void *>(map_model + 0x40 + member * sizeof(void *)).value_or(nullptr),
                                map_unit.self, member);
     map_unit.self.record.soldiers = read_native<std::uint16_t>(map_model + 0x30).value_or(0);
+    const auto variant = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x13A0130)(self);
+    if (auto *troop = reinterpret_cast<void *(*)(void *, std::uint8_t)>(native_ui_module + 0x13A0380)(self, variant))
+      map_unit.self.troop = read_native<std::uint8_t>(static_cast<std::byte *>(troop) + 8).value_or(0);
+    map_unit.self.side = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x13A0200)(self);
     map_unit.self.present = 1;
     const auto map_amount = static_cast<std::int32_t>(result);
     const auto map_adjusted = std::clamp<std::int64_t>(
