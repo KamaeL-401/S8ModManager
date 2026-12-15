@@ -15,7 +15,8 @@ npx wrangler@4 secret put GITHUB_TOKEN
 
 버킷은 최초 한 번 생성한다. 공개 도메인과 r2.dev 접근을 끈 상태로 운영한다. 이용자가 첨부를 선택한 경우에만
 최대 96 MiB의 덤프를 저장한다. 담당자는 이슈의 접수 번호로 비공개 버킷에서
-`reports/<접수 번호>.dmp`를 찾는다. 이슈 삭제 요청을 처리할 때 해당 객체도 함께 삭제한다.
+`reports/<접수 번호>.dmp`(덤프 원본) 또는 `reports/<접수 번호>.s8rz`(덤프와 저장 파일·등록 무장 묶음)를 찾는다.
+묶음과 로그의 「치트 설정」 한 줄은 `read_report.py` 로 푼다. 이슈 삭제 요청을 처리할 때 해당 객체도 함께 삭제한다.
 
 - `GITHUB_TOKEN`: 깃허브 세분화 열쇠. 저장소는 `S8ModManager` 하나, 권한은 `Issues: Read and write` 만 준다.
 - 올린 뒤 나오는 `https://s8-bug-report.<이름>.workers.dev` 주소에 `/report` 를 붙여

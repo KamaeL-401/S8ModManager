@@ -25,4 +25,7 @@ namespace s8::scripting {
   void log_trait(std::wstring_view message);
   // Mod loading problems (manifest, state file, .NET host) go to mod_manager.log under [모드].
   void log_mods(std::wstring_view message);
+  // Which save file the game just read or wrote: one log line, and scripts\last_load.txt or
+  // last_save.txt holding the full path so a bug report can pick the file up.
+  void note_save(const std::filesystem::path &file, bool loaded, int slot, int automatic);
 } // namespace s8::scripting

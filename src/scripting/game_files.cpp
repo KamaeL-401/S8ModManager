@@ -926,6 +926,18 @@ namespace s8::scripting {
     log(message, L"[모드] ");
   }
 
+  void note_save(const fs::path &file, bool loaded, int slot, int automatic) {
+    if (game_folder.empty() || file.empty())
+      return;
+    log((loaded ? L"불러옴 " : L"씀 ") + file.filename().wstring() +
+            (loaded ? L" 칸 " + std::to_wstring(slot + 1) : std::wstring()) + (automatic ? L" 자동" : L""),
+        L"[저장] ");
+    const auto text = file.u8string();
+    std::ofstream(game_folder / L"scripts" / (loaded ? L"last_load.txt" : L"last_save.txt"),
+                  std::ios::binary | std::ios::trunc)
+        << std::string(text.begin(), text.end());
+  }
+
   // The game's scene background limit (65) lives in a static object; it is read
   // when a background is requested, so it is raised once the code is decrypted.
   void apply_background_count(std::uintptr_t module, std::uint32_t count) {

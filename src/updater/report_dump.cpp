@@ -105,7 +105,7 @@ ReportDump inspect(const Candidate &candidate, const fs::path &game) {
                                crash.ThreadId, location.empty() ? L"모듈 미확인" : location);
     else
         summary += L" 예외 스트림 없음";
-    return {std::move(file), std::move(summary), reader.size};
+    return {std::move(file), std::move(summary), reader.size, candidate.path.filename().wstring()};
 }
 }
 

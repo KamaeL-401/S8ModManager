@@ -8,6 +8,7 @@
 #include <fstream>
 #include <format>
 #include <regex>
+#include <sstream>
 #include <thread>
 
 #pragma comment(lib, "wevtapi.lib")
@@ -205,6 +206,7 @@ struct Report {
     std::vector<std::pair<std::string, std::wstring>> logs; // name -> masked text
     bool busy = false;
     ReportDump dump;
+    std::vector<ReportFile> files; // sent with the dump
     HWND attach = nullptr;
 };
 Report *report = nullptr;
@@ -228,8 +230,10 @@ void read_report(Report &state, const fs::path &game) {
     // The relay keeps the start of each log, so Windows' record goes first and the tail shrinks for it.
     state.reporter = reporter_tag();
     state.dump = recent_game_dump(game);
+    state.files = report_files(game);
     const auto events = windows_events(game) + L"최근 게임 덤프: " +
-        (state.dump.file ? state.dump.summary : L"최근 3일간 읽을 수 있는 일치 파일 없음") + L"\n";
+        (state.dump.file ? state.dump.summary : L"최근 3일간 읽을 수 있는 일치 파일 없음") + L"\n" +
+        cheat_config_line(game);
     std::wstring chronicle = L"[전투단 창설 진단]\n";
     const auto folder = game / L"scripts" / L"mods" / L"s8.pungun";
     for (const auto *relative : {L"S8.Titles.dll", L"assets/data/technique-facilities.json",
@@ -241,9 +245,10 @@ void read_report(Report &state, const fs::path &game) {
     }
     auto history = log_tail(game / L"scripts" / L"chronicle-1100.log", 3072);
     chronicle += history.empty() ? L"연의전 등록·목록 기록 없음\n" : history + L"\n";
+    const auto cheat_bytes = to_utf8(cheat_config_line(game)).size();
     for (const auto &[name, file] : files) {
         const bool first = &file == &files[0].second;
-        auto text = log_tail(file, first ? log_tail_bytes - windows_events_reserve - to_utf8(chronicle).size() : log_tail_bytes);
+        auto text = log_tail(file, first ? log_tail_bytes - std::min(log_tail_bytes - 4000, windows_events_reserve + to_utf8(chronicle).size() + cheat_bytes) : log_tail_bytes);
         if (first)
             text = chronicle + events + text;
         if (!text.empty())
@@ -258,6 +263,11 @@ std::wstring preview(const Report &state) {
         text += from_utf8(mod) + L", ";
     for (const auto &[name, log] : state.logs)
         text += L"\n\n===== " + from_utf8(name) + L" =====\n" + log;
+    if (state.dump.file && !state.files.empty()) {
+        text += L"\n\n===== 덤프를 보낼 때 함께 가는 파일 =====\n";
+        for (const auto &file : state.files)
+            text += from_utf8(file.name) + L"\n";
+    }
     return with_crlf(text);
 }
 
@@ -291,8 +301,14 @@ void on_send(Report &state) {
     EnableWindow(state.attach, FALSE);
     EnableWindow(state.send, FALSE);
     SetWindowTextW(state.send, L"보내는 중…");
-    std::thread([window = state.window, payload = body.dump(), dump = attach ? state.dump : ReportDump{}] {
-        const auto reply = dump.file ? http_post_dump(report_url, payload, *dump.file, dump.size) : http_post_json(report_url, payload);
+    std::thread([window = state.window, payload = body.dump(), dump = attach ? state.dump : ReportDump{}, files = state.files] {
+        // The dump goes with the saves and registered officers in one compressed bundle; if packing
+        // fails or the bundle is too big, the dump alone goes as before.
+        std::istringstream bundle(dump.file ? pack_report(dump, files) : std::string{});
+        const auto packed = bundle.view().size();
+        const auto reply = !dump.file ? http_post_json(report_url, payload)
+                         : packed && packed <= max_dump_bytes ? http_post_dump(report_url, payload, bundle, packed)
+                                                              : http_post_dump(report_url, payload, *dump.file, dump.size);
         auto *message = new std::wstring(reply ? sent_text(*reply) : L"보내지 못했습니다.\n" + reply.error());
         log(L"버그 신고: " + *message);
         PostMessageW(window, sent_message, reply && reply->status == 200, reinterpret_cast<LPARAM>(message));
@@ -409,14 +425,14 @@ void open_report(HWND owner) {
             id_preview);
     state.attach = control(state.window, L"BUTTON",
             state.dump.size > max_dump_bytes ? L"원본 덤프가 96 MiB를 초과하여 요약만 전송합니다" :
-            L"위 덤프 원본도 개발자에게 비공개 전송 (게임 프로세스 메모리 포함)",
+            L"위 덤프 원본과 저장 파일·등록 무장 자료도 개발자에게 비공개 전송 (게임 프로세스 메모리 포함)",
             BS_AUTOCHECKBOX | WS_TABSTOP, {12, 443, inner, 26}, id_dump);
     EnableWindow(state.attach, state.dump.file && state.dump.size <= max_dump_bytes);
     // 개인정보 수집·이용과 국외 이전 고지. 「보내기」가 동의다.
     control(state.window, L"STATIC",
             L"「보내기」를 누르면 위의 글·모드 목록·로그·신고자 구분 값(스팀 번호를 되돌릴 수 없게 바꾼 값)을 버그를 고치는 데 쓰도록 보내는 데 동의하는 것입니다.\n"
             L"글과 로그 요약은 미국의 클라우드플레어 서버를 거쳐 깃허브(KamaeL-401/S8ModManager) 이슈로 누구나 볼 수 있게 "
-            L"올라가며, 지울 때까지 남습니다. 선택한 덤프 원본은 클라우드플레어 비공개 저장소에 보관합니다.\n"
+            L"올라가며, 지울 때까지 남습니다. 선택한 덤프 원본과 저장 파일·등록 무장 자료는 클라우드플레어 비공개 저장소에 보관합니다.\n"
             L"보낼 때의 IP 주소는 너무 잦은 신고를 막는 데만 잠깐 쓰고 저장하지 않습니다.\n"
             L"지우고 싶으시면 이슈 번호와 함께 카페 쪽지로 알려 주십시오.",
             SS_LEFT, {12, 478, inner, 140});

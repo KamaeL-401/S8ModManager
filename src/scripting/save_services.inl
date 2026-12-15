@@ -74,6 +74,8 @@ std::uint32_t stage_archive_save(void *archive, std::uintptr_t second, const cha
 // REA 16D04C0: replace old destination with the completed temporary game file.
 void complete_archive_save(void *archive) {
   reinterpret_cast<void (*)(void *)>(archive_complete_save_hook.original)(archive);
+  if (native_field<std::uint32_t>(archive, 8) == 0)
+    note_save(archive_save_path(archive), false, 0, 0);
   std::string snapshot;
   {
     std::lock_guard lock(native_ui_mutex);
@@ -121,6 +123,7 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
       archive_load_save_hook.original)(archive, slot, path, automatic);
   if (result != 0)
     return result;
+  note_save(game_path, true, slot, automatic);
   ai_runtime_world = nullptr;
   std::string restored;
   if (!game_path.empty()) {

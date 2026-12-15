@@ -26,7 +26,9 @@ async function readAttachment(request, length) {
     rest = value.subarray(n);
   }
   const signature = prefix.subarray(jsonSize);
-  if (new TextDecoder().decode(signature) !== "MDMP")
+  // MDMP: 덤프 원본. S8RZ: 덤프와 저장 파일·등록 무장을 묶어 압축한 것(read_report.py 로 푼다).
+  const kind = new TextDecoder().decode(signature);
+  if (kind !== "MDMP" && kind !== "S8RZ")
     throw new Error("미니덤프 파일을 확인할 수 없습니다.");
   const report = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(prefix.subarray(0, jsonSize)));
   async function save(bucket, key) {
@@ -53,7 +55,7 @@ async function readAttachment(request, length) {
       throw error;
     }
   }
-  return { report, save };
+  return { report, save, extension: kind === "MDMP" ? "dmp" : "s8rz" };
 }
 
 function reply(status, body) {
@@ -127,14 +129,14 @@ export default {
       body += `\n<details><summary>${name}</summary>\n\n${fence(mask(clip(log?.text, MAX_LOG)))}\n\n</details>\n`;
     }
 
-    const key = attachment ? `reports/${crypto.randomUUID()}.dmp` : null;
+    const key = attachment ? `reports/${crypto.randomUUID()}.${attachment.extension}` : null;
     if (key) {
       try {
         await attachment.save(env.CRASH_DUMPS, key);
       } catch {
         return reply(502, { error: "비공개 덤프 저장에 실패했습니다. 다시 시도하거나 첨부를 해제해 주십시오." });
       }
-      body += `\n비공개 덤프 접수 번호: ${key.slice(8, -4)}\n`;
+      body += `\n비공개 덤프 접수 번호: ${key.slice(8, key.lastIndexOf("."))}${key.endsWith(".s8rz") ? " (저장 자료 묶음 .s8rz)" : ""}\n`;
     }
     const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues`, {
       method: "POST",
