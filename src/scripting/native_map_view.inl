@@ -237,7 +237,10 @@ struct PreparedMap {
   std::wstring wanted;
   bool working{};
   std::atomic<bool> pending{};
-} prepared_map;
+};
+// 프로세스가 끝날 때 전역 소멸자로 이 자원을 놓으면, 이미 정리된 그래픽 드라이버 안에서 터져 게임이 안 꺼진다
+// (이슈 42, atidxx64.dll). 일부러 놓지 않고 운영체제가 거두게 둔다.
+PreparedMap &prepared_map = *new PreparedMap;
 
 void request_map_prepare(std::wstring path) {
   std::scoped_lock lock(prepared_map.lock);
