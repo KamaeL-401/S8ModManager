@@ -147,7 +147,7 @@ internal static unsafe class FoundingEventChecks
         var world = application.World;
         live = world;
         var events = world.Events;
-        void Start() { done = true; Check(events.DispatchChronicleRun(0), "No session listener for founding slot 0."); }
+        void Start() { done = true; Check(events.DispatchChronicleRun(0, resultOnly: false), "No session listener for founding slot 0."); }
         void Close(int value)
         {
             int count = pages.Count;
@@ -189,7 +189,7 @@ internal static unsafe class FoundingEventChecks
         {
             register();
             world.BeginSession(100, 254);
-            Check(!events.DispatchChronicleRun(501) && !events.DispatchChronicleRun(1) && pages.Count == 0,
+            Check(!events.DispatchChronicleRun(501, false) && !events.DispatchChronicleRun(1, false) && pages.Count == 0,
                 "An unclaimed slot must remain available to other event handlers.");
             rejectNextPage = true;
             bool openFailed = false;
@@ -199,7 +199,9 @@ internal static unsafe class FoundingEventChecks
             int beforeCancel = rearms;
             Start();
             Close(-1);
-            Check(rearms == beforeCancel + 1 && grants == 0, "Cancelling the intro must rearm without granting.");
+            Check(pages[^1].Kind == DialogKind.List && grants == 0, "Skipping the intro must still open the selector.");
+            Close(-1);
+            Check(rearms == beforeCancel + 1 && grants == 0, "Cancelling after skipping the intro must rearm without granting.");
 
             Start();
             ReadIntro();
@@ -233,7 +235,7 @@ internal static unsafe class FoundingEventChecks
                 "A confirmed choice must stage exactly the selected ★1 group.");
             Check(sawProtagonistRegistration, "Slot 0 must register the current protagonist and no deadline.");
             Check(sawResultPreview, "Slot 0 must publish its ★1 result in the typed result preview field.");
-            Check(pages[^1].Setting == (17 | (21L << 16)) && pages[^1].Body.Contains("사다리"), "Wrong archer rehearsal.");
+            Check(pages[^1].Setting == (17 | (21L << 16)) && pages[^1].Body.Contains("사다리"), $"Wrong archer rehearsal: {pages[^1]}");
             Close(0);
             Check(pages[^1].Setting == (28 | (21L << 16)) &&
                 pages[^1].Labels.SequenceEqual(new[] { "문관", "병사", "문관" }), "Missing flag-sewing epilogue.");
@@ -273,12 +275,12 @@ internal static unsafe class FoundingEventChecks
             bool refused = false;
             try { events.Attach(new ChronicleSample.CourtyardVisit()); }
             catch (InvalidOperationException) { refused = true; }
-            Check(refused && sampleListed && !events.DispatchChronicleRun(1),
+            Check(refused && sampleListed && !events.DispatchChronicleRun(1, false),
                 "Slot collision must not clear the other mod's registration or leak a listener.");
             void SampleIntro()
             {
                 sampleDone = true;
-                Check(sample.Events.DispatchChronicleRun(1) && pages[^1].Kind == Scene &&
+                Check(sample.Events.DispatchChronicleRun(1, false) && pages[^1].Kind == Scene &&
                     pages[^1].Body.Contains("장터"), "The sample must play its own scene.");
                 sample.Events.DispatchUi(ScriptEvent.ChronicleSceneClosed, pages[^1].Owner, 1);
                 Check(pages[^1].Labels.SequenceEqual(new[] { "듣는다", "나중에" }), "Missing sample choices.");

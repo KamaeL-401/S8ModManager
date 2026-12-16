@@ -273,11 +273,21 @@ std::int64_t officer_fate(std::uint64_t target, std::int64_t argument) {
   auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
   const auto kind = static_cast<int>(argument >> 16);
   const auto value = static_cast<std::int32_t>(argument & 0xFFFF);
-  if (!root || target == 0 || target >= 0x1450 || kind < 1 || kind > 3)
+  if (!root || target == 0 || target >= 0x1450 || kind < 1 || kind > 4)
     return static_cast<std::int64_t>(Status::InvalidApi);
   auto *officer = native_field<std::byte *>(root, 0x21BDF0 + static_cast<std::size_t>(target) * 8);
   if (!officer || read_native<std::uintptr_t>(officer).value_or(0) != native_ui_module + 0x2688548)
     return static_cast<std::int64_t>(Status::InvalidBinding);
+  if (kind == 4) {
+    // 도시의 장수 목록은 전체 장수 목록(뿌리 +0x38)을 장수 +0x20 으로 거른 것이다. 신분 쓰기(720)는 이 목록에 넣지 않아,
+    // 원작 등장 명령(0x1BB4BB0)처럼 따로 0x16C6F30 을 불러야 한다. 이미 있으면 원작이 건너뛴다.
+    const auto *role = native_field<std::byte *>(officer, 0x10);
+    const auto current = role ? read_native<std::uint8_t>(role + 8).value_or(0) : 0;
+    if (current < 1 || current > 11 || !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x16F8A40)(officer))
+      return static_cast<std::int64_t>(Status::InvalidBinding);
+    reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x16C6F30)(root, officer);
+    return 1;
+  }
   const auto id = static_cast<std::int32_t>(target);
   std::int32_t command[8]{};
   std::uintptr_t handler = 0;

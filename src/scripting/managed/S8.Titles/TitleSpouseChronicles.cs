@@ -31,7 +31,7 @@ public sealed partial class TitleMod
     // 저장: 상대별 진행. Stage 는 마친 단계 수(0~4), Month 는 마지막 단계를 실행한 달(연*12+월), City 는 첫 도시.
     // Wed 는 혼인한 달(연*12+월, 이 칸이 생기기 전 혼인은 0), Epilogue 는 후일담을 본 것(TitleSpouseEpilogue.cs).
     private sealed record SpouseProgress(int Stage, int Month, ushort City, int Choice, string? End, bool Duel = false,
-        int Wed = 0, bool Epilogue = false);
+        int Wed = 0, bool Epilogue = false, bool ResidenceChecked = false);
 
     private static readonly int[] SpouseFameLadder = [500, 700, 1000, 1500];
     private static readonly HashSet<string> FerryCities =
@@ -48,6 +48,8 @@ public sealed partial class TitleMod
 
     private void RegisterSpouseChronicles()
     {
+        World.PlayerReady += RecoverSpouseResidences;
+        World.MonthChanged += RetrySpouseRecovery;
         World.SessionStarted += AttachSpouseEvents;
         World.SessionEnded += DetachSpouseEvents;
         if (World.SessionId != 0)
@@ -56,13 +58,96 @@ public sealed partial class TitleMod
 
     private void UnregisterSpouseChronicles()
     {
+        World.PlayerReady -= RecoverSpouseResidences;
+        World.MonthChanged -= RetrySpouseRecovery;
         World.SessionStarted -= AttachSpouseEvents;
         World.SessionEnded -= DetachSpouseEvents;
         DetachSpouseEvents(World.SessionId);
     }
 
-    private void AttachSpouseEvents(ulong _)
+    private ulong recoverySession;
+
+    private void RetrySpouseRecovery(MonthChangedInfo _)
     {
+        if (recoverySession != 0 && recoverySession == World.SessionId)
+            World.RequestPlayerReady();
+    }
+
+    internal enum ResidenceAction { Skip, Repair, Confirm, MarkChecked }
+
+    internal static ResidenceAction ResidenceFor(ushort id, bool married, bool checkedBefore, OfficerAffiliation person)
+    {
+        if (!married || id is not (>= 4034 and <= 4040 or >= 4052 and <= 4059))
+            return ResidenceAction.Skip;
+        if (person.CityId is > 0 || person.ForceId != null)
+            return checkedBefore ? ResidenceAction.Skip : ResidenceAction.MarkChecked;
+        // 구판의 빈 칸과 실제 사망은 모두 13이다. 한 번이라도 배치를 확인한 뒤에는 되살리지 않는다.
+        return person.RoleId switch
+        {
+            0 or RoleFree or RoleUndiscovered or RoleUnborn => ResidenceAction.Repair,
+            RoleDead when !checkedBefore => ResidenceAction.Confirm,
+            _ => ResidenceAction.Skip
+        };
+    }
+
+    private void RecoverSpouseResidences()
+    {
+        if (recoverySession == 0 || recoverySession != World.SessionId || World.PlayerReadyPlace != PlayerReadyPlace.City ||
+            World.Protagonist?.GetComponent<OfficerComponent>() is not { } self || ProtagonistCity() is not { } city ||
+            city == 0 || LoadSpouseStories() is not { } stories)
+            return;
+        var session = recoverySession;
+        recoverySession = 0;
+        var hero = World.Officer(self.Id);
+        foreach (var story in stories.Spouses)
+        {
+            ushort id = story.Id;
+            string key = $"spouse-chronicle-{id}";
+            if (World.SaveData.Get<SpouseProgress>(key) is not { Stage: 4, End: "married" } progress ||
+                World.TryGetOfficer(id) is null || AffiliationOf(id) is not { } person)
+                continue;
+            var partner = World.Officer(id);
+            bool married = hero.Relation(partner) == OfficerRelation.Spouse;
+            // 도시가 있어도 전체 장수 목록에 빠져 있으면 보이지 않는다. 이미 있으면 아무 일도 하지 않는다.
+            if (married && person.CityId is > 0 && person.RoleId is >= RoleLord and <= RoleUndiscovered && !EnlistSpouse(id))
+                ProbeSchemeBattle($"배우자 목록 등록 실패 장수={id} 신분={person.RoleId}");
+            var action = ResidenceFor(id, married, progress.ResidenceChecked, person);
+            if (action == ResidenceAction.Skip)
+                continue;
+            if (action == ResidenceAction.Confirm)
+            {
+                bool? restore = World.AskConfirm($"{OfficerName(partner)}의 거주지가 없고 사망으로 기록되어 있습니다.\n" +
+                    "구버전에서 등장하지 못한 배우자라면 현재 도시에 재야로 복구하시겠습니까?\n실제로 사망했다면 아니요를 선택하세요.");
+                if (session != World.SessionId)
+                    return;
+                if (restore == null)
+                {
+                    recoverySession = session;
+                    return;
+                }
+                if (restore == false)
+                    action = ResidenceAction.MarkChecked;
+            }
+            if (action != ResidenceAction.MarkChecked)
+            {
+                if (ProtagonistCity() != city || AffiliationOf(id) != person ||
+                    hero.Relation(partner) != OfficerRelation.Spouse || !RaiseSpouse(id, city))
+                {
+                    recoverySession = session;
+                    ProbeSchemeBattle($"배우자 거주 복구 실패 장수={id} 도시={city} 신분={person.RoleId}");
+                    continue;
+                }
+                ProbeSchemeBattle($"배우자 거주 복구 장수={id} 도시={city}");
+            }
+            if (!progress.ResidenceChecked)
+                World.SaveData.Set(key, progress with { ResidenceChecked = true });
+        }
+    }
+
+    private void AttachSpouseEvents(ulong session)
+    {
+        recoverySession = session;
+        World.RequestPlayerReady();
         if (spouseEvents.Count > 0 || LoadSpouseStories() is not { } stories)
             return;
         foreach (var story in stories.Spouses)
@@ -72,6 +157,7 @@ public sealed partial class TitleMod
 
     private void DetachSpouseEvents(ulong _)
     {
+        recoverySession = 0;
         foreach (var each in spouseEvents)
             World.Events.Detach(each.Id);
         spouseEvents.Clear();
@@ -275,6 +361,9 @@ public sealed partial class TitleMod
                 // 기의 10PK 고유 조건(술·자택·일기토 10승)은 숨은 조건이다. 승·전의 것은 보인다.
                 rows.AddRange(ExtraConditions(world, me, city).Select(row => stage == 0 ? row with { Hidden = true } : row));
             }
+            // 시험 표식 spouseall: 조건을 모두 충족으로 본다(단계·달·밤·지방 포함). 성별·배우자 수는 맺을 때 Bond 가 다시 막는다.
+            if (mod.ConstructionProbe("spouseall"))
+                rows = rows.Select(row => row with { Met = true }).ToList();
             return (rows, pair, free);
         }
 
@@ -480,7 +569,7 @@ public sealed partial class TitleMod
                 yield break;
             }
             // 상대는 이야기 내내 미등장으로 두었다가 혼인할 때 주인공이 있는 도시에 세운다(12-12).
-            if (!mod.RaiseSpouse(story.Id, here))
+            if (here == 0 || mod.ProtagonistCity() != here || !mod.RaiseSpouse(story.Id, here))
             {
                 yield return new ChronicleResult(ChronicleText.Format($"<keyword>{name}</keyword>을(를) 세상에 내보내지 못했다. 다음 밤에 다시 시도한다."));
                 yield break;
@@ -488,7 +577,7 @@ public sealed partial class TitleMod
             // 수락 직전에 자격이 바뀌었으면 맺지 않고 완료로도 적지 않는다.
             if (!hero.Bond(partner, OfficerRelation.Spouse))
                 yield break;
-            Save(progress with { Stage = 4, End = "married", Wed = MonthIndex(world) });
+            Save(progress with { Stage = 4, End = "married", Wed = MonthIndex(world), ResidenceChecked = true });
             mod.AddDeed($"{name}와(과) 부부의 연을 맺었다", story.Id);
             yield return new ChronicleResult(ChronicleText.Format(Fill(tale.Gyeol.Result)));
         }

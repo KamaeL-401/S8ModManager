@@ -70,6 +70,12 @@ unsafe class Program
 
     static int Main(string[] args)
     {
+        if (args is ["--spouse-residence"])
+        {
+            Console.WriteLine($"Spouse residence checks passed: {SpouseResidenceChecks.Run()}");
+            return 0;
+        }
+        checks += SpouseResidenceChecks.Run();
         if (args is ["--techniques"])
         {
             Console.WriteLine($"Technique checks passed: {TechniqueChecks.Run()}");

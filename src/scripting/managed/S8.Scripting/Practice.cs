@@ -132,6 +132,8 @@ public static unsafe class OfficerFate
     public static bool Kill(ushort officer) => Native.Call(Operation.OfficerFate, officer, 1L << 16) == 1;
     public static bool SetRole(ushort officer, byte role) => Native.Call(Operation.OfficerFate, officer, (2L << 16) | role) == 1;
     public static bool Divorce(ushort officer, ushort spouse) => Native.Call(Operation.OfficerFate, officer, (3L << 16) | spouse) == 1;
+    // 전체 장수 목록에 올린다(이미 있으면 그대로). 여기 없으면 도시가 있어도 도시의 장수로 나오지 않는다.
+    public static bool Enlist(ushort officer) => Native.Call(Operation.OfficerFate, officer, 4L << 16) == 1;
 }
 
 // 「중원의 논객」 현자 효과용 장수 칸.

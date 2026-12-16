@@ -88,14 +88,27 @@ public sealed partial class TitleMod
 
     // 혼인 전용 장수(4034~4040, 4052~4059)는 빈 칸이라 세상에 나온 적이 없다. 결의 혼인 직전에 city 에 재야로 세운다.
     // 이미 나와 있으면(먼저 등용·재야) 그대로 둔다. 빈 칸은 신분이 13(사망)으로 읽힌다(12-08 시험).
-    private bool RaiseSpouse(ushort id, ushort city)
+    private bool RaiseSpouse(ushort id, ushort city) =>
+        PlaceSpouse(city, () => AffiliationOf(id), () => OfficerFate.SetRole(id, RoleFree),
+            destination => OfficerStay.Move(id, destination), () => EnlistSpouse(id));
+
+    // 시험 표식 spousenolist: 목록 등록을 빼고 이슈 46 의 수정 전 증상을 본다.
+    private bool EnlistSpouse(ushort id) => ConstructionProbe("spousenolist") || OfficerFate.Enlist(id);
+
+    internal static bool PlaceSpouse(ushort city, Func<OfficerAffiliation?> read, Func<bool> makeFree,
+        Func<ushort, int> move, Func<bool> enlist)
     {
-        if (AffiliationOf(id)?.RoleId is not (0 or RoleUndiscovered or RoleUnborn or RoleDead or null))
-            return true;
-        OfficerFate.SetRole(id, RoleFree);
-        if (city != 0)
-            OfficerStay.Move(id, city);
-        return AffiliationOf(id) is { RoleId: not (0 or RoleUndiscovered or RoleUnborn or RoleDead) };
+        if (city == 0 || read() is not { } before)
+            return false;
+        // 등용되었거나 이미 재야로 살고 있는 상대는 현재 배치를 보존한다.
+        if (before.RoleId is >= RoleLord and <= RoleFree && before.CityId is > 0)
+            return enlist();
+        if (before.ForceId != null || before.RoleId is not (0 or RoleFree or RoleUndiscovered or RoleUnborn or RoleDead))
+            return false;
+        // 신분 명령의 반환값은 호출 여부다. 실제 신분과 소재지는 다시 읽어 확인한다.
+        if (before.RoleId != RoleFree && (!makeFree() || read() is not { RoleId: RoleFree, ForceId: null }))
+            return false;
+        return move(city) >= 0 && read() is { RoleId: RoleFree, ForceId: null } after && after.CityId == city && enlist();
     }
 
     // 가짜 죽음 갈래의 전: 뇌물·의원 값·배 삯.
