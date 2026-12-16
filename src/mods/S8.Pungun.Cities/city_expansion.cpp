@@ -336,6 +336,19 @@ constexpr StackSite STACK_SITES[] = {
     // 1309090 의 도시→세력 51칸 표: 52번 이후 도시에 있는 세력은 표에 넣지 않는다(읽는 쪽은 city_bitmask.cpp 가 막는다).
     {0x13091AA, 4, 0x36A, 0x28 - 0x36A},
 
+    // 1653AA0 은 지도 간판의 도시를 한 번씩만 모으려고 도시별 정수 51칸을 스택에 두고 번호를 검사하지 않는다.
+    // 연합 지도는 세력마다 군주가 있는 도시를 모으므로, 군주가 64번 도시에 있으면 부른 쪽 rbp 가 깨져 튕겼다(이슈 48·49).
+    {0x1653AAB, 4, 0x110, STACK_GROWTH}, // sub rsp, 0x110
+    {0x1653ABD, 4, 0x100, STACK_GROWTH}, // 쿠키 쓰기
+    {0x1653AD9, 4, 0xCC, STACK_GROWTH},  // 배열 지우기 크기
+    {0x1653B11, 4, 0x150, STACK_GROWTH}, // rdi 저장
+    {0x1653BC6, 4, 0x150, STACK_GROWTH}, // rdi 되읽기
+    {0x1653BCE, 4, 0x100, STACK_GROWTH}, // 쿠키 읽기
+    {0x1653BDD, 4, 0x110, STACK_GROWTH}, // add rsp, 0x110
+    {0x2B2CB9A, 2, 0x22, STACK_GROWTH / 8}, // 되감기: 틀 크기
+    {0x2B2CBAC, 4, 0x100, STACK_GROWTH},    // 쿠키 자리
+    {0x2B2CBB6, 2, 0x2A, STACK_GROWTH / 8}, // rdi
+
     // 1C3BC10 은 도시마다 태수(+0x98)를 다시 정하며 16바이트 52칸 배열 둘(rsp+0x60, rbp+0x2A0)을 도시 번호로 읽는다.
     // 58번 도시가 칸 밖 스택 값을 주소로 읽어 튕겼다(이슈 39, 12-15). 두 배열을 68칸으로 넓힌다:
     // 틀을 0x200 키우고 rbp 는 rsp+0x100 그대로, 둘째 배열은 0x100, 쿠키는 0x200 위로 옮긴다.
