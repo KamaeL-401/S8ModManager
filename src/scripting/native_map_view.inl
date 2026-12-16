@@ -67,11 +67,26 @@ bool low_map_memory(const MEMORYSTATUSEX &ram) {
   return ram.dwMemoryLoad >= 90 || ram.ullAvailPhys < (2ull << 30) || ram.ullAvailPageFile < (1ull << 30);
 }
 
+// 시험 표식: 게임 폴더의 scripts\map-low-memory 에 MiB 를 적으면 여유 RAM 이 그만큼인 것으로 본다(이슈 45 시험용).
+bool read_map_memory(MEMORYSTATUSEX &ram) {
+  if (!GlobalMemoryStatusEx(&ram))
+    return false;
+  static const auto marker = [] {
+    wchar_t image[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, image, MAX_PATH);
+    return std::filesystem::path(image).parent_path() / L"scripts" / L"map-low-memory";
+  }();
+  std::uint64_t free{};
+  if (std::ifstream(marker) >> free)
+    ram.ullAvailPhys = (std::min)(ram.ullAvailPhys, free << 20);
+  return true;
+}
+
 bool stop_preparation(const std::atomic<bool> *cancelled) {
   if (!cancelled)
     return false; // 플레이어가 실제로 연 지도는 사전 준비의 제한을 받지 않는다.
   MEMORYSTATUSEX ram{sizeof(ram)};
-  return cancelled->load(std::memory_order_relaxed) || !GlobalMemoryStatusEx(&ram) || low_map_memory(ram);
+  return cancelled->load(std::memory_order_relaxed) || !read_map_memory(ram) || low_map_memory(ram);
 }
 
 struct Header {
@@ -121,6 +136,9 @@ namespace map_view_detail {
 // 외출할 때 이것을 주 스레드에서 만들면 2초 넘게 멈췄다(ETW 측정, 12-14).
 struct MapAssets {
   std::wstring path;
+  FILETIME modified{};
+  std::uint64_t file_size{};
+  bool reused{};
   Header header{};
   std::vector<ComPtr<ID3D11ShaderResourceView>> textures, leaf_materials;
   std::vector<Material> materials;
@@ -140,6 +158,8 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
   MappedFile file(path);
   if (file.size < sizeof(Header))
     return 1;
+  assets.file_size = file.size;
+  GetFileTime(file.file, nullptr, nullptr, &assets.modified);
   auto &header = assets.header;
   std::memcpy(&header, file.data, sizeof(header));
   if (std::memcmp(header.magic, "S8MP", 4) || header.version < 1 || header.version > 5 || !header.vertices || !header.indices ||
@@ -290,13 +310,14 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
 }
 } // namespace map_view_detail
 
-// 미리 만든 지도 자원 한 벌. 한 번 쓰면 비우고, 다음 외출용은 모드가 다시 부탁한다.
+// 화면별 명령 목록과 카메라는 다시 만들고 지도 한 벌만 다음 외출까지 보관한다.
 struct PreparedMap {
   std::mutex lock;
   std::condition_variable done;
   std::shared_ptr<map_view_detail::MapAssets> ready;
   std::wstring wanted, building;
   bool working{};
+  std::uint64_t generation{};
   std::atomic<bool> pending{}, cancelled{};
   std::atomic<ULONGLONG> next_check{};
 };
@@ -307,10 +328,11 @@ namespace map_view_detail {
 struct Memory {
   MEMORYSTATUSEX ram{sizeof(MEMORYSTATUSEX)};
   DXGI_QUERY_VIDEO_MEMORY_INFO gpu{};
-  bool can_prepare() const {
-    // 기존 RGBA 지도 한 벌(약 1.53 GiB) 기준. 업로드, 도시 화면, 게임 본체가 쓸 여유도 남긴다.
-    return !under_pressure() && ram.ullAvailPhys >= (4ull << 30) && ram.ullAvailPageFile >= (3ull << 30) &&
-           gpu.Budget > gpu.CurrentUsage && gpu.Budget - gpu.CurrentUsage >= (2560ull << 20);
+  bool can_prepare(bool compact) const {
+    // 568 MiB 배포 지도는 GPU 약 840 MiB, 커밋 약 1 GiB. 큰 지도는 이전 기준 유지.
+    return !under_pressure() && ram.ullAvailPhys >= ((compact ? 2560ull : 4096ull) << 20) &&
+           ram.ullAvailPageFile >= (3ull << 30) && gpu.Budget > gpu.CurrentUsage &&
+           gpu.Budget - gpu.CurrentUsage >= ((compact ? 1792ull : 2560ull) << 20);
   }
   bool under_pressure() const {
     return low_map_memory(ram) || (gpu.Budget && gpu.CurrentUsage >= gpu.Budget);
@@ -328,7 +350,7 @@ struct Memory {
 
 Memory memory(ID3D11Device *device) {
   Memory value;
-  GlobalMemoryStatusEx(&value.ram);
+  read_map_memory(value.ram);
   ComPtr<IDXGIDevice> dx;
   ComPtr<IDXGIAdapter> adapter;
   ComPtr<IDXGIAdapter3> budget;
@@ -345,6 +367,7 @@ void discard_prepared_map() {
   {
     std::scoped_lock lock(prepared_map.lock);
     prepared_map.cancelled = true;
+    ++prepared_map.generation;
     prepared_map.pending = false;
     prepared_map.next_check = 0;
     prepared_map.wanted.clear();
@@ -448,7 +471,10 @@ void kick_map_prepare(IDXGISwapChain *chain) {
       log_background(L"외출 지도 미리 만들기 건너뜀: 한 스레드 전용 장치");
       return;
     }
-    if (!mem.can_prepare()) {
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    const bool compact = GetFileAttributesExW(prepared_map.wanted.c_str(), GetFileExInfoStandard, &info) &&
+                         !info.nFileSizeHigh && info.nFileSizeLow <= (600u << 20);
+    if (!mem.can_prepare(compact)) {
       mem.log(L"여유 부족으로 외출할 때 생성");
       return;
     }
@@ -469,7 +495,8 @@ void kick_map_prepare(IDXGISwapChain *chain) {
 }
 
 // 만드는 중이면 끝날 때까지 기다린다(처음부터 다시 만드는 것보다 짧다).
-std::shared_ptr<map_view_detail::MapAssets> take_prepared_map(ID3D11Device *device, const wchar_t *path) {
+std::shared_ptr<map_view_detail::MapAssets> take_prepared_map(ID3D11Device *device, const wchar_t *path,
+                                                            std::uint64_t &generation) {
   std::unique_lock lock(prepared_map.lock);
   prepared_map.done.wait(lock, [] { return !prepared_map.working; });
   // 첫 Present보다 외출이 먼저면 이 요청은 여기서 동기적으로 처리한다.
@@ -478,9 +505,15 @@ std::shared_ptr<map_view_detail::MapAssets> take_prepared_map(ID3D11Device *devi
     prepared_map.wanted.clear();
   }
   auto ready = std::move(prepared_map.ready);
+  generation = prepared_map.generation;
   prepared_map.next_check = 0;
   lock.unlock();
   if (!ready || ready->path != path)
+    return nullptr;
+  WIN32_FILE_ATTRIBUTE_DATA info{};
+  if (!GetFileAttributesExW(path, GetFileExInfoStandard, &info) ||
+      CompareFileTime(&info.ftLastWriteTime, &ready->modified) != 0 ||
+      ((std::uint64_t{info.nFileSizeHigh} << 32) | info.nFileSizeLow) != ready->file_size)
     return nullptr;
   ComPtr<ID3D11Device> owner;
   ready->vertex_buffer->GetDevice(&owner);
@@ -500,8 +533,10 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   ComPtr<ID3D11Device> device;
   output->marker->GetDevice(&device);
   device->GetImmediateContext(&output->context);
-  auto assets = take_prepared_map(device.Get(), path);
-  map_view_detail::memory(device.Get()).log(assets ? L"사전 준비분 사용" : L"즉시 생성");
+  const auto started = GetTickCount64();
+  std::uint64_t generation{};
+  auto assets = take_prepared_map(device.Get(), path, generation);
+  const auto *source = assets ? (assets->reused ? L"캐시 재사용" : L"사전 준비분 사용") : L"즉시 생성";
   if (!assets) {
     assets = std::make_shared<MapAssets>();
     if (const int step = prepare_map_assets(device.Get(), path, *assets))
@@ -655,8 +690,8 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   struct Queued { UINT material, arguments; };
   std::vector<Queued> water,leaves;
   output->arguments.resize(header.draws);
-  output->bounds = std::move(assets->bounds);
-  output->far_trees = std::move(assets->far_trees);
+  output->bounds = assets->bounds;
+  output->far_trees = assets->far_trees;
   if (!output->far_trees.empty()) {
     for (const auto &tree : output->far_trees)
       for (int level = 0; level < 6; level += 3)
@@ -744,6 +779,17 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   map_view_wheel = 0;
   if (thread && process == GetCurrentProcessId())
     output->wheel_hook = SetWindowsHookExW(WH_GETMESSAGE, map_view_message, nullptr, thread);
+  wchar_t timing[96]{};
+  swprintf_s(timing, L"%ls (진입 %llums)", source, GetTickCount64() - started);
+  map_view_detail::memory(device.Get()).log(timing);
+  {
+    std::scoped_lock lock(prepared_map.lock);
+    if (generation == prepared_map.generation && !prepared_map.working && !prepared_map.ready) {
+      assets->reused = true;
+      prepared_map.ready = assets;
+      prepared_map.next_check = GetTickCount64() + 2000;
+    }
+  }
   output->previous = std::chrono::steady_clock::now();
   map_view_output.store(std::move(output));
   return 0;
