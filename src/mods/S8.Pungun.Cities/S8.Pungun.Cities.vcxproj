@@ -54,6 +54,8 @@
     <ClCompile Include="city_music.cpp" />
     <ClCompile Include="force_cities.cpp" />
     <ClCompile Include="city_bitmask.cpp" />
+    <ClCompile Include="city_target_marks.cpp" />
+    <ClInclude Include="city_target_marks.h" />
     <ClCompile Include="city_save.cpp" />
     <ClCompile Include="city_night.cpp" />
     <ClCompile Include="city_night_lighting.cpp" />

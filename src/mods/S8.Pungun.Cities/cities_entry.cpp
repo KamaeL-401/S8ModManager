@@ -114,6 +114,10 @@ DWORD WINAPI watch_game(void*) {
         signboards.push_back(definition.signboard);
         music.push_back(definition.music);
     }
+    if (!signboards.empty() && !cities::install_target_marks(module, signboards.size(), write_log)) {
+        write_log("평정 공작 대상 표시를 보호할 수 없어 추가 도시를 열지 않습니다.");
+        return 0;
+    }
     const bool with_map = cities::install_city_map(
         module, signboards, log_path.parent_path() / L"map", write_log);
     if (cities::install_force_city_array(module, write_log))

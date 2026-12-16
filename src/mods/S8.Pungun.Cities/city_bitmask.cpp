@@ -105,6 +105,7 @@ std::uint64_t original_rsp(const Registers& r) { return reinterpret_cast<std::ui
 void byte_store_130(Registers& r) { r.rax = spill_index(r.rax, r.rbp, -0x5a, 0); } // 130AE54
 void byte_store_1c4_rcx(Registers& r) { r.rcx = spill_index(r.rcx, original_rsp(r), 0x67, 1); } // 1C43DE5
 void byte_store_1c4_rax(Registers& r) { r.rax = spill_index(r.rax, original_rsp(r), 0x67, 1); } // 1C43EE4
+
 } // namespace
 
 bool install_city_bitmask(std::uintptr_t module, const Log& log) {
@@ -134,8 +135,11 @@ bool install_city_bitmask(std::uintptr_t module, const Log& log) {
     }
     for (const MidHook& mid : mids)
         write_code(mid.site, mid.patch.data(), mid.patch.size());
-    MH_EnableHook(reinterpret_cast<void*>(module + 0x16E9150));
-    MH_EnableHook(reinterpret_cast<void*>(module + 0x16E91A0));
+    if (MH_EnableHook(reinterpret_cast<void*>(module + 0x16E9150)) != MH_OK
+        || MH_EnableHook(reinterpret_cast<void*>(module + 0x16E91A0)) != MH_OK) {
+        log("65~67번 도시 비트 묶음 훅 활성화 실패");
+        return false;
+    }
     return true;
 }
 

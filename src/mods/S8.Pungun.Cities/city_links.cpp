@@ -410,6 +410,8 @@ void restore_cities(bool new_game) {
             }
         }
     }
+    // 저장을 다시 읽을 때 같은 뿌리 주소가 재사용되어도 직전 평정 표시를 남기지 않는다.
+    reset_target_marks();
     if (new_game) {
         reset_travel_distance();
         restore_night_month(0);
