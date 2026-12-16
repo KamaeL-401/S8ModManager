@@ -1,3 +1,4 @@
+#include "../src/scripting/game_files.h"
 #include "../src/scripting/game_messages.h"
 #include "../src/scripting/script_api.h"
 

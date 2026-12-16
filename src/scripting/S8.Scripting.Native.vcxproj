@@ -48,6 +48,8 @@
     <ClCompile Include="script_host.cpp" />
     <ClCompile Include="mod_entry.cpp" />
     <ClCompile Include="crash_report.cpp" />
+    <ClCompile Include="code_watch.cpp" />
+    <ClCompile Include="module_watch.cpp" />
     <ClCompile Include="mod_registry.cpp" />
     <ClCompile Include="game_files.cpp" />
     <ClCompile Include="flac_audio.cpp" />
@@ -59,6 +61,8 @@
     <ClCompile Include="trait_services.cpp" />
     <ClInclude Include="mod_registry.h" />
     <ClInclude Include="crash_report.h" />
+    <ClInclude Include="code_watch.h" />
+    <ClInclude Include="module_watch.h" />
     <ClCompile Include="game_binding.cpp" />
     <ClCompile Include="engine_services.cpp" />
     <ClInclude Include="script_api.h" />

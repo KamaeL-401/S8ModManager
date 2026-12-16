@@ -125,6 +125,9 @@ std::vector<ReportFile> report_files(const fs::path &game) {
         total += size;
         files.push_back({name, path});
     };
+    // The log carries only the start of the module list; the run before is kept for a crash seen after a restart.
+    for (const auto *name : {"module_watch.txt", "module_watch-prev.txt"})
+        add(name, game / L"scripts" / name);
     const auto folder = save_folder(saves);
     std::error_code error;
     for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {

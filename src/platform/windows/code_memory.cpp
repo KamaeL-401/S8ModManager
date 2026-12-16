@@ -5,6 +5,8 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <atomic>
+#include <iterator>
 #include <limits>
 
 namespace s8::platform::windows {
@@ -33,8 +35,14 @@ std::uintptr_t allocate_code_near(std::uintptr_t target, std::size_t size) {
             if (candidate < begin || candidate > end - size)
                 return 0;
         }
-        return reinterpret_cast<std::uintptr_t>(VirtualAlloc(reinterpret_cast<void*>(candidate), size,
+        const auto made = reinterpret_cast<std::uintptr_t>(VirtualAlloc(reinterpret_cast<void*>(candidate), size,
             MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        // Never read here: the module watch tells whose code this is by the address kept in our data.
+        static volatile std::uintptr_t kept[256];
+        static std::atomic<std::size_t> count{0};
+        if (made)
+            kept[count++ % std::size(kept)] = made;
+        return made;
     };
 
     auto cursor = target;

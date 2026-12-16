@@ -59,3 +59,5 @@ dotnet run --project tests/scripting/S8.Scripting.Smoke.csproj -- out\x64\Debug
 ```
 
 후킹에 실패하면 `scripts\mod_manager.log`에 실패한 주소와 상태값을 남깁니다.
+
+게임에 올라온 DLL 목록과, 다른 DLL이 게임 코드·들여오기 표·Direct3D 함수표를 바꾼 자리는 `scripts\module_watch.txt`에 남깁니다(지난 실행은 `module_watch-prev.txt`). 기록만 하고 되돌리지 않으며, 버그 신고에 앞부분이 함께 갑니다.

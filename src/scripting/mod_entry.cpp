@@ -1,6 +1,7 @@
 #include "crash_report.h"
 #include "../platform/windows/process_memory.h"
 #include "game_files.h"
+#include "module_watch.h"
 #include "native_ui.h"
 #include "script_api.h"
 #include "../platform/windows/hook.h"
@@ -163,6 +164,7 @@ namespace {
       wchar_t image[MAX_PATH]{};
       GetModuleFileNameW(nullptr, image, MAX_PATH);
       install_crash_report(std::filesystem::path(image).parent_path().c_str());
+      start_module_watch(std::filesystem::path(image).parent_path().c_str());
       load_native_mods(std::filesystem::path(image).parent_path());
     }
     const auto module = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
@@ -175,6 +177,8 @@ namespace {
       Sleep(poll_interval_ms);
     }
 
+    if (in_game)
+      note_code_ready(module); // before our own hooks go in
     mark_dlc_faces(module);
     // game_connection() compares in-memory code and caches the result for the
     // process, so it must run only after the executable has been decrypted.

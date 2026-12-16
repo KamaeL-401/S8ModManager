@@ -62,6 +62,19 @@ std::wstring log_tail(const fs::path &file, std::size_t limit = log_tail_bytes) 
     return from_utf8(std::string_view(bytes).substr(skip));
 }
 
+// The start of scripts\module_watch.txt: other tools' DLLs and the game code they changed come first in it.
+constexpr std::size_t module_watch_bytes = 3000;
+
+std::wstring module_watch(const fs::path &game) {
+    std::ifstream in(game / L"scripts" / L"module_watch.txt", std::ios::binary);
+    std::string bytes(module_watch_bytes, '\0');
+    in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    bytes.resize(static_cast<std::size_t>(in.gcount()));
+    if (bytes.size() == module_watch_bytes)
+        bytes.resize(bytes.rfind('\n') + 1); // whole lines only
+    return bytes.empty() ? L"[모듈 감시] 기록 없음\n" : from_utf8(bytes);
+}
+
 // Player names show up in paths (C:\Users\<name>\OneDrive\...); they never leave the machine.
 // The game folder may sit under a folder named after the player (D:\홍길동\SAN8R), outside C:\Users.
 void mask_game_folder(std::wstring &text) {
@@ -267,11 +280,12 @@ void read_report(Report &state, const fs::path &game) {
     auto history = log_tail(game / L"scripts" / L"chronicle-1100.log", 3072);
     chronicle += history.empty() ? L"연의전 등록·목록 기록 없음\n" : history + L"\n";
     const auto cheat_bytes = to_utf8(cheat_config_line(game)).size();
+    const auto modules = module_watch(game);
     for (const auto &[name, file] : files) {
         const bool first = &file == &files[0].second;
-        auto text = log_tail(file, first ? log_tail_bytes - std::min(log_tail_bytes - 4000, windows_events_reserve + to_utf8(chronicle).size() + cheat_bytes + 96) : log_tail_bytes);
+        auto text = log_tail(file, first ? log_tail_bytes - std::min(log_tail_bytes - 4000, windows_events_reserve + to_utf8(chronicle).size() + to_utf8(modules).size() + cheat_bytes + 96) : log_tail_bytes);
         if (first)
-            text = chronicle + events + text;
+            text = modules + chronicle + events + text;
         if (!text.empty())
             state.logs.emplace_back(name, mask(std::move(text)));
     }

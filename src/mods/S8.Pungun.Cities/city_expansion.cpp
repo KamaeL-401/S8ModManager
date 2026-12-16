@@ -7,6 +7,7 @@
 #include <TlHelp32.h>
 
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <vector>
 
@@ -26,13 +27,18 @@ bool write_code(std::uintptr_t address, const void* bytes, std::size_t size) {
 
 // 게임 모듈에서 ±2GB 안의 실행 가능한 쪽을 받는다(rel32 점프로 닿아야 한다).
 std::uint8_t* allocate_near(std::uintptr_t module, std::size_t size) {
+    // 매니저의 모듈 감시가 이 쪽의 주인을 이 모듈 자료에 남은 주소로 찾는다(읽는 코드는 없다).
+    static volatile std::uintptr_t made[256];
+    static std::atomic<std::size_t> made_count{0};
     constexpr std::uintptr_t STEP = 0x10000;
     for (std::uintptr_t offset = STEP; offset < 0x7FF00000; offset += STEP) {
         if (module <= offset)
             break;
         if (void* page = VirtualAlloc(reinterpret_cast<void*>(module - offset), size, MEM_RESERVE | MEM_COMMIT,
-                PAGE_EXECUTE_READWRITE))
+                PAGE_EXECUTE_READWRITE)) {
+            made[made_count++ % std::size(made)] = reinterpret_cast<std::uintptr_t>(page);
             return static_cast<std::uint8_t*>(page);
+        }
     }
     return nullptr;
 }

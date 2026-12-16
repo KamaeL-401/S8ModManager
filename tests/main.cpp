@@ -12,6 +12,7 @@ void mod_saves();
 void event_talk();
 void scenario_tab_bridge();
 void mod_state_and_order();
+void code_watch();
 
 int main() {
   // A failed assert prints and exits; no dialog box on the desktop.
@@ -31,6 +32,7 @@ int main() {
   event_talk();
   scenario_tab_bridge();
   mod_state_and_order();
+  code_watch();
   std::puts("mod manager checks passed");
   return 0;
 }
