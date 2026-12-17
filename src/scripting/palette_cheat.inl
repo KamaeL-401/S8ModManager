@@ -6,6 +6,7 @@ struct Setting {
 };
 #define S8_CHEAT_CHECK(label) Setting{label, L##label}
 constexpr Setting tactics_setting = S8_CHEAT_CHECK("기재로 열린 전법을 ‘사용 가능’ 탭에 표시");
+constexpr Setting successor_setting{"후계자", L"후계자 보정"};
 constexpr Setting settings[]{
     S8_CHEAT_CHECK("시나리오 수정"), S8_CHEAT_CHECK("군주 전용 관직"), S8_CHEAT_CHECK("교지 <-> 건녕 도로 차단"),
     S8_CHEAT_CHECK("교지 <-> 회계 도로 차단"), S8_CHEAT_CHECK("조조 하후돈 가문 통합"), S8_CHEAT_CHECK("주인공 시작 교류치 수정"),
@@ -38,7 +39,10 @@ constexpr Setting settings[]{
     // V1.16
     S8_CHEAT_CHECK("주인공 태수 직할 도시 보장"), S8_CHEAT_CHECK("방랑군 해산 시기"), S8_CHEAT_CHECK("주인공 소속 방랑군도 해산"),
     // V1.17
-    S8_CHEAT_CHECK("결전 원군 자유 배치"), S8_CHEAT_CHECK("아군 전체 턴 종료"), S8_CHEAT_CHECK("단련"), S8_CHEAT_CHECK("연회"), S8_CHEAT_CHECK("낚시꾼"), S8_CHEAT_CHECK("상극 해소 시 등용 허용"), S8_CHEAT_CHECK("타 군단 도독 소속도시 편입"), S8_CHEAT_CHECK("배명·전속 희망 연의전 개방"), S8_CHEAT_CHECK("주인공 출전 우대 해제"), S8_CHEAT_CHECK("방랑군 동맹 기간 제한"), S8_CHEAT_CHECK("군사"), S8_CHEAT_CHECK("도독")};
+    S8_CHEAT_CHECK("결전 원군 자유 배치"), S8_CHEAT_CHECK("아군 전체 턴 종료"), S8_CHEAT_CHECK("단련"), S8_CHEAT_CHECK("연회"), S8_CHEAT_CHECK("낚시꾼"), S8_CHEAT_CHECK("상극 해소 시 등용 허용"), S8_CHEAT_CHECK("타 군단 도독 소속도시 편입"), S8_CHEAT_CHECK("배명·전속 희망 연의전 개방"), S8_CHEAT_CHECK("주인공 출전 우대 해제"), S8_CHEAT_CHECK("방랑군 동맹 기간 제한"), S8_CHEAT_CHECK("군사"), S8_CHEAT_CHECK("도독"),
+    successor_setting, {"내정 BGM 사용", L"내정 BGM 사용 (타이틀·설전)"},
+    S8_CHEAT_CHECK("세력 규모별 BGM"), {"화해 보주 확장", L"화해 보주 확장 (원수 화해)"},
+    {"강행개문 확장", L"강행개문 확장 (면회·절연)"}};
 #undef S8_CHEAT_CHECK
 
 using Values = std::array<std::int8_t, std::size(settings)>;
@@ -111,14 +115,14 @@ constexpr Editor editors_v116[]{
 static_assert(std::size(editors_v116) == std::size(editors));
 constexpr Editor editors_v117[]{
     {L"도시 관리", 0x1632cc, 0x5b5c04}, {L"명품", 0x1633e1, 0x5b5bc5},
-    {L"보주 목록 관리", 0x163c31, 0x5b5d27}, {L"자녀 관리", 0x168a5d, 0x5b5c03},
+    {L"보주 목록 관리", 0x163c31, 0x5b5d27}, {L"자녀 관리 · 배우자 동행", 0x168a5d, 0x5b5c03},
     {L"주인공", 0x16d6dd, 0x5b5ce1}, {L"모든 무장", 0x16d79f, 0x5b5c12},
     {L"전법 및 특기 일괄 변경", 0x16df69, 0x5b5bc6}, {L"무장 기재 배정기", 0x16e039, 0x5f6706},
     {L"기재 편집", 0x16e166, 0x5f63ad}, {L"전투 환경·조건·책략 설정", 0x169b1e, 0x5b5bb4},
     {L"전법 편집", 0x16ba50, 0x5b5b1d}, {L"종합 편집", 0x16e1ea, 0x5e5b05},
     {L"군주 관직 편집", 0x173460, 0x5dbaaf}, {L"전투맵 편성기", 0x1758d2, 0x5e5b1a},
     {L"전기 목록 관리", 0x175ad2, 0x5f3c7f}, {L"세력별 기술력 편집 및 초기화", 0x18106b, 0x5b5bb0},
-    {L"평정 주기 설정 및 전략 P 편집", 0x181123, 0x5b5c7d}, {L"BGM 설정", 0x15f5f0, 0x5b810b},
+    {L"평정 주기 설정 및 전략 P 편집", 0x181123, 0x5b5c7d}, {L"BGM 설정 · 내정 음악 · 계절별 선곡 · 도시 수", 0x15f5f0, 0x5b810b},
     {L"청부 목록", 0x163486, 0x5e5f24}};
 static_assert(std::size(editors_v117) == std::size(editors));
 using EditorFlags = std::array<bool, std::size(editors)>;
@@ -342,9 +346,11 @@ bool checkbox(const char *label, bool *value) {
   auto entry = std::end(settings);
   const auto &module = *known_module();
   const std::string_view text(label);
-  if (module.layout->editor_table == editors_v117 && (text == "태수" || text == "도독" || text == "군사")) {
+  if (module.layout->editor_table == editors_v117 && (text == "태수" || text == "도독" || text == "군사" || text == "후계자")) {
     const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - reinterpret_cast<std::uintptr_t>(module.base);
-    if (caller == 0x175f46)
+    if (caller == 0x1771f1 && text == "후계자")
+      entry = std::ranges::find(settings, text, &Setting::label);
+    else if (caller == 0x175f46)
       entry = std::ranges::find(settings, std::string_view("CPU 태수 조건 보정"), &Setting::label);
     else if (caller == 0x175d43)
       entry = std::ranges::find(settings, std::string_view("도독"), &Setting::label);
@@ -353,7 +359,10 @@ bool checkbox(const char *label, bool *value) {
   } else {
     entry = std::ranges::find(settings, text, &Setting::label);
   }
-  if (entry == std::end(settings))
+  constexpr auto extras = std::ranges::find(settings, successor_setting.label, &Setting::label);
+  if (entry == std::end(settings) ||
+      (entry >= extras &&
+       module.layout->editor_table != editors_v117))
     return pressed;
   if (entry->label == tactics_setting.label)
     current_frame->saw_tactics = true;
@@ -465,14 +474,30 @@ void sample(bool hidden) {
     base[layout.council_open] = 1;
   current_frame = &frame;
   original();
-  if (layout.tactics_widget && !frame.saw_tactics) {
-    // The trait editor has its own checkbox renderer. Run it once even with the editor closed.
+  const bool sample_tactics = layout.tactics_widget && !frame.saw_tactics;
+  const bool sample_extensions = layout.editor_table == editors_v117;
+  if (sample_tactics || sample_extensions) {
+    // 닫힌 편집기의 선택 상자도 치트의 적용·저장 경로를 그대로 거친다.
     const auto begin = reinterpret_cast<bool (*)(const char *, bool *, int)>(begin_hook.original);
     const bool submit = begin("###S8PaletteCheatTactics", nullptr, no_settings_input_or_focus);
     auto *context = *reinterpret_cast<std::uint8_t **>(base + layout.context);
     auto *window = *reinterpret_cast<std::uint8_t **>(context + 0x4078);
-    if (submit)
+    if (submit && sample_tactics)
       reinterpret_cast<void (*)()>(base + layout.tactics_widget)();
+    if (submit && sample_extensions) {
+      constexpr auto successor = std::ranges::find(settings, successor_setting.label, &Setting::label) - settings;
+      if (frame.observed[successor] < 0) {
+        const auto rank = reinterpret_cast<void (*)(void *, unsigned, const char *, const void *, const void *)>(base + 0x1771c0);
+        rank(nullptr, 1, "후계자", base + 0x4c8470, base + 0x4c8410);
+      }
+      // 넓은 보주 창에서는 두 항목 모두 “확장”으로 표시된다. 번호와 고유 이름으로 구분한다.
+      const auto orb = reinterpret_cast<void (*)(unsigned short, const char *)>(base + 0x138a0);
+      orb(8, "화해 보주 확장");
+      orb(179, "강행개문 확장");
+      const auto music = reinterpret_cast<void (*)(const char *, int, const char *)>(base + 0x4be10);
+      music("내정 BGM 사용", 0, reinterpret_cast<const char *>(base + 0x338520));
+      music("세력 규모별 BGM", 1, reinterpret_cast<const char *>(base + 0x338700));
+    }
     reinterpret_cast<void (*)()>(base + layout.end_window)();
     window[0xd2] = 1;
   }

@@ -229,13 +229,14 @@ void refresh_palette_items() {
       item.initials = palette_initials(item.name);
       items.push_back(std::move(item));
     }
+    const auto *editor_table = cheat_palette::known_module()->layout->editor_table;
     for (size_t i = 0; i < editors.size(); ++i) {
       if (!editors[i])
         continue;
       PaletteItem item;
       item.owner = cheat_palette::editor_owner;
       item.action = static_cast<int>(i);
-      item.name = cheat_palette::editors[i].name;
+      item.name = editor_table[i].name;
       item.source = cheat_palette::source_name;
       item.key = palette_fold(item.name + item.source) + L"실행편집창열기종합치트hid.dll";
       item.initials = palette_initials(item.name);
