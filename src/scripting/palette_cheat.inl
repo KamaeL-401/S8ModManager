@@ -36,7 +36,9 @@ constexpr Setting settings[]{
     S8_CHEAT_CHECK("전투 BGM 사용"), S8_CHEAT_CHECK("공격측 총대장 우선"), S8_CHEAT_CHECK("수비측 총대장 우선"),
     S8_CHEAT_CHECK("관할 도시 원군 직접 편성"), S8_CHEAT_CHECK("타세력 교류 제한"), S8_CHEAT_CHECK("명품 전법 편집"),
     // V1.16
-    S8_CHEAT_CHECK("주인공 태수 직할 도시 보장"), S8_CHEAT_CHECK("방랑군 해산 시기"), S8_CHEAT_CHECK("주인공 소속 방랑군도 해산")};
+    S8_CHEAT_CHECK("주인공 태수 직할 도시 보장"), S8_CHEAT_CHECK("방랑군 해산 시기"), S8_CHEAT_CHECK("주인공 소속 방랑군도 해산"),
+    // V1.17
+    S8_CHEAT_CHECK("결전 원군 자유 배치"), S8_CHEAT_CHECK("아군 전체 턴 종료"), S8_CHEAT_CHECK("단련"), S8_CHEAT_CHECK("연회"), S8_CHEAT_CHECK("낚시꾼"), S8_CHEAT_CHECK("상극 해소 시 등용 허용"), S8_CHEAT_CHECK("타 군단 도독 소속도시 편입"), S8_CHEAT_CHECK("배명·전속 희망 연의전 개방"), S8_CHEAT_CHECK("주인공 출전 우대 해제"), S8_CHEAT_CHECK("방랑군 동맹 기간 제한"), S8_CHEAT_CHECK("군사"), S8_CHEAT_CHECK("도독")};
 #undef S8_CHEAT_CHECK
 
 using Values = std::array<std::int8_t, std::size(settings)>;
@@ -107,6 +109,18 @@ constexpr Editor editors_v116[]{
     {L"평정 주기 설정 및 전략 P 편집", 0x168043, 0x574796}, {L"BGM 설정", 0x147870, 0x576c6a},
     {L"청부 목록", 0x14b456, 0x5a43c5}};
 static_assert(std::size(editors_v116) == std::size(editors));
+constexpr Editor editors_v117[]{
+    {L"도시 관리", 0x1632cc, 0x5b5c04}, {L"명품", 0x1633e1, 0x5b5bc5},
+    {L"보주 목록 관리", 0x163c31, 0x5b5d27}, {L"자녀 관리", 0x168a5d, 0x5b5c03},
+    {L"주인공", 0x16d6dd, 0x5b5ce1}, {L"모든 무장", 0x16d79f, 0x5b5c12},
+    {L"전법 및 특기 일괄 변경", 0x16df69, 0x5b5bc6}, {L"무장 기재 배정기", 0x16e039, 0x5f6706},
+    {L"기재 편집", 0x16e166, 0x5f63ad}, {L"전투 환경·조건·책략 설정", 0x169b1e, 0x5b5bb4},
+    {L"전법 편집", 0x16ba50, 0x5b5b1d}, {L"종합 편집", 0x16e1ea, 0x5e5b05},
+    {L"군주 관직 편집", 0x173460, 0x5dbaaf}, {L"전투맵 편성기", 0x1758d2, 0x5e5b1a},
+    {L"전기 목록 관리", 0x175ad2, 0x5f3c7f}, {L"세력별 기술력 편집 및 초기화", 0x18106b, 0x5b5bb0},
+    {L"평정 주기 설정 및 전략 P 편집", 0x181123, 0x5b5c7d}, {L"BGM 설정", 0x15f5f0, 0x5b810b},
+    {L"청부 목록", 0x163486, 0x5e5f24}};
+static_assert(std::size(editors_v117) == std::size(editors));
 using EditorFlags = std::array<bool, std::size(editors)>;
 
 // RVAs in each release image. The supported builds share the ImGui structure offsets below.
@@ -126,6 +140,7 @@ struct Layout {
   unsigned idle_input = 0, idle_input_return = 0, overlay_frame = 0, renderer = 0;
   unsigned button = 0, widget_only = 0;
   const Editor *editor_table = editors;
+  unsigned domestic_music_tick = 0;
 };
 constexpr Layout layouts[]{
     {L"V1.13",
@@ -180,7 +195,15 @@ constexpr Layout layouts[]{
      0xe3f9a, 0x146274, 0x145ff8, 0x166884,
      0x573018, 0x574668, 0x574780, 0x57477f, 0x574796,
      {0x0f,0xb6,0x05,0x77,0xb2,0x45,0x00,0x84}, 0x1b6800, 0xfe7e0, 0x193150,
-     0x1fcb20, 0xe403e, 0x5f6912, 0xe1630, 0xe2ad3, 0xe3d80, 0x573008, 0x12b6c0, 0x5f6911, editors_v116}
+     0x1fcb20, 0xe403e, 0x5f6912, 0xe1630, 0xe2ad3, 0xe3d80, 0x573008, 0x12b6c0, 0x5f6911, editors_v116},
+    {L"V1.17",
+     {0x25,0x73,0x87,0x8,0xcd,0x9d,0x6c,0x7a,0xa1,0x45,0x72,0x26,0x66,0xb4,0x31,0x98,0x79,0x25,0xf5,0x89,0xd,0xb4,0x58,0xdf,0xf7,0x3d,0xee,0x25,0x89,0x41,0xd5,0xb2},
+     0x6b237eb0, 0x6a7000,
+     0x145510, 0x161970, 0x15c8b0, 0x113fe0, 0x111190, 0x17d4b0,
+     0xfad2a, 0x15dff4, 0x15dd78, 0x17f964,
+     0x5b44b0, 0x5b5b00, 0x5b5c14, 0x5b5c15, 0x5b5c7d,
+     {0xf,0xb6,0x5,0x1d,0x49,0x49,0x0,0x84}, 0x1d3210, 0x116600, 0x1ad5c0,
+     0x219640, 0xfadce, 0x63b873, 0xf8530, 0xf987a, 0xfab10, 0x5b44a0, 0x143540, 0x63b872, editors_v117, 0x4b360}
 };
 
 struct Module {
@@ -248,7 +271,23 @@ std::atomic<unsigned> scans{};
 std::atomic<bool> bound{};
 ui_detail::Hook checkbox_hook{}, visible_hook{}, render_hook{}, begin_hook{}, hidden_tick_hook{}, idle_input_hook{};
 ui_detail::Hook button_hook{};
+ui_detail::Hook domestic_music_hook{};
 thread_local void *present_chain = nullptr;
+
+void domestic_music(int event, std::uintptr_t manager, unsigned volume, std::uintptr_t state, int song) {
+  // 내정 요청만 치트의 기존 정지 경로로 보낸다. 전투·단기·설전·제목 화면 요청은 그대로 둔다.
+  if (event == 1 || event == 2) {
+    HMODULE cities = nullptr;
+    if (GetModuleHandleExW(0, L"S8.Pungun.Cities.dll", &cities)) {
+      const auto keep = reinterpret_cast<int (*)()>(GetProcAddress(cities, "S8KeepCityMusic"));
+      if (keep && keep())
+        event = 3;
+      FreeLibrary(cities);
+    }
+  }
+  reinterpret_cast<void (*)(int, std::uintptr_t, unsigned, std::uintptr_t, int)>(domestic_music_hook.original)(
+      event, manager, volume, state, song);
+}
 
 void scan() {
   if (bound.load(std::memory_order_acquire))
@@ -300,14 +339,26 @@ bool checkbox(const char *label, bool *value) {
   const bool pressed = reinterpret_cast<bool (*)(const char *, bool *)>(checkbox_hook.original)(label, value);
   if (!current_frame || !label || !value)
     return pressed;
-  auto entry = std::ranges::find(settings, std::string_view(label), &Setting::label);
+  auto entry = std::end(settings);
+  const auto &module = *known_module();
+  const std::string_view text(label);
+  if (module.layout->editor_table == editors_v117 && (text == "태수" || text == "도독" || text == "군사")) {
+    const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - reinterpret_cast<std::uintptr_t>(module.base);
+    if (caller == 0x175f46)
+      entry = std::ranges::find(settings, std::string_view("CPU 태수 조건 보정"), &Setting::label);
+    else if (caller == 0x175d43)
+      entry = std::ranges::find(settings, std::string_view("도독"), &Setting::label);
+    else if (caller == 0x176144)
+      entry = std::ranges::find(settings, std::string_view("군사"), &Setting::label);
+  } else {
+    entry = std::ranges::find(settings, text, &Setting::label);
+  }
   if (entry == std::end(settings))
     return pressed;
   if (entry->label == tactics_setting.label)
     current_frame->saw_tactics = true;
   const auto id = entry - settings;
   // ItemAdd publishes this item's flags, including BeginDisabled and SetNextItemFlag.
-  const auto &module = *known_module();
   const auto context = *reinterpret_cast<std::uint8_t **>(module.base + module.layout->context);
   const auto window = context ? *reinterpret_cast<std::uint8_t **>(context + 0x4078) : nullptr;
   if (!window || window[0xcf] || (*reinterpret_cast<const int *>(context + 0x4a04) & 4) ||
@@ -532,6 +583,23 @@ void initialize() {
   const auto *module = known_module();
   if (!module || attempted.test_and_set())
     return;
+  // 음악 호환은 명령 팔레트 연결 선택과 별개다. known_module에서 파일 판별을 마친 주소만 쓴다.
+  if (module->layout->domestic_music_tick) {
+    auto *target = module->base + module->layout->domestic_music_tick;
+    constexpr std::uint8_t head[]{0x48,0x89,0x5c,0x24,0x10,0x55,0x56,0x57};
+    if (std::ranges::equal(head, std::span(target, std::size(head)))) {
+      if (const auto created = ui_detail::create_hook(target, reinterpret_cast<void *>(&domestic_music))) {
+        domestic_music_hook = *created;
+        if (ui_detail::enable_hook(domestic_music_hook) != 0) {
+          ui_detail::remove_hook(domestic_music_hook);
+          domestic_music_hook = {};
+        } else
+          log_trait(L"통합치트 내정 음악: 풍운 추가 도시와 외출 음악을 우선함");
+      }
+    }
+    if (!domestic_music_hook.original)
+      log_trait(L"통합치트 내정 음악: 풍운 음악 우선 연결 실패");
+  }
   // 「통합치트 연결」 끔: the manager leaves scripts\cheat_link_off. Read once, so it takes effect on the next start.
   std::array<wchar_t, MAX_PATH> exe{};
   const DWORD exe_length = GetModuleFileNameW(nullptr, exe.data(), MAX_PATH);

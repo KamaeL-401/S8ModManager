@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -46,6 +47,7 @@ std::map<std::uint32_t, std::pair<Fields*, Fields>> borrowed; // 빌린 소리�
 std::size_t next_host = 0;
 int wanted = -1, wanted_song = -1, playing = -1;
 int outing = -1; // 외출 지도가 떠 있는 동안 도시 곡 대신 트는 곡
+std::atomic<bool> keep_city_music{};
 
 int scenario_loads = 0;
 
@@ -69,6 +71,7 @@ int song_of_city(std::uintptr_t city) {
         song = REGION_SONG;
     wanted = track;
     wanted_song = song;
+    keep_city_music.store(desired() >= 0 && wanted_song >= 0, std::memory_order_release);
     // 같은 곡 번호면 게임이 이어서 튼다. 실제 곡이 다르면 변형 값을 어긋나게 해 새로 시작하게 한다.
     const auto channel = at<std::uintptr_t>(game + MANAGER) + CHANNEL;
     if (channel != CHANNEL && desired() != playing
@@ -194,17 +197,25 @@ bool install_city_music(std::uintptr_t module, std::vector<int> tracks, const st
 
 void reset_city_music() {
     outing = -1;
+    keep_city_music.store(false, std::memory_order_release);
     ++scenario_loads;
 }
 
 // 외출 중에 저장을 불러왔는지 외출 모드가 알아보는 값.
 extern "C" __declspec(dllexport) int S8ScenarioLoads() { return scenario_loads; }
 
+// 통합치트의 내정 음악 요청에서만 조회한다. 추가 도시와 외출의 풍운 곡을
+// 게임 음향 채널로 틀 동안 외부 내정 음악이 그 채널을 억제하지 않게 한다.
+extern "C" __declspec(dllexport) int S8KeepCityMusic() {
+    return keep_city_music.load(std::memory_order_acquire);
+}
+
 // 외출 지도(S8.Pungun.Travel)가 열 때 곡 번호로, 닫을 때 -1 로 부른다. 그동안 게임이 도시 곡을 다시 걸어도 이 곡이 나온다.
 extern "C" __declspec(dllexport) void S8PlayOutingMusic(int track) {
     if (!original_song || track >= static_cast<int>(library.size()))
         return;
     outing = track;
+    keep_city_music.store(desired() >= 0 && wanted_song >= 0, std::memory_order_release);
     const auto manager = at<std::uintptr_t>(game + MANAGER);
     if (!manager || wanted_song < 0)
         return;
