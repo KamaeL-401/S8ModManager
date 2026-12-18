@@ -274,6 +274,7 @@ namespace s8::scripting {
     ui_detail::Hook native_ui_input_event_hook{};
     ui_detail::Hook native_ui_input_click_hook{};
     ui_detail::Hook native_ui_destroy_hook{};
+    ui_detail::Hook native_layout_destroy_hook{};
     ui_detail::Hook native_ui_state_close_hook{};
     ui_detail::Hook native_ui_button_hover_hook{};
     ui_detail::Hook native_ui_set_text_hook{};
@@ -551,6 +552,27 @@ namespace s8::scripting {
       }
 
       reinterpret_cast<void (*)(void *, void *)>(native_ui_destroy_hook.original)(state, context);
+    }
+
+    // 화면 파괴(0x1EDE2E0)는 입력 관리자의 활성 화면(+0x5C0)만 비우고 입력 독점 목록(+0x5B8)은 그대로 둔다. 숨기기 전에
+    // 파괴된 창이 그 목록에 남으면 이후 클릭이 모두 막힌다(12-18, 야간 평정 닫은 직후의 해설 창). 여기서 함께 뺀다.
+    void native_layout_destroyed(void *layout) {
+      void *input = reinterpret_cast<void *(*)()>(native_ui_module + 0xF410)();
+      const auto *handle = native_field<const std::uint32_t *>(input, 0x5B8);
+      auto **heads = *reinterpret_cast<void ***>(native_ui_module + 0x34C8630);
+      void *node = handle && heads ? heads[*handle] : nullptr;
+      while (node && native_field<void *>(node, 0) != layout)
+        node = native_field<void *>(node, 8);
+      if (node) {
+        void *frames[16];
+        const auto count = CaptureStackBackTrace(1, static_cast<DWORD>(std::size(frames)), frames, nullptr);
+        std::wstring callers;
+        for (std::size_t i = 0; i < count; ++i)
+          callers += std::format(L" {:x}", reinterpret_cast<std::uintptr_t>(frames[i]) - native_ui_module);
+        log_trait(std::format(L"입력 독점 목록에 남은 채 파괴된 화면을 뺌. 부른 곳{}", callers));
+        reinterpret_cast<void (*)(void *)>(native_ui_module + 0xF710)(layout);
+      }
+      reinterpret_cast<void (*)(void *)>(native_layout_destroy_hook.original)(layout);
     }
 
     void read_native_selection(NativeDialogFrame &frame) {
@@ -2483,6 +2505,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1EC65E0, reinterpret_cast<void *>(&native_ui_input_event), &native_ui_input_event_hook},
         {0x1ECA700, reinterpret_cast<void *>(&native_ui_input_clicked), &native_ui_input_click_hook},
         {0x5C2B0, reinterpret_cast<void *>(&native_ui_state_destroyed), &native_ui_destroy_hook},
+        {0x1EDE2E0, reinterpret_cast<void *>(&native_layout_destroyed), &native_layout_destroy_hook},
         {0x11B10, reinterpret_cast<void *>(&native_ui_state_closed), &native_ui_state_close_hook},
         {0x15EB4A0, reinterpret_cast<void *>(&update_native_tree), &tree_update_hook},
         {0x16F860, reinterpret_cast<void *>(&native_tree_clicked), &tree_click_hook},
