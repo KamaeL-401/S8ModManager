@@ -9,20 +9,34 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace s8::pungun::cities {
 
+bool code_unpacked(std::uintptr_t address) {
+    constexpr DWORD EXECUTABLE = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    MEMORY_BASIC_INFORMATION page{};
+    return VirtualQuery(reinterpret_cast<const void*>(address), &page, sizeof(page)) && (page.Protect & EXECUTABLE);
+}
+
 bool write_code(std::uintptr_t address, const void* bytes, std::size_t size) {
+    // 이 함수는 풍운의 DLL 마다 따로 들어 있고 설치 스레드도 따로다. 둘이 같은 쪽을 동시에 고치면 먼저 끝난 쪽이
+    // 쓰기 허용을 거둔 자리에 다른 쪽이 쓰다 튕긴다. 프로세스 안에서 이름이 같은 잠금으로 한 번에 하나만 쓴다.
+    static const HANDLE turn = CreateMutexW(nullptr, FALSE,
+        (L"Local\\S8.Pungun.CodeWrite." + std::to_wstring(GetCurrentProcessId())).c_str());
+    WaitForSingleObject(turn, INFINITE);
     DWORD old = 0;
     auto* target = reinterpret_cast<void*>(address);
-    if (!VirtualProtect(target, size, PAGE_EXECUTE_READWRITE, &old))
-        return false;
-    std::memcpy(target, bytes, size);
-    DWORD ignored = 0;
-    VirtualProtect(target, size, old, &ignored);
-    FlushInstructionCache(GetCurrentProcess(), target, size);
-    return true;
+    const bool writable = VirtualProtect(target, size, PAGE_EXECUTE_READWRITE, &old) != FALSE;
+    if (writable) {
+        std::memcpy(target, bytes, size);
+        DWORD ignored = 0;
+        VirtualProtect(target, size, old, &ignored);
+        FlushInstructionCache(GetCurrentProcess(), target, size);
+    }
+    ReleaseMutex(turn);
+    return writable;
 }
 
 // 게임 모듈에서 ±2GB 안의 실행 가능한 쪽을 받는다(rel32 점프로 닿아야 한다).
@@ -451,6 +465,8 @@ bool jump_with_padding(std::uintptr_t from, std::uintptr_t to, std::size_t lengt
     return write_code(from, code.data(), length);
 }
 
+#include "city_facilities.inl"
+
 bool hook_side_page(std::uintptr_t module, const SidePage& side) {
     const std::uintptr_t lea = module + SIGNBOARD_TABLE_LEA_RVA;
     const auto displacement = static_cast<std::int32_t>(
@@ -588,6 +604,8 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
         return false;
     }
 
+    auto* facilities = prepare_facilities(module, log);
+    bool facilities_ready = false;
     const std::uintptr_t table = root + TAIL_OFFSET;
     std::size_t trace_installed = 0;
     const std::uint8_t validity = static_cast<std::uint8_t>(count - 2);
@@ -635,12 +653,15 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
             written = write_value(module + site.rva, site.size, value) && written;
         }
         written = hook_side_page(module, side) && written;
+        if (written && facilities)
+            facilities_ready = install_facilities(module, facilities, static_cast<std::uint8_t>(count - 1));
         written = write_code(selection_hook.site, selection_hook.patch.data(), selection_hook.patch.size()) && written;
         if (written)
             for (const auto& hook : trace_hooks)
                 trace_installed += write_code(hook.site, hook.patch.data(), hook.patch.size());
     }
 
+    log(facilities_ready ? "신규 도시 시설 민심과 활성 상태 확장 완료" : "신규 도시 시설 민심 확장 실패");
     if (!trace_hooks.empty())
         log("AI 수송 추적 설치 " + std::to_string(trace_installed) + "/" + std::to_string(trace_hooks.size()));
     log("도시 표를 뿌리+" + hex(TAIL_OFFSET) + " 로 옮겼습니다: 칸 " + std::to_string(count) + ", 변위 "

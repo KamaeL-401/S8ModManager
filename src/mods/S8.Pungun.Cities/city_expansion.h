@@ -12,11 +12,19 @@ namespace s8::pungun::cities {
 struct MidHook;
 inline constexpr std::uintptr_t CITY_WORLD_POINTER_RVA = 0x2E98BC8;
 inline constexpr std::uint32_t EXPANDED_CITY_TABLE_OFFSET = 0x3C21770;
+inline constexpr std::uint32_t FACILITY_OFFSET = EXPANDED_CITY_TABLE_OFFSET + 0x800;
+inline constexpr std::size_t FACILITY_ROWS_SIZE = 0x384 - 0x148;
+using FacilityRows = std::array<char, FACILITY_ROWS_SIZE * 2>;
 
 using Log = std::function<void(const std::string&)>;
 
 // 작은 지도 간판 자리: x, y, 너비, 높이(좌표표 2C113B0 의 한 줄).
 using Signboard = std::array<std::int32_t, 4>;
+
+// 게임의 보호 껍데기가 이 코드 자리를 다 풀고 잠갔는지 본다. 껍데기는 실행할 수 없는 상태로 조각마다 풀고,
+// 모두 푼 뒤 한꺼번에 실행 가능한 읽기 전용으로 바꾼다. 바이트만 보고 쓰면 쓰는 도중에 잠겨 튕긴다.
+// 풀기 전에도 실행 가능하므로 원래 바이트가 나타났는지를 먼저 볼 것.
+bool code_unpacked(std::uintptr_t address);
 
 // 코드 자리에 쓴다(보호 풀고 쓰고 되돌림, 명령 캐시 비움).
 bool write_code(std::uintptr_t address, const void* bytes, std::size_t size);

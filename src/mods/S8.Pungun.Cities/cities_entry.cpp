@@ -72,10 +72,11 @@ DWORD WINAPI watch_game(void*) {
     const auto module = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     const ULONGLONG started = GetTickCount64();
 
-    // 실행 파일은 조각마다 따로 풀리므로, 뿌리 크기를 쓰는 세 자리가 모두 풀릴 때까지 기다린다.
+    // 실행 파일은 조각마다 따로 풀리므로, 뿌리 크기를 쓰는 세 자리가 모두 풀리고 잠길 때까지 기다린다.
     const auto ready_now = [&] {
         for (const std::uintptr_t rva : ROOT_SIZE_COMMANDS)
-            if (!bytes_equal(module + rva, ROOT_ALLOC_BYTES.data(), ROOT_ALLOC_BYTES.size()))
+            if (!bytes_equal(module + rva, ROOT_ALLOC_BYTES.data(), ROOT_ALLOC_BYTES.size())
+                || !cities::code_unpacked(module + rva))
                 return false;
         return true;
     };

@@ -1,4 +1,5 @@
 #include "city_links.h"
+#include "city_expansion.h"
 #include "road_rules.h"
 #include "city_music.h"
 #include "city_save.h"
@@ -414,6 +415,8 @@ void restore_cities(bool new_game) {
     reset_target_marks();
     if (new_game) {
         reset_travel_distance();
+        const auto world = at<std::uintptr_t>(game + ROOT_POINTER_RVA);
+        reinterpret_cast<FacilityRows*>(world + FACILITY_OFFSET)->fill(0);
         restore_night_month(0);
         restore_spies({});
         reset_force_city_array();

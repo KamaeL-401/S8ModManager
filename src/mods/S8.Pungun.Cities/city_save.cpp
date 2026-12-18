@@ -1,4 +1,5 @@
 #include "city_save.h"
+#include "city_expansion.h"
 #include "city_night.h"
 #include "spy_missions.h"
 #include "travel_plans.h"
@@ -41,7 +42,19 @@ Log write_log;
 std::atomic<double> travel_distance{};
 std::atomic<bool> distance_save_ready{};
 std::mutex distance_mutex;
-struct SaveSnapshot { double remainder; SpyMissions spies; std::array<unsigned char,16> intel{}; std::uint32_t night{}; bool dawn{}; TravelPlans plans; };
+FacilityRows& facility_rows() {
+    const auto root = *reinterpret_cast<const std::uintptr_t*>(module_base + CITY_WORLD_POINTER_RVA);
+    return *reinterpret_cast<FacilityRows*>(root + FACILITY_OFFSET);
+}
+struct SaveSnapshot {
+    double remainder;
+    SpyMissions spies;
+    std::array<unsigned char,16> intel{};
+    std::uint32_t night{};
+    bool dawn{};
+    TravelPlans plans;
+    FacilityRows facilities{};
+};
 std::unordered_map<std::uintptr_t,SaveSnapshot> distance_snapshots;
 
 std::filesystem::path utf8_path(std::string_view text) {
@@ -93,6 +106,8 @@ void write_sidecar(const std::filesystem::path& game,const SaveSnapshot& snapsho
         file.write(reinterpret_cast<const char*>(&snapshot.night), sizeof(snapshot.night));
         write_travel_plans(file, snapshot.plans);
         if (snapshot.dawn) file.write("DWN1", 4);
+        file.write("MND1", 4);
+        file.write(snapshot.facilities.data(), snapshot.facilities.size());
         if (!file) {
             write_log("더한 도시 곁 파일을 쓰지 못했습니다: " + path.filename().string());
             return;
@@ -110,6 +125,7 @@ void write_sidecar(const std::filesystem::path& game,const SaveSnapshot& snapsho
 
 // 읽은 크기가 지금 배열과 같을 때만 채운다. 아니면 둘 다 비운다.
 void read_sidecar(const std::filesystem::path& game) {
+    facility_rows().fill(0);
     restore_night_month(0);
     travel_distance=0;
     restore_spies({});
@@ -138,6 +154,10 @@ void read_sidecar(const std::filesystem::path& game) {
             if (has_night) {
                 const bool dawn = file.read(tag.data(), tag.size()) && tag == std::array{'D', 'W', 'N', '1'};
                 restore_night_month(date, dawn);
+                if (dawn) file.read(tag.data(), tag.size());
+                FacilityRows rows;
+                if (tag == std::array{'M', 'N', 'D', '1'} && file.read(rows.data(), rows.size()))
+                    facility_rows() = rows;
             }
             write_log("더한 도시 곁 파일을 읽었습니다(세력 곁 배열 값 " + std::to_string(nonzero(force)) + "개, 65~67번 비트 "
                 + std::to_string(nonzero(bits)) + "개).");
@@ -161,6 +181,7 @@ std::uint32_t stage_save(std::uintptr_t archive,std::uintptr_t second,const char
         snapshot.dawn=is_city_dawn();
         snapshot.spies=spy_snapshot(&snapshot.intel);
         snapshot.plans=travel_plan_snapshot();
+        snapshot.facilities=facility_rows();
     }
     const auto result=original_stage(archive,second,path,automatic,deferred,sixth);
     if(result){std::lock_guard lock(distance_mutex);distance_snapshots.erase(archive);}
@@ -174,6 +195,7 @@ void complete_save(std::uintptr_t archive) {
     saved.night=night_month();
     saved.dawn=is_city_dawn();
     saved.spies=spy_snapshot(&saved.intel);
+    saved.facilities=facility_rows();
     {
         std::lock_guard lock(distance_mutex);
         auto snapshot=distance_snapshots.extract(archive);
