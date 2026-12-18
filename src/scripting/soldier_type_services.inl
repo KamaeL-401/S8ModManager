@@ -656,6 +656,53 @@ void install_soldier_visual_sites(std::uintptr_t module) {
   }
 }
 
+// 두 공격 효과 표(27041DC, 270421C)는 원본 병종 번호를 받는다. 통합치트가 17~20을
+// 처리하는 1405CB1 직전에 풍운 병종만 기반 번호로 바꾼다. 모형 설정은 사용하지 않는다.
+void install_soldier_attack_effects(std::uintptr_t module) {
+  namespace pw = s8::platform::windows;
+  const auto site = module + 0x1405CA9, resume = module + 0x1405CB1;
+  constexpr std::uint8_t expected[]{0x0F, 0xB6, 0x43, 0x08, 0xEB, 0x02};
+  std::array<std::uint8_t, 256> bases{};
+  for (std::size_t i = 0; i < bases.size(); ++i)
+    bases[i] = static_cast<std::uint8_t>(i);
+  for (const auto &type : soldier_catalog())
+    bases[type.id] = type.base;
+
+  // 원래의 병종 읽기와 분기만 대체한다. 병종이 없는 경우의 1405CAF는 그대로 둔다.
+  std::uint8_t code[]{
+      0x0F, 0xB6, 0x43, 0x08,             // movzx eax, byte ptr [rbx + 8]
+      0x48, 0x8D, 0x15, 9, 0, 0, 0,       // lea rdx, [rip + 9] (bases)
+      0x0F, 0xB6, 0x04, 0x02,             // movzx eax, byte ptr [rdx + rax]
+      0xE9, 0, 0, 0, 0,                   // jmp 1405CB1
+  };
+  const auto bytes = sizeof(code) + bases.size();
+  const auto stub = pw::allocate_code_near(site, bytes);
+  if (!stub) {
+    log_trait(L"[병종 표] 공격 효과 연결: 코드 공간을 얻지 못했습니다.");
+    return;
+  }
+  const auto back = static_cast<std::int32_t>(resume - (stub + sizeof(code)));
+  std::memcpy(code + sizeof(code) - sizeof(back), &back, sizeof(back));
+  std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
+  std::memcpy(reinterpret_cast<void *>(stub + sizeof(code)), bases.data(), bases.size());
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), bytes);
+
+  std::uint8_t jump[]{0xE9, 0, 0, 0, 0, 0x90};
+  const auto rel = static_cast<std::int32_t>(stub - (site + 5));
+  std::memcpy(jump + 1, &rel, sizeof(rel));
+  const pw::CodePatch patches[]{
+      {site, std::as_bytes(std::span(expected)), std::as_bytes(std::span(jump))},
+  };
+  const auto result = pw::commit_code_patches(patches);
+  if (pw::code_patch_succeeded(result)) {
+    log_trait(L"[병종 표] 공격 효과 기반 병종 연결 완료");
+  } else {
+    if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
+      pw::free_code(stub);
+    log_trait(L"[병종 표] 공격 효과 연결 실패 " + std::to_wstring(static_cast<int>(result)));
+  }
+}
+
 template <ui_detail::Hook &hook>
 std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(hook.original)(a, b, c, d);
@@ -696,6 +743,7 @@ void install_soldier_type_table(std::uintptr_t module) {
         *binding.second = {};
     }
   install_soldier_visual_sites(module);
+  install_soldier_attack_effects(module);
   sync_soldier_table();
   install_soldier_info(module);
 }
