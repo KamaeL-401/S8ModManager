@@ -34,8 +34,8 @@ struct CouncilRoomView {
   bool exit_game = false;
   // 야간 평정: 방이 불러와지면 원본 명령 메뉴(상태 3 의 원본 들어옴·갱신·나감)를 돌린다.
   bool command_menu = false, menu_entered = false, menu_exited = false;
+  bool entry_saved = false;    // 들어올 때의 자동 저장을 했다
   bool sortie_allowed = false; // 전역 중인 도시: 출진·모의 출진을 막지 않는다(외교는 그대로 막음)
-  bool sortie_run = false; // 이 방에서 출진 명령을 골랐다
   std::uint64_t right_button_tick = 0;
   void *command_state = nullptr;
   std::uintptr_t original_enter = 0, original_update = 0, original_exit = 0;
@@ -166,6 +166,28 @@ void begin_city_return(void *in_game) {
   city_return_loaded = false;
 }
 
+// 복귀가 끝나기 전에 다른 판이 열렸다(평정실 안에서 불러오기·타이틀로 나가기). 도시 불러오개가 켜 둔 「불러오는 중」
+// 그림판(CNowLoadingLayout)은 아무도 내리지 않아 새 화면을 끝없이 덮는다(12-20). 새 판의 첫 갱신에서 내린다.
+bool stale_loading_pane = false;
+
+void drop_city_return() {
+  if (!city_return_in_game)
+    return;
+  city_return_in_game = city_return_facility = city_return_shown_in_game = nullptr;
+  city_return_loaded = city_return_overview = false;
+  stale_loading_pane = true;
+}
+
+void hide_stale_loading_pane(void *in_game) {
+  if (!std::exchange(stale_loading_pane, false))
+    return;
+  void *pane = native_field<void *>(in_game, 0xB78 + 8);
+  if (!pane || native_field<std::uintptr_t>(pane, 0) != native_ui_module + 0x271BD88)
+    return;
+  reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(pane, 0)[0x108 / 8])(pane, false);
+  log_trait(L"평정실 복귀가 끊겨 남은 불러오기 그림판을 내림");
+}
+
 // Polled every city frame until the city scene is loaded and visible.
 void continue_city_return() {
   if (!city_return_in_game)
@@ -294,6 +316,21 @@ void council_command_enter(void *state, void *b, void *c, void *d) {
   reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1633E10)(transition, false);
 }
 
+bool night_council_restored = false; // 야간 평정 중의 저장을 불러왔다(save_services.inl). 다음에 여는 방은 그 복귀다
+
+// 야간 평정에 들어오면 원본 자동 저장을 한 번 부른다(12-20 사용자 지시). 출진 확정(194AEDD)과 같은 조건이다:
+// 환경설정 자동 저장(+8 의 0x21 번)이 3(안 함)이 아닐 때, 진행 중인 저장이 없으면(173E5A0 이 검사) 쓴다.
+// 저장을 불러와 돌아온 방에서는 같은 내용을 또 쓰지 않는다.
+void save_night_council_entry(CouncilRoomView &view) {
+  if (std::exchange(view.entry_saved, true) || std::exchange(night_council_restored, false))
+    return;
+  auto *options = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x17EA330)();
+  if (reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x17E0250)(options) == 3)
+    return;
+  log_trait(L"야간 평정 입장 자동 저장");
+  reinterpret_cast<void (*)()>(native_ui_module + 0x173E5A0)();
+}
+
 void council_command_update(void *state, void *b, void *c, void *d) {
   // Original entry/update also reset faction plans and consume game commands.
   auto &view = *council_room;
@@ -304,6 +341,8 @@ void council_command_update(void *state, void *b, void *c, void *d) {
   if (view.menu_entered) {
     if (!view.faded_in)
       view.faded_in = reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFC90)();
+    else
+      save_night_council_entry(view);
     if (!council_menu_proceed(state))
       council_original_step(view.original_update, state, b, c, d);
     return;

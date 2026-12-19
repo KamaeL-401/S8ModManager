@@ -12,19 +12,57 @@ namespace S8.Titles;
 // 밤 정산 장부: 장수별로 이번 분기에 이미 공적으로 바꾼 실적 합과 그때 준 공적. 분기 평가가 끝나면 지운다.
 public sealed record NightDutyEntry(int Settled, int Merit);
 
+// 야간 평정실에 들어가 있는 동안의 표시. 그 사이의 저장을 불러오면 같은 밤의 평정실로 다시 들어간다.
+public sealed record NightCouncilVisit(int Year, byte Month, ushort City);
+
 public sealed partial class TitleMod
 {
+    private const string NightCouncilSaveKey = "s8.pungun.night-council.v1";
     private const string NightDutySaveKey = "s8.pungun.night-duty.v1";
     private UiScene? nightSettleScene;
     private readonly Dictionary<ushort, int> nightEvaluating = [];
     private int nightCouncilMenu;
-    private bool nightCouncilOpening, nightCouncilOpen, nightCouncilEnterPending;
+    private bool nightCouncilOpening, nightCouncilOpen, nightCouncilEnterPending, nightCouncilResuming, nightCouncilLeaving;
+    private uint nightCouncilGeneration; // 방을 연 때의 저장 세대
 
     private void RegisterNightCouncil()
     {
         nightCouncilMenu = AddMenu(MenuSurface.Palace, "야간 평정", OpenNightCouncil, templateId: 0, insertAfter: 0);
         World.WorkResearchRequested += TakeBackNightMerit;
         World.PlayerReady += EnterNightCouncilRoom;
+        World.PlayerReady += LeaveClosedNightCouncil;
+    }
+
+    private void MarkNightCouncil(bool inside)
+    {
+        if (World.SessionId == 0)
+            return;
+        nightCouncilGeneration = World.SaveGeneration;
+        World.SaveData.Set(NightCouncilSaveKey, inside && World.Date is { } date && ProtagonistCity() is { } city
+            ? new NightCouncilVisit(date.Year, (byte)date.Month, city) : null);
+    }
+
+    // 평정실에 있다가 다른 저장을 불러왔다. 앞 판의 방은 끝난 것으로 보고 새 판에 새벽을 적지 않는다.
+    private void ForgetLoadedNightCouncil(ulong session)
+    {
+        if (!nightCouncilOpen || World.SaveGeneration == nightCouncilGeneration)
+            return;
+        nightCouncilOpen = nightCouncilOpening = nightCouncilEnterPending = nightCouncilResuming = nightCouncilLeaving = false;
+        LockNightCouncilMenus(false);
+    }
+
+    // 야간 평정 중의 저장을 불러왔다: 정산 없이 평정실로 다시 들어간다. 주인공이 이미 출진했으면 네이티브가 바로 임무명령을 연다.
+    private void ResumeNightCouncil()
+    {
+        if (World.SessionId == 0 || nightCouncilOpen || World.SaveData.Get<NightCouncilVisit>(NightCouncilSaveKey) is not { } visit)
+            return;
+        if (!IsCityNight() || World.Date is not { } date || (date.Year, (byte)date.Month) != (visit.Year, visit.Month) ||
+            ProtagonistCity() != visit.City || CurrentDawn() is not null || StayingAway() || CheatMonthlyCouncil())
+            return; // 달이 지나면 표시가 있어도 맞지 않으므로 지우지 않는다(불러오는 도중에도 불린다)
+        ProbeSchemeBattle("야간 평정: 저장을 불러와 평정실로 다시 들어감");
+        nightCouncilOpening = nightCouncilOpen = nightCouncilResuming = true;
+        nightCouncilGeneration = World.SaveGeneration;
+        RequestNightCouncilRoom();
     }
 
     // 정산창이 닫히는 동안에는 평정실을 열 수 없다(창이 남아 있으면 거절). 다음 플레이어 차례에 연다.
@@ -39,7 +77,9 @@ public sealed partial class TitleMod
         if (!nightCouncilEnterPending)
             return;
         nightCouncilEnterPending = false;
-        if (ProtagonistActionDone() || CheatMonthlyCouncil())
+        bool resuming = nightCouncilResuming;
+        nightCouncilResuming = false;
+        if ((ProtagonistActionDone() && !resuming) || CheatMonthlyCouncil())
         {
             // 정산 중 행동이 끝났거나 매월 평정을 켰으면 새벽으로 넘기지 않고 돌아간다.
             nightCouncilOpen = false;
@@ -52,12 +92,15 @@ public sealed partial class TitleMod
             try
             {
                 CouncilRoomScene.OpenWithCommands(ProtagonistCampaignCity());
+                MarkNightCouncil(true);
             }
             catch
             {
                 // 행군 같은 원본 장면이 같은 경계에서 돌면 거절된다. 다시 누를 수 있게 되돌린다.
                 LockNightCouncilMenus(false);
                 nightCouncilOpen = false;
+                if (resuming)
+                    MarkNightCouncil(false); // 다시 시도하느라 되풀이하지 않는다
                 throw;
             }
         });
@@ -338,14 +381,33 @@ public sealed partial class TitleMod
     // 정산창이 닫힌 직후의 닫힘(방 열기 전)은 건너뛴다.
     private void EndNightCouncilIfRoomClosed()
     {
-        if (nightCouncilOpen && !nightCouncilOpening && !nightCouncilEnterPending)
+        if (!nightCouncilOpen || nightCouncilOpening || nightCouncilEnterPending)
+            return;
+        nightCouncilLeaving = true;
+        World.RequestPlayerReady();
+    }
+
+    // 평정실 안에서 불러오기나 타이틀로 나가기를 해도 방이 같은 모양으로 닫힌다. 그때 새벽으로 넘기면 불러오는 화면 위에
+    // 동이 튼다는 안내가 뜬다(12-20). 밤 도시로 정말 돌아온 플레이어 차례까지 미루고, 그 사이 다른 판이 열리면 버린다.
+    private void LeaveClosedNightCouncil()
+    {
+        if (!nightCouncilLeaving)
+            return;
+        nightCouncilLeaving = false;
+        if (nightCouncilOpen)
             EndNightCouncil();
     }
 
     private void EndNightCouncil()
     {
+        if (World.SaveGeneration != nightCouncilGeneration)
+        {
+            ForgetLoadedNightCouncil(World.SessionId);
+            return;
+        }
         LockNightCouncilMenus(false);
         nightCouncilOpen = false;
+        MarkNightCouncil(false);
         BeginDawn(); // TitleDawnTavern.cs. 새벽을 먼저 적어야 아래 갱신이 단추를 흐린다.
         RefreshNightCouncilMenu();
     }

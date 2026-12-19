@@ -319,6 +319,7 @@ public sealed partial class TitleMod : ScriptMod
         World.DomesticActivityCompleted += AwardSeasonalDomesticActivity;
         World.DomesticActivityCompleted += ApplyTitleDomesticBonus;
         World.SessionStarted += OnTitleSessionStarted;
+        World.SessionStarted += ForgetLoadedNightCouncil; // TitleNightCouncil.cs
         World.SessionEnded += OnTitleSessionEnded;
         World.MonthChanged += ReconcileChronicleFameOnMonthChange;
         World.MonthChanged += PickTitleRequestsOnMonthChange;
@@ -412,6 +413,7 @@ public sealed partial class TitleMod : ScriptMod
         World.DomesticActivityCompleted -= AwardSeasonalDomesticActivity;
         World.DomesticActivityCompleted -= ApplyTitleDomesticBonus;
         World.SessionStarted -= OnTitleSessionStarted;
+        World.SessionStarted -= ForgetLoadedNightCouncil;
         World.SessionEnded -= OnTitleSessionEnded;
         World.MonthChanged -= ReconcileChronicleFameOnMonthChange;
         World.MonthChanged -= PickTitleRequestsOnMonthChange;
@@ -1151,6 +1153,7 @@ public sealed partial class TitleMod : ScriptMod
         // 행동력은 수시로 바뀌므로 주점 메뉴가 열릴 때마다 사병 모집·훈련의 흐림을 다시 정한다.
         if (kind == ScriptEvent.FacilityMenuOpening)
         {
+            Timed("ResumeNightCouncil", () => ResumeNightCouncil()); // TitleNightCouncil.cs
             Timed("RollNightCall", () => RollNightCall()); // TitleNightCall.cs
             if (World.SessionId != 0)
             {

@@ -80,6 +80,9 @@ public sealed partial class GameWorld : IDisposable
     private readonly Dictionary<ushort, GameObject> cities = [];
     private Player? player;
     private uint saveGeneration;
+
+    // 저장을 불러오거나 새 시나리오를 열 때마다 바뀐다. 세션은 그 밖의 까닭으로도 바뀐다.
+    public uint SaveGeneration => saveGeneration;
     private WorldSaveData? saveData;
 
     public WorldSaveData SaveData => SessionId != 0

@@ -2413,6 +2413,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 
     const Binding bindings[]{
         {0x16D0270, reinterpret_cast<void *>(&stage_archive_save), &archive_stage_save_hook},
+        {0x16B5010, reinterpret_cast<void *>(&build_archive_header), &archive_header_hook},
         {0x16D04C0, reinterpret_cast<void *>(&complete_archive_save), &archive_complete_save_hook},
         {0x16CCC70, reinterpret_cast<void *>(&load_archive_save), &archive_load_save_hook},
         {0x16E6860, reinterpret_cast<void *>(&load_scenario_save), &archive_scenario_save_hook},
@@ -2433,6 +2434,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x179CAA0, reinterpret_cast<void *>(&quote_action_cost), &action_cost_quote_hook},
         {0x1796470, reinterpret_cast<void *>(&charge_action_cost), &action_cost_charge_hook},
         {0x197A1F0, reinterpret_cast<void *>(&council_entry_step), &council_entry_hook},
+        {0x1BDDA20, reinterpret_cast<void *>(&restore_game_update), &restore_game_update_hook},
         {0x131C3F0, reinterpret_cast<void *>(&turning_point_layout_build), &turning_point_layout_hook},
         {0xAADBA0, reinterpret_cast<void *>(&turning_point_resource_set), &turning_point_resource_hook},
         {0x1635AC0, reinterpret_cast<void *>(&turning_point_effect_make), &turning_point_effect_hook},

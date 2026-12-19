@@ -1,6 +1,6 @@
 // Opaque managed state, staged on admitted callbacks. File hooks never enter CLR.
 ui_detail::Hook archive_stage_save_hook{}, archive_complete_save_hook{}, archive_load_save_hook{},
-    archive_scenario_save_hook{};
+    archive_scenario_save_hook{}, archive_header_hook{}, restore_game_update_hook{};
 std::uint32_t world_save_generation = 0;
 std::string world_save_blob;
 std::unordered_map<void *, std::string> archive_save_snapshots;
@@ -53,6 +53,17 @@ std::filesystem::path archive_save_path(void *archive) {
 }
 
 // Capture before serialization begins; delayed file finalization uses this copy.
+// 저장 머리글 만들기(16B5010). 게임은 평정 화면이 쌓여 있으면 저장 종류(+0x1A9)를 0(평정), 개인 차례면 1 로 적고,
+// 불러온 뒤 1C4CAF0 이 이 값으로 게임 단계를 덮어쓴다(0 이면 4, 1 이면 6). 야간 평정실의 저장은 개인 차례로 적는다.
+void *build_archive_header(std::byte *header, std::uintptr_t second) {
+  auto *result = reinterpret_cast<void *(*)(std::byte *, std::uintptr_t)>(archive_header_hook.original)(header, second);
+  if (auto &kind = native_field<std::uint8_t>(header, 0x1A9); kind == 0 && council_room_active()) {
+    kind = 1;
+    log_trait(L"야간 평정 중 저장: 저장 종류 0 대신 1 로 적음");
+  }
+  return result;
+}
+
 std::uint32_t stage_archive_save(void *archive, std::uintptr_t second, const char *path,
                                  int automatic, int deferred, std::uintptr_t sixth) {
   {
@@ -61,9 +72,17 @@ std::uint32_t stage_archive_save(void *archive, std::uintptr_t second, const cha
     if (game_publication.ready && !world_save_blob.empty())
       archive_save_snapshots[archive] = world_save_blob;
   }
+  // 야간 평정실은 화면 때문에 게임 단계(뿌리 +0xD0)를 평정(4·5)으로 바꿔 둔다. 그대로 저장하면 불러올 때 정규 평정이
+  // 열려 분기 처리가 다시 돈다. 쓰는 동안만 방을 열기 전의 개인 단계(7)로 되돌린다(12-20).
+  auto *phase = council_room_active() ? *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8) + 0xD0 : nullptr;
+  const int council_phase = phase ? std::exchange(native_field<int>(phase, 0), 7) : 0;
   const auto result = reinterpret_cast<std::uint32_t (*)(void *, std::uintptr_t, const char *, int, int,
                                                         std::uintptr_t)>(archive_stage_save_hook.original)(
       archive, second, path, automatic, deferred, sixth);
+  if (phase) {
+    native_field<int>(phase, 0) = council_phase;
+    log_trait(std::format(L"야간 평정 중 저장: 단계 {} 대신 7 로 적음", council_phase));
+  }
   if (result != 0) {
     std::lock_guard lock(native_ui_mutex);
     archive_save_snapshots.erase(archive);
@@ -115,6 +134,25 @@ void complete_archive_save(void *archive) {
 }
 
 // REA 16CCC70 returns the archive status from +8, including checksum validation.
+// 야간 평정 표시(TitleNightCouncil.cs 의 NightCouncilVisit)가 불러온 판의 연월과 같으면 저장 종류를 개인 차례로 본다.
+// 저장 종류가 평정으로 적힌 예전 야간 평정 저장도 밤 도시로 열린다. 정규 평정은 같은 달의 밤보다 먼저라 겹치지 않는다.
+void restore_night_council_kind(const std::string &state) {
+  auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  auto *loaded = *reinterpret_cast<std::byte **>(native_ui_module + 0x2EA6698);
+  night_council_restored = false;
+  if (!root || !loaded)
+    return;
+  const auto mark = std::format("\"s8.pungun.night-council.v1\":{{\"Year\":{},\"Month\":{},",
+                                native_field<std::uint16_t>(root, 0x72D0), native_field<std::uint8_t>(root, 0x72D2));
+  if (state.find(mark) == std::string::npos)
+    return;
+  night_council_restored = true;
+  if (native_field<std::uint8_t>(loaded, 0x380) != 0)
+    return;
+  native_field<std::uint8_t>(loaded, 0x380) = 1;
+  log_trait(L"야간 평정 저장을 불러옴: 저장 종류 0 대신 1 로 읽음");
+}
+
 std::uint32_t load_archive_save(void *archive, int slot, const char *path, int automatic) {
   const char *resolved = path && *path ? path
       : reinterpret_cast<const char *(*)(int, const char *, int)>(native_ui_module + 0x1791110)(slot, nullptr, automatic);
@@ -164,6 +202,8 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
       }
     }
   }
+  restore_night_council_kind(restored);
+  drop_city_return();
   std::lock_guard lock(native_ui_mutex);
   world_save_blob = std::move(restored);
   archive_save_snapshots.clear();
@@ -176,6 +216,7 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
 void load_scenario_save(void *root, int scenario) {
   const bool replacing_world = root == *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
   if (replacing_world) {
+    drop_city_return();
     std::lock_guard lock(native_ui_mutex);
     world_save_blob.clear();
     archive_save_snapshots.clear();
@@ -210,4 +251,11 @@ std::optional<std::int64_t> invoke_save_service(Operation operation, std::uint64
     world_save_blob.assign(static_cast<const char *>(data), bytes);
   }
   return 0;
+}
+
+// InGameState 갱신. 불러온 판의 첫 화면을 시작하기 전에 끊긴 도시 복귀의 그림판을 내린다.
+std::uint64_t restore_game_update(void *state, void *second, void *third, void *fourth) {
+  hide_stale_loading_pane(state);
+  return reinterpret_cast<std::uint64_t (*)(void *, void *, void *, void *)>(restore_game_update_hook.original)(
+      state, second, third, fourth);
 }

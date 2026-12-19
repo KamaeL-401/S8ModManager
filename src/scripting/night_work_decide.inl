@@ -268,9 +268,8 @@ void leave_council_menu_for_work(void *state) {
 
 // 출진 확정(194D3D0)은 부대에 든 장수의 +0x320 비트 1(이번 달 행동 끝)을 켠다. 주인공이 직접 나갔으면 원본 갱신이
 // 이 비트를 보고(1979B77) 「진행」 없이 평정을 끝내 임무명령 창이 빠진다. 그 전에 「진행」과 같은 길로 보낸다.
+// 출진한 뒤의 저장을 불러와 방을 다시 열었을 때도 같다. 태수·군사가 아니게 됐으면 open_night_work 가 거절해 방이 닫힌다.
 bool protagonist_marched_from_council() {
-  if (!council_room->sortie_run)
-    return false;
   auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
   auto *me = root ? native_field<std::byte *>(root, 0xE0) : nullptr;
   return me && (native_field<std::uint32_t>(me, 0x320) & 2);
@@ -316,8 +315,6 @@ std::uint64_t council_command_run(void *button, std::uint32_t command, void *c, 
   }
   const auto result = reinterpret_cast<std::uint64_t (*)(void *, std::uint32_t, void *, void *)>(
       council_command_run_hook.original)(button, command, c, d);
-  if (council_room && command == 0x16)
-    council_room->sortie_run = true;
   if (council_room && council_room->command_menu)
     log_trait(std::format(L"야간 평정: 명령 {:#x} 결과 {} 눌림 {}", command, result,
                           button ? native_field<std::uint8_t>(button, 0x1F0) : 255));
