@@ -32,7 +32,7 @@ public sealed partial class TitleMod
     {
         if (tavernFeastMenu == 0)
             return;
-        bool shown = IsCityNight() && LoadDuelPromise() is { Done: false, Kind: DuelKind.Feast } promise && ProtagonistCity() == promise.City;
+        bool shown = PromiseHereTonight() is { Kind: DuelKind.Feast };
         SetMenuHidden(tavernFeastMenu, !shown);
     }
 
@@ -76,13 +76,13 @@ public sealed partial class TitleMod
     {
         promise = null!;
         me = default;
-        if (!IsCityNight() || LoadDuelPromise() is not { Done: false, Kind: DuelKind.Feast } found || ProtagonistCity() != found.City ||
+        if (PromiseHereTonight() is not { Kind: DuelKind.Feast } found ||
             World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
             return false;
         promise = found;
         me = World.Officer(self.Id);
         string name = OfficerName(World.Officer(found.Officer));
-        if (World.TryGetOfficer(found.Officer)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId != found.City)
+        if (AffiliationOf(found.Officer)?.CityId != found.City)
         {
             World.Notify($"{name}이(가) 주점에 나오지 않았습니다.\n약속은 그대로 두었습니다.");
             return false;

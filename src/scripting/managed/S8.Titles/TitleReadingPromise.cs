@@ -26,7 +26,7 @@ public sealed partial class TitleMod
     {
         if (shrineReadingMenu == 0)
             return;
-        bool shown = IsCityNight() && LoadDuelPromise() is { Done: false, Kind: DuelKind.Reading } promise && ProtagonistCity() == promise.City;
+        bool shown = PromiseHereTonight() is { Kind: DuelKind.Reading };
         SetMenuHidden(shrineReadingMenu, !shown);
     }
 
@@ -89,10 +89,10 @@ public sealed partial class TitleMod
         readingBookScene = null;
         Guard("책 읽기 약속", () =>
         {
-            if (World.Date is not { } date || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self ||
-                ProtagonistCity() is not { } city || LoadDuelPromise() is not null)
-                return;
             ushort rival = exchangeRival;
+            if (World.Date is not { } date || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self ||
+                AffiliationOf(rival)?.CityId is not { } city || LoadDuelPromise() is not null)
+                return;
             if (SharedBooks(self.Id, rival).FirstOrDefault(entry => entry.Book.Id == bookId) is not { Book.Id: > 0 } entry)
                 return;
             if (World.AskConfirm($"이번 달 밤 · {CityName(city)} · 사당\n{OfficerName(World.Officer(rival))}와(과) 「{entry.Book.Name}」({BookEffect(entry.Book)})을(를) 함께 읽기로 약속하겠습니까?") != true)
@@ -114,12 +114,12 @@ public sealed partial class TitleMod
         shrineReadingPending = false;
         Guard("함께 독서", () =>
         {
-            if (!IsCityNight() || LoadDuelPromise() is not { Done: false, Kind: DuelKind.Reading } promise || ProtagonistCity() != promise.City ||
+            if (PromiseHereTonight() is not { Kind: DuelKind.Reading } promise ||
                 World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
                 return;
             ushort rival = promise.Officer;
             string name = OfficerName(World.Officer(rival));
-            if (World.TryGetOfficer(rival)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId != promise.City)
+            if (AffiliationOf(rival)?.CityId != promise.City)
             {
                 World.Notify($"{name}이(가) 오지 않았습니다.\n약속은 그대로 두었습니다.");
                 return;
