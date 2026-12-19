@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using S8.Scripting;
 
 namespace S8.Titles;
@@ -38,9 +39,9 @@ public sealed partial class TitleMod
         if (!nightCouncilEnterPending)
             return;
         nightCouncilEnterPending = false;
-        if (ProtagonistActionDone())
+        if (ProtagonistActionDone() || CheatMonthlyCouncil())
         {
-            // 정산창이 떠 있는 동안 비트가 켜졌다. 방은 열자마자 원본이 닫으므로 열지 않고, 새벽으로 넘기지도 않는다.
+            // 정산 중 행동이 끝났거나 매월 평정을 켰으면 새벽으로 넘기지 않고 돌아간다.
             nightCouncilOpen = false;
             RefreshNightCouncilMenu();
             return;
@@ -169,7 +170,7 @@ public sealed partial class TitleMod
         World.SaveData.Set(NightDutySaveKey, ledger);
     }
 
-    private const byte StrategistRole = 5; // 신분 「군사」(StatusData ID, 12-07 실측: 서서 5, 도독 2, 일반 7)
+    private static bool IsStrategistRole(byte? role) => role is 4 or 5 or 6;
 
     // 이 도시의 태수 또는 같은 도시의 군사. 도독은 늘 태수를 겸하므로 같은 도시 군사는 그 태수의 군사다.
     private bool IsLocalGovernor()
@@ -179,7 +180,7 @@ public sealed partial class TitleMod
         if (World.TryGetCity(city)?.GetComponent<CityAffiliationComponent>()?.Read().GovernorId is not { } governor)
             return false;
         return governor == self.Id ||
-               World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read().RoleId == StrategistRole;
+               IsStrategistRole(World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read().RoleId);
     }
 
     private void RefreshNightCouncilMenu()
@@ -189,22 +190,45 @@ public sealed partial class TitleMod
         // 밤에 보일 때는 SetMenuDisabled 가 함께 보이게 한다. 숨김을 먼저 풀면 흐림도 풀렸다가 다시 걸려
         // 시설 명령 목록이 매번 다시 지어지고 마우스 올림 설명 띠가 지워진다.
         if (!IsCityNight())
+        {
             SetMenuHidden(nightCouncilMenu, true);
+            return;
+        }
         // 까닭은 흐릴 때만 단다. 고를 수 있을 때 달면 마우스를 올린 설명 띠가 임무명령 창 위에 남는다.
-        if (IsCityNight())
-            SetMenuDisabled(nightCouncilMenu, NightCouncilBlocked() is not null, NightCouncilBlocked());
+        string? reason = NightCouncilBlocked();
+        SetMenuDisabled(nightCouncilMenu, reason is not null, reason);
     }
 
     // 정규 평정(1·4·7·10월)의 바로 앞 달(3·6·9·12월)에는 열지 않는다(12-07 사용자 지시).
     private static bool BeforeCouncilMonth(GameDate date) => date.Month % 3 == 0;
 
-    // 막는 까닭. 열 수 있으면 null.
-    // 통합치트(hid.dll)의 「매월 평정」: 그 옆 monthly_council.ini 의 [Council] Monthly=1.
+    // 통합치트의 「매월 평정 실시」가 표시하는 현재 값을 읽는다. 판별할 수 없는 판만 저장값을 쓴다.
     private static bool CheatMonthlyCouncil()
     {
         nint cheat = LoadedModule("hid.dll");
         if (cheat == 0)
             return false;
+        // palette_cheat.inl의 council_begin 직후(+8)에 있는 movzx eax, byte ptr [rip+disp32].
+        nint header = cheat + Marshal.ReadInt32(cheat, 0x3C);
+        int size = Marshal.ReadInt32(header, 0x50);
+        int load = (Marshal.ReadInt32(header, 8), size) switch
+        {
+            (0x6B0973B4, 0x600000) => 0x146F8C, // 1.13
+            (0x6B0BFFAA, 0x604000) => 0x14752C, // 1.14
+            (0x6B12985F, 0x636000) => 0x16006C, // 1.15
+            (0x6B154D5D, 0x63A000) => 0x1618AC, // 1.152
+            (0x6B157715, 0x64A000) => 0x16265C, // 1.153
+            (0x6B1A4378, 0x661000) => 0x16688C, // 1.16
+            (0x6B237EB0, 0x6A7000) => 0x17F96C, // 1.17
+            _ => 0
+        };
+        if (load != 0 && (Marshal.ReadInt32(cheat, load) & 0xFFFFFF) == 0x05B60F)
+        {
+            int flag = load + 7 + Marshal.ReadInt32(cheat, load + 3);
+            if ((uint)flag < size)
+                return Marshal.ReadByte(cheat, flag) != 0;
+        }
+
         var path = new System.Text.StringBuilder(520);
         int length = ModulePath(cheat, path, path.Capacity);
         if (length <= 0 || length >= path.Capacity)

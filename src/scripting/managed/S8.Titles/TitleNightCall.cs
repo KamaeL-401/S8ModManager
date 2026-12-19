@@ -24,12 +24,12 @@ public sealed partial class TitleMod
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self ||
             World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read() is not { ForceId: not null, CityId: { } city } me ||
-            me.RoleId is 0 or StrategistRole or (>= 11 and <= 14))
+            me.RoleId is 0 or (>= 11 and <= 14) || IsStrategistRole(me.RoleId))
             return null;
         if (World.TryGetCity(city)?.GetComponent<CityAffiliationComponent>()?.Read().GovernorId is not { } governor ||
             governor == self.Id)
             return null;
-        if (ProtagonistActionDone() || CheatMonthlyCouncil() || World.Date is not { } date || BeforeCouncilMonth(date))
+        if (ProtagonistActionDone() || World.Date is not { } date || BeforeCouncilMonth(date))
             return null;
         return governor;
     }
@@ -38,8 +38,9 @@ public sealed partial class TitleMod
     private void RollNightCall()
     {
         if (World.SessionId == 0 || nightCouncilOpen || !IsCityNight() || World.Date is not { } date ||
-            ProtagonistCity() is not { } city || StayingAway())
+            ProtagonistCity() is not { } city || StayingAway() || CheatMonthlyCouncil())
             return;
+        // 매월 평정 중에는 추첨 기록을 남기지 않아 같은 밤에 끄면 첫 추첨이 가능하다.
         if (World.SaveData.Get<NightCall>(NightCallSaveKey) is { } night && night.Year == date.Year &&
             night.Month == date.Month && night.City == city)
         {
@@ -73,7 +74,7 @@ public sealed partial class TitleMod
         if (!nightCallPending)
             return;
         nightCallPending = false;
-        if (!IsCityNight() || StayingAway() ||
+        if (!IsCityNight() || StayingAway() || CheatMonthlyCouncil() ||
             World.SaveData.Get<NightCall>(NightCallSaveKey) is not { Called: true, Answered: false } night)
             return;
         World.SaveData.Set(NightCallSaveKey, night with { Answered = true });
@@ -127,7 +128,7 @@ public sealed partial class TitleMod
     private void OpenNightCallCouncil()
     {
         // 응한 뒤 연출이 끝나기 전에 행동 끝 비트가 켜졌으면 열지 않는다(열면 원본이 바로 닫고 새벽이 된다, 이슈 38).
-        if (!IsCityNight() || nightCouncilOpen || StayingAway() || ProtagonistActionDone())
+        if (!IsCityNight() || nightCouncilOpen || StayingAway() || ProtagonistActionDone() || CheatMonthlyCouncil())
             return;
         Guard("야간 호출", () =>
         {
