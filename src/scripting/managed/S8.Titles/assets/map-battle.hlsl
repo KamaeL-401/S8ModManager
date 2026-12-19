@@ -1,3 +1,6 @@
+#ifdef ROAD_ATLAS
+#include "pungun-direct.hlsli"
+#endif
 cbuffer Camera : register(b0) {
     row_major float4x4 viewProjection;
     float4 sun, view, actor, motion;
@@ -23,10 +26,13 @@ struct RiverVertex {
     float3 normal : TEXCOORD5;
 };
 
+// map-view.hlsl의 배와 탑승자도 같은 폭으로 올린다. 길찾기 높이는 유지한다.
+static const float waterRise = .018;
 RiverVertex river(Mesh i) {
     RiverVertex o;
     float4 p = float4(i.p, 1);
     float3 w = float3(dot(i.w0,p),dot(i.w1,p),dot(i.w2,p));
+    w.z += waterRise;
     o.pos = mul(viewProjection,float4(w,1));
     o.pos.xy = (o.pos.xy-view.xy)*view.z;
     o.clipNow = o.pos;
@@ -48,7 +54,7 @@ struct CoastVertex {
 CoastVertex coast(Mesh i) {
     CoastVertex o;
     o.surface=river(i);
-    const float seaLevel=-.2; // tools/map-view/coast.py 의 LEVEL
+    const float seaLevel=-.2 + waterRise;
     float3 w=o.surface.world.xzy*.0034;
     o.coast=seaLevel-w.z;
     w.z=seaLevel;
@@ -145,7 +151,7 @@ Texture2D<float> sceneDepth : register(t5);
 SamplerState surfaceSampler : register(s0);
 cbuffer Resolve : register(b1) {
     row_major float4x4 clipToCampaign;
-    float4 exposure; // scene scale, time
+    float4 exposure; // 노출, 시간, 계절(봄 0~겨울 3)
 };
 
 struct Screen { float4 pos : SV_Position; float4 clip : TEXCOORD0; };
@@ -204,7 +210,9 @@ ReflectionHit screenReflection(Screen i) {
         float4 projected=mul(viewProjection,float4(origin+ray*(maxDistance*fraction*fraction),1));
         float2 uv=(projected.xy/projected.w-view.xy)*view.z*float2(.5,-.5)+.5;
         if(any(uv<=0) || any(uv>=1)) break;
-        float invDepth=roadDistance.Load(int3(int2(uv*float2(1920,1080)),0));
+        uint depthWidth,depthHeight;
+        roadDistance.GetDimensions(depthWidth,depthHeight);
+        float invDepth=roadDistance.Load(int3(int2(uv*float2(depthWidth,depthHeight)),0));
         float terrainZ=.0034/(max(invDepth,1e-10)*length(farMinusNear));
         float gap=projected.z/projected.w-terrainZ;
         if(stepIndex>1 && previousGap<0 && gap>=0) {
@@ -227,6 +235,28 @@ float4 heightFog(Screen i) : SV_Target {
     float reciprocal=opaqueReciprocalDepth(i);
     float cameraDistance=rcp(reciprocal);
     float3 color=riverLighting.Load(pixel).rgb;
+#ifdef MAP_SHADOWS
+    // 정사영에서 빛 방향의 거리를 화면 좌표와 깊이로 한 번에 변환한다.
+    float depth=sceneDepth.Load(pixel);
+    float3 toward=mul(viewProjection,float4(normalize(float3(.78,.22,.62)),0)).xyz;
+    float2 pixels=toward.xy*float2(1920,-1080);
+    float footprint=1/max(1,length(pixels));
+    float bias=max(.004,.75*footprint);
+    float jitter=frac(52.982*frac(dot(i.pos.xy,float2(.06711,.00584))));
+    float shadow=0;
+    [loop] for(int k=0;k<24;k++) {
+        float t=(k+.45+jitter*.55)/24;
+        float distance=footprint+1.65*t*t;
+        int2 q=int2(i.pos.xy+pixels*distance);
+        if(any(q<0)||any(q>=int2(3840,2160)))break;
+        float gap=(depth+toward.z*distance-sceneDepth.Load(int3(q,0)))*length(clipToCampaign._m02_m12_m22);
+        if(gap>bias && gap<1.6) {
+            shadow=max(shadow,(1-smoothstep(.85,1.65,distance))*smoothstep(bias,bias*2.2,gap));
+            if(shadow>.7)break;
+        }
+    }
+    color*=1-shadow*float3(.49,.46,.41);
+#endif
     float mask=heightFogMask.SampleLevel(surfaceSampler,world.xz*fogParams[66].xy+fogParams[66].zw,0).r;
     [unroll] for(uint layer=0;layer<3;++layer) {
         float height=world.y;
@@ -254,6 +284,12 @@ float ripple(float2 p) {
     float n=lerp(lerp(hash(c),hash(c+float2(1,0)),f.x),lerp(hash(c+float2(0,1)),hash(c+1),f.x),f.y);
     return 1-abs(2*n-1);
 }
+#ifdef MAP_REFRACTION
+Texture2D<float4> submergedScene : register(t8);
+Texture2D<float4> riverPaint : register(t9);
+Texture2D<float4> coastPaint : register(t11);
+Texture2D<float> bottomDepth : register(t12);
+#endif
 float4 composite(Screen i) : SV_Target {
     int2 pixel=int2(i.pos.xy);
     clip(riverMaterial.Load(int3(pixel,0)).a-0.5);
@@ -263,8 +299,42 @@ float4 composite(Screen i) : SV_Target {
     float2 uv=float2(world.x,570-world.y)/600;
     float direct=cloudShade(clouds.SampleLevel(surfaceSampler,world/600,0).r);
     float3 light=max(0,riverLighting.Load(int3(pixel,0)).rgb)*direct;
+#ifdef MAP_REFRACTION
+    // 수면을 그리기 전에 보존한 바닥 깊이와 현재 수면의 간격을 지도 단위로 구한다.
+    uint width,height;
+    sceneDepth.GetDimensions(width,height);
+    float2 size=float2(width,height);
+    float2 screen=i.pos.xy/size;
+    float range=length(float3(clipToCampaign[0][2],clipToCampaign[1][2],clipToCampaign[2][2]));
+    float surfaceZ=depth*range;
+    float thickness=max(0,.0034/max(1e-8,bottomDepth.Load(int3(pixel,0)))-surfaceZ);
+    float2 oct=waterNormal.Load(int3(pixel,0)).xy*2-1;
+    float3 n=float3(oct,1-abs(oct.x)-abs(oct.y));
+    if(n.z<0)n.xy=(1-abs(n.yx))*sign(n.xy);
+    float3 ray=refract(float3(0,0,-1),normalize(n),1.0/1.333);
+    float2 span=2*float2(length(float3(clipToCampaign[0][0],clipToCampaign[1][0],clipToCampaign[2][0])),
+                         length(float3(clipToCampaign[0][1],clipToCampaign[1][1],clipToCampaign[2][1])));
+    float2 shift=ray.xy*float2(1,-1)*min(thickness,.42)/(max(.25,-ray.z)*span);
+    float2 sampleUV=clamp(screen+shift,2/size,1-2/size);
+    int3 hit=int3(sampleUV*size,0);
+    if(riverMaterial.Load(hit).a<.5 || .0034/max(1e-8,bottomDepth.Load(hit))<=surfaceZ)
+        sampleUV=screen;
+    float3 bed=submergedScene.SampleLevel(clampSurface,sampleUV,0).rgb;
+    float2 paintUV=uv+(sampleUV-screen)*span/600;
+    float4 river=riverPaint.SampleLevel(clampSurface,paintUV,0);
+    float3 sea=coastPaint.SampleLevel(clampSurface,paintUV,0).rgb;
+    float3 pigment=lerp(sea,river.rgb,smoothstep(.015,.22,river.a));
+    float3 tint=sceneLinear(pigment)*direct/exposure.x;
+    float shallow=exp(-thickness*3.5);
+    float3 transmitted=lerp(tint,bed,.46*shallow);
+    light=lerp(light,transmitted,.35+.23*shallow);
+#endif
     // 길이 강과 만나는 자리는 배가 다니는 물길이다. 잔물결로만 옅게 드러낸다.
+#ifdef ROAD_ATLAS
+    float lane=1-smoothstep(.12,.42,roadSample(uv)*.9);
+#else
     float lane=1-smoothstep(.12,.42,roadDistance.Sample(surfaceSampler,uv)*.9);
+#endif
     float2 drift=exposure.y*float2(.10,.05);
     float ridge=ripple(world*float2(2.6,7)+drift*4)*.6+ripple(world*float2(6,15)-drift*7)*.4;
     float crest=smoothstep(.80,.97,ridge)*saturate(1-fwidth(world.x)*14);
@@ -276,7 +346,9 @@ float4 sceneRadiance(Screen i) : SV_Target {
     return float4(sceneLinear(srgb)/exposure.x,1);
 }
 float4 downsampleRadiance(Screen i) : SV_Target {
-    return riverLighting.SampleLevel(surfaceSampler,i.pos.xy/float2(960,540),0);
+    uint w,h;
+    riverLighting.GetDimensions(w,h);
+    return riverLighting.SampleLevel(surfaceSampler,i.pos.xy*2/float2(w,h),0);
 }
 
 float noise(float2 p) {
@@ -335,8 +407,22 @@ float4 aerial(Screen i) : SV_Target {
     float2 p=i.clip.xy*float2(1.3,2.1)+center.xy/center.w*.025+float2(exposure.y*.03,0);
     float wisp=0, weight=.5;
     [unroll] for (uint k=0;k<5;++k) { wisp+=weight*noise(p); p=p*2.03+17.3; weight*=.5; }
-    float thin=smoothstep(.42,.85,wisp)*edge*.33*(1-wall.a);
+    // 위쪽의 옅은 구름과 지도 가장자리의 운해에 같은 하늘빛을 쓴다.
+    float north=smoothstep(205,375,center.y/center.w);
+    float3 tint=float3(.72,1.04,1.32);
+    float haze=.07, density=.33;
+    if (exposure.z==0) {
+        tint=float3(1.14,1.07,.96);
+        haze=.12; density=.39;
+    } else if (exposure.z==2) {
+        tint=float3(1.48,1.01,.62);
+        haze=.10; density=.25;
+    } else if (exposure.z==3) {
+        tint=lerp(float3(.89,1,1.08),float3(.74,.93,1.23),north);
+        haze=.15+.10*north; density=.44;
+    }
+    float thin=(haze+smoothstep(.42,.85,wisp)*density)*edge*(1-wall.a);
     float3 skyRadiance=battleSky.SampleLevel(surfaceSampler,float3(0,1,0),5).rgb;
     float alpha=wall.a+thin;
-    return float4((wall.rgb*wall.a+skyRadiance*thin)/max(alpha,1e-4),alpha);
+    return float4(tint*(wall.rgb*wall.a+skyRadiance*thin)/max(alpha,1e-4),alpha);
 }

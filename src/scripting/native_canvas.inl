@@ -5,6 +5,13 @@ inline bool back_held() {
 }
 
 struct NativeCanvas {
+  void *outingLoading{};
+  void hideOutingLoading() {
+    if (outingLoading) {
+      reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EBBE50)(outingLoading, 0);
+      outingLoading = nullptr;
+    }
+  }
   enum class Transition { None, Prepared, Darkening, Revealing, Leaving };
   std::chrono::steady_clock::time_point leaving_since{}; // when the close (B) began
   struct Node {
@@ -142,6 +149,8 @@ bool set_canvas_image(NativeCanvas &canvas, int node, int image, const char *ani
 
 // 게임의 전체 화면이 위에 떠 있는 동안 지도 판을 감춘다.
 extern "C" __declspec(dllexport) void S8ShowControlledMap(bool visible) {
+  if (auto map = map_view_output.load()) map->cityHidden.store(visible);
+  if (!visible) covered_city_context = nullptr;
   if (!map_view_output.load() || !native_canvas || native_canvas->retired != std::chrono::steady_clock::time_point{})
     return;
   void *layout = native_canvas->layout.data();
@@ -162,7 +171,22 @@ void retire_native_canvas() {
   clear_reform_ink();
   title_wheel_output.store(nullptr);
   title_ceremony_output.store(nullptr);
+  canvas.hideOutingLoading();
+  if (loading_map) {
+    loading_map->command(ReleaseGraphics, 0);
+    loading_map.reset();
+    map_result.store(-1);
+  }
   if (auto map = map_view_output.exchange(nullptr); map && map->controller.frame) {
+    map->cityHidden.store(false);
+    if(auto* instance=map->precipitation; instance && native_field<void*>(instance,0x28)==map.get() &&
+        native_field<int>(instance,0x1c)==map->weatherEffect && (native_field<unsigned>(instance,0x70)&1)) {
+      auto* manager=reinterpret_cast<void *(*)()>(native_ui_module+0xCD3B0)();
+      reinterpret_cast<void (*)(void*,void*,int)>(native_ui_module+0x1635D30)(manager,instance,0);
+    }
+    covered_city_context = nullptr;
+    log_background(L"외출 중 생략한 도시 그리기 " + std::to_wstring(skipped_city_draws.exchange(0)) +
+                   L"회 / 전국도 " + std::to_wstring(covered_city_frames.exchange(0)) + L"장");
     if (map->controller.command)
       map->controller.command(ReleaseGraphics, 0);
     map_result.store(map->done.load() == 1 ? 1 : -1);
@@ -185,7 +209,7 @@ void retire_native_canvas() {
 
 // 외출 중에 저장을 불러오거나 시작 화면으로 나가면 지도 판만 남는다. 그때 걷는다.
 extern "C" __declspec(dllexport) void S8StopControlledMap() {
-  if (!map_view_output.load() || !native_canvas ||
+  if ((!loading_map && !map_view_output.load()) || !native_canvas ||
       native_canvas->retired != std::chrono::steady_clock::time_point{})
     return;
   const int owner = native_canvas->owner;
@@ -430,6 +454,27 @@ void update_native_canvas(void *city_layout) {
   if (canvas.transition == NativeCanvas::Transition::Darkening) {
     if (!reinterpret_cast<bool (*)()>(native_ui_module + 0x1BDFD20)())
       return;
+    if (loading_map) {
+      // 원작 1BDAF00의 인물 선정과 표시 순서. 암전은 외출 전환이 이미 맡고 있다.
+      auto *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+      auto **states = native_field<void **>(manager, 0x20);
+      const auto count = native_field<std::size_t>(manager, 0x10);
+      for (size_t i=0; i<count; ++i) {
+        if (native_field<std::uintptr_t>(states[i],0)!=native_ui_module+0x26CF608) continue;
+        auto *screen = native_field<void *>(states[i],0x478);
+        if (!screen || native_field<std::uintptr_t>(screen,0)!=native_ui_module+0x271BD88 ||
+            (native_field<unsigned>(screen,0x40)&3)==3) break;
+        reinterpret_cast<void (*)(void *,int)>(native_ui_module+0x1EBD660)(screen,0);
+        if (!native_field<unsigned short>(screen,0x1A0)) break;
+        reinterpret_cast<void (*)(void *,std::uintptr_t)>(native_ui_module+0x1ED8320)(
+            screen,*reinterpret_cast<std::uintptr_t *>(native_ui_module+0x2117458));
+        reinterpret_cast<void (*)(void *)>(native_ui_module+0x1EBDEE0)(native_field<void *>(screen,0x1B8));
+        reinterpret_cast<void (*)(void *,int)>(native_ui_module+0x1EBBE50)(screen,1);
+        canvas.outingLoading=screen;
+        log_background(L"외출 원작 로딩 화면 표시");
+        break;
+      }
+    }
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
         native_field<void *>(canvas.layout.data(), 0xA0), true);
     // 그림과 먹은 검은 동안 이미 걸려 있었다: 밝아지는 때를 시작으로 삼는다.
@@ -452,6 +497,27 @@ void update_native_canvas(void *city_layout) {
     canvas.transition = NativeCanvas::Transition::None;
     canvas.left_down = false;
     canvas.back_down = back_held();
+  }
+  if (loading_map) {
+    // 준비 화면을 먼저 내보내고, 배경 작업이 끝날 때까지 게임의 갱신을 막지 않는다.
+    if (canvas.outingLoading && std::chrono::steady_clock::now() - canvas.frame_start < std::chrono::milliseconds(1100))
+      return;
+    {
+      std::scoped_lock lock(prepared_map.lock);
+      if (prepared_map.working) return;
+    }
+    auto controller = *loading_map;
+    loading_map.reset();
+    starting_map = &controller;
+    dispatch_mod_event(scripting::Event::Click, canvas.owner, -6);
+    starting_map = nullptr;
+    canvas.hideOutingLoading();
+    if (!map_view_output.load()) {
+      if (!map_result.load()) controller.command(ReleaseGraphics, 0);
+      map_result.store(-1);
+      if (canvas.retired == std::chrono::steady_clock::time_point{}) retire_native_canvas();
+    }
+    return;
   }
   if (!canvas.frames.empty()) {
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -665,7 +731,10 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     if (!data || bytes < 2 * sizeof(wchar_t) || bytes % sizeof(wchar_t) ||
         static_cast<const wchar_t *>(data)[bytes / sizeof(wchar_t) - 1])
       return -1;
-    request_map_prepare(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t) - 1));
+    // 예전 호출의 대상 1은 기본 품질, 2~4는 하·중·최상이다.
+    if (target > 4) return -1;
+    const auto grade = target == 1 ? map_view_detail::Grade::Medium : static_cast<map_view_detail::Grade>(target - 2);
+    request_map_prepare(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t) - 1), grade);
     return 0;
   }
   if (command == 0) {
@@ -811,6 +880,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
   if (command == 12) {
     if (data || bytes || canvas.transition != NativeCanvas::Transition::Prepared)
       return -1;
+    if (starting_map && !map_view_output.load()) loading_map = *starting_map;
     canvas.transition = NativeCanvas::Transition::Darkening;
     return 0;
   }

@@ -37,7 +37,7 @@ struct Scene {
     std::array<bool,68> cities{};
     float matrix[12]{};
     bool entering=false,paused=false;
-    float span=19,seconds=0,gallop=0,moving=0;
+    float minSpan=10,span=19,seconds=0,gallop=0,moving=0;
     // 휠 버튼으로 바꾸는 방향과 각도. 처음 방향(약 37도)은 성의 두 면이 함께 보인다.
     float yaw=.6435f,yawGoal=.6435f,tilt=0,pressed=0,dragged=0;
     int lastX=0,lastY=0;
@@ -62,9 +62,17 @@ struct Scene {
     bool sampled=false;
     std::vector<Point> border; // 다닐 수 있는 땅을 둘러싼 볼록한 윤곽(시계 반대 방향)
     // 당기면 전장처럼 낮게, 물러나면 지도처럼 높게 내려다본다.
-    float pitch() const {
+    float closeZoom() const { return std::clamp((10-span)/5.5f,0.f,1.f); }
+    float focusOffset() const { return .1f+.19f*closeZoom(); }
+    float basePitch() const {
         const float closeness=std::clamp(std::log(160/span)/std::log(16.f),0.f,1.f);
-        return std::clamp(std::lerp(1.0f,.50f,closeness)+tilt,.40f,1.35f);
+        return std::lerp(1.0f,.50f,closeness)-.10f*closeZoom();
+    }
+    float pitch() const { return std::clamp(basePitch()+tilt,.40f,1.35f); }
+    void tiltBy(float delta) {
+        // 확대 중 한계에 닿아도 반대 방향 입력에 즉시 반응한다.
+        const float base=basePitch();
+        tilt=std::clamp(pitch()+delta,.40f,1.35f)-base;
     }
     View view() const {return {pitch(),yaw};}
     bool drawn=false;
@@ -215,13 +223,14 @@ static void turn(Scene& s,bool held,int x,int y,float dt) {
         s.pressed+=dt;s.dragged+=std::hypot(float(dx),float(dy));
         if(s.dragged>8){
             s.yaw-=dx*.005f;s.yawGoal=s.yaw;
-            const float before=s.pitch(),tilt=s.tilt;
-            s.tilt+=dy*.003f;
-            if(s.pitch()==before)s.tilt=tilt; // 끝까지 기울었으면 더 쌓지 않는다.
+            s.tiltBy(dy*.003f); // 끝까지 기울었으면 더 쌓지 않는다.
         }
     }else if(s.turning && s.dragged<=8 && s.pressed<.4f)s.yawGoal+=1.570796f;
     s.turning=held;s.lastX=x;s.lastY=y;
     s.yaw+=(s.yawGoal-s.yaw)*(1-std::exp(-dt*9));
+    const float remaining=s.yawGoal-s.yaw;
+    s.yaw=std::remainder(s.yaw,6.283185307f);
+    s.yawGoal=s.yaw+remaining;
 }
 static bool screen(const Scene& s,Point p,int* x,int* y) {
     const float* m=s.matrix;
@@ -279,7 +288,7 @@ static bool pick(int x,int y) noexcept {
     const auto& camera=s.rider->camera;
     const View v=s.view();
     const float across=v.across(camera)+(x-960)*s.span/1920;
-    const float up=v.up(camera)+(594-y)*s.span/1920;
+    const float up=v.up(camera)+(540*(1+s.focusOffset())-y)*s.span/1920;
     const int cell=s.field.square(s.field.pick(v,across,up));
     if(!s.field.open(cell))return false;
     s.destination=cell;
@@ -373,6 +382,7 @@ static int command(int kind,int value) noexcept {
     std::lock_guard guard(lock);
     auto& s=*scene;
     const bool known=value>0 && value<int(s.cities.size()) && s.cities[value];
+    if(kind==SetUltraZoom){s.minSpan=value?4.5f:10.f;return 1;}
     if(kind==EnableDistanceFare){s.metered=s.fareAvailable;return s.metered;}
     if(kind==FareHudChange)return std::exchange(s.hudChange,0);
     if(kind==QuoteDistanceFare){
@@ -489,7 +499,7 @@ static void confine(Scene& s){
     enclose(s.border,c);
     const View v=s.view();
     const float across=s.span/2,half=s.span*9/32,slope=v.viewCos/v.viewSin;
-    const float ahead=1.1f*half/v.viewSin+std::max(0.f,c.z)*slope,behind=.9f*half/v.viewSin;
+    const float ahead=(1+s.focusOffset())*half/v.viewSin+std::max(0.f,c.z)*slope,behind=(1-s.focusOffset())*half/v.viewSin;
     const float side[]{std::abs(v.turnCos)*across,std::abs(v.turnSin)*across},front[]{v.turnSin,v.turnCos};
     const float end[]{s.field.xyz.back().x,s.field.xyz.back().y};
     float* at[]{&c.x,&c.y};
@@ -499,7 +509,7 @@ static void confine(Scene& s){
         *at[i]=first<last?std::clamp(*at[i],first,last):(first+last)/2;
     }
     // 지도 끝에 붙은 주인공이 화면에서 벗어나면 다시 들어올 때까지 당겨 본다.
-    const bool seen=std::abs(v.across(hero)-v.across(c))<.9f*across && std::abs(v.up(hero)-v.up(c)-.1f*half)<.9f*half;
+    const bool seen=std::abs(v.across(hero)-v.across(c))<.9f*across && std::abs(v.up(hero)-v.up(c)-s.focusOffset()*half)<.9f*half;
     if(s.rider->follow && !seen && s.span>10){
         s.span=std::max(10.f,s.span*.97f); c.x=hero.x; c.y=hero.y;
         confine(s);
@@ -543,7 +553,9 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
         m[23]=s.seconds;
         int event=0;
         if(s.destination<0 && !s.paused && !asked && !menu && !roadStop.load() && !talkTo.load()) {
-            s.span=std::clamp(s.span*std::pow(.85f,wheel/120.f),10.f,160.f);
+            s.span=std::clamp(s.span*std::pow(.85f,wheel/120.f),s.minSpan,160.f);
+            if(wheel)s.tiltBy(0);
+            if(!active)s.turning=false;
             turn(s,active && (GetAsyncKeyState(VK_MBUTTON)&0x8000),x,y,dt);
             if(active && !s.turning){
                 const auto held=[](int key){return (GetAsyncKeyState(key)&0x8000)!=0;};
@@ -616,7 +628,7 @@ static int frame(float* m,float dt,int x,int y,int wheel,bool active) noexcept {
         // 낮게 볼수록, 멀리 물러날수록 화면 위아래 끝의 땅이 앞뒤로 멀어진다. 그만큼 그리는 깊이를 늘린다.
         const float slant=s.span*.31f*v.viewCos/v.viewSin;
         const float nearest=std::max(100.f,slant+20),farthest=std::max(100.f,slant*1.3f+40);
-        const float scale[]{2/s.span,2/s.span*(16.f/9),1/(nearest+farthest)},center[]{0,-.1f,nearest/(nearest+farthest)};
+        const float scale[]{2/s.span,2/s.span*(16.f/9),1/(nearest+farthest)},center[]{0,-s.focusOffset(),nearest/(nearest+farthest)};
         for(int i=0;i<3;++i){
             const float* a=axes[i];
             for(int k=0;k<3;++k)m[i*4+k]=a[k]*scale[i];

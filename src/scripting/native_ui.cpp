@@ -22,6 +22,7 @@
 #include "../platform/windows/code_patch.h"
 
 #include <algorithm>
+#include <functional>
 #include <numeric>
 #include <limits>
 #include <array>
@@ -56,6 +57,7 @@
 #include <bcrypt.h>
 #include <d3d11.h>
 #include <d3d11_1.h>
+#include <d3d11_2.h>
 #include <dxgi1_4.h>
 #include <d3dcompiler.h>
 #include <DirectXMath.h>

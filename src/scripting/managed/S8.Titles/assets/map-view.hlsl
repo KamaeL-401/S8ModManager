@@ -1,3 +1,6 @@
+#ifdef ROAD_ATLAS
+#include "pungun-direct.hlsli"
+#endif
 // 지도 렌더 시험(native_map_view.inl). 색은 sRGB 값 그대로 다룬다.
 cbuffer Camera : register(b0)
 {
@@ -5,7 +8,7 @@ cbuffer Camera : register(b0)
     float4 sun;   // 해 쪽 방향, 배를 타고 있음
     float4 view;  // 화면 중심(x, y), 배율, 지난 시간
     float4 actor;
-    float4 motion;
+    float4 motion; // w는 환경 없음 0, 봄부터 겨울까지 1~4
 };
 
 cbuffer Material : register(b1)
@@ -80,7 +83,7 @@ VertexOutput vertex(VertexInput input, uint id : SV_VertexID)
         p.x=-p.x; n.x=-n.x; // 모델은 Y 가 위라 동서를 뒤집어야 거울상이 안 된다.
         float c=cos(actor.w),s=sin(actor.w);
         world=actor.xyz+0.0068*float3(c*p.x+s*p.z,c*p.z-s*p.x,p.y);
-        if(meshKind.x<2.5 && sun.w>.5)world.z+=.16; // 갑판에 올라선다.
+        if(sun.w>.5)world.z+=.018+(meshKind.x<2.5?.16:0); // 수면 상승분과 탑승자의 갑판 높이
         output.position=mul(viewProjection,float4(world,1));
         if(meshKind.x>2.5 && sun.w<.5)output.position=float4(2,2,2,1); // 배는 강 위에서만 보인다.
         output.world=world;
@@ -106,13 +109,36 @@ VertexOutput vertex(VertexInput input, uint id : SV_VertexID)
 // 구름이 햇빛을 거의 다 통과시켜 그림자가 안 보인다. 전장처럼 얼룩진 그늘이 지게 대비를 키운다.
 float cloudShade(float transmission) { return lerp(.58, 1, smoothstep(.87, .95, transmission)); }
 
-// 땅에 잔무늬와 흙길을 얹는다. 길은 거리 그림으로 그려 가까이 당겨도 또렷하다.
+// 지면, 지붕과 산등성이에 같은 적설 분포를 쓴다.
+float snowCover(float latitude, float detail, float broad)
+{
+    return .10 * smoothstep(190, 305, latitude)
+         + .83 * smoothstep(295, 395, latitude + 55 * broad + 28 * detail);
+}
+
 float3 ground(float3 base, float2 at, float2 uv)
 {
     float detail = roadGround.Sample(mapSampler, at * .45).a - .5;
     float broad = roadGround.Sample(mapSampler, at * .11 + .37).a - .5;
     base *= 1 + .55 * detail + .3 * broad;
+    // 남쪽에서 북쪽으로 서서히 바뀌도록 길을 그리기 전에 풀밭만 물들인다.
+    float north = smoothstep(205, 375, at.y);
+    float tone = dot(base, float3(.213, .715, .072));
+    if (motion.w == 1)
+        base = lerp(base, tone * float3(.88, 1.25, .60) + float3(.05,.07,.025), .62);
+    else if (motion.w == 3)
+        base = lerp(base, tone * float3(1.35, 1.02, .57), (.34 + .49 * north) * saturate(.88 + broad));
+    else if (motion.w == 4) {
+        float frost = smoothstep(190, 305, at.y);
+        base = lerp(base, tone * float3(1.05, 1.01, .92), .22 + .65 * frost);
+        float ice = .66 + .37 * tone + .12 * detail + .08 * broad;
+        base = lerp(base, ice * float3(.91,.97,1), snowCover(at.y, detail, broad));
+    }
+#ifdef ROAD_ATLAS
+    float d = roadSample(uv) * .9 + detail * .10 + broad * .10;
+#else
     float d = roadDistance.Sample(mapSampler, uv) * .9 + detail * .10 + broad * .10;
+#endif
     float soft = max(fwidth(d), .02);
     float shoulder = 1 - smoothstep(.20 - soft, .38 + soft, d);
     float bed = 1 - smoothstep(.17 - soft, .21 + soft, d);
@@ -132,7 +158,14 @@ float3 squares(float3 base, float2 at)
     float near = saturate((1 / max(width.x, width.y) - 5) / 9); // 멀리서는 촘촘해져 지운다.
     float road = step(.75, state), land = step(.25, state) - road;
     float strength = near * (road * (.10 + .42 * border) + land * .13 * border);
-    return lerp(base, float3(.98, .90, .66), strength);
+    // 눈 위에서는 청회색 선을 쓴다. 길바닥의 금빛과 먼 거리 감쇠는 유지한다.
+    float3 gold = lerp(base, float3(.98,.90,.66), strength);
+    if (motion.w == 4 && at.y > 295) {
+        float snow = smoothstep(295, 350, at.y);
+        float3 dark = lerp(gold, float3(.16,.24,.34), near * border * (road * .66 + land * .35));
+        return lerp(gold, dark, snow);
+    }
+    return gold;
 }
 
 // 하늘과 땅이 비치는 빛. 거칠수록 흐릿하다.
@@ -174,13 +207,49 @@ float4 actorPixel(VertexOutput input, float direct)
     return float4(pow(saturate(diffuse + specular), 1 / 2.2), 1);
 }
 
+#ifdef MAP_SECTORS
+Texture2DArray<float4> groundPages : register(t11);
+Texture2D<uint> groundSlots : register(t12);
+
+float4 sectorColor(float2 uv, float4 coarse)
+{
+    float2 tile = min(frac(uv) * 16, 15.999999);
+    float scale = 8192 * (2 - smoothstep(12,24,960 * length(viewProjection[0].xyz)));
+    float2 dx = ddx(uv) * scale, dy = ddy(uv) * scale;
+    uint slot = groundSlots.Load(int3(uint2(tile), 0));
+    if (!slot) return coarse;
+    // 두 단계 모두 이웃 그림을 포함한다. 구역 경계에서 미분은 원래 좌표를 따른다.
+    float2 local = (frac(tile) * 512 + 16) / 544;
+    float layer = (slot - 1) * 2 + (flags.x - 2);
+    float4 fine = groundPages.SampleGrad(mapSampler, float3(local,layer), dx/544,dy/544);
+    float footprint = max(length(dx),length(dy));
+    return lerp(fine,coarse,saturate(log2(max(2,footprint))-1));
+}
+#endif
+
 float4 pixel(VertexOutput input) : SV_Target
 {
     float direct = motion.w > .5 ? cloudShade(cloudTransmission.SampleLevel(mapSampler,input.world.xy/600,0).r) : 1;
     if (meshKind.x > .5) return actorPixel(input, direct);
     float2 uv = mixing.w == 5 ? float2(input.world.x,570-input.world.y)/600 : input.uv;
     float4 base = flags.x > 0.5 ? baseMap.Sample(mapSampler, uv) : color;
-    if (mixing.w == 5 && motion.w > .5) base.rgb = squares(ground(base.rgb, input.world.xy, uv), input.world.xy);
+#ifdef MAP_SECTORS
+    if (flags.x >= 2 && mixing.w == 5) base = sectorColor(uv, base);
+#endif
+    if (mixing.w == 5 && motion.w > .5) {
+        if (flags.w > 1.5) {
+            // 비탈에는 등고선을 따라 바위 결을 넣고, 멀어지면 잔무늬를 걷어낸다.
+            float3 p=input.world;
+            float2 strata=float2(p.x*.48+p.y*.31,p.z*1.4+p.x*.09-p.y*.12);
+            float grain=roadGround.Sample(mapSampler,strata).a-.5;
+            float seam=roadGround.Sample(mapSampler,strata*float2(2,4)).a-.5;
+            float slope=1-abs(normalize(input.normal).z);
+            float exposed=smoothstep(.035,.32,slope+.1*grain)*smoothstep(3,6,p.z);
+            float3 rock=dot(base.rgb,float3(.27,.62,.11))*float3(1.14,1.06,.94);
+            base.rgb=lerp(base.rgb,rock*saturate(.82+grain*.8+seam*.5)*1.25,exposed);
+        }
+        base.rgb = squares(ground(base.rgb, input.world.xy, uv), input.world.xy);
+    }
     if (flags.z > 0.5)
         clip(base.a - 0.35);
     float3 n = normalize(input.normal);
@@ -210,9 +279,33 @@ float4 pixel(VertexOutput input) : SV_Target
     else if (mixing.w > 0.5)   // 섞기
         mixed = second;
     float3 surface = saturate(lerp(base.rgb, mixed, mixing.x));
+    // 위를 향한 지붕과 바위에만 적설을 얹어 벽면과 처마 아래의 색을 남긴다.
+    if (motion.w == 4 && mixing.w < 5 && flags.z < .5 && n.z > .20) {
+        float detail = roadGround.SampleLevel(mapSampler, input.world.xy * .45, 0).a - .5;
+        float broad = roadGround.SampleLevel(mapSampler, input.world.xy * .11 + .37, 0).a - .5;
+        float cover = snowCover(input.world.y, detail, broad) * smoothstep(.20, .81, n.z + detail * .24);
+        float relief = dot(surface, float3(.213,.715,.072));
+        surface = lerp(surface, float3(.91,.97,1) * (.64 + .36 * relief + .1 * detail), cover);
+    }
 
     float facing = dot(n, sun.xyz);
     float light = flags.z > 0.5 ? 0.5 + 0.5 * abs(facing) : saturate(facing);
+    if (flags.w == 3) {
+        // 전장 성의 원본 색에 하늘빛과 비스듬한 햇빛을 더한다. 눈과 밝은 회벽은 색이 날아가지 않게 한다.
+        float3 key = normalize(float3(.78,.22,.62));
+        float nl = dot(n,key);
+        float diffuse = flags.z > .5 ? .45 + .55 * abs(nl) : saturate(nl);
+        float sky = .83 + .21 * n.z;
+        float3 irradiance = sky * float3(1.04,1,.94) + diffuse * direct * float3(2.05,1.81,1.49);
+        // 성벽 안쪽과 처마 밑에는 지면에서 반사된 빛을 더한다.
+        // 구름이 직사광을 가릴 때도 돌과 기와의 색 차이를 남긴다.
+        float3 stone = pow(surface,.87);
+        float3 lit = stone * irradiance;
+        float fill = (1 - smoothstep(.12, .72, dot(lit, weights))) * (.36 + .25 * (1 - direct));
+        lit += stone * fill * float3(1.02, 1, .96);
+        float3 excess = max(lit-.72,0);
+        return float4(min(lit,.72)+excess/(1+excess/.28),1);
+    }
     float3 rgb=surface*(0.45+0.75*light*direct);
     return float4(rgb,1);
 }

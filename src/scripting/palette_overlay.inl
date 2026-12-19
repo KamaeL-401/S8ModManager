@@ -59,6 +59,11 @@ struct PaletteList {
 
 constexpr int palette_visible_rows = 8;
 
+// TitleSettings.TravelQuality는 시작 화면에서만 바꾼다.
+bool title_only_option(const OptionsTabState &tab, const OptionRowState &row) {
+  return tab.label == L"풍운" && row.action == 0x7FFF;
+}
+
 std::wstring palette_fold(std::wstring_view text) {
   std::wstring folded;
   for (const wchar_t ch : text)
@@ -182,7 +187,7 @@ void apply_palette_changes() {
       continue;
     auto &rows = (*tab)->rows;
     const auto row = std::ranges::find_if(rows, [&](const auto &r) { return r.action == change.action; });
-    if (row == rows.end() || change.value >= static_cast<int>(row->choices.size()) || change.value == row->current)
+    if (row == rows.end() || title_only_option(**tab, *row) || change.value >= static_cast<int>(row->choices.size()) || change.value == row->current)
       continue;
     row->current = change.value; // 환경설정 화면에도 이 값으로 보인다
     dispatch_mod_event(Event::OptionChanged, change.owner, (change.action << 16) | change.value);
@@ -195,6 +200,7 @@ void refresh_palette_items() {
   std::vector<PaletteItem> items;
   for (const auto *tab : option_tab_order)
     for (const auto &row : tab->rows) {
+      if (title_only_option(*tab, row)) continue;
       PaletteItem item;
       item.owner = tab->owner;
       item.action = row.action;
@@ -805,6 +811,7 @@ HRESULT STDMETHODCALLTYPE palette_present(IDXGISwapChain *chain, UINT interval, 
   }
   if (palette.open.load(std::memory_order_acquire))
     draw_palette(chain);
+
   kick_map_prepare(chain);
   auto *previous_chain = std::exchange(cheat_palette::present_chain, chain);
   const auto result = reinterpret_cast<PresentFunction>(palette.hook.original)(chain, interval, flags);

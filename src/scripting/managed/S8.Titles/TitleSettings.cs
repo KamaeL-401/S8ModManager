@@ -13,6 +13,11 @@ public sealed partial class TitleMod
     private const string RulesFile = "rules.json", BalanceFile = "balance.json", TechniqueFile = "technique-balance.json";
     private const string SettingsTab = "풍운";
 
+    // 시작 화면 전용 항목. 빠른 설정에서는 제외한다(palette_overlay.inl).
+    private const int TravelQuality = 0x7FFF;
+    private int travelGrade;
+    private string GradePath => Path.Combine(Context.ModDirectory, "map-test", "quality.txt");
+
     private JsonObject userSettings = [];
 
     private string SettingsPath => Path.Combine(Context.ModDirectory, SettingsFile);
@@ -162,6 +167,10 @@ public sealed partial class TitleMod
         var files = SettingRows.Select(row => row.File).Distinct()
             .ToDictionary(file => file, file => JsonNode.Parse(SettingJson(file)));
         var rows = new List<OptionRow>();
+        if (File.Exists(TravelMapPath))
+            rows.Add(new OptionRow(TravelQuality, "외출 지도 품질",
+                "【외출 지도 품질】\n하에서는 수풀과 지형을 간소화합니다. 기본값은 중입니다.\n최상에서는 그림자와 날씨를 표시하고 더 가까이 확대할 수 있습니다.\n시작 화면에서만 바꿀 수 있습니다.",
+                ["하", "중", "최상"], travelGrade));
         for (int index = 0; index < SettingRows.Length; index++)
         {
             var row = SettingRows[index];
@@ -181,6 +190,13 @@ public sealed partial class TitleMod
 
     private void OnSettingChanged(int action, int choice)
     {
+        if (action == TravelQuality)
+        {
+            File.WriteAllText(GradePath, choice.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            travelGrade = choice;
+            PrepareTravelMap();
+            return;
+        }
         if (action < 0 || action >= SettingRows.Length)
             return;
         var row = SettingRows[action];

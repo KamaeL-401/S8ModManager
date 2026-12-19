@@ -640,7 +640,7 @@ DWORD WINAPI install(void* self){
         constexpr unsigned char later[]{0xe8,0x6f,0xe5,0xff,0xff};
         for(int i=0;i<6000;++i){
             if(!memcmp(reinterpret_cast<void*>(base+0x182719f),before,sizeof(before)) &&
-               !memcmp(reinterpret_cast<void*>(base+0x1bdda9c),later,sizeof(later)))break;
+               !memcmp(reinterpret_cast<void*>(base+0x1bdda9c),later,sizeof(later)) && code_unpacked(base+0x182719f))break;
             Sleep(20);
         }
         MidHook accept,after,open,system;

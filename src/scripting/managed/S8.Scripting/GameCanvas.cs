@@ -331,11 +331,13 @@ public sealed unsafe class GameCanvas
 
     /// Asks the native side to build the map file's textures and buffers on a worker thread ahead of time, so
     /// StartMapView does not stall the game. Needs no open canvas; StartMapView builds them itself if not ready.
-    public static void PrepareMapView(string path)
+    public static void PrepareMapView(string path) => PrepareMapView(path, 1);
+
+    public static void PrepareMapView(string path, int grade)
     {
         string text = path + '\0';
         fixed (char* data = text)
-            Native.Call(Operation.Canvas, 1, (long)Command.PrepareMapView, data, checked((uint)(text.Length * sizeof(char))));
+            Native.Call(Operation.Canvas, checked((ulong)(grade + 2)), (long)Command.PrepareMapView, data, checked((uint)(text.Length * sizeof(char))));
     }
 
     /// Answers OutingBlockQuery: greys out the gate's 「외출」 and shows the campaign reason on hover. Needs no open canvas.

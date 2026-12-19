@@ -43,7 +43,7 @@ public sealed partial class TitleMod
     // 지도 텍스처·버퍼를 일꾼 스레드에서 미리 만들어 둔다. 외출할 때 주 스레드에서 만들면 2초 넘게 멈췄다.
     private void PrepareTravelMap()
     {
-        if (File.Exists(TravelMapPath)) GameCanvas.PrepareMapView(TravelMapPath);
+        if (File.Exists(TravelMapPath)) GameCanvas.PrepareMapView(TravelMapPath, travelGrade);
     }
 
     private bool HandleMapViewEvent(ScriptEvent kind, int owner, int value)
@@ -66,17 +66,8 @@ public sealed partial class TitleMod
             mapViewCanvas = canvas;
             try
             {
-                int marker = canvas.LoadImage(textures.Read(Asset("wheel-body-marker.g1t")));
-                canvas.Image(marker, 0, 0, 1920, 1080);
                 travelOrigin = owner;
-                BuildTravelScreen(canvas, owner);
-                canvas.SetPage(0);
-                int result = canvas.StartMapView(marker, Shader("map-view", "vertex", "vs_5_0"),
-                    Shader("map-view", "pixel", "ps_5_0"), path);
-                if (result != 0) throw new InvalidOperationException($"StartMapView {result}");
-                travelMetered = canvas.TravelCall(EnableDistanceFare) == 1;
-                for (int i = 0; i < travellerNames.Length; i++) // 누가 여행하는지는 지도가 열려야 안다
-                    if (canvas.TravelCall(TravellerId, i) is > 0 and var id) canvas.SetText(travellerNames[i], OfficerName(id));
+                PrepareTravelMap();
                 canvas.RevealWithFade();
             }
             catch
@@ -88,6 +79,30 @@ public sealed partial class TitleMod
             return true;
         }
         if (mapViewCanvas is not { } view || view.Owner != owner) return false;
+        if (kind == ScriptEvent.Click && value == -6)
+        {
+            var canvas = view;
+            try
+            {
+                int marker = canvas.LoadImage(textures.Read(Asset("wheel-body-marker.g1t")));
+                canvas.Image(marker, 0, 0, 1920, 1080);
+                BuildTravelScreen(canvas, travelOrigin);
+                canvas.SetPage(0);
+                int result = canvas.StartMapView(marker, Shader("map-view", "vertex", "vs_5_0"),
+                    Shader("map-view", "pixel", "ps_5_0"), TravelMapPath);
+                if (result != 0) throw new InvalidOperationException($"StartMapView {result}");
+                travelMetered = canvas.TravelCall(EnableDistanceFare) == 1;
+                for (int i = 0; i < travellerNames.Length; i++) // 누가 여행하는지는 지도가 열려야 안다
+                    if (canvas.TravelCall(TravellerId, i) is > 0 and var id) canvas.SetText(travellerNames[i], OfficerName(id));
+            }
+            catch
+            {
+                canvas.Close();
+                mapViewCanvas = null;
+                throw;
+            }
+            return true;
+        }
         if (kind == ScriptEvent.Select) HighlightTravelButton(view, value);
         else if (kind == ScriptEvent.Click) ClickTravelScreen(view, value);
         else if (kind == ScriptEvent.Closing)

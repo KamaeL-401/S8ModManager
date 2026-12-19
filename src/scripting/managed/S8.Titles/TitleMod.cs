@@ -189,6 +189,10 @@ public sealed partial class TitleMod : ScriptMod
     {
         PrecompileCode();
         textures = new TitleTextures(Context.ModDirectory);
+        travelGrade = (File.Exists(GradePath) ? File.ReadAllText(GradePath).Trim() : "") switch
+        {
+            "0" => 0, "2" => 2, _ => 1
+        };
         PrepareTravelMap();
         LoadUserSettings();
         LoadSettingFiles();
