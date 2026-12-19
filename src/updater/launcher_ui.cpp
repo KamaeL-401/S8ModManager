@@ -26,6 +26,7 @@ constexpr wchar_t list_class[] = L"S8ModsList";
 constexpr int button_width = 160, button_height = 36, corner_margin = 8;
 constexpr UINT loaded_message = WM_APP + 10, done_message = WM_APP + 11, auto_done_message = WM_APP + 12;
 constexpr int id_list = 301, id_install = 302, id_update = 303, id_remove = 304, id_close = 305, id_status = 306, id_report = 307;
+constexpr int id_history = 308;
 
 HMODULE self_module() {
     HMODULE module = nullptr;
@@ -199,6 +200,7 @@ void run_button() {
     SetWindowLongPtrW(parent, GWL_STYLE, GetWindowLongPtrW(parent, GWL_STYLE) | WS_CLIPCHILDREN);
     SetWindowPos(window, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
     RedrawWindow(parent, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    start_history(window);
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
         TranslateMessage(&message);
@@ -416,6 +418,9 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         case id_report:
             open_report(window);
             return 0;
+        case id_history:
+            open_history(window, self_module());
+            return 0;
         case id_close:
             if (!state.busy)
                 DestroyWindow(window);
@@ -453,6 +458,7 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
             DestroyWindow(window);
         return 0;
     case WM_DESTROY:
+        set_history_button(nullptr);
         list_open = false;
         list_window = nullptr;
         EnableWindow(launcher_window, TRUE);
@@ -479,7 +485,7 @@ void open_list(HWND owner) {
     list_state = std::make_shared<ListState>();
     auto &state = *list_state;
     state.game = game_folder();
-    constexpr int width = 600, height = 420;
+    constexpr int width = 728, height = 420;
     RECT owner_rect{};
     GetWindowRect(owner, &owner_rect);
     state.window = CreateWindowExW(WS_EX_DLGMODALFRAME, list_class, L"모드 매니저", WS_CAPTION | WS_SYSMENU,
@@ -491,7 +497,7 @@ void open_list(HWND owner) {
     state.list = add(state.window, WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_BORDER,
                      12, 12, width - 40, height - 130, id_list);
     ListView_SetExtendedListViewStyle(state.list, LVS_EX_FULLROWSELECT);
-    const std::pair<const wchar_t *, int> columns[] = {{L"모드", 220}, {L"설치된 판", 100}, {L"최신 판", 100}, {L"상태", 130}};
+    const std::pair<const wchar_t *, int> columns[] = {{L"모드", 288}, {L"설치된 판", 120}, {L"최신 판", 120}, {L"상태", 150}};
     for (int index = 0; index < 4; ++index) {
         LVCOLUMNW column{LVCF_TEXT | LVCF_WIDTH};
         column.pszText = const_cast<wchar_t *>(columns[index].first);
@@ -502,7 +508,8 @@ void open_list(HWND owner) {
     state.install = add(state.window, L"BUTTON", L"설치", BS_PUSHBUTTON, 12, height - 70, 100, 30, id_install);
     state.update = add(state.window, L"BUTTON", L"업데이트", BS_PUSHBUTTON, 120, height - 70, 100, 30, id_update);
     state.remove = add(state.window, L"BUTTON", L"제거", BS_PUSHBUTTON, 228, height - 70, 100, 30, id_remove);
-    add(state.window, L"BUTTON", L"버그 신고", BS_PUSHBUTTON, width - 236, height - 70, 100, 30, id_report);
+    add(state.window, L"BUTTON", L"버그 신고", BS_PUSHBUTTON, 344, height - 70, 100, 30, id_report);
+    set_history_button(add(state.window, L"BUTTON", L"신고 내역", BS_PUSHBUTTON, 452, height - 70, 140, 30, id_history));
     add(state.window, L"BUTTON", L"닫기", BS_PUSHBUTTON, width - 128, height - 70, 100, 30, id_close);
     refresh_buttons(state);
     list_open = true;

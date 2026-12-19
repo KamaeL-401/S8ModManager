@@ -28,6 +28,7 @@
     <ClCompile Include="entry.cpp" />
     <ClCompile Include="net.cpp" />
     <ClCompile Include="report.cpp" />
+    <ClCompile Include="report_history.cpp" />
     <ClCompile Include="report_bundle.cpp" />
     <ClCompile Include="report_dump.cpp" />
     <ClInclude Include="report_dump.h" />

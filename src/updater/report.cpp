@@ -223,6 +223,8 @@ std::wstring windows_version() {
 
 // 같은 사람이 보낸 신고끼리 묶으려고 스팀 번호를 해시해 붙인다. 원래 번호는 보내지 않는다.
 // 스팀이 기록한 로그인 계정(레지스트리 ActiveUser)을 읽어 64비트 번호로 바꾼 뒤 소금을 섞어 SHA-256 앞 16자만 쓴다.
+} // namespace
+
 std::string reporter_tag() {
     DWORD account = 0, size = sizeof(account);
     if (RegGetValueW(HKEY_CURRENT_USER, LR"(Software\Valve\Steam\ActiveProcess)", L"ActiveUser", RRF_RT_REG_DWORD,
@@ -233,6 +235,7 @@ std::string reporter_tag() {
     return hash.substr(0, 16);
 }
 
+namespace {
 struct Report {
     HWND window = nullptr, owner = nullptr, text = nullptr, send = nullptr;
     std::string manager, reporter;
@@ -365,9 +368,10 @@ LRESULT CALLBACK report_procedure(HWND window, UINT message, WPARAM wparam, LPAR
         std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring *>(lparam));
         state.busy = false;
         MessageBoxW(window, text->c_str(), L"버그 신고", MB_OK | (wparam ? MB_ICONINFORMATION : MB_ICONWARNING));
-        if (wparam)
+        if (wparam) {
+            refresh_history();
             DestroyWindow(window);
-        else {
+        } else {
             EnableWindow(state.send, TRUE);
             EnableWindow(state.attach, state.dump.file && state.dump.size <= max_dump_bytes);
             SetWindowTextW(state.send, L"보내기");

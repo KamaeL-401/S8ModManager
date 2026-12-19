@@ -155,5 +155,10 @@ std::expected<void, std::wstring> remove_mod(const std::filesystem::path &game, 
 // The 「버그 신고」 window: the player writes what happened, sees the masked logs, and sends them as a
 // GitHub issue through our relay (tools/bug-report-worker); no login is needed.
 void open_report(HWND owner);
+std::string reporter_tag();
+void start_history(HWND button);
+void refresh_history();
+void set_history_button(HWND button);
+void open_history(HWND owner, HMODULE module);
 
 } // namespace s8::updater
