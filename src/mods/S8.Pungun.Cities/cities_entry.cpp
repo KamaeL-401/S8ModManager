@@ -7,6 +7,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#include <MinHook.h>
+#include <mutex>
 
 #include <array>
 #include <cstdint>
@@ -61,6 +63,64 @@ bool bytes_equal(std::uintptr_t address, const std::uint8_t* expected, std::size
         && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(address), current.data(), size,
                &copied)
         && copied == size && std::memcmp(current.data(), expected, size) == 0;
+}
+
+// 통합치트 1.17은 목표량 계산 중 1~51번 전용 자료를 조회하고 내부 계산 뒤에도
+// 다시 읽는다. 호출부는 게임 수요와 (목표량 - 보유량) 중 큰 값을 쓴다.
+using TransportTarget = std::int32_t (*)(void*, void*, const std::uint8_t*, void*);
+TransportTarget original_transport_target = nullptr;
+
+std::int32_t city_transport_target(void* context, void* game, const std::uint8_t* city, void* details) {
+    if (city && city[8] > 51) {
+        static std::once_flag first;
+        std::call_once(first, [city] {
+            write_log("통합치트 수송 목표량 계산 전에 추가 도시 제외. 첫 도시 " + std::to_string(city[8]));
+        });
+        return 0;
+    }
+    return original_transport_target(context, game, city, details);
+}
+
+void install_transport_guard(std::uintptr_t module) {
+    // 수송 목표량 호출부, 함수 입구, 도시 조회와 번호 제한이 모두 일치할 때만 연결한다.
+    constexpr std::uint8_t caller[]{0xe8,0xad,0x0c,0,0,0x4c,0x8b,0xc6,0x89,0x84,0x24,0x98,0,0,0};
+    constexpr std::uint8_t entry[]{0x48,0x89,0x5c,0x24,0x10,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57};
+    constexpr std::uint8_t lookup[]{0x4c,0x8b,0xc6,0x49,0x8b,0xd4,0x48,0x8b,0xcd,0xe8,0x3a,0xdf,0xff,0xff};
+    constexpr std::uint8_t limit[]{0x41,0x8a,0x40,0x08,0xfe,0xc8,0x3c,0x32,0x0f,0x87,0xec,0,0,0};
+    const auto started = GetTickCount64();
+    do {
+        for (const auto offset : {0x17A7577, 0x1458751, 0x17A6190, 0x17A728B, 0x17AF1B3}) {
+            const auto* site = reinterpret_cast<const std::uint8_t*>(module + offset);
+            if (*site != 0xe8 && *site != 0xe9)
+                continue;
+            std::int32_t relative;
+            std::memcpy(&relative, site + 1, sizeof(relative));
+            MEMORY_BASIC_INFORMATION page{};
+            if (!VirtualQuery(reinterpret_cast<void*>(module + offset + 5 + relative), &page, sizeof(page))
+                || page.Type != MEM_PRIVATE)
+                continue;
+            const auto base = reinterpret_cast<std::uintptr_t>(page.AllocationBase);
+            constexpr auto target_offset = 0x1235F0;
+            if (!bytes_equal(base + 0x12293E, caller, sizeof(caller))
+                || !bytes_equal(base + target_offset, entry, sizeof(entry))
+                || !bytes_equal(base + 0x123644, lookup, sizeof(lookup))
+                || !bytes_equal(base + 0x1215A0, limit, sizeof(limit)))
+                continue;
+            auto* target = reinterpret_cast<void*>(base + target_offset);
+            const auto init = MH_Initialize();
+            if ((init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED)
+                || MH_CreateHook(target, reinterpret_cast<void*>(&city_transport_target),
+                    reinterpret_cast<void**>(&original_transport_target)) != MH_OK
+                || MH_EnableHook(target) != MH_OK) {
+                write_log("통합치트 수송 목표량 보호 연결 실패");
+                return;
+            }
+            write_log("통합치트 수송 목표량 보호 연결 완료");
+            return;
+        }
+        Sleep(250);
+    } while (GetTickCount64() - started < 60000);
+    write_log("통합치트 수송 연결을 찾지 못했습니다. 옵션이 꺼져 있거나 지원하지 않는 판입니다.");
 }
 
 DWORD WINAPI prepare_city_materials(void*) {
@@ -143,6 +203,9 @@ DWORD WINAPI watch_game(void*) {
     wchar_t image[MAX_PATH]{};
     GetModuleFileNameW(nullptr, image, MAX_PATH);
     cities::install_city_music(module, std::move(music), std::filesystem::path(image).parent_path(), write_log);
+    if (!signboards.empty() && std::filesystem::is_regular_file(
+            std::filesystem::path(image).parent_path() / L"HID.dll", mode_error))
+        install_transport_guard(module);
     return 0;
 }
 
