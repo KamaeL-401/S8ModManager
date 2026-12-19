@@ -17,7 +17,7 @@ struct MapController {
 enum TravelCommand { SelectCity, HomeCity, GateCity, Stop, Enter, Pause, HasCity, Walking, Requests, GameWindow, Follow,
                      TravellerId, ChosenId, EnableDistanceFare, QuoteDistanceFare, FareHudChange,
                      Rush, // 걷는 중이면 남은 길을 빨리 감고 1, 아니면 0.
-                     ReleaseGraphics, SetUltraZoom }; // 지도 종료 시 장면의 D3D 참조만 해제. 도착 정보는 유지한다.
+                     ReleaseGraphics, SetUltraZoom, SetMapAspect }; // 지도 종료 시 장면의 D3D 참조만 해제. 도착 정보는 유지한다.
 enum TravelPlace { RiderPlace, TargetPlace, MiniPlace, MovingPlace, FirstSpotPlace = 200, FirstTravellerPlace = 300 }; // MovingPlace: 움직이는 동안만 보인다
 using StartControlledMap = bool (*)(int,int,const MapController*);
 using PollControlledMap = int (*)();

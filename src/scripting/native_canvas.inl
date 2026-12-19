@@ -731,8 +731,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     if (!data || bytes < 2 * sizeof(wchar_t) || bytes % sizeof(wchar_t) ||
         static_cast<const wchar_t *>(data)[bytes / sizeof(wchar_t) - 1])
       return -1;
-    // 예전 호출의 대상 1은 기본 품질, 2~4는 하·중·최상이다.
-    if (target > 4) return -1;
+    // 예전 호출의 대상 1은 기본 품질, 2~5는 하·중·상·최상이다.
+    if (target > 5) return -1;
     const auto grade = target == 1 ? map_view_detail::Grade::Medium : static_cast<map_view_detail::Grade>(target - 2);
     request_map_prepare(std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t) - 1), grade);
     return 0;

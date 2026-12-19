@@ -206,6 +206,7 @@ public static class AiProfile
     private static readonly string[] Levels = ["기본", "어려움", "극악"];
     private static readonly string[] ItemChoices = ["단계 따름", "끔", "켬"];
     private static readonly string[] Refused = ["사용 불가"];
+    private static readonly string[] ByCheat = ["통합치트가 처리 중"];
     private const string Follow = "단계 따름";
 
     // Code items the native side refused this session: their sites belong to another mod.
@@ -326,7 +327,11 @@ public static class AiProfile
                 "아래 행은 「단계 따름」이면 이 단계를 따르고, 따로 고르면 그 값을 씁니다.\n고르는 즉시 적용됩니다.",
                 Levels, LevelOf(saved)),
         };
-        rows.AddRange(Items.Select((item, index) => refused.Contains(item.Key)
+        rows.AddRange(Items.Select((item, index) => refused.Contains(item.Key) && HidAi.Handles(gameDirectory, item.Policy)
+            ? new OptionRow(FirstItemRow + index, item.Label, item.Description +
+                "\n\n지금: 통합치트가 같은 기능을 처리하고 있습니다. 세부 조건은 통합치트를 따릅니다.\n" +
+                "우리 것을 쓰려면 아래 「치트의 공유 인공지능 기능」을 「중복 방지」로 바꾸고 게임을 다시 켜 주세요.", ByCheat)
+            : refused.Contains(item.Key)
             ? new OptionRow(FirstItemRow + index, item.Label, item.Description +
                 "\n\n지금은 쓸 수 없습니다. 다른 모드(hid.dll 등)가 같은 자리를 이미 고쳤습니다.\n" +
                 "그쪽의 같은 기능을 끄고 게임을 다시 켜 주세요.", Refused)

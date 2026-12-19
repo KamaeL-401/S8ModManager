@@ -191,7 +191,9 @@ SamplerState clampSurface : register(s1);
 struct ReflectionHit { float4 radiance : SV_Target0; float distance : SV_Target1; };
 ReflectionHit screenReflection(Screen i) {
     ReflectionHit result=(ReflectionHit)0;
-    int3 pixel=int3(i.pos.xy*2,0);
+    uint fullWidth,fullHeight;
+    sceneDepth.GetDimensions(fullWidth,fullHeight);
+    int3 pixel=int3(min(i.pos.xy*2,float2(fullWidth,fullHeight)-1),0);
     if (riverMaterial.Load(pixel).a<.5) return result;
     float2 oct=waterNormal.Load(pixel).xy*2-1;
     float3 n=float3(oct,1-abs(oct.x)-abs(oct.y));
@@ -228,6 +230,11 @@ ReflectionHit screenReflection(Screen i) {
 Texture2D<float4> heightFogMask : register(t6);
 Texture3D<float4> opticalProfile : register(t7);
 cbuffer FogParameters : register(b3) { float4 fogParams[74]; };
+#ifdef MAP_SUN
+cbuffer Sun : register(b4) { float4 sunRows[3]; float4 sunTexel; }; // 한 점의 크기, 깊이 여유
+Texture2D<float> sunMap : register(t8);
+SamplerComparisonState sunCompare : register(s2);
+#endif
 float4 heightFog(Screen i) : SV_Target {
     int3 pixel=int3(i.pos.xy,0);
     float4 w=mul(clipToCampaign,float4(i.clip.xy,sceneDepth.Load(pixel),1));
@@ -239,7 +246,9 @@ float4 heightFog(Screen i) : SV_Target {
     // 정사영에서 빛 방향의 거리를 화면 좌표와 깊이로 한 번에 변환한다.
     float depth=sceneDepth.Load(pixel);
     float3 toward=mul(viewProjection,float4(normalize(float3(.78,.22,.62)),0)).xyz;
-    float2 pixels=toward.xy*float2(1920,-1080);
+    uint width,height;
+    sceneDepth.GetDimensions(width,height);
+    float2 pixels=toward.xy*float2(width,-float(height))*.5;
     float footprint=1/max(1,length(pixels));
     float bias=max(.004,.75*footprint);
     float jitter=frac(52.982*frac(dot(i.pos.xy,float2(.06711,.00584))));
@@ -248,7 +257,7 @@ float4 heightFog(Screen i) : SV_Target {
         float t=(k+.45+jitter*.55)/24;
         float distance=footprint+1.65*t*t;
         int2 q=int2(i.pos.xy+pixels*distance);
-        if(any(q<0)||any(q>=int2(3840,2160)))break;
+        if(any(q<0)||any(q>=int2(width,height)))break;
         float gap=(depth+toward.z*distance-sceneDepth.Load(int3(q,0)))*length(clipToCampaign._m02_m12_m22);
         if(gap>bias && gap<1.6) {
             shadow=max(shadow,(1-smoothstep(.85,1.65,distance))*smoothstep(bias,bias*2.2,gap));
@@ -256,6 +265,15 @@ float4 heightFog(Screen i) : SV_Target {
         }
     }
     color*=1-shadow*float3(.49,.46,.41);
+#endif
+#ifdef MAP_SUN
+    float4 place=float4(w.xyz/w.w,1);
+    float3 cast=float3(dot(sunRows[0],place),dot(sunRows[1],place),dot(sunRows[2],place)-sunTexel.y);
+    float2 spot=cast.xy*float2(.5,-.5)+.5;
+    float lit=0;
+    [unroll] for(int k=0;k<4;k++)
+        lit+=.25*sunMap.SampleCmpLevelZero(sunCompare,spot+sunTexel.x*(float2(k&1,k>>1)*1.5-.75),cast.z);
+    color*=1-(1-lit)*float3(.49,.46,.41);
 #endif
     float mask=heightFogMask.SampleLevel(surfaceSampler,world.xz*fogParams[66].xy+fogParams[66].zw,0).r;
     [unroll] for(uint layer=0;layer<3;++layer) {
@@ -290,6 +308,22 @@ Texture2D<float4> riverPaint : register(t9);
 Texture2D<float4> coastPaint : register(t11);
 Texture2D<float> bottomDepth : register(t12);
 #endif
+// 강가 윤곽(map_river_shore.inl): 음수가 물, 양수가 땅. 칸이 성겨도 꺾이지 않게 3차 곡선으로 읽는다.
+Texture2D<float> shoreField : register(t13);
+Texture2D<float2> waterKinds : register(t14); // 호수, 바다와 가까운 정도
+float shoreAt(float2 world) {
+    float2 p=world*(4096./600)-.5,c=floor(p),f=p-c,g=1-f;
+    float2 w0=g*g*g/6,w1=(4-6*f*f+3*f*f*f)/6,w3=f*f*f/6,w2=1-w0-w1-w3;
+    float2 a=w0+w1,b=w2+w3,p0=(c-.5+w1/a)/4096,p1=(c+1.5+w3/b)/4096;
+    return a.y*(a.x*shoreField.SampleLevel(clampSurface,p0,0)+b.x*shoreField.SampleLevel(clampSurface,float2(p1.x,p0.y),0))+
+           b.y*(a.x*shoreField.SampleLevel(clampSurface,float2(p0.x,p1.y),0)+b.x*shoreField.SampleLevel(clampSurface,p1,0));
+}
+struct DryLand { float4 target[6] : SV_Target0; };
+DryLand shoreCut(Screen i) {
+    float4 w=mul(clipToCampaign,float4(i.clip.xy,sceneDepth.Load(int3(i.pos.xy,0)),1));
+    clip(shoreAt(w.xy/w.w));
+    return (DryLand)0;
+}
 float4 composite(Screen i) : SV_Target {
     int2 pixel=int2(i.pos.xy);
     clip(riverMaterial.Load(int3(pixel,0)).a-0.5);
@@ -308,26 +342,25 @@ float4 composite(Screen i) : SV_Target {
     float range=length(float3(clipToCampaign[0][2],clipToCampaign[1][2],clipToCampaign[2][2]));
     float surfaceZ=depth*range;
     float thickness=max(0,.0034/max(1e-8,bottomDepth.Load(int3(pixel,0)))-surfaceZ);
-    float2 oct=waterNormal.Load(int3(pixel,0)).xy*2-1;
-    float3 n=float3(oct,1-abs(oct.x)-abs(oct.y));
-    if(n.z<0)n.xy=(1-abs(n.yx))*sign(n.xy);
-    float3 ray=refract(float3(0,0,-1),normalize(n),1.0/1.333);
-    float2 span=2*float2(length(float3(clipToCampaign[0][0],clipToCampaign[1][0],clipToCampaign[2][0])),
-                         length(float3(clipToCampaign[0][1],clipToCampaign[1][1],clipToCampaign[2][1])));
-    float2 shift=ray.xy*float2(1,-1)*min(thickness,.42)/(max(.25,-ray.z)*span);
-    float2 sampleUV=clamp(screen+shift,2/size,1-2/size);
-    int3 hit=int3(sampleUV*size,0);
-    if(riverMaterial.Load(hit).a<.5 || .0034/max(1e-8,bottomDepth.Load(hit))<=surfaceZ)
-        sampleUV=screen;
-    float3 bed=submergedScene.SampleLevel(clampSurface,sampleUV,0).rgb;
-    float2 paintUV=uv+(sampleUV-screen)*span/600;
-    float4 river=riverPaint.SampleLevel(clampSurface,paintUV,0);
-    float3 sea=coastPaint.SampleLevel(clampSurface,paintUV,0).rgb;
-    float3 pigment=lerp(sea,river.rgb,smoothstep(.015,.22,river.a));
-    float3 tint=sceneLinear(pigment)*direct/exposure.x;
-    float shallow=exp(-thickness*3.5);
-    float3 transmitted=lerp(tint,bed,.46*shallow);
-    light=lerp(light,transmitted,.35+.23*shallow);
+    float bank=shoreAt(world);
+    float inland=smoothstep(-1,-.95,bank);
+    // 바닥이 또렷이 비치면 얼룩져 보여 물빛을 먼저 칠한다. 강은 본래의 남색, 호수는 청록, 바다는 푸른색으로 칠하고 어귀에서 서서히 잇는다.
+    float2 kind=waterKinds.SampleLevel(clampSurface,world/600,0);
+    float lake=smoothstep(.25,.75,kind.x)*(1-inland);
+    float ocean=max(smoothstep(0,.9,kind.y),(1-inland)*(1-lake));
+    float3 tint=sceneLinear(lerp(float3(.13,.40,.42),float3(.17,.38,.52),ocean))*direct/exposure.x;
+    light=lerp(light,tint,.6*max(lake,ocean));
+    // 바닥은 흐린 단계로 옅게만 비춘다. 강은 윤곽까지의 간격, 호수와 바다는 깊이에 따라 물가에서 더 비친다.
+    float near=lerp(exp(-thickness*3),smoothstep(-.85,0,bank),inland);
+    float3 bed=lerp(submergedScene.SampleLevel(clampSurface,screen,2).rgb,
+                    submergedScene.SampleLevel(clampSurface,screen,6).rgb,.7);
+    light=lerp(light,bed,.07+.17*near);
+    // 수면과 지면이 닿을수록 젖은 흙색을 드러내고 깊은 곳은 기존 물색을 유지한다.
+    float edge=(1-smoothstep(0,.04,thickness))*.78*(1-max(inland,lake));
+    // 강에서는 깊이 대신 윤곽까지의 간격으로 섞는다. 멀리서는 화소 폭만큼 넓혀 계단을 없앤다.
+    float soft=max(.16,8*length(float3(clipToCampaign[0][0],clipToCampaign[1][0],clipToCampaign[2][0]))/width);
+    edge=max(edge,1-smoothstep(0,soft,-bank));
+    light=lerp(light,submergedScene.SampleLevel(clampSurface,screen,0).rgb,edge);
 #endif
     // 길이 강과 만나는 자리는 배가 다니는 물길이다. 잔물결로만 옅게 드러낸다.
 #ifdef ROAD_ATLAS
@@ -348,7 +381,7 @@ float4 sceneRadiance(Screen i) : SV_Target {
 float4 downsampleRadiance(Screen i) : SV_Target {
     uint w,h;
     riverLighting.GetDimensions(w,h);
-    return riverLighting.SampleLevel(surfaceSampler,i.pos.xy*2/float2(w,h),0);
+    return riverLighting.SampleLevel(surfaceSampler,min(i.pos.xy*2,float2(w,h)-.5)/float2(w,h),0);
 }
 
 float noise(float2 p) {

@@ -54,6 +54,35 @@ public static partial class HidAi
     public static bool IsOn(string gameDirectory) =>
         ReadKept(KeptOf(gameDirectory)) is { } kept && kept.GetValueOrDefault(SharedKey) != "false";
 
+    // 우리 항목과 같은 자리를 고치는 치트 항목. 모두 켜져 있으면 거절된 우리 항목의 일을 치트가 맡고 있다.
+    private static readonly Dictionary<int, string[]> Counterparts = new()
+    {
+        [1] = ["ai_combat_attack_candidates", "ai_combat_player_exceptions", "ai_combat_refusal_response"],
+        [2] = ["ai_combat_honor_surrender"],
+        [3] = ["ai_combat_vacant_ruler_restriction"],
+        [4] = ["ai_combat_rivalry_safety"],
+        [10] = ["ai_combat_governor_transport_fallback"],
+    };
+
+    public static bool Handles(string gameDirectory, int policy)
+    {
+        string configPath = ConfigOf(gameDirectory);
+        if (!Counterparts.TryGetValue(policy, out var keys) || !File.Exists(configPath))
+            return false;
+        try
+        {
+            // 같은 키가 여러 번 있으면 치트는 마지막 값을 읽는다.
+            var current = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (Match match in Choice().Matches(Bytes.GetString(File.ReadAllBytes(configPath))))
+                current[match.Groups[1].Value.Split('"')[1]] = match.Groups[2].Value;
+            return keys.All(key => current.GetValueOrDefault(key) == "true");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false; // 치트가 파일을 잡고 있으면 확인할 수 없으니 기존 안내를 쓴다.
+        }
+    }
+
     public static void ApplySaved(string gameDirectory, IReadOnlyDictionary<string, string> saved,
         bool? shared = null, bool governorsEnabled = true)
     {

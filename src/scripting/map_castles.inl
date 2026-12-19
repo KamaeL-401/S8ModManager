@@ -6,8 +6,11 @@ struct MapCastles {
   std::array<std::vector<Site>,5> gardens;
   std::vector<ComPtr<ID3D11ShaderResourceView>> colors;
   ComPtr<ID3D11Buffer> vertices,indices,sites;
+  // 그림자용 간소화 판. 지역마다 잘라내기 장식을 뺀 부품을 하나로 잇는다.
+  ComPtr<ID3D11Buffer> shadowVertices,shadowIndices;
+  std::array<std::array<UINT,2>,5> shadows{};
 
-  bool load(ID3D11Device *device,const std::vector<Site>& cities,bool low) {
+  bool load(ID3D11Device *device,const std::vector<Site>& cities,bool low,bool shadow) {
     struct Model { UINT archive,offset,size,vb,ib,parts,buffers,count,material,images[15]; };
     constexpr Model models[]{
       {0x25c0f86b,2310224,4858940,2368,4491416,4858328,3,8,0x19287892,{69039072,68385632,67845024,68904896,43586944,43121792,44693984,69168144}},
@@ -130,15 +133,20 @@ struct MapCastles {
             bc1?DXGI_FORMAT_BC1_UNORM:DXGI_FORMAT_BC7_UNORM,width,1,width==256?7:width==512?8:9))return false;
       }
     }
-    if(low) {
+    const auto fullParts=parts;
+    const auto fullVertices=vb;
+    const auto fullIndices=ib;
+    if(low || shadow) {
       // 성 폭의 약 1/512 단위로 같은 위치를 같은 점에 맞춘다. 재질 경계의
       // 법선과 그림 좌표는 따로 보존하고, 면적이 사라진 장식은 올리지 않는다.
+      // 그림자는 윤곽만 필요해 더 성기게 합친다.
+      const float grid=shadow?24.f:112.f;
       std::vector<UINT> remap(vb.size(),UINT_MAX),indicesLow;
       std::vector<CityTrees::Vertex> verticesLow;
       for(auto &v:vb) {
-        v.x=std::round(v.x*112.f);
-        v.y=std::round(v.y*112.f);
-        v.z=std::round(v.z*112.f);
+        v.x=std::round(v.x*grid);
+        v.y=std::round(v.y*grid);
+        v.z=std::round(v.z*grid);
       }
       UINT original=0;
       for(auto &part:parts) {
@@ -154,7 +162,7 @@ struct MapCastles {
             if(remap[id]==UINT_MAX) {
               remap[id]=static_cast<UINT>(verticesLow.size());
               auto point=vb[id];
-              point.x/=112.f;point.y/=112.f;point.z/=112.f;
+              point.x/=grid;point.y/=grid;point.z/=grid;
               verticesLow.push_back(point);
             }
             indicesLow.push_back(remap[id]);
@@ -166,13 +174,27 @@ struct MapCastles {
       }
       vb.swap(verticesLow);
       ib.swap(indicesLow);
-      log_background(L"전국도 하 성 5종 삼각형 "+std::to_wstring(original/3)+L" → "+std::to_wstring(ib.size()/3));
+      log_background((low?L"전국도 하 성 5종 삼각형 ":L"전국도 그림자 성 5종 삼각형 ")+std::to_wstring(original/3)+L" → "+std::to_wstring(ib.size()/3));
     }
     auto upload=[&](const auto& data,UINT bind,ComPtr<ID3D11Buffer>& buffer) {
       const D3D11_BUFFER_DESC desc{static_cast<UINT>(data.size()*sizeof(data[0])),D3D11_USAGE_IMMUTABLE,bind};
       const D3D11_SUBRESOURCE_DATA source{data.data()};
       return SUCCEEDED(device->CreateBuffer(&desc,&source,&buffer));
     };
+    if(shadow) {
+      std::vector<UINT> joined;
+      for(UINT region=0;region<shadows.size();++region) {
+        const UINT first=static_cast<UINT>(joined.size());
+        for(const auto &part:parts)
+          if(part.region==region && !part.cutout)
+            joined.insert(joined.end(),ib.begin()+part.first,ib.begin()+part.first+part.count);
+        shadows[region]={first,static_cast<UINT>(joined.size())-first};
+      }
+      if(!upload(vb,D3D11_BIND_VERTEX_BUFFER,shadowVertices) || !upload(joined,D3D11_BIND_INDEX_BUFFER,shadowIndices))return false;
+      parts=fullParts;
+      vb=fullVertices;
+      ib=fullIndices;
+    }
     return upload(vb,D3D11_BIND_VERTEX_BUFFER,vertices) && upload(ib,D3D11_BIND_INDEX_BUFFER,indices) &&
            upload(cities,D3D11_BIND_VERTEX_BUFFER,sites);
   }

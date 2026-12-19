@@ -3232,8 +3232,11 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
     war_failure_logged[item] = 0;
   else if (const int reason = static_cast<int>(group.last_result) + 1; war_failure_logged[item] != reason) {
     war_failure_logged[item] = reason;
-    log_trait(L"인공지능 항목 " + std::to_wstring(item) + (enabled ? L" 켜기" : L" 끄기") + L" 실패 " +
-              std::to_wstring(static_cast<int>(group.last_result)));
+    if (on && group.last_result == platform::windows::CodePatchResult::ExpectedBytesMismatch)
+      log_trait(L"인공지능 항목 " + std::to_wstring(item) + L": 다른 모드(통합치트 등)가 먼저 고친 자리라 맡김");
+    else
+      log_trait(L"인공지능 항목 " + std::to_wstring(item) + (enabled ? L" 켜기" : L" 끄기") + L" 실패 " +
+                std::to_wstring(static_cast<int>(group.last_result)));
   }
   if (!done) {
     if (on && group.last_result == platform::windows::CodePatchResult::Busy)

@@ -24,7 +24,7 @@
     <DotNetHostPack Condition="'$(DotNetHostPack)'==''">$(ProgramW6432)\dotnet\packs\Microsoft.NETCore.App.Host.win-x64\10.0.16\runtimes\win-x64\native</DotNetHostPack>
   </PropertyGroup>
   <ItemDefinitionGroup>
-    <ClCompile><AdditionalIncludeDirectories>$(DotNetHostPack);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions></ClCompile>
+    <ClCompile><AdditionalIncludeDirectories>$(IntDir);$(DotNetHostPack);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions></ClCompile>
     <Link><AdditionalDependencies>$(DotNetHostPack)\nethost.lib;Advapi32.lib;bcrypt.lib;d3dcompiler.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -84,6 +84,19 @@
   <ItemGroup>
     <ProjectReference Include="..\platform\windows\S8.MinHook.vcxproj"><Project>{CFD9C034-41D1-4619-8D9C-2539C7F19F4C}</Project></ProjectReference>
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="map_fsr.rc" />
+  </ItemGroup>
+  <Target Name="CompileMapFsr" BeforeTargets="ClCompile"
+          Inputs="map_fsr.hlsl;..\..\third_party\fsr1\ffx_a.h;..\..\third_party\fsr1\ffx_fsr1.h"
+          Outputs="$(IntDir)map_easu.h;$(IntDir)map_rcas.h">
+    <MakeDir Directories="$(IntDir)" />
+    <PropertyGroup>
+      <MapFxc>&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T cs_5_0 /E main</MapFxc>
+    </PropertyGroup>
+    <Exec Command="$(MapFxc) /D UPSCALE=1 /Vn mapEasu /Fh &quot;$(IntDir)map_easu.h&quot; map_fsr.hlsl" />
+    <Exec Command="$(MapFxc) /Vn mapRcas /Fh &quot;$(IntDir)map_rcas.h&quot; map_fsr.hlsl" />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.targets" />
   <!-- Layout: scripts\ holds the JIT host and SDK; scripts\mods\<folder>\mod.json declares each mod. -->

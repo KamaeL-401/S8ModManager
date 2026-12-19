@@ -22,14 +22,21 @@ LRESULT CALLBACK map_view_message(int code, WPARAM wparam, LPARAM lparam) {
 }
 
 struct BattleMapEnvironment;
+struct SunShadow;
 namespace map_view_detail { struct GroundPages; struct MapSectors; }
+#include "map_fsr.inl"
 struct MapViewOutput {
+  MapFsr fsr;
   std::shared_ptr<map_view_detail::MapSectors> sectors;
   std::vector<UINT> forestParents;
   std::shared_ptr<map_view_detail::GroundPages> ground;
   std::filesystem::path zoomCapture;
   UINT zoomFrame{};
   std::shared_ptr<BattleMapEnvironment> environment;
+  std::shared_ptr<SunShadow> sunShadow;
+  // 그림자가 따라갈 원래 그리기: 인자 자리와 원본 자리.
+  struct Cast { UINT slot,source; };
+  std::vector<Cast> casts;
   MapController controller{};
   UINT season{},shot{};
   enum class Weather { Clear, Cloudy, Rain, Downpour, Snow };
@@ -185,20 +192,40 @@ struct MappedFile {
 
 #include "pungun_atlas.inl"
 #include "map_battle_environment.inl"
+#include "map_sun_shadow.inl"
 
 namespace map_view_detail {
 #include "map_city_trees.inl"
 #include "map_castles.inl"
 #include "map_ground_pages.inl"
 #include "map_sectors.inl"
+#include "map_river_bank.inl"
+#include "map_river_shore.inl"
 // 장치만 쓰는 무거운 준비(파일·텍스처·버퍼·전장 환경). 즉시 문맥을 안 쓰므로 일꾼 스레드에서 미리 만들 수 있다.
 // 외출할 때 이것을 주 스레드에서 만들면 2초 넘게 멈췄다(ETW 측정, 12-14).
-enum class Grade { Low, Medium, Ultra };
+enum class Grade { Low, Medium, High, Ultra };
+struct OutputSize { UINT width, height; };
+
+OutputSize map_render_size(Grade grade,OutputSize display) {
+  // 상은 세로 1080까지, 최상은 출력 크기까지. 초광폭에서 상이 최상보다 무거워지지 않게 한다.
+  constexpr UINT budget=2560u*1440u;
+  const double pixels=double(display.width)*display.height;
+  UINT height=display.height;
+  if (pixels>budget)
+    height=static_cast<UINT>(display.height*std::sqrt(budget/pixels));
+  if (grade==Grade::High)height=(std::min)(height,1080u);
+  if (height==display.height)return display;
+  const UINT width=(std::max)(1u,(display.width*height+display.height/2)/display.height);
+  return {(std::min)(width,budget/height),height};
+}
+
 std::atomic<Grade> selected_grade{Grade::Medium};
+std::atomic<OutputSize> output_size{OutputSize{}};
 struct MapAssets {
   std::vector<MapCastles::Site> cities;
   std::vector<UINT> cityKinds;
   std::vector<bool> cityDraws;
+  OutputSize display{1920,1080};
   Grade grade=Grade::Medium;
   UINT width=1920,height=1080,treeCount{},rockCount{};
   std::shared_ptr<MapSectors> sectors;
@@ -217,6 +244,7 @@ struct MapAssets {
   float low[2]{FLT_MAX, FLT_MAX}, high[2]{-FLT_MAX, -FLT_MAX}, average_height{};
   ComPtr<ID3D11Buffer> vertex_buffer, index_buffer, instance_buffer;
   std::shared_ptr<BattleMapEnvironment> environment;
+  std::shared_ptr<SunShadow> sunShadow;
 };
 
 // 0 이면 성공, 아니면 실패한 단계 번호(start_map_view 와 같은 번호).
@@ -248,12 +276,24 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
     return 15;
   if (header.version >= 2) {
     if(header.version==6 && header.materials==83)assets.grade=selected_grade.load();
-    assets.width=assets.grade==Grade::Ultra?3840:1920;
-    assets.height=assets.width*9/16;
+    if(assets.grade>=Grade::High) {
+      const auto size=output_size.load();
+      if(!size.width || !size.height)return 14;
+      assets.display=size;
+      const auto render=map_render_size(assets.grade,size);
+      assets.width=render.width;
+      assets.height=render.height;
+    }
     assets.environment=std::make_shared<BattleMapEnvironment>();
+    assets.environment->ultra=assets.grade>=Grade::High;
     assets.environment->renderWidth=assets.width;
     assets.environment->renderHeight=assets.height;
     if (!assets.environment->load(device,std::filesystem::path(path).parent_path())) return 14;
+    if (assets.grade==Grade::Medium) {
+      assets.sunShadow=std::make_shared<SunShadow>();
+      // 예전 풍운에는 그림자 셰이더가 없다. 그때는 그림자 없이 그린다.
+      if (!assets.sunShadow->create(device,std::filesystem::path(path).parent_path())) assets.sunShadow.reset();
+    }
   }
 
   auto &textures = assets.textures;
@@ -341,7 +381,7 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
   const bool cityMap=header.version==6 && header.materials==83 && assets.environment;
   // 두 관문 모두 처마와 난간의 빈 부분이 색상 그림의 알파에 들어 있다.
   if(cityMap)assets.materials[75].alpha=assets.materials[79].alpha=1;
-  if(assets.grade==Grade::Ultra && sources.size()<2)return 7;
+  if(assets.grade>=Grade::High && sources.size()<2)return 7;
   bool has_leaves = false;
   for (const auto &material : assets.materials) {
     if (material.texture >= static_cast<int>(header.textures) || material.detail >= static_cast<int>(header.textures))
@@ -428,7 +468,7 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
     MappedFile roads((std::filesystem::path(path).parent_path().parent_path()/L"travel"/L"roads.bin").c_str());
     std::vector<RidgeSector> ridges;
     auto counts=balance_forest(grouped,assets.draws,roads.data,roads.size,
-                                assets.grade==Grade::Ultra && (cancelled || starting_map)?&ridges:nullptr);
+                                assets.grade>=Grade::High && (cancelled || starting_map)?&ridges:nullptr);
     std::array<std::vector<Transform>,18> groups;
     for (UINT i=0;i<header.draws;++i) {
       const auto &draw=assets.draws[i];
@@ -519,11 +559,23 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
   auto &vertex_buffer = assets.vertex_buffer, &index_buffer = assets.index_buffer, &instance_buffer = assets.instance_buffer;
   UINT firstVertex=0, firstIndex=0, endIndex=header.indices;
   std::vector<Transform> fixed;
+  std::unordered_map<unsigned,river_shore::Corner> river_edge;
   if ((assets.ground || assets.grade!=Grade::Medium) && !assets.forests.empty() && (cancelled || starting_map)) {
     auto sectors=std::make_shared<MapSectors>();
     if(!sectors->prepare(device,assets.draws,assets.bounds,assets.forests,grouped,vertices,indices,header.vertices,
                          assets.grade==Grade::Low))
       return 8;
+    if(assets.grade>=Grade::High) {
+      const auto changed=river_bank::soften(assets.draws,assets.materials,sectors->blocks,vertices,indices,header.vertices);
+      log_background(L"전국도 강둑 높이 보정 "+std::to_wstring(changed)+L"개");
+      if(assets.environment->shoreCut) {
+        const auto began=GetTickCount64();
+        auto shore=river_shore::build(assets.draws,assets.materials,sectors->blocks,vertices,indices,header.vertices);
+        if(shore.field.empty() || !assets.environment->loadShore(device,shore.field.data(),river_shore::side,shore.kinds.data(),river_shore::lakeSide))return 14;
+        log_background(L"전국도 강가 윤곽 "+std::to_wstring(GetTickCount64()-began)+L"ms, 맞춘 정점 "+std::to_wstring(shore.adjusted)+L"개");
+        river_edge=std::move(shore.moved);
+      }
+    }
     firstVertex=header.vertices;
     firstIndex=header.indices;
     endIndex=0;
@@ -558,11 +610,19 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
       assets.ground->source=std::move(fresh);
     }
   }
+  // 파일은 읽기 전용으로 열려 있어 옮긴 강 면 정점은 올리기 직전의 사본에 적는다.
+  const std::byte *vertex_source=vertices+firstVertex*24ull;
+  std::vector<std::byte> widened;
+  if(!river_edge.empty()) {
+    widened.assign(vertex_source,vertices+vertex_bytes);
+    for(const auto &[index,p]:river_edge)std::memcpy(widened.data()+(index-firstVertex)*24ull,&p,sizeof p);
+    vertex_source=widened.data();
+  }
   const D3D11_BUFFER_DESC vertex_desc{static_cast<UINT>(vertex_bytes-firstVertex*24ull), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
   const D3D11_BUFFER_DESC index_desc{(endIndex-firstIndex)*4, D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
   const D3D11_BUFFER_DESC instance_desc{static_cast<UINT>(fixed.empty()?instance_bytes:fixed.size()*48), D3D11_USAGE_IMMUTABLE,
                                         D3D11_BIND_VERTEX_BUFFER};
-  const D3D11_SUBRESOURCE_DATA vertex_data{vertices+firstVertex*24ull}, index_data{indices+firstIndex*4ull},
+  const D3D11_SUBRESOURCE_DATA vertex_data{vertex_source}, index_data{indices+firstIndex*4ull},
       instance_data{fixed.empty()?(grouped.empty()?static_cast<const void *>(instances):grouped.data()):fixed.data()};
   if (FAILED(device->CreateBuffer(&vertex_desc, &vertex_data, &vertex_buffer)) ||
       FAILED(device->CreateBuffer(&index_desc, &index_data, &index_buffer)) ||
@@ -724,6 +784,12 @@ void prepare_map_in_background(ComPtr<ID3D11Device> device, std::wstring path) {
 
 // Present 훅에서 부른다: 부탁이 있으면 게임 장치로 일꾼 스레드를 띄운다.
 void kick_map_prepare(IDXGISwapChain *chain) {
+  // 창의 테두리나 바탕 화면 크기 대신 실제 출력 버퍼의 두 축을 한 쌍으로 전달한다.
+  if (map_view_detail::selected_grade.load()>=map_view_detail::Grade::High) {
+    DXGI_SWAP_CHAIN_DESC desc{};
+    if (SUCCEEDED(chain->GetDesc(&desc)) && desc.BufferDesc.Width && desc.BufferDesc.Height)
+      map_view_detail::output_size.store({desc.BufferDesc.Width,desc.BufferDesc.Height});
+  }
   if (!prepared_map.pending.load(std::memory_order_acquire))
     return;
   ComPtr<ID3D11Device> device;
@@ -780,6 +846,10 @@ std::shared_ptr<map_view_detail::MapAssets> take_prepared_map(ID3D11Device *devi
   lock.unlock();
   if (!ready || ready->path != path || ready->grade!=map_view_detail::selected_grade.load())
     return nullptr;
+  if (ready->grade>=map_view_detail::Grade::High) {
+    const auto size=map_view_detail::output_size.load();
+    if (ready->display.width!=size.width || ready->display.height!=size.height)return nullptr;
+  }
   WIN32_FILE_ATTRIBUTE_DATA info{};
   if (!GetFileAttributesExW(path, GetFileExInfoStandard, &info) ||
       CompareFileTime(&info.ftLastWriteTime, &ready->modified) != 0 ||
@@ -869,7 +939,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       constants.flags[0]=2.f+material.texture;
     constants.flags[1] = material.detail >= 0 ? 1.0f : 0.0f;
     constants.flags[2] = material.alpha != 0 ? 1.0f : 0.0f;
-    constants.flags[3] = assets->grade==Grade::Ultra ? 2.f : output->environment ? 1.f : 0.f;
+    constants.flags[3] = assets->grade>=Grade::High ? 2.f : output->environment ? 1.f : 0.f;
     states[i].coast = output->environment && material.blend == 8;
     states[i].water = output->environment && (material.blend == 7 || material.blend == 8);
     if (material.texture >= 0)
@@ -1001,7 +1071,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   if (starting_map && output->environment) {
     auto *world=native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8),0);
     const unsigned month=native_field<std::uint8_t>(world,0x72D2);
-    output->season=((month+9)%12)/3;
+    output->season=((month+11)%12)/3; // 1~3월 봄, 10~12월 겨울
   }
   if (!assets->forests.empty()) {
     if(!starting_map)output->season=1;
@@ -1059,13 +1129,17 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       }
     }
   }
+  if(starting_map)output->sunShadow=assets->sunShadow;
+  // 그림자는 화면의 나무와 같은 배치를 쓰되 언제나 70삼각형 안팎의 나무 여섯 종으로 그린다.
+  struct Caster { UINT leaf,arguments; };
+  std::vector<Caster> forestCasters,gardenCasters,castleCasters;
   MapCastles castles;
   ComPtr<ID3D11Buffer> gardenBuffer;
   std::vector<Queued> gardenLeaves;
   struct Building { UINT texture,arguments; bool cutout; };
   std::vector<Building> buildings;
   if(starting_map && !assets->cities.empty()) {
-    if(castles.load(device.Get(),assets->cities,assets->grade==Grade::Low)) {
+    if(castles.load(device.Get(),assets->cities,assets->grade==Grade::Low,output->sunShadow!=nullptr)) {
       std::vector<MapCastles::Site> gardens;
       for(UINT j=0;j<assets->cities.size();++j) {
         const auto& p=assets->cities[j];
@@ -1102,11 +1176,80 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       log_background(L"전국도 전장 성 5종 적용 · 67개 도시");
     } else log_background(L"전국도 전장 성 적재 실패 · 기존 성 유지");
   }
+  if(output->sunShadow) {
+    auto cast=[&](UINT source,UINT leaf,UINT first,UINT count,std::vector<Caster> &list) {
+      const UINT slot=static_cast<UINT>(output->arguments.size());
+      const auto original=output->arguments[source];
+      list.push_back({leaf,slot*20});
+      output->arguments.push_back({count,original[1],first,0,original[4]});
+      auto box=output->bounds[source];
+      // 숲은 구역을 올린 자리를 따라가야 한다. 성은 화면 밖에서도 그림자가 닿는 만큼 더 그린다.
+      if(&list==&forestCasters)output->casts.push_back({slot,source});
+      else {box[0]-=1.5f;box[1]-=.5f;}
+      output->bounds.push_back(box);
+    };
+    auto trunks=[&](const std::vector<Queued> &from,std::vector<Caster> &to) {
+      for(const auto &draw:from) {
+        const UINT season=draw.material/18,k=draw.material%18;
+        if(season!=output->season || (k>=6 && k%2))continue; // 줄기와 잎은 한 번만
+        const UINT light=k<6?k:k/2%3;
+        cast(draw.arguments/20,light,trees[0].parts[light].index,trees[0].parts[light].count,to);
+      }
+    };
+    trunks(cityLeaves,forestCasters);
+    trunks(gardenLeaves,gardenCasters);
+    for(size_t k=0;k<buildings.size();++k) {
+      const UINT source=buildings[k].arguments/20,city=output->arguments[source][4];
+      if(std::any_of(buildings.begin(),buildings.begin()+k,[&](const auto &b){return output->arguments[b.arguments/20][4]==city;}))continue;
+      const auto [first,count]=castles.shadows[assets->cityKinds[city]];
+      cast(source,0,first,count,castleCasters);
+    }
+  }
   const UINT argument_bytes=static_cast<UINT>(output->arguments.size()*20);
   const D3D11_BUFFER_DESC argument_desc{argument_bytes, D3D11_USAGE_DEFAULT, 0, 0, D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS};
   const D3D11_SUBRESOURCE_DATA argument_data{output->arguments.data()};
   if (FAILED(device->CreateBuffer(&argument_desc, &argument_data, &output->draw_arguments)))
     return 8;
+  if(output->sunShadow) {
+    const auto &sun=*output->sunShadow;
+    constexpr D3D11_VIEWPORT area{0,0,float(SunShadow::side),float(SunShadow::side),0,1};
+    recording->ClearDepthStencilView(sun.write.Get(),D3D11_CLEAR_DEPTH,1,0);
+    recording->OMSetRenderTargets(0,nullptr,sun.write.Get());
+    recording->RSSetViewports(1,&area);
+    recording->RSSetState(sun.raster.Get());
+    recording->VSSetShader(sun.vertex.Get(),nullptr,0);
+    recording->VSSetConstantBuffers(4,1,sun.constants.GetAddressOf());
+    recording->PSSetShader(sun.leaf.Get(),nullptr,0);
+    recording->IASetVertexBuffers(0,1,trees[0].vertices.GetAddressOf(),strides,offsets);
+    recording->IASetIndexBuffer(trees[0].indices.Get(),DXGI_FORMAT_R16_UINT,0);
+    auto draw=[&](const std::vector<Caster> &list) {
+      for(const auto &item:list) {
+        recording->PSSetShaderResources(0,1,trees[output->season].colors[item.leaf].GetAddressOf());
+        recording->DrawIndexedInstancedIndirect(output->draw_arguments.Get(),item.arguments);
+      }
+    };
+    if(output->sectors)recording->IASetVertexBuffers(1,1,output->sectors->pool.GetAddressOf(),strides+1,offsets);
+    draw(forestCasters);
+    if(gardenBuffer) {
+      recording->IASetVertexBuffers(1,1,gardenBuffer.GetAddressOf(),strides+1,offsets);
+      draw(gardenCasters);
+    }
+    if(!castleCasters.empty()) {
+      ID3D11Buffer *const meshes[]{castles.shadowVertices.Get(),castles.sites.Get()};
+      recording->PSSetShader(nullptr,nullptr,0);
+      recording->IASetVertexBuffers(0,2,meshes,strides,offsets);
+      recording->IASetIndexBuffer(castles.shadowIndices.Get(),DXGI_FORMAT_R32_UINT,0);
+      for(const auto &item:castleCasters)
+        recording->DrawIndexedInstancedIndirect(output->draw_arguments.Get(),item.arguments);
+    }
+    recording->IASetVertexBuffers(0,2,buffers,strides,offsets);
+    recording->IASetIndexBuffer(index_buffer.Get(),DXGI_FORMAT_R32_UINT,0);
+    recording->VSSetShader(vertex_shader.Get(),nullptr,0);
+    recording->PSSetShader(pixel_shader.Get(),nullptr,0);
+    recording->RSSetViewports(1,&viewport);
+    recording->RSSetState(raster.Get());
+    recording->OMSetRenderTargets(1,color_view.GetAddressOf(),depth_view.Get());
+  }
   std::uint32_t bound_material = UINT_MAX;
   bool streamed=false;
   auto bindGeometry=[&](bool sector) {
@@ -1218,8 +1361,10 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   }
   if (starting_map) {
     output->controller=*starting_map;
-    if (output->controller.command)
-      output->controller.command(SetUltraZoom, assets->grade==Grade::Ultra);
+    if (output->controller.command) {
+      output->controller.command(SetUltraZoom, assets->grade>=Grade::High);
+      output->controller.command(SetMapAspect, int((assets->display.width<<16)|assets->display.height));
+    }
     // 장수·말·배는 지도 압축 여부와 관계없이 32바이트 정점을 쓴다.
     ComPtr<ID3D11InputLayout> actor_layout;
     if (packed) {
@@ -1274,12 +1419,19 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       recording->DrawIndexedInstancedIndirect(output->draw_arguments.Get(),draw.arguments);
     }
     env.finishRiver(recording.Get(),env.hdrScene.write[0].Get(),depth_read.Get(),env.roadDistance.Get(),sampler.Get(),
-                    assets->grade==Grade::Ultra?textures[0].Get():nullptr,
-                    assets->grade==Grade::Ultra?textures[1].Get():nullptr);
+                    assets->grade>=Grade::High?textures[0].Get():nullptr,
+                    assets->grade>=Grade::High?textures[1].Get():nullptr);
   }
   if (output->environment) {
     auto& env=*output->environment;
-    env.renderAtmosphere(recording.Get(),depth_read.Get(),sampler.Get(),output->camera.Get(),!water.empty());
+    if(output->sunShadow) {
+      const auto &sun=*output->sunShadow;
+      recording->PSSetConstantBuffers(4,1,sun.constants.GetAddressOf());
+      recording->PSSetSamplers(2,1,sun.compare.GetAddressOf());
+    }
+    env.renderAtmosphere(recording.Get(),depth_read.Get(),sampler.Get(),output->camera.Get(),!water.empty(),
+                         output->sunShadow?output->sunShadow->fog.Get():nullptr,
+                         output->sunShadow?output->sunShadow->read.Get():nullptr);
     env.renderAerial(recording.Get(),env.atmosphereScene.write[0].Get(),depth_read.Get(),sampler.Get());
     env.finishHdr(recording.Get(),display_srgb.Get(),depth_read.Get());
   }
@@ -1315,7 +1467,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       prepared_map.next_check = GetTickCount64() + 2000;
     }
   }
-  if(starting_map && assets->grade==Grade::Ultra) {
+  if(starting_map && assets->grade>=Grade::High) {
     // 외출 한 번에 한 번만 선택한다. 전장 효과표의 비, 폭우, 눈을 그대로 사용한다.
     using Weather=MapViewOutput::Weather;
     static std::optional<Weather> previous;
@@ -1370,6 +1522,17 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     }
     previous=weather;
   }
+  const auto display=assets->display;
+  if (display.width>width || display.height>height) {
+    const float dryWeight=output->weather==MapViewOutput::Weather::Snow?.45f:
+                          output->weather==MapViewOutput::Weather::Downpour?.70f:.80f;
+    MapFsr fsr;
+    if (fsr.create(device.Get(),output->image.Get(),output->dryView.Get(),width,height,
+                   display.width,display.height,dryWeight)) {
+      output->fsr=std::move(fsr);
+      log_background(L"전국도 FSR 1.0 출력 "+std::to_wstring(display.width)+L"×"+std::to_wstring(display.height));
+    } else log_background(L"전국도 FSR 1.0 준비 실패 · 기본 확대 사용");
+  }
   output->previous = std::chrono::steady_clock::now();
   map_view_output.store(std::move(output));
   return 0;
@@ -1416,6 +1579,10 @@ void cull_map_view(ID3D11DeviceContext *context, MapViewOutput &output, const fl
     output.done.store(-1);
     return;
   }
+  for(const auto &cast:output.casts) {
+    visible[cast.slot][1]=visible[cast.source][1];
+    visible[cast.slot][4]=visible[cast.source][4];
+  }
   context->UpdateSubresource(output.draw_arguments.Get(), 0, nullptr, visible.data(), 0, 0);
 }
 
@@ -1426,7 +1593,7 @@ void capture_map_frame(ID3D11DeviceContext *ctx,MapViewOutput &output,const std:
   ComPtr<ID3D11Device> device;
   ctx->GetDevice(&device);
   const UINT w=output.environment?output.environment->renderWidth:1920;
-  const UINT h=w*9/16;
+  const UINT h=output.environment?output.environment->renderHeight:1080;
   D3D11_TEXTURE2D_DESC desc{w,h,1,1,DXGI_FORMAT_R8G8B8A8_TYPELESS,{1,0},D3D11_USAGE_STAGING,0,D3D11_CPU_ACCESS_READ};
   ComPtr<ID3D11Texture2D> copy;
   if(FAILED(device->CreateTexture2D(&desc,nullptr,&copy)))return;
@@ -1465,7 +1632,7 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
 
   // 왼쪽 끌기 = 이동, 가운데 끌기 또는 Q·E(돌리기)·R·F(기울이기) = 회전, 휠 = 다가가기.
   constexpr float tangent = 0.3153f; // 세로 시야 35도의 절반
-  constexpr float aspect = 16.0f / 9.0f;
+  const float aspect = output.environment ? float(output.environment->renderWidth)/output.environment->renderHeight : 16.f/9;
   std::int64_t x{}, y{};
   const int wheel = map_view_wheel.exchange(0, std::memory_order_relaxed);
   if(output.controller.frame){
@@ -1499,7 +1666,7 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
         else if(step==last+13)delta=3600;
         else if(step==last+19)delta=600;
         else if(step==last+21)delta=-600;
-        else if(step==last+1 || step==last+18)delta=output.environment && output.environment->renderWidth==3840?-1064:-474;
+        else if(step==last+1 || step==last+18)delta=output.environment && output.environment->ultra?-1064:-474;
       }
     }
     int done=output.controller.frame(constants,static_cast<float>(interval)*1e-6f,
@@ -1560,6 +1727,7 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
       std::memcpy(mapped.pData,constants,sizeof(constants));
       context->Unmap(output.camera.Get(),0);
       if (output.environment && !output.environment->update(context,constants,season,unsigned(output.weather))) {output.done.store(-1);return;}
+      if (output.sunShadow && !output.sunShadow->update(context,constants)) {output.done.store(-1);return;}
       cull_map_view(context,output,constants);
       context->ExecuteCommandList(output.commands.Get(),TRUE);
       if(zoomTest && ++output.zoomFrame%16==0)

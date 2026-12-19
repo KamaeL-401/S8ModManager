@@ -1,6 +1,27 @@
 game::NativePatchGroup ai_formation_equipment_patches{};
 std::uintptr_t ai_formation_equipment_cave = 0;
 
+// 통합치트 1.17 은 같은 자리에 같은 일을 하는 검사(장수·병사·병기가 모두 빈 부대는 145ACB0 으로 건너뜀)를 먼저 건다.
+// 그 코드가 맞을 때만 자리를 맡기고 우리 패치는 넣지 않는다.
+bool ai_formation_equipment_guarded(std::uintptr_t address) {
+  constexpr auto jump = game::native_hex("E9");
+  constexpr auto rest = game::native_hex("90");
+  if (!game::native_bytes_match(address, jump) || !game::native_bytes_match(address + 5, rest))
+    return false;
+  std::int32_t relative;
+  std::memcpy(&relative, reinterpret_cast<const void *>(address + 1), sizeof relative);
+  const std::uintptr_t stub = address + 5 + relative;
+  constexpr auto head = game::native_hex("8BC3488D0CC09C415349BB");
+  constexpr auto checks = game::native_hex("4883BCCD98000000000F852E00000083BCCDC0000000000F85200000004883BCCDB8000000000F8511000000415B9DFF2500000000");
+  std::array<std::byte, 32 + checks.size()> code;
+  std::uintptr_t skip;
+  if (!platform::windows::read_memory(stub, code) ||
+      !platform::windows::read_memory(stub + code.size(), std::as_writable_bytes(std::span(&skip, 1))) ||
+      !std::equal(head.begin(), head.end(), code.begin()) || !std::equal(checks.begin(), checks.end(), code.begin() + 32))
+    return false;
+  return skip == native_ui_module + 0x145ACB0;
+}
+
 bool set_ai_formation_equipment(bool enabled) {
   auto &group = ai_formation_equipment_patches;
   if (!group.count) {
@@ -8,6 +29,11 @@ bool set_ai_formation_equipment(bool enabled) {
       return true;
     constexpr auto original = game::native_hex("8BC3488D0CC0");
     const auto address = native_ui_module + 0x145AC88;
+    if (ai_formation_equipment_guarded(address)) {
+      static std::once_flag noted;
+      std::call_once(noted, [] { log_trait(L"인공지능 군량 맞춤: 빈 부대 검사는 통합치트 것을 씀"); });
+      return true;
+    }
     if (!game::native_bytes_match(address, original)) {
       group.last_result = platform::windows::CodePatchResult::ExpectedBytesMismatch;
       return false;
