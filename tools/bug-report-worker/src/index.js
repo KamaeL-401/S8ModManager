@@ -79,8 +79,28 @@ function mask(text) {
   return text.replace(/([A-Za-z]:\\Users\\)[^\\\r\n]+/gi, "$1<사용자>");
 }
 
+// 신고는 이미 접수됐다. 주소 기록만 재시도하고 그 사이 편집된 본문은 덮어쓰지 않는다.
+async function recordAddress(url, headers, issue, body) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) {
+      await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+      const current = await fetch(url, { headers }).catch(() => null);
+      if (!current?.ok) continue;
+      const latest = (await current.json()).body;
+      if (latest === body) return;
+      if (latest !== issue.body) break;
+    }
+    const result = await fetch(url, {
+      method: "PATCH", headers, body: JSON.stringify({ body }),
+    }).catch(() => null);
+    if (result?.ok) return;
+    if (result && result.status < 500 && result.status !== 429) break;
+  }
+  console.error("신고 주소 기록 실패", issue.number);
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method !== "POST" || url.pathname !== "/report")
       return reply(404, { error: "없는 주소입니다." });
@@ -124,9 +144,13 @@ export default {
     const firstLine = text.split("\n")[0].slice(0, 60);
     const reporter = /^[0-9a-f]{16}$/.test(report.reporter ?? "") ? report.reporter : "";
     let body = `${text}\n\n---\n- 모드매니저: ${manager || "모름"}\n- 신고자 구분 값: ${reporter || "없음"}\n- 설치된 모드: ${mods || "모름"}\n`;
+    let addressOffset;
     for (const log of logs) {
       const name = clip(log?.name, MAX_FIELD) || "로그";
-      body += `\n<details><summary>${name}</summary>\n\n${fence(mask(clip(log?.text, MAX_LOG)))}\n\n</details>\n`;
+      body += `\n<details><summary>${name}</summary>\n\n`;
+      body += fence(mask(clip(log?.text, MAX_LOG)));
+      if (name === "update.log") addressOffset = body.length - "\n````".length;
+      body += "\n\n</details>\n";
     }
 
     const key = attachment ? `reports/${crypto.randomUUID()}.${attachment.extension}` : null;
@@ -138,14 +162,16 @@ export default {
       }
       body += `\n비공개 덤프 접수 번호: ${key.slice(8, key.lastIndexOf("."))}${key.endsWith(".s8rz") ? " (저장 자료 묶음 .s8rz)" : ""}\n`;
     }
-    const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        accept: "application/vnd.github+json",
-        "user-agent": "s8-bug-report-worker",
-        "x-github-api-version": "2022-11-28",
-      },
+    const issues = `https://api.github.com/repos/${env.GITHUB_REPO}/issues`;
+    const headers = {
+      authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      accept: "application/vnd.github+json",
+      "content-type": "application/json",
+      "user-agent": "s8-bug-report-worker",
+      "x-github-api-version": "2022-11-28",
+    };
+    const response = await fetch(issues, {
+      method: "POST", headers,
       body: JSON.stringify({ title: `[버그 신고] ${firstLine}`, body }),
     }).catch(() => null);
     if (!response?.ok) {
@@ -154,6 +180,10 @@ export default {
       return reply(502, { error: "이슈를 올리지 못했습니다. 잠시 뒤에 다시 보내 주십시오." });
     }
     const issue = await response.json();
+    const link = `\n[신고 서버] 이슈 번호: #${issue.number}\n${issue.html_url}`;
+    const offset = addressOffset ?? body.length;
+    const linked = body.slice(0, offset) + link + body.slice(offset);
+    ctx.waitUntil(recordAddress(`${issues}/${issue.number}`, headers, issue, linked));
     return reply(200, { number: issue.number, url: issue.html_url });
   },
 };
