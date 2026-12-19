@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "arrival_stub.h"
 #include "travellers.h"
 #include "../../scripting/map_controller.h"
 #include "../S8.Pungun.Cities/mid_hook.h"
@@ -557,12 +558,6 @@ void depart(Registers& r) noexcept {
         play_music(outing_music);
     }catch(...){log("travel-error",hero,from);}
 }
-// 들어갈지는 지도에서 이미 물었으므로 원본 확인창은 띄우지 않는다.
-using Confirm=int(*)(void*,int,int,int,int,int);
-int confirm(void* text,int x,int y,int a,int b,int c){
-    if(std::exchange(arriving,false))return 1;
-    return reinterpret_cast<Confirm>(base+0x16710)(text,x,y,a,b,c);
-}
 void entered(Registers& r) noexcept {
     paidArrival={};
     arrivalRoll={};
@@ -656,10 +651,11 @@ DWORD WINAPI install(void* self){
         HMODULE pinned=nullptr;
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN|GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
                                reinterpret_cast<LPCWSTR>(self),&pinned))return 0;
-        auto stub=allocate_near(base,16);
+        const auto arrival=arrival_stub(base,reinterpret_cast<uintptr_t>(&arriving));
+        auto stub=allocate_near(base,arrival.size());
         if(!stub)return 0;
-        const auto target=reinterpret_cast<uintptr_t>(&confirm);
-        stub[0]=0x48;stub[1]=0xb8;memcpy(stub+2,&target,8);stub[10]=0xff;stub[11]=0xe0;
+        memcpy(stub,arrival.data(),arrival.size());
+        FlushInstructionCache(GetCurrentProcess(),stub,arrival.size());
         const int jump=int(reinterpret_cast<intptr_t>(stub)-intptr_t(base+0x18271a4));
         unsigned char call[5]{0xe8};memcpy(call+1,&jump,4);
         // 다른 도시의 성문에는 「외출」과 「귀환」이 함께 나온다. 귀환은 외출 지도에서 하므로 단추를 만들지 않는다.
