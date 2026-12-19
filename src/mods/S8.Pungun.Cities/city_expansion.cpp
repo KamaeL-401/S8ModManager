@@ -550,6 +550,18 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
 
     // 원래 바이트를 모두 먼저 본다. 반쯤 넓힌 상태가 가장 위험하므로 하나라도 다르면 그만둔다.
     int mismatched = 0;
+    // 평정 등용 등에서 만드는 장수 목록은 세력 121칸 뒤에 도시별 52칸씩 두 벌이 붙는다.
+    // 추가 도시는 다음 목록이나 객체 뒤를 침범하므로 세력별 등록(176C0D9)으로 바로 간다.
+    constexpr std::uintptr_t roster_site = 0x176C06E;
+    constexpr std::uint8_t roster_original[] = {
+        0x80,0xF9,0x01,0x76,0x06,0x48,0x83,0xC6,0x79,0xEB,0x07,0x48,0x81,0xC6,0xAD,0,0,0};
+    constexpr std::uint8_t roster_patch[] = {
+        0x83,0xFE,ORIGINAL_SLOTS, 0x73,0x66, // 도시 번호가 52 이상이면 176C0D9
+        0x48,0x83,0xC6,0x79,                 // 첫 목록은 121번부터
+        0x80,0xF9,0x01, 0x77,0x04,           // 신분 8·9만 두 번째 목록
+        0x48,0x83,0xC6,ORIGINAL_SLOTS};
+    static_assert(sizeof(roster_patch) == sizeof(roster_original));
+    mismatched += !bytes_match(module + roster_site, roster_original, sizeof(roster_original));
     for (const TableSite& site : TABLE_SITES)
         mismatched += read<std::uint32_t>(module + site.rva) != site.original;
     for (const BoundSite& site : BOUND_SITES)
@@ -615,6 +627,10 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     {
         OtherThreadsPaused pause;
         paused = pause.count();
+        if (!write_code(module + roster_site, roster_patch, sizeof(roster_patch))) {
+            log("평정 장수 목록 경계 적용 실패로 도시 확장을 켜지 않았습니다.");
+            return false;
+        }
         selection_module = module;
         selection_slots = count;
 
