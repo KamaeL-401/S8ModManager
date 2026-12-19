@@ -169,7 +169,7 @@ public sealed partial class TitleMod
         var rows = new List<OptionRow>();
         if (File.Exists(TravelMapPath))
             rows.Add(new OptionRow(TravelQuality, "외출 지도 품질",
-                "【외출 지도 품질】\n하는 지형과 수풀을 간소화합니다. 기본값은 중이며 나무와 성의 그림자를 표시합니다.\n상과 최상은 더 자세한 그림자·날씨와 근접 확대를 지원합니다.\n상은 세로 1080까지, 최상은 화면 비율에 맞춰 약 369만 화소까지 그립니다.\n시작 화면에서만 바꿀 수 있습니다.",
+                "【외출 지도 품질】\n하는 지형과 수풀을 간소화합니다. 기본값은 중이며 나무와 성의 그림자를 표시합니다.\n상과 최상은 더 자세한 그림자·날씨와 근접 확대를 지원합니다.\n상은 세로 1080까지, 최상은 4K까지 화면 해상도 그대로 그립니다.\n시작 화면에서만 바꿀 수 있습니다.",
                 ["하", "중", "상", "최상"], travelGrade));
         for (int index = 0; index < SettingRows.Length; index++)
         {

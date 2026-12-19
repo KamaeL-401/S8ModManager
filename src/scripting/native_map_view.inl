@@ -207,8 +207,8 @@ enum class Grade { Low, Medium, High, Ultra };
 struct OutputSize { UINT width, height; };
 
 OutputSize map_render_size(Grade grade,OutputSize display) {
-  // 상은 세로 1080까지, 최상은 출력 크기까지. 초광폭에서 상이 최상보다 무거워지지 않게 한다.
-  constexpr UINT budget=2560u*1440u;
+  // 상은 세로 1080까지, 최상은 4K 화소 수까지 화면 해상도 그대로. 상의 화소 한도는 초광폭에서 너무 무거워지지 않게 한다.
+  const UINT budget=grade==Grade::Ultra?3840u*2160u:2560u*1440u;
   const double pixels=double(display.width)*display.height;
   UINT height=display.height;
   if (pixels>budget)
