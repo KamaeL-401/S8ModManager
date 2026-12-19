@@ -35,17 +35,19 @@ template <class F> void for_city_officers(void *city, void *force, F &&visit) {
 }
 
 void redeal_work_orders(void *window); // work_research_tab.inl
+bool work_training_open();              // work_research_tab.inl
 
 // 창이 뜬 뒤 지금 맡은 임무(+0xF8)와 단련을 창의 명령 칸에 적고 카드에 다시 나눠 담는다. 창은 AI 제안으로 만들어지고
 // 연구 모드의 대기 명령도 조립 뒤에 들어오므로, 창이 뜨고 몇 틀 뒤에 한다.
 void preload_night_work_orders(void *window) {
   auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
   void *force = native_field<void *>(native_field<std::byte *>(root, 0xE0), 0x18);
-  for_city_officers(night_work->city, force, [](std::byte *officer, int) {
+  const bool trains = work_training_open(); // 닫혔으면 남은 단련 표시는 빈 명령으로 보인다(단련 카드가 없다)
+  for_city_officers(night_work->city, force, [trains](std::byte *officer, int) {
     const auto duty = native_field<std::uint8_t>(officer, 0xF8);
     native_field<std::uint8_t>(officer, 0x351) = duty >= 1 && duty <= 5 ? duty : 0;
     std::uint8_t training = 0;
-    for (std::uint8_t kind = 1; kind <= 5; ++kind)
+    for (std::uint8_t kind = 1; trains && kind <= 5; ++kind)
       if (native_field<std::uint32_t>(officer, 0x320) & (0x100000u << (kind - 1)))
         training = kind;
     native_field<std::uint8_t>(officer, 0x352) = native_field<std::uint8_t>(officer, 0x351) ? 0 : training;
@@ -256,7 +258,30 @@ std::int64_t duty_merit(std::uint64_t id, std::int64_t argument) {
 void council_command_exit(void *state, void *b, void *c, void *d); // council_room_ui.inl
 constexpr std::uint64_t council_right_button_window_ms = 500;
 
+void leave_council_menu_for_work(void *state) {
+  council_command_exit(state, nullptr, nullptr, nullptr);
+  const auto opened = open_night_work();
+  log_trait(std::format(L"야간 평정: 진행 → 임무명령 {}", opened));
+  if (opened != 0)
+    close_council_room();
+}
+
+// 출진 확정(194D3D0)은 부대에 든 장수의 +0x320 비트 1(이번 달 행동 끝)을 켠다. 주인공이 직접 나갔으면 원본 갱신이
+// 이 비트를 보고(1979B77) 「진행」 없이 평정을 끝내 임무명령 창이 빠진다. 그 전에 「진행」과 같은 길로 보낸다.
+bool protagonist_marched_from_council() {
+  if (!council_room->sortie_run)
+    return false;
+  auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  auto *me = root ? native_field<std::byte *>(root, 0xE0) : nullptr;
+  return me && (native_field<std::uint32_t>(me, 0x320) & 2);
+}
+
 bool council_menu_proceed(void *state) {
+  if (protagonist_marched_from_council()) {
+    if (native_ui_session.frames.empty()) // 모드 창이 떠 있으면 닫힐 때까지 기다린다
+      leave_council_menu_for_work(state);
+    return true;
+  }
   void *owner = native_field<void *>(native_field<void *>(native_field<void *>(state, 0x18), 0), 0x60);
   void *bar = owner ? native_field<void *>(owner, 0x10) : nullptr;
   void *button = bar ? native_field<void *>(bar, 0x1B0) : nullptr;
@@ -269,11 +294,7 @@ bool council_menu_proceed(void *state) {
       native_field<std::uint8_t>(line, 0x3D8) = 0;
   if (council_room->right_button_tick && GetTickCount64() - council_room->right_button_tick < council_right_button_window_ms)
     return true; // 오른쪽 단추: 진행하지 않는다
-  council_command_exit(state, nullptr, nullptr, nullptr);
-  const auto opened = open_night_work();
-  log_trait(std::format(L"야간 평정: 진행 → 임무명령 {}", opened));
-  if (opened != 0)
-    close_council_room();
+  leave_council_menu_for_work(state);
   return true;
 }
 
@@ -295,6 +316,8 @@ std::uint64_t council_command_run(void *button, std::uint32_t command, void *c, 
   }
   const auto result = reinterpret_cast<std::uint64_t (*)(void *, std::uint32_t, void *, void *)>(
       council_command_run_hook.original)(button, command, c, d);
+  if (council_room && command == 0x16)
+    council_room->sortie_run = true;
   if (council_room && council_room->command_menu)
     log_trait(std::format(L"야간 평정: 명령 {:#x} 결과 {} 눌림 {}", command, result,
                           button ? native_field<std::uint8_t>(button, 0x1F0) : 255));

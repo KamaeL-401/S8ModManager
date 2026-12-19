@@ -14,9 +14,11 @@ public sealed class CampaignRecord
     public int Start { get; set; } // 연*12 + 월-1
     public List<byte> AttackHelpers { get; set; } = [];
     public List<byte> DefendHelpers { get; set; } = [];
-    // 전역 전 원본 동맹 표 값. (세력 << 8 | 상대) → 값. 끝나면 되돌린다.
+    // 전역이 없었다면 원본 동맹 표에 있을 값. (세력 << 8 | 상대) → 값. 끝나면 되돌린다(CampaignTies).
     public Dictionary<int, byte> SavedAlliances { get; set; } = [];
-    // 전역 전 원작 연합 칸. 세력 → [맹주 번호, 표적 번호, 남은 달]. 끝나면 되돌린다.
+    // 우리가 그 칸에 마지막으로 적은 값. 칸이 이보다 크거나 0 이면 원작이 바꾼 것이다.
+    public Dictionary<int, byte> HeldAlliances { get; set; } = [];
+    // 풍운 1.1.38 까지 쓰던 원작 연합 칸 백업. 세력 → [맹주, 표적, 남은 달]. 한 번 되돌리고 비운다.
     public Dictionary<byte, int[]> SavedCoalitions { get; set; } = [];
 }
 
@@ -41,11 +43,6 @@ public sealed partial class TitleMod
 
     // 세력 기록: +0x1D8 관작 기록(+8 번호), +0x149+상대 번호 동맹 표. 장수 +0x18 이 세력.
     private const int ForceRankOffset = 0x1D8, ForceAllianceOffset = 0x149;
-    // 원작 연합(12-10, 190년 반동탁연합에서 읽음): +0x1C8 맹주 세력 기록(맹주는 자기 자신), +0x1D0 표적 세력 기록,
-    // +0x1C2 남은 달. 세력 표는 root+0x557390+번호*8. 원작 지도가 이 칸으로 「가맹연합」·「표적」·「피표적연합」을 칠한다.
-    private const int ForceTableOffset = 0x557390, CoalitionLeaderOffset = 0x1C8, CoalitionTargetOffset = 0x1D0,
-        CoalitionMonthsOffset = 0x1C2;
-
     private void RegisterCampaign()
     {
         World.MonthChanged += AdvanceCampaigns;
@@ -83,6 +80,7 @@ public sealed partial class TitleMod
         var state = LoadCampaigns();
         var map = ReadCampaignMap();
         int now = MonthIndex(month.Current);
+        ReleaseOldCoalitions(state, now - 1);
         // 밤을 건너뛰어 지난달 출진을 못 넣었으면 지금 넣는다. 원본 행군 줄은 다음 개인·달력 경계에서 돈다.
         if (state.SortieMonth < now - 1 && state.Active.Count > 0)
             QueueCampaignSorties(state, map, now - 1);
@@ -95,7 +93,9 @@ public sealed partial class TitleMod
                 EndCampaign(state, campaign, now, won);
                 continue;
             }
-            KeepCampaignAlliances(campaign, CampaignMonths - (now - campaign.Start));
+            // 원작 달 처리가 곧 1 을 줄인다. 하나 더 적어야 마지막 달까지 동맹이 이어진다.
+            KeepCampaignAlliances(campaign, CampaignMonths - (now - campaign.Start) + 1);
+            CampaignTies.PassMonth(campaign);
         }
         // 밤을 건너뛰어 지난달 인공지능 선포를 못 굴렸으면 지금 굴린다.
         if (state.DeclareMonth < now - 1)
@@ -284,66 +284,13 @@ public sealed partial class TitleMod
         KeepCampaignAlliances(campaign, CampaignMonths);
     }
 
-    // 원군 편 세력과 그 편 당사자를 원본 동맹으로 둔다(원본 원군 후보는 17AF090 이 참인 세력만 받는다).
+    // 원작 연합은 그대로 두고 양쪽 모두 당사자와 각 원군 사이에만 동맹을 맺는다.
     private void KeepCampaignAlliances(CampaignRecord campaign, int months)
     {
-        // 공격 편은 원작 연합(KeepCampaignCoalitions)으로 묶는다. 17AF090 이 같은 연합도 같은 편으로 보고, 동맹까지 맺으면
-        // 지도가 「가맹연합」 대신 「동맹」으로 칠한다(12-10).
-        foreach (byte helper in campaign.DefendHelpers)
+        foreach (byte helper in campaign.AttackHelpers.ToList())
+            SetCampaignAlliance(campaign, campaign.Attacker, helper, months);
+        foreach (byte helper in campaign.DefendHelpers.ToList())
             SetCampaignAlliance(campaign, campaign.Defender, helper, months);
-        KeepCampaignCoalitions(campaign, months);
-    }
-
-    private nint ForceTableRecord(int force)
-    {
-        nint root = ReadPointer(GameCode.ModuleBase + GameRootPointer);
-        return root == 0 || force is < 1 or > 0x78 ? 0 : ReadPointer(root + ForceTableOffset + force * 8);
-    }
-
-    private static int ForceIdOf(nint record) => record == 0 ? 0 : GameCode.Read(record + 8, 1)[0];
-
-    // 전역 동안 공격 편을 원작 연합으로 적는다(맹주=공격 세력, 표적=방어 세력). 원작 연합은 표적 하나를 노리고
-    // 표적 쪽에는 연합 칸이 없다(0x1733F10·0x1733FA0). 방어 편까지 연합으로 적으면 지도가 「플레이어를 노리는 연합」으로
-    // 읽어 색이 틀어졌다(12-10). 방어 편은 동맹(KeepCampaignAlliances)으로만 묶는다.
-    private void KeepCampaignCoalitions(CampaignRecord campaign, int months)
-    {
-        foreach (var (side, leader, target) in new[]
-                 {
-                     (campaign.AttackHelpers.Prepend(campaign.Attacker), campaign.Attacker, campaign.Defender),
-                 })
-        {
-            nint leaderRecord = ForceTableRecord(leader), targetRecord = ForceTableRecord(target);
-            if (leaderRecord == 0 || targetRecord == 0)
-                continue;
-            foreach (byte force in side)
-            {
-                nint record = ForceTableRecord(force);
-                if (record == 0)
-                    continue;
-                if (!campaign.SavedCoalitions.ContainsKey(force))
-                    campaign.SavedCoalitions[force] =
-                    [
-                        ForceIdOf(ReadPointer(record + CoalitionLeaderOffset)), ForceIdOf(ReadPointer(record + CoalitionTargetOffset)),
-                        GameCode.Read(record + CoalitionMonthsOffset, 1)[0],
-                    ];
-                GameCode.Write(record + CoalitionLeaderOffset, BitConverter.GetBytes((long)leaderRecord));
-                GameCode.Write(record + CoalitionTargetOffset, BitConverter.GetBytes((long)targetRecord));
-                GameCode.Write(record + CoalitionMonthsOffset, [(byte)Math.Max(1, months)]);
-            }
-        }
-    }
-
-    private void RestoreCampaignCoalitions(CampaignRecord campaign)
-    {
-        foreach (var (force, saved) in campaign.SavedCoalitions)
-        {
-            nint record = ForceTableRecord(force);
-            if (record == 0)
-                continue;
-            GameCode.Write(record + CoalitionLeaderOffset, BitConverter.GetBytes((long)ForceTableRecord(saved[0])));
-            GameCode.Write(record + CoalitionTargetOffset, BitConverter.GetBytes((long)ForceTableRecord(saved[1])));
-            GameCode.Write(record + CoalitionMonthsOffset, [(byte)saved[2]]);
-        }
     }
 
     private void SetCampaignAlliance(CampaignRecord campaign, byte a, byte b, int months)
@@ -355,18 +302,57 @@ public sealed partial class TitleMod
                 continue;
             nint cell = record + ForceAllianceOffset + to;
             int key = from << 8 | to;
-            if (!campaign.SavedAlliances.ContainsKey(key))
-                campaign.SavedAlliances[key] = GameCode.Read(cell, 1)[0];
-            GameCode.Write(cell, [(byte)Math.Max(months, campaign.SavedAlliances[key])]);
+            if (CampaignTies.Hold(campaign, key, GameCode.Read(cell, 1)[0], months) is not { } value)
+            {
+                ProbeSchemeBattle($"전역 원군 이탈: {ForceName(b)} (원작 외교로 동맹이 끊김)");
+                RemoveCampaignHelper(campaign, b);
+                return;
+            }
+            GameCode.Write(cell, [value]);
         }
+    }
+
+    private void ReleaseCampaignAlliance(CampaignRecord campaign, int key)
+    {
+        nint record = ForceRecord((byte)(key >> 8));
+        nint cell = record + ForceAllianceOffset + (key & 0xFF);
+        if (CampaignTies.Release(campaign, key, record == 0 ? (byte)0 : GameCode.Read(cell, 1)[0]) is { } value && record != 0)
+            GameCode.Write(cell, [value]);
+    }
+
+    // 예전 판이 원작 연합 칸에 적어 둔 전역을 걷는다. +0x1C8 맹주 기록, +0x1D0 표적 기록, +0x1C2 남은 달.
+    // month 는 원작 달 처리를 마친 마지막 달.
+    private bool ReleaseOldCoalitions(CampaignState state, int month)
+    {
+        var old = state.Active.Where(c => c.SavedCoalitions.Count > 0).ToList();
+        if (old.Count == 0)
+            return false;
+        nint root = ReadPointer(GameCode.ModuleBase + GameRootPointer);
+        nint Record(int force) => root == 0 || force is < 1 or > 0x78 ? 0 : ReadPointer(root + 0x557390 + force * 8);
+        int Id(nint at) => ReadPointer(at) is var record and not 0 ? GameCode.Read(record + 8, 1)[0] : 0;
+        var alive = ReadCampaignMap().Select(c => c.Force).ToHashSet();
+        foreach (var campaign in old)
+        {
+            foreach (var (force, back) in CampaignTies.OldCoalitions(campaign, Math.Max(0, month - campaign.Start), alive,
+                         f => Record(f) is var r and not 0 ? (Id(r + 0x1C8), Id(r + 0x1D0)) : (0, 0)))
+            {
+                nint record = Record(force);
+                GameCode.Write(record + 0x1C8, BitConverter.GetBytes((long)Record(back[0])));
+                GameCode.Write(record + 0x1D0, BitConverter.GetBytes((long)Record(back[1])));
+                GameCode.Write(record + 0x1C2, [(byte)back[2]]);
+                ProbeSchemeBattle($"예전 전역 연합 정리: {ForceName(force)} → 맹주 {back[0]} 표적 {back[1]} 남은 달 {back[2]}");
+            }
+            campaign.SavedCoalitions.Clear();
+            // 연합 대신 동맹으로 묶는다(공격 편은 연합 칸만 있었다).
+            KeepCampaignAlliances(campaign, Math.Max(1, CampaignMonths - (month - campaign.Start)));
+        }
+        return true;
     }
 
     private void EndCampaign(CampaignState state, CampaignRecord campaign, int now, bool attackerWon)
     {
-        foreach (var (key, value) in campaign.SavedAlliances)
-            if (ForceRecord((byte)(key >> 8)) is var record and not 0)
-                GameCode.Write(record + ForceAllianceOffset + (key & 0xFF), [value]);
-        RestoreCampaignCoalitions(campaign);
+        foreach (int key in campaign.SavedAlliances.Keys.ToList())
+            ReleaseCampaignAlliance(campaign, key);
         state.Active.Remove(campaign);
         state.LastEnded[campaign.Attacker] = now;
         string region = RegionName(campaign.Region);
@@ -399,6 +385,8 @@ public sealed partial class TitleMod
         if (World.SessionId == 0 || World.PlayerReadyPlace != PlayerReadyPlace.City)
             return;
         var state = LoadCampaigns();
+        if (World.Date is { } today && ReleaseOldCoalitions(state, MonthIndex(today)))
+            SaveCampaigns(state);
         if (state.PendingNotices.Count == 0 && state.PendingCampMaps.Count == 0)
             return;
         var notices = state.PendingNotices.ToList();
@@ -461,7 +449,7 @@ public sealed partial class TitleMod
         });
     }
 
-    // 진영 지도(12-10 결정 1): 두 편은 원작 연합 칸(KeepCampaignCoalitions)으로 원작 지도가 칠한다. 노란 깃발은 전역 지방
+    // 진영 명단은 전역 기록에서 읽고 지도 색은 원작 외교 관계를 따른다. 노란 깃발은 전역 지방
     // 도시에만 꽂는다(12-10 사용자 지시). 알림이 닫힌 뒤 지도를 연다(평정실에서는 둘이 차례대로 쌓이지 않았다).
     private void ShowCampaignCamps(CampaignRecord campaign, bool overCouncilMenu, System.Action? done = null)
     {

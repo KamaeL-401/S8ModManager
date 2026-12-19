@@ -35,6 +35,7 @@ struct CouncilRoomView {
   // 야간 평정: 방이 불러와지면 원본 명령 메뉴(상태 3 의 원본 들어옴·갱신·나감)를 돌린다.
   bool command_menu = false, menu_entered = false, menu_exited = false;
   bool sortie_allowed = false; // 전역 중인 도시: 출진·모의 출진을 막지 않는다(외교는 그대로 막음)
+  bool sortie_run = false; // 이 방에서 출진 명령을 골랐다
   std::uint64_t right_button_tick = 0;
   void *command_state = nullptr;
   std::uintptr_t original_enter = 0, original_update = 0, original_exit = 0;
@@ -43,6 +44,7 @@ struct CouncilRoomView {
 std::shared_ptr<CouncilRoomView> council_room;
 HWND city_return_exit_window = nullptr;
 
+bool allow_night_council_sortie(); // council_plot_menu.inl
 bool council_exit_requested() { return council_room && council_room->exit_game; }
 
 void close_council_dialog_for_exit() {

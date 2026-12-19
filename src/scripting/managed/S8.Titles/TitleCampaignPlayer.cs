@@ -160,6 +160,9 @@ public sealed partial class TitleMod
                 var latest = LoadCampaigns();
                 StartCampaign(latest, ReadCampaignMap(), force, defender, region, now, accepted);
                 SaveCampaigns(latest);
+                // 선포 세력은 그 평정에서 바로 출진할 수 있다(12-20). 출진 허용은 방을 열 때 정해지므로 다시 청한다.
+                if (nightCouncilOpen && ProtagonistCampaignCity())
+                    CouncilRoomScene.OpenWithCommands(allowSortie: true);
                 ProbeSchemeBattle($"전역 선포(플레이어): {ForceName(force)} → {ForceName(defender)} {RegionName(region)}");
                 ShowCampaignCamps(latest.Active[^1], overCouncilMenu: true); // 평정실에서 바로 진영을 보인다
                 RequestCampaignNotices();

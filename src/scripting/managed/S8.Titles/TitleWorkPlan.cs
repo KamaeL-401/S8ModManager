@@ -59,7 +59,7 @@ public sealed partial class TitleMod
         return new(values, limits,
             gain => World.ReadCityWorkBalance(cityId, CityWork.Commerce, gain) - salaries,
             gain => World.ReadCityWorkBalance(cityId, CityWork.Farming, gain), orderLimit, rooms, urgent, builds,
-            CityReserveNeeds(cityId));
+            CityReserveNeeds(cityId), World.IsTrainingOpen());
     }
 
     private IReadOnlyList<CityWork> CityReserveNeeds(ushort cityId)

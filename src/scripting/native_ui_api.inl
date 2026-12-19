@@ -173,6 +173,9 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     const bool opening = operation == Operation::OpenCouncilRoom;
     if (target || data || bytes || argument < 0 || argument > (opening ? 7 : 0))
       return -1;
+    // 이미 열린 야간 평정실에 출진 허용(4)을 다시 청하면 그 방에서 푼다. 모드 창이 닫히는 중에도 온다.
+    if (opening && (argument & 4) && council_room_active())
+      return allow_night_council_sortie() ? 0 : -8;
     if (!session.frames.empty() || opening == council_room_active())
       return -8;
 

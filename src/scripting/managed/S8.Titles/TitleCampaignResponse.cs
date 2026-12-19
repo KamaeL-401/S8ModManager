@@ -124,21 +124,11 @@ public sealed partial class TitleMod
     private bool OriginallyAllied(CampaignRecord campaign, byte force, byte other) =>
         campaign.SavedAlliances.TryGetValue(force << 8 | other, out byte saved) ? saved > 0 : CampaignAllied(force, other);
 
-    // 원군 하나를 전역에서 뺀다. 우리가 걸어 둔 동맹·연합 칸은 전역 전 값으로 돌린다.
+    // 원군 하나를 전역에서 뺀다. 우리가 걸어 둔 동맹 칸은 전역 전 값으로 돌린다.
     private void RemoveCampaignHelper(CampaignRecord campaign, byte helper)
     {
         foreach (int key in campaign.SavedAlliances.Keys.Where(k => (k >> 8) == helper || (k & 0xFF) == helper).ToList())
-        {
-            if (ForceRecord((byte)(key >> 8)) is var record and not 0)
-                GameCode.Write(record + ForceAllianceOffset + (key & 0xFF), [campaign.SavedAlliances[key]]);
-            campaign.SavedAlliances.Remove(key);
-        }
-        if (campaign.SavedCoalitions.Remove(helper, out var saved) && ForceTableRecord(helper) is var table and not 0)
-        {
-            GameCode.Write(table + CoalitionLeaderOffset, BitConverter.GetBytes((long)ForceTableRecord(saved[0])));
-            GameCode.Write(table + CoalitionTargetOffset, BitConverter.GetBytes((long)ForceTableRecord(saved[1])));
-            GameCode.Write(table + CoalitionMonthsOffset, [(byte)saved[2]]);
-        }
+            ReleaseCampaignAlliance(campaign, key);
         campaign.AttackHelpers.Remove(helper);
         campaign.DefendHelpers.Remove(helper);
     }

@@ -115,6 +115,10 @@ void lock_button(CouncilButtonLock &lock, void *button, bool disabled) {
   if (lock.button != button ||
       native_field<const std::uintptr_t *>(button, 0) != lock.methods.data()) {
     release_button_lock(lock);
+    // 잠글 칸이 줄면 같은 단추가 앞자리로 온다. 다른 자리의 사본을 원본으로 알면 켜기가 자신을 끝없이 부른다.
+    for (auto &other : night_button_locks)
+      if (other.button == button)
+        release_button_lock(other);
     lock.button = button;
     lock.original = native_field<const std::uintptr_t *>(button, 0);
     std::memcpy(lock.methods.data(), lock.original, sizeof(lock.methods));
@@ -188,6 +192,22 @@ void enable_council_plot() {
     enable_council_command(command);
   enable_council_policy_works();
   enable_night_council_locks();
+}
+
+// 열려 있는 야간 평정실에서 전역을 선포했다: 출진·모의 출진을 그 자리에서 푼다. 원본은 칸을 다시 켜 주지 않으므로
+// 우리가 흐리게 한 칸을 모두 켠 뒤, 남겨야 할 잠금(외교·간언 철회)을 다시 건다.
+bool allow_night_council_sortie() {
+  if (!council_room || !council_room->command_menu)
+    return false;
+  council_room->sortie_allowed = true;
+  for (const auto &lock : night_button_locks) {
+    std::uintptr_t current = 0;
+    if (lock.button && guarded_copy(&current, lock.button, sizeof(current)) &&
+        current == reinterpret_cast<std::uintptr_t>(lock.methods.data()))
+      reinterpret_cast<void (*)(void *, bool)>(lock.original[0x110 / 8])(lock.button, true);
+  }
+  enable_council_plot();
+  return true;
 }
 
 // 방침이 놓인 대분류 칸. 0x1680810 이 적은 공용 표에서 찾는다. 없으면 -1.

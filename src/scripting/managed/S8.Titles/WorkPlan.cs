@@ -12,6 +12,7 @@ namespace S8.Titles;
 // 6. 보수(급하지 않으면 3명까지).
 // 7. 흑자인 상업 → 개간(각 3명까지).
 // 8. 남은 장수는 단련: 그 장수의 가장 낮은 능력(같으면 카드 왼쪽, 통솔부터).
+//    단련을 여는 보주가 없으면 단련은 헛일이므로, 더 올릴 수 있는 임무에 한 명씩 돌아가며 붙인다.
 // 임명은 단련까지 합쳐 도시 한도(12)를 넘지 않는다. 한도 밖의 장수는 명령이 없다.
 // 장수 한 명의 예측은 게임의 카드처럼 분기 세 번 실행 몫이고, 값의 상한을 넘겨 셈하지 않는다.
 public sealed record WorkOfficer(ushort Id, IReadOnlyList<int> Gains, IReadOnlyList<int> Stats, int Research);
@@ -24,7 +25,7 @@ public sealed record WorkCity(
     IReadOnlyList<int> Values, IReadOnlyList<int> Limits, Func<int, int> GoldBalance, Func<int, int> GrainBalance,
     int OrderLimit, IReadOnlyDictionary<ResearchTrack, int> ResearchRooms,
     IReadOnlySet<ResearchTrack>? UrgentStock = null, IReadOnlyDictionary<int, int>? ConstructionRooms = null,
-    IReadOnlyList<CityWork>? ReserveNeeds = null);
+    IReadOnlyList<CityWork>? ReserveNeeds = null, bool TrainingOpen = true);
 
 // Research·Construction 몫은 게임에는 기술 임무다(연구·건설이 그 임무에 얹힌다).
 public readonly record struct WorkAssignment(ushort Officer, CityWork Work, WorkTraining Training,
@@ -134,6 +135,13 @@ public static class WorkPlan
             Fill(CityWork.Commerce, () => count[(int)CityWork.Commerce] < CalmCap);
         if (!grainShort)
             Fill(CityWork.Farming, () => count[(int)CityWork.Farming] < CalmCap);
+
+        if (!city.TrainingOpen)
+        {
+            CityWork[] extra = [CityWork.Commerce, CityWork.Farming, CityWork.Repair, CityWork.Technology, CityWork.PublicOrder];
+            while (extra.Count(Take) > 0) { }
+            return result;
+        }
 
         foreach (var officer in free.ToArray())
         {

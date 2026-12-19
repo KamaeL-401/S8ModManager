@@ -110,6 +110,7 @@ unsafe class Program
         checks += RulesChecks.Run();
         checks += SchemeOperationsChecks.Run();
         checks += SchemeAiChecks.Run();
+        checks += CampaignTiesChecks.Run();
         checks += SchemeEffectsChecks.Run();
         checks += WoundedChecks.Run();
         checks += WorkPlanChecks.Run();

@@ -99,6 +99,15 @@ internal static class WorkPlanChecks
             "단련이 가장 낮은 능력(같으면 왼쪽 카드)이 아닙니다.");
         checks += 2;
 
+        // 단련을 여는 보주가 없으면 아무도 단련하지 않고, 올릴 것이 남은 임무를 모두가 나눠 맡는다.
+        var closed = WorkPlan.Plan(City() with { TrainingOpen = false }, many);
+        Expect(closed.Count == 12 && closed.All(assignment => assignment.Training == WorkTraining.None &&
+                                                              assignment.Work != CityWork.None),
+            "단련이 닫혔는데 단련하거나 노는 장수가 있습니다.");
+        var full = City() with { TrainingOpen = false, Values = [0, 9000, 9000, 9999, 9000, 100] };
+        Expect(WorkPlan.Plan(full, many).Count == 0, "올릴 것이 없는데 임무를 맡겼습니다.");
+        checks += 2;
+
         // 임명은 한도까지다.
         var limited = WorkPlan.Plan(City(limit: 5), many);
         Expect(limited.Count == 5, "임명 한도를 넘었습니다.");

@@ -175,6 +175,9 @@ public sealed unsafe partial class GameWorld
     // 도시 하나가 분기에 명할 수 있는 장수 수. 기본 12, 치트가 더 키웠으면 그 값.
     public int ReadWorkOrderLimit() => (int)Native.Call(Operation.ReadWorkOrderLimit, 0, 0, null, 0);
 
+    // 단련을 여는 보주가 열렸는가. 닫혀 있으면 단련 명령은 아무 일도 하지 않는다.
+    public bool IsTrainingOpen() => Native.Call(Operation.ReadWorkOrderLimit, 0, 1, null, 0) != 0;
+
     public int ReadOfficerSalary(ushort officer) => (int)Native.Call(Operation.ReadOfficerSalary, officer, 0, null, 0);
 
     // The officer's order for the quarter: a work or a 단련, not both.

@@ -722,6 +722,22 @@ void redeal_work_orders(void *window) {
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x152F0)(list);
 }
 
+// 열린 보주 가운데 단련 효과(0x54)가 있는가. 원본은 이것이 없으면 단련 탭을 감추고(1E9E17B) 제안하지 않으며(1E89A96),
+// 이미 단련에 넣어 둔 장수도 달마다 건너뛴다(1443D0B). 모든 세력이 같은 값을 본다.
+bool work_training_open() {
+  auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  int sum = 0;
+  for (std::uint16_t id = 1; root && id < 0x1F5; ++id) {
+    auto *jewel = native_field<std::byte *>(root, 0x588EF0 + id * sizeof(void *));
+    if (!jewel || !reinterpret_cast<int (*)(std::uint16_t)>(native_ui_module + 0x17ABBF0)(id))
+      continue;
+    for (const std::size_t effect : {0xE, 0x14, 0x1A})
+      if (native_field<std::uint8_t>(jewel, effect) == 0x54)
+        sum += native_field<std::uint16_t>(jewel, effect + 4);
+  }
+  return sum > 0;
+}
+
 std::optional<std::int64_t> invoke_work_order_service(Operation operation, std::uint64_t target,
                                                       std::int64_t argument) {
   switch (operation) {
@@ -748,7 +764,9 @@ std::optional<std::int64_t> invoke_work_order_service(Operation operation, std::
     return work_balance_bias + reinterpret_cast<std::int32_t (*)(void *, std::uint32_t, std::uint32_t)>(
                                    native_ui_module + 0x17A74B0)(city, native_field<std::uint16_t>(city, 0xD2) + gain, 1);
   }
-  case Operation::ReadWorkOrderLimit:
+  case Operation::ReadWorkOrderLimit: // argument 1: 단련이 열렸는가
+    if (argument == 1)
+      return work_training_open();
     raise_work_order_limit();
     return work_order_limit_field();
   case Operation::ReadOfficerSalary: {
