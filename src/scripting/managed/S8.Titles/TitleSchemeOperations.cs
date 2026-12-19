@@ -1,4 +1,4 @@
-﻿using S8.Scripting;
+using S8.Scripting;
 
 namespace S8.Titles;
 
@@ -619,10 +619,14 @@ public sealed partial class TitleMod
     {
         var (order, goals) = AiSupplyPlan(force, cities);
         var research = LoadResearch().Projects;
+        var learning = research.Where(p => p.Force == force && !p.Prepare && p.Track != ResearchTrack.Technique)
+            .Select(p => p.Target).ToHashSet();
+        var available = order.Where(scheme => !learning.Contains(scheme.Id)).ToArray();
+        var busy = research.SelectMany(p => p.Officers).ToHashSet();
         for (int slot = 0; slot < SchemeWorkshop.JobsPerForce; slot++)
         {
             var contexts = cities.Select(city => (city, governor: CityAffiliationOf(city).GovernorId))
-                .Where(pair => pair.governor is not null)
+                .Where(pair => pair.governor is { } governor && !busy.Contains(governor))
                 .Select(pair =>
                 {
                     var city = World.City(pair.city);
@@ -630,7 +634,7 @@ public sealed partial class TitleMod
                         World.Officer(pair.governor.Value).ActionPoints, SchemeStockBonus(force));
                 }).ToList();
             var state = LoadSchemes();
-            if (SchemeAi.PlanWork(state, order, contexts, SchemeWorkshop.ProducingCities(state, research, force),
+            if (SchemeAi.PlanWork(state, available, contexts, SchemeWorkshop.ProducingCities(state, research, force),
                     scheme => SchemeAi.ReservedWithResearch(state, research, force, scheme),
                     scheme => goals[scheme.Id]) is not { } plan ||
                 !PayWork(plan.Scheme, plan.Kind, plan.Context))

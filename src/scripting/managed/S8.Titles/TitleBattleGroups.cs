@@ -31,6 +31,8 @@ public sealed partial class TitleMod
 
     private void UnregisterBattleGroups()
     {
+        World.PlayerReady -= RunBattleGroupWorkshop;
+        pendingWorkshopSession = null;
         World.BattleStatRequested -= ApplyBattleGroups;
         World.SessionStarted -= RefreshBattleGroupsOnSession;
         World.MonthChanged -= RefreshBattleGroupsOnMonth;

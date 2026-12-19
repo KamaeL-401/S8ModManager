@@ -7,9 +7,26 @@ namespace S8.Titles;
 public sealed partial class TitleMod
 {
     private int battleGroupWorkshopMenu;
+    private ulong? pendingWorkshopSession;
 
-    private void RegisterBattleGroupWorkshop() =>
-        battleGroupWorkshopMenu = AddMenu(MenuSurface.Workshop, "전투단", OpenBattleGroupWorkshop, templateId: 0, insertAfter: 0);
+    private void RegisterBattleGroupWorkshop()
+    {
+        World.PlayerReady += RunBattleGroupWorkshop;
+        battleGroupWorkshopMenu = AddMenu(MenuSurface.Workshop, "전투단", () =>
+        {
+            pendingWorkshopSession = World.SessionId;
+            World.RequestPlayerReady();
+        }, templateId: 0, insertAfter: 0);
+    }
+
+    private void RunBattleGroupWorkshop()
+    {
+        if (pendingWorkshopSession is not { } session)
+            return;
+        pendingWorkshopSession = null;
+        if (session == World.SessionId)
+            Guard("전투단 강화", OpenBattleGroupWorkshop);
+    }
 
     // 올릴 수 없으면 까닭을 띄우고 메뉴를 흐리게 둔다.
     private string? BattleGroupUpgradeRefusal(BattleGroupTable table, BattleGroupState state) =>

@@ -475,18 +475,20 @@ public sealed partial class TitleMod
                 list.Add(researcher);
             }
         // 컴퓨터 태수는 월간 연구 장수를 먼저 확정한다. 분기 임무를 나눌 때 내정에 쓸 장수를 남겨 둔다.
-        var builders = LoadConstructionDuty().Duties.SelectMany(duty => duty.Officers).ToHashSet();
+        var busy = LoadConstructionDuty().Duties.SelectMany(duty => duty.Officers).ToHashSet();
+        busy.UnionWith(LoadSchemes().Jobs.Select(job => job.Officer));
         foreach (var ((force, city), candidates) in researchers)
         {
             if (CityForce(city) != force || World.City(city).Technology < SchemeWorkshop.RequiredTechnology)
                 continue;
+            candidates.RemoveAll(each => busy.Contains(each.Officer));
             var needs = CityReserveNeeds(city);
             if (needs.Count == 0)
                 continue;
             ushort? governor = CityAffiliationOf(city).GovernorId;
             foreach (var work in needs)
             {
-                var best = candidates.Where(each => each.Officer != governor && !builders.Contains(each.Officer))
+                var best = candidates.Where(each => each.Officer != governor)
                     .Select(each => (Researcher: each, Gain: World.ReadWorkGain(each.Officer, work)))
                     .Where(each => each.Gain > 0).OrderByDescending(each => each.Gain)
                     .ThenBy(each => each.Researcher.Officer).FirstOrDefault();
@@ -545,7 +547,7 @@ public sealed partial class TitleMod
     {
         var before = LoadResearch();
         var candidates = AiResearchCandidates();
-        var state = WithAiPrepareResearch(WithAiTechniqueResearch(before, candidates), candidates);
+        var state = WithAiSchemeResearch(WithAiTechniqueResearch(before, candidates), candidates);
         // 끝난 달에 평정이 있었는가: 실제로 들어간 평정이거나, 재야처럼 평정에 들 수 없을 때를 위해 분기 첫 달.
         bool councilMonth = month.Previous.Month % 3 == 1 ||
             World.SaveData.Get<int>(CouncilMonthSaveKey) == month.Previous.Year * 12 + month.Previous.Month;

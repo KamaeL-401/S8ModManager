@@ -27,7 +27,7 @@ internal static class SchemeAiChecks
 
     public static int Run()
     {
-        int checks = 0;
+        int checks = LearningChecks();
 
         // 우선순위: 내부 단속 연구 → 준비 → 이간 연구 → 준비
         var first = SchemeAi.PlanWork(SchemeState.Empty, Order, [City(10, 5000)]);
@@ -242,6 +242,42 @@ internal static class SchemeAiChecks
         Expect(TechniqueAi.Score(order, calm, 50) > TechniqueAi.Score(gold, calm, 50), "치안이 낮은데 치안 기법을 미뤘습니다.");
         Expect(TechniqueAi.Score(order, calm, 90) < TechniqueAi.Score(gold, calm, 90), "치안이 높은데 치안 기법을 앞세웠습니다.");
         return 11;
+    }
+
+    private static int LearningChecks()
+    {
+        ResearchState Plan(ResearchState state, SchemeState schemes, params PrepareCity[] eligible) =>
+            SchemeAi.PlanLearning(state, schemes, Force, Order, [10, 11], eligible,
+                scheme => scheme == Watch ? ResearchTrack.Guard : ResearchTrack.Scheme);
+        PrepareCity city = new(10, [new(1, 90, false), new(2, 85, false), new(3, 70, false)]);
+        var technique = SchemeResearch.AutoTechnique(ResearchState.Empty, Force, [(city.City, city.Researchers)]);
+        var plan = Plan(technique, SchemeState.Empty, city, new PrepareCity(11, [new(4, 60, false)]));
+        Expect(plan.Projects.Count == 3 && plan.Projects.All(p => p.City == 10 && p.Officers.Length == 1) &&
+            plan.Projects.SelectMany(p => p.Officers).Distinct().Count() == 3,
+            "기법·비책·방책에 한 명씩 나누거나 세력 내 중복 연구를 막지 못했습니다.");
+        var scheme = plan.Projects.Single(p => p.Track == ResearchTrack.Scheme);
+        Expect(!scheme.Prepare && scheme.Target == Alienation.Id && scheme.Goal == SchemeResearch.Goal(3, 2),
+            "신규 비책에 플레이어와 같은 연구 목표치를 쓰지 않았습니다.");
+        var guard = plan.Projects.Single(p => p.Track == ResearchTrack.Guard) with { Points = 1 };
+        var paused = Plan(new ResearchState([guard]), SchemeState.Empty);
+        Expect(paused.Projects.Single() is { Points: 1, Officers.Length: 0 },
+            "기술 미달 도시에서 진행도를 잃었거나 연구를 계속했습니다.");
+        PrepareCity lone = new(10, [new(7, 80, false)]);
+        var resumed = Plan(SchemeResearch.AutoTechnique(paused, Force, [(lone.City, lone.Researchers)]),
+            SchemeState.Empty, lone);
+        Expect(resumed.Projects.Single(p => p.Track == ResearchTrack.Guard) is { Points: 1, Officers: [7] } &&
+            resumed.Projects.Single(p => p.Track == ResearchTrack.Technique).Officers.Length == 0,
+            "한 명뿐인 장수가 기존 방책 연구를 이어받지 않았습니다.");
+        var result = SchemeResearch.Advance(resumed, id => new Researcher(id, guard.Goal, false));
+        Expect(result.Completed.Single() is { Track: ResearchTrack.Guard, Prepare: false },
+            "월별 정산에서 방책 연구를 끝내지 못했습니다.");
+        var paid = SchemeState.Empty with { Jobs = [new SchemeJob(1, Force, 10, 1, SchemeWorkKind.Research, Watch.Id, 1)] };
+        var remaining = Plan(ResearchState.Empty, paid, city).Projects.Single();
+        Expect(remaining.Target == Alienation.Id && !remaining.Officers.Contains((ushort)1),
+            "공방과 연구 목표나 담당 장수가 겹쳤습니다.");
+        Expect(Plan(plan, Known(Watch.Id, Alienation.Id), city).Projects.All(p => p.Track == ResearchTrack.Technique),
+            "이미 배운 목표를 다시 연구했습니다.");
+        return 7;
     }
 
     // AI 의 준비 연구: 재고를 만드는 도시가 3곳이 될 때까지 장수가 있는 도시에 맡긴다.

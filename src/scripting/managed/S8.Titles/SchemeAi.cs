@@ -189,6 +189,59 @@ public static class SchemeAi
         return 1;
     }
 
+    // 세력 안에서 한 목표는 한 도시만 배운다. 기법에 장수가 모두 몰리지 않도록 갈래마다 한 명씩 나눈다.
+    public static ResearchState PlanLearning(ResearchState research, SchemeState schemes, byte force,
+        IReadOnlyList<SchemeDefinition> order, IReadOnlyList<ushort> owned, IReadOnlyList<PrepareCity> cities,
+        Func<SchemeDefinition, ResearchTrack> track)
+    {
+        bool Learning(ResearchProject p) => p.Force == force && !p.Prepare &&
+            p.Track is ResearchTrack.Scheme or ResearchTrack.Guard;
+        var projects = research.Projects.Where(p => !Learning(p)).ToList();
+        var busy = projects.Where(p => p.Force != force || p.Track != ResearchTrack.Technique)
+            .SelectMany(p => p.Officers).ToHashSet();
+        busy.UnionWith(schemes.Jobs.Select(job => job.Officer));
+        var taken = schemes.Jobs.Where(job => job.Force == force && job.Kind == SchemeWorkKind.Research)
+            .Select(job => job.Scheme).ToHashSet();
+        var unknown = order.Where(s => !SchemeWorkshop.Knows(schemes, force, s.Id)).ToArray();
+        // 기술이 내려가거나 장수가 비면 점수만 남긴다. 도시를 잃거나 이미 배운 목표는 거둔다.
+        foreach (var p in research.Projects.Where(Learning).OrderByDescending(p => p.Points))
+            if (owned.Contains(p.City) && unknown.Any(s => s.Id == p.Target) && taken.Add(p.Target))
+                projects.Add(p with { Officers = [] });
+
+        foreach (var city in cities.OrderByDescending(c => c.Researchers.Sum(SchemeResearch.Contribution))
+                     .ThenBy(c => c.City))
+        {
+            var officers = city.Researchers.Where(r => !busy.Contains(r.Officer))
+                .OrderByDescending(SchemeResearch.Contribution).ThenBy(r => r.Officer).Select(r => r.Officer).ToArray();
+            var slots = projects.FindAll(p => Learning(p) && p.City == city.City);
+            foreach (var scheme in unknown)
+            {
+                if (slots.Count >= officers.Length || slots.Count == 2)
+                    break;
+                var kind = track(scheme);
+                if (slots.Any(p => p.Track == kind) || !taken.Add(scheme.Id))
+                    continue;
+                var next = new ResearchProject(force, city.City, kind, scheme.Id,
+                    SchemeResearch.Goal(scheme.Research.Months, owned.Count), 0, []);
+                slots.Add(next);
+                projects.Add(next);
+            }
+            if (slots.Count == 0)
+                continue;
+            if (projects.Find(p => p.Force == force && p.City == city.City && p.Track == ResearchTrack.Technique)
+                is { } technique)
+                slots.Add(technique);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                ushort[] assigned = [.. officers.Where((_, index) => index % slots.Count == i)
+                    .Take(SchemeResearch.MaxResearchers)];
+                projects[projects.IndexOf(slots[i])] = slots[i] with { Officers = assigned };
+                busy.UnionWith(assigned);
+            }
+        }
+        return research with { Projects = projects };
+    }
+
     // AI 의 준비 연구를 달마다 다시 짠다. 이미 있는 준비 목표는 장수를 새로 맞추고(도시를 잃었거나 맡을 장수가
     // 없으면 거둔다), 재고를 만드는 도시가 MaxProducingCities 에 못 미치면 남는 도시에 order 순으로 재고가 빈
     // 비책의 준비를 맡긴다. 장수는 다른 연구·공방 작업을 맡지 않은 기여 큰 장수(정원만큼)다.

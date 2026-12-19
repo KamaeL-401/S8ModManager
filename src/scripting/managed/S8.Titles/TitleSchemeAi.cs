@@ -53,15 +53,14 @@ public sealed partial class TitleMod
         return (SchemeAi.PrepareOrder(Schemes, outlook), goals);
     }
 
-    // AI 의 준비 연구: 군주 도시 말고 기술 2000 이상인 도시에, 형편에 맞는 비책의 재고를 만들게 한다.
-    // 플레이어 세력은 플레이어가 고르므로 건너뛴다.
-    private ResearchState WithAiPrepareResearch(ResearchState state,
+    // 풍운의 기술 기준을 충족한 도시에서 비책·방책을 배우고 재고를 만든다.
+    private ResearchState WithAiSchemeResearch(ResearchState state,
         Dictionary<(byte Force, ushort City), List<Researcher>> researchers)
     {
         byte? player = PlayerForce();
         var schemes = LoadSchemes();
         var forces = Enumerable.Range(1, World.MaxCityId).Select(id => CityForce((ushort)id)).OfType<byte>()
-            .Concat(state.Projects.Where(project => project.Prepare).Select(project => project.Force))
+            .Concat(state.Projects.Where(project => project.Track != ResearchTrack.Technique).Select(project => project.Force))
             .Where(force => force != player).Distinct().Order().ToList();
         foreach (byte force in forces)
         {
@@ -70,6 +69,8 @@ public sealed partial class TitleMod
             var (order, goals) = AiSupplyPlan(force, cities);
             PrepareCity[] places = [.. cities.Where(city => World.City(city).Technology >= SchemeWorkshop.RequiredTechnology)
                 .Select(city => new PrepareCity(city, researchers.GetValueOrDefault((force, city)) ?? []))];
+            state = SchemeAi.PlanLearning(state, schemes, force, order, cities, places,
+                scheme => IsGuard(scheme) ? ResearchTrack.Guard : ResearchTrack.Scheme);
             var before = state;
             state = SchemeAi.PlanPrepareResearch(state, schemes, force, order, places,
                 scheme => goals[scheme.Id],
