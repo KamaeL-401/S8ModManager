@@ -8,6 +8,7 @@
 #define NOMINMAX
 #include <Windows.h>
 #include <MinHook.h>
+#include <atomic>
 #include <mutex>
 
 #include <array>
@@ -28,6 +29,7 @@
 #include "city_save.h"
 #include "force_cities.h"
 #include "transport_trace.h"
+#include "transport_record.h"
 
 namespace cities = s8::pungun::cities;
 
@@ -65,23 +67,64 @@ bool bytes_equal(std::uintptr_t address, const std::uint8_t* expected, std::size
         && copied == size && std::memcmp(current.data(), expected, size) == 0;
 }
 
-// 통합치트 1.17은 목표량 계산 중 1~51번 전용 자료를 조회하고 내부 계산 뒤에도
-// 다시 읽는다. 호출부는 게임 수요와 (목표량 - 보유량) 중 큰 값을 쓴다.
-using TransportTarget = std::int32_t (*)(void*, void*, const std::uint8_t*, void*);
+namespace transport = cities::transport;
+using transport::Address;
+using transport::Record;
+using transport::read;
+using TransportTarget = std::int32_t (*)(Address, Address, Address, Address);
+using TransportLookup = Record* (*)(Address, Address, Address);
+using ForceFingerprint = std::uint64_t (*)(Address, Address);
 TransportTarget original_transport_target = nullptr;
+TransportLookup original_lookup = nullptr;
+ForceFingerprint force_fingerprint = nullptr;
+std::array<Record, 16> extra_records{};
+unsigned last_city = 51;
+std::atomic_bool transport_ready{false};
 
-std::int32_t city_transport_target(void* context, void* game, const std::uint8_t* city, void* details) {
-    if (city && city[8] > 51) {
-        static std::once_flag first;
-        std::call_once(first, [city] {
-            write_log("통합치트 수송 목표량 계산 전에 추가 도시 제외. 첫 도시 " + std::to_string(city[8]));
-        });
-        return 0;
+Record* transport_record(Address context, Address game, Address city) {
+    const unsigned id = city ? read<std::uint8_t>(city, 8) : 0;
+    if (id <= 51 || id > last_city)
+        return original_lookup(context, game, city);
+
+    auto& row = extra_records[id - 52];
+    const auto world = read<Address>(game, cities::CITY_WORLD_POINTER_RVA);
+    const auto district = read<Address>(city, 0x90);
+    const auto force = district ? read<Address>(district, 0x10) : 0;
+    const auto generation = read<unsigned>(context, 0x1450);
+    const unsigned month = world ? read<std::uint16_t>(world, 0x72D0) * 12u + read<std::uint8_t>(world, 0x72D2) : 0;
+    if (row.city != city || row.world != world || row.force != force
+        || row.generation != generation || month < row.month) {
+        row = {};
+        row.marker = 0x1CC;
+        row.city = city;
+        row.world = world;
+        row.force = force;
+        row.generation = generation;
     }
-    return original_transport_target(context, game, city, details);
+    row.month = month;
+    if (world && force)
+        transport::collect(row, game, force_fingerprint(game, force));
+    return &row;
 }
 
-void install_transport_guard(std::uintptr_t module) {
+std::int32_t city_transport_target(Address context, Address game, Address city, Address details) {
+    const unsigned id = city ? read<std::uint8_t>(city, 8) : 0;
+    if (id <= 51)
+        return original_transport_target(context, game, city, details);
+    // 연결 실패나 지원 범위 밖의 도시에는 1.1.32의 보호 동작을 유지한다.
+    if (!transport_ready || id > last_city)
+        return 0;
+    const auto result = original_transport_target(context, game, city, details);
+    static std::array<std::once_flag, 16> first;
+    std::call_once(first[id - 52], [id, result] {
+        const auto& row = extra_records[id - 52];
+        write_log("추가 도시 금 수송 계산: 도시 " + std::to_string(id) + " 장수 " + std::to_string(row.count)
+            + " 상태 " + std::to_string(row.status) + " 목표량 " + std::to_string(result));
+    });
+    return result;
+}
+
+void install_transport_guard(std::uintptr_t module, unsigned count) {
     // 수송 목표량 호출부, 함수 입구, 도시 조회와 번호 제한이 모두 일치할 때만 연결한다.
     constexpr std::uint8_t caller[]{0xe8,0xad,0x0c,0,0,0x4c,0x8b,0xc6,0x89,0x84,0x24,0x98,0,0,0};
     constexpr std::uint8_t entry[]{0x48,0x89,0x5c,0x24,0x10,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57};
@@ -115,7 +158,26 @@ void install_transport_guard(std::uintptr_t module) {
                 write_log("통합치트 수송 목표량 보호 연결 실패");
                 return;
             }
-            write_log("통합치트 수송 목표량 보호 연결 완료");
+            constexpr std::uint8_t record_entry[]{0x48,0x89,0x5c,0x24,0x08,0x4d,0x8b,0xd0,0x4c,0x8b,0xc9,0x4d,0x85,0xc0};
+            constexpr std::uint8_t hash_entry[]{0x40,0x53,0x56,0x57,0x4c,0x8b,0x91,0xc8,0x8b,0xe9,0x02,0x4c,0x8b,0xda};
+            constexpr auto record_offset = 0x12158C;
+            constexpr auto hash_offset = 0x120970;
+            if (count > extra_records.size()
+                || !bytes_equal(base + record_offset, record_entry, sizeof(record_entry))
+                || !bytes_equal(base + hash_offset, hash_entry, sizeof(hash_entry))) {
+                write_log("통합치트 수송 자료 형식 불일치. 추가 도시 보호만 유지합니다.");
+                return;
+            }
+            last_city = 51 + count;
+            force_fingerprint = reinterpret_cast<ForceFingerprint>(base + hash_offset);
+            auto* record_site = reinterpret_cast<void*>(base + record_offset);
+            if (MH_CreateHook(record_site, reinterpret_cast<void*>(&transport_record),
+                    reinterpret_cast<void**>(&original_lookup)) != MH_OK || MH_EnableHook(record_site) != MH_OK) {
+                write_log("통합치트 수송 자료 연결 실패. 추가 도시 보호만 유지합니다.");
+                return;
+            }
+            transport_ready = true;
+            write_log("통합치트 추가 도시 금 수송 계산 연결 완료");
             return;
         }
         Sleep(250);
@@ -205,7 +267,7 @@ DWORD WINAPI watch_game(void*) {
     cities::install_city_music(module, std::move(music), std::filesystem::path(image).parent_path(), write_log);
     if (!signboards.empty() && std::filesystem::is_regular_file(
             std::filesystem::path(image).parent_path() / L"HID.dll", mode_error))
-        install_transport_guard(module);
+        install_transport_guard(module, static_cast<unsigned>(signboards.size()));
     return 0;
 }
 
