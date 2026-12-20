@@ -235,6 +235,24 @@ std::string reporter_tag() {
     return hash.substr(0, 16);
 }
 
+std::expected<std::wstring, std::wstring> prepare_reply(ReplyDraft draft) {
+    if (draft.account != reporter_tag())
+        return std::unexpected(L"스팀 계정이 바뀌었습니다. 새로 고침을 눌러 주세요.");
+    const json body{{"number", draft.number}, {"reporter", draft.account}, {"text", to_utf8(mask(std::move(draft.text)))}};
+    auto reply = http_post_json(L"https://s8-bug-report.s8modmanager.workers.dev/reply", body.dump());
+    if (!reply)
+        return std::unexpected(reply.error());
+    const auto result = json::parse(reply->body, nullptr, false);
+    if (!result.is_object())
+        return std::unexpected(L"답글 서버 응답을 읽지 못했습니다.");
+    if (reply->status != 200)
+        return std::unexpected(from_utf8(result.value("error", "답글을 준비하지 못했습니다.")));
+    auto id = result.value("id", std::string{});
+    if (id.size() != 36 || id.find_first_not_of("0123456789abcdef-") != std::string::npos)
+        return std::unexpected(L"답글 확인 주소를 읽지 못했습니다.");
+    return L"https://s8-bug-report.s8modmanager.workers.dev/reply/" + from_utf8(id);
+}
+
 namespace {
 struct Report {
     HWND window = nullptr, owner = nullptr, text = nullptr, send = nullptr;

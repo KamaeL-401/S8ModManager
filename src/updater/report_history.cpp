@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <future>
+#include <map>
+#include <sstream>
 #include <thread>
 
 namespace s8::updater {
@@ -19,12 +21,15 @@ constexpr wchar_t read_key[] = LR"(Software\S8ModManager\ReportHistory)";
 struct Issue {
     int number, count, read;
     std::wstring title, text, state, date;
+    std::string updated;
     int unread() const { return std::max(0, count - read); }
 };
 
 struct Replies {
     std::wstring text, release;
+    std::wstring last_reply;
     int count = 0;
+    std::string last_developer;
 };
 
 using Reports = std::vector<Issue>;
@@ -81,7 +86,8 @@ Listing fetch_reports(const std::string &tag) {
             const int count = item["comments"];
             rows.push_back({number, count, static_cast<int>(std::min(seen, static_cast<DWORD>(count))),
                             wide(body.substr(0, body.find('\n'))), wide(body),
-                            item["state"] == "closed" ? L"종료" : L"열림", local_time(item["created_at"])});
+                            item["state"] == "closed" ? L"종료" : L"열림", local_time(item["created_at"]),
+                            item.value("updated_at", std::string{})});
         }
         if (result["items"].size() < 50)
             break;
@@ -99,12 +105,25 @@ Discussion fetch_replies(int number) {
         for (auto &comment : data) {
             if (!comment.is_object() || !comment["body"].is_string() || !comment["created_at"].is_string())
                 return std::unexpected(L"답변 형식을 읽을 수 없습니다.");
-            const bool developer = comment["author_association"] == "OWNER" || comment["author_association"] == "MEMBER" ||
-                                   comment["author_association"] == "COLLABORATOR";
+            constexpr std::string_view marker = "<!-- s8-reporter-reply -->\n【신고자 답글】\n\n";
+            const bool staff = comment["author_association"] == "OWNER" || comment["author_association"] == "MEMBER" ||
+                               comment["author_association"] == "COLLABORATOR";
+            auto &raw = comment["body"].get_ref<std::string &>();
+            std::erase(raw, '\r');
+            const bool reporter = staff && raw.starts_with(marker);
+            const bool developer = staff && !reporter;
             const auto name = comment["user"].is_object() && comment["user"]["login"].is_string()
                                 ? wide(comment["user"]["login"].get<std::string>()) : L"알 수 없음";
-            auto body = wide(comment["body"].get<std::string>());
+            auto body = wide(raw);
+            if (reporter) {
+                body.clear();
+                std::wistringstream lines(wide(raw.substr(marker.size())));
+                for (std::wstring line; std::getline(lines, line);)
+                    body += (line.starts_with(L"    ") ? line.substr(4) : line) + L"\n";
+                replies.last_reply = body;
+            }
             if (developer) {
+                replies.last_developer = comment["created_at"].get<std::string>();
                 const auto start = body.find(prefix);
                 if (start != std::wstring::npos) {
                     const auto tag = start + prefix.size();
@@ -113,7 +132,7 @@ Discussion fetch_replies(int number) {
                         replies.release = body.substr(start, end - start);
                 }
             }
-            replies.text += (developer ? L"\n\n【개발자 답변】 " : L"\n\n【댓글】 ") + name + L"  ·  " +
+            replies.text += (reporter ? L"\n\n【내 답글】" : (developer ? L"\n\n【개발자 답변】 " : L"\n\n【댓글】 ") + name) + L"  ·  " +
                             local_time(comment["created_at"]) + L"\n" + body;
             ++replies.count;
         }
@@ -130,6 +149,43 @@ int selected = -1;
 std::wstring status, release;
 std::future<Listing> listing;
 std::future<Discussion> replies;
+std::future<std::expected<std::wstring, std::wstring>> sending;
+std::map<int, std::wstring> drafts;
+std::map<int, std::wstring> submitted;
+int jump_to = 0;
+struct Notices {
+    std::vector<std::pair<int, std::string>> pending;
+};
+std::future<Notices> notices;
+std::string since;
+
+Notices find_notices(Reports reports) {
+    Notices result;
+    for (const auto &row : reports) {
+        if (!row.unread() || row.updated <= since)
+            continue;
+        auto discussion = fetch_replies(row.number);
+        if (discussion && !discussion->last_developer.empty())
+            result.pending.emplace_back(row.number, discussion->last_developer);
+    }
+    return result;
+}
+
+void save_draft() {
+    if (selected < 0)
+        return;
+    wchar_t text[2001]{};
+    GetDlgItemTextW(dialog, IDC_REPLY_TEXT, text, 2001);
+    drafts[rows[selected].number] = text;
+}
+
+void reply_controls() {
+    const bool ready = selected >= 0 && !sending.valid();
+    EnableWindow(GetDlgItem(dialog, IDC_REPLY_TEXT), ready);
+    EnableWindow(GetDlgItem(dialog, IDC_REPLY_SEND), ready);
+    EnableWindow(GetDlgItem(dialog, IDC_REPORTS), !sending.valid());
+    EnableWindow(GetDlgItem(dialog, IDC_REFRESH_HISTORY), !listing.valid() && !sending.valid());
+}
 constexpr UINT_PTR poll = 71;
 
 void update_badge() {
@@ -158,7 +214,8 @@ void show_list() {
     SetDlgItemTextW(dialog, IDC_REPLIES, L"");
     EnableWindow(GetDlgItem(dialog, IDC_ISSUE), FALSE);
     EnableWindow(GetDlgItem(dialog, IDC_RELEASE_PAGE), FALSE);
-    EnableWindow(GetDlgItem(dialog, IDC_REFRESH_HISTORY), !listing.valid());
+    SetDlgItemTextW(dialog, IDC_REPLY_TEXT, L"");
+    reply_controls();
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
         auto &row = rows[i];
         auto number = L"#" + std::to_wstring(row.number);
@@ -169,6 +226,11 @@ void show_list() {
         ListView_SetItemText(list, i, 1, row.title.data());
         ListView_SetItemText(list, i, 2, row.state.data());
         show_count(i);
+        if (row.number == jump_to) {
+            jump_to = 0;
+            ListView_SetItemState(list, i, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+            ListView_EnsureVisible(list, i, FALSE);
+        }
     }
 }
 
@@ -182,12 +244,17 @@ void show_text(const std::wstring &tail) {
     SetDlgItemTextW(dialog, IDC_REPLIES, text.c_str());
 }
 
+template<class Result, class Arg>
+std::future<Result> query(Result (*fn)(Arg), std::remove_cvref_t<Arg> arg);
+
 void CALLBACK check_results(HWND, UINT, UINT_PTR, DWORD) {
     using namespace std::chrono_literals;
     if (listing.valid() && listing.wait_for(0ms) == std::future_status::ready) {
         auto result = listing.get();
         if (result) {
             rows = std::move(*result);
+            if (!since.empty())
+                notices = query(find_notices, rows);
             status = rows.empty() ? L"이 계정으로 검색된 신고가 없습니다. 새 신고는 반영까지 시간이 걸립니다."
                                   : L"신고를 선택하면 내용과 답변을 볼 수 있습니다. 시각은 현지 기준입니다.";
         } else {
@@ -204,6 +271,16 @@ void CALLBACK check_results(HWND, UINT, UINT_PTR, DWORD) {
             release = std::move(result->release);
             EnableWindow(GetDlgItem(dialog, IDC_RELEASE_PAGE), !release.empty());
             auto &row = rows[selected];
+            if (auto it = submitted.find(row.number); it != submitted.end() && it->second == result->last_reply) {
+                save_draft();
+                std::wstring current = drafts[row.number];
+                std::erase(current, L'\r');
+                if (current + L"\n" == it->second) {
+                    drafts.erase(row.number);
+                    SetDlgItemTextW(dialog, IDC_REPLY_TEXT, L"");
+                }
+                submitted.erase(it);
+            }
             row.count = row.read = result->count;
             if (RegSetKeyValueW(HKEY_CURRENT_USER, read_key, read_name(account, row.number).c_str(), REG_DWORD,
                                 &row.read, sizeof(row.read)) != ERROR_SUCCESS)
@@ -212,7 +289,49 @@ void CALLBACK check_results(HWND, UINT, UINT_PTR, DWORD) {
             update_badge();
         }
     }
-    if (!listing.valid() && !replies.valid())
+    if (sending.valid() && sending.wait_for(0ms) == std::future_status::ready) {
+        auto link = sending.get();
+        reply_controls();
+        if (!link)
+            SetDlgItemTextW(dialog, IDC_HISTORY_STATUS, link.error().c_str());
+        else if (reinterpret_cast<INT_PTR>(ShellExecuteW(dialog, L"open", link->c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
+            SetDlgItemTextW(dialog, IDC_HISTORY_STATUS, L"브라우저를 열지 못했습니다. 다시 시도해 주세요.");
+        else {
+            int number = rows[selected].number;
+            auto &posted = submitted[number];
+            posted = drafts[number] + L"\n";
+            std::erase(posted, L'\r');
+            SetDlgItemTextW(dialog, IDC_HISTORY_STATUS, L"브라우저에서 게시를 완료한 뒤 새로 고침을 눌러 주세요.");
+        }
+    }
+    if (notices.valid() && notices.wait_for(0ms) == std::future_status::ready && !dialog && !menu) {
+        auto found = notices.get();
+        HWND launcher = GetParent(host);
+        int first = 0;
+        if (IsWindowVisible(launcher) && account == reporter_tag()) {
+            for (const auto &[number, stamp] : found.pending) {
+                auto row = std::find_if(rows.begin(), rows.end(), [number](const Issue &r) { return r.number == number; });
+                if (row == rows.end() || !row->unread() || stamp <= since)
+                    continue;
+                auto key = read_name(account, number) + L"-notified";
+                wchar_t prior[32]{};
+                DWORD bytes = sizeof(prior);
+                RegGetValueW(HKEY_CURRENT_USER, read_key, key.c_str(), RRF_RT_REG_SZ | RRF_ZEROONFAILURE, nullptr, prior, &bytes);
+                auto value = wide(stamp);
+                if (value <= prior)
+                    continue;
+                RegSetKeyValueW(HKEY_CURRENT_USER, read_key, key.c_str(), REG_SZ, value.c_str(),
+                                static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
+                if (!first) first = number;
+            }
+        }
+        if (first && MessageBoxW(host, L"신고하신 내용에 개발자 답변이 등록되었습니다.\n모드매니저 신고 내역을 확인해 주세요.\n\n지금 신고 내역을 여시겠습니까?",
+                                 L"새 개발자 답변", MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+            jump_to = first;
+            open_history(host, reinterpret_cast<HMODULE>(GetWindowLongPtrW(host, GWLP_HINSTANCE)));
+        }
+    }
+    if (!listing.valid() && !replies.valid() && !sending.valid() && !notices.valid())
         KillTimer(host, poll);
 }
 
@@ -229,6 +348,7 @@ INT_PTR CALLBACK history_proc(HWND window, UINT message, WPARAM wp, LPARAM lp) {
     switch (message) {
     case WM_INITDIALOG: {
         dialog = window;
+        SendDlgItemMessageW(window, IDC_REPLY_TEXT, EM_SETLIMITTEXT, 2000, 0);
         HWND list = GetDlgItem(window, IDC_REPORTS);
         ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
         RECT area{};
@@ -251,7 +371,10 @@ INT_PTR CALLBACK history_proc(HWND window, UINT message, WPARAM wp, LPARAM lp) {
             break;
         if (change->iItem < 0 || change->iItem >= static_cast<int>(rows.size()))
             break;
+        save_draft();
         selected = change->iItem;
+        SetDlgItemTextW(window, IDC_REPLY_TEXT, drafts[rows[selected].number].c_str());
+        reply_controls();
         release.clear();
         EnableWindow(GetDlgItem(window, IDC_ISSUE), TRUE);
         EnableWindow(GetDlgItem(window, IDC_RELEASE_PAGE), FALSE);
@@ -261,6 +384,23 @@ INT_PTR CALLBACK history_proc(HWND window, UINT message, WPARAM wp, LPARAM lp) {
     }
     case WM_COMMAND:
         switch (LOWORD(wp)) {
+        case IDC_REPLY_SEND: {
+            if (selected < 0 || sending.valid()) return TRUE;
+            save_draft();
+            int number = rows[selected].number;
+            auto &draft = drafts[number];
+            auto start = draft.find_first_not_of(L" \r\n\t");
+            if (start == std::wstring::npos) {
+                SetDlgItemTextW(window, IDC_HISTORY_STATUS, L"답글 내용을 입력해 주세요.");
+                return TRUE;
+            }
+            draft = draft.substr(start, draft.find_last_not_of(L" \r\n\t") - start + 1);
+            SetDlgItemTextW(window, IDC_REPLY_TEXT, draft.c_str());
+            sending = query(prepare_reply, ReplyDraft{number, account, draft});
+            reply_controls();
+            SetDlgItemTextW(window, IDC_HISTORY_STATUS, L"답글 확인 페이지를 준비하고 있습니다.");
+            return TRUE;
+        }
         case IDC_REFRESH_HISTORY:
             refresh_history();
             return TRUE;
@@ -274,11 +414,14 @@ INT_PTR CALLBACK history_proc(HWND window, UINT message, WPARAM wp, LPARAM lp) {
                 ShellExecuteW(window, L"open", release.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             return TRUE;
         case IDCANCEL:
+            if (sending.valid()) return TRUE;
+            save_draft();
             EndDialog(window, 0);
             return TRUE;
         }
         break;
     case WM_DESTROY:
+        sending = {};
         dialog = nullptr;
         selected = -1;
         replies = {};
@@ -290,11 +433,30 @@ INT_PTR CALLBACK history_proc(HWND window, UINT message, WPARAM wp, LPARAM lp) {
 
 void start_history(HWND button) {
     host = button;
+    // 이 기능이 처음 실행된 시각 이전의 댓글은 읽음 여부와 관계없이 알리지 않는다.
+    char stamp[32]{};
+    DWORD bytes = sizeof(stamp);
+    if (RegGetValueA(HKEY_CURRENT_USER, "Software\\S8ModManager\\ReportHistory", "NotifySince",
+                     RRF_RT_REG_SZ, nullptr, stamp, &bytes) != ERROR_SUCCESS) {
+        SYSTEMTIME now{};
+        GetSystemTime(&now);
+        sprintf_s(stamp, "%04u-%02u-%02uT%02u:%02u:%02uZ", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+        RegSetKeyValueW(HKEY_CURRENT_USER, read_key, L"NotifySince", REG_SZ, wide(stamp).c_str(), 21 * sizeof(wchar_t));
+    }
+    since = stamp;
     refresh_history();
 }
 
 void refresh_history() {
+    if (sending.valid()) return;
+    if (dialog) save_draft();
+    notices = {};
+    auto previous = account;
     account = reporter_tag();
+    if (previous != account) {
+        drafts.clear();
+        submitted.clear();
+    }
     rows.clear();
     selected = -1;
     replies = {};

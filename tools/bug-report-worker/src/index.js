@@ -1,5 +1,6 @@
 // 런처의 「버그 신고」를 받아 깃허브 이슈로 올리는 중계 서버(Cloudflare Worker).
-// 플레이어는 로그인하지 않는다. 깃허브 열쇠(GITHUB_TOKEN)는 이 서버만 쥐고, 이슈 쓰기 권한만 준다.
+// 최초 신고는 로그인 없이 받고, 답글은 스팀 계정을 확인한 뒤 게시한다.
+import { prepareReply, confirmReply } from "./reply.js";
 
 const MAX_TEXT = 4000; // 플레이어가 쓴 설명
 const MAX_LOG = 24000; // 로그 한 개(이슈 본문은 65536자까지라 둘이면 넉넉하다)
@@ -58,7 +59,7 @@ async function readAttachment(request, length) {
   return { report, save, extension: kind === "MDMP" ? "dmp" : "s8rz" };
 }
 
-function reply(status, body) {
+export function reply(status, body) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json; charset=utf-8" },
@@ -100,9 +101,30 @@ async function recordAddress(url, headers, issue, body) {
 }
 
 export default {
+  async scheduled(_event, env) {
+    const store = env.CRASH_DUMPS;
+    let cursor;
+    do {
+      const batch = await store.list({ prefix: "reply-drafts/", cursor });
+      const stale = batch.objects.filter(item => item.uploaded.getTime() < Date.now() - 600000);
+      if (stale.length) await store.delete(stale.map(item => item.key));
+      cursor = batch.truncated ? batch.cursor : undefined;
+    } while (cursor);
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (request.method !== "POST" || url.pathname !== "/report")
+    const issues = `https://api.github.com/repos/${env.GITHUB_REPO}/issues`;
+    const headers = {
+      authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      accept: "application/vnd.github+json",
+      "content-type": "application/json",
+      "user-agent": "s8-bug-report-worker",
+      "x-github-api-version": "2022-11-28",
+    };
+    if (request.method === "GET" && /^\/reply\/[a-f0-9-]{36}$/.test(url.pathname))
+      return confirmReply(request, url, env, issues, headers);
+    if (request.method !== "POST" || !["/report", "/reply"].includes(url.pathname))
       return reply(404, { error: "없는 주소입니다." });
     if (request.headers.get("x-s8-client") !== "S8ModManager")
       return reply(403, { error: "허용하지 않은 요청입니다." });
@@ -114,6 +136,8 @@ export default {
 
     const length = Number(request.headers.get("content-length") || 0);
     const binary = request.headers.get("content-type") === "application/octet-stream";
+    if (url.pathname === "/reply" && (binary || length > 16000))
+      return reply(413, { error: "답글이 너무 깁니다." });
     if (binary && !env.CRASH_DUMPS)
       return reply(503, { error: "비공개 덤프 저장소가 준비되지 않았습니다. 첨부를 해제하면 로그를 보낼 수 있습니다." });
     if (length > MAX_REPORT_BYTES + (binary ? MAX_DUMP_BYTES : 0))
@@ -132,6 +156,8 @@ export default {
       return reply(400, { error: "내용을 읽지 못했습니다." });
     }
 
+    if (url.pathname === "/reply")
+      return prepareReply(report, mask, env, issues, headers, reply);
     const text = mask(clip(report.text, MAX_TEXT)).trim();
     if (text.length < 5)
       return reply(400, { error: "무슨 일이 있었는지 조금 더 적어 주십시오." });
@@ -162,14 +188,6 @@ export default {
       }
       body += `\n비공개 덤프 접수 번호: ${key.slice(8, key.lastIndexOf("."))}${key.endsWith(".s8rz") ? " (저장 자료 묶음 .s8rz)" : ""}\n`;
     }
-    const issues = `https://api.github.com/repos/${env.GITHUB_REPO}/issues`;
-    const headers = {
-      authorization: `Bearer ${env.GITHUB_TOKEN}`,
-      accept: "application/vnd.github+json",
-      "content-type": "application/json",
-      "user-agent": "s8-bug-report-worker",
-      "x-github-api-version": "2022-11-28",
-    };
     const response = await fetch(issues, {
       method: "POST", headers,
       body: JSON.stringify({ title: `[버그 신고] ${firstLine}`, body }),

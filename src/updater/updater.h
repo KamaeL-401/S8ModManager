@@ -156,6 +156,8 @@ std::expected<void, std::wstring> remove_mod(const std::filesystem::path &game, 
 // GitHub issue through our relay (tools/bug-report-worker); no login is needed.
 void open_report(HWND owner);
 std::string reporter_tag();
+struct ReplyDraft { int number; std::string account; std::wstring text; };
+std::expected<std::wstring, std::wstring> prepare_reply(ReplyDraft draft);
 void start_history(HWND button);
 void refresh_history();
 void set_history_button(HWND button);

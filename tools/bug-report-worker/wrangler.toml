@@ -2,6 +2,9 @@ name = "s8-bug-report"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+[triggers]
+crons = ["*/10 * * * *"]
+
 [vars]
 GITHUB_REPO = "KamaeL-401/S8ModManager"
 
