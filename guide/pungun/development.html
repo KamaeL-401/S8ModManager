@@ -23,6 +23,11 @@ article section { scroll-margin-top:1rem }
 article h3 { margin-bottom:.6rem }
 article .edition { margin-bottom:.65rem }
 article .links { margin-top:1.6rem }
+article iframe, article video { display:block; border:0; width:100%; height:auto; aspect-ratio:16/9; background:#141b18 }
+article figure a img { cursor:zoom-in; height:auto }
+.gallery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.3rem 1rem; margin:1.5rem 0 }
+.gallery figure { margin:0 }
+@media(max-width:680px){ .gallery { grid-template-columns:1fr } }
 </style>
 </head>
 <body>
@@ -48,8 +53,12 @@ article .links { margin-top:1.6rem }
 <div class="frame layout">
 <nav aria-label="차례"><div class="navinner"><h2>꿈과 영혼 · 1편</h2>
 <a href="#soul-1">구현 보고</a>
+<a href="#demo">꿈 선택 시연</a>
 <a href="#progress">항목별 구현율</a>
 <a href="#dreams">장수의 꿈과 선악</a>
+
+
+<a href="#films">도입과 종결 영상</a>
 <a href="#affinity">영혼점수와 상성</a>
 <a href="#memory">기억과 자발적 행동</a>
 <a href="#politics">파벌과 대사</a>
@@ -62,6 +71,12 @@ article .links { margin-top:1.6rem }
 <div class="overall"><strong>전체 구현율 약 67%</strong>
 <progress max="100" value="67" aria-label="보고 당시 전체 구현율">67%</progress>
 <span>12월 18일 당시 3차 기획안 기준입니다. 시험과 마무리 작업이 남아 있으며 아직 배포되지 않았습니다.</span></div>
+<figure><iframe loading="lazy" title="꿈과 영혼 티저 · 1분 6초" src="https://www.youtube.com/embed/bPsot03ugAo?playsinline=1&amp;rel=0" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<figcaption>꿈과 영혼 티저 · 1분 6초　<a href="https://www.youtube.com/watch?v=bPsot03ugAo">유튜브에서 보기 ↗</a></figcaption></figure>
+<h3 id="demo">장수 선택부터 첫 평정까지</h3>
+<figure><video controls playsinline preload="none" poster="soul-report/dream-18.webp" src="soul-report/dream-18.mp4" aria-label="12월 18일 시연 · 장수 선택과 도입 연출, 꿈 선택, 평정 진입 · 55초"></video>
+<figcaption>12월 18일 시연 · 장수 선택과 도입 연출, 꿈 선택, 평정 진입 · 55초 · 무음　<a href="soul-report/dream-18.mp4">영상 따로 열기 ↗</a></figcaption></figure>
+<p>아래 사진을 누르면 새 창에서 크게 볼 수 있습니다. 화면은 개발 당시 모습입니다.</p>
 <p class="links"><a href="teasers.html#soul">꿈과 영혼 티저 보기 →</a><a href="https://cafe.naver.com/sam10/704199">카페 원문 보기 ↗</a></p>
 </section>
 <section id="progress">
@@ -93,6 +108,13 @@ article .links { margin-top:1.6rem }
 <h2>장수의 꿈과 선악</h2>
 <p>삼국지 6에서 군주가 부하의 꿈을 얼마나 이뤄 주는지가 중요했다면, 풍운에서는 장수 한 사람의 입장에서 어떤 삶을 살고 누구와 뜻을 함께할지 고릅니다.</p>
 <p>꿈 11종을 정하고 기본 장수 1,000명에게 꿈을 배정했습니다. 기존 장수를 주인공으로 골라도 처음에 직접 선택한 꿈이 적용됩니다. 이전 판의 저장을 불러왔을 때 아직 꿈을 고르지 않았다면 그때 선택할 수 있습니다.</p>
+<figure><a href="soul-report/screen-1.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-1.webp" alt="첫 번째 꿈 선택 화면 · 네 가지 꿈과 각 꿈의 설명 크게 보기"></a><figcaption>첫 번째 꿈 선택 화면 · 네 가지 꿈과 각 꿈의 설명</figcaption></figure>
+<div class="gallery">
+<figure><a href="soul-report/screen-2.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-2.webp" alt="두 번째 꿈 선택 화면 · 다른 꿈으로 선택 이동 크게 보기"></a><figcaption>두 번째 꿈 선택 화면 · 다른 꿈으로 선택 이동</figcaption></figure>
+<figure><a href="soul-report/screen-3.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-3.webp" alt="세 번째 꿈 선택 화면 · 마지막 세 가지 꿈 크게 보기"></a><figcaption>세 번째 꿈 선택 화면 · 마지막 세 가지 꿈</figcaption></figure>
+</div>
+<figure><video controls playsinline preload="none" poster="soul-report/dream-16.webp" src="soul-report/dream-16.mp4" aria-label="12월 16일 시연 · 꿈 카드를 넘겨 보는 모습 · 19초"></video>
+<figcaption>12월 16일 시연 · 꿈 카드를 넘겨 보는 모습 · 19초 · 무음　<a href="soul-report/dream-16.mp4">영상 따로 열기 ↗</a></figcaption></figure>
 <h3>같은 꿈을 꿔도 선택은 다릅니다</h3>
 <p>선악은 −100부터 100까지입니다. 20 이상은 선, −19부터 19까지는 중립, −20 이하는 악입니다. 다른 장수에게는 역사적 행적과 열전을 바탕으로 초기값을 배정했습니다. 주인공의 행동에 따라 수치가 얼마나 바뀔지는 아직 작업 중입니다.</p>
 <p>아래는 꿈과 성향을 조합한 기획 예시입니다.</p>
@@ -106,6 +128,14 @@ article .links { margin-top:1.6rem }
 <tr><th scope="row">안전</th><td>가족과 이웃을 지킨다</td><td>살아남기 위해 동료를 버린다</td></tr>
 </tbody></table></div>
 </section>
+<section id="films">
+<h2>도입과 종결 영상</h2>
+<p>「도원의 꿈」이라는 이름으로 공개했던 두 영상입니다. 종결 영상은 연출 시안으로, 첫 보고 당시 게임 안에서의 재생은 확인되지 않았습니다.</p>
+<figure><iframe loading="lazy" title="도입 영상 · 30초" src="https://www.youtube.com/embed/WzgEWG9BlyQ?playsinline=1&amp;rel=0" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<figcaption>도입 영상 · 30초　<a href="https://www.youtube.com/watch?v=WzgEWG9BlyQ">유튜브에서 보기 ↗</a></figcaption></figure>
+<figure><iframe loading="lazy" title="종결 영상 · 33초" src="https://www.youtube.com/embed/vqfmjG1tqyA?playsinline=1&amp;rel=0" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<figcaption>종결 영상 · 33초　<a href="https://www.youtube.com/watch?v=vqfmjG1tqyA">유튜브에서 보기 ↗</a></figcaption></figure>
+</section>
 <section id="affinity">
 <h2>영혼점수와 상성</h2>
 <p>영혼점수는 두 장수 사이에서 계산합니다. 같은 세력에 있어도 뜻이 다를 수 있고, 적으로 만난 두 장수가 서로를 깊이 이해할 수도 있습니다.</p>
@@ -115,6 +145,7 @@ article .links { margin-top:1.6rem }
 <section id="memory">
 <h2>기억과 자발적 행동</h2>
 <p>은혜와 구조, 배신과 멸망, 원한과 인사, 약속에 얽힌 기억을 저장합니다. 장수가 어떤 일을 겪었는지는 사당의 「기록서」에서 살펴볼 수 있습니다.</p>
+<figure><a href="soul-report/screen-4.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-4.webp" alt="사당 기록서에 날짜순으로 남은 장수의 기억 크게 보기"></a><figcaption>사당 기록서에 날짜순으로 남은 장수의 기억</figcaption></figure>
 <ul><li>자신을 구해 준 은인의 처소를 찾아 문안하고 친밀도를 높입니다.</li>
 <li>전장에서 은인이 위험에 처하면 구원에 나섭니다.</li>
 <li>원수를 발견하면 공격 대상으로 삼아 추격합니다.</li></ul>
@@ -123,6 +154,15 @@ article .links { margin-top:1.6rem }
 <section id="politics">
 <h2>파벌과 대사</h2>
 <p>군주의 정책을 두고 여러 차례 같은 의견을 낸 장수들이 자연스럽게 파벌을 이룹니다. 꿈이 같아도 서로 적대할 수 있고, 꿈이 달라도 정치적 동료가 될 수 있습니다. 파벌은 대표를 뽑고 평정에서 함께 건의하거나 항의하며 후계 후보를 지지합니다.</p>
+<figure><a href="soul-report/screen-5.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-5.webp" alt="손상향의 파벌도 · 구성원과 주요 관계 크게 보기"></a><figcaption>손상향의 파벌도 · 구성원과 주요 관계</figcaption></figure>
+<div class="gallery">
+<figure><a href="soul-report/screen-6.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-6.webp" alt="파벌 구성원의 만족도와 직책 크게 보기"></a><figcaption>파벌 구성원의 만족도와 직책</figcaption></figure>
+<figure><a href="soul-report/screen-7.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-7.webp" alt="장수별 소속과 관계를 살펴보는 목록 크게 보기"></a><figcaption>장수별 소속과 관계를 살펴보는 목록</figcaption></figure>
+<figure><a href="soul-report/screen-8.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-8.webp" alt="파벌에 남은 사건과 결정 기록 크게 보기"></a><figcaption>파벌에 남은 사건과 결정 기록</figcaption></figure>
+<figure><a href="soul-report/screen-9.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-9.webp" alt="장수별 이력과 사유를 확인하는 화면 크게 보기"></a><figcaption>장수별 이력과 사유를 확인하는 화면</figcaption></figure>
+</div>
+<figure><a href="soul-report/screen-10.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-10.webp" alt="파벌도에서 인물과 관련 명령을 선택한 모습 크게 보기"></a><figcaption>파벌도에서 인물과 관련 명령을 선택한 모습</figcaption></figure>
+<h3>장수의 말투와 상황별 대사</h3>
 <p>첫 보고까지 장수 공통 대사 <strong>867개</strong>를 작성했습니다. 공통 대사 작성 목표의 약 76%입니다. 유명 장수 전용 대사는 아직 구현 전이며, 상황별 대사 교체는 등용·포로·평정 일부에 적용했습니다.</p>
 <p class="links"><a href="roadmap.html#dream">꿈과 영혼 로드맵 →</a><a href="#soul-1">보고 처음으로 ↑</a></p>
 </section>
