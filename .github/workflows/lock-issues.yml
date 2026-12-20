@@ -1,0 +1,33 @@
+name: 이슈 대화 잠금
+
+on:
+  issues:
+    types: [opened, transferred]
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 새 이슈 잠금 또는 수동 실행 시 미잠금 이슈 일괄 처리
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            numbers=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
+              --jq '.[] | select(.pull_request == null and .locked == false) | .number')
+          else
+            numbers="$ISSUE_NUMBER"
+          fi
+
+          for number in $numbers; do
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/issues/$number/lock"
+            echo "#$number 잠금 완료"
+            sleep 1
+          done
