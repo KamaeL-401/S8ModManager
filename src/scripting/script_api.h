@@ -144,7 +144,8 @@ namespace s8::scripting {
     NightWorkClosed,
     ForceDetailsRequested,
     // 성문 메뉴의 「외출」을 만들 때 묻는다. 막아야 하면 모드가 캔버스 46 번 명령으로 알린다(전역 지방).
-    OutingBlockQuery
+    OutingBlockQuery,
+    CityHoldElapsed
   };
   enum class Operation : int {
     ShowDialog,

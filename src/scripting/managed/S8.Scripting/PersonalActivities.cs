@@ -100,6 +100,10 @@ public sealed partial class GameWorld
     // 끝나면(실패해도) 반드시 false 로 푼다.
     public unsafe void HoldCityEvents(bool hold) => Native.Call(Operation.HoldCityEvents, hold ? 1UL : 0UL);
 
+    // 대기 상태에서 지정한 시간이 지나면 CityHoldElapsed를 한 번 보낸다.
+    public unsafe void HoldCityEventsFor(int milliseconds) =>
+        Native.Call(Operation.HoldCityEvents, 1, data: &milliseconds, bytes: sizeof(int));
+
     // Only inside MarchStarting: for this march a reinforcing unit brings at most soldiersPerUnit and at most
     // units of them come in all, on the defender's side, the attacker's or both.
     // How many more soldiers (percent, 0..100) the units of a force's officers may hold, up to 30000; null

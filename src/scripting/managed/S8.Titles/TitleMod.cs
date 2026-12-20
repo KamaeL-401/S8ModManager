@@ -985,6 +985,11 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
+        if (kind == ScriptEvent.CityHoldElapsed && resultQueue.Count > 0)
+        {
+            AdvanceCampaignResult();
+            return;
+        }
         // owner is a chronicle group, never a canvas or dialog identifier.
         if (kind is ScriptEvent.ChronicleResultRequested or ScriptEvent.ChronicleEventCompleted)
         {

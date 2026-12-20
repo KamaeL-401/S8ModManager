@@ -25,6 +25,7 @@ public sealed class CampaignRecord
 public sealed class CampaignState
 {
     public List<CampaignRecord> Active { get; set; } = [];
+    public List<CampaignResult> PendingResults { get; set; } = [];
     public Dictionary<byte, int> LastEnded { get; set; } = []; // 공격 세력 → 마지막 전역이 끝난 달
     public List<string> PendingNotices { get; set; } = []; // 평정 뒤 도시로 돌아와서 띄울 사자 보고
     public List<CampaignRecord> PendingCampMaps { get; set; } = []; // 사자 보고 뒤에 진영 지도를 보일 새 전역(인공지능 선포)
@@ -56,6 +57,7 @@ public sealed partial class TitleMod
     {
         World.MonthChanged -= AdvanceCampaigns;
         World.PlayerReady -= ShowCampaignNotices;
+        CloseCampaignResult();
     }
 
     private const string CampaignDayReason = "전역은 야간 평정에서 선포합니다.";
@@ -351,6 +353,14 @@ public sealed partial class TitleMod
 
     private void EndCampaign(CampaignState state, CampaignRecord campaign, int now, bool attackerWon)
     {
+        if (PlayerForce() is { } player && World.Protagonist?.GetComponent<OfficerComponent>() is { } hero)
+        {
+            bool attack = player == campaign.Attacker || campaign.AttackHelpers.Contains(player);
+            if (attack || player == campaign.Defender || campaign.DefendHelpers.Contains(player))
+            {
+                state.PendingResults.Add(new(attack == attackerWon, hero.Id));
+            }
+        }
         foreach (int key in campaign.SavedAlliances.Keys.ToList())
             ReleaseCampaignAlliance(campaign, key);
         state.Active.Remove(campaign);
@@ -376,17 +386,26 @@ public sealed partial class TitleMod
     // 도시 시설 메뉴가 열릴 때(평정이 끝나 도시로 나온 뒤) 쌓인 보고가 있으면 준비 알림을 청한다.
     private void RequestCampaignNotices()
     {
-        if (World.SessionId != 0 && LoadCampaigns() is { } state && (state.PendingNotices.Count > 0 || state.PendingCampMaps.Count > 0))
+        if (World.SessionId != 0 && resultQueue.Count == 0 && LoadCampaigns() is { } state &&
+            (state.PendingResults.Count > 0 || state.PendingNotices.Count > 0 || state.PendingCampMaps.Count > 0))
             World.RequestPlayerReady();
     }
 
     private void ShowCampaignNotices()
     {
-        if (World.SessionId == 0 || World.PlayerReadyPlace != PlayerReadyPlace.City)
+        if (World.SessionId == 0 || World.PlayerReadyPlace != PlayerReadyPlace.City || resultQueue.Count > 0)
             return;
         var state = LoadCampaigns();
         if (World.Date is { } today && ReleaseOldCoalitions(state, MonthIndex(today)))
             SaveCampaigns(state);
+        if (state.PendingResults.Count > 0)
+        {
+            var result = state.PendingResults[0];
+            state.PendingResults.RemoveAt(0);
+            SaveCampaigns(state);
+            PlayCampaignResults([result]);
+            return;
+        }
         if (state.PendingNotices.Count == 0 && state.PendingCampMaps.Count == 0)
             return;
         var notices = state.PendingNotices.ToList();

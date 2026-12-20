@@ -1747,8 +1747,10 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
     return 0;
   }
   if (operation == Operation::HoldCityEvents) {
-    if (data || bytes || target > 1)
+    if (target > 1 || (data ? (!target || bytes != sizeof(int) || *static_cast<int *>(data) <= 0) : bytes != 0))
       return static_cast<int>(Status::InvalidApi);
+    city_hold_until = data ? std::chrono::steady_clock::now() + std::chrono::milliseconds(*static_cast<int *>(data))
+                           : std::chrono::steady_clock::time_point{};
     if (target)
       push_city_hold();
     else

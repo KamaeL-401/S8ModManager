@@ -108,7 +108,8 @@ public enum ScriptEvent
     NightWorkClosed,
     ForceDetailsRequested,
     // Asked while the gate menu builds 「외출」. Call GameCanvas.SetOutingBlocked(true) to grey it out.
-    OutingBlockQuery
+    OutingBlockQuery,
+    CityHoldElapsed
 }
 
 internal enum Operation

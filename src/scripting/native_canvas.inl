@@ -1571,8 +1571,15 @@ void push_council_guard() {
 std::array<std::uintptr_t, 21> city_hold_methods{};
 void *city_hold = nullptr;
 std::atomic<bool> city_hold_wanted{false};
+std::chrono::steady_clock::time_point city_hold_until{};
 
 void city_hold_update(void *self) {
+  if (city_hold == self && city_hold_until != std::chrono::steady_clock::time_point{} &&
+      std::chrono::steady_clock::now() >= city_hold_until) {
+    city_hold_until = {};
+    city_hold_wanted.store(false, std::memory_order_release);
+    dispatch_mod_event(scripting::Event::CityHoldElapsed, 0);
+  }
   if (city_hold_wanted.load(std::memory_order_acquire))
     return;
   void *manager = state_manager();
