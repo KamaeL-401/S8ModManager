@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개발 현황 · 풍운</title>
+<meta name="description" content="풍운 꿈과 영혼 구현 보고 1편. 2026년 12월 18일 기준 17개 항목의 구현율과 남은 작업입니다.">
+<link rel="stylesheet" href="guide.css">
+<link rel="stylesheet" href="site.css?v=119">
+<style>
+.overall { padding:1.2rem; border-left:4px solid var(--green); background:#edeade }
+.overall strong { color:var(--green); font-size:1.3rem }
+.overall progress { display:block; width:100%; margin:.6rem 0; accent-color:var(--green) }
+#progress td:nth-child(2) { white-space:nowrap; font-weight:700; color:var(--green) }
+article table { min-width:0; width:100%; table-layout:fixed }
+article th,article td { white-space:normal; overflow-wrap:anywhere; word-break:keep-all }
+#progress th:first-child { width:28% }
+#progress th:nth-child(2) { width:5.4rem }
+#dreams th:first-child { width:4.5rem }
+@media(max-width:560px){article th,article td { padding:.6rem .3rem; font-size:.85rem } #progress th:nth-child(2) { width:3.6rem } #dreams th:first-child { width:3rem }}
+article p { line-height:1.9; word-break:keep-all; overflow-wrap:anywhere }
+article section { scroll-margin-top:1rem }
+article h3 { margin-bottom:.6rem }
+article .edition { margin-bottom:.65rem }
+article .links { margin-top:1.6rem }
+</style>
+</head>
+<body>
+<a class="skip" href="#top">본문으로 이동</a>
+<header class="mast"><div class="frame bar">
+<a href="index.html" class="brand" aria-label="풍운 소개"><span lang="zh-Hant">風雲</span></a>
+<nav class="global" aria-label="사이트 메뉴">
+<a href="index.html">풍운 소개</a>
+<a href="wind.html">바람이 가는 길</a>
+<a href="beginner.html">초보자 가이드</a>
+<a href="features.html">기능별 안내</a>
+<a href="patches.html">패치 현황</a>
+<a href="notes.html">개발자 노트</a>
+<a href="development.html" aria-current="page">개발 현황</a><a href="roadmap.html">로드맵</a>
+<a href="teasers.html">티저 영상</a>
+</nav></div></header>
+<main id="top">
+<div class="frame pagehead">
+<p class="edition">풍운 · 개발 기록</p>
+<h1>개발 현황</h1>
+<p>개발 중인 기능과 남은 작업을 보고 날짜별로 정리합니다. 배포된 기능은 <a href="patches.html">패치 현황</a>에서 확인하세요.</p>
+</div>
+<div class="frame layout">
+<nav aria-label="차례"><div class="navinner"><h2>꿈과 영혼 · 1편</h2>
+<a href="#soul-1">구현 보고</a>
+<a href="#progress">항목별 구현율</a>
+<a href="#dreams">장수의 꿈과 선악</a>
+<a href="#affinity">영혼점수와 상성</a>
+<a href="#memory">기억과 자발적 행동</a>
+<a href="#politics">파벌과 대사</a>
+</div></nav>
+<article>
+<section id="soul-1">
+<p class="edition"><time datetime="2026-12-18">2026년 12월 18일</time>　·　개발 중</p>
+<h2>「꿈과 영혼」 구현 보고 1편</h2>
+<p>전장에서 나를 구해 준 장수가 위기에 빠지면 어떻게 할까요? 「꿈과 영혼」에서는 장수가 그날의 일을 기억하고 스스로 은인을 구하러 나섭니다. 이번 글에서는 장수가 누구와 뜻을 함께하고, 지난 일이 다음 선택을 어떻게 바꾸는지 소개합니다.</p>
+<div class="overall"><strong>전체 구현율 약 67%</strong>
+<progress max="100" value="67" aria-label="보고 당시 전체 구현율">67%</progress>
+<span>12월 18일 당시 3차 기획안 기준입니다. 시험과 마무리 작업이 남아 있으며 아직 배포되지 않았습니다.</span></div>
+<p class="links"><a href="teasers.html#soul">꿈과 영혼 티저 보기 →</a><a href="https://cafe.naver.com/sam10/704199">카페 원문 보기 ↗</a></p>
+</section>
+<section id="progress">
+<h2>항목별 구현율</h2>
+<p>꿈을 고르는 화면부터 저장과 불러오기까지, 첫 보고에 담긴 17개 항목입니다.</p>
+<div class="tablewrap"><table aria-label="2026년 12월 18일 항목별 구현율">
+<thead><tr><th scope="col">기획 항목</th><th scope="col">구현율</th><th scope="col">구현 내용과 남은 작업</th></tr></thead>
+<tbody>
+<tr><th scope="row">꿈 11종과 장수별 배정</th><td>95%</td><td>기본 장수 1,000명의 꿈을 배정하고 보조 꿈을 저장합니다.</td></tr>
+<tr><th scope="row">꿈 선택과 도입 연출</th><td>90%</td><td>선택 화면에 영상과 음악을 넣고 선택 결과를 저장합니다.</td></tr>
+<tr><th scope="row">선악 성향</th><td>55%</td><td>초기값과 행동 집계를 구현했습니다. 행동에 따른 증감 규칙이 남았습니다.</td></tr>
+<tr><th scope="row">영혼점수와 원작 상성</th><td>100%</td><td>일곱 요소로 점수를 계산해 두 장수의 상성 거리를 보정합니다.</td></tr>
+<tr><th scope="row">담화와 가족 관계 대사</th><td>90%</td><td>선악과 꿈, 가족 관계, 말투, 담화 결과에 따라 대사가 달라집니다.</td></tr>
+<tr><th scope="row">상황별 대사 교체</th><td>40%</td><td>등용·포로·평정에 일부 적용했습니다. 연의전과 공용 사건 등이 남았습니다.</td></tr>
+<tr><th scope="row">사건별 기억과 기록서</th><td>85%</td><td>기억을 쌓고 조회하며 이후 행동에 반영합니다.</td></tr>
+<tr><th scope="row">장수의 자발적 행동</th><td>75%</td><td>은인에게 문안하고 전장에서 은인을 구하거나 원수를 추격합니다.</td></tr>
+<tr><th scope="row">자연 파벌 결성과 운영</th><td>95%</td><td>결성·이탈·해산과 대표 선출, 만족도를 구현했습니다.</td></tr>
+<tr><th scope="row">평정과 파벌 간 정치</th><td>90%</td><td>공동 건의, 항의, 설전, 중재와 인사를 구현했습니다.</td></tr>
+<tr><th scope="row">파벌도와 자문회</th><td>90%</td><td>파벌을 찾아 구성원과 직책을 확인하고 인사를 관리합니다.</td></tr>
+<tr><th scope="row">후계 경쟁과 장기 목표</th><td>90%</td><td>후보 지지와 계승 결과, 파벌의 분기별 목표를 다룹니다.</td></tr>
+<tr><th scope="row">안전·은둔 성향</th><td>30%</td><td>평정 판단에 반영했습니다. 퇴각과 투항 판단 등이 남았습니다.</td></tr>
+<tr><th scope="row">가족·상생 관계의 복수</th><td>20%</td><td>기존 원수에 대한 보복을 구현했습니다. 원수 등록 범위를 넓히는 작업이 남았습니다.</td></tr>
+<tr><th scope="row">다른 장수의 보주 적용</th><td>0%</td><td>명령이 생기는 보주는 능력치만 적용됩니다.</td></tr>
+<tr><th scope="row">저장과 불러오기</th><td>90%</td><td>꿈과 기억, 파벌, 정치 이력을 저장합니다.</td></tr>
+<tr><th scope="row">종결 연출</th><td>0%</td><td>각본을 작성했습니다. 재생 구현은 확인되지 않았습니다.</td></tr>
+</tbody></table></div>
+</section>
+<section id="dreams">
+<h2>장수의 꿈과 선악</h2>
+<p>삼국지 6에서 군주가 부하의 꿈을 얼마나 이뤄 주는지가 중요했다면, 풍운에서는 장수 한 사람의 입장에서 어떤 삶을 살고 누구와 뜻을 함께할지 고릅니다.</p>
+<p>꿈 11종을 정하고 기본 장수 1,000명에게 꿈을 배정했습니다. 기존 장수를 주인공으로 골라도 처음에 직접 선택한 꿈이 적용됩니다. 이전 판의 저장을 불러왔을 때 아직 꿈을 고르지 않았다면 그때 선택할 수 있습니다.</p>
+<h3>같은 꿈을 꿔도 선택은 다릅니다</h3>
+<p>선악은 −100부터 100까지입니다. 20 이상은 선, −19부터 19까지는 중립, −20 이하는 악입니다. 다른 장수에게는 역사적 행적과 열전을 바탕으로 초기값을 배정했습니다. 주인공의 행동에 따라 수치가 얼마나 바뀔지는 아직 작업 중입니다.</p>
+<p>아래는 꿈과 성향을 조합한 기획 예시입니다.</p>
+<div class="tablewrap"><table aria-label="선악에 따른 꿈의 해석">
+<thead><tr><th scope="col">꿈</th><th scope="col">선한 성향</th><th scope="col">악한 성향</th></tr></thead>
+<tbody>
+<tr><th scope="row">패권</th><td>혼란을 끝내고 질서를 세운다</td><td>권력을 독점한다</td></tr>
+<tr><th scope="row">정복</th><td>전란을 끝내려 천하를 통일한다</td><td>약탈과 지배를 위해 전쟁을 벌인다</td></tr>
+<tr><th scope="row">출세</th><td>능력을 증명해 인정받는다</td><td>경쟁자를 제거해 높은 자리에 오른다</td></tr>
+<tr><th scope="row">의협</th><td>은혜를 갚고 동료를 보호한다</td><td>자기편을 위해 남을 희생시킨다</td></tr>
+<tr><th scope="row">안전</th><td>가족과 이웃을 지킨다</td><td>살아남기 위해 동료를 버린다</td></tr>
+</tbody></table></div>
+</section>
+<section id="affinity">
+<h2>영혼점수와 상성</h2>
+<p>영혼점수는 두 장수 사이에서 계산합니다. 같은 세력에 있어도 뜻이 다를 수 있고, 적으로 만난 두 장수가 서로를 깊이 이해할 수도 있습니다.</p>
+<p><strong>꿈과 선악</strong>은 바라는 삶과 남을 대하는 태도를 나타냅니다. <strong>중시명성</strong>은 무명·문명·악명 중 무엇을 중요하게 여기는지, <strong>명성</strong>은 실제로 어떤 인물로 알려졌는지를 나타냅니다. 여기에 술·무구·서적·보물에 대한 <strong>흥미</strong>, 재물에 대한 <strong>물욕</strong>, 상황에 반응하는 <strong>성격</strong>을 더합니다.</p>
+<p>이 일곱 요소로 계산한 점수로 원작의 상성 거리를 보정합니다. 실제 행동을 정할 때는 가족 관계와 상생·상극, 두 사람이 함께 겪은 일까지 고려합니다.</p>
+</section>
+<section id="memory">
+<h2>기억과 자발적 행동</h2>
+<p>은혜와 구조, 배신과 멸망, 원한과 인사, 약속에 얽힌 기억을 저장합니다. 장수가 어떤 일을 겪었는지는 사당의 「기록서」에서 살펴볼 수 있습니다.</p>
+<ul><li>자신을 구해 준 은인의 처소를 찾아 문안하고 친밀도를 높입니다.</li>
+<li>전장에서 은인이 위험에 처하면 구원에 나섭니다.</li>
+<li>원수를 발견하면 공격 대상으로 삼아 추격합니다.</li></ul>
+<p>배신은 이후의 협력 판단에, 세력이 멸망한 경험은 출진과 위험 판단에 영향을 줍니다. 임명과 해임은 신뢰에, 약속을 지켰는지는 만족도에 반영됩니다.</p>
+</section>
+<section id="politics">
+<h2>파벌과 대사</h2>
+<p>군주의 정책을 두고 여러 차례 같은 의견을 낸 장수들이 자연스럽게 파벌을 이룹니다. 꿈이 같아도 서로 적대할 수 있고, 꿈이 달라도 정치적 동료가 될 수 있습니다. 파벌은 대표를 뽑고 평정에서 함께 건의하거나 항의하며 후계 후보를 지지합니다.</p>
+<p>첫 보고까지 장수 공통 대사 <strong>867개</strong>를 작성했습니다. 공통 대사 작성 목표의 약 76%입니다. 유명 장수 전용 대사는 아직 구현 전이며, 상황별 대사 교체는 등용·포로·평정 일부에 적용했습니다.</p>
+<p class="links"><a href="roadmap.html#dream">꿈과 영혼 로드맵 →</a><a href="#soul-1">보고 처음으로 ↑</a></p>
+</section>
+</article></div></main>
+<footer><div class="frame"><span>삼국지 8 리메이크 PK · 풍운</span><a href="index.html">풍운 소개</a><a href="#top">맨 위로 ↑</a></div></footer>
+</body></html>
