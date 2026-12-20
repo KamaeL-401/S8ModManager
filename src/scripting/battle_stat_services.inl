@@ -2379,11 +2379,6 @@ bool allow_ambush_execution(void *state) {
 }
 
 void install_ambush_detection_site(std::uintptr_t module) {
-  // Its four sites are 「추가 기재」 sites of the overlay cheat; with the cheat loaded it keeps them.
-  if (overlay_cheat_present()) {
-    log_trait(L"복병 간파 연결: 통합 치트에 양보");
-    return;
-  }
   namespace pw = s8::platform::windows;
   const auto site = module + 0x1E19B26;
   const auto undetected = module + 0x1E19B46;
@@ -2540,11 +2535,6 @@ bool check_trap_immunity(void *target) {
 
 void install_trap_immunity_sites(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
-  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
-  if (overlay_cheat_present()) {
-    log_trait(L"함정 간파 연결: 통합 치트에 양보");
-    return;
-  }
   struct Site {
     std::uintptr_t address, scan, no_immunity;
     std::uint8_t stock_opcode, bypass_operand;
@@ -2695,13 +2685,110 @@ bool bypass_tactic_immunity(void *caster, void *recipient, void *tactic) {
   return dispatch_battle_stat(11, 1, unit) > 0;
 }
 
-void install_tactic_immunity_site(std::uintptr_t module) {
+// 통합치트가 검사하는 명령과 그 복귀 지점은 그대로 둔다. 게임이 간파·면역을
+// 확정할 때만 노드를 호출한다. 각 지점은 기존 호출용 스택 공간을 사용한다.
+void install_detection_results(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
-  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
-  if (overlay_cheat_present()) {
-    log_trait(L"전법 무효 판정 연결: 통합 치트에 양보");
+  using Bytes = std::vector<std::uint8_t>;
+  struct Site {
+    std::uintptr_t offset, bypass;
+    Bytes expected, arguments;
+    std::uintptr_t callback;
+  };
+  const auto ambush = reinterpret_cast<std::uintptr_t>(&bypass_ambush_detection);
+  const auto trap = reinterpret_cast<std::uintptr_t>(&bypass_trap_detection);
+  const Site sites[]{
+      // 복병 실행과 미리보기 모두 간파 실패 분기가 상태의 +1D9를 0으로 저장한다.
+      {0x1E1953F, 0x1E1954D, {0xB0,1,0x88,0x83,0xD9,1,0,0},
+       {0x48,0x8B,0x4B,8, 0x48,0x8B,0x53,0x20}, ambush}, // [rbx+8], [rbx+20h]
+      {0x1E1A31E, 0x1E1A328, {0xB0,1,0x88,0x87,0xD9,1,0,0},
+       {0x48,0x8B,0x4F,8, 0x48,0x8B,0x57,0x20}, ambush}, // [rdi+8], [rdi+20h]
+      {0x1DF0C0F, 0x1DF0C1B, {0x48,0x89,0x77,4,0x89,0x77,0x0C},
+       {0x4C,0x89,0xE1, 0x4C,0x89,0xFA}, ambush}, // r12, r15
+      {0x139B29C, 0x139B278, {0x41,0xB0,2,0x48,0x8B,0xD6},
+       {0x49,0x8B,0xCF, 0x48,0x8B,0xD6, 0x4C,0x8B,0xC7},
+       reinterpret_cast<std::uintptr_t>(&bypass_tactic_immunity)}, // r15, rsi, rdi
+      {0x1466BC3, 0x1466BCD, {0xE8,0xA8,0xB4,0xF2,0xFF}, {0x48,0x8B,0xCF}, trap},
+      {0x1466D57, 0x1466D65, {0x48,0x85,0xC0,0x74,9}, {0x48,0x8B,0xCF}, trap},
+  };
+  Bytes code, jumps[std::size(sites)];
+  pw::CodePatch patches[std::size(sites)]{};
+  std::size_t entries[std::size(sites)]{};
+  for (std::size_t i = 0; i < std::size(sites); ++i) {
+    const auto &s = sites[i];
+    entries[i] = code.size();
+    const auto emit = [&](const Bytes &bytes) { code.insert(code.end(), bytes.begin(), bytes.end()); };
+    const auto address = [&](std::uintptr_t value) {
+      const auto *p = reinterpret_cast<const std::uint8_t *>(&value);
+      code.insert(code.end(), p, p + sizeof(value));
+    };
+    const auto jump = [&](std::uintptr_t offset) {
+      emit({0xFF,0x25,0,0,0,0});
+      address(module + offset);
+    };
+    if (s.offset == 0x1466D57) {
+      emit({0x48,0x85,0xC0,0x75,14}); // 면역을 찾지 못했으면 원래 진행
+      jump(s.bypass);
+    }
+    if (s.offset == 0x139B29C)
+      emit({0x66,0x81,0x3B,0xA1,0,0x75,0}); // 특정 전법 면역만 대상, 계통 면역은 유지
+    const auto check = code.size();
+    if (s.offset == 0x1DF0C0F)
+      emit({0x48,0x83,0xEC,0x30, 0x48,0x89,0x54,0x24,0x20}); // 효과 목록 끝 보존
+    emit(s.arguments);
+    emit({0x48,0xB8});
+    address(s.callback);
+    emit({0xFF,0xD0,0x84,0xC0}); // call rax / test al,al
+    if (s.offset == 0x1DF0C0F)
+      emit({0x48,0x8B,0x4C,0x24,0x20, 0x48,0x8D,0x64,0x24,0x30}); // 미발견 경로의 rcx
+    if (s.offset == 0x1466BC3)
+      emit(s.arguments); // 양쪽 모두 rcx에 대상 부대가 필요하다.
+    emit({0x74,14});
+    jump(s.bypass);
+    if (s.offset == 0x139B29C)
+      code[check - 1] = static_cast<std::uint8_t>(code.size() - check);
+    if (s.offset == 0x1466BC3) {
+      emit({0x48,0xB8});
+      address(module + 0x1392070);
+      emit({0xFF,0xD0});
+    } else if (s.offset != 0x1466D57) {
+      emit(s.expected);
+    }
+    jump(s.offset + s.expected.size());
+  }
+  const auto stub = pw::allocate_code_near(module + sites[0].offset, code.size());
+  if (!stub) {
+    log_trait(L"간파·면역 결과 연결 공간 부족");
     return;
   }
+  for (std::size_t i = 0; i < std::size(sites); ++i) {
+    const auto at = module + sites[i].offset;
+    const auto delta = static_cast<std::int64_t>(stub + entries[i]) - static_cast<std::int64_t>(at + 5);
+    if (delta < INT32_MIN || delta > INT32_MAX) {
+      pw::free_code(stub);
+      log_trait(L"간파·면역 결과 연결 거리 초과");
+      return;
+    }
+    jumps[i].resize(sites[i].expected.size(), 0x90);
+    jumps[i][0] = 0xE9;
+    const auto relative = static_cast<std::int32_t>(delta);
+    std::memcpy(jumps[i].data() + 1, &relative, sizeof(relative));
+    patches[i] = {at, std::as_bytes(std::span(sites[i].expected)), std::as_bytes(std::span(jumps[i]))};
+  }
+  std::memcpy(reinterpret_cast<void *>(stub), code.data(), code.size());
+  FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), code.size());
+  const auto result = pw::commit_code_patches(patches);
+  if (pw::code_patch_succeeded(result)) {
+    log_trait(L"복병·전법·함정 결과 연결 완료");
+  } else {
+    if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
+      pw::free_code(stub);
+    log_trait(L"간파·면역 결과 연결 실패 " + std::to_wstring(static_cast<int>(result)));
+  }
+}
+
+void install_tactic_immunity_site(std::uintptr_t module) {
+  namespace pw = s8::platform::windows;
   const auto site = module + 0x139B253;
   const auto immune = module + 0x139B29C;
   const auto next = module + 0x139B278;

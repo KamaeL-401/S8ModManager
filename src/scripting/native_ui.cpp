@@ -2357,7 +2357,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_cheat_save_original();
     std::lock_guard guard(deferred_hooks_lock);
     install_full_leadership_initiative(module);
-    bool cheat = overlay_cheat_present();
+    const bool overlay_present = overlay_cheat_present();
+    bool cheat = overlay_present;
     // Once the cheat has taken one of these heads its 「추가 기재」 is in; the heads it
     // left alone are not its sites, so they are taken now. Only a head we put on top of the
     // cheat's jump counts: our own hooks write E9 too, and counting those took the cheat's
@@ -2368,6 +2369,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
           cheat = false;
     std::optional<bool> monthly;
     for (auto &entry : deferred_hooks) {
+      // 함정 판정은 통합치트의 함수 진입점을 덮지 않고 결과 쪽에서 처리한다.
+      if (overlay_present && (entry.hook == &trap_detect_hook || entry.hook == &trap_immunity_hook))
+        continue;
       if (entry.installed || (entry.monthly && cheat_monthly_applying.load(std::memory_order_acquire)) ||
           (entry.watchers && entry.watchers->load(std::memory_order_relaxed) == 0 &&
            (!entry.other_watchers || entry.other_watchers->load(std::memory_order_relaxed) == 0)))
@@ -2571,15 +2575,19 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_background_hooks();
       install_salary_sites(module);
       install_burn_loss_sites(module);
-      install_tactic_immunity_site(module);
+      if (overlay_cheat_present()) {
+        install_detection_results(module);
+      } else {
+        install_tactic_immunity_site(module);
+        install_ambush_detection_site(module);
+        install_trap_immunity_sites(module);
+      }
       install_tactic_tab_site(module);
       install_trap_morale_calls(module);
       install_full_leadership_initiative(module);
       install_battle_initiative_site(module);
-      install_ambush_detection_site(module);
       install_ambush_panic_probability_fix(module);
       install_daily_battle_recovery_site(module);
-      install_trap_immunity_sites(module);
       install_private_troop_hooks(module);
       install_resume_frame_guard(module);
       install_transport_pool_guard(module);
