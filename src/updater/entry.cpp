@@ -90,12 +90,16 @@ void hook_launch() {
 bool game_running(const fs::path &game) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE)
-        return false;
+        return game.empty();
     bool running = false;
     PROCESSENTRY32W entry{sizeof(entry)};
     for (BOOL more = Process32FirstW(snapshot, &entry); more && !running; more = Process32NextW(snapshot, &entry)) {
         if (_wcsicmp(entry.szExeFile, L"SAN8RPK.exe") != 0 && _wcsicmp(entry.szExeFile, L"SAN8R.exe") != 0)
             continue;
+        if (game.empty()) { // All installations share SAVE_DATA.
+            running = true;
+            break;
+        }
         HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
         if (!process)
             continue;

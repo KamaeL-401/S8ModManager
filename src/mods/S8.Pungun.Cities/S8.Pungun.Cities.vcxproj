@@ -74,6 +74,7 @@
     <ClInclude Include="force_cities.h" />
     <ClInclude Include="city_bitmask.h" />
     <ClInclude Include="city_save.h" />
+    <ClInclude Include="city_codec.h" />
     <ClInclude Include="mid_hook.h" />
     <None Include="city_tables.inl" />
   </ItemGroup>

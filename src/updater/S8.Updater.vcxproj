@@ -38,6 +38,8 @@
     <ClCompile Include="apply.cpp" />
     <ClCompile Include="dialog.cpp" />
     <ClCompile Include="launcher_ui.cpp" />
+    <ClCompile Include="save_vault.cpp" />
+    <ClInclude Include="save_vault.h" />
     <ResourceCompile Include="updater.rc" />
     <ClInclude Include="resource.h" />
     <ClCompile Include="..\platform\windows\hook.cpp" />

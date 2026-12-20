@@ -138,9 +138,10 @@ sealed partial class Workspace
         };
     }
     void ReadCities(Document d,int count){
-        var b=(byte[])d.Original.Clone();
+        bool packed=d.Original.AsSpan().StartsWith(CityCodec.Magic);
+        var b=packed?CityCodec.Unpack(d.Original):(byte[])d.Original.Clone();
         Require(b.Length>=16 && b.AsSpan(0,8).SequenceEqual("S8CITY01"u8) && I(b,8)==4096 && I(b,12)==6 && b.Length>=4118,"추가 도시 저장 형식을 확인할 수 없습니다.");
-        d.Encode=()=>b;
+        d.Encode=()=>packed?CityCodec.Pack(b):b;
         var p=d.Add("외출·첩보","도시 세이브");
         for(int i=52;i<count;i++)Number(p,b,City(i),"첩보 잔여 기간",16+255*16+i-52);
         if(b.Length==4118)return;

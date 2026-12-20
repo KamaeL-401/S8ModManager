@@ -1,5 +1,7 @@
 #pragma once
 
+#define IDI_MOD_MANAGER 101
+
 // 「모드 매니저」 launcher button, made from the launcher's own 「추가 콘텐츠」 art (248 x 56):
 // normal, hover, pressed, disabled — the launcher's U/F/D/X states.
 #define IDB_MODS_NORMAL 201

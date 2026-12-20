@@ -1,4 +1,5 @@
 #include "city_save.h"
+#include "city_codec.h"
 #include "city_expansion.h"
 #include "city_night.h"
 #include "spy_missions.h"
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -88,7 +90,7 @@ void write_sidecar(const std::filesystem::path& game,const SaveSnapshot& snapsho
     auto temporary = path;
     temporary += L".tmp";
     {
-        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        std::ostringstream file;
         const auto force_size = static_cast<std::uint32_t>(force.size());
         const auto bits_size = static_cast<std::uint32_t>(bits.size());
         file.write(MAGIC.data(), MAGIC.size());
@@ -109,6 +111,14 @@ void write_sidecar(const std::filesystem::path& game,const SaveSnapshot& snapsho
         file.write("MND1", 4);
         file.write(snapshot.facilities.data(), snapshot.facilities.size());
         if (!file) {
+            write_log("도시 저장 자료를 구성하지 못했습니다.");
+            return;
+        }
+        const auto data = codec::pack(std::move(file).str());
+        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+        output.write(data.data(), data.size());
+        output.close();
+        if (!output) {
             write_log("더한 도시 곁 파일을 쓰지 못했습니다: " + path.filename().string());
             return;
         }
@@ -132,7 +142,8 @@ void read_sidecar(const std::filesystem::path& game) {
     restore_travel_plans({});
     const auto force = force_city_array_bytes();
     const auto bits = city_bitmask_bytes();
-    std::ifstream file(sidecar_of(game), std::ios::binary);
+    std::ifstream input(sidecar_of(game), std::ios::binary);
+    std::istringstream file(codec::read(input));
     std::array<char, 8> magic{};
     std::uint32_t force_size = 0, bits_size = 0;
     if (file && file.read(magic.data(), magic.size()) && magic == MAGIC
