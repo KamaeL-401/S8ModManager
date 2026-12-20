@@ -1007,7 +1007,10 @@ std::uintptr_t native_city_facility_step(std::uintptr_t state, std::uintptr_t b,
 // 설명 띠(목록 +0x1E0)에 쓰고 보이며, 글이 없으면 띠를 숨긴다. 모드 메뉴 번호(0xFF00~)는 글이 없어 숨겨지므로,
 // 모드 메뉴에 설명 글(고를 수 없을 때는 그 까닭)이 있으면 원본 뒤에 그 글을 띠에 쓰고 보인다. 목록이 열리거나 닫히는
 // 중(+0xA8 상태 이름이 둘 중 하나)이면 원본처럼 건드리지 않는다.
+bool city_command_blocked(void *callback);
 void native_city_command_hovered(void *callback, void **argument) {
+  if (city_command_blocked(callback))
+    return;
   reinterpret_cast<void (*)(void *, void **)>(city_command_hover_hook.original)(callback, argument);
   void *button = argument ? *argument : nullptr;
   auto *list = native_field<void *>(callback, 8);
@@ -1060,6 +1063,8 @@ void native_city_command_hovered(void *callback, void **argument) {
 }
 
 void native_city_command_clicked(void *callback, void **argument) {
+  if (city_command_blocked(callback))
+    return;
   void *button = *argument;
   if (!button) {
     reinterpret_cast<void (*)(void *, void **)>(city_command_click_hook.original)(callback, argument);

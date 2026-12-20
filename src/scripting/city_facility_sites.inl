@@ -132,7 +132,7 @@ bool city_facilities_at_dawn() {
 }
 
 // 새벽에는 주점(8)과 자택(9, 휴양으로 달을 넘겨야 하므로)만 연다.
-bool facility_closed_at_dawn(int facility) { return facility != 8 && facility != 9 && city_facilities_at_dawn(); }
+bool facility_closed_at_dawn(int facility) { return !facility_open_after_council(facility) && city_facilities_at_dawn(); }
 
 // 밤에 막는 명령: 외출, 내정 수치를 올리는 상업(80)·보수(81)·치안(82)·기술(83). 개간(79)은 농촌째 막힌다.
 const wchar_t *night_blocked_command_reason(int command) {
@@ -304,8 +304,27 @@ std::uintptr_t native_city_point(void *stage, std::uintptr_t index, float *out, 
   return 1;
 }
 
+// 평정 직전에 들어온 선택이나 새벽에 남은 메뉴도 원작 명령으로 넘기지 않는다.
+bool city_command_blocked(void *callback) {
+  if (night_council_blocks_facilities())
+    return true;
+  if (!city_facilities_at_dawn())
+    return false;
+  void *menu = native_field<void *>(callback, 8);
+  void *in_game = council_room_in_game();
+  void *layout = in_game ? native_field<void *>(in_game, 0xBB8) : nullptr;
+  for (int i = 0; layout && i < 10; ++i) {
+    void *panel = native_field<void *>(layout, 0x210 + i * sizeof(void *));
+    if (panel && native_field<void *>(panel, 0x1D8) == menu)
+      return !facility_open_after_council(native_field<std::uint8_t>(panel, 0x294));
+  }
+  return false;
+}
+
 // 0x15FF210(판, …): 판을 눌렀다.
 std::uintptr_t native_city_decide(void *panel, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
+  if (night_council_blocks_facilities())
+    return 0;
   if (panel && native_field<std::uint8_t>(panel, 0x294) == farm_facility && city_facilities_at_night())
     return 0;
   if (panel && facility_closed_at_dawn(native_field<std::uint8_t>(panel, 0x294)))
@@ -396,7 +415,11 @@ void refresh_night_facility(void *panel) {
   {
     static std::unordered_map<void *, bool> dimmed_at_dawn, shown_at_dawn; // 아이콘 → 새벽이라 막아 둠·흐리게 그림
     void *icon = native_field<void *>(panel, 0x1E0);
-    const bool closed = icon && facility != farm_facility && facility_closed_at_dawn(facility);
+    const bool closed_at_dawn = facility_closed_at_dawn(facility);
+    if (closed_at_dawn || night_council_blocks_facilities())
+      if (void *menu = native_field<void *>(panel, 0x1D8); menu && (native_field<std::uint32_t>(menu, 0x40) & 1))
+        hide_city_command_menu(menu);
+    const bool closed = icon && facility != farm_facility && closed_at_dawn;
     if (icon && facility != farm_facility && shown_at_dawn[icon] != closed) {
       shown_at_dawn[icon] = closed; // 농촌처럼 흐린 그림으로 다시 꾸민다(dress_city_icon)
       if (void *city = native_field<void *>(panel, 0x280))
