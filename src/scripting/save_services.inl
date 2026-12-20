@@ -64,8 +64,47 @@ void *build_archive_header(std::byte *header, std::uintptr_t second) {
   return result;
 }
 
+// 풍운이 원본으로 보관한 점프를 거치면 복귀 주소는 도시 모듈에 있다.
+const wchar_t *save_caller(void *address) {
+  HMODULE caller = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          reinterpret_cast<LPCWSTR>(address), &caller))
+    return L"미상";
+  if (caller == GetModuleHandleW(nullptr))
+    return L"게임";
+  return caller == GetModuleHandleW(L"S8.Pungun.Cities.dll") ? L"풍운 도시" : L"기타";
+}
+
+// 원작이 마지막 오류를 갱신하지 않을 수도 있어 전후 값을 함께 남긴다.
+void log_save_failure(const wchar_t *step, std::uint32_t result, DWORD before, DWORD after,
+                      const std::filesystem::path &path) {
+  auto line = std::format(L"저장 {} 실패 스레드 {} 결과 {} 윈도우 마지막 오류 {}→{}",
+                          step, GetCurrentThreadId(), result, before, after);
+  if (!path.empty()) {
+    const auto attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+      line += std::format(L" 대상 조회 오류 {}", GetLastError());
+    else
+      line += std::format(L" 대상 속성 {:#x}", attributes);
+    ULARGE_INTEGER available{};
+    const auto directory = path.has_parent_path() ? path.parent_path() : std::filesystem::path(L".");
+    if (GetDiskFreeSpaceExW(directory.c_str(), &available, nullptr, nullptr))
+      line += std::format(L" 여유 {}바이트", available.QuadPart);
+    else
+      line += std::format(L" 여유 공간 조회 오류 {}", GetLastError());
+  }
+  log_mods(line);
+}
+
 std::uint32_t stage_archive_save(void *archive, std::uintptr_t second, const char *path,
                                  int automatic, int deferred, std::uintptr_t sixth) {
+  const auto before = GetLastError();
+  SYSTEMTIME now{};
+  GetLocalTime(&now);
+  const bool night = council_room_active();
+  log_mods(std::format(L"저장 시작 {:02}:{:02}:{:02} 스레드 {} 호출 {} 자동 {} 지연 {} 야간 평정 {}",
+                       now.wHour, now.wMinute, now.wSecond, GetCurrentThreadId(), save_caller(_ReturnAddress()),
+                       automatic, deferred, int(night)));
   {
     std::lock_guard lock(native_ui_mutex);
     archive_save_snapshots.erase(archive);
@@ -74,27 +113,46 @@ std::uint32_t stage_archive_save(void *archive, std::uintptr_t second, const cha
   }
   // 야간 평정실은 화면 때문에 게임 단계(뿌리 +0xD0)를 평정(4·5)으로 바꿔 둔다. 그대로 저장하면 불러올 때 정규 평정이
   // 열려 분기 처리가 다시 돈다. 쓰는 동안만 방을 열기 전의 개인 단계(7)로 되돌린다(12-20).
-  auto *phase = council_room_active() ? *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8) + 0xD0 : nullptr;
+  auto *phase = night ? *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8) + 0xD0 : nullptr;
   const int council_phase = phase ? std::exchange(native_field<int>(phase, 0), 7) : 0;
+  SetLastError(before);
   const auto result = reinterpret_cast<std::uint32_t (*)(void *, std::uintptr_t, const char *, int, int,
                                                         std::uintptr_t)>(archive_stage_save_hook.original)(
       archive, second, path, automatic, deferred, sixth);
+  const auto after = GetLastError();
   if (phase) {
     native_field<int>(phase, 0) = council_phase;
     log_trait(std::format(L"야간 평정 중 저장: 단계 {} 대신 7 로 적음", council_phase));
   }
   if (result != 0) {
+    log_save_failure(L"시작", result, before, after, path && *path ? std::filesystem::u8path(path) : std::filesystem::path{});
     std::lock_guard lock(native_ui_mutex);
     archive_save_snapshots.erase(archive);
+  } else {
+    log_mods(std::format(L"저장 시작 반환 스레드 {} 결과 0", GetCurrentThreadId()));
   }
+  SetLastError(after);
   return result;
 }
 
 // REA 16D04C0: replace old destination with the completed temporary game file.
 void complete_archive_save(void *archive) {
+  const auto before = GetLastError();
+  const auto previous = native_field<std::uint32_t>(archive, 8);
   reinterpret_cast<void (*)(void *)>(archive_complete_save_hook.original)(archive);
-  if (native_field<std::uint32_t>(archive, 8) == 0)
-    note_save(archive_save_path(archive), false, 0, 0);
+  const auto after = GetLastError();
+  struct RestoreError {
+    DWORD value;
+    ~RestoreError() { SetLastError(value); }
+  } restore{after};
+  const auto status = native_field<std::uint32_t>(archive, 8);
+  log_mods(std::format(L"저장 확정 스레드 {} 호출 {} 상태 {}→{}",
+                       GetCurrentThreadId(), save_caller(_ReturnAddress()), previous, status));
+  const auto path = archive_save_path(archive);
+  if (status == 0)
+    note_save(path, false, 0, 0);
+  else
+    log_save_failure(L"확정", status, before, after, path);
   std::string snapshot;
   {
     std::lock_guard lock(native_ui_mutex);
@@ -104,10 +162,7 @@ void complete_archive_save(void *archive) {
     snapshot = std::move(found->second);
     archive_save_snapshots.erase(found);
   }
-  if (native_field<std::uint32_t>(archive, 8) != 0)
-    return;
-  const auto path = archive_save_path(archive);
-  if (path.empty())
+  if (status != 0 || path.empty())
     return;
   ModSaveHeader header;
   header.version = 2;
@@ -117,7 +172,7 @@ void complete_archive_save(void *archive) {
   std::istringstream state_stream(std::string(reinterpret_cast<const char *>(packed.data()), packed.size()));
   if (!game_file || !hash_save_bytes(game_file, header.game_hash) ||
       !hash_save_bytes(state_stream, header.state_hash)) {
-    OutputDebugStringA("[S8 saves] Could not hash completed game save.\n");
+    log_mods(L"원작 저장 성공 후 모드 파일 검증값 계산 실패");
     return;
   }
   auto sidecar = path;
@@ -128,9 +183,10 @@ void complete_archive_save(void *archive) {
   file.write(reinterpret_cast<const char *>(&header), sizeof(header));
   file.write(reinterpret_cast<const char *>(packed.data()), static_cast<std::streamsize>(packed.size()));
   file.close();
-  if (!file || !MoveFileExW(temporary.c_str(), sidecar.c_str(),
-                           MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    OutputDebugStringA("[S8 saves] Could not commit mod save sidecar.\n");
+  if (!file)
+    log_mods(L"원작 저장 성공 후 모드 임시 파일 쓰기 실패");
+  else if (!MoveFileExW(temporary.c_str(), sidecar.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    log_mods(std::format(L"원작 저장 성공 후 모드 파일 교체 실패 오류 {}", GetLastError()));
 }
 
 // REA 16CCC70 returns the archive status from +8, including checksum validation.

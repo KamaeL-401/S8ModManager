@@ -219,13 +219,17 @@ std::uint32_t load_save(std::uintptr_t archive, int slot, const char* path, int 
     return result;
 }
 
-// 스크립트 확장도 같은 두 함수에 훅을 걸되 나중에 한꺼번에 켠다. 먼저 걸면 그 켜기가 우리 점프를 덮으므로,
-// 두 함수 첫머리가 점프(E9)로 바뀌기를 기다렸다가 그 위에 건다. 끝내 안 바뀌면(스크립트 확장 없음) 그냥 건다.
+// 매니저가 세 함수를 한꺼번에 켠 뒤 그 점프 위에 연결한다. 단독 실행 때는 대기 후 직접 연결한다.
 DWORD WINAPI install_later(void*) {
+    auto* stage = reinterpret_cast<std::uint8_t*>(module_base + STAGE_SAVE);
     const auto* complete = reinterpret_cast<const std::uint8_t*>(module_base + COMPLETE_SAVE);
     const auto* load = reinterpret_cast<const std::uint8_t*>(module_base + LOAD_SAVE);
-    for (int waited = 0; waited < WAIT_LIMIT_MS && !(*complete == 0xE9 && *load == 0xE9); waited += WAIT_STEP_MS)
+    int waited = 0;
+    for (; waited < WAIT_LIMIT_MS && !(*stage == 0xE9 && *complete == 0xE9 && *load == 0xE9); waited += WAIT_STEP_MS)
         Sleep(WAIT_STEP_MS);
+    write_log("저장 연결 전 점프 시작 " + std::to_string(*stage == 0xE9) + " 확정 " +
+              std::to_string(*complete == 0xE9) + " 불러오기 " + std::to_string(*load == 0xE9) +
+              " 대기 " + std::to_string(waited) + "밀리초");
     const MH_STATUS init = MH_Initialize();
     if ((init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED)
         || MH_CreateHook(reinterpret_cast<void*>(module_base + COMPLETE_SAVE), reinterpret_cast<void*>(&complete_save),
@@ -237,14 +241,20 @@ DWORD WINAPI install_later(void*) {
     }
     const auto complete_status=MH_EnableHook(reinterpret_cast<void*>(module_base + COMPLETE_SAVE));
     const auto load_status=MH_EnableHook(reinterpret_cast<void*>(module_base + LOAD_SAVE));
-    auto* stage=reinterpret_cast<void*>(module_base+STAGE_SAVE);
-    distance_save_ready=complete_status==MH_OK && load_status==MH_OK &&
-        MH_CreateHook(stage,reinterpret_cast<void*>(&stage_save),
-        reinterpret_cast<void**>(&original_stage))==MH_OK && MH_EnableHook(stage)==MH_OK;
-    if (distance_save_ready)
-        write_log(install_city_night(module_base, write_log) ? "야간 도시 준비 완료." : "야간 도시 호출 위치가 일치하지 않습니다.");
-    write_log(std::string("더한 도시 곁 파일 훅을 걸었습니다")
-        + (*complete == 0xE9 ? "." : "(스크립트 확장 훅을 기다리다 그냥 걸었습니다)."));
+    if (complete_status != MH_OK || load_status != MH_OK) {
+        write_log("저장 연결 실패 확정 " + std::to_string(complete_status) + " 불러오기 " + std::to_string(load_status));
+        return 0;
+    }
+    auto stage_status = MH_CreateHook(stage, reinterpret_cast<void*>(&stage_save), reinterpret_cast<void**>(&original_stage));
+    if (stage_status == MH_OK)
+        stage_status = MH_EnableHook(stage);
+    if (stage_status != MH_OK) {
+        write_log("저장 시작 연결 실패 " + std::to_string(stage_status));
+        return 0;
+    }
+    distance_save_ready = true;
+    write_log("더한 도시 저장 세 곳 연결 완료.");
+    write_log(install_city_night(module_base, write_log) ? "야간 도시 준비 완료." : "야간 도시 호출 위치가 일치하지 않습니다.");
     return 0;
 }
 
