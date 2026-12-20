@@ -227,8 +227,8 @@ void *work_officer(std::uint16_t id) {
 // The game's settings (685840 gives them, built once from the game's parameters) hold how many officers a city
 // may order in a quarter at +3B38 (default 10). Everything that counts orders reads it there: the work-order
 // window (1E9EFC0 greys 「결정」 past it, 1E9EBDF), the computer governor (1452461) and the rest (1357342,
-// 1E89E26, 1EA0883). Pungun allows 12. It is raised before anything that reads it, never lowered: a cheat that
-// sets it higher keeps its value, and the mod deals up to it (ReadWorkOrderLimit).
+// 1E89E26, 1EA0883).
+constexpr int original_work_order_limit = 10;
 constexpr int work_order_limit = 12;
 
 int &work_order_limit_field() {
@@ -237,7 +237,11 @@ int &work_order_limit_field() {
 }
 
 void raise_work_order_limit() {
-  if (int &limit = work_order_limit_field(); limit < work_order_limit)
+  int &limit = work_order_limit_field();
+  // 통합치트는 최초 적용 때 원작 값 10을 검사한다. 게임 도중에 켜도 되도록 시간 제한 없이 기다린다.
+  if (limit == original_work_order_limit && overlay_cheat_present())
+    return;
+  if (limit < work_order_limit)
     limit = work_order_limit;
 }
 

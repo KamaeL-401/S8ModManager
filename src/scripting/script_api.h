@@ -396,7 +396,7 @@ namespace s8::scripting {
     // 모드 각본이 도는 동안 연의전 화면이 목록으로 돌아가지 않게 붙든다: target = 칸, argument 1 붙듦·0 놓음.
     // 붙든 채 판이 바뀌면 저절로 풀린다.
     HoldChronicleScreen,
-    // 도시 하나가 분기에 명할 수 있는 장수 수(게임 설정 +3B38). 12 아래면 12로 올린 뒤 돌려준다(치트가 키운 값은 그대로).
+    // 분기 임명 한도(+3B38). 통합치트 최초 적용 대기 중에는 10명, 그 외에는 최소 12명.
     ReadWorkOrderLimit,
     // 게임 장수 일람(교류의 무장 선택 창)으로 한 명을 고른다. data = OfficerChoiceSpec(owner, 기준 장수, 후보 수,
     // 후보 번호들, 위 안내 글). 닫히면 Closing(owner, 고른 장수 번호 또는 -1).

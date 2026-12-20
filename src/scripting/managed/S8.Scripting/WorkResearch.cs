@@ -172,7 +172,7 @@ public sealed unsafe partial class GameWorld
         return answer == 0 ? 0 : (int)(answer - (1L << 32)); // the balance comes up by 2^32: it may be below zero
     }
 
-    // 도시 하나가 분기에 명할 수 있는 장수 수. 기본 12, 치트가 더 키웠으면 그 값.
+    // 분기 임명 한도. 통합치트 최초 적용 대기 중에는 10명, 그 외에는 최소 12명.
     public int ReadWorkOrderLimit() => (int)Native.Call(Operation.ReadWorkOrderLimit, 0, 0, null, 0);
 
     // 단련을 여는 보주가 열렸는가. 닫혀 있으면 단련 명령은 아무 일도 하지 않는다.
