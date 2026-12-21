@@ -353,6 +353,7 @@ bool player_phase_idle(std::uintptr_t top_vtable) {
 }
 
 void raise_player_ready(std::uintptr_t top_vtable) {
+  text_table_header(true);
   if (!player_ready_requested.load(std::memory_order_acquire))
     return;
   const bool idle = player_phase_idle(top_vtable);
@@ -370,8 +371,6 @@ void raise_player_ready(std::uintptr_t top_vtable) {
 using CommandStep = std::uint64_t (*)(void *, void *, void *, void *);
 std::uint64_t city_command_main_step(void *state, void *second, void *third, void *fourth) {
   const auto result = reinterpret_cast<CommandStep>(city_command_main_hook.original)(state, second, third, fourth);
-  // 판을 만들거나 불러올 때 글자를 쓰는 곳은 표가 실리기 전에 불려 옮겨 싣지 못한다. 도시 화면에서 한 번 옮겨 싣는다.
-  text_table_header();
   raise_player_ready(0x26CF258); // UserPersonalPhaseGameState
   return result;
 }

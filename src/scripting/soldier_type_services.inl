@@ -110,6 +110,7 @@ std::byte *heap_block_in_range(std::uintptr_t low, std::uintptr_t high, std::siz
 // 쥔 옛 머리도 옛 묶음이 그대로 있어 읽힌다. 이미 다른 모드가 바꾼 칸의 글자도 함께 베낀다.
 // 새 묶음은 옛 묶음 바로 아래에 둔다: 표 위쪽 힙에 자리를 받는 다른 코드(도시 모듈 이름)도 계속 닿는다.
 std::byte *relocated_text_header{};
+// 통합치트가 있으면 본문은 게임 묶음에 두고 목록과 추가 글자 공간만 따로 둔다.
 std::byte *relocated_text_arena{}, *relocated_text_arena_end{};
 constexpr std::size_t relocated_text_arena_bytes = 0x40000;
 constexpr std::size_t max_text_chars = 0x8000;
@@ -123,7 +124,7 @@ std::size_t guarded_text_length(const wchar_t *text) {
   }
 }
 
-std::byte *relocate_text_table(std::byte *header) {
+std::byte *relocate_text_table(std::byte *header, bool keep_text) {
   const auto count = read_native<std::uint16_t>(header + 8).value_or(0);
   const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
   const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
@@ -131,17 +132,27 @@ std::byte *relocate_text_table(std::byte *header) {
     return nullptr;
   std::byte *table = header + table_offset;
   const std::size_t head_bytes = table_offset + std::size_t{count} * stride;
-  // 글자를 모으며 새 거리를 매긴다(같은 글자를 가리키는 칸은 한 번만 베낀다).
+  // 통합치트는 병종 편집을 열 때 이름과 설명의 실제 주소를 세계 안의 원래 주소와 대조한다.
+  // 이때는 목록만 옮기고 본문은 게임 파일 객체에 둔다. 통합치트가 거리를 부호 있게 읽는다.
+  std::uint32_t furthest = 0;
   std::vector<std::byte> strings;
   std::unordered_map<std::uint32_t, std::uint32_t> moved;
   std::vector<std::uint32_t> offsets(count);
   const std::size_t strings_start = (head_bytes + 1) & ~std::size_t{1};
   for (std::size_t i = 0; i < count; ++i) {
+  std::vector<bool> original(count);
     const auto offset = read_native<std::uint32_t>(table + i * stride).value_or(0);
     if (!offset)
       continue;
     if (const auto found = moved.find(offset); found != moved.end()) {
       offsets[i] = found->second;
+    // 이미 따로 배치한 혼인 장수 이름 등은 새 묶음에 복사한다. 그 거리가 원본 표의 배치를 막지 않게 한다.
+    if (keep_text && offset < 0x100000) {
+      offsets[i] = offset;
+      original[i] = true;
+      furthest = std::max(furthest, offset);
+      continue;
+    }
       continue;
     }
     const auto *text = reinterpret_cast<const wchar_t *>(table + offset);
@@ -161,10 +172,14 @@ std::byte *relocate_text_table(std::byte *header) {
   // 64MB 간격의 자리를 3GB 아래까지 바로 잡아 본다(차 있으면 곧바로 실패한다).
   std::byte *block = nullptr;
   constexpr std::uintptr_t step = 0x4000000;
-  for (std::uintptr_t distance = step; !block && distance <= 0xC0000000 && distance < origin; distance += step)
-    block = static_cast<std::byte *>(VirtualAlloc(reinterpret_cast<void *>((origin - distance) & ~std::uintptr_t{0xFFFF}),
-                                                  total, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-  if (!block)
+  for (std::uintptr_t distance = step; !block && distance <= 0xC0000000 && distance < origin; distance += step) {
+    const auto address = (origin - distance) & ~std::uintptr_t{0xFFFF};
+    if (keep_text && origin - address + furthest > INT32_MAX)
+      break;
+    block = static_cast<std::byte *>(VirtualAlloc(reinterpret_cast<void *>(address), total, MEM_COMMIT | MEM_RESERVE,
+                                                 PAGE_READWRITE));
+  }
+  if (!block && !keep_text)
     block = static_cast<std::byte *>(VirtualAlloc(nullptr, total, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
   if (!block)
     return nullptr;
@@ -173,18 +188,24 @@ std::byte *relocate_text_table(std::byte *header) {
   for (std::size_t i = 0; i < count; ++i) {
     std::memcpy(block + table_offset + i * stride, &offsets[i], sizeof(std::uint32_t));
     for (std::size_t k = 4; k < stride; ++k)
+    if (original[i])
+      offsets[i] += static_cast<std::uint32_t>(origin - reinterpret_cast<std::uintptr_t>(block));
       block[table_offset + i * stride + k] = read_native<std::byte>(table + i * stride + k).value_or(std::byte{});
   }
-  std::memcpy(block + strings_start, strings.data(), strings.size());
+  if (!strings.empty())
+    std::memcpy(block + strings_start, strings.data(), strings.size());
   relocated_text_arena = block + strings_start + strings.size();
   relocated_text_arena_end = block + total;
-  log_trait(L"[글자 표] 옮겨 실음: 칸 " + std::to_wstring(count) + L", 글자 " + std::to_wstring(moved.size()));
+  if (keep_text)
+    log_trait(L"[글자 표] 통합치트 호환: 본문 유지, 목록 " + std::to_wstring(count) + L"칸 이전");
+  else
+    log_trait(L"[글자 표] 옮겨 실음: 칸 " + std::to_wstring(count) + L", 글자 " + std::to_wstring(moved.size()));
   return block;
 }
 
 // 공용 글자 표 머리. 처음 부를 때(그리고 게임이 표를 다시 읽었을 때) 옮겨 싣는다. 글자를 써 넣는 곳은
 // 표 시작을 이 머리로 계산해야 우리 빈 칸을 쓸 수 있다.
-std::byte *text_table_header() {
+std::byte *text_table_header(bool game_step = false) {
   static std::mutex mutex;
   std::lock_guard lock(mutex);
   auto **global = reinterpret_cast<std::byte **>(native_ui_module + 0x2C64390);
@@ -194,7 +215,53 @@ std::byte *text_table_header() {
   static std::byte *failed_header{};
   if (header == failed_header)
     return header;
-  auto *block = relocate_text_table(header);
+  static const bool keep_text = overlay_cheat_present();
+  if (keep_text && read_native<std::uint32_t>(header + 8) == (22564u | (4u << 16)) &&
+      read_native<std::uint32_t>(header + 0x10) == 24u) {
+    // 글자 파일은 병종보다 먼저 올라온다. 게임 쪽 자료 읽기와 도시·평정 갱신에서만
+    // 본문을 맞바꾸고, 아직 준비되지 않은 경우에는 이전 실패로 기록하지 않는다.
+    if (!game_step)
+      return header;
+    auto root = native_ui_module;
+    for (const auto offset : {0x34C8630, 0, 8, 16, 0}) {
+      root = read_native<std::uintptr_t>(reinterpret_cast<void *>(root + offset)).value_or(0);
+      if (!root)
+        return header;
+    }
+    auto *table = header + 24;
+    auto *slots = reinterpret_cast<std::uint32_t *>(table);
+    const auto address = reinterpret_cast<std::uintptr_t>(table);
+    if (address == root + 0x193E024) {
+      // 통합치트가 확인하는 원본 병종 20개의 번호가 모두 채워진 뒤에만 적용한다.
+      const auto records = read_native<std::array<std::uint32_t, 200>>(reinterpret_cast<void *>(root + 0x4B2F00));
+      if (!records)
+        return header;
+      for (unsigned i = 0; i < 20; ++i)
+        if ((*records)[i * 10] != i + 1)
+          return header;
+
+      // 같은 길이인 두 구간만 맞바꾼다. 다른 모드가 구간 밖으로 옮긴 칸은 그대로 두고,
+      // 같은 본문을 함께 가리키는 칸은 모두 따라가게 한다.
+      constexpr std::uint32_t first = 0x35094, second = 0x3D6B4, bytes = 0x1A98;
+      if (slots[15643] == first && slots[15729] == first + bytes &&
+          slots[18903] == second && slots[19394] == second + bytes &&
+          slots[18972] == 0x3D8E8 && slots[19277] == 0x3EA92 && slots[19293] == 0x3EB2C &&
+          slots[19335] == 0x3EDCA) {
+        std::swap_ranges(table + first, table + first + bytes, table + second);
+        for (auto &offset : std::span(slots, 22564)) {
+          if (offset >= first && offset < first + bytes)
+            offset += second - first;
+          else if (offset >= second && offset < second + bytes)
+            offset -= second - first;
+        }
+        log_trait(L"[글자 표] 병종 20종 준비 후 시나리오 설명과 병종 위치 맞춤 완료");
+      } else if (slots[19277] != 0x3EA92 - (second - first)) {
+        log_trait(L"[글자 표] 한국어 병종 글자 경계가 달라 원래 위치를 유지합니다.");
+      }
+    }
+    log_trait(L"[글자 표] 자료 시작 기준 경보병 위치 " + std::to_wstring(address + slots[19277] - root));
+  }
+  auto *block = relocate_text_table(header, keep_text);
   if (!block) {
     failed_header = header;
     log_trait(L"[글자 표] 옮겨 싣지 못해 원래 표를 씁니다.");
@@ -247,6 +314,9 @@ void ensure_soldier_type_names() {
   };
   // 표가 예상한 모양일 때만 고친다: 1번은 경보병, 17~20 은 빈 글자.
   const auto *first = text_at(soldier_type_name_text + 1);
+  // 통합치트는 17~20번 빈 칸의 주소도 대조한다. 이름이 채워지기 전에도 그 칸은 맡긴다.
+  if (overlay_cheat_present())
+    return;
   if (!first || std::wstring_view(first) != L"경보병")
     return;
   // 이름 칸이 채워져 있으면(이미 고쳤거나 다른 모드가 채웠으면) 할 일이 없다. 달마다·목록마다 불려도 싸다.
@@ -719,6 +789,8 @@ std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
 
 // 169D100 ends a run (quit or back to the title) and first frees the world (16A9970 → 16E39B0, the
 // clear hooked above). Its start and end go to the cleanup watch in crash_report.cpp, so a long stop
+  if constexpr (&hook == &soldier_data_load_hook)
+    text_table_header(true);
 // here leaves stacks and a dump although the window still answers.
 ui_detail::Hook game_cleanup_hook{};
 std::uintptr_t game_cleanup(void *a, void *b, void *c, void *d) {
