@@ -355,6 +355,35 @@ void update_native_canvas(void *city_layout) {
     return;
   }
   if (auto map = map_view_output.load(); map && map->controller.place) {
+    if(auto* instance=map->precipitation) {
+      auto* handle=native_field<void*>(instance,0x10);
+      if(handle && native_field<void*>(instance,0x28)==map.get() &&
+         native_field<int>(instance,0x1c)==map->weatherEffect && native_field<int>(instance,0x18)) {
+        auto* body=native_field<void*>(handle,0x20);
+        auto* group=body?native_field<void*>(body,0xa0):nullptr;
+        auto* emitters=group?native_field<void*>(group,0x128):nullptr;
+        if(auto* emitter=emitters?native_field<void*>(emitters,0):nullptr) {
+          // 전장의 시점 상대 위치를 효과층의 카메라 좌표계로 옮긴다.
+          const auto* camera=reinterpret_cast<const float*>(static_cast<const char*>(emitter)+0x200);
+          const float x=map->rainX.load(), y=map->rainY.load()-79.39f, z=map->rainZ.load()-100.4f;
+          float origin[]{0.f,0.f,0.f,1.f};
+          for(int i=0;i<3;++i)
+            origin[i]=camera[12+i]+camera[i]*x+camera[4+i]*y+camera[8+i]*z;
+          std::memcpy(static_cast<char*>(instance)+0x60,origin,sizeof(origin));
+        }
+        auto* pack=body?native_field<void*>(body,0x148):nullptr;
+        // 원본 폭우는 두 장을 사용한다. 공용 한 화소 그림은 합성 대상에서 제외한다.
+        const int pictures=pack?native_field<int>(pack,0x20):0;
+        for(int slot=0;slot<2;++slot) {
+          auto* picture=pictures>slot*2?native_field<void*>(pack,0x28+slot*16):nullptr;
+          const bool active=picture && native_field<unsigned short>(picture,0x30)>1;
+          for(int i=0;i<2;++i)
+            map->rainViews[slot*2+i].store(active?native_field<ID3D11ShaderResourceView*>(picture,8+i*8):nullptr);
+        }
+      } else {
+        for(auto& view:map->rainViews)view.store(nullptr);
+      }
+    }
     if (map->controller.command) {
       const int change=map->controller.command(FareHudChange,0);
       if(change==1 || change==2)

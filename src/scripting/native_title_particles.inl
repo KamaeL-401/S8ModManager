@@ -234,15 +234,29 @@ void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context,
     return;
   }
   const auto map = map_view_output.load();
+  if(map && map->rainTarget && context==map->context.Get() && !start && count) {
+    map->rainBound=views && map->usesRainView(views[0]);
+  }
   if (map && context == map->context.Get() && start == 0 && count != 0 &&
       count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && views && views[0] &&
       (views[0] == map->marker.Get() || views[0] == map->marker_srgb.Get())) {
     ID3D11ShaderResourceView *empty = nullptr;
     original_particle_bind(context, 0, 1, &empty);
-    update_map_view(context, *map);
+    if(!map->rainReady)update_map_view(context,*map);
     std::array<ID3D11ShaderResourceView *, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT> replacement{};
     std::copy_n(views, count, replacement.begin());
-    replacement[0] = views[0] == map->marker_srgb.Get() ? map->image_srgb.Get() : map->image.Get();
+    const bool srgb=views[0]==map->marker_srgb.Get();
+    const bool glass=map->rainReady && map->rain.refract;
+    if(glass)context->ExecuteCommandList(map->rain.refract.Get(),TRUE);
+    if (map->fsr.normal) {
+      // 강수 전후의 색을 확대 단계에서 한 번만 합성한다. 글자와 조작판은 이후 원작이 그린다.
+      context->ExecuteCommandList(map->rainReady?map->fsr.weather.Get():map->fsr.normal.Get(),TRUE);
+      replacement[0]=srgb?map->fsr.srgb.Get():map->fsr.image.Get();
+      map->rainReady=false;
+    } else if(glass) {
+      replacement[0]=srgb?map->rain.srgb.Get():map->rain.image.Get();
+      map->rainReady=false;
+    } else replacement[0]=srgb?map->image_srgb.Get():map->image.Get();
     original_particle_bind(context, start, count, replacement.data());
     return;
   }
@@ -297,6 +311,73 @@ void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context,
 }
 
 void STDMETHODCALLTYPE draw_title_particles(ID3D11DeviceContext *context, UINT count, UINT index, INT base_vertex) {
+  if(auto map=map_view_output.load();map && context==map->context.Get() && (map->rainBound || (count==6 && map->rainReady))) {
+    ComPtr<ID3D11ShaderResourceView> source;
+    context->PSGetShaderResources(0,1,&source);
+    if(map->rainReady && count==6 && (source.Get()==map->image.Get() || source.Get()==map->image_srgb.Get())) {
+      original_particle_draw(context,count,index,base_vertex);
+      ComPtr<ID3D11BlendState> previous;
+      FLOAT factor[4]{};
+      UINT mask{};
+      context->OMGetBlendState(&previous,factor,&mask);
+      // 같은 장면의 강수 전후를 섞어 빗줄기가 배경을 덮는 정도를 제한한다.
+      const float weight=map->weather==MapViewOutput::Weather::Snow?.45f:
+                         map->weather==MapViewOutput::Weather::Downpour?.70f:.80f;
+      const float dry[]{weight,weight,weight,1.f};
+      context->OMSetBlendState(map->weatherMix.Get(),dry,mask);
+      auto* view=source.Get()==map->image.Get()?map->dryView.Get():map->dryViewSrgb.Get();
+      original_particle_bind(context,0,1,&view);
+      original_particle_draw(context,count,index,base_vertex);
+      original_particle_bind(context,0,1,source.GetAddressOf());
+      context->OMSetBlendState(previous.Get(),factor,mask);
+      map->rainReady=false;
+      return;
+    }
+    if(map->usesRainView(source.Get())) {
+      if(!map->rainReady) {
+        update_map_view(context,*map);
+        context->CopyResource(map->dryMap.Get(),map->wetMap.Get());
+        map->rainReady=true;
+      }
+      ComPtr<ID3D11BlendState> blend;
+      FLOAT factors[4]{};
+      UINT mask{};
+      context->OMGetBlendState(&blend,factors,&mask);
+      if(blend && blend.Get()!=map->rainOriginal.Get()) {
+        D3D11_BLEND_DESC desc{};
+        blend->GetDesc(&desc);
+        auto& layer=desc.RenderTarget[0];
+        layer.RenderTargetWriteMask &= 7;
+        ComPtr<ID3D11Device> device;
+        context->GetDevice(&device);
+        ComPtr<ID3D11BlendState> replacement;
+        if(FAILED(device->CreateBlendState(&desc,&replacement)))return;
+        map->rainBlend=std::move(replacement);
+        map->rainOriginal=blend;
+      }
+      ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+      ComPtr<ID3D11DepthStencilView> depth;
+      context->OMGetRenderTargets(std::size(targets),targets,&depth);
+      D3D11_VIEWPORT ports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+      UINT n=std::size(ports);
+      context->RSGetViewports(&n,ports);
+      D3D11_RECT clips[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+      UINT clipCount=std::size(clips);
+      context->RSGetScissorRects(&clipCount,clips);
+      D3D11_RECT full{0,0,LONG(map->rainViewport.Width),LONG(map->rainViewport.Height)};
+      context->RSSetScissorRects(1,&full);
+      context->RSSetViewports(1,&map->rainViewport);
+      context->OMSetRenderTargets(1,map->rainTarget.GetAddressOf(),nullptr);
+      if(blend)context->OMSetBlendState(map->rainBlend.Get(),factors,mask);
+      original_particle_draw(context,count,index,base_vertex);
+      if(blend)context->OMSetBlendState(blend.Get(),factors,mask);
+      context->OMSetRenderTargets(std::size(targets),targets,depth.Get());
+      for(auto* target:targets)if(target)target->Release();
+      context->RSSetScissorRects(clipCount,clips);
+      context->RSSetViewports(n,ports);
+      return;
+    }
+  }
   const auto output = title_particle_output.load();
   if (!output || context != output->context.Get() ||
       reinterpret_cast<std::uintptr_t>(_ReturnAddress()) != native_ui_module + 0x79C6C2) {

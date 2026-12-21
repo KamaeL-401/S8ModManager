@@ -62,14 +62,13 @@ struct MapViewOutput {
   Weather weather{};
   int weatherEffect{};
   void* precipitation{};
-  unsigned weatherFrames{};
   std::atomic<ID3D11ShaderResourceView*> rainViews[4]{};
   bool usesRainView(ID3D11ShaderResourceView* source) const {
     if(source)for(auto& view:rainViews)if(view.load()==source)return true;
     return false;
   }
   ComPtr<ID3D11RenderTargetView> rainTarget;
-  D3D11_VIEWPORT rainViewport{}, gameViewport{};
+  D3D11_VIEWPORT rainViewport{};
   ComPtr<ID3D11Texture2D> dryMap, wetMap;
   ComPtr<ID3D11ShaderResourceView> dryView, dryViewSrgb;
   ComPtr<ID3D11BlendState> weatherMix;
@@ -78,7 +77,6 @@ struct MapViewOutput {
   ComPtr<ID3D11BlendState> rainOriginal;
   ComPtr<ID3D11BlendState> rainBlend;
   bool rainBound{},rainReady{};
-  std::atomic<UINT> rainDraws{},rainFrames{};
   // 북평, 낙양, 건업, 성도, 건녕, 서북 두 지점, 상용·장안 산지, 영창, 석림
   static constexpr float views[][3]{{362.82f,465.31f,.39f},{286.65f,366.12f,.88f},{401.39f,300.27f,.34f},
                                     {116.67f,284.45f,3.15f},{117.5f,204.4f,8.23f},
@@ -1584,12 +1582,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     for(auto weather:choices)if(weather!=previous)candidates[count++]=weather;
     LARGE_INTEGER tick;
     QueryPerformanceCounter(&tick);
-    auto weather=candidates[tick.LowPart%count];
-    wchar_t test[2]{};
-    if(GetEnvironmentVariableW(L"S8_NATIVE_WEATHER_TEST",test,2)==1 && test[0]>=L'0' && test[0]<=L'4') {
-      weather=static_cast<Weather>(test[0]-L'0');
-      SetEnvironmentVariableW(L"S8_NATIVE_WEATHER_TEST",nullptr);
-    }
+    const auto weather=candidates[tick.LowPart%count];
     output->weather=weather;
     constexpr int effects[]{0,0,0x46,0x2a,0x4b};
     constexpr const wchar_t* labels[]{L"맑음",L"흐림",L"비",L"폭우",L"눈"};
