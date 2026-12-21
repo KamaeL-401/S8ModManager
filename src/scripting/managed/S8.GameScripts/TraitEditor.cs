@@ -410,7 +410,7 @@ public sealed class TraitEditorModule : IDisposable
             else
                 current.Name = text;
         };
-        dialog.Show(description ? DialogKind.MultilineText : DialogKind.Text, "기재 편집", []);
+        dialog.Show(description ? DialogKind.MultilineText : DialogKind.Text, description ? "기재 설명 입력" : "기재 이름 입력", [], caption: "한글 입력은 한/영 키로 전환해 주세요.");
         input.Show(description ? current.Description : current.Name, description ? 513 : 6, description);
     }
 

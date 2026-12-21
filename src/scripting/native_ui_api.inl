@@ -4,11 +4,13 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
                                   void *data, std::uint32_t bytes) {
   using scripting::Operation;
 
-  if (const auto result = invoke_battle_service(operation, target, argument, data, bytes))
-    return *result;
+  if (operation != Operation::InputText && operation != Operation::ReadInputText) {
+    if (const auto result = invoke_battle_service(operation, target, argument, data, bytes))
+      return *result;
 
-  if (const auto result = invoke_ui_service(operation, target, argument, data, bytes))
-    return *result;
+    if (const auto result = invoke_ui_service(operation, target, argument, data, bytes))
+      return *result;
+  }
 
   if (operation == Operation::ReadArchiveResource) {
     if (target > UINT32_MAX || argument < 0 || (!data && bytes))
@@ -454,19 +456,22 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
   }
 
   if (operation == Operation::InputText) {
-    if (!data || bytes != sizeof(scripting::TextInput) ||
-        (frame.page != NativeDialogStyle::Text && frame.page != NativeDialogStyle::MultilineText))
+    if (!data || bytes != sizeof(scripting::TextInput)) {
+      log_trait(std::format(L"문자열 입력 요청 크기 오류 소유자={} 크기={}", target, bytes));
       return -1;
+    }
 
     const auto &input = *static_cast<const scripting::TextInput *>(data);
-
-    if (input.multiline != (frame.page == NativeDialogStyle::MultilineText ? 1 : 0))
+    const auto length = wcsnlen_s(input.initial, 4096);
+    if (input.limit < 1 || input.limit > 513 || length == 4096 || (input.multiline != 0 && input.multiline != 1) ||
+        (frame.page != (input.multiline ? NativeDialogStyle::MultilineText : NativeDialogStyle::Text))) {
+      log_trait(std::format(L"문자열 입력 거부 소유자={} 화면={} 길이={} 한도={} 여러줄={}", target,
+                            static_cast<int>(frame.page), length, input.limit, input.multiline));
       return -1;
+    }
 
-    if (!input.initial || input.limit < 1 || input.limit > 513 || wcsnlen_s(input.initial, 4096) == 4096)
-      return -1;
-
-    frame.input_initial = input.initial;
+    // 새 기재는 이름과 설명이 모두 비어 있다.
+    frame.input_initial.assign(input.initial ? input.initial : L"", length);
     frame.input_limit = input.limit;
 
     if (frame.dialog)
