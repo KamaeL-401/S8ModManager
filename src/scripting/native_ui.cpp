@@ -2727,8 +2727,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       game_publication = publication;
       native_ui_publication = {{epoch}, publication.ready};
     }
-    if (!epoch_reason.empty())
+    if (!epoch_reason.empty()) {
+      refresh_city_lights(false);
       log_trait(epoch_reason);
+    }
     // Outside the UI lock: applying the trait catalog may install hooks or write the trait table.
     tick_trait_catalog(root, epoch);
     if (ui_hooks_installed)

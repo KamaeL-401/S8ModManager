@@ -6,6 +6,7 @@
 #include <atomic>
 
 namespace s8::pungun::cities {
+unsigned current_light_city();
 unsigned current_city_environment();
 bool is_city_night();
 bool is_city_dawn();

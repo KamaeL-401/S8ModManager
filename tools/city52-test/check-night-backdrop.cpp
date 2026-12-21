@@ -89,12 +89,12 @@ static void check_room(std::vector<std::uint8_t>& data) {
         bool same = !std::memcmp(r.data(),before.data()+(r.data()-data.data()),r.size());
         assert(same == !targets.contains(id));
     }
-    // Run the same bytes through the actual loader, including the regular
-    // council guard, and check the result against the decoded records.
+    // 평정 종류와 관계없이 적재 때 야간 항목 여섯 개를 준비하고 카메라 선택 때 구분한다.
     auto actual = before;
     S8SetCouncilRoomLighting(false);
     load_scene(actual);
-    assert(actual == before);
+    assert(actual == data);
+    actual = before;
     S8SetCouncilRoomLighting(true);
     load_scene(actual);
     assert(actual == data);
@@ -103,7 +103,8 @@ static void check_room(std::vector<std::uint8_t>& data) {
 
 static void check_dawn(std::vector<std::uint8_t>& data) {
     const auto before=data;
-    assert(city_environment(read<u32>(data.data()+20)));
+    unsigned season{};
+    assert(city_environment(read<u32>(data.data()+20),season));
     auto payload = Bytes(data).subspan(28);
     assert(prepare_city_dawn(payload));
     std::map<u32,Bytes> nodes;
@@ -213,6 +214,10 @@ int main(int argc, char** argv) {
     restore_night_month(player_month());
     lighting_log=[](const std::string&){};
     enable_night_lighting();
+    std::array<std::uint8_t, 0x28> player{};
+    std::array<std::uint8_t, 0x10> place{};
+    put(world.data()+0xe0, reinterpret_cast<std::uintptr_t>(player.data()));
+    put(player.data()+0x20, reinterpret_cast<std::uintptr_t>(place.data()));
     auto cities = argc==3 ? std::filesystem::path(argv[2]) : std::filesystem::path(argv[1]).parent_path()/"night-check";
     for (const auto& directory : {std::filesystem::path(argv[1]),cities}) {
       const bool room = directory != cities;
@@ -228,7 +233,45 @@ int main(int argc, char** argv) {
         input.read(reinterpret_cast<char*>(data.data()), data.size());
         assert(input);
         if (room) s8::pungun::cities::check_room(data);
-        else s8::pungun::cities::check_dawn(data);
+        else {
+            unsigned season{};
+            assert(city_environment(read<u32>(data.data()+20),season));
+            world[0x72d2] = std::uint8_t(1 + season*3);
+            put(place.data()+8, std::uint16_t{4});
+            restore_night_month(player_month());
+            std::array<float,20> light{};
+            S8RefreshCityLights(true);
+            S8RefreshCityLights(false);
+            assert(S8CityMapLight(light.data()) == -1);
+            auto early = data;
+            put(place.data()+8, std::uint16_t{0});
+            load_scene(early);
+            assert(S8CityMapLight(light.data()) == -1);
+            put(place.data()+8, std::uint16_t{4});
+            S8RefreshCityLights(false);
+            assert(S8CityMapLight(light.data()) == 12);
+            const auto early_values = city_lights;
+            S8RefreshCityLights(true);
+            S8RefreshCityLights(false);
+            assert(city_lights == CityLights{} && S8CityMapLight(light.data()) == -1);
+            check_dawn(data);
+            assert(S8CityMapLight(light.data()) == 12);
+            const auto expected = city_lights;
+            assert(expected == early_values);
+            city_lights = {};
+            S8RefreshCityLights(false);
+            assert(city_lights == expected && city_dawn_environment()==14);
+            assert(S8CityMapLight(light.data()) == 12 && light == expected[12]);
+            put(place.data()+8, std::uint16_t{25});
+            S8RefreshCityLights(false);
+            assert(city_lights == CityLights{} && S8CityMapLight(light.data()) == -1);
+            assert(city_dawn_environment()==10);
+            load_scene(data);
+            assert(S8CityMapLight(light.data()) == 12);
+            world[0x72d2] = std::uint8_t(1 + (season+1)%4*3);
+            S8RefreshCityLights(false);
+            assert(city_lights == CityLights{} && S8CityMapLight(light.data()) == -1);
+        }
         ++count;
       }
       assert(count == 40);

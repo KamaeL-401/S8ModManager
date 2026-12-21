@@ -2,6 +2,7 @@
 #include "city_night_lighting.h"
 #include "mid_hook.h"
 
+#include <Windows.h>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -118,6 +119,23 @@ bool prepare_call(std::uintptr_t site, std::uintptr_t original, MidHandler handl
 }
 
 } // namespace
+
+// 환경 자료를 읽는 동안에도 주인공과 소재지가 교체될 수 있다.
+unsigned current_light_city() {
+    const auto read_value = [](std::uintptr_t address, auto& value) {
+        return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(address),
+                                 &value, sizeof(value), nullptr);
+    };
+    std::uintptr_t world{}, player{}, place{};
+    std::uint16_t city{};
+    std::uint8_t month{};
+    if (!read_value(image + world_pointer, world) || !world ||
+        !read_value(world + 0xe0, player) || !player ||
+        !read_value(player + 0x20, place) || !place ||
+        !read_value(place + 8, city) || !city ||
+        !read_value(world + 0x72d2, month) || month < 1 || month > 12) return 0;
+    return (unsigned(city) << 8) | ((month - 1u) / 3u);
+}
 
 // 불러오기 직후에는 도시 카메라가 아직 환경을 선택하지 않았을 수 있다.
 unsigned current_city_environment() {

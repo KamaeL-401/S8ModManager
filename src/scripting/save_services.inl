@@ -267,11 +267,18 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
   return result;
 }
 
+void refresh_city_lights(bool replacing) {
+  if (auto cities = GetModuleHandleW(L"S8.Pungun.Cities.dll"))
+    if (auto refresh = reinterpret_cast<void (*)(bool)>(GetProcAddress(cities, "S8RefreshCityLights")))
+      refresh(replacing);
+}
+
 // Scenario replacement also runs before a disk load. A successful disk load
 // subsequently installs its own verified sidecar; a new scenario starts empty.
 void load_scenario_save(void *root, int scenario) {
   const bool replacing_world = root == *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
   if (replacing_world) {
+    refresh_city_lights(true);
     drop_city_return();
     std::lock_guard lock(native_ui_mutex);
     world_save_blob.clear();

@@ -21,6 +21,12 @@ from pathlib import Path
 DEFAULT_PREFIXES = [
     "map-test/",
     "travel/",
+    "assets/terrain.dds",
+    "assets/models/",
+    "assets/shaders/",
+    "map-shaders/",
+    "reform-bloom/",
+    "map/",
     "assets/pungun-textures.zip",
     "assets/textures/",
     "assets/sounds/",

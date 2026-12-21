@@ -53,7 +53,7 @@ const Scene* lookup(u32 id) {
     return nullptr;
 }
 
-u32 city_environment(u32 id) {
+u32 city_environment(u32 id, unsigned& season_index) {
     static const auto ids = [] {
         std::array<std::pair<u32,u32>, 40> keys{};
         size_t i = 0;
@@ -67,7 +67,10 @@ u32 city_environment(u32 id) {
                 }
         return keys;
     }();
-    for (auto [database,main] : ids) if (database == id) return main;
+    for (size_t i=0; i<ids.size(); ++i) if (ids[i].first == id) {
+        season_index = unsigned(i / 2) % 4;
+        return ids[i].second;
+    }
     return 0;
 }
 
@@ -144,7 +147,17 @@ using CityLights = std::array<std::array<float,20>,22>;
 CityLights city_lights{};
 std::mutex city_light_mutex;
 
-void cache_city_lights(Bytes bytes, u32 main) {
+// 원작의 임시 적재 버퍼는 반환 뒤 사라진다. 현재 도시의 환경 원문 한 벌만 소유한다.
+struct CityLightSource {
+    unsigned city{};
+    unsigned season{};
+    u32 main{};
+    bool dawn{};
+    std::vector<std::uint8_t> payload;
+};
+CityLightSource light_source;
+
+CityLights read_city_lights(Bytes bytes, u32 main) {
     std::array<u32,22> nodes{};
     CityLights result{};
     const bool found = records(bytes,[&](Bytes r) {
@@ -182,8 +195,7 @@ void cache_city_lights(Bytes bytes, u32 main) {
         }
         return true;
     })) result={};
-    std::lock_guard lock(city_light_mutex);
-    city_lights=result;
+    return result;
 }
 
 struct EnvironmentPair { Bytes original, target; };
@@ -439,12 +451,22 @@ void fill_payload(Registers& r) {
     auto* h = header(r);
     const auto id = read<u32>(h+20);
     Bytes bytes(reinterpret_cast<std::uint8_t*>(r.r12), r.rax);
-    if (const auto main=city_environment(id)) {
+    unsigned season{};
+    if (const auto main=city_environment(id, season)) {
+        std::lock_guard lock(city_light_mutex);
+        const auto city = current_light_city();
         const bool ready = prepare_city_dawn(bytes);
         dawn_ready.store(ready);
         if (!ready) lighting_log("도시 새벽 환경을 만들 수 없어 기본 흐린 새벽을 사용합니다.");
         if (darken_environment(bytes)) lighting_log("City NIGHT environment loaded: " + std::to_string(id));
-        cache_city_lights(bytes,main);
+        // 주인공 소재지보다 새 장면이 먼저 준비되면 다음 세션 통지 때 연결한다.
+        light_source = {city, season, main, ready, {bytes.begin(), bytes.end()}};
+        if (!city || (city & 0xff) != season) {
+            city_lights = {};
+            light_source.city = 0;
+            return;
+        }
+        city_lights = read_city_lights(bytes, main);
         return;
     }
     if (const auto* council = council_environment(id)) {
@@ -476,10 +498,30 @@ void night_visibility(Registers& r) {
 }
 }
 
+// 시나리오 교체 직전에는 원문도 폐기한다. 새 도시 적재가 세션 통지보다
+// 빠르면 새 원문에서 22칸을 다시 읽고, 늦으면 fill_payload가 채울 때까지 비워 둔다.
+extern "C" __declspec(dllexport) void S8RefreshCityLights(bool replacing) {
+    if (!enabled.load()) return;
+    std::lock_guard lock(city_light_mutex);
+    city_lights = {};
+    dawn_ready.store(false);
+    const auto city = replacing ? 0u : current_light_city();
+    if (replacing || (light_source.city && city != light_source.city)) light_source = {};
+    if (!city || light_source.payload.empty() || (city & 0xff) != light_source.season) {
+        if (!replacing) lighting_log("세션 변경 · 이전 조명표 폐기, 도시 환경 대기");
+        return;
+    }
+    light_source.city = city;
+    city_lights = read_city_lights(light_source.payload, light_source.main);
+    dawn_ready.store(light_source.dawn);
+    lighting_log("세션 변경 · 도시 " + std::to_string(city >> 8) + " 환경 자료에서 조명표 재구성");
+}
+
 extern "C" __declspec(dllexport) int S8CityMapLight(float* values) {
     if (!enabled.load()) return -1;
-    const auto slot=current_city_environment();
     std::lock_guard lock(city_light_mutex);
+    if (!light_source.city || light_source.city != current_light_city()) return -1;
+    const auto slot=current_city_environment();
     if (slot>=city_lights.size() || !city_lights[slot][3]) return -1;
     std::copy_n(city_lights[slot].data(),20,values);
     return int(slot);
