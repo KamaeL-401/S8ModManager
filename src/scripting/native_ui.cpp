@@ -1,4 +1,5 @@
 #include "native_ui.h"
+#include "../../third_party/meshoptimizer/meshoptimizer.h"
 #include "../platform/windows/process_memory.h"
 #include "map_controller.h"
 #include "crash_report.h"

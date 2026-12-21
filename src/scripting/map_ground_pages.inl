@@ -1,13 +1,13 @@
 // 전국도 6판의 지면 두 장. 낮은 해상도는 항상 두고 원본 두 단계만 교체한다.
 struct GroundPages {
-  static constexpr UINT capacity=56, side=16, extent=544;
+  UINT capacity=56;
+  static constexpr UINT side=16, extent=544;
   ComPtr<ID3D11Texture2D> pages, table;
   ComPtr<ID3D11ShaderResourceView> views[2];
-  ComPtr<ID3D11PixelShader> shader;
   std::shared_ptr<MappedFile> source;
   const std::byte *levels[2][2]{};
   std::array<UINT,side*side> slots{};
-  std::array<UINT,capacity> owners{};
+  std::array<UINT,56> owners{};
   std::vector<std::byte> scratch;
   bool initialize(ID3D11Device *dev) {
     D3D11_TEXTURE2D_DESC d{extent,extent,2,capacity*2,DXGI_FORMAT_BC7_UNORM,{1,0},

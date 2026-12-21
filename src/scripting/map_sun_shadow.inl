@@ -16,7 +16,7 @@ struct SunShadow {
     };
     map_view_detail::MappedFile code(BattleMapEnvironment::shaderFile(dir,L"sunDepth.cso").c_str());
     if(!code.size || FAILED(device->CreateVertexShader(code.data,code.size,nullptr,&vertex)) ||
-       !pixel(L"sunLeaf.cso",leaf) || !pixel(L"sunFog.cso",fog))return false;
+       !pixel(L"sunLeaf.cso",leaf) || FAILED(device->CreatePixelShader(cityShadow,sizeof(cityShadow),nullptr,&fog)))return false;
     const D3D11_TEXTURE2D_DESC desc{side,side,1,1,DXGI_FORMAT_R16_TYPELESS,{1,0},D3D11_USAGE_DEFAULT,
                                     D3D11_BIND_DEPTH_STENCIL|D3D11_BIND_SHADER_RESOURCE};
     D3D11_DEPTH_STENCIL_VIEW_DESC depth{DXGI_FORMAT_D16_UNORM,D3D11_DSV_DIMENSION_TEXTURE2D};
@@ -50,10 +50,11 @@ struct SunShadow {
     const float reach=3+(std::max)(std::hypot(one[0]-middle[0],one[1]-middle[1]),
                                    std::hypot(two[0]-middle[0],two[1]-middle[1]));
     const float radius=std::exp2(std::ceil(std::log2(reach)*4)/4);
-    constexpr float sx=.78f,sy=.22f,sz=.62f;
+    const bool city=camera[35]!=0;
+    const float sx=city?camera[16]:.78f,sy=city?camera[17]:.22f,sz=city?camera[18]:.62f;
     const float length=std::hypot(sx,sy,sz),flat=std::hypot(sx,sy);
     const float light[3]{sx/length,sy/length,sz/length};
-    const float u[3]{-sy/flat,sx/flat,0};
+    const float u[3]{flat>0?-sy/flat:1.f,flat>0?sx/flat:0.f,0};
     const float v[3]{-light[2]*u[1],light[2]*u[0],light[0]*u[1]-light[1]*u[0]};
     const float texel=2*radius/side,range=radius+24;
     auto dot=[&](const float *a){return a[0]*middle[0]+a[1]*middle[1]+a[2]*ground;};

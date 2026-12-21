@@ -1,1 +1,3 @@
 AMD_FSR_LICENSE RCDATA "../../third_party/fsr1/license.txt"
+
+MESHOPT_LICENSE RCDATA "../../third_party/meshoptimizer/LICENSE.md"

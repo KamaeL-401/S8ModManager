@@ -1,18 +1,5 @@
-// Included by the existing native UI backend. All entry points run inside its
-// game-thread callback scope. These operations contain no editor state machine.
-std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t target, std::int64_t argument,
-                                  void *data, std::uint32_t bytes) {
-  using scripting::Operation;
-
-  if (operation != Operation::InputText && operation != Operation::ReadInputText) {
-    if (const auto result = invoke_battle_service(operation, target, argument, data, bytes))
-      return *result;
-
-    if (const auto result = invoke_ui_service(operation, target, argument, data, bytes))
-      return *result;
-  }
-
-  if (operation == Operation::ReadArchiveResource) {
+// 지도 사전 준비에서도 사용한다. 게임 상태에 접근하지 않고 호출마다 별도 파일을 연다.
+static std::int64_t read_archive_resource(std::uint64_t target, std::int64_t argument, void *data, std::uint32_t bytes) {
     if (target > UINT32_MAX || argument < 0 || (!data && bytes))
       return -1;
     wchar_t executable[MAX_PATH];
@@ -102,7 +89,24 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
         return bytes;
     }
     return -8;
+}
+
+// Included by the existing native UI backend. All entry points run inside its
+// game-thread callback scope. These operations contain no editor state machine.
+std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t target, std::int64_t argument,
+                                  void *data, std::uint32_t bytes) {
+  using scripting::Operation;
+
+  if (operation != Operation::InputText && operation != Operation::ReadInputText) {
+    if (const auto result = invoke_battle_service(operation, target, argument, data, bytes))
+      return *result;
+
+    if (const auto result = invoke_ui_service(operation, target, argument, data, bytes))
+      return *result;
   }
+
+  if (operation == Operation::ReadArchiveResource)
+    return read_archive_resource(target, argument, data, bytes);
 
   if (operation == Operation::GetSession) {
     std::lock_guard lock(native_ui_mutex);

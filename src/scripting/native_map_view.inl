@@ -23,12 +23,31 @@ LRESULT CALLBACK map_view_message(int code, WPARAM wparam, LPARAM lparam) {
 
 struct BattleMapEnvironment;
 struct SunShadow;
-namespace map_view_detail { struct GroundPages; struct MapSectors; }
+namespace map_view_detail { struct GroundPages; struct MapSectors; struct VisibleForest; }
+#include "season_plain.h"
+#include "season_atlas.h"
+#include "season_pages.h"
+#include "season_grass.h"
+#include "city_fog.h"
+#include "city_cloud.h"
+#include "city_aerial.h"
+#include "city_leaves.h"
+#include "city_contact.h"
+#include "city_shadow.h"
+#include "terrain_plain.h"
+#include "terrain_atlas.h"
+#include "terrain_pages.h"
 #include "map_fsr.inl"
+#include "map_lod.inl"
 struct MapViewOutput {
+  MapLod lod;
   MapFsr fsr;
+  MapRain rain;
   std::shared_ptr<map_view_detail::MapSectors> sectors;
   std::vector<UINT> forestParents;
+  std::shared_ptr<map_view_detail::VisibleForest> forest;
+  std::array<float,16> culledMatrix{};
+  bool culled{};
   std::shared_ptr<map_view_detail::GroundPages> ground;
   std::filesystem::path zoomCapture;
   UINT zoomFrame{};
@@ -105,6 +124,7 @@ struct MapViewOutput {
   std::vector<std::array<UINT, 6>> far_trees;
   ComPtr<ID3D11CommandList> commands;
   float view_projection[16]{}, sun[4]{}, focus[4]{};
+  float cityLight[20]{};
   std::chrono::steady_clock::time_point previous;
   std::atomic<std::uint32_t> frame_microseconds{};
 };
@@ -199,6 +219,7 @@ namespace map_view_detail {
 #include "map_castles.inl"
 #include "map_ground_pages.inl"
 #include "map_sectors.inl"
+#include "map_visible_forest.inl"
 #include "map_river_bank.inl"
 #include "map_river_shore.inl"
 // 장치만 쓰는 무거운 준비(파일·텍스처·버퍼·전장 환경). 즉시 문맥을 안 쓰므로 일꾼 스레드에서 미리 만들 수 있다.
@@ -221,7 +242,9 @@ OutputSize map_render_size(Grade grade,OutputSize display) {
 
 std::atomic<Grade> selected_grade{Grade::Medium};
 std::atomic<OutputSize> output_size{OutputSize{}};
+UINT ground_capacity(ID3D11Device *device);
 struct MapAssets {
+  std::vector<MapLod::Binding> lod;
   std::vector<MapCastles::Site> cities;
   std::vector<UINT> cityKinds;
   std::vector<bool> cityDraws;
@@ -276,6 +299,11 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
     return 15;
   if (header.version >= 2) {
     if(header.version==6 && header.materials==83)assets.grade=selected_grade.load();
+    if(assets.grade==Grade::Low) {
+      assets.width=1600;
+      assets.height=900;
+      assets.display={1600,900};
+    }
     if(assets.grade>=Grade::High) {
       const auto size=output_size.load();
       if(!size.width || !size.height)return 14;
@@ -286,6 +314,7 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
     }
     assets.environment=std::make_shared<BattleMapEnvironment>();
     assets.environment->ultra=assets.grade>=Grade::High;
+    assets.environment->reflectionsEnabled=assets.grade!=Grade::Low;
     assets.environment->renderWidth=assets.width;
     assets.environment->renderHeight=assets.height;
     if (!assets.environment->load(device,std::filesystem::path(path).parent_path())) return 14;
@@ -400,7 +429,8 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
         return s.width==8192 && s.height==8192 && s.mips==14 && s.format==DXGI_FORMAT_BC7_UNORM;
       })) {
     auto ground = std::make_shared<GroundPages>();
-    if (pungun_atlas::pixelShader(device,"map-sectors.cso",ground->shader) && ground->initialize(device)) {
+    ground->capacity=ground_capacity(device);
+    if (ground->initialize(device)) {
       ground->source = backing;
       assets.ground = std::move(ground);
     }
@@ -489,7 +519,7 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
           p[4]=-p[1];
           p[10]=scale;
         }
-        groups[CityTrees::tree(p[3],p[7],kind,assets.grade==Grade::Low)].push_back(p);
+        groups[CityTrees::tree(p[3],p[7],kind)].push_back(p);
       }
       for(UINT tree=0;tree<groups.size();++tree) {
         auto &group=groups[tree];
@@ -619,10 +649,36 @@ int prepare_map_assets(ID3D11Device *device, const wchar_t *path, MapAssets &ass
     vertex_source=widened.data();
   }
   const D3D11_BUFFER_DESC vertex_desc{static_cast<UINT>(vertex_bytes-firstVertex*24ull), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER};
-  const D3D11_BUFFER_DESC index_desc{(endIndex-firstIndex)*4, D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
+  std::vector<UINT> combined;
+  const void *indexSource=indices+firstIndex*4ull;
+  UINT indexCount=endIndex-firstIndex;
+  if(assets.sectors) {
+    combined.resize(indexCount);
+    std::memcpy(combined.data(),indexSource,indexCount*4ull);
+    for(UINT slot=0;slot<assets.draws.size();++slot) {
+      const auto &d=assets.draws[slot];
+      if(d.material!=41 && d.material!=42 && d.material!=73 && (d.material<75 || d.material>82))continue;
+      if(MapSectors::terrain(d) || assets.materials[d.material].blend==6 || !d.count)continue;
+      const auto match=std::find_if(assets.lod.begin(),assets.lod.end(),[&](const auto &binding) {
+        const auto &other=assets.draws[binding.slot];
+        return other.index==d.index && other.vertex==d.vertex && other.count==d.count;
+      });
+      MapLod::Levels levels;
+      if(match!=assets.lod.end())levels=match->levels;
+      else {
+        const auto begin=combined.begin()+d.index;
+        if(*std::max_element(begin,begin+d.count)>=header.vertices-firstVertex-d.vertex)return 11;
+        levels=MapLod::build(vertex_source+24ull*d.vertex,d.index,d.count,combined);
+      }
+      assets.lod.push_back({slot,levels});
+    }
+    indexSource=combined.data();
+    indexCount=static_cast<UINT>(combined.size());
+  }
+  const D3D11_BUFFER_DESC index_desc{indexCount*4, D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
   const D3D11_BUFFER_DESC instance_desc{static_cast<UINT>(fixed.empty()?instance_bytes:fixed.size()*48), D3D11_USAGE_IMMUTABLE,
                                         D3D11_BIND_VERTEX_BUFFER};
-  const D3D11_SUBRESOURCE_DATA vertex_data{vertex_source}, index_data{indices+firstIndex*4ull},
+  const D3D11_SUBRESOURCE_DATA vertex_data{vertex_source}, index_data{indexSource},
       instance_data{fixed.empty()?(grouped.empty()?static_cast<const void *>(instances):grouped.data()):fixed.data()};
   if (FAILED(device->CreateBuffer(&vertex_desc, &vertex_data, &vertex_buffer)) ||
       FAILED(device->CreateBuffer(&index_desc, &index_data, &index_buffer)) ||
@@ -686,6 +742,12 @@ Memory memory(ID3D11Device *device) {
       SUCCEEDED(adapter.As(&budget)))
     budget->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &value.gpu);
   return value;
+}
+UINT ground_capacity(ID3D11Device *device) {
+  const auto gpu=memory(device).gpu;
+  if(!gpu.Budget)return 56;
+  const auto available=gpu.Budget-std::min(gpu.Budget,gpu.CurrentUsage);
+  return available<(512ull<<20)?12:available<(1024ull<<20)?24:56;
 }
 } // namespace map_view_detail
 
@@ -901,7 +963,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
                    L"바이트, 고정 자료 포함 "+std::to_wstring(total)+L"바이트");
   }
   if (output->ground) {
-    log_background(L"전국도 지면 구역 적재 · 256구역 중 최대 56구역");
+    log_background(L"전국도 지면 구역 적재 · 256구역 중 최대 "+std::to_wstring(assets->ground->capacity)+L"구역");
   }
   {
     wchar_t folder[MAX_PATH]{};
@@ -915,7 +977,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   const auto &leaf_materials = assets->leaf_materials;
   const auto &vertex_buffer = assets->vertex_buffer, &index_buffer = assets->index_buffer,
              &instance_buffer = assets->instance_buffer;
-  const D3D11_BUFFER_DESC camera_desc{128, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE};
+  const D3D11_BUFFER_DESC camera_desc{52*sizeof(float), D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE};
   if (FAILED(device->CreateBuffer(&camera_desc, nullptr, &output->camera)))
     return 8;
   struct MaterialConstants {
@@ -939,7 +1001,8 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       constants.flags[0]=2.f+material.texture;
     constants.flags[1] = material.detail >= 0 ? 1.0f : 0.0f;
     constants.flags[2] = material.alpha != 0 ? 1.0f : 0.0f;
-    constants.flags[3] = assets->grade>=Grade::High ? 2.f : output->environment ? 1.f : 0.f;
+    // 추가 산등성이도 쓰는 원본 암벽 재질에만 입체 투영을 적용한다.
+    constants.flags[3] = assets->grade>=Grade::High ? (i==73 ? 4.f : 2.f) : output->environment ? 1.f : 0.f;
     states[i].coast = output->environment && material.blend == 8;
     states[i].water = output->environment && (material.blend == 7 || material.blend == 8);
     if (material.texture >= 0)
@@ -959,7 +1022,17 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
 
   ComPtr<ID3D11VertexShader> vertex_shader;
   ComPtr<ID3D11PixelShader> pixel_shader;
-  if(output->ground)pixel_shader=output->ground->shader;
+  if(header.version==6 && header.materials==83 && output->environment) {
+    const bool detailedTerrain=output->environment->terrainMaterials!=nullptr;
+    const auto choose=[detailedTerrain](std::span<const BYTE> detailed,std::span<const BYTE> standard) {
+      return detailedTerrain?detailed:standard;
+    };
+    const auto code=output->ground?choose(terrainPages,seasonPages):
+      output->environment->directRoads?choose(terrainAtlas,seasonAtlas):choose(terrainPlain,seasonPlain);
+    if(FAILED(device->CreatePixelShader(code.data(),code.size(),nullptr,&pixel_shader)))return 9;
+    if(detailedTerrain)log_background(L"전국도 사계절 지형 적용 · 바탕색 12장·법선 12장·10단계");
+    log_background(L"전국도 서북 사막·남방 열대 계절 보정 적용");
+  }
   ComPtr<ID3D11InputLayout> layout;
   const bool packed = header.version >= 6;
   D3D11_INPUT_ELEMENT_DESC elements[]{
@@ -1049,7 +1122,9 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       recording->PSSetShaderResources(11,2,pages);
     }
   }
-  recording->ClearRenderTargetView(color_view.Get(), sea);
+  // 대기 합성 전까지 비어 있는 부동소수점 버퍼에 지형과 건물을 먼저 그린다.
+  auto* scene_view = output->environment ? output->environment->atmosphereScene.write[0].Get() : color_view.Get();
+  recording->ClearRenderTargetView(scene_view, sea);
   recording->ClearDepthStencilView(depth_view.Get(), D3D11_CLEAR_DEPTH, 1, 0);
   recording->IASetVertexBuffers(0, 2, buffers, strides, offsets);
   recording->IASetIndexBuffer(index_buffer.Get(), DXGI_FORMAT_R32_UINT, 0);
@@ -1062,7 +1137,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   recording->PSSetSamplers(0, 1, sampler.GetAddressOf());
   recording->RSSetViewports(1, &viewport);
   recording->RSSetState(raster.Get());
-  recording->OMSetRenderTargets(1, color_view.GetAddressOf(), depth_view.Get());
+  recording->OMSetRenderTargets(1, &scene_view, depth_view.Get());
   // 간접 인자의 자리까지 함께 기억한다.
   struct Queued { UINT material, arguments; };
   std::vector<Queued> water,leaves,cityLeaves;
@@ -1077,10 +1152,10 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     if(!starting_map)output->season=1;
     const unsigned season=output->season;
     const bool low=assets->grade==Grade::Low;
-    useCityTrees=trees[0].geometry(device.Get(),low) && trees[season].loadColors(device.Get(),season,low);
+    useCityTrees=trees[0].geometry(device.Get()) && trees[season].loadColors(device.Get(),season,low);
     constexpr const wchar_t *labels[]{L"봄",L"여름",L"가을",L"겨울"};
     if(useCityTrees) {
-      log_background(std::wstring(low?L"전국도 경량 나무 6종 적용 · ":L"전국도 5개 지역 나무 적용 · ")+labels[season]);
+      log_background(std::wstring(low?L"전국도 5개 지역 나무 경량 재질 적용 · ":L"전국도 5개 지역 나무 적용 · ")+labels[season]);
       wchar_t folder[MAX_PATH]{};
       const DWORD length=GetEnvironmentVariableW(L"S8_TREE_CAPTURE",folder,MAX_PATH);
       if(length && length<MAX_PATH) {
@@ -1096,7 +1171,15 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   }
   output->captureFirst=header.draws;
   output->arguments.resize(header.draws);
+  output->lod.grade=static_cast<UINT>(assets->grade);
+  output->lod.width=width;
+  output->lod.draws=assets->lod;
   output->bounds = assets->bounds;
+  if(useCityTrees && output->sectors && output->treeCapture.empty() && assets->treeCount) {
+    output->forest=std::make_shared<VisibleForest>();
+    if(!output->forest->prepare(device.Get(),assets->forests,output->bounds,
+                                assets->grade==Grade::Low,width,height,*output->sectors))return 11;
+  }
   output->far_trees = assets->far_trees;
   if (!output->far_trees.empty()) {
     for (const auto &tree : output->far_trees)
@@ -1107,7 +1190,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   for (std::uint32_t i = 0; i < header.draws; ++i) {
     const auto &draw = assets->draws[i];
     output->arguments[i] = {draw.count, draw.instances, draw.index, draw.vertex, draw.instance};
-    if (!useCityTrees || assets->forests[i].empty())continue;
+    if (!useCityTrees || output->forest || assets->forests[i].empty())continue;
     // 한 구역에 서로 다른 지역의 나무가 공존할 수 있다. 줄기와 잎은 같은 배치를 쓴다.
     for(UINT s=0;s<4;++s) {
       if(s!=output->season && output->treeCapture.empty())continue;
@@ -1118,6 +1201,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
           const UINT slot=static_cast<UINT>(output->arguments.size());
           cityLeaves.push_back({s*18+k,slot*20});
           if(output->sectors)output->forestParents.push_back(i);
+          output->lod.draws.push_back({static_cast<UINT>(output->arguments.size()),trees[0].lod[k]});
           output->arguments.push_back({count,batch.count,first,0,output->sectors?batch.instance-draw.instance:batch.instance});
           auto box=assets->bounds[i];
           if(draw.material>=43 && draw.material<=63) {
@@ -1127,6 +1211,16 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
           if(!output->treeCapture.empty())output->captureSeasons.push_back(s);
         }
       }
+    }
+  }
+  if(output->forest) {
+    output->forest->first=static_cast<UINT>(output->arguments.size());
+    for(UINT k=0;k<18u;++k) {
+      const auto [first,count]=trees[0].parts[k];
+      cityLeaves.push_back({output->season*18+k,static_cast<UINT>(output->arguments.size()*20)});
+      output->lod.draws.push_back({static_cast<UINT>(output->arguments.size()),trees[0].lod[k]});
+      output->arguments.push_back({count,0,first,0,0});
+      output->bounds.push_back({});
     }
   }
   if(starting_map)output->sunShadow=assets->sunShadow;
@@ -1149,12 +1243,13 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
           tree[3]+=p[3];tree[7]+=p[7];tree[11]+=p[11];
           gardens.push_back(tree);
         }
-        const UINT tree=CityTrees::tree(p[3],p[7],j%3,assets->grade==Grade::Low);
+        const UINT tree=CityTrees::tree(p[3],p[7],j%3);
         for(UINT s=0;s<4;++s) {
           if(s!=output->season && output->treeCapture.empty())continue;
           for(UINT k=tree;k<tree+(tree<6?1u:2u);++k) {
             const auto [first,count]=trees[0].parts[k];
             gardenLeaves.push_back({s*18+k,static_cast<UINT>(output->arguments.size()*20)});
+            output->lod.draws.push_back({static_cast<UINT>(output->arguments.size()),trees[0].lod[k]});
             output->arguments.push_back({count,static_cast<UINT>(local.size()),first,0,firstTree});
             output->bounds.push_back({p[3]-2,p[7]-2,p[11]-.2f,p[3]+2,p[7]+2,p[11]+.7f});
             if(!output->treeCapture.empty())output->captureSeasons.push_back(s);
@@ -1169,6 +1264,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
           if(assets->cityKinds[j]!=part.region)continue;
           const auto& p=assets->cities[j];
           buildings.push_back({part.texture,static_cast<UINT>(output->arguments.size()*20),part.cutout});
+          output->lod.draws.push_back({static_cast<UINT>(output->arguments.size()),castles.lod[&part-castles.parts.data()]});
           output->arguments.push_back({part.count,1,part.first,part.vertex,j});
           output->bounds.push_back({p[3]-2.5f,p[7]-2.5f,p[11]-1,p[3]+2.5f,p[7]+2.5f,p[11]+1.5f});
         }
@@ -1228,7 +1324,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
         recording->DrawIndexedInstancedIndirect(output->draw_arguments.Get(),item.arguments);
       }
     };
-    if(output->sectors)recording->IASetVertexBuffers(1,1,output->sectors->pool.GetAddressOf(),strides+1,offsets);
+    if(output->sectors)recording->IASetVertexBuffers(1,1,output->forest?output->forest->buffer.GetAddressOf():output->sectors->pool.GetAddressOf(),strides+1,offsets);
     draw(forestCasters);
     if(gardenBuffer) {
       recording->IASetVertexBuffers(1,1,gardenBuffer.GetAddressOf(),strides+1,offsets);
@@ -1248,8 +1344,10 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     recording->PSSetShader(pixel_shader.Get(),nullptr,0);
     recording->RSSetViewports(1,&viewport);
     recording->RSSetState(raster.Get());
-    recording->OMSetRenderTargets(1,color_view.GetAddressOf(),depth_view.Get());
+    recording->OMSetRenderTargets(1,&scene_view,depth_view.Get());
   }
+  if(output->environment && output->environment->terrainMaterials)
+    recording->PSSetShaderResources(13,1,output->environment->terrainMaterials.GetAddressOf());
   std::uint32_t bound_material = UINT_MAX;
   bool streamed=false;
   auto bindGeometry=[&](bool sector) {
@@ -1361,6 +1459,13 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   }
   if (starting_map) {
     output->controller=*starting_map;
+    int slot=-1;
+    if (auto cities=GetModuleHandleW(L"S8.Pungun.Cities.dll"))
+      if (auto sample=reinterpret_cast<int(*)(float*)>(GetProcAddress(cities,"S8CityMapLight")))
+        slot=sample(output->cityLight);
+    log_background(slot<0 ? L"외출 도시 조명 없음 · 지도 기본광 사용" :
+      L"외출 도시 조명 번호 "+std::to_wstring(slot)+L" 주광 "+
+      std::to_wstring(output->cityLight[8])+L" "+std::to_wstring(output->cityLight[9])+L" "+std::to_wstring(output->cityLight[10]));
     if (output->controller.command) {
       output->controller.command(SetUltraZoom, assets->grade>=Grade::High);
       output->controller.command(SetMapAspect, int((assets->display.width<<16)|assets->display.height));
@@ -1380,7 +1485,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     recording->IASetVertexBuffers(0,2,buffers,strides,offsets);
     recording->IASetIndexBuffer(index_buffer.Get(),DXGI_FORMAT_R32_UINT,0);
   }
-  if (output->environment) output->environment->beginHdr(recording.Get(),output->image.Get());
+  if (output->environment) output->environment->beginHdr(recording.Get());
   if (!leaves.empty() || !cityLeaves.empty() || !gardenLeaves.empty()) {
     auto& env=*output->environment;
     env.beginLeaves(recording.Get(),depth_view.Get(),sampler.Get());
@@ -1390,7 +1495,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       recording->DrawIndexedInstancedIndirect(output->draw_arguments.Get(),draw.arguments);
     }
     if (!cityLeaves.empty() || !gardenLeaves.empty()) {
-      if(output->sectors)recording->IASetVertexBuffers(1,1,output->sectors->pool.GetAddressOf(),strides+1,offsets);
+      if(output->sectors)recording->IASetVertexBuffers(1,1,output->forest?output->forest->buffer.GetAddressOf():output->sectors->pool.GetAddressOf(),strides+1,offsets);
       recording->IASetVertexBuffers(0,1,trees[0].vertices.GetAddressOf(),strides,offsets);
       recording->IASetIndexBuffer(trees[0].indices.Get(),DXGI_FORMAT_R16_UINT,0);
       recording->PSSetConstantBuffers(0,1,env.cityLeafCB.GetAddressOf());
@@ -1408,7 +1513,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
       recording->IASetVertexBuffers(0,2,buffers,strides,offsets);
       recording->IASetIndexBuffer(index_buffer.Get(),DXGI_FORMAT_R32_UINT,0);
     }
-    env.finishLeaves(recording.Get(),env.hdrScene.write[0].Get(),depth_read.Get(),sampler.Get());
+    env.finishLeaves(recording.Get(),env.hdrScene.write[0].Get(),depth_read.Get(),sampler.Get(),output->camera.Get());
   }
   if (!water.empty()) {
     auto& env=*output->environment;
@@ -1432,7 +1537,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     env.renderAtmosphere(recording.Get(),depth_read.Get(),sampler.Get(),output->camera.Get(),!water.empty(),
                          output->sunShadow?output->sunShadow->fog.Get():nullptr,
                          output->sunShadow?output->sunShadow->read.Get():nullptr);
-    env.renderAerial(recording.Get(),env.atmosphereScene.write[0].Get(),depth_read.Get(),sampler.Get());
+    env.renderAerial(recording.Get(),output->camera.Get(),env.atmosphereScene.write[0].Get(),depth_read.Get(),sampler.Get());
     env.finishHdr(recording.Get(),display_srgb.Get(),depth_read.Get());
   }
   if (FAILED(recording->FinishCommandList(FALSE, &output->commands)) ||
@@ -1491,6 +1596,25 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
     const int effect=output->weatherEffect=effects[unsigned(weather)];
     log_background(std::wstring(L"전국도 날씨 · ")+labels[unsigned(weather)]);
     if(effect) {
+      // 도시 원본을 보관한 채 이번 외출의 사본만 보정한다. 보조광 방향의 빈 성분에
+      // 구름이 가린 비율을 기록해 두 그림자 경로에도 같은 감쇠를 적용한다.
+      auto& light=output->cityLight;
+      if(light[3]) {
+        const bool snow=weather==Weather::Snow;
+        const float transmission=weather==Weather::Downpour?.24f:snow?.32f:.42f;
+        light[7]=1.f-transmission;
+        const float sky=.2126f*light[8]+.7152f*light[9]+.0722f*light[10];
+        for(int channel=0;channel<3;++channel) {
+          float& sun=light[8+channel];
+          float& ambient=light[16+channel];
+          // 눈은 지면 반사광을 더 남기고 폭우는 직사광과 보조광을 가장 많이 줄인다.
+          ambient=ambient*(1.f-.55f*light[7])+light[7]*(weather==Weather::Rain?.135f:snow?.115f:.085f)*sky;
+          sun=(sun+(sky-sun)*light[7])*transmission;
+          light[12+channel]*=transmission;
+        }
+        log_background(L"전국도 강수 조명 · 직사광 "+std::to_wstring(transmission)+
+                       L" 주변광 "+std::to_wstring(light[16])+L" "+std::to_wstring(light[17])+L" "+std::to_wstring(light[18]));
+      }
       output->rainTarget=color_view;
       output->wetMap=target;
       D3D11_BLEND_DESC fade{};
@@ -1507,6 +1631,12 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
          FAILED(device->CreateShaderResourceView(output->dryMap.Get(),&image_desc,&output->dryView)) ||
          FAILED(device->CreateShaderResourceView(output->dryMap.Get(),&image_srgb_desc,&output->dryViewSrgb)) ||
          FAILED(device->CreateBlendState(&fade,&output->weatherMix)))return 10;
+      if(assets->grade==Grade::Ultra && (weather==Weather::Rain || weather==Weather::Downpour)) {
+        MapRain rain;
+        if(rain.create(device.Get(),output->image.Get(),output->dryView.Get(),target_desc))
+          output->rain=std::move(rain);
+        else log_background(L"전국도 빗줄기 굴절 준비 실패 · 기본 혼합 사용");
+      }
       D3D11_TEXTURE2D_DESC surface{};
       target->GetDesc(&surface);
       output->rainViewport={0,0,float(surface.Width),float(surface.Height),0,1};
@@ -1526,9 +1656,10 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
   if (display.width>width || display.height>height) {
     const float dryWeight=output->weather==MapViewOutput::Weather::Snow?.45f:
                           output->weather==MapViewOutput::Weather::Downpour?.70f:.80f;
-    MapFsr fsr;
+    MapLod lod;
+  MapFsr fsr;
     if (fsr.create(device.Get(),output->image.Get(),output->dryView.Get(),width,height,
-                   display.width,display.height,dryWeight)) {
+                   display.width,display.height,dryWeight,output->rain.image.Get())) {
       output->fsr=std::move(fsr);
       log_background(L"전국도 FSR 1.0 출력 "+std::to_wstring(display.width)+L"×"+std::to_wstring(display.height));
     } else log_background(L"전국도 FSR 1.0 준비 실패 · 기본 확대 사용");
@@ -1543,6 +1674,7 @@ void cull_map_view(ID3D11DeviceContext *context, MapViewOutput &output, const fl
   if(output.ground)output.ground->update(context,m);
   if (output.bounds.empty())
     return;
+  if(output.forest && output.culled && !std::memcmp(output.culledMatrix.data(),m,16*sizeof(float)))return;
   auto visible = output.arguments;
   if (!output.captureSeasons.empty()) {
     const UINT season=output.shot<output.shotCount?output.shot%4:output.season;
@@ -1579,6 +1711,15 @@ void cull_map_view(ID3D11DeviceContext *context, MapViewOutput &output, const fl
     output.done.store(-1);
     return;
   }
+  if(output.forest) {
+    if(!output.forest->update(context,*output.sectors,visible,m)) {
+      output.done.store(-1);
+      return;
+    }
+    std::copy_n(m,16,output.culledMatrix.begin());
+    output.culled=true;
+  }
+  output.lod.select(std::hypot(m[0],m[1],m[2]),visible);
   for(const auto &cast:output.casts) {
     visible[cast.slot][1]=visible[cast.source][1];
     visible[cast.slot][4]=visible[cast.source][4];
@@ -1636,7 +1777,7 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
   std::int64_t x{}, y{};
   const int wheel = map_view_wheel.exchange(0, std::memory_order_relaxed);
   if(output.controller.frame){
-    float constants[32]{};
+    float constants[52]{};
     std::copy_n(output.sun,4,constants+16);
     constants[22]=1.f;
     DWORD pid{};
@@ -1720,13 +1861,39 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
       center[2]=constants[26];
       output.lastRainScale=scale;
     }
+    auto *world=native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8),0);
+    auto *hero=native_field<std::byte *>(world,0xE0);
+    const int ap=native_field<std::uint8_t>(hero,0xEE);
+    // 행동력 200 → 100 → 40. 정오의 도시 조명에서 양쪽으로 부드럽게 보간한다.
+    const float t=std::clamp((ap-100)/(ap>100 ? 100.f : 60.f),-1.f,1.f);
+    const float phase=t*std::abs(t)*(3-2*std::abs(t));
+    auto *light=constants+32;
+    std::copy_n(output.cityLight,20,light);
+    light[19]=phase;
+    if(light[3]) {
+      const float morning=std::max(0.f,phase), dusk=std::max(0.f,-phase);
+      // 도시의 광선은 Y축이 위이고 지도는 Z축이 위다.
+      light[0]=light[0]*(1-std::abs(phase))+.78f*phase;
+      light[1]=light[1]*(1-std::abs(phase))-.53f*morning-.40f*dusk;
+      light[2]=light[2]*(1-std::abs(phase))-.34f*morning-.46f*dusk;
+      const float norm=std::hypot(light[0],light[1],light[2]);
+      for(int i=0;i<3;++i)light[i]/=norm;
+      constants[16]=-light[0];constants[17]=-light[2];constants[18]=-light[1];
+      const float warmth=1-light[7];
+      light[8]*=1+warmth*(.14f*morning+.25f*dusk);
+      light[9]*=1-warmth*(.06f*morning+.30f*dusk);
+      light[10]*=1-warmth*(.24f*morning+.53f*dusk);
+      light[16]*=1+.12f*dusk;
+      light[17]*=1-.20f*dusk;
+      light[18]*=1+.18f*morning;
+    }
     if(done==2)output.arrived.store(true);
     else if(done)output.done.store(done);
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if(SUCCEEDED(context->Map(output.camera.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&mapped))){
       std::memcpy(mapped.pData,constants,sizeof(constants));
       context->Unmap(output.camera.Get(),0);
-      if (output.environment && !output.environment->update(context,constants,season,unsigned(output.weather))) {output.done.store(-1);return;}
+      if (output.environment && !output.environment->update(context,constants,season,unsigned(output.weather),light)) {output.done.store(-1);return;}
       if (output.sunShadow && !output.sunShadow->update(context,constants)) {output.done.store(-1);return;}
       cull_map_view(context,output,constants);
       context->ExecuteCommandList(output.commands.Get(),TRUE);
@@ -1784,7 +1951,7 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
   const float depth = far_plane / (far_plane - near_plane);
   const float across_scale = 1.0f / (tangent * aspect), up_scale = 1.0f / tangent;
   struct {
-    float view_projection[16], sun[4], view[4], actor[4]{}, motion[4]{};
+    float view_projection[16], sun[4], view[4], actor[4]{}, motion[4]{}, cityLight[20]{};
   } constants{{r[0] * across_scale, r[1] * across_scale, r[2] * across_scale, -dot(r, eye) * across_scale,
                u[0] * up_scale, u[1] * up_scale, u[2] * up_scale, -dot(u, eye) * up_scale,
                d[0] * depth, d[1] * depth, d[2] * depth, -dot(d, eye) * depth - near_plane * depth,

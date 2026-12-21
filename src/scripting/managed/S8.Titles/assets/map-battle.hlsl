@@ -4,6 +4,7 @@
 cbuffer Camera : register(b0) {
     row_major float4x4 viewProjection;
     float4 sun, view, actor, motion;
+    float4 cityRay, cityFillRay, citySun, cityFill, cityAmbient;
 };
 
 struct Mesh {
@@ -151,7 +152,7 @@ Texture2D<float> sceneDepth : register(t5);
 SamplerState surfaceSampler : register(s0);
 cbuffer Resolve : register(b1) {
     row_major float4x4 clipToCampaign;
-    float4 exposure; // 노출, 시간, 계절(봄 0~겨울 3)
+    float4 exposure; // 노출, 시간, 계절(봄 0~겨울 3), 시간대(아침 1~저녁 -1)
 };
 
 struct Screen { float4 pos : SV_Position; float4 clip : TEXCOORD0; };
@@ -163,11 +164,34 @@ float cloudShade(float transmission) { return lerp(.58, 1, smoothstep(.87, .95, 
 
 float4 leafComposite(Screen i) : SV_Target {
     int3 pixel=int3(i.pos.xy,0);
-    clip(riverMaterial.Load(pixel).a-.001);
+    float4 leaf=riverMaterial.Load(pixel);
+    clip(leaf.a-.001);
     float4 w=mul(clipToCampaign,float4(i.clip.xy,sceneDepth.Load(pixel),1));
     float direct=cloudShade(clouds.SampleLevel(surfaceSampler,w.xy/(600*w.w),0).r);
     // 이 지도에는 나무끼리 드리우는 그늘이 없다. 전장 숲의 밝기에 맞춰 낮춘다.
-    return float4(max(0,riverLighting.Load(pixel).rgb)*direct*.45,1);
+    float3 lit=max(0,riverLighting.Load(pixel).rgb)*direct*.45;
+    if (cityRay.w) {
+        // 전장 잎은 선형 광량으로 들어온다. 같은 구름 아래 수평 지면에 비친 빛을
+        // 잎의 반사율과 곱해 기준을 잡고, 그보다 밝은 부분만 부드럽게 압축한다.
+        float3 sky=sqrt((cityAmbient.rgb+cityFill.rgb*saturate(-cityFillRay.y))/128);
+        float3 ground=.45*sky+.75*saturate(sun.z)*direct*citySun.rgb/1024;
+        // 맑음과 흐림에서는 지형과 같은 강광 감쇠를 적용한다.
+        if (!cityFillRay.w) ground=min(ground,sqrt(max(0,ground)));
+        float3 reference=leaf.rgb*sceneLinear(ground)/exposure.x;
+        const float3 weights=float3(.2126,.7152,.0722);
+        float limit=max(dot(reference,weights),.0001);
+        float ratio=dot(lit,weights)/limit;
+        float compression=cityFillRay.w>0 ? .65 : .56;
+        lit/=1+compression*max(0,ratio-1);
+        // 가을의 어두운 잎만 산란광을 보충한다. 밝은 단풍과 나머지 계절은 유지한다.
+        if (exposure.z==2) {
+            float shade=1-smoothstep(.012,.10,dot(lit,weights)*exposure.x);
+            lit*=1+shade*float3(.86,.69,.49);
+        }
+        // 강수 시 잎의 휘도를 유지하면서 연두색과 청록색의 채도를 낮춘다.
+        lit=lerp(lit,dot(lit,weights).xxx,.38*cityFillRay.w);
+    }
+    return float4(lit,1);
 }
 // DS2 gathers opaque depth and inverts it to measure the water column in battle units.
 // The travel camera uses orthographic device Z, whereas the battle camera uses reciprocal Z.
@@ -235,6 +259,31 @@ cbuffer Sun : register(b4) { float4 sunRows[3]; float4 sunTexel; }; // 한 점�
 Texture2D<float> sunMap : register(t8);
 SamplerComparisonState sunCompare : register(s2);
 #endif
+// 바람에 밀려도 지도 가장자리에서 무늬가 끊기지 않도록 격자 번호를 순환한다.
+float cloudCorner(float2 p,float period) {
+    float3 q=frac((p.xyx-period*floor(p.xyx/period))*float3(.1031,.1030,.0973));
+    q+=dot(q,q.yzx+33.33);
+    return frac((q.x+q.y)*q.z);
+}
+float cloudNoise(float2 uv,float period) {
+    float2 p=uv*period, c=floor(p), f=frac(p);
+    f=f*f*(3-2*f);
+    return lerp(lerp(cloudCorner(c,period),cloudCorner(c+float2(1,0),period),f.x),
+                lerp(cloudCorner(c+float2(0,1),period),cloudCorner(c+1,period),f.x),f.y);
+}
+static const float2 cloudWind=float2(.00062,.00023);
+float cloudDensity(float2 uv) {
+    return .50*cloudNoise(uv,42)+.29*cloudNoise(uv+.37,91)+.16*cloudNoise(uv+.61,187)
+           +.05*roadDistance.SampleLevel(surfaceSampler,uv*4,0);
+}
+float campaignCloud(float4 pos:SV_Position) : SV_Target {
+    float2 uv=frac(pos.xy/512-exposure.y*cloudWind);
+    float large=cloudDensity(uv);
+    float small=cloudDensity(frac(uv*3+.39));
+    // 두 크기의 구름이 겹쳐도 그늘을 두 번 곱하지 않는다.
+    float cover=max(smoothstep(.48,.65,large),.82*smoothstep(.48,.68,small));
+    return .97-.115*cover;
+}
 float4 heightFog(Screen i) : SV_Target {
     int3 pixel=int3(i.pos.xy,0);
     float4 w=mul(clipToCampaign,float4(i.clip.xy,sceneDepth.Load(pixel),1));
@@ -245,7 +294,7 @@ float4 heightFog(Screen i) : SV_Target {
 #ifdef MAP_SHADOWS
     // 정사영에서 빛 방향의 거리를 화면 좌표와 깊이로 한 번에 변환한다.
     float depth=sceneDepth.Load(pixel);
-    float3 toward=mul(viewProjection,float4(normalize(float3(.78,.22,.62)),0)).xyz;
+    float3 toward=mul(viewProjection,float4(cityRay.w ? sun.xyz : normalize(float3(.78,.22,.62)),0)).xyz;
     uint width,height;
     sceneDepth.GetDimensions(width,height);
     float2 pixels=toward.xy*float2(width,-float(height))*.5;
@@ -264,7 +313,7 @@ float4 heightFog(Screen i) : SV_Target {
             if(shadow>.7)break;
         }
     }
-    color*=1-shadow*float3(.49,.46,.41);
+    color*=1-shadow*(1-cityFillRay.w)*float3(.49,.46,.41);
 #endif
 #ifdef MAP_SUN
     float4 place=float4(w.xyz/w.w,1);
@@ -273,8 +322,15 @@ float4 heightFog(Screen i) : SV_Target {
     float lit=0;
     [unroll] for(int k=0;k<4;k++)
         lit+=.25*sunMap.SampleCmpLevelZero(sunCompare,spot+sunTexel.x*(float2(k&1,k>>1)*1.5-.75),cast.z);
-    color*=1-(1-lit)*float3(.49,.46,.41);
+    color*=1-(1-lit)*(1-cityFillRay.w)*float3(.49,.46,.41);
 #endif
+    float2 groundUV=w.xy/(600*w.w);
+    float wet=cityFillRay.w;
+    float dawn=max(exposure.w,0), sunset=max(-exposure.w,0);
+    float3 sunlight=1+(1-wet)*(dawn*float3(.16,.015,-.10)+sunset*float3(.21,-.09,-.23));
+    float3 haze=lerp(float3(1.12,.98,.78),float3(.90,.96,1),wet)*sunlight;
+    float shadeCloud=1-smoothstep(.86,.965,clouds.SampleLevel(surfaceSampler,groundUV,0).r);
+    color*=lerp(float3(1.02,.88,.80),1,wet)*sunlight*(1-float3(.48,.44,.36)*shadeCloud*(1-wet));
     float mask=heightFogMask.SampleLevel(surfaceSampler,world.xz*fogParams[66].xy+fogParams[66].zw,0).r;
     [unroll] for(uint layer=0;layer<3;++layer) {
         float height=world.y;
@@ -287,12 +343,14 @@ float4 heightFog(Screen i) : SV_Target {
         float h=saturate(height*p.x+p.y);
         float amount=(1-exp(-h*h))*saturate(fogParams[layer].a)*saturate(cameraDistance*p.z+p.w);
         if(asuint(fogParams[67].x)&(1u<<layer)) amount*=mask;
-        color=lerp(color,fogParams[layer].rgb,amount);
+        float3 fogLight=cityRay.w ? lerp(sqrt(cityAmbient.rgb/128),citySun.rgb/1024,.5) : 1;
+        color=lerp(color,fogParams[layer].rgb*fogLight*haze,amount*.80);
     }
     float nativeZ=saturate(-fogParams[69].y*reciprocal-fogParams[69].x);
     float z=log(-fogParams[68].x/(nativeZ+fogParams[68].y))/log(fogParams[68].z);
     float4 optical=opticalProfile.SampleLevel(clampSurface,float3(.5,.5,z),0);
-    return float4(lerp(color,color*optical.a+optical.rgb,fogParams[68].w),1);
+    color=lerp(color,color*optical.a+optical.rgb*haze,fogParams[68].w*.73);
+    return float4(color,1);
 }
 float hash(float2 p) { return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453); }
 // 가는 물마루: 부드러운 잡음의 가운데 값이 지나는 선을 밝게 낸다.
@@ -431,7 +489,7 @@ float4 borderClouds(Screen i, float3 ground) {
     return float4(color/max(1-clear,1e-4)/exposure.x,1-clear);
 }
 
-// 다니는 땅 바깥은 두꺼운 구름이 덮고, 안쪽에는 화면 위쪽에만 옅은 구름이 흘러간다.
+// 지도 바깥의 운해와 먼 곳의 안개만 합성한다.
 float4 aerial(Screen i) : SV_Target {
     float4 w=mul(clipToCampaign,float4(i.clip.xy,sceneDepth.Load(int3(i.pos.xy,0)),1));
     float4 wall=borderClouds(i,w.xyz/w.w);
@@ -442,20 +500,23 @@ float4 aerial(Screen i) : SV_Target {
     [unroll] for (uint k=0;k<5;++k) { wisp+=weight*noise(p); p=p*2.03+17.3; weight*=.5; }
     // 위쪽의 옅은 구름과 지도 가장자리의 운해에 같은 하늘빛을 쓴다.
     float north=smoothstep(205,375,center.y/center.w);
-    float3 tint=float3(.72,1.04,1.32);
-    float haze=.07, density=.33;
+    float3 tint=float3(.96,.98,1.01);
+    float haze=.035, density=.16;
     if (exposure.z==0) {
         tint=float3(1.14,1.07,.96);
-        haze=.12; density=.39;
+        haze=.06; density=.18;
     } else if (exposure.z==2) {
-        tint=float3(1.48,1.01,.62);
-        haze=.10; density=.25;
+        tint=float3(1.16,1,.80);
+        haze=.045; density=.14;
     } else if (exposure.z==3) {
-        tint=lerp(float3(.89,1,1.08),float3(.74,.93,1.23),north);
-        haze=.15+.10*north; density=.44;
+        tint=lerp(float3(.89,1,1.08),float3(.85,.95,1.12),north);
+        haze=.07+.04*north; density=.22;
     }
     float thin=(haze+smoothstep(.42,.85,wisp)*density)*edge*(1-wall.a);
     float3 skyRadiance=battleSky.SampleLevel(surfaceSampler,float3(0,1,0),5).rgb;
+    float wet=cityFillRay.w;
+    float3 light=1+(1-wet)*(max(exposure.w,0)*float3(.15,.01,-.12)+max(-exposure.w,0)*float3(.31,-.16,-.38));
+    float3 ambient=tint*(wall.rgb*wall.a+skyRadiance*thin);
     float alpha=wall.a+thin;
-    return float4(tint*(wall.rgb*wall.a+skyRadiance*thin)/max(alpha,1e-4),alpha);
+    return float4(light*ambient/max(alpha,1e-4),alpha);
 }

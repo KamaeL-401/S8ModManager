@@ -3,8 +3,10 @@
 #include "mid_hook.h"
 #include "city_expansion.h"
 #include <array>
+#include <atomic>
 
 namespace s8::pungun::cities {
+extern std::atomic<unsigned> selected_city_slot;
 bool is_city_night();
 bool is_city_dawn();
 bool city_night_camera_active();

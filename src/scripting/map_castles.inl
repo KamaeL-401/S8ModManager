@@ -3,6 +3,7 @@ struct MapCastles {
   using Site=std::array<float,12>;
   struct Part { UINT region, texture, first, count, vertex; bool cutout; };
   std::vector<Part> parts;
+  std::vector<MapLod::Levels> lod;
   std::array<std::vector<Site>,5> gardens;
   std::vector<ComPtr<ID3D11ShaderResourceView>> colors;
   ComPtr<ID3D11Buffer> vertices,indices,sites;
@@ -195,6 +196,8 @@ struct MapCastles {
       vb=fullVertices;
       ib=fullIndices;
     }
+    for(const auto &part:parts)
+      lod.push_back(MapLod::build(vb.data()+part.vertex,part.first,part.count,ib));
     return upload(vb,D3D11_BIND_VERTEX_BUFFER,vertices) && upload(ib,D3D11_BIND_INDEX_BUFFER,indices) &&
            upload(cities,D3D11_BIND_VERTEX_BUFFER,sites);
   }

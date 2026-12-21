@@ -29,6 +29,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="native_ui.cpp" />
+    <ClCompile Include="..\..\third_party\meshoptimizer\simplifier.cpp" />
+    <ClCompile Include="..\..\third_party\meshoptimizer\allocator.cpp" />
     <MASM Include="menu_factory.asm" />
     <ClCompile Include="native_ui_input.cpp" />
     <ClInclude Include="native_ui.h" />
@@ -87,15 +89,38 @@
   <ItemGroup>
     <ResourceCompile Include="map_fsr.rc" />
   </ItemGroup>
+  <Target Name="CompileMapTerrain" BeforeTargets="ClCompile"
+          Inputs="$(MSBuildProjectFullPath);managed\S8.Titles\assets\map-battle.hlsl;managed\S8.Titles\assets\map-grass.hlsl;managed\S8.Titles\assets\map-view.hlsl;managed\S8.Titles\assets\pungun-direct.hlsli"
+          Outputs="$(IntDir)terrain_plain.h;$(IntDir)terrain_atlas.h;$(IntDir)terrain_pages.h;$(IntDir)season_plain.h;$(IntDir)season_atlas.h;$(IntDir)season_pages.h;$(IntDir)season_grass.h;$(IntDir)city_leaves.h;$(IntDir)city_aerial.h;$(IntDir)city_cloud.h;$(IntDir)city_fog.h;$(IntDir)city_contact.h;$(IntDir)city_shadow.h">
+    <MakeDir Directories="$(IntDir)" />
+    <Exec Command="&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T ps_5_0 /E aerial  /Vn cityAerial /Fh &quot;$(IntDir)city_aerial.h&quot; managed\S8.Titles\assets\map-battle.hlsl" />
+    <Exec Command="&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T ps_5_0 /E campaignCloud  /Vn cityCloud /Fh &quot;$(IntDir)city_cloud.h&quot; managed\S8.Titles\assets\map-battle.hlsl" />
+    <Exec Command="&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T ps_5_0 /E heightFog  /Vn cityFog /Fh &quot;$(IntDir)city_fog.h&quot; managed\S8.Titles\assets\map-battle.hlsl" />
+    <Exec Command="&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T ps_5_0 /E heightFog /D MAP_SHADOWS=1 /Vn cityContact /Fh &quot;$(IntDir)city_contact.h&quot; managed\S8.Titles\assets\map-battle.hlsl" />
+    <Exec Command="&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T ps_5_0 /E heightFog /D MAP_SUN=1 /Vn cityShadow /Fh &quot;$(IntDir)city_shadow.h&quot; managed\S8.Titles\assets\map-battle.hlsl" />
+    <Exec Command="&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T ps_5_0 /E leafComposite /Vn cityLeavesResolve /Fh &quot;$(IntDir)city_leaves.h&quot; managed\S8.Titles\assets\map-battle.hlsl" />
+    <PropertyGroup>
+      <TerrainFxc>&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T ps_5_0 /E pixel</TerrainFxc>
+      <TerrainSource>managed\S8.Titles\assets\map-view.hlsl</TerrainSource>
+    </PropertyGroup>
+    <Exec Command="$(TerrainFxc) /D TERRAIN_NORMALS=1 /Vn terrainPlain /Fh &quot;$(IntDir)terrain_plain.h&quot; $(TerrainSource)" />
+    <Exec Command="$(TerrainFxc) /D TERRAIN_NORMALS=1 /D ROAD_ATLAS=1 /Vn terrainAtlas /Fh &quot;$(IntDir)terrain_atlas.h&quot; $(TerrainSource)" />
+    <Exec Command="$(TerrainFxc) /D TERRAIN_NORMALS=1 /D ROAD_ATLAS=1 /D MAP_SECTORS=1 /Vn terrainPages /Fh &quot;$(IntDir)terrain_pages.h&quot; $(TerrainSource)" />
+    <Exec Command="$(TerrainFxc) /Vn seasonPlain /Fh &quot;$(IntDir)season_plain.h&quot; $(TerrainSource)" />
+    <Exec Command="$(TerrainFxc) /D ROAD_ATLAS=1 /Vn seasonAtlas /Fh &quot;$(IntDir)season_atlas.h&quot; $(TerrainSource)" />
+    <Exec Command="$(TerrainFxc) /D ROAD_ATLAS=1 /D MAP_SECTORS=1 /Vn seasonPages /Fh &quot;$(IntDir)season_pages.h&quot; $(TerrainSource)" />
+    <Exec Command="&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T gs_5_0 /E grassPatch /D ROAD_ATLAS=1 /D MAP_SECTORS=1 /Vn seasonGrass /Fh &quot;$(IntDir)season_grass.h&quot; managed\S8.Titles\assets\map-grass.hlsl" />
+  </Target>
   <Target Name="CompileMapFsr" BeforeTargets="ClCompile"
-          Inputs="map_fsr.hlsl;..\..\third_party\fsr1\ffx_a.h;..\..\third_party\fsr1\ffx_fsr1.h"
-          Outputs="$(IntDir)map_easu.h;$(IntDir)map_rcas.h">
+          Inputs="map_fsr.hlsl;map_rain.hlsl;..\..\third_party\fsr1\ffx_a.h;..\..\third_party\fsr1\ffx_fsr1.h"
+          Outputs="$(IntDir)map_easu.h;$(IntDir)map_rcas.h;$(IntDir)map_rain.h">
     <MakeDir Directories="$(IntDir)" />
     <PropertyGroup>
       <MapFxc>&quot;$(WindowsSdkDir)bin\$(WindowsTargetPlatformVersion)\x64\fxc.exe&quot; /nologo /O3 /T cs_5_0 /E main</MapFxc>
     </PropertyGroup>
     <Exec Command="$(MapFxc) /D UPSCALE=1 /Vn mapEasu /Fh &quot;$(IntDir)map_easu.h&quot; map_fsr.hlsl" />
     <Exec Command="$(MapFxc) /Vn mapRcas /Fh &quot;$(IntDir)map_rcas.h&quot; map_fsr.hlsl" />
+    <Exec Command="$(MapFxc) /Vn mapRain /Fh &quot;$(IntDir)map_rain.h&quot; map_rain.hlsl" />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.targets" />

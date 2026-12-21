@@ -13,7 +13,7 @@ struct BattleMapEnvironment {
   ComPtr<ID3D11PixelShader> river, light, cloud, composite, radiance, aerial, encodeDepth;
   ComPtr<ID3D11BlendState> aerialBlend;
   ComPtr<ID3D11VertexShader> riverVertex, coastVertex, screenVertex, cloudVertex;
-  ComPtr<ID3D11Buffer> riverCB, lightCB, cloudCB, resolveCB;
+  ComPtr<ID3D11Buffer> riverCB, lightCB, resolveCB;
   std::array<float, 44> riverValues{};
   std::array<float, 148> lightValues{};
   std::array<float, 80> reflectionValues{};
@@ -32,6 +32,8 @@ struct BattleMapEnvironment {
   ComPtr<ID3D11Buffer> postCB;
   ComPtr<ID3D11SamplerState> pointClamp;
   ComPtr<SRV> hdrLut, dramaticLut, exposureInfo;
+  ComPtr<ID3D11Texture2D> exposureTexture;
+  bool dryExposure{};
   Surface hdrScene;
   Surface atmosphereScene, screenHits, hitDistance;
   ComPtr<ID3D11PixelShader> fog, reflections, traceReflection, encodeWaterDepth;
@@ -40,7 +42,7 @@ struct BattleMapEnvironment {
   ComPtr<ID3D11BlendState> additive;
   float sceneExposure{};
   ComPtr<SRV> roadDistance, roadGround, roadGrid;
-  ComPtr<SRV> directRoads;
+  ComPtr<SRV> directRoads, terrainMaterials;
   ComPtr<ID3D11GeometryShader> grassPatch;
   ComPtr<ID3D11PixelShader> grassColor;
   // tools/map-view/roads_layer.py 가 만든 길: 중심까지의 거리 그림과 길바닥 흙 그림.
@@ -146,6 +148,7 @@ struct BattleMapEnvironment {
     return data.empty();
   }
   bool ultra{};
+  bool reflectionsEnabled=true;
   bool loadShore(Device* dev,const std::int8_t* field,UINT side,const void* kinds,UINT kindSide) {
     const auto texture=[&](const void* bytes,UINT size,UINT texel,DXGI_FORMAT format,ComPtr<SRV>& view) {
       const D3D11_TEXTURE2D_DESC desc{size,size,1,1,format,{1,0},D3D11_USAGE_IMMUTABLE,D3D11_BIND_SHADER_RESOURCE};
@@ -180,11 +183,12 @@ struct BattleMapEnvironment {
   }
 
   static bool compressed(Device* dev, ComPtr<SRV>& srv, std::span<const std::byte> data,
-                         DXGI_FORMAT format, UINT width, UINT depth, UINT mips, bool cube=false, UINT height=0) {
+                         DXGI_FORMAT format, UINT width, UINT depth, UINT mips, bool cube=false, UINT height=0, UINT layers=1) {
     if(!height)height=width;
     const UINT block = format==DXGI_FORMAT_BC4_UNORM || format==DXGI_FORMAT_BC1_UNORM || format==DXGI_FORMAT_BC1_UNORM_SRGB ? 8:16;
     std::vector<D3D11_SUBRESOURCE_DATA> levels;
-    for (UINT face=0;face<(cube?6u:1u);++face) for (UINT m=0;m<mips;++m) {
+    if(cube)layers=6;
+    for (UINT face=0;face<layers;++face) for (UINT m=0;m<mips;++m) {
       UINT w=(std::max)(1u,width>>m), z=(std::max)(1u,depth>>m);
       UINT pitch=((w+3)/4)*block, slice=pitch*(((std::max)(1u,height>>m)+3)/4);
       size_t bytes=size_t(slice)*z;
@@ -198,7 +202,7 @@ struct BattleMapEnvironment {
       return SUCCEEDED(dev->CreateTexture3D(&d,levels.data(),&t)) &&
              SUCCEEDED(dev->CreateShaderResourceView(t.Get(),nullptr,&srv));
     }
-    D3D11_TEXTURE2D_DESC d{width,height,mips,cube?6u:1u,format,{1,0},D3D11_USAGE_IMMUTABLE,D3D11_BIND_SHADER_RESOURCE};
+    D3D11_TEXTURE2D_DESC d{width,height,mips,layers,format,{1,0},D3D11_USAGE_IMMUTABLE,D3D11_BIND_SHADER_RESOURCE};
     if (cube) d.MiscFlags=D3D11_RESOURCE_MISC_TEXTURECUBE;
     ComPtr<ID3D11Texture2D> t;
     return SUCCEEDED(dev->CreateTexture2D(&d,levels.data(),&t)) &&
@@ -211,6 +215,18 @@ struct BattleMapEnvironment {
     return std::filesystem::exists(path,error)?path:dir/name;
   }
   bool load(Device* dev, const std::filesystem::path& dir) {
+    if(ultra) {
+      // Bake-Terrain.ps1에서 만든 고정 규격의 DX10 배열. 머리말 다음에 색 12장과 법선 12장이 이어진다.
+      map_view_detail::MappedFile terrain((dir.parent_path()/L"assets"/L"terrain.dds").c_str());
+      std::array<uint32_t,37> header{};
+      if(terrain.size>=sizeof(header)) std::memcpy(header.data(),terrain.data,sizeof(header));
+      if(header[0]!=0x20534444 || header[3]!=512 || header[4]!=512 || header[7]!=10 ||
+         header[21]!=0x30315844 || header[32]!=DXGI_FORMAT_BC7_UNORM ||
+         header[33]!=D3D11_RESOURCE_DIMENSION_TEXTURE2D || header[35]!=24 ||
+         !compressed(dev,terrainMaterials,{terrain.data+sizeof(header),size_t(terrain.size-sizeof(header))},
+                     DXGI_FORMAT_BC7_UNORM,512,1,10,false,512,24))
+        log_background(L"전국도 사계절 지형 재질 적재 실패 · 기본 지형 사용");
+    }
     if (!loadRoads(dev,dir)) return false;
     map_view_detail::MappedFile file((dir/L"battle.environment").c_str());
     if (file.size<8 || std::memcmp(file.data,"S8ENV004",8)) return false;
@@ -232,16 +248,11 @@ struct BattleMapEnvironment {
     post[0]=float(renderWidth);post[1]=float(renderHeight);
     post[2]=1.f/renderWidth;post[3]=1.f/renderHeight;
     D3D11_SUBRESOURCE_DATA postData{post.data()};
-    D3D11_TEXTURE2D_DESC scaleDesc{2,1,1,1,DXGI_FORMAT_R32_FLOAT,{1,0},D3D11_USAGE_IMMUTABLE,D3D11_BIND_SHADER_RESOURCE};
-    // 노출과 그 역수. 전장 값 그대로면 하늘이 안 보이는 이 지도는 어둡다.
-    constexpr float brighter=1.5f;
-    float scales[2];std::memcpy(scales,blocks[26].data(),sizeof scales);
-    scales[0]*=brighter;scales[1]/=brighter;
-    D3D11_SUBRESOURCE_DATA scaleData{scales,8};
-    ComPtr<ID3D11Texture2D> scale;
+    D3D11_TEXTURE2D_DESC scaleDesc{2,1,1,1,DXGI_FORMAT_R32_FLOAT,{1,0},D3D11_USAGE_DEFAULT,D3D11_BIND_SHADER_RESOURCE};
+    D3D11_SUBRESOURCE_DATA scaleData{blocks[26].data(),8};
     if (FAILED(dev->CreateBuffer(&postDesc,&postData,&postCB)) ||
-        FAILED(dev->CreateTexture2D(&scaleDesc,&scaleData,&scale)) ||
-        FAILED(dev->CreateShaderResourceView(scale.Get(),nullptr,&exposureInfo)) ||
+        FAILED(dev->CreateTexture2D(&scaleDesc,&scaleData,&exposureTexture)) ||
+        FAILED(dev->CreateShaderResourceView(exposureTexture.Get(),nullptr,&exposureInfo)) ||
         FAILED(dev->CreateVertexShader(blocks[20].data(),blocks[20].size(),nullptr,&postVertex)) ||
         FAILED(dev->CreatePixelShader(blocks[21].data(),blocks[21].size(),nullptr,&grade)) ||
         FAILED(dev->CreatePixelShader(blocks[22].data(),blocks[22].size(),nullptr,&antialias))) return false;
@@ -296,7 +307,7 @@ struct BattleMapEnvironment {
     if (FAILED(dev->CreatePixelShader(blocks[0].data(),blocks[0].size(),nullptr,&river)) ||
         FAILED(dev->CreatePixelShader(blocks[1].data(),blocks[1].size(),nullptr,&light)) ||
         FAILED(dev->CreateVertexShader(blocks[2].data(),blocks[2].size(),nullptr,&screenVertex)) ||
-        FAILED(dev->CreatePixelShader(blocks[3].data(),blocks[3].size(),nullptr,&cloud))) return false;
+        FAILED(dev->CreatePixelShader(cityCloud,sizeof cityCloud,nullptr,&cloud))) return false;
     auto vs=[&](const wchar_t* name,ComPtr<ID3D11VertexShader>& shader) {
       map_view_detail::MappedFile f(shaderFile(dir,name).c_str());
       return f.size && SUCCEEDED(dev->CreateVertexShader(f.data,f.size,nullptr,&shader));
@@ -306,16 +317,15 @@ struct BattleMapEnvironment {
       return f.size && SUCCEEDED(dev->CreatePixelShader(f.data,f.size,nullptr,&shader));
     };
     if (!vs(L"river.cso",riverVertex)||!vs(L"coast.cso",coastVertex)||!vs(L"cloud.cso",cloudVertex)||
-        !vs(L"foliage.cso",leafVertex)||!ps(L"leafComposite.cso",leafResolve)||
+        !vs(L"foliage.cso",leafVertex)||FAILED(dev->CreatePixelShader(cityLeavesResolve,sizeof(cityLeavesResolve),nullptr,&leafResolve))||
         !(ultra ? ps(directRoads?L"riverAtlas.cso":L"riverPaint.cso",composite) :
-          directRoads?pungun_atlas::pixelShader(dev,"map-battle.cso",composite):ps(L"composite.cso",composite))||!ps(L"sceneRadiance.cso",radiance)||!ps(L"aerial.cso",aerial)||
+          directRoads?pungun_atlas::pixelShader(dev,"map-battle.cso",composite):ps(L"composite.cso",composite))||!ps(L"sceneRadiance.cso",radiance)||FAILED(dev->CreatePixelShader(cityAerial,sizeof cityAerial,nullptr,&aerial))||
         !ps(L"opaqueReciprocalDepth.cso",encodeDepth) || !ps(L"postDepth.cso",encodePostDepth) ||
         !ps(L"downsampleRadiance.cso",downsample) ||
-        !ps(ultra?L"shadowFog.cso":L"heightFog.cso",fog) || !ps(L"screenReflection.cso",traceReflection) ||
+        FAILED(dev->CreatePixelShader(ultra?cityContact:cityFog,ultra?sizeof(cityContact):sizeof(cityFog),nullptr,&fog)) || !ps(L"screenReflection.cso",traceReflection) ||
         !ps(L"waterPostDepth.cso",encodeWaterDepth)) return false;
     if(ultra) {
-      map_view_detail::MappedFile patch(shaderFile(dir,L"grassPatch.cso").c_str());
-      if(!patch.size || FAILED(dev->CreateGeometryShader(patch.data,patch.size,nullptr,&grassPatch)) ||
+      if(FAILED(dev->CreateGeometryShader(seasonGrass,sizeof(seasonGrass),nullptr,&grassPatch)) ||
          !ps(L"grassColor.cso",grassColor))return false;
       ps(L"shoreCut.cso",shoreCut); // 예전 풍운에는 없다. 그때는 원래 물가로 그린다.
     }
@@ -342,7 +352,7 @@ struct BattleMapEnvironment {
     add.RenderTarget[0].SrcBlend=add.RenderTarget[0].DestBlend=D3D11_BLEND_ONE;
     if (FAILED(dev->CreateBlendState(&add,&additive))) return false;
     return SUCCEEDED(dev->CreateBlendState(&blend,&aerialBlend)) && SUCCEEDED(dev->CreateSamplerState(&sampler,&clampSampler)) &&
-      cb(sizeof riverValues,riverCB) && cb(sizeof lightValues,lightCB) && cb(544,cloudCB) && cb(80,resolveCB) &&
+      cb(sizeof riverValues,riverCB) && cb(sizeof lightValues,lightCB) && cb(80,resolveCB) &&
       cb(sizeof reflectionValues,reflectionCB) && cb(sizeof leafValues,leafCB) && cb(sizeof leafValues,cityLeafCB) &&
       cb(sizeof leafLightValues,leafLightCB) &&
       compressed(dev,textures[0],blocks[6],DXGI_FORMAT_BC5_UNORM,512,128,8) &&
@@ -360,8 +370,9 @@ struct BattleMapEnvironment {
       surface(dev,illumination,DXGI_FORMAT_R16G16B16A16_FLOAT) &&
       surface(dev,hdrScene,DXGI_FORMAT_R11G11B10_FLOAT) &&
       surface(dev,atmosphereScene,DXGI_FORMAT_R11G11B10_FLOAT) &&
-      surface(dev,screenHits,DXGI_FORMAT_R16G16B16A16_FLOAT,1,(renderWidth+1)/2,(renderHeight+1)/2,true) &&
-      surface(dev,hitDistance,DXGI_FORMAT_R8_UNORM,1,(renderWidth+1)/2,(renderHeight+1)/2) &&
+      (!reflectionsEnabled ||
+       (surface(dev,screenHits,DXGI_FORMAT_R16G16B16A16_FLOAT,1,(renderWidth+1)/2,(renderHeight+1)/2,true) &&
+        surface(dev,hitDistance,DXGI_FORMAT_R8_UNORM,1,(renderWidth+1)/2,(renderHeight+1)/2))) &&
       surface(dev,transmission,DXGI_FORMAT_R16G16B16A16_FLOAT,1,(renderWidth+1)/2,(renderHeight+1)/2,true) &&
       surface(dev,cloudMap,DXGI_FORMAT_R8_UNORM,1,512,512) && surface(dev,opaqueDepth,DXGI_FORMAT_R32_FLOAT);
   }
@@ -370,14 +381,27 @@ struct BattleMapEnvironment {
     if (FAILED(ctx->Map(b,0,D3D11_MAP_WRITE_DISCARD,0,&m))) return false;
     std::memcpy(m.pData,src,n);ctx->Unmap(b,0);return true;
   }
-  bool update(Context* ctx,const float* camera,UINT season,UINT weather=0) {
+  bool update(Context* ctx,const float* camera,UINT season,UINT weather=0,const float* city=nullptr) {
     using namespace DirectX;
     XMFLOAT4X4 vp; std::memcpy(&vp,camera,sizeof vp);
     // Campaign Z is up. Convert to the battle's Y-up units before lighting reconstruction.
     auto matrix=XMLoadFloat4x4(&vp);
     auto inv=XMMatrixInverse(nullptr,matrix);
     auto toBattle=XMMatrixSet(1/.0034f,0,0,0, 0,0,1/.0034f,0, 0,1/.0034f,0,0, 0,0,0,1);
-    auto& l=lightValues;
+    // 사전 적재한 전장 원본은 다음 외출의 기본값으로 남겨 둔다.
+    auto l=lightValues;
+    auto fl=leafLightValues;
+    if (city && city[3]) {
+      for (auto* target : {l.data(),fl.data()}) {
+        for (int i=0;i<2;++i) {
+          std::copy_n(city+4*i,3,target+4*i);
+          std::copy_n(city+8+4*i,3,target+16+4*i);
+        }
+        std::copy_n(city+16,3,target+36);
+        constexpr int count=2;
+        std::memcpy(target+40,&count,sizeof count);
+      }
+    }
     XMFLOAT4X4 nativeInverse;
     XMStoreFloat4x4(&nativeInverse,XMMatrixTranspose(toBattle*inv));
     std::memcpy(l.data()+108,&nativeInverse,sizeof nativeInverse);
@@ -394,7 +418,7 @@ struct BattleMapEnvironment {
     std::copy_n(basis,12,riverValues.data()+4);
     std::copy_n(basis,12,l.data()+92);
     std::copy_n(basis,12,leafValues.data()+4);
-    auto& fl=leafLightValues;
+
     std::copy_n(basis,12,fl.data()+80);
     std::memcpy(fl.data()+96,&nativeInverse,sizeof nativeInverse);
     fl[44]=pos.x;fl[45]=pos.y;fl[46]=pos.z;
@@ -416,25 +440,20 @@ struct BattleMapEnvironment {
     riverValues[26]=std::fmod(camera[23]*.12f,1.f);
     float resolve[20]{}; XMFLOAT4X4 inverse;XMStoreFloat4x4(&inverse,inv);
     std::memcpy(resolve,&inverse,sizeof inverse);// 전장 구름의 빛 투과량과 외출 지도 광량을 함께 조정한다.
-    constexpr float shade[]{1.f,.78f,.71f,.59f,.88f};
+    constexpr float shade[]{1.f,.78f,.84f,.59f,.88f};
     const float lightRatio=shade[weather];
     resolve[16]=sceneExposure/lightRatio;
-    // World-space weather preset for the campaign. The native shader integrates the shell.
-    float c[136]{};
-    const float time=camera[23];
-    c[50]=std::fmod(time*.0055f,1.f);c[51]=std::fmod(time*.002f,1.f);
-    c[52]=c[53]=1.f/84;c[56]=c[57]=1.f/58;
-    c[68]=1000;c[69]=1010;c[70]=1020;c[71]=1035;
-    resolve[17]=time;
+    // 맑음과 흐림은 장면 합성이 끝난 뒤 색상표에 들어가는 노출만 높인다.
+    const bool dry=weather==0 || weather==1;
+    if (dry!=dryExposure) {
+      const float value=sceneExposure*(dry ? 1.3f : 1.f);
+      const float scales[]{value,1.f/value};
+      ctx->UpdateSubresource(exposureTexture.Get(),0,nullptr,scales,sizeof scales,0);
+      dryExposure=dry;
+    }
+    resolve[17]=camera[23];
     resolve[18]=static_cast<float>(season);
-    c[4]=std::fmod(time*.0075f,1.f);c[6]=std::fmod(time*.003f,1.f);
-    c[12]=c[14]=1.f/68;c[13]=1.f/14;
-    c[20]=std::fmod(time*.0115f,1.f);c[28]=c[29]=c[30]=1.f/11;
-    c[60]=-5;c[61]=12;c[62]=.4f;c[63]=1.31f;
-    c[78]=.1f;c[84]=.52f;c[85]=.42f;c[86]=.6f;c[87]=.2f;
-    c[108]=c[109]=.18f/lightRatio;c[117]=1;c[124]=1;
-    c[101]=.30f;c[102]=.45f;c[103]=.43f;
-    c[104]=c[105]=.045f;c[134]=1;
+    resolve[19]=city ? city[19] : 0.f;
     auto cityLeaf = leafValues;
     cityLeaf[16] = .3494118f; // 낙양의 나무 세 재질에 쓰이는 잘라내기 기준
     return upload(ctx,cityLeafCB.Get(),cityLeaf.data(),sizeof cityLeaf) &&
@@ -442,7 +461,7 @@ struct BattleMapEnvironment {
       upload(ctx,reflectionCB.Get(),reflectionValues.data(),sizeof reflectionValues) &&
       upload(ctx,leafLightCB.Get(),fl.data(),sizeof fl) && upload(ctx,riverCB.Get(),riverValues.data(),sizeof riverValues) &&
       upload(ctx,lightCB.Get(),l.data(),sizeof lightValues) &&
-      upload(ctx,cloudCB.Get(),c,sizeof c) && upload(ctx,resolveCB.Get(),resolve,sizeof resolve);
+      upload(ctx,resolveCB.Get(),resolve,sizeof resolve);
   }
   static void viewport(Context* ctx,UINT w,UINT h) {
     D3D11_VIEWPORT v{0,0,float(w),float(h),0,1};ctx->RSSetViewports(1,&v);
@@ -455,7 +474,7 @@ struct BattleMapEnvironment {
     viewport(ctx,512,512);
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ctx->VSSetShader(cloudVertex.Get(),nullptr,0);ctx->PSSetShader(cloud.Get(),nullptr,0);
-    ctx->PSSetConstantBuffers(0,1,cloudCB.GetAddressOf());
+    ctx->PSSetConstantBuffers(1,1,resolveCB.GetAddressOf());
     ID3D11SamplerState* ss[]{wrap,wrap,wrap,wrap};ctx->PSSetSamplers(0,4,ss);
     SRV* in[]{textures[3].Get(),textures[4].Get(),textures[5].Get(),textures[6].Get()};
     ctx->PSSetShaderResources(0,4,in);ctx->OMSetRenderTargets(1,cloudMap.write[0].GetAddressOf(),nullptr);
@@ -475,7 +494,7 @@ struct BattleMapEnvironment {
     SRV* views[]{base,leafDefaults[0].Get(),leafDefaults[1].Get(),normalAtlas?normalAtlas:leafDefaults[2].Get()};
     ctx->PSSetShaderResources(0,4,views);ctx->GSSetShader(normalAtlas?leafTangents.Get():nullptr,nullptr,0);
   }
-  void finishLeaves(Context* ctx,RTV* scene,SRV* depth,ID3D11SamplerState* wrap) {
+  void finishLeaves(Context* ctx,RTV* scene,SRV* depth,ID3D11SamplerState* wrap,ID3D11Buffer* camera) {
     unbind(ctx);ctx->GSSetShader(nullptr,nullptr,0);
     ctx->VSSetShader(screenVertex.Get(),nullptr,0);ctx->PSSetShader(leafLight.Get(),nullptr,0);
     ctx->PSSetConstantBuffers(0,1,leafLightCB.GetAddressOf());
@@ -483,15 +502,16 @@ struct BattleMapEnvironment {
     ctx->PSSetShaderResources(0,8,src);
     ctx->OMSetRenderTargets(1,illumination.write[0].GetAddressOf(),nullptr);ctx->Draw(3,0);
     unbind(ctx);ctx->PSSetShader(leafResolve.Get(),nullptr,0);
+    ctx->PSSetConstantBuffers(0,1,&camera);
     ctx->PSSetConstantBuffers(1,1,resolveCB.GetAddressOf());
     SRV* result[]{illumination.read.Get(),albedo.read.Get(),nullptr,nullptr,cloudMap.read.Get(),depth};
     ctx->PSSetShaderResources(0,6,result);ctx->PSSetSamplers(0,1,&wrap);
     ctx->OMSetRenderTargets(1,&scene,nullptr);ctx->Draw(3,0);unbind(ctx);
   }
-  void beginHdr(Context* ctx,SRV* scene) {
+  void beginHdr(Context* ctx) {
     unbind(ctx);
     ctx->VSSetShader(screenVertex.Get(),nullptr,0);ctx->PSSetShader(radiance.Get(),nullptr,0);
-    ctx->PSSetConstantBuffers(1,1,resolveCB.GetAddressOf());ctx->PSSetShaderResources(0,1,&scene);
+    ctx->PSSetConstantBuffers(1,1,resolveCB.GetAddressOf());ctx->PSSetShaderResources(0,1,atmosphereScene.read.GetAddressOf());
     ctx->OMSetRenderTargets(1,hdrScene.write[0].GetAddressOf(),nullptr);ctx->Draw(3,0);unbind(ctx);
   }
   void beginRiver(Context* ctx,ID3D11DepthStencilView* depth,SRV* depthRead,ID3D11Buffer* camera, ID3D11SamplerState* wrap) {
@@ -550,12 +570,13 @@ struct BattleMapEnvironment {
     ctx->PSSetShaderResources(0,6,finalViews);ctx->PSSetSamplers(0,1,&wrap);
     ctx->OMSetRenderTargets(1,&scene,nullptr);ctx->Draw(3,0);unbind(ctx);
   }
-  void renderAerial(Context* ctx,RTV* scene,SRV* depth,ID3D11SamplerState* wrap) {
+  void renderAerial(Context* ctx,ID3D11Buffer* camera,RTV* scene,SRV* depth,ID3D11SamplerState* wrap) {
     unbind(ctx);
     ctx->IASetInputLayout(nullptr);ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ctx->VSSetShader(screenVertex.Get(),nullptr,0);ctx->PSSetShader(aerial.Get(),nullptr,0);
+    ctx->PSSetConstantBuffers(0,1,&camera);
     ctx->PSSetConstantBuffers(1,1,resolveCB.GetAddressOf());
-    SRV* input[]{cloudMap.read.Get(),depth,textures[2].Get(),roadGrid.Get()};ctx->PSSetShaderResources(4,4,input);
+    SRV* input[]{depth,textures[2].Get(),roadGrid.Get()};ctx->PSSetShaderResources(5,3,input);
     ctx->PSSetSamplers(0,1,&wrap);ctx->OMSetRenderTargets(1,&scene,nullptr);
     ctx->OMSetBlendState(aerialBlend.Get(),nullptr,UINT_MAX);ctx->Draw(3,0);unbind(ctx);
   }
@@ -566,11 +587,11 @@ struct BattleMapEnvironment {
     ctx->PSSetSamplers(0,1,&wrap);ctx->PSSetSamplers(1,1,clampSampler.GetAddressOf());
     ctx->PSSetConstantBuffers(0,1,&camera);
     ctx->PSSetShader(sunFog?sunFog:fog.Get(),nullptr,0);ctx->PSSetConstantBuffers(3,1,fogCB.GetAddressOf());
-    SRV* atmosphere[]{hdrScene.read.Get(),nullptr,nullptr,nullptr,nullptr,depth,fogMask.Get(),opticalProfile.Get()};
+    SRV* atmosphere[]{hdrScene.read.Get(),nullptr,nullptr,nullptr,cloudMap.read.Get(),depth,fogMask.Get(),opticalProfile.Get()};
     ctx->PSSetShaderResources(0,8,atmosphere);
     if(sunMap)ctx->PSSetShaderResources(8,1,&sunMap);
     ctx->OMSetRenderTargets(1,atmosphereScene.write[0].GetAddressOf(),nullptr);ctx->Draw(3,0);unbind(ctx);
-    if (!water) return;
+    if (!water || !reflectionsEnabled) return;
     viewport(ctx,(renderWidth+1)/2,(renderHeight+1)/2);
     ctx->PSSetConstantBuffers(0,1,&camera);ctx->PSSetShader(traceReflection.Get(),nullptr,0);
     SRV* trace[]{transmission.read.Get(),albedo.read.Get(),normal.read.Get(),opaqueDepth.read.Get(),nullptr,depth};
@@ -610,6 +631,12 @@ struct BattleMapEnvironment {
     ctx->PSSetSamplers(7,2,samplers);
     ctx->VSSetShader(postVertex.Get(),nullptr,0);ctx->VSSetConstantBuffers(2,1,postCB.GetAddressOf());
     ctx->PSSetShader(grade.Get(),nullptr,0);
+    if(!reflectionsEnabled) {
+      ctx->OMSetRenderTargets(1,&displaySrgb,nullptr);
+      ctx->Draw(3,0);
+      unbind(ctx);
+      return;
+    }
     // 안개 합성에서 원래 장면을 마지막으로 읽었다. 색 보정은 합성본을 읽고 원래 장면 자리에 쓴다.
     ctx->OMSetRenderTargets(1,hdrScene.write[0].GetAddressOf(),nullptr);ctx->Draw(3,0);unbind(ctx);
     ctx->PSSetShader(antialias.Get(),nullptr,0);ctx->PSSetShaderResources(0,1,hdrScene.read.GetAddressOf());

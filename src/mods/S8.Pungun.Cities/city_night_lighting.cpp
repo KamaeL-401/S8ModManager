@@ -1,6 +1,8 @@
 #include "city_night_lighting.h"
 
 #include <algorithm>
+#include <mutex>
+#include <cmath>
 #include <atomic>
 #include <cstring>
 #include <span>
@@ -51,18 +53,22 @@ const Scene* lookup(u32 id) {
     return nullptr;
 }
 
-bool city_environment(u32 id) {
+u32 city_environment(u32 id) {
     static const auto ids = [] {
-        std::array<u32, 40> keys{};
+        std::array<std::pair<u32,u32>, 40> keys{};
         size_t i = 0;
         for (unsigned region = 0; region < 5; ++region)
             for (const char* season : {"SPRING", "SUMMER", "AUTMUN", "WINTER"})
                 for (const char* quality : {"", "-LOW"})
-                    keys[i++] = key("Envs_CITY00" + std::to_string(region) + "_" + season + quality +
-                                    ".motor.kidsscndb.name");
+                {
+                    const auto name = "CITY00" + std::to_string(region) + "_" + season + quality;
+                    keys[i++] = {key("Envs_" + name + ".motor.kidsscndb.name"),
+                                 key("KIDSGlobalLight［Env_" + name + "_Main］［NIGHT］")};
+                }
         return keys;
     }();
-    return std::find(ids.begin(), ids.end(), id) != ids.end();
+    for (auto [database,main] : ids) if (database == id) return main;
+    return 0;
 }
 
 struct CouncilNode { u32 original, night; };
@@ -131,6 +137,53 @@ template<class F> bool fields(Bytes record, F visit) {
         values = values.subspan(width * n);
     }
     return values.empty();
+}
+
+// 원작 주광 목록의 실제 순서를 유지한다. 카메라와 무대 조명도 같은 형식의 목록을 쓴다.
+using CityLights = std::array<std::array<float,20>,22>;
+CityLights city_lights{};
+std::mutex city_light_mutex;
+
+void cache_city_lights(Bytes bytes, u32 main) {
+    std::array<u32,22> nodes{};
+    CityLights result{};
+    const bool found = records(bytes,[&](Bytes r) {
+        if (read<u32>(r.data()+16)!=0x2eb79141) return true;
+        return fields(r,[&](u32 k,u32 type,u32 n,Bytes v) {
+            if (k==key("NodeObjectNameHashArray") && type==5 && n==nodes.size() &&
+                read<u32>(v.data()+12*4)==main) std::memcpy(nodes.data(),v.data(),sizeof nodes);
+        });
+    });
+    if (found && nodes[12] && !records(bytes,[&](Bytes r) {
+        const u32 id=read<u32>(r.data()+12);
+        if (std::find(nodes.begin(),nodes.end(),id)==nodes.end()) return true;
+        std::array<float,20> data{};
+        unsigned mask=0;
+        if (!fields(r,[&](u32 k,u32 type,u32 n,Bytes v) {
+            if (type!=8) return;
+            if (n==4 && (k==0xf52ea910 || k==0xb65c0542)) {
+                // 원작 회전의 앞축을 따라 진행하는 광선. 도시 좌표계는 세로축이 Y이다.
+                float q[4]; std::memcpy(q,v.data(),sizeof q);
+                auto [x,y,z,w]=q;
+                const int i=k==0xf52ea910?0:1;
+                float* d=data.data()+4*i;
+                d[0]=2*(x*z+w*y); d[1]=2*(y*z-w*x); d[2]=1-2*(x*x+y*y);
+                if (std::abs(std::hypot(d[0],d[1],d[2])-1.f)<.001f) mask|=1u<<i;
+            }
+            const int i=k==key("LightColor")?2:k==key("LightColor2")?3:k==key("AmbientColor")?4:0;
+            if (i && n==3) {
+                std::memcpy(data.data()+4*i,v.data(),12);
+                mask|=1u<<i;
+            }
+        })) return false;
+        if (mask==31 && std::all_of(data.begin(),data.end(),[](float x){return std::isfinite(x);})) {
+            data[3]=1;
+            for (size_t i=0;i<nodes.size();++i) if (nodes[i]==id) result[i]=data;
+        }
+        return true;
+    })) result={};
+    std::lock_guard lock(city_light_mutex);
+    city_lights=result;
 }
 
 struct EnvironmentPair { Bytes original, target; };
@@ -386,11 +439,12 @@ void fill_payload(Registers& r) {
     auto* h = header(r);
     const auto id = read<u32>(h+20);
     Bytes bytes(reinterpret_cast<std::uint8_t*>(r.r12), r.rax);
-    if (city_environment(id)) {
+    if (const auto main=city_environment(id)) {
         const bool ready = prepare_city_dawn(bytes);
         dawn_ready.store(ready);
         if (!ready) lighting_log("도시 새벽 환경을 만들 수 없어 기본 흐린 새벽을 사용합니다.");
         if (darken_environment(bytes)) lighting_log("City NIGHT environment loaded: " + std::to_string(id));
+        cache_city_lights(bytes,main);
         return;
     }
     if (const auto* council = council_environment(id)) {
@@ -420,6 +474,14 @@ void night_visibility(Registers& r) {
     for (size_t i = 0; i < 3; ++i) flags[27+i] = night ? 0 : flags[17+i];
     flags[31] = night && !is_city_dawn() ? 1 : 0;
 }
+}
+
+extern "C" __declspec(dllexport) int S8CityMapLight(float* values) {
+    const auto slot=selected_city_slot.load();
+    std::lock_guard lock(city_light_mutex);
+    if (slot>=city_lights.size() || !city_lights[slot][3]) return -1;
+    std::copy_n(city_lights[slot].data(),20,values);
+    return int(slot);
 }
 
 unsigned city_dawn_environment() { return dawn_ready.load() ? dawn_slot : 10u; }

@@ -6,6 +6,7 @@ struct CityTrees {
   static_assert(sizeof(Vertex)==24);
   ComPtr<ID3D11Buffer> vertices, indices;
   std::array<Part,18> parts{};
+  std::array<MapLod::Levels,18> lod{};
   std::array<ComPtr<ID3D11ShaderResourceView>,18> colors;
 
   static int species(UINT material) {
@@ -40,14 +41,14 @@ struct CityTrees {
     return region;
   }
 
-  static UINT tree(float x,float y,int species,bool low=false) {
+  static UINT tree(float x,float y,int species) {
     // 중원, 북방, 강남, 서촉, 남만. 6번부터는 줄기와 잎이 연속한 두 재질이다.
     constexpr UINT kinds[][3]{{0,1,2},{3,4,5},{6,8,8},{10,10,10},{12,14,16}};
     const auto region=regionAt(x,y);
-    return kinds[low && region>=2?0:region][species];
+    return kinds[region][species];
   }
 
-  bool geometry(ID3D11Device *device,bool low) {
+  bool geometry(ID3D11Device *device) {
     std::vector<Vertex> vb;
     std::vector<std::uint16_t> ib;
     std::vector<std::byte> model;
@@ -97,13 +98,15 @@ struct CityTrees {
       {0xa39c44cb,3125008,107952,189,101132,540,838,102224,2745,1137}
     };
     UINT id=6;
-    if(!low)for(auto &p:pairs) {
+    for(auto &p:pairs) {
       const float scale=.9f/p.height;
       if(!read(p.archive,p.offset,p.size) ||
          !part(id,1356,48,p.trunk,p.indices,p.count,0,0,0,scale) ||
          !part(id+1,1372+48*p.trunk,108,p.leaves,p.leafIndices,p.leafCount,0,0,0,scale))return false;
       id+=2;
     }
+    for(UINT k=0;k<parts.size();++k)
+      lod[k]=MapLod::build(vb.data(),parts[k].index,parts[k].count,ib);
     const D3D11_BUFFER_DESC v{static_cast<UINT>(vb.size()*sizeof(Vertex)),D3D11_USAGE_IMMUTABLE,D3D11_BIND_VERTEX_BUFFER};
     const D3D11_BUFFER_DESC i{static_cast<UINT>(ib.size()*2),D3D11_USAGE_IMMUTABLE,D3D11_BIND_INDEX_BUFFER};
     const D3D11_SUBRESOURCE_DATA vd{vb.data()},idx{ib.data()};
@@ -128,17 +131,23 @@ struct CityTrees {
       {0x88a49105,{70937792}}, {0x88a49105,{69642992,0,177702704}}
     };
     std::vector<std::byte> image;
-    for(UINT i=0;i<(low?6:colors.size());++i) {
+    for(UINT i=0;i<colors.size();++i) {
       auto &t=textures[i];
       const UINT offset=t.offsets[season]?t.offsets[season]:t.offsets[0];
       const bool winter=i>=3 && i<6 && season==3;
       const int size=i>=6?1398152:winter?174816:349576;
+      UINT width=i>=6?1024:512,mips=i>=6?9:8,begin=56;
+      while(low && width>256) {
+        begin+=width*width/(winter?2:1);
+        width/=2;
+        --mips;
+      }
       image.resize(size);
       if(script_engine_invoke(scripting::Operation::ReadArchiveResource,t.archive,offset,image.data(),size)!=size ||
          std::memcmp(image.data(),"GT1G0600",8) ||
          std::memcmp(image.data()+36,i>=6?"\x90\x5f\xaa":winter?"\x80\x59\x99":"\x80\x5f\x99",3) ||
-         !BattleMapEnvironment::compressed(device,colors[i],std::span<const std::byte>(image).subspan(56),
-           winter?DXGI_FORMAT_BC1_UNORM_SRGB:DXGI_FORMAT_BC7_UNORM_SRGB,i>=6?1024:512,1,i>=6?9:8))return false;
+         !BattleMapEnvironment::compressed(device,colors[i],std::span<const std::byte>(image).subspan(begin),
+           winter?DXGI_FORMAT_BC1_UNORM_SRGB:DXGI_FORMAT_BC7_UNORM_SRGB,width,1,mips))return false;
     }
     return true;
   }

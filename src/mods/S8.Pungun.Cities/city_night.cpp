@@ -7,6 +7,7 @@
 #include <cstring>
 
 namespace s8::pungun::cities {
+std::atomic<unsigned> selected_city_slot{~0u};
 namespace {
 
 constexpr std::uintptr_t world_pointer = 0x2e98bc8;
@@ -46,6 +47,7 @@ void select_environment(Registers& registers) {
     night_camera_active.store(active && !dawn, std::memory_order_release);
     if (active) registers.rax = dawn ? city_dawn_environment() : night_environment;
     else registers.rax = reinterpret_cast<unsigned (*)()>(image + action_point_environment)();
+    selected_city_slot.store(static_cast<unsigned>(registers.rax));
 }
 
 void end_council_lighting() {
@@ -62,6 +64,7 @@ void submit_return_environment(Registers& registers) {
     const auto date = council_return_month.exchange(0);
     if (!date || date != saved_month.load() || !is_city_night()) return;
     registers.rdx = city_dawn_environment();
+    selected_city_slot.store(static_cast<unsigned>(registers.rdx));
     night_camera_active.store(false, std::memory_order_release);
     if (report) report("야간 평정 종료 후 도시 카메라 새벽 환경 " + std::to_string(registers.rdx));
 }

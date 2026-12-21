@@ -8,6 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="S8.Scripting.Smoke" />
     <ProjectReference Include="..\S8.Scripting\S8.Scripting.csproj" />
+    <None Update="assets\terrain.dds" CopyToOutputDirectory="PreserveNewest" />
     <None Update="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 배포 폴더의 assets 는 종류별 하위 폴더로 나눈다. 코드는 TitleMod.Asset() 이 같은 규칙으로 찾는다. -->
     <None Update="assets\balance.json;assets\title-conditions.csv;assets\title-jewel-effects.csv;assets\title-tactic-effects.csv;assets\reference-*.json;assets\technique-*.json;assets\unique-facilities.json;assets\battle-groups.json;assets\battle-group-story.json;assets\spouse-stories.json;assets\rules.json;assets\sage-script.json"
