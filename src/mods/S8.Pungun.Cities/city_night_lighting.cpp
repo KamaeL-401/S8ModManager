@@ -477,7 +477,8 @@ void night_visibility(Registers& r) {
 }
 
 extern "C" __declspec(dllexport) int S8CityMapLight(float* values) {
-    const auto slot=selected_city_slot.load();
+    if (!enabled.load()) return -1;
+    const auto slot=current_city_environment();
     std::lock_guard lock(city_light_mutex);
     if (slot>=city_lights.size() || !city_lights[slot][3]) return -1;
     std::copy_n(city_lights[slot].data(),20,values);

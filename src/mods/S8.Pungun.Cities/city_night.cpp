@@ -7,7 +7,6 @@
 #include <cstring>
 
 namespace s8::pungun::cities {
-std::atomic<unsigned> selected_city_slot{~0u};
 namespace {
 
 constexpr std::uintptr_t world_pointer = 0x2e98bc8;
@@ -41,13 +40,9 @@ std::uint32_t player_month() {
 }
 
 void select_environment(Registers& registers) {
-    const auto date = saved_month.load();
-    const bool active = installed.load() && date && date == player_month();
-    const bool dawn = active && (dawn_month.load() == date || council_return_month.load() == date);
-    night_camera_active.store(active && !dawn, std::memory_order_release);
-    if (active) registers.rax = dawn ? city_dawn_environment() : night_environment;
-    else registers.rax = reinterpret_cast<unsigned (*)()>(image + action_point_environment)();
-    selected_city_slot.store(static_cast<unsigned>(registers.rax));
+    const auto slot = current_city_environment();
+    night_camera_active.store(slot == night_environment && is_city_night(), std::memory_order_release);
+    registers.rax = slot;
 }
 
 void end_council_lighting() {
@@ -64,7 +59,6 @@ void submit_return_environment(Registers& registers) {
     const auto date = council_return_month.exchange(0);
     if (!date || date != saved_month.load() || !is_city_night()) return;
     registers.rdx = city_dawn_environment();
-    selected_city_slot.store(static_cast<unsigned>(registers.rdx));
     night_camera_active.store(false, std::memory_order_release);
     if (report) report("야간 평정 종료 후 도시 카메라 새벽 환경 " + std::to_string(registers.rdx));
 }
@@ -124,6 +118,15 @@ bool prepare_call(std::uintptr_t site, std::uintptr_t original, MidHandler handl
 }
 
 } // namespace
+
+// 불러오기 직후에는 도시 카메라가 아직 환경을 선택하지 않았을 수 있다.
+unsigned current_city_environment() {
+    const auto date = saved_month.load();
+    if (installed.load() && date && date == player_month())
+        return dawn_month.load() == date || council_return_month.load() == date
+            ? city_dawn_environment() : night_environment;
+    return reinterpret_cast<unsigned (*)()>(image + action_point_environment)();
+}
 
 std::uint32_t night_month() { return saved_month.load(); }
 bool is_city_night() {
