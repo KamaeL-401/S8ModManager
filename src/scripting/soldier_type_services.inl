@@ -108,9 +108,9 @@ std::byte *heap_block_in_range(std::uintptr_t low, std::uintptr_t high, std::siz
 // 새 묶음에 베끼고 뒤에 우리 몫의 빈 칸을 붙인 뒤 [2C64390] 을 새 머리로 돌린다. 게임은 묶음을 [2C64348]
 // 파일 객체로 해제하고 머리는 0 으로 비우기만 하므로(1716630) 새 묶음을 해제하지 않는다. 다른 스레드가
 // 쥔 옛 머리도 옛 묶음이 그대로 있어 읽힌다. 이미 다른 모드가 바꾼 칸의 글자도 함께 베낀다.
+// 통합치트가 있으면 본문은 게임 묶음에 두고 목록과 추가 글자 공간만 따로 둔다.
 // 새 묶음은 옛 묶음 바로 아래에 둔다: 표 위쪽 힙에 자리를 받는 다른 코드(도시 모듈 이름)도 계속 닿는다.
 std::byte *relocated_text_header{};
-// 통합치트가 있으면 본문은 게임 묶음에 두고 목록과 추가 글자 공간만 따로 둔다.
 std::byte *relocated_text_arena{}, *relocated_text_arena_end{};
 constexpr std::size_t relocated_text_arena_bytes = 0x40000;
 constexpr std::size_t max_text_chars = 0x8000;
@@ -138,14 +138,12 @@ std::byte *relocate_text_table(std::byte *header, bool keep_text) {
   std::vector<std::byte> strings;
   std::unordered_map<std::uint32_t, std::uint32_t> moved;
   std::vector<std::uint32_t> offsets(count);
+  std::vector<bool> original(count);
   const std::size_t strings_start = (head_bytes + 1) & ~std::size_t{1};
   for (std::size_t i = 0; i < count; ++i) {
-  std::vector<bool> original(count);
     const auto offset = read_native<std::uint32_t>(table + i * stride).value_or(0);
     if (!offset)
       continue;
-    if (const auto found = moved.find(offset); found != moved.end()) {
-      offsets[i] = found->second;
     // 이미 따로 배치한 혼인 장수 이름 등은 새 묶음에 복사한다. 그 거리가 원본 표의 배치를 막지 않게 한다.
     if (keep_text && offset < 0x100000) {
       offsets[i] = offset;
@@ -153,6 +151,8 @@ std::byte *relocate_text_table(std::byte *header, bool keep_text) {
       furthest = std::max(furthest, offset);
       continue;
     }
+    if (const auto found = moved.find(offset); found != moved.end()) {
+      offsets[i] = found->second;
       continue;
     }
     const auto *text = reinterpret_cast<const wchar_t *>(table + offset);
@@ -186,10 +186,10 @@ std::byte *relocate_text_table(std::byte *header, bool keep_text) {
   for (std::size_t i = 0; i < table_offset; ++i)
     block[i] = read_native<std::byte>(header + i).value_or(std::byte{});
   for (std::size_t i = 0; i < count; ++i) {
-    std::memcpy(block + table_offset + i * stride, &offsets[i], sizeof(std::uint32_t));
-    for (std::size_t k = 4; k < stride; ++k)
     if (original[i])
       offsets[i] += static_cast<std::uint32_t>(origin - reinterpret_cast<std::uintptr_t>(block));
+    std::memcpy(block + table_offset + i * stride, &offsets[i], sizeof(std::uint32_t));
+    for (std::size_t k = 4; k < stride; ++k)
       block[table_offset + i * stride + k] = read_native<std::byte>(table + i * stride + k).value_or(std::byte{});
   }
   if (!strings.empty())
@@ -312,11 +312,11 @@ void ensure_soldier_type_names() {
     const auto offset = read_native<std::uint32_t>(table + std::size_t{index} * stride);
     return offset ? reinterpret_cast<const wchar_t *>(table + *offset) : nullptr;
   };
-  // 표가 예상한 모양일 때만 고친다: 1번은 경보병, 17~20 은 빈 글자.
-  const auto *first = text_at(soldier_type_name_text + 1);
   // 통합치트는 17~20번 빈 칸의 주소도 대조한다. 이름이 채워지기 전에도 그 칸은 맡긴다.
   if (overlay_cheat_present())
     return;
+  // 표가 예상한 모양일 때만 고친다: 1번은 경보병, 17~20 은 빈 글자.
+  const auto *first = text_at(soldier_type_name_text + 1);
   if (!first || std::wstring_view(first) != L"경보병")
     return;
   // 이름 칸이 채워져 있으면(이미 고쳤거나 다른 모드가 채웠으면) 할 일이 없다. 달마다·목록마다 불려도 싸다.
@@ -776,6 +776,8 @@ void install_soldier_attack_effects(std::uintptr_t module) {
 template <ui_detail::Hook &hook>
 std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
   const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, void *, void *)>(hook.original)(a, b, c, d);
+  if constexpr (&hook == &soldier_data_load_hook)
+    text_table_header(true);
   // 세계를 비울 때(게임 종료·시작 화면) 표가 아직 없으면 새로 잡지 않는다. 비우는 세계에는 표가 필요 없고, 자리를
   // 잡으려 세계 위아래 2GB 를 훑다 종료가 20초 넘게 멈췄다(12-14 hang-20261214-165404.dmp).
   if constexpr (&hook == &soldier_world_clear_hook)
@@ -789,8 +791,6 @@ std::uintptr_t after_soldier_world_change(void *a, void *b, void *c, void *d) {
 
 // 169D100 ends a run (quit or back to the title) and first frees the world (16A9970 → 16E39B0, the
 // clear hooked above). Its start and end go to the cleanup watch in crash_report.cpp, so a long stop
-  if constexpr (&hook == &soldier_data_load_hook)
-    text_table_header(true);
 // here leaves stacks and a dump although the window still answers.
 ui_detail::Hook game_cleanup_hook{};
 std::uintptr_t game_cleanup(void *a, void *b, void *c, void *d) {
