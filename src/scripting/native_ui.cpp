@@ -2185,6 +2185,9 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       using Assign = void (*)(void *, const chronicle_preview::Rows *);
       reinterpret_cast<Assign>(native_ui_module + 0x5B3390)(destination, source);
     }
+    void append_chronicle_notice(void *registry, void *record, std::uintptr_t address) {
+      reinterpret_cast<void (*)(void *, void *)>(native_ui_module + address)(registry, record);
+    }
 #include "chronicle_event_services.inl"
 #include "event_talk_services.inl"
 #include "practice_quiet.inl"

@@ -56,6 +56,9 @@ public sealed partial class TitleMod
 
     private bool GyeonhuiReplaced() => LoadGyeonhuiSwap()?.State == "replaced";
 
+    // 가짜 죽음의 pending은 금을 이미 낸 뒤에만 기록된다. 구판은 이 상태로 결까지 넘어갔다.
+    internal static bool RetryPaidSwap(string? branch, string? state) => branch == "fake" && state == "pending";
+
     // 견씨를 물러나게 한다. 견희는 여기서 세우지 않고 결의 혼인 직전에 RaiseSpouse 로 세운다
     // (미등장 견희가 이야기 도중 재야로 먼저 보이지 않게, 12-12). 이미 된 단계는 건너뛴다(다시 불러도 된다).
     private bool SwapGyeonhui(ushort city)
@@ -64,7 +67,10 @@ public sealed partial class TitleMod
         if (swap is null)
             return false;
         string? note = null;
-        if (swap.Branch != "appear" && AffiliationOf(HistoricalZhenId) is { } zhen && zhen.RoleId != RoleDead)
+        var current = AffiliationOf(HistoricalZhenId);
+        if (swap.Branch != "appear" && current is null)
+            note = "견씨의 소속을 읽지 못함";
+        else if (swap.Branch != "appear" && current is { } zhen && zhen.RoleId != RoleDead)
         {
             var historical = World.Officer(HistoricalZhenId);
             // 사망 처리가 배우자 칸을 정리하는지 몰라 먼저 푼다. 못 풀면 죽이지 않는다(남편 칸에 죽은 아내가 남지 않게).
@@ -86,29 +92,35 @@ public sealed partial class TitleMod
         return note is null;
     }
 
-    // 혼인 전용 장수(4034~4040, 4052~4059)는 빈 칸이라 세상에 나온 적이 없다. 결의 혼인 직전에 city 에 재야로 세운다.
-    // 이미 나와 있으면(먼저 등용·재야) 그대로 둔다. 빈 칸은 신분이 13(사망)으로 읽힌다(12-08 시험).
-    private bool RaiseSpouse(ushort id, ushort city) =>
-        PlaceSpouse(city, () => AffiliationOf(id), () => OfficerFate.SetRole(id, RoleFree),
+    internal static bool IsStorySpouse(ushort id) => id is >= 4034 and <= 4040 or >= 4052 and <= 4059;
+
+    // 혼인 전용 장수의 빈 칸은 판에 따라 사망(13) 또는 비등장 인물(14)로 읽힌다.
+    private string? RaiseSpouse(ushort id, ushort city) =>
+        PlaceSpouse(id, city, () => AffiliationOf(id), () => OfficerFate.SetRole(id, RoleFree),
             destination => OfficerStay.Move(id, destination), () => EnlistSpouse(id));
 
     // 시험 표식 spousenolist: 목록 등록을 빼고 이슈 46 의 수정 전 증상을 본다.
     private bool EnlistSpouse(ushort id) => ConstructionProbe("spousenolist") || OfficerFate.Enlist(id);
 
-    internal static bool PlaceSpouse(ushort city, Func<OfficerAffiliation?> read, Func<bool> makeFree,
+    internal static string? PlaceSpouse(ushort id, ushort city, Func<OfficerAffiliation?> read, Func<bool> makeFree,
         Func<ushort, int> move, Func<bool> enlist)
     {
-        if (city == 0 || read() is not { } before)
-            return false;
+        if (city == 0)
+            return "주인공의 도시를 확인할 수 없다";
+        if (read() is not { } before)
+            return "상대의 소속을 읽지 못했다";
         // 등용되었거나 이미 재야로 살고 있는 상대는 현재 배치를 보존한다.
         if (before.RoleId is >= RoleLord and <= RoleFree && before.CityId is > 0)
-            return enlist();
-        if (before.ForceId != null || before.RoleId is not (0 or RoleFree or RoleUndiscovered or RoleUnborn or RoleDead))
-            return false;
+            return enlist() ? null : "상대를 장수 목록에 등록하지 못했다";
+        bool emptyNpc = before.RoleId == RoleNpc && IsStorySpouse(id) && before.CityId is null;
+        if (before.ForceId != null || (!emptyNpc && before.RoleId is not (0 or RoleFree or RoleUndiscovered or RoleUnborn or RoleDead)))
+            return "현재 소속이나 신분으로는 상대를 재야에 배치할 수 없다";
         // 신분 명령의 반환값은 호출 여부다. 실제 신분과 소재지는 다시 읽어 확인한다.
         if (before.RoleId != RoleFree && (!makeFree() || read() is not { RoleId: RoleFree, ForceId: null }))
-            return false;
-        return move(city) >= 0 && read() is { RoleId: RoleFree, ForceId: null } after && after.CityId == city && enlist();
+            return "상대의 신분을 재야로 바꾸지 못했다";
+        if (move(city) < 0 || read() is not { RoleId: RoleFree, ForceId: null } after || after.CityId != city)
+            return "상대를 첫 만남의 도시로 옮기지 못했다";
+        return enlist() ? null : "상대를 장수 목록에 등록하지 못했다";
     }
 
     // 가짜 죽음 갈래의 전: 뇌물·의원 값·배 삯.

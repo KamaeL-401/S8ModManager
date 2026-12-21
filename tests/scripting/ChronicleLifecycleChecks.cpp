@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -77,6 +78,17 @@ void assign_chronicle_results(void *, const chronicle_preview::Rows *rows) {
 }
 std::byte *text_table_header() {
   return native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module), 0x2C64390);
+}
+namespace s8::platform::windows {
+std::uintptr_t allocate_code_near(std::uintptr_t, std::size_t) { return 0; }
+}
+void *GetCurrentProcess() { return nullptr; }
+void FlushInstructionCache(void *, void *, std::size_t) {}
+bool patch_jump(std::uintptr_t, std::span<const std::uint8_t>, std::uintptr_t) { return false; }
+void log_trait(const std::wstring &) {}
+void append_chronicle_notice(void *registry, void *record, std::uintptr_t address) {
+  auto &last = native_field<std::uint16_t *>(registry, address == 0x1B12E50 ? 0x40 : 0x58);
+  *last++ = native_field<std::uint16_t>(record, 8);
 }
 #include "../../src/scripting/chronicle_event_services.inl"
 
@@ -230,7 +242,8 @@ int main(int argc, char **argv) {
   chronicle_register_hook.original = reinterpret_cast<void *>(&original_registry);
   auto &done = native_field<std::uint8_t>(event_row.data(), 0xFD);
 
-  std::array<std::byte, 0x20> registry{}, groups{}, group{};
+  std::array<std::byte, 0x80> registry{};
+  std::array<std::byte, 0x20> groups{}, group{};
   std::array<std::byte, 0xB0> state{};
   std::array<std::byte *, 1> group_list{group.data()}, state_list{state.data()};
   native_field<std::byte *>(module.data(), 0x2E9A920) = registry.data();
@@ -275,6 +288,85 @@ int main(int argc, char **argv) {
   refresh();
   CHECK(displayed_result == L"reward" && displayed_conditions.size() == 2 && list_status == 2);
   CHECK(native_field<unsigned>(state.data(), 0x48) == 2 && native_field<unsigned>(state.data(), 0x50) == 1);
+  constexpr wchar_t hidden[] = L"group\0event\0reward\0\2secret\0\1visible\0\0missing";
+  CHECK(set_conditions(hidden, std::size(hidden)) == 0);
+  displayed_conditions.clear();
+  refresh();
+  CHECK(list_status == 0 && displayed_conditions.size() == 2);
+  CHECK(std::wstring(displayed_conditions.front().text) == L"visible");
+  CHECK(native_field<unsigned>(state.data(), 0x48) == 2 && native_field<unsigned>(state.data(), 0x50) == 1);
+  std::uint16_t notices[8]{}, titles[8]{};
+  native_field<std::uint16_t *>(registry.data(), 0x38) = notices;
+  native_field<std::uint16_t *>(registry.data(), 0x50) = titles;
+  auto &notice_end = native_field<std::uint16_t *>(registry.data(), 0x40);
+  auto &title_end = native_field<std::uint16_t *>(registry.data(), 0x58);
+  notice_end = notices;
+  title_end = titles;
+  native_field<std::byte *>(registry.data(), 0x18) = groups.data();
+  auto bar = [&] { apply_mod_chronicle_states(game.data(), true, chronicle_bar_list); };
+  auto &blue = native_field<unsigned>(event_row.data(), 0x98);
+  auto &read = native_field<std::uint8_t>(group_row.data(), 0x63);
+  read = 1;
+  bar();
+  CHECK(!blue && read && notice_end == notices && title_end == titles);
+  // 미발생인 기 뒤에 공개 조건만 있는 승이 있어도 상황과 도시 띠는 열리지 않는다.
+  {
+    std::array<std::byte, 0x110> second{};
+    std::array<std::byte, 0xB0> header{}, next{};
+    std::array<std::byte *, 3> stages{header.data(), state.data(), next.data()};
+    auto &second_record = native_field<std::byte *>(game.data(), 0x554E08 + 1101 * 8);
+    second_record = second.data();
+    for (auto offset : {8u, 10u})
+      native_field<std::uint16_t>(second.data(), offset) = 1101;
+    native_field<std::uint32_t>(table, (0x3D72 + 1101) * 4) = 0x20008;
+    native_field<std::byte *>(next.data(), 8) = second.data();
+    native_field<std::byte **>(group.data(), 8) = stages.data();
+    native_field<std::byte **>(group.data(), 0x10) = stages.data() + stages.size();
+    constexpr wchar_t later[] = L"group\0next\0\0first complete";
+    CHECK(invoke_chronicle_event_service(Operation::SetChronicleEvent, 1, (4u << 8) | 9u, later, sizeof(later)) == 0);
+    auto &status = native_field<unsigned>(header.data(), 0x54);
+    auto &opened = native_field<std::uint8_t>(group_row.data(), 0x48);
+    status = 2;
+    refresh();
+    CHECK(active_chronicle_binding(game.data(), 1) && !opened && !status && !list_status);
+    CHECK(native_field<unsigned>(state.data(), 0x48) == 2 && native_field<unsigned>(state.data(), 0x50) == 1);
+    status = 2;
+    bar();
+    CHECK(!status && !native_field<unsigned>(next.data(), 0x54) && notice_end == notices && title_end == titles);
+    CHECK(set_conditions(requested, std::size(requested)) == 0);
+    status = 2;
+    refresh();
+    CHECK(opened && status == 2 && list_status == 2);
+    done = 1;
+    list_status = 3;
+    CHECK(invoke_chronicle_event_service(Operation::SetChronicleEvent, 1, (4u << 8) | 13u, hidden, sizeof(hidden)) == 0);
+    refresh();
+    CHECK(!opened && !status && list_status == 3);
+    CHECK(invoke_chronicle_event_service(Operation::SetChronicleEvent, 1, 0, nullptr, 0) == 0);
+    done = 0;
+    native_field<std::byte **>(group.data(), 8) = state_list.data();
+    native_field<std::byte **>(group.data(), 0x10) = state_list.data() + state_list.size();
+    refresh();
+    second_record = nullptr;
+  }
+  CHECK(set_slot(true) == 0);
+  refresh();
+  bar();
+  CHECK(blue && !read && notices[0] == 1100 && titles[0] == 284);
+  blue = 0;
+  read = 1;
+  notice_end = notices;
+  title_end = titles;
+  bar();
+  CHECK(!blue && read && notice_end == notices && title_end == titles);
+  CHECK(set_slot(false) == 0);
+  bar();
+  CHECK(set_slot(true) == 0);
+  bar();
+  CHECK(blue && !read && notice_end == notices + 1 && title_end == titles + 1);
+  queue_chronicle_notice(registry.data(), event_row.data(), group_row.data());
+  CHECK(notice_end == notices + 1 && title_end == titles + 1);
+  native_field<std::byte *>(registry.data(), 0x18) = nullptr;
   clear_slot();
   refresh();
   CHECK(set_slot(true) == 0);

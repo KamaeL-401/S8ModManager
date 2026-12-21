@@ -77,7 +77,7 @@ public sealed partial class TitleMod
 
     internal static ResidenceAction ResidenceFor(ushort id, bool married, bool checkedBefore, OfficerAffiliation person)
     {
-        if (!married || id is not (>= 4034 and <= 4040 or >= 4052 and <= 4059))
+        if (!married || !IsStorySpouse(id))
             return ResidenceAction.Skip;
         if (person.CityId is > 0 || person.ForceId != null)
             return checkedBefore ? ResidenceAction.Skip : ResidenceAction.MarkChecked;
@@ -131,7 +131,7 @@ public sealed partial class TitleMod
             if (action != ResidenceAction.MarkChecked)
             {
                 if (ProtagonistCity() != city || AffiliationOf(id) != person ||
-                    hero.Relation(partner) != OfficerRelation.Spouse || !RaiseSpouse(id, city))
+                    hero.Relation(partner) != OfficerRelation.Spouse || RaiseSpouse(id, city) is not null)
                 {
                     recoverySession = session;
                     ProbeSchemeBattle($"배우자 거주 복구 실패 장수={id} 도시={city} 신분={person.RoleId}");
@@ -219,6 +219,18 @@ public sealed partial class TitleMod
         "BanditHunt" => ChronicleMusic.BanditHunt,
         _ => throw new InvalidDataException($"혼인 각본의 배경음 이름을 모릅니다: {name}")
     };
+
+    internal static string? MarriageBlock(OfficerRelation relation, bool sameSex, int heroSlots, int partnerSlots) =>
+        relation switch
+        {
+            OfficerRelation.SwornSibling => "두 사람은 이미 의형제다",
+            OfficerRelation.Enemy => "두 사람은 원수 사이다",
+            OfficerRelation.Spouse => "두 사람은 이미 부부다",
+            _ when sameSex => "두 사람의 성별이 같다",
+            _ when heroSlots <= 0 => "주인공의 배우자 자리가 없다",
+            _ when partnerSlots <= 0 => "상대의 배우자 자리가 없다",
+            _ => null
+        };
 
     private sealed class SpouseEvent(TitleMod mod, SpouseStory story, int stage)
         : ChronicleScript($"s8.pungun.spouse.{story.Id}.{stage}", story.Slot, stage)
@@ -327,9 +339,10 @@ public sealed partial class TitleMod
             bool pair = hero is { } h && partner is { } p && h.IsFemale != p.IsFemale;
             bool free = pair && hero!.Value.FreeRelationSlots(OfficerRelation.Spouse) > 0 &&
                         partner!.Value.FreeRelationSlots(OfficerRelation.Spouse) > 0;
-            // 성별·배우자 자리는 숨은 조건이다: 못 채우면 원작처럼 미발생으로 남는다(보이는 조건이면 발생 중이 된다).
             rows.Add(new("주인공과 상대가 서로 다른 성별이다", pair, Hidden: true));
             rows.Add(new("주인공과 상대 모두 배우자 자리가 남아 있다", free, Hidden: true));
+            if (stage == 3 && hero is { } a && partner is { } b)
+                rows.Add(new("두 사람이 부부·의형제·원수 사이가 아니다", a.Relation(b) == OfficerRelation.None, Hidden: true));
             if (stage == 0 && story.Kind is null)
             {
                 int region = CityRegion(city);
@@ -341,7 +354,7 @@ public sealed partial class TitleMod
             else if (stage > 0)
             {
                 string first = progress.City != 0 ? world.City(progress.City).Name : "첫 만남의 도시";
-                // 숨기면 앞 단계 전엔 미발생이 되어 조건 칸이 통째로 안 보인다(「0/0 없음」). 미리 보이도록 드러낸다.
+                // 앞 단계 완료 여부와 시기·도시는 미발생 상태에서도 공개한다.
                 rows.Add(new($"「{story.Group}」 {StageNames[stage - 1]} 단계를 마쳤다", progress.Stage >= stage));
                 rows.Add(new($"{StageNames[stage - 1]} 사건 다음 달 이후다", progress.Stage >= stage && MonthIndex(world) > progress.Month));
                 rows.Add(new($"{first}에 있다", progress.City != 0 && city == progress.City));
@@ -376,12 +389,13 @@ public sealed partial class TitleMod
                 yield return new("견씨와 만날 수 있다", branch is not null, Hidden: true);
                 yield return new("견씨가 이 도시에 있다", branch is not null && mod.GyeonhuiMeetsHere(branch, city), Hidden: true);
             }
-            if (stage == 2 && branch == "fake")
+            bool paid = RetryPaidSwap(branch, mod.LoadGyeonhuiSwap()?.State);
+            if (stage == 2 && branch == "fake" && !paid && !mod.GyeonhuiReplaced())
             {
                 uint money = mod.PlayerMoney();
                 yield return new($"소지금이 {GyeonhuiFakeGold:N0} 이상이다 (현재: {money:N0})", money >= GyeonhuiFakeGold);
             }
-            if (stage == 3)
+            if (stage == 3 && !paid)
                 yield return new("견씨의 자리가 정리되었다", mod.GyeonhuiReplaced(), Hidden: true);
         }
 
@@ -406,9 +420,29 @@ public sealed partial class TitleMod
         {
             if (Hero(world) is not { } hero || Partner(world) is not { } partner)
                 yield break;
-            // 실행 직전에 다시 본다(목록을 연 뒤 밤·도시가 바뀌었을 수 있다).
-            if (Conditions(world).Rows.Any(row => !row.Met))
+            ChronicleResult Failure(string step, string reason)
+            {
+                var person = mod.AffiliationOf(story.Id);
+                string line = $"[혼인] {DateTime.Now:yyyy-MM-dd HH:mm:ss} {story.Group} {StageNames[stage]} {step} 실패 " +
+                    $"{reason} 주인공={hero.Id} 상대={story.Id} 도시={mod.ProtagonistCity()} 상대도시={person?.CityId} " +
+                    $"신분={person?.RoleId} 세력={person?.ForceId} 관계={(int)hero.Relation(partner)} " +
+                    $"남은자리={hero.FreeRelationSlots(OfficerRelation.Spouse)}/{partner.FreeRelationSlots(OfficerRelation.Spouse)}";
+                try
+                {
+                    File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "scripts", "mod_manager.log"), line + Environment.NewLine);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Trace.WriteLine($"{line} {error.Message}");
+                }
+                return new ChronicleResult(ChronicleText.Format($"{step} 실패. {reason}."));
+            }
+            // 목록을 연 뒤 밤·도시나 관계가 바뀐 경우에만 기록한다.
+            if (Conditions(world).Rows.FirstOrDefault(row => !row.Met) is { } missing)
+            {
+                yield return Failure("사건 실행", $"충족하지 못한 조건은 「{missing.Text}」이다");
                 yield break;
+            }
             string heroName = world.Protagonist!.GetComponent<OfficerComponent>()!.Name;
             string name = PartnerName(world);
             var tale = Tale(world);
@@ -420,9 +454,18 @@ public sealed partial class TitleMod
                     yield break;
                 mod.DecideGyeonhui(branch, MonthIndex(world), here);
                 // 바로 교체(재야·미발견)와 등장만(미등장·사망)은 기의 첫 장면 전에 견씨를 물러나게 한다. 견희는 결에서 세운다.
-                if (stage == 0 && branch != "fake" && !mod.GyeonhuiReplaced() && !mod.SwapGyeonhui(here))
+                bool retry = stage is 2 or 3 && RetryPaidSwap(branch, mod.LoadGyeonhuiSwap()?.State);
+                if ((retry || stage == 0 && branch != "fake" && !mod.GyeonhuiReplaced()) && !mod.SwapGyeonhui(here))
                 {
-                    yield return new ChronicleResult(ChronicleText.Format($"견씨의 자리를 정리하지 못했다({mod.GyeonhuiSwapNote()}). 다음 밤에 다시 시도한다."));
+                    yield return Failure("견씨 교체", $"{mod.GyeonhuiSwapNote()}. 다음 밤에 다시 시도할 수 있다");
+                    yield break;
+                }
+                // 이미 본 전의 장면과 지불을 반복하지 않는다. 구판의 결은 바로 청혼으로 이어진다.
+                if (retry && stage == 2)
+                {
+                    world.SaveData.Set(Key, Progress(world) with { Stage = 3, Month = MonthIndex(world) });
+                    yield return new ChronicleResult(ChronicleText.Format("견씨의 자리가 정리되었다. 다음 달 이후 밤에 다시 만날 수 있다."));
+                    mod.RefreshSpouseChronicles(force: true);
                     yield break;
                 }
             }
@@ -529,9 +572,15 @@ public sealed partial class TitleMod
                 if (Swap && stage == 2 && branch == "fake" && !mod.GyeonhuiReplaced())
                 {
                     if (!mod.PayGyeonhuiGold())
+                    {
+                        yield return Failure("비용 지불", $"금 {GyeonhuiFakeGold:N0}을 내지 못했다. 현재 소지금은 {mod.PlayerMoney():N0}이다");
                         yield break;
+                    }
                     if (!mod.SwapGyeonhui(progress.City))
-                        yield return new ChronicleResult(ChronicleText.Format($"견씨를 세상에서 지우는 일이 끝나지 않았다({mod.GyeonhuiSwapNote()}). 결은 그 뒤에 열린다."));
+                    {
+                        yield return Failure("견씨 교체", $"{mod.GyeonhuiSwapNote()}. 다음 밤에 추가 비용 없이 다시 시도할 수 있다");
+                        yield break;
+                    }
                 }
                 Save(new(stage + 1, MonthIndex(world), stage == 0 ? city : progress.City, choice, null));
                 yield return new ChronicleResult(ChronicleText.Format(
@@ -548,7 +597,10 @@ public sealed partial class TitleMod
                 "함께 살겠다", "다른 대답을 한다", tale.Gyeol.Accept, []);
             yield return proposal;
             if (proposal.Answer < 0)
+            {
+                yield return Failure("청혼", $"대답을 확인하지 못했다(응답값 {proposal.Answer})");
                 yield break;
+            }
             if (proposal.Answer == 1)
             {
                 var other = Ask(last.Place, last.Music, "spouse", [], "그럼 어떻게 하겠습니까?",
@@ -568,15 +620,24 @@ public sealed partial class TitleMod
                     Save(progress with { Stage = 4, End = "friend" });
                 yield break;
             }
-            // 상대는 이야기 내내 미등장으로 두었다가 혼인할 때 주인공이 있는 도시에 세운다(12-12).
-            if (here == 0 || mod.ProtagonistCity() != here || !mod.RaiseSpouse(story.Id, here))
+            string? Block() => MarriageBlock(hero.Relation(partner), hero.IsFemale == partner.IsFemale,
+                hero.FreeRelationSlots(OfficerRelation.Spouse), partner.FreeRelationSlots(OfficerRelation.Spouse));
+            if (Block() is { } reason)
             {
-                yield return new ChronicleResult(ChronicleText.Format($"<keyword>{name}</keyword>을(를) 세상에 내보내지 못했다. 다음 밤에 다시 시도한다."));
+                yield return Failure("혼인", reason);
                 yield break;
             }
-            // 수락 직전에 자격이 바뀌었으면 맺지 않고 완료로도 적지 않는다.
-            if (!hero.Bond(partner, OfficerRelation.Spouse))
+            string? placement = mod.ProtagonistCity() != here ? "주인공의 도시가 바뀌었다" : mod.RaiseSpouse(story.Id, here);
+            if (placement is not null)
+            {
+                yield return Failure("배우자 등장", placement);
                 yield break;
+            }
+            if (!hero.Bond(partner, OfficerRelation.Spouse))
+            {
+                yield return Failure("혼인", Block() ?? "혼인 처리 후에도 게임에 부부 관계가 등록되지 않았다");
+                yield break;
+            }
             Save(progress with { Stage = 4, End = "married", Wed = MonthIndex(world), ResidenceChecked = true });
             mod.AddDeed($"{name}와(과) 부부의 연을 맺었다", story.Id);
             yield return new ChronicleResult(ChronicleText.Format(Fill(tale.Gyeol.Result)));
