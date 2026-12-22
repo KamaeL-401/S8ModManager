@@ -114,11 +114,15 @@ std::int64_t open_night_work() {
   auto *me = root ? native_field<std::byte *>(root, 0xE0) : nullptr;
   auto *city = me ? native_field<std::byte *>(me, 0x20) : nullptr;
   void *force = me ? native_field<void *>(me, 0x18) : nullptr;
-  // 태수 본인이거나 같은 도시의 군사(신분 5, 17126C0). 도독은 늘 태수를 겸하므로 같은 도시 군사는 그 태수의 군사다.
+  // 태수 본인이거나 같은 도시의 군사(신분 4~6).
   void *governor = city ? native_field<void *>(city, 0x98) : nullptr;
-  if (!city || !force || !governor ||
-      (governor != me && reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x17126C0)(me) != 5))
-    return -2; // 이 도시의 태수도 군사도 아니다
+  if (!city || !force || !governor)
+    return -2;
+  if (governor != me) {
+    const auto role = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x17126C0)(me);
+    if (role < 4 || role > 6)
+      return -2;
+  }
 
   struct Tag {
     std::uint32_t kind;
