@@ -2688,9 +2688,14 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     std::uintptr_t root = 0, player = 0;
     std::uint16_t protagonist = 0;
     std::uint8_t bitmap[34]{};
-    read(native_ui_module + 0x2E98BC8, &root, sizeof(root));
-    if (root)
-      read(root + 0xE0, &player, sizeof(player));
+    {
+      std::unique_lock lock(work_faces_mutex, std::try_to_lock);
+      if (!lock)
+        return;
+      read(native_ui_module + 0x2E98BC8, &root, sizeof(root));
+      if (root)
+        read(root + 0xE0, &player, sizeof(player));
+    }
     if (player > 0x10000)
       read(player + 8, &protagonist, sizeof(protagonist));
     const bool has_bitmap = root && read(root + 0x71E0, bitmap, sizeof(bitmap));

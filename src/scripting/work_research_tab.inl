@@ -264,9 +264,13 @@ std::uintptr_t native_work_assign(void *self, void *city, std::uintptr_t flag) {
   return result;
 }
 
+// 얼굴을 그리느라 주인공을 잠시 숨긴 동안에는 세션 검사를 건너뛴다.
+std::mutex work_faces_mutex;
+
 // 1E90D90 skips the player's officer (the game object 2E98BC8 holds it at +E0): the game's 임무 cards never
 // carry the player. A research card does when the player joined it, so the player is hidden only for the fill.
 void draw_work_faces(void *card, void *list) {
+  std::lock_guard lock(work_faces_mutex);
   auto *game = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
   void *player = game ? native_field<void *>(game, 0xE0) : nullptr;
   if (player)
@@ -558,8 +562,8 @@ void *work_research_button_in(void *menu) {
 }
 
 // Called every frame for a facility's command layout (class 25E5250; +294 facility, 6 = 공방; +1D8 its command
-// list). The mod names the research when the quarter's works are set, after the list was built, so the
-// 「연구」 button follows it here: chosen while the protagonist holds a research, greyed otherwise.
+// list). 분기 임무가 정해져 연구 이름이 들어오는 시점은 명령 목록을 만든 뒤다.
+// 「연구」 단추는 주인공이 연구를 맡았고 야간 내정 제한이 없을 때만 활성화한다.
 void refresh_work_research_command(void *layout) {
   if (!work_research_button || native_field<std::uintptr_t>(layout, 0) != native_ui_module + 0x25E5250 ||
       native_field<std::uint8_t>(layout, 0x294) != 6)
@@ -567,10 +571,10 @@ void refresh_work_research_command(void *layout) {
   void *button = work_research_button_in(native_field<void *>(layout, 0x1D8));
   if (!button)
     return;
-  const bool assigned = work_research_assigned();
-  if (((native_field<std::uint32_t>(button, 0x40) & 4) != 0) != assigned) {
+  const bool enabled = work_research_assigned() && !night_blocked_command_reason(work_research_button_id);
+  if (((native_field<std::uint32_t>(button, 0x40) & 4) != 0) != enabled) {
     auto *vtable = native_field<std::uintptr_t *>(button, 0);
-    reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, assigned);
+    reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, enabled);
   }
 }
 

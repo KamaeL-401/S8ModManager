@@ -134,7 +134,7 @@ bool city_facilities_at_dawn() {
 // 새벽에는 주점(8)과 자택(9, 휴양으로 달을 넘겨야 하므로)만 연다.
 bool facility_closed_at_dawn(int facility) { return !facility_open_after_council(facility) && city_facilities_at_dawn(); }
 
-// 밤에 막는 명령: 외출, 내정 수치를 올리는 상업(80)·보수(81)·치안(82)·기술(83). 개간(79)은 농촌째 막힌다.
+// 밤에는 외출과 상업(80)·보수(81)·치안(82)·기술(83)·연구·건설·운용을 막는다. 개간(79)은 농촌째 막힌다.
 const wchar_t *night_blocked_command_reason(int command) {
   if (command == city_outing_command && outing_blocked_by_campaign)
     return L"전역 지방에서는 외출할 수 없습니다.";
@@ -142,7 +142,7 @@ const wchar_t *night_blocked_command_reason(int command) {
     return nullptr;
   if (command == city_outing_command)
     return L"야간에는 외출할수 없습니다.";
-  if (command >= 80 && command <= 83)
+  if ((command >= 80 && command <= 83) || command == work_research_button_id || command == construction_button_id)
     return L"야간에는 내정을 할 수 없습니다.";
   return nullptr;
 }
