@@ -39,7 +39,7 @@ public sealed partial class TitleMod
             incomeSeen.Clear();
     }
 
-    private void ApplySchemeIncome(CityIncomeRequest request)
+    private void ApplySchemeIncome(in CityIncomeContext request, ref long adjustment)
     {
         var active = request.Settling ? settlingEffects : forecastEffects;
         if (active.Length == 0 || request.SessionId != World.SessionId)
@@ -47,7 +47,7 @@ public sealed partial class TitleMod
         incomeSeen[(request.CityId, request.Kind)] = request.Amount;
         long delta = SchemeEffects.IncomeDelta(active, request.Kind, request.CityId, request.Amount,
             (city, kind) => incomeSeen.GetValueOrDefault((city, kind)));
-        request.Delta += delta;
+        adjustment += delta;
         if (request.Settling && delta != 0)
             ProbeSchemeBattle($"정산 보정: 도시 {request.CityId} {request.Kind} {request.Amount} {delta:+#;-#}");
     }

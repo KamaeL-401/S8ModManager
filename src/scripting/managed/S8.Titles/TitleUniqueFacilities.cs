@@ -55,14 +55,14 @@ public sealed partial class TitleMod
 
     // 금·군량 수입: 게임이 센 그 도시 기본 수입에만 곱한다(기획서: 보유량·소비 차감 뒤에는 곱하지 않는다).
     // 군량 소비(GrainUpkeep)는 고유 시설이 건드리지 않고, 완공한 군량고가 그 비율만큼 줄인다.
-    private void ApplyUniqueIncome(CityIncomeRequest request)
+    private void ApplyUniqueIncome(in CityIncomeContext request, ref long adjustment)
     {
         if (request.Kind == IncomeKind.GrainUpkeep)
         {
             if (request.SessionId == World.SessionId && grainUpkeepCut.TryGetValue(request.CityId, out int cut))
             {
                 long saved = TechniqueBonus.Scale(request.Amount, cut);
-                request.Delta -= saved;
+                adjustment -= saved;
                 if (request.Settling)
                     ProbeSchemeBattle($"군량고 소비: 도시 {request.CityId} {request.Amount} -{saved}");
             }
@@ -79,7 +79,7 @@ public sealed partial class TitleMod
             city.GetComponent<CityAffiliationComponent>()!.Read().ForceId is null)
             return;
         long delta = TechniqueBonus.Scale(request.Amount, facility.Percent);
-        request.Delta += delta;
+        adjustment += delta;
         if (request.Settling)
             ProbeSchemeBattle($"고유 시설 수입: 도시 {request.CityId} {request.Kind} {request.Amount} +{delta}");
     }

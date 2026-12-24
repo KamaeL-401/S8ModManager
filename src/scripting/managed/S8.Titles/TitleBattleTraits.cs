@@ -347,7 +347,7 @@ public sealed partial class TitleMod
         titleIncomeBonuses = incomeBonuses;
     }
 
-    private void ApplyTitleIncome(CityIncomeRequest request)
+    private void ApplyTitleIncome(in CityIncomeContext request, ref long adjustment)
     {
         var bonuses = titleIncomeBonuses;
         if (bonuses.Count == 0 || World.TryGetCity(request.CityId) is not { } city ||
@@ -373,7 +373,7 @@ public sealed partial class TitleMod
                     uint development = Math.Min(limit, administration.Get(CityValue.Development));
                     delta = limit == 0 ? 0 : delta * development / limit;
                 }
-                request.Delta += delta;
+                adjustment += delta;
             }
         }
     }

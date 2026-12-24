@@ -61,7 +61,7 @@ public sealed partial class TitleMod
         PreloadCityIcons();
         World.SessionStarted += OnConstructionSession;
         World.MonthChanged += CompleteConstruction;
-        World.CityIncomeRequested += ApplyUniqueIncome;
+        World.CityIncomeAdjusting += ApplyUniqueIncome;
         if (World.Date is not null) // 게임 중에 모드를 다시 읽었다
             PushConstructionSites(LoadConstruction());
     }
@@ -70,7 +70,7 @@ public sealed partial class TitleMod
     {
         World.SessionStarted -= OnConstructionSession;
         World.MonthChanged -= CompleteConstruction;
-        World.CityIncomeRequested -= ApplyUniqueIncome;
+        World.CityIncomeAdjusting -= ApplyUniqueIncome;
         World.ClearCityFacilitySites();
         World.ClearCityDomesticBonuses();
         World.ClearCityMilitaryBonuses();

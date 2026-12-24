@@ -63,14 +63,14 @@ public sealed partial class TitleMod
     {
         World.MonthChanged += AdvanceSchemeWork;
         World.SessionStarted += RefreshSchemeMenuOnSession;
-        World.CityIncomeRequested += ApplySchemeIncome;
+        World.CityIncomeAdjusting += ApplySchemeIncome;
     }
 
     private void UnregisterSchemeWorkshop()
     {
         World.MonthChanged -= AdvanceSchemeWork;
         World.SessionStarted -= RefreshSchemeMenuOnSession;
-        World.CityIncomeRequested -= ApplySchemeIncome;
+        World.CityIncomeAdjusting -= ApplySchemeIncome;
         schemeScene?.Dispose();
         schemeScene = null;
     }

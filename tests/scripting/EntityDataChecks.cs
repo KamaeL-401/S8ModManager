@@ -18,12 +18,22 @@ internal static unsafe class EntityDataChecks
     private static ulong lastTarget, submittedMask;
     private static ushort submittedRaw;
     private static int tokenDelta;
+    private static int incomeCalls;
+    private static long incomeDelta;
     private static bool emptyAffiliation, failAffiliation;
     private static readonly Dictionary<(ulong Id, uint Kind, uint Index), long> values = [];
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long Invoke(int operation, ulong target, long argument, void* data, uint bytes)
     {
+        if (operation == (int)Operation.WatchCityIncome)
+            return 0;
+        if (operation == (int)Operation.AddCityIncome)
+        {
+            ++incomeCalls;
+            incomeDelta = unchecked((long)target);
+            return 0;
+        }
         if (operation == 29)
         {
             new Span<byte>(data, (int)bytes).Clear();
@@ -122,6 +132,19 @@ internal static unsafe class EntityDataChecks
         {
             var catalog = JewelCatalog.Load(Path.Combine("resources", "jewel_definitions.json"));
             using var world = new GameWorld(catalog);
+            void UnexpectedIncome(in CityIncomeContext request, ref long delta) =>
+                throw new InvalidOperationException("세션 없이 도시 수입 보정 호출");
+            void UnexpectedRequest(CityIncomeRequest request) =>
+                throw new InvalidOperationException("세션 없이 도시 수입 요청 전달");
+            world.CityIncomeAdjusting += UnexpectedIncome;
+            world.CityIncomeRequested += UnexpectedRequest;
+            const int salary = (6 << 8) | (int)IncomeKind.Salary;
+            incomeCalls = 0;
+            Check(world.DispatchActivity(ScriptEvent.CityIncomeRequested, salary, 80)
+                && world.DispatchActivity(ScriptEvent.CityIncomeRequested, salary | 0x10000, 80)
+                && incomeCalls == 0, "세션이 없으면 예상 봉록과 정산 봉록 모두 보정 생략");
+            world.CityIncomeAdjusting -= UnexpectedIncome;
+            world.CityIncomeRequested -= UnexpectedRequest;
             world.BeginSession(session, 565);
             foreach (int count in new[] { 65, 51, 65 })
             {
@@ -133,6 +156,86 @@ internal static unsafe class EntityDataChecks
                     Check(world.TryGetCity(id)?.GetComponent<CityComponent>()?.Id == (id <= count ? id : (ushort?)null),
                         $"City lookup {id} in a {count}-city scenario");
             }
+            incomeCalls = 0;
+            const int forecast = (37 << 8) | (int)IncomeKind.Grain;
+            CityIncomeRequest? first = null;
+            int legacyForecasts = 0;
+            void Adjust(CityIncomeRequest request)
+            {
+                first ??= request;
+                request.Delta -= 12;
+            }
+            void Offset(CityIncomeRequest request)
+            {
+                if (request.Delta != -12 || request.SessionId != session || request.CityId != 37
+                    || request.Kind != IncomeKind.Grain || request.Amount != 80)
+                    throw new InvalidOperationException("기존 수입 요청 값 또는 보정 순서 오류");
+                if (!request.Settling)
+                    ++legacyForecasts;
+                request.Delta += request.Settling ? 2 : 12;
+            }
+            world.CityIncomeRequested += Adjust;
+            world.CityIncomeRequested += Offset;
+            Check(world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast, 80)
+                && first is { Settling: false } && incomeCalls == 0,
+                "Zero net income adjustment skips the native call");
+            Check(world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast | 0x10000, 80)
+                && first?.Delta == 0 && incomeCalls == 1 && incomeDelta == -10, "Settlement sends one signed adjustment");
+            world.CityIncomeRequested -= Offset;
+            world.CityIncomeRequested -= Adjust;
+            Check(world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast, 80), "Unobserved income is handled");
+            long incomeBytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; ++i)
+                world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast, 80);
+            incomeBytes = GC.GetAllocatedBytesForCurrentThread() - incomeBytes;
+            Console.WriteLine($"도시 수입 미구독 1만 회 할당 {incomeBytes}바이트");
+            Check(incomeBytes == 0 && incomeCalls == 1, "Unsubscribed income skips allocation and adjustment");
+
+            world.CityIncomeRequested += Adjust;
+            world.CityIncomeRequested += Offset;
+            long legacyStart = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; ++i)
+                world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast, 80);
+            long legacyBytes = GC.GetAllocatedBytesForCurrentThread() - legacyStart;
+            world.CityIncomeRequested -= Offset;
+            world.CityIncomeRequested -= Adjust;
+
+            int valueForecasts = 0;
+            void Reduce(in CityIncomeContext request, ref long total)
+            {
+                if (total != 0 || request.SessionId != session || request.CityId != 37 ||
+                    request.Kind != IncomeKind.Grain || request.Amount != 80)
+                    throw new InvalidOperationException("수입 요청별 초기값 오류");
+                total -= 12;
+            }
+            void Refund(in CityIncomeContext request, ref long total)
+            {
+                if (total != -12)
+                    throw new InvalidOperationException("수입 보정 순서 오류");
+                if (!request.Settling)
+                    ++valueForecasts;
+                total += request.Settling ? 2 : 12;
+            }
+            world.CityIncomeAdjusting += Reduce;
+            world.CityIncomeAdjusting += Refund;
+            world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast, 80);
+            long valueStart = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; ++i)
+                world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast, 80);
+            long valueBytes = GC.GetAllocatedBytesForCurrentThread() - valueStart;
+            Console.WriteLine($"도시 수입 구독 1만 회 기존 {legacyBytes}바이트, 값 방식 {valueBytes}바이트");
+            Check(valueForecasts == 10001 && legacyForecasts == valueForecasts && valueBytes == 0 && incomeCalls == 1,
+                "예상 수입 상쇄와 무할당 확인");
+            world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast | 0x10000, 80);
+            Check(incomeCalls == 2 && incomeDelta == -10, "정산 보정액 일치");
+            world.CityIncomeRequested += Adjust;
+            world.DispatchActivity(ScriptEvent.CityIncomeRequested, forecast | 0x10000, 80);
+            Check(incomeCalls == 3 && incomeDelta == -22 && first?.Delta == 0,
+                "혼합 구독은 이전 요청을 보존하고 합계를 한 번만 전달");
+            world.CityIncomeRequested -= Adjust;
+            world.CityIncomeAdjusting -= Refund;
+            world.CityIncomeAdjusting -= Reduce;
+
             var officer = world.GetOfficer(565);
             var stats = officer.GetComponent<OfficerStatsComponent>()!;
             Check(stats.Set(OfficerStat.Intelligence, 95) == 95 && lastTarget == 565 && last.Index == 3,

@@ -330,7 +330,7 @@ public sealed partial class TitleMod : ScriptMod
         Effects.UnitActionEnded += ApplyActionMorale;
         World.InspectionCostRequested += ApplyTitleInspectionCost;
         World.SchemeRequested += ApplyTitleScheme;
-        World.CityIncomeRequested += ApplyTitleIncome;
+        World.CityIncomeAdjusting += ApplyTitleIncome;
         World.BattleStatRequested += ApplyPrivateTroops;
         World.RecruitmentConfirmed += SharePrivateRecruits;
         if (World.SessionId != 0)
@@ -427,7 +427,7 @@ public sealed partial class TitleMod : ScriptMod
         Effects.UnitActionEnded -= ApplyActionMorale;
         World.InspectionCostRequested -= ApplyTitleInspectionCost;
         World.SchemeRequested -= ApplyTitleScheme;
-        World.CityIncomeRequested -= ApplyTitleIncome;
+        World.CityIncomeAdjusting -= ApplyTitleIncome;
         World.BattleStatRequested -= ApplyPrivateTroops;
         World.RecruitmentConfirmed -= SharePrivateRecruits;
         titleBattleTraits.Clear();

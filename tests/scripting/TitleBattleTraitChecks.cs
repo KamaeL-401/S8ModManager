@@ -647,7 +647,7 @@ internal static class TitleBattleTraitChecks
                 throw new InvalidOperationException($"Wrong income bonus for officer {officer}");
             ++checks;
         }
-        var income = type.GetMethod("ApplyTitleIncome", instance)!;
+        var income = type.GetMethod("ApplyTitleIncome", instance)!.CreateDelegate<CityIncomeHandler>(mod);
         var api = new NativeApi
         {
             Version = NativeContract.Version,
@@ -1225,9 +1225,10 @@ internal static class TitleBattleTraitChecks
                 (51, IncomeKind.Gold, 0)
             })
             {
-                var request = new CityIncomeRequest(1, kind, city, 1000) { Delta = 3 };
-                income.Invoke(mod, [request]);
-                if (request.Delta != 3 + delta)
+                var request = new CityIncomeContext(1, kind, city, 1000, false);
+                long adjustment = 3;
+                income(in request, ref adjustment);
+                if (adjustment != 3 + delta)
                     throw new InvalidOperationException($"Wrong {kind} income adjustment for city {city}");
                 ++checks;
             }

@@ -112,15 +112,15 @@ public sealed partial class TitleMod
 
     // 계절 병사 수입: 정산 때 수입의 PrivateIncomeShare% 를 징병과 같은 규칙으로 나누고, 나눈 만큼 도시 수입에서 뺀다.
     // 도시 화면·평정·AI 의 예상치(Settling 아님)는 그대로 둔다(도시와 장수가 받는 합은 같다).
-    private void SharePrivateIncome(CityIncomeRequest request)
+    private void SharePrivateIncome(in CityIncomeContext request, ref long adjustment)
     {
         if (!request.Settling || request.Kind != IncomeKind.Troops || request.Amount <= 0 ||
             request.SessionId != World.SessionId ||
-            World.TryGetCity(request.CityId)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId is not { } force ||
+            request.ReadAffiliation().ForceId is not { } force ||
             TechniqueBonusOf(force) is not { PrivateIncomeShare: > 0 and var percent })
             return;
         var given = SharePrivates(force, request.CityId, (int)Math.Min(int.MaxValue, request.Amount * percent / 100), "계절 수입");
-        request.Delta -= given.Values.Sum();
+        adjustment -= given.Values.Sum();
     }
 
     // pool 명을 force 세력 city 도시의 사병 위명 장수들에게 빈자리만큼 고루 나누고 위명 기록에 적는다. 나눈 내역을 돌려준다.

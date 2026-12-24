@@ -54,10 +54,12 @@ public sealed unsafe class CityAffiliationComponent : Component
     public override void OnEnable() => city = GameObject.GetComponent<CityComponent>()
         ?? throw new InvalidOperationException("This component requires a city GameObject.");
 
-    public CityAffiliation Read()
+    public CityAffiliation Read() => Read(city.Id, city.Memory.Session);
+
+    internal static CityAffiliation Read(ushort cityId, ulong sessionId)
     {
         AffiliationRecord record;
-        Native.Call(Operation.ReadCityAffiliation, city.Id, checked((long)city.Memory.Session),
+        Native.Call(Operation.ReadCityAffiliation, cityId, checked((long)sessionId),
             &record, (uint)sizeof(AffiliationRecord));
 
         return new(

@@ -27,8 +27,8 @@ public sealed partial class TitleMod
         techniqueStart = TechniqueStartTable.Parse(File.ReadAllText(Asset("technique-start.json")),
             Asset("technique-start.json"), requires);
         World.SessionStarted += OnTechniqueSession;
-        World.CityIncomeRequested += ApplyTechniqueIncome;
-        World.CityIncomeRequested += SharePrivateIncome;
+        World.CityIncomeAdjusting += ApplyTechniqueIncome;
+        World.CityIncomeAdjusting += SharePrivateIncome;
         World.BattleStatRequested += ApplyTechniqueBattle;
         World.MonthChanged += ApplyTechniquePublicOrder;
         if (World.SessionId != 0)
@@ -38,8 +38,8 @@ public sealed partial class TitleMod
     private void UnregisterTechniques()
     {
         World.SessionStarted -= OnTechniqueSession;
-        World.CityIncomeRequested -= ApplyTechniqueIncome;
-        World.CityIncomeRequested -= SharePrivateIncome;
+        World.CityIncomeAdjusting -= ApplyTechniqueIncome;
+        World.CityIncomeAdjusting -= SharePrivateIncome;
         World.BattleStatRequested -= ApplyTechniqueBattle;
         World.MonthChanged -= ApplyTechniquePublicOrder;
         techniqueBonuses = new Dictionary<byte, TechniqueBonus>();
@@ -184,11 +184,12 @@ public sealed partial class TitleMod
         RefreshTechniqueBonuses(state);
     }
 
-    private void ApplyTechniqueIncome(CityIncomeRequest request)
+    private void ApplyTechniqueIncome(in CityIncomeContext request, ref long adjustment)
     {
-        if (request.SessionId != World.SessionId || World.TryGetCity(request.CityId) is not { } city ||
-            city.GetComponent<CityAffiliationComponent>()!.Read().ForceId is not { } force ||
-            TechniqueBonusOf(force) is not { } bonus)
+        var bonuses = techniqueBonuses;
+        if (request.SessionId != World.SessionId || bonuses.Count == 0 ||
+            request.ReadAffiliation().ForceId is not { } force ||
+            !bonuses.TryGetValue(force, out var bonus))
             return;
         var kind = request.Kind switch
         {
@@ -200,7 +201,7 @@ public sealed partial class TitleMod
             _ => (TechniqueEffectKind?)null,
         };
         if (kind is { } wanted && bonus.Percent(wanted) is var percent and not 0)
-            request.Delta += TechniqueBonus.Scale(request.Amount, percent);
+            adjustment += TechniqueBonus.Scale(request.Amount, percent);
     }
 
     // 화면 전투와 지도에서 셈하는 전투(AI 세력끼리, 위임)를 함께 본다. 부대의 세력은 이끄는 장수의 세력이다.
