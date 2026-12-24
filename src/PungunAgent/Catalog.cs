@@ -16,7 +16,42 @@ static class Catalog
     static readonly object Changes=new{type="array",minItems=1,maxItems=100,items=new{
         type="object",additionalProperties=false,required=new[]{"id","value"},
         properties=new{id=Text("search 결과의 id"),value=Text("새 값. 숫자도 문자열로 지정")}}};
+    static readonly object Scenario=Text("scenario_list의 id. 예: 000-3");
+    static readonly object Table=new{type="string",@enum=Wind.ScenarioBook.TableNames.Values.ToArray()};
+    static readonly object OfficerChanges=new{type="array",minItems=1,maxItems=100,items=new{
+        type="object",additionalProperties=false,required=new[]{"id","field","value"},
+        properties=new{id=Text("장수 번호"),field=Text("officer_options의 항목, 전법 또는 특기 이름. 기재 전체는 \"기재\""),
+            value=Text("새 값. 숫자나 선택지 이름. 전법과 특기는 0~3, 기재와 흥미는 쉼표로 나열하고 비우려면 \"없음\"")}}};
+    static readonly object ScenarioChanges=new{type="array",minItems=1,maxItems=100,items=new{
+        type="object",additionalProperties=false,required=new[]{"table"},
+        properties=new{
+            table=Table,
+            action=new{type="string",@enum=Agent.ScenarioActions,description="set 값 바꾸기(기본), move 장수를 city로 이동, bring 장수를 city로 옮기고 그 세력에 넣기, owner_with_officers 도시 주인과 그곳 장수를 함께 바꾸기, add 외교·혼인·원수 기록 추가, delete 기록 삭제, reset 추가 도시를 풍운 기본값으로"},
+            id=Text("scenario_search의 id 또는 정확한 이름. add에서는 생략"),
+            city=Text("move와 bring의 목적지 도시 번호나 이름"),
+            values=new{type="object",description="항목 이름과 새 값. 값은 숫자나 선택지 이름을 문자열로 지정",additionalProperties=new{type="string"}}}}};
     internal static readonly Dictionary<string,Tool> Tools=new(){
+        ["officer_options"]=new("장수 상세 편집 항목의 범위와 선택지, 전법과 특기 이름, 기재 70종의 설명 조회",new(),[]),
+        ["officer_search"]=new("공용 장수 정보 검색. 이름, 번호, 기재 이름으로 찾기",new(){
+            ["query"]=Text("이름 일부, 정확한 번호 또는 기재 이름"),["offset"]=Number(0,10000),["limit"]=Number(1,100)},[]),
+        ["officer_read"]=new("장수 한 명의 공용 능력치, 성향, 전법과 특기 단계, 기재 조회",new(){["id"]=Text("장수 번호 또는 정확한 이름")},["id"]),
+        ["officer_write"]=new("장수의 공용 정보 변경안 검증. 모든 시나리오의 새 게임에 적용. confirm이 있으면 백업 후 저장",new(){
+            ["revision"]=Revision,["changes"]=OfficerChanges,["confirm"]=Confirm},["revision","changes"],true),
+        ["scenario_list"]=new("원작과 유저 시나리오 목록 조회",new(),[]),
+        ["scenario_options"]=new("시나리오 표마다 편집할 항목과 범위, 선택지 이름 조회",new(){["scenario"]=Scenario},["scenario"]),
+        ["scenario_search"]=new("시나리오의 이름, 설명, 주인공과 시작 상태 검색",new(){
+            ["scenario"]=Scenario,["table"]=Table,["query"]=Text("이름이나 선택지 이름의 일부 또는 정확한 id"),
+            ["offset"]=Number(0,10000),["limit"]=Number(1,100)},["scenario","table"]),
+        ["scenario_write"]=new("시나리오 변경안 검증. 군주와 태수 정리, 함께 바뀌는 사실 시나리오도 보고. confirm이 있으면 백업 후 저장",new(){
+            ["scenario"]=Scenario,["revision"]=Revision,["changes"]=ScenarioChanges,
+            ["name"]=Text("유저 시나리오 이름. 23자까지"),["description"]=Text("유저 시나리오 설명. 6줄, 한 줄 33자까지"),
+            ["heroes"]=Text("고르는 화면의 주인공 세 명. 장수 번호나 이름을 쉼표로 나열"),["confirm"]=Confirm},["scenario","revision"],true),
+        ["scenario_create"]=new("기존 시나리오를 바탕으로 새 유저 시나리오 만들기",new(){
+            ["scenario"]=Scenario,["name"]=Text("23자까지"),["description"]=Text("6줄, 한 줄 33자까지"),
+            ["year"]=Number(184,999),["month"]=Number(1,12),["confirm"]=Confirm},["scenario","name","description"],true),
+        ["scenario_menu"]=new("유저 시나리오를 게임 메뉴에 넣거나 빼기",new(){
+            ["scenario"]=Scenario,["show"]=new{type="boolean"},["confirm"]=Confirm},["scenario","show"],true),
+        ["scenario_delete"]=new("유저 시나리오 삭제 검토. confirm이 있으면 백업 후 삭제",new(){["scenario"]=Scenario,["confirm"]=Confirm},["scenario"],true),
         ["effect_list"]=new("비주얼 편집 가능한 기재 효과 목록 및 현재 revision 조회. 직접 작성한 루아는 제외",new(),[]),
         ["effect_options"]=new("발동 시점 목록과 선택한 시점의 노드 종류, 단자, 반환 방식, 연결 예시 조회. 생략 시 공격력",new(){
             ["event"]=Number(0,Wind.FlowGraph.Events.Length-1)},[]),

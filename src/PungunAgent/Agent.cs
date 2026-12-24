@@ -48,6 +48,8 @@ sealed partial class Agent(string mod,string? saves,bool writes)
         }
         if(name=="saves")return Saves();
         if(name.StartsWith("story_",StringComparison.Ordinal))return Stories(name,args);
+        if(name.StartsWith("officer_",StringComparison.Ordinal))return Officers(name,args);
+        if(name.StartsWith("scenario_",StringComparison.Ordinal))return Scenarios(name,args);
         var w=Workspace.Open(mod,Save(Str(args,"save")));
         var revision=Digest(w.Files.Select(f=>new{f.Path,hash=Hash(f.Original)}));
         if(name=="status")return new{mod,saves,writes,effects=File.Exists(effectPath),revision,notes=w.Notes,files=w.Files.Select(f=>Path.GetFileName(f.Path)),

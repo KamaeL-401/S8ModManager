@@ -26,7 +26,7 @@ def session(options, test):
         init=rpc(dict(id=0,method="initialize",params=dict(protocolVersion="2025-11-25",capabilities={},clientInfo=dict(name="check",version="1"))))
         assert init["protocolVersion"]=="2025-11-25"
         rpc(dict(method="notifications/initialized"),True)
-        assert len(rpc(dict(id=2,method="tools/list"))["tools"])==14
+        assert len(rpc(dict(id=2,method="tools/list"))["tools"])==25
         assert rpc(dict(id=3,method="ping"))=={}
         test(call)
         p.stdin.close()
@@ -52,6 +52,8 @@ def readonly(call):
     call('search',True,limit=500)
     call('search',True,path='..')
     assert call('search',query="거리 배율")["total"]==4
+    found=call('officer_search',query='관우')
+    call('officer_write',True,revision=found['revision'],changes=[dict(id='147',field='무력',value='98')],confirm='x')
 
 def write(call):
     def change(found,value):
@@ -166,6 +168,94 @@ def effects(call):
     assert call('effect_read',id=result['id'])['flow']==read['flow']
     assert len(call('effect_list')['effects'])==1
 
+def confirmed(call,name,/,**args):
+    plan=call(name,**args)
+    assert not plan['applied'] and not plan.get('backup')
+    done=call(name,**args,confirm=plan['token'])
+    assert done['applied'] and done['token']==plan['token']
+    call(name,True,**args,confirm=plan['token'])
+    return done
+
+def officers(call):
+    options=call('officer_options')
+    assert len(options['traits'])==70 and len(options['tactics'])==35 and len(options['skills'])==24
+    old=call('officer_read',id='147')
+    assert old['id']==147 and old['traits']=='의협, 거만' and old['tactics']['강격']==3 and old['fields']['성격']=='대담'
+    assert call('officer_search',query='천하무쌍')['officers'][0]['name']=='여포'
+    def edit(*rows):return dict(revision=old['revision'],changes=[dict(id=i,field=f,value=v) for i,f,v in rows])
+    for bad in [('147','무력','101'),('147','없는 항목','1'),('147','강격','4'),('147','기재','의협, 의협'),('147','기재','없는 기재'),
+                ('147','기재','의협, 거만, 대덕, 복룡'),('147','생년','300'),('9999','무력','50'),('147','성격','용감'),('147','무력','97')]:
+        call('officer_write',True,**edit(bad))
+    call('officer_write',True,**edit(('147','무력','98'),('관우','무력','99')))
+    done=confirmed(call,'officer_write',**edit(('147','무력','98'),('147','성격','침착'),('147','흥미','술, 보물'),('147','강격','0'),
+        ('147','낙뢰','2'),('147','경작','1'),('147','기재','의협, 천하무쌍, 거만'),('여포','기재','없음')))
+    assert [d['name'] for d in done['diffs']]==['관우','여포'] and len(done['diffs'][0]['changes'])==7
+    now=call('officer_read',id='147')
+    assert now['traits']=='의협, 천하무쌍, 거만' and now['fields']['무력']=='98' and now['fields']['성격']=='침착' and now['interests']=='술, 보물'
+    assert '강격' not in now['tactics'] and now['tactics']['낙뢰']==2 and now['skills']['경작']==1
+    assert call('officer_read',id='여포')['traits']=='없음'
+    changed={k for k in old['fields'] if old['fields'][k]!=now['fields'][k]}
+    assert changed=={'무력','성격'}
+
+def scenarios(call):
+    listed=call('scenario_list')['scenarios']
+    fact=next(s for s in listed if s['kind']=='사실' and s['year']==207)
+    imagined=next(s for s in listed if s['kind']=='IF' and s['usableAsBase'])
+    def rows(s,table,query=''):return call('scenario_search',scenario=s['id'],table=table,query=query)
+    call('scenario_search',True,scenario=fact['id'],table='외교')
+    call('scenario_menu',True,scenario=imagined['id'],show=False)
+    call('scenario_delete',True,scenario=imagined['id'])
+    assert '외교' in [t['table'] for t in call('scenario_options',scenario=imagined['id'])['tables']]
+
+    # The new scenario starts from a chosen date and stays off the menu until asked.
+    call('scenario_create',True,scenario=fact['id'],name='가'*24,description='')
+    call('scenario_create',True,scenario=imagined['id'],name='시험',description='',year=300,month=1)
+    made=confirmed(call,'scenario_create',scenario=fact['id'],name='에이전트 시험',description='첫 줄\n둘째 줄',year=208,month=3)['created']
+    assert (made['year'],made['month'],made['kind'],made['inMenu'])==(208,3,'유저',False)
+    town=rows(made,'도시','양양')
+    lord=town['rows'][0]['values']['세력']
+    capital=rows(made,'도시','허창')['rows'][0]['values']['세력']
+    assert lord!=capital
+    before=[r['id'] for r in rows(made,'장수','양양')['rows'] if r['values']['소속 세력']==lord]
+    def write(*changes,fail=False,**more):
+        args=dict(scenario=made['id'],revision=rows(made,'도시')['revision'],**more)
+        if changes:args['changes']=list(changes)
+        return call('scenario_write',True,**args) if fail else confirmed(call,'scenario_write',**args)
+    for bad in [dict(table='도시',id='양양',values={'금':'-1'}),dict(table='도시',id='없는 도시',values={'금':'1'}),dict(table='도시',id='양양',values={'없음':'1'}),
+                dict(table='도시',id='양양'),dict(table='도시',action='add',values={'금':'1'}),dict(table='도시',action='reset',id='양양'),
+                dict(table='외교',action='add',values={'우호':'50'}),dict(table='장수',id='147',values={'소속 세력':'없음','신분':'태수'})]:
+        write(bad,fail=True)
+    done=write(dict(table='도시',action='owner_with_officers',id='양양',values={'세력':capital}),
+        dict(table='도시',id='양양',values={'금':'12,345','치안':'77'}),dict(table='도시',id='52',values={'세력':capital,'병사':'5000'}),name='고친 이름',heroes='147, 440, 조조')
+    town=rows(made,'도시','양양')['rows'][0]['values']
+    assert (town['세력'],town['금'],town['치안'])==(capital,'12,345','77')
+    added=rows(made,'도시','52')['rows'][0]['values']
+    assert added['세력']==capital and added['병사']=='5,000'
+    officer={r['id']:r['values'] for r in rows(made,'장수','양양')['rows']}
+    assert before and any(officer[i]['소속 세력']==capital for i in before)
+    assert done['about']=={'name':'고친 이름','description':'첫 줄\n둘째 줄','heroes':['관우','제갈량','조조']}
+    forces=[r for r in rows(made,'세력')['rows']][:2]
+    write(dict(table='외교',action='add',values={'세력':forces[0]['id'],'상대 세력':forces[1]['id'],'우호':'80','협정':'동맹'}),
+        dict(table='장수',action='bring',id='147',city='허창'),dict(table='도시',action='reset',id='52'))
+    assert rows(made,'장수','147')['rows'][0]['values']['소속 세력']==capital
+    pact=next(r for r in rows(made,'외교')['rows'] if r['values']['우호']=='80' and r['values']['협정']=='동맹')
+    write(dict(table='외교',action='delete',id=pact['id']))
+    confirmed(call,'scenario_menu',scenario=made['id'],show=True)
+    listed=call('scenario_list')['scenarios']
+    assert next(s for s in listed if s['id']==made['id'])['inMenu']
+
+    # Fact scenarios share one timeline, so the plan must name the others it touches.
+    target=rows(fact,'도시','허창')
+    plan=dict(scenario=fact['id'],revision=target['revision'],changes=[dict(table='도시',id='허창',values={'치안':'61'})])
+    assert confirmed(call,'scenario_write',**plan)['diffs'][0]['name']=='허창'
+    assert rows(fact,'도시','허창')['rows'][0]['values']['치안']=='61'
+    call('scenario_write',True,**dict(plan,revision=target['revision']))
+    call('scenario_write',True,scenario=fact['id'],revision=rows(fact,'도시')['revision'],name='바꾼 이름')
+    gone=call('scenario_delete',scenario=made['id'])
+    gone=call('scenario_delete',scenario=made['id'],confirm=gone['token'])
+    assert gone['deleted'] and (Path(gone['backup'])/'000.bak').exists()
+    assert made['id'] not in [s['id'] for s in call('scenario_list')['scenarios']]
+
 with tempfile.TemporaryDirectory() as folder:
     lua=Path(folder)/'scripts/mods/s8.lua-effect'
     lua.mkdir(parents=True)
@@ -188,3 +278,16 @@ with tempfile.TemporaryDirectory() as folder:
         shutil.copyfile(file,root/file.name)
     session(["--mod",sandbox,"--saves",root,"--allow-write"],write)
 print("PASS patch, backup, stale revision, paired save, stories and protected deletion")
+with tempfile.TemporaryDirectory() as folder:
+    # Only the files these tools read, so the installed game is never written.
+    copy=Path(folder)
+    sandbox=copy/"scripts/mods/s8.pungun"
+    for file in [game/"0010_PK/fixdata.bin",*(game/"0010_PK").glob("scenario???.bin"),game/"0001_PK_KR/data_msg.bin",game/"0001_PK_KR/GameMsg.bin",
+                 mod/"mod.json",mod/"cities.json",mod/"road-settings.json"]:
+        target=copy/file.relative_to(game)
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(file,target)
+    session(["--mod",sandbox,"--allow-write"],officers)
+    print("PASS officers")
+    session(["--mod",sandbox,"--allow-write"],scenarios)
+print("PASS scenarios")

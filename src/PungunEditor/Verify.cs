@@ -133,9 +133,12 @@ static class Verify
         book.SetLevel(147, 1, 35, 3);
         book.SetLevel(147, 2, 1, 2);
         book.SetLevel(147, 2, 13, 1);
+        Require(book.TraitsOf(147) is [2, 70], "관우 기재");
+        book.SetTraits(147, [2, 70, 27]);
         string backup = book.Save();
         var again = new OfficerBook(copy);
         Require(again.Get(147, OfficerBook.Loyalty) == 2 && again.Get(147, OfficerBook.Ambition) == 3 && again.Get(147, OfficerBook.Abilities[1]) == 98, "장수 값 왕복");
+        Require(again.TraitsOf(147) is [2, 70, 27], "기재 왕복");
         Require(again.Level(147, 1, 1) == 0 && again.Level(147, 1, 35) == 3 && again.Level(147, 2, 1) == 2 && again.Level(147, 2, 13) == 1, "전법·특기 왕복");
         foreach (int id in again.Ids.Where(id => id != 147))
             for (int kind = 1; kind <= 2; kind++)
@@ -160,6 +163,7 @@ static class Verify
         again.Set(147, OfficerBook.Loyalty, 15);
         again.Set(147, OfficerBook.Abilities[1], 97);
         again.Set(flagged, OfficerBook.Interest, new OfficerBook(source).Get(flagged, OfficerBook.Interest));
+        again.SetTraits(147, [2, 70]);
         again.SetLevel(147, 1, 1, 3);
         again.SetLevel(147, 1, 35, 0);
         again.SetLevel(147, 2, 1, 0);
@@ -177,6 +181,11 @@ static class Verify
         invalid.Set(147, OfficerBook.Portrait, 9999);
         Rejects("없는 얼굴", () => invalid.Save());
         invalid.Reset(147);
+        Require(Enumerable.Range(1, OfficerBook.TraitCount).All(n => book.TraitName(n).Length > 0 && book.TraitHelp(n).Length > 0 && !book.TraitHelp(n).Contains('%')), "기재 이름과 설명");
+        Rejects("없는 기재", () => invalid.SetTraits(147, [71]));
+        Rejects("겹친 기재", () => invalid.SetTraits(147, [2, 2]));
+        Rejects("네 번째 기재", () => invalid.SetTraits(147, [1, 2, 3, 4]));
+        Require(!invalid.Changed(147), "거절한 기재가 남지 않음");
         Rejects("가득 찬 습득 목록", () => {
             foreach (int id in invalid.Ids) for (int n = 1; n <= 35; n++) invalid.SetLevel(id, 1, n, 3);
         });
@@ -218,6 +227,16 @@ static class Verify
             }
             if (args[0] == "--capture") {
                 Editor.CaptureAll(Path.GetFullPath(args[1]), Path.GetDirectoryName(Path.GetFullPath(args[2]))!, log);
+                return;
+            }
+            if (args[0] == "--scenarios") {
+                ScenarioTests.Run(Path.GetFullPath(args[1]), Path.GetDirectoryName(Path.GetFullPath(args[2]))!, log.WriteLine);
+                log.WriteLine("PASS");
+                return;
+            }
+            if (args[0] == "--scenario-window") {
+                ScenarioTests.Window(Path.GetFullPath(args[1]), Path.GetDirectoryName(Path.GetFullPath(args[2]))!);
+                log.WriteLine("PASS");
                 return;
             }
             if (args[0] == "--officers") {

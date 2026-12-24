@@ -101,6 +101,28 @@ bool stats_empty(std::uintptr_t extra) {
     return true;
 }
 
+// 시나리오 파일의 도시 기록. 사실 시나리오는 도시마다 정해진 줄 범위에서 시작 날짜 이전의 마지막 줄을 쓴다.
+// 원작 도시가 쓰지 않는 1740번부터가 더한 도시의 자리이며, 풍운 편집기도 같은 자리에 적는다.
+constexpr std::uintptr_t CITY_ROW_FIRST = 0x288, CITY_ROW_LAST = 0x28A; // s16
+constexpr std::int16_t EXTRA_ROW_FIRST = 1740, EXTRA_ROW_LAST = 1999;
+constexpr std::uintptr_t SCENARIO_CITY_ROWS = 0x58B4C0, SCENARIO_TYPE = 0x72F0, SCENARIO_YEAR = 0x72D0, SCENARIO_MONTH = 0x72D2;
+constexpr std::uintptr_t ROW_CITY = 8, ROW_DATE = 0x10, CITY_ID = 8;
+
+bool has_scenario_row(int id) {
+    const auto root = at<std::uintptr_t>(game + ROOT_POINTER_RVA);
+    const bool history = at<std::uint8_t>(root, SCENARIO_TYPE) == 1;
+    const int start = at<std::uint16_t>(root, SCENARIO_YEAR) << 8 | at<std::uint8_t>(root, SCENARIO_MONTH);
+    for (int index = history ? EXTRA_ROW_FIRST : id - 1; index <= (history ? EXTRA_ROW_LAST : id - 1); ++index) {
+        const auto row = at<std::uintptr_t>(root + SCENARIO_CITY_ROWS, index * sizeof(void*));
+        const auto owner = row ? at<std::uintptr_t>(row, ROW_CITY) : 0;
+        if (!owner || at<std::uint8_t>(owner, CITY_ID) != id)
+            continue;
+        if ((at<std::uint16_t>(row, ROW_DATE) << 8 | at<std::uint8_t>(row, ROW_DATE + 2)) <= start)
+            return true;
+    }
+    return false;
+}
+
 // 저장의 도시 기록을 읽고 나면 RDI는 마지막으로 읽은 칸 바로 다음을 가리킨다.
 // 0번도 기록하므로 51도시 저장의 첫 누락 번호는 52다.
 void clear_missing_cities(Registers& r) noexcept {
@@ -380,8 +402,11 @@ void restore_cities(bool new_game) {
         }
         // 시나리오 고르기에서 시작한 새 판은 16C84F0 이 아니라 16C8BD0 을 탄다(12-07). 내정 값이 통째로 0 이면
         // 아직 한 번도 채우지 않은 것이므로 채운다. 값이 0 이면 도시 화면에 궁성 모델도 나오지 않는다.
-        if (new_game || stats_empty(extra))
+        // 시나리오에 이 도시의 기록이 있으면 게임이 적용한 시작값을 둔다.
+        if (stats_empty(extra) || (new_game && !has_scenario_row(self)))
             seed_stats(extra, definition);
+        at<std::int16_t>(extra, CITY_ROW_FIRST) = EXTRA_ROW_FIRST;
+        at<std::int16_t>(extra, CITY_ROW_LAST) = EXTRA_ROW_LAST;
         write_name(index, extra);
         register_city(extra);
     }

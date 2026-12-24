@@ -6,13 +6,16 @@ sealed partial class GraphCanvas:Control
 {
     public FlowGraph Graph=FlowGraph.From(null);
     public int Selected;
-    public readonly Dictionary<UnitKind,Dictionary<int,string>> Options=new(){
+    public readonly Dictionary<UnitKind,IReadOnlyDictionary<int,string>> Options=new(){
         [UnitKind.Event]=FlowGraph.Events.Select((title,i)=>(title,i)).ToDictionary(p=>p.i,p=>p.title),
         [UnitKind.IsTerrain]=Workspace.TerrainNames.Select((title,i)=>(title,i)).ToDictionary(p=>p.i+1,p=>p.title),
-        [UnitKind.IsWeather]=new(){[0]="맑음",[1]="흐림",[2]="비",[3]="호우",[4]="눈"},
-        [UnitKind.IsTroop]=Editor.SoldierWindow.Types.Concat(new[]{"주가","몽충","누선","투함"})
-            .Select((title,i)=>(title,i)).ToDictionary(p=>p.i+1,p=>p.title)
+        [UnitKind.IsWeather]=new Dictionary<int,string>{[0]="맑음",[1]="흐림",[2]="비",[3]="호우",[4]="눈"},
+        [UnitKind.FacilityValue]=facilities,[UnitKind.SiteValue]=inspectionSites,
+        [UnitKind.PositionValue]=officerPositions,
+        [UnitKind.Toggle]=new Dictionary<int,string>{[1]="참",[0]="거짓"}
     };
+    readonly Dictionary<int,string> troops=Editor.SoldierWindow.Types.Concat(new[]{"주가","몽충","누선","투함"})
+            .Select((title,i)=>(title,i)).ToDictionary(p=>p.i+1,p=>p.title);
     readonly SortedDictionary<int,string> cities=new(S8.Titles.TravelCities.All
         .Where(p=>p.Key<=51).ToDictionary(p=>p.Key,p=>p.Key==44?"말릉·건업":p.Value.Name));
     static readonly Dictionary<int,string> facilities=new(){
@@ -24,7 +27,15 @@ sealed partial class GraphCanvas:Control
         [2]="농촌",[12]="시장",[22]="성문",[32]="둔영",[42]="공방"
     };
     static readonly Dictionary<int,string> officerPositions=new(){[1]="대장",[2]="부장1",[3]="부장2"};
+    public OfficerFaces Officers=new("");
+    public readonly OfficerPicker OfficerMenu=new();
+    public static bool PicksOfficer(UnitKind kind,int pin)=>pin==0&&
+        kind is UnitKind.OfficerValue or UnitKind.LookupOfficer or UnitKind.InspectionCost;
+    public void PickOfficer(int id,Point at)=>OfficerMenu.Open(this,at,Font,layoutRatio,Officers,Graph.Get(id).A,officer=>{
+        Focus();Selected=id;Replace(Graph.Get(id).WithValue(0,officer));
+    });
     public IReadOnlyDictionary<int,string>? InputOptions(UnitKind kind,int pin)=>kind switch{
+        _ when PicksOfficer(kind,pin)=>Officers.Names.Count>0?Officers.Names:null,
         UnitKind.InspectionCost when pin==1=>inspectionSites,
         UnitKind.DistrictSentiment=>pin==0?cities:facilities,
         UnitKind.LookupCity when pin==0=>cities,
@@ -32,7 +43,7 @@ sealed partial class GraphCanvas:Control
         _=>null
     };
     public void LoadTroops(string game){
-        var troops=Options[UnitKind.IsTroop];
+        Officers.Dispose();Officers=new(game);
         if(File.Exists(Path.Combine(game,"hid.dll"))){
             troops[17]="근위병";troops[18]="친위대";troops[19]="금위궁";troops[20]="호표기";
         }
@@ -61,7 +72,8 @@ sealed partial class GraphCanvas:Control
     public Action<int> Edit=delegate{};
     readonly Stack<FlowGraph> undo=[],redo=[];
     static int NodeWidth(UnitKind kind)=>kind switch{
-        UnitKind.DistrictSentiment or UnitKind.LookupCity or UnitKind.InspectionCost or UnitKind.OtherOfficer=>212,
+        UnitKind.InspectionCost=>228,
+        UnitKind.DistrictSentiment or UnitKind.LookupCity or UnitKind.LookupOfficer or UnitKind.OtherOfficer=>212,
         UnitKind.Return or UnitKind.ReturnBool or UnitKind.Event or UnitKind.Number or UnitKind.TextLiteral=>162,
         _=>FlowGraph.Library[kind].Inputs.Contains('n')?186:162
     };
@@ -106,7 +118,11 @@ sealed partial class GraphCanvas:Control
     Point World(Point screen)=>new((int)Math.Round((screen.X-ox)/scale),(int)Math.Round((screen.Y-oy)/scale));
     public Point Center=>World(new(Width/2,Height/2));
     public GraphCanvas(){
-        Disposed+=(_,_)=>optionsMenu.Dispose();
+        Disposed+=(_,_)=>{optionsMenu.Dispose();OfficerMenu.Dispose();Officers.Dispose();};
+        Options[UnitKind.CityValue]=cities;
+        Options[UnitKind.IsTroop]=Options[UnitKind.TroopValue]=troops;
+        Options[UnitKind.TerrainValue]=Options[UnitKind.IsTerrain];
+        Options[UnitKind.WeatherValue]=Options[UnitKind.IsWeather];
         Dock=DockStyle.Fill;DoubleBuffered=true;ResizeRedraw=true;TabStop=true;
         BackColor=Color.FromArgb(27,27,29);SetStyle(ControlStyles.Selectable,true);
     }

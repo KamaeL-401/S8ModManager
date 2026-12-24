@@ -49,6 +49,7 @@ sealed partial class SceneAssets
                 var key=pair[1] switch{
                     "TexturePack_Parts2K_090_engiden"=>"engiden",
                     "TexturePack_Parts2K_000_cmn"=>"common",
+                    "TexturePack_Parts2K_910_map"=>"map",
                     "TexturePack_LangGlobal2K_090_engiden_txt_KR"=>"stamp",
                     "TexturePack_LangGlobal2K_000_cmn_txt_btn_dlg_KR"=>"buttons",
                     _=>null};
@@ -113,11 +114,11 @@ sealed partial class SceneAssets
     // TEXINFO stores four normalized corners and the page number per 104-byte entry.
     // Only decode blocks inside the selected controls, never the whole 4096² atlas.
     public Dictionary<string,Bitmap> LoadWindows(bool decoration=false){
-        var parts=LoadParts("engiden",decoration);
+        var parts=LoadParts("engiden",decoration?IsDecoration:IsWindow);
         if(decoration)return parts;
         foreach(var key in new[]{"common","stamp","buttons"}){
             try{
-                foreach(var pair in LoadParts(key,false))parts.Add(pair.Key,pair.Value);
+                foreach(var pair in LoadParts(key,IsWindow))parts.Add(pair.Key,pair.Value);
             }catch(Exception e)when(e is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or UnauthorizedAccessException){
                 System.Diagnostics.Debug.WriteLine(e.Message);
             }
@@ -140,7 +141,19 @@ sealed partial class SceneAssets
         return parts;
     }
 
-    Dictionary<string,Bitmap> LoadParts(string key,bool decoration){
+    internal Dictionary<string,Bitmap> LoadAbility()=>LoadParts("common",AbilitySheet.IsPart);
+
+    static bool IsDecoration(string name)=>name is "090_base_chapter_title" or "090_base_event_name" or "090_prt_decoration_line"
+            or "090_prt_btn_story_executable_0" or "090_prt_deco_shou" or "090_prt_base_question"
+        || name.StartsWith("090_prt_list_icon_0",StringComparison.Ordinal);
+    static bool IsWindow(string name)=>name is "090_prt_frame_paper_hole" or "090_prt_talk_okuri" or "090_base_event_name"
+        or "090_btn_fast_0" or "000_btn_auto_3" or "000_icon_auto_message_0" or "090_btn_skip_3" or "090_btn_skip_0" or "090_btn_log_0"
+        or "090_base_chapter_title" or "090_prt_base_question" or "090_prt_decoration_line"
+        or "090_prt_tassei_bg_5" or "090_prt_txt_tassei_0" or "090_prt_txt_tassei_1"
+        or "000_btn_hanyou_0" or "000_btn_hanyou_1" or "000_btn_hanyou_1_frame"
+        or "000_btn_dlg_base_0" or "000_btn_dlg_txt_next_0" or "000_win_dlg_xl_frame"
+        or "000_win_dlg_xl_pattern";
+    Dictionary<string,Bitmap> LoadParts(string key,Func<string,bool> wanted){
         Dictionary<string,Bitmap> parts=[];
         if(Resource(key+"-info") is not {} table || Resource(key) is not {} pack)return parts;
         Require(pack.AsSpan(0,8).SequenceEqual("GT1G0600"u8) && I(table,0)==(table.Length-4)/104,"연의전 UI 표 오류");
@@ -149,17 +162,7 @@ sealed partial class SceneAssets
         try{
             for(int p=4;p<=table.Length-104;p+=104){
                 string name=Encoding.ASCII.GetString(table,p,64).Split('\0')[0];
-                if(decoration){
-                    if(name is not ("090_base_chapter_title" or "090_base_event_name" or "090_prt_decoration_line"
-                        or "090_prt_btn_story_executable_0" or "090_prt_deco_shou" or "090_prt_base_question")
-                       && !name.StartsWith("090_prt_list_icon_0",StringComparison.Ordinal))continue;
-                }else if(name is not ("090_prt_frame_paper_hole" or "090_prt_talk_okuri" or "090_base_event_name"
-                    or "090_btn_fast_0" or "000_btn_auto_3" or "000_icon_auto_message_0" or "090_btn_skip_3" or "090_btn_skip_0" or "090_btn_log_0"
-                    or "090_base_chapter_title" or "090_prt_base_question" or "090_prt_decoration_line"
-                    or "090_prt_tassei_bg_5" or "090_prt_txt_tassei_0" or "090_prt_txt_tassei_1"
-                    or "000_btn_hanyou_0" or "000_btn_hanyou_1" or "000_btn_hanyou_1_frame"
-                    or "000_btn_dlg_base_0" or "000_btn_dlg_txt_next_0" or "000_win_dlg_xl_frame"
-                    or "000_win_dlg_xl_pattern"))continue;
+                if(!wanted(name))continue;
                 int page=I(table,p+64);
                 Require(page>=0 && page<count,"잘못된 연의전 UI 페이지");
                 int at=checked(start+I(pack,start+page*4));
@@ -221,9 +224,9 @@ sealed partial class SceneAssets
             try{Marshal.Copy(data,at+20,ptr.Scan0,w*h*4);}finally{bg.UnlockBits(ptr);}
             return bg;
         }
-        Require(data.AsSpan(0,8).SequenceEqual("GT1G0600"u8) && data[at+1] is 0x5b or 0x06 &&
+        Require(data.AsSpan(0,8).SequenceEqual("GT1G0600"u8) && data[at+1] is 0x5b or 0x08 or 0x06 &&
             w is >=4 and <=4096 && h is >=4 and <=4096,"지원하지 않는 장면 텍스처입니다.");
-        bool bc3=data[at+1]==0x5b;
+        bool bc3=data[at+1] is 0x5b or 0x08;
         int stride=bc3?16:8;
         Require(at+20+w*h/16*stride<=data.Length,"불완전한 텍스처입니다.");
         var rect=region??new Rectangle(0,0,w,h);

@@ -41,7 +41,8 @@ sealed partial class Editor : WindWindow
         report=ActionButton("파일 상태",93,Report);
         header.Controls.AddRange([ActionButton("연의전 편집",116,()=>OpenStories(AuthoringMode.Chronicles),true),
             ActionButton("이벤트 편집",116,()=>OpenStories(AuthoringMode.Events),true),
-            ActionButton("병종 편집",105,OpenSoldiers,true),ActionButton("장수 편집",105,OpenOfficers,true),ActionButton("모드 폴더",100,OpenMod),ActionButton("원작 파일",91,OpenFixed),
+            ActionButton("병종 편집",105,OpenSoldiers,true),ActionButton("장수 편집",105,OpenOfficers,true),
+            ActionButton("시나리오 편집",128,OpenScenarios,true),ActionButton("모드 폴더",100,OpenMod),ActionButton("원작 파일",91,OpenFixed),
             ActionButton("세이브 열기",113,OpenSave),export,ActionButton("백업 복원",95,Restore),report,ActionButton("에이전트",98,AgentSettings),apply]);
         Commands.Insert(0,("파일",menu=>{
             AddItem(menu,"모드 폴더 열기",OpenMod);AddItem(menu,"원작 파일 열기",OpenFixed);

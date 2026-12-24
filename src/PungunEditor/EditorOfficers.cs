@@ -20,22 +20,16 @@ sealed partial class Editor
     {
         protected override bool StartMaximized=>true;
         protected override Size LayoutSize=>new(1250,775);
-        static readonly (OfficerBook.Field Field,string[] Choices)[] Choices=[
-            (OfficerBook.Temper,["대담","저돌","온화","침착","나약"]),
-            (OfficerBook.Strategy,["소극","보통","호전","적극","사욕"]),
-            (OfficerBook.Greed,["무욕","보통","탐욕"]),
-            (OfficerBook.Fame,["무명","문명","무명·문명 중 높은 쪽 (본인과 비교)","악명","명성을 따지지 않음","무명·문명 중 높은 쪽 (일정 수치 이상)"])];
-        static readonly string[] Interests=["술","무구","서적","보물"];
         readonly OfficerBook book;
         readonly NodeSearchBox search=new(){AccessibleName="장수 이름 또는 번호 검색"};
         readonly ListBox list=new(){Dock=DockStyle.Fill,IntegralHeight=false};
         readonly CheckBox onlyChanged=new(){Text="변경한 장수만"};
         readonly Dictionary<OfficerBook.Field,NumericUpDown> numbers=[];
         readonly Dictionary<OfficerBook.Field,ComboBox> pickers=[];
-        readonly CheckBox[] interests=[..Interests.Select(name=>new CheckBox{Text=name,Dock=DockStyle.Fill})];
-        readonly LevelGrid tactics=new(OfficerBook.Tactics,3),skills=new(OfficerBook.Skills,3);
+        readonly CheckBox[] interests=[..OfficerBook.Interests.Select(name=>new CheckBox{Text=name,Dock=DockStyle.Fill})];
+        readonly AbilitySheet sheet;
         readonly PictureBox portrait=new(){SizeMode=PictureBoxSizeMode.Zoom};
-        readonly Label heading,room=SoldierWindow.Note("");
+        readonly Label heading;
         readonly Button reset;
         SceneAssets? assets;
         int[] visible=[];
@@ -64,7 +58,7 @@ sealed partial class Editor
                 Mark();
             });
             var body=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(10),ColumnCount=3,RowCount=1};
-            foreach(int width in new[]{19,36,45})body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,width));
+            foreach(int width in new[]{18,35,47})body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,width));
             body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             body.Controls.Add(SoldierWindow.Section("장수",(44,search.Framed(DockStyle.Fill)),(0,list),(36,onlyChanged)),0,0);
             body.Controls.Add(SoldierWindow.Section("공용 정보",(36,heading),(0,portrait),
@@ -75,12 +69,11 @@ sealed partial class Editor
                 (38,Row(Number(OfficerBook.Birth),Number(OfficerBook.Debut))),
                 (38,Row(Number(OfficerBook.Death),Number(OfficerBook.Portrait))),
                 (38,Row(Picker(0),Picker(1))),(38,Row(Picker(2),Row(interests))),(38,Picker(3)),(42,reset)),1,0);
-            body.Controls.Add(SoldierWindow.Section("전법과 특기",(26,SoldierWindow.Note("전법   ·   같은 단계를 다시 누르면 지웁니다")),(58,Half(tactics)),
-                (30,SoldierWindow.Note("특기")),(42,Half(skills)),(28,room)),2,0);
-            // 전법 12줄과 특기 8줄이 남는 높이를 나누어 쓴다.
-            var right=(TableLayoutPanel)body.GetControlFromPosition(2,0)!;
-            right.RowStyles[2]=new RowStyle(SizeType.Percent,60);
-            right.RowStyles[4]=new RowStyle(SizeType.Percent,40);
+            sheet=new AbilitySheet(book){Dock=DockStyle.Fill,Margin=new Padding(6),Ratio=()=>LayoutRatio,
+                Palette=()=>(Ink,Gray,Shade(0x4A4F57,0xC4CCD4),Shade(0x8FC1F2,0x2F6FA8),PanelColor)};
+            sheet.Edit+=Mark;
+            sheet.Refused+=Warn;
+            body.Controls.Add(sheet,2,0);
 
             var footer=new Panel{Dock=DockStyle.Bottom,Height=58,Padding=new Padding(18,6,18,10)};
             var save=ActionButton("장수 정보 저장",156,SaveBook,true);
@@ -90,15 +83,6 @@ sealed partial class Editor
             footer.Controls.AddRange([SoldierWindow.Note("모든 시나리오의 새 게임에 적용됩니다. 진행 중인 세이브는 바뀌지 않습니다. 게임을 종료한 뒤 저장하세요."),close,save]);
             Controls.AddRange([body,footer]);
 
-            foreach(var (sheet,kind) in new[]{(tactics,1),(skills,2)})
-            {
-                sheet.Palette=()=>(Ink,Gray,Shade(0x6A7480,0x9AA9B8),Shade(0x4F9BE8,0x2F7FB8),Warm,PanelColor);
-                sheet.LevelPicked+=(index,level)=>{
-                    try{book.SetLevel(id,kind,index+1,level);}catch(InvalidDataException x){Warn(x.Message);}
-                    BindLevels();
-                    Mark();
-                };
-            }
             for(int i=0;i<interests.Length;i++)
             {
                 int bit=1<<i;
@@ -126,9 +110,9 @@ sealed partial class Editor
             id=book.Ids[0];
             Filter();
             Bind();
+            if(assets!=null)Shown+=async(_,_)=>await LoadPictures(assets);
         }
 
-        static Panel Half(Control input){var panel=new Panel();input.Dock=DockStyle.Fill;panel.Controls.Add(input);return panel;}
         static TableLayoutPanel Row(params Control[] parts)
         {
             var row=new TableLayoutPanel{RowCount=1,ColumnCount=parts.Length};
@@ -157,7 +141,7 @@ sealed partial class Editor
 
         Control Picker(int index)
         {
-            var (field,choices)=Choices[index];
+            var (field,choices)=OfficerBook.Choices[index];
             var input=new WindCombo{DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName=field.Name};
             input.Items.AddRange(choices);
             pickers[field]=input;
@@ -214,17 +198,20 @@ sealed partial class Editor
             }
             for(int i=0;i<interests.Length;i++)interests[i].Checked=(book.Get(id,OfficerBook.Interest)&1<<i)!=0;
             binding=false;
-            BindLevels();
+            sheet.Bind(id);
             ShowPortrait();
             reset.Enabled=book.Changed(id);
         }
 
-        void BindLevels()
+        // 공용 그림 묶음이 커서 창을 먼저 띄우고 뒤에서 읽는다.
+        async Task LoadPictures(SceneAssets source)
         {
-            int[] Read(int kind,int count,Func<int,int,int,int> level)=>[..Enumerable.Range(1,count).Select(n=>level(id,kind,n))];
-            tactics.Bind(Read(1,OfficerBook.Tactics.Length,book.Level),Read(1,OfficerBook.Tactics.Length,book.InitialLevel));
-            skills.Bind(Read(2,OfficerBook.Skills.Length,book.Level),Read(2,OfficerBook.Skills.Length,book.InitialLevel));
-            room.Text=$"공용 습득 목록   ·   {book.Free:N0}줄 더 추가할 수 있습니다";
+            try{
+                var pictures=await Task.Run(source.LoadAbility);
+                if(!IsDisposed){sheet.Use(pictures);return;}
+                foreach(var picture in pictures.Values)picture.Dispose();
+            }catch(Exception x)when(x is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException)
+            {System.Diagnostics.Debug.WriteLine(x);}
         }
 
         void ShowPortrait()
@@ -263,7 +250,7 @@ sealed partial class Editor
         internal void ToggleChanged(){onlyChanged.Checked=!onlyChanged.Checked;Application.DoEvents();}
         internal void PickLevels(int count)
         {
-            for(int i=0;i<count;i++){book.SetLevel(id,1,i+1,book.Level(id,1,i+1)%3+1);BindLevels();Mark();Application.DoEvents();}
+            for(int i=0;i<count;i++){book.SetLevel(id,1,i+1,book.Level(id,1,i+1)%3+1);sheet.Bind(id);Mark();Application.DoEvents();}
         }
         internal void DiscardAll(){foreach(int changed in book.ChangedIds())book.Reset(changed);}
         internal void Test(string capture)
@@ -277,26 +264,50 @@ sealed partial class Editor
             foreach(Control part in numbers.Values.Cast<Control>().Concat(pickers.Values).Select(input=>input.Parent!).Concat(interests))
                 Require(part.Bottom<=part.Parent!.ClientSize.Height,"항목 이름이 줄 밖으로 밀림");
             numbers[OfficerBook.Abilities[1]].Value=98;
-            void Click(LevelGrid sheet,int index,int level)
-            {
-                var pip=sheet.Pip(index,level);
-                Require(pip.Width>=6 && sheet.Cell(index).Contains(pip),"단계 칸 크기");
-                typeof(Control).GetMethod("OnMouseDown",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!
-                    .Invoke(sheet,[new MouseEventArgs(MouseButtons.Left,1,pip.X+pip.Width/2,pip.Y+pip.Height/2,0)]);
-            }
-            Click(tactics,34,2);
+            for(var wait=System.Diagnostics.Stopwatch.StartNew();!sheet.HasPictures && wait.ElapsedMilliseconds<10000;Application.DoEvents())Thread.Sleep(5);
+            Require(sheet.HasPictures,"게임 그림 읽기");
+            Point Middle(Rectangle at)=>new(at.X+at.Width/2,at.Y+at.Height/2);
+            for(int cell=0;cell<AbilitySheet.TraitCell(3);cell++)
+                Require(sheet.ClientRectangle.Contains(sheet.Cell(cell)) && sheet.Cell(cell).Contains(sheet.BadgeOf(cell)),"명판이 칸 밖으로 나감");
+            sheet.Press(Middle(sheet.Lamp(34,2)));
             Require(book.Level(147,1,35)==2,"전법 추가");
-            Click(tactics,0,3);
+            sheet.Press(Middle(sheet.Lamp(0,3)));
             Require(book.Level(147,1,1)==0,"전법 지우기");
-            Click(skills,0,1);
-            Require(book.Level(147,2,1)==1 && ((string)list.SelectedItem!).StartsWith('●'),"특기 추가와 변경 표시");
+            int craft=AbilitySheet.SkillCell(6);
+            Point Name(int cell)=>new(sheet.BadgeOf(cell).X+sheet.BadgeOf(cell).Width/2,sheet.BadgeOf(cell).Y+sheet.BadgeOf(cell).Height/3);
+            for(int level=1;level<=4;level++){sheet.Press(Name(craft));Require(book.Level(147,2,6)==level%4,"명판으로 단계 올리기");}
+            sheet.Press(Name(craft));sheet.Press(Name(craft));sheet.Press(Name(craft),MouseButtons.Right);
+            Require(book.Level(147,2,6)==1 && ((string)list.SelectedItem!).StartsWith('●'),"오른쪽 단추로 내리기와 변경 표시");
+            Require(book.TraitsOf(147) is [2,70] && book.TraitName(2)=="의협" && book.TraitName(70)=="거만" && book.TraitHelp(2).Length>0,"관우 기재");
+            int[] Traits()=>book.TraitsOf(147);
+            sheet.Press(Middle(sheet.BadgeOf(AbilitySheet.TraitCell(2))));
+            Application.DoEvents();
+            using(var popup=new Bitmap(sheet.Picker.Width,sheet.Picker.Height)){sheet.Picker.DrawToBitmap(popup,new(Point.Empty,popup.Size));popup.Save(Path.ChangeExtension(capture,".picker.png"));}
+            sheet.Picker.Search("의협");sheet.Picker.Accept();
+            Require(Traits() is [2,70],"이미 가진 기재 막기");
+            sheet.Picker.Search("천하무쌍");
+            Require(sheet.Picker.Found is [27],"기재 검색");
+            sheet.Picker.Accept();
+            Require(Traits() is [2,70,27],"기재 넣기");
+            sheet.Press(Middle(sheet.BadgeOf(AbilitySheet.TraitCell(1))),MouseButtons.Right);
+            Require(Traits() is [2,27],"기재 빼면 앞으로 당기기");
+            sheet.Press(Middle(sheet.BadgeOf(AbilitySheet.TraitCell(2))));
+            sheet.Picker.Search("거만");sheet.Picker.Accept();
+            Require(Traits() is [2,27,70],"빈 칸에 다시 넣기");
+            sheet.Hover(Middle(sheet.BadgeOf(AbilitySheet.TraitCell(1))));
             onlyChanged.Checked=true;
             Require(visible is [147],"변경한 장수만");
             onlyChanged.Checked=false;
             Application.DoEvents();
             using(var image=new Bitmap(Width,Height)){DrawToBitmap(image,ClientRectangle);image.Save(capture);}
+            WindowState=FormWindowState.Normal;
+            Size=MinimumSize;
+            Application.DoEvents();
+            for(int cell=0;cell<AbilitySheet.TraitCell(3);cell++)
+                Require(sheet.ClientRectangle.Contains(sheet.Cell(cell)) && sheet.Cell(cell).Contains(sheet.BadgeOf(cell)),"작은 창에서 명판이 칸 밖으로 나감");
+            using(var image=new Bitmap(Width,Height)){DrawToBitmap(image,ClientRectangle);image.Save(Path.ChangeExtension(capture,".small.png"));}
             reset.PerformClick();
-            Require(!book.Changed(147) && numbers[OfficerBook.Abilities[1]].Value==97 && !reset.Enabled,"되돌리기");
+            Require(!book.Changed(147) && numbers[OfficerBook.Abilities[1]].Value==97 && book.TraitsOf(147) is [2,70] && !reset.Enabled,"되돌리기");
         }
 #endif
     }

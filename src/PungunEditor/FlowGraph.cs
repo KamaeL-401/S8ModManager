@@ -11,13 +11,20 @@ enum UnitKind {
     ReturnBool,StartingUses,NoChange,ShowLine,UnitMorale,CityName,
     DistrictSentiment=107,InspectionCost=108,Heal=315,RestoreSoldiers=316,AddMorale=317,
     PlayerInfo=400,OfficerInfo,LookupOfficer,CityInfo,LookupCity,TraitInfo,DomesticInfo,UnitInfo,
-    BattleInfo,OtherInfo,OtherOfficer,FieldUnit,ChangeOfficer,ChangeCity,TextLiteral
+    BattleInfo,OtherInfo,OtherOfficer,FieldUnit,ChangeOfficer,ChangeCity,TextLiteral,
+    CityValue,FacilityValue,SiteValue,PositionValue,TroopValue,TerrainValue,WeatherValue,Decimal,Toggle,
+    NumberToBool,BoolToNumber,Floor,Ceiling,Round,NumberToText,OfficerValue
 }
 record UnitSpec(string Group,string Name,string Inputs,string Outputs,string Expression=""){
     public override string ToString()=>Group+"    "+Name;
 }
 sealed record FlowUnit(int Id,UnitKind Kind,int X,int Y,int A=0,int B=0){
     public int Mask {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public decimal Real {get;init;}
+    [JsonIgnore] public bool Constant=>Kind is UnitKind.Number or UnitKind.Decimal or UnitKind.OfficerValue;
+    public string ValueText(int pin)=>Kind==UnitKind.Decimal?
+        Real.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture):
+        ValueAt(pin).ToString(System.Globalization.CultureInfo.InvariantCulture);
     public bool Checked(int i)=>(Mask&(1<<i))!=0;
     [JsonIgnore] public UnitKind[]? Choices=>FlowGraph.QueryFields(Kind);
     [JsonIgnore] public bool Changes=>Kind is UnitKind.ChangeOfficer or UnitKind.ChangeCity;
@@ -31,7 +38,7 @@ sealed record FlowUnit(int Id,UnitKind Kind,int X,int Y,int A=0,int B=0){
         return Changes?name.Replace("도시 ","").Replace(" 지정",""):name;
     }
     public string InputLabel(int i){
-        if(Kind==UnitKind.Number)return "상수";
+        if(Constant)return Spec.Name;
         if(Spec.Inputs[i]=='f')return "실행";
         if(Spec.Inputs[i]=='s')return "대사";
         if(Changes)return FieldName(i-1);
@@ -50,12 +57,13 @@ sealed record FlowUnit(int Id,UnitKind Kind,int X,int Y,int A=0,int B=0){
             UnitKind.Divide or UnitKind.Modulo=>i==0?"나눌 수":"나누는 수",
             UnitKind.Percent=>i==0?"기준값":"비율(%)",
             UnitKind.Power=>i==0?"밑":"지수",
-            UnitKind.Negate=>"원래 값",
+            UnitKind.Negate or UnitKind.Floor or UnitKind.Ceiling or UnitKind.Round=>"원래 값",
+            UnitKind.NumberToBool or UnitKind.NumberToText=>"숫자",
             UnitKind.Min or UnitKind.Max=>i==0?"후보 1":"후보 2",
             UnitKind.AtLeast or UnitKind.AtMost or UnitKind.Equal or UnitKind.NotEqual or
                 UnitKind.Less or UnitKind.Greater=>i==0?"대상값":"비교값",
             UnitKind.And or UnitKind.Or=>i==0?"조건 1":"조건 2",
-            UnitKind.Not or UnitKind.While or UnitKind.Branch=>"조건",
+            UnitKind.Not or UnitKind.While or UnitKind.Branch or UnitKind.BoolToNumber=>"조건",
             UnitKind.Repeat=>"종료 조건",
             _=>Spec.Name
         };
@@ -110,6 +118,22 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
         [UnitKind.Enemies]=new("전투","적군 수","","n","e.enemies"),
         [UnitKind.Officer]=new("기재","무장 번호","","n","officer.id"),
         [UnitKind.Number]=new("숫자","상수","","n"),
+        [UnitKind.Decimal]=new("숫자","소수 상수","","n"),
+        [UnitKind.OfficerValue]=new("이름","무장","","n"),
+        [UnitKind.CityValue]=new("이름","도시","","n","{0}"),
+        [UnitKind.FacilityValue]=new("이름","시설","","n","{0}"),
+        [UnitKind.SiteValue]=new("이름","견문 장소","","n","{0}"),
+        [UnitKind.PositionValue]=new("이름","무장 순번","","n","{0}"),
+        [UnitKind.TroopValue]=new("이름","병종","","n","{0}"),
+        [UnitKind.TerrainValue]=new("이름","지형","","n","{0}"),
+        [UnitKind.WeatherValue]=new("이름","날씨","","n","{0}"),
+        [UnitKind.Toggle]=new("논리","참 · 거짓","","b"),
+        [UnitKind.NumberToBool]=new("변환","숫자를 논리로","n","b","{0} ~= 0"),
+        [UnitKind.BoolToNumber]=new("변환","논리를 숫자로","b","n","{0} and 1 or 0"),
+        [UnitKind.Floor]=new("변환","정수로 · 내림","n","n","math.floor({0})"),
+        [UnitKind.Ceiling]=new("변환","정수로 · 올림","n","n","math.ceil({0})"),
+        [UnitKind.Round]=new("변환","정수로 · 반올림","n","n","math.floor({0} + 0.5)"),
+        [UnitKind.NumberToText]=new("변환","숫자를 글로","n","s","tostring(math.floor({0} * 1000 + 0.5) / 1000)"),
         [UnitKind.Add]=new("계산","더하기  +","nn","n","{0} + {1}"),
         [UnitKind.Subtract]=new("계산","빼기  −","nn","n","{0} - {1}"),
         [UnitKind.Multiply]=new("계산","곱하기  ×","nn","n","{0} * {1}"),
@@ -159,6 +183,22 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
         UnitKind.Capacity=>"현재 부대가 보유할 수 있는 최대 병력입니다.",
         UnitKind.Defending=>"수비 측으로 참전한 부대이면 참입니다.",
         UnitKind.Number=>"직접 입력한 고정 숫자를 출력합니다.",
+        UnitKind.Decimal=>"소수점 셋째 자리까지 입력합니다. 게임에 반영되는 최종 수치는 내림합니다.",
+        UnitKind.OfficerValue=>"초상화와 이름으로 고른 무장의 번호를 출력합니다. 무장 번호와 비교하거나 무장 조회에 연결하세요.",
+        UnitKind.CityValue=>"고른 도시의 번호를 출력합니다. 도시 조회에 연결하거나 도시 번호와 비교하세요.",
+        UnitKind.FacilityValue=>"고른 시설의 번호를 출력합니다. 시설 민심에 연결하세요.",
+        UnitKind.SiteValue=>"고른 견문 장소의 번호를 출력합니다. 견문 비용에 연결하거나 견문 번호와 비교하세요.",
+        UnitKind.PositionValue=>"대장, 부장1, 부장2의 순번을 출력합니다. 상대 무장에 연결하세요.",
+        UnitKind.TroopValue=>"고른 병종의 번호를 출력합니다. 상대 부대의 병종과 비교할 때 사용하세요.",
+        UnitKind.TerrainValue=>"고른 지형의 번호를 출력합니다. 상대 지형이나 목적지 지형과 비교하세요.",
+        UnitKind.WeatherValue=>"고른 날씨의 번호를 출력합니다. 전투의 날씨와 비교하세요.",
+        UnitKind.NumberToBool=>"0이면 거짓, 그 외에는 참입니다.",
+        UnitKind.BoolToNumber=>"참이면 1, 거짓이면 0입니다. 보정값에 곱하면 조건이 맞을 때만 적용할 수 있습니다.",
+        UnitKind.Floor=>"입력값을 넘지 않는 가장 큰 정수로 바꿉니다. -2.5는 -3입니다.",
+        UnitKind.Ceiling=>"입력값보다 작지 않은 가장 작은 정수로 바꿉니다. -2.5는 -2입니다.",
+        UnitKind.Round=>"가장 가까운 정수로 바꿉니다. 정확히 절반이면 큰 쪽을 고릅니다. 2.5는 3, -2.5는 -2입니다.",
+        UnitKind.NumberToText=>"숫자를 소수점 셋째 자리까지 글로 바꿔 대사 단자에 연결합니다.",
+        UnitKind.Toggle=>"칸을 누를 때마다 참과 거짓이 바뀝니다.",
         UnitKind.IsTroop=>"목록에서 고른 병종과 현재 부대의 병종이 같으면 참입니다.",
         UnitKind.IsTerrain=>"부대가 서 있는 칸이 선택한 지형이면 참입니다.",
         UnitKind.IsWeather=>"현재 전장 날씨가 선택한 날씨와 같으면 참입니다.",
@@ -200,6 +240,8 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
            Units.Any(n=>n.Id<=0||!Library.ContainsKey(n.Kind)||Math.Abs((long)n.X)>100000||Math.Abs((long)n.Y)>100000||
              n.Kind==UnitKind.Event&&(uint)n.A>=Moments.Length||n.Choices is {} choices&&(uint)n.Mask>>choices.Length!=0))
             throw new InvalidDataException("노드 종류, 위치 또는 시작점이 잘못되었습니다.");
+        if(Units.Any(n=>Math.Abs(n.Real)>1000000||decimal.Round(n.Real,3)!=n.Real))
+            throw new InvalidDataException("소수 상수는 -1000000부터 1000000까지, 소수점 셋째 자리까지 입력하세요.");
         HashSet<(int,int)> occupied=[],flow=[];
         var degrees=Units.ToDictionary(u=>u.Id,_=>0);
         foreach(var w in Wires){
@@ -269,8 +311,9 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
                 UnitKind.Amount=>moment.Mode!=Result.Line,
                 UnitKind.Morale or UnitKind.Soldiers or UnitKind.Capacity or UnitKind.Defending=>moment.Battle||moment.Turn,
                 UnitKind.Param or UnitKind.IsTroop or UnitKind.IsTerrain or UnitKind.IsWeather or UnitKind.Troop or
-                    UnitKind.Terrain or UnitKind.Weather or UnitKind.Allies or UnitKind.Enemies=>moment.Battle,
-                UnitKind.TextLiteral=>moment.Turn||Speech,
+                    UnitKind.Terrain or UnitKind.Weather or UnitKind.Allies or UnitKind.Enemies or
+                    UnitKind.PositionValue or UnitKind.TroopValue or UnitKind.TerrainValue or UnitKind.WeatherValue=>moment.Battle,
+                UnitKind.TextLiteral or UnitKind.NumberToText=>moment.Turn||Speech,
                 UnitKind.ShowLine or UnitKind.UnitMorale=>moment.Turn,
                 UnitKind.ReturnBool=>moment.Mode is Result.Allow or Result.Block or Result.Burn,
                 UnitKind.StartingUses=>moment.Mode==Result.Uses,
@@ -294,6 +337,9 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
         if(loops)locals.Add("    local budget, iteration = 256, 0");
         if(Units.Any(n=>n.Kind is UnitKind.Set or UnitKind.Accumulate or UnitKind.Read))locals.Add("    local total = 0");
         HashSet<string> dynamicValues=[],emitted=[];
+        // 무장·도시 지정, 회복량, 월 변경은 정수가 아니면 게임에서 효과가 취소된다.
+        bool fractional=Units.Any(n=>n.Kind==UnitKind.Decimal);
+        string Whole(string value)=>fractional?$"math.floor({value})":value;
         static string Key(Wire w)=>$"v{w.From}_{w.Output}";
         string Input(FlowUnit node,int index){
             var wire=Wires.Find(w=>w.To==node.Id&&w.Input==index);
@@ -309,11 +355,13 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
             string key=Key(wire);
             if(emitted.Add(key)){
                 if(src.Choices is {} choices)src=src with{Kind=choices[wire.Output]};
-                string formula=src.Kind is UnitKind.IsTroop or UnitKind.IsTerrain or UnitKind.IsWeather?
+                string formula=src.Kind is UnitKind.IsTroop or UnitKind.IsTerrain or UnitKind.IsWeather or
+                    >=UnitKind.CityValue and <=UnitKind.WeatherValue?
                     string.Format(System.Globalization.CultureInfo.InvariantCulture,src.Spec.Expression,src.A):
                     src.Kind==UnitKind.TextLiteral?"\""+Quote(src.Line!)+"\"":
                     src.Kind==UnitKind.CityName?"e.city.name == \""+Quote(src.Line??"")+"\"":
-                    src.Kind==UnitKind.Number?src.A.ToString(System.Globalization.CultureInfo.InvariantCulture):
+                    src.Kind==UnitKind.Toggle?(src.A!=0?"true":"false"):
+                    src.Constant?src.ValueText(0):
                     string.Format(src.Spec.Expression,Enumerable.Range(0,src.Spec.Inputs.Length).Select(i=>(object)Input(src,i)).ToArray());
                 if(moment.Turn&&src.Kind is (UnitKind.Morale or UnitKind.Soldiers or UnitKind.Capacity or UnitKind.Defending))
                     formula="unit."+formula[2..];
@@ -322,7 +370,9 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
                     locals.Add($"    local function {key}() return {formula} end");
                 }else locals.Add($"    local {key} = {formula}");
             }
-            return dynamicValues.Contains(key)?key+"()":key;
+            string value=dynamicValues.Contains(key)?key+"()":key;
+            bool whole=node.Spec.Inputs[index]=='n'&&((int)node.Kind>=100&&node.Kind<UnitKind.TextLiteral||node.Kind==UnitKind.UnitMorale);
+            return whole?Whole(value):value;
         }
         string Route(int from,int output,string pad,int depth=0){
             var wire=Wires.Find(w=>w.From==from&&w.Output==output);
@@ -356,6 +406,7 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
                 return pad+string.Join(", ",targets)+" = "+string.Join(", ",values)+"\n"+Route(node.Id,0,pad,depth);
             }
             string val=Input(node,1);
+            if(node.Kind==UnitKind.Return&&(moment.Mode==Result.Area||moment.Handler=="inspection_cost"))val=Whole(val);
             if(node.Kind==UnitKind.StartingUses)return pad+"return "+val+", true\n";
             if(node.Kind is UnitKind.Return or UnitKind.ReturnBool){
                 string speech=Speech&&line!="nil"?", "+line+

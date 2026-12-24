@@ -6,8 +6,8 @@ sealed partial class GraphCanvas
 {
     static readonly Color Lime=Color.FromArgb(182,238,105);
     static Rectangle TextBoxArea(FlowUnit n)=>new(n.X+8,n.Y+55,NodeWidth(n.Kind)-32,22);
-    Rectangle InputBox(FlowUnit u,int i)=>u.Changes?new(u.X+97,SocketAt(u,false,i).Y-10,59,20):new(u.X+(u.Kind==UnitKind.DistrictSentiment?56:NodeWidth(u.Kind)==162?64:83),u.Y+56+28*i,InputOptions(u.Kind,i)!=null?92:54,20);
-    bool Editable(FlowUnit u,int i)=>u.Kind==UnitKind.Number||
+    Rectangle InputBox(FlowUnit u,int i)=>u.Kind==UnitKind.OfficerValue?new(u.X+9,u.Y+56,118,20):u.Changes?new(u.X+97,SocketAt(u,false,i).Y-10,59,20):new(u.X+(u.Kind==UnitKind.DistrictSentiment?56:NodeWidth(u.Kind)==162?64:83),u.Y+56+28*i,InputOptions(u.Kind,i)!=null?92:54,20);
+    bool Editable(FlowUnit u,int i)=>u.Constant||
         !HiddenReturn(u,i)&&u.Spec.Inputs[i]=='n'&&!Graph.Wires.Any(w=>w.To==u.Id&&w.Input==i);
     readonly ContextMenuStrip optionsMenu=new(){ShowImageMargin=false};
     bool Inline(FlowUnit n,Point p){
@@ -39,16 +39,23 @@ sealed partial class GraphCanvas
             }
             menu.Show(Cursor.Position);
         }
-        if(Options.TryGetValue(n.Kind,out var choices)&&p.Y>n.Y+48){
+        if(n.Kind==UnitKind.Toggle&&new Rectangle(n.X+9,n.Y+55,118,22).Contains(p)){
+            Selected=n.Id;Replace(n with{A=n.A!=0?0:1});return true;
+        }
+        if(n.Kind!=UnitKind.Toggle&&Options.TryGetValue(n.Kind,out var choices)&&p.Y>n.Y+48){
             Pick(choices,-1);return true;
         }
-        for(int i=0;i<(n.Kind==UnitKind.Number?1:n.Spec.Inputs.Length);i++){
+        for(int i=0;i<(n.Constant?1:n.Spec.Inputs.Length);i++){
             if(!n.HasPin(false,i)||!Editable(n,i))continue;
             var rect=InputBox(n,i);
             if(!rect.Contains(p))continue;
+            if(PicksOfficer(n.Kind,i)&&InputOptions(n.Kind,i)!=null){
+                Selected=n.Id;Updated(false);Invalidate();
+                PickOfficer(n.Id,new((int)(ox+rect.X*scale),(int)(oy+rect.Bottom*scale)));return true;
+            }
             if(InputOptions(n.Kind,i) is {} options){Pick(options,i);return true;}
             int index=i;
-            var edit=new TextBox{Text=n.ValueAt(i).ToString(),BackColor=Color.FromArgb(30,30,31),ForeColor=Color.White,
+            var edit=new TextBox{Text=n.ValueText(i),BackColor=Color.FromArgb(30,30,31),ForeColor=Color.White,
                 BorderStyle=BorderStyle.FixedSingle,TextAlign=HorizontalAlignment.Center,Width=Math.Max(68,(int)(rect.Width*scale)),
                 Location=new((int)(ox+rect.X*scale),(int)(oy+rect.Y*scale))};
             Selected=n.Id;Updated(false);Invalidate();
@@ -59,7 +66,12 @@ sealed partial class GraphCanvas
             };
             edit.LostFocus+=(_,_)=>{
                 if(!cancel){
-                    if(int.TryParse(edit.Text,out int v))Replace(n.WithValue(index,v));
+                    if(n.Kind==UnitKind.Decimal){
+                        if(decimal.TryParse(edit.Text,System.Globalization.NumberStyles.AllowLeadingSign|System.Globalization.NumberStyles.AllowDecimalPoint,
+                            System.Globalization.CultureInfo.InvariantCulture,out decimal real)&&Math.Abs(real)<=1000000)
+                            Replace(n with{Real=decimal.Round(real,3,MidpointRounding.AwayFromZero)});
+                        else Notice("-1000000부터 1000000까지의 숫자를 입력하세요.");
+                    }else if(int.TryParse(edit.Text,out int v))Replace(n.WithValue(index,v));
                     else Notice("정수를 입력하세요.");
                 }
                 edit.Dispose();
@@ -101,7 +113,7 @@ sealed partial class GraphCanvas
             case UnitKind.Value:case UnitKind.Param:
                 Line(new(2,7),new(13,1),new(25,7),new(25,20),new(13,26),new(2,20),new(2,7),new(13,13),new(25,7));
                 g.DrawLine(pen,13,13,13,26);break;
-            case UnitKind.Number:g.FillEllipse(pen.Brush,3,3,22,22);break;
+            case UnitKind.Number:case UnitKind.Decimal:g.FillEllipse(pen.Brush,3,3,22,22);break;
             case UnitKind.AtLeast:case UnitKind.AtMost:case UnitKind.Less:case UnitKind.Greater:
                 bool gt=node.Kind is UnitKind.AtLeast or UnitKind.Greater;
                 Line(new(gt?4:23,4),new(gt?23:4,12),new(gt?4:23,20));
@@ -112,7 +124,7 @@ sealed partial class GraphCanvas
                 }else{
                     using var icon=new Font("Segoe UI",21,FontStyle.Bold,GraphicsUnit.Pixel);
                     g.DrawString(node.Kind switch{UnitKind.Add=>"+",UnitKind.Subtract=>"−",UnitKind.Multiply=>"×",
-                        UnitKind.Divide=>"÷",UnitKind.Percent=>"%",UnitKind.And=>"&",UnitKind.Or=>"∨",UnitKind.Not=>"!",UnitKind.Modulo=>"%",UnitKind.Power=>"^",UnitKind.NotEqual=>"≠",UnitKind.For or UnitKind.While or UnitKind.Repeat=>"↻",UnitKind.Equal=>"=",_=>"ƒ"},icon,pen.Brush,2,0);
+                        UnitKind.Divide=>"÷",UnitKind.Percent=>"%",UnitKind.And=>"&",UnitKind.Or=>"∨",UnitKind.Not=>"!",UnitKind.Modulo=>"%",UnitKind.Power=>"^",UnitKind.NotEqual=>"≠",UnitKind.For or UnitKind.While or UnitKind.Repeat=>"↻",UnitKind.Equal=>"=",UnitKind.Toggle=>"⇄",>=UnitKind.NumberToBool and <=UnitKind.NumberToText=>"→",>=UnitKind.CityValue and <=UnitKind.WeatherValue or UnitKind.OfficerValue=>"#",_=>"ƒ"},icon,pen.Brush,2,0);
                 }
                 break;
         }
@@ -167,10 +179,12 @@ sealed partial class GraphCanvas
             Symbol(g,n,x+10,y+12);
             g.DrawString(spec.Group,small,dim,x+44,y+6);
             g.DrawString(spec.Name,title,Brushes.White,x+43,y+21);
+            if(PicksOfficer(n.Kind,0)&&Editable(n,0)&&Officers.Portrait(n.A) is {} face)
+                g.DrawImage(face,x+width-48,y+4,44,44);
             if(Options.TryGetValue(n.Kind,out var choices)){
                 g.FillRectangle(field,x+9,y+55,118,22);
                 g.DrawString(choices.GetValueOrDefault(n.A,"미설치 "+n.A),normal,Brushes.White,new RectangleF(x+13,y+57,99,20));
-                g.FillPolygon(dim,new Point[]{new(x+111,y+64),new(x+120,y+64),new(x+115,y+69)});
+                if(n.Kind!=UnitKind.Toggle)g.FillPolygon(dim,new Point[]{new(x+111,y+64),new(x+120,y+64),new(x+115,y+69)});
             }
             if(n.Choices!=null){
                 int top=QueryTop(n);
@@ -210,7 +224,7 @@ sealed partial class GraphCanvas
                         g.FillEllipse(connected?brush:field,pt.X-5,pt.Y-5,10,10);g.DrawEllipse(outline,pt.X-5,pt.Y-5,10,10);
                         if(!n.Changes)g.FillEllipse(brush,(output?x+width-17:x+8),pt.Y-4,8,8);
                     }
-                    if(type=='s'){
+                    if(type=='s'&&n.Kind!=UnitKind.NumberToText){
                         var area=output?TextBoxArea(n):new Rectangle(x+22,pt.Y-11,width-30,22);
                         if(output)g.FillRectangle(field,area);
                         string text=!output&&connected?"대사 · 연결됨":string.IsNullOrWhiteSpace(n.Line)?(output?"대사 입력":"대사"):n.Line;
@@ -221,22 +235,24 @@ sealed partial class GraphCanvas
                     if(output&&n.Choices!=null)continue;
                     string label=n.Changes?(i==0?"실행":""):output?n.Kind switch{
                         UnitKind.For or UnitKind.While or UnitKind.Repeat=>i==0?"본문":"완료",
-                        UnitKind.Branch=>i==0?"참":"거짓",UnitKind.Number or UnitKind.Event or UnitKind.IsWeather or UnitKind.IsTroop or UnitKind.IsTerrain=>"",
-                        _=>type=='b'?"판정":type=='n'?"값":"실행"
+                        UnitKind.Branch=>i==0?"참":"거짓",UnitKind.Number or UnitKind.Decimal or UnitKind.OfficerValue or UnitKind.NumberToBool=>"",
+                        _ when Options.ContainsKey(n.Kind)=>"",
+                        _=>type=='b'?"판정":type=='n'?"값":type=='s'?"글":"실행"
                     }:n.InputLabel(i);
                     g.DrawString(label,normal,dim,output?x+width-24-g.MeasureString(label,normal).Width:x+22,pt.Y-9);
                     if(n.Changes&&i>0&&connected)
                         g.DrawString("연결됨",small,dim,InputBox(n,i),center);
-                    if((!output||n.Kind==UnitKind.Number)&&Editable(n,i)){
+                    if((!output||n.Constant)&&Editable(n,i)){
                         var box=InputBox(n,i);
                         g.FillRectangle(field,box);g.DrawRectangle(edge,box);
                         if(InputOptions(n.Kind,i) is {} names){
                             int value=n.ValueAt(i);
                             string choice=names.GetValueOrDefault(value,value==0?"선택":$"번호 {value}");
+                            if(PicksOfficer(n.Kind,i)&&names.ContainsKey(value))choice+=$" {value}";
                             g.DrawString(choice,normal,Brushes.White,new Rectangle(box.X,box.Y,box.Width-14,box.Height),center);
                             int right=box.Right-9,mid=box.Top+9;
                             g.FillPolygon(dim,new Point[]{new(right-4,mid-2),new(right+4,mid-2),new(right,mid+3)});
-                        }else g.DrawString(n.ValueAt(i).ToString(),normal,Brushes.White,box,center);
+                        }else g.DrawString(n.ValueText(i),normal,Brushes.White,box,center);
                     }
                 }
             }

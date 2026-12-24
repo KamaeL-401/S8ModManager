@@ -32,11 +32,12 @@ sealed partial record FlowGraph
         Query(UnitKind.ChangeCity,"도시 변경",Range(260,14));
     }
     public static IEnumerable<KeyValuePair<UnitKind,UnitSpec>> MenuEntries=>
-        Library.Where(p=>p.Key!=UnitKind.Event&&!LegacyFields.ContainsKey(p.Key));
+        Library.Where(p=>p.Key is not (UnitKind.Event or UnitKind.True or UnitKind.False)&&!LegacyFields.ContainsKey(p.Key));
     public static UnitKind[]? QueryFields(UnitKind kind)=>Queries.GetValueOrDefault(kind);
     public bool Matches(UnitKind kind,string search){
         if(!Available(kind))return false;
         string text=Library[kind].ToString();
+        if(text.Contains("무장"))text+=" 장수";
         if(Queries.TryGetValue(kind,out var fields))
             text+=" "+string.Join(" ",fields.Where(Available).Select(f=>Library[f].Name));
         return search.Split(' ',StringSplitOptions.RemoveEmptyEntries).All(word=>text.Contains(word,StringComparison.OrdinalIgnoreCase));

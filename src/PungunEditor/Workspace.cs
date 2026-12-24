@@ -129,25 +129,33 @@ static class Transactions
         try{return action();}
         finally{gate.ReleaseMutex();}
     }
-    internal static string DeleteStory(string root,int slot,byte[] original){
-        string path=Path.GetFullPath(UserBook.FileAt(root,slot));
+    internal static string DeleteStory(string root,int slot,byte[] original)=>DeleteFile(UserBook.FileAt(root,slot),$"story-{slot:D2}",original);
+    internal static string DeleteFile(string path,string label,byte[] original){
+        path=Path.GetFullPath(path);
         // Keep writers out until deletion. The file disappears when the last handle closes.
         using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Delete);
-        Require(input.Length==original.Length,"외부에서 각본이 변경되었습니다.");
+        Require(input.Length==original.Length,"외부에서 파일이 변경되었습니다.");
         byte[] current=new byte[original.Length];
         input.ReadExactly(current);
-        Require(current.SequenceEqual(original),"외부에서 각본이 변경되었습니다.");
-        string dir=Directory.CreateDirectory(Path.Combine(Home,$"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}-story-{slot:D2}")).FullName;
+        Require(current.SequenceEqual(original),"외부에서 파일이 변경되었습니다.");
+        string dir=Directory.CreateDirectory(Path.Combine(Home,$"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}-{label}")).FullName;
         var item=new Item(path,"000.bak",Hash(current),Deleted);
         string backup=Path.Combine(dir,item.Backup);
         using(var stream=new FileStream(backup,FileMode.CreateNew,FileAccess.Write)){
             stream.Write(current);stream.Flush(true);
         }
-        Require(Hash(File.ReadAllBytes(backup))==item.Before,"각본 백업 검증 실패");
+        Require(Hash(File.ReadAllBytes(backup))==item.Before,"백업 검증 실패");
         File.WriteAllText(Path.Combine(dir,"changes.json"),JsonSerializer.Serialize(new[]{item}));
-        Require(Receipt(dir).Single()==item,"각본 백업 내역 검증 실패");
+        Require(Receipt(dir).Single()==item,"백업 내역 검증 실패");
         File.Delete(path);
         return dir;
+    }
+    // 백신이나 색인 프로그램이 파일을 잠깐 열고 있으면 교체가 거절된다. 이때 두 파일은 그대로라서 다시 해도 안전하다.
+    static void Swap(string temp,string path){
+        const int Refused=unchecked((int)0x80070497),Tries=10,Pause=100;
+        for(int i=1;;i++)
+            try{File.Replace(temp,path,null);return;}
+            catch(IOException e)when(e.HResult==Refused && i<Tries){Thread.Sleep(Pause);}
     }
     public static string Replace(Dictionary<string,byte[]> next,Dictionary<string,byte[]> previous,Action check){
         string id=Guid.NewGuid().ToString("N");
@@ -168,7 +176,7 @@ static class Transactions
             check();
             foreach(var item in list.Where(i=>i.Before!=i.After)){
                 Require(Hash(File.ReadAllBytes(item.Path))==item.Before,"외부에서 파일을 변경했습니다.");
-                File.Replace(Temp(item),item.Path,null);done.Add(item);
+                Swap(Temp(item),item.Path);done.Add(item);
                 Require(Hash(File.ReadAllBytes(item.Path))==item.After,"저장 결과가 다릅니다.");
             }
             return dir;
@@ -193,6 +201,13 @@ static class Transactions
     static string RestoreLocked(string dir){
         var items=Receipt(dir);
         if(items is [{After:Deleted} item]){
+            if(ScenarioSource.UserFile(item.Path)){
+                Require(!File.Exists(item.Path),"같은 번호의 시나리오가 이미 있습니다. 덮어쓰지 않습니다.");
+                byte[] scenario=File.ReadAllBytes(Path.Combine(dir,item.Backup));
+                Require(Hash(scenario)==item.Before,"시나리오 백업이 변경되었습니다.");
+                StoryStore.Write(item.Path,scenario,null);
+                return "";
+            }
             string? root=Directory.GetParent(item.Path)?.Parent?.FullName;
             if(root==null || !int.TryParse(Path.GetFileNameWithoutExtension(item.Path),out int slot) ||
                 item.Path!=UserBook.FileAt(root,slot))throw new InvalidDataException("각본 백업 경로가 잘못되었습니다.");

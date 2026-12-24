@@ -21,7 +21,7 @@ static class Codec
         using(var z=new ZLibStream(dst,CompressionLevel.SmallestSize,true))z.Write(bytes);
         return dst.ToArray();
     }
-    static int Key(byte[] body,bool slot){
+    internal static int Key(byte[] body,bool slot){
         long mod=slot?0x59c2af8d:0x5ee245c5;
         long sum=0;
         foreach(byte x in body)sum+=x;

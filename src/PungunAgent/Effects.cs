@@ -15,7 +15,7 @@ sealed partial class Agent
         ],[new(1,0,2,0)]);
         return new{
             events,index,sample.ReturnHelp,
-            guide="effect_write의 flow에 Units와 Wires를 넣습니다. 좌표 X,Y는 가로 300, 세로 200 이상 띄우세요. 시작 노드는 Kind=0, A=시점 번호입니다. 단자는 0부터 f 실행, n 숫자, b 논리, s 문자열입니다. 조건 분기 출력은 0 참, 1 거짓입니다. 상수와 입력 0은 A, 입력 1은 B, 대사는 Line입니다. 조회·변경은 선택한 mask를 더해 Mask에 넣고 변경값은 Values에 입력 번호별로 넣습니다.",
+            guide="effect_write의 flow에 Units와 Wires를 넣습니다. 좌표 X,Y는 가로 300, 세로 200 이상 띄우세요. 시작 노드는 Kind=0, A=시점 번호입니다. 단자는 0부터 f 실행, n 숫자, b 논리, s 문자열입니다. 조건 분기 출력은 0 참, 1 거짓입니다. 상수와 이름 선택 번호, 입력 0은 A, 소수 상수는 Real, 참 · 거짓은 A에 1 또는 0, 입력 1은 B, 대사는 Line입니다. 조회·변경은 선택한 mask를 더해 Mask에 넣고 변경값은 Values에 입력 번호별로 넣습니다.",
             example=new{sample.Units,sample.Wires},
             nodes=FlowGraph.MenuEntries.Where(p=>sample.Available(p.Key)).Select(p=>{
                 var unit=new FlowUnit(1,p.Key,0,0);

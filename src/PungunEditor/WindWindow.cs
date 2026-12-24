@@ -81,6 +81,8 @@ partial class WindWindow : Form
     }
     protected sealed class WindButton(bool accent):Button
     {
+        // 탭처럼 쓰는 단추는 고른 것을 강조색으로 바꾼다.
+        internal void SetAccent(bool on){accent=on;Invalidate();}
         bool hover;
         protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
         protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;Invalidate();}
@@ -311,6 +313,7 @@ partial class WindWindow : Form
                     case DataGridView grid:
                         grid.BackgroundColor=PanelColor;grid.GridColor=Shade(0x39393C,0xC5D2DD);
                         grid.BorderStyle=BorderStyle.None;
+                        foreach(var bar in grid.Controls.OfType<ScrollBar>())ThemeScrollbars(bar);
                         grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.Single;
                         grid.DefaultCellStyle=new DataGridViewCellStyle(grid.DefaultCellStyle){
                             BackColor=PanelColor,ForeColor=Ink,SelectionBackColor=Selected,SelectionForeColor=Ink};

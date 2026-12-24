@@ -72,7 +72,7 @@ static class Program
                     var asked=p.GetProperty("protocolVersion").GetString();
                     result=new{protocolVersion=versions.Contains(asked)?asked:versions[0],
                         capabilities=new{tools=new{listChanged=false}},serverInfo=new{name="pungun-editor",version=typeof(Program).Assembly.GetName().Version!.ToString(3)},
-                        instructions="먼저 status를 호출하세요. 기재 효과는 effect_list, effect_options, 기존 효과는 effect_read로 확인하고 effect_write로 노드를 작성하세요. 수정은 변경안을 검토하고 사용자가 허용한 경우에만 confirm 값과 함께 다시 호출합니다."};
+                        instructions="먼저 status를 호출하세요. 기재 효과는 effect_list, effect_options, 기존 효과는 effect_read로 확인하고 effect_write로 노드를 작성하세요. 장수는 officer_options와 officer_read, 시나리오는 scenario_list와 scenario_options로 항목을 확인하세요. 수정은 변경안을 검토하고 사용자가 허용한 경우에만 confirm 값과 함께 다시 호출합니다."};
                     initialized=true;
                 }else if(name=="ping")result=new{};
                 else if(!initialized){Error(-32002,"Initialize first");continue;}

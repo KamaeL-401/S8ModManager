@@ -49,7 +49,7 @@ sealed partial class Editor
                 _=>"& "+Quote(exe)+" "+string.Join(" ",args.SkipLast(1).Select(Quote))+" status"
             };
             code.Select(0,0);code.ScrollToCaret();
-            notice.Text=edit.Checked?(effectsOnly?"기재 효과 저장 허용 · 저장 후 루아 효과 제작 창을 다시 여세요.":"기재 효과·수치 저장 및 사용자 각본 편집·삭제 허용 · 게임을 종료하고 적용 후 편집 창을 다시 여세요.")
+            notice.Text=edit.Checked?(effectsOnly?"기재 효과 저장 허용 · 저장 후 루아 효과 제작 창을 다시 여세요.":"기재 효과·수치·장수 저장, 사용자 각본과 시나리오 편집·삭제 허용 · 게임을 종료하고 적용 후 편집 창을 다시 여세요.")
                                     :"읽기 전용 · 검색, 미리보기와 변경안 검증만 가능합니다.";
         }
         format.SelectedIndexChanged+=(_,_)=>RefreshConfig();

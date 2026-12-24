@@ -25,6 +25,36 @@ internal sealed class OfficerBook
         Portrait=new("얼굴 번호",8,0,9999,0xFFFF),
         Strategy=new("전략 성향",37,1,5),Temper=new("성격",41,1,5),Greed=new("물욕",50,1,3),
         Interest=new("흥미",51,0,15,0x0F),Fame=new("중시명성",62,1,6);
+    // 값은 1부터 센 순서다.
+    internal static readonly (Field Field,string[] Names)[] Choices=[
+        (Temper,["대담","저돌","온화","침착","나약"]),
+        (Strategy,["소극","보통","호전","적극","사욕"]),
+        (Greed,["무욕","보통","탐욕"]),
+        (Fame,["무명","문명","무명·문명 중 높은 쪽 (본인과 비교)","악명","명성을 따지지 않음","무명·문명 중 높은 쪽 (일정 수치 이상)"])];
+    // 흥미 칸의 아래 비트부터 센 순서다.
+    internal static readonly string[] Interests=["술","무구","서적","보물"];
+    // 게임은 세 칸을 모두 읽지만 원본은 셋째 칸을 비워 둔다. 원작 기재는 1~70번이고 0은 빈 칸이다.
+    internal const int TraitCount=70;
+    const int TraitText=11890,TraitHelpText=12292;
+    static readonly Field[] Traits=[
+        new("기재",52,0,TraitCount,0xFFFF),new("기재",54,0,TraitCount,0xFFFF),new("기재",56,0,TraitCount,0xFFFF)];
+    // 게임 명판의 색 등급. 1 금색, 2 녹색, 3 적색.
+    internal static int TraitGrade(int trait)=>trait is >30 and <=61?2:trait is >61 and <=TraitCount?3:1;
+    internal string TraitName(int trait)=>trait<=TraitCount && TraitText+trait<names.Length?names[TraitText+trait]:$"기재 {trait}";
+    // 설명의 %d 는 게임이 채우는 수치다. 자료에 값이 없어 수치를 뺀 문장으로 보인다.
+    internal string TraitHelp(int trait)=>trait>TraitCount || TraitHelpText+trait>=names.Length?"":
+        names[TraitHelpText+trait].Replace(" %d%%","").Replace("%d일째","일정 날짜").Replace("%d 이상","일정 이상").Replace("%d보다","일정보다").Replace(" %d","").Replace('\uE060','·').Replace('．','.').Replace(" .",".").Replace('，',',').Replace(",",", ").Replace(",  ",", ");
+    internal int[] TraitsOf(int id)=>[..Traits.Select(t=>Get(id,t)).Where(n=>n!=0)];
+    internal int[] InitialTraits(int id)=>[..Traits.Select(t=>Initial(id,t)).Where(n=>n!=0)];
+    // 빈 칸이 사이에 끼지 않도록 첫째 칸부터 채운다.
+    internal void SetTraits(int id,int[] traits)
+    {
+        Require(traits.Length<=Traits.Length && traits.Distinct().Count()==traits.Length,"기재는 서로 다른 것으로 세 개까지 넣을 수 있습니다.");
+        var known=InitialTraits(id);
+        Require(traits.All(n=>n is >=1 and <=TraitCount || known.Contains(n)),"원작에 있는 기재만 넣을 수 있습니다.");
+        for(int i=0;i<Traits.Length;i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(rows[id]+Traits[i].At),(ushort)(i<traits.Length?traits[i]:0));
+    }
 
     readonly record struct Lesson(int Kind,int Number,int Level);
     readonly record struct Entry(int Officer,int Item);
@@ -41,6 +71,7 @@ internal sealed class OfficerBook
     readonly string[] names;
 
     internal string Root {get;}
+    internal byte[] Original=>file.Original;
     internal int[] Ids {get;}
     internal int Free=>capacity-learned.Values.Sum(list=>list.Length);
 
@@ -142,11 +173,17 @@ internal sealed class OfficerBook
         Require(portraits.Contains(Get(id,Portrait)),who+": 원작 장수가 사용하는 얼굴 번호를 입력하세요.");
     }
 
-    internal string Save()
+    internal int[] Check()
     {
         var changed=ChangedIds();
         Require(changed.Length>0,"변경한 장수가 없습니다.");
         foreach(int id in changed)Validate(id);
+        return changed;
+    }
+
+    internal string Save()
+    {
+        var changed=Check();
         if(changed.Any(LessonsChanged))
         {
             // 원본처럼 장수 번호, 항목 번호 순으로 채우고 남는 줄은 비운다.

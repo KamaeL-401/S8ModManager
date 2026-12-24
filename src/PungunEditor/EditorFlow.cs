@@ -213,7 +213,7 @@ sealed partial class Editor
                         var speech=new TextBox{Width=207,PlaceholderText=prompt,AccessibleName=prompt,Text=unit.Line??"",MaxLength=200};
                         int linePin=unit.Spec.Inputs.IndexOf('s');
                         if(linePin>=0&&canvas.Graph.Wires.Any(w=>w.To==unit.Id&&w.Input==linePin)){
-                            speech.Text="문자열 노드에서 편집";speech.ReadOnly=true;
+                            speech.Text="연결한 노드의 글을 사용";speech.ReadOnly=true;
                         }
                         StyleField(speech);
                         speech.TextChanged+=(_,_)=>canvas.Replace(canvas.Graph.Get(unit.Id) with{Line=speech.Text});
@@ -225,15 +225,26 @@ sealed partial class Editor
                             inspect.Controls.Add(badge);
                         }
                     }
-                    for(int i=0;i<(unit.Kind==UnitKind.Number?1:unit.Spec.Inputs.Length);i++){
+                    for(int i=0;i<(unit.Constant?1:unit.Spec.Inputs.Length);i++){
                         if(!unit.HasPin(false,i))continue;
-                        if(unit.Kind!=UnitKind.Number&&(unit.Spec.Inputs[i]!='n'||canvas.Graph.Wires.Any(w=>w.To==unit.Id&&w.Input==i)))continue;
+                        if(!unit.Constant&&(unit.Spec.Inputs[i]!='n'||canvas.Graph.Wires.Any(w=>w.To==unit.Id&&w.Input==i)))continue;
                         if(unit.Kind==UnitKind.Return&&canvas.Graph.LineOnly&&unit.B==0)continue;
                         int index=i;
                         var row=new FlowLayoutPanel{Width=214,Height=35,WrapContents=false,Margin=Padding.Empty};
                         var title=Caption(unit.InputLabel(i),28);
                         title.Width=78;title.Dock=DockStyle.None;
                         if(canvas.InputOptions(unit.Kind,index) is {} names){
+                            if(GraphCanvas.PicksOfficer(unit.Kind,index)){
+                                int officer=unit.ValueAt(index);
+                                Button pick=null!;
+                                pick=Command($"{canvas.Officers.Label(officer)}   ·   {officer}",110,()=>
+                                    canvas.PickOfficer(unit.Id,canvas.PointToClient(pick.PointToScreen(new(0,pick.Height)))));
+                                pick.AccessibleName=title.Text;
+                                row.Controls.AddRange([title,pick]);inspect.Controls.Add(row);
+                                inspect.Controls.Add(new PictureBox{AccessibleName="무장 초상화",Height=96,Width=207,
+                                    SizeMode=PictureBoxSizeMode.Zoom,Image=canvas.Officers.Portrait(officer)});
+                                continue;
+                            }
                             var keys=names.Keys.ToList();
                             int current=unit.ValueAt(index);
                             if(!names.ContainsKey(current))keys.Add(current);
@@ -244,10 +255,12 @@ sealed partial class Editor
                             row.Controls.AddRange([title,picker]);inspect.Controls.Add(row);
                             continue;
                         }
-                        var value=new NumericUpDown{Minimum=int.MinValue,Maximum=int.MaxValue,Value=unit.ValueAt(i),Width=unit.Changes?108:136};
+                        bool real=unit.Kind==UnitKind.Decimal;
+                        var value=new NumericUpDown{Minimum=real?-1000000:int.MinValue,Maximum=real?1000000:int.MaxValue,
+                            DecimalPlaces=real?3:0,Increment=real?0.1m:1,Value=real?unit.Real:unit.ValueAt(i),Width=unit.Changes?108:136};
                         StyleField(value);value.ValueChanged+=(_,_)=>{
                             var live=canvas.Graph.Get(unit.Id);
-                            canvas.Replace(live.WithValue(index,(int)value.Value));
+                            canvas.Replace(real?live with{Real=decimal.Round(value.Value,3,MidpointRounding.AwayFromZero)}:live.WithValue(index,(int)value.Value));
                         };
                         row.Controls.AddRange([title,value]);inspect.Controls.Add(row);
                     }
