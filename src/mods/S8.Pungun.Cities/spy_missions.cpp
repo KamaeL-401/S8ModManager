@@ -89,34 +89,44 @@ namespace s8::pungun::cities {
       return false;
     }
     // 첩보 임무 중이거나 자율 여행으로 길 위에 있는 장수. 둘 다 도시를 비웠으니 후보에서 뺀다.
-    bool assigned(int officer) {
+    bool assigned(int officer, Ptr councilActor = 0) {
       if (!installed || !officer)
         return false;
       if (travelling(officer))
         return true;
       std::lock_guard lock(guard);
+      const Ptr w = world();
       for (auto &mission : missions)
-        if (mission.officer == officer && pending(mission, world()))
-          return true;
+        if (mission.officer == officer && pending(mission, w)) {
+          // 원작 1902DC0은 재행동을 줄 때 7번 비트를 켜고 행동 완료(0번)를 지운다.
+          // 파견한 달의 다른 전략 명령만 허용한다. 첩보·이동·분기 임무는 계속 부재로 센다.
+          return !councilActor || mission.month != date(w) || (field<unsigned char>(councilActor, 0x320) & 0x81) != 0x80;
+        }
       return false;
     }
     using Eligibility = bool (*)(Ptr, unsigned char *, unsigned short, int);
-    thread_local bool selectingCouncilOfficer{};
+    enum class Selection { none, strategy, spy };
+    thread_local Selection selectingCouncilOfficer{};
     struct CouncilSelection {
-      bool previous = std::exchange(selectingCouncilOfficer, true);
+      Selection previous;
+      explicit CouncilSelection(Selection kind) : previous(std::exchange(selectingCouncilOfficer, kind)) {}
       ~CouncilSelection() { selectingCouncilOfficer = previous; }
     };
     int council_candidates(Ptr issuer, Ptr list, Ptr mode) {
-      CouncilSelection selection;
+      CouncilSelection selection(Selection::strategy);
+      return native<int (*)(Ptr, Ptr, Ptr)>(0x17aab20)(issuer, list, mode);
+    }
+    int spy_candidates(Ptr issuer, Ptr list, Ptr mode) {
+      CouncilSelection selection(Selection::spy);
       return native<int (*)(Ptr, Ptr, Ptr)>(0x17aab20)(issuer, list, mode);
     }
     Eligibility originalEligibility{};
     bool eligible(Ptr agent, unsigned char *reason, unsigned short command, int mode) {
-      if (assigned(id(agent))) {
+      if (assigned(id(agent), agent)) {
         *reason = 1;
         return false;
       }
-      CouncilSelection selection;
+      CouncilSelection selection(Selection::strategy);
       return native<Eligibility>(0x1933340)(agent, reason, command, mode);
     }
     // 1460F22·14613C7 (AI 전후방 행정 인원·수송 담당 고르기) 은 통합치트 「AI 전투 빈도」도 자기 조각으로 바꾸는 호출이다.
@@ -187,8 +197,8 @@ namespace s8::pungun::cities {
                            reinterpret_cast<void **>(&originalRequestProgress)) == MH_OK &&
              MH_EnableHook(reinterpret_cast<void *>(game + 0x1760c40)) == MH_OK;
     }
-    void skip_assignment(Registers &regs, Ptr candidate, int skip) {
-      if (assigned(id(candidate)))
+    void skip_assignment(Registers &regs, Ptr candidate, int skip, Selection kind = Selection::none) {
+      if (assigned(id(candidate), kind == Selection::strategy ? candidate : 0))
         reinterpret_cast<BranchFrame &>(regs).continuation = game + skip;
     }
     void move_candidate(Registers &r) {
@@ -247,16 +257,16 @@ namespace s8::pungun::cities {
     // City exchange (talk) candidates, 185AD00: rbx is the officer before the 0x324 flag test.
     void exchange_candidate(Registers &r) { skip_assignment(r, r.rbx, 0x185aed0); }
     void council_self(Registers &r) {
-      if (selectingCouncilOfficer)
-        skip_assignment(r, r.r14, 0x17aabca);
+      if (selectingCouncilOfficer != Selection::none)
+        skip_assignment(r, r.r14, 0x17aabca, selectingCouncilOfficer);
     }
     void council_leader(Registers &r) {
-      if (selectingCouncilOfficer)
-        skip_assignment(r, r.r14, 0x17aac45);
+      if (selectingCouncilOfficer != Selection::none)
+        skip_assignment(r, r.r14, 0x17aac45, selectingCouncilOfficer);
     }
     void council_subordinate(Registers &r) {
-      if (selectingCouncilOfficer)
-        skip_assignment(r, r.rbx, 0x17aacf0);
+      if (selectingCouncilOfficer != Selection::none)
+        skip_assignment(r, r.rbx, 0x17aacf0, selectingCouncilOfficer);
     }
     bool monthly() {
       wchar_t file[MAX_PATH]{};
@@ -293,6 +303,22 @@ namespace s8::pungun::cities {
       native<Order>(0x1934630)(issuer, agent, target, unknown, display);
     }
     using Dialogue = void (*)(Ptr, Ptr, Ptr, Ptr, Ptr, int);
+    // 첩보(명령 16)의 파견 문답은 정산보다 먼저 나온다. 수락한 문답의 표시만
+    // 건너뛰고 바로 뒤의 목록 정리, 거절 처리, 초세지걸 발동과 다음 평정 보고는 남긴다.
+    void spy_acceptance(Registers &r) {
+      if (field<unsigned char>(r.rbp, 0x2430) == 16)
+        reinterpret_cast<BranchFrame &>(r).continuation = game + 0x1924dc1;
+    }
+    void spy_answer(Registers &r) {
+      // 1925013에서 수락 여부를 AL에 다시 읽는다.
+      if ((r.rax & 0xff) && field<unsigned char>(r.rbp, 0x2430) == 16)
+        reinterpret_cast<BranchFrame &>(r).continuation = game + 0x1925042;
+    }
+    void spy_remaining_lines(Registers &r) {
+      // 19169BD가 공통 판정의 반환값을 거절 1, 수락 2로 기록한다.
+      if (field<unsigned char>(field<Ptr>(r.rbp, -0x60), 0) == 2)
+        reinterpret_cast<BranchFrame &>(r).continuation = game + 0x19169d9;
+    }
     void dialogue(Ptr issuer, Ptr agent, Ptr hero, Ptr leader, Ptr list, int count) {
       if (!staging || !staging->target) {
         native<Dialogue>(0x18ab5a0)(issuer, agent, hero, leader, list, count);
@@ -454,6 +480,19 @@ namespace s8::pungun::cities {
     restore_spies(std::move(list));
   }
   extern "C" __declspec(dllexport) int S8SpyAssigned(int officer) { return assigned(officer); }
+  // 비용은 명령마다 별도로 정산한다. 원작 첩보와 같은 순서로 실행 장수의 행동만 처리한다.
+  extern "C" __declspec(dllexport) int S8CouncilAction(int officer, int commit) {
+    if (!game)
+      return 0;
+    const Ptr actor = person(world(), officer);
+    if (!active(actor) || (field<unsigned char>(actor, 0x320) & 1) || assigned(officer, actor))
+      return 0;
+    if (commit) {
+      *reinterpret_cast<unsigned int *>(actor + 0x320) |= 1;
+      native<bool (*)(Ptr, Ptr, bool, bool, bool)>(0x1902dc0)(actor, actor, false, false, false);
+    }
+    return 1;
+  }
   extern "C" __declspec(dllexport) int S8SpyTrip(int officer, int *origin, int *issued, int *progress) {
     std::lock_guard lock(guard);
     for (auto &m : missions)
@@ -544,9 +583,12 @@ namespace s8::pungun::cities {
       sites.push_back({at, 0x1933340, Ptr(eligible)});
     // These council screens fill a separate list for the actual executor, after
     // the commander's qualification has already succeeded.
-    for (int at : {0x18a98eb, 0x18ab00e, 0x18aec11, 0x18b0d71, 0x18b4125, 0x18b6cf5, 0x18b9a32, 0x18c7b47, 0x18c82e5,
+    // 첩보 단추, 추천, 실행 장수 선택은 재행동이 남아도 같은 장수를 다시 파견할 수 없다.
+    for (int at : {0x18a98eb, 0x18ab00e, 0x1969beb})
+      sites.push_back({at, 0x17aab20, Ptr(spy_candidates)});
+    for (int at : {0x18aec11, 0x18b0d71, 0x18b4125, 0x18b6cf5, 0x18b9a32, 0x18c7b47, 0x18c82e5,
                    0x18cfb6d, 0x18d697a, 0x18d92dc, 0x18dbe24, 0x18e3f2a, 0x18e6731, 0x18eaf49, 0x18eec69, 0x19656a5,
-                   0x196794b, 0x196811c, 0x1969beb, 0x196f741, 0x19735a3, 0x197a6e8, 0x197b4db, 0x197eeeb, 0x1980a6b,
+                   0x196794b, 0x196811c, 0x196f741, 0x19735a3, 0x197a6e8, 0x197b4db, 0x197eeeb, 0x1980a6b,
                    0x1985dd1, 0x1986b74, 0x1989323, 0x198d89e, 0x19926c0, 0x19990bd, 0x19a0581, 0x19a26bb, 0x19ae388,
                    0x19b064b, 0x19b13d1, 0x19b3b1a, 0x19b780c, 0x19d31c1, 0x19d48b6})
       sites.push_back({at, 0x17aab20, Ptr(council_candidates)});
@@ -557,6 +599,9 @@ namespace s8::pungun::cities {
       Replay replay = Replay::original;
     };
     const Gate gates[]{{0x17a8010, {0x48, 0x89, 0x5c, 0x24, 0x10}, move_candidate},
+                       {0x1924dbc, {0xe8, 0xbf, 0xf0, 0x78, 0xfe}, spy_acceptance},
+                       {0x192503d, {0xe8, 0x3e, 0xee, 0x78, 0xfe}, spy_answer},
+                       {0x19169d4, {0xe8, 0xa7, 0xd4, 0x79, 0xfe}, spy_remaining_lines},
                        {0x1453040, {0x4c, 0x8b, 0x2b, 0x0f, 0xb6, 0x72, 0x16}, governor_score},
                        {0x1e8e744, {0x48, 0x8b, 0x18, 0x48, 0x85, 0xdb}, governor_application},
                        {0x1ea20e4, {0x48, 0x8b, 0x3b, 0x48, 0x85, 0xff}, work_order},

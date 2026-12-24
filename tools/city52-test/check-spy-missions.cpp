@@ -10,6 +10,8 @@
 using namespace s8::pungun::cities;
 namespace s8::pungun::cities {
   bool travel_save_ready() { return true; }
+  bool travelling(int) { return false; }
+  void begin_travel_month_turn() {}
 } // namespace s8::pungun::cities
 namespace {
   bool object_active(Ptr p) { return field<unsigned char>(p, 0x0f) != 0; }
@@ -44,7 +46,7 @@ namespace {
     travel::Field field;
     field.load(input);
     travel::Traveller spy(field, {123, 49, false, 3, target, 2209, progress}, 1);
-    std::array<bool, 66> cities{};
+    std::array<bool, 68> cities{};
     for (int leg = progress >= 1000 ? 1 : 0; leg < 2; ++leg) {
       const int gate = field.gates[leg == 0 ? target : 49];
       expect(spy.destination(cities) == gate, "ordered destination and home gate");
@@ -71,8 +73,34 @@ int wmain(int argc, wchar_t **argv) {
     return 2;
   std::memcpy(reinterpret_cast<void *>(module), image.data(), image.size());
   const Log log = [](const std::string &message) { std::puts(message.c_str()); };
-  if (!install_force_city_array(module, log) || !install_city_intel(module, 14, log))
+  if (!install_force_city_array(module, log) || !install_city_intel(module, 16, log))
     return 3;
+
+  {
+    std::array<unsigned char, 0x2500> stack{};
+    BranchFrame frame{};
+    frame.regs.rbp = Ptr(stack.data() + 0x80);
+    unsigned char accepted = 1;
+    put(frame.regs.rbp, -0x60, Ptr(&accepted));
+    frame.regs.rax = 1;
+    put(frame.regs.rbp, 0x2430, std::uint8_t(17));
+    spy_acceptance(frame.regs);
+    spy_answer(frame.regs);
+    expect(!frame.continuation, "other orders retain their dialogue");
+    put(frame.regs.rbp, 0x2430, std::uint8_t(16));
+    frame.regs.rax = 0;
+    spy_answer(frame.regs);
+    spy_remaining_lines(frame.regs);
+    expect(!frame.continuation, "spy refusal remains visible");
+    accepted = 2;
+    frame.regs.rax = 1;
+    spy_acceptance(frame.regs);
+    expect(frame.continuation == module + 0x1924dc1, "accepted spy goes to dialogue cleanup");
+    spy_answer(frame.regs);
+    expect(frame.continuation == module + 0x1925042, "spy answer goes to dialogue cleanup");
+    spy_remaining_lines(frame.regs);
+    expect(frame.continuation == module + 0x19169d9, "accepted spy skips remaining lines");
+  }
 
   std::vector<unsigned char> storage(0x3c21a00);
   const Ptr w = Ptr(storage.data());
@@ -99,7 +127,19 @@ int wmain(int argc, wchar_t **argv) {
   put(district, 0x10, enemy);
   put(enemy, 8, std::uint8_t(5));
   put(w, 0x72d0, std::uint16_t(201));
+  // 기재 효과 조회와 연출만 대체하고 재행동 부여·소진은 원작 1902DC0을 실행한다.
+  const unsigned char noEffect[]{0x33, 0xc0, 0xc3};
+  const unsigned char effect[]{0xb8, 1, 0, 0, 0, 0xc3};
+  write_code(module + 0x19034e0, noEffect, sizeof(noEffect));
+  write_code(module + 0x17aad60, noEffect, sizeof(noEffect));
+  put(agent, 0x320, 0x400u);
+  expect(S8CouncilAction(123, 0) && field<unsigned>(agent, 0x320) == 0x400, "preview preserves action");
+  expect(S8CouncilAction(123, 1) && !S8CouncilAction(123, 1) && field<unsigned>(agent, 0x320) == 0x401,
+         "ordinary actor has one command");
+  write_code(module + 0x17aad60, effect, sizeof(effect));
   for (int destination : {51, 52, 65}) {
+    put(agent, 0x320, 0x400u);
+    expect(S8CouncilAction(123, 1) && field<unsigned>(agent, 0x320) == 0x480, "native second action granted");
     put(w, 0x72d2, std::uint8_t(1));
     put(w, 0x3c21770 + 8 * destination, target);
     put(target, 8, std::uint8_t(destination));
@@ -113,9 +153,32 @@ int wmain(int argc, wchar_t **argv) {
     regs.r8 = 7;
     staging = &order;
     capture_spy_grant(regs);
+    dialogue(agent, agent, agent, 0, 0, 1);
     staging = nullptr;
-    order.notice = 1;
+    expect(order.notice == 1, "deferred spy report requested without dispatch dialogue");
     restore_spies({order});
+    expect(assigned(123) && S8CouncilAction(123, 0), "spy remains reserved but can act");
+    BranchFrame frame{};
+    frame.regs.r14 = frame.regs.rbx = agent;
+    {
+      CouncilSelection strategy(Selection::strategy);
+      council_self(frame.regs);
+      council_leader(frame.regs);
+      council_subordinate(frame.regs);
+      expect(!frame.continuation, "strategy candidates keep second action");
+      CouncilSelection spy(Selection::spy);
+      council_self(frame.regs);
+      expect(frame.continuation == module + 0x17aabca, "spy cannot dispatch self twice");
+      council_leader(frame.regs);
+      expect(frame.continuation == module + 0x17aac45, "spy cannot dispatch leader twice");
+      council_subordinate(frame.regs);
+      expect(frame.continuation == module + 0x17aacf0, "spy cannot dispatch subordinate twice");
+    }
+    put(w, 0x72d2, std::uint8_t(2));
+    expect(!S8CouncilAction(123, 0), "old dispatch cannot reuse grant");
+    put(w, 0x72d2, std::uint8_t(1));
+    expect(S8CouncilAction(123, 1) && !S8CouncilAction(123, 1) && field<unsigned>(agent, 0x320) == 0x481,
+           "native second action consumed, third rejected");
     if (destination == 51)
       check_governor_gate(module, role, agent);
     unsigned char why = 255;
