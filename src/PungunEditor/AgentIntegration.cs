@@ -12,14 +12,15 @@ sealed partial class Editor
 #if !EDITOR_TESTS
         if(!File.Exists(exe)){Error("에디터와 같은 폴더에 PungunAgent.exe를 두세요.");return;}
 #endif
-        if(string.IsNullOrEmpty(mod)){Error("먼저 풍운 폴더를 선택하세요.");return;}
+        bool effectsOnly=string.IsNullOrEmpty(mod);
+        if(effectsOnly&&!File.Exists(Path.Combine(traitGame,"scripts/mods/s8.lua-effect/main.lua"))){Error("풍운 또는 루아 기재 효과 모드가 있는 폴더를 선택하세요.");return;}
         using var dialog=new WindWindow{Text="에이전트 연결",Icon=Brand,Font=Font,StartPosition=FormStartPosition.CenterParent,
             Size=new Size(830,510),MinimumSize=new Size(650,425),Padding=new Padding(18),BackColor=Soft};
         var instructions=LabelOf("사용할 클라이언트에 아래 설정을 복사하세요. 실행 중인 에디터의 미저장 내용은 공유되지 않습니다.",10);
         instructions.Dock=DockStyle.Top;instructions.Height=54;
         var format=new WindCombo{Width=176,DropDownStyle=ComboBoxStyle.DropDownList};
         format.Items.AddRange(["Codex (TOML)","MCP (JSON)","CLI (PowerShell)"]);format.SelectedIndex=0;
-        var saves=new CheckBox{Text="세이브 폴더 연결",AutoSize=true,Margin=new Padding(16,6,6,6)};
+        var saves=new CheckBox{Text="세이브 폴더 연결",Enabled=!effectsOnly,AutoSize=true,Margin=new Padding(16,6,6,6)};
         var edit=new CheckBox{Text="저장 허용",AutoSize=true,Margin=new Padding(16,6,6,6)};
         var choices=new FlowLayoutPanel{Dock=DockStyle.Top,Height=50};
         choices.Controls.AddRange([format,saves,edit]);
@@ -36,7 +37,7 @@ sealed partial class Editor
             dialog.Close();LoadFiles(mod,save,fix,current?.Group??"",current?.Title??"");
         }),ActionButton("닫기",90,dialog.Close)]);
         void RefreshConfig(){
-            List<string> args=["--mod",mod];
+            List<string> args=["--mod",effectsOnly?traitGame:mod];
             if(saves.Checked)args.AddRange(["--saves",save.Length==0?SaveFolder():Path.GetDirectoryName(save)!]);
             if(edit.Checked)args.Add("--allow-write");
             args.Add("mcp");
@@ -48,7 +49,7 @@ sealed partial class Editor
                 _=>"& "+Quote(exe)+" "+string.Join(" ",args.SkipLast(1).Select(Quote))+" status"
             };
             code.Select(0,0);code.ScrollToCaret();
-            notice.Text=edit.Checked?"저장 및 사용자 각본 삭제 허용 · 게임을 종료한 뒤 적용하고 변경한 파일을 다시 읽으세요."
+            notice.Text=edit.Checked?(effectsOnly?"기재 효과 저장 허용 · 저장 후 루아 효과 제작 창을 다시 여세요.":"기재 효과·수치 저장 및 사용자 각본 편집·삭제 허용 · 게임을 종료하고 적용 후 편집 창을 다시 여세요.")
                                     :"읽기 전용 · 검색, 미리보기와 변경안 검증만 가능합니다.";
         }
         format.SelectedIndexChanged+=(_,_)=>RefreshConfig();

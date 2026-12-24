@@ -33,7 +33,8 @@ static class Program
                 Console.WriteLine(Encode(new{usage="PungunAgent [--mod DIR] [--saves DIR] [--allow-write] mcp | TOOL [JSON or - for UTF-8 stdin]",
                     tools=Catalog.List()}));return 0;
             }
-            var path=(mod==null?Editor.Detect():Editor.FindMod(mod))??throw new ArgumentException("풍운 폴더를 찾지 못했습니다. --mod 경로를 지정하세요.");
+            var path=(mod==null?Editor.Detect():Editor.FindMod(mod)??Editor.TraitRoot(mod))
+                ??throw new ArgumentException("풍운 또는 기재 모드가 설치된 게임 폴더를 지정하세요.");
             var api=new Agent(path,saves,writes);
             if(command=="mcp" && words.Count==0){Serve(api);return 0;}
             if(words.Count>1)throw new ArgumentException("명령 인수는 JSON 객체 하나만 사용하세요.");
@@ -70,8 +71,8 @@ static class Program
                 if(name=="initialize"){
                     var asked=p.GetProperty("protocolVersion").GetString();
                     result=new{protocolVersion=versions.Contains(asked)?asked:versions[0],
-                        capabilities=new{tools=new{listChanged=false}},serverInfo=new{name="pungun-editor",version="1.0.0"},
-                        instructions="먼저 status를 호출하세요. 수정은 변경안을 검토하고 사용자가 허용한 경우에만 confirm 값과 함께 다시 호출합니다."};
+                        capabilities=new{tools=new{listChanged=false}},serverInfo=new{name="pungun-editor",version=typeof(Program).Assembly.GetName().Version!.ToString(3)},
+                        instructions="먼저 status를 호출하세요. 기재 효과는 effect_list, effect_options, 기존 효과는 effect_read로 확인하고 effect_write로 노드를 작성하세요. 수정은 변경안을 검토하고 사용자가 허용한 경우에만 confirm 값과 함께 다시 호출합니다."};
                     initialized=true;
                 }else if(name=="ping")result=new{};
                 else if(!initialized){Error(-32002,"Initialize first");continue;}

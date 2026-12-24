@@ -19,14 +19,14 @@ def session(options, test):
             r=json.loads(p.stdout.readline())
             assert r["id"]==payload["id"] and "error" not in r,r.get("error")
             return r["result"]
-        def call(name,fail=False,**args):
+        def call(name,fail=False,/,**args):
             r=rpc(dict(id="tool",method="tools/call",params=dict(name=name,arguments=args)))
             assert r['isError']==fail,r['content'][0]['text'][:400]
             return r["content"] if fail or name=="story_preview" else json.loads(r['content'][0]['text'])
         init=rpc(dict(id=0,method="initialize",params=dict(protocolVersion="2025-11-25",capabilities={},clientInfo=dict(name="check",version="1"))))
         assert init["protocolVersion"]=="2025-11-25"
         rpc(dict(method="notifications/initialized"),True)
-        assert len(rpc(dict(id=2,method="tools/list"))["tools"])==10
+        assert len(rpc(dict(id=2,method="tools/list"))["tools"])==14
         assert rpc(dict(id=3,method="ping"))=={}
         test(call)
         p.stdin.close()
@@ -129,6 +129,51 @@ def write(call):
     assert not path.exists() and call('story_read',slot=1)['empty']
     assert call('story_read',slot=2)==kept
     call('story_delete',True,**deletion,confirm=plan['token'])
+
+def effects(call):
+    options=call('effect_options')
+    event=next(e['index'] for e in options['events'] if e['name']=='복병 탐지')
+    spec=call('effect_options',event=event)
+    nodes={n['Name']:n for n in spec['nodes']}
+    morale=next(f for f in nodes['부대']['fields'] if f['name']=='전의')
+    flow=dict(Units=[
+        dict(Id=1,Kind=0,X=0,Y=0,A=event),
+        dict(Id=2,Kind=nodes['조건 분기']['Kind'],X=600,Y=0),
+        dict(Id=3,Kind=nodes['효과 반환']['Kind'],X=920,Y=0,B=1),
+        dict(Id=4,Kind=nodes['부대']['Kind'],X=0,Y=240,Mask=morale['mask']),
+        dict(Id=5,Kind=nodes['이상  ≥']['Kind'],X=310,Y=240,B=80)],
+        Wires=[dict(From=a,Output=b,To=c,Input=d) for a,b,c,d in
+               [(1,0,2,0),(4,morale['pin'],5,0),(5,0,2,1),(2,0,3,0)]])
+    req=dict(revision=call('effect_list')['revision'],name='매의 눈',description='전의가 80 이상이면 복병을 탐지합니다.',flow=flow)
+    call('effect_write',True,**dict(req,description=' '))
+    call('effect_write',True,**dict(req,flow=dict(flow,Wires=[])))
+    plan=call('effect_write',**req)
+    assert not plan['applied'] and 'ambush_detection' in plan['after']
+    if not call('status')['writes']:
+        call('effect_write',True,**req,confirm=plan['token'])
+        return
+    call('effect_write',True,**dict(req,name='다른 효과'),confirm=plan['token'])
+    result=call('effect_write',**req,confirm=plan['token'])
+    assert Path(result['backup']).read_bytes()==b'-- manual\n'
+    call('effect_write',True,**req,confirm=plan['token'])
+    read=call('effect_read',id=result['id'])
+    assert read['code']==plan['after']
+    read.pop('code')
+    read['flow']['Units'][4]['B']=90
+    read['description']='전의가 90 이상이면 복병을 탐지합니다.'
+    update=call('effect_write',**read)
+    call('effect_write',**read,confirm=update['token'])
+    assert call('effect_read',id=result['id'])['flow']==read['flow']
+    assert len(call('effect_list')['effects'])==1
+
+with tempfile.TemporaryDirectory() as folder:
+    lua=Path(folder)/'scripts/mods/s8.lua-effect'
+    lua.mkdir(parents=True)
+    (lua/'mod.json').write_text('{}')
+    (lua/'main.lua').write_bytes(b'-- manual\n')
+    session(['--mod',folder],effects)
+    session(['--mod',folder,'--allow-write'],effects)
+    assert (lua/'main.lua').read_bytes().startswith(b'-- manual\n')
 
 assert run('--mod',game,'search',data={"query":"거리 배율"})["total"]==4
 session(["--mod",game],readonly)

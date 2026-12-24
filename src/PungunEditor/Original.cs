@@ -1,11 +1,13 @@
 namespace Wind;
 sealed partial class Workspace
 {
+    internal static readonly string[] TerrainNames=["가도","평지","황무지","초원","삼림","습지","산","고산","단애","여울","강","호수","성","요새","다리","도하구","암석"];
+    static readonly string[] Places=["농촌","시장","성문","둔영","공방"];
     static readonly string[] Abilities=["통솔","무력","지력","정치","매력"];
     static readonly int[] Sizes=[65,104,10,8,10,29,25,29,13,14,29,5,10,21,36,52,24,4,8,68,7,24,2,20,22,6,9,32,73,43,10,32,7,20,6,25,9,55,30,46,14,5,8,16,133,11,45,32,18,50,6,17,6,51,15,44,6];
 
     // Korean data_msg, ZP1 chunks. Use the local dictionary only for display.
-    static string[] Names(string root){
+    internal static string[] Names(string root){
         var b=File.ReadAllBytes(Path.Combine(root,"0001_PK_KR","data_msg.bin"));
         int total=I(b,4),chunk=I(b,8),count=I(b,12);
         Require(I(b,0)==0x31707a && total is >0 and <=134217728 && chunk>0 && count==(total-1)/chunk+1 && count<=(b.Length-16)/4,"ZP1 헤더 오류");
@@ -25,9 +27,7 @@ sealed partial class Workspace
         }
         return names;
     }
-    void ReadFixed(string path){
-        var doc=Add(path);
-        var b=Payload(doc,false);
+    internal static int[] FixedOffsets(byte[] b){
         var offsets=new int[58];
         int pos=0;
         for(int i=1;i<=57;i++){
@@ -36,6 +36,12 @@ sealed partial class Workspace
             offsets[i]=pos+8;pos+=8+count*Sizes[i-1];
         }
         Require(pos==b.Length-4 && I(b,pos)==56,"원작 데이터 버전이 다릅니다.");
+        return offsets;
+    }
+    void ReadFixed(string path){
+        var doc=Add(path);
+        var b=Payload(doc,false);
+        var offsets=FixedOffsets(b);
         Root=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(doc.Path)!,".."));
         string[] names=[];
         try{names=Names(Root);}catch(Exception e){Notes.Add("한국어 이름 대신 번호 사용 · "+e.Message);}
@@ -61,8 +67,12 @@ sealed partial class Workspace
                     39=>$"{i:D2}  "+Name(19276+b[p+1]),
                     54=>$"{i:D3}  "+(U(b,p+2)<=300?Name(21761+U(b,p+2)):"보주"),
                     7=>$"도시 특성 {i:D2}",
+                    55=>$"{i:D3}  "+Name(21004+b[p+1]),
+                    8=>$"{i:D2}  "+(i<=50?Places[(i-1)/10]+" · ":"")+Name(18871+b[p+1]),
+                    2=>$"{i:D2}  "+Name(10856+U(b,p+1)),
+                    38=>$"{i:D2}  "+Name(12694+U(b,p+1)),
                     _=>$"{title} {i:D2}"};
-                action(p,(name,delta,width,max,min)=>Number(sheet,b,label,name,p+delta,width,max,min));
+                action(p,(name,delta,width,max,min)=>Number(sheet,b,label,name,p+delta,width,max,min,table==8?5:0));
             }
         }
         Rows(39,"병종·이동 비용",(p,add)=>{
@@ -70,7 +80,7 @@ sealed partial class Workspace
             add("편제금 (100명당)",7,1,100,0);
             add("공격",11,1,200,1);
             add("방어",12,1,200,1);
-            string[] terrain=["가도","평지","황무지","초원","삼림","습지","산","고산","단애","여울","강","호수","성","요새","다리","도하구","암석"];
+            var terrain=TerrainNames;
             for(int j=0;j<terrain.Length;j++)
                 if(b[p+13+j] is >0 and <255)
                     add(terrain[j]+" 이동 비용",13+j,1,100,1);
@@ -90,6 +100,37 @@ sealed partial class Workspace
             if(U(b,p)==0 || b.AsSpan(p+18,5).IndexOfAnyExcept((byte)0)<0)return;
             for(int j=0;j<5;j++)add(Abilities[j],18+j,1,100,1);
             add("상성",34,1,149,0);
+        });
+        Rows(55,"관직",(p,add)=>{
+            if(b[p+1]==0)return;
+            for(int j=0;j<4;j++)add(Abilities[j]+" 보정",6+j,1,20,0);
+            add("지휘 병사수",4,2,20000,0);
+        });
+        // 게임은 행동력을 두 칸(+5, +10) 중 하나에서 읽으며 원본은 두 값이 모두 같다.
+        Rows(8,"행동력",(p,add)=>{
+            // 72번과 83번은 이름이 없는 예비 행동이다.
+            if(b[p+5]>0 && b[p] is not (72 or 83))add("행동력",5,1,200,1);
+        });
+        Rows(2,"전법",(p,add)=>{
+            if(b[p] is 0 or >35)return;
+            add("필요 전의",7,1,100,1);
+            (string name,int max,int min)=b[p] switch{
+                26 or 27=>("전의 상승",100,1),
+                28=>("전의 저하",-1,-100),
+                29=>("병사 회복",20000,1),
+                30=>("책략 게이지 상승",9999,1),
+                31 or 32=>("지속 일수",10,1),
+                _=>("위력",999,1)};
+            for(int k=0;k<3;k++)add($"{k+1}단계 {name}",15+29*k,2,max,min);
+        });
+        Rows(38,"특기",(p,add)=>{
+            if(U(b,p+6)==0)return;
+            // 허보와 공작은 성공률과 효과량을 함께 올린다.
+            bool pair=b[p] is 8 or 9;
+            for(int k=0;k<3;k++){
+                add($"{k+1}단계 {(pair?"성공률":b[p]==24?"병사수":"효과량")}",8+16*k,2,b[p]==24?20000:200,0);
+                if(pair)add($"{k+1}단계 효과량",10+16*k,2,200,0);
+            }
         });
         Rows(22,"명품 보정",(p,add)=>{
             if(b[p+10] is >0 and <=3)add("특기 레벨 보정",10,1,3,0);

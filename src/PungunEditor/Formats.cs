@@ -42,15 +42,16 @@ static class Codec
         };
         return body;
     }
-    public static void Number(Page p,byte[] b,string path,string name,int at,int width=1,int max=-1,int min=0){
-        int current=width switch{1=>b[at],2=>U(b,at),4=>I(b,at),_=>throw new ArgumentException()};
-        if(max<0)max=width switch{1=>255,2=>65535,_=>int.MaxValue};
+    public static void Number(Page p,byte[] b,string path,string name,int at,int width=1,int max=-1,int min=0,int twin=0){
+        // 하한이 음수인 두 바이트 칸은 부호 있는 값이다. twin 은 같은 값을 함께 적는 칸까지의 거리다.
+        int current=width switch{1=>b[at],2=>min<0?(short)U(b,at):U(b,at),4=>I(b,at),_=>throw new ArgumentException()};
+        if(max<0 && min>=0)max=width switch{1=>255,2=>65535,_=>int.MaxValue};
         string hint=$"{min} ~ {max:N0}";
         p.Rows.Add(new(path,name,current.ToString(),hint,
             v=>Require(int.TryParse(v,out var n) && n>=min && n<=max,hint+" 사이의 정수를 입력하세요."),
             v=>{
                 int n=int.Parse(v);
-                if(width==1)b[at]=(byte)n;
+                if(width==1){b[at]=(byte)n;b[at+twin]=(byte)n;}
                 else if(width==2)BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(at),(ushort)n);
                 else Put(b,at,n);
             }));

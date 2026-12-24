@@ -2,13 +2,14 @@ namespace Wind;
 
 sealed partial class Editor : WindWindow
 {
+        protected override bool StartMaximized=>true;
     static Font Face(float size,bool bold=false)=>new("맑은 고딕",size*1.43f,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
     Workspace model=new();
     string mod="",save="",fix="";
     readonly ListBox nav=new(){Dock=DockStyle.Fill,IntegralHeight=false,DrawMode=DrawMode.OwnerDrawFixed,
         BackColor=PanelColor,BorderStyle=BorderStyle.None,ItemHeight=34};
     readonly ComboBox groups=new WindCombo(){Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=Soft,ForeColor=Teal};
-    readonly TextBox find=new(){PlaceholderText="이름, 항목 또는 값 검색   Ctrl+F",Width=305};
+    readonly NodeSearchBox find=new(){AccessibleName="이름, 항목 또는 값 검색"};
     readonly CheckBox changed=new(){Text="변경만",AutoSize=true},all=new(){Text="전체 검색",AutoSize=true};
     readonly Label title=LabelOf("",15,true), sub=LabelOf("",9),status=LabelOf("",9),detail=LabelOf("",9);
     readonly DataGridView grid=new(){Dock=DockStyle.Fill,AllowUserToAddRows=false,AllowUserToDeleteRows=false,AllowUserToResizeRows=false,
@@ -40,9 +41,31 @@ sealed partial class Editor : WindWindow
         report=ActionButton("파일 상태",93,Report);
         header.Controls.AddRange([ActionButton("연의전 편집",116,()=>OpenStories(AuthoringMode.Chronicles),true),
             ActionButton("이벤트 편집",116,()=>OpenStories(AuthoringMode.Events),true),
-            ActionButton("병종 편집",105,OpenSoldiers,true),ActionButton("풍운 폴더",100,OpenMod),ActionButton("원작 파일",91,OpenFixed),
+            ActionButton("병종 편집",105,OpenSoldiers,true),ActionButton("장수 편집",105,OpenOfficers,true),ActionButton("모드 폴더",100,OpenMod),ActionButton("원작 파일",91,OpenFixed),
             ActionButton("세이브 열기",113,OpenSave),export,ActionButton("백업 복원",95,Restore),report,ActionButton("에이전트",98,AgentSettings),apply]);
+        Commands.Insert(0,("파일",menu=>{
+            AddItem(menu,"모드 폴더 열기",OpenMod);AddItem(menu,"원작 파일 열기",OpenFixed);
+            AddItem(menu,"세이브 열기",OpenSave);menu.Items.Add(new ToolStripSeparator());
+            AddItem(menu,"변경 저장",Commit,apply.Enabled);AddItem(menu,"세이브 사본",Export,export.Enabled);
+            AddItem(menu,"백업 복원",Restore);AddItem(menu,"닫기",Close);
+        }));
+        Commands.Insert(1,("편집",menu=>{
+            AddItem(menu,"실행 취소",Undo,history.Count>0);
+            AddItem(menu,"원래 값",ResetCell,grid.CurrentCell!=null);
+            AddItem(menu,"검색",()=>{find.Focus();find.SelectAll();});
+        }));
+        Commands.Add(("도구",menu=>{
+            foreach(Button button in header.Controls.OfType<Button>().Where(b=>b.Visible&&(b.Text.EndsWith("편집")||b==graphTool)))
+                AddItem(menu,button.Text,button.PerformClick);
+            AddItem(menu,"파일 상태",Report);AddItem(menu,"에이전트",AgentSettings);
+        }));
         header.Name="toolbar";
+        header.Controls.AddRange([traitTool,graphTool]);
+        header.Controls.SetChildIndex(traitTool,3);header.Controls.SetChildIndex(graphTool,4);
+        foreach(Control c in header.Controls)if(c.Text is "원작 파일" or "백업 복원" or "에이전트" or "세이브 사본")c.Visible=false;
+        ShowTraitTools(null);
+        traitTool.Click+=(_,_)=>OpenTraitTool(false);
+        graphTool.Click+=(_,_)=>OpenTraitTool(true);
         var left=new Panel{Dock=DockStyle.Left,Width=255,Name="surface",BackColor=PanelColor,Padding=new Padding(8,6,8,9)};
         left.Controls.Add(nav);
         var groupBox=new Panel{Dock=DockStyle.Top,Height=39,Padding=new Padding(4,4,4,3)};
@@ -57,11 +80,24 @@ sealed partial class Editor : WindWindow
         title.Dock=DockStyle.Top;title.Height=36;sub.Dock=DockStyle.Top;sub.Height=26;
         var filters=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=49,WrapContents=false,AutoScroll=true};
         all.Margin=new Padding(10,6,3,0);changed.Margin=new Padding(5,6,6,0);
-        filters.Controls.AddRange([find,all,changed,ActionButton("실행 취소",91,Undo),ActionButton("원래 값",84,ResetCell)]);
+        var searchFrame=find.Framed(DockStyle.None);searchFrame.Width=300;
+        filters.Controls.AddRange([searchFrame,all,changed,ActionButton("실행 취소",91,Undo),ActionButton("원래 값",84,ResetCell)]);
         heading.Controls.AddRange([filters,sub,title]);
         status.Dock=DockStyle.Bottom;status.Height=35;status.Name="accent";status.ForeColor=Teal;
         detail.Dock=DockStyle.Bottom;detail.Height=33;
-        center.Controls.AddRange([grid,detail,status,heading]);
+        // 목록이 테두리를 직접 그리면 4K 화면에서 그리기 시간의 절반이 든다. 한 점 큰 판에 테두리를 맡긴다.
+        var frame=new Panel{Dock=DockStyle.Fill};
+        grid.Dock=DockStyle.None;grid.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
+        grid.Bounds=Rectangle.Inflate(frame.ClientRectangle,-1,-1);
+        frame.Controls.Add(grid);
+        frame.Paint+=(_,e)=>{
+            var brush=SystemBrushes.ControlText;
+            e.Graphics.FillRectangle(brush,0,0,frame.Width,1);
+            e.Graphics.FillRectangle(brush,0,frame.Height-1,frame.Width,1);
+            e.Graphics.FillRectangle(brush,0,0,1,frame.Height);
+            e.Graphics.FillRectangle(brush,frame.Width-1,0,1,frame.Height);
+        };
+        center.Controls.AddRange([frame,detail,status,heading]);
         Controls.AddRange([center,left,header]);
         grid.RowTemplate.Height=35;
         grid.RowHeightInfoNeeded+=(_,e)=>e.Height=grid.RowTemplate.Height;
@@ -95,10 +131,18 @@ sealed partial class Editor : WindWindow
             if(e.RowIndex<0 || e.RowIndex>=view.Count)return;
             var cell=e.CellStyle!;
             bool edit=e.ColumnIndex==3,dirty=view[e.RowIndex].Cell.Changed;
-            cell.BackColor=dirty?Warm:edit?(e.RowIndex%2==0?Shade(0x23444D,0xDCF1EE):Shade(0x28535B,0xCDE9E4)):
-                e.RowIndex%2==0?PanelColor:Shade(0x304055,0xEFF4F8);
+            cell.BackColor=dirty?Warm:edit?(e.RowIndex%2==0?Shade(0x26323F,0xDCF1EE):Shade(0x293747,0xCDE9E4)):
+                e.RowIndex%2==0?PanelColor:Shade(0x252527,0xEFF4F8);
             cell.ForeColor=dirty && edit?Shade(0xFFD588,0x804200):edit?Teal:e.ColumnIndex==4?Gray:Ink;
-            cell.SelectionBackColor=Shade(0x377780,0xACDED5);cell.SelectionForeColor=Shade(0xFFFFFF,0x132E34);
+            cell.SelectionBackColor=Shade(0x345780,0xACDED5);cell.SelectionForeColor=Shade(0xFFFFFF,0x132E34);
+        };
+        grid.CellPainting+=(_,e)=>{
+            // 칸 아래 줄을 선 대신 면으로 채워 목록을 빨리 그린다.
+            if(e.RowIndex<0 || e.Graphics==null)return;
+            e.Paint(e.ClipBounds,e.PaintParts&~DataGridViewPaintParts.Border);
+            using var line=new SolidBrush(grid.GridColor);
+            e.Graphics.FillRectangle(line,e.CellBounds.X,e.CellBounds.Bottom-1,e.CellBounds.Width,1);
+            e.Handled=true;
         };
         grid.EditingControlShowing+=(_,e)=>{
             e.Control.BackColor=Field;e.Control.ForeColor=Ink;
@@ -129,7 +173,7 @@ sealed partial class Editor : WindWindow
         FormClosing+=(_,e)=>e.Cancel=!Discard();
         DragEnter+=(_,e)=>e.Effect=e.Data?.GetDataPresent(DataFormats.FileDrop)==true?DragDropEffects.Copy:DragDropEffects.None;
         DragDrop+=(_,e)=>{if(e.Data?.GetData(DataFormats.FileDrop) is string[] paths)OpenPath(paths[0]);};
-        Shown+=(_,_)=>{if(start!="")OpenPath(start);else if(Detect() is string path)OpenPath(path);else Welcome();};
+        Load+=(_,_)=>{if(start!="")OpenPath(start,false);else if(Detect() is string path)OpenPath(path,false);else Welcome();};
     }
 
     void Change(Entry item,string value){
@@ -156,7 +200,7 @@ sealed partial class Editor : WindWindow
         using var brush=new SolidBrush(page==current?Selected:PanelColor);
         e.Graphics.FillRectangle(brush,bounds);
         if(page==current && page!=null){using var bar=new SolidBrush(Teal);e.Graphics.FillRectangle(bar,bounds.X,bounds.Y+4,3,bounds.Height-8);}
-        using var font=Face((page==null?8.75f:9.5f)*ViewScale,page==null||page==current);
+        var font=PixelFont((page==null?8.75f:9.5f)*ViewScale*1.43f,page==null||page==current);
         string line=page==null?(string)nav.Items[e.Index]:(page.Dirty?"●  ":"")+page.Title;
         TextRenderer.DrawText(e.Graphics,line,font,Rectangle.Inflate(bounds,-9,0),
             page==null?Gray:page==current?Teal:Ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
@@ -205,26 +249,22 @@ sealed partial class Editor : WindWindow
 
     internal static string? FindMod(string folder){
         foreach(var subdir in new[]{"","scripts/mods/s8.pungun","game/scripts/mods/s8.pungun","scheme-battle-test/game/scripts/mods/s8.pungun"}){
-            var path=Path.GetFullPath(Path.Combine(folder,subdir));
+            var path=Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(folder,subdir)));
             if(Path.GetFileName(path).Equals("s8.pungun",StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(path,"mod.json"))
                 || File.Exists(Path.Combine(path,"assets/data/balance.json")) || File.Exists(Path.Combine(path,"road-settings.json")))return path;
         }
         return null;
     }
-    internal static string? Detect(){
-        for(DirectoryInfo? d=new(AppContext.BaseDirectory);d!=null;d=d.Parent)
-            if(FindMod(d.FullName) is string p)return p;
-        return null;
-    }
+    internal static string? Detect()=>ModDiscovery.Detect();
     void Welcome(){
         RefreshRows();
-        sub.Text="풍운 폴더, 원작 fixdata.bin 또는 게임 세이브를 선택하거나 이 창에 끌어 놓으세요.";
+        sub.Text="게임이나 모드 폴더, 원작 fixdata.bin 또는 게임 세이브를 선택하거나 이 창에 끌어 놓으세요.";
     }
     void Error(string message)=>MessageBox.Show(this,message,"풍운 에디터",MessageBoxButtons.OK,MessageBoxIcon.Warning);
     bool Confirm(string message)=>MessageBox.Show(this,message,"풍운 에디터",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
     bool Discard()=>grid.EndEdit() && (model.Changes==0 || Confirm($"저장하지 않은 변경 {model.Changes}개를 버릴까요?"));
     void OpenMod(){
-        using var dlg=new FolderBrowserDialog{Description="게임 폴더 또는 scripts/mods/s8.pungun 선택",UseDescriptionForTitle=true,InitialDirectory=mod};
+        using var dlg=new FolderBrowserDialog{Description="게임 폴더 또는 설치한 모드 폴더 선택",UseDescriptionForTitle=true,InitialDirectory=mod};
         if(dlg.ShowDialog(this)==DialogResult.OK)OpenPath(dlg.SelectedPath);
     }
     void OpenFixed(){
@@ -242,27 +282,37 @@ sealed partial class Editor : WindWindow
             Filter="삼국지 8 리메이크 PK|*savedataPK*.bin|모든 파일|*.*"};
         if(dlg.ShowDialog(this)==DialogResult.OK)OpenPath(dlg.FileName);
     }
-    void OpenPath(string path){
+    void OpenPath(string path,bool remember=true){
         if(!Discard())return;
         if(Directory.Exists(path)){
-            if(FindMod(path) is string folder)LoadFiles(folder,save,"","풍운 설정");
-            else Error("풍운 모드를 찾지 못했습니다. s8.pungun 폴더를 선택하세요.");
+            if((FindMod(path)??FindMod(TraitRoot(path)??path)) is string folder){
+                if(LoadFiles(folder,save,"","풍운 설정")){
+                    ShowTraitTools(TraitRoot(folder));
+                    if(remember)ModDiscovery.Remember(folder);
+                }
+            }
+            else if(TraitRoot(path) is string game){
+                if(LoadFiles("","","")){
+                    ShowTraitTools(game);
+                    sub.Text="설치한 모드의 편집 도구를 위에서 선택하세요.   "+game;
+                    if(remember)ModDiscovery.Remember(game);
+                }
+            }else Error("게임 폴더에서 풍운, 기재 편집기 또는 루아 효과 모드를 찾지 못했습니다.");
         }else if(Path.GetFileName(path).Equals("fixdata.bin",StringComparison.OrdinalIgnoreCase))
             LoadFiles(mod,save,path,"원작 밸런스");
         else{
             foreach(string ext in new[]{".s8mods.bin",".s8mods",".cities.bin"})
                 if(path.EndsWith(ext,StringComparison.OrdinalIgnoreCase)){path=path[..^ext.Length];break;}
-            LoadFiles(mod==""?Detect()??"":mod,path,fix,"게임 세이브");
+            LoadFiles(mod==""&&Detect() is string found?FindMod(found)??"":mod,path,fix,"게임 세이브");
         }
     }
-    void LoadFiles(string folder,string slot,string common,string group="",string page=""){
-        UseWaitCursor=true;
+    bool LoadFiles(string folder,string slot,string common,string group="",string page=""){
+        UseWaitCursor=Visible;
         try{
             var next=Workspace.Open(folder,slot,common);
             if(group=="원작 밸런스" && !next.Pages.Any(p=>p.Group==group))throw new InvalidDataException(string.Join("\n",next.Notes));
-            loading=true;nav.BeginUpdate();
+            loading=true;nav.BeginUpdate();groups.BeginUpdate();
             try{
-                LoadDecoration(next.Root);
                 mod=next.Mod;save=next.SavePath;fix=common;model=next;history.Clear();find.Clear();changed.Checked=all.Checked=false;
                 nav.Items.Clear();groups.Items.Clear();
                 string[] order=["게임 세이브","모드 세이브","도시 세이브","풍운 설정","원작 밸런스","지도와 도시"];
@@ -274,10 +324,11 @@ sealed partial class Editor : WindWindow
                 nav.SelectedItem=current;
                 groups.SelectedItem=current?.Group;
                 if(current!=null)nav.TopIndex=Math.Max(0,nav.SelectedIndex-1);
-            }finally{nav.EndUpdate();loading=false;}
+            }finally{groups.EndUpdate();nav.EndUpdate();loading=false;}
             RefreshRows();
             if(model.Notes.Count>0)sub.Text+="   ·   파일 상태에서 안내를 확인하세요.";
-        }catch(Exception x){Error(x.Message);}
+            return true;
+        }catch(Exception x){Error(x.Message);return false;}
         finally{UseWaitCursor=false;}
     }
     bool Review(string heading,string body,bool confirm){
@@ -350,13 +401,16 @@ sealed partial class Editor : WindWindow
         agentCapture=Path.Combine(Path.GetDirectoryName(output)!,"agent-settings.png");
         AgentSettings();
         agentCapture=null;
+        // 최대화된 창은 크기를 바꿀 수 없어 풀고 시작한다. 크기는 윈도 화면 배율에 맞춘다.
+        Size Scaled(int width,int height)=>new(width*DeviceDpi/96,height*DeviceDpi/96);
+        WindowState=FormWindowState.Normal;Size=Scaled(1720,1000);FitLayout();PerformLayout();
         var initial=Size;
         var first=nav.ItemHeight;
         var rowHeight=grid.Rows[0].Height;
         for(int i=0;i<2;i++){
-            Size=new Size(2240,1320);FitLayout();PerformLayout();
+            Size=Scaled(2240,1320);FitLayout();PerformLayout();
             Require(nav.ItemHeight>first && grid.Rows[0].Height>rowHeight,"expand");
-            Size=new Size(1110,690);FitLayout();PerformLayout();
+            Size=Scaled(1110,690);FitLayout();PerformLayout();
             Require(nav.ItemHeight<first && grid.Rows[0].Height<rowHeight,"shrink");
             Size=initial;FitLayout();PerformLayout();
             Require(nav.ItemHeight==first && grid.Rows[0].Height==rowHeight,"scale drift");
@@ -422,6 +476,10 @@ static class Program
             var popup=GetLastActivePopup(main.Handle);
             if(IsIconic(main.Handle))ShowWindow(main.Handle,9);
             if(IsIconic(popup))ShowWindow(popup,9);
+            var area=Screen.FromPoint(Cursor.Position).WorkingArea;
+            Editor.CenterIn(main,area);
+            if(popup!=main.Handle && Control.FromHandle(popup) is Form dialog)
+                Editor.CenterIn(dialog,area);
             SetForegroundWindow(popup);
         };
         timer.Start();
@@ -430,4 +488,3 @@ static class Program
     }
 }
 #endif
-

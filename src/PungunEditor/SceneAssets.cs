@@ -19,6 +19,9 @@ sealed partial class SceneAssets
     readonly Dictionary<string,uint> textures=new();
     readonly Dictionary<uint,(string File,int Offset)> records=new();
     readonly string root;
+#if EDITOR_TESTS
+    internal IEnumerable<string> TextureKeys=>textures.Keys.Where(k=>!k.EndsWith("-info"));
+#endif
     public SceneAssets(string game){
         root=Path.Combine(game,"0002");
         foreach(var (file,prefix) in new[]{("EventBGTexture","texture_stl_event_bg_"),
@@ -88,17 +91,15 @@ sealed partial class SceneAssets
         stream.Position=rec.Offset+(long)size-stored;
         byte[] data=new byte[stored];stream.ReadExactly(data);
         if(stored!=length){
-            byte[] raw=new byte[length];
-            int written=0;
+            var blocks=new List<Range>();
             for(int p=0;p<data.Length;){
                 if(p==data.Length-2 && U(data,p)==0)break;
                 int n=U(data,p);
                 Require(n>0 && p+10+n<=data.Length,"배경 압축 블록 오류");
-                written+=Unpack(data.AsSpan(p+10,n),raw.AsSpan(written));
+                blocks.Add(new(p+10,p+10+n));
                 p+=10+n;
             }
-            Require(written==length,"텍스처 크기 오류");
-            data=raw;
+            data=UnpackAll(data,blocks,length);
         }
         return data;
     }
@@ -172,6 +173,21 @@ sealed partial class SceneAssets
             return parts;
         }catch{foreach(var part in parts.Values)part.Dispose();throw;}
     }
+    // 원작 블록은 마지막을 빼고 모두 푼 크기가 16 KiB여서 자리를 미리 알고 나누어 풀 수 있다.
+    const int BlockSize=16384;
+    static byte[] UnpackAll(byte[] data,List<Range> blocks,int length){
+        Require(blocks.Count==(length+BlockSize-1)/BlockSize,"텍스처 크기 오류");
+        byte[] raw=new byte[length];
+        try{
+            Parallel.For(0,blocks.Count,i=>{
+                int at=i*BlockSize,size=Math.Min(BlockSize,length-at);
+                Require(Unpack(data.AsSpan(blocks[i]),raw.AsSpan(at,size))==size,"텍스처 크기 오류");
+            });
+        }catch(AggregateException e){
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]);
+        }
+        return raw;
+    }
     static int Unpack(ReadOnlySpan<byte> src,Span<byte> output){
         static int Size(ReadOnlySpan<byte> bytes,ref int i,int value){
             if(value==15){byte ext;do{ext=bytes[i++];value+=ext;}while(ext==255);}
@@ -186,9 +202,10 @@ sealed partial class SceneAssets
             int offset=BinaryPrimitives.ReadUInt16LittleEndian(src[pos..]);pos+=2;
             int count=Size(src,ref pos,tag&15)+4;
             Require(offset>0 && offset<=at && count<=output.Length-at,"잘못된 텍스처 압축입니다.");
-            while(count>0){
-                int copy=Math.Min(offset,count);
-                output.Slice(at-offset,copy).CopyTo(output[at..]);count-=copy;at+=copy;
+            // 이미 푼 되풀이 구간까지 한 번에 옮겨 복사 횟수를 줄인다.
+            for(int from=at-offset;count>0;){
+                int copy=Math.Min(at-from,count);
+                output.Slice(from,copy).CopyTo(output[at..]);count-=copy;at+=copy;
             }
         }
         return at;
@@ -212,42 +229,57 @@ sealed partial class SceneAssets
         var rect=region??new Rectangle(0,0,w,h);
         Require(rect.Width>0 && rect.Height>0 && new Rectangle(0,0,w,h).Contains(rect),"잘못된 텍스처 영역");
         int[] pixels=new int[rect.Width*rect.Height];
+        int firstRow=rect.Top/4,rows=(rect.Bottom+3)/4-firstRow;
+        var bounds=new Rectangle[rows];
+        // 블록 줄끼리는 서로 겹치지 않아 나누어 풀 수 있다.
+        Parallel.For(0,rows,i=>bounds[i]=DecodeRow(data,at+20,w,bc3,(firstRow+i)*4,rect,pixels));
+        var used=bounds.Where(r=>!r.IsEmpty).ToArray();
+        Require(used.Length>0,"빈 이미지입니다.");
+        var area=region!=null?new Rectangle(Point.Empty,rect.Size):used.Aggregate(Rectangle.Union);
+        var image=new Bitmap(area.Width,area.Height,PixelFormat.Format32bppArgb);
+        var bits=image.LockBits(new Rectangle(Point.Empty,area.Size),ImageLockMode.WriteOnly,image.PixelFormat);
+        try{
+            for(int y=0;y<area.Height;y++)
+                Marshal.Copy(pixels,(area.Y+y)*rect.Width+area.X,bits.Scan0+y*bits.Stride,area.Width);
+        }finally{image.UnlockBits(bits);}
+        return image;
+    }
+    // 색 단계를 섞은 값은 가짓수가 적어 미리 계산한다. 첨자는 섞는 비율의 합(1~3)이다.
+    static readonly int[][] Mix5=MixTable(31),Mix6=MixTable(63);
+    static int[][] MixTable(int max)=>[..Enumerable.Range(0,4).Select(s=>Enumerable.Range(0,max*s+1).Select(v=>s==0?0:v*255/(max*s)).ToArray())];
+    static int Mix(int a,int b,int x,int y){
+        int[] five=Mix5[x+y],six=Mix6[x+y];
+        return five[(a>>11)*x+(b>>11)*y]<<16 | six[((a>>5)&63)*x+((b>>5)&63)*y]<<8 | five[(a&31)*x+(b&31)*y];
+    }
+    // 4x4 블록 한 줄을 풀고, 투명하지 않은 점을 감싸는 범위를 영역 기준으로 돌려준다.
+    static Rectangle DecodeRow(byte[] data,int start,int w,bool bc3,int y,Rectangle rect,int[] pixels){
         Span<int> rgb=stackalloc int[4],alpha=stackalloc int[8];
-        int l=w,t=h,r=-1,b=-1;
-        static int Mix(int a,int b,int x,int y){
-            int s=x+y;
-            return (((a>>11)*x+(b>>11)*y)*255/(31*s)<<16) |
-                ((((a>>5)&63)*x+((b>>5)&63)*y)*255/(63*s)<<8) |
-                (((a&31)*x+(b&31)*y)*255/(31*s));
-        }
-        for(int y=rect.Top&~3;y<rect.Bottom;y+=4)for(int x=rect.Left&~3;x<rect.Right;x+=4){
-            int p=at+20+(y/4*(w/4)+x/4)*stride;
+        int stride=bc3?16:8,l=int.MaxValue,t=int.MaxValue,r=-1,b=-1;
+        for(int x=rect.Left&~3;x<rect.Right;x+=4){
+            int p=start+(y/4*(w/4)+x/4)*stride;
             int c=p+stride-8,first=U(data,c),second=U(data,c+2);
             bool four=bc3 || first>second;
-            rgb[0]=Mix(first,second,1,0);rgb[1]=Mix(first,second,0,1);
-            rgb[2]=Mix(first,second,four?2:1,1);rgb[3]=four?Mix(first,second,1,2):0;
             uint codes=(uint)I(data,c+4);
             ulong levels=0;
             if(bc3){
-                int a0=alpha[0]=data[p],a1=alpha[1]=data[p+1],n=a0>a1?7:5;
-                alpha[6]=0;alpha[7]=255;
-                for(int k=1;k<n;k++)alpha[k+1]=((n-k)*a0+k*a1)/n;
+                int a0=data[p],a1=data[p+1],n=a0>a1?7:5;
                 levels=BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(p))>>16;
+                if(a0==0 && levels==0)continue;
+                alpha[0]=a0;alpha[1]=a1;alpha[6]=0;alpha[7]=255;
+                if(levels!=0)for(int k=1;k<n;k++)alpha[k+1]=((n-k)*a0+k*a1)/n;
             }
+            rgb[0]=Mix(first,second,1,0);rgb[1]=Mix(first,second,0,1);
+            rgb[2]=Mix(first,second,four?2:1,1);rgb[3]=four?Mix(first,second,1,2):0;
             for(int k=0;k<16;k++,codes>>=2,levels>>=3){
                 int color=(int)(codes&3);
                 int a=bc3?alpha[(int)(levels&7)]:four || color!=3?255:0;
                 if(a==0)continue;
-                int u=x+(k&3),v=y+(k>>2);
-                if(!rect.Contains(u,v))continue;
-                pixels[(v-rect.Y)*rect.Width+u-rect.X]=a<<24|rgb[color];
-                l=Math.Min(l,u);r=Math.Max(r,u);t=Math.Min(t,v);b=Math.Max(b,v);
+                int u=x+(k&3)-rect.X,v=y+(k>>2)-rect.Y;
+                if((uint)u>=(uint)rect.Width || (uint)v>=(uint)rect.Height)continue;
+                pixels[v*rect.Width+u]=a<<24|rgb[color];
+                if(u<l)l=u;if(u>r)r=u;if(v<t)t=v;if(v>b)b=v;
             }
         }
-        Require(r>=l && b>=t,"빈 이미지입니다.");
-        using var image=new Bitmap(rect.Width,rect.Height,PixelFormat.Format32bppArgb);
-        var bits=image.LockBits(new Rectangle(0,0,rect.Width,rect.Height),ImageLockMode.WriteOnly,image.PixelFormat);
-        try{Marshal.Copy(pixels,0,bits.Scan0,pixels.Length);}finally{image.UnlockBits(bits);}
-        return image.Clone(region!=null?new Rectangle(Point.Empty,rect.Size):new Rectangle(l,t,r-l+1,b-t+1),image.PixelFormat);
+        return r<0?Rectangle.Empty:Rectangle.FromLTRB(l,t,r+1,b+1);
     }
 }

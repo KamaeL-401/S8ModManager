@@ -8,6 +8,7 @@ sealed partial class Editor
 {
     sealed partial class StoryForm
     {
+        readonly Task<(SceneAssets Source,Dictionary<string,Bitmap> Windows)> chrome;
         bool chromeLoaded;
         readonly NumericUpDown endYear=Number(999),endMonth=Number(12,1);
         readonly ComboBox cast=Picker(UserChapter.Casts);

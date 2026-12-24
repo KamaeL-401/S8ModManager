@@ -8,8 +8,10 @@ using static Wind.Codec;
 namespace PungunAgent;
 
 // Every invocation opens a fresh editor model. Only launch options can select directories.
-sealed class Agent(string mod,string? saves,bool writes)
+sealed partial class Agent(string mod,string? saves,bool writes)
 {
+    readonly string? effectPath=Editor.TraitRoot(mod) is string root?Path.Combine(root,"scripts/mods/s8.lua-effect/main.lua"):null;
+    readonly bool hasPungun=Editor.FindMod(mod)!=null;
     static readonly Regex SaveName=new(@"\A(?:auto_)?savedataPK[0-9]{2}KR\.bin\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     static readonly JsonSerializerOptions Strict=new(){
         UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
@@ -39,11 +41,16 @@ sealed class Agent(string mod,string? saves,bool writes)
         return Invoke(name,args);
     }
     object Invoke(string name,JsonElement args){
+        if(name.StartsWith("effect_",StringComparison.Ordinal))return Effects(name,args);
+        if(!hasPungun){
+            Require(name=="status","풍운 모드가 없는 연결에서는 기재 효과 도구만 사용할 수 있습니다.");
+            return new{mod,writes,effects=File.Exists(effectPath),saves=(string?)null};
+        }
         if(name=="saves")return Saves();
         if(name.StartsWith("story_",StringComparison.Ordinal))return Stories(name,args);
         var w=Workspace.Open(mod,Save(Str(args,"save")));
         var revision=Digest(w.Files.Select(f=>new{f.Path,hash=Hash(f.Original)}));
-        if(name=="status")return new{mod,saves,writes,revision,notes=w.Notes,files=w.Files.Select(f=>Path.GetFileName(f.Path)),
+        if(name=="status")return new{mod,saves,writes,effects=File.Exists(effectPath),revision,notes=w.Notes,files=w.Files.Select(f=>Path.GetFileName(f.Path)),
             pages=w.Pages.Select(p=>new{group=p.Group,page=p.Title,count=p.Rows.Count})};
         var rows=w.Pages.SelectMany((p,i)=>p.Rows.Select((r,j)=>new{id=$"{i+1}.{j+1}",p,r}));
         if(name=="search"){

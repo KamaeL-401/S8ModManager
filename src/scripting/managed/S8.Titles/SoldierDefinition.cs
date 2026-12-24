@@ -1,5 +1,20 @@
 namespace S8.Titles;
 
+public sealed record SoldierOverride(int Id, int? Cost = null, int? Attack = null, int? Defense = null,
+    int? Initiative = null, int? Damage = null, int? Range = null, string? Name = null)
+{
+    public static void Validate(SoldierOverride[] rows)
+    {
+        var ids = new HashSet<int>();
+        foreach (var row in rows)
+            if (row == null || row.Id is < 1 or > 20 || !ids.Add(row.Id) ||
+                row.Cost is < 0 or > 255 || row.Attack is < 1 or > 255 || row.Defense is < 1 or > 255 ||
+                row.Initiative is < 0 or > 255 || row.Damage is < 0 or > 255 || row.Range is < 0 or > 3 ||
+                row.Name != null && !SoldierDefinition.ValidText(row.Name, 6))
+                throw new InvalidDataException("1~20번은 한 번씩만 지정하세요. 병종명 1~6자, 공격·방어 1~255, 편제금·선공·통상공격 0~255, 사거리 1~4칸입니다.");
+    }
+}
+
 public sealed record SoldierDefinition(int Id, int Base, int Cost, int Attack, int Defense,
     string Name, string Description, int Model)
 {

@@ -11,17 +11,20 @@ sealed partial class Editor
         return (Icon)icon.Clone();
     }
     static Size Fit(Size a,Size b)=>new(Math.Min(a.Width,b.Width),Math.Min(a.Height,b.Height));
+    internal static void CenterIn(Form form,Rectangle area){
+        if(form.WindowState!=FormWindowState.Normal)return;
+        form.MinimumSize=Fit(form.MinimumSize,area.Size);
+        form.Size=Fit(form.Size,area.Size);
+        form.Location=new Point(area.Left+(area.Width-form.Width)/2,area.Top+(area.Height-form.Height)/2);
+    }
     static void ConfigureWindow(Form form){
         form.Icon=Brand;
         form.MinimumSize=new Size(990,620);
         form.Size=new Size(1720,1000);
-        form.StartPosition=FormStartPosition.CenterScreen;
-        form.Load+=(_,_)=>{
-            var area=Screen.FromControl(form).WorkingArea;
-            form.MinimumSize=Fit(form.MinimumSize,area.Size);
-            form.Size=Fit(form.Size,area.Size);
-            form.Location=new Point(area.Left+(area.Width-form.Width)/2,area.Top+(area.Height-form.Height)/2);
-        };
+        var area=Screen.FromPoint(Cursor.Position).WorkingArea;
+        form.StartPosition=FormStartPosition.Manual;
+        CenterIn(form,area);
+        form.Shown+=(_,_)=>CenterIn(form,area);
     }
     enum AuthoringMode { Chronicles, Events }
     void OpenStories(AuthoringMode mode){
@@ -35,6 +38,7 @@ sealed partial class Editor
 
     sealed partial class StoryForm : WindWindow
     {
+        protected override bool StartMaximized=>true;
         readonly string root;
         readonly ListBox books=SlotList();
         static ListBox SlotList()=>new(){Dock=DockStyle.Fill,IntegralHeight=false,BorderStyle=BorderStyle.None,
@@ -118,6 +122,9 @@ sealed partial class Editor
         public StoryForm(string folder,Workspace workspace,AuthoringMode mode=AuthoringMode.Chronicles){
             data=workspace;
             root=folder;
+            LoadDecoration(data.Root);
+            // 창을 만드는 동안 미리보기 창 장식을 뒤에서 읽어 둔다.
+            chrome=Task.Run(()=>{var source=new SceneAssets(data.Root);return (source,source.LoadWindows());});
             books.DrawItem+=DrawSlot;
             events.DrawItem+=DrawSlot;
             Text=mode==AuthoringMode.Events?"이벤트 편집  ·  풍운 에디터":"연의전 편집  ·  풍운 에디터";Font=Face(11);ForeColor=Ink;BackColor=Soft;
@@ -140,6 +147,7 @@ sealed partial class Editor
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             add=ActionButton("단계 추가",102,()=>ChangeCount(true));
             remove=ActionButton("마지막 삭제",115,()=>ChangeCount(false));
+            fields.SuspendLayout();
             void Only(bool official,Action build){
                 int start=fields.Controls.Count;
                 build();
@@ -202,15 +210,17 @@ sealed partial class Editor
                 Row("선택 2",Line(choiceB,Hint("명성"),fameB,editB));
                 Row("결과 2",resultB);
             });
+            fields.ResumeLayout(true);
             scroll.Controls.Add(fields);
             status.Name="accent";status.Dock=DockStyle.Bottom;status.Height=42;status.Padding=new Padding(14,0,5,0);status.ForeColor=Teal;
             var body=new Panel{Dock=DockStyle.Fill};
             body.Controls.AddRange([scroll,BuildPreview()]);
             void ResizeScene(){
-                int minimum=(int)(545*ViewScale);
+                int minimum=(int)(545*LayoutRatio);
                 previewPanel.Width=Math.Max(240,Math.Min(body.Width*45/100,body.Width-minimum));
             }
-            body.Resize+=(_,_)=>ResizeScene();
+            // 배치하기 직전에 너비를 정해 같은 배치를 되풀이하지 않는다.
+            body.Layout+=(_,_)=>ResizeScene();
             ScaleChanged+=ResizeScene;
             Controls.AddRange([body,left,status,bar]);
             BuildOfficial(bar,left);
@@ -229,8 +239,15 @@ sealed partial class Editor
             };
             FormClosing+=(_,e)=>e.Cancel=nativeMode ? !CanLeaveOfficial() || !CanLeave() : !CanLeave() || !CanLeaveOfficial();
             if(mode==AuthoringMode.Events){
+                // 자료를 먼저 채워 입력 칸을 껐다 켜지 않는다. 안내 창은 창이 뜬 뒤에 띄운다.
+                var failure=LoadOfficial();
                 switchMode(true);
-                Load+=(_,_)=>OpenOfficial(false);
+                // 열자마자 친 글자가 이름을 통째로 지우지 않게 커서만 둔다.
+                Shown+=(_,_)=>eventName.Select(0,0);
+                Load+=(_,_)=>{
+                    if(failure!=null)Report(failure);
+                    WarnSceneMismatch();
+                };
             }else EnsureBooks();
         }
         void EnsureBooks(){
@@ -483,9 +500,10 @@ sealed partial class Editor
                     if(!chromeLoaded){
                         chromeLoaded=true;
                         try{
-                            var chrome=await Task.Run(()=>(assets??=new SceneAssets(game)).LoadWindows());
-                            if(IsDisposed || Disposing){foreach(var bit in chrome.Values)bit.Dispose();return;}
-                            scene.Windows=chrome;
+                            var (source,windows)=await chrome;
+                            if(IsDisposed || Disposing){foreach(var bit in windows.Values)bit.Dispose();return;}
+                            assets??=source;
+                            scene.Windows=windows;
                         }catch(Exception e){System.Diagnostics.Debug.WriteLine(e.Message);}
                     }
                     if(NoScene || IsDisposed || Disposing)return;
@@ -705,6 +723,8 @@ sealed partial class Editor
         protected override void Dispose(bool disposing){
             if(disposing){
                 delay.Dispose();
+                if(!chromeLoaded)chrome.ContinueWith(done=>{foreach(var bit in done.Result.Windows.Values)bit.Dispose();},
+                    TaskContinuationOptions.OnlyOnRanToCompletion);
                 foreach(var bit in scene.Windows.Values)bit.Dispose();
                 foreach(var thumb in thumbnails.Values)thumb.Dispose();
                 foreach(var img in cache.Values)img?.Dispose();

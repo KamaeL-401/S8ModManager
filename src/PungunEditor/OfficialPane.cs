@@ -313,17 +313,21 @@ sealed partial class Editor
             if(collection?.SceneWarning is {} warning)
                 MessageBox.Show(this,warning,"풍운 연출 설정",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }
+        Exception? LoadOfficial(){
+            Exception? failure=null;
+            try{collection=OfficialEvents.Open(EventFolder);}
+            catch(Exception e){failure=e;collection=new OfficialEvents();}
+            Populate(0);
+            return failure;
+        }
         void OpenOfficial(bool copy){
             try{
                 if(collection==null){
-                    try{collection=OfficialEvents.Open(EventFolder);}
-                    catch(Exception e){
-                        Report(e);collection=new OfficialEvents();
-                    }
-                    Populate(0);WarnSceneMismatch();
+                    if(LoadOfficial() is {} failure)Report(failure);
+                    WarnSceneMismatch();
                 }
                 if(copy){
-                    Require(collection.Entries.Count<OfficialEvents.Slots,"공식 이벤트 슬롯이 가득 찼습니다.");
+                    Require(collection!.Entries.Count<OfficialEvents.Slots,"공식 이벤트 슬롯이 가득 찼습니다.");
                     if(invalid)throw new InvalidDataException("현재 각본을 읽을 수 없습니다.");
                     ValidateChildren();CaptureFields();book.Encode();
                     List<string> warnings=[];
