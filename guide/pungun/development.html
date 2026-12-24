@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>개발 현황 · 풍운</title>
-<meta name="description" content="풍운 꿈과 영혼 구현 보고 1편. 2026년 12월 18일 기준 17개 항목의 구현율과 남은 작업입니다.">
+<meta name="description" content="풍운 꿈과 영혼 구현 보고 2편과 1편. 12월 24일 기준 구현율 약 85%. 손상향의 밀서와 독립, 평정과 자객, 장수별 대사를 소개합니다.">
 <link rel="stylesheet" href="guide.css">
 <link rel="stylesheet" href="site.css?v=119">
 <style>
@@ -28,6 +28,14 @@ article figure a img { cursor:zoom-in; height:auto }
 .gallery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.3rem 1rem; margin:1.5rem 0 }
 .gallery figure { margin:0 }
 @media(max-width:680px){ .gallery { grid-template-columns:1fr } }
+#week-progress th:first-child {width:25%}
+#week-progress thead th:nth-child(2),#week-progress thead th:nth-child(3) {width:4.4rem}
+#week-progress td:nth-child(3) {color:var(--green); font-weight:700; background:#edeade}
+#week-progress td:nth-child(2),#week-progress td:nth-child(3) {text-align:center;white-space:nowrap}
+#soul-1 {border-top:2px solid var(--green);padding-top:2rem}
+.gallery img[src*="week2-"] {width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}
+@media(min-width:781px) { .layout > nav {max-height:calc(100vh - 3rem);overflow-y:auto} }
+@media(max-width:560px){#week-progress thead th:nth-child(2),#week-progress thead th:nth-child(3){width:3rem}}
 </style>
 </head>
 <body>
@@ -51,7 +59,12 @@ article figure a img { cursor:zoom-in; height:auto }
 <p>개발 중인 기능과 남은 작업을 보고 날짜별로 정리합니다. 배포된 기능은 <a href="patches.html">패치 현황</a>에서 확인하세요.</p>
 </div>
 <div class="frame layout">
-<nav aria-label="차례"><div class="navinner"><h2>꿈과 영혼 · 1편</h2>
+<nav aria-label="차례"><div class="navinner"><h2>꿈과 영혼 · 2편</h2>
+<a href="#soul-2">12월 24일 보고</a><a href="#week-progress">구현율 비교</a>
+<a href="#letters">밀서와 내통</a><a href="#records">사당 기록서</a>
+<a href="#choices">꿈과 야망</a><a href="#silence">평정과 자객</a>
+<a href="#succession">후계 경쟁과 독립</a><a href="#inherit">복수와 계승</a><a href="#voices">장수별 대사</a>
+<h2>꿈과 영혼 · 1편</h2>
 <a href="#soul-1">구현 보고</a>
 <a href="#demo">꿈 선택 시연</a>
 <a href="#progress">항목별 구현율</a>
@@ -64,6 +77,96 @@ article figure a img { cursor:zoom-in; height:auto }
 <a href="#politics">파벌과 대사</a>
 </div></nav>
 <article>
+<section id="soul-2">
+<p class="edition"><time datetime="2026-12-24">2026년 12월 24일 기준</time>　·　개발 중</p>
+<h2>「꿈과 영혼」 구현 보고 2편</h2>
+<p>윤상 일파의 윤묵이 손상향에게 밀서를 가져왔습니다. 남의 사정을 알려 주겠다는 제안을 받자니 한 가지가 마음에 걸립니다. 내 일파의 이적이 윤상에게 같은 제안을 했다면 용서할 수 있을까요?</p>
+<div class="overall"><strong>전체 구현율 약 85% · 지난주보다 18%포인트 상승</strong>
+<progress max="100" value="84.8" aria-label="12월 24일 전체 구현율 추정치">84.8%</progress>
+<span>17개 기획 항목의 구현율을 각각 추정한 뒤 같은 비중으로 평균을 냈습니다. 12월 18일 66.8%에서 24일 84.8%로 올랐습니다. 현재 배포판은 <a href="patches.html#v1-1-50">「바람이 가는 길」 1.1.50</a>입니다.</span></div>
+<p class="links"><a href="#letters">손상향의 선택부터 읽기 ↓</a><a href="#voices">장비와 장포의 대사 보기 ↓</a></p></section>
+<section id="week-progress"><h2>지난주와 이번 주 구현율</h2>
+<div class="tablewrap"><table aria-label="12월 18일과 24일 기획 항목별 구현율 비교">
+<thead><tr><th scope="col">기획 항목</th><th scope="col">18일</th><th scope="col">24일</th><th scope="col">현재 상태</th></tr></thead><tbody>
+<tr><th scope="row">꿈 11종과 장수별 배정</th><td>95%</td><td>98%</td><td>기본 장수 1,000명에 이어 추가 장수의 능력과 성향으로 꿈과 보조 꿈을 정합니다.</td></tr>
+<tr><th scope="row">꿈 선택과 도입 연출</th><td>90%</td><td>90%</td><td>도입 영상과 꿈 선택 화면을 연결하고 선택 결과를 기록서에 남깁니다.</td></tr>
+<tr><th scope="row">선악 성향</th><td>55%</td><td>85%</td><td>처형·석방·구원에 따라 선악이 변하며 등용과 처형 판단에도 영향을 줍니다.</td></tr>
+<tr><th scope="row">영혼점수와 상성</th><td>100%</td><td>100%</td><td>꿈·선악·명성·성격·물욕·흥미 등을 반영해 상성 거리를 최대 10까지 조정합니다.</td></tr>
+<tr><th scope="row">담화와 가족 대사</th><td>90%</td><td>95%</td><td>부모와 자녀, 부부, 의형제 사이의 호칭과 말투를 구분합니다.</td></tr>
+<tr><th scope="row">상황별 대사</th><td>40%</td><td>60%</td><td>평정과 파벌 사건, 단기접전과 설전에 장수의 화법과 기억을 반영합니다.</td></tr>
+<tr><th scope="row">사건별 기억과 기록서</th><td>85%</td><td>95%</td><td>사당 기록서에서 행적과 기억, 소문, 주인공이 아는 파벌 사건을 함께 봅니다.</td></tr>
+<tr><th scope="row">자발적 행동</th><td>75%</td><td>85%</td><td>은인 문안과 구원, 원수 추격에 이어 수장이 영입과 공작에 나섭니다.</td></tr>
+<tr><th scope="row">자연 파벌과 운영</th><td>95%</td><td>98%</td><td>영입·연대·합병과 수장 탄핵·교체·분열을 처리합니다.</td></tr>
+<tr><th scope="row">평정과 파벌 정치</th><td>90%</td><td>95%</td><td>도시 사정에 맞춘 안건을 올리고 반복된 방관에 문책과 보복이 따릅니다.</td></tr>
+<tr><th scope="row">파벌도와 자문회</th><td>90%</td><td>95%</td><td>일파의 구성과 결속, 자문회 인사와 구성원의 반응을 살핍니다.</td></tr>
+<tr><th scope="row">후계 경쟁과 장기 목표</th><td>90%</td><td>95%</td><td>후보 회유와 모함, 계승 분쟁을 다루고 일파 방침에 꿈과 야망을 반영합니다.</td></tr>
+<tr><th scope="row">안전·은둔 전용 행동</th><td>30%</td><td>90%</td><td>이른 퇴각, 등용과 포로 투항 권유, 사직 판단에 반영합니다.</td></tr>
+<tr><th scope="row">가족과 상생 관계 복수</th><td>20%</td><td>80%</td><td>기존 가족 판정에 유효한 상생 관계를 더합니다. 원작의 친밀도 조건은 유지합니다.</td></tr>
+<tr><th scope="row">다른 장수의 보주</th><td>0%</td><td>85%</td><td>꿈과 공적에 따라 능력치 보주 28개를 익힙니다. 주인공이 되면 개방 내역을 합칩니다.</td></tr>
+<tr><th scope="row">저장과 불러오기</th><td>90%</td><td>95%</td><td>장수별 기억, 파벌 사건, 보주 성장 내역을 저장하고 복원합니다.</td></tr>
+<tr><th scope="row">종결 연출</th><td>0%</td><td>0%</td><td>각본 작성 단계입니다. 게임에서 종결 장면 재생은 확인하지 못했습니다.</td></tr>
+</tbody></table></div></section>
+<section id="letters"><h2>밀서를 돌려보내면 누가 나를 믿을까?</h2>
+<p>아래는 선택지를 달리해 가며 시험한 장면입니다. 사진을 누르면 원본이 열립니다. 촬영 뒤 고친 대사는 현재 대본을 기준으로 소개합니다.</p>
+<div class="gallery"><figure><a href="soul-report/week2-1.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-1.jpg" alt="윤묵이 건넨 밀서를 받을지 결정하는 손상향 크게 보기"></a><figcaption>윤묵이 건넨 밀서를 받을지 결정하는 손상향</figcaption></figure>
+<figure><a href="soul-report/week2-2.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-2.jpg" alt="상대 수장에게 서찰을 돌려보내는 선택 크게 보기"></a><figcaption>상대 수장에게 서찰을 돌려보내는 선택</figcaption></figure></div>
+<p>밀서를 받으면 윤상 쪽에서 윤묵을 향한 신뢰가 한 단계 낮아집니다. 돌려주면 두 일파의 신뢰가 한 단계 오릅니다. 윤상은 돌아온 서찰의 봉인을 살피더니 그 자리에서 태워 버립니다.</p>
+<h3>우리 편이 내통했다면</h3>
+<div class="gallery"><figure><a href="soul-report/week2-3.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-3.jpg" alt="윤상 일파와 내통한 이적의 해명 크게 보기"></a><figcaption>윤상 일파와 내통한 이적의 해명</figcaption></figure>
+<figure><a href="soul-report/week2-4.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-4.jpg" alt="이적의 불만을 들어 주는 손상향 크게 보기"></a><figcaption>이적의 불만을 들어 주는 손상향</figcaption></figure></div>
+<p><b>이적</b>　“자, 잠깐만 제 말을 들어 주십시오! 오죽 답답했으면 제가 그자들을 찾았겠습니까!”</p>
+<p><b>손상향</b>　“…좋소. 오늘은 그 죄를 묻지 않겠소. 대체 무엇이 그리 답답했는지 말해 보시오.”</p>
+<p>용서하면 첫닭이 울 때까지 이야기가 이어지고 이적의 신뢰가 두 단계 오릅니다. 엄히 꾸짖으면 문이 닫히고 신뢰가 한 단계 내려갑니다.</p>
+<div class="gallery"><figure><a href="soul-report/week2-18.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-18.jpg" alt="공작을 추적한 이적을 감쌀지 결정하는 고변 장면 크게 보기"></a><figcaption>공작을 추적한 이적을 감쌀지 결정하는 고변 장면</figcaption></figure>
+<figure><a href="soul-report/week2-19.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-19.jpg" alt="화해를 청하는 윤상과 두 수장 사이의 술잔 크게 보기"></a><figcaption>화해를 청하는 윤상과 두 수장 사이의 술잔</figcaption></figure></div>
+<p>이번에는 이적이 상대 일파의 공작을 밝혀냅니다. 윤상에게 항의하면 두 일파의 관계가 나빠지고 고변자를 감싸 주면 이적의 신뢰가 오릅니다. 나중에 윤상이 건넨 화해의 잔을 받으면 일파 사이의 신뢰가 두 단계 오릅니다. 잔을 엎어 두면 한 단계 더 떨어집니다.</p>
+<p>밀서·배신·고변·화해와 두 수장이 연대를 논의하는 밀회는 주인공이 수장일 때 조건에 따라 일어납니다. 다음 사건까지 최소 여섯 달을 둡니다.</p></section>
+<section id="records"><h2>사당 기록서에서 한 달씩 돌아보기</h2>
+<p>216년 3월, 관우가 청을 받아들였다는 기억과 건녕에서 함께 훈련한 행적이 보입니다. 한 달 전에는 유봉 회유에 성공했고 1월에는 윤상 일파가 해산했습니다. 더 내려가면 해산한 일파가 누구와 함께 시작했는지도 보입니다.</p>
+<div class="gallery"><figure><a href="soul-report/week2-20.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-20.jpg" alt="216년 2월 유봉 회유와 3월 관우의 소문이 남은 기록서 크게 보기"></a><figcaption>216년 2월 유봉 회유와 3월 관우의 소문이 남은 기록서</figcaption></figure>
+<figure><a href="soul-report/week2-21.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-21.jpg" alt="같은 기록서 아래쪽의 두 일파 결성 기록 크게 보기"></a><figcaption>같은 기록서 아래쪽의 두 일파 결성 기록</figcaption></figure></div>
+<p>사당의 기록서 한 곳에 행적·기억·소문·파벌 사건을 최근 일부터 모았습니다. 결성·해산·수장 교체·분열·독립은 누구나 볼 수 있습니다. 밀서와 내통 같은 일은 주인공이 관여했거나 알아낸 경우에만 보입니다.</p></section>
+<section id="choices"><h2>야망이 큰 두 장수가 다른 길을 택하는 이유</h2>
+<p>패권과 할거가 꿈인 두 장수는 일파가 작을 때 영입에 뜻을 모을 수 있습니다. 일파가 커지면 패권 쪽은 진출을, 할거 쪽은 수비를 선호합니다. 오히려 독립을 논할 때는 할거 쪽이 더 적극적입니다.</p>
+<p>열전이 없는 추가 장수는 능력과 성향으로 꿈을 고릅니다. 정복은 통솔과 무력의 평균을, 의협은 무력과 선악을 함께 봅니다. 처형하면 선악이 10 내려가고 석방하면 3, 구원하면 6 오릅니다.</p>
+<h3>병력 1만에서 2,500명이 남았다면</h3>
+<p>안전이 꿈인 장수는 이른 퇴각을 검토합니다. 은둔이 꿈인 장수는 아직 버팁니다. 피해를 받은 뒤 최대 병력의 각각 30% 미만과 20% 미만에서 판단하며 주인공과 양쪽 총대장은 제외합니다. 일반 등용과 포로 투항 권유에도 각각 15%포인트와 5%포인트를 더한 뒤 다른 성향을 반영합니다. 원작에서 확정한 결과는 유지합니다.</p></section>
+<section id="silence"><h2>평정에서 다섯 번 입을 다물면</h2>
+<p>치안이 안정돼도 병사 2만에 군량이 1만이면 군량 문제가 먼저입니다. 금이 1,000 이상이면 사들이고 그보다 적으면 지원을 청하자는 제안이 나옵니다. 반대편에서는 군량을 아껴 쓰자고 합니다. 진출과 수비를 놓고도 의견이 갈립니다.</p>
+<p><b>진출파</b>　“언제까지 성문만 걸어 잠그고 있을 겁니까! 적이 전열을 갖추기 전에 쳐야 합니다.”</p>
+<p><b>수비파</b>　“군사를 내보낸 사이 적이 들이치면 누가 이 성을 지키겠습니까?”</p>
+<p>첫 유보는 중립입니다. 두 번째에는 유지·안전·은둔을 꿈꾸는 장수가 신중함을 좋게 보기도 합니다. 세 번째부터는 이들도 실망하고 다섯 번째엔 문책을 받습니다. 중재와 설전, 잘못 인정, 거부 중 어떻게 대답할지 정합니다.</p>
+<div class="gallery"><figure><a href="soul-report/week2-14.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-14.jpg" alt="문책을 계속 거절한 뒤 밤에 나타난 자객 크게 보기"></a><figcaption>문책을 계속 거절한 뒤 밤에 나타난 자객</figcaption></figure>
+<figure><a href="soul-report/week2-15.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-15.jpg" alt="시험 당시 자객과 단기접전 중인 손상향 크게 보기"></a><figcaption>시험 당시 자객과 단기접전 중인 손상향</figcaption></figure></div>
+<p>문책을 계속 거절해 보복이 3단계가 되면 5% 확률로 자객이 찾아옵니다. 같은 일로 다시 습격하려면 1년이 지나야 합니다. 사진의 무력 10은 시험 당시 값입니다. 지금은 접전 동안 주인공의 기본 무력에 맞춰 최소 81, 최대 95로 정합니다.</p>
+<div class="gallery"><figure><a href="soul-report/week2-16.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-16.jpg" alt="자객의 배후를 밝힌 뒤 증거 공개와 용서, 비밀 유지 중 선택 크게 보기"></a><figcaption>자객의 배후를 밝힌 뒤 증거 공개와 용서, 비밀 유지 중 선택</figcaption></figure></div>
+<p>살아남았다면 전표의 출처를 추적할 기회가 있습니다. 승패에 따라 성공률이 달라집니다. 배후를 밝혀낸 뒤에는 증거를 공개하거나 용서하거나 비밀에 부칠 수 있습니다.</p>
+<p>매 분기 문책을 거절하는 12가지 조건에서 30년씩 모의 시험했습니다. 30년간 습격 예약은 조정 전 평균 44.08회에서 4.92회로 줄었습니다. 실제 접전 횟수와는 다릅니다.</p></section>
+<section id="succession"><h2>수장 탄핵부터 건녕 독립까지</h2>
+<p>수장 탄핵은 구성원 과반이 찬성해야 통과됩니다. 경합 끝에 양쪽에 두 명 이상 남으면 일파가 갈라질 수도 있습니다. 추방된 동료는 여섯 달간 같은 수장 밑으로 돌아오지 못합니다. 한 일파가 요직 두 자리 이상을 차지하고 과반을 넘기면 군주에게 정무 위임을 요구할 수 있습니다.</p>
+<h3>내가 밀던 후계자가 떨어졌다면</h3>
+<p>기록서의 유봉 회유가 후계 경쟁의 한 예입니다. 다른 후보를 모함하다 들통날 수도 있습니다. 새 군주에게 불복하면 계승 불만이 커지고 새 군주 지지파와 맺은 연대가 깨집니다.</p>
+<div class="gallery"><figure><a href="soul-report/week2-10.jpg" target="_blank" rel="noopener"><img loading="lazy" src="soul-report/week2-10.jpg" alt="새 군주에게 승복할지 묻는 장면 크게 보기"></a><figcaption>승복과 불복 중 선택</figcaption></figure>
+<figure><a href="soul-report/week2-11.jpg" target="_blank" rel="noopener"><img loading="lazy" src="soul-report/week2-11.jpg" alt="불복으로 계승 불만이 커진 결과 크게 보기"></a><figcaption>불복 뒤 지지자와의 관계 악화</figcaption></figure></div><p>아래는 거병을 따로 시험한 장면입니다. 불복만으로 곧바로 독립하지는 않습니다. 군주는 수장 축출·회유·진압을, 부하는 고변·회유·관망을 선택할 수 있습니다. 가담을 권유받았다면 동참할 수도 있습니다.</p>
+<div class="gallery"><figure><a href="soul-report/week2-12.jpg" target="_blank" rel="noopener"><img loading="lazy" src="soul-report/week2-12.jpg" alt="손상향을 따르는 운남태수 풍습 크게 보기"></a><figcaption>거병에 호응하는 운남태수 풍습</figcaption></figure>
+<figure><a href="soul-report/week2-13.jpg" target="_blank" rel="noopener"><img loading="lazy" src="soul-report/week2-13.jpg" alt="건녕에서 독립한 손상향 크게 보기"></a><figcaption>건녕에서 독립한 손상향</figcaption></figure></div><p>손상향이 건녕에서 독립하자 운남태수 풍습이 합류했습니다. 실제 소속은 원작의 거병 처리 결과를 따릅니다.</p>
+<h3>큰 일파가 작은 일파를 전부 흡수할까?</h3>
+<p>구성원이 5명 이상이고 영향력이 55% 이상이면 영입과 합병이 까다로워집니다. 10명·3명·2명의 세 일파로 출발해 12가지 조건에서 30년씩 모의 시험했을 때, 마지막에 가장 큰 일파의 평균 인원은 10.83명에서 8.92명으로 줄었습니다.</p></section>
+<section id="inherit"><h2>주인공이 죽은 뒤에도 남는 것</h2>
+<p>원작의 친밀도 등 조건을 만족하면 가족 외에 상생 관계인 장수도 복수에 나설 후보가 됩니다. 주인공 사망 후에는 군주 자리의 계승과 별개로 이 판을 이어갈 장수를 선택할 수 있습니다.</p>
+<div class="gallery"><figure><a href="soul-report/week2-8.jpg"><img loading="lazy" src="soul-report/week2-8.jpg" alt="손상향의 유지를 이어받을지 묻는 화면"></a><figcaption>손상향의 사망 뒤 계속 진행할지 결정</figcaption></figure>
+<figure><a href="soul-report/week2-9.jpg"><img loading="lazy" src="soul-report/week2-9.jpg" alt="서서와 손권, 손랑, 풍습, 방통, 유비 중 장수 선택"></a><figcaption>유비군에서 손권군으로 시점을 옮길 수도 있습니다.</figcaption></figure></div>
+<p>다른 장수는 매달 성장 점수 한 점을 받고 공적이 늘면 한 점을 더 받습니다. 주된 꿈과 보조 꿈을 따라 능력치 보주 28개 중 익힐 것을 정합니다. 새 주인공이 그동안 익힌 보주는 이미 열린 보주에 합쳐집니다. 명령이 생기는 효과는 다른 장수의 성장 대상에서 제외했습니다.</p></section>
+<section id="voices"><h2>장비가 장포에게 졌다면?</h2>
+<p>단기접전과 설전에서 진 쪽이 먼저 말하고 이긴 쪽이 답합니다. 앞말에는 장수의 화법과 승패가, 뒷말에는 관계와 기억이 드러납니다. 아래는 원한이 없는 부자에게 현재 대사 규칙을 적용한 예입니다.</p>
+<h3>장포가 이긴 단기접전</h3>
+<p><b>장비</b>　“얘야, 뭐, 뭐야! 어디서 친 거냐! 언제 이렇게 손이 빨라졌느냐!”<br><b>장포</b>　“아버님, 하하, 제가 한발 앞섰습니다! 내일도 저와 겨뤄 주실 거죠!”</p>
+<h3>장비가 이긴 단기접전</h3>
+<p><b>장포</b>　“아버님, 아이고, 보기 좋게 당했습니다! 딱 한 번만 더 보여 주십시오!”<br><b>장비</b>　“얘야, 봤냐! 이렇게 치는 거야! 날 빼닮았구나, 저 힘 좀 봐라!”</p>
+<h3>제갈첨이 아버지에게 진 설전</h3>
+<p><b>제갈첨</b>　“아버님, 아… 제가 생각이 짧았군요. 어릴 적에 듣던 말씀이 생각납니다.”<br><b>제갈량</b>　“얘야, 이제 앞뒤가 맞지 않는가? 네가 스스로 생각해 낸 게냐?”</p>
+<p>장비와 제갈량은 모두 아들을 ‘얘야’라고 부르지만 그 뒤에 하는 말은 다릅니다. 혈육을 잃은 원한이나 배신당한 기억이 남았다면 가족에게 건네는 말보다 그 감정이 앞설 수도 있습니다.</p>
+<p class="links"><a href="#soul-2">2편 처음으로 ↑</a><a href="#soul-1">이전 글 · 1편 ↓</a></p></section>
 <section id="soul-1">
 <p class="edition"><time datetime="2026-12-18">2026년 12월 18일</time>　·　개발 중</p>
 <h2>「꿈과 영혼」 구현 보고 1편</h2>
@@ -80,7 +183,7 @@ article figure a img { cursor:zoom-in; height:auto }
 <p class="links"><a href="teasers.html#soul">꿈과 영혼 티저 보기 →</a><a href="https://cafe.naver.com/sam10/704199">카페 원문 보기 ↗</a></p>
 </section>
 <section id="progress">
-<h2>항목별 구현율</h2>
+<h2>1편 당시 구현율 · 12월 18일</h2>
 <p>꿈을 고르는 화면부터 저장과 불러오기까지, 첫 보고에 담긴 17개 항목입니다.</p>
 <div class="tablewrap"><table aria-label="2026년 12월 18일 항목별 구현율">
 <thead><tr><th scope="col">기획 항목</th><th scope="col">구현율</th><th scope="col">구현 내용과 남은 작업</th></tr></thead>
