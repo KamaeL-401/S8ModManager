@@ -32,18 +32,29 @@ public sealed record ModInfo(
 
 public sealed record ModCatalog(int HostApiVersion, uint GameBuild, IReadOnlyList<ModInfo> Mods)
 {
-    public static unsafe ModCatalog Read()
+    public static ModCatalog Read() => Parse(ReadText(null));
+
+    // 원문이 같으면 이전 문자열을 돌려줘 목록 분해와 설명문 생성을 건너뛴다.
+    public static unsafe string ReadText(string? previous)
     {
-        int capacity = 8192;
+        int capacity = Math.Max(8192, previous?.Length ?? 0);
         while (true)
         {
-            var buffer = new char[capacity];
-            int length;
-            fixed (char* data = buffer)
-                length = checked((int)Native.Call(Operation.ReadModList, data: data, bytes: (uint)(capacity * sizeof(char))));
-            if (length <= capacity)
-                return Parse(new string(buffer, 0, length));
-            capacity = length;
+            var buffer = System.Buffers.ArrayPool<char>.Shared.Rent(capacity);
+            try
+            {
+                int length;
+                fixed (char* data = buffer)
+                    length = checked((int)Native.Call(Operation.ReadModList, data: data, bytes: (uint)(capacity * sizeof(char))));
+                if (length <= capacity)
+                    return previous != null && buffer.AsSpan(0, length).SequenceEqual(previous)
+                        ? previous : new string(buffer, 0, length);
+                capacity = length;
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<char>.Shared.Return(buffer);
+            }
         }
     }
 

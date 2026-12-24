@@ -1,7 +1,10 @@
 // Opaque managed state, staged on admitted callbacks. File hooks never enter CLR.
 ui_detail::Hook archive_stage_save_hook{}, archive_complete_save_hook{}, archive_load_save_hook{},
-    archive_scenario_save_hook{}, archive_header_hook{}, restore_game_update_hook{};
+    archive_scenario_save_hook{}, archive_header_hook{};
 std::uint32_t world_save_generation = 0;
+std::uint32_t published_save_generation = 0;
+enum class RestoreStep { None, Scenario, ScenarioScreens, Loaded, Screens };
+std::atomic<RestoreStep> restore_step{RestoreStep::None};
 std::string world_save_blob;
 std::unordered_map<void *, std::string> archive_save_snapshots;
 constexpr std::size_t MAX_WORLD_SAVE_BYTES = 1024 * 1024;
@@ -264,6 +267,8 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
   world_save_blob = std::move(restored);
   archive_save_snapshots.clear();
   ++world_save_generation;
+  screen_ready_requested.store(false);
+  restore_step.store(RestoreStep::Loaded);
   return result;
 }
 
@@ -282,12 +287,67 @@ void load_scenario_save(void *root, int scenario) {
     drop_city_return();
     std::lock_guard lock(native_ui_mutex);
     world_save_blob.clear();
+    restore_step.store(RestoreStep::Scenario);
+    screen_ready_requested.store(false);
     archive_save_snapshots.clear();
     ++world_save_generation;
   }
   reinterpret_cast<void (*)(void *, int)>(archive_scenario_save_hook.original)(root, scenario);
   if (replacing_world)
     ai_runtime_world = nullptr;
+}
+
+// InGameState가 도시·평정·전투로 갈라지기 전이다. 전투 복원 중에는 일반 단계 선택을 건너뛰기도 한다.
+// 영상과 선택 화면은 위에 쌓인 상태가 갱신한다. 이 상태에서는 다음 화면을 시작하는 원래 갱신만 미룬다.
+ui_detail::Hook restore_game_update_hook{};
+std::uint64_t restore_game_update(void *state, void *second, void *third, void *fourth) {
+  using Update = std::uint64_t (*)(void *, void *, void *, void *);
+  const auto original = reinterpret_cast<Update>(restore_game_update_hook.original);
+  const auto step = restore_step.load();
+  // 새 게임은 0x1C07E90과 0x1C09E5F에서 시작 단계를 정한다. 소개 장면이 없는 경우
+  // 3단계부터 시작한다. 4단계의 0x1BDBB47에서 이미 평정실을 불러오므로 그 전에 멈춘다.
+  const bool scenario = step == RestoreStep::Scenario || step == RestoreStep::ScenarioScreens;
+  if (step == RestoreStep::Scenario) {
+    auto *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
+    const auto phase = native_field<std::uint32_t>(root, 0xD0);
+    log_trait(std::format(L"새 게임 첫 진행 단계 {}", phase));
+    if (phase != 3) {
+      restore_step.store(RestoreStep::None);
+      hide_stale_loading_pane(state);
+      return original(state, second, third, fourth);
+    }
+  } else if (step == RestoreStep::None) {
+    hide_stale_loading_pane(state);
+    return original(state, second, third, fourth);
+  }
+  if (!player_phase_idle(0x26CF720))
+    return scenario || step == RestoreStep::Screens ? 0 : original(state, second, third, fourth);
+
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    if (published_save_generation != world_save_generation)
+      return 0;
+    epoch = game_publication.epoch;
+  }
+  if (step == RestoreStep::Loaded || step == RestoreStep::Scenario) {
+    restore_step.store(scenario ? RestoreStep::ScenarioScreens : RestoreStep::Screens);
+    // 첫 화면 요청을 확인하기 전에 관리 코드에 이번 세션을 알린다.
+    if (ensure_application())
+      dispatch_personal_activity(Event::SaveRestoring, 0, 0, epoch);
+    log_trait(std::format(L"{} 세션 {} 화면 요청 {}", scenario ? L"새 게임 3단계" : L"저장 복원", epoch, screen_ready_requested.load()));
+  }
+  if (screen_ready_requested.load()) {
+    if (!screen_free_for_ready())
+      return 0;
+    screen_ready_requested.store(false);
+    dispatch_council_entry_ready(epoch, scenario ? PlayerReadyPlace::CouncilOpening : PlayerReadyPlace::SaveOpening);
+    return 0;
+  }
+  restore_step.store(RestoreStep::None);
+  hide_stale_loading_pane(state);
+  log_trait(std::format(L"{} 세션 {} 원작 화면 진입 재개", scenario ? L"새 게임 3단계" : L"저장 복원", epoch));
+  return original(state, second, third, fourth);
 }
 
 std::optional<std::int64_t> invoke_save_service(Operation operation, std::uint64_t session,
@@ -314,11 +374,4 @@ std::optional<std::int64_t> invoke_save_service(Operation operation, std::uint64
     world_save_blob.assign(static_cast<const char *>(data), bytes);
   }
   return 0;
-}
-
-// InGameState 갱신. 불러온 판의 첫 화면을 시작하기 전에 끊긴 도시 복귀의 그림판을 내린다.
-std::uint64_t restore_game_update(void *state, void *second, void *third, void *fourth) {
-  hide_stale_loading_pane(state);
-  return reinterpret_cast<std::uint64_t (*)(void *, void *, void *, void *)>(restore_game_update_hook.original)(
-      state, second, third, fourth);
 }

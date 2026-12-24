@@ -38,7 +38,7 @@ public sealed partial class TitleMod
                 yield return new($"주인공의 비책 경험이 {WindSchemeNeed}점 이상이다 (현재: {exp})", exp >= WindSchemeNeed);
                 break;
             case "title":
-                var title = (World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? []).GetValueOrDefault(hero.Id)
+                var title = World.SaveData.GetEntry<OfficerTitle>(SaveKey, hero.Id)
                             ?? new OfficerTitle(balance.StartingPoints, null);
                 int spent = title.SpentPoints, held = title.Points;
                 yield return new($"위명에 쓴 명성이 {WindTitleSpentNeed} 이상이다 (현재: {spent}, 이 판에서 기록한 것부터 셈)",

@@ -365,12 +365,18 @@ public sealed partial class TitleMod
             }
             catch (EngineCallException error) when (error.Status == ConnectionStatus.StaleSession)
             {
-                // 창이 떠 있는 동안 세션이 바뀌었다. 네이티브가 방을 직접 닫았고 임무 반영도 건너뛰었다.
+                // 창이 떠 있는 동안 세션이 바뀌어 네이티브가 방을 직접 닫았다.
                 ProbeSchemeBattle("야간 평정: 세션이 바뀌어 평정실을 네이티브가 닫음");
             }
             finally
             {
                 EndNightCouncil(); // 닫기가 거절돼도 메뉴 잠금 해제와 새벽 전환은 해야 한다
+            }
+            // 야간에는 분기 임무 확정 절차를 거치지 않는다. 이번에 바뀐 연구와 건설도 기술 임무에서 분리한다.
+            if (value == 1 && World.SaveGeneration == nightCouncilGeneration && ProtagonistCity() is { } city)
+            {
+                DetachResearchers(officer => CityOf(officer) == city, night: true);
+                UpdateResearchCommand(LoadResearch());
             }
             return true;
         }

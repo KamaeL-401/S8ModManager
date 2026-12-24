@@ -15,6 +15,12 @@ const OwnSoldierType *own_type(const std::byte *record) {
 template <bool Description>
 const wchar_t *text(const std::byte *record) {
   if (record) {
+    if constexpr (!Description) {
+      const auto id = std::to_integer<unsigned>(record[8]);
+      for (const auto &change : soldier_settings().changes)
+        if (change.id == id && !change.name.empty())
+          return change.name.c_str();
+    }
     // 19318 + 21부터는 무효·충차·투석 등이다. 공용 글자 표에는 쓰지 않는다.
     if (const auto *own = own_type(record))
       return Description ? own->description.c_str() : own->name.c_str();
@@ -27,7 +33,7 @@ const wchar_t *text(const std::byte *record) {
   if (id < first_extra_soldier_type || id > last_extra_soldier_type)
     return original;
   const auto index = id - first_extra_soldier_type;
-  return Description ? extra_soldier_type_descriptions[index] : extra_soldier_type_names[index];
+  return Description ? soldier_settings().descriptions[index].c_str() : extra_soldier_type_names[index];
 }
 
 void append_own_types(void *list) {

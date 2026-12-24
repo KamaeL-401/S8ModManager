@@ -16,6 +16,13 @@ struct OfficerChoiceSpec {
   const wchar_t *caption;
 };
 
+// 의견 탭 일람: 장수마다 입장·사유 글(후보 차례와 같은 차례). 글은 띄울 때 베낀다.
+struct OfficerOpinionSpec {
+  OfficerChoiceSpec choice;
+  const wchar_t *const *stances;
+  const wchar_t *const *reasons;
+};
+
 struct PendingOfficerChoice {
   int owner = 0;
   std::array<std::uintptr_t, 2> rows{}, chosen{};
@@ -93,7 +100,135 @@ void finish_officer_choice(void *) {
 
 // wait: 게임 작업(로직 스레드, 관리자 +0x48) 안에서 교류처럼 2FDC0 으로 띄우고 닫힐 때까지 기다린다. 이때는 고른
 // 장수 번호 + 1 을 돌려준다(0 은 고르지 않음). 그 뒤의 대사·확인창도 같은 작업 안에서 기다리며 띄울 수 있다.
-std::int64_t show_officer_choice(const OfficerChoiceSpec &spec, bool wait) {
+// 탭 묶음 기록은 0x18 바이트 칸 30개(0x2D0)다: {탭 정의, 이름 글(처음 쓸 때 채움), 글 번호(둘째 글자 표)}, 탭 정의가 0 인
+// 칸이 끝. 교류 것은 관련·명성·관계·능력·개인·… 11개이고, 바로 뒤 기록도 같은 차례의 짝이다. 게임은 넘겨준 기록 뒤까지
+// 쓴다(12-18: 0x2D0 만 베끼자 뒤에 붙은 명령 팔레트 목록이 덮여 터짐). 그래서 뒤쪽까지 넉넉히 베끼고, 앞의 두 기록에서
+// 탭 하나만 남긴다. 창이 닫힐 때까지 읽으므로 정적으로 둔다.
+// 탭 정의는 칸 번호(int) 150개, -1 이 끝이다. 칸 번호는 칸 정의 표(설정 +0x18, 0x58 바이트 칸)의 차례다:
+// +0x10 폭, +0x18 글 함수(장수 → 글), +0x28 정렬 함수(값 칸, 장수), +0x48 머리글 글 번호(둘째 글자 표, 게임이 시작할 때 채움).
+enum class OfficerTabs { All, Ability, Opinion, Recruit, Trust };
+constexpr std::size_t tab_entry_bytes = 0x18, tab_record_bytes = 0x2D0, tab_entries = tab_record_bytes / tab_entry_bytes;
+constexpr std::size_t ability_tab_index = 3, tab_copy_bytes = 0x1000;
+alignas(16) std::array<std::byte, tab_copy_bytes> custom_tab_record{};
+
+bool keep_one_tab(std::byte *record, void *definition, int label) {
+  std::size_t end = ability_tab_index + 1;
+  while (end < tab_entries && native_field<void *>(record, end * tab_entry_bytes))
+    ++end;
+  if (end >= tab_entries)
+    return false;
+  std::memcpy(record, record + ability_tab_index * tab_entry_bytes, tab_entry_bytes);
+  for (std::size_t i = 1; i < tab_entries; ++i)
+    std::memcpy(record + i * tab_entry_bytes, record + end * tab_entry_bytes, tab_entry_bytes);
+  if (definition) {
+    native_field<void *>(record, 0) = definition;
+    native_field<void *>(record, 8) = nullptr; // 이름 글은 게임이 글 번호로 다시 채운다
+    native_field<std::uint16_t>(record, 0x10) = static_cast<std::uint16_t>(label);
+  }
+  return true;
+}
+
+std::byte *one_tab(const std::byte *tabs, void *definition = nullptr, int label = 0) {
+  std::memcpy(custom_tab_record.data(), tabs, tab_copy_bytes);
+  if (!keep_one_tab(custom_tab_record.data(), definition, label))
+    return nullptr;
+  keep_one_tab(custom_tab_record.data() + tab_record_bytes, definition, label);
+  return custom_tab_record.data();
+}
+
+// ── 의견 탭 ──
+// 머리글·탭 이름은 둘째 글자 표([2C643A0], 공용 글자 표와 같은 모양)의 번호로 읽는다. 1575~2000 은 빈 글자라 그중 아홉에
+// 우리 글을 건다. 칸 값이 표 시작에서의 u32 거리라 글은 표 뒤 4GB 안에 둔다. 게임이 표를 다시 읽으면 새 표에 다시 건다.
+// 입장·사유 칸은 기재1·기재2(115·116) 칸 정의를 베낀 표에서 글 함수만 우리 것으로 바꾼 것이다.
+constexpr int opinion_tab_text = 1990, opinion_stance_text = 1991, opinion_reason_text = 1992;
+constexpr int recruit_tab_text = 1993, recruit_bloc_text = 1994, recruit_kind_text = 1995;
+constexpr int trust_tab_text = 1996, trust_level_text = 1997, trust_office_text = 1998;
+constexpr int opinion_stance_column = 115, opinion_reason_column = 116, opinion_name_column = 0xCE;
+constexpr std::size_t column_kinds = 246, column_bytes = 0x58;
+alignas(16) std::array<std::byte, column_kinds * column_bytes> opinion_columns{};
+std::array<std::int32_t, 150> opinion_tab_definition{};
+std::unordered_map<std::uint16_t, std::pair<std::wstring, std::wstring>> opinion_texts;
+std::unordered_map<std::uint16_t, int> opinion_ranks;
+
+const wchar_t *opinion_cell(void *officer, bool reason) {
+  const auto id = officer ? native_field<std::uint16_t>(officer, 8) : 0;
+  const auto found = opinion_texts.find(id);
+  if (found == opinion_texts.end())
+    return L"";
+  return reason ? found->second.second.c_str() : found->second.first.c_str();
+}
+const wchar_t *opinion_stance_cell(void *officer) { return opinion_cell(officer, false); }
+const wchar_t *opinion_reason_cell(void *officer) { return opinion_cell(officer, true); }
+
+// 정렬 값 칸(통솔 칸 1AE2D00 과 같은 모양): +0 종류 0, +4 값, +8 기본 글, +0x10 0x7FFFFFFF, +0x18 0, +0x20 0.
+void *opinion_sort(void *out, void *officer) {
+  const auto id = officer ? native_field<std::uint16_t>(officer, 8) : 0;
+  const auto found = opinion_ranks.find(id);
+  auto *bytes = static_cast<std::byte *>(out);
+  native_field<int>(bytes, 0) = 0;
+  native_field<int>(bytes, 4) = found == opinion_ranks.end() ? 0x7FFFFFFF : found->second;
+  native_field<void *>(bytes, 8) = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2C0A268), 0);
+  native_field<int>(bytes, 0x10) = 0x7FFFFFFF;
+  native_field<void *>(bytes, 0x18) = nullptr;
+  native_field<int>(bytes, 0x20) = 0;
+  return out;
+}
+
+bool put_opinion_labels() {
+  auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C643A0)).value_or(nullptr);
+  if (!header)
+    return false;
+  const auto count = read_native<std::uint16_t>(header + 8).value_or(0);
+  const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
+  const auto table_offset = read_native<std::uint32_t>(header + 0x10).value_or(0);
+  if (count <= trust_office_text || stride < 4 || !table_offset)
+    return false;
+  std::byte *table = header + table_offset;
+  static std::byte *labelled{};
+  if (labelled == table)
+    return true;
+  static constexpr std::array<const wchar_t *, 9> words{L"의견", L"입장", L"사유", L"소속", L"소속 파벌", L"권유 구분",
+                                                       L"일파", L"신뢰", L"직책"};
+  std::wstring texts;
+  std::array<std::size_t, words.size()> starts{};
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    starts[i] = texts.size();
+    texts.append(words[i]).push_back(L'\0');
+  }
+  auto *memory = soldier_type_text_storage(table, texts.size() * sizeof(wchar_t));
+  if (!memory)
+    return false;
+  std::memcpy(memory, texts.data(), texts.size() * sizeof(wchar_t));
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    const auto offset = static_cast<std::uint32_t>(memory + starts[i] * sizeof(wchar_t) - table);
+    std::memcpy(table + std::size_t(opinion_tab_text + int(i)) * stride, &offset, sizeof(offset));
+  }
+  labelled = table;
+  return true;
+}
+
+void *opinion_column_table(OfficerTabs shown) {
+  const bool recruit = shown == OfficerTabs::Recruit, trust = shown == OfficerTabs::Trust;
+  std::memcpy(opinion_columns.data(), reinterpret_cast<void *>(native_ui_module + 0x2C6F4B0), opinion_columns.size());
+  const auto set = [](int column, const void *text, int label, int width) {
+    auto *entry = opinion_columns.data() + std::size_t(column) * column_bytes;
+    native_field<int>(entry, 0x10) = width;
+    native_field<const void *>(entry, 0x18) = text;
+    native_field<const void *>(entry, 0x28) = reinterpret_cast<const void *>(&opinion_sort);
+    native_field<int>(entry, 0x48) = label;
+  };
+  set(opinion_stance_column, reinterpret_cast<const void *>(&opinion_stance_cell),
+      trust ? trust_level_text : recruit ? recruit_bloc_text : opinion_stance_text, recruit || trust ? 0x1C0 : 0x90);
+  set(opinion_reason_column, reinterpret_cast<const void *>(&opinion_reason_cell),
+      trust ? trust_office_text : recruit ? recruit_kind_text : opinion_reason_text, recruit || trust ? 0x190 : 0x2C0);
+  opinion_tab_definition.fill(-1);
+  opinion_tab_definition[0] = opinion_name_column;
+  opinion_tab_definition[1] = opinion_stance_column;
+  opinion_tab_definition[2] = opinion_reason_column;
+  return opinion_columns.data();
+}
+
+std::int64_t show_officer_choice(const OfficerChoiceSpec &spec, bool wait, OfficerTabs shown = OfficerTabs::All) {
   void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
   if (wait && !native_field<void *>(manager, 0x48))
     return static_cast<int>(Status::InvalidBinding);
@@ -131,9 +266,23 @@ std::int64_t show_officer_choice(const OfficerChoiceSpec &spec, bool wait) {
   pending->config_ready = true;
   // 교류 탭 그대로(182D013): 고친 탭·연회 탭·임무 배정 탭은 모두 게임이 터졌다.
   auto *tabs = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x186360)() + 0x1214F8;
+  void *columns = reinterpret_cast<void *>(native_ui_module + 0x2C6F4B0);
+  if (shown == OfficerTabs::Ability) {
+    if (auto *only = one_tab(tabs))
+      tabs = only;
+  } else if (shown != OfficerTabs::All) {
+    if (!put_opinion_labels())
+      return static_cast<int>(Status::InvalidBinding);
+    const int label = shown == OfficerTabs::Trust ? trust_tab_text : shown == OfficerTabs::Recruit ? recruit_tab_text : opinion_tab_text;
+    columns = opinion_column_table(shown);
+    if (auto *only = one_tab(tabs, opinion_tab_definition.data(), label))
+      tabs = only;
+    else
+      return static_cast<int>(Status::InvalidBinding);
+  }
   native_field<void *>(config.data(), 0) = pending->rows.data();
   native_field<void *>(config.data(), 8) = tabs;
-  native_field<std::uintptr_t>(config.data(), 0x18) = native_ui_module + 0x2C6F4B0;
+  native_field<void *>(config.data(), 0x18) = columns;
   native_field<int>(config.data(), 0x20) = 1;
   native_field<int>(config.data(), 0x24) = 1;
   native_field<int>(config.data(), 0x28) = 0;
@@ -145,6 +294,13 @@ std::int64_t show_officer_choice(const OfficerChoiceSpec &spec, bool wait) {
   native_field<int>(config.data(), 0x118) = 0x526;
   native_field<int>(config.data(), 0x124) = -1;
   native_field<void *>(config.data(), 0x2140) = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2C0A268), 0);
+  // +0x2140 은 위쪽 기준 장수 칸의 이름 글이다. 비우면 칸을 만들지 않는다(0x2637D). 탭 하나만 보일 때는 이 칸이 필요 없다.
+  // +0x118 은 창이 열릴 때 머리글에 올릴 그림 번호다(0x526 교류). 번호가 있으면 게임이 머리글을 바꾸는 연출(0x1684FD0)을
+  // 거는데, 파벌도가 올려 둔 머리글에서는 그 연출이 끝나지 않아 머리글이 안 보였다(12-18). 0 이면 머리글을 건드리지 않는다.
+  if (shown != OfficerTabs::All) {
+    native_field<void *>(config.data(), 0x2140) = nullptr;
+    native_field<int>(config.data(), 0x118) = 0;
+  }
   native_field<const wchar_t *>(config.data(), 0x130) = pending->caption.c_str();
   native_field<int>(config.data(), 0x214C) = spec.viewer;
   native_field<std::uint8_t>(config.data(), 0x257E) = 1;
@@ -162,4 +318,26 @@ std::int64_t show_officer_choice(const OfficerChoiceSpec &spec, bool wait) {
   reinterpret_cast<void (*)(void *, const char *, void *, std::function<void(void *)> *)>(native_ui_module + 0x5C420)(
       manager, "CDataSelectState<PersonData>", config.data(), &completed);
   return 0;
+}
+
+std::int64_t show_officer_opinions(const OfficerOpinionSpec &spec, OfficerTabs shown) {
+  const auto &choice = spec.choice;
+  if (!spec.stances || !spec.reasons || !choice.ids || choice.count == 0 || choice.count > 1000)
+    return static_cast<int>(Status::InvalidApi);
+  // 앞 의견 일람이 아직 열려 있으면 그 글을 지우지 않는다(게임이 그리는 중).
+  if (pending_officer_choice)
+    return static_cast<int>(Status::InvalidApi);
+  opinion_texts.clear();
+  opinion_ranks.clear();
+  std::vector<std::wstring> stance_order;
+  for (std::uint16_t i = 0; i < choice.count; ++i) {
+    std::wstring stance = spec.stances[i] ? spec.stances[i] : L"";
+    std::wstring reason = spec.reasons[i] ? spec.reasons[i] : L"";
+    auto rank = std::find(stance_order.begin(), stance_order.end(), stance);
+    if (rank == stance_order.end())
+      rank = stance_order.insert(stance_order.end(), stance);
+    opinion_ranks[choice.ids[i]] = static_cast<int>(rank - stance_order.begin());
+    opinion_texts[choice.ids[i]] = {std::move(stance), std::move(reason)};
+  }
+  return show_officer_choice(choice, false, shown);
 }

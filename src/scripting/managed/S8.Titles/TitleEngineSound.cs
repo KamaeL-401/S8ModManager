@@ -9,7 +9,8 @@ namespace S8.Titles;
 internal sealed class TitleEngineSound : IDisposable
 {
     // Technique: 평정 기법 화면 곡(삼국지 12 시작 화면 곡, 처음부터 반복). Construction: 평정 건설 화면 곡(반복).
-    public const int Music = 0, Ceremony = 1, Technique = 2, Construction = 3;
+    // Dream: 꿈 선택 화면 곡(유성 다시 만든 곡, 반복). 4~11 은 도시 곡(city_music.cpp)이 쓴다.
+    public const int Music = 0, Ceremony = 1, Technique = 2, Construction = 3, Dream = 12, Faction = 13;
 
     private const string StreamFile = @"0002\data\0x272c6efb.file";
     private const long GameStreamFileSize = 76741720;
@@ -22,8 +23,9 @@ internal sealed class TitleEngineSound : IDisposable
     private const int SongSounds = 0x2C67484, AlternateSongSounds = 0x2C67634, SongStride = 12;
     private const int SongCount = 35;
     // Game tracks lent to the mod: looping ones for the music, the game's only one-shot for the ceremony.
-    private static readonly uint[][] Hosts = [[0xE3BD67D4, 0xCC504A12], [0xBA48E1CC], [0xE3BD67D4, 0xCC504A12],
-        [0xE3BD67D4, 0xCC504A12]];
+    private static readonly uint[] Looping = [0xE3BD67D4, 0xCC504A12], OneShot = [0xBA48E1CC];
+    private static uint[]? HostsOf(int track) =>
+        track is Music or Technique or Construction or Dream or Faction ? Looping : track == Ceremony ? OneShot : null;
     // Stopping a voice fades it out over a while. Borrowing the same stream again during the fade
     // makes the engine fail the request or carry on the fading voice, so a host just released is
     // skipped while another is free.
@@ -55,8 +57,12 @@ internal sealed class TitleEngineSound : IDisposable
         this.original = original;
     }
 
+    // 마지막 Play 가 어디서 멈췄는지(성공하면 null). 곡이 안 나올 때 원인을 보는 용도.
+    public static string? LastFailure { get; private set; }
+
     public static TitleEngineSound? Play(nint image, nint channel, nint sound, int track)
     {
+        LastFailure = "곡 파일";
         string path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, StreamFile);
         uint[] table = new uint[(TableHead + (track + 1) * TableEntry) / 4];
         long length;
@@ -73,20 +79,23 @@ internal sealed class TitleEngineSound : IDisposable
         {
             return null;
         }
-        if (table[0] != TableMagic || table[1] <= track || track >= Hosts.Length)
+        LastFailure = "곡 표";
+        var hosts = HostsOf(track);
+        if (table[0] != TableMagic || table[1] <= track || hosts is null)
             return null;
         uint offset = table[2 + track * 4], size = table[3 + track * 4];
         uint samples = table[4 + track * 4], loopStart = table[5 + track * 4];
         if (GameStreamFileSize + offset + size > length)
             return null;
 
+        LastFailure = "곡 위치";
         int song = Marshal.ReadInt32(channel + 0xC);
         uint[] busy = song is >= 0 and < SongCount
             ? [(uint)Marshal.ReadInt32(image + SongSounds + song * SongStride),
                (uint)Marshal.ReadInt32(image + AlternateSongSounds + song * SongStride)]
             : [];
         long now = Environment.TickCount64;
-        var free = Hosts[track].Where(id => !busy.Contains(id)).ToArray();
+        var free = hosts.Where(id => !busy.Contains(id)).ToArray();
         uint host = free.FirstOrDefault(id => now - ReleasedAt.GetValueOrDefault(id, long.MinValue / 2) >= ReleaseFadeMilliseconds);
         if (host == 0)
             host = free.MinBy(id => ReleasedAt.GetValueOrDefault(id, long.MinValue / 2));
@@ -94,6 +103,7 @@ internal sealed class TitleEngineSound : IDisposable
         if (node == 0)
             return null;
 
+        LastFailure = "빌릴 항목";
         nint entry = Marshal.ReadIntPtr(node + 0x38);
         int entrySize = Marshal.ReadInt32(entry + 4);
         nint info = entry + entrySize - 0x40;
@@ -105,6 +115,7 @@ internal sealed class TitleEngineSound : IDisposable
         // The engine took the stream file's size from the file's own header and keeps it in two
         // places: the sound layer's file object and the file layer's view of it. Reads past either
         // fail, and a position past the view's size leaves the view unable to read anything again.
+        LastFailure = "곡 파일 객체·보기";
         nint holder = Marshal.ReadIntPtr(Marshal.ReadIntPtr(node + 0x48) + 0x88);
         nint streamFile = holder == 0 ? 0 : Marshal.ReadIntPtr(holder + 8);
         if (streamFile == 0)
@@ -114,6 +125,7 @@ internal sealed class TitleEngineSound : IDisposable
         if (!IsWritable(view, 0x48) || Marshal.ReadInt64(view + 8) != handle ||
             Marshal.ReadInt64(view + 0x38) != StreamBase)
             return null;
+        LastFailure = $"파일 크기 {Marshal.ReadInt64(streamFile + 0x48)}/{Marshal.ReadInt64(view + 0x40)}/{length - StreamBase}";
         long gameSize = GameStreamFileSize - StreamBase, size64 = length - StreamBase;
         long limit = Marshal.ReadInt64(streamFile + 0x48), viewSize = Marshal.ReadInt64(view + 0x40);
         if ((limit != gameSize && limit != size64) || (viewSize != gameSize && viewSize != size64))
@@ -121,6 +133,7 @@ internal sealed class TitleEngineSound : IDisposable
         Marshal.WriteInt64(view + 0x40, size64);
         Marshal.WriteInt64(streamFile + 0x48, size64);
 
+        LastFailure = "원래 값";
         nint fields = info + 0x1C; // samples, 0, loop start, channels mask, 0, 0, offset, size
         if (!GameFields.TryGetValue(fields, out uint[]? original))
         {
@@ -131,6 +144,7 @@ internal sealed class TitleEngineSound : IDisposable
         }
         Write(fields, [samples, loopStart, (uint)(GameStreamFileSize - StreamBase) + offset, size]);
 
+        LastFailure = "재생 요청";
         nint request = Marshal.AllocHGlobal(0x80);
         try
         {
@@ -147,6 +161,7 @@ internal sealed class TitleEngineSound : IDisposable
             var play = Method<PlaySound>(sound, 0x3A8);
             if (play(sound, request, out int voice) == 0 && voice != 0)
             {
+                LastFailure = null;
                 Borrows[fields] = Borrows.GetValueOrDefault(fields) + 1;
                 return new TitleEngineSound(sound, host, voice, fields, original);
             }
@@ -160,14 +175,19 @@ internal sealed class TitleEngineSound : IDisposable
         return null;
     }
 
-    public void Dispose()
+    public void Dispose() => Stop(0);
+
+    internal int StopImmediately() => Stop(1);
+
+    private int Stop(byte immediate)
     {
-        Method<StopVoice>(sound, 0x4A8)(sound, voice, 0);
+        int result = Method<StopVoice>(sound, 0x4A8)(sound, voice, immediate);
         int left = Borrows.GetValueOrDefault(fields) - 1;
         Borrows[fields] = Math.Max(0, left);
         if (left <= 0)
             Write(fields, original);
         ReleasedAt[host] = Environment.TickCount64;
+        return result;
     }
 
     private static nint FindStream(nint sound, uint id)

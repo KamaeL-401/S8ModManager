@@ -9,6 +9,12 @@
 // 0xB3E80 한 번으로 띄운다. 원본은 줄마다 따로 띄우지만 여기서는 줄 여러 개를 한 목록에 넣는다.
 
 std::atomic<bool> practice_quiet{false};
+
+// 별도 마무리 각본이 있는 대련과 자객 접전은 영혼 대화를 덧붙이지 않는다.
+extern "C" __declspec(dllexport) bool S8SoulContestAllowedV1() {
+  return !practice_quiet.load(std::memory_order_acquire) && !assassin_dialog_group.load(std::memory_order_acquire) &&
+         !native_field<std::uint8_t>(reinterpret_cast<void *>(native_ui_module + 0x2E9A58A), 0);
+}
 // 「중원의 논객」 현자처럼 원본 거절 판정(0x179DC10)이 신분 종류 14 라서 0 을 돌려주는 상대를, 그 대결 동안만 받아 준다.
 std::atomic<void *> practice_forced_rival{nullptr};
 ui_detail::Hook practice_ready_hook{};
@@ -93,6 +99,11 @@ std::int64_t show_talk_lines(const void *data, std::uint32_t bytes, bool keep) {
   }
   if (lines.empty() || cursor != end)
     return static_cast<std::int64_t>(Status::InvalidApi);
+
+  // 평정 명령창에서 시작한 대화는 선택과 후속 대사까지 한 묶음이다.
+  // 명령 단계 복귀는 모든 PlayerReady 처리가 끝난 뒤 council_command_main_step에서 한 번만 한다.
+  if (dispatching_council_ready)
+    leave_council_main_step();
 
   struct List {
     void *head;
@@ -315,8 +326,14 @@ std::int64_t officer_fate(std::uint64_t target, std::int64_t argument) {
   const auto current = role ? read_native<std::uint8_t>(role + 8).value_or(0) : 0;
   if (kind == 2 && current >= 12 && current <= 14)
     origin = 0xD;
-  reinterpret_cast<void (*)(void *)>(native_ui_module + handler)(command);
-  origin = saved;
+  if (kind == 1 && officer == native_field<std::byte *>(root, 0xE0)) {
+    // 주인공 사망은 계승 일람 입력까지 기다린다. 그동안 화면 갱신과 입력 처리를 허용한다.
+    const DispatchYield yield;
+    reinterpret_cast<void (*)(void *)>(native_ui_module + handler)(command);
+  } else {
+    reinterpret_cast<void (*)(void *)>(native_ui_module + handler)(command);
+    if (kind == 2 && current >= 12 && current <= 14) origin = saved;
+  }
   return 1;
 }
 

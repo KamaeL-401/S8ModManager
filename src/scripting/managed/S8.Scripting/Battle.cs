@@ -13,7 +13,7 @@ internal unsafe struct BattleUnitRecord
     public fixed ushort Personalities[9];
     public int Morale, X, Y;
     public byte Side;
-    private byte reserved0;
+    public byte Automatic;
     private ushort reserved1;
 }
 
@@ -41,6 +41,7 @@ public sealed unsafe class BattleUnitComponent : Component
 
     // On the defending side of the battle.
     public bool Defending { get; private set; }
+    public bool Automatic { get; private set; }
 
     // Adds to this unit's morale (any unit of the current event, allies or enemies); the
     // result stays between the unit's floor and the game's maximum, and the game shows the
@@ -95,6 +96,7 @@ public sealed unsafe class BattleUnitComponent : Component
         X = record.X;
         Y = record.Y;
         Defending = record.Side != 0;
+        Automatic = record.Automatic != 0;
         var officers = new List<BattleOfficer>(3);
 
         for (int member = 0; member < 3; ++member)

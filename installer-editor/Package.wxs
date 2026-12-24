@@ -1,0 +1,37 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="풍운 에디터" Manufacturer="여름의 미사곡" Version="$(EditorVersion)"
+           UpgradeCode="d75da625-3951-4092-9ef7-2514dbf68e2d" Scope="perMachine" Language="1042" Codepage="949">
+    <MajorUpgrade DowngradeErrorMessage="더 새로운 풍운 에디터가 이미 설치되어 있습니다." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="Pungun.ico" SourceFile="..\src\PungunEditor\Pungun.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Pungun.ico" />
+    <Property Id="DESKTOP10">
+      <DirectorySearch Id="DesktopRuntime" Path="[ProgramFiles64Folder]dotnet\shared\Microsoft.WindowsDesktop.App" Depth="1">
+        <FileSearch Name="System.Windows.Forms.dll" MinVersion="9.65535.65535.65535" MaxVersion="10.1.0.0" />
+      </DirectorySearch>
+    </Property>
+    <Launch Condition="Installed OR DESKTOP10"
+            Message="https://dotnet.microsoft.com/ko-kr/download/dotnet/10.0 에서 .NET 10 Desktop Runtime (Windows x64)을 설치한 뒤 다시 실행하세요. 모드매니저와 풍운 에디터에 필요한 런타임이 함께 설치됩니다." />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <ui:WixUI Id="WixUI_InstallDir" />
+    <UI>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="10" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="10" />
+    </UI>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PungunEditor" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+    <Feature Id="Editor" Title="풍운 에디터" Level="1">
+      <Component Directory="INSTALLFOLDER" Id="EditorApp">
+        <File Id="EditorExe" Source="$(PayloadDir)\풍운 에디터.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="풍운 에디터" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="Pungun.ico" />
+          <Shortcut Id="Desktop" Directory="DesktopFolder" Name="풍운 에디터" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="Pungun.ico" />
+        </File>
+      </Component>
+      <Component Directory="INSTALLFOLDER" Id="AgentApp"><File Source="$(PayloadDir)\PungunAgent.exe" /></Component>
+      <Component Directory="INSTALLFOLDER" Id="Manual"><File Source="$(PayloadDir)\풍운 에디터 사용법.md" /></Component>
+    </Feature>
+  </Package>
+</Wix>

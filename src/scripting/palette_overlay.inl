@@ -5,8 +5,7 @@
 // 입력: 컨트롤+F·Esc 는 매 프레임 키 상태로 읽고, 글자는 게임 창 처리 함수에서 받는다(치트가 바꾼 뒤에 바꿔서 우리가 먼저
 // 받는다). 열린 동안 게임 입력은 두 길에서 막는다: 창 메시지는 게임 스레드의 WH_GETMESSAGE 훅으로 WM_NULL 로 바꾸고,
 // DirectInput 이 읽는 원시 입력은 GetRawInputData 결과를 비운다.
-// 글자(P3): 게임 창 스레드가 받은 글자·IME 조합을 모아 두고, 그리기 스레드가 DirectWrite 로 DIB 에 그려
-// 백버퍼로 복사한다(CopySubresourceRegion 이라 게임 파이프라인 상태를 건드리지 않는다).
+// 명령 팔레트는 기존 DirectWrite 화면을 유지한다. 별도 설정창만 독립 그래픽 문맥을 사용한다.
 
 constexpr std::uint64_t palette_cheat_wait_ms = 15000; // 치트가 Present·창 처리 함수를 바꾸지 않는 판이면 이만큼 기다린다
 constexpr std::uint64_t palette_retry_ms = 2000;
@@ -26,7 +25,10 @@ struct PaletteOverlay {
   std::atomic<bool> open = false;
   std::atomic<bool> releasing = false; // 닫은 뒤 누르던 키를 뗄 때까지 게임에 넘기지 않는다
   std::mutex text_lock; // 아래 셋: 게임 창 스레드가 쓰고 그리기 스레드가 읽는다
-  std::wstring query, composition;
+  std::wstring query, composition, group;
+  std::atomic<bool> expanded = false;
+  std::atomic<int> wheel = 0;
+  std::atomic<bool> escape_pressed = false;
   unsigned text_version = 1;
   bool ime_enabled = false, ime_had_context = false; // 게임 창 스레드만
 } palette;
@@ -34,137 +36,9 @@ struct PaletteOverlay {
 // P4: 팔레트 줄은 환경설정 탭에 올린 줄(native_options.inl)을 그대로 쓴다. 게임 틱이 그 등록을 베껴 두고(아래 줄 목록),
 // 게임 창 스레드가 고르기·값 바꾸기를 하면 바꿀 값을 쌓아 두었다가 다음 틱이 환경설정에서 바꾼 것과 같은 알림으로 모드에
 // 보낸다. 모드 알림은 게임 스레드에서만 보낸다.
-struct PaletteItem {
-  int owner = 0, action = 0, current = 0;
-  int draft = -1; // ←→ 로 고른 값(-1 은 없음). Enter/Space 를 눌러야 적용한다
-  std::wstring name, source, description;
-  std::vector<std::wstring> choices;
-  std::wstring key, initials; // 찾기용: 띄어쓰기를 뺀 이름·출처·설명, 이름 초성
-  std::uint64_t changed_at = 0; // 팔레트에서 바꾼 순서(빈 검색칸에서 최근 것이 위로)
-  // 줄 순서에 쓰는 값. 열 때와 검색이 바뀔 때만 changed_at 을 옮긴다: 열린 채 적용한 줄이 위로 뛰면 고른 자리가
-  // 다른 줄을 가리켜 잘못 바꾸게 된다.
-  std::uint64_t shown_at = 0;
-};
-
-struct PaletteChange {
-  int owner = 0, action = 0, value = 0;
-};
-
-struct PaletteList {
-  std::vector<PaletteItem> items; // 아래 모두 palette.text_lock 으로 지킨다
-  std::vector<PaletteChange> pending;
-  int selected = 0, scroll = 0;
-  std::uint64_t change_count = 0;
-} palette_list;
-
-constexpr int palette_visible_rows = 8;
-
-// TitleSettings.TravelQuality는 시작 화면에서만 바꾼다.
-bool title_only_option(const OptionsTabState &tab, const OptionRowState &row) {
-  return tab.label == L"풍운" && row.action == 0x7FFF;
-}
-
-std::wstring palette_fold(std::wstring_view text) {
-  std::wstring folded;
-  for (const wchar_t ch : text)
-    if (!std::iswspace(ch))
-      folded.push_back(static_cast<wchar_t>(std::towlower(ch)));
-  return folded;
-}
-
-// 한글 음절의 첫소리(ㄱ~ㅎ, 호환 자모). 음절이 아니면 그 글자 그대로.
-std::wstring palette_initials(std::wstring_view text) {
-  static constexpr std::array<wchar_t, 19> leads{L'ㄱ', L'ㄲ', L'ㄴ', L'ㄷ', L'ㄸ', L'ㄹ', L'ㅁ', L'ㅂ', L'ㅃ', L'ㅅ',
-                                                 L'ㅆ', L'ㅇ', L'ㅈ', L'ㅉ', L'ㅊ', L'ㅋ', L'ㅌ', L'ㅍ', L'ㅎ'};
-  std::wstring result;
-  for (const wchar_t ch : palette_fold(text))
-    result.push_back(ch >= 0xAC00 && ch <= 0xD7A3 ? leads[(ch - 0xAC00) / 588] : ch);
-  return result;
-}
-
-bool palette_is_initial(wchar_t ch) { return ch >= 0x3131 && ch <= 0x314E; }
-
-bool palette_matches(const PaletteItem &item, const std::wstring &query) {
-  if (query.empty())
-    return true;
-  if (item.key.find(query) != std::wstring::npos)
-    return true;
-  return std::ranges::all_of(query, palette_is_initial) && item.initials.find(query) != std::wstring::npos;
-}
-
-// 걸러진 줄 번호. 검색칸이 비면 팔레트에서 최근에 바꾼 줄이 위, 나머지는 등록 순서. text_lock 안에서 부른다.
-std::vector<int> palette_filtered() {
-  const std::wstring query = palette_fold(palette.query + palette.composition);
-  std::vector<int> found;
-  for (int i = 0; i < static_cast<int>(palette_list.items.size()); ++i)
-    if (palette_matches(palette_list.items[static_cast<std::size_t>(i)], query))
-      found.push_back(i);
-  if (query.empty())
-    std::ranges::stable_sort(found, std::greater{}, [](int i) {
-      return palette_list.items[static_cast<std::size_t>(i)].shown_at;
-    });
-  return found;
-}
-
-// 고른 줄. text_lock 안에서 부른다.
-PaletteItem *selected_palette_item() {
-  const auto found = palette_filtered();
-  if (palette_list.selected < 0 || palette_list.selected >= static_cast<int>(found.size()))
-    return nullptr;
-  return &palette_list.items[static_cast<std::size_t>(found[static_cast<std::size_t>(palette_list.selected)])];
-}
-
-void drop_palette_drafts() {
-  for (auto &item : palette_list.items)
-    item.draft = -1;
-}
-
-// ←→: 고른 줄의 값을 고르기만 한다(적용은 Enter/Space). 게임 창 스레드에서 부른다.
-void pick_palette_value(int step) {
-  std::lock_guard guard(palette.text_lock);
-  auto *item = selected_palette_item();
-  if (!item || item->choices.size() < 2)
-    return;
-  const int from = item->draft >= 0 ? item->draft : item->current;
-  const int value = std::clamp(from + step, 0, static_cast<int>(item->choices.size()) - 1);
-  item->draft = value == item->current ? -1 : value;
-  ++palette.text_version;
-}
-
-void close_palette();
-
-// Enter/Space confirms a setting or opens the selected editor.
-void commit_palette_value() {
-  std::lock_guard guard(palette.text_lock);
-  auto *item = selected_palette_item();
-  if (!item)
-    return;
-  if (item->owner == cheat_palette::editor_owner) {
-    close_palette(); // Give the editor the next input after the launch key is released.
-  } else {
-    if (item->draft < 0 || item->draft == item->current)
-      return;
-    item->current = item->draft;
-    item->draft = -1;
-  }
-  item->changed_at = ++palette_list.change_count;
-  palette_list.pending.push_back({item->owner, item->action, item->current});
-  ++palette.text_version;
-}
-
-void move_palette_selection(int step) {
-  std::lock_guard guard(palette.text_lock);
-  const int count = static_cast<int>(palette_filtered().size());
-  if (count == 0)
-    return;
-  auto &selected = palette_list.selected;
-  const int moved = std::clamp(selected + step, 0, count - 1);
-  if (moved != selected)
-    drop_palette_drafts(); // 다른 줄로 가면 적용하지 않은 값은 버린다
-  selected = moved;
-  palette_list.scroll = std::clamp(palette_list.scroll, std::max(0, selected - palette_visible_rows + 1), selected);
-  ++palette.text_version;
-}
+#include "palette_model.inl"
+#include "trait_list_help.inl"
+#include "game_convenience.inl"
 
 // 게임 틱: 쌓인 값 바꾸기를 모드에 알리고, 탭 등록을 다시 베낀다.
 void apply_palette_changes() {
@@ -174,6 +48,24 @@ void apply_palette_changes() {
     pending.swap(palette_list.pending);
   }
   for (const auto &change : pending) {
+    if (change.owner == standalone_editor) {
+      if (editor_rows && game_convenience::standalone && !overlay_cheat())
+        dispatch_mod_event(Event::OptionChanged,editor_rows->owner,(change.action<<16)|change.value);
+      continue;
+    }
+    if (change.owner == tavern_pin_owner) {
+      game_convenience::set_pin(static_cast<std::uint16_t>(change.action),change.value != 0);
+      continue;
+    }
+    if (change.owner == game_convenience::owner) {
+      if (change.action == game_convenience::count_action)
+        game_convenience::set_count(change.value,true);
+      else if (change.action == game_convenience::intelligence_action)
+        game_convenience::set_intelligence_months(change.value,true);
+      else
+        game_convenience::apply(game_convenience::rules[change.action],change.value != 0,true);
+      continue;
+    }
     if (change.owner == cheat_palette::editor_owner) {
       cheat_palette::request_editor(change.action);
       continue;
@@ -198,6 +90,31 @@ void apply_palette_changes() {
 
 void refresh_palette_items() {
   std::vector<PaletteItem> items;
+  game_convenience::append(items);
+  if (editor_rows && game_convenience::standalone) {
+    for (auto page : editor_pages) {
+      PaletteItem link;
+      link.owner = standalone_editor;
+      link.source = page;
+      items.push_back(std::move(link));
+    }
+    const int page = editor_rows->rows.front().action;
+    if (page>=1 && page<=3) {
+      for (const auto &row : editor_rows->rows) {
+        PaletteItem item;
+        item.owner = standalone_editor;
+        item.source = editor_pages[page-1];
+        item.action = row.action;
+        item.current = row.current;
+        item.name = row.label;
+        item.description = row.description;
+        item.choices = row.choices;
+        item.key = palette_fold(item.name + item.description);
+        item.initials = palette_initials(item.name);
+        items.push_back(std::move(item));
+      }
+    }
+  }
   for (const auto *tab : option_tab_order)
     for (const auto &row : tab->rows) {
       if (title_only_option(*tab, row)) continue;
@@ -207,12 +124,20 @@ void refresh_palette_items() {
       item.current = row.current;
       item.name = row.label;
       item.source = tab->label;
-      item.description = row.description.substr(0, row.description.find(L'\n')); // 한 줄만 보인다
+      item.description = row.description;
       item.choices = row.choices;
       item.key = palette_fold(item.name + item.source + row.description);
       item.initials = palette_initials(item.name);
       items.push_back(std::move(item));
     }
+  PaletteItem launcher;
+  launcher.owner = workbench_owner;
+  launcher.name = L"게임 기능 확장";
+  launcher.source = L"모드";
+  launcher.description = L"별도 설정과 편집 창 열기 (Ctrl+Shift+F)";
+  launcher.key = palette_fold(launcher.name + launcher.source + launcher.description);
+  launcher.initials = palette_initials(launcher.name);
+  items.push_back(std::move(launcher));
   if (cheat_palette::bound.load(std::memory_order_acquire)) {
     cheat_palette::Values values;
     cheat_palette::EditorFlags editors;
@@ -259,11 +184,14 @@ void refresh_palette_items() {
   if (std::ranges::equal(items, palette_list.items, same))
     return;
   for (auto &item : items) // 바꾼 순서는 이어 간다
+    if (item.owner != standalone_editor)
     for (const auto &old : palette_list.items)
       if (old.owner == item.owner && old.action == item.action)
       {
         item.changed_at = old.changed_at;
         item.shown_at = old.shown_at;
+        if (old.current == item.current && old.choices == item.choices)
+          item.draft = old.draft;
       }
   palette_list.items = std::move(items);
   palette_list.selected = std::min(palette_list.selected, std::max(0, static_cast<int>(palette_list.items.size()) - 1));
@@ -272,6 +200,8 @@ void refresh_palette_items() {
 
 void tick_palette_list(std::uint64_t now) {
   static std::uint64_t last_refresh = 0;
+  static std::once_flag initialized;
+  std::call_once(initialized, game_convenience::initialize);
   apply_palette_changes();
   if (!palette.open.load(std::memory_order_acquire) && !palette_list.items.empty() && now - last_refresh < 2000)
     return;
@@ -365,9 +295,14 @@ void sync_palette_ime(HWND window) {
 void take_palette_composition(HWND window, LPARAM flags);
 
 void take_palette_key(const MSG &message) {
+  if (message.message == WM_MOUSEWHEEL && palette.expanded.load())
+    palette.wheel.fetch_add(GET_WHEEL_DELTA_WPARAM(message.wParam), std::memory_order_relaxed);
   if (message.message == WM_KEYDOWN) {
     TranslateMessage(&message);
     switch (message.wParam) {
+    case VK_ESCAPE:
+      palette.escape_pressed.store(true);
+      break;
     case VK_BACK:
       edit_palette_text([](std::wstring &query, std::wstring &composition) {
         if (composition.empty() && !query.empty())
@@ -387,15 +322,19 @@ void take_palette_key(const MSG &message) {
       move_palette_selection(palette_visible_rows);
       break;
     case VK_LEFT:
-      pick_palette_value(-1);
+    case VK_RIGHT: {
+      std::lock_guard guard(palette.text_lock);
+      pick_palette_locked(message.wParam == VK_LEFT ? -1 : 1);
       break;
-    case VK_RIGHT:
-      pick_palette_value(1);
-      break;
+    }
     case VK_RETURN:
-    case VK_SPACE:
-      commit_palette_value();
+    case VK_SPACE: {
+      if (message.lParam & (1L << 30))
+        break;
+      std::lock_guard guard(palette.text_lock);
+      commit_palette_locked();
       break;
+    }
     default:
       break;
     }
@@ -464,6 +403,8 @@ void hook_raw_input() {
 }
 
 void close_palette() {
+  palette.escape_pressed.store(false);
+  palette.wheel.store(0);
   palette.releasing.store(true, std::memory_order_release);
   palette.open.store(false, std::memory_order_release);
 }
@@ -471,8 +412,11 @@ void close_palette() {
 LRESULT CALLBACK palette_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
   const bool open = palette.open.load(std::memory_order_acquire);
   if (message == WM_KEYDOWN && wparam == 'F' && (GetKeyState(VK_CONTROL) & 0x8000)) {
-    if (!open)
+    if (!open) {
+      std::lock_guard guard(palette.text_lock);
+      switch_palette_locked((GetKeyState(VK_SHIFT) & 0x8000) != 0);
       palette.open.store(true, std::memory_order_release);
+    }
     return 0;
   }
   sync_palette_ime(window);
@@ -486,7 +430,7 @@ LRESULT CALLBACK palette_window_proc(HWND window, UINT message, WPARAM wparam, L
     if (message == WM_IME_ENDCOMPOSITION)
       edit_palette_text([](std::wstring &, std::wstring &composition) { composition.clear(); });
     if (message == WM_KEYDOWN && wparam == VK_ESCAPE) {
-      close_palette();
+      palette.escape_pressed.store(true);
       return 0;
     }
     if (message == WM_KILLFOCUS || (message == WM_ACTIVATEAPP && !wparam))
@@ -534,15 +478,16 @@ void poll_palette_keys() {
   const bool escape_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
   if (f_down && !f_was_down) {
     // 이미 열려 있으면 검색칸을 비운다. 새로 열 때도 같은 길로 줄 순서를 최근 바꾼 것 위로 다시 맞춘다.
-    const bool was_open = palette.open.exchange(true, std::memory_order_acq_rel);
-    edit_palette_text([was_open](std::wstring &query, std::wstring &composition) {
-      if (was_open) {
-        query.clear();
-        composition.clear();
-      }
-    });
+    std::lock_guard guard(palette.text_lock);
+    switch_palette_locked((GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0);
+    for (auto &item : palette_list.items)
+      item.shown_at = item.changed_at;
+    palette.open.store(true, std::memory_order_release);
   }
+  // 교류 화면에서 닫기 키가 퇴장으로 이어지지 않도록 키를 뗀 프레임까지 입력을 받는다.
   if (escape_down && !escape_was_down && palette.open.load(std::memory_order_acquire))
+    palette.escape_pressed.store(true);
+  if (!escape_down && palette.escape_pressed.exchange(false))
     close_palette();
   f_was_down = f_down;
   escape_was_down = escape_down;
@@ -663,13 +608,6 @@ void palette_text(std::wstring_view text, IDWriteTextFormat *format, D2D1_RECT_F
   canvas.target->DrawTextLayout(D2D1::Point2F(box.left, box.top), layout.Get(), ink);
 }
 
-std::wstring palette_value_text(const PaletteItem &item) {
-  if (item.owner == cheat_palette::editor_owner)
-    return L"실행";
-  const auto &value = item.choices[static_cast<std::size_t>(item.draft >= 0 ? item.draft : item.current)];
-  return item.choices.size() == 2 ? L"[ " + value + L" ]" : L"◀ " + value + L" ▶";
-}
-
 // 검색칸(확정 글자 + 밑줄 친 조합 글자 + 커서), 걸러진 줄(최대 8), 고른 줄 설명, 조작 안내. 바뀔 때만 다시 그린다.
 void paint_palette_text(ID3D11DeviceContext *context) {
   auto &canvas = palette_canvas;
@@ -743,11 +681,12 @@ void paint_palette_text(ID3D11DeviceContext *context) {
   if (rows.empty())
     top += line;
   else if (const auto &note = rows[static_cast<std::size_t>(selected)].description; !note.empty()) {
-    palette_text(note, canvas.note_format.Get(), D2D1::RectF(pad, top, width - pad, top + line), dim.Get());
+    palette_text(note.substr(0, note.find(L'\n')), canvas.note_format.Get(), D2D1::RectF(pad, top, width - pad, top + line), dim.Get());
     top += line;
   }
   canvas.target->DrawLine(D2D1::Point2F(0, top), D2D1::Point2F(width, top), frame.Get());
-  const bool launch = !rows.empty() && rows[static_cast<std::size_t>(selected)].owner == cheat_palette::editor_owner;
+  const bool launch = !rows.empty() && (rows[static_cast<std::size_t>(selected)].owner == cheat_palette::editor_owner ||
+                                        rows[static_cast<std::size_t>(selected)].owner == workbench_owner);
   const std::wstring hint = std::wstring(launch ? L"↑↓ 줄 · Enter/Space 편집창 열기 · Esc 닫기" :
                                                  L"↑↓ 줄 · ←→ 값 고르기 · Enter/Space 적용 · Esc 닫기") +
                             (total > palette_visible_rows ? L"   (" + std::to_wstring(total) + L"개)" : std::wstring());
@@ -798,6 +737,64 @@ void draw_palette(IDXGISwapChain *chain) {
                                  &used);
 }
 
+#include "palette_renderer.inl"
+#include "palette_workbench.inl"
+
+void paint_workbench_and_notices() {
+  if (palette.open.load() && palette.expanded.load()) {
+    palette_workbench::paint();
+  } else {
+    ImGui::GetIO().MouseDrawCursor = false;
+    const auto size = ImGui::GetIO().DisplaySize;
+    palette_workbench::theme(std::clamp(std::min(size.x/1280.f,size.y/800.f),.65f,2.45f));
+  }
+  if (!palette.open.load() && trait_help::until.load()>GetTickCount64()) {
+    std::lock_guard lock(trait_help::guard);
+    if (!trait_help::description.empty()) {
+      const auto size=ImGui::GetIO().DisplaySize;
+      auto p=trait_help::position;
+      ImGui::SetNextWindowPos({p.x*size.x+12,p.y*size.y+(p.y>.7f ? -12 : 24)},ImGuiCond_Always,
+                              {p.x>.65f ? 1.f : 0.f,p.y>.7f ? 1.f : 0.f});
+      if (ImGui::Begin("##trait-help",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoInputs|
+                       ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoFocusOnAppearing)) {
+        ImGui::TextColored(palette_workbench::cyan,"%s",palette_workbench::label(trait_help::caption).c_str());
+        ImGui::PushTextWrapPos(size.x*.32f);
+        ImGui::TextUnformatted(palette_workbench::label(trait_help::description).c_str());
+        ImGui::PopTextWrapPos();
+      }
+      ImGui::End();
+    }
+  }
+  if (!officer_notice_visible.load()) return;
+  const auto now = GetTickCount64();
+  std::vector<std::wstring> lines;
+  {
+    std::lock_guard lock(officer_notice_lock);
+    std::erase_if(officer_notices,[&](const OfficerNotice &notice) {
+      return notice.until <= now || !(notice.ronin ? watch_ronin : watch_officers).load();
+    });
+    if (officer_notices.empty()) {
+      officer_notice_visible.store(false);
+      return;
+    }
+    for (const auto &notice : officer_notices) {
+      if (lines.size() == 5) {
+        lines.push_back(std::format(L"외 {}명",officer_notices.size()-5));
+        break;
+      }
+      lines.push_back(notice.text);
+    }
+  }
+  const auto size = ImGui::GetIO().DisplaySize;
+  ImGui::SetNextWindowPos({size.x*.98f,size.y*.16f},ImGuiCond_Always,{1,0});
+  ImGui::SetNextWindowBgAlpha(.92f);
+  if (ImGui::Begin("##officer-notices",nullptr,ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoDecoration |
+                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_AlwaysAutoResize))
+    for (const auto &line : lines)
+      ImGui::TextUnformatted(palette_workbench::label(line).c_str());
+  ImGui::End();
+}
+
 HRESULT STDMETHODCALLTYPE palette_present(IDXGISwapChain *chain, UINT interval, UINT flags) {
   poll_palette_keys();
   static std::atomic<bool> was_open = false;
@@ -809,9 +806,18 @@ HRESULT STDMETHODCALLTYPE palette_present(IDXGISwapChain *chain, UINT interval, 
     if (SUCCEEDED(chain->GetDesc(&desc)))
       palette.window.store(desc.OutputWindow, std::memory_order_release);
   }
-  if (palette.open.load(std::memory_order_acquire))
-    draw_palette(chain);
-
+  if ((open || officer_notice_visible.load() || trait_help::until.load()>GetTickCount64()) && !(flags & DXGI_PRESENT_TEST)) {
+    static palette_renderer::Renderer renderer;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> back;
+    if (open && !palette.expanded.load()) {
+      draw_palette(chain);
+    } else if (FAILED(chain->GetBuffer(0, IID_PPV_ARGS(&back))) ||
+               !renderer.draw(back.Get(), palette.window.load(), palette.wheel.exchange(0) / float(WHEEL_DELTA),
+                              paint_workbench_and_notices)) {
+      if (open) close_palette();
+    }
+  }
+  pungun_atlas::present(chain);
   kick_map_prepare(chain);
   auto *previous_chain = std::exchange(cheat_palette::present_chain, chain);
   const auto result = reinterpret_cast<PresentFunction>(palette.hook.original)(chain, interval, flags);

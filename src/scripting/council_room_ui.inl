@@ -1,6 +1,10 @@
 // Included by native_ui.cpp. Only the scripted instance receives these vtables;
 // the quarterly council keeps its original state machine and command handlers.
+extern std::uint32_t world_save_generation; // save_services.inl
 struct CouncilRoomView {
+  std::byte *world = nullptr;
+  void *protagonist = nullptr;
+  std::uint32_t generation = 0;
   void *state = nullptr, *machine = nullptr;
   void *in_game = nullptr;
   std::uintptr_t *state_table = nullptr, *machine_table = nullptr;
@@ -541,6 +545,14 @@ void *council_city_substate() {
   return nullptr;
 }
 
+// 임무 창에서 주인공이 잠시 교체됐다 돌아와도 같은 판의 도시 화면으로 복귀한다.
+bool same_council_world(const CouncilRoomView &view) {
+  auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  return root && root == view.world && world_save_generation == view.generation &&
+         view.protagonist && native_field<void *>(root, 0xE0) == view.protagonist &&
+         council_room_in_game() == view.in_game;
+}
+
 void open_council_room(void *in_game, bool hide_palace_controls, bool command_menu = false, bool sortie_allowed = false) {
   council_room = std::make_shared<CouncilRoomView>();
   auto &view = *council_room;
@@ -592,6 +604,9 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
     }
   }
   auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+  view.world = root;
+  view.protagonist = native_field<void *>(root, 0xE0);
+  view.generation = world_save_generation;
   view.previous_game_mode = native_field<int>(root, 0xD0);
   std::copy_n(root + 0x2169E0, view.previous_context.size(), view.previous_context.data());
   view.previous_flags = native_field<std::uint32_t>(root, 0x71E4) & 0x81u;
@@ -610,11 +625,12 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
       finished.set_room_lighting(false);
     native_field<std::uintptr_t *>(state, 0) = finished.state_table;
     native_field<std::uintptr_t *>(static_cast<std::byte *>(finished.machine) + 0x10, 0) = finished.machine_table;
-    bool same_session;
+    std::uint64_t current_epoch;
     {
       std::lock_guard lock(native_ui_mutex);
-      same_session = game_publication.epoch == finished.epoch;
+      current_epoch = game_publication.epoch;
     }
+    const bool same_session = finished.command_menu ? same_council_world(finished) : current_epoch == finished.epoch;
     if (same_session) {
       if (finished.stage_entered) {
         auto *stage = static_cast<std::byte *>(finished.in_game) + 0x4B0;
@@ -670,7 +686,7 @@ void open_council_room(void *in_game, bool hide_palace_controls, bool command_me
       begin_city_return(finished.in_game);
       city_return_facility = to_overview ? finished.facility_index : -1;
       if (finished.command_menu) {
-        last_night_council_epoch = finished.epoch;
+        last_night_council_epoch = current_epoch;
         city_return_overview = true;
       }
     }

@@ -24,7 +24,9 @@ public sealed record CouncilEnteredInfo(ulong SessionId, GameDate Date);
 
 // CouncilEntry: after the council's entrance reports, before its command menu. CouncilMenu: the menu is up.
 // Exchange: 낮 교류 화면(모드 「약속」 단추를 눌렀거나 그 화면에서 다시 청했을 때).
-public enum PlayerReadyPlace { City, CouncilEntry, War, CouncilMenu, Exchange }
+// CouncilOpening: the month's war is over, before the council's opening line; only RequestScreenReady is answered there.
+// SaveOpening: 저장을 읽은 뒤 도시·평정·전투 화면을 시작하기 전.
+public enum PlayerReadyPlace { City, CouncilEntry, War, CouncilMenu, Exchange, CouncilOpening, SaveOpening }
 
 // A march about to be carried out. TargetCity and Commander are 0 where the game gave none (the player's own
 // march comes without a commander; MarchEnded never carries one).
@@ -89,12 +91,33 @@ public sealed partial class GameWorld
     // player's phase. A dialog shown inside MonthChanged is closed by the month's own
     // later screens; ask here instead.
     public event Action? PlayerReady;
+    // 도시 휴양 확정 직후. 참은 야간 진입, 거짓은 다음 달로 넘어가기 직전.
+    public event Action<bool>? CityRestConfirmed;
 
     // Where the last PlayerReady was answered: the city screen, the council room (entering or at its menu),
     // or the end of the month's war map.
     public PlayerReadyPlace PlayerReadyPlace { get; private set; }
 
     public unsafe void RequestPlayerReady() => Native.Call(Operation.RequestPlayerReady);
+
+    // RequestPlayerReady 와 같으나 플레이어 화면(도시, 평정 입장, 평정 메뉴)에서만 답한다. 전쟁 끝·교류에서는 소비되지 않는다.
+    public unsafe void RequestScreenReady() => Native.Call(Operation.RequestPlayerReady, target: 1);
+
+    // 게임 영상 상태로 .webm 하나를 재생한다. PlayerReady(도시·평정 입장·평정 메뉴) 처리기 안에서만 된다.
+    // path 는 게임 폴더 기준, 확장자 없이(영문·숫자·_-.\ 만). 영상이 끝나면 다음 일은 RequestPlayerReady 로 받는다.
+    public unsafe bool PlayMovie(string path)
+    {
+        var bytes = System.Text.Encoding.ASCII.GetBytes(path);
+        try
+        {
+            fixed (byte* data = bytes)
+                return Native.Call(Operation.PlayMovie, data: data, bytes: (uint)bytes.Length) == 0;
+        }
+        catch (EngineCallException)
+        {
+            return false;
+        }
+    }
 
     // 모드 창을 이어 띄우는 동안 원작 도시 사건이 끼어들지 못하게 한다. 켜기는 PlayerReady 처리기 안에서 부른다.
     // 끝나면(실패해도) 반드시 false 로 푼다.
@@ -242,11 +265,13 @@ public sealed partial class GameWorld
     // Our own picture (a G1T, drawn whole on the 400 x 88 caption) for the caption at the top left of a
     // screen, in place of the game's own, which screens opened meanwhile would put there. null takes it away.
     // raise brings the caption up on a screen that has none (the council), until the picture is taken away.
-    public unsafe bool SetHeaderCaption(byte[]? picture, bool raise = false)
+    public bool SetHeaderCaption(byte[]? picture, bool raise = false) =>
+        SetHeaderCaption(picture.AsSpan(), picture is not null && raise);
+
+    public unsafe bool SetHeaderCaption(ReadOnlySpan<byte> picture, bool raise)
     {
         fixed (byte* data = picture)
-            return Native.Call(Operation.SetHeaderCaption, picture is not null && raise ? 1UL : 0, 0, data,
-                (uint)(picture?.Length ?? 0)) == 1;
+            return Native.Call(Operation.SetHeaderCaption, raise ? 1UL : 0, 0, data, (uint)picture.Length) == 1;
     }
 
     // The game's own yes/no dialog, waited for. Only inside the game's logic thread (MarchStarting, a menu
@@ -282,15 +307,19 @@ public sealed partial class GameWorld
 
     // Called by the mod entry point after the native operation and its
     // presentation have returned. Components remain owned by this session.
-    public unsafe bool DispatchActivity(ScriptEvent kind, int officerId, int value)
+    public bool DispatchActivity(ScriptEvent kind, int officerId, int value) =>
+        DispatchRequest(kind, officerId, value) || DispatchNotification(kind, officerId, value);
+
+    // 구독자가 없는 요청도 여기서 처리를 끝내 일반 사건으로 전달되지 않게 한다.
+    internal unsafe bool DispatchRequest(ScriptEvent kind, int officerId, int value)
     {
         switch (kind)
         {
             case ScriptEvent.BackgroundRequested:
-                return DispatchBackground(officerId, value);
+                return BackgroundRequested is null || DispatchBackground(officerId, value);
 
             case ScriptEvent.WorkResearchRequested:
-                return DispatchWorkResearch(officerId);
+                return WorkResearchRequested is null || DispatchWorkResearch(officerId);
 
             case ScriptEvent.CityIncomeRequested:
                 return DispatchIncome(officerId, value);
@@ -303,17 +332,29 @@ public sealed partial class GameWorld
                 return DispatchBattleStat(officerId, value);
 
             case ScriptEvent.SchemeRequested:
-                return DispatchScheme(officerId, value);
+                return schemeRequested is null || DispatchScheme(officerId, value);
 
             case ScriptEvent.InspectionCostRequested:
             {
+                var handlers = inspectionCostRequested;
+                if (handlers is null)
+                    return true;
                 var request = new InspectionCostRequest((ushort)(officerId & 0xFFFF), (byte)(officerId >> 16), value);
-                inspectionCostRequested?.Invoke(request);
+                handlers(request);
                 if (request.Delta != 0)
                     Native.Call(Operation.AddInspectionCost, argument: request.Delta);
                 return true;
             }
 
+            default:
+                return false;
+        }
+    }
+
+    internal unsafe bool DispatchNotification(ScriptEvent kind, int officerId, int value)
+    {
+        switch (kind)
+        {
             case ScriptEvent.RecruitmentConfirmed:
                 RaiseRecruitmentConfirmed((ushort)officerId, value);
                 return true;
@@ -340,6 +381,11 @@ public sealed partial class GameWorld
                 return true;
 
             case ScriptEvent.PlayerReady:
+                if (value is 7 or 8)
+                {
+                    ModDispatch.Raise(CityRestConfirmed, value == 7, nameof(CityRestConfirmed));
+                    return true;
+                }
                 PlayerReadyPlace = Enum.IsDefined((PlayerReadyPlace)value) ? (PlayerReadyPlace)value : PlayerReadyPlace.City;
                 ModDispatch.Raise(PlayerReady, nameof(PlayerReady));
                 return true;

@@ -4,7 +4,7 @@ namespace S8.Scripting;
 
 public sealed unsafe class GameCanvas
 {
-    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace, PrepareMapView, SetOutingBlocked }
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace, PrepareMapView, SetOutingBlocked, LoadImageRegion, ShowSocialList, ShowSocialCommands }
 
     public int Owner { get; } = Native.NewUiId();
 
@@ -27,6 +27,12 @@ public sealed unsafe class GameCanvas
     public void OpenHidden()
     {
         int hidden = 1;
+        Call(Command.Open, &hidden, sizeof(int));
+    }
+
+    public void OpenHiddenUnderGameDialogs()
+    {
+        int hidden = 7;
         Call(Command.Open, &hidden, sizeof(int));
     }
 
@@ -102,6 +108,39 @@ public sealed unsafe class GameCanvas
     {
         fixed (byte* data = bytes)
             return checked((int)Call(Command.LoadImage, data, bytes.Length));
+    }
+
+    // 불러온 묶음 그림(LoadImage)의 한 영역(픽셀)을 새 그림으로. 묶음 그림의 크기를 함께 준다.
+    public int LoadImageRegion(int atlas, int atlasWidth, int atlasHeight, int x, int y, int width, int height)
+    {
+        float* region = stackalloc float[5];
+        *(int*)region = atlas;
+        region[1] = (float)x / atlasWidth;
+        region[2] = (float)y / atlasHeight;
+        region[3] = (float)(x + width) / atlasWidth;
+        region[4] = (float)(y + height) / atlasHeight;
+        return checked((int)Call(Command.LoadImageRegion, region, 5 * sizeof(float)));
+    }
+
+    // 상관도의 일람(관련·관계·상황·개인·전법·특기 탭)을 이 장수들만으로 띄운다. 닫힐 때까지 화면은 남고, 닫히면 초점이 돌아온다.
+    public bool ShowSocialList(IReadOnlyList<ushort> officers)
+    {
+        if (officers.Count is 0 or > 1000) return false;
+        ushort[] ids = [.. officers];
+        fixed (ushort* data = ids)
+            return Call(Command.ShowSocialList, data, ids.Length * sizeof(ushort)) == 0;
+    }
+
+    public bool ShowSocialCommands(int x, int y, bool canReplace, int dismiss, int replace, int cancel, int duty)
+    {
+        int* args = stackalloc int[] { x, y, canReplace ? 1 : 0, dismiss, replace, cancel, duty };
+        return Call(Command.ShowSocialCommands, args, 7 * sizeof(int)) == 0;
+    }
+
+    public bool ShowSocialCommands(int x, int y, bool canReplace, int dismiss, int replace, int cancel)
+    {
+        int* args = stackalloc int[] { x, y, canReplace ? 1 : 0, dismiss, replace, cancel };
+        return Call(Command.ShowSocialCommands, args, 6 * sizeof(int)) == 0;
     }
 
     public int LoadAnimationFrame(ReadOnlySpan<byte> bytes)

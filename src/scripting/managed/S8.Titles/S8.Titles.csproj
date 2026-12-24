@@ -49,6 +49,8 @@
   </ItemGroup>
   <ItemGroup>
     <PungunTexture Include="@(None->WithMetadataValue('CopyToOutputDirectory','PreserveNewest')->WithMetadataValue('Extension','.g1t'))" />
+    <!-- 시작 화면의 영상 감상은 관리 모드가 뜨기 전에 그림을 직접 읽는다. -->
+    <PungunTexture Remove="assets\movie-*.g1t" />
     <None Remove="@(PungunTexture)" />
     <None Include="$(BaseIntermediateOutputPath)$(Configuration)\pungun-textures.zip" Condition="'@(PungunTexture)' != ''" Link="assets\pungun-textures.zip" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

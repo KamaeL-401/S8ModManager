@@ -1,0 +1,2 @@
+0003/OPENING_KR|풍운 오프닝|scripts/mods/s8.pungun/assets/textures/movie-opening.g1t
+scripts/mods/s8.pungun-soul/movie/SOUL_INTRO|꿈과 영혼 서막|scripts/mods/s8.pungun/assets/textures/movie-soul.g1t

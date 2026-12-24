@@ -30,6 +30,8 @@ std::vector<std::unique_ptr<OptionsTabState>> option_tabs;
 // The registered tabs in the order they show after the game's four, and the one
 // on screen now (null while a game tab is selected).
 std::vector<OptionsTabState *> option_tab_order;
+// 편집기 전용 목록은 게임 환경설정에 넣지 않는다. 매번 화면이 바뀔 때 이전 목록을 폐기한다.
+std::unique_ptr<OptionsTabState> editor_rows;
 OptionsTabState *option_tab = nullptr;
 std::array<const wchar_t *, options_game_tabs + options_extra_tabs> option_tab_labels{};
 const wchar_t *option_description = nullptr;
@@ -65,6 +67,16 @@ std::uintptr_t options_set_tabs(void *group, std::uintptr_t x, std::uintptr_t y,
   using SetTabs = std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, void *, const wchar_t *const *,
                                      std::uintptr_t, std::uintptr_t, std::uintptr_t);
   const auto original = reinterpret_cast<SetTabs>(options_set_tabs_hook.original);
+  // 파벌도에서 연 장수 일람: 요청한 탭 수만 남긴다(개수는 아래 32비트만 쓰인다).
+  if (const int limit = social_list_tab_limit.load(std::memory_order_acquire); limit > 0 && owner) {
+    std::uintptr_t table = 0;
+    if (guarded_copy(&table, owner, sizeof(table)) && table == native_ui_module + social_list_dialog_vtable) {
+      social_list_tab_limit.store(0, std::memory_order_release);
+      if (static_cast<std::uint32_t>(count) > static_cast<std::uint32_t>(limit))
+        count = (count & ~std::uintptr_t{0xFFFFFFFF}) | static_cast<std::uint32_t>(limit);
+      return original(group, x, y, owner, labels, count, a7, a8);
+    }
+  }
   if (reinterpret_cast<std::uintptr_t>(labels) != native_ui_module + options_tab_labels ||
       static_cast<std::uint32_t>(count) != options_game_tabs || !is_title_options_screen(owner)) {
     labels = work_tab_labels(owner, labels, count); // the work-support screen adds its own tab
@@ -188,6 +200,7 @@ std::int64_t refuse_options_tab() {
 std::optional<std::int64_t> invoke_options_service(Operation operation, std::uint64_t target, void *data,
                                                    std::uint32_t bytes) {
   if (operation == Operation::ReleaseUiRegistration) {
+    if (editor_rows && editor_rows->owner == static_cast<int>(target)) editor_rows.reset();
     std::erase_if(option_tab_order, [&](const auto *tab) { return tab->owner == static_cast<int>(target); });
     if (option_tab && option_tab->owner == static_cast<int>(target))
       option_tab = nullptr;
@@ -195,15 +208,19 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
   }
   if (operation != Operation::SetOptionsTab)
     return std::nullopt;
-  if (!data || bytes != sizeof(OptionsTab) ||
-      (script_callback_event != Event::Configure && script_callback_event != Event::Open))
+  if (!data || bytes != sizeof(OptionsTab))
     return refuse_options_tab();
 
   const auto &spec = *static_cast<const OptionsTab *>(data);
   const auto text = [](const wchar_t *value, std::size_t limit) {
     return value && wcsnlen_s(value, limit) < limit;
   };
-  if (spec.owner <= 0 || spec.count < 1 || spec.count > 64 || !spec.rows || !text(spec.label, 32))
+  if (spec.owner <= 0 || spec.count < 1 || !spec.rows || !text(spec.label,32))
+    return refuse_options_tab();
+  const bool editor = std::wstring_view(spec.label)==L"@s8.editors";
+  if (spec.count > (editor ? 5300 : 64) ||
+      (script_callback_event != Event::Configure && script_callback_event != Event::Open &&
+       !(editor && editor_rows && editor_rows->owner==spec.owner && script_callback_event==Event::OptionChanged)))
     return refuse_options_tab();
 
   auto tab = std::make_unique<OptionsTabState>();
@@ -227,6 +244,10 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
       state.choice_texts.push_back(choice.c_str());
     tab->rows.push_back(std::move(state));
     tab->entries.push_back({option_id_base + i, -1});
+  }
+  if (editor) {
+    editor_rows = std::move(tab);
+    return 0;
   }
   // A registration again by the same owner takes the same place in the tab row;
   // while that tab is on screen the new rows take over at once.

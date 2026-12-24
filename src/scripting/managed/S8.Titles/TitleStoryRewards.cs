@@ -26,7 +26,11 @@ public sealed partial class TitleMod
             EventEffects.SetChronicleResultFame(story.Reward);
     }
 
-    private void ReconcileChronicleFameOnMonthChange(MonthChangedInfo _) => ReconcileChronicleFame();
+    private void ReconcileChronicleFameOnMonthChange(MonthChangedInfo _)
+    {
+        try { ReconcileChronicleFame(); }
+        finally { monthlyTitles = default; }
+    }
 
     private void ReconcileChronicleFame()
     {
@@ -46,7 +50,7 @@ public sealed partial class TitleMod
             return;
 
         var save = World.SaveData;
-        var titles = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
+        var titles = ReadMonthlyTitles() ?? [];
         // Native history belongs to the playthrough, even after a protagonist change.
         // Never re-credit a past protagonist's recorded reward to their successor.
         var credited = titles.Values.SelectMany(t => t.CompletedStories ?? []).ToHashSet(StringComparer.Ordinal);
@@ -73,7 +77,7 @@ public sealed partial class TitleMod
         ProbeSchemeBattle($"연의전 명성 보정 장수 {protagonist.Id} +{points} ({string.Join(", ", missing)})");
     }
 
-    private bool AwardStoryFame(FameStory story)
+    private bool AwardStoryFame(FameStory story, byte choice = 0)
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } protagonist)
             return false;
@@ -87,7 +91,10 @@ public sealed partial class TitleMod
         titles[protagonist.Id] = current with
         {
             Points = checked(current.Points + story.Reward),
-            CompletedStories = [.. current.CompletedStories ?? [], story.Id]
+            CompletedStories = [.. current.CompletedStories ?? [], story.Id],
+            StoryChoices = choice is 1 or 2
+                ? new Dictionary<string, byte>(current.StoryChoices ?? []) { [story.Id] = choice }
+                : current.StoryChoices
         };
         save.Set(SaveKey, titles);
         return true;

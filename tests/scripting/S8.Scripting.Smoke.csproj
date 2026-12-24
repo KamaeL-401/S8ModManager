@@ -13,6 +13,7 @@
     <None Include="..\..\src\scripting\managed\S8.Titles\assets\battle-groups.json" Link="battle-groups.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\scripting\managed\S8.Titles\assets\battle-group-story.json" Link="battle-group-story.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\scripting\managed\S8.AiMod\assets\historical-regions.json" Link="ai-historical-regions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\scripting\managed\S8.AiMod\assets\extra-cities.json" Link="ai-extra-cities.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\scripting\managed\S8.AiMod\assets\historical-events.json" Link="ai-historical-events.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\samples\season-bg\main.lua" Link="season-bg\main.lua" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

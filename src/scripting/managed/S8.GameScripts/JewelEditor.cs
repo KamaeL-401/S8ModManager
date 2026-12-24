@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace S8.GameScripts;
 
-public sealed class JewelEditorModule : IDisposable
+public sealed partial class JewelEditorModule : IDisposable
 {
     private readonly UiScene dataScene = new();
     private JewelComponent data = null!;

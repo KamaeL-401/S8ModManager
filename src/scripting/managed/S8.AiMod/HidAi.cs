@@ -7,6 +7,13 @@ namespace S8.AiMod;
 // 겹치는 본항목과 독립 태수 기능의 소유권을 나눈다. 보관 파일은 현재 억제 중인 선택만 가진다.
 public static partial class HidAi
 {
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", ExactSpelling = true,
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern nint GetModuleHandleW(string path);
+
+    internal static bool Loaded(string gameDirectory) => OperatingSystem.IsWindows() &&
+        GetModuleHandleW(Path.GetFullPath(Path.Combine(gameDirectory, "hid.dll"))) != 0;
+
     public const int Row = 900;
 
     private const string SharedKey = "shared";
@@ -15,16 +22,6 @@ public static partial class HidAi
     private static readonly string[] Toggle = ["그대로", "중복 방지"];
     private static readonly string[] Missing = ["설정 없음"];
     private static readonly Encoding Bytes = Encoding.Latin1;
-    private static readonly HashSet<string> SharedChoices = new(StringComparer.Ordinal)
-    {
-        "ai_combat_attack_candidates", "ai_combat_attack_thresholds", "ai_combat_player_exceptions",
-        "ai_combat_vacant_ruler_restriction", "ai_combat_refusal_response", "ai_combat_honor_surrender",
-        "ai_combat_formation_budget", "ai_combat_officer_placement", "ai_combat_resource_transport",
-        "ai_combat_governor_transport_fallback", "ai_combat_support_assessment", "ai_combat_stagnation_response",
-        "ai_combat_coordinated_planning", "ai_combat_initiative_rotation", "ai_combat_event_attack_adjustment",
-        "ai_combat_rivalry_safety", "ai_combat_free_force_routes", "ai_combat_income_jurisdiction",
-        "ai_combat_wandering_reserve", // V1.16 의 19번. 방랑군 전선·증원·침공 판단을 바꾼다.
-    };
 
     [GeneratedRegex("(\"ai_combat_(?!legacy_)[a-z_]+\"\\s*:\\s*)(true|false)")]
     private static partial Regex Choice();
@@ -62,30 +59,42 @@ public static partial class HidAi
         [3] = ["ai_combat_vacant_ruler_restriction"],
         [4] = ["ai_combat_rivalry_safety"],
         [10] = ["ai_combat_governor_transport_fallback"],
+        [28] = ["ai_combat_wandering_reserve"],
+        [29] = ["ai_combat_event_attack_adjustment"],
     };
 
-    public static bool Handles(string gameDirectory, int policy)
+    public static bool Handles(string gameDirectory, int policy) =>
+        Counterparts.ContainsKey(policy) && HandledPolicies(gameDirectory).Contains(policy);
+
+    internal static HashSet<int> HandledPolicies(string gameDirectory)
     {
         string configPath = ConfigOf(gameDirectory);
-        if (!Counterparts.TryGetValue(policy, out var keys) || !File.Exists(configPath))
-            return false;
+        if (!File.Exists(configPath))
+            return [];
         try
         {
             // 같은 키가 여러 번 있으면 치트는 마지막 값을 읽는다.
             var current = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (Match match in Choice().Matches(Bytes.GetString(File.ReadAllBytes(configPath))))
                 current[match.Groups[1].Value.Split('"')[1]] = match.Groups[2].Value;
-            return keys.All(key => current.GetValueOrDefault(key) == "true");
+            HashSet<int> handled = [];
+            foreach (var (policy, keys) in Counterparts)
+                if (keys.All(key => current.GetValueOrDefault(key) == "true"))
+                    handled.Add(policy);
+            return handled;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return false; // 치트가 파일을 잡고 있으면 확인할 수 없으니 기존 안내를 쓴다.
+            return []; // 치트가 파일을 잡고 있으면 확인할 수 없으니 기존 안내를 쓴다.
         }
     }
 
     public static void ApplySaved(string gameDirectory, IReadOnlyDictionary<string, string> saved,
         bool? shared = null, bool governorsEnabled = true)
     {
+        // 통합치트 제거 뒤 남은 설정과 이전 선택 보관 파일을 그대로 둔다.
+        if (!Loaded(gameDirectory))
+            return;
         string configPath = ConfigOf(gameDirectory);
         if (!File.Exists(configPath))
             return;
@@ -93,8 +102,11 @@ public static partial class HidAi
         var original = ReadKept(keptPath);
         // 예전 보관 파일에는 표식이 없다. 그 파일은 기존의 공유 기능 차단 요청으로 해석한다.
         bool blockShared = shared ?? (original is not null && original.GetValueOrDefault(SharedKey) != "false");
-        bool employ = governorsEnabled && AiProfile.IsOn(saved, AiProfile.Items.First(item => item.Policy == 21));
-        bool schemes = governorsEnabled && AiProfile.IsOn(saved, AiProfile.Items.First(item => item.Policy == 22));
+        var active = AiProfile.Items.Where(item => AiProfile.IsOn(saved, item))
+            .Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
+        bool employ = governorsEnabled && active.Contains("governor_employ");
+        bool schemes = governorsEnabled && active.Contains("governor_schemes");
+        bool focus = active.Contains("main_effort");
         var pending = original is null ? new Dictionary<string, string>(StringComparer.Ordinal) :
             new Dictionary<string, string>(original, StringComparer.Ordinal);
         pending[SharedKey] = blockShared ? "true" : "false";
@@ -107,7 +119,29 @@ public static partial class HidAi
         var replacements = new Dictionary<string, string>(current, StringComparer.Ordinal);
         foreach (var (key, value) in current)
         {
-            bool suppress = blockShared && SharedChoices.Contains(key) || key == EmployKey && employ ||
+            bool overlap = key switch
+            {
+                "ai_combat_attack_candidates" or "ai_combat_refusal_response" => active.Contains("march_decisions"),
+                "ai_combat_player_exceptions" => active.Contains("march_decisions") || active.Contains("short_grace"),
+                "ai_combat_attack_thresholds" => focus || active.Overlaps(["weak_points", "eager_attack", "active_stance", "easy_prey"]),
+                "ai_combat_vacant_ruler_restriction" => active.Contains("peaceful_rulers"),
+                "ai_combat_honor_surrender" => active.Contains("honor_surrender"),
+                "ai_combat_formation_budget" => active.Contains("formation_budget"),
+                "ai_combat_officer_placement" => focus || active.Contains("front_officers"),
+                "ai_combat_resource_transport" => active.Contains("rear_supply"),
+                "ai_combat_governor_transport_fallback" => active.Contains("governor_carries"),
+                "ai_combat_support_assessment" => active.Contains("support"),
+                "ai_combat_stagnation_response" => active.Overlaps(["stalled_forces", "repeated_defeats"]),
+                "ai_combat_coordinated_planning" => focus || active.Contains("resupply"),
+                "ai_combat_initiative_rotation" => active.Contains("turn_order"),
+                "ai_combat_event_attack_adjustment" => active.Contains("event_attack"),
+                "ai_combat_rivalry_safety" => active.Contains("rivalry_check"),
+                "ai_combat_free_force_routes" => active.Overlaps(["roaming_forces", "repeated_defeats"]),
+                "ai_combat_income_jurisdiction" => active.Contains("income_by_office"),
+                "ai_combat_wandering_reserve" => active.Contains("wandering_attack"),
+                _ => false
+            };
+            bool suppress = blockShared && overlap || key == EmployKey && employ ||
                             key == SchemesKey && schemes;
             if (suppress)
             {
@@ -177,10 +211,12 @@ public static partial class HidAi
     public static void RestoreAll(string gameDirectory) =>
         ApplySaved(gameDirectory, AiProfile.Read(gameDirectory), shared: false, governorsEnabled: false);
 
-    public static OptionRow RowOf(string gameDirectory) => File.Exists(ConfigOf(gameDirectory))
+    public static OptionRow RowOf(string gameDirectory) => !Loaded(gameDirectory)
+        ? new OptionRow(Row, "치트의 공유 인공지능 기능", "통합치트가 실행 중이지 않습니다.", ["독립 실행"])
+        : File.Exists(ConfigOf(gameDirectory))
         ? new OptionRow(Row, "치트의 공유 인공지능 기능",
-            "【치트의 공유 인공지능 기능】\n「중복 방지」는 같은 판단을 함께 수정하는 치트 본항목 19개(1.16 이전 판은 18개)를 꺼 둡니다.\n" +
-            "우리 모드가 그 기능을 전부 똑같이 대체한다는 뜻은 아닙니다.\n" +
+            "【치트의 공유 인공지능 기능】\n「중복 방지」는 우리 쪽에서 켠 항목과 겹치는 치트 항목만 끕니다.\n" +
+            "대응 항목을 모두 끄면 보관한 선택으로 복원합니다. 치트 19번은 주둔 방랑군 토벌을 켰을 때만 끕니다.\n" +
             "공동 전후방 집중의 요청값은 보존합니다. 치트의 무장 배정·수송 항목이 꺼져 있으면 공동 집중도 작동하지 않습니다.\n" +
             "독립 태수 등용·계략은 아래의 우리 해당 항목을 켰을 때만 끄고, 끄면 보관한 선택으로 복원합니다.\n" +
             "「그대로」는 공유 본항목의 원래 선택을 복원합니다. 독립 태수 기능의 제어는 유지됩니다.\n\n" +

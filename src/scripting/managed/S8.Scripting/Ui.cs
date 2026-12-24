@@ -149,6 +149,8 @@ public sealed unsafe class DialogComponent : Component
     private const int ViewOnlyPage = 1 << 9;
     // List dialogs: a read-only table with only the confirm button; no row needs choosing.
     public bool ViewOnly { get; set; }
+    public bool OrderColumns { get; set; }
+    public bool DateColumns { get; set; }
     internal void CancelOwnedPage() => Native.Call(Operation.CloseDialog, (ulong)Owner, -1);
 
     public int Owner { get; internal set; }
@@ -231,7 +233,7 @@ public sealed unsafe class DialogComponent : Component
                     Count = rows.Count,
                     // A List of 비책 and 설명, narrower and moved right: room for a picture on its left. Without
                     // the stock column its rows carry two cells, 기간 and 설명.
-                    Padding = OwnedByEvent ? OwnedEventPage : ViewOnly && kind == DialogKind.List ? ViewOnlyPage : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
+                    Padding = OwnedByEvent ? OwnedEventPage : ViewOnly && kind == DialogKind.List ? ViewOnlyPage | (DateColumns ? 4 : 0) : OrderColumns && kind == DialogKind.List ? 3 : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
                     Selection = selected,
                     SelectionCount = selection.Length
                 };
@@ -303,7 +305,11 @@ public sealed unsafe class DialogComponent : Component
     // The game's own officer list (the 교류 picker: faces, tabs, 친밀 and 관계 toward `viewer`). Selected
     // reports the chosen officer's ID, or -1 when the player backs out, and may open the next dialog;
     // Closing follows with the same value but cannot open one.
-    public void ShowOfficers(IReadOnlyList<ushort> candidates, ushort viewer, string caption)
+    public void ShowOfficers(IReadOnlyList<ushort> candidates, ushort viewer, string caption) =>
+        ShowOfficers(candidates, viewer, caption, abilityTabOnly: false);
+
+    // abilityTabOnly leaves only the 능력 tab.
+    public void ShowOfficers(IReadOnlyList<ushort> candidates, ushort viewer, string caption, bool abilityTabOnly)
     {
         if (candidates.Count is 0 or > 1000)
             throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
@@ -312,9 +318,73 @@ public sealed unsafe class DialogComponent : Component
         fixed (char* captionPointer = caption)
         {
             OfficerChoiceSpec spec = new() { Owner = Owner, Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer };
-            long status = Native.Call(Operation.ChooseOfficer, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
+            long status = Native.Call(Operation.ChooseOfficer, argument: abilityTabOnly ? 2 : 0, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
             if (status != 0)
                 throw new InvalidOperationException($"The officer list could not open ({status}).");
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OfficerOpinionSpec
+    {
+        public OfficerChoiceSpec Choice;
+        public char** Stances;
+        public char** Reasons;
+    }
+
+    // The same officer list with a single 의견 tab: name, 입장 and 사유, one pair of texts per candidate in
+    // the candidates' order. Selected and Closing report the same way as ShowOfficers.
+    public void ShowOfficerOpinions(IReadOnlyList<ushort> candidates, ushort viewer, string caption,
+        IReadOnlyList<string> stances, IReadOnlyList<string> reasons) =>
+        ShowOfficerColumns(candidates, viewer, caption, stances, reasons, 4);
+
+    public void ShowOfficerRecruits(IReadOnlyList<ushort> candidates, ushort viewer, string caption,
+        IReadOnlyList<string> factions, IReadOnlyList<string> kinds) =>
+        ShowOfficerColumns(candidates, viewer, caption, factions, kinds, 5);
+
+    public void ShowOfficerTrust(IReadOnlyList<ushort> members, ushort viewer, string caption,
+        IReadOnlyList<string> trust, IReadOnlyList<string> offices) =>
+        ShowOfficerColumns(members, viewer, caption, trust, offices, 6);
+
+    private void ShowOfficerColumns(IReadOnlyList<ushort> candidates, ushort viewer, string caption,
+        IReadOnlyList<string> stances, IReadOnlyList<string> reasons, int mode)
+    {
+        if (candidates.Count is 0 or > 1000)
+            throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
+        if (stances.Count != candidates.Count || reasons.Count != candidates.Count)
+            throw new ArgumentException("One stance and one reason are required per candidate.");
+        ushort[] ids = candidates.ToArray();
+        var handles = new List<GCHandle>();
+        try
+        {
+            IntPtr Pin(string text)
+            {
+                var handle = GCHandle.Alloc((text ?? "") + "\0", GCHandleType.Pinned);
+                handles.Add(handle);
+                return handle.AddrOfPinnedObject();
+            }
+            IntPtr[] stancePointers = stances.Select(Pin).ToArray();
+            IntPtr[] reasonPointers = reasons.Select(Pin).ToArray();
+            fixed (ushort* idPointer = ids)
+            fixed (char* captionPointer = caption)
+            fixed (IntPtr* stancePointer = stancePointers)
+            fixed (IntPtr* reasonPointer = reasonPointers)
+            {
+                OfficerOpinionSpec spec = new()
+                {
+                    Choice = new() { Owner = Owner, Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer },
+                    Stances = (char**)stancePointer,
+                    Reasons = (char**)reasonPointer,
+                };
+                long status = Native.Call(Operation.ChooseOfficer, argument: mode, data: &spec, bytes: (uint)sizeof(OfficerOpinionSpec));
+                if (status != 0)
+                    throw new InvalidOperationException($"The officer opinion list could not open ({status}).");
+            }
+        }
+        finally
+        {
+            foreach (var handle in handles)
+                handle.Free();
         }
     }
 

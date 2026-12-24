@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../../docs/design/Pungun_Soul_Officer_Styles.csv" LogicalName="officer-styles.csv" />
+    <EmbeddedResource Include="memory-names.json" LogicalName="memory-names.json" />
+    <EmbeddedResource Include="../../../resources/faction-chart/chart.g1t.gz" LogicalName="chart.g1t.gz" />
+    <EmbeddedResource Include="../../../resources/faction-chart/regions.json" LogicalName="regions.json" />
+    <EmbeddedResource Include="../../../resources/faction-chart/caption.g1t" LogicalName="faction-caption.g1t" />
+    <Compile Include="../../scripting/managed/S8.Titles/TitlePortrait.cs" Link="Chart/TitlePortrait.cs" />
+    <Compile Include="../../scripting/managed/S8.Titles/FactionRecordBook.cs" Link="Chart/FactionRecordBook.cs" />
+    <ProjectReference Include="../../scripting/managed/S8.Scripting/S8.Scripting.csproj" />
+    <InternalsVisibleTo Include="SoulSaveTests" />
+    <!-- 꿈 선택 곡과 영상 동안 배경음 멈춤: 풍운 모드의 곡 재생(덧붙인 곡 표)을 그대로 쓴다. -->
+    <Compile Include="../../scripting/managed/S8.Titles/TitleEngineSound.cs" Link="Music/TitleEngineSound.cs" />
+  </ItemGroup>
+</Project>

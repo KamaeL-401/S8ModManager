@@ -9,6 +9,12 @@ const hooks = [];
 let departed = false;
 let councilSince = 0;
 const placement = fixture.placement ?? [];
+const types = fixture.sortieTypes ?? [];
+if (!Array.isArray(types) || types.some(row => !Number.isInteger(row?.officer) ||
+    row.officer < 1 || row.officer > 65535 || !Number.isInteger(row.id) || row.id < 17 || row.id > 20))
+    throw new Error("장수와 공용 병종 번호 17~20번을 지정하세요.");
+const assigned = new Map(types.map(({ officer, id }) => [officer, id]));
+if (assigned.size !== types.length) throw new Error("병종 시험 장수가 중복됩니다.");
 const traitAssignments = fixture.traitAssignments ?? [];
 if (!Array.isArray(traitAssignments) || traitAssignments.some(({ officer, slot, trait }) =>
     !Number.isInteger(officer) || officer < 0 || officer > 65535 ||
@@ -126,6 +132,7 @@ const frame = Interceptor.attach(base.add(0x685690), {
             call(0x1899D10, "void", ["pointer", "uint8"])(formation, 1);
             call(0x1899E30, "void", ["pointer"])(formation);
             call(0x189B9D0, "uint8", ["pointer"])(formation);
+
             departed = true;
             send({ event: "battle-departure", source: 14, destination: 12 });
             // 출진 처리는 안에서 C++ 예외를 던지고 게임이 받는다. 기본(steal)은 Frida 가 먼저 가로채
@@ -148,7 +155,7 @@ hooks.push(Interceptor.attach(base.add(0x7608D0), {
     },
 }));
 
-if (placement.length) {
+if (placement.length || assigned.size) {
     const setCell = call(0x1E3C740, "void", ["pointer", "pointer"]);
     const setAmbush = call(0x1E3C7E0, "void", ["pointer", "uint8"]);
     const getSide = call(0x1E3A710, "uint8", ["pointer"]);
@@ -180,6 +187,19 @@ if (placement.length) {
                 const model = unit.add(8).readPointer();
                 const officer = model.add(0x60).readPointer().add(8).readU16();
                 units.set(officer, { unit, cell: model.add(0x40).readPointer(), side: getSide(unit) });
+            }
+            const setType = call(0x1D5E400, "void", ["pointer", "uint8"]);
+            for (const [officer, id] of assigned) {
+                const from = units.get(officer);
+                if (!from || from.side !== 0)
+                    throw new Error("아군 출진 명단에 없는 장수입니다. " + officer);
+                const record = from.unit.add(8).readPointer().add(0x18).readPointer();
+                if (record.add(0x20).readPointer().add(8).readU8() === id) continue;
+                const type = worldAddress.readPointer().add(0x5841B8 + id * 8).readPointer();
+                if (type.isNull() || type.add(8).readU8() !== id || !type.add(0x15).readU8())
+                    throw new Error("미등록 병종입니다. " + id);
+                setType(record, id);
+                send({ event: "battle-type-adjusted", officer, id });
             }
             const moves = placement.map(({ officer, x, y, side = 0, ambush = false }) => {
                 const from = units.get(officer);
@@ -236,6 +256,25 @@ const ready = Interceptor.attach(base.add(0x1D7A180), {
     },
     onLeave() {
         const collection = this.root.add(0x50).readPointer().add(0x108).readPointer();
+        if (assigned.size) {
+            const pending = new Map(assigned);
+            const end = collection.add(0x28).readPointer();
+            for (let p = collection.add(0x20).readPointer(); p.compare(end) < 0; p = p.add(8)) {
+                const unit = p.readPointer();
+                if (!unit.readPointer().equals(base.add(0x2718188))) continue;
+                const model = unit.add(8).readPointer();
+                const leader = model.add(0x60).readPointer().add(8).readU16();
+                const cell = model.add(0x40).readPointer();
+                const actual = model.add(0x18).readPointer().add(0x20).readPointer().add(8).readU8();
+                const expected = assigned.get(leader);
+                const variant = call(0x1E3A650, "uint8", ["pointer"])(unit);
+                const range = call(0x1E25D00, "int", ["pointer", "uint8"])(unit, variant);
+                send({ event: "deployed", leader, expected, actual, range, soldiers: model.add(0x38).readU16(),
+                    x: cell.add(8).readS32(), y: cell.add(12).readS32() });
+                if (expected === actual) pending.delete(leader);
+            }
+            if (pending.size) throw new Error("병종이 일치하지 않는 장수 " + [...pending.keys()].join(", "));
+        }
         const acting = collection.add(0x50).readPointer();
         const officer = acting.add(8).readPointer().add(0x60).readPointer();
         const soldiers = call(0x1e3a8d0, "uint", ["pointer"]);

@@ -107,6 +107,57 @@ def encode(src, textures, keep, work, tool):
                         "-f", "BC7_UNORM", "-sx", "_bc7", *names], cwd=work, check=True)
 
 
+def write_geometry(src, dst, header):
+    """재질표에서 시작해 일반 그림과 원거리 나무 두 단계의 형상을 함께 정리한다."""
+    import numpy as np
+
+    nv, ni, instances, draws, materials = struct.unpack_from("<5I", header, 8)
+    copy_bytes(src, dst, materials * 64)
+    commands = np.fromfile(src, "<u4", draws * 6).reshape(draws, 6)
+    bounds = src.read(draws * 24)
+    trees = np.fromfile(src, "<u4", draws * 6).reshape(-1, 3)
+    vertices = np.fromfile(src, "V32", nv)
+    indices = np.fromfile(src, "<u4", ni)
+
+    # 위치, 법선, 그림 좌표를 바이트 단위로 비교하고 첫 등장 순서를 유지한다.
+    _, first, inverse = np.unique(vertices, return_index=True, return_inverse=True)
+    order = first.argsort()
+    remap = order.argsort().astype("<u4")[inverse.ravel()]
+    shared = {}
+    size = 0
+    # 일반 명령은 시작, 개수, 기준 정점 순이고 원거리 나무는 앞 두 칸이 반대다.
+    for table, start_col, count_col in ((commands, 0, 1), (trees, 1, 0)):
+        for row in table:
+            start, count, base = int(row[start_col]), int(row[count_col]), int(row[2])
+            if not count:
+                row[start_col] = row[2] = 0
+                continue
+            block = indices[start:start + count]
+            if len(block) != count or base + int(block.max()) >= nv:
+                raise ValueError("그리기 범위가 지도 형상 자료를 벗어났습니다")
+            mapped = remap[block + base]
+            # 기준 정점만 다른 삼각형 목록도 한 번만 저장한다.
+            row[2] = mapped.min()
+            mapped -= row[2]
+            key = mapped.tobytes()
+            if key not in shared:
+                shared[key] = size
+                size += count
+            row[start_col] = shared[key]
+
+    commands.tofile(dst)
+    dst.write(bounds)
+    trees.tofile(dst)
+    vertices[first[order]].tofile(dst)
+    for block in shared:
+        dst.write(block)
+    copy_bytes(src, dst, instances * 48)
+    dst.seek(8)
+    dst.write(struct.pack("<2I", len(first), size))
+    dst.seek(0, os.SEEK_END)
+    print(f"정점 {nv:,} → {len(first):,}, 인덱스 {ni:,} → {size:,}")
+
+
 def write_map(src, dst, work, header, textures, tail, keep, hashes):
     total = compressed = count = 0
     dst.write(header)
@@ -134,7 +185,7 @@ def write_map(src, dst, work, header, textures, tail, keep, hashes):
         count += 1
         compressed += size
     src.seek(tail)
-    shutil.copyfileobj(src, dst, length=4 << 20)
+    write_geometry(src, dst, header)
     print(f"Textures: {count} BC7, {len(textures) - count} RGBA8. {total:,} -> {compressed:,} bytes.")
 
 

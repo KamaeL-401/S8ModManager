@@ -39,9 +39,11 @@ const reveal = Interceptor.attach(base.add(0x1D7A180), {
 
 // A demo play, or one begun for an officer who serves no one, never reaches the reveal above, so the loading layout would cover the whole
 // play: it is taken away as the first personal or strategy turn is dealt with (REA 1BD6190, 1BD2C30; the frame
-// function below is not called once the title has gone).
+// function below is not called once the title has gone). A ruler's play was seen to miss the reveal as well (12-16:
+// Now Loading stayed over the scenario scene and the council), so it is also taken away when the first scene starts
+// (REA 1B95110), whichever comes first.
 const uncover = () => {
-    const turns = [0x1BD2C30, 0x1BD6190].map(address => Interceptor.attach(base.add(address), {
+    const turns = [0x1B95110, 0x1BD2C30, 0x1BD6190].map(address => Interceptor.attach(base.add(address), {
         onEnter() {
             turns.forEach(each => each.detach());
             reveal.detach();
@@ -154,8 +156,7 @@ const frame = Interceptor.attach(base.add(0x685690), {
             throw new Error("시험 시나리오에서 조조를 찾을 수 없습니다.");
 
         world.add(0xE0).writePointer(player);
-        if (globalThis.s8FreePlayer)
-            uncover();
+        uncover();
         // The stock title completion selects the phase that opens InGameState.
         const completion = Memory.alloc(0x10);
         completion.add(8).writeU32(0x7FFFFFFD);

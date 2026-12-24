@@ -6,7 +6,11 @@ public static unsafe partial class ModDispatch
     public static bool IsLoadEvent(int kind) => (ScriptEvent)kind is ScriptEvent.Open or ScriptEvent.Configure;
 
     // resolve runs with the engine API entered, so module initialization may call the engine.
-    public static int Run(NativeApi* api, Func<IScriptModule?> resolve, int kind, int owner, int value)
+    public static int Run(NativeApi* api, Func<IScriptModule?> resolve, int kind, int owner, int value) =>
+        Run(api, resolve, static (get, _) => get(), kind, owner, value);
+
+    public static int Run<TState>(NativeApi* api, TState state, Func<TState, int, IScriptModule?> resolve,
+        int kind, int owner, int value)
     {
         if (api == null)
             return (int)ConnectionStatus.InvalidApi;
@@ -21,14 +25,18 @@ public static unsafe partial class ModDispatch
 
         try
         {
-            var module = resolve();
+            var module = resolve(state, kind);
 
             if (module == null)
                 return (int)ConnectionStatus.ScriptFailure;
 
+            if ((ScriptEvent)kind == ScriptEvent.CityIncomeRequested &&
+                module is ScriptMod script && script.World.CanSkipIncome)
+                return 0;
+
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             module.Dispatch((ScriptEvent)kind, owner, value);
-            DispatchTiming.Note($"{module.GetType().Name} {(ScriptEvent)kind} {owner} {value}", started);
+            DispatchTiming.Note(started, module, (ScriptEvent)kind, owner, value);
             return 0;
         }
         catch (Exception error)
@@ -80,7 +88,7 @@ public static unsafe partial class ModDispatch
     {
         if (handlers == null)
             return;
-        foreach (Action<T> handler in handlers.GetInvocationList())
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
@@ -91,7 +99,7 @@ public static unsafe partial class ModDispatch
             {
                 Report(what, error);
             }
-            DispatchTiming.Note($"{what} {handler.Method.DeclaringType?.Name}.{handler.Method.Name}", started);
+            DispatchTiming.Note(started, what, handler);
         }
     }
 
@@ -99,7 +107,7 @@ public static unsafe partial class ModDispatch
     {
         if (handlers == null)
             return;
-        foreach (Action handler in handlers.GetInvocationList())
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
@@ -110,7 +118,7 @@ public static unsafe partial class ModDispatch
             {
                 Report(what, error);
             }
-            DispatchTiming.Note($"{what} {handler.Method.DeclaringType?.Name}.{handler.Method.Name}", started);
+            DispatchTiming.Note(started, what, handler);
         }
     }
 

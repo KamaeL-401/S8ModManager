@@ -264,8 +264,10 @@ public sealed partial class TitleMod
         FinishTimed(context, scheme, launchCity, targetForce, cities, counter: true, counterIntelligence);
     }
 
-    private bool ShowSchemeReport(byte source, byte target, byte? battleOpponent = null, bool benefitsSource = false) =>
-        SchemeEffects.ReportVisible(PungunRules.Current.Schemes.ReportLevel, PlayerForce(), source, target, battleOpponent, benefitsSource);
+    private bool ShowSchemeReport(byte source, byte target, byte? battleOpponent = null, bool benefitsSource = false,
+        bool fromMenu = false) =>
+        SchemeEffects.ReportVisible(PungunRules.Current.Schemes.ReportLevel, PlayerForce(), source, target,
+            battleOpponent, benefitsSource, fromMenu);
 
     private readonly Dictionary<string, byte[]> forcePreviewCards = [];
 
@@ -342,15 +344,17 @@ public sealed partial class TitleMod
             return;
         }
 
+        bool fromMenu = context.Force == player;
+        if (fromMenu)
+            CouncilOrders.Report(CouncilOrder.Scheme);
         bool gainedIncome = scheme.Id == SchemeEffects.Plunder && result.Counter is not { Countered: true };
-        if (!ShowSchemeReport(context.Force, targetForce, benefitsSource: gainedIncome))
+        if (!ShowSchemeReport(context.Force, targetForce, benefitsSource: gainedIncome, fromMenu: fromMenu))
         {
             RequestNextPending();
             return;
         }
         SetSchemeEffects();
         // 뒤의 대사와 지도는 연출이 닫힌 다음에 띄운다(PresentOutcome 과 같다).
-        bool fromMenu = context.Force == player;
         if (!World.ShowActivation(TimedTitle(scheme), scheme.Name, scheme.Summary,
                 lingers: result.Counter is not { Countered: true }, closed: After, overCouncilMenu: fromMenu))
             After();

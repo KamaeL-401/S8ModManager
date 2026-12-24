@@ -196,8 +196,12 @@ thread_local OfficerDetailsPage *officer_details_badge_page = nullptr;
 // Two text panes copy the 지휘 pair's format (section 1, panes 28 and 29); the value comes
 // from the mod through OfficerBasicRowRequested each time the game fills the basic tab.
 std::wstring officer_basic_row_label;
+std::atomic<bool> show_affinity{false}, show_grade{false};
+bool needs_basic_row() {
+  return !officer_basic_row_label.empty() || show_affinity.load() || show_grade.load();
+}
 struct OfficerBasicRow {
-  void *dialog = nullptr, *basic_page = nullptr, *label = nullptr, *value = nullptr;
+  void *dialog = nullptr, *basic_page = nullptr, *label = nullptr, *value = nullptr, *stats = nullptr;
 };
 std::unordered_map<void *, OfficerBasicRow> officer_basic_rows; // key: the tab group
 thread_local std::wstring *officer_basic_row_response = nullptr;
@@ -213,9 +217,27 @@ void fill_officer_basic_row(OfficerBasicRow &row, void *person) {
   if (!section || native_field<int>(section, 0x150) < 30)
     return;
   auto **panes = native_field<std::byte **>(section, 0x148);
+  const auto create_text = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
+      native_ui_module + 0x1EDAB20);
+  std::wstring stats;
+  if (person && show_affinity.load())
+    stats = std::format(L"상성 {}",native_field<unsigned char>(person,0x5D));
+  if (person && show_grade.load()) {
+    if (!stats.empty()) stats += L"   ";
+    stats += std::format(L"등급 {}",native_field<unsigned char>(person,0x62));
+  }
+  if (!stats.empty() && !row.stats) {
+    // 왼쪽은 관직, 가운데는 풍운 위명이다. 취미 아래 빈칸을 쓴다.
+    auto *pane = static_cast<std::byte *>(create_text(section,485,officer_basic_row_top,260,officer_basic_row_height,L""));
+    std::memcpy(pane + 0x1B8, panes[28] + 0x1B8, 0x264 - 0x1B8);
+    row.stats = pane;
+  }
+  if (row.stats) {
+    set_text(row.stats,stats.c_str());
+    set_visible(row.stats,!stats.empty());
+  }
+  if (officer_basic_row_label.empty()) return;
   if (!row.label) {
-    const auto create_text = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
-        native_ui_module + 0x1EDAB20);
     void **made[]{&row.label, &row.value};
     for (int i = 0; i < 2; ++i) {
       auto *source = panes[28 + i];
@@ -257,17 +279,24 @@ void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t 
                          void **pages, int count, int flags, void *action) {
   const auto original = reinterpret_cast<void (*)(void *, int, int, void *, const wchar_t **, void **, int, int,
                                                    void *)>(officer_tabs_hook.original);
-  if (!force_details_label.empty() && count == 2 && dialog && pages && labels &&
+  if ((!force_details_label.empty() || !force_factions_label.empty()) && count == 2 && dialog && pages && labels &&
       native_field<std::uintptr_t>(dialog, 0) == native_ui_module + 0x27008A0 &&
       pages == reinterpret_cast<void **>(static_cast<std::byte *>(dialog) + 0x618)) {
-    if (void *extra = make_force_details_page(dialog)) {
-      const wchar_t *names[]{labels[0], labels[1], force_details_label.c_str()};
-      void *contents[]{pages[0], pages[1], extra};
-      original(owner, x, y, dialog, names, contents, 3, flags, action);
-      return;
+    const wchar_t *names[4]{labels[0], labels[1]};
+    void *contents[4]{pages[0], pages[1]};
+    for (bool factions : {false, true}) {
+      const auto &label = factions ? force_factions_label : force_details_label;
+      if (!label.empty()) {
+        if (auto *extra = make_force_details_page(dialog, factions)) {
+          names[count] = label.c_str();
+          contents[count++] = extra;
+        }
+      }
     }
+    original(owner, x, y, dialog, names, contents, count, flags, action);
+    return;
   }
-  if ((officer_details_label.empty() && officer_basic_row_label.empty()) || count != 4 || !dialog ||
+  if ((officer_details_label.empty() && !needs_basic_row()) || count != 4 || !dialog ||
       native_field<std::uintptr_t>(dialog, 0) != native_ui_module + 0x25AA848) {
     original(owner, x, y, dialog, labels, pages, count, flags, action);
     return;
@@ -277,7 +306,7 @@ void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t 
     original(owner, x, y, dialog, labels, pages, count, flags, action);
     return;
   }
-  if (!officer_basic_row_label.empty()) {
+  if (needs_basic_row()) {
     auto &row = officer_basic_rows.insert_or_assign(owner, OfficerBasicRow{dialog, basic.value()}).first->second;
     fill_officer_basic_row(row, native_field<void *>(owner, 0x158));
   }
@@ -684,7 +713,7 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
     original(group, expanded.data(), count, parent);
     return;
   }
-  if ((!officer_details_label.empty() || !officer_basic_row_label.empty()) && type == 0x26F9768 && count == 5) {
+  if ((!officer_details_label.empty() || needs_basic_row()) && type == 0x26F9768 && count == 5) {
     original(group, controls, count, parent);
     officer_basic_pages.insert(parent);
     return;
@@ -999,6 +1028,18 @@ std::uintptr_t native_city_facility_step(std::uintptr_t state, std::uintptr_t b,
   restore_active_tavern_requests(*reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8));
   if (const auto id = pending_title_request.exchange(0))
     complete_title_request_command(id);
+  // 파벌도(또는 그 자문회 보조 메뉴)가 입력을 쥔 동안 취소가 들어온 프레임에는 시설 단계를 건너뛴다. 원작 상관도는
+  // 자기 게임 상태가 위에 올라 이 단계가 멈추지만 파벌도는 도시 위의 배치라 계속 돈다. 그러면 0x1846110 이 같은
+  // 판정(0x17EDF60(1,0,1))으로 보조 메뉴를 닫은 우클릭을 「시설 나가기」로 처리하고 도시 바탕을 다시 켠다
+  // (0x18463AE, 12-18 중단점 확인). 단계를 통째로 멈추면 화면 제목 글자가 들어오지 않아 그 프레임만 건너뛴다.
+  if (native_canvas && native_canvas->keep_under_game_dialog &&
+      native_canvas->retired == std::chrono::steady_clock::time_point{}) {
+    void *layout = native_canvas->layout.data();
+    void *focus = native_field<void *>(canvas_input(), 0x5C0);
+    if (focus && (focus == layout || focus == native_field<void *>(layout, 0x200)) &&
+        reinterpret_cast<int (*)(int, int, int)>(native_ui_module + 0x17EDF60)(1, 0, 1))
+      return 0;
+  }
   return reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
       city_facility_step_hook.original)(state, b, c, d);
 }
@@ -1260,6 +1301,14 @@ void keep_facility_menu_on_screen(void *layout) {
 }
 
 void native_city_command_updated(void *layout) {
+  // 자문회 보조 메뉴가 소비하는 취소 입력을 아래 도시 명령이 먼저 처리하지 않도록 한다.
+  if (native_canvas && native_canvas->shrine == layout &&
+      (native_canvas->advisor.open || native_canvas->advisor.returning) &&
+      native_canvas->retired == std::chrono::steady_clock::time_point{}) {
+    city_updating = nullptr;
+    update_native_canvas(layout);
+    return;
+  }
   steer_city_spare(layout);
   reinterpret_cast<void (*)(void *)>(city_command_update_hook.original)(layout);
   keep_facility_menu_on_screen(layout);

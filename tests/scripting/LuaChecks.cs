@@ -222,7 +222,22 @@ internal static unsafe class LuaChecks
                 "The monthly sweep gives each background its own season picture, and none in summer");
             Check(Background(seasons, 2, false, 5, 103, 10, 99, 31) == 0 && Background(seasons, 2, false, 5, 103, 10, 99, 25) == 77 << 16,
                 "No season picture while the player is in Yongchang, one in Hanzhong");
+            Check(Background(seasons, 2, false, 1, 103, 10) == 0, "교체 대상 밖의 그림 유지");
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            int changed = 0;
+            for (int round = 0; round < 100; ++round)
+                for (int id = 1; id <= 99; ++id)
+                    if (Background(seasons, 2, false, id, 103, 10) != 0) ++changed;
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            Console.WriteLine($"월별 그림 9900회 조회 할당 {allocated}바이트, 교체 {changed}건");
+            Check(changed == 1700, "겨울 그림 17종을 매번 교체");
             ((IScriptModule)seasons).Dispose();
+
+            File.WriteAllText(Path.Combine(directory, "main.lua"),
+                "events.on('background', function(e) if e.scene == 'picture' then return nil, 42 end end)");
+            using var unfiltered = new LuaMod();
+            ((IScriptModule)unfiltered).Initialize(new ModContext("fixture", directory));
+            Check(Background(unfiltered, 2, false, 1, 103) == 42 << 16, "목록 없는 기존 처리기는 모든 그림 수신");
 
             File.WriteAllText(Path.Combine(directory, "main.lua"), "local x = = 1");
             bool rejected = false;

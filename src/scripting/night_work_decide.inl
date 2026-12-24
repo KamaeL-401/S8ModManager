@@ -7,6 +7,7 @@
 struct NightWorkDecide {
   std::byte *phase = nullptr;
   void *city = nullptr;
+  void *force = nullptr;
   bool applied = false;
   bool stale = false;       // 창이 떠 있는 동안 게임 세션이 바뀌었다(시나리오 자료를 다시 읽는 등)
   std::uint64_t epoch = 0;  // 창을 열 때의 game_publication.epoch
@@ -137,6 +138,7 @@ std::int64_t open_night_work() {
   hold_council_pictures(*council_room); // also covers a scripted room without the command menu
   night_work = NightWorkDecide{};
   night_work->city = city;
+  night_work->force = force;
   {
     std::lock_guard lock(native_ui_mutex);
     night_work->epoch = game_publication.epoch;
@@ -173,24 +175,28 @@ void tick_night_work() {
       force_work_state(machine, 8);
     } else if (id == 8 && step == 0) {
       native_field<int>(state, 0x20) = 1; // 하위 0 은 조건 검사다. 못 넘으면 원본은 9(반영 1726190)로 간다
-    } else if (id == 8 && step == 2 && ++night_work->shown_frames == 10) {
+    } else if (id == 8 && step == 2 && night_work->shown_frames < 10 && ++night_work->shown_frames == 10) {
       auto *sm = native_field<std::byte *>(native_field<std::byte *>(phase, 0x488), 8);
-      if (void *window = native_field<void *>(native_field<std::byte *>(sm, 0x58), 0x50))
+      if (void *window = native_field<void *>(native_field<std::byte *>(sm, 0x58), 0x50);
+          window && same_council_world(*council_room))
         preload_night_work_orders(window);
+      else
+        --night_work->shown_frames;
     } else if (id == 8 && step >= 4 && !night_work->applied && !night_work->stale) {
-      // 창이 닫혔다(하위 4~6 은 원본 임명 대사). 세션이 그대로면 결과를 옮기고 끝낸다.
-      // 세션이 바뀌었으면 열 때 잡은 장수·도시 포인터를 믿을 수 없으니 옮기지 않는다.
+      // 장수가 잠시 바뀌었더라도 원래 판과 주인공, 도시, 세력이 모두 같을 때만 옮긴다.
       std::uint64_t now = 0;
       {
         std::lock_guard lock(native_ui_mutex);
         now = game_publication.epoch;
       }
-      if (now == night_work->epoch) {
+      if (same_council_world(*council_room) &&
+          native_field<void *>(council_room->protagonist, 0x20) == night_work->city &&
+          native_field<void *>(council_room->protagonist, 0x18) == night_work->force) {
         apply_night_work_orders();
       } else {
-        night_work->stale = true;
-        log_trait(std::format(L"야간 평정: 세션이 바뀜({} → {}), 임무 반영을 건너뜀", night_work->epoch, now));
+        log_trait(std::format(L"야간 평정: 판 또는 소속 변경({} → {}), 임무 반영을 건너뜀", night_work->epoch, now));
       }
+      night_work->stale = now != night_work->epoch || !night_work->applied;
       force_work_state(machine, 10);
     } else if (id == 9) {
       force_work_state(machine, 10);
@@ -304,10 +310,17 @@ bool council_menu_proceed(void *state) {
 // 19D2A30(진행 단추, 명령 번호): 평정 명령은 모두 이리로 모여 하위 상태로 바뀐다. 야간 평정실에서는 출진(0x16)·
 // 모의 출진(0x2F)·외교(0x1F~0x27)를 막는다. 비책·기법·건설은 모드 메뉴라 모드가 흐리게 한다.
 ui_detail::Hook council_command_run_hook{};
+bool council_march_blocked() {
+  if (auto module = GetModuleHandleW(L"S8.Pungun.Soul.dll"))
+    if (auto blocked = reinterpret_cast<int (*)()>(GetProcAddress(module, "SoulMarchBlockedV1")))
+      return blocked() != 0;
+  return false;
+}
 std::uint64_t council_command_run(void *button, std::uint32_t command, void *c, void *d) {
-  if (council_room && council_room->command_menu &&
-      (((command == 0x16 || command == 0x2F) && !council_room->sortie_allowed) || (command >= 0x1F && command <= 0x27))) {
-    log_trait(std::format(L"야간 평정: 막은 명령 {:#x}", command));
+  const bool withdrawn = command == 0x16 && council_march_blocked();
+  if (withdrawn || (council_room && council_room->command_menu &&
+      (((command == 0x16 || command == 0x2F) && !council_room->sortie_allowed) || (command >= 0x1F && command <= 0x27)))) {
+    log_trait(withdrawn ? L"간언 수용으로 이번 평정 출진 제한" : std::format(L"야간 평정: 막은 명령 {:#x}", command));
     // 누른 쪽이 메뉴를 잠가 두고 상태가 바뀌기를 기다린다. 원본 「진행 → 아니오」처럼 줄 표시를 풀고 초점을 돌려준다.
     void *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
     if (void *lines = global_ui ? native_field<void *>(global_ui, 0x10) : nullptr)

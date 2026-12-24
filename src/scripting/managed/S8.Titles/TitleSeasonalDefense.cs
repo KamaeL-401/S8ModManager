@@ -118,7 +118,7 @@ public sealed partial class TitleMod
         if (save.Get<int>(SeasonalDefenseDateKey) == dateKey)
             return;
 
-        var titles = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
+        var titles = ReadMonthlyTitles() ?? [];
         var lowestCity = new Dictionary<ushort, (CityAdministrationComponent City, CityValue Field, uint Value, uint Limit, uint Gain)>();
         for (ushort id = 1; id <= World.MaxCityId; id++)
         {

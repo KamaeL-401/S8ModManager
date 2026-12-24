@@ -11,7 +11,7 @@ namespace S8.Titles;
 // 각본은 assets/spouse-stories.json(docs/design/Wind_10PK_Spouses.md 에서 옮김).
 public sealed partial class TitleMod
 {
-    private sealed record SpouseLine(string Who, string Text);
+    private readonly record struct SpouseLine(string Who, string Text);
     // Lines 안의 who "duel" 줄에서 원작 장면 명령 800 처럼 단기접전을 연다. 뒤 줄은 이겼을 때, Loss 는 졌을 때 잇는다.
     private sealed record SpouseScene(string Place, string Music, string Right, SpouseLine[] Lines, SpouseLine[]? Loss = null);
     // Duel: 이 갈래를 고르면 전에서 상대와 실제 단기접전을 한다(지면 다음 달 다시).
@@ -31,7 +31,7 @@ public sealed partial class TitleMod
     // 저장: 상대별 진행. Stage 는 마친 단계 수(0~4), Month 는 마지막 단계를 실행한 달(연*12+월), City 는 첫 도시.
     // Wed 는 혼인한 달(연*12+월, 이 칸이 생기기 전 혼인은 0), Epilogue 는 후일담을 본 것(TitleSpouseEpilogue.cs).
     private sealed record SpouseProgress(int Stage, int Month, ushort City, int Choice, string? End, bool Duel = false,
-        int Wed = 0, bool Epilogue = false, bool ResidenceChecked = false);
+        int Wed = 0, bool Epilogue = false, bool ResidenceChecked = false, ushort ChoiceHero = 0, ushort EndHero = 0);
 
     private static readonly int[] SpouseFameLadder = [500, 700, 1000, 1500];
     private static readonly HashSet<string> FerryCities =
@@ -40,11 +40,14 @@ public sealed partial class TitleMod
     private SpouseStories? spouseStories;
     private readonly List<SpouseEvent> spouseEvents = [];
 
-    private SpouseStories? LoadSpouseStories() =>
-        spouseStories ??= File.Exists(Asset("spouse-stories.json"))
-            ? JsonSerializer.Deserialize<SpouseStories>(File.ReadAllText(Asset("spouse-stories.json")),
-                new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            : null;
+    private SpouseStories? LoadSpouseStories()
+    {
+        if (spouseStories is not null) return spouseStories;
+        string path = Asset("spouse-stories.json");
+        if (!File.Exists(path)) return null;
+        using var stream = File.OpenRead(path);
+        return spouseStories = JsonSerializer.Deserialize<SpouseStories>(stream, JsonSerializerOptions.Web);
+    }
 
     private void RegisterSpouseChronicles()
     {
@@ -237,6 +240,7 @@ public sealed partial class TitleMod
     {
         private string Key => $"spouse-chronicle-{story.Id}";
         private static readonly string[] StageNames = ["기", "승", "전", "결"];
+        internal string RecordTitle(GameWorld world) => $"{story.Group} · {StageNames[stage]} · {Title(Tale(world))}";
 
         private SpouseProgress Progress(GameWorld world) =>
             world.SaveData.Get<SpouseProgress>(Key) ?? new(0, 0, 0, 0, null);
@@ -298,7 +302,7 @@ public sealed partial class TitleMod
                 {
                     case "wine" when stage == 0:
                         yield return new("주인공이 술을 가지고 있다",
-                            OfficerItems.List(hero.Id).Any(item => WineKinds.Contains(item.Kind)));
+                            OfficerItems.HasAnyKind(hero.Id, WineKinds));
                         break;
                     case "ferry" when stage == 0:
                         // 게임에 나루 자료가 없어 장강·한수 물길에 닿은 도시를 이름으로 고른다.
@@ -582,7 +586,8 @@ public sealed partial class TitleMod
                         yield break;
                     }
                 }
-                Save(new(stage + 1, MonthIndex(world), stage == 0 ? city : progress.City, choice, null));
+                Save(new(stage + 1, MonthIndex(world), stage == 0 ? city : progress.City, choice, null,
+                    ChoiceHero: part.Options is { Length: 2 } ? hero.Id : progress.ChoiceHero));
                 yield return new ChronicleResult(ChronicleText.Format(
                     $"<keyword>{name}</keyword>와(과)의 이야기가 이어진다. 다음 달 이후 밤에 다시 만날 수 있다."));
                 mod.RefreshSpouseChronicles(force: true);
@@ -617,7 +622,7 @@ public sealed partial class TitleMod
                     "벗으로 남는다", "다시 생각한다", tale.Gyeol.Decline, []);
                 yield return sure;
                 if (sure.Answer == 0)
-                    Save(progress with { Stage = 4, End = "friend" });
+                    Save(progress with { Stage = 4, End = "friend", EndHero = hero.Id });
                 yield break;
             }
             string? Block() => MarriageBlock(hero.Relation(partner), hero.IsFemale == partner.IsFemale,
@@ -638,7 +643,7 @@ public sealed partial class TitleMod
                 yield return Failure("혼인", Block() ?? "혼인 처리 후에도 게임에 부부 관계가 등록되지 않았다");
                 yield break;
             }
-            Save(progress with { Stage = 4, End = "married", Wed = MonthIndex(world), ResidenceChecked = true });
+            Save(progress with { Stage = 4, End = "married", Wed = MonthIndex(world), ResidenceChecked = true, EndHero = hero.Id });
             mod.AddDeed($"{name}와(과) 부부의 연을 맺었다", story.Id);
             yield return new ChronicleResult(ChronicleText.Format(Fill(tale.Gyeol.Result)));
         }

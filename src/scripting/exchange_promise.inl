@@ -398,6 +398,9 @@ bool exchange_cancel_held(void *input) {
 bool update_exchange_input(void *state, std::byte *shared, void *layout) {
   static ExchangeCancel cancel;
   const auto reset = [] { cancel = {}; return false; };
+  // 설정창을 닫은 키를 교류의 누락된 퇴장 입력으로 재처리하지 않는다.
+  if (palette_blocks_input())
+    return reset();
   const bool promise = exchange_promise_enabled.load(std::memory_order_acquire);
   if ((!promise && !last_night_council_epoch) || council_room || native_canvas || !native_ui_session.frames.empty() ||
       native_ui_session.text_input_open || !layout || native_field<std::uintptr_t>(layout, 0) != native_ui_module + 0x269B438 ||

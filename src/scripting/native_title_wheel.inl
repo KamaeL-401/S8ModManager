@@ -145,10 +145,26 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
     return false;
 
   std::array<ID3D11ShaderResourceView *, 39> materials{};
+  std::array<pungun_atlas::View,39> pages;
+  std::array<pungun_atlas::Address,39> addresses{};
+  std::array<ComPtr<ID3D11Buffer>,39> offsets;
+  ComPtr<ID3D11PixelShader> direct_body, direct_cell, direct_glow;
   for (std::size_t i = 0; i < textures.size(); ++i) {
     materials[i] = native_field<ID3D11ShaderResourceView *>(textures[i], 0x08);
     if (!materials[i])
       return false;
+    pages[i]=pungun_atlas::lookup(materials[i],addresses[i]);
+  }
+  if (std::any_of(pages.begin(),pages.end(),[](auto &v){return v.Get()!=nullptr;})) {
+    if(!pungun_atlas::pixelShader(device.Get(),"wheel-direct.cso",direct_body) ||
+       !pungun_atlas::pixelShader(device.Get(),"wheel-cell.cso",direct_cell) ||
+       !pungun_atlas::pixelShader(device.Get(),"wheel-glow.cso",direct_glow))return false;
+    for(size_t i=0;i<textures.size();++i)if(pages[i]){
+      if(i+1<textures.size())addresses[i].bright=addresses[i+1].offset;
+      D3D11_BUFFER_DESC d{16,D3D11_USAGE_IMMUTABLE,D3D11_BIND_CONSTANT_BUFFER};
+      D3D11_SUBRESOURCE_DATA data{&addresses[i]};
+      if(FAILED(device->CreateBuffer(&d,&data,&offsets[i])))return false;
+    }
   }
   const D3D11_VIEWPORT viewport{0, 0, 1920, 1080, 0, 1};
   constexpr float transparent[4]{};
@@ -172,7 +188,7 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
   ComPtr<ID3D11DepthStencilState> glow_depth;
   auto record_glow = [&](const Draw &draw, ID3D11ShaderResourceView *art, ID3D11Buffer *brightness) {
     recording->GSSetShader(spread_shader.Get(), nullptr, 0);
-    recording->PSSetShader(glow_shader.Get(), nullptr, 0);
+    recording->PSSetShader(pages[draw.material]?direct_glow.Get():glow_shader.Get(), nullptr, 0);
     recording->PSSetConstantBuffers(0, 1, &brightness);
     recording->PSSetShaderResources(0, 1, &art);
     recording->OMSetDepthStencilState(glow_depth.Get(), 0);
@@ -207,10 +223,13 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
       const auto &draw = draws[i + 7];
       auto record_cell = [&](ID3D11Buffer *brightness, ID3D11CommandList **commands) {
         record_wheel_state();
-        record_glow(draw, materials[draw.material + 1], brightness);
-        recording->PSSetShader(cell_shader.Get(), nullptr, 0);
+        auto m=draw.material;
+        if(pages[m])recording->PSSetConstantBuffers(4,1,offsets[m].GetAddressOf());
+        record_glow(draw, pages[m]?pages[m].Get():materials[m+1], brightness);
+        recording->PSSetShader(pages[m]?direct_cell.Get():cell_shader.Get(), nullptr, 0);
         recording->PSSetConstantBuffers(0, 1, &brightness);
-        recording->PSSetShaderResources(0, 2, &materials[draw.material]);
+        if(pages[m])recording->PSSetShaderResources(0,1,pages[m].GetAddressOf());
+        else recording->PSSetShaderResources(0, 2, &materials[m]);
         recording->DrawIndexed(draw.count, draw.index, static_cast<INT>(draw.vertex));
         return recording->FinishCommandList(FALSE, commands);
       };
@@ -226,7 +245,11 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
     for (std::size_t i = 0; i < 7; ++i) {
       const auto &draw = draws[i];
       const auto material = i == 0 ? 0 : 2 * i - 1 + (i == selected + 1);
-      recording->PSSetShaderResources(0, 1, &materials[material]);
+      recording->PSSetShader(pages[material]?direct_body.Get():pixel_shader.Get(),nullptr,0);
+      if(pages[material]) {
+        recording->PSSetConstantBuffers(4,1,offsets[material].GetAddressOf());
+        recording->PSSetShaderResources(0,1,pages[material].GetAddressOf());
+      }else recording->PSSetShaderResources(0, 1, &materials[material]);
       recording->DrawIndexed(draw.count, draw.index, static_cast<INT>(draw.vertex));
     }
     if (FAILED(recording->FinishCommandList(FALSE, &wheel->commands[selected])))

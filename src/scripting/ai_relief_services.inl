@@ -24,12 +24,23 @@ void ai_relief_sort(void *list, void *comparison) {
   for (auto **node = static_cast<void **>(heads[*handle]); node; node = static_cast<void **>(node[1]))
     nodes.push_back(node);
 
+  const AiSupportConditions support;
+  const auto base = ai_city_power(payer);
+  struct Candidate { void *governor; std::int64_t power; };
+  std::vector<Candidate> candidates;
+  for (auto **node : nodes) {
+    auto *city = native_field<void *>(node[0], 0x20);
+    const auto power = ai_alive(city) && ai_force_of(city) ? support.ready(city, force, ai_city_power(city), base) : 0;
+    candidates.push_back({node[0], power});
+  }
+  std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
+    return a.power > b.power;
+  });
   std::vector<void *> chosen;
   std::vector<void *> remaining;
   std::int64_t budget = native_field<std::int32_t>(payer, 0xBC);
   const auto allied_fee = reinterpret_cast<std::int32_t (*)()>(native_ui_module + 0x194CCE0)();
-  for (auto **node : nodes) {
-    void *const governor = node[0];
+  for (const auto &[governor, power] : candidates) {
     const std::int64_t fee = native_field<void *>(governor, 0x18) == force ? 0 : allied_fee;
     if (chosen.size() < 2 && fee <= budget) {
       chosen.push_back(governor);

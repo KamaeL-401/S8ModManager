@@ -103,8 +103,11 @@ public sealed partial class TitleMod
         new(BalanceFile, ["privateRecruitment", "capacity"], "사병 보유 한도",
             "【사병 보유 한도】\n장수 한 명이 거느릴 수 있는 사병 수입니다.", [1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000], "명"),
         new(RulesFile, ["schemes", "reportLevel"], "비책 보고",
-            "타세력 보고 끄기는 우리 세력이 쓰거나 받는 비책과 우리 전투 상대의 비책을 표시합니다. 아세력 효과만 보기는 우리 세력에 걸린 비책과 수탈로 우리 세력이 얻는 수입을 표시합니다. 보고를 꺼도 사용할 수 있는 방책은 선택할 수 있습니다.",
+            "직접 쓴 비책은 항상 결과를 보고합니다. 타세력 보고 끄기는 아군이 쓰거나 받는 비책과 전투 상대의 비책을 표시합니다. 아세력 효과만 보기는 아군에 걸린 비책과 수탈 이득을 표시합니다. 보고를 꺼도 방책은 선택할 수 있습니다.",
             [0, 1, 2, 3], Labels: ["전부 보기", "타세력 보고 끄기", "아세력 효과만 보기", "전부 끄기"]),
+        new(RulesFile, ["councilEventPercent"], "평정 사건 확률",
+            "【평정 사건 확률】\n꿈과 영혼에서 평정마다 설득 다툼이나 징병 건의 등 의견을 나눌 확률입니다.\n한 평정에 한 건까지 발생하며 참석 장수가 부족하면 열리지 않습니다.",
+            [5, 10, 15, 20, 25, 30], "%"),
     ];
 
     private void LoadUserSettings()
@@ -151,6 +154,7 @@ public sealed partial class TitleMod
         var titleBalance = TitleBalance.Parse(SettingJson(BalanceFile), Asset(BalanceFile));
         var techniques = TechniqueBalance.Parse(SettingJson(TechniqueFile), Asset(TechniqueFile));
         PungunRules.Current = rules;
+        AppContext.SetData("s8.pungun.councilEventPercent", rules.CouncilEventPercent);
         balance = titleBalance;
         techniqueBalance = techniques;
     }
@@ -162,24 +166,39 @@ public sealed partial class TitleMod
         return node is JsonValue value && value.TryGetValue(out int number) ? number : null;
     }
 
+    private readonly record struct SettingsFileStamp(long Size, DateTime Written);
+    private (SettingsFileStamp Rules, SettingsFileStamp Balance, SettingsFileStamp Technique, int? Grade)? registeredSettings;
+
     private void RegisterSettingsTab()
     {
+        SettingsFileStamp Stamp(string file)
+        {
+            var info = new FileInfo(Asset(file));
+            return new(info.Length, info.LastWriteTimeUtc);
+        }
+        int? grade = File.Exists(TravelMapPath) ? travelGrade : null;
+        var stamp = (Stamp(RulesFile), Stamp(BalanceFile), Stamp(TechniqueFile), grade);
+        if (registeredSettings == stamp) return;
+
         var files = SettingRows.Select(row => row.File).Distinct()
             .ToDictionary(file => file, file => JsonNode.Parse(SettingJson(file)));
-        var rows = new List<OptionRow>();
-        if (File.Exists(TravelMapPath))
+        var rows = new List<OptionRow>(SettingRows.Length + 1);
+        if (grade.HasValue)
             rows.Add(new OptionRow(TravelQuality, "외출 지도 품질",
                 "【외출 지도 품질】\n하는 지형과 수풀을 간소화합니다. 기본값은 중이며 나무와 성의 그림자를 표시합니다.\n상과 최상은 더 자세한 그림자·날씨와 근접 확대를 지원합니다.\n상은 세로 1080까지, 최상은 4K까지 화면 해상도 그대로 그립니다.\n시작 화면에서만 바꿀 수 있습니다.",
                 ["하", "중", "상", "최상"], travelGrade));
         for (int index = 0; index < SettingRows.Length; index++)
         {
             var row = SettingRows[index];
-            int[] values = ChoicesOf(row, ValueAt(files[row.File], row.Path));
-            int current = ValueAt(files[row.File], row.Path) ?? values[0];
+            int? value = ValueAt(files[row.File], row.Path);
+            int[] values = ChoicesOf(row, value);
+            int current = value ??
+                (row.Path is ["councilEventPercent"] ? PungunRules.Default.CouncilEventPercent : values[0]);
             rows.Add(new OptionRow(index, row.Label, row.Description + "\n\n바꾼 값은 다음에 시작하거나 불러온 게임부터 쓰입니다.",
                 row.Labels ?? [.. values.Select(value => $"{value:N0}{row.Unit}")], Math.Max(0, Array.IndexOf(values, current))));
         }
         SetOptionsTab(SettingsTab, rows, OnSettingChanged);
+        registeredSettings = stamp;
     }
 
     // 고를 값에 지금 값이 없으면(손으로 고친 파일) 그 값도 넣는다.
@@ -190,6 +209,8 @@ public sealed partial class TitleMod
 
     private void OnSettingChanged(int action, int choice)
     {
+        // 게임이 먼저 선택값을 바꾸므로 거절된 변경도 다음 갱신에서 원래 값으로 돌린다.
+        registeredSettings = null;
         if (action == TravelQuality)
         {
             File.WriteAllText(GradePath, choice.ToString(System.Globalization.CultureInfo.InvariantCulture));

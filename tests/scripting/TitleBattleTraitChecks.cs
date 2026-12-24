@@ -1107,6 +1107,18 @@ internal static class TitleBattleTraitChecks
             BattleStatUnitRecord formation = default;
             formation.Self.Unit.Soldiers = 1000;
             formation.Tactic = 1;
+            formation.Self.Unit.Officers[0] = 45;
+            var noPrivate = new BattleStatRequest(1, BattleStatKind.PrivateTroopDeployment, 300, formation, true);
+            var deploy = privateTroops.CreateDelegate<Action<BattleStatRequest>>(mod);
+            deploy(noPrivate);
+            long startPrivate = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; ++i)
+                deploy(noPrivate);
+            long privateBytes = GC.GetAllocatedBytesForCurrentThread() - startPrivate;
+            Console.WriteLine($"사병 출진 변경 없음 100회 할당 {privateBytes}바이트");
+            if (noPrivate.Delta != 0)
+                throw new InvalidOperationException("사병을 동원할 수 없는 장수의 병력 변경");
+            ++checks;
             foreach (var (officer, expected) in new (ushort, int)[] { (44, 200), (45, 0) })
             {
                 formation.Self.Unit.Officers[0] = officer;

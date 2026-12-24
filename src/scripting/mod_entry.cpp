@@ -106,6 +106,14 @@ namespace {
                              current.size(), &copied) ||
           current != probe.bytes)
         return false;
+      // The protection shell decrypts while .text is not executable and then locks all of it at
+      // once. Patching before that lock can fault halfway or leave the page non-executable.
+      constexpr DWORD executable =
+          PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+      MEMORY_BASIC_INFORMATION page{};
+      if (!VirtualQuery(reinterpret_cast<const void *>(module + probe.rva), &page, sizeof(page)) ||
+          !(page.Protect & executable))
+        return false;
     }
     return true;
   }

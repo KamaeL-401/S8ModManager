@@ -207,13 +207,13 @@ namespace {
     if (const HANDLE thread = CreateThread(
             nullptr, 0,
             [](void *) -> DWORD {
-              constexpr auto url = L"https://dotnet.microsoft.com/download/dotnet/10.0";
+              constexpr auto url = L"https://dotnet.microsoft.com/ko-kr/download/dotnet/10.0";
               // A message box cannot hold a link, so ask and open the page on 예.
               const int answer = MessageBoxW(
                   nullptr,
                   L"닷넷 10 런타임(x64)을 찾지 못해 풍운·편집기·전략 인공지능 같은 모드를 불러오지 못했습니다.\n\n"
-                  L"https://dotnet.microsoft.com/download/dotnet/10.0 에서 「.NET Runtime 10」의 Windows x64 "
-                  L"설치 파일을 받아 설치한 뒤 게임을 다시 켜 주세요.\n\n내려받기 화면을 지금 열까요?",
+                  L"Microsoft에서 .NET 10 Desktop Runtime (Windows x64)을 설치한 뒤 게임을 다시 켜 주세요.\n\n"
+                  L"내려받기 화면을 지금 열까요?",
                   L"삼국지8 리메이크 모드 매니저", MB_YESNO | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
               if (answer == IDYES)
                 ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
@@ -273,7 +273,7 @@ namespace {
     std::size_t capacity = std::size(fxr_path);
 
     if (const int found = get_hostfxr_path(fxr_path, &capacity, nullptr); found != 0) {
-      log(L"닷넷 호스트: 닷넷 런타임을 찾지 못했습니다(" + hex_code(found) + L"). 닷넷 10 런타임(x64)이 필요합니다.");
+      log(L"닷넷 호스트: 닷넷 런타임을 찾지 못했습니다(" + hex_code(found) + L"). .NET 10 Desktop Runtime (Windows x64)을 설치하세요.");
       tell_dotnet_missing();
       return false;
     }
@@ -312,7 +312,7 @@ namespace {
     if (result < 0 || !context) {
       // 0x80008096: the framework (Microsoft.NETCore.App 10) is not installed; others are listed
       // in the .NET host error codes.
-      log(L"닷넷 호스트: 런타임을 시작하지 못했습니다(" + hex_code(result) + L"). 닷넷 10 런타임(x64)이 없거나 맞지 않습니다.");
+      log(L"닷넷 호스트: 런타임을 시작하지 못했습니다(" + hex_code(result) + L"). .NET 10 Desktop Runtime (Windows x64) 설치 상태를 확인하세요.");
       tell_dotnet_missing();
       return false;
     }

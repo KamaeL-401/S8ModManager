@@ -17,7 +17,7 @@ public sealed class LuaMod : ScriptMod
 
     private Script? script;
     private ScriptedTraitComponent? currentTrait;
-    private string logPath = "";
+    private ModLog log = null!;
     private readonly List<(string Id, DynValue Function)> monthly = [];
     private readonly List<(string Id, DynValue Function, string Description)> incomeEffects = [];
     private readonly List<(string Id, DynValue Function)> statEffects = [];
@@ -41,19 +41,30 @@ public sealed class LuaMod : ScriptMod
     protected override void OnLoad()
     {
         string directory = Context.ModDirectory;
-        logPath = Path.Combine(directory, "lua.log");
+        log = new ModLog(Path.Combine(directory, "lua.log"));
+        Log($"루아 {typeof(LuaMod).Assembly.GetName().Version} 적재 시작");
         script = new Script(Sandbox);
         script.Options.DebugPrint = Log;
 
         try
         {
             Run(Prelude.Source, "prelude", RawTable(script));
-            Run(File.ReadAllText(Path.Combine(directory, "main.lua")), "main.lua", null);
+            string path = Path.Combine(directory, "main.lua");
+            if (!File.Exists(path) && Path.GetFileName(Path.TrimEndingDirectorySeparator(directory)) == "s8.lua-effect")
+            {
+                using var file = File.Open(path, FileMode.CreateNew, FileAccess.Write);
+                Log("새 main.lua 생성");
+            }
+            string source = File.ReadAllText(path);
+            string user = LegacyExamples.UserSource(source);
+            if (source != user && user != source.ReplaceLineEndings("\n"))
+                Log("기존 예제 등록문 제외");
+            Run(user, "main.lua", null);
         }
         catch (Exception error)
         {
             // The host reports load failures nowhere a player can read; keep them beside the script.
-            Log($"적재 실패: {error.Message}");
+            Log($"적재 실패 {error.GetType().Name} {error.Message}");
             throw;
         }
         Log($"적재: 월 변경 효과 {monthly.Count}개, 수입 효과 {incomeEffects.Count}개, 전투 능력치 효과 {statEffects.Count}개, 계략 효과 {schemeEffects.Count}개");
@@ -188,7 +199,7 @@ public sealed class LuaMod : ScriptMod
 
     private void Invoke(DynValue function, DynValue? argument = null) => Call(function, argument);
 
-    private DynValue? Call(DynValue function, DynValue? argument = null)
+    private DynValue? Call(DynValue function, DynValue? argument = null, string? effect = null)
     {
         if (script == null)
             return null;
@@ -198,13 +209,13 @@ public sealed class LuaMod : ScriptMod
         }
         catch (InterpreterException error)
         {
-            Log($"오류: {error.DecoratedMessage ?? error.Message}");
+            Log($"호출 오류 효과={effect ?? "일반"} {error.DecoratedMessage ?? error.Message}");
             return null;
         }
     }
 
-    private void Log(string text) =>
-        File.AppendAllText(logPath, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}");
+    private void Log(string text) => log.Write(text);
+
 
     private DynValue Entity(bool isOfficer, ushort id) =>
         UserData.Create(new EntityRef(this, isOfficer, World.SessionId, id), EntityDescriptor.Instance);
@@ -256,8 +267,14 @@ public sealed class LuaMod : ScriptMod
                 break;
             // The handler returns a background number to show instead, or nil.
             case "background":
+                // 선택한 월별 그림만 처리한다. 일반 장면과 교류는 전체를 전달한다.
+                var pictureIds = a.Count > 2 && a[2].Type == DataType.Table
+                    ? a[2].Table.Get("picture_ids").Table : null;
                 World.BackgroundRequested += request =>
                 {
+                    if (request.Scene == BackgroundScene.Picture && pictureIds != null &&
+                        pictureIds.Get((int)request.Original).IsNil())
+                        return;
                     // Runs inside the game's scene code: an exception here would be lost
                     // and the background left as the game's, so it is logged instead.
                     try { AskBackground(function, request); }
@@ -293,11 +310,11 @@ public sealed class LuaMod : ScriptMod
                     if (result == null || result.IsNil())
                         return;
                     // return background[, picture]: picture shows under that background's number.
-                    var values = result.Type == DataType.Tuple ? result.Tuple : [result];
+                    var values = result.Type == DataType.Tuple ? result.Tuple : null;
                     static bool Whole(DynValue v, double max) =>
                         v.Type == DataType.Number && v.Number >= 1 && v.Number <= max && v.Number == Math.Floor(v.Number);
-                    var first = values.Length > 0 ? values[0] : DynValue.Nil;
-                    var second = values.Length > 1 ? values[1] : DynValue.Nil;
+                    var first = values is null ? result : values.Length > 0 ? values[0] : DynValue.Nil;
+                    var second = values is { Length: > 1 } ? values[1] : DynValue.Nil;
                     if ((first.IsNil() || Whole(first, ushort.MaxValue)) && (second.IsNil() || Whole(second, byte.MaxValue)))
                     {
                         if (!first.IsNil()) request.Background = (ushort)first.Number;
@@ -324,7 +341,7 @@ public sealed class LuaMod : ScriptMod
             return component =>
             {
                 currentTrait = component;
-                try { Invoke(function); }
+                try { Call(function, effect: id); }
                 finally { currentTrait = null; }
             };
         }
@@ -345,7 +362,13 @@ public sealed class LuaMod : ScriptMod
             scheme == null && inspectionCost == null && tacticReceive == null && tacticUses == null &&
             tacticEnvironment == null && tacticArea == null)
             throw new ArgumentException("전투·도시·계략·견문·전법 효과 처리기를 하나 이상 정의해야 합니다.");
-        Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
+        try { Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end); }
+        catch (Exception error)
+        {
+            Log($"효과 등록 실패 {id} {error.GetType().Name} {error.Message}");
+            throw;
+        }
+        Log($"효과 등록 {id}");
         if (month != null)
         {
             if (monthly.Count == 0)
@@ -458,7 +481,7 @@ public sealed class LuaMod : ScriptMod
                                 if (line.Type == DataType.String && line.String.Length != 0 && PlayersSide(id, affiliation))
                                     World.ShowPersonality(id, personality, line.String);
                             }
-                            catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+                            catch (InterpreterException error) { Log($"월 변경 효과={effectId} 기재={personality} {error.DecoratedMessage ?? error.Message}"); }
                             catch (Exception error) { Log($"오류: 기재 발동 표시 {error.Message}"); }
                     }
             }
@@ -561,7 +584,7 @@ public sealed class LuaMod : ScriptMod
                 if (result.Type == DataType.Number && Math.Floor(result.Number) != sample)
                     return true;
             }
-            catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+            catch (InterpreterException error) { Log($"수입 사전 계산 효과={holder.Effect} {error.DecoratedMessage ?? error.Message}"); }
         }
         return false;
     }
@@ -603,7 +626,7 @@ public sealed class LuaMod : ScriptMod
                     if (Math.Abs(delta) > Math.Abs(best))
                         best = delta;
                 }
-                catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+                catch (InterpreterException error) { Log($"수입 효과={effectId} 기재={holder.Personality} {error.DecoratedMessage ?? error.Message}"); }
             }
             request.Delta += best;
         }
@@ -826,7 +849,7 @@ public sealed class LuaMod : ScriptMod
                     request.QueueActivation(officer, personality, speech, caption);
             }
         }
-        catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+        catch (InterpreterException error) { Log($"전투 {request.Kind} 효과={binding.Id} 기재={personality} 무장={officer} {error.DecoratedMessage ?? error.Message}"); }
         return false;
     }
 
@@ -861,7 +884,7 @@ public sealed class LuaMod : ScriptMod
                 if (result.Type == DataType.Number)
                     request.Delta += (long)Math.Floor(result.Number);
             }
-            catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+            catch (InterpreterException error) { Log($"계략 효과={effectId} 기재={h.Personality} {error.DecoratedMessage ?? error.Message}"); }
         }
     }
 
@@ -887,7 +910,7 @@ public sealed class LuaMod : ScriptMod
                 if (result.Type == DataType.Number)
                     request.Delta += Whole<int>(result.Number, "견문 행동력 보정");
             }
-            catch (InterpreterException error) { Log($"오류: {error.DecoratedMessage ?? error.Message}"); }
+            catch (InterpreterException error) { Log($"견문 효과={effectId} 무장={request.OfficerId} {error.DecoratedMessage ?? error.Message}"); }
         }
     }
 

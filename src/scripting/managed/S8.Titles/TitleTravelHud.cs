@@ -75,7 +75,7 @@ public sealed partial class TitleMod
         int going = Place(canvas.LoadImage(Art("go")), 43, 94, 74, 74);
         canvas.SetVisible(going, false);
         canvas.TrackTravelPlace(going, MovingPlace, HudX + Scaled(43), HudY + Scaled(94));
-        int blank = canvas.LoadImage(textures.Read(Asset("travel-blank.g1t"))), lit = canvas.LoadImage(Art("return"));
+        int blank = canvas.LoadImage(textures.Screen(Asset("travel-blank.g1t"))), lit = canvas.LoadImage(Art("return"));
         travelButtons[TravelReturn] = (Place(blank, 43, 94, 74, 74, 0, TravelReturn), blank, lit);
         Place(blank, 0, 0, 618, 152, 0, TravelPanel); // 판을 눌러도 지도가 눌리지 않게 받아만 둔다
     }

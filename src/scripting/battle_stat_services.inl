@@ -488,6 +488,7 @@ void update_sortie_private_troops(void *scene) {
 // What runs the game's own march in place of a plain call, when set: the strategic
 // AI's record of where forces marched and what came of it (ai_services.inl).
 bool (*march_around)(bool (*)(void *), void *) = nullptr;
+void (*ai_battle_settled)(void *, void *, void *, void *, int) = nullptr;
 
 // A city's number, for a pointer that is one of the game's cities (world + 546808 + number * 8); 0 otherwise.
 int march_city_number(void *candidate) {
@@ -535,9 +536,17 @@ std::uintptr_t run_march_formation(std::uintptr_t first, std::uintptr_t second, 
   const auto result = reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t,
                                                           std::uintptr_t)>(march_formation_hook.original)(
       first, second, third, fourth);
-  if (static_cast<int>(result))
-    if (const int march = std::exchange(march_awaiting_formation, 0))
+  if (static_cast<int>(result)) {
+    if (const int march = std::exchange(march_awaiting_formation, 0)) {
+      // 간언으로 철회하면 상대 비책을 소모하지 않는다. 편제 반환값은 보존하고
+      // 평정으로 돌아가는 분기는 꿈과 영혼이 원작 편제 정리 지점에서 처리한다.
+      if (auto soul = GetModuleHandleW(L"S8.Pungun.Soul.dll"))
+        if (auto review = reinterpret_cast<int (*)(int, int)>(GetProcAddress(soul, "SoulReviewMarchV1")))
+          if (review(march & 0xFF, march >> 8))
+            return result;
       dispatch_mod_event(Event::MarchConfirmed, march & 0xFF, march >> 8);
+    }
+  }
   return result;
 }
 
@@ -654,9 +663,20 @@ bool march_with_private_troops(void *march) {
     private_units.clear();
   }
   const auto original = reinterpret_cast<bool (*)(void *)>(private_troop_march_hook.original);
-  march_awaiting_formation = player_sortie ? raised : 0;
+  const auto outer_march = std::exchange(march_awaiting_formation, player_sortie ? raised : 0);
+  // 일반 장수의 건의는 편제 화면을 거치지 않는다. 승인 후 자동 편성한 부대의
+  // 심의가 끝난 경우에만 수동 편제와 동일한 출진 확정 알림을 보낸다.
+  if (march_awaiting_formation)
+    if (auto soul = GetModuleHandleW(L"S8.Pungun.Soul.dll"))
+      if (auto bind = reinterpret_cast<void (*)(void (*)(int, int))>(GetProcAddress(soul, "SoulBindProposalV1")))
+        bind([](int origin, int target) {
+          if (march_awaiting_formation == (origin | target << 8)) {
+            march_awaiting_formation = 0;
+            dispatch_mod_event(Event::MarchConfirmed, origin, target);
+          }
+        });
   const auto result = march_around ? march_around(original, march) : original(march);
-  march_awaiting_formation = 0;
+  march_awaiting_formation = outer_march;
   march_relief = {};
   if (raised)
     dispatch_mod_event(Event::MarchEnded, raised & 0xFF, raised >> 8);
@@ -882,7 +902,12 @@ std::uintptr_t apply_battle(void *a, void *b, void *c, void *d, void *e, void *f
   void *const previous_retreat = std::exchange(retreated_to, nullptr);
   void *const previous_from = std::exchange(retreat_from, nullptr);
   ai_retreat_sent.clear();
+  auto *attacker = world ? native_field<void *>(world, 0x1EDF10) : nullptr;
+  auto *defender = world ? native_field<void *>(world, 0x1EDFB8) : nullptr;
+  const int winner = world ? native_field<std::uint8_t>(world, 0x1EE030) : -1;
   const auto result = reinterpret_cast<BattleApply>(battle_apply_hook.original)(a, b, c, d, e, f);
+  if (ai_battle_settled && world)
+    ai_battle_settled(world, applying_battle_city, attacker, defender, winner);
   flush_pending_wounded();
   pending_wounded.clear();
   retreated_to = previous_retreat;
@@ -1587,9 +1612,34 @@ int normal_attack_range_for(void *unit, int range, void *target = nullptr) {
   return dispatch_battle_stat(19, range, record, activations) > 0 ? 2 : range;
 }
 
+// 원작은 사거리 코드 0과 1만 해석한다. 유효한 병종의 확장 코드만 3·4칸으로 보완한다.
+int soldier_attack_distance(void *unit, std::uint8_t variant, int original) {
+  if (!unit || (standalone_soldiers ? original != 0 : original <= 0 || original >= 4))
+    return original;
+  const auto methods = *static_cast<void ***>(unit);
+  auto *type = reinterpret_cast<void *(*)(void *, std::uint8_t)>(methods[0x28 / 8])(unit, variant);
+  if (!type)
+    return original;
+  // 통합치트 1.17 편집기는 3칸까지다. 원본 표를 바꾸지 않고 풍운의 명시적 4칸만 반영한다.
+  if (!standalone_soldiers) {
+    static const auto four_tiles = [] {
+      std::array<bool, 256> enabled{};
+      for (const auto &change : soldier_settings().changes)
+        if (change.range == 3) enabled[change.id] = true;
+      return enabled;
+    }();
+    return four_tiles[native_field<std::uint8_t>(type, 8)] ? 4 : original;
+  }
+  const auto code = native_field<std::uint8_t>(type, 0x14);
+  if (code != 2 && code != 3)
+    return 0;
+  const auto valid = (*static_cast<void ***>(type))[0x48 / 8];
+  return reinterpret_cast<bool (*)(void *)>(valid)(type) ? code + 1 : 0;
+}
+
 int normal_attack_range(void *unit, std::uint8_t variant) {
   const auto original = reinterpret_cast<decltype(&normal_attack_range)>(normal_attack_range_hook.original);
-  const auto range = original(unit, variant);
+  const auto range = soldier_attack_distance(unit, variant, original(unit, variant));
   auto *action = normal_attack_execution;
   auto *target = action && native_field<void *>(action, 8) == unit &&
                          reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x1E24196
@@ -1601,8 +1651,12 @@ void *normal_attack_context(void *result, void *action, void *target) {
   const auto original = reinterpret_cast<decltype(&normal_attack_context)>(normal_attack_context_hook.original);
   auto *out = original(result, action, target);
   // This constructor inlines both troop classifications instead of using 1E25D00.
+  auto *unit = native_field<void *>(out, 0x20);
+  for (std::uint8_t variant = 0; variant < 2; ++variant) {
+    auto &distance = native_field<int>(out, 0x3C + 4 * variant);
+    distance = soldier_attack_distance(unit, variant, distance);
+  }
   if (native_field<int>(out, 0x3C) == 1 || native_field<int>(out, 0x40) == 1) {
-    auto *unit = native_field<void *>(out, 0x20);
     if (normal_attack_range_for(unit, 1) == 2) {
       for (const auto offset : {0x3C, 0x40})
         if (native_field<int>(out, offset) == 1)
@@ -2318,9 +2372,9 @@ void recover_daily_battle_soldiers(void *actor) {
 }
 
 void install_daily_battle_recovery_site(std::uintptr_t module) {
-  // A 「추가 기재」 site of the overlay cheat; with the cheat loaded it keeps it.
-  if (overlay_cheat_present()) {
-    log_trait(L"일일 병력 회복 연결: 통합 치트에 양보");
+  recover_at_turn_start = overlay_cheat_present();
+  if (recover_at_turn_start) {
+    log_trait(L"일일 병력 회복 연결: 통합 치트 처리 후 차례 시작 시 적용");
     return;
   }
   namespace pw = s8::platform::windows;
@@ -2598,6 +2652,9 @@ void install_trap_immunity_sites(std::uintptr_t module) {
   }
 }
 
+std::atomic<bool> supply_morale_exception{};
+thread_local void *supply_loss_unit = nullptr;
+
 void *apply_trap_morale(void *context, void *result, void *target, int amount) {
   const auto original = reinterpret_cast<decltype(&apply_trap_morale)>(native_ui_module + 0x1E43020);
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
@@ -2622,7 +2679,11 @@ void *apply_trap_morale(void *context, void *result, void *target, int amount) {
         amount = -static_cast<int>(std::clamp<std::int64_t>(loss + delta, 0, INT32_MAX));
     }
   }
-  return original(context, result, target, amount);
+  const auto previous = supply_loss_unit;
+  supply_loss_unit = caller == 0x1E61DB3 && amount < 0 && supply_morale_exception.load() ? target : nullptr;
+  auto *out = original(context, result, target, amount);
+  supply_loss_unit = previous;
+  return out;
 }
 
 // 사기 함수(1E43020) 입구는 통합치트 「군규」가 원본 그대로를 기대하고 고친다. 그래서 입구에 훅을 걸지 않고,
@@ -2926,8 +2987,11 @@ void build_first_tactic_tab(void *popup, const std::uint32_t *unavailable) {
   initial_tactic_unavailable_list = previous;
 }
 
+std::atomic<bool> show_unlocked_tactics{true};
+bool tactic_tab_installed = false;
 bool allow_tactic_in_first_tab(void *popup, void *row) {
-  if (!battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
+  if (!show_unlocked_tactics.load(std::memory_order_relaxed) ||
+      !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return false;
   auto *tactic = native_field<void *>(row, 0);
   const auto kind = native_field<std::uint8_t>(tactic, 0xC);
@@ -3047,6 +3111,7 @@ void install_tactic_tab_site(std::uintptr_t module) {
   };
   const auto result = pw::commit_code_patches(patches);
   if (pw::code_patch_succeeded(result)) {
+    tactic_tab_installed = true;
     log_trait(L"전법 사용가능 목록 연결 완료");
   } else {
     if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)

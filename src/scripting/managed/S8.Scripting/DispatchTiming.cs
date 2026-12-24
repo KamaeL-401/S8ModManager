@@ -9,11 +9,22 @@ internal static class DispatchTiming
     private const double SlowMs = 8;
     private static readonly object gate = new();
 
-    internal static void Note(string what, long started)
+    internal static void Note(long started, IScriptModule module, ScriptEvent kind, int owner, int value)
     {
         double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        if (ms < SlowMs)
-            return;
+        if (ms >= SlowMs)
+            Write(ms, $"{module.GetType().Name} {kind} {owner} {value}");
+    }
+
+    internal static void Note(long started, string what, Delegate handler)
+    {
+        double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (ms >= SlowMs)
+            Write(ms, $"{what} {handler.Method.DeclaringType?.Name}.{handler.Method.Name}");
+    }
+
+    private static void Write(double ms, string what)
+    {
         try
         {
             string log = Path.Combine(AppContext.BaseDirectory, "scripts", "mod_timing.log");

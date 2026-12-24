@@ -1,0 +1,14 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <EditorVersion Condition="'$(EditorVersion)' == ''">1.0.0</EditorVersion>
+    <Platform>x64</Platform>
+    <OutputName>PungunEditor-$(EditorVersion)-x64</OutputName>
+    <PayloadDir>$(MSBuildProjectDirectory)\..\out\PungunEditor</PayloadDir>
+    <DefineConstants>EditorVersion=$(EditorVersion);PayloadDir=$(PayloadDir)</DefineConstants>
+    <Cultures>ko-KR</Cultures>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

@@ -120,15 +120,30 @@ internal static class TitlePortrait
 
     private static byte[] ReadCustomFace(byte[] packed)
     {
+        ReadOnlySpan<byte> texture = PackedGameData.Unpack(packed);
+        const int minimumTextureLength = 56;
+        if (texture.Length < minimumTextureLength || !texture[..8].SequenceEqual("GT1G0600"u8))
+            return [];
+
+        uint textureLength = BinaryPrimitives.ReadUInt32LittleEndian(texture[8..]);
+        return textureLength >= minimumTextureLength && textureLength <= texture.Length
+            ? texture[..(int)textureLength].ToArray()
+            : [];
+    }
+}
+
+internal static class PackedGameData
+{
+    internal static byte[] Unpack(byte[] packed)
+    {
         const int payloadOffset = 2048;
         const int alignment = 128;
-        const int minimumTextureLength = 56;
         if (packed.Length < payloadOffset || !packed.AsSpan(0, 4).SequenceEqual("zp1\0"u8))
             return [];
 
         uint size = BinaryPrimitives.ReadUInt32LittleEndian(packed.AsSpan(4));
         uint blocks = BinaryPrimitives.ReadUInt32LittleEndian(packed.AsSpan(12));
-        if (size < minimumTextureLength || size > 16 * 1024 * 1024 ||
+        if (size == 0 || size > 16 * 1024 * 1024 ||
             blocks == 0 || blocks > (payloadOffset - 16) / sizeof(uint))
             return [];
 
@@ -153,13 +168,6 @@ internal static class TitlePortrait
             offset += ((int)length + alignment - 1) & -alignment;
         }
 
-        ReadOnlySpan<byte> texture = decoded.GetBuffer().AsSpan(0, (int)decoded.Length);
-        if (texture.Length != size || !texture[..8].SequenceEqual("GT1G0600"u8))
-            return [];
-
-        uint textureLength = BinaryPrimitives.ReadUInt32LittleEndian(texture[8..]);
-        return textureLength >= minimumTextureLength && textureLength <= texture.Length
-            ? texture[..(int)textureLength].ToArray()
-            : [];
+        return decoded.Length == size ? decoded.GetBuffer() : [];
     }
 }

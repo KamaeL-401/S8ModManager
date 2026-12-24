@@ -25,6 +25,12 @@ public static unsafe class Practice
     // 원작 장면 명령 800 으로 대사 도중 단기접전. 1 이김, 2 짐, 3 무승부, 10 이상은 못 엶(10 작업 없음, 11 장면기 없음, 12 안 열림).
     public static long SceneDuel(ushort rival) => Native.Call(Operation.SceneDuel, rival, 0);
 
+    public static bool SetSceneAssassin(ushort rival, bool active) =>
+        Native.Call(Operation.SceneAssassin, rival, active ? 1 : 0) == 1;
+
+    public static bool PrepareAssassin(ushort rival, ushort hero) =>
+        Native.Call(Operation.SceneAssassin, rival, 1 | (hero << 1)) == 1;
+
     public static PracticeResult Start(ushort rival, bool debate, bool quiet = false, bool anyone = false)
     {
         long result = Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | (quiet ? 8 : 0) | (anyone ? 16 : 0));
@@ -177,19 +183,38 @@ public static unsafe class OfficerItems
 {
     public static List<OwnedItem> List(ushort officer)
     {
-        var buffer = new byte[200 * 70];
-        long count;
-        fixed (byte* pointer = buffer)
-            count = Native.Call(Operation.OfficerItems, officer, 0, pointer, (uint)buffer.Length);
         var items = new List<OwnedItem>();
-        for (int i = 0, at = 0; i < count; i++)
-        {
-            ushort id = BitConverter.ToUInt16(buffer, at), kind = BitConverter.ToUInt16(buffer, at + 2),
-                length = BitConverter.ToUInt16(buffer, at + 6);
-            items.Add(new OwnedItem(id, kind, System.Text.Encoding.Unicode.GetString(buffer, at + 8, length * 2), buffer[at + 4], buffer[at + 5]));
-            at += 8 + length * 2;
-        }
+        Read(officer, items, null);
         return items;
+    }
+
+    public static bool HasAnyKind(ushort officer, IReadOnlySet<ushort> kinds) =>
+        Read(officer, null, kinds);
+
+    private static bool Read(ushort officer, List<OwnedItem>? items, IReadOnlySet<ushort>? kinds)
+    {
+        const int capacity = 200 * 70;
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(capacity);
+        try
+        {
+            long count;
+            fixed (byte* pointer = buffer)
+                count = Native.Call(Operation.OfficerItems, officer, 0, pointer, capacity);
+            for (int i = 0, at = 0; i < count; i++)
+            {
+                ushort kind = BitConverter.ToUInt16(buffer, at + 2);
+                if (kinds?.Contains(kind) == true) return true;
+                int length = BitConverter.ToUInt16(buffer, at + 6) * 2;
+                items?.Add(new OwnedItem(BitConverter.ToUInt16(buffer, at), kind,
+                    System.Text.Encoding.Unicode.GetString(buffer, at + 8, length), buffer[at + 4], buffer[at + 5]));
+                at += 8 + length;
+            }
+            return false;
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     // owner 의 명품을 to 장수에게 넘긴다(원본 소유자 바꾸기).

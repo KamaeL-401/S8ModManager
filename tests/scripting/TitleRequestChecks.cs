@@ -25,6 +25,18 @@ internal static class TitleRequestChecks
         }
         if (seen.Count < 40)
             throw new InvalidOperationException($"의뢰 묶음이 고르게 섞이지 않습니다: 50번 중 {seen.Count}가지.");
-        return 3;
+        var requests = TitleMod.RequestNames([]);
+        foreach (var request in table)
+            if (TitleMod.RecordText($"주점 의뢰 {request.Id}번 완료", id => requests[id], _ => null)
+                != $"주점 의뢰 「{request.Title}」 완료")
+                throw new InvalidOperationException("풍운 주점 의뢰 제목 누락");
+        string Label(string text) => TitleMod.RecordText(text, _ => null,
+            id => id == ChronicleEvents.EventId(ChronicleEvents.Unit(ChronicleEvents.LegacySlots, 2))
+                ? "길 위의 인연 · 낯선 손님" : null);
+        if (Label("연의전 1098번 완료") != "연의전 「길 위의 인연 · 낯선 손님」 완료" ||
+            Label("연의전 「한중왕 즉위」 완료") != "연의전 「한중왕 즉위」 완료" ||
+            Label("연의전 9999번 완료") != "연의전 9999번 완료")
+            throw new InvalidOperationException("기존 기록서 연의전 제목 변환 오류");
+        return 3 + table.Length + 3;
     }
 }

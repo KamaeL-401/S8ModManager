@@ -101,3 +101,4 @@ struct MapLod {
     return levels;
   }
 };
+

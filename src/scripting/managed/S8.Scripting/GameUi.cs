@@ -2,6 +2,14 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
+// 평정에 추가한 명령은 메뉴를 여는 시점과 실제 실행 시점이 다르다.
+public enum CouncilOrder { Technique, Scheme }
+public static class CouncilOrders
+{
+    public static event Action<CouncilOrder>? Completed;
+    public static void Report(CouncilOrder order) => Completed?.Invoke(order);
+}
+
 public readonly record struct ForceDetailsRow(string Kind, string Name, string Source, string Effect, string Duration);
 
 public static unsafe class ForceDetailsTab
@@ -14,6 +22,14 @@ public static unsafe class ForceDetailsTab
     }
 
     public static void Unregister() => Native.Call(Operation.RegisterForceDetailsTab);
+
+    public static void RegisterFactions(string label)
+    {
+        fixed (char* data = label)
+            Native.Call(Operation.RegisterForceDetailsTab, 1, data: data, bytes: (uint)(label.Length * sizeof(char)));
+    }
+
+    public static void UnregisterFactions() => Native.Call(Operation.RegisterForceDetailsTab, 1);
 
     // Attach to a visible row after ShowPage. The card may be absent without disabling the map.
     public static void SetRowPreview(int row, ReadOnlySpan<byte> card, IReadOnlyList<ushort> cities)
@@ -57,6 +73,12 @@ public static unsafe class ForceDetailsTab
 
     // Reply to ForceDetailsRequested (owner = page, value = force ID).
     public static void ShowPage(string heading, string emptyMessage, IReadOnlyList<ForceDetailsRow> rows, int pages)
+        => SendPage(heading, emptyMessage, rows, pages, 0);
+
+    public static void ShowFactions(string heading, string emptyMessage, IReadOnlyList<ForceDetailsRow> rows, int pages, bool roster)
+        => SendPage(heading, emptyMessage, rows, pages, roster ? 2UL : 1UL);
+
+    private static void SendPage(string heading, string emptyMessage, IReadOnlyList<ForceDetailsRow> rows, int pages, ulong layout)
     {
         if (rows.Count > RowsPerPage)
             throw new ArgumentOutOfRangeException(nameof(rows));
@@ -65,7 +87,7 @@ public static unsafe class ForceDetailsTab
             fields.AddRange([row.Kind, row.Name, row.Source, row.Effect, row.Duration]);
         string text = string.Join('\0', fields);
         fixed (char* data = text)
-            Native.Call(Operation.SetForceDetailsPage, argument: pages, data: data, bytes: (uint)(text.Length * sizeof(char)));
+            Native.Call(Operation.SetForceDetailsPage, layout, pages, data, (uint)(text.Length * sizeof(char)));
     }
 }
 

@@ -41,6 +41,10 @@ public sealed class OfficerComponent : Component
     {
         Id = binding.Id;
         Memory = binding.Memory;
+        if (PersonalityIds is ushort[] { Length: 3 } ids &&
+            ids[0] == binding.Personalities[0] && ids[1] == binding.Personalities[1] &&
+            ids[2] == binding.Personalities[2])
+            return;
         PersonalityIds = new ushort[]
         {
             binding.Personalities[0], binding.Personalities[1], binding.Personalities[2]
@@ -145,6 +149,7 @@ public sealed partial class GameWorld : IDisposable
     public GameScene? CurrentScene { get; private set; }
 
     public GameObject? Protagonist { get; private set; }
+    private ushort observedProtagonist = ushort.MaxValue;
 
     // The game's current year and month, read from the game itself. Null outside a loaded game.
     public GameDate? Date
@@ -235,11 +240,19 @@ public sealed partial class GameWorld : IDisposable
         }
     }
 
-    private unsafe void ReadSession()
+    private unsafe bool IsCurrentSession(out WorldContext context)
     {
-        WorldContext context;
+        WorldContext snapshot;
+        Native.Call(Operation.GetWorldContext, data: &snapshot, bytes: (uint)sizeof(WorldContext));
+        context = snapshot;
+        return SessionId == snapshot.Epoch && saveGeneration == snapshot.SaveGeneration &&
+            observedProtagonist == snapshot.Protagonist;
+    }
 
-        Native.Call(Operation.GetWorldContext, data: &context, bytes: (uint)sizeof(WorldContext));
+    private void ReadSession()
+    {
+        if (IsCurrentSession(out var context))
+            return;
 
         if (SessionId != 0 && (SessionId != context.Epoch || saveGeneration != context.SaveGeneration))
             EndSession();
@@ -251,7 +264,7 @@ public sealed partial class GameWorld : IDisposable
 
     public void ObserveProtagonist(ushort id)
     {
-        if (Protagonist?.GetComponent<OfficerComponent>()!.Id == id)
+        if (Protagonist != null && observedProtagonist == id)
             return;
 
         var next = ResolveOfficer(id);
@@ -263,6 +276,7 @@ public sealed partial class GameWorld : IDisposable
         }
 
         Protagonist = next;
+        observedProtagonist = id;
         next.AddComponent<ProtagonistComponent>();
         next.AddComponent<PlayerJewelsComponent>();
         ProtagonistChanged?.Invoke(next);
@@ -301,7 +315,8 @@ public sealed partial class GameWorld : IDisposable
     {
 
         officers.TryGetValue(id, out var gameObject);
-        gameObject?.GetComponent<OfficerComponent>()!.Invalidate();
+        var officer = gameObject?.GetComponent<OfficerComponent>();
+        officer?.Invalidate();
         WorldEntityBinding binding;
 
         if (Native.Call(Operation.ResolveOfficer, id, checked((long)SessionId), &binding,
@@ -310,19 +325,11 @@ public sealed partial class GameWorld : IDisposable
 
         if (gameObject == null)
         {
-            gameObject = new GameObject($"Officer:{id}") { World = this };
-            var resolved = binding;
-            gameObject.AddComponent<OfficerComponent>(component => component.Apply(resolved));
-            gameObject.AddComponent<OfficerStatsComponent>();
-            gameObject.AddComponent<OfficerFameComponent>();
-            gameObject.AddComponent<OfficerTrainingComponent>();
-            gameObject.AddComponent<OfficerTraitsComponent>();
-            gameObject.AddComponent<OfficerAffiliationComponent>();
-            gameObject.AddComponent<OfficerActionsComponent>();
+            gameObject = new GameObject(this, binding);
             officers.Add(id, gameObject);
         }
         else
-            gameObject.GetComponent<OfficerComponent>()!.Apply(binding);
+            officer!.Apply(binding);
 
         return gameObject;
     }
@@ -342,7 +349,8 @@ public sealed partial class GameWorld : IDisposable
             return null;
 
         cities.TryGetValue(id, out var gameObject);
-        gameObject?.GetComponent<CityComponent>()!.Invalidate();
+        var city = gameObject?.GetComponent<CityComponent>();
+        city?.Invalidate();
         WorldEntityBinding binding;
 
         if (Native.Call(Operation.ResolveCity, id, checked((long)SessionId), &binding,
@@ -360,7 +368,7 @@ public sealed partial class GameWorld : IDisposable
             cities.Add(id, gameObject);
         }
         else
-            gameObject.GetComponent<CityComponent>()!.Apply(binding);
+            city!.Apply(binding);
 
         return gameObject;
     }
@@ -425,6 +433,7 @@ public sealed partial class GameWorld : IDisposable
         maxCityId = 0;
         SessionId = 0;
         Protagonist = null;
+        observedProtagonist = ushort.MaxValue;
         for (int index = setups.Count - 1; index >= 0; --index)
             setups[index].Dispose();
         setups.Clear();

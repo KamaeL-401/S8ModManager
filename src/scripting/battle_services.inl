@@ -50,11 +50,21 @@ std::atomic<std::uint64_t> battle_sequence{0};
 std::uint64_t battle_session_id = 0, battle_session_epoch = 0, battle_unit_sequence = 0;
 void *battle_session_root = nullptr, *battle_session_manager = nullptr;
 std::unordered_map<void *, std::pair<void *, std::uint64_t>> battle_unit_ids;
+struct BattleObjective {
+  std::uint64_t actor, target;
+};
+std::vector<BattleObjective> battle_objectives;
+bool battle_objectives_enabled();
 thread_local LONGLONG battle_presentation_ticks = 0;
 
 void clear_repeat_attack();
+void recover_daily_battle_soldiers(void *actor);
+bool recover_at_turn_start = false;
+int last_recovery_day = 0;
 
 void reset_battle_session() {
+  last_recovery_day = 0;
+  battle_objectives.clear();
   clear_repeat_attack();
   if (!battle_session_root)
     return;
@@ -123,7 +133,7 @@ void show_battle_personality_page(void *view, std::byte *page) {
 
 void show_battle_personality(std::uint16_t officer, std::uint16_t personality, const wchar_t *speech,
                              std::wstring_view caption = {}) {
-  if (!is_unique_personality(personality))
+  if (!can_present_personality(personality))
     return;
 
   // The native battle dialogue resolves the portrait and configured voice, and
@@ -219,8 +229,23 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
     return next;
   }
 
-  if (battle_context->acting_unit && found->record.identity != battle_context->acting_unit)
-    return static_cast<int>(Status::InvalidBinding);
+  if (battle_context->acting_unit && found->record.identity != battle_context->acting_unit) {
+    // 이동을 마친 구원 부대는 지정한 인접 아군의 병력만 회복할 수 있다.
+    const auto actor = battle_context->acting_unit;
+    const auto helper = std::ranges::find_if(*battle_units, [&](const auto &u) { return u.record.identity == actor; });
+    if (operation == Operation::ShowBattlePersonality || !battle_objectives_enabled() ||
+        helper == battle_units->end() || helper->record.side != found->record.side ||
+        !helper->record.soldiers || !found->record.soldiers ||
+        !std::ranges::any_of(battle_objectives, [&](const auto &g) {
+          return g.actor == actor && g.target == found->record.identity;
+        }))
+      return static_cast<int>(Status::InvalidBinding);
+    const auto &a = helper->record, &b = found->record;
+    const int dx = a.x - b.x, dz = (a.y - a.x / 2) - (b.y - b.x / 2);
+    if (std::max({std::abs(dx), std::abs(dz), std::abs(dx + dz)}) > 2 ||
+        (operation == Operation::SetBattleSoldiers && argument < b.soldiers))
+      return static_cast<int>(Status::InvalidBinding);
+  }
 
   if (operation == Operation::ShowBattlePersonality) {
     if (argument < 0 || static_cast<std::uint64_t>(argument) > 0xFFFFFFFF || !data ||
@@ -283,6 +308,12 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
   if (last < first || (last - first) % sizeof(void *) || (last - first) / sizeof(void *) > 60)
     return;
 
+  // 통합치트의 일일 처리 뒤, 차례 시작 스크립트가 병력을 읽기 전에 한 번만 적용한다.
+  const int day = native_field<int>(root, 0x28);
+  const bool recover = recover_at_turn_start && event == Event::BattleTurnStarted &&
+                       day > 1 && day > last_recovery_day;
+  if (recover)
+    last_recovery_day = day;
   std::vector<BattleUnitBinding> bindings;
   const auto sequence = ++battle_sequence;
   BattleEventContext context{battle_session_id, sequence, 0, event, 0, epoch};
@@ -291,6 +322,8 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
     if (!unit || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
       continue;
 
+    if (recover)
+      recover_daily_battle_soldiers(unit);
     BattleUnitBinding binding{};
     binding.unit = unit;
     std::fill(std::begin(binding.record.officers), std::end(binding.record.officers), std::uint16_t{0xFFFF});
@@ -317,6 +350,9 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
       }
     }
     read_battle_unit_state(unit, binding.record);
+    binding.record.reserved[0] =
+        !reinterpret_cast<bool (*)(void *, bool, bool)>(native_ui_module + 0x1E435B0)(unit, true, false) &&
+        !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1E41B10)(unit);
     bindings.push_back(binding);
   }
 
@@ -335,9 +371,10 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
   const auto *previous_context = battle_context;
   battle_units = &bindings;
   battle_context = &context;
+  if (event == Event::BattleTurnStarted) battle_objectives.clear();
   const auto previous_presentation = battle_presentation_ticks;
   battle_presentation_ticks = 0;
-  dispatch_mod_event(event, 0, native_field<int>(root, 0x28));
+  dispatch_mod_event(event, 0, day);
   QueryPerformanceCounter(&finished);
 
   static const LONGLONG frequency = [] {

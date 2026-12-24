@@ -84,7 +84,7 @@ public sealed partial class TitleMod
             var canvas = view;
             try
             {
-                int marker = canvas.LoadImage(textures.Read(Asset("wheel-body-marker.g1t")));
+                int marker = canvas.LoadImage(textures.Screen(Asset("wheel-body-marker.g1t")));
                 canvas.Image(marker, 0, 0, 1920, 1080);
                 BuildTravelScreen(canvas, travelOrigin);
                 canvas.SetPage(0);
@@ -115,7 +115,7 @@ public sealed partial class TitleMod
 
     private void BuildTravelScreen(GameCanvas canvas, int city)
     {
-        int Load(string name) => canvas.LoadImage(textures.Read(Asset($"travel-{name}.g1t")));
+        int Load(string name) => canvas.LoadImage(textures.Screen(Asset($"travel-{name}.g1t")));
         // 글자를 칸의 한가운데에 둔다.
         int Centered(string text, int x, int y, int width, int height, int size, int page = -1) =>
             canvas.Text(text, x, y, width, height, size | TextCenter, page);

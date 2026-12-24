@@ -8,9 +8,16 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return invoke_scenario_tab(target, argument, data, bytes);
 
   if (operation == Operation::ChooseOfficer) {
-    if (target || (argument != 0 && argument != 1) || !data || bytes != sizeof(OfficerChoiceSpec))
+    if (target || !data)
       return static_cast<int>(Status::InvalidApi);
-    return show_officer_choice(*static_cast<const OfficerChoiceSpec *>(data), argument == 1);
+    if (argument >= 4 && argument <= 6)
+      return bytes == sizeof(OfficerOpinionSpec) ? show_officer_opinions(*static_cast<const OfficerOpinionSpec *>(data),
+                                                    argument == 6 ? OfficerTabs::Trust : argument == 5 ? OfficerTabs::Recruit : OfficerTabs::Opinion)
+                                                 : static_cast<int>(Status::InvalidApi);
+    if (argument < 0 || argument > 3 || bytes != sizeof(OfficerChoiceSpec))
+      return static_cast<int>(Status::InvalidApi);
+    return show_officer_choice(*static_cast<const OfficerChoiceSpec *>(data), (argument & 1) != 0,
+                               (argument & 2) != 0 ? OfficerTabs::Ability : OfficerTabs::All);
   }
 
   if (operation == Operation::Canvas)
@@ -218,15 +225,17 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
 
   if (operation == Operation::RegisterForceDetailsTab || operation == Operation::SetForceDetailsPage) {
     const bool registration = operation == Operation::RegisterForceDetailsTab;
-    if (target || bytes % sizeof(wchar_t) || (bytes && !data) || bytes > (registration ? 128u : 16384u))
+    if (target > (registration ? 1u : 2u) || bytes % sizeof(wchar_t) || (bytes && !data) || bytes > (registration ? 128u : 16384u))
       return -1;
     std::wstring_view value(bytes ? static_cast<const wchar_t *>(data) : L"", bytes / sizeof(wchar_t));
     if (registration) {
-      if (argument || value.find(L'\0') != std::wstring_view::npos || (!value.empty() && !force_details_label.empty()))
+      auto &label = target ? force_factions_label : force_details_label;
+      if (argument || value.find(L'\0') != std::wstring_view::npos || (!value.empty() && !label.empty()))
         return -1;
-      force_details_label.assign(value);
+      label.assign(value);
     } else {
-      if (!force_details_response || argument < 1 || argument > INT_MAX)
+      if (!force_details_response || argument < 1 || argument > INT_MAX ||
+          force_view(force_details_response->page).factions != (target != 0))
         return -1;
       std::vector<std::wstring> fields;
       for (;;) {
@@ -239,6 +248,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       if (fields.size() < 2 || fields.size() > 2 + force_columns * force_rows_per_page || (fields.size() - 2) % force_columns)
         return -1;
       force_details_response->fields = std::move(fields);
+      force_details_response->roster = target == 2;
       force_details_response->pages = static_cast<int>(argument);
     }
     return 0;
@@ -430,6 +440,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return predict_alliance(target, argument);
   if (operation == Operation::SceneDuel)
     return scene_duel(target);
+  if (operation == Operation::SceneAssassin)
+    return set_scene_assassin(target, argument != 0, argument >> 1);
   if (operation == Operation::PlayEventTalkWaiting)
     return target && target <= UINT16_MAX ? play_event_talk_waiting(static_cast<std::uint16_t>(target), static_cast<std::uint64_t>(argument), data, bytes)
                                           : static_cast<std::int64_t>(Status::InvalidApi);

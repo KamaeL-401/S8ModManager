@@ -7,6 +7,7 @@ using S8.Titles;
 
 internal static unsafe class FoundingEventChecks
 {
+    private static readonly int SampleUnit = ChronicleEvents.Unit(1);
     private const DialogKind Scene = (DialogKind)99;
     private sealed record Page(int Owner, DialogKind Kind, string Title, string[] Labels, string Body, long Setting = 0);
     private static readonly List<Page> pages = [];
@@ -50,9 +51,9 @@ internal static unsafe class FoundingEventChecks
                 ++grants;
                 return 0;
             case Operation.ReadChronicleEventDone:
-                return (target == 1 ? sampleDone : done) ? 1 : 0;
+                return (target == (ulong)SampleUnit ? sampleDone : done) ? 1 : 0;
             case Operation.SetChronicleEvent:
-                if (target == 1) sampleListed = bytes > 0;
+                if (target == (ulong)SampleUnit) sampleListed = bytes > 0;
                 if (target == 0 && (argument & 2) != 0 && data != null && bytes >= 12)
                 {
                     var header = (ushort*)data;
@@ -64,7 +65,7 @@ internal static unsafe class FoundingEventChecks
                 }
                 return 0;
             case Operation.RearmChronicleEvent:
-                if (target == 1) { sampleDone = false; return 0; }
+                if (target == (ulong)SampleUnit) { sampleDone = false; return 0; }
                 ++rearms;
                 done = false;
                 return 0;
@@ -85,7 +86,7 @@ internal static unsafe class FoundingEventChecks
                 var words = new ReadOnlySpan<ushort>(data, checked((int)bytes / 2));
                 var speakers = new List<string>();
                 var texts = new List<string>();
-                if (argument >> 32 == 1 && argument != ((1L << 32) | 6 | (21L << 16)))
+                if (argument >> 32 == SampleUnit && (uint)argument != (6 | (21U << 16)))
                     return (int)ConnectionStatus.InvalidApi;
                 while (!words.IsEmpty)
                 {
@@ -138,6 +139,8 @@ internal static unsafe class FoundingEventChecks
         using var application = new GameApplication(context, typeof(int).Assembly);
         typeof(ScriptMod).GetField("application", hidden)!.SetValue(mod, application);
         typeof(ScriptMod).GetProperty(nameof(mod.Context))!.SetValue(mod, context);
+        using var textures = new TitleTextures(context.ModDirectory);
+        type.GetField("textures", hidden)!.SetValue(mod, textures);
         var story = type.GetField("battleGroupStory", hidden)!;
         story.SetValue(mod, JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "battle-group-story.json")),
             story.FieldType, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
@@ -189,7 +192,7 @@ internal static unsafe class FoundingEventChecks
         {
             register();
             world.BeginSession(100, 254);
-            Check(!events.DispatchChronicleRun(501, false) && !events.DispatchChronicleRun(1, false) && pages.Count == 0,
+            Check(!events.DispatchChronicleRun(501, false) && !events.DispatchChronicleRun(SampleUnit, false) && pages.Count == 0,
                 "An unclaimed slot must remain available to other event handlers.");
             rejectNextPage = true;
             bool openFailed = false;
@@ -275,12 +278,12 @@ internal static unsafe class FoundingEventChecks
             bool refused = false;
             try { events.Attach(new ChronicleSample.CourtyardVisit()); }
             catch (InvalidOperationException) { refused = true; }
-            Check(refused && sampleListed && !events.DispatchChronicleRun(1, false),
+            Check(refused && sampleListed && !events.DispatchChronicleRun(SampleUnit, false),
                 "Slot collision must not clear the other mod's registration or leak a listener.");
             void SampleIntro()
             {
                 sampleDone = true;
-                Check(sample.Events.DispatchChronicleRun(1, false) && pages[^1].Kind == Scene &&
+                Check(sample.Events.DispatchChronicleRun(SampleUnit, false) && pages[^1].Kind == Scene &&
                     pages[^1].Body.Contains("장터"), "The sample must play its own scene.");
                 sample.Events.DispatchUi(ScriptEvent.ChronicleSceneClosed, pages[^1].Owner, 1);
                 Check(pages[^1].Labels.SequenceEqual(new[] { "듣는다", "나중에" }), "Missing sample choices.");
@@ -338,8 +341,11 @@ internal static unsafe class FoundingEventChecks
             Start();
             Close(0);
             Close(-1);
+            Check(pages[^1].Kind == DialogKind.List && grants == grantsAtCamp && rearms == rearmsAtCamp,
+                "Skipping the camp scene must open the selector without granting or rearming.");
+            Close(-1);
             Check(!done && grants == grantsAtCamp && rearms == rearmsAtCamp + 1,
-                "Leaving the camp before choosing must rearm the story without committing.");
+                "Cancelling the selector after skipping camp must rearm the story without committing.");
             Start();
             ReadIntro();
             Close(-1);

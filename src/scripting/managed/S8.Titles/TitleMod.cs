@@ -11,6 +11,9 @@ public sealed partial class TitleMod : ScriptMod
 {
     public sealed record OfficerTitle(int Points, string? Title, string[]? Unlocked = null, string? UniqueTitle = null, string[]? CompletedStories = null)
     {
+        // 사용자 연의전 완료와 같은 저장 연산에 확정한 선택지만 남긴다. 1=A, 2=B.
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, byte>? StoryChoices { get; init; }
         // 위명을 처음 얻으며 실제로 깎은 명성의 누계(바람 판 혼인 위명 편 조건). 이 칸이 생기기 전 저장은 0 부터 센다.
         public int SpentPoints { get; init; }
         public ushort PrivateSoldiers { get; init; }
@@ -435,22 +438,40 @@ public sealed partial class TitleMod : ScriptMod
         textures.Dispose();
     }
 
+    private static readonly Dictionary<string, (Lineage Lineage, Title Title)> AutoTitles =
+        All.SelectMany(lineage => lineage.Titles.Select(title => (Lineage: lineage, Title: title)))
+            .ToDictionary(pair => pair.Title.Name, StringComparer.Ordinal);
+
+    private (JsonElement Source, Dictionary<ushort, OfficerTitle>? Titles) monthlyTitles;
+
+    private Dictionary<ushort, OfficerTitle>? ReadMonthlyTitles()
+    {
+        var source = World.SaveData.GetElement(SaveKey);
+        if (source.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            return null;
+        return source.Equals(monthlyTitles.Source) ? monthlyTitles.Titles
+            : source.Deserialize<Dictionary<ushort, OfficerTitle>>();
+    }
+
     private void RefreshOtherOfficerTitles(MonthChangedInfo month)
     {
+        monthlyTitles = default;
         var protagonist = World.Protagonist?.GetComponent<OfficerComponent>();
         if (protagonist is null)
             return;
 
         var save = World.SaveData;
-        var state = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
+        var source = save.GetElement(SaveKey);
+        var state = source.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
+            ? new Dictionary<ushort, OfficerTitle>()
+            : source.Deserialize<Dictionary<ushort, OfficerTitle>>()!;
         // 시나리오 시작 연도는 이 저장에서 처음 본 연도로 삼아 저장해 둔다.
         int startYear = save.Get<int>(StartYearKey);
-        if (startYear == 0)
-        {
-            startYear = month.Previous.Year;
-            save.Set(StartYearKey, startYear);
-        }
+        bool firstMonth = startYear == 0;
+        if (firstMonth) startYear = month.Previous.Year;
         bool changed = false;
+        var stats = new int[5];
+        var single = new Lineage[1];
         for (ushort id = 1; id <= 5200; id++)
         {
             if (id == protagonist.Id || World.TryGetOfficer(id) is not { } character)
@@ -460,32 +481,28 @@ public sealed partial class TitleMod : ScriptMod
             if (affiliation.RoleId == 0 || affiliation.CityId is null)
                 continue;
 
-            var person = World.Officer(id);
-            int leadership = person.Leadership, strength = person.Strength;
-            int intelligence = person.Intelligence, politics = person.Politics;
-            int martial = person.MartialFame, civil = person.CivilFame, infamy = person.Infamy;
-            long gold = person.Gold;
-            int best = Math.Max(Math.Max(leadership, strength), Math.Max(intelligence, politics));
-            int rank = best >= 85 ? 2 : 1;
             Lineage lineage;
-            var eligibility = new Eligibility(affiliation.ForceId.HasValue, martial, civil, infamy, gold);
             var historical = balance.HistoricalTitles.GetValueOrDefault(id);
-            var ideal = balance.IdealTitles.GetValueOrDefault(id);
             string? unique = null;
             Title title;
             if (historical is not null && month.Current.Year >= historical.AfterYear)
             {
-                lineage = All.First(entry => entry.Titles.Any(candidate => candidate.Name == historical.BaseTitle));
-                title = lineage.Titles.First(candidate => candidate.Name == historical.BaseTitle);
+                (lineage, title) = AutoTitles[historical.BaseTitle];
                 unique = historical.Name;
             }
             else
             {
                 // 이상위명이 있으면 정해진 비율의 장수는 그 계통 안에서만 고른다. 재야 장수는 재야 계통일 때만 따른다.
-                var idealLineage = ideal is null ? null
-                    : All.First(entry => entry.Titles.Any(candidate => candidate.Name == ideal.BaseTitle));
-                bool followsIdeal = idealLineage is not null && (eligibility.InService || !idealLineage.RequiresService);
-                var idealTitle = idealLineage?.Titles.First(candidate => candidate.Name == ideal!.BaseTitle);
+                var ideal = balance.IdealTitles.GetValueOrDefault(id);
+                var (idealLineage, idealTitle) = ideal is null ? default : AutoTitles[ideal.BaseTitle];
+                bool inService = affiliation.ForceId.HasValue;
+                bool followsIdeal = idealLineage is not null && (inService || !idealLineage.RequiresService);
+                var abilities = character.GetComponent<OfficerStatsComponent>()!;
+                stats[0] = abilities.Get(OfficerStat.Leadership);
+                stats[1] = abilities.Get(OfficerStat.Strength);
+                stats[2] = abilities.Get(OfficerStat.Intelligence);
+                stats[3] = abilities.Get(OfficerStat.Politics);
+                int best = Math.Max(Math.Max(stats[0], stats[1]), Math.Max(stats[2], stats[3]));
                 // 고유위명이 없는 유명 장수도 전성기를 지나면 4티어 이상위명에 오른다.
                 if (followsIdeal && idealTitle!.Rank == 3 && best >= FamousStat &&
                     month.Current.Year >= (id >= LateOfficerFirstId ? startYear + LateOfficerPrimeYears
@@ -497,12 +514,23 @@ public sealed partial class TitleMod : ScriptMod
                 }
                 else
                 {
-                    var pool = followsIdeal && TitleAffinity.PrefersIdealLineage(id) ? [idealLineage!]
-                        : eligibility.InService ? All
-                        : [All[gold >= MerchantGold(rank) && civil > Math.Max(martial, infamy) ? 5 : 4]];
-                    (lineage, title) = TitleAffinity.Choose(pool,
-                        [leadership, strength, intelligence, politics, person.Charm],
-                        infamy > Math.Max(martial, civil), rank, id);
+                    int rank = best >= 85 ? 2 : 1;
+                    var fame = character.GetComponent<OfficerFameComponent>()!;
+                    int martial = fame.Get(OfficerFame.Martial), civil = fame.Get(OfficerFame.Civil);
+                    int infamy = fame.Get(OfficerFame.Infamy);
+                    stats[4] = abilities.Get(OfficerStat.Charm);
+                    var pool = All;
+                    if (followsIdeal && TitleAffinity.PrefersIdealLineage(id))
+                    {
+                        single[0] = idealLineage!;
+                        pool = single;
+                    }
+                    else if (!inService)
+                    {
+                        single[0] = All[civil > Math.Max(martial, infamy) && abilities.Gold >= MerchantGold(rank) ? 5 : 4];
+                        pool = single;
+                    }
+                    (lineage, title) = TitleAffinity.Choose(pool, stats, infamy > Math.Max(martial, civil), rank, id);
                 }
                 if (title.Name == ideal?.BaseTitle)
                     unique = ideal.OriginalId == 0 ? ideal.UniqueName : balance.OriginalTitle(ideal.OriginalId).Name;
@@ -512,7 +540,7 @@ public sealed partial class TitleMod : ScriptMod
             List<string>? missing = null;
             for (var ancestor = title; ; ancestor = lineage.Titles[ancestor.Parent])
             {
-                if (!unlocked.Contains(ancestor.Name, StringComparer.Ordinal))
+                if (Array.IndexOf(unlocked, ancestor.Name) < 0)
                     (missing ??= []).Add(ancestor.Name);
                 if (ancestor.Parent < 0)
                     break;
@@ -520,19 +548,26 @@ public sealed partial class TitleMod : ScriptMod
             if (current?.Title == title.Name && current.UniqueTitle == unique && missing is null)
                 continue;
 
-            state[id] = (current ?? new OfficerTitle(balance.StartingPoints, null)) with
+            var unlockedTitles = missing is null ? unlocked : [.. unlocked, .. missing];
+            state[id] = current is null
+                ? new OfficerTitle(balance.StartingPoints, title.Name, unlockedTitles, unique)
+                : current with
             {
                 Title = title.Name,
-                Unlocked = missing is null ? unlocked : [.. unlocked, .. missing],
+                Unlocked = unlockedTitles,
                 UniqueTitle = unique
             };
             changed = true;
         }
         if (changed)
         {
-            save.Set(SaveKey, state);
+            if (firstMonth) save.SetPair(StartYearKey, startYear, SaveKey, state);
+            else save.Set(SaveKey, state);
+            source = save.GetElement(SaveKey);
             RefreshTitleBattleTraits(state);
         }
+        else if (firstMonth) save.Set(StartYearKey, startYear);
+        monthlyTitles = (source, state);
     }
 
     private TitleBalance.HistoricalTitle? displayedHistoricalTitle;

@@ -63,7 +63,7 @@ public sealed partial class TitleMod
         constructionMusic?.Dispose();
         constructionMusic = TitleMusic.Start(null, TitleEngineSound.Construction);
         view.SetGlobalBarHidden(true);
-        int Load(string name) => view.LoadImage(textures.Read(Asset(name)));
+        int Load(string name) => view.LoadImage(textures.Screen(Asset(name)));
         view.Image(Load("construction-landscape.g1t"), 0, 0, 1920, 1080);
         if (textures.Exists(Asset("construction-caption.g1t")))
             World.SetHeaderCaption(textures.Read(Asset("construction-caption.g1t")), raise: true);
@@ -92,7 +92,7 @@ public sealed partial class TitleMod
         string folder = Path.Combine(Context.ModDirectory, "reform-bloom");
         constructionInfo =
         [
-            view.Image(view.LoadImage(textures.Read(Path.Combine(folder, "reform-info.g1t"))), 1660, 124, 260, 342),
+            view.Image(view.LoadImage(textures.Screen(Path.Combine(folder, "reform-info.g1t"))), 1660, 124, 260, 342),
             view.Text("건설 정보", 1700, 148, 200, 34, 24),
             .. Enumerable.Range(0, 5).Select(line => view.Text(" ", 1676, 212 + line * 32, 228, 28, 19)),
         ];

@@ -6,7 +6,7 @@
   -->
   <PropertyGroup>
     <OutputName>S8ModManager-$(ManagerVersion)</OutputName>
-    <Platform>x86</Platform>
+    <Platform>x64</Platform>
     <DefineConstants>ManagerVersion=$(ManagerVersion);PayloadDir=$(PayloadDir)</DefineConstants>
     <Cultures>ko-KR</Cultures>
     <SuppressValidation>false</SuppressValidation>

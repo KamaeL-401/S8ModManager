@@ -72,10 +72,10 @@ internal static class OptionsChecks
             "Every level value can also be picked by hand");
         var owned = AiProfile.Items.SelectMany(candidate => candidate.Values.Select(value => value.Parameter))
             .Concat(AiProfile.Values.Select(value => value.Parameter)).ToList();
-        Check(owned.Count == owned.Distinct().Count() && owned.All(parameter => parameter is >= 1 and <= 40),
+        Check(owned.Count == owned.Distinct().Count() && owned.All(parameter => parameter is >= 1 and <= 40 or >= 42 and <= 46),
             "Each tuning parameter belongs to one row");
         var codeItems = AiProfile.Items.Where(candidate => candidate.Policy != 0).Select(candidate => candidate.Policy).ToList();
-        Check(codeItems.Order().SequenceEqual(Enumerable.Range(1, 24)), "Each native AI policy has one settings row");
+        Check(codeItems.Order().SequenceEqual(Enumerable.Range(1, 37)), "Each native AI policy has one settings row");
         var reach = item("wide_relief");
         Check(!AiProfile.IsOn(basic, reach) && AiProfile.IsOn(extreme, reach) &&
               AiProfile.IsOn(new Dictionary<string, string> { ["item.historical"] = "on" }, reach) &&
@@ -88,10 +88,11 @@ internal static class OptionsChecks
                   .All(key => AiProfile.IsOn(hard, item(key)) && !AiProfile.IsOn(basic, item(key))),
             "The seven items written in place of hid.dll's come on from the hard level");
         Check(AiProfile.LevelOf(new Dictionary<string, string> { ["level"] = "7" }) == 0, "An unknown level reads as basic");
-        // The historical regions file: every city is one of the 51 and no line is refused.
+        // 게임에서 사용하는 추가 도시 순서까지 포함한다.
         var regionProblems = new List<string>();
-        var regions = HistoricalRegions.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ai-historical-regions.json")), regionProblems);
-        Check(regionProblems.Count == 0 && regions.Count > 300 && regions.All(weight => weight.City is >= 1 and <= 51) &&
+        var extraCities = HistoricalRegions.ParseExtraCities(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ai-extra-cities.json")), regionProblems);
+        var regions = HistoricalRegions.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ai-historical-regions.json")), regionProblems, extraCities);
+        Check(regionProblems.Count == 0 && regions.Count > 300 && regions.All(weight => weight.City >= 1 && weight.City <= HistoricalRegions.Cities.Length + extraCities.Count) &&
               regions.Any(weight => weight is { Ruler: 521, City: 15, Percent: 300 }) &&
               regions.Any(weight => weight is { Ruler: 526, City: 15, Percent: 300 }),
             "The historical regions parse whole, and an heir has the regions of the house");
@@ -110,6 +111,27 @@ internal static class OptionsChecks
         // The native side refuses the whole tab when one row is over its limits (native_options.inl).
         string empty = Path.Combine(Path.GetTempPath(), "s8-ai-rows-" + Guid.NewGuid().ToString("N"));
         var aiRows = AiProfile.Rows(empty);
+        Directory.CreateDirectory(empty);
+        string config = Path.Combine(empty, "S8RPK_cheat_config.json");
+        File.WriteAllText(config, """
+            {"ai_combat_honor_surrender":false,"ai_combat_honor_surrender":true,
+             "ai_combat_player_exceptions":true,"ai_combat_rivalry_safety":true}
+            """);
+        Check(HidAi.Handles(empty, 2) && HidAi.Handles(empty, 4) && !HidAi.Handles(empty, 1),
+            "중복 항목의 마지막 값과 여러 조건을 모두 반영");
+        File.WriteAllText(config, """{"ai_combat_honor_surrender":false}""");
+        Check(!HidAi.Handles(empty, 2), "다음 갱신 때 설정 변경 반영");
+        string kept = Path.Combine(empty, "scripts", "ai_hid_choices.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+        const string keptText = "shared=true\nai_combat_honor_surrender=true\n";
+        File.WriteAllText(kept, keptText);
+        HidAi.ApplySaved(empty, new Dictionary<string, string>(), shared: false);
+        Check(File.ReadAllText(kept) == keptText && File.ReadAllText(config) == """{"ai_combat_honor_surrender":false}""",
+            "독립 실행에서는 통합치트 설정과 보관값을 유지");
+        File.Delete(kept);
+        Directory.Delete(Path.GetDirectoryName(kept)!);
+        File.Delete(config);
+        Directory.Delete(empty);
         Check(aiRows.Count <= 63 && aiRows.All(row => row.Label.Length < 64 && row.Description.Length + 120 < 1024 &&
                                                      row.Choices.Count <= 16 && row.Choices.All(choice => choice.Length < 32)),
             "Every AI row fits the options tab limits, with room for the refused note");

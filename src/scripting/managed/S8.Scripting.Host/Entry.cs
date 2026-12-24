@@ -11,6 +11,7 @@ namespace S8.Scripting.Host;
 public static unsafe class Entry
 {
     private static readonly List<ModSlot> slots = [];
+    private static readonly Dictionary<string, DeveloperMarker> markers = new(StringComparer.OrdinalIgnoreCase);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     public static int Register(char* id, char* modDirectory, char* gameDirectory, char* assembly, char* type)
@@ -20,8 +21,11 @@ public static unsafe class Entry
             if (id == null || modDirectory == null || gameDirectory == null || assembly == null || type == null)
                 return (int)ConnectionStatus.InvalidApi;
 
-            var slot = new ModSlot(new string(id), new string(modDirectory), new string(gameDirectory),
-                new string(assembly), new string(type));
+            string root = new(gameDirectory);
+            if (!markers.TryGetValue(root, out var marker))
+                markers.Add(root, marker = new DeveloperMarker(root));
+            var slot = new ModSlot(new string(id), new string(modDirectory), root,
+                new string(assembly), new string(type), marker);
 
             if (slots.Any(existing => string.Equals(existing.Id, slot.Id, StringComparison.OrdinalIgnoreCase)))
                 return (int)ConnectionStatus.ScriptFailure;
@@ -47,10 +51,14 @@ public static unsafe class Entry
         // this round: the trait editor would list the effects as they were. So every mod whose scripts
         // changed reloads first. Only Lua mods have scripts, and they claim no chronicle slots (the one
         // thing the manager owns by the calling mod).
-        foreach (var other in slots)
-            if (!ReferenceEquals(other, slot) && other.ScriptsChanged())
-                ModDispatch.Run(api, () => { other.Resolve(-1); });
-        return ModDispatch.Run(api, () => slot.Resolve(kind), kind, owner, value);
+        slot.Marker.Refresh();
+        if (slot.Marker.Enabled)
+        {
+            foreach (var other in slots)
+                if (other != slot && other.Marker == slot.Marker && other.ScriptsChanged())
+                    ModDispatch.Run(api, other.ReloadScripts);
+        }
+        return ModDispatch.Run(api, slot, static (target, eventKind) => target.Resolve(eventKind), kind, owner, value);
     }
 
     // The manager switched the mod off: stop it now. The slot stays registered and
@@ -65,8 +73,28 @@ public static unsafe class Entry
         return ModDispatch.Run(api, slot.Unload);
     }
 
-    private sealed class ModSlot(string id, string modDirectory, string gameDirectory, string assembly, string type)
+    // 같은 게임의 모드는 개발 모드 표식과 확인 시점을 공유한다.
+    private sealed class DeveloperMarker(string root)
     {
+        private readonly string path = Path.Combine(root, "scripts", "developer_mode");
+        private long nextCheck;
+        public bool Enabled { get; private set; }
+
+        public void Refresh()
+        {
+            long now = Environment.TickCount64;
+            if (now < nextCheck)
+                return;
+            Enabled = File.Exists(path);
+            nextCheck = now + 1000;
+        }
+    }
+
+    private sealed class ModSlot(string id, string modDirectory, string gameDirectory, string assembly, string type,
+        DeveloperMarker marker)
+    {
+        public DeveloperMarker Marker { get; } = marker;
+        private static readonly AssemblyName sdk = typeof(IScriptModule).Assembly.GetName();
         private AssemblyLoadContext? context;
         private IScriptModule? module;
         private Assembly? loadedAssembly;
@@ -74,24 +102,6 @@ public static unsafe class Entry
         private LiveSource? live;
         private bool swapPending;
         private string? loadedScripts;
-
-        // The same marker S8.Scripting.DeveloperMode writes; read here directly because
-        // the shared SDK in scripts may be older than this host.
-        private bool developerMode;
-        private long developerCheckedAt;
-        private bool developerChecked;
-
-        private bool DeveloperModeOn()
-        {
-            long now = Environment.TickCount64;
-            if (!developerChecked || now - developerCheckedAt >= 1000)
-            {
-                developerMode = File.Exists(Path.Combine(gameDirectory, "scripts", "developer_mode"));
-                developerCheckedAt = now;
-                developerChecked = true;
-            }
-            return developerMode;
-        }
 
         private string? scriptStamp;
         private long stampedAt;
@@ -112,8 +122,10 @@ public static unsafe class Entry
         public string Id { get; } = id;
 
         // A running mod's .lua files were saved since it loaded (developer mode only).
-        public bool ScriptsChanged() => module != null && loadedScripts is { Length: > 0 } && DeveloperModeOn() &&
+        public bool ScriptsChanged() => module != null && loadedScripts is { Length: > 0 } &&
             ScriptStamp() != loadedScripts;
+
+        public void ReloadScripts() => Resolve(-1);
 
         public void Unload()
         {
@@ -143,7 +155,10 @@ public static unsafe class Entry
         // the next event (hot reload). Otherwise, or for structural edits, a rebuilt
         // assembly replaces the running module on the next open, unless the module
         // holds unsaved state.
-        public IScriptModule? Resolve(int kind)
+        public IScriptModule? Resolve(int kind) =>
+            live == null && !Marker.Enabled && !ModDispatch.IsLoadEvent(kind) ? module : ResolveChanges(kind);
+
+        private IScriptModule? ResolveChanges(int kind)
         {
             if (live != null && loadedAssembly != null && live.HasChanges())
             {
@@ -154,7 +169,7 @@ public static unsafe class Entry
             // A saved .lua file reloads the mod on the next event of any kind: a Lua mod
             // may have no menu, so waiting for a load event could mean never.
             // Only in developer mode (the 모드 tab's switch): players never pay for the check.
-            bool developing = DeveloperModeOn();
+            bool developing = Marker.Enabled;
             string scripts = developing ? ScriptStamp() : "";
             if (developing && module != null && loadedScripts == "")
                 loadedScripts = scripts; // switched on now: the files as they are become the baseline
@@ -179,8 +194,7 @@ public static unsafe class Entry
             var next = new ScriptContext(live == null ? assembly : null);
             using var stream = new MemoryStream(live?.Image ?? File.ReadAllBytes(assembly));
             var loaded = next.LoadFromStream(stream);
-            var sdk = typeof(IScriptModule).Assembly.GetName();
-            var reference = loaded.GetReferencedAssemblies().FirstOrDefault(candidate => candidate.Name == sdk.Name);
+            var reference = loaded.GetReferencedAssemblies().FirstOrDefault(static candidate => candidate.Name == sdk.Name);
 
             bool compatible = sdk.Version?.Major == 23 && reference?.Version == new Version(21, 0, 0, 0) &&
                 Id is "finridori.season-bg" or "s8.sortie-preview" or "s8.traitslots";

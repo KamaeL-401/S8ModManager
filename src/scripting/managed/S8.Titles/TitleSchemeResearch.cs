@@ -19,7 +19,6 @@ public sealed partial class TitleMod
         World.CouncilEntered += RememberCouncilMonth;
         World.SessionStarted += DetachLoadedResearchers;
         World.MonthChanged += RedetachResearchers;
-        World.DomesticActivityCompleted += OnResearchExecuted;
         World.SceneEntered += OnResearchScene;
         RegisterTechniques();
     }
@@ -31,7 +30,6 @@ public sealed partial class TitleMod
         World.CouncilEntered -= RememberCouncilMonth;
         World.SessionStarted -= DetachLoadedResearchers;
         World.MonthChanged -= RedetachResearchers;
-        World.DomesticActivityCompleted -= OnResearchExecuted;
         World.SceneEntered -= OnResearchScene;
         World.SetWorkResearchCommand(null);
         UnregisterTechniques();
@@ -82,13 +80,12 @@ public sealed partial class TitleMod
 
     private void OnResearchScene(GameScene scene) => UpdateResearchCommand(LoadResearch());
 
-    // 공방 「연구」로 한 번 실행했다(게임에는 기술 실행이다). 「기술」로 한 실행은 연구가 아니다.
-    private void OnResearchExecuted(DomesticActivityInfo activity)
+    // 연구 실행이 끝난 자리에서 정산한다. 도시 명령 화면으로 돌아올 때만 오는 내정 알림은 기다리지 않는다.
+    private void OnResearchExecuted()
     {
-        bool ran = researchRan, linked = researchLinked;
-        researchRan = researchLinked = false;
-        if (!ran || activity.Kind != DomesticActivityKind.Technology ||
-            activity.Officer.GetComponent<OfficerComponent>() is not { } officer ||
+        bool linked = researchLinked;
+        researchLinked = false;
+        if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } officer ||
             ResearcherOf(officer.Id) is not { } researcher)
             return;
         var state = LoadResearch();
@@ -101,8 +98,7 @@ public sealed partial class TitleMod
             ProbeSchemeBattle($"연구 실행: {project.Track} {project.Target} {project.Points}/{project.Goal}");
     }
 
-    // 방금 끝난 실행에서 연계가 터졌다, 그 실행이 「연구」였다(실행 완료 알림이 바로 뒤따른다).
-    private bool researchLinked, researchRan;
+    private bool researchLinked;
 
     private ResearchState LoadResearch() =>
         ResearchTracks.Migrated(World.SaveData.Get<ResearchState>(ResearchSaveKey) ?? ResearchState.Empty);
@@ -318,7 +314,7 @@ public sealed partial class TitleMod
         }
         if (request.Action == WorkResearchAction.Ran)
         {
-            researchRan = true;
+            OnResearchExecuted();
             return;
         }
         if (request.Action is WorkResearchAction.Committed or WorkResearchAction.Evaluating

@@ -204,10 +204,30 @@ void month_advance(void *state) {
 }
 
 extern std::atomic<bool> player_ready_requested;
+// RequestPlayerReady(target 1): 플레이어 화면(도시, 평정 입장, 평정 메뉴)에서만 답한다. 전쟁 끝·교류는 이 요청을 두고
+// 지나가므로, 그런 자리에서 할 일이 없는 모드(꿈 선택)의 요청이 평정 전 전쟁 단계에서 소비되지 않는다.
+std::atomic<bool> screen_ready_requested{false};
+
+// 영혼 모드의 원작 사건 처리 중에는 화면을 직접 열지 않고 안전한 시점의 통지만 요청한다.
+extern "C" __declspec(dllexport) void S8RequestSoulScreenV1() {
+  screen_ready_requested.store(true, std::memory_order_release);
+}
+// 제목 화면 덧그림(모드 2)처럼 제목에서 연 판은 제목 메뉴가 갱신될 때만 치워진다. 새 게임·불러오기로 곧장 들어오면
+// 게임 안까지 남아 다음 판(꿈 선택)을 막는다(12-16, 「기존 화면이 열려 있음」). 플레이어 화면 차례에 답하기 전에 치우고,
+// 빠지는 중(500ms)이면 답을 미룬다.
+bool screen_free_for_ready() {
+  release_stale_canvas(true);
+  return !native_canvas || native_canvas->retired == std::chrono::steady_clock::time_point{};
+}
+bool take_screen_ready() {
+  const bool any = player_ready_requested.exchange(false, std::memory_order_acq_rel);
+  return screen_ready_requested.exchange(false, std::memory_order_acq_rel) || any;
+}
 bool player_phase_idle(std::uintptr_t top_vtable);
 // PlayerReady 의 값: 어디서 답했는가(GameWorld.PlayerReadyPlace). AI 비책은 전쟁 재생 끝(War)과 평정실 입장
 // 보고 뒤(CouncilEntry)에만 보여 준다. 평정 명령 메뉴(CouncilMenu)와 도시 화면(City)은 플레이어의 차례다.
-enum class PlayerReadyPlace : int { City = 0, CouncilEntry = 1, War = 2, CouncilMenu = 3, Exchange = 4 };
+// CouncilOpening: 그달 전쟁 단계가 끝나고 평정 여는 대사(사건) 전. 화면 전용 요청(RequestScreenReady)에만 답한다.
+enum class PlayerReadyPlace : int { City = 0, CouncilEntry = 1, War = 2, CouncilMenu = 3, Exchange = 4, CouncilOpening = 5, SaveOpening = 6 };
 
 // The other forces' battles of the month run in MapWarStrategyPhaseGameState; its update (0x1BD96A0) is a
 // step machine at +0x478 whose step 8 ends the state. A waiting PlayerReady request is answered just
@@ -281,6 +301,185 @@ void map_war_update(void *state) {
   original(state);
 }
 
+// 모드 영상(PlayMovie): 플레이어 차례 화면(도시, 평정 입장, 평정 메뉴)에서 답하는 동안 모드가 영상 하나를 넣는다.
+// 게임의 사건 영상 명령(0x1BC8130, 명령 +4 = 영상 번호)을 그대로 불러 어둡게 하기·영상 상태 넣기·일꾼 기다림이 원작
+// 사건과 같다. 영상 번호는 시작 로고 번호(언어+7)를 빌리고, 경로 함수가 읽는 번호 표 칸(0x20DEED0 + 번호*0x28)의
+// 이름을 우리 파일로 바꾼다(title_movie.inl 과 같은 방법). 로고 칸은 늘 .webm 을 연다. 경로는 .\0003\<이름>.webm 이라
+// 이름 앞에 ..\ 를 붙여 게임 폴더 기준 상대 경로로 연다. 영상 상태가 빠진 뒤 다음 차례 답에서 이름을 되돌린다.
+thread_local bool dispatching_ready_screen = false;
+namespace mod_movie {
+  const char **slot = nullptr;
+  const char *saved = nullptr;
+  std::string name;
+
+  bool write(const char *value) {
+    DWORD old = 0;
+    if (!VirtualProtect(slot, sizeof(*slot), PAGE_READWRITE, &old))
+      return false;
+    *slot = value;
+    VirtualProtect(slot, sizeof(*slot), old, &old);
+    return true;
+  }
+
+  void restore() {
+    if (!slot)
+      return;
+    if (!write(saved))
+      log_trait(L"모드 영상 이름 칸을 되돌리지 못함");
+    slot = nullptr;
+
+    // 원작 영상 명령은 5번 영상만 배경을 다시 밝힌다(0x1BC8265). 언어별 로고 칸을 빌린
+    // 영상도 다음 화면을 열기 전에 같은 처리를 한다. 꿈 화면의 전체 암전(0xF740)과 별개다.
+    auto *fade = reinterpret_cast<void *(*)()>(native_ui_module + 0x127280)();
+    auto &state = native_field<std::uint32_t>(fade, 8);
+    const auto before = state;
+    if (before == 4 || before <= 1) {
+      reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1D0EFD0)(fade);
+      reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1D0F2D0)(fade);
+      auto *screen = native_field<std::byte *>(fade, 0);
+      auto *level = reinterpret_cast<std::uint32_t *>(screen + 0x1C0);
+      reinterpret_cast<void (*)(void *, unsigned, std::uint32_t *)>(native_ui_module + 0x16291F0)(screen, 0, level);
+      state = *level == 0 ? 3 : 2;
+    }
+    log_trait(std::format(L"모드 영상 종료 후 배경 밝기 상태 {} → {}", before, state));
+  }
+
+  bool valid_path(std::string_view path) {
+    if (path.empty() || path.size() > 120 || path.front() == '\\' || path.find("..") != std::string_view::npos)
+      return false;
+    return std::all_of(path.begin(), path.end(), [](char c) {
+      return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' ||
+             c == '.' || c == '\\';
+    });
+  }
+
+  bool file_present(std::string_view path) {
+    wchar_t module[MAX_PATH]{};
+    const auto length = GetModuleFileNameW(nullptr, module, MAX_PATH);
+    if (!length || length >= MAX_PATH)
+      return false;
+    std::wstring file(module, length);
+    file.erase(file.find_last_of(L'\\') + 1);
+    file.append(path.begin(), path.end());
+    file += L".webm";
+    const auto attributes = GetFileAttributesW(file.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+  }
+
+  // data = 게임 폴더 기준 경로(확장자 없음, 영문·숫자·_-.\ 만), 예: scripts\mods\s8.pungun-soul\movie\SOUL_INTRO
+  std::int64_t play(const void *data, std::uint32_t bytes) {
+    if (!data || !bytes)
+      return static_cast<int>(Status::InvalidApi);
+    const std::string_view path(static_cast<const char *>(data), bytes);
+    if (!valid_path(path))
+      return static_cast<int>(Status::InvalidApi);
+    if (!dispatching_ready_screen || !file_present(path))
+      return -8;
+    auto *settings = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E99C98), 0);
+    void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0xF0B0)();
+    if (!settings || !manager || !native_field<void *>(manager, 0x48))
+      return -8;
+    const std::uint32_t language = native_field<std::uint8_t>(settings, 0x188);
+    if (language >= 5)
+      return -8;
+    const std::int32_t id = static_cast<std::int32_t>(7 + language);
+    restore();
+    name = "..\\";
+    name.append(path);
+    slot = reinterpret_cast<const char **>(native_ui_module + 0x20DEED0 + 0x28 * static_cast<std::uintptr_t>(id));
+    saved = *slot;
+    if (!write(name.c_str())) {
+      slot = nullptr;
+      return -8;
+    }
+    alignas(8) std::int32_t command[4]{0, id, 0, 0};
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1BC8130)(command);
+    log_trait(L"모드 영상 상태를 넣음");
+    return 0;
+  }
+} // namespace mod_movie
+
+void dispatch_council_entry_ready(std::uint64_t epoch, PlayerReadyPlace place = PlayerReadyPlace::CouncilEntry) {
+  mod_movie::restore();
+  const bool screen = std::exchange(dispatching_ready_screen, true);
+  const bool entry = std::exchange(dispatching_council_entry, true);
+  dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(place), epoch);
+  dispatching_council_entry = entry;
+  dispatching_ready_screen = screen;
+}
+
+// 평정 여는 대사(「지금부터 평정을 시작하겠소」)는 평정 상태가 아니라 UserStrategyPhaseGameState(갱신 0x1BD1660)가
+// 띄운다. 단계 +0x488: 1 이 그달 전쟁(MapWarStrategyPhaseGameState)을 넣고 2 로, 2 는 전쟁이 빠져 다시 맨 위가 되면
+// 여는 사건(0x1BCFAD0)을 돌린 뒤 ConferenceGameState 를 넣는다. 화면 전용 요청은 그 2 단계 앞에서 답하고(CouncilOpening),
+// 모드가 띄운 것(영상, 화면)이 닫힐 때까지 단계를 붙잡는다. 모드가 안에서 다시 요청하면 닫힌 뒤 같은 자리에서 또 답한다.
+ui_detail::Hook user_strategy_update_hook{};
+std::uint64_t user_strategy_update(void *state, void *second, void *third, void *fourth) {
+  using Update = std::uint64_t (*)(void *, void *, void *, void *);
+  const auto original = reinterpret_cast<Update>(user_strategy_update_hook.original);
+  static bool holding = false;
+  if (native_field<std::int32_t>(state, 0x488) != 2) {
+    holding = false;
+    return original(state, second, third, fourth);
+  }
+  if (!player_phase_idle(0x26CF108)) // 전쟁 단계나 모드가 띄운 것이 위에 있다
+    return holding ? 0 : original(state, second, third, fourth);
+  if (ensure_application() && screen_ready_requested.load(std::memory_order_acquire)) {
+    if (!screen_free_for_ready())
+      return 0;
+    screen_ready_requested.store(false, std::memory_order_release);
+    std::uint64_t epoch;
+    {
+      std::lock_guard lock(native_ui_mutex);
+      epoch = game_publication.epoch;
+    }
+    holding = true;
+    dispatch_council_entry_ready(epoch, PlayerReadyPlace::CouncilOpening);
+    return 0;
+  }
+  holding = false;
+  return original(state, second, third, fourth);
+}
+
+// 게임이 사건 명령(0x1BC8130 끝부분)에서 하듯 논리 일꾼 스레드를 재운다: 일꾼에 표시를 하고 주 스레드를 깨운 뒤, 주
+// 스레드가 다시 깨울 때까지 기다린다. 그 사이 주 스레드는 쌓인 상태(영상, 꿈 화면 가드)를 돌린다.
+void wait_on_logic_worker() {
+  void *runner = native_field<void *>(state_manager(), 0x48);
+  void *worker = runner ? native_field<void *>(runner, 0x50) : nullptr;
+  if (!worker)
+    return;
+  InterlockedExchange(reinterpret_cast<volatile LONG *>(static_cast<std::byte *>(worker) + 0x70), 1);
+  SetEvent(native_field<HANDLE>(worker, 0x60));
+  WaitForSingleObject(native_field<HANDLE>(native_field<void *>(worker, 8), 0x20), INFINITE);
+}
+
+// 소개 장면이 있는 새 게임은 장면 종료 직후 평정 곡을 요청하기 전에 기다린다.
+// 1단계를 생략한 새 게임은 restore_game_update에서 첫 3단계 진입을 보류한다.
+ui_detail::Hook opening_scene_hook{};
+std::uint64_t opening_scene(void *owner, std::uint64_t scene) {
+  const auto result = reinterpret_cast<std::uint64_t (*)(void *, std::uint64_t)>(opening_scene_hook.original)(owner, scene);
+  if (reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module != 0x1BDCEE8 || !ensure_application())
+    return result;
+  // 모드가 안에서 다시 요청하면(영상 뒤 꿈 화면) 같은 자리에서 또 답한다.
+  for (int round = 0; round < 8 && screen_ready_requested.load(std::memory_order_acquire); ++round) {
+    screen_free_for_ready(); // 제목 덧그림 판이 남아 있으면 치운다
+    screen_ready_requested.store(false, std::memory_order_release);
+    std::uint64_t epoch;
+    {
+      std::lock_guard lock(native_ui_mutex);
+      epoch = game_publication.epoch;
+    }
+    // 영상은 이 안에서 끝까지 돈다(0x1BC8130 이 일꾼을 재우고 영상 상태가 끝나면 깨운다). 꿈 화면의 가드에는 같은
+    // 깨우기 콜백을 달아(push_council_guard), 판이 다 거둬져 가드가 빠질 때 일꾼이 깨어난다.
+    opening_runner = native_field<void *>(state_manager(), 0x48);
+    dispatch_council_entry_ready(epoch, PlayerReadyPlace::CouncilOpening);
+    const bool waiting = council_guard != nullptr;
+    opening_runner = nullptr;
+    if (waiting)
+      wait_on_logic_worker();
+  }
+  return result;
+}
+
 void council_entry_step(void *state) {
   void *manager = native_field<void *>(state, 0x10);
   const bool ready = ensure_application();
@@ -300,14 +499,14 @@ void council_entry_step(void *state) {
   if (holding) {
     if (!player_phase_idle(0x269D3D0)) // ConferenceGameState under a presentation, or something queued
       return;
-    if (ready && player_ready_requested.exchange(false, std::memory_order_acq_rel)) {
-      dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(PlayerReadyPlace::CouncilEntry), epoch);
+    if (ready && take_screen_ready()) {
+      dispatch_council_entry_ready(epoch);
       return;
     }
     holding = false;
-  } else if (ready && player_ready_requested.exchange(false, std::memory_order_acq_rel)) {
+  } else if (ready && take_screen_ready()) {
     holding = true;
-    dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(PlayerReadyPlace::CouncilEntry), epoch);
+    dispatch_council_entry_ready(epoch);
     return;
   }
 
@@ -352,12 +551,22 @@ bool player_phase_idle(std::uintptr_t top_vtable) {
          native_field<std::uintptr_t>(states[count - 1], 0) == native_ui_module + top_vtable;
 }
 
+thread_local bool dispatching_council_ready = false;
+void update_officer_notices();
+std::atomic<bool> unlimited_jewel_changes{false};
+
 void raise_player_ready(std::uintptr_t top_vtable) {
   text_table_header(true);
-  if (!player_ready_requested.load(std::memory_order_acquire))
+  update_officer_notices();
+  if (unlimited_jewel_changes.load(std::memory_order_relaxed)) {
+    auto *world = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
+    if (world && native_field<void *>(world,0xE0) && world[0x5C49] != std::byte{})
+      world[0x5C49] = std::byte{};
+  }
+  if (!player_ready_requested.load(std::memory_order_acquire) && !screen_ready_requested.load(std::memory_order_acquire))
     return;
   const bool idle = player_phase_idle(top_vtable);
-  if (!idle || !ensure_application() || !player_ready_requested.exchange(false, std::memory_order_acq_rel))
+  if (!idle || !ensure_application() || !screen_free_for_ready() || !take_screen_ready())
     return;
   std::uint64_t epoch;
   {
@@ -365,7 +574,33 @@ void raise_player_ready(std::uintptr_t top_vtable) {
     epoch = game_publication.epoch;
   }
   const auto place = top_vtable == 0x269D3D0 ? PlayerReadyPlace::CouncilMenu : PlayerReadyPlace::City; // ConferenceGameState
+  mod_movie::restore();
+  const bool previous = std::exchange(dispatching_council_ready, place == PlayerReadyPlace::CouncilMenu);
+  const bool screen = std::exchange(dispatching_ready_screen, true);
   dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(place), epoch);
+  dispatching_ready_screen = screen;
+  dispatching_council_ready = previous;
+}
+
+extern "C" __declspec(dllexport) bool S8CityRestEvents(bool night) {
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    if (!game_publication.ready) return true;
+    epoch = game_publication.epoch;
+  }
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root) return true;
+  auto *hero = native_field<std::byte *>(root, 0xE0);
+  if (!hero) return true;
+  // 도시 명령 대기 신호를 소비하지 않고 휴양 전용 처리기만 부른다.
+  dispatch_personal_activity(Event::PlayerReady, 0, night ? 7 : 8, epoch);
+  std::lock_guard lock(native_ui_mutex);
+  if (!game_publication.ready || game_publication.epoch != epoch ||
+      native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0) != root ||
+      native_field<std::byte *>(root, 0xE0) != hero) return false;
+  auto *role = native_field<std::byte *>(hero, 0x10);
+  return role && native_field<std::uint8_t>(role, 8) != 13;
 }
 
 using CommandStep = std::uint64_t (*)(void *, void *, void *, void *);
@@ -852,7 +1087,7 @@ struct HeaderCaption {
 };
 HeaderCaption header_caption;
 void *load_turning_point_picture(const std::vector<std::byte> &picture);
-ui_detail::Hook header_caption_hook{};
+ui_detail::Hook header_caption_hook{}, header_caption_pop_hook{};
 
 void *header_caption_layout() {
   auto *owner = *reinterpret_cast<void **>(native_ui_module + 0x350A4C0);
@@ -878,6 +1113,8 @@ void put_header_lettering(void *text) {
     return;
   table = native_field<std::uintptr_t *>(drawable, 0);
   reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, resource);
+  // 닫을 때 되돌린 원작 번호가 0이면 원작이 글자 칸을 숨겨 둔다(+0x104 의 0x40, 12-18 재진입). 다시 보이게 한다.
+  reinterpret_cast<void (*)(void *, int)>(module + 0x1D15BC0)(pane, 1);
 }
 
 void put_header_caption(void *caption) {
@@ -892,6 +1129,22 @@ void header_caption_number(void *caption, int number) {
   reinterpret_cast<void (*)(void *, int)>(header_caption_hook.original)(caption, number);
   if (header_caption.shown && caption == header_caption_layout())
     put_header_caption(caption);
+}
+
+// 원작 창은 열 때 머리글 번호를 쌓고(0x1684FD0, 주인 +0x10~+0x18) 닫을 때 뺀다(0x16913E0). 뺀 뒤 남는 번호가 없으면
+// 원작은 띠까지 퇴장 연출로 내보낸다. 우리가 올린 머리글은 쌓여 있지 않아 장수 정보 창을 닫을 때 함께 사라졌다(12-18).
+// 올려 둔 동안에는 번호만 빼고 머리글은 둔다. leave 는 남는 번호가 있어도 퇴장시키라는 뜻이라 함께 끈다.
+void header_caption_pop(void *owner, int leave) {
+  if (header_caption.raised && native_field<void *>(owner, 0)) {
+    auto &end = native_field<std::uintptr_t>(owner, 0x18);
+    const auto count = (end - native_field<std::uintptr_t>(owner, 0x10)) / sizeof(std::int32_t);
+    if (count <= 1) {
+      end -= count * sizeof(std::int32_t);
+      return;
+    }
+    leave = 0;
+  }
+  reinterpret_cast<void (*)(void *, int)>(header_caption_pop_hook.original)(owner, leave);
 }
 
 bool set_header_caption(const std::byte *picture, std::size_t bytes, bool raise) {
@@ -923,8 +1176,11 @@ bool set_header_caption(const std::byte *picture, std::size_t bytes, bool raise)
     header_caption.raised = true;
   }
   put_header_caption(caption);
-  if (raise && caption)
+  if (raise && caption) {
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1683630)(caption);
+    // 닫을 때 원작 번호를 되돌려 두므로, 다시 올릴 때 등장 연출이 그 번호의 글자를 끼운다. 그 뒤에 다시 덮는다.
+    put_header_caption(caption);
+  }
   return true;
 }
 
@@ -1157,9 +1413,15 @@ void *load_turning_point_picture(const std::vector<std::byte> &picture) {
       *reinterpret_cast<void **>(module + 0x2EA6880), &stream, 0, INT_MAX);
 }
 
+std::vector<const pungun_atlas::Item *> title_regions;
 void load_turning_point_title() {
-  for (const auto &picture : turning_point_title)
+  title_regions.clear();
+  pungun_atlas::Batch pages;
+  for (const auto &picture : turning_point_title) {
+    pungun_atlas::Scope source(pages,picture.data(),static_cast<UINT>(picture.size()));
     turning_point_title_atlases.push_back(load_turning_point_picture(picture));
+    title_regions.push_back(source.applied);
+  }
 }
 
 // Pictures for other panes of the sequence, by resource name (SetTurningPointPictures). A replaced set
@@ -1221,6 +1483,13 @@ void *turning_point_resource_set(void *context, const char *name, ResourcePictur
   // 0.74 and 0.94 at [6] and [8]); with these values the game draws the whole texture on the pane.
   ResourceRectangle whole{{rectangle ? rectangle->values[0] : 0.0f, 0, 0, 1, 0, 0, 1, 1, 1},
                           rectangle ? rectangle->count : 1};
+  if (layer>=0 && static_cast<size_t>(layer)<title_regions.size()) {
+    if (auto* i=title_regions[layer];i && i->ph) {
+      const auto &r=i->regions.front();
+      whole.values[2]=whole.values[4]=float(r.v)/i->ph;
+      whole.values[6]=whole.values[8]=float(r.v+r.h)/i->ph;
+    }
+  }
   return original(context, name, &ours, &whole, true);
 }
 
@@ -1693,8 +1962,15 @@ int show_turning_point(const wchar_t *name, std::size_t name_chars, const wchar_
       // The small notices (fame gained, bandits sighted...) scroll on their own while the game goes on, so
       // a sequence started now would play over them or ahead of them. 0x1D11760 is the game's own wait: when
       // notices are still to be shown it opens CCmnWaitLogDialog and returns once the last one has gone.
-      reinterpret_cast<void (*)(void *, void *)>(module + 0x1D11760)(nullptr, nullptr);
+      // 출진 확정 중에는 설전 뒤의 알림이 평정 지도에서 진행되지 않아
+      // 알림 종료 대기(0x1D11844)와 출진이 서로 기다린다. 비책 연출은 그대로 실행한다.
+      if (script_callback_event != Event::MarchConfirmed)
+        reinterpret_cast<void (*)(void *, void *)>(module + 0x1D11760)(nullptr, nullptr);
+      else
+        log_trait(L"출진 확정 중 알림 대기 생략 · 비책 연출 시작");
       reinterpret_cast<void (*)(void *, std::int32_t)>(module + 0x132CD80)(record.data(), 0);
+      if (script_callback_event == Event::MarchConfirmed)
+        log_trait(L"출진 확정 중 비책 연출 복귀");
     }
     hide_council_proceed_for_sequence(false);
     if (over_council_menu)
@@ -1740,11 +2016,13 @@ std::vector<PendingActivation> pending_activations;
 std::optional<std::int64_t> invoke_presentation_service(Operation operation, std::uint64_t target, void *data,
                                                         std::uint32_t bytes) {
   if (operation == Operation::RequestPlayerReady) {
-    if (target || data || bytes)
+    if (target > 1 || data || bytes)
       return static_cast<int>(Status::InvalidApi);
-    player_ready_requested.store(true, std::memory_order_release);
+    (target ? screen_ready_requested : player_ready_requested).store(true, std::memory_order_release);
     return 0;
   }
+  if (operation == Operation::PlayMovie)
+    return target ? static_cast<int>(Status::InvalidApi) : mod_movie::play(data, bytes);
   if (operation == Operation::HoldCityEvents) {
     if (target > 1 || (data ? (!target || bytes != sizeof(int) || *static_cast<int *>(data) <= 0) : bytes != 0))
       return static_cast<int>(Status::InvalidApi);
@@ -1917,7 +2195,7 @@ std::optional<std::int64_t> invoke_presentation_service(Operation operation, std
   const auto *speech = static_cast<const wchar_t *>(data);
   if (wcsnlen_s(speech, bytes / sizeof(wchar_t)) + 1 != bytes / sizeof(wchar_t))
     return static_cast<int>(Status::InvalidApi);
-  if (!is_unique_personality(personality))
+  if (!can_present_personality(personality))
     return 0;
   // Played when the month's settlement starts, after the month change's own presentation,
   // rather than in the middle of the fade that ends the month.

@@ -204,6 +204,9 @@ public sealed partial class TitleMod
                 yield break;
             }
             mod.userStoriesDone.Add(key);
+            // 편집기에서 작품을 바꾸거나 옮겨도 완료 당시의 제목을 남긴다.
+            world.SaveData.Set($"s8.pungun.record.{ChronicleEvents.EventId(Slot)}", Caption);
+            world.SaveData.Set($"s8.pungun.record.{key}", Caption);
             foreach (var next in mod.userEvents)
                 if (next.Id == "s8.pungun." + book.Key(Index+1) ||
                     next.Chapter.Rules.Any(rule=>rule.Field=="선행 연의전" && rule.Key==key)){

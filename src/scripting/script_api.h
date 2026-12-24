@@ -145,7 +145,9 @@ namespace s8::scripting {
     ForceDetailsRequested,
     // 성문 메뉴의 「외출」을 만들 때 묻는다. 막아야 하면 모드가 캔버스 46 번 명령으로 알린다(전역 지방).
     OutingBlockQuery,
-    CityHoldElapsed
+    CityHoldElapsed,
+    SaveRestoring,
+    ForceFactionsRequested
   };
   enum class Operation : int {
     ShowDialog,
@@ -399,7 +401,10 @@ namespace s8::scripting {
     // 분기 임명 한도(+3B38). 통합치트 최초 적용 대기 중에는 10명, 그 외에는 최소 12명.
     ReadWorkOrderLimit,
     // 게임 장수 일람(교류의 무장 선택 창)으로 한 명을 고른다. data = OfficerChoiceSpec(owner, 기준 장수, 후보 수,
-    // 후보 번호들, 위 안내 글). 닫히면 Closing(owner, 고른 장수 번호 또는 -1).
+    // 후보 번호들, 위 안내 글). 닫히면 Closing(owner, 고른 장수 번호 또는 -1). argument 1 은 게임 작업 안에서 기다리기,
+    // 2 를 더하면 「능력」 탭 하나만 보인다. argument 4 는 「의견」 탭 하나(이름·입장·사유)만 보이는 일람이고,
+    // data = OfficerOpinionSpec(위 설정 + 장수마다 입장 글·사유 글 배열).
+    // argument 5는 같은 형식으로 소속 파벌과 권유 구분을 표시한다.
     ChooseOfficer,
     // 원작 사건 대화(0x1B42700)로 대사를 띄우고 끝날 때까지 기다린다. 게임 작업 안(PlayerReady)에서만.
     // target = 사건 번호(제목 띠), argument = 배경 | 음악 << 16, data = PlayEventTalk 와 같은 줄들(최대 10줄).
@@ -461,7 +466,11 @@ namespace s8::scripting {
     SetForceDetailsMap,
     // target = world epoch. Returns completed PK stage/group pairs, after scenario start month.
     ReadChronicleCompletions,
-    SetOfficialScenes
+    SetOfficialScenes,
+    // data = 게임 폴더 기준 .webm 경로(확장자 없음). PlayerReady(도시·평정 입장·평정 메뉴) 처리기 안에서만.
+    PlayMovie,
+    SetBattleObjectives,
+    SceneAssassin
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

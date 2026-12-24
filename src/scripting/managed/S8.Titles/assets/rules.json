@@ -1,4 +1,5 @@
 {
+  "councilEventPercent": 20,
   "research": {
     "requiredTechnology": 2000,
     "pointsPerMonth": 160,

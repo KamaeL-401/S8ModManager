@@ -4,6 +4,11 @@ inline bool back_held() {
   return (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0 || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0;
 }
 
+// 파벌도에서 연 일람의 탭 수. 일람 창(함수표 0x2686AF0)이 탭 줄(162DCE0)을 만들 때 options_set_tabs 가 한 번 쓰고 비운다.
+// 일파 장수 일람은 「관련」 탭만 남긴다. 원작의 다른 장수 일람에는 쓰이지 않는다.
+std::atomic<int> social_list_tab_limit{0};
+constexpr std::uintptr_t social_list_dialog_vtable = 0x2686AF0;
+
 struct NativeCanvas {
   void *outingLoading{};
   void hideOutingLoading() {
@@ -12,19 +17,30 @@ struct NativeCanvas {
       outingLoading = nullptr;
     }
   }
+  struct {
+    int actions[4]{}, result{}, quiet{};
+    bool open{}, covered{}, returning{}, can_replace{}, left_down{};
+  } advisor;
   enum class Transition { None, Prepared, Darkening, Revealing, Leaving };
   std::chrono::steady_clock::time_point leaving_since{}; // when the close (B) began
   struct Node {
     void *pane;
     int x, y, width, height, page, action;
-    bool text, empty_width{}, parallax{}, hidden{};
+    bool text, empty_width{}, parallax{}, hidden{}, cropped{};
   };
-  struct Image { void *atlas; void *resource; };
+  struct Image {
+    void *atlas;
+    void *resource;
+    float left = 0, top = 0, right = 1, bottom = 1;
+    bool cropped = false;
+  };
   struct AnimationLayer { int node; std::vector<int> frames; };
   struct Slider { NativeSlider control; int page; };
-  alignas(16) std::array<std::byte, 0x1D0> layout{};
+  // 원작 상관도의 닫기 함수가 부모 배치 +0x200에서 보조 메뉴를 읽는다.
+  alignas(16) std::array<std::byte, 0x208> layout{};
   std::array<std::uintptr_t, 0x290 / sizeof(void *)> methods{};
   std::vector<Image> images;
+  pungun_atlas::Batch atlas_pages;
   struct HitArea { int x, y, width, height, action; };
   std::vector<HitArea> hit_areas;
   std::vector<HitArea> moving_hits;
@@ -55,7 +71,7 @@ struct NativeCanvas {
   std::uint32_t group{};
   bool left_down{}, back_down{}, restore_shrine{}, number_open{};
   // 시작 화면 위에 얹는 덧그림: 초점을 가져가지 않고 입력도 받지 않는다.
-  bool passive{}, passive_shown{true}, replay_key_down{};
+  bool passive{}, passive_shown{true};
   // 우리 대화창 위에 얹는 덧그림(열기 3): 그 대화창의 매 프레임 갱신이 이 판을 돌린다.
   // 묶음은 층마다 하나다(입력 객체 +0x10*(층+1)). 대화창은 6층에서 자기 아래 층을 모두 흐리게 덮으므로,
   // 이 판은 그 위층의 묶음에 등록한다. 다른 판처럼 3층 묶음(입력 +0x40)에 넣으면 흐림 아래에 깔린다.
@@ -65,6 +81,9 @@ struct NativeCanvas {
   bool backdrop{};
   // 우리 대화창(일람표 등)이 화면 위에 떠 있었다: 닫히면 초점을 화면에 돌려준다.
   bool dialog_above{false};
+  bool keep_under_game_dialog{}, game_dialog_above{}, right_cancel_pending{};
+  // 게임 일람(상관도 일람, 명령 48)을 위에 띄웠다: 1 띄움, 2 초점이 그리로 감. 그동안 초점을 잃어도 화면을 닫지 않는다.
+  int game_list{};
   bool in_council{};
   // 검게 덮고 닫은 판: 다 밝아질 때까지 붙들고 있다가 놓는다.
   bool reveal_after_retire{};
@@ -122,6 +141,32 @@ void push_council_guard();
 void hide_council_menu_under_canvas(bool hidden);
 void leave_council_step_under_canvas(bool leave);
 void *council_guard = nullptr; // the state pushed by push_council_guard while it is on the stack
+// 새 게임 꿈 선택: 논리 일꾼 스레드가 이 가드가 빠지길 기다리며 잔다(opening_scene). 그때의 사건 실행기.
+void *opening_runner = nullptr;
+// 평정 입장(평정 대사 전, PlayerReady CouncilEntry)에는 명령 메뉴 배치가 아직 없다. 그때 여는 별도 화면(모드 5)은
+// 이 표식을 배치 대신 쓴다(같음 비교에만 쓰인다). 메뉴 숨김·진행 단추 떼기는 지난 평정의 묵은 포인터일 수 있어 건너뛴다.
+thread_local bool dispatching_council_entry = false;
+char council_entry_shrine = 0;
+// 그림 교체(0xAAC9F0)는 자원만 바꾼다. 그릴 때 0xAA8E20이 읽는 모서리 좌표는 판에 따로 있다.
+bool bind_canvas_image(void *pane, const NativeCanvas::Image &picture, void *resource, bool was_cropped) {
+  auto *table = native_field<std::uintptr_t *>(pane, 0);
+  void *drawable = reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(pane, 0, 0);
+  if (!drawable)
+    return false;
+  auto *methods = native_field<std::uintptr_t *>(drawable, 0);
+  reinterpret_cast<void (*)(void *, void *)>(methods[0x20 / 8])(drawable, resource);
+  if (picture.cropped || was_cropped) {
+    // 0xAFC2E0: 첫 그림 층의 왼위, 오른위, 왼아래, 오른아래. 일반 그림으로 돌아갈 때도 복원한다.
+    struct Point { float u, v; };
+    const Point corners[] = {{picture.left, picture.top}, {picture.right, picture.top},
+                             {picture.left, picture.bottom}, {picture.right, picture.bottom}};
+    const auto set_corner = reinterpret_cast<void (*)(void *, int, int, const Point *)>(table[0x50 / 8]);
+    for (int i = 0; i < 4; ++i)
+      set_corner(pane, 0, i, &corners[i]);
+  }
+  return true;
+}
+
 bool set_canvas_image(NativeCanvas &canvas, int node, int image, const char *animation_name = nullptr) {
   const auto &picture = canvas.images[image];
   void *resource = picture.resource;
@@ -137,13 +182,10 @@ bool set_canvas_image(NativeCanvas &canvas, int node, int image, const char *ani
     if (!resource)
       return false;
   }
-  void *pane = canvas.nodes[node].pane;
-  auto *table = native_field<std::uintptr_t *>(pane, 0);
-  void *drawable = reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(pane, 0, 0);
-  if (!drawable)
+  auto &slot = canvas.nodes[node];
+  if (!bind_canvas_image(slot.pane, picture, resource, slot.cropped))
     return false;
-  table = native_field<std::uintptr_t *>(drawable, 0);
-  reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, resource);
+  slot.cropped = picture.cropped;
   return true;
 }
 
@@ -160,12 +202,112 @@ extern "C" __declspec(dllexport) void S8ShowControlledMap(bool visible) {
   native_field<int>(layout, 0x2C) = visible ? 1080 : 1;
 }
 void show_game_cursor(bool show);
+void hide_ui_part(std::byte *group, int id);
+
+// SocialRecordDialog가 +0x200에 두는 SocialRecordSubMenu. 이 화면 소유의 인스턴스만
+// 명령을 바꾼다. 방문 가능 여부 등을 계산하는 원작 인물 판정에는 자문을 넘기지 않는다.
+bool open_advisor_menu(NativeCanvas &canvas, const int *args, bool duties) {
+  auto &state = canvas.advisor;
+  if (state.open || native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data())
+    return false;
+  const auto enable = reinterpret_cast<void (*)(void *, int, int)>(native_ui_module + 0x1D13860);
+  auto &menu = native_field<void *>(canvas.layout.data(), 0x200);
+  if (!menu) {
+    menu = allocate_widget(0x1F8);
+    if (!menu)
+      return false;
+    auto *vt = reinterpret_cast<std::uintptr_t *>(native_ui_module + 0x26DA7B0);
+    native_field<std::uintptr_t *>(menu, 0) = vt;
+    reinterpret_cast<int (*)(void *, int, int, void *)>(native_ui_module + 0x1C83F90)(
+        menu, 0, 0, canvas.layout.data());
+    auto *group = static_cast<std::byte *>(menu) + 0x140;
+    // 원작 상관도는 일반 목록과 별도 버튼 목록(+0x40)을 차례로 조회한다.
+    void *buttons[4]{};
+    for (int id = 2; id <= 5; ++id) {
+      auto &button = buttons[id - 2];
+      button = reinterpret_cast<void *(*)(void *, int)>(native_ui_module + 0x1D15440)(group, id);
+      if (!button)
+        button = reinterpret_cast<void *(*)(void *, int)>(native_ui_module + 0x1D15980)(group, id);
+      if (!button) {
+        log_background(L"파벌도 상관도 보조 메뉴 버튼 조회 실패");
+        reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1ED45C0)(canvas.layout.data() + 0x1F8);
+        return false;
+      }
+    }
+    // 업무 지정이 없는 기존 호출에서만 세 줄 틀을 두 줄로 줄인다.
+    auto *records = native_field<std::byte *>(group, 0);
+    const int width = native_field<int>(records, 12);
+    const int pitch = native_field<int>(records, 3 * 0x60 + 8) - native_field<int>(records, 2 * 0x60 + 8);
+    const int height = native_field<int>(records, 16) - (duties ? 0 : pitch);
+    void *frame = native_field<void *>(native_field<void *>(group, 8), 0);
+    reinterpret_cast<void (*)(void *, int, int, bool)>(native_ui_module + 0x1D161A0)(frame, width, height, true);
+    reinterpret_cast<void (*)(void *, int, int, int, int)>(vt[0x230 / 8])(menu, 0, 0, width, height);
+    hide_ui_part(group, 1);
+    for (int id = duties ? 5 : 4; id <= 5; ++id) {
+      enable(group, id, 0);
+      void *button = buttons[id - 2];
+      auto *methods = native_field<std::uintptr_t *>(button, 0);
+      reinterpret_cast<void (*)(void *, bool)>(methods[0x108 / 8])(button, false);
+    }
+    // 상관도 버튼(종류 14)은 일반 문구 설정 대상에서 빠져 있어 원작의 제목 설정을 호출한다.
+    for (int id = 2; id <= (duties ? 4 : 3); ++id) {
+      void *button = buttons[id - 2];
+      auto *methods = native_field<std::uintptr_t *>(button, 0);
+      reinterpret_cast<void (*)(void *, const wchar_t *)>(methods[0x298 / 8])(button, id == 2 ? L"해임" : id == 3 ? L"교체" : L"업무 지정");
+    }
+    enable(group, 2, 1);
+    if (duties) enable(group, 4, 1);
+
+    // 원작 인물 설명 콜백은 상관도 전용 인물 자료를 참조한다.
+    using Callback = std::function<void(void *)>;
+    static_assert(sizeof(Callback) == 0x40);
+    auto *hover = static_cast<std::byte *>(native_field<void *>(menu, 0x1E8));
+    Callback noHint = [](void *) {};
+    reinterpret_cast<void (*)(void *, Callback *)>(native_ui_module + 0x10830)(hover + 0x40, &noHint);
+    // 버튼 처리 중에 창을 닫지 않고, 다음 화면 갱신에서 결과를 한 번만 전달한다.
+    reinterpret_cast<void (*)(void *, Callback)>(native_ui_module + 0x1D15670)(group, [&state](void *button) {
+      if (state.open && button && !state.result) {
+        int id = native_field<int>(button, 0x88);
+        if (id == 2 || (id == 3 && state.can_replace) || id == 4)
+          state.result = state.actions[id == 4 ? 3 : id - 2];
+      }
+    });
+    // 원작처럼 입력 등록은 메뉴를 만들 때 한 번만 하고 화면을 닫을 때 뺀다.
+    reinterpret_cast<void (*)(void *)>(native_field<std::uintptr_t *>(menu, 0)[0x48 / 8])(menu);
+  }
+  auto *vt = native_field<std::uintptr_t *>(menu, 0);
+  enable(static_cast<std::byte *>(menu) + 0x140, 3, args[2]);
+  std::copy_n(args + 3, 3, state.actions);
+  state.actions[3] = duties ? args[6] : 0;
+  state.can_replace = args[2] != 0;
+  state.left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+  state.open = true;
+  reinterpret_cast<void (*)(void *, int, int)>(vt[0x90 / 8])(menu, args[0], args[1]);
+  reinterpret_cast<void (*)(void *, int)>(vt[0x108 / 8])(menu, 1);
+  reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D15BC0)(native_field<void *>(menu, 0xA0), 1);
+  reinterpret_cast<void (*)(void *, bool)>(vt[0x238 / 8])(menu, true);
+  log_background(L"파벌도 상관도 보조 메뉴 열림");
+  return true;
+}
+
 void retire_native_canvas() {
   auto &canvas = *native_canvas;
   if (canvas.retired != std::chrono::steady_clock::time_point{})
     return;
 
   void *layout = canvas.layout.data();
+  if (void *menu = native_field<void *>(layout, 0x200); menu && canvas.keep_under_game_dialog) {
+    auto *vt = native_field<std::uintptr_t *>(menu, 0);
+    if (canvas.advisor.open) {
+      canvas.advisor.open = false;
+      if (native_field<void *>(canvas_input(), 0x5C0) == menu)
+        reinterpret_cast<void (*)(void *)>(vt[0x240 / 8])(menu);
+      reinterpret_cast<void (*)(void *, int)>(vt[0x108 / 8])(menu, 0);
+      reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D15BC0)(native_field<void *>(menu, 0xA0), 0);
+    }
+    canvas.advisor.returning = false;
+    reinterpret_cast<void (*)(void *)>(vt[0x50 / 8])(menu);
+  }
   set_canvas_global_bar_hidden(canvas, false);
   title_rim_output.store(nullptr);
   clear_reform_ink();
@@ -337,6 +479,9 @@ void update_native_canvas(void *city_layout) {
     if (elapsed < std::chrono::milliseconds(500) ||
         (canvas.restore_shrine && elapsed < std::chrono::seconds(2)))
       return;
+    // 게임의 소유 항목 정리 함수가 그래픽 문맥을 받아 설명창과 메뉴를 함께 해제한다.
+    if (canvas.keep_under_game_dialog && native_field<void *>(canvas.layout.data(), 0x200))
+      reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1ED45C0)(canvas.layout.data() + 0x1F8);
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(canvas.layout.data());
     for (const auto &image : canvas.images) {
       if (--native_field<std::uint32_t>(image.atlas, 8) == 0) {
@@ -350,12 +495,128 @@ void update_native_canvas(void *city_layout) {
 
   if (canvas.number_open || canvas.backdrop)
     return;
+  // 파벌도에서 원작 종료 확인창으로 초점이 넘어가도 도시로 복귀하지 않는다.
+  // 다른 배치의 갱신에서 먼저 초점을 돌려받거나 창을 닫은 입력을 다시 읽지 않는다.
+  if (canvas.keep_under_game_dialog && canvas.transition != NativeCanvas::Transition::Leaving) {
+    if (city_layout != canvas.shrine)
+      return;
+    void *focus = native_field<void *>(canvas_input(), 0x5C0);
+    // 보조 메뉴를 닫은 뒤 도시 바탕(CityUILayoutRoot)이 초점을 가져갈 때가 있다. 원작 창이 아니므로
+    // 도시 명령판과 같이 보고 파벌도가 초점을 되찾게 한다.
+    if (focus && native_field<std::uintptr_t>(focus, 0) == native_ui_module + 0x25DEB90)
+      focus = canvas.shrine;
+    auto &advisor = canvas.advisor;
+    if (advisor.open || advisor.returning) {
+      void *layout = canvas.layout.data();
+      void *menu = native_field<void *>(layout, 0x200);
+      const bool left = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+      const bool held = back_held() || left || pad_pressed(true) || pad_pressed(false);
+      if (advisor.returning) {
+        // 닫은 입력이 풀리고 부모가 한 번 갱신될 때까지 도시와 파벌도 양쪽에 전달하지 않는다.
+        // 게임의 취소 판정이 뗀 뒤 한 프레임 늦게 들어올 수 있어 두 번 연속 조용할 때까지 기다린다.
+        if (held || reinterpret_cast<int (*)(int, int, int)>(native_ui_module + 0x17EDF60)(1, 1, 1) ||
+            reinterpret_cast<int (*)(int, int, int)>(native_ui_module + 0x17EDF60)(0, 1, 1)) {
+          advisor.quiet = 0;
+          return;
+        }
+        if (++advisor.quiet < 2)
+          return;
+        advisor.returning = false;
+        if (!focus || focus == canvas.shrine || focus == menu)
+          reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(layout, 0);
+        const int result = std::exchange(advisor.result, 0);
+        log_background(result == advisor.actions[0] ? L"파벌도 상관도 메뉴 해임" :
+                       result == advisor.actions[1] ? L"파벌도 상관도 메뉴 교체" :
+                       result == advisor.actions[3] ? L"파벌도 업무 지정" : L"파벌도 상관도 메뉴 취소");
+        dispatch_canvas_click(canvas.owner, result);
+        return;
+      }
+      auto *vt = native_field<std::uintptr_t *>(menu, 0);
+      if (focus && focus != menu && focus != layout && focus != canvas.shrine) {
+        advisor.covered = true;
+        return;
+      }
+      if (advisor.covered) {
+        if (held)
+          return;
+        advisor.covered = false;
+        if (focus != menu)
+          reinterpret_cast<void (*)(void *, bool)>(vt[0x238 / 8])(menu, false);
+        return;
+      }
+      // 메뉴 단추 누름이 원작 단추 처리까지 오지 않는다(12-18: 클릭은 메뉴 안에 떨어지나 0x1D15670 처리가 한 번도
+      // 불리지 않음). 우클릭처럼 왼쪽 단추를 뗄 때 우리가 원작 배치 기록의 단추 칸(2 해임, 3 교체, 4 업무 지정)과 맞춰 본다.
+      if (advisor.left_down && !left && !advisor.result) {
+        std::int64_t mx = -1, my = -1;
+        if (game_cursor(mx, my)) {
+          auto *records = native_field<std::byte *>(static_cast<std::byte *>(menu) + 0x140, 0);
+          const auto rx = mx - static_cast<std::int64_t>(native_field<float>(menu, 0x20));
+          const auto ry = my - static_cast<std::int64_t>(native_field<float>(menu, 0x24));
+          for (int id = 2; id <= (advisor.actions[3] ? 4 : 3); ++id) {
+            auto *record = records + id * 0x60;
+            const int x = native_field<int>(record, 4), y = native_field<int>(record, 8);
+            if (rx >= x && rx < x + native_field<int>(record, 12) && ry >= y && ry < y + native_field<int>(record, 16) &&
+                (id != 3 || advisor.can_replace))
+              advisor.result = advisor.actions[id == 4 ? 3 : id - 2];
+          }
+        }
+      }
+      advisor.left_down = left;
+      // 상관도와 같은 취소 판정. 초점 이동 자체는 취소가 아니다.
+      if (!advisor.result && (reinterpret_cast<int (*)(int, int, int)>(native_ui_module + 0x17EDF60)(1, 1, 1) ||
+                              back_held() || pad_pressed(true)))
+        advisor.result = advisor.actions[2];
+      if (!advisor.result)
+        return;
+      advisor.open = false;
+      advisor.returning = true;
+      advisor.quiet = 0;
+      // 원작(0x1C8F21F)처럼 누른 순간 닫는다. 메뉴는 입력에서 빼지 않는다: 빼면 입력 관리자가
+      // 초점을 이전 자리인 도시로 돌려 도시가 취소를 받는다.
+      reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1C922F0)(layout);
+      canvas.left_down = canvas.back_down = canvas.right_cancel_pending = false;
+      log_background(L"파벌도 상관도 메뉴 숨김");
+      return;
+    }
+    if (!native_ui_session.frames.empty()) {
+      canvas.dialog_above = true;
+      return;
+    }
+    // 상관도 일람의 열림·닫힘 판정은 아래의 공용 처리에 맡긴다.
+    if (canvas.game_list == 2 && focus == canvas.layout.data()) {
+      canvas.game_list = 0;
+      social_list_tab_limit.store(0, std::memory_order_release); // 창이 탭을 만들지 못하고 닫혀도 남기지 않는다
+      canvas.dialog_above = true;
+    }
+    if (!canvas.game_list && canvas.dialog_above)
+      canvas.game_dialog_above = true;
+    // 원작이 기존 초점을 먼저 비운 뒤 다음 갱신에 확인창을 올리는 경우도 기다린다.
+    if (!canvas.game_list && focus != canvas.layout.data() &&
+        (!canvas.game_dialog_above || (focus && focus != canvas.shrine))) {
+      if (!canvas.game_dialog_above)
+        log_background(L"파벌도 원작 창에 입력 양보");
+      canvas.game_dialog_above = true;
+      return;
+    }
+    if (!canvas.game_list && canvas.game_dialog_above) {
+      canvas.right_cancel_pending = false;
+      if (back_held() || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || pad_pressed(true) || pad_pressed(false))
+        return;
+      if (focus != canvas.layout.data())
+        reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(canvas.layout.data(), 0);
+      canvas.dialog_above = canvas.game_dialog_above = false;
+      canvas.left_down = canvas.back_down = false;
+      log_background(L"파벌도 원작 창 닫힘 후 입력 복귀");
+      return;
+    }
+  }
   if(auto map=map_view_output.load();map && map->done.load()){
     dispatch_mod_event(scripting::Event::Click,canvas.owner,-2);
     return;
   }
   if (auto map = map_view_output.load(); map && map->controller.place) {
     if(auto* instance=map->precipitation) {
+      ++map->weatherFrames;
       auto* handle=native_field<void*>(instance,0x10);
       if(handle && native_field<void*>(instance,0x28)==map.get() &&
          native_field<int>(instance,0x1c)==map->weatherEffect && native_field<int>(instance,0x18)) {
@@ -383,6 +644,9 @@ void update_native_canvas(void *city_layout) {
       } else {
         for(auto& view:map->rainViews)view.store(nullptr);
       }
+      if(map->weatherFrames==90 || map->weatherFrames==360)
+        log_background(L"전국도 원본 강수 그림 "+std::to_wstring(map->rainViews[0].load()!=nullptr)+
+            L" · 그리기 "+std::to_wstring(map->rainDraws.load())+L" · 지도 합성 "+std::to_wstring(map->rainFrames.load()));
     }
     if (map->controller.command) {
       const int change=map->controller.command(FareHudChange,0);
@@ -455,6 +719,18 @@ void update_native_canvas(void *city_layout) {
     return;
   } else if (canvas.transition != NativeCanvas::Transition::Leaving &&
              ((map && canvas.dialog_above) || native_field<void *>(canvas_input(), 0x5C0) != canvas.layout.data())) {
+    // 게임 일람이 떠 있다. 닫힘 알림이 없어 초점으로 본다: 초점이 일람으로 가면 2, 그 뒤 초점이 비거나
+    // 화면을 연 메뉴로 돌아가면 닫힌 것이다(일람 안의 상세 창 등 다른 곳이면 아직 열린 것으로 둔다).
+    if (canvas.game_list) {
+      void *focus = native_field<void *>(canvas_input(), 0x5C0);
+      if (canvas.game_list == 1 && focus && focus != canvas.shrine)
+        canvas.game_list = 2;
+      else if (canvas.game_list == 2 && (!focus || focus == canvas.shrine)) {
+        canvas.game_list = 0;
+        canvas.dialog_above = true;
+      }
+      return;
+    }
     // 우리 대화창(일람표 등)이 위에 뜨면 초점이 그리로 가지만 화면은 남긴다. 닫히면 단추를 뗀 뒤 초점을 돌려준다.
     if (!native_ui_session.frames.empty()) {
       canvas.dialog_above = true;
@@ -464,6 +740,8 @@ void update_native_canvas(void *city_layout) {
       if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
         return;
       canvas.dialog_above = false;
+      // 일람을 닫은 취소 단추가 아직 눌려 있으면 화면이 그것을 새 취소로 받아 닫히지 않게 한다.
+      canvas.back_down = back_held();
       reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(canvas.layout.data(), 0);
       return;
     }
@@ -476,6 +754,12 @@ void update_native_canvas(void *city_layout) {
     const int owner = canvas.owner;
     retire_native_canvas();
     dispatch_mod_event(scripting::Event::Closing, owner, -1);
+    return;
+  }
+  // 게임 일람이 닫히며 초점을 스스로 돌려주었다.
+  if (canvas.game_list == 2) {
+    canvas.game_list = 0;
+    canvas.back_down = back_held();
     return;
   }
   if (city_layout != canvas.shrine || canvas.transition == NativeCanvas::Transition::Prepared)
@@ -585,32 +869,8 @@ void update_native_canvas(void *city_layout) {
     }
   }
 
-  if (canvas.passive) {
-    if (!canvas.over_dialog && canvas.passive_shown && !canvas.nodes.empty() && canvas.nodes.front().action >= 0) {
-      DWORD pid{};
-      GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-      std::int64_t x{}, y{};
-      int hovered = -1;
-      if (pid == GetCurrentProcessId() && game_cursor(x, y)) {
-        for (const auto &node : canvas.nodes) {
-          if (!node.hidden && node.action >= 2 && x >= node.x && y >= node.y &&
-              x < node.x + node.width && y < node.y + node.height) {
-            hovered = node.action;
-            break;
-          }
-        }
-      }
-      if (hovered != std::exchange(canvas.hovered_action, hovered))
-        dispatch_mod_event(scripting::Event::Select, canvas.owner, hovered);
-      const bool down = pid == GetCurrentProcessId() && (GetAsyncKeyState(VK_F8) & 0x8000);
-      const bool pressed = down && !std::exchange(canvas.replay_key_down, down);
-      if (!down)
-        canvas.replay_key_down = false;
-      if (pressed)
-        dispatch_mod_event(scripting::Event::Click, canvas.owner, canvas.nodes.front().action);
-    }
+  if (canvas.passive)
     return;
-  }
   for (std::size_t index = 0; index < canvas.sliders.size(); ++index) {
     auto &slider = canvas.sliders[index];
     const bool shown = slider.page < 0 || slider.page == canvas.page || slider.page == canvas.overlay_page;
@@ -626,12 +886,25 @@ void update_native_canvas(void *city_layout) {
     return;
 
   const bool left = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-  const bool back = back_held();
+  const bool right = (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0;
+  const bool back = right || (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
   bool click = !left && canvas.left_down;
   bool cancel = back && !canvas.back_down;
   canvas.left_down = left;
   canvas.back_down = back;
   const bool pad = native_field<int>(canvas_input(), 0x550) == 1;
+  // 파벌도에서는 오른쪽 단추를 뗀 뒤 한 번만 닫는다. 누른 채로 도시나 다음 판에 넘기지 않는다.
+  if (canvas.keep_under_game_dialog) {
+    if (right) {
+      canvas.right_cancel_pending |= cancel;
+      canvas.left_down = false;
+      return;
+    }
+    if (std::exchange(canvas.right_cancel_pending, false)) {
+      cancel = true;
+      log_background(L"파벌도 우클릭 해제 후 뒤로 한 번 전달");
+    }
+  }
   cancel = cancel || pad_pressed(true);
   if (pad)
     click = pad_pressed(false);
@@ -745,6 +1018,56 @@ void reserve_canvas_nodes(void *layout) {
 // 전역 지방이라 외출을 막는지. 성문 메뉴를 만들 때 모드에 묻고(OutingBlockQuery), 마우스 올림·누름은 이 값을 쓴다.
 bool outing_blocked_by_campaign = false;
 
+// 상관도(SocialRecordDialog)의 일람 단추(1C91DB0, 장수 쪽)와 같게 정보 일람을 띄운다. 묶음(5838C0 이 583B60 에 풀어 넘김):
+// +0 장수 목록, +0x18·+0x58 콜백 둘(std::function), +0x9C 6, +0xA0 1, +0xA4 탭 묶음 0x9D(관련·관계·상황·개인·전법·특기),
+// +0xB8 1, +0xB9 1(상관도에서 연 일람). 583B60 은 목록을 베껴 창을 등록하고 곧바로 돌아온다.
+// 콜백 둘은 상관도처럼 비워 둔다: 둘째는 창이 열릴 때 줄마다 불렸다(12-18 기록), 닫힘 알림이 아니다.
+std::int64_t open_social_list(NativeCanvas &canvas, const std::uint16_t *ids, std::size_t count, bool valid) {
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!valid || count > 1000 || canvas.game_list == 2 || canvas.passive)
+    return -1;
+  if (!root)
+    return -8;
+  struct Node {
+    void *officer;
+    Node *next;
+  };
+  std::vector<Node> nodes;
+  for (std::size_t i = 0; i < count; ++i)
+    if (void *officer = ids[i] && ids[i] < 0x1450 ? native_field<void *>(root, 0x21BDF0 + std::size_t{ids[i]} * 8) : nullptr)
+      nodes.push_back({officer, nullptr});
+  if (nodes.empty())
+    return -1;
+  for (std::size_t i = 0; i + 1 < nodes.size(); ++i)
+    nodes[i].next = &nodes[i + 1];
+  std::array<std::uintptr_t, 2> list{native_ui_module + 0x2578A30, 0};
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x10D10)(list.data());
+  Node *first = nodes.data(), *end = nullptr;
+  reinterpret_cast<void (*)(void *, void *, void *)>(native_ui_module + 0x30340)(list.data(), &first, &end);
+  const auto handle = list[1];
+
+  struct alignas(16) Request {
+    void *list;
+    std::uint64_t unused[2];
+    std::function<void(void *)> first, second;
+    std::int32_t zero, six, one, tabs;
+    std::uint64_t a8, b0;
+    std::uint8_t b8, social, pad[2];
+    std::int32_t bc;
+  } request{list.data(), {}, {}, {}, 0, 6, 1, 0x9D, 0, 0, 1, 1, {}, 0};
+  static_assert(offsetof(Request, first) == 0x18 && offsetof(Request, second) == 0x58 && sizeof(std::function<void(void *)>) == 0x40);
+  static_assert(offsetof(Request, zero) == 0x98 && offsetof(Request, tabs) == 0xA4 && offsetof(Request, b8) == 0xB8 &&
+                offsetof(Request, bc) == 0xBC);
+  canvas.game_list = 1;
+  social_list_tab_limit.store(1, std::memory_order_release);
+  reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x5838C0)(
+      reinterpret_cast<void *(*)()>(native_ui_module + 0xD8F60)(), &request);
+  // 창이 목록을 베꼈다. 핸들이 그대로일 때만 지운다(officer_choice_services 의 같은 주의).
+  if (list[0] == native_ui_module + 0x2578A30 && list[1] && list[1] == handle)
+    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x10A20)(list.data());
+  return 0;
+}
+
 std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *data, std::uint32_t bytes) {
   if (!target || target > INT_MAX)
     return -1;
@@ -768,9 +1091,10 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
   }
   if (command == 0) {
     if ((data || bytes) && (!data || bytes != sizeof(int) || *static_cast<int *>(data) < 1 ||
-                            *static_cast<int *>(data) > 6))
+                            *static_cast<int *>(data) > 7))
       return -1;
-    const int mode = data ? *static_cast<int *>(data) : 0;
+    const int requested = data ? *static_cast<int *>(data) : 0;
+    const int mode = requested == 7 ? 1 : requested;
     const auto unavailable = [mode](const wchar_t *reason) -> std::int64_t {
       if (mode == 4 || mode == 5)
         log_background(std::wstring(L"평정 기법 화면 열기 실패: ") + reason);
@@ -784,6 +1108,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
 
     void *input = canvas_input();
     auto *shrine = mode == 4 || mode == 5 ? current_council_command_layout() : native_field<void *>(input, 0x5C0);
+    if (mode == 5 && !shrine && dispatching_council_entry)
+      shrine = &council_entry_shrine;
     auto *group = native_field<const std::uint32_t *>(input, 0x40);
     const auto shrine_class = mode == 2 ? title_menu_layout_class : 0x25E5250;
     if (!group)
@@ -796,6 +1122,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
 
     auto canvas = std::make_unique<NativeCanvas>();
     canvas->owner = static_cast<int>(target);
+    canvas->keep_under_game_dialog = requested == 7;
     canvas->shrine = shrine;
     // 5 = 평정 위 별도 화면: 1 처럼 숨겨 두었다가 RevealWithFade 로 검게 덮고 드러낸다.
     if (mode == 1 || mode == 5)
@@ -930,18 +1257,26 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
   }
 
   if (command == 1 || command == 10) {
-    if (!data || bytes < 56 || bytes > 16 * 1024 * 1024 || std::memcmp(data, "GT1G0600", 8) ||
+    // 무압축 4096x2048(32MiB)에 머리말(56바이트)이 붙은 꿈 선택 카드 묶음까지 받는다.
+    if (!data || bytes < 56 || bytes > 32 * 1024 * 1024 + 4096 || std::memcmp(data, "GT1G0600", 8) ||
         native_field<std::uint32_t>(data, 8) != bytes || native_field<std::uint32_t>(data, 16) != 1)
       return -1;
 
     struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
         native_ui_module + 0x271FA68, data, bytes, 0};
+    pungun_atlas::Scope source(canvas.atlas_pages,data,static_cast<UINT>(bytes));
     auto *atlas = reinterpret_cast<void *(*)(void *, void *, int, int)>(native_ui_module + 0x78E8D0)(
         *reinterpret_cast<void **>(native_ui_module + 0x2EA6880), &stream, 0, INT_MAX);
     if (!atlas)
       return -8;
+    NativeCanvas::Image loaded{atlas,nullptr};
+    if (auto *i=source.applied; i && i->pw) {
+      const auto &r=i->regions.front();
+      loaded={atlas,nullptr,float(r.u)/i->pw,float(r.v)/i->ph,
+              float(r.u+r.w)/i->pw,float(r.v+r.h)/i->ph,true};
+    }
     if (command == 10) {
-      canvas.images.push_back({atlas, nullptr});
+      canvas.images.push_back(loaded);
       return static_cast<std::int64_t>(canvas.images.size() - 1);
     }
     auto *context = native_field<void *>(native_field<void *>(layout, 0x98), 0x10);
@@ -949,9 +1284,36 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     sprintf_s(name, "s8_canvas_%zu", canvas.images.size());
     auto *resource = reinterpret_cast<void *(*)(void *, const char *, void *, int)>(native_ui_module + 0xAADB20)(
         context, name, static_cast<std::byte *>(atlas) + 0x28, 1);
-    canvas.images.push_back({atlas, resource});
+    loaded.resource=resource;
+    canvas.images.push_back(loaded);
     return resource ? static_cast<std::int64_t>(canvas.images.size() - 1) : -8;
   }
+
+  // 묶음 그림은 하나만 등록하고 각 영역의 좌표는 판에 연결할 때 적용한다.
+  if (command == 47) {
+    struct Region { int image; float left, top, right, bottom; };
+    if (!data || bytes != sizeof(Region))
+      return -1;
+    const auto region = *static_cast<const Region *>(data);
+    if (static_cast<std::size_t>(region.image) >= canvas.images.size() || region.left < 0 || region.top < 0 ||
+        region.right > 1 || region.bottom > 1 || region.left >= region.right || region.top >= region.bottom)
+      return -1;
+    const auto &source = canvas.images[region.image];
+    ++native_field<std::uint32_t>(source.atlas, 8); // 지울 때 그림마다 하나씩 줄인다
+    canvas.images.push_back({source.atlas, source.resource, region.left, region.top, region.right, region.bottom, true});
+    return static_cast<std::int64_t>(canvas.images.size() - 1);
+  }
+
+  if (command == 49) {
+    if (!canvas.keep_under_game_dialog || !data || (bytes != 6 * sizeof(int) && bytes != 7 * sizeof(int)))
+      return -1;
+    return open_advisor_menu(canvas, static_cast<const int *>(data), bytes == 7 * sizeof(int)) ? 0 : -1;
+  }
+
+  // 48 = 상관도 일람(InfoListDlgBaseFromSocialRecord<PersonData>)을 주어진 장수만으로 띄운다(장수 번호 u16 배열).
+  if (command == 48)
+    return open_social_list(canvas, static_cast<const std::uint16_t *>(data), bytes / sizeof(std::uint16_t),
+                            data && bytes && bytes % sizeof(std::uint16_t) == 0);
 
   if (command == 2 || command == 36) {
     struct Spec { int x, y, width, height, page, action, image, font, palette; };
@@ -983,12 +1345,9 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
           spec.width, spec.height, 0x475);
       if (!node)
         return -8;
-      auto *table = native_field<std::uintptr_t *>(node, 0);
-      void *drawable = reinterpret_cast<void *(*)(void *, int, int)>(table[0x88 / 8])(node, 0, 0);
-      if (!drawable)
+      const auto &picture = canvas.images[spec.image];
+      if (!bind_canvas_image(node, picture, picture.resource, false))
         return -8;
-      table = native_field<std::uintptr_t *>(drawable, 0);
-      reinterpret_cast<void (*)(void *, void *)>(table[0x20 / 8])(drawable, canvas.images[spec.image].resource);
     } else {
       auto *text = reinterpret_cast<const wchar_t *>(static_cast<const std::byte *>(data) + sizeof(Spec));
       const auto length = (bytes - sizeof(Spec)) / sizeof(wchar_t);
@@ -1005,7 +1364,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     }
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
         node, spec.page < 0 || spec.page == canvas.page);
-    canvas.nodes.push_back({node, spec.x, spec.y, spec.width, spec.height, spec.page, spec.action, spec.image < 0, false, command == 36});
+    canvas.nodes.push_back({node, spec.x, spec.y, spec.width, spec.height, spec.page, spec.action, spec.image < 0,
+                            false, command == 36, false, spec.image >= 0 && canvas.images[spec.image].cropped});
     return static_cast<std::int64_t>(canvas.nodes.size() - 1);
   }
 
@@ -1551,10 +1911,17 @@ void council_guard_update(void *self) {
   if (!count || native_field<void **>(manager, 0x20)[count - 1] != self)
     return;
   // Closing: the council gets its input back 30 ms after B, while the screen darkens and the canvas goes.
-  const bool closing = native_canvas && native_canvas->transition == NativeCanvas::Transition::Leaving &&
+  // 평정 입장 전 화면(새 게임 꿈 선택)은 뒤에 돌려줄 평정이 없다: 판이 다 거둬질 때까지 남아 그 뒤의 평정실을 늦춘다.
+  const bool closing = native_canvas && native_canvas->shrine != &council_entry_shrine &&
+                       native_canvas->transition == NativeCanvas::Transition::Leaving &&
                        std::chrono::steady_clock::now() - native_canvas->leaving_since >= std::chrono::milliseconds(15);
   if (!closing && native_canvas && native_canvas->retired == std::chrono::steady_clock::time_point{}) {
     release_stale_canvas(true);
+    if (native_canvas && native_canvas->shrine == &council_entry_shrine &&
+        native_canvas->retired == std::chrono::steady_clock::time_point{} &&
+        native_canvas->transition == NativeCanvas::Transition::Leaving &&
+        std::chrono::steady_clock::now() - native_canvas->leaving_since >= std::chrono::seconds(3))
+      retire_native_canvas(); // 화면이 끝내 어두워지지 않아도 멈춰 서지 않게
     if (native_canvas && native_canvas->retired == std::chrono::steady_clock::time_point{})
       return;
   }
@@ -1580,15 +1947,24 @@ void push_council_guard() {
 
   void *manager = state_manager();
   std::uint64_t forever = ~std::uint64_t{} >> 1;
-  alignas(16) std::array<void *, 8> no_callback{};
+  // 콜백은 std::function 모양(저장 칸 7개 + 구현 포인터). 일꾼이 기다리면 게임 사건 명령(0x1BC8130)과 같은 깨우기
+  // 콜백(함수표 0x26CE888, 실행기)을 단다: 가드가 빠질 때 일꾼의 대기 표시를 지우고 신호를 보낸다(0x13620).
+  alignas(16) std::array<void *, 8> callback{};
+  if (opening_runner) {
+    callback[0] = reinterpret_cast<void *>(native_ui_module + 0x26CE888);
+    callback[1] = opening_runner;
+    callback[7] = callback.data();
+  }
   reinterpret_cast<void (*)(void *, void *, void *, void *)>(native_ui_module + 0x5B3DD0)(
-      manager, nullptr, &forever, no_callback.data());
+      manager, nullptr, &forever, callback.data());
   const auto queued = native_field<std::size_t>(manager, 0x30);
   if (!queued)
     return;
   void *state = native_field<void *>(native_field<std::byte *>(manager, 0x40) + (queued - 1) * 16, 8);
   native_field<const std::uintptr_t *>(state, 0) = council_guard_methods.data() + 1;
   council_guard = state;
+  if (native_canvas && native_canvas->shrine == &council_entry_shrine)
+    return;
   hide_council_menu_under_canvas(true);
   leave_council_step_under_canvas(true);
 }

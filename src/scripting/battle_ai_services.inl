@@ -61,11 +61,15 @@ struct AiBattleMap {
   AiBattleRoutes guard_routes;
   battle_journal::plan::ThreatMap threats;
   std::array<int, 60> attack_priority{};
+  const AiBattleUnit *objective = nullptr;
+  bool objective_attempted = false;
+  bool objective_wait = false;
   int relief_cell = -1;
   const wchar_t *relief_reason = L"no_role";
   int relief_depth = 0;
   int defense_core = 0;
   int rally_cell = -1;
+  bool last_stand = false;
   // Only a per-target landing hint. Native attack ranks can arrive later.
   std::array<int,60> counter_cell_plus_one{};
   bool fire_attempted = false;
@@ -234,6 +238,9 @@ ui_detail::Hook ai_battle_think_hook{}, ai_battle_role_hook{}, ai_battle_sight_h
 ui_detail::Hook ai_battle_placement_hook{};
 bool ai_battle_hooks_ready = false, ai_battle_placement_ready = false;
 std::atomic<bool> ai_battle_sight_enabled{false}, ai_battle_tactics_enabled{false};
+bool battle_objectives_enabled() {
+  return ai_battle_tactics_enabled.load(std::memory_order_relaxed);
+}
 std::atomic<bool> ai_battle_placement_enabled{false};
 thread_local AiBattleMap *ai_battle_map = nullptr;
 game::NativePatchGroup ai_battle_arrival_patch{};
@@ -1007,13 +1014,16 @@ const AiBattleUnit *ai_direct_target(const AiBattleMap &map,const AiBattleUnit &
   return target;
 }
 
-bool ai_battle_attack_here(AiBattleMap &map, const AiBattleUnit &self, const wchar_t *why) {
-  if (!map.defender || map.attack_attempted || map.retry_move || self.stuck() ||
+bool ai_battle_attack_here(AiBattleMap &map, const AiBattleUnit &self, const wchar_t *why,
+                           const AiBattleUnit *required = nullptr) {
+  if ((!map.defender && !required) || map.attack_attempted || map.retry_move || self.stuck() ||
       !ai_battle_tactics_enabled.load(std::memory_order_relaxed)) return false;
   const int action = native_field<std::uint8_t>(map.brain, 0x4F0);
   if (action != 0 && action != 6) return false;
   int moving=0;
-  const auto *target=ai_direct_target(map,self,moving);
+  const auto *target=required ? required : ai_direct_target(map,self,moving);
+  if (required && (required->side == self.side || map.attack_priority[required->number - 1] <= 0 ||
+                   ai_battle_attack_list(map, required->object, 0x2A8) != 1)) return false;
   const int priority=target ? map.attack_priority[target->number-1] : 0;
   bool accepted = false;
   if (target && native_field<void *>(map.brain, 8) == self.object &&
@@ -1093,6 +1103,28 @@ std::uint64_t ai_battle_think(void *brain) {
     ~Scope() { ai_battle_map = previous; }
   } scope{std::exchange(ai_battle_map, &map)};
   const auto *actor = map.find(map.actor);
+  // 전투 식별자를 매 판단마다 지금 보이는 부대에 다시 대조한다. 지난 차례의 좌표를 따라가지 않는다.
+  if (map.automatic && !actor->stuck() && battle_objectives_enabled() && !battle_objectives.empty()) {
+    const auto identity = [](const AiBattleUnit &u) -> std::uint64_t {
+      const auto it = battle_unit_ids.find(u.object);
+      return it != battle_unit_ids.end() && it->second.first == u.model ? it->second.second : 0;
+    };
+    const auto own = identity(*actor);
+    for (const auto &goal : battle_objectives) {
+      if (goal.actor != own) continue;
+      for (std::size_t i = 0; i < map.unit_count; ++i) {
+        const auto &unit = map.units[i];
+        if (&unit == actor || !unit.soldiers || identity(unit) != goal.target) continue;
+        if (unit.side == actor->side && unit.morale > 35 &&
+            unit.soldiers * 10ull > 4ull * reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A860)(unit.object))
+          continue;
+        if (!unit.number || unit.number > map.attack_priority.size()) continue;
+        map.objective = &unit;
+        break;
+      }
+      if (map.objective) break;
+    }
+  }
   battle_journal::Observation observation(map,*actor,native_field<int>(map.root, 0x28));
   if (map.defender) {
     const int today=native_field<int>(map.root,0x28);
@@ -1173,6 +1205,20 @@ std::uint64_t ai_battle_think(void *brain) {
   if (plan_relief) ai_sync_relief(map,native_field<int>(map.root,0x28));
   else if (map.defender) ai_battle_relief_book = {};
   auto result = original(brain);
+  // 대기만 선택한 부대도 원작의 공격 후보와 이번 차례 이동표로 한 번 더 판단한다.
+  if (map.objective && !map.move_requested && !map.attack_attempted && !map.objective_attempted &&
+      native_field<std::uint8_t>(brain, 0x4F0) == 6 &&
+      !ai_battle_cell_burning(map, map.geometry->find(actor->position))) {
+    if (ai_battle_attack_here(map, *actor, L"memory_wait", map.objective))
+      result = 2;
+    else if (!map.attack_attempted) {
+      map.objective_wait = true;
+      const auto sent = ai_battle_move(static_cast<std::byte *>(brain) + 0xB8, &actor->position);
+      map.objective_wait = false;
+      if (native_field<std::uint8_t>(brain, 0x4F0) == 2) result = 2;
+      else if (static_cast<std::uint8_t>(sent) && native_field<std::uint8_t>(brain, 0x4F0) == 1) result = 1;
+    }
+  }
   // PK can skip its movement callback for a waiting unit. Try one
   // evacuation before a direct attack or ordinary regroup. Never replace
   // an accepted attack or a move already submitted to the game.
@@ -2672,7 +2718,40 @@ int ai_return_step(const AiBattleMap &map,const AiBattleUnit &self,int day,int p
   return best;
 }
 
-struct AiRallySlot { int cell=-1, anchor=0, cost=0; };
+// rear: 성 뒤 칸을 빼서 남은 자리가 없다(최후의 저항으로 넘긴다).
+struct AiRallySlot { int cell=-1, anchor=0, cost=0; bool rear=false; };
+
+// 성은 대개 전장 가장자리(한 면) 또는 모서리(두 면)에 붙어 있다. 성에서 그 방향 전장 길이의 4분의 1 안에 있는
+// 면을 「가까운 면」으로 본다. 둘 다 아니면 가장 가까운 면 하나만 쓴다. 가까운 면 모두에 성보다 가깝거나 같고
+// 한 면이라도 더 가까운 칸을 성 뒤로 본다.
+// 직선 방향이나 걸음 수로 재면 배로 상륙하는 샛길 쪽을 성 뒤로 잘못 봤다(12-17 지적).
+// 12-17 시험: 재집결이 성 뒤 아군 곁 칸을 골라 양임이 성 뒤 28,0 으로 가 혼자 남았다.
+bool ai_battle_behind_guard(const AiBattleMap &map,const AiBattleRegion &guard,AiBattlePoint at) {
+  const int width=map.geometry->source.width, height=map.geometry->source.height;
+  const auto &c=guard.center;
+  const int gap_x=std::min(c.x,width-1-c.x), gap_y=std::min(c.y,height-1-c.y);
+  bool use_x=gap_x*4<=width, use_y=gap_y*4<=height;
+  if (!use_x && !use_y) (gap_x*height<=gap_y*width ? use_x : use_y)=true;  // 길이에 비례해 더 가까운 면
+  const int dx=c.x<=width-1-c.x ? c.x-at.x : at.x-c.x;   // 양수면 성보다 그 가로 면에 가깝다
+  const int dy=c.y<=height-1-c.y ? c.y-at.y : at.y-c.y;  // 양수면 성보다 그 세로 면에 가깝다
+  if ((use_x && dx<0) || (use_y && dy<0)) return false;
+  return (use_x && dx>0) || (use_y && dy>0);
+}
+
+// 최후의 저항 목표: 성 요격 구역 안에서 두 차례 안에 닿는 적 가운데 성에 가장 가까운 적, 같으면 약한 적.
+const AiBattleUnit *ai_battle_last_stand_target(AiBattleMap &map,const AiBattleUnit &self,const AiBattleRegion &guard) {
+  const AiBattleUnit *best=nullptr;
+  int best_depth=INT32_MAX;
+  const auto &routes=map.unit_routes(self);
+  for (std::size_t j=0;j<map.unit_count;++j) {
+    const auto &e=map.units[j];
+    if (e.side==self.side || !e.soldiers || !e.object) continue;
+    const int depth=map.approach(map.guard_routes,e.position,true);
+    if (depth>guard.intercept_radius || map.approach(routes,e.position)>self.movement*2) continue;
+    if (!best || depth<best_depth || (depth==best_depth && e.strength<best->strength)) {best=&e; best_depth=depth;}
+  }
+  return best;
+}
 
 AiRallySlot ai_rally_slot(const AiBattleMap &map,const AiBattleUnit &self,const AiBattleRegion &guard,
                           int day,int planned,int retired,int depth,bool regroup) {
@@ -2690,6 +2769,7 @@ AiRallySlot ai_rally_slot(const AiBattleMap &map,const AiBattleUnit &self,const 
   board.keep_confirmed_positions();
   const auto before=plan::commander_risk(board,self.position,self.strength);
   AiRallySlot best{};
+  bool rear=false;
   std::tuple<int,int,int,int,int,int> rank{};
   for (int i=0;i<static_cast<int>(geo.cells.size());++i) {
     const auto at=geo.cells[i].point;
@@ -2710,10 +2790,12 @@ AiRallySlot ai_rally_slot(const AiBattleMap &map,const AiBattleUnit &self,const 
     const int anchor=ai_support_anchor(map,self,guard,day,at);
     if (i==planned && anchor && retired<0) return {};
     if (!anchor && retired<0) continue;
+    if (ai_battle_behind_guard(map,guard,at)) {rear=true; continue;}
     const auto score=std::tuple{regroup && !anchor ? 1:0,i==planned ? 0:1,anchor ? 0:1,
                                 crowd.now.neighbors,std::abs(depth-d),cost};
     if (best.cell<0 || score<rank) {best={i,anchor,cost}; rank=score;}
   }
+  best.rear=best.cell<0 && rear;
   return best;
 }
 
@@ -3041,7 +3123,7 @@ bool ai_battle_front(AiBattleMap &map, const AiBattleUnit &self, const AiBattleR
       battle_journal::record(L"rally_plan",[&](auto &o) {
         o << L" unit=" << +self.number << L" day=" << day << L" stale=" << stalled
           << L" old=" << (stalled ? ticket.released : -1) << L" planned=" << planned
-          << L" cell=" << slot.cell << L" anchor=" << slot.anchor << L" cost=" << slot.cost;
+          << L" cell=" << slot.cell << L" anchor=" << slot.anchor << L" cost=" << slot.cost << L" rear=" << slot.rear;
         if (slot.cell>=0) o << L" to=" << cells[slot.cell].point.x << L',' << cells[slot.cell].point.y;
       });
     if (slot.cell>=0) {
@@ -3053,6 +3135,13 @@ bool ai_battle_front(AiBattleMap &map, const AiBattleUnit &self, const AiBattleR
       detail=L"근거리 전선";
       ticket={};
       return true;
+    }
+    // 재집결할 곳이 성 뒤뿐이면 물러서지 않고 성 주변 적을 친다(호출한 쪽이 최후의 저항으로 처리).
+    // 오늘 받은 길목 자리가 있으면 그 자리가 먼저다(아래에서 그 칸으로 간다).
+    if (slot.rear && !assigned) {
+      ticket={};
+      map.last_stand=true;
+      return false;
     }
     if (stalled && assigned && !battle_journal::plan::same(self.position,cells[planned].point)) {
       owners[planned]=0;
@@ -3464,6 +3553,7 @@ std::uint64_t ai_battle_role(void *context) {
   role.can_cover = false;
   map->defense_core = 0;
   map->rally_cell = -1;
+  map->last_stand = false;
   map->counter_cell_plus_one={};
   if (role.cover_day != native_field<int>(map->root, 0x28))
     role.covered = role.covered_model = nullptr;
@@ -4201,6 +4291,15 @@ std::uint64_t ai_battle_role(void *context) {
     role.front_center = center;
     role.fronting = true;
     map->joining = ai_battle_inner_line && ai_battle_distance(self.position, front) != 0;
+  } else if (const AiBattleUnit *last = map->last_stand ? ai_battle_last_stand_target(*map, self, *guard) : nullptr) {
+    // 최후의 저항: 재집결 자리가 성 뒤뿐이다. 물러서지 않고 성 요격 구역 안의 적을 전력 비교 없이 친다.
+    reinterpret_cast<std::uint64_t (*)(void *, void *)>(native_ui_module + 0x1496DE0)(context, last->object);
+    log_trait(L"전장 최후 저항 부대 " + std::to_wstring(self.number) + L" " + std::to_wstring(turn) + L"일 목표 " +
+              std::to_wstring(last->number) + L" 좌표 " + ai_battle_xy(last->position));
+    role.target = last->object;
+    role.destination = last->position;
+    role.breakthrough = false;
+    role.fronting = false;
   } else if (role.target || role.fronting || mobile) {
     role.hold = tactics;
     reinterpret_cast<std::uint64_t (*)(void *, void *)>(native_ui_module + 0x1496EB0)(context, guard->building);
@@ -4495,6 +4594,54 @@ std::uint64_t ai_battle_move(void *mover, const AiBattlePoint *destination) {
   if (escaping) return forward(destination);
   if (map && map->retry_move && !tactics)
     return 0;
+  if (moving_actor && map->objective && !map->objective_attempted && !map->move_requested &&
+      !map->retry_move && !map->attack_attempted) {
+    const auto &self = *moving_actor;
+    const auto &goal = *map->objective;
+    const auto action = native_field<std::uint8_t>(map->brain,0x4F0);
+    const bool aid = self.side == goal.side;
+    if (action == 0 || action == 6) {
+      map->objective_attempted = true;
+      if (!aid && ai_battle_attack_here(*map,self,L"memory_before_move",&goal))
+        return denied(L"attack_selected");
+      // 원작이 고른 이동 후 공격 칸은 그대로 전달한다.
+      if (!aid && !map->objective_wait && map->attack_priority[goal.number-1] > 0 &&
+          ai_battle_attack_list(*map,goal.object,0x2C0) == 1) {
+        map->move_requested = true;
+        return forward(destination);
+      }
+      const auto &geo = *map->geometry;
+      const auto table = ai_battle_move_table(map->root,self.object);
+      if (!map->attack_attempted && table.entries && table.width == geo.source.width &&
+          table.height == geo.source.height && (!aid || ai_battle_distance(self.position,goal.position) > 2)) {
+        const auto route = map->trace(self,goal.position,INT32_MAX);
+        const auto board = ai_battle_spacing_board(*map,self,native_field<int>(map->root,0x28));
+        int best = -1, remaining = route.value(geo.find(self.position),false);
+        for (int i=0; i<geo.source.count; ++i) {
+          const auto at = geo.cells[i].point;
+          const int cost = route.value(i,false);
+          if (cost >= remaining || table.reach(at) <= 0 || native_field<void *>(geo.source.tile(i),0x18) ||
+              ai_battle_cell_burning(*map,i) || !ai_defense_step(*map,self,at) ||
+              (i < static_cast<int>(map->front_owner.size()) && map->front_owner[i] && map->front_owner[i]!=self.number) ||
+              (map->defender && (ai_battle_relief_book.reserved(i,self.number) || plan::crowd_at(board,at).conflict)))
+            continue;
+          best = i;
+          remaining = cost;
+        }
+        if (best >= 0) {
+          map->move_requested = true;
+          const auto cell = geo.cells[best].point;
+          const auto result = forward(&cell);
+          battle_journal::record(L"memory_move",[&](auto &o) {
+            o << L" actor=" << +self.number << L" target=" << +goal.number << L" aid=" << aid
+              << L" requested=" << cell.x << L',' << cell.y << L" accepted=" << +static_cast<std::uint8_t>(result);
+          });
+          return result;
+        }
+      }
+    }
+  }
+  if (map && map->objective_wait) return 0;
   if (destination && map && map->defender && mover == static_cast<std::byte *>(map->brain) + 0xB8 && tactics) {
     const auto &self = *map->find(map->actor);
     const auto &role = ai_battle_roles[self.number - 1];
@@ -5012,7 +5159,8 @@ void ai_battle_rank(void *evaluation, void *target) {
   // 기병 추격 목표는 옆에 다른 적이 있어도 먼저 친다.
   if (const auto &role = ai_battle_roles[self->number - 1]; role.unit == self->object && role.chase == enemy->object)
     priority += 1000000;
-  if (map->defender && enemy->number && enemy->number <= map->attack_priority.size())
+  if (map->objective == enemy) priority += 10000000;
+  if ((map->defender || map->objective == enemy) && enemy->number && enemy->number <= map->attack_priority.size())
     map->attack_priority[enemy->number - 1] = static_cast<int>(std::min<std::int64_t>(priority, INT32_MAX));
   if (battle_journal::decision) {
     const auto &r = ai_battle_roles[self->number - 1];
@@ -5146,6 +5294,7 @@ bool set_ai_battle_sight(bool enabled) {
 }
 
 bool set_ai_battle_tactics(bool enabled) {
+  if (!enabled) battle_objectives.clear();
   if (enabled && !ai_ensure_battle_hooks())
     return false;
   if (ai_battle_tactics_enabled.exchange(enabled, std::memory_order_relaxed) != enabled)

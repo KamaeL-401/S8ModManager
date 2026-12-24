@@ -115,22 +115,22 @@ public sealed partial class TitleMod
     // 첫 장수가 맺을 자리가 없으면 고를 수 없다. 친목 주선은 자리를 쓰지 않는다.
     private static string? FirstRefusal(Officer officer, OfficerRelation kind) =>
         kind == OfficerRelation.None || officer.FreeRelationSlots(kind) > 0 ? null
-        : kind == OfficerRelation.Spouse ? "배우자 자리가 없습니다" : "의형제 자리가 없습니다";
+        : kind == OfficerRelation.Spouse ? "배우자 자리 없음" : "의형제 자리 없음";
 
     private static string? PairRefusal(Officer first, Officer second, OfficerRelation kind)
     {
         if (kind == OfficerRelation.None)
             return first.Stage(second) == IntimacyStage.Devotion ? "두 사람은 이미 경애하는 사이입니다" : null;
         if (first.Relation(second) is not OfficerRelation.None and var current)
-            return $"이미 {RelationName(current)} 관계입니다";
+            return $"이미 {RelationName(current)} 관계";
         if (kind == OfficerRelation.Spouse && first.IsFemale == second.IsFemale)
-            return "이성이어야 합니다";
+            return "같은 성별";
         if (FirstRefusal(second, kind) is { } full)
             return full;
         // 같은 무리면 이미 의형제 관계다. 둘 다 의형제가 있으면 서로 다른 무리라 게임이 합쳐 주지 않는다.
         if (kind == OfficerRelation.SwornSibling && first.RelationCount(kind) > 0 && second.RelationCount(kind) > 0)
-            return "이미 다른 의형제 무리에 있습니다";
-        return first.Stage(second) == IntimacyStage.Devotion ? null : "두 사람의 친밀이 경애가 아닙니다";
+            return "서로 다른 의형제 무리";
+        return first.Stage(second) == IntimacyStage.Devotion ? null : "친밀이 경애 미만";
     }
 
     // PlayerReady(게임 작업 안)에서 부른다. 고른 종류가 있으면 첫 장수 → 둘째 장수 → 대사 →
@@ -172,9 +172,11 @@ public sealed partial class TitleMod
                 foreach (var line in lines)
                     EventEffects.Say(World, line.LeftSpeaks ? line.Left : line.Right, line.Text);
             // 묻는 동안 바뀌었을 수 있어 다시 본다. 맺기는 게임의 알림·연출과 함께 한다.
-            string? refusal = PairRefusal(first, second, kind);
-            if (refusal is not null || !first.Bond(second, kind, presented: true))
-                EventEffects.Say(World, self.Id, (refusal ?? "두 사람을 맺어 줄 수 없었습니다") + ".");
+            string? refusal = FirstRefusal(first, kind) ?? PairRefusal(first, second, kind);
+            if (refusal is not null)
+                EventEffects.Say(World, self.Id, $"두 사람을 맺어 줄 수 없습니다.\n사유  {refusal}");
+            else if (!first.Bond(second, kind, presented: true))
+                EventEffects.Say(World, self.Id, $"조건은 충족했으나 {RelationName(kind)} 관계가 맺어지지 않았습니다.");
             else
                 AddDeed($"{a}와(과) {b}를 {relation}(으)로 맺어 주었다", x);
         });
@@ -270,23 +272,52 @@ public sealed partial class TitleMod
     // 있는 장수만 싣는다. 후보가 없으면 알리고, 고르지 않으면 null.
     private Officer? ChooseMatchmakingOfficer(OfficerRelation kind, List<Officer> locals, ushort self, Officer? first)
     {
-        // 주인공의 의형제는 결연 후보에서 뺀다. 주인공이 교류로 의형제를 맺을 때와 같고, 주인공 쪽에서 보기에도 맞다.
+        if (locals.Count < 2)
+        {
+            World.Notify("이 도시에는 주인공 외에 주선할 장수가 두 명 이상 있어야 합니다.");
+            return null;
+        }
         var me = World.Officer(self);
-        var pool = kind == OfficerRelation.SwornSibling
-            ? locals.Where(officer => officer.Relation(me) != OfficerRelation.SwornSibling).ToList()
-            : locals;
-        var candidates = first is { } a
-            ? pool.Where(officer => officer != a && PairRefusal(a, officer, kind) is null).ToList()
-            : kind == OfficerRelation.None
-                ? pool.Where(officer => pool.Any(other => other != officer && PairRefusal(officer, other, kind) is null)).ToList()
-                : pool.Where(officer => FirstRefusal(officer, kind) is null).ToList();
+        var candidates = new List<Officer>();
+        var reasons = new Dictionary<string, int>();
+        foreach (var officer in locals)
+        {
+            if (first is { } selected && officer == selected)
+                continue;
+            // 한 장수는 처음 걸린 사유에만 센다.
+            string? reason;
+            if (kind == OfficerRelation.SwornSibling && officer.Relation(me) == OfficerRelation.SwornSibling)
+                reason = "주인공의 의형제";
+            else if (kind == OfficerRelation.None)
+            {
+                if (first is { } friend
+                    ? PairRefusal(friend, officer, kind) is null
+                    : locals.Any(other => other != officer && PairRefusal(officer, other, kind) is null))
+                    candidates.Add(officer);
+                continue;
+            }
+            else
+                reason = first is { } partner ? PairRefusal(partner, officer, kind) : FirstRefusal(officer, kind);
+
+            if (reason is null)
+                candidates.Add(officer);
+            else
+                reasons[reason] = reasons.GetValueOrDefault(reason) + 1;
+        }
         if (candidates.Count == 0)
         {
-            World.Notify(first is { } b
-                ? kind == OfficerRelation.None
-                    ? $"{OfficerName(b)}와(과) 친목을 주선할 장수가 없습니다.\n친밀이 아직 경애가 아닌 장수여야 합니다."
-                    : $"{OfficerName(b)}와(과) 맺을 수 있는 장수가 없습니다.\n친밀이 경애이고 자리가 남은 장수여야 합니다."
-                : "이 도시에는 맺어 줄 수 있는 장수가 없습니다.");
+            if (kind == OfficerRelation.None)
+            {
+                World.Notify(first is { } friend
+                    ? $"{OfficerName(friend)}의 친밀은 다른 장수 모두와 이미 경애입니다."
+                    : "이 도시의 주선 대상 장수들은 서로 이미 경애하는 사이입니다.");
+                return null;
+            }
+            string title = first is { } b
+                ? $"{OfficerName(b)}의 {RelationName(kind)} 후보가 없습니다."
+                : $"이 도시에 {RelationName(kind)} 후보가 없습니다.";
+            var counts = reasons.Select(pair => $"{pair.Key} {pair.Value}명");
+            World.Notify(title + "\n" + string.Join("\n", counts.Chunk(2).Select(row => string.Join(" · ", row))));
             return null;
         }
         int? id = DialogComponent.ChooseOfficer(candidates.Select(officer => officer.Id).ToArray(), first?.Id ?? self,

@@ -138,7 +138,11 @@ public abstract class ScriptMod : IScriptModule
         UiScene.Dispatching = this;
         try
         {
-            DispatchCore(kind, owner, value);
+            // 세션 시작 중에도 구독이 바뀐다. 갱신 후 계산 요청은 해당 처리기로만 보낸다.
+            var world = World;
+            world.RefreshSession();
+            if (!world.DispatchRequest(kind, owner, value))
+                DispatchCore(kind, owner, value);
         }
         finally
         {
@@ -148,7 +152,6 @@ public abstract class ScriptMod : IScriptModule
 
     private void DispatchCore(ScriptEvent kind, int owner, int value)
     {
-        World.RefreshSession();
         if (kind == ScriptEvent.ChronicleEventRun && World.Events.DispatchChronicleRun(owner, value != 0))
             return;
         if (kind == ScriptEvent.NumberInput && owner < 0 && windowNumbers.Remove(-owner, out var number))
@@ -156,7 +159,7 @@ public abstract class ScriptMod : IScriptModule
             number(value >= 0, value);
             return;
         }
-        if (World.DispatchActivity(kind, owner, value) || Application.Dispatch(kind, owner, value)
+        if (World.DispatchNotification(kind, owner, value) || Application.Dispatch(kind, owner, value)
             || World.Events.DispatchUi(kind, owner, value))
             return;
 

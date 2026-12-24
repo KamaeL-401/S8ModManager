@@ -321,7 +321,7 @@ public sealed partial class TitleMod
             var node = reformNodes[index];
             if (node.Art is null || !textures.Exists(glowPath))
                 continue;
-            view.ParallaxImage(view.LoadImage(textures.Read(glowPath)), Wx(node.Position[0]) + 17 - UniqueGlowSize / 2,
+            view.ParallaxImage(view.LoadImage(textures.Screen(glowPath)), Wx(node.Position[0]) + 17 - UniqueGlowSize / 2,
                 node.Position[1] + 17 - UniqueGlowSize / 2, UniqueGlowSize, UniqueGlowSize);
         }
         // 표식은 먹 앞선이 닿을 때 나타난다. 열린 기법은 그 뒤에 꽃이 핀다.
@@ -343,13 +343,13 @@ public sealed partial class TitleMod
                 AddAvailableReform(view, index, arrival);
         }
         ProbeSchemeBattle("기법 나무 그림 배치");
-        int hit = view.LoadImage(textures.Read(Path.Combine(folder, "hit.g1t")));
+        int hit = view.LoadImage(textures.Screen(Path.Combine(folder, "hit.g1t")));
         var glowSize = Grown(0, 0, 48, 48);
         reformGlow = view.ParallaxImage(hit, 0, 0, glowSize.W, glowSize.H, page: 0);
         view.SetVisible(reformGlow, false);
         string role = reformAction == "개방 가능" ? "ruler" : "governor";
         reformUnlockImages = new[] { "active", "hover", "down" }.Select(face =>
-            view.LoadImage(textures.Read(Path.Combine(folder, $"unlock-{role}-{face}.g1t")))).ToArray();
+            view.LoadImage(textures.Screen(Path.Combine(folder, $"unlock-{role}-{face}.g1t")))).ToArray();
         reformUnlockButton = view.ParallaxImage(reformUnlockImages[0], 0, 0, 130, 40, 0, reformNodes.Length + 5);
         view.SetVisible(reformUnlockButton, false);
         reformShowingDetail = -1;
@@ -366,14 +366,14 @@ public sealed partial class TitleMod
             reformEffectLines[line] = view.Text(" ", 1697, 400, 210, 24, 15);
             view.SetVisible(reformEffectLines[line], false);
         }
-        int headingInk = view.LoadImage(textures.Read(Path.Combine(folder, "heading-ink.g1t")));
+        int headingInk = view.LoadImage(textures.Screen(Path.Combine(folder, "heading-ink.g1t")));
         // 왼쪽 위 제목은 게임의 제목 칸에 「기법」 붓글씨를 얹는다(평정 화면에는 제목이 없어 올려 달라고 한다).
         string caption = Path.Combine(Context.ModDirectory, "assets", "textures", "technique-caption.g1t");
         if (textures.Exists(caption))
             World.SetHeaderCaption(textures.Read(caption), raise: true);
         if (force.HasValue)
         {
-            int seal = view.LoadImage(textures.Read(Path.Combine(folder, "book-seal.g1t")));
+            int seal = view.LoadImage(textures.Screen(Path.Combine(folder, "book-seal.g1t")));
             // 개방서 판: 공방 연구가 네 자리/네 자리가 되어도 먹 안에 들도록 넉넉히 둔다.
             // 글자 묶음(가장 긴 줄 「공방 연구  1000/1000」 폭)과 도장을 한 덩어리로 판 가운데(972)에 놓는다.
             // 글자 폭은 화면에서 잰 값: 「기법 개방서」(21) 102, 「공방 연구  」(14) 79 + 숫자·빗금 한 자 6.7.
@@ -390,10 +390,10 @@ public sealed partial class TitleMod
             PlaceBookCount(view, reformStock.Books);
         }
         reformHelpOpen = false;
-        reformGuide = view.Image(view.LoadImage(textures.Read(Path.Combine(folder, "reform-guide.g1t"))), 1660, 124, 260, 342);
+        reformGuide = view.Image(view.LoadImage(textures.Screen(Path.Combine(folder, "reform-guide.g1t"))), 1660, 124, 260, 342);
         view.SetVisible(reformGuide, false);
         reformAcademyOpen = false;
-        reformInfo = view.Image(view.LoadImage(textures.Read(Path.Combine(folder, "reform-info.g1t"))), 1660, 124, 260, 342);
+        reformInfo = view.Image(view.LoadImage(textures.Screen(Path.Combine(folder, "reform-info.g1t"))), 1660, 124, 260, 342);
         view.SetVisible(reformInfo, false);
         // 창 그림(512 정사각을 260×342 로 보인다)의 제목 칸 붉은 막대 오른쪽, 구분선(화면 198) 아래.
         reformInfoLines = new[] { view.Text("기법 정보", 1700, 148, 200, 34, 24) }
@@ -616,7 +616,7 @@ public sealed partial class TitleMod
         try
         {
             view.OpenPassive();
-            int logo = view.LoadImage(textures.Read(Asset("title-start-logo.g1t")));
+            int logo = view.LoadImage(textures.Screen(Asset("title-start-logo.g1t")));
             view.Image(logo, 1920 - StartLogoRightMargin - StartLogoWidth, 1080 - StartLogoBottomMargin - StartLogoHeight,
                 StartLogoWidth, StartLogoHeight);
             startLogoCanvas = view;
@@ -719,6 +719,7 @@ public sealed partial class TitleMod
                         }
                         view.SetVisible(reformUnlockButton, false);
                         SaveResearch(after);
+                        CouncilOrders.Report(CouncilOrder.Technique);
                         if (reformGlowFrames is { } glowFrames)
                             view.SetImage(reformGlow, glowFrames[0]);
                         view.SetVisible(reformGlow, false);
@@ -817,7 +818,7 @@ public sealed partial class TitleMod
                             view.SetVisible(label, true);
                         else
                         {
-                            int art = view.LoadImage(textures.Read(ReformArt(active ? "label" : "label-inactive", i)));
+                            int art = view.LoadImage(textures.Screen(ReformArt(active ? "label" : "label-inactive", i)));
                             reformLabels[state] = view.ParallaxImage(art, Wx(item.Position[0])-75+item.LabelShift, item.Position[1]-7, 64, 48);
                         }
                         foreach (string key in item.Requires)
@@ -835,7 +836,7 @@ public sealed partial class TitleMod
                         else
                         {
                             var spot = links[require];
-                            int art = view.LoadImage(textures.Read(Path.Combine(Context.ModDirectory, "reform-bloom", $"link-{i:00}-{require}.g1t")));
+                            int art = view.LoadImage(textures.Screen(Path.Combine(Context.ModDirectory, "reform-bloom", $"link-{i:00}-{require}.g1t")));
                             reformLinks[(i, require)] = view.ParallaxImage(art, Wx(spot[0]), spot[1], Wx(spot[0] + spot[2]) - Wx(spot[0]), spot[3]);
                         }
                         return true;
@@ -869,9 +870,9 @@ public sealed partial class TitleMod
                     view.SetPosition(reformPanelBody, ReformPanel[0], ReformPanel[1] + drop);
                     view.SetPosition(reformDetail, 1624, 64 + drop);
                     ShowReformFacility(view, node.Key, drop);
-                    // hid.dll 신병종(17~20) 효과는 hid.dll 신병종이 켜져 있을 때만 보인다(없으면 걸리지 않으므로).
+                    // 편제에 쓸 수 있는 병종만 해금 효과에 표시한다.
                     var effects = (techniqueBalance.Techniques.GetValueOrDefault(node.Key)?.Effects ?? [])
-                        .Where(effect => hidSoldierTypes || effect.Kind != TechniqueEffectKind.SoldierType ||
+                        .Where(effect => sharedSoldierTypes || effect.Kind != TechniqueEffectKind.SoldierType ||
                                          !TechniqueText.IsHidSoldierType(effect.Amount)).ToArray();
                     bool live = !printedDetails.Contains(index);
                     int effectTop = (live ? 200 : 400 + node.DetailExtra) + drop;

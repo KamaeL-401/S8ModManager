@@ -85,7 +85,7 @@ public sealed partial class TitleMod
     // 세력이 기법을 얻거나 잃고, 장수가 세력을 옮기고, 부대 상한이 바뀌는 것은 달마다 다시 본다.
     private void PublishDeployablePrivatesOnMonthChange(MonthChangedInfo month)
     {
-        if (World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) is { } titles)
+        if (ReadMonthlyTitles() is { } titles)
             PublishDeployablePrivates(titles);
     }
 

@@ -100,6 +100,11 @@ namespace title_movie {
 } // namespace title_movie
 
 std::uint64_t title_state_update(void *state, void *second, void *third, void *fourth) {
+  if (pungun_atlas::measuring && pungun_atlas::active) {
+    static unsigned ticks{};
+    if (ticks < 12 && ++ticks == 12)
+      pungun_atlas::trialRequested = true;
+  }
   using Update = std::uint64_t (*)(void *, void *, void *, void *);
   const auto original = reinterpret_cast<Update>(title_state_update_hook.original);
   if (title_movie::phase != title_movie::Phase::Done) {

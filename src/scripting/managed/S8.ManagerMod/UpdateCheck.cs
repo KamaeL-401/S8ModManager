@@ -12,9 +12,11 @@ public static class UpdateCheck
 
     public static bool IsOn(string gameDirectory)
     {
+        var path = StatePath(gameDirectory);
+        if (!File.Exists(path)) return true;
         try
         {
-            var state = JsonNode.Parse(File.ReadAllText(StatePath(gameDirectory))) as JsonObject;
+            var state = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
             return state?["enabled"]?.GetValue<bool>() ?? true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
@@ -26,15 +28,19 @@ public static class UpdateCheck
     public static void Set(string gameDirectory, bool on)
     {
         var path = StatePath(gameDirectory);
-        JsonObject state;
-        try
+        JsonObject? state = null;
+        if (File.Exists(path))
         {
-            state = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject();
+            try
+            {
+                state = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                state = new JsonObject();
+            }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            state = new JsonObject();
-        }
+        state ??= new JsonObject();
         state["enabled"] = on;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, state.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));

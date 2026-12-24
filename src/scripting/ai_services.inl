@@ -3,14 +3,16 @@
 // changed is refused instead of stacked on top.
 game::AiWarPolicy ai_war_policy;
 std::mutex ai_war_policy_mutex;
-std::atomic<std::uint32_t> ai_policy_pending{0};
-std::atomic<std::uint32_t> ai_policy_restore_pending{0};
+std::atomic<std::uint64_t> ai_policy_pending{0};
+std::atomic<std::uint64_t> ai_policy_restore_pending{0};
 // Set while ai_take_vacant marches on a vacant city (see there).
 thread_local bool ai_forming_vacant = false;
 
 void *ai_runtime_world = nullptr;
 void reset_ai_runtime();
 void ai_note_free_march(void *packet, bool succeeded);
+struct AiFreeAttempt;
+thread_local AiFreeAttempt *ai_free_attempt = nullptr;
 
 void sync_ai_runtime(void *world) {
   if (world != ai_runtime_world)
@@ -107,8 +109,32 @@ bool ai_stalled_hooks_ready = false;
 // points, 2 support (item 9), 3 repeated defeats (item 12), 4 main effort (item 15),
 // 5 historical regions (item 16).
 std::array<bool, 6> ai_decision_items{};
-std::array<std::int32_t, 121> ai_last_march{};
-constexpr int ai_stalled_months = 6, ai_stalled_roll = 20, ai_stalled_margin = 15;
+enum class AiStallScope { Combined, City, Force, Both };
+AiStallScope ai_stall_scope = AiStallScope::Combined;
+
+struct AiProgress {
+  void *owner = nullptr;
+  int march = 0, capture = 0;
+
+  void observe(void *force, int now) {
+    if (owner != force || march > now || capture > now)
+      *this = {force, now, now};
+  }
+  bool stalled(int now) const { return now - march >= 6 || now - capture >= 12; }
+
+  int steps(const AiProgress &side, int now) const {
+    const bool city_stalled = stalled(now), force_stalled = side.stalled(now);
+    switch (ai_stall_scope) {
+    case AiStallScope::City: return city_stalled;
+    case AiStallScope::Force: return force_stalled;
+    case AiStallScope::Both: return city_stalled && force_stalled;
+    default: return !city_stalled ? 0 : force_stalled && now - capture >= 12 ? 2 : 1;
+    }
+  }
+};
+std::array<AiProgress, 121> ai_force_progress{};
+std::array<AiProgress, city_id_capacity + 1> ai_city_progress{};
+constexpr int ai_stalled_roll = 20, ai_stalled_margin = 15;
 
 // Weak points (item 6), our own. REA 145B440 reads the city's chosen target from
 // city + A8; both are cities with their soldiers at + C4. A city that outnumbers
@@ -174,39 +200,76 @@ int ai_support_margin(void *city) {
   return 0;
 }
 
-// Battles (items 12 and 13), our own. REA 194A050 carries a march out: packet[1]
-// is the city it goes to, packet[3] the city it left, and the battle is over when
-// it returns. A march on another force's city that did not end with the city in
-// the attacker's hands is a defeat. Kept for this session only.
+// 수동 전투의 정산은 출진 함수가 돌아온 뒤에도 이어진다.
 struct AiDefeat {
-  std::uint8_t force, target;
-  std::int32_t month;
-};
-bool ai_resupply_enabled = false;
-std::vector<AiDefeat> ai_defeats;
-std::array<std::int32_t, city_id_capacity + 1> ai_city_fought{};
-// Counted in months, with a force's strategic turn coming once a season: seven
-// and four reach two turns back and one turn on.
-constexpr int ai_defeat_memory = 7, ai_defeat_limit = 2, ai_defeat_ban = 4, ai_resupply_months = 4;
+  void *attacker = nullptr, *defender = nullptr;
+  int month = 0, count = 0;
 
-// Repeated defeats (item 12): two defeats at one city inside six months, the last
-// within three, and the force looks elsewhere.
-bool ai_banned(std::uint8_t force, std::uint8_t target, std::int32_t now) {
-  int count = 0;
-  std::int32_t latest = 0;
-  for (const auto &defeat : ai_defeats) {
-    if (defeat.force != force || defeat.target != target || defeat.month > now ||
-        now - defeat.month >= ai_defeat_memory)
-      continue;
-    ++count;
-    latest = std::max(latest, defeat.month);
+  void observe(void *side, void *owner, int now) {
+    if (side != attacker || owner != defender || now < month || now - month > 12)
+      *this = {side, owner, now, 0};
   }
-  return count >= ai_defeat_limit && now - latest < ai_defeat_ban;
+};
+// 12개월 기록이 끝난 뒤에도 36개월까지 남는 패전. 졌을 때의 전력과 동원 병력을 함께 둔다.
+struct AiLongDefeat {
+  void *attacker = nullptr, *defender = nullptr;
+  int month = 0, count = 0, power = -1, mobilized = 0;
+
+  void observe(void *side, void *owner, int now, int months) {
+    if (side != attacker || owner != defender || now < month || now - month > months)
+      *this = {side, owner, now};
+  }
+};
+struct AiRisk {
+  void *attacker = nullptr, *defender = nullptr;
+  int first = 0, last = 0;
+};
+std::array<std::array<AiLongDefeat, city_id_capacity + 1>, city_id_capacity + 1> ai_long_defeats{};
+std::array<std::array<AiRisk, city_id_capacity + 1>, city_id_capacity + 1> ai_risks{};
+bool ai_resupply_enabled = false;
+std::array<std::array<AiDefeat, city_id_capacity + 1>, city_id_capacity + 1> ai_defeats{};
+std::array<std::int32_t, city_id_capacity + 1> ai_city_fought{};
+constexpr int ai_resupply_months = 4;
+
+bool ai_repeated_loss(void *city, void *target, int now) {
+  if (!ai_decision_items[3])
+    return false;
+  auto &record = ai_defeats[native_field<std::uint8_t>(city, 8)][native_field<std::uint8_t>(target, 8)];
+  record.observe(ai_force_of(city), ai_force_of(target), now);
+  return record.count >= 2;
 }
 
-// Another neighbour the city may attack, the weakest garrison first. REA 1704940
-// (a city that can be attacked) and 1461CD0 (the force may march on it) are the
-// game's own checks; REA 17121D0 gives a city's force.
+ui_detail::Hook ai_score_hook{};
+bool ai_score_ready = false;
+
+float ai_front_score(void *world, void *city, void *force, void *target, int now, float score);
+float ai_memory_score(void *city, void *target, void *force, int now, float score);
+bool ai_weak_candidate(void *world, void *city, void *force, void *target, int now, float score);
+float ai_breakthrough_score(void *world, void *city, void *force, void *target, int now, float score);
+extern bool ai_measured_march;
+
+// 일반 목표 비교와 권고 실패 보정 경로에서만 원작의 후보 점수를 조정한다.
+float ai_target_score(void *city, void *target) {
+  const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+  float score = reinterpret_cast<decltype(&ai_target_score)>(ai_score_hook.original)(city, target);
+  if ((!ai_decision_items[3] && !ai_resupply_enabled && !ai_measured_march) || score < 0 ||
+      (caller != native_ui_module + 0x144D263 &&
+       (!ai_war_policy.cave || caller - ai_war_policy.cave >= 0x1000)))
+    return score;
+  auto *force = ai_force_of(city);
+  auto *world = ai_world();
+  if (!world || !force || force == ai_player_force(world))
+    return score;
+  const int now = ai_month(world);
+  if (ai_weak_candidate(world, city, force, target, now, score))
+    score = ai_breakthrough_score(world, city, force, target, now, score);
+  if (score <= 0)
+    return 0; // 게임은 0보다 큰 점수만 후보로 삼는다.
+  score = ai_memory_score(city, target, force, now, score);
+  return ai_resupply_enabled ? ai_front_score(world, city, force, target, now, score) : score;
+}
+
+
 bool ai_needs_full_army(void *city, void *target);
 
 // Historical regions (item 16): how much a ruler wants each city, in percent of an
@@ -630,31 +693,15 @@ std::int64_t set_ai_region_weight(std::uint64_t target, std::int64_t percent) {
   return 1;
 }
 
-void *ai_other_target(void *city, void *force, std::uint8_t force_id, std::int32_t now) {
-  void *best = nullptr;
-  for (void *other : ai_neighbours(city)) {
-    void *owner = other ? reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x17121D0)(other) : nullptr;
-    if (!owner || owner == force || ai_banned(force_id, native_field<std::uint8_t>(other, 8), now) ||
-        !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1704940)(other) ||
-        !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, other) ||
-        ai_needs_full_army(city, other) || !ai_region_weight(force, other))
-      continue;
-    if (!best || ai_city_soldiers(other) < ai_city_soldiers(best))
-      best = other;
-  }
-  return best;
-}
-
 // The neighbour the ruler's house cared for most, when that is more than it cared
 // for the target the game picked; the game's target otherwise, or none when that
 // one is marked 0 and nothing else can be marched on.
-void *ai_history_target(void *city, void *force, std::uint8_t force_id, std::int32_t now, void *own) {
+void *ai_history_target(void *city, void *force, void *own) {
   int most = ai_region_weight(force, own);
   void *best = most ? own : nullptr;
   for (void *other : ai_neighbours(city)) {
     void *owner = other ? reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x17121D0)(other) : nullptr;
     if (!owner || owner == force || other == own || ai_allied(owner, force) ||
-        ai_banned(force_id, native_field<std::uint8_t>(other, 8), now) ||
         !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1704940)(other) ||
         !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, other) ||
         ai_needs_full_army(city, other))
@@ -749,14 +796,84 @@ template <class Visit> void ai_officers(void *city, Visit visit) {
   }
 }
 
-std::int64_t ai_city_soldiers(void *city) {
-  std::int64_t soldiers = native_field<std::int32_t>(city, 0xC4);
+int ai_ready_privates(void *officer) {
+  return ai_officer_privates[native_field<std::uint16_t>(officer, 8)].load(std::memory_order_relaxed);
+}
+
+// 열 번째는 새로 들어올 때 밀려나는 인원, 열한 번째는 떠난 뒤 올라오는 인원이다.
+struct AiRoster {
+  std::array<int, 11> counts{};
+
+  void insert(int count) {
+    if (count > counts.back())
+      for (auto &slot : counts)
+        if (count > slot)
+          std::swap(count, slot);
+  }
+
+  int total(int units = 10) const {
+    int sum = 0;
+    for (int i = 0; i < units; ++i)
+      sum += counts[i];
+    return sum;
+  }
+  int loss(int count) const { return std::max(0, count - counts[10]); }
+  int gain(int count) const { return std::max(0, count - counts[9]); }
+};
+
+bool ai_field_member(void *person, void *city, void *force, bool ready) {
+  if (native_field<void *>(person, 0x20) != city || native_field<void *>(person, 0x18) != force)
+    return false;
+  auto *role = native_field<void *>(person, 0x10);
+  const int status = role ? native_field<std::uint8_t>(role, 8) : 0;
+  return status >= 1 && status <= 7 &&
+         (!ready || native_field<std::uint8_t>(person, 0x319) || !(native_field<std::uint8_t>(person, 0x320) & 1));
+}
+
+// 240685+14AF4: 사병 수와 전력의 상위 열 명은 서로 다를 수 있다.
+struct AiFieldStrength {
+  AiRoster troops{}, power{};
+  bool valid = true;
+
+  void add(int raw, int strength, int rate) {
+    if (raw < 0 || raw > 200000 || strength < 0 || strength > 3000) {
+      valid = false;
+      return;
+    }
+    const int count = raw * rate / 100;
+    troops.insert(count);
+    power.insert(static_cast<int>(count * 1LL * strength / 1000));
+  }
+
+  int available(int limit, int units = 10) const {
+    const int capacity = troops.total(units);
+    return valid && capacity > 0 ? static_cast<int>(power.total(units) * 1LL * std::clamp(limit, 0, capacity) / capacity) : 0;
+  }
+
+  int reinforcement(int raw, int strength, int rate, int limit) const {
+    auto after = *this;
+    after.add(raw, strength, rate);
+    const int gain = after.available(limit) - available(limit);
+    if (gain <= 0 || (after.troops.total() == troops.total() && gain < std::max(500, power.total() / 50)))
+      return 0;
+    return gain;
+  }
+};
+
+AiRoster ai_roster(void *city, int rate) {
+  AiRoster roster;
   ai_officers(city, [&](void *officer) {
     if (ai_alive(officer))
-      soldiers += ai_officer_privates[native_field<std::uint16_t>(officer, 8)].load(std::memory_order_relaxed);
+      roster.insert(ai_ready_privates(officer) * rate / 100);
   });
-  return soldiers;
+  return roster;
 }
+
+std::int64_t ai_field_soldiers(void *city, int private_rate) {
+  return native_field<std::int32_t>(city, 0xC4) + ai_roster(city, private_rate).total();
+}
+
+std::int64_t ai_city_soldiers(void *city) { return ai_field_soldiers(city, 100); }
 
 // 도시정보 화면의 사병 줄: 그 도시 장수들이 가진 사병(출진 중인 몫 빼고)의 합.
 std::int64_t ai_city_held_privates(void *city) {
@@ -802,10 +919,11 @@ std::int64_t ai_city_worth(void *city, std::uint32_t largest) {
 // something at unit + 20. In demo plays the formations had two to six units, most
 // of them without it, and every hammer sent that way stayed home, so such a target
 // is never the main effort.
+std::uint32_t ai_weapon_battlefields = 0xA01BA4; // 군량 맞춤을 켜면 22번 전장을 더한다.
 bool ai_needs_full_army(void *city, void *target) {
   void *between = reinterpret_cast<void *(*)(void *, void *, std::uint8_t)>(native_ui_module + 0x17A5940)(city, target, 0);
   const std::uint8_t kind = ai_alive(between) ? native_field<std::uint8_t>(between, 8) : std::uint8_t{0xFF};
-  return kind <= 0x17 && ((0xA01BA4u >> kind) & 1) != 0;
+  return kind <= 0x17 && ((ai_weapon_battlefields >> kind) & 1) != 0;
 }
 
 // Whether two forces stand together. REA 17AF090 (force, force) says so when they
@@ -816,6 +934,27 @@ bool ai_needs_full_army(void *city, void *target) {
 bool ai_allied(void *one, void *other) {
   return ai_alive(one) && ai_alive(other) &&
          reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x17AF090)(one, other);
+}
+
+// 원작 방랑군 출진 판단과 같은 주둔지 조회. 정규 세력은 빈 값을 돌려준다.
+void *ai_wandering_base(void *force) {
+  return reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x170FF80)(force);
+}
+
+bool ai_wandering_front(void *city, void *force, const std::array<void *, 6> &around) {
+  auto *world = ai_world();
+  if (!world || !force || force == ai_player_force(world))
+    return false;
+  auto **begin = native_field<void **>(world, 0x7360);
+  auto **end = native_field<void **>(world, 0x7368);
+  for (auto **it = begin; it && it < end; ++it) {
+    if (*it == force || !ai_alive(*it))
+      continue;
+    auto *base = ai_wandering_base(*it);
+    if (base && (base == city || std::ranges::find(around, base) != around.end()) && !ai_allied(*it, force))
+      return true;
+  }
+  return false;
 }
 
 // What comes to a city's defence. A demo play showed the map war (REA 13A9E40)
@@ -851,18 +990,134 @@ AiSupportRange ai_support_range(void *battle, bool wide) {
   return range;
 }
 
+int ai_officer_count(void *city) {
+  int count = 0;
+  ai_officers(city, [&](void *officer) { count += ai_alive(officer) ? 1 : 0; });
+  return count;
+}
+
+struct AiFrontSupply {
+  int rate = 99, reserve = 0, days = 30;
+  int limited = 1, assistance = 100;
+
+  int regular(int troops) const {
+    if (!limited)
+      return troops;
+    return static_cast<int>((troops * 100LL + rate - 1) / rate);
+  }
+
+  // 240685+74C0. 동원 병력은 버림, 소요 군량과 보존분 역산은 단계마다 올림한다.
+  int food_goal(int regular_goal) const {
+    const auto troops = regular_goal * 1LL * (limited ? rate : 100) / 100;
+    const auto needed = (troops * days + 14) / 15 + 1000;
+    const int usable = limited ? 100 - reserve : 100;
+    return static_cast<int>(std::min(999999LL, (needed * 100 + usable - 1) / usable));
+  }
+};
+AiFrontSupply ai_front_supply{};
+
+struct AiSupportConditions {
+  void *settings;
+  int event = 0, private_rate = 100;
+
+  AiSupportConditions() : settings(reinterpret_cast<void *(*)()>(native_ui_module + 0x685840)()) {
+    auto *world = ai_world();
+    if (!world || !native_field<std::uint8_t>(world, 0x1EBDF8))
+      return;
+    auto *active = native_field<void *>(world, 0x1EBDF0);
+    if (!ai_alive(active))
+      return;
+    event = native_field<std::uint8_t>(active, 8);
+    if (event != 14)
+      return;
+    const auto level = native_field<std::uint8_t>(reinterpret_cast<void *>(native_ui_module), 0x3BA9875);
+    if (!level)
+      return;
+    const auto scale = native_field<int>(settings, 0x1300 + 4 * std::min<int>(level, 3));
+    for (int slot = 0; slot < 6; ++slot)
+      if (native_field<std::uint16_t>(active, 0x10 + slot * 6) == 14) {
+        const auto effect = native_field<std::int16_t>(active, 0x14 + slot * 6);
+        private_rate = std::clamp(100 - static_cast<int>((scale / -100.0f) * effect), 0, 1000);
+        break;
+      }
+  }
+
+  int arrival(void *city, void *side) const {
+    if (event == 1)
+      return 0;
+    auto *owner = ai_force_of(city);
+    const int id = native_field<std::uint8_t>(side, 8);
+    int delay = native_field<int>(settings, 0x18A0);
+    int category = 0x18AC;
+    if (native_field<std::uint8_t>(owner, 0x1E0) || (native_field<std::uint8_t>(owner, 0x288) & 4))
+      category = 0x18A4;
+    else if (owner != side && native_field<std::int8_t>(owner, 0x149 + id) <= 0 &&
+             native_field<void *>(owner, 0x1C8) && native_field<void *>(owner, 0x1C8) == native_field<void *>(side, 0x1C8))
+      category = 0x18A8;
+    delay += native_field<int>(settings, category);
+    if (owner != side)
+      delay += (100 - native_field<std::uint8_t>(owner, 0xD0 + id)) * native_field<int>(settings, 0x18C0) / 100;
+    int terrain = 0;
+    const auto flags = native_field<std::uint8_t>(city, 0x120);
+    for (int mask : {4, 8, 32}) {
+      if (flags & mask)
+        terrain = std::max(terrain, native_field<int>(settings, mask == 4 ? 0x18B4 : mask == 8 ? 0x18B8 : 0x18BC));
+    }
+    const int status = native_field<std::uint8_t>(city, 0x105);
+    if (status >= 1 && status <= 3)
+      delay += native_field<int>(settings, 0x18CC + status * 4);
+    return std::clamp(delay + terrain, 0, 30);
+  }
+
+  static std::int64_t mobilized(void *city) {
+    const std::int64_t regular = native_field<int>(city, 0xC4);
+    if (!ai_front_supply.limited)
+      return std::max<std::int64_t>(0, regular);
+    const std::int64_t stock = native_field<int>(city, 0xC0);
+    const auto usable = stock * (100 - ai_front_supply.reserve) / 100;
+    return std::max<std::int64_t>(0, std::min(regular * ai_front_supply.rate / 100,
+                                               (usable * 15 - 15000) / ai_front_supply.days));
+  }
+
+  // 1.17의 원군 합계와 본대 방어력 비율. 50~100% 구간에서 하한을 15~30%로 올린다.
+  static int minimum_weight(std::int64_t relief, std::int64_t base) {
+    if (relief <= 0 || relief * 2 <= base)
+      return 15;
+    if (relief >= base)
+      return 30;
+    return 15 + static_cast<int>(15 * (2 * relief - base) / base);
+  }
+
+  static int weight(int delay, int minimum) {
+    return delay <= 7 ? 70 : std::max(minimum, (30 - delay) * 70 / 30);
+  }
+
+  std::int64_t ready(void *city, void *side, std::int64_t strength, std::int64_t base) const {
+    const auto total = ai_city_soldiers(city);
+    if (!side || total <= 0 || !ai_officer_count(city))
+      return 0;
+    const std::int64_t regular = native_field<int>(city, 0xC4);
+    const auto privates = (private_rate == 100 ? total : ai_field_soldiers(city, private_rate)) - regular;
+    const auto troops = mobilized(city) + privates;
+    const auto available = strength * troops / total;
+    return available * weight(arrival(city, side), minimum_weight(available, base)) / 100;
+  }
+};
+
 // The strongest CPU city beyond the ordinary extended gathering radius.
-void *ai_far_support(void *force, const AiSupportRange &range) {
+void *ai_far_support(void *force, const AiSupportRange &range, void *battle) {
   void *world = ai_alive(force) ? ai_world() : nullptr;
   if (!world || force == ai_player_force(world))
     return nullptr;
+  const AiSupportConditions support;
   void *best = nullptr;
   std::int64_t most = 0;
+  const auto base = ai_city_soldiers(battle);
   auto *const begin = native_field<void **>(world, 0x7378), *const end = native_field<void **>(world, 0x7380);
   for (auto *each = begin; each && each < end; ++each) {
     if (!ai_alive(*each) || range.within[native_field<std::uint8_t>(*each, 8)] || ai_force_of(*each) != force)
       continue;
-    if (const auto soldiers = ai_city_soldiers(*each); soldiers > most) {
+    if (const auto soldiers = support.ready(*each, force, ai_city_soldiers(*each), base); soldiers > most) {
       most = soldiers;
       best = *each;
     }
@@ -880,17 +1135,19 @@ void ai_visit_support(void *battle, void *force, void *origin, Visit visit) {
     if (range.cities[i] != origin)
       visit(range.cities[i]);
   if (wide)
-    if (void *distant = ai_far_support(force, range); distant && distant != origin)
+    if (void *distant = ai_far_support(force, range, battle); distant && distant != origin)
       visit(distant);
 }
 
 AiRelief ai_relief(void *target, void *holder) {
+  const AiSupportConditions support;
+  const auto base = ai_city_power(target);
   std::array<std::pair<std::int64_t, bool>, 2> best{};
   ai_visit_support(target, holder, nullptr, [&](void *beside) {
     void *theirs = ai_force_of(beside);
     if (!theirs || (theirs != holder && !ai_allied(theirs, holder)))
       return;
-    std::pair<std::int64_t, bool> army{ai_city_power(beside), theirs != holder};
+    std::pair<std::int64_t, bool> army{support.ready(beside, holder, ai_city_power(beside), base), theirs != holder};
     for (auto &slot : best)
       if (army.first > slot.first)
         std::swap(army, slot);
@@ -899,12 +1156,6 @@ AiRelief ai_relief(void *target, void *holder) {
   for (const auto &slot : best)
     (slot.second ? relief.allied : relief.own) += slot.first;
   return relief;
-}
-
-int ai_officer_count(void *city) {
-  int count = 0;
-  ai_officers(city, [&](void *officer) { count += ai_alive(officer) ? 1 : 0; });
-  return count;
 }
 
 // How far ahead an army of `power` from `city` stands against `target`, percent:
@@ -926,28 +1177,31 @@ std::int64_t ai_lead(void *city, std::int64_t power, void *target, void *holder,
   }
   // Keep the existing weights, but take each side's candidates from the same
   // range used to gather its reinforcements, including its distant CPU city.
+  const AiSupportConditions support;
+  const auto around = ai_neighbours(target);
   std::int64_t beside = 0;
+  const auto defending = ai_city_power(target);
+  const auto defending_soldiers = ai_city_soldiers(target);
   std::array<std::int64_t, 2> ours{}, theirs_far{}, relief_power{};
   ai_visit_support(target, force, city, [&](void *other) {
-    if (!force || ai_force_of(other) != force || other == diversion || ai_officer_count(other) == 0)
+    if (!force || ai_force_of(other) != force || other == diversion)
       return;
-    for (std::int64_t held = ai_city_power(other) / 2; auto &slot : ours)
+    for (std::int64_t held = support.ready(other, force, ai_city_power(other), power) / 2; auto &slot : ours)
       if (held > slot)
         std::swap(held, slot);
   });
-  const auto around = ai_neighbours(target);
   ai_visit_support(target, holder, nullptr, [&](void *other) {
     void *theirs = ai_force_of(other);
     if (!theirs || (theirs != holder && !ai_allied(theirs, holder)))
       return;
-    const auto soldiers = ai_city_soldiers(other);
+    const auto soldiers = support.ready(other, holder, ai_city_soldiers(other), defending_soldiers);
     if (std::ranges::find(around, other) != around.end())
       beside += soldiers;
     for (std::int64_t held = soldiers; auto &slot : theirs_far)
       if (held > slot)
         std::swap(held, slot);
     if (came)
-      for (std::int64_t held = ai_city_power(other); auto &slot : relief_power)
+      for (std::int64_t held = support.ready(other, holder, ai_city_power(other), defending); auto &slot : relief_power)
         if (held > slot)
           std::swap(held, slot);
   });
@@ -955,7 +1209,7 @@ std::int64_t ai_lead(void *city, std::int64_t power, void *target, void *holder,
     *came = relief_power[0] + relief_power[1];
   const auto main_power = power / (ai_officer_count(city) < 2 ? 2 : 1);
   return (main_power + std::min(main_power, ours[0] + ours[1])) * 100 /
-         std::max<std::int64_t>(ai_city_power(target) + std::max(beside, theirs_far[0] + theirs_far[1]) / 2, 1);
+         std::max<std::int64_t>(defending + std::max(beside, theirs_far[0] + theirs_far[1]) / 2, 1);
 }
 
 std::uint32_t ai_largest_city(void *world) {
@@ -969,23 +1223,21 @@ std::uint32_t ai_largest_city(void *world) {
 
 bool ai_turn_enabled = false;
 
-// Holding back what a neighbour could counterattack with left the sorties too thin to win (seed runs:
-// 27.6 cities changing hands against 33.4 with a flat tenth), so only the tenth stays.
-// 차등 잔류: 뒤가 빈 후방 도시는 십분의 일만, 대상 말고도 적 도시와 맞닿은 전선 도시는
-// 그 적 가운데 가장 큰 도시 병력의 절반을 남긴다(병사의 40% 까지). 1000명만 남겨 뒤를 털리던 일 때문.
-int ai_home_reserve(void *city, void *target, void *, bool = false) {
+// 적대 방랑군이 가까우면 최소 2할, 그 밖에는 1할을 남긴다. 다른 적 도시의 위협은 4할까지 반영한다.
+int ai_home_reserve(void *city, void *target, void *force) {
   const int home = native_field<std::int32_t>(city, 0xC4);
-  if (!ai_force_of(target))
+  const auto around = ai_neighbours(city);
+  const bool wandering = ai_wandering_front(city, force, around);
+  if (!ai_force_of(target) && !wandering)
     return 0;
-  void *force = ai_force_of(city);
   std::int64_t threat = 0;
-  for (void *other : ai_neighbours(city)) {
+  for (void *other : around) {
     void *owner = other && other != target ? ai_force_of(other) : nullptr;
     if (owner && owner != force && !ai_allied(owner, force))
       threat = std::max<std::int64_t>(threat, ai_city_soldiers(other));
   }
-  const int tenth = (home + 9) / 10;
-  return static_cast<int>(std::clamp<std::int64_t>(threat / 2, tenth, std::max(tenth, home * 4 / 10)));
+  const int minimum = wandering ? (home + 4) / 5 : (home + 9) / 10;
+  return static_cast<int>(std::clamp<std::int64_t>(threat / 2, minimum, std::max(minimum, home * 4 / 10)));
 }
 
 // 전선 퇴각(26)·극악 부상병 퇴각(27). 함락된 도시에 이웃한 자기 도시가 새 전선이 되므로, 물러나는 수비
@@ -1078,7 +1330,7 @@ int ai_weak_weight(void *world, void *holder) {
   return cities <= 1 ? 200 : cities == 2 ? 150 : cities == 3 ? 125 : 100;
 }
 
-void *ai_city_strike(void *world, void *force, std::uint8_t id, std::int32_t now, void *city, std::int64_t &lead,
+void *ai_city_strike(void *world, void *force, std::int32_t now, void *city, std::int64_t &lead,
                      void *main_target = nullptr, void *hammer = nullptr) {
   void *defender = main_target ? ai_force_of(main_target) : nullptr;
   if (main_target && (!defender || defender == force || ai_allied(force, defender)))
@@ -1089,7 +1341,7 @@ void *ai_city_strike(void *world, void *force, std::uint8_t id, std::int32_t now
   std::int64_t best = 0;
   for (void *enemy : ai_neighbours(city)) {
     void *owner = enemy ? reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x17121D0)(enemy) : nullptr;
-    if (!owner || owner == force || enemy == main_target || ai_banned(id, native_field<std::uint8_t>(enemy, 8), now) ||
+    if (!owner || owner == force || enemy == main_target ||
         !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1704940)(enemy) ||
         !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, enemy) ||
         ai_needs_full_army(city, enemy) || !ai_region_weight(force, enemy))
@@ -1097,9 +1349,11 @@ void *ai_city_strike(void *world, void *force, std::uint8_t id, std::int32_t now
     if (main_target && (!ai_next_to(main_target, enemy) || (owner != defender && !ai_allied(owner, defender))))
       continue;
     const std::int64_t ahead = ai_lead(city, ai_sortie_power(city, enemy, force, power), enemy, owner, nullptr, hammer);
-    const std::int64_t value = main_target ? ai_city_soldiers(enemy) * ahead :
+    std::int64_t value = main_target ? ai_city_soldiers(enemy) * ahead :
                                  ai_city_worth(enemy, largest) * ahead / 100 * ai_weak_weight(world, owner) / 100 *
                                      ai_region_weight(force, enemy) / 100;
+    if (ai_repeated_loss(city, enemy, now))
+      value = value * 75 / 100;
     if (ahead < ai_focus_least || value <= best)
       continue;
     best = value;
@@ -1194,6 +1448,8 @@ std::int64_t ai_spare(void *city, void *force, void *skip);
 bool ai_front_beyond(void *city, void *target, void *force);
 bool ai_enemy_of(void *holder, void *force);
 
+std::int64_t ai_review_supply(void *city, void *force, void *enemy, int now, std::int64_t score);
+
 AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now) {
   auto &focus = ai_focus[id];
   if (focus.month == now) {
@@ -1224,7 +1480,7 @@ AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now
         continue;
       seen[number] = enemy;
       void *owner = reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x17121D0)(enemy);
-      if (!owner || owner == force || ai_banned(id, number, now) ||
+      if (!owner || owner == force ||
           !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1704940)(enemy) ||
           !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, enemy))
         continue;
@@ -1294,10 +1550,21 @@ AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now
       // The front that closes the most scores the most: a quarter for each front city that
       // turns rear, a quarter less for each new enemy city it opens.
       value = value * hold / 100 * std::max(25, 100 + 25 * (closed - opened)) / 100;
+      if (ahead >= 110 && ai_war_policy.decisions.applied && force != ai_player_force(world)) {
+        auto *record = reinterpret_cast<void *>(ai_war_policy.cave + 0x1100 + 32 * id);
+        if (native_field<void *>(record, 0) == force && native_field<void *>(record, 8) == owner &&
+            native_field<void *>(record, 16) == world && now >= native_field<int>(record, 24) &&
+            now < native_field<int>(record, 28))
+          value = value * 5 / 4;
+      }
       if (cities >= 2)
         value = value * 5 / 4;
       if (pressing && ai_next_to(taken, enemy))
         value = value * 3 / 2;
+      if (ai_resupply_enabled)
+        value = ai_review_supply(hammer, force, enemy, now, value);
+      if (ai_repeated_loss(hammer, enemy, now))
+        value = value * 75 / 100;
       log_trait(L"인공지능 주공 후보 세력 " + std::to_wstring(id) + L" 도시 " + std::to_wstring(native_field<std::uint8_t>(hammer, 8)) +
                 L"→" + std::to_wstring(number) + L" 우세 " + std::to_wstring(ahead) + L" 출발지 지킬 병사 " + std::to_wstring(keep) +
                 L"/" + std::to_wstring(home) + L" 점령 뒤 위협 " + std::to_wstring(after) + L" 지원 " + std::to_wstring(cover) +
@@ -1373,7 +1640,6 @@ AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now
         for (void *enemy : ai_neighbours(ours)) {
           void *owner = enemy ? ai_force_of(enemy) : nullptr;
           if (!owner || owner == force || owner == player || ai_allied(force, owner) ||
-              ai_banned(id, native_field<std::uint8_t>(enemy, 8), now) ||
               !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1704940)(enemy) ||
               !reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, enemy) ||
               ai_needs_full_army(ours, enemy) || ai_event_weight(force, enemy) >= 0)
@@ -1408,7 +1674,7 @@ AiFocus &ai_focus_of(void *world, void *force, std::uint8_t id, std::int32_t now
       if (!ai_alive(origin) || origin == focus.hammer || ai_force_of(origin) != force || ai_held_up(world, origin))
         continue;
       std::int64_t odds = 0;
-      void *source = ai_city_strike(world, force, id, now, origin, odds, focus.target, focus.hammer);
+      void *source = ai_city_strike(world, force, now, origin, odds, focus.target, focus.hammer);
       if (!source)
         continue;
       const auto value = ai_city_soldiers(source) * odds;
@@ -1482,10 +1748,11 @@ bool ai_movable(void *officer, void *city) {
 }
 
 bool ai_faces_enemy(void *city, void *force) {
-  for (void *other : ai_neighbours(city))
+  const auto around = ai_neighbours(city);
+  for (void *other : around)
     if (other && ai_enemy_of(ai_force_of(other), force))
       return true;
-  return false;
+  return ai_wandering_front(city, force, around);
 }
 
 std::int32_t ai_officer_share(void *city, void *force, void *hammer, void *target, void *second) {
@@ -1501,7 +1768,33 @@ std::int32_t ai_officer_share(void *city, void *force, void *hammer, void *targe
   return (ai_faces_enemy(city, force) ? ai_front_officers : ai_rear_officers) + vacants;
 }
 
+// A game list (a handle at list + 8 into the pool 34C8620: heads at + 10, their count at + 40), walked the way
+// 1461E40 walks one (1462793..1462A42): a node holds the item at + 0 and the next node at + 8.
+template <class Visit> void ai_list_items(void *list, Visit visit) {
+  auto *const module = reinterpret_cast<void *>(native_ui_module);
+  const auto *handle = list ? native_field<const std::uint32_t *>(list, 8) : nullptr;
+  auto **const heads = native_field<void **>(module, 0x34C8630);
+  if (!handle || !heads || !native_field<void *>(module, 0x34C8628) || *handle >= native_field<std::uint32_t>(module, 0x34C8660))
+    return;
+  int guard = 0;
+  for (auto **node = static_cast<void **>(heads[*handle]); node && guard < 400; node = static_cast<void **>(node[1]), ++guard)
+    visit(node[0]);
+}
+
 #include "ai_transport_services.inl"
+
+bool ai_governor_withdrawn(void *city, void *target, void *force);
+template <class Detour>
+bool ai_ensure_hook(bool &ready, ui_detail::Hook &kept, std::uintptr_t rva, Detour *detour);
+#include "ai_march_services.inl"
+#include "ai_staff_services.inl"
+#include "ai_share_services.inl"
+
+struct AiRecentPosting {
+  void *force = nullptr, *destination = nullptr;
+  int month = 0;
+};
+std::unordered_map<void *, AiRecentPosting> ai_recent_postings;
 
 void ai_rebalance(void *self, void *force) {
   void *world = ai_world();
@@ -1511,7 +1804,8 @@ void ai_rebalance(void *self, void *force) {
   const std::uint8_t id = std::find(forces, forces_end, force) != forces_end ? native_field<std::uint8_t>(force, 8) : std::uint8_t{};
   if (id == 0 || id >= ai_posted_month.size() || ai_posted_month[id] == ai_month(world))
     return;
-  ai_posted_month[id] = ai_month(world);
+  const int now = ai_month(world);
+  ai_posted_month[id] = now;
   void *settings = id < ai_focus.size() ? reinterpret_cast<void *(*)()>(native_ui_module + 0x685840)() : nullptr;
   const AiFocus *focus = settings ? &ai_focus_of(world, force, id, ai_month(world)) : nullptr;
   void *hammer = focus && ai_alive(focus->hammer) && ai_force_of(focus->hammer) == force ? focus->hammer : nullptr;
@@ -1530,8 +1824,20 @@ void ai_rebalance(void *self, void *force) {
     void *city;
     std::int32_t share, had, has;
     int rank; // the hammer first, then its second, the cities facing an enemy, the others
+    bool preferred;
+    AiRoster ready, held;
+    AiFieldStrength field;
   };
   std::vector<Post> posts;
+  const AiSupportConditions support;
+  const auto add_member = [&](Post &post, void *person) {
+    if (!ai_field_member(person, post.city, force, false))
+      return;
+    const int raw = native_field<int>(person, 0x374);
+    post.ready.insert(ai_ready_privates(person));
+    post.held.insert(raw);
+    post.field.add(raw, native_field<int>(person, 0x368), support.private_rate);
+  };
   std::vector<std::pair<void *, void *>> pool; // an officer over its city's share, and the city
   auto *const begin = native_field<void **>(world, 0x7378), *const end = native_field<void **>(world, 0x7380);
   for (auto *each = begin; each && each < end; ++each) {
@@ -1541,43 +1847,123 @@ void ai_rebalance(void *self, void *force) {
     const std::int32_t share = ai_officer_share(city, force, hammer, target, second);
     ai_transport_refresh_administrator(city);
     std::vector<void *> movable;
-    std::int32_t had = 0;
+    Post post{city, share, 0, 0, city == hammer ? 0 : city == second ? 1 : ai_faces_enemy(city, force) ? 2 : 3,
+              false, {}, {}, {}};
     ai_officers(city, [&](void *officer) {
       if (!ai_alive(officer))
         return;
-      ++had;
-      if (ai_movable(officer, city) && !ai_transport_administrator_reserved(officer, city))
+      ++post.had;
+      add_member(post, officer);
+      const auto last = ai_recent_postings.find(officer);
+      if (last != ai_recent_postings.end() && last->second.force == force && last->second.destination == city &&
+          now >= last->second.month && now - last->second.month < 6)
+        return;
+      if (ai_movable(officer, city) && !ai_transport_staff_reserved(officer, city))
         movable.push_back(officer);
     });
-    std::stable_sort(movable.begin(), movable.end(),
-                     [](void *a, void *b) { return ai_officer_power(a) > ai_officer_power(b); });
-    for (std::size_t index = 0; index < movable.size() && had - static_cast<std::int32_t>(index) > share; ++index)
-      pool.emplace_back(movable[index], city);
-    posts.push_back({city, share, had, had, city == hammer ? 0 : city == second ? 1 : ai_faces_enemy(city, force) ? 2 : 3});
+    post.has = post.had;
+    if (post.had > share)
+      for (auto *officer : movable)
+        pool.emplace_back(officer, city);
+    const int kind = native_field<int>(city, 0x290);
+    bool interior = (kind == 0 || kind == 4) && city != native_field<void *>(world, 0x1EDF08) &&
+                    city != native_field<void *>(world, 0x1EDFB0);
+    if (interior) {
+      auto *player = native_field<void *>(world, 0xE0);
+      auto *role = player ? native_field<void *>(player, 0x10) : nullptr;
+      if (player && (native_field<void *>(player, 0x20) == city ||
+                     (role && native_field<std::uint8_t>(role, 8) == 2 &&
+                      native_field<void *>(player, 0x98) == native_field<void *>(city, 0x90))))
+        interior = false;
+      for (auto *other : ai_neighbours(city))
+        if (other && ai_force_of(other) != force)
+          interior = false;
+    }
+    post.preferred = kind == 3 || interior;
+    posts.push_back(post);
   }
-  std::stable_sort(pool.begin(), pool.end(),
-                   [](const auto &a, const auto &b) { return ai_officer_power(a.first) > ai_officer_power(b.first); });
   std::stable_sort(posts.begin(), posts.end(), [](const Post &a, const Post &b) { return a.rank < b.rank; });
 
   const auto mover = reinterpret_cast<void (*)(void *, void *, void *)>(native_ui_module + 0x1450910);
+  std::array<Post *, city_id_capacity + 1> by_city{};
+  for (auto &post : posts)
+    by_city[native_field<std::uint8_t>(post.city, 8)] = &post;
+  const auto refresh_roster = [&](void *city) {
+    auto &post = *by_city[native_field<std::uint8_t>(city, 8)];
+    post.ready = {};
+    post.held = {};
+    post.field = {};
+    ai_officers(city, [&](void *officer) {
+      if (ai_alive(officer))
+        add_member(post, officer);
+    });
+  };
   int moved = 0;
-  std::size_t front = 0, back = pool.size();
   for (auto &post : posts) {
-    while (post.has < post.share && front < back && moved < ai_posting_moves) {
-      const auto [officer, from] = post.rank <= 1 ? pool[front++] : pool[--back];
+    while (post.has < post.share && moved < ai_posting_moves) {
+      const int limit = static_cast<int>(support.mobilized(post.city));
+      auto best = pool.end();
+      std::int64_t best_score = -1;
+      bool preferred = false;
+      for (auto it = pool.begin(); it != pool.end(); ++it) {
+        const auto [person, from] = *it;
+        const auto *giver = by_city[native_field<std::uint8_t>(from, 8)];
+        if (giver->has <= std::max(2, giver->share))
+          continue;
+        if (!giver->field.valid || !ai_field_member(person, from, force, false))
+          continue;
+        const int raw = native_field<int>(person, 0x374);
+        const int count = raw * support.private_rate / 100;
+        const auto &source = giver->field.troops;
+        const int kind = native_field<int>(from, 0x290);
+        const int regular = native_field<int>(from, 0xC4);
+        const int kept = std::max(source.total() - source.loss(count),
+                                  giver->ready.total() - giver->ready.loss(ai_ready_privates(person)));
+        if (kept < (kind == 1 || kind == 2 ? regular : regular / 10) || !post.field.troops.gain(count))
+          continue;
+        const int power = native_field<int>(person, 0x368);
+        const int gain = post.field.reinforcement(raw, power, support.private_rate, limit);
+        if (!gain)
+          continue;
+        // 247459+2478: 열한 번째 무장이 메운 뒤 출발지에서 실제로 빠지는 사병만 반영한다.
+        const int loss = giver->held.loss(raw);
+        const auto score = gain * 10000LL / (100 + loss);
+        const bool priority_source = giver->preferred;
+        if (best != pool.end()) {
+          if (priority_source != preferred) {
+            if (!priority_source)
+              continue;
+          } else if (score < best_score || (score == best_score &&
+                     native_field<std::uint16_t>(person, 8) >= native_field<std::uint16_t>(best->first, 8)))
+            continue;
+        }
+        preferred = priority_source;
+        best_score = score;
+        best = it;
+      }
+      if (best == pool.end())
+        break;
+      const auto [officer, from] = *best;
+      pool.erase(best);
       mover(self, officer, post.city);
+      if (native_field<void *>(officer, 0x20) != post.city)
+        continue;
+      ai_recent_postings[officer] = {force, post.city, now};
       ++post.has;
       ++moved;
-      for (auto &giver : posts)
-        if (giver.city == from)
-          --giver.has;
+      --by_city[native_field<std::uint8_t>(from, 8)]->has;
+      refresh_roster(from);
+      refresh_roster(post.city);
     }
   }
   // The front cities' leftover to the rear.
-  for (std::size_t index = front; index < back && moved < ai_posting_moves; ++index) {
-    const auto [officer, from] = pool[index];
-    auto giver = std::find_if(posts.begin(), posts.end(), [&](const Post &post) { return post.city == from; });
-    if (giver == posts.end() || giver->rank == 3)
+  std::stable_sort(pool.begin(), pool.end(),
+                   [](const auto &a, const auto &b) { return ai_officer_power(a.first) > ai_officer_power(b.first); });
+  for (const auto &[officer, from] : pool) {
+    if (moved >= ai_posting_moves)
+      break;
+    auto *giver = by_city[native_field<std::uint8_t>(from, 8)];
+    if (giver->rank == 3 || giver->has <= giver->share)
       continue;
     // A rear city beside a vacant city first, up to five, to march on it; then the fewest officers.
     const auto order = [&](const Post &post) {
@@ -1591,11 +1977,22 @@ void ai_rebalance(void *self, void *force) {
     auto taker = std::min_element(posts.begin(), posts.end(), [&](const Post &a, const Post &b) { return order(a) < order(b); });
     if (taker == posts.end() || taker->rank != 3)
       break;
+    const int count = ai_ready_privates(officer);
+    if (taker->ready.gain(count) < giver->ready.loss(count))
+      continue;
     mover(self, officer, taker->city);
+    if (native_field<void *>(officer, 0x20) != taker->city)
+      continue;
+    ai_recent_postings[officer] = {force, taker->city, now};
+    refresh_roster(from);
+    refresh_roster(taker->city);
     ++taker->has;
     --giver->has;
     ++moved;
   }
+  int surplus = 0;
+  for (const auto &post : posts)
+    surplus += std::max(0, post.has - post.share);
   std::wstring changed;
   for (const auto &post : posts)
     if (post.has != post.had || post.has < post.share)
@@ -1605,7 +2002,7 @@ void ai_rebalance(void *self, void *force) {
             std::to_wstring(hammer ? native_field<std::uint8_t>(hammer, 8) : 0) + L"→" +
             std::to_wstring(target ? native_field<std::uint8_t>(target, 8) : 0) + L" 둘째 " +
             std::to_wstring(second ? native_field<std::uint8_t>(second, 8) : 0) + L" 이동 " + std::to_wstring(moved) +
-            L" 남은 여유 " + std::to_wstring(back - front) + L" 도시(전→후/정원)" + changed + ai_date(world));
+            L" 남은 여유 " + std::to_wstring(surplus) + L" 도시(전→후/정원)" + changed + ai_date(world));
 }
 
 void ai_posting(void *self, void *corps) {
@@ -1615,6 +2012,7 @@ void ai_posting(void *self, void *corps) {
   void *force = ai_alive(corps) ? native_field<void *>(corps, 0x10) : nullptr;
   void *world = ai_focus_enabled && ai_alive(force) ? ai_world() : nullptr;
   ai_posting_own = world && force != ai_player_force(world);
+  ai_transport_reserve_corps(corps);
   reinterpret_cast<AiPosting>(ai_posting_hook.original)(self, corps);
   ai_posting_corps = outer;
   ai_posting_own = outer_own;
@@ -1628,14 +2026,130 @@ void ai_post(void *self, void *cities, std::int32_t wanted, std::int32_t kept, s
     ai_rebalance(self, native_field<void *>(corps, 0x10));
 }
 
+struct AiPendingBattle {
+  void *world = nullptr, *origin = nullptr, *target = nullptr, *attacker = nullptr, *defender = nullptr;
+  int month = 0;
+  int power = -1, mobilized = 0; // 출진 직전 출발 도시의 전력과 동원 가능 병력
+};
+AiPendingBattle ai_pending_battle{};
+ui_detail::Hook ai_auto_result_hook{};
+bool ai_auto_result_ready = false;
+
+void ai_note_battle(void *world, void *target, void *attacker, void *defender, int winner) {
+  const auto pending = ai_pending_battle;
+  if (!pending.world || pending.world != world || pending.target != target ||
+      pending.attacker != attacker || pending.defender != defender)
+    return;
+  ai_pending_battle = {};
+  // 월말에 시작한 전투는 달이 바뀐 뒤 정산될 수 있다. 같은 전투인지는 위에서 세계·목표·두 세력으로 가렸다.
+  const int now = ai_month(world);
+  if (world != ai_world() || now < pending.month || now - pending.month > 12 || winner < 0 || winner > 1)
+    return;
+  const auto id = native_field<std::uint8_t>(attacker, 8);
+  const auto to = native_field<std::uint8_t>(target, 8);
+  // 240685+4CB4. 승리 후 출발지와 점령지의 소유자가 같아진 정산만 기록한다.
+  if (ai_resupply_enabled && winner == 0 && ai_force_of(pending.origin) == attacker && ai_force_of(target) == attacker)
+    ai_front_history[to].occupation = {world, target, attacker, nullptr, now};
+  // 240685+180BB. 정산에서 소모한 출진은 승패와 무관하게 출발 도시에 한 번만 남긴다.
+  if (ai_resupply_enabled && ai_force_of(pending.origin) == attacker && !ai_front_player_city(world, pending.origin))
+    ai_front_history[native_field<std::uint8_t>(pending.origin, 8)].sortie =
+        {world, pending.origin, attacker, native_field<void *>(pending.origin, 0x90), now};
+  if (ai_decision_items[0] && ai_force_of(pending.origin) == attacker) {
+    auto &local = ai_city_progress[native_field<std::uint8_t>(pending.origin, 8)];
+    auto &side = ai_force_progress[id];
+    local.observe(attacker, now);
+    side.observe(attacker, now);
+    local.march = side.march = now;
+    if (winner == 0 && ai_force_of(target) == attacker)
+      local.capture = side.capture = now;
+  }
+  if (!ai_decision_items[3])
+    return;
+  auto &record = ai_defeats[native_field<std::uint8_t>(pending.origin, 8)][to];
+  record.observe(attacker, defender, now);
+  record.month = now;
+  record.count = winner == 1 ? std::min(record.count + 1, 1000000) : 0;
+  auto &old = ai_long_defeats[native_field<std::uint8_t>(pending.origin, 8)][to];
+  old.observe(attacker, defender, now, ai_long_defeat_months);
+  if (winner == 1)
+    old = {attacker, defender, now, std::min(old.count + 1, 1000000), pending.power, pending.mobilized};
+  else
+    old = {};
+}
+
+// 자동 전투는 수동 정산(1E4C450)을 거치지 않을 수 있다. 원작이 결과를 확정한 뒤 읽는다.
+void ai_auto_result(void *context) {
+  reinterpret_cast<void (*)(void *)>(ai_auto_result_hook.original)(context);
+  auto *world = ai_pending_battle.world;
+  if (!world || world != ai_world())
+    return;
+  auto *state = native_field<void *>(context, 0);
+  if (native_field<void *>(state, 8) != static_cast<std::byte *>(world) + 0x1EDEA0)
+    return;
+  ai_note_battle(world, native_field<void *>(world, 0x1EDFB0), native_field<void *>(world, 0x1EDF10),
+                 native_field<void *>(world, 0x1EDFB8), native_field<std::uint8_t>(world, 0x1EE030));
+}
+
+bool ai_formation_enabled = false; // 군량 맞춤(항목 8), ai_formation
+
+// 194A050 은 판단에 쓴 부대(packet + 18)를 버리고 194A54F 에서 처음부터 다시 편성한다. 판단 때 줄인 병사 수를
+// 다시 편성한 부대에도 지키도록 그 출진이 도는 동안만 한도로 넘긴다. 플레이어 세력과 방랑군 시도에는 두지 않는다.
+struct AiMarchLimit {
+  void *origin = nullptr, *destination = nullptr;
+  std::int64_t soldiers = 0;
+};
+thread_local AiMarchLimit ai_march_limit{};
+
+std::int64_t ai_army_soldiers(void *army) {
+  return reinterpret_cast<std::int32_t (*)(void *)>(native_ui_module + 0x189D160)(army);
+}
+
+AiMarchLimit ai_march_limit_of(void **packet) {
+  void *world = packet && (ai_focus_enabled || ai_formation_enabled) && !ai_free_attempt ? ai_world() : nullptr;
+  if (!world)
+    return {};
+  void *origin = packet[3], *destination = packet[1];
+  if (origin == destination || !ai_is_city(world, origin) || !ai_is_city(world, destination) || !ai_alive(origin) ||
+      !ai_force_of(origin) || ai_force_of(origin) == ai_player_force(world))
+    return {};
+  return {origin, destination, ai_army_soldiers(packet + 3)};
+}
+
+void ai_limit_march_army(void *army) {
+  const auto limit = ai_march_limit;
+  if (limit.soldiers <= 0 || native_field<void *>(army, 0) != limit.origin ||
+      native_field<void *>(army, 0x10) != limit.destination)
+    return;
+  const auto formed = ai_army_soldiers(army);
+  if (formed > limit.soldiers)
+    for (std::size_t slot = 0; slot < 10; ++slot) {
+      auto &soldiers = native_field<std::int32_t>(army, 0x58 + slot * 0x48);
+      if (soldiers > 0)
+        soldiers = static_cast<std::int32_t>(std::max<std::int64_t>(1, soldiers * limit.soldiers / formed));
+    }
+  log_trait(L"인공지능 실제 출진 병사 도시 " + std::to_wstring(native_field<std::uint8_t>(limit.origin, 8)) + L"→" +
+            std::to_wstring(native_field<std::uint8_t>(limit.destination, 8)) + L" 판단 " + std::to_wstring(limit.soldiers) +
+            L" 다시 편성 " + std::to_wstring(formed) + L" 적용 " + std::to_wstring(ai_army_soldiers(army)));
+}
+
+bool ai_run_march(bool (*original)(void *), void *march) {
+  const auto outer = std::exchange(ai_march_limit, ai_march_limit_of(static_cast<void **>(march)));
+  const bool result = original(march);
+  ai_march_limit = outer;
+  return result;
+}
+
 bool ai_march(bool (*original)(void *), void *march) {
   sync_ai_runtime(ai_world());
   auto **const packet = static_cast<void **>(march);
-  void *world = (ai_decision_items[3] || ai_resupply_enabled || ai_focus_enabled) && packet ? ai_world() : nullptr;
+  void *world = (ai_decision_items[0] || ai_decision_items[3] || ai_resupply_enabled || ai_focus_enabled) && packet ? ai_world() : nullptr;
   // Seen in a demo play: packet[0] is the commanding officer, packet[1] the city the
   // march goes to and packet[3] the city it leaves. Both cities are looked up among
   // the game's before anything is read from them.
   void *origin = world ? packet[3] : nullptr, *destination = world ? packet[1] : nullptr;
+  // 방랑군 토벌은 출진 도시와 전장이 같다. 도시간 점령·퇴각 기록을 만들지 않는다.
+  if (origin && origin == destination)
+    return original(march);
   void *attacker = ai_is_city(world, origin) && ai_alive(origin) ? ai_force_of(origin) : nullptr;
   void *defender = attacker && ai_is_city(world, destination) && ai_alive(destination) ? ai_force_of(destination) : nullptr;
   const std::uint8_t attacker_id = ai_alive(attacker) ? native_field<std::uint8_t>(attacker, 8) : std::uint8_t{};
@@ -1648,7 +2162,8 @@ bool ai_march(bool (*original)(void *), void *march) {
     relief = ai_relief(destination, defender);
   }
   void *player = world ? ai_player_force(world) : nullptr;
-  const int reserve = ai_focus_enabled && attacker_id && defender != attacker && attacker != player &&
+  const int reserve = ai_focus_enabled && attacker_id && !ai_free_attempt &&
+                              defender != attacker && attacker != player &&
                               (!defender || defender != player) && ai_alive(destination)
                           ? ai_home_reserve(origin, destination, attacker) : 0;
   if (reserve > 0) {
@@ -1705,7 +2220,24 @@ bool ai_march(bool (*original)(void *), void *march) {
               line);
   }
   const int arrived_before = origin_before >= 0 && ai_alive(destination) ? ai_officer_count(destination) : -1;
-  const bool result = original(march);
+  const bool track = (ai_decision_items[0] || ai_decision_items[3] || ai_resupply_enabled) && attacker_id &&
+                     attacker_id < ai_force_progress.size() && attacker != player && defender &&
+                     defender != attacker && !ai_free_attempt;
+  static thread_local int depth = 0;
+  const auto outer_battle = depth++ ? ai_pending_battle : AiPendingBattle{};
+  ai_pending_battle = {};
+  if (track) {
+    const AiSupportConditions support;
+    const auto field = ai_whole_strength(origin, attacker, support.private_rate);
+    ai_pending_battle = {world, origin, destination, attacker, defender, ai_month(world),
+                         field.valid ? field.power.total() : -1, static_cast<int>(support.mobilized(origin))};
+  }
+  const bool result = ai_run_march(original, march);
+  // 전투 화면으로 넘어간 경우 원군으로 참여한 플레이어도 같은 정산 경로를 거친다.
+  if (--depth || !track || !result || !ai_pending_battle.world ||
+      (defender != player && (native_field<void *>(world, 0x1EDFB0) != destination ||
+       native_field<void *>(world, 0x1EDF10) != attacker || native_field<void *>(world, 0x1EDFB8) != defender)))
+    ai_pending_battle = outer_battle;
   ai_note_free_march(march, result);
   if (origin_before >= 0)
     log_trait(L"인공지능 빈 도시 행군 출발 장수 " + std::to_wstring(origin_before) + L"→" +
@@ -1758,12 +2290,6 @@ bool ai_march(bool (*original)(void *), void *march) {
     if (to < ai_city_fought.size())
       ai_city_fought[to] = now;
   }
-  std::erase_if(ai_defeats, [&](const AiDefeat &defeat) {
-    return defeat.month > now || now - defeat.month >= ai_defeat_memory ||
-           (won && defeat.force == attacker_id && defeat.target == to);
-  });
-  if (!won)
-    ai_defeats.push_back({attacker_id, to, now});
   log_trait(L"인공지능 출진 결과 세력 " + std::to_wstring(attacker_id) + L" 도시 " + std::to_wstring(from) + L"→" +
             std::to_wstring(to) + (won ? L" 점령" : L" 실패") + L" 수비 " + std::to_wstring(guard) + L" 원군 " +
             std::to_wstring(relief.own) + L" 동맹 " + std::to_wstring(relief.allied) + ai_date(world));
@@ -1779,8 +2305,12 @@ bool ai_recently_fought(void *world, void *city) {
 // The march carries the private troops' hook (battle_stat_services.inl), which
 // hands the game's own march to ai_march once this is set; that hook may be put in
 // after the first policy is applied, so there is nothing to wait for here.
+template <class Detour>
+bool ai_ensure_hook(bool &ready, ui_detail::Hook &kept, std::uintptr_t rva, Detour *detour);
+
 bool ai_ensure_march_hook() {
   march_around = &ai_march;
+  ai_battle_settled = &ai_note_battle;
   return true;
 }
 
@@ -1892,14 +2422,28 @@ void ai_note_vacant(void *city, void *other, const wchar_t *why) {
 }
 
 bool ai_front_beyond(void *city, void *target, void *force) {
-  for (void *other : ai_neighbours(city))
+  const auto around = ai_neighbours(city);
+  for (void *other : around)
     if (other && other != target && ai_enemy_of(ai_force_of(other), force))
       return true;
-  return false;
+  return ai_wandering_front(city, force, around);
+}
+
+bool ai_governor_withdrawn(void *city, void *other, void *force) {
+  auto soul = GetModuleHandleW(L"S8.Pungun.Soul.dll");
+  if (!soul) return false;
+  using Check = int (*)(int, int, int, int, int);
+  auto check = reinterpret_cast<Check>(GetProcAddress(soul, "SoulGovernorWithdrawnV1"));
+  void *world = ai_world();
+  if (!check || !force || !world) return false;
+  return check(ai_month(world), native_field<std::uint8_t>(force, 8),
+               native_field<std::uint8_t>(city, 8), native_field<std::uint8_t>(other, 8), 0) != 0;
 }
 
 // Why `city` cannot take its vacant neighbour `other`, empty when it can; `candidate` then holds what it would face.
 std::wstring ai_vacant_refusal(void *city, void *other, void *force, AiVacant &candidate) {
+  if (ai_governor_withdrawn(city, other, force))
+    return L"이번 평정에서 간언 수용";
   if (!reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1704940)(other))
     return L"닫힘";
   if (!reinterpret_cast<bool (*)(void *, void *)>(native_ui_module + 0x1461CD0)(force, other))
@@ -2018,22 +2562,27 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
   sync_ai_runtime(ai_world());
   ai_retry_policies();
   void *world = ai_world();
-  const bool any = ai_decision_items[0] || ai_decision_items[1] || ai_decision_items[2] || ai_decision_items[3] ||
+  const bool any = ai_measured_march || ai_decision_items[0] || ai_decision_items[1] || ai_decision_items[2] || ai_decision_items[3] ||
                    ai_decision_items[5] || ai_focus_enabled;
   void *force = any && world && city ? ai_force_of(city) : nullptr;
   const std::uint8_t id = force ? native_field<std::uint8_t>(force, 8) : std::uint8_t{};
-  void *settings = id != 0 && id < ai_last_march.size()
+  void *settings = id != 0 && id < ai_force_progress.size()
                        ? reinterpret_cast<void *(*)()>(native_ui_module + 0x685840)()
                        : nullptr;
   if (!settings)
     return original(self, city);
 
   const std::int32_t now = ai_month(world);
-  auto &last = ai_last_march[id];
-  if (last == 0 || last > now) // first seen, or an earlier save was loaded
-    last = now;
-
   const auto city_id = native_field<std::uint8_t>(city, 8);
+  auto &local = ai_city_progress[city_id];
+  auto &side = ai_force_progress[id];
+  local.observe(force, now);
+  side.observe(force, now);
+  const auto record_march = [&](void *objective) {
+    local.march = side.march = now;
+    if (objective && ai_force_of(objective) == force)
+      local.capture = side.capture = now;
+  };
   AiFocus *plan = ai_focus_enabled ? &ai_focus_of(world, force, id, now) : nullptr;
   if (plan && city_id < plan->canceled.size() && plan->canceled[city_id])
     return 0;
@@ -2042,7 +2591,7 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
   // for nothing. The attack waits for the next turn.
   if (attack && vacant.city && (!ai_has_regions(force) || vacant.weight > 100)) {
     if (const auto marched = ai_take_vacants(world, city, force, vacant, false); static_cast<std::int32_t>(marched) != 0) {
-      last = now;
+      record_march(vacant.city);
       return marched;
     }
   }
@@ -2093,7 +2642,7 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
       sure = true;
     } else if (attack && focus.target && city == focus.feint) {
       std::int64_t lead = 0;
-      void *source = ai_city_strike(world, force, id, now, city, lead, focus.target, focus.hammer);
+      void *source = ai_city_strike(world, force, now, city, lead, focus.target, focus.hammer);
       if (!source) {
         target = own_target;
         return 0;
@@ -2106,7 +2655,7 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
                 std::to_wstring(native_field<std::uint8_t>(focus.target, 8)) + ai_date(world));
     } else if (attack) {
       std::int64_t lead = 0;
-      if (void *strike = ai_city_strike(world, force, id, now, city, lead)) {
+      if (void *strike = ai_city_strike(world, force, now, city, lead)) {
         target = picked = strike;
         press = ai_margin_for(lead);
         sure = true;
@@ -2116,16 +2665,8 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
     }
   }
 
-  if (attack && !picked && !sure && ai_decision_items[3] && ai_alive(target) &&
-      ai_banned(id, native_field<std::uint8_t>(target, 8), now)) {
-    target = ai_other_target(city, force, id, now);
-    if (!target) {
-      target = own_target;
-      return 0;
-    }
-  }
   if (attack && !picked && !sure && ai_history_on() && ai_alive(target)) {
-    void *wanted = ai_history_target(city, force, id, now, target);
+    void *wanted = ai_history_target(city, force, target);
     if (!wanted) {
       target = own_target;
       return 0;
@@ -2149,7 +2690,7 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
     if (vacant.city) {
       const auto marched = ai_take_vacants(world, city, force, vacant, false);
       if (static_cast<std::int32_t>(marched) != 0)
-        last = now;
+        record_march(vacant.city);
       return marched;
     }
     if (ai_focus_enabled || ai_has_regions(force))
@@ -2173,7 +2714,11 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
     }
   }
 
-  const int steps = ai_decision_items[0] ? std::min((now - last) / ai_stalled_months, 2) : 0;
+  if (ai_alive(target) && ai_governor_withdrawn(city, target, force)) {
+    target = own_target;
+    return 0;
+  }
+  const int steps = ai_decision_items[0] ? local.steps(side, now) : 0;
   const int weak = ai_decision_items[1] && attack ? ai_opportunism_roll(city) : 0;
   const int lead = ai_decision_items[1] && attack ? ai_opportunism_margin(city) : 0;
   const int support = ai_decision_items[2] && attack ? ai_support_margin(city) : 0;
@@ -2186,7 +2731,30 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
     plan->last_origin = nullptr;
     plan->last_target = nullptr;
   }
-  const auto marched = original(self, city);
+  auto *objective = ai_alive(target) && ai_force_of(target) != force ? target : nullptr;
+  AiMarchTry attempt{city, false, sure || picked != nullptr};
+  auto *const outer_try = std::exchange(ai_march_try, attack ? &attempt : nullptr);
+  void *const tried = target;
+  auto marched = original(self, city);
+  // 출진 시도 추첨을 지난 공격이 편성·군량·전력에서 막히면 같은 차례에 다른 이웃을 다시 고른다.
+  if (attack && ai_measured_march && !attempt.planned && attempt.prepared && static_cast<std::int32_t>(marched) == 0 &&
+      force != ai_player_force(world)) {
+    std::array<AiRetryChoice, 6> choices{};
+    const int count = std::min(ai_retry_limit, ai_retry_choices(world, city, force, own_target, tried, now, choices));
+    for (int each = 0; each < count && static_cast<std::int32_t>(marched) == 0; ++each) {
+      // 도시를 얻으면 게임이 목표 칸(+A8)을 비우므로 출진한 뒤에는 그 칸을 읽지 않는다.
+      void *const chosen = target = choices[each].target;
+      margin = std::max(0, own_margin - ai_stalled_margin * steps) -
+               (ai_decision_items[1] ? ai_opportunism_margin(city) : 0) + (ai_decision_items[2] ? ai_support_margin(city) : 0);
+      marched = ai_prepare_attack(self, city, chosen, nullptr);
+      if (static_cast<std::int32_t>(marched) != 0) {
+        objective = chosen;
+        log_trait(L"인공지능 다른 목표로 출진 도시 " + std::to_wstring(city_id) + L"→" +
+                  std::to_wstring(native_field<std::uint8_t>(chosen, 8)) + L" 시도 " + std::to_wstring(each + 1) + ai_date(world));
+      }
+    }
+  }
+  ai_march_try = outer_try;
   roll = own_roll;
   margin = own_margin;
   target = own_target;
@@ -2201,7 +2769,7 @@ std::uint64_t ai_stalled_decision(AiCityDecision original, void *self, void *cit
               std::to_wstring(native_field<std::uint8_t>(picked, 8)) + ai_date(world));
   }
   if (static_cast<std::int32_t>(marched) != 0)
-    last = now;
+    record_march(objective);
   return marched;
 }
 
@@ -2213,10 +2781,8 @@ std::uint64_t ai_vacant_decision(void *self, void *city) {
   return ai_stalled_decision(reinterpret_cast<AiCityDecision>(ai_vacant_decision_hook.original), self, city, false);
 }
 
-bool set_ai_decision_item(std::size_t which, bool enabled) {
+bool ai_ensure_decision_hooks() {
   if (!ai_stalled_hooks_ready) {
-    if (!enabled)
-      return true;
     const auto attack = ui_detail::create_hook(reinterpret_cast<void *>(native_ui_module + 0x145B440),
                                                reinterpret_cast<void *>(&ai_attack_decision));
     const auto vacant = ui_detail::create_hook(reinterpret_cast<void *>(native_ui_module + 0x145BA10),
@@ -2233,11 +2799,31 @@ bool set_ai_decision_item(std::size_t which, bool enabled) {
     }
     ai_stalled_hooks_ready = true;
   }
-  if (which == 3 && enabled && !ai_ensure_march_hook())
+  return true;
+}
+
+bool set_ai_decision_item(std::size_t which, bool enabled) {
+  if (!ai_stalled_hooks_ready && (!enabled || !ai_ensure_decision_hooks()))
+    return !enabled;
+  if ((which == 0 || which == 3) && enabled && !ai_ensure_march_hook())
+    return false;
+  if (which == 3 && enabled &&
+      (!ai_ensure_hook(ai_auto_result_ready, ai_auto_result_hook, 0x13A1770, &ai_auto_result) ||
+       !ai_ensure_hook(ai_score_ready, ai_score_hook, 0x17A5130, &ai_target_score)))
     return false;
   // The hooks stay; off only stops the item, so a decision in flight is safe.
-  if (which == 0 && enabled && !ai_decision_items[0])
-    ai_last_march = {};
+  if (which == 0 && enabled && !ai_decision_items[0]) {
+    ai_city_progress = {};
+    ai_force_progress = {};
+  }
+  if (which == 3 && !enabled) {
+    for (auto &records : ai_defeats)
+      records.fill({});
+    for (auto &records : ai_long_defeats)
+      records.fill({});
+    for (auto &records : ai_risks)
+      records.fill({});
+  }
   ai_decision_items[which] = enabled;
   return true;
 }
@@ -2299,7 +2885,7 @@ bool set_ai_city_work(bool enabled) {
 // cut to the share the food does cover, and the smaller army goes.
 using AiFormation = std::uint8_t (*)(void *, void *, void *, std::int32_t);
 ui_detail::Hook ai_formation_hook{};
-bool ai_formation_ready = false, ai_formation_enabled = false;
+bool ai_formation_ready = false;
 
 // 원편성의 적정 투입과 군량 조정을 마친 뒤 실제 합계로 출진 여부를 정한다.
 constexpr std::int64_t ai_measured_lead = 300, ai_measured_least = 50, ai_march_least = 100;
@@ -2339,7 +2925,27 @@ std::uint8_t ai_formation(void *self, void *army, void *extra, std::int32_t limi
   // The march (194A050) forms an army once more at 194A54F, from the cities of its packet: the cut below is made
   // there too when that army leaves the vacant march's city.
   const bool again = from == native_ui_module + 0x194A554 && ai_forming_vacant;
+  const auto outer_candidates = std::exchange(ai_candidates, AiCandidateArmy{});
+  if (march && army && ai_formation_enabled && !ai_forming_vacant && !ai_free_attempt) {
+    auto *origin = native_field<void *>(army, 0);
+    auto *destination = native_field<void *>(army, 0x10);
+    auto *world = ai_world();
+    if (origin != destination && ai_is_city(world, origin) && ai_is_city(world, destination) &&
+        ai_force_of(origin) && ai_force_of(origin) != ai_player_force(world) && ai_force_of(destination))
+      ai_candidates.army = army;
+  }
+  auto *const outer_selection = std::exchange(ai_selection_army, nullptr);
+  if ((march || from == native_ui_module + 0x194A554) && army && !ai_forming_vacant && !ai_free_attempt) {
+    auto *origin = native_field<void *>(army, 0);
+    auto *destination = native_field<void *>(army, 0x10);
+    auto *world = ai_world();
+    if (origin != destination && ai_is_city(world, origin) && ai_is_city(world, destination) && ai_force_of(origin) &&
+        ai_force_of(origin) != ai_player_force(world) && ai_force_of(destination))
+      ai_selection_army = army;
+  }
   const auto formed = original(self, army, extra, limit);
+  ai_selection_army = outer_selection;
+  ai_candidates = outer_candidates;
   if (again) {
     int led = 0;
     for (int slot = 0; slot < 10; ++slot)
@@ -2410,10 +3016,25 @@ std::uint8_t ai_formation(void *self, void *army, void *extra, std::int32_t limi
     ai_keep_command(army);
     log_trait(L"인공지능 빈 도시 편성 전선 장수 " + std::to_wstring(kept));
   }
+  if (formed && army && from == native_ui_module + 0x194A554)
+    ai_limit_march_army(army);
+  // 194A554 ignores the formation result. Keep the game's army if no budget fits.
+  if (formed && army && from == native_ui_module + 0x194A554 && ai_formation_enabled &&
+      !ai_forming_vacant && !ai_free_attempt) {
+    auto *origin = native_field<void *>(army, 0);
+    auto *destination = native_field<void *>(army, 0x10);
+    if (origin != destination && ai_is_city(ai_world(), destination) && ai_alive(destination) &&
+        ai_force_of(destination))
+      ai_refine_formation(army, true);
+    return formed;
+  }
   void *city = formed && march && army ? native_field<void *>(army, 0) : nullptr;
   if (!ai_alive(city))
     return formed;
 
+  // 주둔군 토벌에는 이 도시가 다른 전선에서 고른 목표를 적용하지 않는다.
+  if (native_field<void *>(army, 0x10) == city)
+    return formed;
   void *target = ai_focus_enabled ? native_field<void *>(city, 0xA8) : nullptr;
   void *holder = ai_alive(target) ? ai_force_of(target) : nullptr;
   const bool measure = holder && holder != ai_force_of(city);
@@ -2423,7 +3044,7 @@ std::uint8_t ai_formation(void *self, void *army, void *extra, std::int32_t limi
   const std::int64_t total = reinterpret_cast<std::int32_t (*)(void *)>(native_ui_module + 0x189D160)(army);
 
   if (sortie && home > 0 && total > 0) {
-    const auto available = home - ai_home_reserve(city, target, ai_force_of(city), true);
+    const auto available = home - ai_home_reserve(city, target, ai_force_of(city));
     const std::int64_t sent = city_lead * total / home;
     const std::int64_t most = available * 100 / total;
     std::int64_t share =
@@ -2552,11 +3173,29 @@ std::uint8_t ai_formation(void *self, void *army, void *extra, std::int32_t limi
   return formed;
 }
 
-// Turn order (item 11), our own. REA 1BD3C60 takes the force at world + 73A8 of
-// the forces in turn order and runs its month; 1BD2120, 1BD47F0 and 1BD5220 read
-// the same place. Around each of the four the index is turned by the month, so a
-// different force goes first every month and the same forces do not always reach a
-// vacant city or a weak neighbour ahead of the others.
+// 원작 세력 배열을 바꾸지 않고 같은 분기 안에서 네 처리 지점이 같은 순서를 본다.
+struct AiTurnCycle {
+  void *world = nullptr;
+  int start = 0, last = 0;
+  std::size_t count = 0;
+  std::array<void *, 120> order{};
+
+  std::uint8_t position(void *current, int now, void **forces, std::size_t size, std::uint8_t index, bool reverse) {
+    if (current != world || now < last || count != size ||
+        !std::is_permutation(order.begin(), order.begin() + count, forces)) {
+      world = current;
+      start = now;
+      count = size;
+      std::copy_n(forces, size, order.begin());
+    }
+    last = now;
+    auto *next = order[reverse ? count - index - 1 : (index + (now - start) / 3) % count];
+    return static_cast<std::uint8_t>(std::find(forces, forces + count, next) - forces);
+  }
+};
+AiTurnCycle ai_turn_cycle{};
+bool ai_turn_reverse = false;
+thread_local bool ai_turn_inside = false;
 using AiTurnStep = std::uint64_t (*)(void *, void *, void *, void *);
 constexpr std::array<std::uintptr_t, 4> ai_turn_sites{0x1BD2120, 0x1BD3C60, 0x1BD47F0, 0x1BD5220};
 std::array<ui_detail::Hook, 4> ai_turn_hooks{};
@@ -2565,18 +3204,24 @@ bool ai_turn_ready = false;
 template <std::size_t Site> std::uint64_t ai_turn_step(void *a, void *b, void *c, void *d) {
   sync_ai_runtime(ai_world());
   const auto original = reinterpret_cast<AiTurnStep>(ai_turn_hooks[Site].original);
-  void *world = ai_turn_enabled ? ai_world() : nullptr;
+  void *world = ai_turn_enabled && !ai_turn_inside ? ai_world() : nullptr;
   if (!world)
     return original(a, b, c, d);
   const std::size_t count =
       (native_field<std::uintptr_t>(world, 0x7368) - native_field<std::uintptr_t>(world, 0x7360)) / sizeof(void *);
   auto &index = native_field<std::uint8_t>(world, 0x73A8);
   const std::uint8_t own = index;
-  if (count < 2 || count > 255 || own >= count)
+  auto **forces = native_field<void **>(world, 0x7360);
+  if (!forces || count < 2 || count > ai_turn_cycle.order.size() || own >= count) {
+    if (count < 2)
+      ai_turn_cycle = {};
     return original(a, b, c, d);
-  const auto turned = static_cast<std::uint8_t>((own + static_cast<std::size_t>(ai_month(world))) % count);
+  }
+  const auto turned = ai_turn_cycle.position(world, ai_month(world), forces, count, own, ai_turn_reverse);
+  ai_turn_inside = true;
   index = turned;
   const auto result = original(a, b, c, d);
+  ai_turn_inside = false;
   index = static_cast<std::uint8_t>(own + (index - turned)); // a step inside moves on from its own place
   return result;
 }
@@ -2734,6 +3379,8 @@ bool set_ai_turn_order(bool enabled) {
     }
     ai_turn_ready = true;
   }
+  if (!enabled)
+    ai_turn_cycle = {};
   ai_turn_enabled = enabled;
   return true;
 }
@@ -2777,11 +3424,34 @@ bool ai_is_staging(void *city) {
   return false;
 }
 
-std::uint32_t ai_demand(void *city, std::int32_t *asked) {
+std::uint32_t ai_planned_demand(void *city, std::int32_t *asked) {
   auto any = reinterpret_cast<AiDemand>(ai_demand_hook.original)(city, asked);
+  const int original_troops = any && asked ? asked[1] : 0;
+  const bool hammer = asked && ai_is_hammer(city);
+  AiFrontRequest front{};
+  // 반복 수송은 최초 목표를 기준으로 하되 병력은 최근 편성과 전선 목표로 다시 계산한다.
+  if (asked && ai_resupply_enabled && ai_transport_enabled.load(std::memory_order_relaxed) && city) {
+    auto *force = ai_force_of(city);
+    auto *world = ai_world();
+    if (world && force && force != ai_player_force(world)) {
+      const int now = ai_month(world);
+      auto *plan = ai_front_plan(city, force, now);
+      if (plan && plan->repeated(now) && !ai_recently_fought(world, city)) {
+        const auto request = ai_front_reinforcement(world, city, force, plan->target, now,
+            std::max(0, plan->goal[1] - native_field<int>(city, 0xC4)));
+        for (int k = 0; k < 3; ++k) {
+          const int deficit = k == 1 ? request.troops : std::max(0, plan->goal[k] - native_field<int>(city, ai_stock_fields[k]));
+          asked[k] = std::max(any ? asked[k] : 0, deficit);
+        }
+        asked[0] = std::max(asked[0], request.food);
+        return asked[0] > 0 || asked[1] > 0 || asked[2] > 0;
+      }
+      if (!hammer)
+        front = ai_front_reinforcement(world, city, force, nullptr, now, 0);
+    }
+  }
   // The hammer asks whether or not the game would have, as a city staging a war does: the rear cities send
   // it soldiers, food and gold for the war of attrition.
-  const bool hammer = asked && ai_is_hammer(city);
   if (asked && (hammer || ai_is_staging(city))) {
     if (!any)
       asked[0] = asked[1] = asked[2] = 0;
@@ -2798,13 +3468,61 @@ std::uint32_t ai_demand(void *city, std::int32_t *asked) {
   if (any && hammer) {
     for (std::size_t kind = 0; kind < 3; ++kind)
       asked[kind] *= 2;
+    if (ai_resupply_enabled && ai_transport_enabled.load(std::memory_order_relaxed)) {
+      auto *world = ai_world();
+      auto *force = ai_force_of(city);
+      const auto &focus = ai_focus[native_field<std::uint8_t>(force, 8)];
+      const auto request = ai_front_reinforcement(world, city, force, focus.target, ai_month(world), asked[1]);
+      asked[0] = std::max(asked[0], request.food);
+      asked[1] = std::max(original_troops, request.troops);
+    }
     return any;
   }
-  if (!any || !asked || !ai_resupplied(city))
-    return any;
-  for (std::size_t kind = 0; kind < 3; ++kind)
-    asked[kind] += asked[kind] / 2;
+  if (any && asked && ai_resupplied(city))
+    for (std::size_t kind = 0; kind < 3; ++kind)
+      asked[kind] += asked[kind] / 2;
+  if (front.food || front.troops) {
+    if (!any)
+      asked[0] = asked[1] = asked[2] = 0;
+    asked[0] = std::max(asked[0], front.food);
+    asked[1] = std::max(asked[1], front.troops);
+    return 1;
+  }
   return any;
+}
+
+// 출진 뒤의 보강은 주공·반복 수송 등 기존 요청에 중복 가산하지 않는다.
+std::uint32_t ai_supply_demand(void *city, std::int32_t *asked, std::uintptr_t caller) {
+  const auto any = ai_planned_demand(city, asked);
+  if (!asked || !city || !ai_resupply_enabled || !ai_transport_enabled.load(std::memory_order_relaxed))
+    return any;
+  auto *world = ai_world();
+  auto *force = ai_force_of(city);
+  if (!world || !force || force == ai_player_force(world))
+    return any;
+  const auto recent = ai_urgent_request(world, city, force, ai_month(world));
+  // 1458776에서 실제로 싣기 직전에 묻는 병력만 제한한다. 다른 도시의 일반 요청에는 적용하지 않는다.
+  auto *urgent = ai_urgent_current;
+  if (urgent && urgent->target == city && ai_transport_called_from(caller, 0x145877B)) {
+    if (!any)
+      asked[0] = asked[2] = 0;
+    asked[0] = std::max(asked[0], recent.food);
+    asked[1] = urgent->remaining(native_field<int>(urgent->source, 0xC4), recent.urgent);
+    return asked[0] || asked[1] || asked[2];
+  }
+  if (!recent.food && !recent.troops)
+    return any;
+  if (!any)
+    asked[0] = asked[1] = asked[2] = 0;
+  asked[0] = std::max(asked[0], recent.food);
+  asked[1] = std::max(asked[1], recent.troops);
+  return 1;
+}
+
+std::uint32_t ai_demand(void *city, std::int32_t *asked) {
+  const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+  const auto any = ai_gold_demand(city, asked, ai_relief_demand(city, asked, ai_supply_demand(city, asked, caller)));
+  return ai_transport_called_from(caller, 0x145877B) ? ai_shipment_demand(city, asked, any) : any;
 }
 
 // The hammer of its force's main effort asks for twice as much.
@@ -2833,12 +3551,23 @@ std::uint64_t ai_draft(void *self, void *city, void *pool, void *extra) {
   return result;
 }
 
+bool ai_ensure_relief_choice_hook();
 bool set_ai_resupply(bool enabled) {
-  if (enabled && (!ai_ensure_march_hook() || !ai_ensure_hook(ai_demand_ready, ai_demand_hook, 0x17A6190, &ai_demand) ||
-                  !ai_ensure_hook(ai_draft_ready, ai_draft_hook, 0x14593C0, &ai_draft)))
+  if (enabled && !ai_ensure_hook(ai_auto_result_ready, ai_auto_result_hook, 0x13A1770, &ai_auto_result))
     return false;
-  ai_resupply_enabled = enabled;
-  return true;
+  if (enabled && (!ai_ensure_march_hook() || !ai_ensure_hook(ai_score_ready, ai_score_hook, 0x17A5130, &ai_target_score) ||
+                  !ai_ensure_hook(ai_demand_ready, ai_demand_hook, 0x17A6190, &ai_demand) ||
+                  !ai_ensure_hook(ai_draft_ready, ai_draft_hook, 0x14593C0, &ai_draft) || !ai_ensure_relief_choice_hook()))
+    return false;
+  const bool applied = set_ai_assessment(enabled);
+  if (!enabled && ai_resupply_enabled) {
+    ai_urgent_supply = {};
+    ai_routes = {};
+    ai_front_plans = {};
+    ai_front_history.fill({});
+  }
+  ai_resupply_enabled = enabled && applied;
+  return applied;
 }
 
 // Income by office (item 14), our own. REA 17B95B0 answers "is this the player's
@@ -2849,7 +3578,8 @@ bool set_ai_resupply(bool enabled) {
 // which note the city asked about. A
 // player who is not the ruler does not run the whole force, so at those six places
 // the answer is yes only for what the player's office covers: the ruler's force,
-// the commander's district, the governor's own city.
+// the commander's district, the governor's own city. A whole force's income goes by the
+// office over the city the ruler is in.
 using AiPlayerForce = bool (*)(void *);
 ui_detail::Hook ai_player_force_hook{};
 bool ai_player_force_ready = false, ai_income_enabled = false;
@@ -2861,18 +3591,20 @@ bool ai_is_player_force(void *force) {
   const std::uintptr_t back = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
   void *world = ai_world();
   void *player = world ? native_field<void *>(world, 0xE0) : nullptr;
-  if (!ai_alive(player) || native_field<void *>(force, 0xC0) == player)
+  void *ruler = native_field<void *>(force, 0xC0);
+  if (!ai_alive(player) || ruler == player)
     return mine;
-  if (back == 0x17A6F76 || back == 0x17953A0)
-    return false;
-  if (back != 0x17A7290 && back != 0x17A757C && back != 0x17AF1B8 && back != 0x1459415)
+  // 세력 전체 수입 두 자리는 군주가 있는 도시를 기준으로 본다.
+  const bool whole = back == 0x17A6F76 || back == 0x17953A0;
+  if (!whole && back != 0x17A7290 && back != 0x17A757C && back != 0x17AF1B8 && back != 0x1459415)
     return mine;
-  void *city = income_city;
+  void *city = !whole ? income_city : ai_alive(ruler) ? native_field<void *>(ruler, 0x20) : nullptr;
   if (!ai_alive(city))
-    return mine;
-  void *district = native_field<void *>(city, 0x90);
-  return native_field<void *>(city, 0x98) == player ||
-         (ai_alive(district) && native_field<void *>(district, 0x20) == player);
+    return !whole && mine;
+  void *role = native_field<void *>(player, 0x10), *district = native_field<void *>(city, 0x90);
+  const int office = role ? native_field<std::uint8_t>(role, 8) : 0;
+  return office == 3 ? native_field<void *>(city, 0x98) == player
+                     : office == 2 && ai_alive(district) && native_field<void *>(district, 0x20) == player;
 }
 
 bool set_ai_income(bool enabled) {
@@ -2918,19 +3650,6 @@ thread_local void *ai_support_force = nullptr; // the side the cities are gather
 thread_local void *ai_support_far = nullptr;   // the far city put among them, kept until the choice returns
 thread_local bool ai_support_traced = false;   // a wide gathering ran inside the choice now running
 constexpr std::uint32_t ai_support_steps = 2;
-
-// A game list (a handle at list + 8 into the pool 34C8620: heads at + 10, their count at + 40), walked the way
-// 1461E40 walks one (1462793..1462A42): a node holds the item at + 0 and the next node at + 8.
-template <class Visit> void ai_list_items(void *list, Visit visit) {
-  auto *const module = reinterpret_cast<void *>(native_ui_module);
-  const auto *handle = list ? native_field<const std::uint32_t *>(list, 8) : nullptr;
-  auto **const heads = native_field<void **>(module, 0x34C8630);
-  if (!handle || !heads || !native_field<void *>(module, 0x34C8628) || *handle >= native_field<std::uint32_t>(module, 0x34C8660))
-    return;
-  int guard = 0;
-  for (auto **node = static_cast<void **>(heads[*handle]); node && guard < 400; node = static_cast<void **>(node[1]), ++guard)
-    visit(node[0]);
-}
 
 // One item more at the end of a game list, the way 17A4910 adds one (17A4EEC..17A4F10): its slot comes from 11050
 // (pool, handle's number or 0x14000, 1), under the pool's lock when the game runs it locked.
@@ -3012,7 +3731,7 @@ std::uintptr_t ai_step_cities(void *out, void *b, void *c, void *city, std::uint
     const auto result = reinterpret_cast<std::uintptr_t (*)(void *, void *, std::uint32_t)>(native_ui_module + 0x17A4910)(
         out, city, ai_support_steps);
     // One city more, from anywhere in the force (ai_far_support).
-    if (void *far_city = ai_far_support(ai_support_force, ai_support_range(city, true))) {
+    if (void *far_city = ai_far_support(ai_support_force, ai_support_range(city, true), city)) {
       ai_list_add(out, far_city);
       ai_support_far = far_city;
       log_trait(L"인공지능 원군 전역 후보 도시 " + std::to_wstring(native_field<std::uint8_t>(city, 8)) + L" 세력 " +
@@ -3043,6 +3762,8 @@ std::uintptr_t ai_relief_choice(void *out, std::uintptr_t b, std::uintptr_t c, v
       (ai_focus_enabled || ai_decision_items[5]) && ai_alive(city) ? city : nullptr);
   const auto result = reinterpret_cast<AiReliefChoice>(ai_relief_choice_hook.original)(out, b, c, city, e, f, g, h, i);
   ai_relief_budget_city = outer_budget;
+  if (ai_resupply_enabled && reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x194A9F5)
+    ai_note_relief(out, city);
   if (ai_support_traced) {
     std::wstring chosen;
     bool far_chosen = false;
@@ -3062,10 +3783,14 @@ std::uintptr_t ai_relief_choice(void *out, std::uintptr_t b, std::uintptr_t c, v
   return result;
 }
 
+bool ai_ensure_relief_choice_hook() {
+  return ai_ensure_hook(ai_relief_choice_ready, ai_relief_choice_hook, 0x145DCC0, &ai_relief_choice);
+}
+
 bool ai_ensure_support_hooks() {
   return ai_ensure_hook(ai_step_cities_ready, ai_step_cities_hook, 0x17B6070, &ai_step_cities) &&
          ai_ensure_hook(ai_support_cities_ready, ai_support_cities_hook, 0x1461E40, &ai_support_cities) &&
-         ai_ensure_hook(ai_relief_choice_ready, ai_relief_choice_hook, 0x145DCC0, &ai_relief_choice) &&
+         ai_ensure_relief_choice_hook() &&
          ai_ensure_relief_budget_hook();
 }
 
@@ -3094,13 +3819,23 @@ std::uintptr_t ai_surrender(void *actor, void *one, void *other, std::uintptr_t 
 
 #include "battle_ai_services.inl"
 #include "ai_governor_services.inl"
+#include "ai_wandering_services.inl"
 
 // 저장·시나리오 교체의 원본 처리가 끝난 게임 호출 경계에서만 비운다.
 // 지역·사건 정의와 사용자가 선택한 정책은 설정이므로 유지한다.
 void reset_ai_runtime() {
   std::scoped_lock lock(ai_war_policy_mutex, ai_region_mutex);
-  ai_last_march = {};
-  ai_defeats.clear();
+  ai_city_progress = {};
+  ai_force_progress = {};
+  ai_pending_battle = {};
+  ai_turn_cycle = {};
+  for (auto &records : ai_defeats)
+    records.fill({});
+  for (auto &records : ai_long_defeats)
+    records.fill({});
+  for (auto &records : ai_risks)
+    records.fill({});
+  reset_ai_staff_runtime();
   ai_city_fought = {};
   ai_region_open_of = {};
   ai_event_due = {};
@@ -3113,6 +3848,7 @@ void reset_ai_runtime() {
   ai_probes = {};
   ai_reclaims.clear();
   ai_posted_month = {};
+  ai_recent_postings.clear();
   ai_vacant_noted = {};
   reset_ai_battle_runtime();
   reset_ai_free_runtime();
@@ -3128,11 +3864,35 @@ void reset_ai_runtime() {
 // 10 a governor carries, 11 turn order, 12 repeated defeats, 13 resupply after a
 // battle, 14 income by office, 15 main effort, 16 historical regions.
 // 17 수비측 자동 부대의 전체 시야, 18 전장 역할과 목표 판단, 19 원군 즉시 행동, 20 수비 원군 배치.
+game::NativePatchGroup ai_event_attack_patches{};
+bool set_ai_event_attack(bool enabled) {
+  auto &group = ai_event_attack_patches;
+  if (!group.count) {
+    if (!enabled)
+      return true;
+    // Keep both 132DBA0 predicates and the separate rival reduction untouched. Only the threshold's
+    // reduction goes from 50 to 25; the 50 added to the chance ([3B64] at 145B6E9) stays.
+    game::NativePatchGroup threshold{};
+    if (!game::append_native_patch(threshold, native_ui_module + 0x145B219,
+            game::native_hex("660F6E80703A00000F5BC0"), game::native_hex("31C0B019660F6EC00F5BC0")))
+      return false;
+    group = std::move(threshold);
+  }
+  return game::set_native_patch_group(group, enabled);
+}
+
 std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
-  if (item < 1 || item > 27 || (enabled != 0 && enabled != 1))
+  if (item < 1 || item > 37 || (enabled != 0 && enabled != 1))
     return static_cast<int>(Status::InvalidApi);
   std::lock_guard lock(ai_war_policy_mutex);
   const bool on = enabled != 0;
+  // 240685+5CD4. 설정이 바뀌기 전에 잰 당월 보조 기록은 쓰지 않는다.
+  static std::uint64_t chosen = 0;
+  if (const auto bit = std::uint64_t{1} << item; ((chosen & bit) != 0) != on) {
+    chosen ^= bit;
+    for (auto &history : ai_front_history)
+      history.credit = {};
+  }
   if (item >= 5 && item != 10) {
     bool done = false;
     switch (item) {
@@ -3140,7 +3900,7 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
     case 6: done = set_ai_decision_item(1, on); break;
     case 7: done = set_ai_city_work(on); break;
     case 8:
-      done = (!on || ai_ensure_hook(ai_formation_ready, ai_formation_hook, 0x1462CC0, &ai_formation)) &&
+      done = (!on || (ai_ensure_march_hook() && ai_ensure_hook(ai_formation_ready, ai_formation_hook, 0x1462CC0, &ai_formation))) &&
              set_ai_formation_equipment(on);
       if (done || !on)
         ai_formation_enabled = on;
@@ -3161,8 +3921,14 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
                       ai_ensure_hook(ai_formation_ready, ai_formation_hook, 0x1462CC0, &ai_formation) &&
                       ai_ensure_hook(ai_posting_ready, ai_posting_hook, 0x1451550, &ai_posting) &&
                       ai_ensure_hook(ai_post_ready, ai_post_hook, 0x144F0A0, &ai_post) && ai_ensure_support_hooks()));
-      if (done)
+      if (done) {
+        if (!on && ai_focus_enabled) {
+          ai_urgent_supply = {};
+          ai_front_plans = {};
+          ai_front_history.fill({});
+        }
         ai_focus_enabled = on;
+      }
       break;
     case 16:
       done = set_ai_decision_item(5, on) &&
@@ -3176,7 +3942,13 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
     case 20: done = set_ai_battle_placement(on); break;
     case 21: done = set_ai_governor_employ(on); break;
     case 22: done = set_ai_governor_schemes(on); break;
-    case 23: done = set_ai_transport(on); break;
+    case 23:
+      // 게임 원래 배치도 담당자를 데려가지 않도록 배치 시작과 이동 검사를 함께 건다.
+      done = (!on || (ai_ensure_hook(ai_posting_ready, ai_posting_hook, 0x1451550, &ai_posting) &&
+                      ai_ensure_posting_patches())) &&
+             set_ai_transport(on);
+      break;
+    case 28: done = set_ai_wandering(on); break;
     case 25:
       ai_battle_outposts_enabled = on;
       done = true;
@@ -3189,6 +3961,33 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
       ai_retreat_wounded_enabled = on;
       done = true;
       break;
+    case 29: done = set_ai_event_attack(on); break;
+    case 30: ai_turn_reverse = on; done = true; break;
+    case 31:
+      if (ai_strong_relief != on) {
+        ai_urgent_supply = {};
+        ai_strong_relief = on;
+        ai_front_history.fill({});
+      }
+      done = true;
+      break;
+    case 32: ai_weighted_assault = on; done = true; break;
+    case 33:
+      // 후보 하한과 재시도는 출진 판단 훅과 점수 훅 위에서 돈다. 두 훅은 항목이 꺼져도 남아 원작 값을 돌려준다.
+      done = (!on || (ai_ensure_decision_hooks() && ai_ensure_march_hook() &&
+                      ai_ensure_hook(ai_score_ready, ai_score_hook, 0x17A5130, &ai_target_score))) &&
+             set_ai_measured_march(on);
+      break;
+    case 34:
+      done = (!on || ai_ensure_hook(ai_formation_ready, ai_formation_hook, 0x1462CC0, &ai_formation)) &&
+             set_ai_private_selection(on);
+      break;
+    case 35: done = set_ai_staff_guard(on); break;
+    case 36:
+      done = (!on || (ai_ensure_hook(ai_demand_ready, ai_demand_hook, 0x17A6190, &ai_demand) && ai_ensure_surplus_hook())) &&
+             set_ai_gold_supply(on);
+      break;
+    case 37: done = set_ai_free_moves(on); break;
     case 24:
       done = !on || ai_ensure_support_hooks();
       if (done)
@@ -3196,24 +3995,25 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
       break;
     default: done = set_ai_income(on); break;
     }
-    if (item == 8 || item == 21 || item == 22) {
-      const auto &group = item == 8 ? ai_formation_equipment_patches
+    if (item == 8 || item == 13 || item == 21 || item == 22 || item == 28 || item == 29 || item == 33 || item == 34 || item == 35 || item == 37) {
+      const auto &group = item == 35 ? ai_rear_staff_patch : item == 33 ? ai_measured_patches : item == 34 ? ai_selection_patches : item == 37 ? ai_free_move_patches
+                         : item == 13 ? ai_assessment_patch : item == 29 ? ai_event_attack_patches : item == 28 ? ai_wandering_patches : item == 8 ? ai_formation_equipment_patches
                          : item == 21 ? ai_governor_employ_patches : ai_governor_schemes_patches;
       if (!done && on && group.last_result == platform::windows::CodePatchResult::Busy)
-        ai_policy_pending |= 1u << item;
+        ai_policy_pending |= std::uint64_t{1} << item;
       if (done || !on)
-        ai_policy_pending &= ~(1u << item);
+        ai_policy_pending &= ~(std::uint64_t{1} << item);
       if (done || on)
-        ai_policy_restore_pending &= ~(1u << item);
+        ai_policy_restore_pending &= ~(std::uint64_t{1} << item);
       else if (group.applied || group.uncertain)
-        ai_policy_restore_pending |= 1u << item;
+        ai_policy_restore_pending |= std::uint64_t{1} << item;
     }
     // 설정을 다시 적용할 때마다 같은 실패가 수백 줄 쌓였다(이슈 26·27). 성공할 때까지 항목당 한 번만 남긴다.
-    static std::uint32_t failure_logged = 0;
+    static std::uint64_t failure_logged = 0;
     if (done)
-      failure_logged &= ~(1u << item);
-    else if (!(failure_logged & (1u << item))) {
-      failure_logged |= 1u << item;
+      failure_logged &= ~(std::uint64_t{1} << item);
+    else if (!(failure_logged & (std::uint64_t{1} << item))) {
+      failure_logged |= std::uint64_t{1} << item;
       log_trait(L"인공지능 판단 훅 실패 " + std::to_wstring(item));
     }
     return done ? 1 : 0;
@@ -3240,14 +4040,14 @@ std::int64_t set_ai_policy(std::uint64_t item, std::int64_t enabled) {
   }
   if (!done) {
     if (on && group.last_result == platform::windows::CodePatchResult::Busy)
-      ai_policy_pending |= 1u << item;
+      ai_policy_pending |= std::uint64_t{1} << item;
   }
   if (done || !on)
-    ai_policy_pending &= ~(1u << item);
+    ai_policy_pending &= ~(std::uint64_t{1} << item);
   if (done || on)
-    ai_policy_restore_pending &= ~(1u << item);
+    ai_policy_restore_pending &= ~(std::uint64_t{1} << item);
   else if (group.applied || group.uncertain)
-    ai_policy_restore_pending |= 1u << item;
+    ai_policy_restore_pending |= std::uint64_t{1} << item;
   return done ? 1 : 0;
 }
 
@@ -3257,15 +4057,22 @@ void ai_retry_policies() {
     return;
   std::lock_guard lock(ai_war_policy_mutex);
   // Why a retry failed, logged once for each new reason (the retry runs at every city's decision).
-  static std::array<int, 23> last_failure{};
-  for (std::uint32_t item : {1u, 2u, 3u, 4u, 8u, 10u, 21u, 22u}) {
-    if (!((ai_policy_pending.load() | ai_policy_restore_pending.load()) & (1u << item)))
+  static std::array<int, 40> last_failure{};
+  for (std::uint32_t item : {1u, 2u, 3u, 4u, 8u, 10u, 13u, 21u, 22u, 28u, 29u, 33u, 34u, 35u, 37u}) {
+    if (!((ai_policy_pending.load() | ai_policy_restore_pending.load()) & (std::uint64_t{1} << item)))
       continue;
-    const bool enabled = (ai_policy_pending & (1u << item)) != 0;
+    const bool enabled = (ai_policy_pending & (std::uint64_t{1} << item)) != 0;
     const auto war_item = item == 10 ? game::AiWarItem::GovernorCarries : static_cast<game::AiWarItem>(item);
     const bool done = item == 8 ? set_ai_formation_equipment(enabled)
+                    : item == 13 ? set_ai_resupply(enabled)
                     : item == 21 ? set_ai_governor_employ(enabled)
                     : item == 22 ? set_ai_governor_schemes(enabled)
+                    : item == 28 ? set_ai_wandering(enabled)
+                    : item == 29 ? set_ai_event_attack(enabled)
+                    : item == 33 ? set_ai_measured_march(enabled)
+                    : item == 34 ? set_ai_private_selection(enabled)
+                    : item == 35 ? set_ai_staff_guard(enabled)
+                    : item == 37 ? set_ai_free_moves(enabled)
                                  : game::set_ai_war_policy(ai_war_policy, native_ui_module, war_item, enabled);
     if (!done) {
       const auto &group = item == 1   ? ai_war_policy.decisions
@@ -3273,8 +4080,15 @@ void ai_retry_policies() {
                           : item == 3 ? ai_war_policy.rulers
                           : item == 4 ? ai_war_policy.rivalry
                           : item == 8 ? ai_formation_equipment_patches
+                          : item == 13 ? ai_assessment_patch
                           : item == 21 ? ai_governor_employ_patches
                           : item == 22 ? ai_governor_schemes_patches
+                          : item == 28 ? ai_wandering_patches
+                          : item == 29 ? ai_event_attack_patches
+                          : item == 33 ? ai_measured_patches
+                          : item == 34 ? ai_selection_patches
+                          : item == 35 ? ai_rear_staff_patch
+                          : item == 37 ? ai_free_move_patches
                                       : ai_war_policy.governor;
       const int reason = static_cast<int>(group.last_result);
       if (std::exchange(last_failure[item], reason) != reason)
@@ -3285,8 +4099,8 @@ void ai_retry_policies() {
     last_failure[item] = 0;
     if (item == 8)
       ai_formation_enabled = enabled;
-    ai_policy_pending &= ~(1u << item);
-    ai_policy_restore_pending &= ~(1u << item);
+    ai_policy_pending &= ~(std::uint64_t{1} << item);
+    ai_policy_restore_pending &= ~(std::uint64_t{1} << item);
     log_trait(L"인공지능 항목 " + std::to_wstring(item) + (enabled ? L" 다시 켬" : L" 원본 복원"));
   }
 }
@@ -3367,6 +4181,35 @@ constexpr std::int64_t ai_parameter_restore = -1000000; // argument: put the gam
 constexpr std::int64_t ai_parameter_answer = 0x100000000; // added to the answer, so it is never a Status
 
 std::int64_t set_ai_parameter(std::uint64_t index, std::int64_t value) {
+  if (index >= 42 && index <= 46) {
+    const AiFrontSupply defaults;
+    static constexpr int AiFrontSupply::*members[] = {&AiFrontSupply::rate, &AiFrontSupply::reserve,
+        &AiFrontSupply::days, &AiFrontSupply::limited, &AiFrontSupply::assistance};
+    static constexpr int minimum[] = {1, 0, 15, 0, 0}, maximum[] = {100, 99, 365, 1, 100};
+    const auto slot = index - 42;
+    const auto member = members[slot];
+    if (value == ai_parameter_restore)
+      value = defaults.*member;
+    if (value < minimum[slot] || value > maximum[slot] || (index == 46 && value != 0 && value != 100))
+      return static_cast<int>(Status::InvalidApi);
+    std::lock_guard lock(ai_war_policy_mutex);
+    if (ai_front_supply.*member != value) {
+      ai_urgent_supply = {};
+      ai_front_supply.*member = static_cast<int>(value);
+      ai_front_history.fill({});
+      ai_front_plans = {};
+    }
+    return ai_parameter_answer + defaults.*member;
+  }
+  if (index == 41) {
+    if (value == ai_parameter_restore)
+      value = 0;
+    if (value < 0 || value > 3)
+      return static_cast<int>(Status::InvalidApi);
+    std::lock_guard lock(ai_war_policy_mutex);
+    ai_stall_scope = static_cast<AiStallScope>(value);
+    return ai_parameter_answer;
+  }
   if (index < 1 || index > ai_parameters.size())
     return static_cast<int>(Status::InvalidApi);
   const auto &parameter = ai_parameters[index - 1];
@@ -3392,6 +4235,18 @@ std::int64_t set_ai_parameter(std::uint64_t index, std::int64_t value) {
 // ID/session boundary for city AI queries. Called on demand, with no roster scan.
 std::optional<std::int64_t> invoke_ai_service(Operation operation, std::uint64_t target,
                                             std::int64_t argument, void *data, std::uint32_t bytes) {
+  if (operation == Operation::SetBattleObjectives) {
+    if (!battle_context || !battle_units || target != battle_session_id || target != battle_context->session ||
+        argument || bytes % sizeof(BattleObjective) || bytes > 60 * 60 * sizeof(BattleObjective) || (bytes && !data))
+      return static_cast<int>(Status::InvalidBinding);
+    battle_objectives.clear();
+    if (!battle_objectives_enabled()) return 0;
+    if (bytes) {
+      const auto *goals = static_cast<const BattleObjective *>(data);
+      battle_objectives.assign(goals, goals + bytes / sizeof(BattleObjective));
+    }
+    return 1;
+  }
   if (operation == Operation::SetAiPolicy)
     return set_ai_policy(target, argument);
   if (operation == Operation::SetAiParameter)

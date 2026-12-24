@@ -43,7 +43,8 @@ public sealed partial class TitleMod
                     default:return false;
                 }
             }
-            return plan.Commit(()=>AwardStoryFame(new FameStory(key,points)),msg=>ProbeSchemeBattle(msg));
+            byte choice = chapter.Branch ? (byte)(second ? 2 : 1) : (byte)0;
+            return plan.Commit(()=>AwardStoryFame(new FameStory(key,points), choice),msg=>ProbeSchemeBattle(msg));
         }catch(Exception ex){
             ProbeSchemeBattle($"사용자 연의전 {key} 결과 보류 · {ex.Message}");
             return false;

@@ -67,21 +67,34 @@ internal static class TitleAffinity
     internal static (Lineage Lineage, Title Title) Choose(Lineage[] lineages, int[] stats, bool notorious, int rank,
         int seed)
     {
-        var candidates = lineages
-            .SelectMany(lineage => lineage.Titles.Where(title => title.Rank == 2)
-                .Where(title => notorious || title.Requirement != Measure.Infamy)
-                .Select(title =>
-                {
-                    var (primary, secondary, bonus) = ThirdTier[title.Name];
-                    int rest = secondary is { } stat ? stats[(int)stat] : 0;
-                    return (lineage, title, Score: 2 * stats[(int)primary] + rest + bonus +
-                        Jitter(seed, title.Name, JitterRange) + Jitter(seed, lineage.Name, LineageJitterRange));
-                }))
-            .ToArray();
-        var lineage = candidates.MaxBy(candidate => candidate.Score).lineage;
-        var title = candidates.Where(candidate => candidate.lineage == lineage)
-            .MaxBy(candidate => candidate.Score + Balance.GetValueOrDefault(candidate.title.Name)).title;
-        return (lineage, rank == 2 ? title : lineage.Titles[title.Parent]);
+        Lineage? selected = null;
+        Title? winner = null;
+        int best = int.MinValue;
+        foreach (var lineage in lineages)
+        {
+            int bias = Jitter(seed, lineage.Name, LineageJitterRange);
+            int raw = int.MinValue, adjusted = int.MinValue;
+            Title? local = null;
+            foreach (var title in lineage.Titles)
+            {
+                if (title.Rank != 2 || (!notorious && title.Requirement == Measure.Infamy)) continue;
+                var (primary, secondary, bonus) = ThirdTier[title.Name];
+                int rest = secondary is { } stat ? stats[(int)stat] : 0;
+                int score = 2 * stats[(int)primary] + rest + bonus + Jitter(seed, title.Name, JitterRange) + bias;
+                raw = Math.Max(raw, score);
+                score += Balance.GetValueOrDefault(title.Name);
+                if (score <= adjusted) continue;
+                adjusted = score;
+                local = title;
+            }
+            // 계통은 보정 전 최고점으로 정하고, 동점이면 먼저 나온 후보를 유지한다.
+            if (raw <= best) continue;
+            best = raw;
+            selected = lineage;
+            winner = local;
+        }
+        if (selected is null || winner is null) throw new InvalidOperationException("선택할 위명이 없습니다.");
+        return (selected, rank == 2 ? winner : selected.Titles[winner.Parent]);
     }
 
     // 이상위명이 있는 장수가 그 계통 안에서만 고를지 여부. 장수마다 고정이다.
@@ -90,7 +103,8 @@ internal static class TitleAffinity
     // 장수와 이름(위명 또는 계통) 조합마다 고정된 0 이상 range 미만의 가산점.
     private static int Jitter(int seed, string name, int range)
     {
-        uint hash = name.Aggregate((uint)seed * 2654435761u, (value, character) => value * 31 + character);
+        uint hash = (uint)seed * 2654435761u;
+        foreach (char character in name) hash = hash * 31 + character;
         hash ^= hash >> 15;
         hash *= 0x2c1b3c6d;
         hash ^= hash >> 12;

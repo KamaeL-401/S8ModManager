@@ -4,6 +4,10 @@
 
 치트 오버레이([S8RPKCheats](https://github.com/29thnight/S8RPKCheats))와는 따로 설치하는 별도 제품입니다. 치트는 모드 매니저를 불러오지 않고, 모드 매니저도 치트 DLL에 기대지 않습니다.
 
+## 설치 준비
+
+[Microsoft 공식 다운로드](https://dotnet.microsoft.com/ko-kr/download/dotnet/10.0)에서 **.NET 10 Desktop Runtime (Windows x64)**을 설치하면 모드매니저와 풍운 에디터를 함께 사용할 수 있습니다. 이미 같은 데스크톱 런타임이 설치되어 있다면 다시 설치할 필요가 없습니다.
+
 ## 구조
 
 - C++ 네이티브 DLL(`xinput1_4.dll`)은 게임 기능을 API로 노출하는 일만 맡습니다. 게임 논리는 C# 모드에 둡니다.

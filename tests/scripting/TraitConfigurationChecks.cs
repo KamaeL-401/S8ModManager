@@ -1,10 +1,38 @@
 using S8.GameScripts;
 using S8.Scripting;
 
-// The trait file belongs to the mod manager; the overlay cheat's file is taken over once.
 internal static class TraitConfigurationChecks
 {
-    public static int Run()
+    static ushort liveVoice;
+    static int writes;
+    static string? extraHelp;
+    static byte extraPresent;
+    [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    static unsafe long Invoke(int command, ulong target, long session, void* data, uint bytes)
+    {
+        if ((Operation)command == Operation.SetTraitCatalog)
+        {
+            var entry = (byte*)data + 137 * (bytes / TraitCatalog.Count);
+            var description = ((char**)entry)[1];
+            extraHelp = description == null ? null : new string(description);
+            extraPresent = entry[2 * sizeof(nint) + 18 * sizeof(ushort)];
+            return 0;
+        }
+        if ((Operation)command == Operation.GetPersonality && target == 71)
+        {
+            *(PersonalityRecord*)data = new PersonalityRecord { Id = 71, Memory = new MemoryReference(0x20000, 5), Voice = liveVoice };
+            return 1;
+        }
+        if ((Operation)command == Operation.WriteMemory && target == 0x20030 && bytes == 2 && session == 5)
+        {
+            liveVoice = *(ushort*)data;
+            writes++;
+            return 1;
+        }
+        return -1;
+    }
+
+    public static unsafe int Run()
     {
         int checks = 0;
         void Check(bool result, string message)
@@ -14,148 +42,136 @@ internal static class TraitConfigurationChecks
             ++checks;
         }
 
-        string game = Path.Combine(Path.GetTempPath(), "s8-trait-config-" + Guid.NewGuid().ToString("N"));
-        string mod = Path.Combine(game, "scripts", "mods", "s8.editors");
-        Directory.CreateDirectory(mod);
+        var effects = Enumerable.Range(0, 6).Select(i => new { type = i == 0 ? 30001 : 0, value = 5, param = 70 });
+        byte[] json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            traits = new[] { new { index = 137, id = 138, effects } },
+            customNames = new Dictionary<string, object> { ["137"] = new { name = "치유시험", grade = 1 } }
+        });
+        var row = TraitConfiguration.Read(json, out var error)?[137];
+        Check(error == null && row?.Name == "치유시험", "공유 기재 이름");
+        Check(row?.Effects?[0] == new TraitEffectValue(30001, 5, 70), "루아 효과 번호와 값");
+        Check(row?.Effects?.Skip(1).All(e => e.Type == 0) == true, "나머지 효과 칸");
+        var root = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        var incoming = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        incoming["traits"]![0]!["effects"]![0]!["value"] = 99;
+        incoming["customNames"]!["137"]!["voice"] = 42;
+        var original = root.DeepClone().AsObject();
+        var untouched = original["traits"]![0]!.DeepClone();
+        untouched["index"] = 253;
+        untouched["id"] = 254;
+        original["traits"]!.AsArray().Add(untouched);
+        var bundle = TraitConfiguration.Read(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(incoming), out _)!;
+        var merged = TraitConfiguration.MergeBundle(original, bundle);
+        Check(original["traits"]![0]!["effects"]![0]!["value"]!.GetValue<int>() == 5, "미리 보기 원본 유지");
+        Check(merged["traits"]!.AsArray().Count == 2, "같은 번호 중복 없이 교체");
+        var reread = TraitConfiguration.Read(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(merged), out _)!;
+        Check(reread[137]?.Voice == 42 && reread[137]?.Effects?[0].Value == 99, "묶음 음성과 효과 적용");
+        Check(reread[253]?.Effects?[0].Value == 5, "묶음 밖 추가 기재 보존");
+        string saved = TraitConfiguration.WriteShared(root);
+        var lines = saved.Split('\n');
+        Check(lines.Count(line => line.Contains("\"effects\"") && line.Contains("\"index\"") &&
+            line.Contains("\"type\":30001")) == 1, "통합치트 기재 한 줄");
+        Check(lines.Any(line => line.Contains("\"137\":") && line.Contains("치유시험")), "이름 한 줄");
+        Check(TraitConfiguration.Read(System.Text.Encoding.UTF8.GetBytes(saved), out _)?[137]?.Effects?[0]
+            == row?.Effects?[0], "공유 파일 다시 읽기");
+        byte[] extra = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            traits = new[] { new { index = 1000, id = 1001, effects }, new { index = 1299, id = 1300, effects } },
+            customNames = new Dictionary<string, object> { ["1000"] = new { name = "확장시험", grade = -1 } }
+        });
+        var extended = TraitConfiguration.Read(extra, out _, extended: true);
+        Check(extended is { Length: 300 } && extended[0]?.Name == "확장시험" &&
+            extended[299]?.Effects?[0] == row?.Effects?[0], "확장판 양 끝 기재와 미지정 등급");
+        Check(TraitConfiguration.Read(extra, out _) == null &&
+            TraitConfiguration.Read(json, out _, extended: true) == null, "일반 및 확장 기재 번호 분리");
+        var dir = Directory.CreateTempSubdirectory("s8-voices");
+        string history = Path.Combine(dir.FullName,"edit_history_personKR_pk.bin");
+        string legacy = Path.Combine(dir.FullName,"edit_legacy_personKR_pk.bin");
+        string file = Path.Combine(dir.FullName, TraitVoices.FileName);
+        NativeApi api = new() { Connection = new() { Capabilities = NativeCapability.Memory | NativeCapability.GameData }, Invoke = &Invoke };
+        var previous = Native.Enter(&api);
         try
         {
-            string own = Path.Combine(mod, TraitConfiguration.FileName), shared = Path.Combine(game, TraitConfiguration.FileName);
-            Check(TraitConfiguration.ConfigPath(mod) == own, "The editor always keeps its own file");
-            TraitConfiguration.TakeOverCheatFile(game, mod);
-            Check(!File.Exists(own), "Nothing to take over without the cheat's file");
-
-            File.WriteAllText(own, "{\"traits\":[]}");
-            File.WriteAllText(shared, "{\"traits\":[],\"customNames\":{\"3\":{\"name\":\"a\"},\"4\":{\"name\":\"b\"}}}");
-            File.WriteAllText(Path.Combine(mod, TraitConfiguration.VoiceFileName), "{\"3\":12,\"9\":7}");
-            TraitConfiguration.TakeOverCheatFile(game, mod);
-            var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(own))!;
-            Check(root["customNames"]?["3"]?["voice"]?.GetValue<int>() == 12 && root["customNames"]?["4"]?["voice"] == null &&
-                  root["customNames"]?["9"] == null,
-                "The cheat's edits become ours with the split voices joined to the traits they name");
-            Check(!File.Exists(shared) && File.Exists(shared + ".taken-by-modmanager") &&
-                  File.ReadAllText(own + ".before-takeover") == "{\"traits\":[]}" &&
-                  File.Exists(Path.Combine(mod, TraitConfiguration.VoiceFileName) + ".merged"),
-                "The cheat's file leaves the game folder; every source is kept under a new name");
-
-            string lua = Path.Combine(game, "scripts", "mods", "s8.lua-effect");
-            Directory.CreateDirectory(lua);
-            File.WriteAllText(Path.Combine(lua, "main.lua"), "");
-            string slotsPath = Path.Combine(mod, "san8r_script_traits.json");
-            File.WriteAllText(slotsPath, """
-                {"version":3,"traits":{"77":[{"id":"local.own","value":44},null,null,null,null,null]}}
-                """);
-            File.WriteAllText(own, """
-                {"traits":[{"index":76,"id":77,"effects":[
-                    {"type":0,"value":0,"param":0},{"type":1,"value":7,"param":0},
-                    {"type":2,"value":8,"param":0},{"type":3,"value":9,"param":0},
-                    {"type":4,"value":10,"param":0},{"type":0,"value":0,"param":0}
-                ]}],"customNames":{"76":{"name":"내 기재","desc":"내 설명"}}}
-                """);
-            const string import = """
-                {"traits":[
-                    {"index":76,"id":77,"effects":[
-                        {"type":237,"value":2,"param":37},{"type":237,"value":3,"param":92},
-                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
-                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]},
-                    {"index":130,"id":131,"effects":[
-                        {"type":234,"value":31,"param":71},{"type":235,"value":52,"param":84},
-                        {"type":156,"value":5,"param":50},{"type":0,"value":0,"param":0},
-                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]},
-                    {"index":254,"id":255,"effects":[
-                        {"type":274,"value":0,"param":0},{"type":0,"value":0,"param":0},
-                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
-                        {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}
-                ],"customNames":{"76":{"name":"가져온 이름","desc":"가져온 설명"}}}
-                """;
-            File.WriteAllText(shared, import);
-            TraitConfiguration.TakeOverCheatFile(game, mod);
-            var imported = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(own))!;
-            var scripted = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(slotsPath))!["traits"]!;
-            var skipped = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(
-                Path.Combine(mod, "san8r_traits_import_overflow.json")) )![0]!["skipped"]!;
-            Check(scripted["77"]![0]!["id"]!.GetValue<string>() == "local.own" &&
-                imported["customNames"]!["76"]!["name"]!.GetValue<string>() == "내 기재",
-                "Local traits and bindings have priority");
-            Check(scripted["77"]![5]!["value"]!.GetValue<int>() == 37 &&
-                scripted["77"]![5]!["param"]!.GetValue<int>() == 2 &&
-                skipped[0]!["effects"]![0]!["param"]!.GetValue<int>() == 92 &&
-                skipped[1]!["id"]!.GetValue<int>() == 255,
-                "The first import fills the free slot and the overflow keeps exact source data");
-            Check(scripted["131"]![0]!["param"]!.GetValue<int>() == 71 &&
-                scripted["131"]![1]!["param"]!.GetValue<int>() == 84 &&
-                imported["traits"]![1]!["effects"]![0]!["type"]!.GetValue<int>() == 0 &&
-                imported["traits"]![1]!["effects"]![2]!["type"]!.GetValue<int>() == 156,
-                "Independent conditions survive and native effects stay native");
-            var firstBindings = File.ReadAllText(slotsPath);
-            File.WriteAllText(shared, import);
-            TraitConfiguration.TakeOverCheatFile(game, mod);
-            Check(File.ReadAllText(slotsPath) == firstBindings, "Reimport does not duplicate converted effects");
-
-            // Taken over before s8.lua-effect existed: converted once it is installed.
-            Directory.Delete(lua, true);
-            foreach (string file in Directory.GetFiles(mod))
-                File.Delete(file);
-            File.Delete(shared + ".taken-by-modmanager");
-            File.WriteAllText(shared, """
-                {"traits":[{"index":9,"id":10,"effects":[
-                    {"type":274,"value":0,"param":0},{"type":0,"value":0,"param":0},
-                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
-                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}]}
-                """);
-            string pending = Path.Combine(mod, TraitConfiguration.PendingConversionFileName);
-            TraitConfiguration.TakeOverCheatFile(game, mod);
-            Check(File.Exists(pending) && !File.Exists(slotsPath) &&
-                  System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(own))!["traits"]![0]!["effects"]![0]!["type"]!
-                      .GetValue<int>() == 274,
-                "Without s8.lua-effect the cheat's effect stays native and the conversion is left pending");
-            TraitConfiguration.TakeOverCheatFile(game, mod);
-            Check(File.Exists(pending) && !File.Exists(slotsPath), "Still pending while s8.lua-effect is missing");
-            Directory.CreateDirectory(lua);
-            File.WriteAllText(Path.Combine(lua, "main.lua"), "");
-            TraitConfiguration.TakeOverCheatFile(game, mod);
-            var late = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(slotsPath))!["traits"]!["10"]!;
-            Check(!File.Exists(pending) && File.Exists(shared + ".taken-by-modmanager") &&
-                  late.AsArray().Any(slot => slot?["id"]?.GetValue<string>() == "s8.lua-effect.ambush-detection-bypass") &&
-                  System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(own))!["traits"]![0]!["effects"]!.AsArray()
-                      .All(effect => effect!["type"]!.GetValue<int>() != 274),
-                "Installing s8.lua-effect later converts the kept source and clears the dead native effect");
-
-            // A mod folder that never saw the takeover (a JIT build replacing an AOT one) still converts.
-            string fresh = Path.Combine(game, "scripts", "mods", "s8.editors.jit");
-            Directory.CreateDirectory(fresh);
-            string freshSlots = Path.Combine(fresh, "san8r_script_traits.json");
-            string freshOwn = Path.Combine(fresh, TraitConfiguration.FileName);
-            // Our own row holds the cheat's types; the kept source has a plain effect for the same id.
-            File.WriteAllText(shared + ".taken-by-modmanager", """
-                {"traits":[{"index":70,"id":71,"effects":[
-                    {"type":125,"value":0,"param":0},{"type":0,"value":0,"param":0},
-                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
-                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}]}
-                """);
-            File.WriteAllText(freshOwn, """
-                {"traits":[{"index":70,"id":71,"effects":[
-                    {"type":205,"value":100,"param":0},{"type":183,"value":100,"param":0},
-                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},
-                    {"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}]}
-                """);
-            TraitConfiguration.TakeOverCheatFile(game, fresh);
-            var freshEffects = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(freshOwn))!["traits"]![0]!["effects"]!
-                .AsArray().Select(effect => effect!["type"]!.GetValue<int>()).ToArray();
-            Check(File.Exists(freshSlots) && File.ReadAllText(freshSlots).Contains("s8.lua-effect.defense-up") &&
-                  File.Exists(Path.Combine(fresh, TraitConfiguration.ConvertedFileName)),
-                "A folder that never saw the takeover converts the cheat's types in its own file");
-            Check(!freshEffects.Contains(205) && freshEffects.Contains(183) && !freshEffects.Contains(125),
-                "Own native effects stay and the kept source is not merged into existing traits");
-            DateTime stamp = File.GetLastWriteTimeUtc(freshSlots);
-            File.SetLastWriteTimeUtc(freshSlots, stamp.AddDays(-1));
-            TraitConfiguration.TakeOverCheatFile(game, fresh);
-            Check(File.GetLastWriteTimeUtc(freshSlots) == stamp.AddDays(-1), "The same source is converted only once per folder");
+            foreach (var (path,count,start) in new[]{(history,1000,1),(legacy,100,2001)})
+            {
+                var data = new byte[count*250];
+                for (int i=0;i<count;++i) { data[i*250+2]=12; data[i*250+3]=4; }
+                var last = data.AsSpan(data.Length-250);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(last,(ushort)(start+count-1));
+                last[232]=1; last[236]=254;
+                File.WriteAllBytes(path,data);
+            }
+            var imported = TitleTraitAssignments.Read(dir.FullName);
+            Check(imported.Count==2 && imported[1000].SequenceEqual(new ushort[]{1,0,254}) &&
+                imported[2100].SequenceEqual(imported[1000]),"사실·고대 무장 끝 번호와 빈칸 유지");
+            var damaged = File.ReadAllBytes(legacy);
+            foreach (int offset in new[]{0,2,232,-1})
+            {
+                var sample = (byte[])damaged.Clone();
+                if (offset<0) Array.Resize(ref sample,sample.Length-1);
+                else sample[sample.Length-250+offset]=255;
+                File.WriteAllBytes(legacy,sample);
+                bool rejected=false;
+                try { TitleTraitAssignments.Read(dir.FullName); }
+                catch (InvalidDataException) { rejected=true; }
+                Check(rejected,"타이틀 편집 자료 오류 거부 " + offset);
+            }
+            Check(Enumerable.Range(1,254).Count(TraitConfiguration.Official) == 72 &&
+                TraitConfiguration.Official(202) && !TraitConfiguration.Official(71), "원작 기재 경계");
+            var traits = new SharedTraits(new ModContext(dir.FullName,dir.FullName));
+            traits.DescribeEffect = e => $"시험 효과 {e.Value}";
+            root["customNames"]!["137"]!["desc"] = "기본 설명";
+            var catalog = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(root);
+            File.WriteAllBytes(traits.Path,catalog);
+            Check(TraitConfiguration.Publish(traits) == null && extraHelp == "기본 설명 · 시험 효과 5" && extraPresent == 1,
+                "추가 기재 설명 생성");
+            traits.Display[-3] = 0;
+            Check(TraitConfiguration.Publish(traits) == null && extraHelp == "기본 설명" && extraPresent == 1,
+                "추가 설명만 해제");
+            traits.Display[-1] = 0;
+            Check(TraitConfiguration.Publish(traits) == null && extraPresent == 0 &&
+                File.ReadAllBytes(traits.Path).SequenceEqual(catalog), "추가 기재 비활성화와 원본 유지");
+            File.WriteAllLines(traits.Path + ".display", ["-1=0","-2=1","101=4","102=9"]);
+            var reopened = new SharedTraits(new ModContext(dir.FullName,dir.FullName));
+            Check(!reopened.Active(138) && reopened.Active(201) && reopened.Display[-2] == 1 &&
+                reopened.Display[101] == 4 && !reopened.Display.ContainsKey(102), "기재 설정과 효과 색상 다시 읽기");
+            var voices = new SharedTraitVoices(dir.FullName);
+            File.WriteAllText(file, """{"71":13,"1300":7}""");
+            liveVoice = 99;
+            writes = 0;
+            voices.Refresh(true);
+            Check(liveVoice == 13 && writes == 1, "일반 기재 음성만 변경");
+            voices.Refresh(true);
+            Check(writes == 1, "같은 음성 중복 적용 금지");
+            liveVoice = 3;
+            voices.Refresh(true);
+            Check(liveVoice == 13, "외부 갱신 후 음성 재적용");
+            File.WriteAllText(file, """{"71":0}""");
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(5));
+            voices.Refresh(true);
+            Check(liveVoice == 0, "무음");
+            File.Delete(file);
+            voices.Refresh(true);
+            Check(liveVoice == 3, "설정 해제 시 최근 원래 음성 복원");
+            File.WriteAllText(file, """{"71":13}""");
+            voices.Refresh(true);
+            liveVoice = 24;
+            voices.Clear();
+            Check(liveVoice == 24, "다른 편집기가 나중에 바꾼 음성 보존");
         }
         finally
         {
-            Directory.Delete(game, true);
+            Native.Leave(previous);
+            File.Delete(history);
+            File.Delete(legacy);
+            File.Delete(file);
+            string config = Path.Combine(dir.FullName,TraitConfiguration.FileName);
+            File.Delete(config + ".display");
+            File.Delete(config);
+            File.Delete(Path.Combine(dir.FullName,"traits.log"));
+            dir.Delete();
         }
-
         return checks;
     }
 }

@@ -12,15 +12,16 @@ public sealed partial class TitleMod
     private TechniqueStartTable techniqueStart = TechniqueStartTable.Empty;
     // 게임의 계산 콜백(작업자 스레드)이 읽는다. 통째로 바꿔 끼우기만 한다.
     private volatile IReadOnlyDictionary<byte, TechniqueBonus> techniqueBonuses = new Dictionary<byte, TechniqueBonus>();
-    // hid.dll 의 신병종(근위병·친위대·금위궁·호표기)이 켜져 있을 때만 기법이 출진 편제에 붙인다.
-    private bool hidSoldierTypes;
+    // 독립 실행은 네 병종을 직접 등록하고 병용 시 통합치트의 신병종 설정을 따른다.
+    private bool sharedSoldierTypes;
     private readonly HashSet<byte> soldierTypeForces = [];
     private readonly HashSet<byte> orderRecoveryForces = [];
     private readonly HashSet<byte> buildingGuardForces = [];
 
     private void RegisterTechniques()
     {
-        hidSoldierTypes = HidSoldierTypesEnabled(Context.GameDirectory);
+        sharedSoldierTypes = LoadedModule(Path.Combine(Context.GameDirectory, "hid.dll")) == 0 ||
+            HidOptionEnabled(Context.GameDirectory, "bBattleUnit");
         var requires = CouncilReformNodes().ToDictionary(node => node.Key, node => node.Requires);
         foreach (string key in requires.Keys.Where(key => !techniqueBalance.Techniques.ContainsKey(key)))
             System.Diagnostics.Trace.WriteLine($"[풍운] 기법 {key} 의 효과가 technique-balance.json 에 없습니다.");
@@ -53,9 +54,6 @@ public sealed partial class TitleMod
             World.ClearForceBuildingGuard();
         buildingGuardForces.Clear();
     }
-
-    // 게임 폴더의 hid.dll(삼국지8 리메이크 PK 편집기) 설정에서 신병종(bBattleUnit)이 켜져 있는가.
-    private static bool HidSoldierTypesEnabled(string gameDirectory) => HidOptionEnabled(gameDirectory, "bBattleUnit");
 
     // hid.dll 설정의 켬/끔 항목 하나. hid.dll 이나 설정 파일이 없으면 꺼진 것으로 본다.
     private static bool HidOptionEnabled(string gameDirectory, string key)
@@ -94,10 +92,10 @@ public sealed partial class TitleMod
         techniqueBonuses = bonuses;
         // 「사병운용」을 얻거나 잃으면 사병 모집 메뉴도 바로 바뀐다(기획서 7.2, 전환은 즉시).
         RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey));
-        // 신병종을 연 세력만 알리고, 더는 없는 세력은 지운다. hid.dll 병종(17~20)은 hid.dll 이 켜져 있을 때만 붙인다.
+        // 신병종을 연 세력만 알리고, 더는 없는 세력은 지운다.
         var current = new HashSet<byte>();
         foreach (var (force, bonus) in bonuses)
-            if (bonus.SoldierTypes.Where(type => hidSoldierTypes || !TechniqueText.IsHidSoldierType(type)).ToArray()
+            if (bonus.SoldierTypes.Where(type => sharedSoldierTypes || !TechniqueText.IsHidSoldierType(type)).ToArray()
                 is { Length: > 0 } types)
             {
                 World.SetForceSoldierTypes(force, types);

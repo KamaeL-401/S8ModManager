@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Text;
 using S8.Scripting;
 
 namespace S8.Titles;
@@ -198,22 +200,111 @@ public sealed partial class TitleMod
 
     private bool HasDeed(DeedTag tag) => LoadRumors().Clues.Any(record => record.Kind == RumorKind.Deed && record.Tag == tag);
 
-    // 사당 「기록서」: 행적과 소문 단서를 최근 것부터 일람표로 보여 준다.
+    private sealed record MemoryRow(ushort Year, byte Month, ushort Officer, string Text);
+    private sealed record MemoryBook(MemoryRow[]? Memories);
+
+    private Dictionary<int, string>? requestNames;
+
+    // 한국어 의뢰 제목은 54번 묶음의 같은 번호에 있다. 앞뒤의 글자 제어 부호는 제외한다.
+    internal static Dictionary<int, string> RequestNames(byte[] messages)
+    {
+        ReadOnlySpan<byte> data = messages;
+        var names = TitleRequestTable.ToDictionary(r => (int)r.Id, r => r.Title);
+        const int header = 4 + 54 * 8;
+        if (data.Length < header + 8 || BinaryPrimitives.ReadInt32LittleEndian(data) <= 54) return names;
+        int start = BinaryPrimitives.ReadInt32LittleEndian(data[header..]);
+        int size = BinaryPrimitives.ReadInt32LittleEndian(data[(header + 4)..]);
+        if (start < 0 || size < 4 || start > data.Length - size) return names;
+        var block = data.Slice(start, size);
+        int count = BinaryPrimitives.ReadInt32LittleEndian(block);
+        if (count > (size - 4) / 4) return names;
+        for (int id = 1; id < count && id <= 600; id++)
+        {
+            int pos = 4 + 4 * id;
+            int first = BinaryPrimitives.ReadInt32LittleEndian(block[pos..]);
+            int end = id + 1 == count ? size : BinaryPrimitives.ReadInt32LittleEndian(block[(pos + 4)..]);
+            if (first < 0 || end > size || end <= first || end - first <= 9 || (end - first) % 2 == 0) continue;
+            var cell = block[first..end];
+            if (cell.StartsWith("\x07\x07\x01"u8) && cell.EndsWith("\x07\x07\x02\x05\x05\x05"u8))
+                names.TryAdd(id, Encoding.Unicode.GetString(cell[3..^6]));
+        }
+        return names;
+    }
+
+    internal static string RecordText(string text, Func<int, string?> request, Func<int, string?> chronicle)
+    {
+        const string completed = "번 완료";
+        if (!text.EndsWith(completed, StringComparison.Ordinal)) return text;
+        bool tavern = text.StartsWith("주점 의뢰 ", StringComparison.Ordinal);
+        string prefix = tavern ? "주점 의뢰 " : "연의전 ";
+        if (!text.StartsWith(prefix, StringComparison.Ordinal) || text.Length <= prefix.Length + completed.Length ||
+            !int.TryParse(text.AsSpan(prefix.Length, text.Length - prefix.Length - completed.Length), out int id))
+            return text;
+        string? title = tavern ? request(id) : chronicle(id);
+        return string.IsNullOrWhiteSpace(title) ? text : $"{prefix}「{title}」 완료";
+    }
+
+    private string? RecordRequest(int id)
+    {
+        if (requestNames == null)
+        {
+            string path = Path.Combine(Context.GameDirectory, StoryMessagesFile);
+            requestNames = RequestNames(File.Exists(path) ? PackedGameData.Unpack(File.ReadAllBytes(path)) : []);
+        }
+        return requestNames.GetValueOrDefault(id);
+    }
+
+    private string? RecordChronicle(int id)
+    {
+        if (id == ChronicleEvents.EventId(ChronicleEvents.Unit(BattleGroupChronicleSlot))) return GroupStory()?.Title;
+        if (id == ChronicleEvents.EventId(ChronicleEvents.Unit(DawnTavernSlot))) return "퇴청 후의 주점";
+        if (spouseEvents.Find(e => ChronicleEvents.EventId(e.Slot) == id) is { } spouse)
+            return spouse.RecordTitle(World);
+        return World.SaveData.Get<string>($"s8.pungun.record.{id}") ??
+            userEvents.Find(e => ChronicleEvents.EventId(e.Slot) == id)?.Caption;
+    }
+
+    // 파벌 연대기와 개인 기억은 소문 횟수나 행적 보관 한도에 넣지 않는다.
     private void OpenRecordBook()
     {
         var clues = LoadRumors().Clues;
-        if (clues.Count == 0)
+        var memories = World.SaveData.Get<MemoryBook>("s8.pungun-soul.world")?.Memories ?? [];
+        var hero = World.Protagonist?.GetComponent<OfficerComponent>()?.Id ?? (ushort)0;
+        var factions = S8.Soul.FactionRecordBook.Entries(World.SaveData.Get<byte[]>("s8.pungun-soul.marches.v1"));
+        var names = memories.Select(m => m.Officer).Distinct().ToDictionary(id => id, id => OfficerName(id));
+        var entries = clues.Select(c => (Date: c.Month == 0 ? 0 : c.Year * 12 + c.Month, Label: RumorKindNames[(int)c.Kind], c.Text))
+            .Concat(memories.Select(m => (Date: m.Month == 0 ? 0 : m.Year * 12 + m.Month, Label: $"기억 · {names[m.Officer]}",
+                Text: RecordText(m.Text, RecordRequest, RecordChronicle))))
+            .Concat(factions.Where(e => e.VisibleTo(hero)).Select(e => (e.Date, Label: e.Kind, Text: $"{e.Name} · {e.Text}")))
+            .Reverse().OrderByDescending(e => e.Date);
+        var rows = new List<UiRow>();
+        foreach (var entry in entries)
         {
-            World.Notify("기록서가 비어 있습니다.\n주요 행적과 주점 「소문 듣기」로 들은 단서가 여기에 적힙니다.");
+            string date = entry.Date == 0 ? "시기 미상" : $"{(entry.Date-1)/12}년 {(entry.Date-1)%12+1}월";
+            // 일반 가운데점은 원작 글꼴에서 두 점으로 보이므로 혼인 사건과 같은 글리프를 쓴다.
+            string line = $"【{entry.Label}】 {entry.Text}".Replace('·', '\uE060');
+            // 목록의 설명 칸에서 긴 사건이 잘리지 않도록 다음 줄에 이어 쓴다.
+            while (line.Length > 42)
+            {
+                int cut = line.LastIndexOf(' ', 42);
+                if (cut < 20) cut = 42;
+                rows.Add(new(rows.Count, date, line[..cut]));
+                line = line[cut..].TrimStart();
+                date = "";
+            }
+            rows.Add(new(rows.Count, date, line));
+        }
+        if (rows.Count == 0)
+        {
+            World.Notify("기록서가 비어 있습니다.\n주요 행적과 기억, 소문, 파벌의 역사가 여기에 적힙니다.");
             return;
         }
         rumorScene?.Dispose();
         rumorScene = new UiScene();
         var list = rumorScene.Create("RecordBook");
-        list.Selected = _ => { };
-        list.Show(DialogKind.List, "기록서",
-            [.. clues.AsEnumerable().Reverse().Select((clue, row) => new UiRow(row,
-                RumorKindNames[(int)clue.Kind], $"{clue.Year}년 {clue.Month}월 · {clue.Text}"))],
-            caption: "행적과 소문");
+        list.ViewOnly = true;
+        list.DateColumns = true;
+        list.Closing = (_, _) => { rumorScene?.Dispose(); rumorScene = null; };
+        list.Show(DialogKind.List, "기록서", rows, caption: "장수의 행적과 기억, 소문, 주요 파벌 사건");
     }
 }

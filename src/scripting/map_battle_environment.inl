@@ -66,8 +66,15 @@ struct BattleMapEnvironment {
       }
       D3D11_TEXTURE2D_DESC desc{w,h,mips,1,DXGI_FORMAT(format),{1,0},D3D11_USAGE_IMMUTABLE,D3D11_BIND_SHADER_RESOURCE};
       ComPtr<ID3D11Texture2D> tex;
+      const bool distance=view==std::addressof(roadDistance);
+      if(distance && pungun_atlas::measuring)pungun_atlas::usage(dev,"before-road");
+      if(distance && pungun_atlas::directRoad(dev,desc,levels[0].pSysMem,directRoads)){
+        if(pungun_atlas::measuring)pungun_atlas::usage(dev,"after-road-direct");
+        continue;
+      }
       if (FAILED(dev->CreateTexture2D(&desc,levels.data(),&tex))) return false;
       if (FAILED(dev->CreateShaderResourceView(tex.Get(),nullptr,view->GetAddressOf()))) return false;
+      if(distance && pungun_atlas::measuring)pungun_atlas::usage(dev,"after-road-original");
     }
     // 화면의 격자(tools/wind-travel/roads.py): 지도 한 칸마다 격자, 윤곽 밖 거리, 땅 높이.
     constexpr UINT side=600;

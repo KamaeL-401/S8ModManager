@@ -72,4 +72,4 @@ events.on("background", function(e)
   local background = chosen or e.original
   local picture = season(background, e)
   if background ~= e.original or picture then return background, picture end
-end)
+end, { picture_ids = seasons })

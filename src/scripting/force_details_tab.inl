@@ -1,7 +1,7 @@
 // CInfoDetailForceDlg uses the same tab strip as the officer dialog. Its two
 // built-in pages remain in the dialog's fixed-size array. The strip copies the
-// third pointer and owns selection. The dialog owns the page as a child widget.
-std::wstring force_details_label;
+// extra pointers and owns selection. The dialog owns the pages as child widgets.
+std::wstring force_details_label, force_factions_label;
 constexpr int force_rows_per_page = 8;
 constexpr int force_columns = 5;
 constexpr int force_panel_x = 532, force_panel_y = 222, force_panel_w = 1136;
@@ -32,6 +32,7 @@ struct ForceRowPreview {
   std::vector<std::uint8_t> cities;
 };
 struct ForceDetailsView {
+  bool factions{};
   std::unordered_map<std::size_t, NativeCanvas::Image> images;
   std::array<ForceRowPreview, force_rows_per_page> previews;
   void *card{}, *hint{};
@@ -55,6 +56,7 @@ ForceDetailsView &force_view(void *page) {
   return native_field<ForceDetailsView>(page, force_page_size);
 }
 struct ForceDetailsResponse {
+  bool roster{};
   void *page{};
   std::vector<std::wstring> fields;
   int pages = 1;
@@ -162,6 +164,8 @@ std::uint64_t update_force_details(void *page, void *second, void *third, void *
   const auto original = *reinterpret_cast<std::uintptr_t *>(native_ui_module + 0x26FDBF8 + 0x08);
   const auto result = reinterpret_cast<std::uint64_t (*)(void *, void *, void *, void *)>(original)(page, second, third, fourth);
   auto &view = force_view(page);
+  if (view.factions)
+    return result;
   std::int64_t x{}, y{};
   // The native predicate also checks disabled or hidden ancestors (another dialog above us).
   const auto interactive = reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1EDE760);
@@ -225,14 +229,17 @@ void refresh_force_details(void *page, void *force) {
   auto &view = force_view(page);
   if (std::exchange(view.force, force) != force)
     view.index = 0;
-  reset_force_preview(view);
-  set_force_map(view, -1);
-  view.previews = {};
+  if (!view.factions) {
+    reset_force_preview(view);
+    set_force_map(view, -1);
+    view.previews = {};
+  }
   ForceDetailsResponse response;
   response.page = page;
-  if (force && !force_details_label.empty()) {
+  if (force && !(view.factions ? force_factions_label : force_details_label).empty()) {
     auto *previous = std::exchange(force_details_response, &response);
-    dispatch_mod_event(Event::ForceDetailsRequested, view.index, native_field<std::uint8_t>(force, 8));
+    dispatch_mod_event(view.factions ? Event::ForceFactionsRequested : Event::ForceDetailsRequested,
+                       view.index, native_field<std::uint8_t>(force, 8));
     force_details_response = previous;
   }
   view.count = response.pages;
@@ -240,6 +247,13 @@ void refresh_force_details(void *page, void *force) {
   const auto text = reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0);
   const auto visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
   auto &fields = response.fields;
+  if (view.factions) {
+    constexpr const wchar_t *titles[][force_columns]{
+        {L"관계", L"파벌", L"영향력", L"주요 주장", L"만족도"},
+        {L"직위", L"무장", L"소속 도시", L"동향", L"관계"}};
+    for (int col = 0; col < force_columns; ++col)
+      text(view.headers[col], titles[response.roster][col]);
+  }
   text(view.heading, fields.empty() ? L"" : fields[0].c_str());
   text(view.message, fields.size() < 2 ? L"" : fields[1].c_str());
   const size_t rows = fields.size() >= 2 ? (fields.size() - 2) / force_columns : 0;
@@ -270,7 +284,7 @@ void refresh_force_details(void *page, void *force) {
   }
 }
 
-void *make_force_details_page(void *dialog) {
+void *make_force_details_page(void *dialog, bool factions) {
   auto *page = static_cast<std::byte *>(allocate_widget(force_page_size + sizeof(ForceDetailsView)));
   if (!page)
     return nullptr;
@@ -285,6 +299,7 @@ void *make_force_details_page(void *dialog) {
   }();
   native_field<const std::uintptr_t *>(page, 0) = methods.data() + 1;
   auto &view = *new (page + force_page_size) ForceDetailsView{};
+  view.factions = factions;
   reinterpret_cast<void (*)(void *, int, int, int, int, void *, int)>(native_ui_module + 0x1EDF550)(
       page, 0, 0, 1920, 1080, dialog, 0);
   // The force list is shared by all tabs (x 248..506). Only the right detail pane belongs to this page.
@@ -327,6 +342,11 @@ void *make_force_details_page(void *dialog) {
       view.stripes[row / 2] = image(page, force_panel_x + 8, top, force_panel_w - 16, force_row_height, 0x452);
     for (int col = 0; col < force_columns; ++col)
       view.cells[row][col] = label(columns[col].x, top, columns[col].width, force_row_height, L"", 22, 8, 1);
+  }
+  if (factions) {
+    native_field<std::uint32_t>(page, 0x40) = (native_field<std::uint32_t>(page, 0x40) & ~(1u << 20)) | 8;
+    reinterpret_cast<void (*)(void *, int, int)>(methods[1 + 0x90 / 8])(page, 0, 0);
+    return page;
   }
   view.hint = label(550, 763, 320, 48, L"", 21, 8, 1);
   view.card = image(page, 258, 327, 260, 390, 0x475);

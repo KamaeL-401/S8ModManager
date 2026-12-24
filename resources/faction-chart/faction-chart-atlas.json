@@ -1,0 +1,64 @@
+{
+  "image": "faction-chart-atlas.png",
+  "width": 2304,
+  "height": 1408,
+  "origin": "top-left",
+  "frames": {
+    "assign": { "x": 1768, "y": 480, "width": 240, "height": 240 },
+    "assign-disabled": { "x": 2032, "y": 480, "width": 240, "height": 240 },
+    "council-background": {
+      "x": 16,
+      "y": 16,
+      "width": 1672,
+      "height": 941
+    },
+    "title": {
+      "x": 1712,
+      "y": 16,
+      "width": 526,
+      "height": 230
+    },
+    "demand": {
+      "x": 1712,
+      "y": 270,
+      "width": 560,
+      "height": 168
+    },
+    "divider": {
+      "x": 1712,
+      "y": 462,
+      "width": 32,
+      "height": 492
+    },
+    "cohesion-01-breaking": {
+      "x": 16,
+      "y": 976,
+      "width": 416,
+      "height": 416
+    },
+    "cohesion-02-weak": {
+      "x": 464,
+      "y": 976,
+      "width": 416,
+      "height": 416
+    },
+    "cohesion-03-normal": {
+      "x": 912,
+      "y": 976,
+      "width": 416,
+      "height": 416
+    },
+    "cohesion-04-strong": {
+      "x": 1360,
+      "y": 976,
+      "width": 416,
+      "height": 416
+    },
+    "cohesion-05-very-strong": {
+      "x": 1808,
+      "y": 976,
+      "width": 416,
+      "height": 416
+    }
+  }
+}

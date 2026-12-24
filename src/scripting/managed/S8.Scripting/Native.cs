@@ -109,7 +109,9 @@ public enum ScriptEvent
     ForceDetailsRequested,
     // Asked while the gate menu builds 「외출」. Call GameCanvas.SetOutingBlocked(true) to grey it out.
     OutingBlockQuery,
-    CityHoldElapsed
+    CityHoldElapsed,
+    SaveRestoring,
+    ForceFactionsRequested
 }
 
 internal enum Operation
@@ -286,7 +288,10 @@ internal enum Operation
     SetForceDetailsPreview,
     SetForceDetailsMap,
     ReadChronicleCompletions,
-    SetOfficialScenes
+    SetOfficialScenes,
+    PlayMovie,
+    SetBattleObjectives,
+    SceneAssassin
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -321,7 +326,7 @@ public static unsafe class Native
         {
             Operation.ShowBattlePersonality or Operation.ShowPersonality or Operation.QueueTacticActivation
                 => NativeCapability.GameData | NativeCapability.Ui,
-            Operation.SetOfficialScenes or Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene or Operation.ShowChronicleResult or Operation.HoldChronicleScreen => NativeCapability.GameData | NativeCapability.Ui,
+            Operation.PlayMovie or Operation.SetOfficialScenes or Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene or Operation.ShowChronicleResult or Operation.HoldChronicleScreen => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
             Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
             Operation.AddFriendshipTokens => NativeCapability.GameData,
@@ -329,7 +334,8 @@ public static unsafe class Native
             Operation.ReadOfficerAffiliation or Operation.ReadCityAffiliation => NativeCapability.GameData,
             Operation.QueryOfficerActionAvailability => NativeCapability.GameData,
             Operation.ReadCityAttackCandidates or Operation.RequestDomesticActivity => NativeCapability.GameData,
-            Operation.SetAiPolicy or Operation.SetAiParameter or Operation.SetAiRegionWeight or Operation.SetAiEventRule => NativeCapability.GameData,
+            Operation.SetAiPolicy or Operation.SetAiParameter or Operation.SetAiRegionWeight or Operation.SetAiEventRule or
+            Operation.SetBattleObjectives => NativeCapability.GameData,
             Operation.RequestCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.RequestPrivilegedCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.ReadPlayerPrivilege or Operation.ReadCityName or Operation.ReadOfficerName => NativeCapability.GameData,
@@ -348,7 +354,7 @@ public static unsafe class Native
             Operation.ReadOfficerSalary or Operation.SetWorkOrder or Operation.ReadWorkOrderLimit or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
             Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea or
-            Operation.WriteWindOfficers or Operation.SetNightPicture
+            Operation.WriteWindOfficers or Operation.SetNightPicture or Operation.SceneAssassin
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
             Operation.SetEffectShare or Operation.ReadEffectShare or Operation.NewUiId => 0,

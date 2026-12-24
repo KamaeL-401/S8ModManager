@@ -48,14 +48,19 @@ public sealed partial class TitleMod
                 break;
             case WorkResearchAction.Evaluating:
                 evaluating.Clear();
-                // 이 목록 이전 저장이면 연구 과제에 없는 떼어 낸 장수를 건설 장수로 본다.
-                var researching = LoadResearch().Projects.SelectMany(project => project.Officers).ToHashSet();
-                var builders = World.SaveData.Get<List<ushort>>(DetachedBuildersSaveKey)?.ToHashSet() ??
-                               LoadDetached().Where(officer => !researching.Contains(officer)).ToHashSet();
-                foreach (ushort officer in LoadDetached().Where(officer => CityOf(officer) == city && Duty(officer) == 0))
+                var detached = LoadDetached();
+                if (detached.Count == 0)
+                    break;
+                var builders = World.SaveData.Get<List<ushort>>(DetachedBuildersSaveKey);
+                // 건설 명단이 없는 옛 저장에서만 연구 과제로 소속을 판단한다.
+                var researching = builders is null
+                    ? LoadResearch().Projects.SelectMany(project => project.Officers).ToHashSet() : null;
+                foreach (ushort officer in detached)
                 {
+                    if (CityOf(officer) != city || Duty(officer) != 0)
+                        continue;
                     SetDuty(officer, TechnologyDuty);
-                    World.SetWorkDutyLabel(officer, builders.Contains(officer));
+                    World.SetWorkDutyLabel(officer, builders?.Contains(officer) ?? !researching!.Contains(officer));
                     evaluating.Add(officer);
                 }
                 break;
@@ -78,15 +83,20 @@ public sealed partial class TitleMod
 
     // 연구자(골라낸 도시의) 가운데 분기 임무가 기술인 장수를 임무 없음으로 둔다. 떼어 낸 장수는 저장해 두었다가
     // 그 도시의 분기 평가 때 기술로 되돌린다.
-    private void DetachResearchers(Func<ushort, bool> chosen)
+    private void DetachResearchers(Func<ushort, bool> chosen, bool night = false)
     {
         var researchers = DutyOfficers().Distinct().Where(chosen).ToList();
         var detached = LoadDetached().Where(officer => !chosen(officer)).ToList();
         var builders = LoadDetachedBuilders().Where(officer => !chosen(officer)).ToList();
         var building = LoadConstructionDuty().Duties.SelectMany(duty => duty.Officers).ToHashSet();
-        foreach (ushort officer in researchers.Where(officer => Duty(officer) == TechnologyDuty))
+        foreach (ushort officer in researchers)
         {
-            SetDuty(officer, 0);
+            // 야간 재배정 때 그대로 둔 연구자는 이미 분리되어 있다. 평가 명단에는 남긴다.
+            var duty = Duty(officer);
+            if (duty == TechnologyDuty)
+                SetDuty(officer, 0);
+            else if (!night || duty != 0)
+                continue;
             detached.Add(officer);
             if (building.Contains(officer))
                 builders.Add(officer);

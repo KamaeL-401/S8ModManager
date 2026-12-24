@@ -8,7 +8,7 @@ public enum DuelKind : byte { Debate, Duel, Feast, Reading }
 // 주인공의 대결 약속 한 건. 낮 교류 「약속」으로 잡고 그달 밤 그 도시 주점 「약속 대결」에서 이행한다.
 // 저장 칸: 년월·도시·상대·목적·이행 여부(Done). 이행한 약속은 다시 실행할 수 없다.
 public sealed record DuelPromise(ushort Year, byte Month, ushort City, ushort Officer, DuelKind Kind, bool Done = false,
-    ushort Item = 0, bool CityFromRival = false); // Item: 책 읽기 서적 번호
+    ushort Item = 0, ushort Hero = 0, Guid Completion = default, bool CityFromRival = false); // Item: 책 읽기 서적 번호
 
 // 낮 교류 「약속」 → 대련·설전 고르기 → 원본 판정으로 수락·거절 → 밤 주점 「약속 대결」.
 // 각본은 docs/design/Wind_Promise_Duel_Script.md. 원본 낮 대련·토론과 달리 이기면 금, 명성 덤, 위명 명성을 얻는다.
@@ -114,6 +114,8 @@ public sealed partial class TitleMod
 
     private void SaveDuelPromise(DuelPromise promise)
     {
+        if (promise.Done && World.Protagonist?.GetComponent<OfficerComponent>() is { } hero)
+            promise = promise with { Hero = hero.Id, Completion = Guid.NewGuid() };
         World.SaveData.Set(DuelPromiseSaveKey, promise with { CityFromRival = true });
     }
 

@@ -108,7 +108,7 @@ public sealed partial class TitleMod
         var cards = new SchemeCardView(view);
         foreach (string name in deck.SelectMany(card => CardShades.Select(shade => card.Art + shade)).Distinct())
             if (textures.Exists(Asset($"scheme-card-{name}.g1t")))
-                cards.Images[name] = view.LoadImage(textures.Read(Asset($"scheme-card-{name}.g1t")));
+                cards.Images[name] = view.LoadImage(textures.Screen(Asset($"scheme-card-{name}.g1t")));
         if (cards.Images.Count == 0)
         {
             view.Close();

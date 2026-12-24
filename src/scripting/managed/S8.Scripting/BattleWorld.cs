@@ -14,6 +14,10 @@ internal struct BattleContextRecord
 public sealed record BattleEventInfo(
     ulong SessionId, ulong Sequence, ScriptEvent Kind, ulong ActingUnitId, ulong WorldSessionId);
 
+// 전투 안에서만 유효한 두 부대의 식별자. 아군이면 구원, 적이면 추격한다.
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct BattleObjective(ulong Actor, ulong Target);
+
 // A battle adapter shares the loaded-session world. It owns only its scene's
 // units and memberships; officer GameObjects and their effects belong to World.
 public sealed unsafe class BattleWorld : IDisposable
@@ -42,6 +46,13 @@ public sealed unsafe class BattleWorld : IDisposable
     public IReadOnlyCollection<GameObject> Officers => officers.Values;
 
     public IReadOnlyList<GameObject> EventUnits { get; private set; } = [];
+
+    public bool SetObjectives(ReadOnlySpan<BattleObjective> goals)
+    {
+        fixed (BattleObjective* p = goals)
+            return Native.Call(Operation.SetBattleObjectives, SessionId, data: p,
+                bytes: checked((uint)(goals.Length * sizeof(BattleObjective)))) == 1;
+    }
 
     // Units that had soldiers at the previous battle event and have none now (or left the
     // battle), with their side. At a unit's action end these are the units its action

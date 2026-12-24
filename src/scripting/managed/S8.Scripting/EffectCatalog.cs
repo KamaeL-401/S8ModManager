@@ -51,7 +51,7 @@ public static unsafe class EffectCatalog
         if (bindings is not { } current || !ReferenceEquals(current.Owner, owner))
             return;
         var text = new StringBuilder();
-        for (ushort personality = 1; personality <= 254; ++personality)
+        for (ushort personality = 1; personality <= 1300; personality = personality == 254 ? (ushort)1001 : (ushort)(personality + 1))
         {
             if (current.Source(personality) is not { } slots || slots.All(slot => slot == null))
                 continue;

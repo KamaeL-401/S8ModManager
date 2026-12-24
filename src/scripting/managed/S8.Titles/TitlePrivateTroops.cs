@@ -24,8 +24,9 @@ public sealed partial class TitleMod
 
         ushort id = request.Self.Officers[0];
         var save = World.SaveData;
-        var titles = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey);
-        if (titles?.GetValueOrDefault(id) is not { } title)
+        // 출진과 귀환 알림도 실제로 사병이 변할 때만 전체 위명을 읽는다.
+        var title = save.GetEntry<OfficerTitle>(SaveKey, id);
+        if (title is null)
             return;
 
         if (request.Kind == BattleStatKind.PrivateTroopReserve)
@@ -68,6 +69,7 @@ public sealed partial class TitleMod
             if (count <= 0)
                 return;
 
+            var titles = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)!;
             titles[id] = title with
             {
                 PrivateSoldiersAssigned = (ushort)count,
@@ -90,14 +92,15 @@ public sealed partial class TitleMod
         }
 
         ushort remaining = (ushort)(title.PrivateSoldiers - (deployed.Private - request.Amount));
-        titles[id] = title with
+        var settled = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)!;
+        settled[id] = title with
         {
             PrivateSoldiers = remaining,
             PrivateSoldiersAssigned = Math.Min(title.PrivateSoldiersAssigned, remaining),
             DeployedPrivateTroops = null
         };
-        save.Set(SaveKey, titles);
-        RefreshTitleBattleTraits(titles);
+        save.Set(SaveKey, settled);
+        RefreshTitleBattleTraits(settled);
     }
 
     private int recruitmentMenu, trainingMenu, fundingMenu;

@@ -60,6 +60,13 @@ internal static class SchemeEffectsChecks
                 .SequenceEqual(expected), "보고 단계가 대상 세력 또는 전투 상대를 잘못 구별합니다.");
             ++checks;
         }
+        foreach (int level in Enumerable.Range(0, 4))
+        {
+            Expect(SchemeEffects.ReportVisible(level, Us, Us, Them, fromMenu: true) &&
+                   SchemeEffects.ReportVisible(level, Us, Us, Us, fromMenu: true),
+                $"보고 단계 {level}에서 직접 쓴 비책의 결과가 생략됩니다.");
+            ++checks;
+        }
         Expect(Enumerable.Range(0, 4).Select(level =>
                 SchemeEffects.ReportVisible(level, Us, Us, Them, benefitsSource: true)).SequenceEqual([true, true, true, false]) &&
                !SchemeEffects.ReportVisible(2, Us, Them, 3, benefitsSource: true), "수탈 이득을 받는 세력의 보고 단계");

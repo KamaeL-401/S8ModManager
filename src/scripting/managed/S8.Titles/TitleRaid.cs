@@ -18,11 +18,9 @@ public sealed partial class TitleMod
 
     private int appliedRaidLethalBonus;
 
-    private void ApplyRaidLethalBonus()
+    private void ApplyRaidLethalBonus(string? title)
     {
-        int bonus = World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
-            World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(protagonist.Id)?.Title is { } title &&
-            referenceEffects.TryGetValue(title, out var effects)
+        int bonus = title != null && referenceEffects.TryGetValue(title, out var effects)
                 ? effects.Select(effect => RaidLethalBonuses.GetValueOrDefault(effect.TrimEnd('*'))).DefaultIfEmpty().Max()
                 : 0;
         if (bonus == appliedRaidLethalBonus)

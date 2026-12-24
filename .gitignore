@@ -31,5 +31,11 @@ docs/research/city-facility/*.g1t
 
 !src/scripting/managed/S8.Titles/assets/map-view.hlsl
 !src/scripting/managed/S8.Titles/assets/pungun-direct.hlsli
+!src/scripting/managed/S8.Titles/assets/wheel-direct.hlsl
+!src/scripting/managed/S8.Titles/assets/wheel-rim.hlsl
+!src/scripting/managed/S8.Titles/assets/wheel-cell.hlsl
+!src/scripting/managed/S8.Titles/assets/wheel-glow.hlsl
 !src/scripting/managed/S8.Titles/assets/map-shadow.hlsl
 !src/scripting/managed/S8.Titles/assets/map-grass.hlsl
+
+!src/scripting/managed/S8.Titles/assets/movie-*.g1t

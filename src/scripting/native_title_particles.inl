@@ -1,8 +1,8 @@
 using Microsoft::WRL::ComPtr;
 bool install_title_render_hooks(ID3D11DeviceContext *context);
+#include "native_map_view.inl"
 #include "native_title_wheel.inl"
 #include "native_title_ceremony.inl"
-#include "native_map_view.inl"
 
 enum class TitleParticleMaterial { Other, Spark, Glow };
 
@@ -34,6 +34,7 @@ ParticleDraw original_particle_draw{};
 struct TitleRimOutput {
   ComPtr<ID3D11DeviceContext> context;
   ComPtr<ID3D11ShaderResourceView> source, source_srgb, image;
+  pungun_atlas::View palette;
   // Dispatched directly on the immediate context each frame. A recorded command list that read
   // the per-frame angle buffer sometimes saw it empty, drawing the rim as one flat colour.
   ComPtr<ID3D11ComputeShader> shader;
@@ -123,7 +124,8 @@ void update_title_rim(ID3D11DeviceContext *context, const TitleRimOutput &rim) {
   context->CSGetConstantBuffers(0, 1, &buffer);
 
   context->CSSetShader(rim.shader.Get(), nullptr, 0);
-  context->CSSetShaderResources(0, 1, rim.source.GetAddressOf());
+  auto *art = rim.palette ? rim.palette.Get() : rim.source.Get();
+  context->CSSetShaderResources(0, 1, &art);
   context->CSSetUnorderedAccessViews(0, 1, rim.target.GetAddressOf(), nullptr);
   context->CSSetSamplers(0, 1, rim.sampler.GetAddressOf());
   context->CSSetConstantBuffers(0, 1, rim.parameters.GetAddressOf());
@@ -220,6 +222,7 @@ TitleParticleMaterial title_particle_material(TitleParticleOutput &output, ID3D1
 
 void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context, UINT start, UINT count,
                                                    ID3D11ShaderResourceView *const *views) {
+  pungun_atlas::flush(context);
   const auto ceremony = title_ceremony_output.load();
   if (ceremony && context == ceremony->context.Get() && start == 0 && count != 0 &&
       count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT && views && views[0] &&
@@ -242,7 +245,16 @@ void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context,
       (views[0] == map->marker.Get() || views[0] == map->marker_srgb.Get())) {
     ID3D11ShaderResourceView *empty = nullptr;
     original_particle_bind(context, 0, 1, &empty);
+    if(map->rainTarget) {
+      UINT countViews=1;
+      context->RSGetViewports(&countViews,&map->gameViewport);
+    }
     if(!map->rainReady)update_map_view(context,*map);
+    if (map->controller.frame && !map->done.load() && map->cityHidden.load()) {
+      city_covered_until.store(GetTickCount64() + 100, std::memory_order_relaxed);
+      covered_city_context.store(context);
+      covered_city_frames.fetch_add(1, std::memory_order_relaxed);
+    }
     std::array<ID3D11ShaderResourceView *, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT> replacement{};
     std::copy_n(views, count, replacement.begin());
     const bool srgb=views[0]==map->marker_srgb.Get();
@@ -252,10 +264,14 @@ void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context,
       // 강수 전후의 색을 확대 단계에서 한 번만 합성한다. 글자와 조작판은 이후 원작이 그린다.
       context->ExecuteCommandList(map->rainReady?map->fsr.weather.Get():map->fsr.normal.Get(),TRUE);
       replacement[0]=srgb?map->fsr.srgb.Get():map->fsr.image.Get();
-      map->rainReady=false;
+      if (map->rainReady) {
+        map->rainReady=false;
+        ++map->rainFrames;
+      }
     } else if(glass) {
       replacement[0]=srgb?map->rain.srgb.Get():map->rain.image.Get();
       map->rainReady=false;
+      ++map->rainFrames;
     } else replacement[0]=srgb?map->image_srgb.Get():map->image.Get();
     original_particle_bind(context, start, count, replacement.data());
     return;
@@ -311,6 +327,7 @@ void STDMETHODCALLTYPE bind_title_particle_texture(ID3D11DeviceContext *context,
 }
 
 void STDMETHODCALLTYPE draw_title_particles(ID3D11DeviceContext *context, UINT count, UINT index, INT base_vertex) {
+  // 원본 입자의 색과 혼합 방식을 유지하고 지도 자체의 불투명도만 보존한다.
   if(auto map=map_view_output.load();map && context==map->context.Get() && (map->rainBound || (count==6 && map->rainReady))) {
     ComPtr<ID3D11ShaderResourceView> source;
     context->PSGetShaderResources(0,1,&source);
@@ -331,10 +348,15 @@ void STDMETHODCALLTYPE draw_title_particles(ID3D11DeviceContext *context, UINT c
       original_particle_bind(context,0,1,source.GetAddressOf());
       context->OMSetBlendState(previous.Get(),factor,mask);
       map->rainReady=false;
+      ++map->rainFrames;
       return;
     }
     if(map->usesRainView(source.Get())) {
       if(!map->rainReady) {
+        if(!map->rainDraws.load()) {
+          UINT countViews=1;
+          context->RSGetViewports(&countViews,&map->gameViewport);
+        }
         update_map_view(context,*map);
         context->CopyResource(map->dryMap.Get(),map->wetMap.Get());
         map->rainReady=true;
@@ -348,6 +370,12 @@ void STDMETHODCALLTYPE draw_title_particles(ID3D11DeviceContext *context, UINT c
         blend->GetDesc(&desc);
         auto& layer=desc.RenderTarget[0];
         layer.RenderTargetWriteMask &= 7;
+        if(!map->rainDraws.load())
+          log_background(L"전국도 강수 영역 "+std::to_wstring(UINT(map->rainViewport.Width))+L"×"+
+                         std::to_wstring(UINT(map->rainViewport.Height))+L" · 효과층 "+
+                         std::to_wstring(UINT(map->gameViewport.Width))+L"×"+
+                         std::to_wstring(UINT(map->gameViewport.Height))+L" · 혼합 "+std::to_wstring(layer.BlendEnable)+L" · "+
+                         std::to_wstring(layer.SrcBlend)+L" · "+std::to_wstring(layer.DestBlend));
         ComPtr<ID3D11Device> device;
         context->GetDevice(&device);
         ComPtr<ID3D11BlendState> replacement;
@@ -375,6 +403,20 @@ void STDMETHODCALLTYPE draw_title_particles(ID3D11DeviceContext *context, UINT c
       for(auto* target:targets)if(target)target->Release();
       context->RSSetScissorRects(clipCount,clips);
       context->RSSetViewports(n,ports);
+      ++map->rainDraws;
+      return;
+    }
+  }
+  // 전국도가 화면을 덮을 때만 원작 도시의 수풀과 건물 묶음을 생략한다.
+  // 지도 자체의 간접 그리기와 창·글자(32/44바이트)는 여기에 해당하지 않는다.
+  if (count >= 72 && covered_city_context.load(std::memory_order_relaxed) == context &&
+      GetTickCount64() < city_covered_until.load(std::memory_order_relaxed) &&
+      reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x79C6C2) {
+    UINT stride{}, offset{};
+    ComPtr<ID3D11Buffer> vertex;
+    context->IAGetVertexBuffers(0, 1, &vertex, &stride, &offset);
+    if (stride == 108 || stride == 48 || stride == 52 || stride == 60) {
+      skipped_city_draws.fetch_add(1, std::memory_order_relaxed);
       return;
     }
   }
@@ -489,6 +531,11 @@ bool start_title_rim(void *texture, int milliseconds, std::span<const std::byte>
       if (existing.ByteWidth == buffer_size)
         rim->parameters = previous->parameters;
     }
+  }
+  pungun_atlas::Address address{};
+  if (!flow_texture && (rim->palette = pungun_atlas::lookup(rim->source.Get(), address))) {
+    pungun_atlas::File direct((pungun_atlas::folder/"wheel-rim.cso").c_str());
+    if (!direct.size || FAILED(device->CreateComputeShader(direct.data,direct.size,nullptr,&rim->shader)))return false;
   }
   if (!rim->shader && FAILED(device->CreateComputeShader(code.data(), code.size(), nullptr, &rim->shader)))
     return false;

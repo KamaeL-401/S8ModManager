@@ -62,13 +62,14 @@ struct MapViewOutput {
   Weather weather{};
   int weatherEffect{};
   void* precipitation{};
+  unsigned weatherFrames{};
   std::atomic<ID3D11ShaderResourceView*> rainViews[4]{};
   bool usesRainView(ID3D11ShaderResourceView* source) const {
     if(source)for(auto& view:rainViews)if(view.load()==source)return true;
     return false;
   }
   ComPtr<ID3D11RenderTargetView> rainTarget;
-  D3D11_VIEWPORT rainViewport{};
+  D3D11_VIEWPORT rainViewport{}, gameViewport{};
   ComPtr<ID3D11Texture2D> dryMap, wetMap;
   ComPtr<ID3D11ShaderResourceView> dryView, dryViewSrgb;
   ComPtr<ID3D11BlendState> weatherMix;
@@ -77,6 +78,7 @@ struct MapViewOutput {
   ComPtr<ID3D11BlendState> rainOriginal;
   ComPtr<ID3D11BlendState> rainBlend;
   bool rainBound{},rainReady{};
+  std::atomic<UINT> rainDraws{},rainFrames{};
   // 북평, 낙양, 건업, 성도, 건녕, 서북 두 지점, 상용·장안 산지, 영창, 석림
   static constexpr float views[][3]{{362.82f,465.31f,.39f},{286.65f,366.12f,.88f},{401.39f,300.27f,.34f},
                                     {116.67f,284.45f,3.15f},{117.5f,204.4f,8.23f},
@@ -95,6 +97,16 @@ struct MapViewOutput {
                                     {111.7f,467.3f,4.87f},{261.f,491.7f,7.02f},{360.7f,506.7f,7.19f}};
   static constexpr UINT shotCount=4*std::size(views);
   std::filesystem::path treeCapture;
+  bool lightCapture{};
+  // 첫 네 장은 같은 위치의 아침·정오·저녁과 구름 이동, 이후 네 장씩 사계절.
+  static constexpr UINT lightViews[]{5,6,23,4,0,19,8,1};
+  static constexpr UINT shadowStart=4*(1+std::size(lightViews));
+  bool capturing() const {
+    return !treeCapture.empty() && shot<(lightCapture ? shadowStart+2 : shotCount);
+  }
+  UINT renderSeason() const {
+    return capturing() && (!lightCapture || (shot>=4 && shot<shadowStart)) ? shot%4 : season;
+  }
   UINT captureFirst{};
   std::vector<UINT> captureSeasons;
   std::atomic<int> cursor{-1};
@@ -1160,6 +1172,7 @@ int start_map_view(void *marker_texture, const wchar_t *path, std::span<const st
         for(UINT s=0;s<4;++s)
           if(s!=season && !trees[s].loadColors(device.Get(),s,low))return 14;
         output->treeCapture=folder;
+        output->lightCapture=GetEnvironmentVariableW(L"S8_LIGHT_CAPTURE",nullptr,0)!=0;
         SetEnvironmentVariableW(L"S8_TREE_CAPTURE",nullptr);
       }
     } else {
@@ -1670,7 +1683,7 @@ void cull_map_view(ID3D11DeviceContext *context, MapViewOutput &output, const fl
   if(output.forest && output.culled && !std::memcmp(output.culledMatrix.data(),m,16*sizeof(float)))return;
   auto visible = output.arguments;
   if (!output.captureSeasons.empty()) {
-    const UINT season=output.shot<output.shotCount?output.shot%4:output.season;
+    const UINT season=output.renderSeason();
     const size_t first=output.captureFirst;
     for(size_t i=0;i<output.captureSeasons.size();++i)
       if(output.captureSeasons[i]!=season)visible[first+i][1]=0;
@@ -1779,7 +1792,7 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
     const bool active = pid == GetCurrentProcessId() && cursor >= 0;
     x = cursor & 0xffff;
     y = cursor >> 16;
-    const bool capture=output.shot<output.shotCount && !output.treeCapture.empty();
+    const bool capture=output.capturing();
     constexpr UINT last=3+std::size(output.views);
     const UINT step=output.zoomFrame/16;
     constexpr float hills[][3]{{226.47f,357.56f,4.3f},{231.f,322.f,5.f},{204.f,359.f,4.4f},{50.f,240.f,8.4f},{130.f,183.f,5.f},
@@ -1822,14 +1835,20 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
           row[3]=center-row[0]*p[0]-row[1]*p[1]-row[2]*p[2];
         }
     }
-    if(capture) {
-      const auto &p=output.views[output.shot/4];
+    const bool lightTest=capture && output.lightCapture;
+    const bool shadowTest=lightTest && output.shot>=output.shadowStart;
+    if(lightTest)constants[23]=output.shot==3 || (shadowTest && output.shot%2) ? 20.f : 0.f;
+    // 마지막 두 장은 정오의 같은 평지에서 20초 간격으로 그늘을 비교한다.
+    if(shadowTest) {
+      for(int i=0;i<8;++i)constants[i]*=.42f;
+    } else if(capture && (!lightTest || output.shot>=4)) {
+      const auto &p=output.views[lightTest ? output.lightViews[output.shot/4-1] : output.shot/4];
       for(int i=0;i<3;++i) {
         auto row=constants+i*4;
         row[3]=(i==2?.5f:-.06f)-row[0]*p[0]-row[1]*p[1]-row[2]*p[2];
       }
     }
-    const UINT season=capture?output.shot%4:output.season;
+    const UINT season=output.renderSeason();
     constants[31]=output.environment?1.f+season:0.f;
     if(output.precipitation) {
       // 외출 지도는 평행 투영이고 효과층은 시점 중심 좌표를 쓴다.
@@ -1856,7 +1875,8 @@ void update_map_view(ID3D11DeviceContext *context, MapViewOutput &output) {
     }
     auto *world=native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8),0);
     auto *hero=native_field<std::byte *>(world,0xE0);
-    const int ap=native_field<std::uint8_t>(hero,0xEE);
+    constexpr int hours[]{200,100,40};
+    const int ap=lightTest ? (output.shot<3 ? hours[output.shot] : 100) : native_field<std::uint8_t>(hero,0xEE);
     // 행동력 200 → 100 → 40. 정오의 도시 조명에서 양쪽으로 부드럽게 보간한다.
     const float t=std::clamp((ap-100)/(ap>100 ? 100.f : 60.f),-1.f,1.f);
     const float phase=t*std::abs(t)*(3-2*std::abs(t));

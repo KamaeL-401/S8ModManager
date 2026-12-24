@@ -70,6 +70,75 @@ unsafe class Program
 
     static int Main(string[] args)
     {
+        if (args is ["--title-affinity", var affinityOutput])
+        {
+            TitleAffinityChecks.Run(affinityOutput);
+            return 0;
+        }
+        if (args is ["--settings-refresh", var mode])
+            return SettingsRefreshChecks.Run(mode == "before");
+        if (args is ["--dispatch"])
+            return DispatchChecks.Run();
+        if (args is ["--world-save"])
+        {
+            Console.WriteLine($"저장 자료 시험 통과 {WorldSaveChecks.Run()}건");
+            return 0;
+        }
+        if (args is ["--officer-before"])
+        {
+            EntityDataChecks.Run(measurePrevious: true);
+            return 0;
+        }
+        if (args is ["--ai-options"])
+        {
+            Console.WriteLine($"설정 검사 {OptionsChecks.Run()}건");
+            return 0;
+        }
+        if (args is ["--council-memory"])
+        {
+            Console.WriteLine($"연구 검사 {SchemeResearchChecks.Run()}건");
+            Console.WriteLine($"위명과 사병 검사 {TitleBattleTraitChecks.Run()}건");
+            return 0;
+        }
+        if (args is ["--background"])
+        {
+            Console.WriteLine($"루아 및 배경 시험 통과 {LuaChecks.Run()}건");
+            return 0;
+        }
+        if (args is ["--entities"])
+        {
+            Console.WriteLine($"개체 시험 통과 {EntityDataChecks.Run()}건");
+            return 0;
+        }
+        if (args is ["--title-textures", var textureDirectory])
+            return TitleTextureChecks.Run(Path.GetFullPath(textureDirectory));
+        if (args is ["--spouse-stories", var directory])
+        {
+            var context = new ModContext("", directory);
+            var property = typeof(ScriptMod).GetProperty(nameof(ScriptMod.Context))!;
+            var method = typeof(S8.Titles.TitleMod).GetMethod("LoadSpouseStories",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            byte[]? first = null;
+            long total = 0;
+            for (int i = 0; i <= 20; i++)
+            {
+                var titleMod = new S8.Titles.TitleMod();
+                property.SetValue(titleMod, context);
+                var load = method.CreateDelegate<Func<object?>>(titleMod);
+                long start = GC.GetAllocatedBytesForCurrentThread();
+                var stories = load() ?? throw new InvalidDataException("배우자 각본 없음");
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+                if (i == 0) Console.WriteLine($"첫 불러오기 {bytes}바이트");
+                else total += bytes;
+                if (!ReferenceEquals(stories, load())) throw new InvalidOperationException("각본 재사용 실패");
+                var data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(stories);
+                first ??= data;
+                if (!first.AsSpan().SequenceEqual(data)) throw new InvalidDataException("각본 내용 변경");
+            }
+            Console.WriteLine($"새 모드 20회 평균 {total / 20}바이트");
+            Console.WriteLine(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(first!)));
+            return 0;
+        }
         if (args is ["--spouse-residence"])
         {
             Console.WriteLine($"Spouse residence checks passed: {SpouseResidenceChecks.Run()}");

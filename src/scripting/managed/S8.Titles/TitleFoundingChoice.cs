@@ -40,7 +40,7 @@ public sealed partial class TitleMod
             return false;
         foundingCanvas = view;
         view.SetGlobalBarHidden(true);
-        view.Image(view.LoadImage(textures.Read(Path.Combine(Context.ModDirectory, "reform-bloom", "paper.g1t"))),
+        view.Image(view.LoadImage(textures.Screen(Path.Combine(Context.ModDirectory, "reform-bloom", "paper.g1t"))),
             0, 0, 1920, 1080);
         string caption = Path.Combine(Context.ModDirectory, "assets", "textures", "technique-caption.g1t");
         if (textures.Exists(caption))
@@ -60,7 +60,7 @@ public sealed partial class TitleMod
         for (int index = 0; index < cards.Cards.Length; index++)
         {
             var card = cards.Cards[index];
-            int Load(string name) => view.LoadImage(textures.Read(Path.Combine(folder, name)));
+            int Load(string name) => view.LoadImage(textures.Screen(Path.Combine(folder, name)));
             int normal = Load(card.States.Normal), focus = Load(card.States.Focus), selected = Load(card.States.Selected);
             string? key = candidates.FirstOrDefault(entry => entry.Value.Art == card.Id).Key;
             int x = left + index * (FoundingCardWidth + FoundingCardGap);
@@ -113,6 +113,7 @@ public sealed partial class TitleMod
                 if (!ReferenceEquals(after, before))
                 {
                     SaveResearch(after);
+                    CouncilOrders.Report(CouncilOrder.Technique);
                     ProbeSchemeBattle($"창업 고유 기법(주인공): 세력 {force} {name}");
                 }
                 CloseFoundingChoice(view);

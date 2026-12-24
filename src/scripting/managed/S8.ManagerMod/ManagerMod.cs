@@ -17,6 +17,8 @@ public sealed class ManagerMod : ScriptMod
     private const string ExternalRuntime = "external";
 
     private ModCatalog catalog = null!;
+    private string? catalogText;
+    private (int Developer, bool Update, bool Cheat)? registeredOptions;
     private const int DeveloperRow = 0x7000;
     private const int UpdateRow = 0x7001;
     private const int CheatLinkRow = 0x7002;
@@ -31,18 +33,26 @@ public sealed class ManagerMod : ScriptMod
 
     private void Refresh()
     {
-        catalog = Ordered(ModCatalog.Read());
+        string text = ModCatalog.ReadText(catalogText);
+        var options = (Developer: DeveloperMode.Level(Context.GameDirectory),
+            Update: UpdateCheck.IsOn(Context.GameDirectory), Cheat: CheatLink.IsOn(Context.GameDirectory));
+        if (!ReferenceEquals(text, catalogText))
+            catalog = Ordered(ModCatalog.Parse(text));
+        else if (registeredOptions == options)
+            return;
         var rows = Rows(catalog);
         rows.Insert(0, new OptionRow(DeveloperRow, "개발 모드",
             "【개발 모드】\n켜기: 게임을 켠 채로 Lua 모드의 .lua 파일을 저장했을 때\n그 모드를 다음 사건 때 다시 불러옵니다.\n자동화: 켜기에 더해, 시험 도구가 게임을 움직입니다\n(scripts\\battle_cmd.txt 의 전투 부대 이동 명령 등).\n\n모드를 만들 때만 켜십시오. 끄면 파일을 살피지 않습니다.",
-            DeveloperLevels, DeveloperMode.Level(Context.GameDirectory)));
+            DeveloperLevels, options.Developer));
         rows.Insert(1, new OptionRow(UpdateRow, "자동 업데이트",
             "【자동 업데이트】\n켜 두면 런처를 켤 때 설치된 우리 모드의 새 판을 확인해\n묻지 않고 받아 적용합니다. 받는 동안 진행 창이 뜹니다.\n\n끄면 확인하지 않습니다. 설치·제거는 런처의 모드 매니저 단추에서 합니다.",
-            Toggle, UpdateCheck.IsOn(Context.GameDirectory) ? 1 : 0));
+            Toggle, options.Update ? 1 : 0));
         rows.Insert(2, new OptionRow(CheatLinkRow, "통합치트 연결",
             "【통합치트 연결】\n켜 두면 명령 팔레트(컨트롤+F)에서 통합치트의 설정도 찾아 바꿉니다.\n이를 위해 통합치트의 그리기 함수(평정 설정 창 포함)에 연결합니다.\n\n끊김이 느껴지면 꺼 보십시오. 바꾼 값은 게임을 다시 켤 때 적용됩니다.",
-            Toggle, CheatLink.IsOn(Context.GameDirectory) ? 1 : 0));
+            Toggle, options.Cheat ? 1 : 0));
         SetOptionsTab("모드", rows, Changed);
+        catalogText = text;
+        registeredOptions = options;
     }
 
     // The manager lists skipped mods first, so a toggle reorders its list. Rows on
@@ -65,6 +75,7 @@ public sealed class ManagerMod : ScriptMod
 
     private void Changed(int action, int choice)
     {
+        registeredOptions = null;
         if (action == DeveloperRow)
         {
             DeveloperMode.SetLevel(Context.GameDirectory, choice);

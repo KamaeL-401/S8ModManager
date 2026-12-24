@@ -754,6 +754,7 @@ bool practice_accepts(void *me, void *you, bool debate) {
 // 게임 작업(관리자 +0x48)이 없으면 처리 함수가 아무것도 안 하므로 먼저 본다. 장면기가 없으면 처리 함수가
 // 빈 주소에 쓰므로 부르지 않는다. 결과 1 이김, 2 짐, 3 무승부, 못 열면 10 작업 없음, 11 장면기 없음, 12 안 열림.
 // (음수는 관리 쪽이 오류 상태로 읽어 예외를 던지므로 쓰지 않는다.)
+thread_local unsigned prepared_assassin{}, prepared_voice_group{};
 std::int64_t scene_duel(std::int64_t target) {
   // target 0: 이어 둔 사건 화면을 닫는다(뒤 대사 없이 끝날 때). 도시를 되살리고 밝힌다.
   if (target == 0) {
@@ -778,12 +779,110 @@ std::int64_t scene_duel(std::int64_t target) {
   std::int32_t operands[8]{800, 9051, static_cast<std::int32_t>(target), 2, 3, 4, 0, 0};
   {
     const DispatchYield yield;
+    if (target == prepared_assassin) assassin_dialog_group.store(prepared_voice_group);
     reinterpret_cast<void (*)(std::int32_t *)>(native_ui_module + 0x1BB7910)(operands);
+    if (target == prepared_assassin) assassin_dialog_group.store(0);
   }
   close_scene_layer(); // 뒤 대사는 자기 배경을 그린다
   const auto block = next;
   next = saved;
   return block == 2 ? 1 : block == 3 ? 2 : block == 4 ? 3 : 12;
+}
+
+// 병사의 공용 이름은 그대로 두고 사건 동안만 빈 글자 칸을 성으로 가리킨다.
+std::int64_t set_scene_assassin(std::uint64_t id, bool active, std::uint64_t hero) {
+  static thread_local struct {
+    std::byte *person;
+    std::byte *header;
+    std::uint32_t *slot;
+    std::uint32_t text;
+    std::uint16_t surname, given;
+    std::uint8_t voices[3];
+    std::uint64_t epoch;
+  } saved{};
+  if (id < 5001 || id >= 5200) return 0;
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  auto *person = root ? native_field<std::byte *>(root, 0x21BDF0 + id * 8) : nullptr;
+  std::lock_guard lock(native_ui_mutex);
+  if (!active) {
+    if (!saved.person || prepared_assassin != id) return 0;
+    prepared_assassin = prepared_voice_group = 0;
+    if (saved.slot && saved.epoch == game_publication.epoch &&
+        saved.header == native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390), 0))
+      *saved.slot = saved.text;
+    if (person == saved.person && saved.epoch == game_publication.epoch) {
+      native_field<std::uint16_t>(person, 0x28) = saved.surname;
+      native_field<std::uint16_t>(person, 0x2A) = saved.given;
+      for (int i = 0; i < 3; ++i) native_field<std::uint8_t>(person, 0x68 + i * 4) = saved.voices[i];
+    }
+    saved = {};
+    return 1;
+  }
+  auto *role = person ? native_field<std::byte *>(person, 0x10) : nullptr;
+  if (saved.person || !role || native_field<std::uint8_t>(role, 8) != 14) return 0;
+  if (hero >= 0x1450 || hero == id) return 0;
+  auto *player = hero ? native_field<std::byte *>(root, 0x21BDF0 + hero * 8) : nullptr;
+  if (hero && !player) return 0;
+  // 나이별 세 말투 중 어느 것도 주인공과 공유하지 않는 일반 남성 말투를 쓴다.
+  constexpr unsigned groups[] = {145, 146, 148, 149};
+  std::uint8_t voice_id = 7;
+  while (player && (native_field<std::uint8_t>(player, 0x68) == voice_id ||
+                    native_field<std::uint8_t>(player, 0x6C) == voice_id ||
+                    native_field<std::uint8_t>(player, 0x70) == voice_id)) ++voice_id;
+  saved.surname = native_field<std::uint16_t>(person, 0x28);
+  saved.given = native_field<std::uint16_t>(person, 0x2A);
+  if (id == 5017) {
+    auto *header = text_table_header();
+    if (!header) return 0;
+    auto *table = header + native_field<std::uint32_t>(header, 0x10);
+    const auto count = native_field<std::uint16_t>(header, 8);
+    const auto stride = native_field<std::uint16_t>(header, 0xA);
+    // 통합치트와 함께 쓸 때 목록을 옮기지 못해도 원본의 빈 자 칸을 일시적으로 빌릴 수 있다.
+    // 이름은 병종과 같은 방식으로 이 표에서 닿는 별도 공간에 둔다.
+    if (stride < sizeof(std::uint32_t)) return 0;
+    std::uint32_t *slot = nullptr;
+    std::uint16_t alias = 0;
+    // 사건용 인물의 자 칸 중 빈 칸만 빌린다. 5017의 칸부터 확인한다.
+    for (int i = 0; i < 199; ++i) {
+      alias = static_cast<std::uint16_t>(8001 + (16 + i) % 199);
+      if (alias >= count) continue;
+      auto *entry = reinterpret_cast<std::uint32_t *>(table + alias * stride);
+      if ((!*entry || read_native<wchar_t>(table + *entry).value_or(1) == 0) &&
+          scene_bank_writable(reinterpret_cast<std::byte *>(entry))) {
+        slot = entry;
+        break;
+      }
+    }
+    if (!slot) {
+      log_trait(L"자객 이름 준비 실패: 사건용 인물의 빈 자 칸이 없습니다.");
+      return 0;
+    }
+    static std::byte *last_table{}, *label{};
+    constexpr wchar_t name[] = L"자객";
+    if (table != last_table || !label) {
+      label = soldier_type_text_storage(table, sizeof(name));
+      if (!label) return 0;
+      last_table = table;
+      std::memcpy(label, name, sizeof(name));
+    }
+    saved.header = header;
+    saved.slot = slot;
+    saved.text = *slot;
+    *slot = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(label) - reinterpret_cast<std::uintptr_t>(table));
+    log_trait(header == relocated_text_header ? L"자객 이름 준비: 이전한 글자 표" : L"자객 이름 준비: 원본 글자 표");
+    native_field<std::uint16_t>(person, 0x28) = alias;
+    native_field<std::uint16_t>(person, 0x2A) = 0;
+  }
+  saved.person = person;
+  prepared_assassin = static_cast<unsigned>(id);
+  prepared_voice_group = player ? groups[voice_id - 7] : 0;
+  saved.epoch = game_publication.epoch;
+  for (int i = 0; i < 3; ++i) {
+    auto &voice = native_field<std::uint8_t>(person, 0x68 + i * 4);
+    saved.voices[i] = voice;
+    voice = voice_id;
+  }
+  return 1;
 }
 
 std::int64_t start_practice(std::int64_t target, std::int64_t argument) {

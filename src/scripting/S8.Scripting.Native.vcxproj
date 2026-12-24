@@ -28,7 +28,21 @@
     <Link><AdditionalDependencies>$(DotNetHostPack)\nethost.lib;Advapi32.lib;bcrypt.lib;d3dcompiler.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="native_ui.cpp" />
+    <ClCompile Include="native_ui.cpp">
+      <AdditionalIncludeDirectories>..\..\third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <None Include="palette_workbench.inl" />
+    <None Include="game_convenience.inl" />
+    <None Include="officer_notices.inl" />
+    <None Include="palette_model.inl" />
+    <None Include="palette_renderer.inl" />
+    <ClCompile Include="..\..\third_party\imgui\imgui.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\imgui_draw.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\imgui_tables.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\..\third_party\imgui\backends\imgui_impl_dx11.cpp">
+      <AdditionalIncludeDirectories>..\..\third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="..\..\third_party\meshoptimizer\simplifier.cpp" />
     <ClCompile Include="..\..\third_party\meshoptimizer\allocator.cpp" />
     <MASM Include="menu_factory.asm" />
@@ -46,6 +60,7 @@
     <None Include="native_menus.inl" />
     <None Include="force_details_tab.inl" />
     <None Include="native_ui_services.inl" />
+    <None Include="user_scenario_tab.inl" />
     <None Include="native_options.inl" />
     <ClCompile Include="script_host.cpp" />
     <ClCompile Include="mod_entry.cpp" />
@@ -126,6 +141,7 @@
   <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.targets" />
   <!-- Layout: scripts\ holds the JIT host and SDK; scripts\mods\<folder>\mod.json declares each mod. -->
   <Target Name="BuildManagedScripts" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\third_party\imgui\LICENSE.txt" DestinationFiles="$(OutDir)scripts\Dear-ImGui-LICENSE.txt" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(DotNetHostPack)\nethost.dll" DestinationFolder="$(OutDir)" />
     <Copy SourceFiles="$(MSBuildThisFileDirectory)managed\S8.GameScripts\mod.json" DestinationFolder="$(S8EditorsModDir)" />
     <Copy SourceFiles="$(MSBuildThisFileDirectory)managed\S8.ManagerMod\mod.json" DestinationFolder="$(S8ManagerModDir)" />

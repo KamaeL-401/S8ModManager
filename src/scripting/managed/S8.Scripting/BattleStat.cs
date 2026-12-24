@@ -269,30 +269,34 @@ public sealed unsafe partial class GameWorld
 
     private bool DispatchBattleStat(int owner, int value)
     {
+        var handlers = (BattleStatKind)owner switch
+        {
+            BattleStatKind.TacticReceive => tacticReceiveRequested,
+            BattleStatKind.TacticUses => tacticUsesRequested,
+            BattleStatKind.TacticEnvironment => tacticEnvironmentRequested,
+            BattleStatKind.TacticArea => tacticAreaRequested,
+            _ => battleStatRequested,
+        };
+        if (handlers is null)
+            return true;
+
         BattleStatUnitRecord unit;
         bool isExecuting = Native.Call(Operation.ReadBattleStatUnit, 0, 0, &unit, (uint)sizeof(BattleStatUnitRecord)) == 1;
         var request = new BattleStatRequest(SessionId, (BattleStatKind)owner, value, unit, isExecuting);
-        if (request.Kind == BattleStatKind.TacticReceive)
-            tacticReceiveRequested?.Invoke(request);
-        else if (request.Kind == BattleStatKind.TacticUses)
+        handlers(request);
+        if (request.Kind == BattleStatKind.TacticUses)
         {
-            tacticUsesRequested?.Invoke(request);
             if (request.StartingUses is int uses)
                 Native.Call(Operation.AddBattleStat, unchecked((ulong)(uses - request.Amount)), 1);
             if (request.StartingUsesLimit is int limit)
                 Native.Call(Operation.AddBattleStat, unchecked((ulong)(limit - request.Amount)));
         }
-        else if (request.Kind == BattleStatKind.TacticEnvironment)
-            tacticEnvironmentRequested?.Invoke(request);
         else if (request.Kind == BattleStatKind.TacticArea)
         {
-            tacticAreaRequested?.Invoke(request);
             if (request.Area is TacticAreaPattern area)
                 Native.Call(Operation.AddBattleStat, (ulong)area);
             return true;
         }
-        else
-            battleStatRequested?.Invoke(request);
         if (request.PreventLoss && request.Kind is (BattleStatKind.BurnDamage or BattleStatKind.BurnMorale or BattleStatKind.MoraleLoss))
             Native.Call(Operation.AddBattleStat, argument: 1);
         else if (request.Delta != 0)

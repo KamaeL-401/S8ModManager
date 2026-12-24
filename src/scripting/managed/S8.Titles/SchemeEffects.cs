@@ -121,8 +121,8 @@ public static class SchemeEffects
         ops.LastUse.TryGetValue(SealKey(force), out int until) && until >= month;
 
     public static bool ReportVisible(int level, byte? player, byte source, byte target, byte? opponent = null,
-        bool benefitsSource = false) =>
-        level switch
+        bool benefitsSource = false, bool fromMenu = false) =>
+        fromMenu || level switch
         {
             0 => true,
             1 => player.HasValue && (source == player || target == player || opponent == player),

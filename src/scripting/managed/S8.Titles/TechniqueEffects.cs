@@ -6,7 +6,7 @@ namespace S8.Titles;
 // 풍운 기법의 효과. 세력이 개방한 기법의 효과를 합쳐 도시 수입·전투 능력·연구 점수·치안에 더한다.
 // 수치는 technique-balance.json 에서 읽는다(플레이어가 균형을 고칠 수 있게). 게임을 직접 읽지 않는다.
 
-// SoldierType: 출진 편제에서 hid.dll 의 신병종(17 근위병, 18 친위대, 19 금위궁, 20 호표기)을 고를 수 있게 한다.
+// SoldierType: 출진 편제에서 공용 병종(17 근위병, 18 친위대, 19 금위궁, 20 호표기)을 고를 수 있게 한다.
 // SchemeStock: 익힌 비책마다 재고 상한 +Amount. Mandate: 분기마다 세력 명분이 쌓이고, 명분에 따라 비책 준비 점수를 줄인다
 // (Percent 는 가장 많이 줄이는 백분율, 음수). OrderRecovery: 치안이 Amount 미만인 도시에서 치안 명령으로 오르는 양
 // +Percent%(더한 몫은 Amount 까지). BuildingGuard: 수비전에서 아군 방어시설이 받는 피해 -Percent%.
@@ -42,6 +42,7 @@ public sealed class TechniqueBalance
     public Dictionary<string, TechniqueDefinition> Techniques { get; init; } = [];
 
     public SoldierDefinition[]? SoldierTypes { get; init; }
+    public SoldierOverride[] SoldierOverrides { get; init; } = [];
 
     public static TechniqueBalance Empty { get; } = new();
 
@@ -55,6 +56,7 @@ public sealed class TechniqueBalance
     public static TechniqueBalance Parse(string json, string source)
     {
         var balance = Read<TechniqueBalance>(json, source);
+        SoldierOverride.Validate(balance.SoldierOverrides);
         if (balance.SoldierTypes is { } catalog)
             SoldierDefinition.Validate(catalog);
         foreach (var (key, definition) in balance.Techniques)
@@ -285,7 +287,7 @@ public sealed class TechniqueBonus
     private static bool FitsBase(TechniqueTroop wanted, byte troop) => wanted switch
     {
         TechniqueTroop.All => true,
-        // 17~20 은 hid.dll 신병종이다(17 근위병 보병, 18 친위대·20 호표기 기병, 19 금위궁 궁병). 21 부터는 모드 병종:
+        // 17~20 은 공용 병종이다(17 근위병 보병, 18 친위대·20 호표기 기병, 19 금위궁 궁병). 21 부터는 모드 병종:
         // 21 서량철기·25 오환돌기 기병, 22 청주병·23 대극사·24 단양병 보병, 26 원융노병 궁병.
         TechniqueTroop.Infantry => troop is >= 1 and <= 4 or 17 or 22 or 23 or 24,
         TechniqueTroop.Cavalry => troop is >= 5 and <= 8 or 18 or 20 or 21 or 25,
@@ -306,7 +308,7 @@ public static class TechniqueText
         [21] = "서량철기", [22] = "청주병", [23] = "대극사", [24] = "단양병", [25] = "오환돌기", [26] = "원융노병",
     };
 
-    // hid.dll 이 채우는 병종(17~20). 21 부터는 모드가 직접 넣는 병종이라 hid.dll 없이도 쓴다.
+    // 공용 병종(17~20)은 독립 실행에서 풍운이, 병용 시 통합치트가 채운다.
     public static bool IsHidSoldierType(int type) => type is >= 17 and <= 20;
 
     private static string Troop(TechniqueTroop troop) => troop switch

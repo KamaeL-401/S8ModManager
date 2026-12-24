@@ -52,13 +52,13 @@ public sealed partial class TitleMod
 
     private void ApplyJewelBoost()
     {
-        var boosts = World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
-            World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(protagonist.Id)?.Title is { } title &&
-            referenceEffects.TryGetValue(title, out var effects)
+        var officer = World.Protagonist?.GetComponent<OfficerComponent>();
+        var title = officer == null ? null : World.SaveData.GetEntry<OfficerTitle>(SaveKey, officer.Id)?.Title;
+        var boosts = title != null && referenceEffects.TryGetValue(title, out var effects)
                 ? effects.Select(effect => jewelEffects.GetValueOrDefault(effect.TrimEnd('*'))).OfType<JewelBoost>().ToArray()
                 : [];
-        ApplyRaidLethalBonus();
-        ApplyDuelCardFloor();
+        ApplyRaidLethalBonus(title);
+        ApplyDuelCardFloor(officer?.Id ?? 0, title);
         // 키울 것도 되돌릴 것도 없으면 게임 메모리를 읽지 않는다(게임 밖 시험에서도 안전하다).
         if (boosts.Length == 0 && jewelOriginalValues.Count == 0 || ReadGameRoot() is not { } root)
             return;

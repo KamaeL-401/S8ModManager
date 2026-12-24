@@ -1,4 +1,4 @@
-using S8.Scripting;
+﻿using S8.Scripting;
 
 namespace S8.Titles;
 
@@ -352,7 +352,10 @@ public sealed partial class TitleMod
         if (context.Force == player)
         {
             if (ResolveAlienation(context, baseCity, targetForce, region, counter: true, counterIntelligence) is { } outcome)
+            {
+                CouncilOrders.Report(CouncilOrder.Scheme);
                 PresentOutcome(context, targetForce, region, outcome);
+            }
             RequestNextPending();
             return;
         }
@@ -476,13 +479,13 @@ public sealed partial class TitleMod
     private void PresentOutcome(WorkContext context, byte targetForce, IReadOnlyList<RegionCity> region,
         (AlienationResult Result, List<string> Lowered) outcome)
     {
-        if (!ShowSchemeReport(context.Force, targetForce))
+        bool fromMenu = context.Force == PlayerForce();
+        if (!ShowSchemeReport(context.Force, targetForce, fromMenu: fromMenu))
             return;
         SetSchemeEffects();
         // 내부 단속에 막히면 폭풍은 연출과 함께 걷히고, 막히지 않으면 지도가 뜰 때까지 이어진다.
         // 플레이어가 건 것은 평정 「계략」 메뉴에서 연 것이라, 연출과 지도 위에 그 메뉴가 겹치지 않게 숨긴다.
         // 뒤의 대사와 지도는 연출이 닫힌 다음에 띄운다. 먼저 띄우면 연출이 끝날 때 그쪽이 대신 닫힌다.
-        bool fromMenu = context.Force == PlayerForce();
         if (!World.ShowActivation(AlienationTitle(), "이간지책", "이웃한 적 도시 장수들의\n충성을 흔든다",
                 lingers: outcome.Result.Counter is not { Countered: true }, closed: After, overCouncilMenu: fromMenu))
             After();

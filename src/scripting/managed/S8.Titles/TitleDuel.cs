@@ -24,12 +24,11 @@ public sealed partial class TitleMod
     private static string DuelCardFloorDescription(string title) =>
         DuelCardFloor(title) is var floor and > 0 ? $"단기접전 패가 최소 {floor}로 나옵니다." : "";
 
-    private void ApplyDuelCardFloor()
+    private void ApplyDuelCardFloor(ushort officer, string? title)
     {
         var target = (Officer: (ushort)0, Floor: 0);
-        if (World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
-            World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(protagonist.Id)?.Title is { } title)
-            target = (protagonist.Id, DuelCardFloor(title));
+        if (title != null)
+            target = (officer, DuelCardFloor(title));
         if (target.Floor == 0)
             target = (0, 0);
         if (target == appliedDuelCardFloor)

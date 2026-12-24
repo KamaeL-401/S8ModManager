@@ -5,7 +5,7 @@
     <MajorUpgrade DowngradeErrorMessage="더 새로운 모드매니저가 이미 설치되어 있습니다." />
     <MediaTemplate EmbedCab="yes" />
     <!-- 손으로 깔았던 예전 판 파일(판 정보 없는 디엘엘·json)도 날짜와 상관없이 덮는다. -->
-    <Property Id="REINSTALLMODE" Value="amus" />
+    <SetProperty Id="REINSTALLMODE" Value="amus" Before="CostInitialize" Sequence="both" />
 
     <!-- 스팀이 적어 둔 게임 위치를 처음 고른 폴더로 쓴다. 없으면 스팀 기본 위치. -->
     <Property Id="GAMEDIR">
@@ -22,7 +22,7 @@
       </DirectorySearch>
     </Property>
     <Launch Condition="Installed OR DOTNET10"
-            Message="닷넷 10 런타임(x64)이 필요합니다. https://dotnet.microsoft.com/download/dotnet/10.0 에서 「.NET Runtime 10」의 Windows x64 설치 파일을 받아 설치한 뒤 다시 실행해 주세요." />
+            Message="https://dotnet.microsoft.com/ko-kr/download/dotnet/10.0 에서 .NET 10 Desktop Runtime (Windows x64)을 설치한 뒤 다시 실행하세요. 모드매니저와 풍운 에디터에 필요한 런타임이 함께 설치됩니다." />
 
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <ui:WixUI Id="WixUI_InstallDir" />
@@ -52,23 +52,24 @@
   </Fragment>
 
   <Fragment>
+    <!-- 기존 설치의 구성 요소 식별자와 기본 설치 경로를 유지한다. -->
     <ComponentGroup Id="ManagerFiles">
-      <Component Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\XINPUT1_3.dll" /></Component>
-      <Component Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\xinput1_4.dll" /></Component>
-      <Component Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\nethost.dll" /></Component>
-      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\Microsoft.CodeAnalysis.CSharp.dll" /></Component>
-      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\Microsoft.CodeAnalysis.dll" /></Component>
-      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.deps.json" /></Component>
-      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.dll" /></Component>
-      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.runtimeconfig.json" /></Component>
-      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.deps.json" /></Component>
-      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.dll" /></Component>
-      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\chronicle-backdrop.g1t" /></Component>
-      <Component Directory="ManagerModDir"><File Id="ManagerDeps" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.ManagerMod.deps.json" /></Component>
-      <Component Directory="ManagerModDir"><File Source="$(PayloadDir)\scripts\mods\s8.manager\S8.ManagerMod.dll" /></Component>
-      <Component Directory="ManagerModDir"><File Id="ManagerScriptingDeps" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.Scripting.deps.json" /></Component>
-      <Component Directory="ManagerModDir"><File Id="ManagerScripting" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.Scripting.dll" /></Component>
-      <Component Directory="ManagerModDir"><File Source="$(PayloadDir)\scripts\mods\s8.manager\mod.json" /></Component>
+      <Component Bitness="always32" Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\XINPUT1_3.dll" /></Component>
+      <Component Bitness="always32" Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\xinput1_4.dll" /></Component>
+      <Component Bitness="always32" Directory="INSTALLFOLDER"><File Source="$(PayloadDir)\nethost.dll" /></Component>
+      <Component Bitness="always32" Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\Microsoft.CodeAnalysis.CSharp.dll" /></Component>
+      <Component Bitness="always32" Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\Microsoft.CodeAnalysis.dll" /></Component>
+      <Component Bitness="always32" Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.deps.json" /></Component>
+      <Component Bitness="always32" Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.dll" /></Component>
+      <Component Bitness="always32" Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.Host.runtimeconfig.json" /></Component>
+      <Component Bitness="always32" Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.deps.json" /></Component>
+      <Component Bitness="always32" Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.dll" /></Component>
+      <Component Bitness="always32" Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\chronicle-backdrop.g1t" /></Component>
+      <Component Bitness="always32" Directory="ManagerModDir"><File Id="ManagerDeps" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.ManagerMod.deps.json" /></Component>
+      <Component Bitness="always32" Directory="ManagerModDir"><File Source="$(PayloadDir)\scripts\mods\s8.manager\S8.ManagerMod.dll" /></Component>
+      <Component Bitness="always32" Directory="ManagerModDir"><File Id="ManagerScriptingDeps" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.Scripting.deps.json" /></Component>
+      <Component Bitness="always32" Directory="ManagerModDir"><File Id="ManagerScripting" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.Scripting.dll" /></Component>
+      <Component Bitness="always32" Directory="ManagerModDir"><File Source="$(PayloadDir)\scripts\mods\s8.manager\mod.json" /></Component>
     </ComponentGroup>
   </Fragment>
 </Wix>

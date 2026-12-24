@@ -25,6 +25,7 @@ std::uintptr_t image;
 std::atomic<std::uint32_t> saved_month{};
 std::atomic<std::uint32_t> dawn_month{};
 std::atomic<bool> installed{};
+
 std::atomic<bool> night_camera_active{};
 std::atomic<bool> night_council_active{};
 std::atomic<bool> council_camera_logged{};
@@ -74,6 +75,13 @@ void select_council_environment(Registers& registers) {
     }
 }
 
+// 휴양을 확정한 뒤, 원작이 월말 처리를 시작하기 전에 도시 사건을 마친다.
+bool rest_events(bool night) {
+    auto manager = GetModuleHandleW(L"xinput1_4.dll");
+    auto notify = manager ? reinterpret_cast<bool (*)(bool)>(GetProcAddress(manager, "S8CityRestEvents")) : nullptr;
+    return !notify || notify(night);
+}
+
 void confirm_rest(Registers& registers) {
     using Ask = int (*)(const wchar_t*, int, int, std::uint8_t, int, char);
     const auto ask = reinterpret_cast<Ask>(image + yes_no_dialog);
@@ -84,6 +92,8 @@ void confirm_rest(Registers& registers) {
         registers.rax = ask(reinterpret_cast<const wchar_t*>(registers.rcx),
                             static_cast<int>(registers.rdx), static_cast<int>(registers.r8),
                             static_cast<std::uint8_t>(registers.r9), 0x7fffffff, 0);
+        if (registers.rax == 1 && date && player_month() == date && !rest_events(false))
+            registers.rax = 0;
         return;
     }
 
@@ -98,6 +108,7 @@ void confirm_rest(Registers& registers) {
     if (player_month() != date)
         return;
     if (answer == RestChoice::result) {
+        if (!rest_events(false)) return;
         registers.rax = 1;
         report("주간 휴양에서 야간을 건너뛰고 다음 달로 진행합니다.");
         return;
@@ -109,6 +120,7 @@ void confirm_rest(Registers& registers) {
     // Reapply to the active city camera. This routine checks the current stage itself.
     reinterpret_cast<void (*)()>(image + refresh_city_environment)();
     report("휴양 후 야간 도시로 전환했습니다.");
+    rest_events(true);
 }
 
 bool prepare_call(std::uintptr_t site, std::uintptr_t original, MidHandler handler, MidHook& hook) {

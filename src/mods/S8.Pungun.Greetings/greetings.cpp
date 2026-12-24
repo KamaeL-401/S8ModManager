@@ -125,7 +125,7 @@ DWORD WINAPI install(void*) {
                            site.instruction.data(), site.instruction.size()) == 0;
     };
     for (unsigned i = 0; i < 6000; ++i) {
-        if (std::all_of(sites.begin(), sites.end(), matches))
+        if (std::all_of(sites.begin(), sites.end(), matches) && code_unpacked(game_base + sites[0].rva))
             break;
         Sleep(20);
     }

@@ -1,4 +1,6 @@
 #include "native_ui.h"
+#include "../../third_party/imgui/imgui.h"
+#include "../../third_party/imgui/backends/imgui_impl_dx11.h"
 #include "../../third_party/meshoptimizer/meshoptimizer.h"
 #include "../platform/windows/process_memory.h"
 #include "map_controller.h"
@@ -23,6 +25,7 @@
 #include "../platform/windows/code_patch.h"
 
 #include <algorithm>
+#include <bit>
 #include <functional>
 #include <numeric>
 #include <limits>
@@ -54,6 +57,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#include <Xinput.h>
+#pragma comment(lib, "xinput9_1_0.lib")
 #include <psapi.h>
 #include <bcrypt.h>
 #include <d3d11.h>
@@ -117,6 +122,8 @@ namespace s8::scripting {
     void s8_build_menu_controls(void *, const void *, int, void *);
   }
   static_assert(offsetof(ui_detail::Hook, original) == 8); // Used by menu_factory.asm.
+
+  bool palette_blocks_input();
 
   namespace {
 
@@ -198,7 +205,7 @@ namespace s8::scripting {
     // narrower by native_card_list_shift, which starts further right by as much (native_list_initialized)
     // so that its left is free for a picture beside it. 6 and 7 are the card list without 재고 (padding = 2):
     // its row text two cells, 기간 and 설명.
-    std::array<NativeListColumn, 8> native_list_columns{
+    std::array<NativeListColumn, 11> native_list_columns{
         {{0, 0, L"항목", 260, 1, native_list_label, nullptr, native_label_cell, nullptr, nullptr, nullptr, 0x10000FFFF,
           0},
          {1, 0, L"설명", 1140, 1, native_list_text, nullptr, native_text_cell, nullptr, nullptr, nullptr, 0x10000FFFF,
@@ -214,10 +221,18 @@ namespace s8::scripting {
          {6, 0, L"기간", 150, 1, native_card_text<0>, nullptr, native_card_cell<0>, nullptr, nullptr, nullptr,
           0x10000FFFF, 0},
          {7, 0, L"설명", 840, 1, native_card_text<1>, nullptr, native_card_cell<1>, nullptr, nullptr, nullptr,
+          0x10000FFFF, 0},
+         {8, 0, L"시행 중", 140, 1, native_card_text<0>, nullptr, native_card_cell<0>, nullptr, nullptr, nullptr,
+          0x10000FFFF, 0},
+         {9, 0, L"설명", 1000, 1, native_card_text<1>, nullptr, native_card_cell<1>, nullptr, nullptr, nullptr,
+          0x10000FFFF, 0},
+         {10, 0, L"연월", 260, 1, native_list_label, nullptr, native_label_cell, nullptr, nullptr, nullptr,
           0x10000FFFF, 0}}};
     constexpr int native_card_list_shift = 190;
 
+    const std::array<int, 4> native_order_columns{0, 8, 9, -1};
     const std::array<int, 3> native_column_order{0, 1, -1};
+    const std::array<int, 3> native_date_columns{10, 1, -1};
     const std::array<int, 5> native_card_column_order{2, 3, 4, 5, -1};
     const std::array<int, 4> native_plain_card_column_order{2, 6, 7, -1};
 
@@ -228,7 +243,9 @@ namespace s8::scripting {
     };
 
     // The dialog resolves message IDs in-place; 0xFFFF keeps the supplied label.
+    std::array<NativeListTab, 2> native_order_tabs{{{native_order_columns.data(), L"기본", 0xFFFF}, {}}};
     std::array<NativeListTab, 2> native_list_tabs{{{native_column_order.data(), L"기본", 0xFFFF}, {}}};
+    std::array<NativeListTab, 2> native_date_tabs{{{native_date_columns.data(), L"기본", 0xFFFF}, {}}};
     std::array<NativeListTab, 2> native_card_tabs{{{native_card_column_order.data(), L"비책", 0xFFFF}, {}}};
     std::array<NativeListTab, 2> native_plain_card_tabs{{{native_plain_card_column_order.data(), L"비책", 0xFFFF}, {}}};
 
@@ -333,6 +350,8 @@ namespace s8::scripting {
       int hovered_row = -1; // List dialogs: the row under the mouse, see update_dialog_overlay
       int hovered_action = -1; // List dialogs: the action last sent with RowHovered
       std::vector<int> list_order; // List dialogs: the order the rows were last seen in (native_list_order)
+      bool order_columns = false;
+      bool date_columns = false;
       bool card_columns = false; // List dialogs: the card list's columns (DialogSpec.padding = 1 or 2)
       bool card_stock = true;    // and they have 재고 (padding 1; 2 has not)
       int tab = 0;
@@ -439,6 +458,15 @@ namespace s8::scripting {
         }
       if (const auto *replaced = city_private_text(pane, text))
         text = replaced;
+      // 통합치트의 교체 확인창은 그대로 두고 꿈과 영혼에서만 손실 경고를 덧붙인다.
+      if (text && (*text == L'주' || *text == L'기')) {
+        constexpr auto question = L"주인공을 교체하시겠습니까?\n기존 주인공의 소지금만 계승됩니다.";
+        constexpr auto notice = L"기존 주인공의 소지금만 계승됩니다.";
+        const bool full = std::wcscmp(text, question) == 0;
+        if ((full || std::wcscmp(text, notice) == 0) && GetModuleHandleW(L"S8.Pungun.Soul.dll"))
+          text = full ? L"주인공을 교체하시겠습니까?\n소지금만 계승되며 주인공의 일부 진행 정보가 사라집니다."
+                      : L"소지금만 계승되며 주인공의 일부 진행 정보가 사라집니다.";
+      }
       reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_set_text_hook.original)(pane, text);
     }
 
@@ -1501,9 +1529,11 @@ namespace s8::scripting {
       // DialogSpec.Padding bit 8 is reserved for the SDK's ordered world-event pages.
       frame.owned_event_page = (page == NativeDialogStyle::List || page == NativeDialogStyle::Message) &&
                                spec.padding == owned_event_page_flag;
-      frame.view_only = page == NativeDialogStyle::List && spec.padding == view_only_page_flag;
+      frame.date_columns = page == NativeDialogStyle::List && spec.padding == (view_only_page_flag | 4);
+      frame.view_only = frame.date_columns || (page == NativeDialogStyle::List && spec.padding == view_only_page_flag);
       frame.card_columns = page == NativeDialogStyle::List && (spec.padding == 1 || spec.padding == 2);
       frame.card_stock = spec.padding != 2;
+      frame.order_columns = page == NativeDialogStyle::List && spec.padding == 3;
       frame.title = spec.title;
       frame.caption = spec.caption;
       if (spec.selection_count)
@@ -1627,6 +1657,8 @@ namespace s8::scripting {
       native_field<void *>(config.data(), 0) = session.frame().native_rows.data();
       native_field<const void *>(config.data(), 8) =
           !session.frame().tab_config.empty() ? session.frame().tab_config.data() :
+          session.frame().date_columns ? native_date_tabs.data() :
+          session.frame().order_columns ? native_order_tabs.data() :
           !session.frame().card_columns ? native_list_tabs.data() :
           session.frame().card_stock ? native_card_tabs.data() : native_plain_card_tabs.data();
       native_field<int>(config.data(), 0x10) = static_cast<int>(session.frame().visible.size());
@@ -1914,6 +1946,10 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return found;
     }
 
+    std::atomic<bool> repeat_tavern{false}, rotate_tavern{false};
+    std::atomic<int> tavern_minimum{0};
+    std::vector<std::uint16_t> pinned_tavern;
+    constexpr std::size_t tavern_pin_limit = 10;
     void collect_title_tavern_candidates() {
       auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
       restore_active_tavern_requests(data);
@@ -1960,18 +1996,202 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       }
     }
 
+    void ai_list_add(void *list,void *item);
+    ui_detail::Hook tavern_choice_hook{}, tavern_name_hook{}, tavern_step_hook{};
+    std::atomic<bool> showing_extra_tavern{false};
+    thread_local std::byte *selected_extra_tavern = nullptr;
+
+    const wchar_t *tavern_mission_name(void *mission,void *city) {
+      const auto *text = reinterpret_cast<decltype(&tavern_mission_name)>(tavern_name_hook.original)(mission,city);
+      // 175FD50은 도시의 다섯 칸에 없는 청부에 빈 문자열을 돌려준다.
+      if (!showing_extra_tavern.load() || (text && *text) || !mission ||
+          native_field<unsigned char>(mission,0x18) != 9) return text;
+      auto *messages = reinterpret_cast<void *>(native_ui_module+0x2C64650);
+      reinterpret_cast<void (*)(void *)>(native_ui_module+0x1720240)(messages);
+      return reinterpret_cast<const wchar_t *(*)(void *,unsigned)>(native_ui_module+0x171CEC0)(
+          messages,0x107AC0u + native_field<std::uint16_t>(mission,0xA));
+    }
+
+    void step_tavern_choice(void *state) {
+      const auto original = reinterpret_cast<void (*)(void *)>(tavern_step_hook.original);
+      // 단계 3에서 원작은 선택한 청부를 도시에서 찾아 처리한 뒤 그 칸을 비운다.
+      if (native_field<int>(state,0x38)!=3 || !selected_extra_tavern ||
+          native_field<void *>(state,0x30)!=selected_extra_tavern) {
+        original(state);
+        return;
+      }
+      auto *city = native_field<std::byte *>(state,0x28);
+      auto *mission = std::exchange(selected_extra_tavern,nullptr);
+      auto *slot = city + 0x178;
+      std::array<std::byte,0x28> saved;
+      std::memcpy(saved.data(),slot,saved.size());
+      std::memset(slot,0,saved.size());
+      place_title_tavern_mission(city,mission,true);
+      original(state);
+      std::memcpy(slot,saved.data(),saved.size());
+    }
+    thread_local const std::vector<std::byte *> *tavern_extra = nullptr;
+    void *choose_tavern_mission(void *state,void *choices,void *disabled,std::uintptr_t flags,const wchar_t *title) {
+      if (tavern_extra && !tavern_extra->empty()) {
+        auto *data = *reinterpret_cast<void **>(native_ui_module+0x2E98BC8);
+        auto *player = native_field<void *>(data,0xE0);
+        const auto actions = native_field<unsigned char>(player,0xEE);
+        for (auto *mission : *tavern_extra) {
+          ai_list_add(choices,mission);
+          if (native_field<unsigned char>(mission,0x80)>actions)
+            ai_list_add(disabled,mission);
+        }
+      }
+      showing_extra_tavern.store(tavern_extra && !tavern_extra->empty());
+      auto *selected = static_cast<std::byte *>(reinterpret_cast<decltype(&choose_tavern_mission)>(
+          tavern_choice_hook.original)(state,choices,disabled,flags,title));
+      showing_extra_tavern.store(false);
+      return selected;
+    }
+
     void populate_title_tavern_list(void *state) {
       auto *data = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
       auto *city = native_field<std::byte *>(state, 0x28);
       title_tavern_city = city;
       restore_active_tavern_requests(data);
-      if (city) {
-        for (std::size_t i = 0; i < tavern_requests.size(); ++i)
-          if (auto *mission = register_title_request(data, tavern_requests[i]))
-            place_title_tavern_mission(city, mission, title_request_offered(data, i),
-                                       tavern_requests[i].may_evict);
+      const auto original = reinterpret_cast<void (*)(void *)>(tavern_list_hook.original);
+      auto *player = data ? native_field<void *>(data,0xE0) : nullptr;
+      if (!city || !player || !tavern_choice_hook.original) {
+        if (city)
+          for (std::size_t i = 0; i < tavern_requests.size(); ++i)
+            if (auto *mission = register_title_request(data, tavern_requests[i]))
+              place_title_tavern_mission(city,mission,title_request_offered(data,i),tavern_requests[i].may_evict);
+        original(state);
+        return;
       }
-      reinterpret_cast<void (*)(void *)>(tavern_list_hook.original)(state);
+      const auto current = native_field<std::uint32_t>(data,0x72D0) & 0xFFFFFF;
+      const bool repeat = repeat_tavern.load();
+      const bool refresh = rotate_tavern.load();
+      const int minimum = tavern_minimum.load();
+      if (!repeat && !refresh && !minimum && tavern_requests.empty() && pinned_tavern.empty()) {
+        original(state);
+        return;
+      }
+
+      // 명성 조건을 공유하되 기존 도시별 의뢰와 추가 의뢰의 순위는 따로 매긴다.
+      auto **missions = reinterpret_cast<std::byte **>(data + 0x5759C0);
+      const int civil = native_field<std::uint16_t>(player,0x104);
+      const int martial = native_field<std::uint16_t>(player,0x106);
+      const int infamy = native_field<std::uint16_t>(player,0x108);
+      const int fame[]{-1,martial,civil,infamy,std::max({civil,martial,infamy})};
+      std::array<bool,256> used{};
+      int active = 0;
+      for (int i=0;i<10;++i) {
+        auto *mission = native_field<void *>(data,0x5960+i*0x30);
+        if (!mission) continue;
+        ++active;
+        used[native_field<unsigned char>(mission,0x3A)] = true;
+      }
+      static std::uint64_t draw = 0;
+      const std::uint64_t seed = (std::uint64_t(current)<<32) |
+          (std::uint64_t(native_field<unsigned char>(city,8))<<24) | (refresh ? ++draw : 0);
+      const auto rank = [seed](std::uint16_t id) {
+        auto value = seed + id * 0x9E3779B97F4A7C15ull;
+        value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9ull;
+        value = (value ^ (value >> 27)) * 0x94D049BB133111EBull;
+        return value ^ (value >> 31);
+      };
+      std::vector<std::uint16_t> titles, existing, pool;
+      if (active < 10) {
+        for (const auto &request : tavern_requests)
+          if (register_title_request(data,request)) titles.push_back(request.id);
+        std::ranges::sort(titles,{},rank);
+      }
+      for (int i=0;i<5;++i) {
+        auto *mission = native_field<std::byte *>(city,0x178 + i*0x28);
+        if (!mission) continue;
+        const auto id = native_field<std::uint16_t>(mission,8);
+        if (id && id<tavern_request_first && !title_request_active(data,mission))
+          existing.push_back(id);
+      }
+      static std::unordered_map<void *,std::vector<std::uint16_t>> offers;
+      static std::uint32_t generation = 0, month = 0;
+      static std::byte *world = nullptr;
+      if (!repeat || world != data || generation != world_save_generation || month != current) {
+        offers.clear();
+        world = data;
+        generation = world_save_generation;
+        month = current;
+      }
+      auto &ids = offers[city];
+      std::vector<std::uint16_t> chosen;
+      std::vector<std::uint16_t> completed;
+      for (const auto id : ids)
+        if (missions[id] && tavern_mission_done(data,id) && !title_request_active(data,missions[id]))
+          completed.push_back(id);
+      for (std::uint16_t id=1;id<tavern_request_first;++id) {
+        auto *mission = missions[id];
+        if (!mission || native_field<unsigned char>(mission,0x18)!=9 ||
+            tavern_mission_done(data,id) || title_request_active(data,mission)) continue;
+        const auto kind = native_field<unsigned char>(mission,0x88);
+        if (kind >= std::size(fame) || fame[kind] < native_field<std::uint16_t>(mission,0x8A) ||
+            fame[kind] > native_field<std::uint16_t>(mission,0x8C)) continue;
+        pool.push_back(id);
+      }
+      std::ranges::sort(pool,{},rank);
+      const std::size_t target = minimum ? static_cast<std::size_t>(minimum) :
+          (tavern_requests.empty() ? std::max(existing.size(),pinned_tavern.size()) : 5);
+      // 고정 순서가 추첨 순위보다 우선한다. 같은 시설의 두 의뢰는 함께 걸지 않는다.
+      std::size_t pinned_titles = 0;
+      for (const auto id : pinned_tavern) {
+        if (chosen.size() >= target) break;
+        if (id >= tavern_request_first) {
+          if (std::ranges::find(titles,id)==titles.end()) continue;
+          const auto command = tavern_requests[tavern_request_index(id)].command;
+          if (std::exchange(used[command],true)) continue;
+          ++pinned_titles;
+        } else if (std::ranges::find(pool,id)==pool.end() &&
+                   std::ranges::find(completed,id)==completed.end()) continue;
+        chosen.push_back(id);
+      }
+      std::erase_if(titles,[&](auto id) {
+        return std::exchange(used[tavern_requests[tavern_request_index(id)].command],true);
+      });
+      auto add = [&](const auto &candidates,std::size_t limit) {
+        for (auto id : candidates) {
+          if (chosen.size()>=limit) break;
+          if (std::ranges::find(chosen,id)==chosen.end()) chosen.push_back(id);
+        }
+      };
+      // 월 고정은 기존 도시 의뢰 우선, 매번 변경은 원작 후보도 다시 추첨한다.
+      add(completed,target);
+      if (pinned_titles < target/2)
+        add(titles,std::min(target,chosen.size()+target/2-pinned_titles));
+      if (!refresh) add(existing,target);
+      add(pool,target);
+      add(existing,target);
+      add(titles,target);
+      if (repeat)
+        for (auto id : chosen)
+          if (id<tavern_request_first && std::ranges::find(ids,id)==ids.end()) ids.push_back(id);
+
+      // 선택창을 만드는 동안에만 도시의 다섯 칸을 대여한다. 수락은 원작 단계 3에서 실행한다.
+      std::array<std::byte,5*0x28> saved;
+      auto *slots = city+0x178;
+      std::memcpy(saved.data(),slots,saved.size());
+      std::memset(slots,0,saved.size());
+      std::vector<std::byte *> extra;
+      for (std::size_t i=0;i<chosen.size();++i) {
+        auto *mission = missions[chosen[i]];
+        if (i<5) place_title_tavern_mission(city,mission,true);
+        else extra.push_back(mission);
+      }
+      const auto pending = std::exchange(tavern_extra,&extra);
+      original(state);
+      tavern_extra = pending;
+      std::memcpy(slots,saved.data(),saved.size());
+      selected_extra_tavern = nullptr;
+      if (native_field<int>(state,0x38)==1) {
+        auto *selected = native_field<std::byte *>(state,0x30);
+        for (int i=0;i<5;++i)
+          if (native_field<void *>(slots,i*0x28)==selected) return;
+        selected_extra_tavern = selected;
+      }
     }
 
     std::uint32_t mod_chronicle_message_key(std::uint32_t key); // chronicle_event_services.inl
@@ -1981,7 +2201,21 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
     // 모드 연의전 사건의 설명 줄도 여기서 모드가 준 글 칸으로 돌린다.
     const wchar_t *chronicle_scene_line(std::uint32_t key);
     const wchar_t *mod_chronicle_summary(std::uint32_t key); // chronicle_event_services.inl
+    std::atomic<unsigned> assassin_dialog_group{};
     void *title_tavern_dialog(void *messages, std::uint32_t key) {
+      const auto group = assassin_dialog_group.load(std::memory_order_relaxed);
+      if (group && key / 20000 == group) {
+        const wchar_t *line = nullptr;
+        switch (key % 20000) {
+          case 1161: line = L"네 목숨을 거두러 왔다!"; break;
+          case 1131: case 1141: case 1151: line = L"이걸로 의뢰는 끝이군."; break;
+          case 1121: line = L"크윽, 이럴 수가……"; break;
+        }
+        if (line) {
+          log_trait(L"자객 접전 대사 " + std::to_wstring(key) + L" / " + line);
+          return const_cast<wchar_t *>(line);
+        }
+      }
       if (const auto *summary = mod_chronicle_summary(key))
         return const_cast<wchar_t *>(summary);
       key = mod_chronicle_message_key(key);
@@ -2049,6 +2283,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       return original(text, first_row, indent, rows, row_styles);
     }
 
+    extern std::atomic<bool> screen_ready_requested;
+
     void complete_chronicle_stage(void *stage, std::uint8_t category, int mode) {
       const auto original = reinterpret_cast<void (*)(void *, std::uint8_t, int)>(
           chronicle_completion_hook.original);
@@ -2061,7 +2297,19 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       }
       const auto stage_id = native_field<std::uint16_t>(stage, 8);
       auto *group = eligible_chronicle_group(stage, stage_id);
+      // 보상 통지가 없는 교류·지도와 중간 단계도 원작 장면을 닫은 뒤 기억을 처리한다.
+      bool reflect = false;
+      if (stage_id >= 501 && stage_id <= 938 && native_field<std::uint8_t>(stage, 0x0C) == 1 &&
+          !native_field<std::uint8_t>(stage, 0xFD)) {
+        if (auto *story = native_field<void *>(stage, 0x10)) {
+          const auto kind = native_field<std::uint8_t>(story, 0x0C);
+          reflect = (kind == 2 || kind == 3 || kind == 4 || kind == 6 || kind == 7) &&
+                    GetModuleHandleW(L"S8.Pungun.Soul.dll") != nullptr;
+        }
+      }
       original(stage, category, mode);
+      if (reflect && native_field<std::uint8_t>(stage, 0xFD))
+        screen_ready_requested.store(true, std::memory_order_release);
       if (group && native_field<std::uint8_t>(stage, 0xFD) &&
           native_field<std::uint8_t>(group, 0x61)) {
         if (!dispatch_mod_event(Event::ChronicleEventCompleted, native_field<std::uint16_t>(group, 8), stage_id))
@@ -2192,10 +2440,12 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
 #include "chronicle_event_services.inl"
 #include "event_talk_services.inl"
 #include "practice_quiet.inl"
+#include "officer_notices.inl"
 #include "chronicle_scene_services.inl"
 #include "official_scene_services.inl"
 #include "exchange_promise.inl"
 #include "native_ui_services.inl"
+#include "user_scenario_tab.inl"
 
   } // namespace
 
@@ -2348,6 +2598,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
   }
 
 #include "palette_overlay.inl"
+#include "movie_gallery.inl"
 
   void tick_deferred_hooks(std::uintptr_t module) {
     if (!module)
@@ -2442,6 +2693,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x179CAA0, reinterpret_cast<void *>(&quote_action_cost), &action_cost_quote_hook},
         {0x1796470, reinterpret_cast<void *>(&charge_action_cost), &action_cost_charge_hook},
         {0x197A1F0, reinterpret_cast<void *>(&council_entry_step), &council_entry_hook},
+        {0x1BD1660, reinterpret_cast<void *>(&user_strategy_update), &user_strategy_update_hook},
+        {0x1B95110, reinterpret_cast<void *>(&opening_scene), &opening_scene_hook},
         {0x1BDDA20, reinterpret_cast<void *>(&restore_game_update), &restore_game_update_hook},
         {0x131C3F0, reinterpret_cast<void *>(&turning_point_layout_build), &turning_point_layout_hook},
         {0xAADBA0, reinterpret_cast<void *>(&turning_point_resource_set), &turning_point_resource_hook},
@@ -2449,6 +2702,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1634900, reinterpret_cast<void *>(&turning_point_effect_update), &turning_point_effect_update_hook},
         {0x132C750, reinterpret_cast<void *>(&turning_point_state_update), &turning_point_state_hook},
         {0x1683320, reinterpret_cast<void *>(&header_caption_number), &header_caption_hook},
+        {0x16913E0, reinterpret_cast<void *>(&header_caption_pop), &header_caption_pop_hook},
         {0x1840AB0, reinterpret_cast<void *>(&domestic_activity_step), &domestic_activity_hook},
         {0x185E910, reinterpret_cast<void *>(&communicate_talk_step), &communicate_talk_hook},
         {0x1857F70, reinterpret_cast<void *>(&present_give), &present_give_hook},
@@ -2554,6 +2808,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x2699020, 0x1848AD0, reinterpret_cast<void *>(&city_command_main_step), &city_command_main_hook},
         {0x26A7B28, 0x19798F0, reinterpret_cast<void *>(&council_command_main_step), &council_command_main_hook},
         {0x26A7B30, 0x19797C0, reinterpret_cast<void *>(&council_command_main_update), &council_command_update_hook},
+        {0x25A5310, 0x13686C0, reinterpret_cast<void *>(&movie_gallery::update), &movie_gallery::update_hook},
         {0x26D3698, 0x1C08AD0, reinterpret_cast<void *>(&title_state_update), &title_state_update_hook},
     };
     for (const auto &binding : slot_bindings) {
@@ -2599,6 +2854,7 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       install_chronicle_title_redirect(module);
       install_loyalty_penalty_hook(module);
       install_council_plot_menu(module);
+      install_user_scenario_tab(module);
       if (!install_night_council_system_menu(module))
         log_trait(L"야간 평정 상단 메뉴 연결 실패. 원본 판정 유지");
       install_soldier_type_table(module);
@@ -2648,6 +2904,26 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
             } else if (ui_detail::enable_hook(tavern_list_hook) != 0) {
               ui_detail::disable_hook(tavern_candidates_hook);
               ui_detail::disable_hook(tavern_dialog_hook);
+            } else {
+              const auto name = ui_detail::create_hook(reinterpret_cast<void *>(module+0x175FD50),
+                                                        reinterpret_cast<void *>(&tavern_mission_name));
+              const auto step = ui_detail::create_hook(reinterpret_cast<void *>(module+0x1832DF0),
+                                                        reinterpret_cast<void *>(&step_tavern_choice));
+              const auto choice = ui_detail::create_hook(reinterpret_cast<void *>(module+0x1831EC0),
+                                                          reinterpret_cast<void *>(&choose_tavern_mission));
+              if (name && step && choice) {
+                tavern_name_hook = *name;
+                tavern_step_hook = *step;
+                tavern_choice_hook = *choice;
+              }
+              if (!name || !step || !choice || ui_detail::enable_hook(*name) != 0 ||
+                  ui_detail::enable_hook(*step) != 0 || ui_detail::enable_hook(*choice) != 0) {
+                if (choice) ui_detail::remove_hook(*choice);
+                if (step) ui_detail::remove_hook(*step);
+                if (name) ui_detail::remove_hook(*name);
+                tavern_choice_hook = {};
+                log_trait(L"주점 추가 청부 연결 실패");
+              }
             }
           }
         }
@@ -2728,11 +3004,17 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
       publication.ready = root != 0;
       publication.has_bitmap = has_bitmap && protagonist != 0;
       publication.protagonist_id = protagonist ? protagonist : 0xFFFF;
+      action_player.store(player);
       publication.menus_installed = ui_hooks_installed && application_ready;
       game_publication = publication;
+      published_save_generation = world_save_generation;
       native_ui_publication = {{epoch}, publication.ready};
     }
     if (!epoch_reason.empty()) {
+      // 저장을 직접 불러오면 병종 자료 읽기보다 늦게 원본 표가 복원된다.
+      // 첫 병종 목록을 만들기 전에 공용 병종과 사용자 변경값을 다시 적용한다.
+      if (root && protagonist && ui_hooks_installed)
+        sync_soldier_table();
       refresh_city_lights(false);
       log_trait(epoch_reason);
     }

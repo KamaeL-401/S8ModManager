@@ -1,0 +1,12 @@
+{
+  "id": "s8.pungun-soul",
+  "name": "풍운 꿈과 영혼 시험판",
+  "author": "여름의 미사곡",
+  "version": "0.0.4",
+  "runtime": "jit",
+  "apiVersion": 23,
+  "nativeEntries": ["S8.Pungun.Soul.dll"],
+  "entry": "S8.Soul.World.dll",
+  "type": "S8.Soul.SoulMod",
+  "gameBuild": "69A67ED1"
+}
