@@ -101,6 +101,15 @@ bool stats_empty(std::uintptr_t extra) {
     return true;
 }
 
+// 이름·규모·주·이웃·전장만 보존한다. 군단부터는 모두 지난 판의 상태다.
+void reset_state(std::uintptr_t extra) {
+    std::array<std::uint8_t, CITY_CORPS - CITY_DISPLAY> layout;
+    auto* start = reinterpret_cast<void*>(extra + CITY_DISPLAY);
+    std::memcpy(layout.data(), start, layout.size());
+    reinterpret_cast<void (*)(std::uintptr_t)>(game + RESET_CITY)(extra);
+    std::memcpy(start, layout.data(), layout.size());
+}
+
 // 저장의 도시 기록을 읽고 나면 RDI는 마지막으로 읽은 칸 바로 다음을 가리킨다.
 // 0번도 기록하므로 51도시 저장의 첫 누락 번호는 52다.
 void clear_missing_cities(Registers& r) noexcept {
@@ -123,12 +132,7 @@ void clear_missing_cities(Registers& r) noexcept {
         const auto extra = city(FIRST_EXTRA + static_cast<int>(index));
         if (!extra)
             continue;
-        // 이름·규모·주·이웃·전장만 보존한다. 군단부터는 모두 지난 판의 상태다.
-        std::array<std::uint8_t, CITY_CORPS - CITY_DISPLAY> layout;
-        auto* start = reinterpret_cast<void*>(extra + CITY_DISPLAY);
-        std::memcpy(layout.data(), start, layout.size());
-        reinterpret_cast<void (*)(std::uintptr_t)>(game + RESET_CITY)(extra);
-        std::memcpy(start, layout.data(), layout.size());
+        reset_state(extra);
         seed_stats(extra, cities[index]);
     }
 }
@@ -434,6 +438,12 @@ std::uintptr_t after_new(std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, s
 
 std::uintptr_t after_load(std::uintptr_t a, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
     const std::uintptr_t result = original_load(a, b, c, d);
+    // 원작은 시나리오를 읽기 전(16CAFF0)에 도시 상태를 비우지만 1~51번뿐이라, 더한 도시에는 지난 판의 주인과 자원이
+    // 남아 새 판의 다른 세력 땅이 된다. 진행 중에도 불리는 restore_cities 가 아니라 여기서만 비운다.
+    // 시나리오나 저장에 기록이 있으면 이 뒤에 게임이 채우고, 없으면 S8RefreshExtraCities 가 내정 값을 채운다.
+    for (std::size_t index = 0; index < cities.size(); ++index)
+        if (const std::uintptr_t extra = city(FIRST_EXTRA + static_cast<int>(index)))
+            reset_state(extra);
     restore_cities(false);
     return result;
 }
