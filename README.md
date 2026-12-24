@@ -1,6 +1,6 @@
 # S8ModManager
 
-**삼국지 8 리메이크 파워업키트**의 윈도우용 비공식 모드매니저입니다. 게임 실행 창에서 모드를 설치하거나 갱신하고, 사용할 모드를 선택할 수 있습니다. [통합치트](https://github.com/29thnight/S8RPKCheats)는 별도로 설치하며 모드매니저만 사용해도 됩니다.
+**삼국지 8 리메이크 파워업키트**의 윈도우용 비공식 모드매니저입니다. 게임 실행 창에서 모드를 설치하거나 갱신하고, 사용할 모드를 선택할 수 있습니다.
 
 [최신 배포판 받기](https://github.com/KamaeL-401/S8ModManager/releases/latest) · [풍운 편집기 안내](src/PungunEditor/README.md) · [문제 신고](https://github.com/KamaeL-401/S8ModManager/issues) · [법적 고지](#법적-고지)
 
@@ -86,7 +86,7 @@ S8ModManager와 풍운은 코에이 테크모 게임즈가 제작하거나 공�
 
 **외부 코드와 자료**
 
-`src/game`, `src/domain`, `src/platform/windows`에는 [S8RPKCheats](https://github.com/29thnight/S8RPKCheats)에서 가져온 코드가 포함되어 있습니다. 외부 구성 요소에는 각각의 저작권 표시와 이용 조건이 적용됩니다.
+외부 구성 요소에는 각각의 저작권 표시와 이용 조건이 적용됩니다.
 
 - [MinHook](https://github.com/KamaeL-401/minhook/blob/9fbd087432700d73fc571118d6a9697a36443d88/LICENSE.txt) · [nlohmann/json](https://github.com/nlohmann/json/blob/55f93686c01528224f448c19128836e7df245f72/LICENSE.MIT) · [ownership_cpp](https://github.com/29thnight/ownership_cpp/blob/3574d238d8000fb21825e5391047da7337ac7529/LICENSE) · [MoonSharp](https://github.com/moonsharp-devs/moonsharp/blob/7b2e3e4b981ebae1e78a1c3c2e936d461d1ef105/LICENSE)
 - [Dear ImGui](third_party/imgui/LICENSE.txt) · [meshoptimizer](third_party/meshoptimizer/LICENSE.md) · [AMD FidelityFX Super Resolution](third_party/fsr1/license.txt)
