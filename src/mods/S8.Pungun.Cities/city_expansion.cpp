@@ -299,6 +299,8 @@ bool write_value(std::uintptr_t address, std::uint8_t size, std::uint32_t value)
 // 53·54번은 쿠키를, 63번은 부른 쪽의 r14(수송 출발 도시)를 덮었다. 배열 위에는 쿠키뿐이라 스택 틀을 넓힌다.
 // 매니저가 1458B10 의 첫 16바이트를 견주므로 변위의 아래 바이트가 그대로 남는 0x100 만큼만 넓힌다.
 constexpr std::int32_t STACK_GROWTH = 0x100;
+constexpr std::int32_t MAP_STATE_SIZE = 0x790;  // 중간 지도 상태의 원래 크기
+constexpr std::int32_t MAP_STOCK_BYTES = 68 * 4; // 옮긴 배열 하나(0~67번 도시)
 struct StackSite {
     std::uint32_t rva;
     std::uint8_t size; // 4 는 명령의 변위·즉값과 쿠키 자리, 2 는 되감기 정보(.xdata), 1 은 칸 수
@@ -393,6 +395,21 @@ constexpr StackSite STACK_SITES[] = {
     {0x1F9D7E1, 1, 0x34, 0x10},     // 예외 때 둘째 배열 지우는 조각: 칸 수
     {0x1F9D7ED, 4, 0x3A0, 0x100},   // 그 자리(rsp 기준)
     {0x1F9D80E, 1, 0x34, 0x10},     // 첫째 배열 지우는 조각: 칸 수
+
+    // 중간 지도 상태(MiddleMapInfoState, 0x790 바이트)는 신무장 세력(번호 101 이상)이 가진 도시의 금·군량·병사를
+    // 객체 끝의 51칸 배열 셋에 적어 두고, 지도를 닫을 때 되돌린다. 53번 도시부터 객체 뒤 힙을 덮어 튕겼다(이슈 67).
+    // 객체를 늘려 배열을 68칸(MAP_STOCK_BYTES)씩 뒤로 옮긴다. +0x524 는 켬 표시로도 쓰여 그 읽기·쓰기는 두어야 한다.
+    {0x32EC5, 4, MAP_STATE_SIZE, 3 * MAP_STOCK_BYTES},  // 할당 크기
+    {0x744340, 4, MAP_STATE_SIZE, 3 * MAP_STOCK_BYTES}, // 소멸자의 해제 크기
+    {0x32F67, 4, 0x34, 0x10},                           // 0 채우기: 도시 번호 끝
+    {0x32FA6, 1, 0x33, MAP_STOCK_BYTES / 4 - 0x33},     // 0 채우기: 배열 사이 칸 수
+    {0x32FAE, 4, 0x524, MAP_STATE_SIZE - 0x524},        // 0 채우기: 첫 배열 자리
+    {0x1D0176B, 4, 0x524, MAP_STATE_SIZE - 0x524},      // 적기: 금
+    {0x1D0177D, 4, 0x5F0, MAP_STATE_SIZE + MAP_STOCK_BYTES - 0x5F0},     // 적기: 군량
+    {0x1D0178F, 4, 0x6BC, MAP_STATE_SIZE + 2 * MAP_STOCK_BYTES - 0x6BC}, // 적기: 병사
+    {0x1D014CA, 4, 0x524, MAP_STATE_SIZE - 0x524},      // 되돌리기: 금
+    {0x1D014DF, 4, 0x5F0, MAP_STATE_SIZE + MAP_STOCK_BYTES - 0x5F0},     // 되돌리기: 군량
+    {0x1D014F4, 4, 0x6BC, MAP_STATE_SIZE + 2 * MAP_STOCK_BYTES - 0x6BC}, // 되돌리기: 병사
 };
 
 // 세력(ForceData)의 도시별 배열 둘. +0x214 배열은 52번 자리(+0x248)부터 다른 칸이 쓰므로,
