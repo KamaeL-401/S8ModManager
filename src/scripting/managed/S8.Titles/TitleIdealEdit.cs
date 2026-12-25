@@ -16,6 +16,15 @@ public sealed partial class TitleMod
     private bool idealHasDraft;
     private string? idealDraft;
 
+    // 등록무장 관리 객체(CEditPersonDataBase)를 가리키는 전역. +8 부터 장수 객체 300칸이 3001번 순서로 놓인다.
+    private const int RegisteredOfficersPointer = 0x2EA6840;
+    private const ushort RegisteredFirstId = 3001;
+    private const int RegisteredCount = 300;
+    // 이 번호부터는 백성·도적·이민족·황제 등 이벤트용 가상 인물이라 편집 목록에 보이지 않는다.
+    private const ushort NpcFirstId = 4041;
+    // 장수 객체 안의 성·이름(UTF-16) 위치와 칸 크기(바이트).
+    private const int RegisteredSurnameOffset = 0xC, RegisteredGivenNameOffset = 0x22, RegisteredNameBytes = 22;
+
     private string IdealOverridePath => Path.Combine(Context.ModDirectory, IdealOverrideFile);
 
     // balance 를 읽은 직후 부른다.
@@ -70,6 +79,45 @@ public sealed partial class TitleMod
         return title != idealOriginals.GetValueOrDefault(officer)?.BaseTitle ? $"{text} (변경)" : text;
     }
 
+    // 게임에 지금 등록된 무장의 번호와 이름. 목록이 아직 없으면 null.
+    private static Dictionary<ushort, string>? RegisteredOfficers()
+    {
+        nint database = ReadPointer(GameCode.ModuleBase + RegisteredOfficersPointer);
+        if (database == 0)
+            return null;
+
+        static string Text(nint address) =>
+            System.Text.Encoding.Unicode.GetString(GameCode.Read(address, RegisteredNameBytes)).Split('\0')[0];
+
+        var officers = new Dictionary<ushort, string>();
+        for (int index = 0; index < RegisteredCount; index++)
+        {
+            ushort id = (ushort)(RegisteredFirstId + index);
+            nint record = ReadPointer(database + 8 + index * sizeof(long));
+            // 빈 칸은 번호가 0 이거나 이름이 없다.
+            if (record == 0 || BitConverter.ToUInt16(GameCode.Read(record + 8, sizeof(ushort))) != id)
+                continue;
+            string name = Text(record + RegisteredSurnameOffset) + Text(record + RegisteredGivenNameOffset);
+            if (name.Length > 0)
+                officers[id] = name;
+        }
+
+        return officers;
+    }
+
+    // 편집할 장수: balance.json 의 장수에, 등록무장 칸은 지금 등록된 무장으로 바꿔 넣고 풍운 배우자가 아닌 가상 인물은 뺀다.
+    private (ushort Id, string Name)[] IdealOfficers()
+    {
+        var registered = RegisteredOfficers();
+        var officers = idealOriginals
+            .Where(pair => (pair.Key < NpcFirstId || IsStorySpouse(pair.Key)) && (registered is null ||
+                pair.Key is < RegisteredFirstId or >= RegisteredFirstId + RegisteredCount))
+            .Select(pair => (Id: pair.Key, Name: pair.Value.Name ?? $"장수 {pair.Key}"));
+
+        return [.. officers.Concat((registered ?? []).Select(pair => (Id: pair.Key, Name: pair.Value)))
+            .OrderBy(officer => officer.Id)];
+    }
+
     // 흐름: 장수 → 계통 → 위명.
     //   위명 목록: 결정이면 고른 위명을 계통 화면에 보인 채 돌아가고, 뒤로면 그대로 돌아간다.
     //   계통 화면: 결정이면 적용(파일에 씀)하고 장수 목록으로, 뒤로면 고른 것을 버린다.
@@ -79,15 +127,14 @@ public sealed partial class TitleMod
     {
         idealScene?.Dispose();
         idealScene = new UiScene();
-        var officers = idealOriginals.OrderBy(pair => pair.Key).ToArray();
-        UiRow Row(int index) => new(index, officers[index].Value.Name ?? $"장수 {officers[index].Key}",
-            IdealText(officers[index].Key));
+        var officers = IdealOfficers();
+        UiRow Row(int index) => new(index, officers[index].Name, IdealText(officers[index].Id));
         var list = idealScene.Create("IdealOfficers");
         int opened = -1;
         list.Selected = index =>
         {
             opened = index;
-            ChooseIdealLineage(officers[index].Key, officers[index].Value.Name);
+            ChooseIdealLineage(officers[index].Id, officers[index].Name);
         };
         list.Resumed = () =>
         {
@@ -99,7 +146,7 @@ public sealed partial class TitleMod
             false, caption: "이상위명을 바꿀 장수를 선택해 주십시오");
     }
 
-    private void ChooseIdealLineage(ushort officer, string? name)
+    private void ChooseIdealLineage(ushort officer, string name)
     {
         idealHasDraft = false;
         idealDraft = null;
@@ -144,7 +191,8 @@ public sealed partial class TitleMod
             idealHasDraft = false;
             idealDraft = null;
         };
-        list.Show(DialogKind.Form, name ?? $"장수 {officer}", Rows(),
+
+        list.Show(DialogKind.Form, name, Rows(),
             caption: "계통을 골라 위명을 정하고, 결정을 누르면 적용합니다");
     }
 
