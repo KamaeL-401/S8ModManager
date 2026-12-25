@@ -32,6 +32,7 @@
     <ClCompile Include="battle_ai_geometry_tests.cpp" />
     <ClCompile Include="mod_save_tests.cpp" />
     <ClCompile Include="mod_registry_tests.cpp" />
+    <ClCompile Include="officer_tab_tests.cpp" />
     <ClCompile Include="release_channel_tests.cpp" />
     <ClCompile Include="..\src\updater\release_channel.cpp" />
     <ClCompile Include="..\src\updater\manifest.cpp" />

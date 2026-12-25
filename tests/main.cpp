@@ -10,6 +10,7 @@ void koei_archive();
 void game_messages();
 void mod_saves();
 void event_talk();
+void officer_tabs();
 void scenario_tab_bridge();
 void mod_state_and_order();
 void code_watch();
@@ -30,6 +31,7 @@ int main() {
   game_messages();
   mod_saves();
   event_talk();
+  officer_tabs();
   scenario_tab_bridge();
   mod_state_and_order();
   code_watch();

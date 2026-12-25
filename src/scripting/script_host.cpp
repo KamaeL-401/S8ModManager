@@ -30,6 +30,7 @@ namespace s8::scripting {
 }
 
 #include "chronicle_slots.h"
+#include "officer_tab_owners.h"
 namespace {
   using namespace s8::scripting;
   thread_local const EngineApi *current = nullptr;
@@ -67,6 +68,16 @@ namespace {
     if ((claim && status != 0) || (clear && status == 0))
       owner.clear();
     return status;
+  }
+
+  OfficerTabOwners officer_tabs;
+
+  std::int64_t invoke_officer_tab(std::int64_t argument, void *data, std::uint32_t bytes) {
+    if (!calling_mod)
+      return static_cast<int>(Status::InvalidApi);
+
+    const int number = argument ? officer_tabs.claim(*calling_mod) : officer_tabs.find(*calling_mod);
+    return number ? current->invoke(Operation::RegisterOfficerDetailsTab, number, argument, data, bytes) : 0;
   }
 
   bool save_state(const std::filesystem::path &path, const ModState &state);
@@ -114,6 +125,9 @@ namespace {
     if (operation == Operation::SetChronicleEvent || operation == Operation::RearmChronicleEvent ||
         operation == Operation::ReadChronicleEventDone)
       return invoke_chronicle(operation, target, argument, data, bytes);
+
+    if (operation == Operation::RegisterOfficerDetailsTab)
+      return invoke_officer_tab(argument, data, bytes);
 
     if (operation == Operation::SetEffectShare || operation == Operation::ReadEffectShare)
       return share_effects(operation, target, argument, data, bytes);
@@ -647,6 +661,7 @@ namespace {
     for (std::size_t slot = 0; slot < chronicle_owners.size(); ++slot)
       if (chronicle_owners[slot] == mod.manifest.id)
         invoke_chronicle(Operation::SetChronicleEvent, slot, 0, nullptr, 0);
+    invoke_officer_tab(0, nullptr, 0);
     calling_mod = caller;
     return true;
   }
@@ -782,8 +797,8 @@ namespace {
   }
 } // namespace
 
-// Chronicle run notifications belong to the registering mod. Other events go
-// to every active mod. The first failing status is reported,
+// Chronicle run notifications and officer tab requests belong to the registering mod.
+// Other events go to every active mod. The first failing status is reported,
 // but one mod's failure does not stop delivery to the others.
 // Exported only so the smoke test can check the rejection paths outside the game.
 extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::EngineApi *api, s8::scripting::Event event, int page,
@@ -830,6 +845,10 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
   const bool chronicle_run = event == Event::ChronicleEventRun;
   const std::string chronicle_owner = chronicle_run && static_cast<unsigned>(page) < chronicle_owners.size()
                                           ? chronicle_owners[page] : std::string{};
+  const bool officer_tab = event == Event::OfficerDetailsRequested;
+  const std::string officer_tab_owner = officer_tab ? officer_tabs.owner_of(page) : std::string{};
+  if (officer_tab)
+    page = 0; // mods have always seen 0 here
   ++host.walking;
 
   const auto deliver = [&](const LoadedMod &mod) {
@@ -850,6 +869,8 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
     if (!mod.active || mod.manifest.runtime == ModRuntime::Native) // no S8 API, receives no events
       continue;
     if (chronicle_run && (chronicle_owner.empty() || mod.manifest.id != chronicle_owner))
+      continue;
+    if (officer_tab && mod.manifest.id != officer_tab_owner)
       continue;
 
     const int status = deliver(mod);

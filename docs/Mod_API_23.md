@@ -1964,6 +1964,8 @@ Void OnEnable()
 
 ### `OfficerDetailsTab`
 
+모드마다 탭 하나씩, 모두 합쳐 네 개까지 등록할 수 있습니다. `OfficerDetailsRequested`는 그 탭을 등록한 모드에만 옵니다. 매니저 1.2.63 이하에서는 모든 모드를 합쳐 탭 하나만 등록할 수 있습니다. `Show`는 칸마다 첫 줄이 제목이고 둘째 줄부터 내용입니다.
+
 ```csharp
 static Void Register(String label)
 static Void RegisterBasicRow(String label)

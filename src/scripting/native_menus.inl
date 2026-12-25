@@ -107,7 +107,8 @@ void native_recruitment_close(void *scene) {
 ui_detail::Hook officer_tabs_hook{}, officer_tab_changed_hook{}, officer_info_destroy_hook{}, officer_info_update_hook{};
 extern std::atomic<bool> privileged_march_pending;
 
-constexpr int officer_details_tab_index = 2;
+constexpr int officer_details_tab_index = 2; // the first mod tab; the others follow it
+constexpr std::size_t officer_details_tab_limit = 4;
 constexpr int officer_badge_left = 964;
 constexpr int officer_badge_pitch = 236;
 constexpr int officer_badge_width = 216;
@@ -135,8 +136,6 @@ constexpr int officer_section_bounds[officer_details_sections][4]{
     {940, 377, 368, 128},
     {940, 522, 780, 128},
     {940, 667, 780, 88}};
-constexpr const wchar_t *officer_section_headers[]{
-    L"현재 위명", L"활성화 효과", L"군령", L"전술", L"사병"};
 static_assert(officer_section_content_top + (officer_effect_rows - 1) * officer_effect_row_pitch + 32
               <= officer_section_bounds[1][3]);
 
@@ -163,8 +162,11 @@ struct OfficerDetailsPage {
     void *label = nullptr;
     std::wstring description;
   };
+  void *owner; // the tab strip
   void *dialog;
   void *basic_page;
+  std::vector<int> tabs; // tab numbers in strip order, as they were when the dialog opened
+  int tab = 0; // the number of the mod tab on screen
   std::array<void *, 4> basic_sections{};
   std::array<bool, 4> basic_sections_visible{};
   std::array<void *, officer_details_sections> backgrounds{};
@@ -186,7 +188,7 @@ struct OfficerDetailsPage {
   bool visible = false;
 };
 
-std::wstring officer_details_label;
+std::map<int, std::wstring> officer_details_tabs; // by tab number (script_host.cpp)
 std::unordered_set<void *> officer_basic_pages;
 std::unordered_map<void *, OfficerDetailsPage> officer_details_pages;
 thread_local std::array<std::wstring, officer_details_sections> *officer_details_response = nullptr;
@@ -267,7 +269,7 @@ void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t 
       return;
     }
   }
-  if ((officer_details_label.empty() && officer_basic_row_label.empty()) || count != 4 || !dialog ||
+  if ((officer_details_tabs.empty() && officer_basic_row_label.empty()) || count != 4 || !dialog ||
       native_field<std::uintptr_t>(dialog, 0) != native_ui_module + 0x25AA848) {
     original(owner, x, y, dialog, labels, pages, count, flags, action);
     return;
@@ -281,18 +283,31 @@ void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t 
     auto &row = officer_basic_rows.insert_or_assign(owner, OfficerBasicRow{dialog, basic.value()}).first->second;
     fill_officer_basic_row(row, native_field<void *>(owner, 0x158));
   }
-  if (officer_details_label.empty()) {
+  if (officer_details_tabs.empty()) {
     original(owner, x, y, dialog, labels, pages, count, flags, action);
     return;
   }
-  const wchar_t *tab_labels[]{labels[0], labels[1], officer_details_label.c_str(), labels[2], labels[3]};
-  void *tab_pages[]{pages[0], pages[1], pages[0], pages[2], pages[3]};
-  original(owner, x, y, dialog, tab_labels, tab_pages, 5, flags, action);
-  // The native button group retains five tabs. The officer dialog still owns four pages.
+  std::vector<const wchar_t *> tab_labels(labels, labels + count);
+  std::vector<void *> tab_pages(pages, pages + count);
+  OfficerDetailsPage page{owner, dialog, basic.value()};
+  for (const auto &[number, label] : officer_details_tabs) {
+    const auto place = officer_details_tab_index + static_cast<int>(page.tabs.size());
+    tab_labels.insert(tab_labels.begin() + place, label.c_str());
+    tab_pages.insert(tab_pages.begin() + place, pages[0]);
+    page.tabs.push_back(number);
+  }
+
+  original(owner, x, y, dialog, tab_labels.data(), tab_pages.data(), static_cast<int>(tab_labels.size()), flags,
+           action);
+
+  // The native button group retains every tab. The officer dialog still owns four pages.
   std::copy_n(pages, count, native_field<void **>(owner, 0x148));
   native_field<int>(owner, 0x150) = count;
-  officer_details_pages.insert_or_assign(owner, OfficerDetailsPage{dialog, basic.value()});
+  officer_details_pages.insert_or_assign(owner, std::move(page));
 }
+
+void hide_officer_details(OfficerDetailsPage &page);
+void show_officer_details(OfficerDetailsPage &page);
 
 void native_officer_tab_changed(void *closure, void **source) {
   const auto original = reinterpret_cast<void (*)(void *, void **)>(officer_tab_changed_hook.original);
@@ -305,25 +320,44 @@ void native_officer_tab_changed(void *closure, void **source) {
     if (native_field<int>(source[0], 0x88) == 0)
       fill_officer_basic_row(row->second, native_field<void *>(owner, 0x158));
   }
+
   const auto entry = officer_details_pages.find(owner);
   if (entry == officer_details_pages.end()) {
     original(closure, source);
     return;
   }
+
   auto &page = entry->second;
-  void *dialog = page.dialog;
   auto &index = native_field<int>(source[0], 0x88);
   const int selected = index;
+  const int mod_tab = selected - officer_details_tab_index;
+  const int mod_tabs = static_cast<int>(page.tabs.size());
+  const bool shows_mod_tab = mod_tab >= 0 && mod_tab < mod_tabs;
+  hide_officer_details(page);
+
+  index = shows_mod_tab ? 0 : mod_tab < 0 ? selected : selected - mod_tabs;
+  original(closure, source);
+  index = selected;
+  if (!shows_mod_tab)
+    return;
+
+  page.tab = page.tabs[mod_tab];
+  show_officer_details(page);
+}
+
+void set_section_visible(void *section, bool visible) {
+  const auto *methods = native_field<std::uintptr_t *>(section, 0);
+  reinterpret_cast<void (*)(void *, bool)>(methods[0x108 / 8])(section, visible);
+}
+
+void hide_officer_details(OfficerDetailsPage &page) {
   const auto set_visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
-  const auto set_section_visible = [](void *section, bool visible) {
-    const auto *methods = native_field<std::uintptr_t *>(section, 0);
-    reinterpret_cast<void (*)(void *, bool)>(methods[0x108 / 8])(section, visible);
-  };
   if (page.visible) {
     for (std::size_t i = 0; i < page.basic_sections.size(); ++i) {
       if (void *section = page.basic_sections[i])
         set_section_visible(section, page.basic_sections_visible[i]);
     }
+
     for (void *pane : page.backgrounds)
       set_visible(pane, false);
     for (void *pane : page.header_bands)
@@ -332,6 +366,7 @@ void native_officer_tab_changed(void *closure, void **source) {
       set_visible(pane, false);
     for (void *pane : page.values)
       set_visible(pane, false);
+
     for (auto &badge : page.badges)
       if (badge.pane) {
         set_visible(badge.pane, false);
@@ -339,30 +374,33 @@ void native_officer_tab_changed(void *closure, void **source) {
           set_visible(badge.label, false);
         badge.description.clear();
       }
+
     for (auto &tooltip : page.badge_tooltips) {
       for (void *pane : tooltip.backgrounds)
         set_visible(pane, false);
       set_visible(tooltip.heading, false);
       set_visible(tooltip.text, false);
     }
+
     page.hovered_badge = -1;
     page.visible = false;
   }
-  index = selected == officer_details_tab_index ? 0 : selected - (selected > officer_details_tab_index);
-  original(closure, source);
-  index = selected;
-  if (selected != officer_details_tab_index)
-    return;
+}
 
+void show_officer_details(OfficerDetailsPage &page) {
+  void *owner = page.owner, *dialog = page.dialog;
+  const auto set_visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
   if (!page.values[0]) {
     void *resource = native_field<void *>(dialog, 0x98);
     void *scene = native_field<void *>(resource, 0x10);
     void *nodes = static_cast<std::byte *>(scene) + 0x18;
     const auto *vtable = native_field<std::uintptr_t *>(nodes, 0);
+
     const auto reserve_node = [&] {
       const auto count = reinterpret_cast<std::size_t (*)(void *)>(vtable[3])(nodes);
       reinterpret_cast<void (*)(void *, std::size_t)>(vtable[12])(nodes, count + 1);
     };
+
     const auto create_image = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(
         native_ui_module + 0x1ED5570);
     const auto create_text = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
@@ -372,6 +410,7 @@ void native_officer_tab_changed(void *closure, void **source) {
     constexpr int offsets[]{0x1B0, 0x1B8, 0x1C0, 0x1C8};
     for (std::size_t i = 0; i < page.basic_sections.size(); ++i)
       page.basic_sections[i] = native_field<void *>(page.basic_page, offsets[i]);
+
     for (std::size_t i = 0; i < page.values.size(); ++i) {
       const auto &[left, top, width, height] = officer_section_bounds[i];
       reserve_node();
@@ -380,10 +419,11 @@ void native_officer_tab_changed(void *closure, void **source) {
       reserve_node();
       page.header_bands[i] = create_image(dialog, left, top, width, officer_section_header_height, 0x42);
       reserve_node();
-      page.headings[i] = create_text(dialog, left + 44, top + 7, width - 60, 28, officer_section_headers[i]);
+      page.headings[i] = create_text(dialog, left + 44, top + 7, width - 60, 28, L"");
       style(page.headings[i], 0x38000001);
       palette(page.headings[i], 0);
       reserve_node();
+
       void *pane = create_text(dialog, left + 24, top + officer_section_content_top,
                                width - 48, height - officer_section_content_top, L"");
       page.values[i] = pane;
@@ -391,38 +431,44 @@ void native_officer_tab_changed(void *closure, void **source) {
       palette(pane, 1);
     }
   }
-  std::array<std::wstring, officer_details_sections> values{
-      L"현재 위명\n미선택", L"활성화 효과\n없음", L"군령\n없음", L"전술\n없음"};
+
+  std::array<std::wstring, officer_details_sections> values{};
   void *person = native_field<void *>(owner, 0x158);
-  if (person && !officer_details_label.empty()) {
+  if (person) {
     auto *previous = std::exchange(officer_details_response, &values);
     auto *previous_badge_page = std::exchange(officer_details_badge_page, &page);
-    dispatch_mod_event(Event::OfficerDetailsRequested, 0,
+    dispatch_mod_event(Event::OfficerDetailsRequested, page.tab << 8,
                        native_field<std::uint16_t>(person, 8));
     officer_details_badge_page = previous_badge_page;
     officer_details_response = previous;
   }
+
   if (!page.badge_tooltips[0].text || page.tooltip_behind_badge) {
     page.tooltip_behind_badge = false;
     auto *scene = native_field<std::byte *>(native_field<void *>(dialog, 0x98), 0x10);
     auto *nodes = scene + 0x18;
     const auto *methods = native_field<std::uintptr_t *>(nodes, 0);
+
     const auto reserve_node = [&] {
       const auto count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
       reinterpret_cast<void (*)(void *, std::size_t)>(methods[12])(nodes, count + 1);
     };
+
     const auto create_text = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
         native_ui_module + 0x1EDAB20);
     const auto style = reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550);
     const auto palette = reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0);
+
     for (std::size_t size = 0; size < page.badge_tooltips.size(); ++size) {
       auto &tooltip = page.badge_tooltips[size];
       const int height = officer_tooltip_heights[size];
+
       for (void *&pane : tooltip.backgrounds) {
         reserve_node();
         pane = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(
             native_ui_module + 0x1ED5570)(dialog, 0, 0, officer_tooltip_width, height, 0x452);
       }
+
       reserve_node();
       tooltip.heading = create_text(dialog, 0, 0, officer_tooltip_width - 32, 30, L"");
       style(tooltip.heading, (std::uint64_t{25} << 25) | 1);
@@ -432,6 +478,7 @@ void native_officer_tab_changed(void *closure, void **source) {
       style(tooltip.text, (std::uint64_t{20} << 25) | 1);
       palette(tooltip.text, 1);
     }
+
     for (auto &tooltip : page.badge_tooltips) {
       for (void *pane : tooltip.backgrounds)
         set_visible(pane, false);
@@ -439,6 +486,7 @@ void native_officer_tab_changed(void *closure, void **source) {
       set_visible(tooltip.text, false);
     }
   }
+
   const auto set_text = reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0);
   for (std::size_t i = 0; i < page.basic_sections.size(); ++i) {
     if (void *section = page.basic_sections[i]) {
@@ -446,8 +494,10 @@ void native_officer_tab_changed(void *closure, void **source) {
       set_section_visible(section, false);
     }
   }
+
   for (std::size_t i = 0; i < page.values.size(); ++i) {
     const auto line = values[i].find(L'\n');
+    set_text(page.headings[i], values[i].substr(0, line).c_str());
     set_text(page.values[i], line == std::wstring::npos ? L"" : values[i].c_str() + line + 1);
     const bool visible = !values[i].empty();
     set_visible(page.backgrounds[i], visible);
@@ -455,6 +505,7 @@ void native_officer_tab_changed(void *closure, void **source) {
     set_visible(page.headings[i], visible);
     set_visible(page.values[i], visible);
   }
+
   page.visible = true;
 }
 
@@ -684,7 +735,7 @@ void native_menu_controls(void *group, const NativeMenuControl *controls, int co
     original(group, expanded.data(), count, parent);
     return;
   }
-  if ((!officer_details_label.empty() || !officer_basic_row_label.empty()) && type == 0x26F9768 && count == 5) {
+  if ((!officer_details_tabs.empty() || !officer_basic_row_label.empty()) && type == 0x26F9768 && count == 5) {
     original(group, controls, count, parent);
     officer_basic_pages.insert(parent);
     return;

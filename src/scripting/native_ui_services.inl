@@ -245,19 +245,26 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   }
 
   if (operation == Operation::RegisterOfficerDetailsTab) {
+    const int number = static_cast<int>(target);
     if (!argument) {
-      officer_details_label.clear();
-      officer_basic_pages.clear();
+      officer_details_tabs.erase(number);
+      if (officer_details_tabs.empty())
+        officer_basic_pages.clear();
       return 0;
     }
-    if (!data || !bytes || bytes % sizeof(wchar_t) || bytes > 128 || !officer_details_label.empty())
+
+    if (!data || !bytes || bytes % sizeof(wchar_t) || bytes > 128 || officer_details_tabs.contains(number) ||
+        officer_details_tabs.size() >= officer_details_tab_limit)
       return -1;
+
     std::wstring_view label(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t));
     if (label.find(L'\0') != std::wstring_view::npos)
       return -1;
-    officer_details_label.assign(label);
+
+    officer_details_tabs.emplace(number, label);
     return 0;
   }
+
   if (operation == Operation::SetOfficerDetails) {
     if (argument) {
       constexpr std::uint32_t image_header = 56;
@@ -289,7 +296,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       const std::wstring key = effect || title
           ? L"effect:" + std::to_wstring(std::hash<std::string_view>{}(
                 {reinterpret_cast<const char *>(image), image_size}))
-          : std::wstring(description);
+          : std::to_wstring(page.tab) + L':' + description; // mods may describe different pictures alike
       auto &badge = page.badges[index];
       auto resource = page.badge_images.find(key);
       auto *scene = native_field<void *>(native_field<void *>(page.dialog, 0x98), 0x10);
