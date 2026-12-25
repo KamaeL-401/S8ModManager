@@ -26,6 +26,7 @@ namespace title_movie {
     DWORD old = 0;
     if (!VirtualProtect(name_slot, sizeof(*name_slot), PAGE_READWRITE, &old))
       return false;
+
     *name_slot = name;
     VirtualProtect(name_slot, sizeof(*name_slot), old, &old);
     return true;
@@ -36,10 +37,12 @@ namespace title_movie {
     const auto length = GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (!length || length >= MAX_PATH)
       return false;
+
     std::wstring file(path, length);
     file.erase(file.find_last_of(L'\\') + 1);
     file += L"0003\\OPENING_KR.webm";
     const auto attributes = GetFileAttributesW(file.c_str());
+
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
   }
 
@@ -54,27 +57,32 @@ namespace title_movie {
     auto *settings = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + settings_global), 0);
     if (!settings)
       return false;
+
     const std::uint32_t language = native_field<std::uint8_t>(settings, language_offset);
     // 원본도 언어 값이 5 이상이면 로고를 넣지 않는다.
     if (language >= languages || !movie_file_present())
       return false;
+
     const std::int32_t id = static_cast<std::int32_t>(first_logo_id + language);
     name_slot = reinterpret_cast<const char **>(native_ui_module + movie_names + movie_stride * id);
     saved_name = *name_slot;
     if (!write_name(movie_name))
       return false;
+
     // 인자와 순서는 원본 4단계(0x1C08D16~)와 같다: 화면 어둡게 하기(0x1D16D20, 시간 0), {번호, 1, 0, 1} 로 넣기,
     // 끝 콜백은 원본 것(함수표 0x26D0960, 담는 값 = 관리자 +0x48 일꾼), 넣은 뒤 0x1BE4FD0(일꾼).
     // 콜백을 비우면 영상이 끝나도 일꾼 신호가 풀리지 않아 제목 5단계가 검은 화면에서 멈춘다.
     auto *fade = reinterpret_cast<void *(*)()>(native_ui_module + 0xF740)();
     reinterpret_cast<int (*)(void *, void *, std::uint32_t)>(native_ui_module + 0x1D16D20)(fade, nullptr, 0);
     auto *worker = native_field<void *>(manager, 0x48);
+
     struct alignas(16) NativeFunction { // MSVC std::function<void()>: 작은 객체는 제자리, +0x38 이 구현 포인터
       const void *vtable;
       void *capture;
       std::byte pad[0x28];
       NativeFunction *impl;
     } finished{reinterpret_cast<const void *>(native_ui_module + 0x26D0960), worker, {}, nullptr};
+
     static_assert(sizeof(NativeFunction) == 0x40 && offsetof(NativeFunction, impl) == 0x38);
     finished.impl = &finished;
     std::int32_t parameters[4]{id, 1, 0, 1};
@@ -82,12 +90,14 @@ namespace title_movie {
     stack_depth = native_field<std::uint64_t>(manager, 0x10);
     reinterpret_cast<QueueState>(native_ui_module + 0xD5B00)(manager, "CCmnMovieState", parameters, &finished);
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1BE4FD0)(worker);
+
     // 원본 4단계 끝(0x1C08DB6~): 어둡게 하기 값이 1 보다 크고 4 가 아니면 0x1D14E50(어둡게 하기, _, 1).
     // 이것으로 값이 4 로 돌아와야 제목 5단계(값 4 를 기다림)가 넘어간다. 빠뜨리면 5 에 멈춰 화면이 검다.
     const auto fade_state = native_field<std::uint32_t>(fade, 8);
     if (fade_state > 1 && fade_state != 4)
       reinterpret_cast<void (*)(void *, void *, std::uint32_t)>(native_ui_module + 0x1D14E50)(fade, nullptr, 1);
     log_trait(L"오프닝 영상 상태를 넣음");
+
     return true;
   }
 
@@ -105,6 +115,7 @@ std::uint64_t title_state_update(void *state, void *second, void *third, void *f
     if (ticks < 12 && ++ticks == 12)
       pungun_atlas::trialRequested = true;
   }
+
   using Update = std::uint64_t (*)(void *, void *, void *, void *);
   const auto original = reinterpret_cast<Update>(title_state_update_hook.original);
   if (title_movie::phase != title_movie::Phase::Done) {
@@ -120,10 +131,12 @@ std::uint64_t title_state_update(void *state, void *second, void *third, void *f
         title_movie::phase = title_movie::Phase::Playing;
         return 0; // 이번 틀은 5단계를 건너뛴다. 영상이 끝난 뒤 다시 돈다.
       }
+
       title_movie::phase = title_movie::Phase::Done;
     } else if (native_field<std::uint32_t>(state, title_movie::step_offset) > title_movie::after_logo_step) {
       title_movie::phase = title_movie::Phase::Done; // 저장 불러오기 등으로 5단계를 건너뛴 경우
     }
   }
+
   return original(state, second, third, fourth);
 }

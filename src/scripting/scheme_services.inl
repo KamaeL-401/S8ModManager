@@ -19,6 +19,7 @@ void run_scheme(ui_detail::Hook &hook, SchemeKind kind, std::int64_t *plot, std:
     original(plot, a2);
     return;
   }
+
   scheme_kind = kind;
   scheme_officer = read_native<std::uint16_t>(static_cast<std::byte *>(officer) + 8).value_or(0);
   original(plot, a2);
@@ -37,15 +38,18 @@ void city_change(void *city, std::byte *request) {
     original(city, request);
     return;
   }
+
   const int kind = scheme_kind;
   scheme_kind = -1;
   auto &amount = *reinterpret_cast<std::int32_t *>(request + 4);
   const auto city_id = read_native<std::uint8_t>(static_cast<std::byte *>(city) + 8).value_or(0);
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
+
   if (amount >= 0 || city_id < 1 || city_id > native_max_city_id() || !guard || scheme_dispatching) {
     original(city, request);
     return;
   }
+
   const std::int32_t saved = amount;
   scheme_dispatching = true;
   scheme_delta = 0;
@@ -62,10 +66,12 @@ std::optional<std::int64_t> invoke_scheme_service(Operation operation, std::uint
     scheme_watched.store(target != 0);
     return 0;
   }
+
   if (operation != Operation::AddSchemeEffect)
     return std::nullopt;
   if (script_callback_event != Event::SchemeRequested || !scheme_dispatching)
     return -1;
+
   scheme_delta += static_cast<std::int64_t>(target);
   return 0;
 }

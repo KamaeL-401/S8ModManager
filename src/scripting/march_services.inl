@@ -39,6 +39,7 @@ MarchStatus validate_privilege_march(void *city, const MarchRecord &request) {
   if ((governor ? native_field<std::uint16_t>(governor, 8) : 0) != request.governor ||
       (lord ? native_field<std::uint16_t>(lord, 8) : 0) != request.lord)
     return MarchStatus::ApprovalAuthorityChanged;
+
   return native_field<std::uint8_t>(root, 0xEA) ? MarchStatus::Queued : MarchStatus::NoPrivilege;
 }
 
@@ -54,16 +55,19 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
     Submission request;
     std::uint64_t flags; // 1 = 전역 출진
   };
+
   struct PrivilegedSubmission {
     Submission request;
     std::uint16_t proposer, approver, governor, lord;
   };
+
   struct Receipt {
     MarchStatus status;
     std::uint32_t game_return;
     std::uint16_t source, destination;
     std::uint32_t reserved;
   };
+
   static_assert(sizeof(Submission) == 16 && sizeof(Receipt) == 16);
   const bool campaign_submission = submitting && !privileged && bytes == sizeof(CampaignSubmission);
   if (!data || (!campaign_submission && bytes != (privileged ? sizeof(PrivilegedSubmission) :
@@ -72,8 +76,10 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
 
   if (submitting) {
     auto &request = *static_cast<Submission *>(data);
-    if (!request.session || request.session > INT64_MAX || target < 1 || target > static_cast<std::uint64_t>(native_max_city_id()) || argument < 1 || argument > native_max_city_id())
+    if (!request.session || request.session > INT64_MAX || target < 1 ||
+        target > static_cast<std::uint64_t>(native_max_city_id()) || argument < 1 || argument > native_max_city_id())
       return static_cast<int>(Status::InvalidApi);
+
     WorldEntityBinding source{}, destination{};
     for (auto [id, binding] : {std::pair{target, &source},
                                std::pair{static_cast<std::uint64_t>(argument), &destination}}) {
@@ -92,6 +98,7 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
                        static_cast<std::uint16_t>(argument), MarchStatus::Queued, 0,
                        source_force ? native_field<std::uint8_t>(source_force, 8) : std::uint8_t{0},
                        destination_force ? native_field<std::uint8_t>(destination_force, 8) : std::uint8_t{0}};
+
     if (campaign_submission)
       queued.campaign = (static_cast<CampaignSubmission *>(data)->flags & 1) != 0;
     if (privileged) {
@@ -99,6 +106,7 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
       if (!approval.proposer || !approval.approver || approval.approver == approval.proposer ||
           (approval.approver != approval.governor && approval.approver != approval.lord))
         return static_cast<int>(Status::InvalidApi);
+
       queued.proposer = approval.proposer;
       queued.governor = approval.governor;
       queued.lord = approval.lord;
@@ -119,11 +127,13 @@ std::optional<std::int64_t> invoke_march_service(Operation operation, std::uint6
     march_requests.push_back(queued);
     if (privileged)
       privileged_march_pending.store(true, std::memory_order_release);
+
     return 1;
   }
 
   if (!target || argument <= 0)
     return static_cast<int>(Status::InvalidApi);
+
   std::lock_guard lock(native_ui_mutex);
   if (static_cast<std::uint64_t>(argument) != game_publication.epoch)
     return static_cast<int>(Status::StaleSession);
@@ -150,6 +160,7 @@ void execute_pending_march(bool privileged_only) {
 
   std::uint64_t batch_session, last_ticket;
   std::size_t batch_size;
+
   {
     std::lock_guard lock(native_ui_mutex);
     batch_session = game_publication.epoch;
@@ -170,7 +181,8 @@ void execute_pending_march(bool privileged_only) {
       const auto found = std::find_if(march_requests.begin(), march_requests.end(),
                                      [=](const auto &value) {
                                        return value.session == batch_session && value.ticket <= last_ticket &&
-                                              value.status == MarchStatus::Queued && (!privileged_only || value.proposer);
+                                              value.status == MarchStatus::Queued &&
+                                              (!privileged_only || value.proposer);
                                      });
       if (found == march_requests.end()) {
         if (privileged_only)
@@ -196,6 +208,7 @@ void execute_pending_march(bool privileged_only) {
       auto *target_city = reinterpret_cast<void *>(destination.memory.address);
       std::array<std::uintptr_t, 6> adjacent{};
       SIZE_T copied = 0;
+
       if (s8::platform::windows::read_self(static_cast<std::byte *>(city) + 0x20,
                              adjacent.data(), sizeof(adjacent), &copied)) {
         request.status = MarchStatus::DestinationNotAdjacent;
@@ -207,6 +220,7 @@ void execute_pending_march(bool privileged_only) {
           auto *defender = get_force(target_city);
           const auto source_force = force ? native_field<std::uint8_t>(force, 8) : 0;
           const auto destination_force = defender ? native_field<std::uint8_t>(defender, 8) : 0;
+
           if (source_force != request.source_force || destination_force != request.destination_force) {
             request.status = MarchStatus::OwnershipChanged;
           }
@@ -231,13 +245,15 @@ void execute_pending_march(bool privileged_only) {
                 march_campaign_running = false;
                 request.game_return = static_cast<std::uint8_t>(result);
                 request.status = request.game_return ? MarchStatus::Invoked : MarchStatus::RejectedByGame;
+
                 // 플레이어 세력이 낀 출진은 방어전·공격전 상태만 넣어 두고 돌아온다. 같은 묶음에서 다음 출진이
                 // 또 전쟁 지도 상태를 넣으면 상태 관리자 현재 칸이 비어 0xE2743 에서 터진다(12-10 방어전 진입).
                 auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
                 auto *player = root ? native_field<void *>(root, 0xE0) : nullptr;
                 auto *player_force = player ? reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1707410)(player)
                                             : nullptr;
-                player_battle_started = request.game_return && player_force && (player_force == force || player_force == defender);
+                player_battle_started =
+                    request.game_return && player_force && (player_force == force || player_force == defender);
               }
             }
           }

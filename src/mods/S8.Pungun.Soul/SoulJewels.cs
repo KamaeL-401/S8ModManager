@@ -22,6 +22,7 @@ internal sealed unsafe partial class SoulBridge
     }
 
     internal void SetJewelBonus(ushort id, ulong stats) => jewelBonus(id, stats);
+
     internal bool OpenJewels(ushort hero, ReadOnlySpan<byte> bits)
     {
         fixed (byte* p = bits) return openJewels(hero, p, (uint)bits.Length) != 0;
@@ -49,15 +50,18 @@ internal readonly record struct StatJewel(ushort Raw, byte Stat, byte Amount)
     {
         int points = previous.Points + 1 + (known && merit > previous.Merit ? 1 : 0);
         int best = -1, price = int.MaxValue;
+
         for (int n = 0; n < Nodes.Length; n++)
         {
             int index = (id + n) % Nodes.Length;
             if ((previous.Opened & (1u << index)) != 0) continue;
+
             var jewel = Nodes[index];
             int priority = jewel.Amount * 6 - (jewel.Stat == Specialty[profile.Dream] ? 15 :
                 jewel.Stat == Specialty[profile.Secondary] ? 7 : 0);
             if (priority < price) (best, price) = (index, priority);
         }
+
         int cost = Nodes[best].Amount * 6;
         return points < cost ? new(merit, (byte)points, previous.Opened)
             : new(merit, (byte)(points - cost), previous.Opened | (1u << best));
@@ -79,15 +83,18 @@ internal sealed partial class SoulSession
     private Dictionary<ushort,JewelGrowth> jewels = [];
     private int jewelMonth;
     private bool pendingJewels;
+
     internal delegate bool JewelOpener(ushort hero, ReadOnlySpan<byte> bits);
     internal JewelOpener OpenEarned { get; init; } = bridge.OpenJewels;
 
     internal void RestoreJewels(byte[]? bytes)
     {
         if (bytes == null) return;
+
         int month = bytes.Length >= 4 ? BinaryPrimitives.ReadInt32LittleEndian(bytes) : 0;
         if (month <= 0 || (bytes.Length - 4) % 9 != 0)
             throw new InvalidDataException("보주 성장 기록 형식이 올바르지 않습니다.");
+
         var loaded = new Dictionary<ushort,JewelGrowth>();
         for (int pos = 4; pos < bytes.Length; pos += 9)
         {
@@ -98,6 +105,7 @@ internal sealed partial class SoulSession
             if (id is 0 or > 5200 || value.Points >= 60 || value.Opened > StatJewel.All || !loaded.TryAdd(id, value))
                 throw new InvalidDataException("장수별 보주 성장 기록이 올바르지 않습니다.");
         }
+
         jewels = loaded;
         jewelMonth = month;
         foreach (var (id, growth) in jewels)
@@ -107,17 +115,21 @@ internal sealed partial class SoulSession
     internal void GrowJewels(int month, ReadOnlySpan<JewelStudent> active)
     {
         if (month <= jewelMonth || active.IsEmpty) return;
+
         var next = new Dictionary<ushort,JewelGrowth>(jewels);
         foreach (var student in active)
         {
             ushort id = student.Id;
             bool known = jewels.TryGetValue(id, out var previous);
             if (id == marchHero || previous.Opened == StatJewel.All || bridge.Get(id) is not { } soul) continue;
+
             next[id] = StatJewel.Advance(id, soul, previous, student.Merit, known);
         }
+
         var bytes = new byte[4 + next.Count * 9];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, month);
         int pos = 4;
+
         foreach (var (id, value) in next)
         {
             var row = bytes.AsSpan(pos, 9);
@@ -127,6 +139,7 @@ internal sealed partial class SoulSession
             BinaryPrimitives.WriteUInt32LittleEndian(row[5..], value.Opened);
             pos += 9;
         }
+
         storage!.Set(JewelKey, bytes);
         foreach (var (id, value) in next)
             if (value.Opened != jewels.GetValueOrDefault(id).Opened)
@@ -138,15 +151,18 @@ internal sealed partial class SoulSession
     internal void RetryJewels()
     {
         if (!pendingJewels) return;
+
         Span<byte> bits = stackalloc byte[34];
         bits.Clear();
         uint earned = jewels[marchHero].Opened;
+
         for (int i = 0; i < StatJewel.Nodes.Length; i++)
         {
             if ((earned & (1u << i)) == 0) continue;
             int raw = StatJewel.Nodes[i].Raw;
             bits[raw >> 3] |= (byte)(1 << (raw & 7));
         }
+
         pendingJewels = !OpenEarned(marchHero, bits);
     }
 }

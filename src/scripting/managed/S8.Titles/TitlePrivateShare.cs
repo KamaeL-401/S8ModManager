@@ -27,7 +27,8 @@ public sealed partial class TitleMod
     // 사병만큼 정규군 자리를 비운다. 「사병운용」 세력은 상한의 CapacityPercent% 까지, 그 밖에는 상한 전부까지.
     private int PrivateReserve(ushort officer, int privateSoldiers, int capacity)
     {
-        int percent = World.TryGetOfficer(officer)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force &&
+        int percent =
+            World.TryGetOfficer(officer)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force &&
             TechniqueBonusOf(force)?.PrivateShare is { Percent: > 0, CapacityPercent: var shared }
                 ? shared
                 : 100;
@@ -43,6 +44,7 @@ public sealed partial class TitleMod
         int limit = capacity > 0 ? (int)capacity : World.OfficerTroopCapacity(officer);
         if (limit > 0)
             room = Math.Min(room, limit - (int)regular);
+
         return Math.Max(0, room);
     }
 
@@ -61,6 +63,7 @@ public sealed partial class TitleMod
     {
         if (World.SessionId == 0) // 판 밖(게임 밖 시험 포함)에서는 게임을 읽지 않는다.
             return;
+
         int changed = 0;
         foreach (var (id, title) in titles)
         {
@@ -73,10 +76,12 @@ public sealed partial class TitleMod
             int held = Math.Max(0, title.PrivateSoldiers - (title.DeployedPrivateTroops?.Private ?? 0));
             if (publishedPrivates.GetValueOrDefault(id) == (deployable, held))
                 continue;
+
             World.SetOfficerPrivates(id, deployable, held);
             publishedPrivates[id] = (deployable, held);
             changed++;
         }
+
         if (changed > 0)
             ProbeSchemeBattle($"알린 사병: {changed}명 바뀜, 출진 가능 합 " +
                 $"{publishedPrivates.Values.Sum(pair => pair.Deployable):N0}, 가진 합 {publishedPrivates.Values.Sum(pair => pair.Held):N0}");
@@ -102,9 +107,11 @@ public sealed partial class TitleMod
                 { ForceId: { } force, CityId: { } city } ||
             TechniqueBonusOf(force)?.PrivateShare is not { Percent: > 0 } share)
             return;
+
         var given = SharePrivates(force, city, request.Amount * share.Percent / 100, "징병");
         if (given.Count == 0)
             return;
+
         request.Taken = given.Values.Sum();
         councilShareLine = $"그중 {request.Taken:N0}명을 사병으로 나눴습니다(" +
             string.Join(", ", given.Select(pair => $"{OfficerName(pair.Key)} {pair.Value:N0}명")) + ").";
@@ -119,7 +126,8 @@ public sealed partial class TitleMod
             request.ReadAffiliation().ForceId is not { } force ||
             TechniqueBonusOf(force) is not { PrivateIncomeShare: > 0 and var percent })
             return;
-        var given = SharePrivates(force, request.CityId, (int)Math.Min(int.MaxValue, request.Amount * percent / 100), "계절 수입");
+        var given = SharePrivates(force, request.CityId, (int)Math.Min(int.MaxValue, request.Amount * percent / 100),
+            "계절 수입");
         adjustment -= given.Values.Sum();
     }
 
@@ -127,12 +135,14 @@ public sealed partial class TitleMod
     // 그달 개인 모집을 한 장수는 빠진다(기획서 7.2). 사병 상한은 「사병운용」 PrivateShare 의 상한 %.
     private Dictionary<ushort, int> SharePrivates(byte force, byte city, int pool, string source)
     {
-        if (pool <= 0 || TechniqueBonusOf(force)?.PrivateShare is not { CapacityPercent: > 0 and var capacityPercent } ||
+        if (pool <= 0 ||
+            TechniqueBonusOf(force)?.PrivateShare is not { CapacityPercent: > 0 and var capacityPercent } ||
             World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) is not { } titles)
             return [];
 
         int month = CurrentMonthIndex;
         var rooms = new List<(ushort Id, int Room)>();
+
         foreach (var (id, title) in titles)
         {
             if (title.Title is not { } name || !CanFieldPrivateTroops(referenceEffects[name]) ||
@@ -151,6 +161,7 @@ public sealed partial class TitleMod
             ProbeSchemeBattle($"사병운용({source}): 도시 {city} 받을 장수 없음(빈자리 있는 장수 {rooms.Count}명)");
             return given;
         }
+
         foreach (var (id, count) in given)
             titles[id] = titles[id] with
             {
@@ -158,11 +169,13 @@ public sealed partial class TitleMod
                 PrivateMonth = month,
                 PrivateSource = PrivateSource.Shared,
             };
+
         World.SaveData.Set(SaveKey, titles);
         PublishDeployablePrivates(titles);
         RefreshTitleMenus(titles);
         ProbeSchemeBattle($"사병운용({source}): 도시 {city} {pool}명 중 {given.Values.Sum()}명을 " +
             string.Join(", ", given.Select(pair => $"{pair.Key}={pair.Value}")));
+
         return given;
     }
 }
@@ -186,6 +199,7 @@ public static class PrivateShare
         var room = candidates.Where(candidate => candidate.Room > 0).OrderBy(candidate => candidate.Id)
             .ToDictionary(candidate => candidate.Id, candidate => candidate.Room);
         var given = new Dictionary<ushort, int>();
+
         while (pool > 0 && room.Count > 0)
         {
             int each = Math.Max(1, pool / room.Count);
@@ -193,6 +207,7 @@ public static class PrivateShare
             {
                 if (pool == 0)
                     break;
+
                 int count = Math.Min(each, Math.Min(room[id], pool));
                 given[id] = given.GetValueOrDefault(id) + count;
                 pool -= count;
@@ -200,6 +215,7 @@ public static class PrivateShare
                     room.Remove(id);
             }
         }
+
         return given;
     }
 }

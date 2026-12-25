@@ -52,6 +52,7 @@ public sealed unsafe class BattleUnitComponent : Component
         ArgumentOutOfRangeException.ThrowIfGreaterThan(amount, 100);
         int before = Morale;
         Morale = checked((int)Native.Call(Operation.AddBattleMorale, token, amount));
+
         return Morale - before;
     }
 
@@ -62,6 +63,7 @@ public sealed unsafe class BattleUnitComponent : Component
         var (ax, az) = Cube(X, Y);
         var (bx, bz) = Cube(other.X, other.Y);
         int dx = ax - bx, dz = az - bz;
+
         return (Math.Abs(dx) + Math.Abs(dz) + Math.Abs(dx + dz)) / 2;
     }
 
@@ -97,6 +99,7 @@ public sealed unsafe class BattleUnitComponent : Component
         Y = record.Y;
         Defending = record.Side != 0;
         Automatic = record.Automatic != 0;
+
         var officers = new List<BattleOfficer>(3);
 
         for (int member = 0; member < 3; ++member)

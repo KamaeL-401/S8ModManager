@@ -14,6 +14,7 @@ int main() {
     live[72][VOICE_OFFSET] = std::byte{99};
     state.catalog = catalog;
     state.table = reinterpret_cast<std::uintptr_t>(&live) - state.RECORD_SIZE;
+
     const auto table = state.table;
     state.trait_pointer_offset = 0;
     state.game_root = reinterpret_cast<std::uintptr_t>(&table);
@@ -26,6 +27,7 @@ int main() {
     live[71][VOICE_OFFSET] = std::byte{99};
     live[72][VOICE_OFFSET] = std::byte{3};
     live[70][METADATA_OFFSET] = std::byte{2};
+
     auto expected = live;
     expected[70][VOICE_OFFSET] = std::byte{13};
     expected[71][VOICE_OFFSET] = std::byte{0};
@@ -35,10 +37,12 @@ int main() {
     state.pending = true;
     if (prepare_records(state, state.game_root, 0, 1000, false) ||
         state.status != TraitRuntimeStatus::Conflict) return 3;
+
     live = state.replacement;
     live[70][VOICE_OFFSET] = std::byte{0};
     catalog->metadata[70].voice = 7;
     if (!prepare_records(state, state.game_root, 0, 1500, false) ||
         live[70][VOICE_OFFSET] != std::byte{7}) return 4;
+
     return 0;
 }

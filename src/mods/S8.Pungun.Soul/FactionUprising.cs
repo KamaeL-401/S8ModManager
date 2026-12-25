@@ -3,7 +3,9 @@ using S8.Scripting;
 namespace S8.Soul;
 
 internal sealed record UprisingPlan(int Date,byte Force,ushort Chief,ushort Lord,byte City,int Support);
-internal sealed record UprisingResult(int Date,byte Force,ushort Chief,ushort Lord,byte City,byte? Branch,ushort[] Joined,
+
+internal sealed record UprisingResult(int Date,byte Force,ushort Chief,ushort Lord,byte City,byte? Branch,
+    ushort[] Joined,
     RevoltReply Reply=RevoltReply.None,bool Prevented=false,ushort Witness=0)
 {
     internal bool Valid(int now)=>Date>0 && Date<=now && Chief!=0 && Lord!=0 && Lord!=Chief && Branch!=Force &&
@@ -36,12 +38,16 @@ internal sealed partial record MarchLedger
     {
         if (Council<=0 || !seats.TryGetValue(hero,out var post) || post.Role is not (2 or 3) ||
             Uprisings?.Any(r=>r.Chief==hero && r.Date>Council-12)==true) return null;
+
         var own=Blocs.FirstOrDefault(b=>b.Force==post.Force && b.Leader==hero);
         if (own is not { Contest:null,Offer:null }) return null;
+
         ushort lord=seats.FirstOrDefault(p=>p.Value.Force==post.Force && p.Value.Role==1).Key;
         if (lord==0 || own.Members.Contains(lord)) return null;
+
         bool refused=own.Power is { Stage:PowerStage.Refused } power && power.Lord==lord && Council-power.Date<6;
         if (!refused && own.Satisfaction>-2 && PolicyScore(own)>-3) return null;
+
         int support=own.Members.Count(id=>id!=hero && own.Regard(id)>=0 && seats.TryGetValue(id,out var seat) &&
             seat.Force==post.Force && Insiders?.Any(i=>i.Source==hero && i.Officer==id && i.Force==post.Force &&
                 i.Result==Betrayal.Caught && i.Date>Council-12)!=true &&
@@ -57,33 +63,50 @@ internal sealed partial record MarchLedger
             ? chief.Force : null;
         var joined=own.Members.Where(id=>id!=plan.Chief && id!=plan.Lord && seats.TryGetValue(id,out var seat) &&
             seat.Force==branch).ToArray();
-        var result=new UprisingResult(plan.Date,plan.Force,plan.Chief,plan.Lord,plan.City,branch,joined,reply,false,witness);
+        var result=new UprisingResult(plan.Date,plan.Force,plan.Chief,plan.Lord,plan.City,branch,joined,reply,
+            false,witness);
         var blocs=new List<MarchBloc>();
         var reset=new Dictionary<ushort,int>(ResetAt ?? []);
+
         // 원작의 실제 귀속을 따른다. 잔류 일파는 공석만 다시 뽑고 종전 안건을 유지한다.
         foreach (var b in Blocs)
         {
-            if (b.Force!=plan.Force) { blocs.Add(b); continue; }
+            if (b.Force!=plan.Force)
+            {
+                blocs.Add(b);
+                continue;
+            }
+
             var remain=b.Members.Where(id=>seats.TryGetValue(id,out var s) && s.Force==b.Force).ToArray();
-            if (remain.Length==b.Members.Length) { blocs.Add(b); continue; }
+            if (remain.Length==b.Members.Length)
+            {
+                blocs.Add(b);
+                continue;
+            }
+
             foreach (var id in b.Members.Except(remain)) reset[id]=Issues.Length;
             if (remain.Length<2)
             {
                 foreach (var id in remain) reset[id]=Issues.Length;
                 continue;
             }
+
             var kept=b with { Members=remain,Contest=null,Offer=null,Camp=null,
                 Personnel=b.Personnel is { Candidate:>0 } p && !remain.Contains(p.Candidate) ? null : b.Personnel,
                 Activity=b.Activity?.Where(a=>remain.Contains(a.Officer)).ToArray() };
+
             if (!remain.Contains(b.Leader))
-                kept=Elect(kept,Issues.Skip(b.Start).Where(kept.Concerns).ToArray(),Council,seats,witness==0 ? plan.Chief : witness,true);
+                kept=Elect(kept,Issues.Skip(b.Start).Where(kept.Concerns).ToArray(),Council,seats,
+                    witness==0 ? plan.Chief : witness,true);
             blocs.Add(kept);
         }
+
         if (branch is byte force && joined.Length>0)
             blocs.Add(new(force,MarchDemand.Guard,plan.City,plan.Chief,[plan.Chief,..joined],Start:Issues.Length,
                 Goal:FactionGoal.Start(Council,Issues.Length)));
         var forces=blocs.Select(b=>b.Force).ToHashSet();
-        return (this with { Blocs=blocs.ToArray(),ResetAt=reset,Posts=seats.Where(p=>forces.Contains(p.Value.Force)).ToDictionary(),
+        return (this with { Blocs=blocs.ToArray(),ResetAt=reset,
+            Posts=seats.Where(p=>forces.Contains(p.Value.Force)).ToDictionary(),
             Uprisings=[.. Uprisings ?? [],result] }).Measure(seats).PruneAccords();
     }
 }
@@ -120,12 +143,14 @@ public sealed partial class SoulMod
     private void ExecuteUprising()
     {
         if (pendingUprising is not { } plan) return;
+
         pendingUprising=null;
         if (World.PlayerReadyPlace!=PlayerReadyPlace.City || CurrentUprising()!=plan)
         {
             World.Notify("도시 또는 일파의 상황이 바뀌어 거병을 중단했습니다.");
             return;
         }
+
         var current=session!;
         var before=current.Politics;
         ulong epoch=World.SessionId;
@@ -134,7 +159,9 @@ public sealed partial class SoulMod
             World.Notify("원작의 거병 명령을 시작할 수 없습니다.");
             return;
         }
+
         if (World.SessionId!=epoch || session!=current) return;
+
         current.FinishUprising(plan);
         LogPolitics(before);
         World.Notify(current.Politics.Uprisings![^1].Report);

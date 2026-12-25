@@ -23,9 +23,11 @@ s.camera.rotation_euler = (math.atan2(3,4),0,0)
 layer = bpy.context.view_layer
 layer.use_pass_position = True
 layer.use_pass_object_index = True
+
 for ob in bpy.data.objects:
     if ob.type=='MESH':
         ob.pass_index = 1 if ob.data.name.startswith('Full campaign height') else 2
+
 s.render.image_settings.media_type='MULTI_LAYER_IMAGE'
 s.render.image_settings.color_depth='32'
 s.render.image_settings.exr_codec='NONE'

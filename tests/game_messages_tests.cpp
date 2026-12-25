@@ -60,12 +60,14 @@ namespace {
       const auto packed = write_message_file(*original);
       const auto again = read_message_file(packed);
       assert(again && again->groups == original->groups && again->chunk == original->chunk);
+
       // The game crashes on a compressed chunk not smaller than the chunk itself.
       const auto chunks = packed[12] | (packed[13] << 8);
       for (int i = 0; i < chunks; ++i) {
         const auto stored = packed[16 + 4 * i] | (packed[17 + 4 * i] << 8) | (packed[18 + 4 * i] << 16);
         assert(static_cast<std::uint32_t>(stored) < original->chunk / 2);
       }
+
       std::printf("GameMsg.bin 다시 묶음: %zu 바이트\n", packed.size());
     }
   }
@@ -73,6 +75,7 @@ namespace {
   void cells() {
     const auto edits = parse_message_edits(R"({"2": {"3": "A", "1": "B"}, "0": {"0": "C"}})");
     assert(edits && edits->size() == 3);
+
     // Ascending within a group, so 3 (the append) follows 1.
     assert((*edits)[0].group == 0 && (*edits)[1].group == 2 && (*edits)[1].index == 1 && (*edits)[2].index == 3);
     assert(!parse_message_edits(R"({"x": {"0": "A"}})") && !parse_message_edits(R"({"0": {"0": 1}})"));
@@ -80,7 +83,9 @@ namespace {
     auto messages = sample();
     const auto undos = apply_message_edits(messages, *edits);
     assert(undos && message_edits_present(messages, *edits));
-    assert(messages.groups[2].size() == 4 && messages.groups[2][3] == text(u'A') && messages.groups[0][0] == text(u'C'));
+    assert(messages.groups[2].size() == 4 && messages.groups[2][3] == text(u'A') &&
+        messages.groups[0][0] == text(u'C'));
+
     const auto saved = parse_message_undos(write_message_undos(*undos));
     assert(saved && saved->size() == 3 && !(*saved)[2].before && (*saved)[1].before == cell({4}));
 
@@ -106,6 +111,7 @@ namespace {
     fs::remove_all(game);
     const auto target = game / "0001_PK_KR" / "GameMsg.bin";
     write(target, write_message_file(sample()));
+
     const auto mod = game / "scripts" / "mods" / "t.cells";
     write(mod / "files" / "cells.json", std::string(R"({"2": {"1": "A", "3": "B"}})"));
     write(mod / "mod.json", std::string(R"({"id":"t.cells","version":"1.0.0","runtime":"aot","entry":"x.dll",

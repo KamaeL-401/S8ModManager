@@ -3,11 +3,13 @@ struct TitleWheelOutput {
     int start, delta, milliseconds;
     std::chrono::steady_clock::time_point started;
   };
+
   struct Highlights {
     std::uint64_t acquired;
     int equipped;
     std::chrono::steady_clock::time_point started;
   };
+
   ComPtr<ID3D11DeviceContext> context;
   ComPtr<ID3D11DeviceContext> recording;
   ComPtr<ID3D11ShaderResourceView> marker, marker_srgb, image, image_srgb;
@@ -32,6 +34,7 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
   struct Draw { std::uint32_t vertex, index, count, material, model; };
   if (mesh.size() < 16 || std::memcmp(mesh.data(), "S8WM", 4))
     return false;
+
   std::uint32_t fields[3];
   std::memcpy(fields, mesh.data() + 4, sizeof(fields));
   const auto [version, vertex_count, index_count] = fields;
@@ -46,16 +49,19 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
       !vertex_count || !index_count || vertex_bytes > UINT_MAX || index_bytes > UINT_MAX ||
       mesh.size() != header_size + vertex_bytes + index_bytes)
     return false;
+
   std::array<Draw, 70> draws;
   std::memcpy(draws.data(), mesh.data() + 16, draw_count * sizeof(Draw));
   const auto *vertices = mesh.data() + header_size;
   const auto *indices = vertices + vertex_bytes;
+
   for (std::size_t i = 0; i < draw_count; ++i) {
     const auto &draw = draws[i];
     if (draw.vertex >= vertex_count || draw.index > index_count || draw.count > index_count - draw.index ||
         !draw.count || draw.count % 3 || draw.vertex > INT_MAX ||
         (i >= 7 && (draw.material < 13 || draw.material >= textures.size() - 1)))
       return false;
+
     for (std::uint32_t j = 0; j < draw.count; ++j) {
       std::uint16_t index;
       std::memcpy(&index, indices + (static_cast<std::size_t>(draw.index) + j) * sizeof(index), sizeof(index));
@@ -69,6 +75,7 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
   wheel->marker_srgb = native_field<ID3D11ShaderResourceView *>(marker, 0x10);
   if (!wheel->marker)
     return false;
+
   ComPtr<ID3D11Device> device;
   wheel->marker->GetDevice(&device);
   device->GetImmediateContext(&wheel->context);
@@ -76,9 +83,11 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
   ComPtr<ID3D11VertexShader> vertex_shader;
   ComPtr<ID3D11PixelShader> pixel_shader;
   ComPtr<ID3D11InputLayout> input;
+
   const D3D11_INPUT_ELEMENT_DESC layout[]{
       {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
       {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+
   if (FAILED(device->CreateDeferredContext(0, &recording)) ||
       FAILED(device->CreateVertexShader(vertex_code.data(), vertex_code.size(), nullptr, &vertex_shader)) ||
       FAILED(device->CreatePixelShader(pixel_code.data(), pixel_code.size(), nullptr, &pixel_shader)) ||
@@ -101,6 +110,7 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
   target_desc.MipLevels = target_desc.ArraySize = target_desc.SampleDesc.Count = 1;
   target_desc.Format = DXGI_FORMAT_R8G8B8A8_TYPELESS;
   target_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+
   auto depth_desc = target_desc;
   depth_desc.Format = DXGI_FORMAT_D32_FLOAT;
   depth_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
@@ -110,10 +120,12 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
   D3D11_RENDER_TARGET_VIEW_DESC color_desc{};
   color_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
   color_desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+
   D3D11_SHADER_RESOURCE_VIEW_DESC image_desc{};
   image_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
   image_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
   image_desc.Texture2D.MipLevels = 1;
+
   auto image_srgb_desc = image_desc;
   image_srgb_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
   if (FAILED(device->CreateTexture2D(&target_desc, nullptr, &target)) ||
@@ -128,14 +140,19 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
   raster_desc.FillMode = D3D11_FILL_SOLID;
   raster_desc.CullMode = D3D11_CULL_NONE;
   raster_desc.DepthClipEnable = TRUE;
+
   D3D11_BLEND_DESC blend_desc{};
-  blend_desc.RenderTarget[0] = {TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD,
+  blend_desc.RenderTarget[0] = {
+    TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD,
                                 D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD,
-                                D3D11_COLOR_WRITE_ENABLE_ALL};
+                                D3D11_COLOR_WRITE_ENABLE_ALL
+  };
+
   D3D11_SAMPLER_DESC sampler_desc{};
   sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
   sampler_desc.AddressU = sampler_desc.AddressV = sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
   sampler_desc.ComparisonFunc = D3D11_COMPARISON_NEVER;
+
   ComPtr<ID3D11RasterizerState> raster;
   ComPtr<ID3D11BlendState> blend;
   ComPtr<ID3D11SamplerState> sampler;
@@ -149,12 +166,14 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
   std::array<pungun_atlas::Address,39> addresses{};
   std::array<ComPtr<ID3D11Buffer>,39> offsets;
   ComPtr<ID3D11PixelShader> direct_body, direct_cell, direct_glow;
+
   for (std::size_t i = 0; i < textures.size(); ++i) {
     materials[i] = native_field<ID3D11ShaderResourceView *>(textures[i], 0x08);
     if (!materials[i])
       return false;
     pages[i]=pungun_atlas::lookup(materials[i],addresses[i]);
   }
+
   if (std::any_of(pages.begin(),pages.end(),[](auto &v){return v.Get()!=nullptr;})) {
     if(!pungun_atlas::pixelShader(device.Get(),"wheel-direct.cso",direct_body) ||
        !pungun_atlas::pixelShader(device.Get(),"wheel-cell.cso",direct_cell) ||
@@ -166,9 +185,11 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
       if(FAILED(device->CreateBuffer(&d,&data,&offsets[i])))return false;
     }
   }
+
   const D3D11_VIEWPORT viewport{0, 0, 1920, 1080, 0, 1};
   constexpr float transparent[4]{};
   constexpr UINT offset = 0;
+
   auto record_wheel_state = [&] {
     recording->IASetVertexBuffers(0, 1, vertex_buffer.GetAddressOf(), &stride, &offset);
     recording->IASetIndexBuffer(index_buffer.Get(), DXGI_FORMAT_R16_UINT, 0);
@@ -183,9 +204,11 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
     recording->OMSetRenderTargets(1, color_view.GetAddressOf(), depth_view.Get());
     recording->OMSetBlendState(blend.Get(), nullptr, ~0u);
   };
+
   ComPtr<ID3D11GeometryShader> spread_shader;
   ComPtr<ID3D11PixelShader> glow_shader;
   ComPtr<ID3D11DepthStencilState> glow_depth;
+
   auto record_glow = [&](const Draw &draw, ID3D11ShaderResourceView *art, ID3D11Buffer *brightness) {
     recording->GSSetShader(spread_shader.Get(), nullptr, 0);
     recording->PSSetShader(pages[draw.material]?direct_glow.Get():glow_shader.Get(), nullptr, 0);
@@ -196,6 +219,7 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
     recording->OMSetDepthStencilState(nullptr, 0);
     recording->GSSetShader(nullptr, nullptr, 0);
   };
+
   if (raised) {
     constexpr float acquired_brightness[4]{0.32f, 0.0f};
     const D3D11_BUFFER_DESC steady_desc{16, D3D11_USAGE_IMMUTABLE, D3D11_BIND_CONSTANT_BUFFER};
@@ -206,8 +230,12 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
     ComPtr<ID3D11PixelShader> cell_shader;
     D3D11_DEPTH_STENCIL_DESC glow_depth_desc{};
     glow_depth_desc.DepthFunc = D3D11_COMPARISON_ALWAYS;
-    glow_depth_desc.FrontFace = {D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP,
-                                 D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_ALWAYS};
+
+    glow_depth_desc.FrontFace = {
+      D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP,
+                                 D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_ALWAYS
+    };
+
     glow_depth_desc.BackFace = glow_depth_desc.FrontFace;
     if (FAILED(device->CreatePixelShader(cell_code.data(), cell_code.size(), nullptr,
                                          &cell_shader)) ||
@@ -219,6 +247,7 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
                                          nullptr, &glow_shader)) ||
         FAILED(device->CreateDepthStencilState(&glow_depth_desc, &glow_depth)))
       return false;
+
     for (std::size_t i = 0; i < wheel->cells.size(); ++i) {
       const auto &draw = draws[i + 7];
       auto record_cell = [&](ID3D11Buffer *brightness, ID3D11CommandList **commands) {
@@ -231,17 +260,21 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
         if(pages[m])recording->PSSetShaderResources(0,1,pages[m].GetAddressOf());
         else recording->PSSetShaderResources(0, 2, &materials[m]);
         recording->DrawIndexed(draw.count, draw.index, static_cast<INT>(draw.vertex));
+
         return recording->FinishCommandList(FALSE, commands);
       };
+
       if (FAILED(record_cell(steady_brightness.Get(), wheel->cells[i].GetAddressOf())) ||
           FAILED(record_cell(wheel->brightness.Get(), wheel->pulsing_cells[i].GetAddressOf())))
         return false;
     }
   }
+
   for (std::size_t selected = 0; selected < wheel->commands.size(); ++selected) {
     record_wheel_state();
     recording->ClearRenderTargetView(color_view.Get(), transparent);
     recording->ClearDepthStencilView(depth_view.Get(), D3D11_CLEAR_DEPTH, 1, 0);
+
     for (std::size_t i = 0; i < 7; ++i) {
       const auto &draw = draws[i];
       const auto material = i == 0 ? 0 : 2 * i - 1 + (i == selected + 1);
@@ -250,14 +283,18 @@ bool start_title_wheel(void *marker, std::span<void *const> textures,
         recording->PSSetConstantBuffers(4,1,offsets[material].GetAddressOf());
         recording->PSSetShaderResources(0,1,pages[material].GetAddressOf());
       }else recording->PSSetShaderResources(0, 1, &materials[material]);
+
       recording->DrawIndexed(draw.count, draw.index, static_cast<INT>(draw.vertex));
     }
+
     if (FAILED(recording->FinishCommandList(FALSE, &wheel->commands[selected])))
       return false;
   }
+
   wheel->recording = std::move(recording);
   if (!install_title_render_hooks(wheel->context.Get()))
     return false;
+
   title_wheel_output.store(std::move(wheel));
   return true;
 }
@@ -267,6 +304,7 @@ void update_title_wheel(ID3D11DeviceContext *context, TitleWheelOutput &wheel) {
   const auto highlights = wheel.highlights.load();
   const auto now = std::chrono::steady_clock::now();
   int position = 0;
+
   if (motion) {
     position = motion->start;
     if (motion->milliseconds) {
@@ -274,18 +312,23 @@ void update_title_wheel(ID3D11DeviceContext *context, TitleWheelOutput &wheel) {
           now - motion->started).count();
       position += static_cast<int>(motion->delta * (std::min)(1.0, elapsed / motion->milliseconds));
     }
+
     position = (position + 360000) % 360000;
   }
+
   const int equipped = highlights ? highlights->equipped : -1;
   if (position == wheel.displayed && highlights == wheel.displayed_highlights && equipped < 0)
     return;
+
   if (position != wheel.displayed) {
     const float angle = position * 0.000017453292519943295f;
     const float transform[4]{std::sin(angle), std::cos(angle), 0, 0};
     context->UpdateSubresource(wheel.transform.Get(), 0, nullptr, transform, 0, 0);
   }
+
   const int selected = (position + 30000) / 60000 % 6;
   auto &merged = wheel.merged[selected];
+
   auto execute_parts = [&](ID3D11DeviceContext *target, BOOL restore) {
     target->ExecuteCommandList(wheel.commands[selected].Get(), restore);
     if (highlights && wheel.brightness) {
@@ -293,15 +336,18 @@ void update_title_wheel(ID3D11DeviceContext *context, TitleWheelOutput &wheel) {
         if (static_cast<int>(i) != equipped && (highlights->acquired & (std::uint64_t{1} << i)))
           target->ExecuteCommandList(wheel.cells[i].Get(), restore);
       }
+
       if (equipped >= 0)
         target->ExecuteCommandList(wheel.pulsing_cells[equipped].Get(), restore);
     }
   };
+
   if (highlights && wheel.brightness) {
     if (highlights != wheel.displayed_highlights) {
       wheel.merged = {};
       wheel.merged_attempts = 0;
     }
+
     const unsigned selected_bit = 1u << selected;
     if (!(wheel.merged_attempts & selected_bit)) {
       execute_parts(wheel.recording.Get(), FALSE);
@@ -309,6 +355,7 @@ void update_title_wheel(ID3D11DeviceContext *context, TitleWheelOutput &wheel) {
         merged.Reset();
       wheel.merged_attempts |= selected_bit;
     }
+
     if (equipped >= 0) {
       const double elapsed = std::chrono::duration<double, std::milli>(now - highlights->started).count();
       constexpr double pulse_period_ms = 4000.0 / 3.0;
@@ -316,12 +363,14 @@ void update_title_wheel(ID3D11DeviceContext *context, TitleWheelOutput &wheel) {
       const double rise = (1.0 - std::cos(phase * 6.283185307179586)) * 0.5;
       const float pulse[4]{static_cast<float>(rise), 1.0f};
       D3D11_MAPPED_SUBRESOURCE brightness{};
+
       if (SUCCEEDED(context->Map(wheel.brightness.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &brightness))) {
         std::memcpy(brightness.pData, pulse, sizeof(pulse));
         context->Unmap(wheel.brightness.Get(), 0);
       }
     }
   }
+
   if (highlights && merged)
     context->ExecuteCommandList(merged.Get(), TRUE);
   else

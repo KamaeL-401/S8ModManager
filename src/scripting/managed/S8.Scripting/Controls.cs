@@ -74,7 +74,8 @@ public sealed class TextInputComponent : Component
 
     private void OnCompleted(InputResult result, string value) => Completed?.Invoke(result, value);
 
-    public void Show(string initial, int maximumCharacters, bool multiline = false) => owner!.EditText(initial, maximumCharacters, multiline);
+    public void Show(string initial, int maximumCharacters, bool multiline = false) =>
+        owner!.EditText(initial, maximumCharacters, multiline);
 
     public override void OnDisable()
     {

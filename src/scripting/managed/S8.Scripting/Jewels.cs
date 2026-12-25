@@ -36,16 +36,19 @@ public sealed class JewelCatalog
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(path));
         var catalog = new JewelCatalog();
+
         foreach (var item in document.RootElement.EnumerateArray())
         {
             ushort id = item.GetProperty("id").GetUInt16();
             ushort raw = item.GetProperty("rawId").GetUInt16();
             if (id is 0 or >= 512 || raw is 0 or >= 272)
                 throw new InvalidDataException("Invalid jewel definition or unlock-bit ID.");
+
             string name = item.GetProperty("name").GetString()
                 ?? throw new InvalidDataException("A jewel name is required.");
             catalog.definitions.Add(id, new JewelDefinition(id, raw, name));
         }
+
         return catalog;
     }
 }
@@ -148,6 +151,7 @@ public unsafe class JewelComponent : Component
                     state.Opened[byteIndex] &= (byte)~openedBit;
                     state.Forced[wordIndex] &= ~forcedBit;
                 }
+
                 commands.Add((definition.RawId, opened));
             }
 

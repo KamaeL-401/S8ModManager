@@ -78,7 +78,8 @@ public sealed class ChronicleBackground
 /// <summary>Music identified by the stock chronicle in which the cue is used.</summary>
 public sealed class ChronicleMusic
 {
-    private ChronicleMusic(ushort cue, string source, uint streamKey) => (Cue, Source, StreamKey) = (cue, source, streamKey);
+    private ChronicleMusic(ushort cue, string source, uint streamKey) => (Cue, Source, StreamKey) =
+        (cue, source, streamKey);
     internal ushort Cue { get; }
     public string Source { get; }
     /// <summary>Default Korean PK sound-bank entry, used by the offline preview.</summary>

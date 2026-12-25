@@ -1,6 +1,7 @@
 namespace S8.Soul;
 
 internal enum Direction : byte { Free, Advance, Guard, Develop, Intrigue, Recruit }
+
 internal enum Duty : byte
 {
     Auto, Unity, Disrupt, Research, March, Military, Scout,
@@ -32,9 +33,11 @@ internal sealed partial record MarchBloc
             Direction.Intrigue when kind>=CouncilKind.Discord => 1,
             _ => 0
         };
+
         if (policy!=0 && Working(Duty.Research)) policy*=2;
         if (kind==CouncilKind.March && Working(Duty.March) ||
-            kind is CouncilKind.Conscription or CouncilKind.Technology or CouncilKind.Technique && Working(Duty.Military))
+            kind is CouncilKind.Conscription or CouncilKind.Technology
+            or CouncilKind.Technique && Working(Duty.Military))
             policy++;
         return policy;
     }
@@ -53,6 +56,7 @@ internal sealed partial record MarchLedger
     {
         int index=Array.FindIndex(Blocs,b=>b.Leader==hero && hero!=0 && b.Force==force && b.Contest==null);
         if (index<0) return this;
+
         var bloc=Blocs[index];
         var board=bloc.Board ?? new AdvisoryBoard(hero,new ushort[4]);
         if (slot<0) board=board with { Policy=policy };
@@ -60,6 +64,7 @@ internal sealed partial record MarchLedger
         {
             if (officer==0 || board.Seats[slot]!=officer || work!=Duty.Auto && Assignment.Slot(work)!=slot)
                 return this;
+
             var jobs=board.Jobs?.ToArray() ?? new Assignment?[4];
             jobs[slot]=work==Duty.Auto ? null : new(work,skill);
             board=board with { Jobs=jobs };
@@ -67,6 +72,7 @@ internal sealed partial record MarchLedger
         }
         var updated=Blocs.ToArray();
         updated[index]=bloc with { Board=board };
+
         return this with { Blocs=updated };
     }
 }
@@ -77,6 +83,7 @@ internal sealed partial class SoulSession
     {
         var next=Politics.Direct(marchHero,force,officer,policy,work,slot,slot<0 ? 0 : OfficeSkill(officer,slot));
         if (ReferenceEquals(next,Politics)) return false;
+
         SavePolitics(next);
         return true;
     }

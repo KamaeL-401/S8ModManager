@@ -28,6 +28,7 @@ def describe(effect):
     percent = effect.get("percent", 0)
     troop = TROOP.get(effect.get("troop", "all"), "")
     side = SIDE.get(effect.get("side", "any"), "")
+
     return {
         "gold": f"도시 금 수입 {signed(percent)}%",
         "grain": f"도시 군량 수입 {signed(percent)}%",
@@ -55,9 +56,11 @@ def main(nodes_path, balance_path, output_path):
              "수치를 고치면 `python tools/scheme-title/write_technique_table.py` 로 다시 뽑는다.", "",
              f"노드 {len(nodes)}개. 효과는 세력 단위로 걸리며, 같은 종류는 더한 뒤 아래 한도에서 자른다.", "",
              "## 종류별 합계 한도", "", "| 종류 | 한도 |", "|---|---|"]
+
     for kind, limit in balance["limits"].items():
         unit = "" if kind == "publicOrder" else "%"
         lines.append(f"| {LIMIT_NAME.get(kind, kind)} | {signed(limit)}{unit} |")
+
     lines.append("")
     lines.append("출진 병종 편제 효과는 hid.dll 의 신병종(`bBattleUnit`)이 켜져 있을 때만 걸린다.")
     lines.append("")
@@ -73,12 +76,15 @@ def main(nodes_path, balance_path, output_path):
             continue
         lines += [f"## {CATEGORY[family]} ({len(group)}개)", "",
                   "| 단계 | 기법 | 효과 | 선행 기법 |", "|---|---|---|---|"]
+
         for node in group:
             effects = techniques.get(node["Key"], {}).get("effects", [])
             text = "<br>".join(describe(effect) for effect in effects) or "(효과 없음)"
             requires = ", ".join(names.get(key, key) for key in (node.get("Requires") or [])) or "—"
             lines.append(f"| {tier(node['Key'])} | {node['Name']} | {text} | {requires} |")
+
         lines.append("")
+
     missing = [node["Name"] for node in nodes if node["Key"] not in techniques]
     if missing:
         lines += ["## 효과 표에 없는 노드", "", ", ".join(missing), ""]

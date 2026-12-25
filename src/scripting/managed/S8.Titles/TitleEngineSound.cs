@@ -24,6 +24,7 @@ internal sealed class TitleEngineSound : IDisposable
     private const int SongCount = 35;
     // Game tracks lent to the mod: looping ones for the music, the game's only one-shot for the ceremony.
     private static readonly uint[] Looping = [0xE3BD67D4, 0xCC504A12], OneShot = [0xBA48E1CC];
+
     private static uint[]? HostsOf(int track) =>
         track is Music or Technique or Construction or Dream or Faction ? Looping : track == Ceremony ? OneShot : null;
     // Stopping a voice fades it out over a while. Borrowing the same stream again during the fade
@@ -66,12 +67,14 @@ internal sealed class TitleEngineSound : IDisposable
         string path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, StreamFile);
         uint[] table = new uint[(TableHead + (track + 1) * TableEntry) / 4];
         long length;
+
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             length = file.Length;
             if (length < GameStreamFileSize + table.Length * 4)
                 return null;
+
             file.Position = GameStreamFileSize;
             file.ReadExactly(MemoryMarshal.AsBytes(table.AsSpan()));
         }
@@ -79,10 +82,12 @@ internal sealed class TitleEngineSound : IDisposable
         {
             return null;
         }
+
         LastFailure = "곡 표";
         var hosts = HostsOf(track);
         if (table[0] != TableMagic || table[1] <= track || hosts is null)
             return null;
+
         uint offset = table[2 + track * 4], size = table[3 + track * 4];
         uint samples = table[4 + track * 4], loopStart = table[5 + track * 4];
         if (GameStreamFileSize + offset + size > length)
@@ -96,9 +101,11 @@ internal sealed class TitleEngineSound : IDisposable
             : [];
         long now = Environment.TickCount64;
         var free = hosts.Where(id => !busy.Contains(id)).ToArray();
-        uint host = free.FirstOrDefault(id => now - ReleasedAt.GetValueOrDefault(id, long.MinValue / 2) >= ReleaseFadeMilliseconds);
+        uint host = free.FirstOrDefault(id =>
+            now - ReleasedAt.GetValueOrDefault(id, long.MinValue / 2) >= ReleaseFadeMilliseconds);
         if (host == 0)
             host = free.MinBy(id => ReleasedAt.GetValueOrDefault(id, long.MinValue / 2));
+
         nint node = host == 0 ? 0 : FindStream(sound, host);
         if (node == 0)
             return null;
@@ -120,16 +127,20 @@ internal sealed class TitleEngineSound : IDisposable
         nint streamFile = holder == 0 ? 0 : Marshal.ReadIntPtr(holder + 8);
         if (streamFile == 0)
             return null;
+
         long handle = Marshal.ReadInt64(streamFile + 0x38);
         nint view = (nint)((handle >> 3) & ~0x1FL); // A handle is its view's address times 8 plus a counter.
         if (!IsWritable(view, 0x48) || Marshal.ReadInt64(view + 8) != handle ||
             Marshal.ReadInt64(view + 0x38) != StreamBase)
             return null;
-        LastFailure = $"파일 크기 {Marshal.ReadInt64(streamFile + 0x48)}/{Marshal.ReadInt64(view + 0x40)}/{length - StreamBase}";
+
+        LastFailure =
+            $"파일 크기 {Marshal.ReadInt64(streamFile + 0x48)}/{Marshal.ReadInt64(view + 0x40)}/{length - StreamBase}";
         long gameSize = GameStreamFileSize - StreamBase, size64 = length - StreamBase;
         long limit = Marshal.ReadInt64(streamFile + 0x48), viewSize = Marshal.ReadInt64(view + 0x40);
         if ((limit != gameSize && limit != size64) || (viewSize != gameSize && viewSize != size64))
             return null;
+
         Marshal.WriteInt64(view + 0x40, size64);
         Marshal.WriteInt64(streamFile + 0x48, size64);
 
@@ -142,22 +153,26 @@ internal sealed class TitleEngineSound : IDisposable
                 return null;
             GameFields[fields] = original;
         }
+
         Write(fields, [samples, loopStart, (uint)(GameStreamFileSize - StreamBase) + offset, size]);
 
         LastFailure = "재생 요청";
         nint request = Marshal.AllocHGlobal(0x80);
+
         try
         {
             Marshal.Copy(new byte[0x80], 0, request, 0x80);
             Marshal.WriteInt32(request, 0x62);
             Marshal.WriteInt32(request + 4, (int)host);
             Marshal.WriteInt32(request + 8, 1);
+
             // +0xC is the fade-in in seconds; the game copies its last request's (channel + 0x1C, 1567806),
             // which made the start of a track inaudible. The mod's tracks start at full volume.
             Marshal.WriteInt32(request + 0xC, 0);
             Marshal.WriteInt32(request + 0x10, BitConverter.SingleToInt32Bits(1));
             Marshal.WriteInt32(request + 0x14, Marshal.ReadInt32(channel + 0xDC));
             Marshal.WriteInt32(request + 0x28, Marshal.ReadInt32(channel + 0xBC));
+
             var play = Method<PlaySound>(sound, 0x3A8);
             if (play(sound, request, out int voice) == 0 && voice != 0)
             {
@@ -170,6 +185,7 @@ internal sealed class TitleEngineSound : IDisposable
         {
             Marshal.FreeHGlobal(request);
         }
+
         if (Borrows.GetValueOrDefault(fields) == 0)
             Write(fields, original);
         return null;
@@ -187,6 +203,7 @@ internal sealed class TitleEngineSound : IDisposable
         if (left <= 0)
             Write(fields, original);
         ReleasedAt[host] = Environment.TickCount64;
+
         return result;
     }
 
@@ -200,6 +217,7 @@ internal sealed class TitleEngineSound : IDisposable
                 return node;
             node = Marshal.ReadIntPtr(node + (key <= id ? 0x18 : 0x10));
         }
+
         return 0;
     }
 

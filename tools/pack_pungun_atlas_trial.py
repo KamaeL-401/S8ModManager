@@ -20,6 +20,7 @@ pack = ZipFile(mod / 'assets/pungun-textures.zip')
 lines = []
 groups = ['founding', 'scheme-title', 'scheme-card', 'technique-facility', 'lineage-acquired',
           'wheel-material', 'rim-source', 'rim-fallback', 'map']
+
 for group in groups:
     folder = root / ('wheel-rim' if group in groups[5:8] else '') / group
     if group == 'map':
@@ -29,6 +30,7 @@ for group in groups:
         body = (folder / 'distance.r8').read_bytes()
         index = (folder / 'indices.r16').read_bytes()
         tail = (folder / 'tail.r8').read_bytes()
+
         for r in m['levels']:
             s = r['size']
             if s >= 16:
@@ -38,12 +40,15 @@ for group in groups:
                                    for j in range(0,len(ids),s//16) for y in range(16) for v in ids[j:j+s//16])
             else:
                 rebuilt = tail[r['tailOffset']:r['tailOffset']+s*s]
+
             assert road[:s*s] == rebuilt
             road = road[s*s:]
+
         assert not road
         payload = body + index + tail
         (dest / 'map.bin').write_bytes(payload + bytes(-len(payload)%4))
         continue
+
     meta = json.loads((folder / 'regions.json').read_text())
     tiled = 'images' in meta
     if tiled:
@@ -59,6 +64,7 @@ for group in groups:
                     for x in range(0,w,t):
                         for row in range(y,y+t):
                             pixels.extend(raw[4*(row*w+x):4*(row*w+x+t)])
+
         base = len(pixels)
         pixels.extend((folder / 'indices.bin').read_bytes())
         (dest / (group+'.bin')).write_bytes(pixels)
@@ -67,13 +73,16 @@ for group in groups:
         names = meta['originalSizes']
         for name in meta['pages']:
             (dest / (name+'.bin')).write_bytes((folder / name).read_bytes()[56:])
+
     for name in names:
         key = ('reform-bloom/founding/' if group == 'founding' else 'assets/textures/')+name
         data = pack.read(key) if key in pack.namelist() else (mod / key).read_bytes()
-        source = Path('resources/founding-technique-cards' if group=='founding' else 'src/scripting/managed/S8.Titles/assets') / name
+        source = Path('resources/founding-technique-cards' if group=='founding'
+            else 'src/scripting/managed/S8.Titles/assets') / name
         assert data == source.read_bytes(), name
         (originals / name).write_bytes(data)
         w,h = 1<<(data[38]&15),1<<(data[38]>>4)
+
         if tiled:
             page = group
             pw = ph = 0
@@ -84,10 +93,12 @@ for group in groups:
             page, = {r['page'] for r in rects}
             pw,ph = meta['pages'][page]
             offset = 0
+
         row = [group,name,hashlib.sha256(data).hexdigest(),page,w,h,pw,ph,offset,len(rects)]
         for r in rects:
             row.extend(r['atlasXY']+r['sourceXY']+r['size'])
         lines.append(' '.join(map(str,row)))
+
 (dest / 'index.txt').write_text('\n'.join(lines)+'\n',encoding='ascii')
 print(len(lines),sum(p.stat().st_size for p in dest.glob('*.bin')))
 
@@ -99,10 +110,12 @@ sheets = defaultdict(list)
 records = []
 for page in ('wheel-material','rim-source','map'):
     (direct/(page+'.bin')).write_bytes((dest/(page+'.bin')).read_bytes())
+
 for line in lines:
     group, name, signature, page, w, h, pw, ph, offset, *_ = line.split()
     w,h = int(w),int(h)
     raw = (originals / name).read_bytes()[56:]
+
     if group in ('wheel-material','rim-source'):
         records.append([group,name,signature,page,w,h,0,0,offset,0])
     elif group in ('founding','rim-fallback') or (group=='scheme-title' and w==4096):
@@ -119,8 +132,11 @@ for line in lines:
         if group=='scheme-title':
             page = name.rsplit('-',1)[0]+'-small'
         sheets[page].append((group,name,signature,w,h,raw))
+
 for page,pool in pools.items():
     (direct/(page+'.bin')).write_bytes(b''.join(pool))
+
+
 def bc3_border(block_row, row):
     """압축 블록의 색과 투명도 표를 유지하고 지정한 한 줄을 네 번 복제한다."""
     border = bytearray(block_row)
@@ -129,6 +145,7 @@ def bc3_border(block_row, row):
         selectors = (alpha >> (12 * row)) & 0xfff
         border[pos+2:pos+8] = (selectors * 0x1001001001).to_bytes(6, 'little')
         border[pos+12:pos+16] = bytes([border[pos+12+row]]) * 4
+
     return border
 
 
@@ -138,18 +155,23 @@ for page,entries in sheets.items():
     height = sum(e[4] for e in entries) + 8 * (len(entries) - 1)
     y = 0
     body = bytearray()
+
     for j,(group,name,signature,w,h,raw) in enumerate(entries):
         assert w==width and len(raw)==w*h
         if j:
             body.extend(bc3_border(raw[:4*w], 0))
             y += 4
+
         records.append([group,name,signature,page,w,h,width,height,0,1,0,y,0,0,w,h])
         body.extend(raw)
         y+=h
+
         if j+1 < len(entries):
             body.extend(bc3_border(raw[-4*w:], 3))
             y += 4
+
     (direct/(page+'.bin')).write_bytes(body)
+
 (direct/'index.txt').write_text(''.join(' '.join(map(str,r))+'\n' for r in records),encoding='ascii')
 print(len(records),sum(p.stat().st_size for p in direct.glob('*.bin')))
 

@@ -16,9 +16,11 @@ struct CouncilCommand {
   std::atomic<int> slot{-1};
   std::atomic<void *> list{nullptr};
 };
+
 CouncilCommand council_commands[]{
     {2, MenuSurface::CouncilPlot}, {1, MenuSurface::CouncilMilitary}, {-1, MenuSurface::CouncilPolicy},
     {1, MenuSurface::CouncilCampaign}};
+
 CouncilCommand &council_policy = council_commands[2];
 // council_commands[3]: 「군사」 소분류의 두 번째 모드 칸(바람이 가는 길 「전역」). 기법 다음에 붙는다.
 // 외교 소분류는 원본 명령 9칸이 꽉 차 붙일 수 없다(12-09 게임에서 확인).
@@ -44,18 +46,22 @@ void append_council_command(std::byte *owner, CouncilCommand &command) {
   const int category = command.category.load(std::memory_order_acquire);
   if (category < 0)
     return;
+
   for (auto &item : menu_registrations)
     if (item.surface == command.surface)
       item.native_id = -1;
   auto *item = council_registration(command.surface);
   if (!item || !owner)
     return;
+
   auto *list = native_field<std::byte *>(owner, 0x210 + category * sizeof(void *));
   if (!list)
     return;
+
   const int count = native_field<int>(list, 0x264);
   if (count < 1 || count >= 9)
     return;
+
   void *button = native_field<void *>(list, 0x1D0 + count * sizeof(void *));
   if (!button)
     return;
@@ -67,6 +73,7 @@ void append_council_command(std::byte *owner, CouncilCommand &command) {
   if (const int mode = native_field<int>(owner, 0x3D4); mode >= 0 && mode < 2)
     if (auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460))
       table[(category + 6 + 7 * mode) * 9 + count] = 0xFFFF;
+
   // 원본 0x167E130 은 단추를 켜지(vf 0x110) 않는다. 원본 칸은 다른 곳에서 켜지므로 우리 칸만 직접 켠다.
   reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, !item->disabled);
   native_field<int>(list, 0x264) = count + 1;
@@ -85,6 +92,7 @@ struct CouncilButtonLock {
   std::array<std::uintptr_t, 0x80> methods{};
   bool disabled{};
 };
+
 std::array<CouncilButtonLock, std::size(council_commands)> council_button_locks{};
 // 야간 평정실에서 흐리게 둘 원본 칸(외교 대분류, 출진·모의 출진 소분류). 막는 일은 19D2A30 훅이 한다.
 std::array<CouncilButtonLock, 15> night_button_locks{};
@@ -95,9 +103,11 @@ constexpr unsigned council_issue(unsigned command) {
   if (command == 25) return 2u;
   return command >= 40 && command <= 44 ? 8u << (command - 40) : 0u;
 }
+
 constexpr unsigned council_issue(MenuSurface surface) {
   return surface == MenuSurface::CouncilMilitary ? 4u : surface == MenuSurface::CouncilPlot ? 256u : 0u;
 }
+
 unsigned soul_commands(unsigned request = 0) {
   if (auto module = GetModuleHandleW(L"S8.Pungun.Soul.dll"))
     if (auto query = reinterpret_cast<unsigned (*)(unsigned)>(GetProcAddress(module, "SoulCommandsV1")))
@@ -137,10 +147,12 @@ void lock_button(CouncilButtonLock &lock, void *button, bool disabled) {
         release_button_lock(other);
     lock.button = button;
     lock.original = native_field<const std::uintptr_t *>(button, 0);
+
     std::memcpy(lock.methods.data(), lock.original, sizeof(lock.methods));
     lock.methods[0x110 / 8] = reinterpret_cast<std::uintptr_t>(&set_council_button_enabled);
     native_field<const std::uintptr_t *>(button, 0) = lock.methods.data();
   }
+
   lock.disabled = disabled;
 }
 
@@ -156,6 +168,7 @@ void enable_night_council_locks(unsigned withheld) {
   auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460);
   const bool night = council_room && council_room->command_menu;
   const bool withdrawn = council_march_blocked();
+
   if ((night || withdrawn || withheld) && owner && table &&
       guarded_copy(&vtable, owner, sizeof(vtable)) && vtable == council_menu.vtable) {
     const int mode = native_field<int>(owner, 0x3D4);
@@ -165,6 +178,7 @@ void enable_night_council_locks(unsigned withheld) {
         reinterpret_cast<void (*)(void *, bool)>(night_button_locks[used - 1].original[0x110 / 8])(button, false);
       }
     };
+
     for (int category = 0; mode >= 0 && mode < 2 && category < 7; ++category) {
       if (night && table[0x50 / 2 + mode * 7 + category] == 3)
         lock(native_field<void *>(owner, 0x1D8 + category * sizeof(void *)));
@@ -177,6 +191,7 @@ void enable_night_council_locks(unsigned withheld) {
           lock(native_field<void *>(list, 0x1D0 + slot * sizeof(void *)));
     }
   }
+
   for (std::size_t index = used; index < night_button_locks.size(); ++index)
     release_button_lock(night_button_locks[index]);
 }
@@ -189,6 +204,7 @@ void enable_council_command(const CouncilCommand &command, unsigned withheld) {
   if (!item || !list || slot < 0 || !council_menu.owner || !guarded_copy(&vtable, council_menu.owner, sizeof(vtable)) ||
       vtable != council_menu.vtable)
     return;
+
   if (void *button = native_field<void *>(list, 0x1D0 + slot * sizeof(void *))) {
     const bool disabled = item->disabled || (withheld & council_issue(command.surface));
     lock_council_button(&command - council_commands, button, disabled);
@@ -201,6 +217,7 @@ void enable_council_policy_works() {
   auto *list = council_policy.list.load(std::memory_order_acquire);
   if (!list || council_policy.slot.load(std::memory_order_acquire) < 0)
     return;
+
   const auto allowed = council_policy_allowed.load(std::memory_order_acquire);
   for (std::size_t index = 0; index < std::size(council_policy_works); ++index)
     if (void *button = native_field<void *>(list, 0x1D0 + index * sizeof(void *)))
@@ -221,6 +238,7 @@ void enable_council_plot() {
 bool allow_night_council_sortie() {
   if (!council_room || !council_room->command_menu)
     return false;
+
   council_room->sortie_allowed = true;
   for (const auto &lock : night_button_locks) {
     std::uintptr_t current = 0;
@@ -228,6 +246,7 @@ bool allow_night_council_sortie() {
         current == reinterpret_cast<std::uintptr_t>(lock.methods.data()))
       reinterpret_cast<void (*)(void *, bool)>(lock.original[0x110 / 8])(lock.button, true);
   }
+
   enable_council_plot();
   return true;
 }
@@ -238,6 +257,7 @@ int council_policy_category(std::byte *owner) {
   auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460);
   if (mode < 0 || mode >= 2 || !table)
     return -1;
+
   for (int category = 0; category < 7; ++category)
     if (native_field<void *>(owner, 0x1D8 + category * sizeof(void *)) &&
         table[0x50 / 2 + mode * 7 + category] == council_policy_kind)
@@ -252,6 +272,7 @@ void refill_council_policy(std::byte *owner, int category) {
   auto *table = *reinterpret_cast<std::uint16_t **>(native_ui_module + 0x2E99460);
   if (!list || !table)
     return;
+
   const int had = native_field<int>(list, 0x264);
   std::uint32_t allowed = 0;
   for (int slot = 0; slot < had && slot < 9; ++slot)
@@ -262,6 +283,7 @@ void refill_council_policy(std::byte *owner, int category) {
     reinterpret_cast<void (*)(void *, unsigned, unsigned, std::uint16_t, unsigned)>(native_ui_module + 0x167E130)(
         owner, static_cast<unsigned>(category), static_cast<unsigned>(index), council_policy_works[index],
         static_cast<unsigned>(mode));
+
   native_field<int>(list, 0x264) = static_cast<int>(std::size(council_policy_works));
   council_policy_allowed.store(allowed, std::memory_order_release);
 }
@@ -271,6 +293,7 @@ void native_council_fill(void *owner) {
   council_menu = {static_cast<std::byte *>(owner), owner ? native_field<std::uintptr_t>(owner, 0) : 0, false};
   auto *layout = static_cast<std::byte *>(owner);
   council_policy.category.store(-1, std::memory_order_release);
+
   // 방침과 추가 명령은 한 번 갱신한 등록 목록을 공유한다. 실패해도 이전 단추 잠금은 정리한다.
   if (layout && std::any_of(std::begin(council_commands), std::end(council_commands),
                             [](const auto &command) { return council_registration(command.surface) != nullptr; }) &&
@@ -281,6 +304,7 @@ void native_council_fill(void *owner) {
       refill_council_policy(layout, category);
       council_policy.category.store(category, std::memory_order_release);
     }
+
   for (auto &command : council_commands)
     append_council_command(layout, command);
   enable_council_policy_works();
@@ -294,13 +318,16 @@ bool native_council_permit(char rank, std::uint16_t kind, int mode) {
 }
 
 thread_local bool dispatching_council_command = false;
+
 void *current_council_command_layout() {
   if (dispatching_council_command)
     return council_menu.owner;
+
   std::uintptr_t vtable = 0;
   if (dispatching_council_ready && council_menu.owner &&
       guarded_copy(&vtable, council_menu.owner, sizeof(vtable)) && vtable == council_menu.vtable)
     return council_menu.owner;
+
   return nullptr;
 }
 
@@ -319,17 +346,20 @@ void native_council_decide(void *functor, unsigned *slot, unsigned *mode) {
         if (command.category.load() == category && command.slot.load() == static_cast<int>(*slot))
           if (auto *item = council_registration(command.surface); item && !item->disabled)
             bit = council_issue(command.surface);
+
     // 원작 명령은 간언 여부와 관계없이 승인 후 실행 직전에만 표결한다.
     bool deferred = false;
     if (bit && id != 0xFFFF && !(soul_commands() & (bit << 16))) {
       if (auto module = GetModuleHandleW(L"S8.Pungun.Soul.dll"))
-        if (auto prepare = reinterpret_cast<void (*)(unsigned, void (*)())>(GetProcAddress(module, "SoulPrepareOrderV2"))) {
+        if (auto prepare =
+          reinterpret_cast<void (*)(unsigned, void (*)())>(GetProcAddress(module, "SoulPrepareOrderV2"))) {
           prepare(bit, [] {
             std::uint64_t epoch;
             {
               std::lock_guard lock(native_ui_mutex);
               epoch = game_publication.epoch;
             }
+
             const bool screen = std::exchange(dispatching_ready_screen, true);
             dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(PlayerReadyPlace::CouncilMenu), epoch);
             dispatching_ready_screen = screen;
@@ -337,20 +367,24 @@ void native_council_decide(void *functor, unsigned *slot, unsigned *mode) {
           deferred = true;
         }
     }
+
     if (bit && !deferred && (soul_commands(bit) & (bit | (bit << 16)))) {
       if (auto *list = native_field<void *>(council_menu.owner, 0x210 + category * sizeof(void *))) {
         reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(list, 0)[0x120 / 8])(list, true);
         native_field<std::uint8_t>(list, 0x1C8) = 1;
       }
+
       screen_ready_requested.store(true, std::memory_order_release);
       return;
     }
   }
+
   // 권한 없는 방침 명령은 꺼 두었지만, 눌림이 와도 실행하지 않는다.
   if (const int policy = council_policy.category.load(std::memory_order_acquire);
       policy >= 0 && slot && *slot < std::size(council_policy_works) && native_field<int>(functor, 0x10) == policy &&
       !(council_policy_allowed.load(std::memory_order_acquire) >> *slot & 1))
     return;
+
   for (const auto &command : council_commands) {
     const int ours = command.slot.load(std::memory_order_acquire);
     if (ours >= 0 && slot && static_cast<int>(*slot) == ours && state && !native_field<std::uint8_t>(state, 0x1F0) &&
@@ -367,18 +401,22 @@ void native_council_decide(void *functor, unsigned *slot, unsigned *mode) {
       } else {
         handled = dispatch_menu_action(command.surface, ours);
       }
+
       dispatching_council_command = false;
       if (!handled)
         break;
+
       // 단추를 누르면 원본이 줄을 닫는다(입력 받기 vf 0x120 끔, +0x1C8 열림 표시 0). 원래 명령은 화면이
       // 넘어갔다 돌아오며 다시 열리지만 우리 칸은 화면을 넘기지 않으므로, 대분류를 열 때(0x167D010)처럼 직접 연다.
       if (auto *list = static_cast<std::byte *>(command.list.load(std::memory_order_acquire))) {
         reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(list, 0)[0x120 / 8])(list, true);
         native_field<std::uint8_t>(list, 0x1C8) = 1;
       }
+
       return;
     }
   }
+
   reinterpret_cast<void (*)(void *, unsigned *, unsigned *)>(council_decide_hook.original)(functor, slot, mode);
 }
 
@@ -393,6 +431,7 @@ const wchar_t *native_council_describe(void *functor, const int *category, const
     if (table && table[(*category + 6 + 7 * *mode) * 9 + *slot] == 0x16)
       return L"이번 평정에서는 장수들의 간언을 받아들여 출진을 보류했습니다.";
   }
+
   for (const auto &command : council_commands) {
     const auto *item = council_registration(command.surface);
     if (category && slot && command.list.load(std::memory_order_acquire) &&
@@ -400,6 +439,7 @@ const wchar_t *native_council_describe(void *functor, const int *category, const
         *slot == command.slot.load(std::memory_order_acquire) && item && !item->reason.empty())
       return item->reason.c_str();
   }
+
   return reinterpret_cast<const wchar_t *(*)(void *, const int *, const int *, const int *, void *)>(
       council_describe_hook.original)(functor, category, slot, mode, button);
 }
@@ -410,6 +450,7 @@ void install_council_plot_menu(std::uintptr_t module) {
       {0x621220, {reinterpret_cast<void *>(&native_council_decide), &council_decide_hook}},
       {0x1D09D70, {reinterpret_cast<void *>(&native_council_permit), &council_permit_hook}},
       {0x61FB70, {reinterpret_cast<void *>(&native_council_describe), &council_describe_hook}}};
+
   for (const auto &[rva, binding] : bindings)
     if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + rva), binding.first)) {
       *binding.second = *hook;

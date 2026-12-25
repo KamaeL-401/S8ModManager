@@ -25,7 +25,9 @@ public enum DialogKind
 }
 
 // Tab: the form tab that shows this row (see DialogComponent.Show tabs).
-public readonly record struct UiRow(int Action, string Label, string Text, int Height = 64, bool Enabled = true, int Tab = 0);
+public readonly record struct UiRow(int Action, string Label, string Text, int Height = 64, bool Enabled = true,
+    int Tab = 0);
+
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct NativeRow
 {
@@ -80,6 +82,7 @@ public sealed class UiScene : IDisposable
             return false;
         if (!owners.TryGetValue(owner, out var entry) || !ReferenceEquals(entry.Mod, mod))
             return false;
+
         entry.Scene.Dispatch(kind, owner, value);
         return true;
     }
@@ -101,6 +104,7 @@ public sealed class UiScene : IDisposable
         dialog.Owner = owner;
         dialogs.Add(dialog.Owner, dialog);
         owners.Add(dialog.Owner, (this, Dispatching));
+
         return dialog;
     }
 
@@ -124,6 +128,7 @@ public sealed class UiScene : IDisposable
     {
         if (!dialogs.Remove(owner, out var dialog))
             return;
+
         owners.Remove(owner);
         objects.Remove(dialog.GameObject);
         dialog.GameObject.Dispose();
@@ -151,6 +156,7 @@ public sealed unsafe class DialogComponent : Component
     public bool ViewOnly { get; set; }
     public bool OrderColumns { get; set; }
     public bool DateColumns { get; set; }
+
     internal void CancelOwnedPage() => Native.Call(Operation.CloseDialog, (ulong)Owner, -1);
 
     public int Owner { get; internal set; }
@@ -192,7 +198,8 @@ public sealed unsafe class DialogComponent : Component
             throw new ArgumentException("Disabled rows require a form dialog.", nameof(rows));
         if (tabs != null && (kind != DialogKind.Form || tabs.Count is < 2 or > 8 ||
                              rows.Any(row => row.Action is < 0 or >= 64 || row.Tab < 0 || row.Tab >= tabs.Count)))
-            throw new ArgumentException("Tabs need a form dialog, 2..8 tabs and rows with actions 0..63 on an existing tab.", nameof(tabs));
+            throw new ArgumentException(
+                "Tabs need a form dialog, 2..8 tabs and rows with actions 0..63 on an existing tab.", nameof(tabs));
         if (tabs == null && rows.Any(row => row.Tab != 0))
             throw new ArgumentException("Row tabs require dialog tabs.", nameof(rows));
 
@@ -208,6 +215,7 @@ public sealed unsafe class DialogComponent : Component
 
                 allocations.Add(label);
                 allocations.Add(text);
+
                 nativeRows[i] = new NativeRow
                 {
                     Action = rows[i].Action,
@@ -233,7 +241,9 @@ public sealed unsafe class DialogComponent : Component
                     Count = rows.Count,
                     // A List of 비책 and 설명, narrower and moved right: room for a picture on its left. Without
                     // the stock column its rows carry two cells, 기간 and 설명.
-                    Padding = OwnedByEvent ? OwnedEventPage : ViewOnly && kind == DialogKind.List ? ViewOnlyPage | (DateColumns ? 4 : 0) : OrderColumns && kind == DialogKind.List ? 3 : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
+                    Padding = OwnedByEvent ? OwnedEventPage : ViewOnly && kind == DialogKind.List
+                        ? ViewOnlyPage | (DateColumns ? 4 : 0) : OrderColumns && kind == DialogKind.List ? 3
+                        : cardColumns && kind == DialogKind.List ? (stockColumn ? 1 : 2) : 0,
                     Selection = selected,
                     SelectionCount = selection.Length
                 };
@@ -284,11 +294,14 @@ public sealed unsafe class DialogComponent : Component
         if (candidates.Count is 0 or > 1000)
             throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
         ushort[] ids = candidates.ToArray();
+
         fixed (ushort* idPointer = ids)
         fixed (char* captionPointer = caption)
         {
-            OfficerChoiceSpec spec = new() { Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer };
-            long result = Native.Call(Operation.ChooseOfficer, argument: 1, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
+            OfficerChoiceSpec spec =
+                new() { Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer };
+            long result =
+                Native.Call(Operation.ChooseOfficer, argument: 1, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
             return result >= 0 ? (int)result - 1 : null;
         }
     }
@@ -314,11 +327,17 @@ public sealed unsafe class DialogComponent : Component
         if (candidates.Count is 0 or > 1000)
             throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
         ushort[] ids = candidates.ToArray();
+
         fixed (ushort* idPointer = ids)
         fixed (char* captionPointer = caption)
         {
-            OfficerChoiceSpec spec = new() { Owner = Owner, Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer };
-            long status = Native.Call(Operation.ChooseOfficer, argument: abilityTabOnly ? 2 : 0, data: &spec, bytes: (uint)sizeof(OfficerChoiceSpec));
+            OfficerChoiceSpec spec =
+                new() { Owner = Owner, Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer,
+                    Caption = captionPointer };
+
+            long status =
+                Native.Call(Operation.ChooseOfficer, argument: abilityTabOnly ? 2 : 0, data: &spec,
+                    bytes: (uint)sizeof(OfficerChoiceSpec));
             if (status != 0)
                 throw new InvalidOperationException($"The officer list could not open ({status}).");
         }
@@ -353,8 +372,10 @@ public sealed unsafe class DialogComponent : Component
             throw new ArgumentException("1..1000 candidates are required.", nameof(candidates));
         if (stances.Count != candidates.Count || reasons.Count != candidates.Count)
             throw new ArgumentException("One stance and one reason are required per candidate.");
+
         ushort[] ids = candidates.ToArray();
         var handles = new List<GCHandle>();
+
         try
         {
             IntPtr Pin(string text)
@@ -363,8 +384,10 @@ public sealed unsafe class DialogComponent : Component
                 handles.Add(handle);
                 return handle.AddrOfPinnedObject();
             }
+
             IntPtr[] stancePointers = stances.Select(Pin).ToArray();
             IntPtr[] reasonPointers = reasons.Select(Pin).ToArray();
+
             fixed (ushort* idPointer = ids)
             fixed (char* captionPointer = caption)
             fixed (IntPtr* stancePointer = stancePointers)
@@ -372,11 +395,15 @@ public sealed unsafe class DialogComponent : Component
             {
                 OfficerOpinionSpec spec = new()
                 {
-                    Choice = new() { Owner = Owner, Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer, Caption = captionPointer },
+                    Choice = new() { Owner = Owner, Viewer = viewer, Count = (ushort)ids.Length, Ids = idPointer,
+                        Caption = captionPointer },
                     Stances = (char**)stancePointer,
                     Reasons = (char**)reasonPointer,
                 };
-                long status = Native.Call(Operation.ChooseOfficer, argument: mode, data: &spec, bytes: (uint)sizeof(OfficerOpinionSpec));
+
+                long status =
+                    Native.Call(Operation.ChooseOfficer, argument: mode, data: &spec,
+                        bytes: (uint)sizeof(OfficerOpinionSpec));
                 if (status != 0)
                     throw new InvalidOperationException($"The officer opinion list could not open ({status}).");
             }
@@ -562,9 +589,11 @@ public static unsafe class UiArchive
         ReadOnlySpan<byte> records = File.ReadAllBytes(index);
         if (records.Length < 32 || !records[..8].SequenceEqual("_DRK0000"u8))
             return [];
+
         uint start = BinaryPrimitives.ReadUInt32LittleEndian(records[8..]);
         if (start < 32 || start > records.Length)
             return [];
+
         records = records[(int)start..];
 
         while (records.Length >= 48 && records[..8].SequenceEqual("IDRK0000"u8))
@@ -572,30 +601,38 @@ public static unsafe class UiArchive
             ulong length = BinaryPrimitives.ReadUInt64LittleEndian(records[8..]);
             if (length < 48 || length > (ulong)records.Length)
                 return [];
+
             if (BinaryPrimitives.ReadUInt32LittleEndian(records[36..]) != textureKey)
             {
                 int alignedLength = ((int)length + 3) & ~3;
                 if (alignedLength > records.Length)
                     return [];
+
                 records = records[alignedLength..];
                 continue;
             }
+
             if (length < 61 || BinaryPrimitives.ReadUInt64LittleEndian(records[16..]) != 13 ||
                 BinaryPrimitives.ReadUInt32LittleEndian(records[40..]) != 0xafbec60c)
                 return [];
+
             var location = records[..(int)length][^13..];
             if (location[0] != 1 || location[1] != 4)
                 return [];
+
             int archiveId = location[10] | location[11] << 8 | location[12] << 16;
             uint offset = BinaryPrimitives.ReadUInt32LittleEndian(location[2..]);
             ReadOnlySpan<byte> archives = File.ReadAllBytes(locations);
+
             for (; archives.Length >= 8; archives = archives[8..])
             {
                 if (BinaryPrimitives.ReadUInt16LittleEndian(archives) == archiveId)
                     return ReadResource(BinaryPrimitives.ReadUInt32LittleEndian(archives[4..]), offset);
             }
+
             return [];
         }
+
         return [];
     }
 
@@ -604,6 +641,7 @@ public static unsafe class UiArchive
         int size = checked((int)Native.Call(Operation.ReadArchiveResource, archiveHash, recordOffset));
         if (size == 0)
             return [];
+
         byte[] data = new byte[size];
         fixed (byte* buffer = data)
             Native.Call(Operation.ReadArchiveResource, archiveHash, recordOffset, buffer, (uint)size);

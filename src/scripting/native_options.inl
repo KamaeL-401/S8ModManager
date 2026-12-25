@@ -46,6 +46,7 @@ struct NativeVector {
 bool is_title_options_screen(void *screen) {
   if (!screen || native_field<std::uintptr_t>(screen, 0) != native_ui_module + options_screen_vtable)
     return false;
+
   const auto *map = native_field<const std::int32_t *>(screen, 0x280);
   const auto *map_end = native_field<const std::int32_t *>(screen, 0x288);
   return map && map_end - map == options_game_tabs && map[0] == options_title_first_page;
@@ -77,11 +78,13 @@ std::uintptr_t options_set_tabs(void *group, std::uintptr_t x, std::uintptr_t y,
       return original(group, x, y, owner, labels, count, a7, a8);
     }
   }
+
   if (reinterpret_cast<std::uintptr_t>(labels) != native_ui_module + options_tab_labels ||
       static_cast<std::uint32_t>(count) != options_game_tabs || !is_title_options_screen(owner)) {
     labels = work_tab_labels(owner, labels, count); // the work-support screen adds its own tab
     return original(group, x, y, owner, labels, count, a7, a8);
   }
+
   if (!ensure_application(true) || option_tab_order.empty())
     return original(group, x, y, owner, labels, count, a7, a8);
 
@@ -89,6 +92,7 @@ std::uintptr_t options_set_tabs(void *group, std::uintptr_t x, std::uintptr_t y,
   std::copy_n(labels, options_game_tabs, option_tab_labels.begin());
   for (std::size_t i = 0; i < option_tab_order.size(); ++i)
     option_tab_labels[options_game_tabs + i] = option_tab_order[i]->label.c_str();
+
   return original(group, x, y, owner, option_tab_labels.data(), options_game_tabs + option_tab_order.size(), a7, a8);
 }
 
@@ -101,6 +105,7 @@ void options_tab_changed(void *screen, void *group) {
     original(screen, group);
     return;
   }
+
   option_tab = option_tab_order[static_cast<std::size_t>(extra)];
 
   alignas(16) static std::array<std::byte, 0x100> borrowed_group{};
@@ -139,6 +144,7 @@ void options_row_event(void *row, void *event) {
   reinterpret_cast<void (*)(void *, void *)>(options_row_event_hook.original)(row, event);
   if (!event || !option_tab)
     return;
+
   const int kind = native_field<std::int32_t>(event, 0x88);
   auto *state = option_row(native_field<const std::int32_t *>(row, 0x218));
   if ((kind != 5 && kind != 6) || !state)
@@ -149,11 +155,14 @@ void options_row_event(void *row, void *event) {
   const int index = native_field<std::int32_t>(row, 0x200);
   if (!values || index < 0 || index >= values_end - values)
     return;
+
   const int value = values[index];
   if (value < 0 || value >= static_cast<int>(state->choices.size()) || value == state->current)
     return;
+
   state->current = value;
   dispatch_mod_event(Event::OptionChanged, option_tab->owner, (state->action << 16) | value);
+
   // A mod switched on or off runs from now: a load event initializes newly
   // started mods and lets the tab's owner refresh its rows.
   if (take_mod_selection_change())
@@ -169,6 +178,7 @@ void options_describe(void *screen) {
     void **rows = native_field<void **>(list, 0x1E0);
     const int count = native_field<std::int32_t>(list, 0x1F4);
     const auto hovered = reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1B39C90);
+
     for (int i = 0; rows && i < count; ++i) {
       if (!rows[i] || !hovered(rows[i]))
         continue;
@@ -177,6 +187,7 @@ void options_describe(void *screen) {
       break;
     }
   }
+
   reinterpret_cast<void (*)(void *)>(options_describe_hook.original)(screen);
   option_description = nullptr;
 }
@@ -204,8 +215,10 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
     std::erase_if(option_tab_order, [&](const auto *tab) { return tab->owner == static_cast<int>(target); });
     if (option_tab && option_tab->owner == static_cast<int>(target))
       option_tab = nullptr;
+
     return std::nullopt; // menus and window rows release their own registrations too
   }
+
   if (operation != Operation::SetOptionsTab)
     return std::nullopt;
   if (!data || bytes != sizeof(OptionsTab))
@@ -215,8 +228,10 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
   const auto text = [](const wchar_t *value, std::size_t limit) {
     return value && wcsnlen_s(value, limit) < limit;
   };
+
   if (spec.owner <= 0 || spec.count < 1 || !spec.rows || !text(spec.label,32))
     return refuse_options_tab();
+
   const bool editor = std::wstring_view(spec.label)==L"@s8.editors";
   if (spec.count > (editor ? 5300 : 64) ||
       (script_callback_event != Event::Configure && script_callback_event != Event::Open &&
@@ -226,6 +241,7 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
   auto tab = std::make_unique<OptionsTabState>();
   tab->owner = spec.owner;
   tab->label = spec.label;
+
   for (int i = 0; i < spec.count; ++i) {
     const auto &row = spec.rows[i];
     if (row.action < 0 || row.action > 0x7FFF || !text(row.label, 64) || !text(row.description, 1024) ||
@@ -233,6 +249,7 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
         row.current >= row.choice_count ||
         std::ranges::any_of(tab->rows, [&](const auto &other) { return other.action == row.action; }))
       return refuse_options_tab();
+
     OptionRowState state{row.action, row.current, row.label, row.description};
     for (int choice = 0; choice < row.choice_count; ++choice) {
       if (!text(row.choices[choice], 32))
@@ -240,15 +257,18 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
       state.choices.emplace_back(row.choices[choice]);
       state.choice_values.push_back(choice);
     }
+
     for (const auto &choice : state.choices)
       state.choice_texts.push_back(choice.c_str());
     tab->rows.push_back(std::move(state));
     tab->entries.push_back({option_id_base + i, -1});
   }
+
   if (editor) {
     editor_rows = std::move(tab);
     return 0;
   }
+
   // A registration again by the same owner takes the same place in the tab row;
   // while that tab is on screen the new rows take over at once.
   const auto place = std::ranges::find_if(option_tab_order,
@@ -262,6 +282,7 @@ std::optional<std::int64_t> invoke_options_service(Operation operation, std::uin
       return refuse_options_tab();
     option_tab_order.push_back(tab.get());
   }
+
   option_tabs.push_back(std::move(tab));
   return 0;
 }

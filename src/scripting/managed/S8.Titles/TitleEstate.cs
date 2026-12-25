@@ -12,6 +12,7 @@ public sealed partial class TitleMod
     private ulong estateSession;
     private ushort estateOwner, estateCity;
     private readonly Dictionary<string, int> estateImages = [];
+
     private readonly List<(int Id, EstateLayer Layer)> estateNodes = [];
     private int estateFocus, estateAction;
     private bool estateTour;
@@ -44,6 +45,7 @@ public sealed partial class TitleMod
         var estates = ReadEstates();
         int month = change.Current.Year * 12 + change.Current.Month;
         bool changed = false;
+
         foreach (var (owner, state) in estates.ToArray())
         {
             if (state.Work is null || state.Work.FinishMonth > month)
@@ -51,6 +53,7 @@ public sealed partial class TitleMod
             estates[owner] = state.At(month);
             changed = true;
         }
+
         if (changed)
             World.SaveData.Set(EstateKey, estates);
         if (estateCanvas is { } view && estateList is null && EstateCurrent())
@@ -83,6 +86,7 @@ public sealed partial class TitleMod
         var view = new GameCanvas();
         view.OpenHidden();
         estateCanvas = view;
+
         bool ready = false;
         try
         {
@@ -90,11 +94,13 @@ public sealed partial class TitleMod
             estateFocus = estateAction = 0;
             estateTour = false;
             RefreshEstate(view, state);
+
             for (int i = 0; i < 5; i++)
             {
                 var (x, y, w, h) = EstateScene.Bounds(i);
                 view.HitArea(x, y, w, h, EstateScene.Lot + i);
             }
+
             view.HitArea(60, 958, 230, 76, EstateScene.Back);
             view.HitArea(845, 978, 230, 76, EstateScene.Tour);
             view.RevealWithFade();
@@ -138,11 +144,13 @@ public sealed partial class TitleMod
                     }
                     else
                         Recenter(view, id, layer.Value, layer.X, layer.Y, layer.Font);
+
                     if (old.Visible != layer.Visible)
                         view.SetVisible(id, layer.Visible);
                     estateNodes[i] = (id, layer);
                 }
             }
+
             i++;
         }
     }
@@ -161,15 +169,18 @@ public sealed partial class TitleMod
         var list = scene.Create("EstateList");
         int selected = -1;
         list.Selected = row => selected = row;
+
         list.Closing = (accepted, _) =>
         {
             if (scene != estateList)
                 return;
+
             scene.Dispose();
             estateList = null;
             if (accepted && selected >= 0 && selected < plans.Length && estateCanvas == view && EstateCurrent())
                 StartEstate(view, plans[selected]);
         };
+
         try
         {
             list.Show(DialogKind.List, slot == 0 ? "본채 관리" : $"별채 {slot} 건설",
@@ -190,11 +201,13 @@ public sealed partial class TitleMod
         var state = EstateOf(all);
         var funds = World.GetPlayer().Resources;
         uint before = funds.Money;
+
         if (state.City != estateCity || Estate.Start(state, plan, CurrentMonthIndex, before) is not { } next)
         {
             RefreshEstate(view, state, before < plan.Gold ? "소지금이 부족합니다." : "공사 조건이 바뀌었습니다.");
             return;
         }
+
         bool staged = false;
         try
         {
@@ -210,6 +223,7 @@ public sealed partial class TitleMod
             if (!staged)
                 funds.SetMoney(before);
         }
+
         RefreshEstate(view, staged ? next : state, staged ? null : "공사를 시작하지 못했습니다.");
     }
 
@@ -252,6 +266,7 @@ public sealed partial class TitleMod
                 ShowEstateList(view, slot);
             }
         }
+
         return true;
     }
 
@@ -263,6 +278,7 @@ public sealed partial class TitleMod
         estateList = null;
         estateImages.Clear();
         estateNodes.Clear();
+
         if (!alreadyClosed && view is not null)
         {
             view.SetGlobalBarHidden(false);

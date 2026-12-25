@@ -30,6 +30,7 @@ internal sealed partial class SoulSession
             var item = list[i];
             if (kind.HasValue && item.Kind != kind) continue;
             if (counterpart.HasValue && (item.Officer == officer ? item.Other : item.Officer) != counterpart) continue;
+
             yield return item;
         }
     }
@@ -41,10 +42,12 @@ internal sealed partial class SoulSession
             if (!index.TryGetValue(id, out var list)) index[id] = list = [];
             list.Add(entry);
         }
+
         Add(byActor, item.Officer, item);
         Add(byParticipant, item.Officer, item);
         if (item.Other != 0 && item.Other != item.Officer) Add(byParticipant, item.Other, item);
         lastSequence = item.Sequence;
+
         return RememberReaction(item);
     }
 
@@ -56,6 +59,7 @@ internal sealed partial class SoulSession
         {
             writer.Write((byte)2);
             int previous = 0;
+
             foreach (var item in items)
             {
                 writer.Write7BitEncodedInt(item.Sequence - previous);
@@ -69,8 +73,10 @@ internal sealed partial class SoulSession
                 writer.Write(item.Outcome);
                 writer.Write(item.Text);
             }
+
             writer.Write7BitEncodedInt(0);
         }
+
         return output.ToArray();
     }
 
@@ -87,6 +93,7 @@ internal sealed partial class SoulSession
                 IndexMemory(new(row.Year, row.Month, row.Officer, row.Text, MemoryKind.Legacy,
                     "Legacy", Outcome: "Unknown", Sequence: lastSequence + 1));
             }
+
             return byActor.ToDictionary(pair => pair.Key, pair => Pack(pair.Value));
         }
 
@@ -95,9 +102,11 @@ internal sealed partial class SoulSession
         {
             if (actor is 0 or ushort.MaxValue || packed is null)
                 throw new InvalidDataException("장수별 기억 자료가 올바르지 않습니다.");
+
             using var reader = new BinaryReader(new ZLibStream(new MemoryStream(packed), CompressionMode.Decompress));
             var version = reader.ReadByte();
             if (version is not (1 or 2)) throw new InvalidDataException("지원하지 않는 기억 저장 형식입니다.");
+
             int sequence = 0;
             while (reader.Read7BitEncodedInt() is int delta && delta != 0)
             {
@@ -108,19 +117,23 @@ internal sealed partial class SoulSession
                 var band = version == 1 ? (sbyte)0 : reader.ReadSByte();
                 if (delta < 0 || month > 12 || !Enum.IsDefined(kind) || other == ushort.MaxValue || band is < -1 or > 1)
                     throw new InvalidDataException("사건 기억의 저장값이 올바르지 않습니다.");
+
                 sequence = checked(sequence + delta);
                 var source = reader.ReadString();
                 var outcome = reader.ReadString();
                 all.Add(new(year, month, actor, reader.ReadString(), kind, source, other, outcome, sequence, band));
             }
+
             if (reader.BaseStream.ReadByte() != -1)
                 throw new InvalidDataException("기억 자료에 불필요한 값이 남아 있습니다.");
         }
+
         foreach (var item in all.OrderBy(e => e.Sequence))
         {
             if (item.Sequence != lastSequence + 1) throw new InvalidDataException("사건 순번이 이어지지 않습니다.");
             IndexMemory(item);
         }
+
         return saved.MemoryArchive;
     }
 
@@ -134,15 +147,20 @@ internal sealed partial class SoulSession
             // 은혜를 입거나 피해를 본 당사자의 사건 당시 의리만 보존한다.
             bool affected = item.Other != 0 && item.Other != item.Officer &&
                 item.Kind is MemoryKind.Rescue or MemoryKind.Release or MemoryKind.Betrayal or MemoryKind.Grudge;
+
             additions[i] = item with
             {
                 Sequence = checked(lastSequence + i + 1),
                 HonorBand = affected ? (sbyte)CouncilSeat.HonorBand(Honor(item.Other)) : (sbyte)0
             };
         }
+
         foreach (var group in additions.GroupBy(e => e.Officer))
-            archive[group.Key] = Pack(byActor.TryGetValue(group.Key, out var previous) ? previous.Concat(group) : group);
-        var rows = additions.Where(e => e.Kind != MemoryKind.Grudge).Select(e => new MemoryEntry(e.Year, e.Month, e.Officer, e.Text));
+            archive[group.Key] =
+            Pack(byActor.TryGetValue(group.Key, out var previous) ? previous.Concat(group) : group);
+        var rows = additions.Where(e => e.Kind != MemoryKind.Grudge)
+            .Select(e => new MemoryEntry(e.Year, e.Month, e.Officer, e.Text));
+
         return next with
         {
             MemoryArchive = archive,

@@ -16,12 +16,14 @@ def indexed_blobs(data, catalog, archive, pattern):
     with (data / (catalog + '.fdata.info')).open(encoding='utf-8-sig', newline='') as f:
         keys = {int(row['ResHash'], 16): PureWindowsPath(row['ResSourcePath']).stem
                 for row in csv.DictReader(f) if pattern.fullmatch(PureWindowsPath(row['ResSourcePath']).name)}
+
     if not keys:
         raise ValueError(f'{catalog}: no matching entries')
     with (data / archive).open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
         for rec in records(mm):
             if rec[5] in keys:
                 yield keys.pop(rec[5]), unpack(mm, rec)
+
     if keys:
         raise ValueError(f'{catalog}: missing {len(keys)} resources')
 
@@ -35,6 +37,7 @@ def model_rig(blob):
             raise ValueError('Invalid G1M chunk size')
         chunks[tag] = blob[offset:offset + size]
         offset += size
+
     skeleton = chunks[b'SM1G']
     joints, _, count, slots = struct.unpack_from('<IIHH', skeleton, 12)
     indices = struct.unpack_from(f'<{slots}H', skeleton, 28)
@@ -44,10 +47,12 @@ def model_rig(blob):
     geometry = chunks[b'GM1G']
     sections = {}
     offset = 48
+
     for _ in range(struct.unpack_from('<I', geometry, 44)[0]):
         tag, size, entries = struct.unpack_from('<III', geometry, offset)
         sections[tag & 255] = (offset + 12, entries)
         offset += size
+
     offset, layouts = sections[5]
     weighted = 0
     for _ in range(layouts):
@@ -58,6 +63,7 @@ def model_rig(blob):
         semantics = {struct.unpack_from('<H', geometry, offset + 8 * i + 6)[0] for i in range(attributes)}
         weighted += {1, 2} <= semantics
         offset += 8 * attributes
+
     return indices, dict(bones=count, weightedLayouts=weighted, layouts=layouts,
                          clothChunks=[tag[::-1].decode() for tag in (b'ONUN', b'VNUN') if tag in chunks])
 
@@ -72,6 +78,7 @@ def motion(blob):
     ids = []
     keyed_channels = 0
     table_end = 32 + 4 * tracks
+
     for joint, offset in struct.iter_unpack('<HH', blob[32:table_end]):
         ids.append(joint >> 4)
         cursor = table_end + offset * 4
@@ -79,11 +86,14 @@ def motion(blob):
             channel, keys, first_coefficient = struct.unpack_from('<HHI', blob, cursor)
             times = struct.unpack_from(f'<{keys}H', blob, cursor + 8)
             cursor += 8 + 4 * ((keys + 1) // 2)
+
             if (not keys or cursor > table_end + timing_bytes or channel > 2
                     or first_coefficient + keys > coefficients or times[-1] > frames
                     or any(a >= b for a, b in zip(times, times[1:]))):
                 raise ValueError('Invalid G2A channel extent or key times')
+
             keyed_channels += keys > 1
+
     return ids, dict(fps=fps, frames=frames, tracks=tracks, multiKeyChannels=keyed_channels)
 
 
@@ -100,6 +110,7 @@ def main():
     report = {name: dict(rig, motions={}) for name, (_, rig) in sorted(rigs.items())}
     clips = indexed_blobs(args.data, 'SystemDefaultG1a', '0x34cdafe5.fdata',
                           re.compile(r'(?:50[1-4]_DUEL_\w+|5\d\d_DUEL_F_GENERAL_\w+)\.g2a', re.I))
+
     for clip, data in clips:
         group = int(clip[:3])
         ids, description = motion(data)
@@ -110,9 +121,11 @@ def main():
                 # Inventory common tracks for every officer; runtime clip selection
                 # is a separate question from compatibility of the skeleton slots.
                 matches = group in (501, 502, 503) or group == 505 + int(model[2:5])
+
             if matches:
                 missing = [i for i in ids if i >= len(slots) or slots[i] >= rig['bones']]
                 report[model]['motions'][clip] = dict(description, unmappedJoints=missing)
+
     args.output.write_text(json.dumps(report, indent=2), encoding='utf8')
 
 

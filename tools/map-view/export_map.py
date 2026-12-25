@@ -32,6 +32,7 @@ def image_of(socket):
     node = socket.links[0].from_node
     if node.type == "HUE_SAT":
         return image_of(node.inputs["Color"])
+
     return (node.image, node) if node.type == "TEX_IMAGE" else (None, None)
 
 
@@ -48,6 +49,7 @@ def parse_material(material):
     if not base.is_linked:
         return spec
     node = base.links[0].from_node
+
     if node.type in ("TEX_IMAGE","HUE_SAT"):
         spec["image"], _ = image_of(base)
     elif node.type == "MIX_RGB":
@@ -58,6 +60,7 @@ def parse_material(material):
         if spec["image"] is None:
             spec["color"] = srgb(first.default_value)
         spec["detail"], detail_node = image_of(second)
+
         if spec["detail"] is None:
             spec["other"] = srgb(second.default_value)
         elif detail_node.inputs["Vector"].is_linked:
@@ -66,7 +69,9 @@ def parse_material(material):
                 factor = math.inputs[3].default_value if math.operation == "SCALE" else math.inputs[1].default_value
                 spec["scale"] = (float(factor), float(factor)) if math.operation == "SCALE" else (
                     float(factor[0]), float(factor[1]))
+
         print("MIX", material.name, node.blend_type, spec["fac"], spec["other"], spec["scale"])
+
     return spec
 
 
@@ -74,6 +79,7 @@ def texture_bytes(image, cutout=False, linear=False):
     width, height = image.size
     pixels = np.empty(width * height * 4, "f4")
     image.pixels.foreach_get(pixels)
+
     if image.name == "water-slopes-albedo.png":
         mask = bpy.data.images.load(os.path.abspath("out/wind-travel/water-roads-albedo.png"), check_existing=True)
         mask.colorspace_settings.name = "Non-Color"
@@ -83,21 +89,25 @@ def texture_bytes(image, cutout=False, linear=False):
         mask.pixels.foreach_get(road)
         pixels[3::4] = road[::4]
         del road
+
     # 게임 전장 바위(kidsalb)는 선형 색으로 담겨 있어 Non-Color 로 묶였다. 이것도 바꿔야 검게 나오지 않는다.
     # 명산 그림(mount*)은 이미 화면용 색이라 그대로 둔다.
     if not image.name.startswith("mount") and (linear or image.colorspace_settings.name == "sRGB"):
         # Limit temporaries for the two full-country atlases.
         for rgb in np.array_split(pixels.reshape(-1,4)[:,:3], 128):
             rgb[:]=np.where(rgb<.0031308,rgb*12.92,1.055*np.maximum(rgb,0)**(1/2.4)-.055)
+
     level = np.clip(pixels.reshape(height, width, 4)[::-1] * 255.0 + 0.5, 0, 255).astype("f4")
     coverage = np.mean(level[..., 3] >= 90) if cutout else 0.0
     chain = []
+
     while True:
         encoded = level.astype("u1")
         if cutout and chain and 0 < coverage < 1 and min(level.shape[:2]) >= 4:
             threshold = np.quantile(level[..., 3], 1.0 - coverage)
             if threshold > 0:
                 encoded[..., 3] = np.minimum(level[..., 3] * (90.0 / threshold), 255).astype("u1")
+
         chain.append(encoded.tobytes())
         h, w = level.shape[:2]
         if h == 1 and w == 1:
@@ -106,12 +116,14 @@ def texture_bytes(image, cutout=False, linear=False):
         rows = level[: nh * 2] if h > 1 else np.concatenate([level, level])
         both = rows[:, : nw * 2] if w > 1 else np.concatenate([rows, rows], axis=1)
         samples = both.reshape(nh, 2, nw, 2, 4)
+
         if cutout:
             alpha = samples[..., 3:4]
             rgb = (samples[..., :3] * alpha).sum(axis=(1, 3)) / np.maximum(alpha.sum(axis=(1, 3)), 1e-8)
             level = np.concatenate((rgb, alpha.mean(axis=(1, 3))), axis=2)
         else:
             level = samples.mean(axis=(1, 3))
+
     return struct.pack("<3I", width, height, len(chain)) + b"".join(chain)
 
 
@@ -145,6 +157,7 @@ def mesh_arrays(mesh):
     vertices[:, 6] = unique["s"]
     vertices[:, 7] = 1.0 - unique["t"]
     indices = inverse.astype("u4")[corners].reshape(-1, 3)
+
     return vertices, {int(slot): indices[slots == slot].ravel() for slot in np.unique(slots)}
 
 
@@ -152,6 +165,7 @@ def main():
     output = sys.argv[sys.argv.index("--") + 1]
     scene = bpy.context.scene
     scene.render.resolution_x, scene.render.resolution_y = WIDTH, HEIGHT
+
     # 원래 1080×800 으로 찍던 직교 카메라다. 16:9 에서도 같은 높이가 다 보이게 폭을 넓힌다(저장하지 않는다).
     scene.camera.data.ortho_scale *= (800 / 1080) * (WIDTH / HEIGHT)
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -165,6 +179,7 @@ def main():
         if key not in texture_index:
             texture_index[key] = len(textures)
             textures.append(texture_bytes(image, cutout, linear))
+
         return texture_index[key]
 
     def atlas(name):
@@ -191,16 +206,20 @@ def main():
                 if normal.is_linked and normal.links[0].from_node.type == "NORMAL_MAP":
                     spec["detail"], _ = image_of(normal.links[0].from_node.inputs["Color"])
                 spec["blend"] = 6
+
             layer = atlas(name)
             if layer:
                 path = os.path.abspath(f"out/wind-travel/{layer}-albedo.png")
                 spec.update(image=bpy.data.images.load(path, check_existing=True),detail=None,blend=5,fac=0,alpha=False)
                 if name.startswith(("Inland water", "Wu river", "campaign_navigable_")):
                     spec["blend"] = 7
+
             material_index[name] = len(materials)
-            materials.append(struct.pack("<4i12f", texture(spec["image"], spec["alpha"], not spec["alpha"]), texture(spec["detail"]),
+            materials.append(struct.pack("<4i12f", texture(spec["image"], spec["alpha"], not spec["alpha"]),
+                texture(spec["detail"]),
                                          int(spec["alpha"]), spec["blend"], *spec["color"], *spec["other"],
                                          spec["fac"], *spec["scale"], 0.0))
+
         return material_index[name]
 
     # 인스턴스 물체는 반복이 지나가면 못 쓴다. 메시는 처음 만났을 때 바로 뽑고 행렬만 모은다.
@@ -210,15 +229,18 @@ def main():
         if obj.type != "MESH" or not len(obj.data.polygons):
             continue
         key = obj.data.as_pointer(), tuple(s.material.name if s.material else None for s in obj.material_slots)
+
         if key not in groups:
             mesh = obj.data
             vertices, by_slot = mesh_arrays(mesh)
             parts = []
+
             for slot, indices in by_slot.items():
                 item = mesh.materials[slot] if slot < len(mesh.materials) else None
                 if slot < len(obj.material_slots) and obj.material_slots[slot].material:
                     item = obj.material_slots[slot].material
                 parts.append((indices, material(item)))
+
                 if obj.name == "Main campaign" and item and atlas(item.name) == "ground":
                     # The authored heightfield paints sea_colour.dds where its source
                     # height <= 3084. Retain those existing faces beneath a water pass.
@@ -228,11 +250,14 @@ def main():
                     heights = positions @ transform[:3] + transform[3]
                     triangles = indices.reshape(-1, 3)
                     submerged = triangles[(heights[triangles] <= sea_level + 0.000002).any(axis=1)]
+
                     if submerged.size:
                         ocean_material = len(materials)
                         materials.append(struct.pack("<4i12f", -1,-1,0,8, *([0.0]*12)))
                         parts.append((submerged.ravel(), ocean_material))
+
             groups[key] = (vertices, parts, [])
+
         groups[key][2].append(np.array(instance.matrix_world, "f4")[:3].copy())
 
     vertex_parts, index_parts, instance_parts, draws = [], [], [], []
@@ -243,6 +268,7 @@ def main():
                                      len(matrices), number))
             index_parts.append(indices)
             index_count += len(indices)
+
         vertex_parts.append(vertices)
         vertex_count += len(vertices)
         instance_parts.append(np.stack(matrices))
@@ -271,6 +297,7 @@ def main():
             file.write(part.astype("u4").tobytes())
         for part in instance_parts:
             file.write(part.astype("f4").tobytes())
+
     print("EXPORT", output, "vertices", vertex_count, "triangles", index_count // 3, "instances", instance_count,
           "draws", len(draws), "materials", len(materials), "textures", len(textures))
 

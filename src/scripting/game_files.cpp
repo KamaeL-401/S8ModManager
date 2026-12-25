@@ -46,6 +46,7 @@ namespace s8::scripting {
     void log(std::wstring_view message, std::wstring_view prefix = L"[게임 파일] ") {
       if (game_folder.empty())
         return;
+
       const auto line = fs::path(std::wstring(prefix).append(message)).u8string();
       std::ofstream(game_folder / L"scripts" / L"mod_manager.log", std::ios::app | std::ios::binary)
           << std::string(line.begin(), line.end()) << '\n';
@@ -65,6 +66,7 @@ namespace s8::scripting {
       std::ifstream file(path, std::ios::binary);
       std::ostringstream content;
       content << file.rdbuf();
+
       return content.str();
     }
 
@@ -80,6 +82,7 @@ namespace s8::scripting {
             filled_ = 0;
           }
         }
+
         length_ += size;
       }
 
@@ -89,10 +92,12 @@ namespace s8::scripting {
         update(&pad, 1);
         while (filled_ != 56)
           update(&zero, 1);
+
         for (int i = 0; i < 8; ++i) {
           const auto byte = static_cast<unsigned char>(bits >> (8 * i));
           update(&byte, 1);
         }
+
         std::array<unsigned char, 16> digest{};
         for (int i = 0; i < 16; ++i)
           digest[i] = static_cast<unsigned char>(state_[i / 4] >> (8 * (i % 4)));
@@ -110,28 +115,46 @@ namespace s8::scripting {
             0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
             0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
             0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
+
         static constexpr int r[64]{7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
                                    5, 9,  14, 20, 5, 9,  14, 20, 5, 9,  14, 20, 5, 9,  14, 20,
                                    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
                                    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21};
+
         std::uint32_t m[16];
         for (int i = 0; i < 16; ++i)
           m[i] = static_cast<std::uint32_t>(block_[i * 4]) | (static_cast<std::uint32_t>(block_[i * 4 + 1]) << 8) |
-                 (static_cast<std::uint32_t>(block_[i * 4 + 2]) << 16) | (static_cast<std::uint32_t>(block_[i * 4 + 3]) << 24);
+                 (static_cast<std::uint32_t>(block_[i * 4 + 2])
+                   << 16) | (static_cast<std::uint32_t>(block_[i * 4 + 3]) << 24);
         auto [a, b, c, d] = state_;
+
         for (int i = 0; i < 64; ++i) {
           std::uint32_t f;
           int g;
-          if (i < 16) { f = (b & c) | (~b & d); g = i; }
-          else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
-          else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
-          else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+          if (i < 16) {
+            f = (b & c) | (~b & d);
+            g = i;
+          }
+          else if (i < 32) {
+            f = (d & b) | (~d & c);
+            g = (5 * i + 1) % 16;
+          }
+          else if (i < 48) {
+            f = b ^ c ^ d;
+            g = (3 * i + 5) % 16;
+          }
+          else {
+            f = c ^ (b | ~d);
+            g = (7 * i) % 16;
+          }
+
           const auto rotated = a + f + k[i] + m[g];
           a = d;
           d = c;
           c = b;
           b += (rotated << r[i]) | (rotated >> (32 - r[i]));
         }
+
         state_[0] += a;
         state_[1] += b;
         state_[2] += c;
@@ -151,6 +174,7 @@ namespace s8::scripting {
         text += digits[byte >> 4];
         text += digits[byte & 15];
       }
+
       return text;
     }
 
@@ -158,14 +182,18 @@ namespace s8::scripting {
       std::ifstream file(path, std::ios::binary);
       if (!file || (offset && !file.seekg(static_cast<std::streamoff>(offset))))
         return std::nullopt;
+
       Md5 md5;
       std::vector<char> buffer(1 << 20);
+
       while (file) {
         file.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         md5.update(reinterpret_cast<const unsigned char *>(buffer.data()), static_cast<std::size_t>(file.gcount()));
       }
+
       if (!file.eof())
         return std::nullopt;
+
       return md5_hex(md5);
     }
 
@@ -184,9 +212,11 @@ namespace s8::scripting {
       const auto root = nlohmann::json::parse(read_text(state_file()), nullptr, false);
       if (!root.is_object() || !root.contains("changes") || !root["changes"].is_array())
         return applied;
+
       for (const auto &item : root["changes"]) {
         if (!item.is_object() || !item.contains("mod") || !item.contains("target"))
           continue;
+
         Applied entry;
         entry.mod = item.value("mod", "");
         entry.target = wide(item.value("target", ""));
@@ -194,6 +224,7 @@ namespace s8::scripting {
         const auto known = std::ranges::find(kind_names, kind);
         if (known == std::end(kind_names))
           continue;
+
         entry.kind = static_cast<GameFileKind>(known - std::begin(kind_names));
         entry.index = wide(item.value("index", ""));
         entry.size = item.value("size", std::uint64_t{0});
@@ -201,6 +232,7 @@ namespace s8::scripting {
         entry.backup = wide(item.value("backup", ""));
         applied.push_back(std::move(entry));
       }
+
       return applied;
     }
 
@@ -215,7 +247,8 @@ namespace s8::scripting {
                            {"backup", narrow(entry.backup)},
                            {"index", narrow(entry.index)}});
       const auto temporary = state_file().wstring() + L".tmp";
-      std::ofstream(temporary, std::ios::binary | std::ios::trunc) << nlohmann::json{{"version", 1}, {"changes", changes}}.dump(2) << '\n';
+      std::ofstream(temporary, std::ios::binary | std::ios::trunc)
+          << nlohmann::json{{"version", 1}, {"changes", changes}}.dump(2) << '\n';
       std::error_code error;
       fs::rename(temporary, state_file(), error);
     }
@@ -225,6 +258,7 @@ namespace s8::scripting {
       std::ofstream output(target, std::ios::binary | std::ios::app);
       if (!input || !output)
         return false;
+
       output << input.rdbuf();
       output.flush();
       return static_cast<bool>(output);
@@ -236,23 +270,30 @@ namespace s8::scripting {
       std::uint32_t word = 0;
       if (!input.read(reinterpret_cast<char *>(&word), sizeof(word)) || word != 0x184C2102)
         return false;
+
       std::ofstream output(target, std::ios::binary | std::ios::app);
       constexpr std::uint64_t block_size = 8 * 1024 * 1024;
       Md5 md5;
+
       for (auto remaining = change.unpacked_size; remaining > 0;) {
         const auto size = static_cast<std::size_t>(std::min(remaining, block_size));
         if (!input.read(reinterpret_cast<char *>(&word), sizeof(word)) || word == 0 || word > size + size / 255 + 16)
           return false;
+
         Bytes block(word);
         if (!input.read(reinterpret_cast<char *>(block.data()), word))
           return false;
+
         auto decoded = decode_lz4_block(block, size);
         if (!decoded || !output.write(reinterpret_cast<const char *>(decoded->data()), size))
           return false;
+
         md5.update(decoded->data(), size);
         remaining -= size;
       }
-      return input.peek() == std::char_traits<char>::eof() && !input.bad() && output.flush() && md5_hex(md5) == change.md5;
+
+      return input.peek() == std::char_traits<char>::eof() && !input.bad() && output.flush() &&
+          md5_hex(md5) == change.md5;
     }
 
     std::optional<Bytes> read_bytes(const fs::path &path) {
@@ -271,6 +312,7 @@ namespace s8::scripting {
         if (!file.flush())
           return false;
       }
+
       std::error_code error;
       fs::rename(temporary, path, error);
       return !error;
@@ -281,22 +323,27 @@ namespace s8::scripting {
       const auto file = read_bytes(game_folder / target);
       if (!file)
         return false;
+
       auto edit = edit_records(*file, records, add);
       if (!edit) {
         log(target.wstring() + L": " + edit.error());
         return false;
       }
+
       std::optional<Bytes> root;
       if (edit->index) {
         const auto current = index.empty() ? std::nullopt : read_bytes(game_folder / index);
         auto updated = current ? update_index(*current, *edit->index)
-                               : std::expected<Bytes, std::wstring>(std::unexpected(std::wstring(L"index 가 없습니다.")));
+                               : std::expected<Bytes, std::wstring>(
+                                 std::unexpected(std::wstring(L"index 가 없습니다.")));
         if (!updated) {
           log(target.wstring() + L": " + updated.error());
           return false;
         }
+
         root = std::move(*updated);
       }
+
       // The list first: the root entry then never points at a list that is not there.
       return write_bytes(game_folder / target, edit->file) && (!root || write_bytes(game_folder / index, *root));
     }
@@ -305,11 +352,13 @@ namespace s8::scripting {
       const auto file = read_bytes(game_folder / target);
       if (!file)
         return std::nullopt;
+
       auto messages = read_message_file(*file);
       if (!messages) {
         log(target.wstring() + L": " + messages.error());
         return std::nullopt;
       }
+
       return std::move(*messages);
     }
 
@@ -319,6 +368,7 @@ namespace s8::scripting {
         log(wide(mod.id) + L": " + change.file.wstring() + L": " + edits.error());
         return std::nullopt;
       }
+
       return std::move(*edits);
     }
 
@@ -329,10 +379,12 @@ namespace s8::scripting {
       auto messages = undos ? read_messages(entry.target) : std::nullopt;
       if (!messages)
         return false;
+
       if (const auto kept = undo_message_edits(*messages, *undos))
         log(entry.target.wstring() + L": 다른 도구가 바꾼 글 칸 " + std::to_wstring(kept) + L"개는 그대로 둡니다.");
       if (!write_bytes(game_folder / entry.target, write_message_file(*messages)))
         return false;
+
       fs::remove(game_folder / entry.backup, error);
       return true;
     }
@@ -355,6 +407,7 @@ namespace s8::scripting {
           log(L"항목을 빼지 못했습니다: " + entry.target.wstring());
           return false;
         }
+
         fs::remove(game_folder / entry.backup, error);
         error.clear();
       } else if (entry.kind == GameFileKind::Overrides) {
@@ -363,6 +416,7 @@ namespace s8::scripting {
           log(L"덮은 항목을 되돌리지 못했습니다: " + entry.target.wstring());
           return false;
         }
+
         fs::remove(game_folder / entry.backup, error);
         error.clear();
       } else if (!entry.backup.empty() && fs::is_regular_file(game_folder / entry.backup, error)) {
@@ -370,6 +424,7 @@ namespace s8::scripting {
         if (!error)
           fs::remove(game_folder / entry.backup, error);
       }
+
       if (error)
         log(L"되돌리지 못했습니다: " + entry.target.wstring() + L" (" + wide(error.message()) + L")");
       return !error;
@@ -408,29 +463,35 @@ namespace s8::scripting {
       auto records = read_bytes(mod.directory / change.file);
       if (!records)
         return records;
+
       auto &bytes = *records;
       // 위치값은 root.rdb 기록(IDRK)에만 있다. 목록 파일 기록(IDOK)은 그대로 둔다:
       // 고치려 들면 모양 검사에서 걸려 그 모드 전체가 「원본 아님」으로 빠진다.
       if (bytes.size() < 8 || std::memcmp(bytes.data(), "IDRK0000", 8) != 0)
         return records;
+
       for (const auto &append : mod.game_files) {
         if (append.kind != GameFileKind::Append || !append.shared_file_id)
           continue;
+
         const auto delta = shared_base(mod, append) - append.size;
         if (!delta)
           continue;
+
         for (std::size_t at = 0; at + 40 <= bytes.size();) {
           std::uint32_t length = 0, locator = 0;
           std::memcpy(&length, bytes.data() + at + 8, 4);
           std::memcpy(&locator, bytes.data() + at + 16, 4);
           if (std::memcmp(bytes.data() + at, "IDRK0000", 8) != 0 || length < 40 || length > bytes.size() - at)
             return std::nullopt;
+
           if (locator == 13) {
             auto *place = bytes.data() + at + length - 13;
             std::uint16_t file = 0;
             std::uint32_t offset = 0;
             std::memcpy(&file, place + 10, 2);
             std::memcpy(&offset, place + 2, 4);
+
             if (file == append.shared_file_id && offset >= append.size) {
               if (offset + delta > UINT32_MAX)
                 return std::nullopt;
@@ -438,9 +499,11 @@ namespace s8::scripting {
               std::memcpy(place + 2, &moved, 4);
             }
           }
+
           at += (static_cast<std::size_t>(length) + 3) & ~std::size_t{3};
         }
       }
+
       return records;
     }
 
@@ -449,11 +512,13 @@ namespace s8::scripting {
       const auto records = mod_records(mod, change);
       if (!file || !records)
         return std::nullopt;
+
       const auto state = records_state(*file, *records);
       if (!state) {
         log(wide(mod.id) + L": " + change.target.wstring() + L": " + state.error());
         return std::nullopt;
       }
+
       return *state;
     }
 
@@ -462,11 +527,13 @@ namespace s8::scripting {
       const auto records = mod_records(mod, change);
       if (!file || !records)
         return std::nullopt;
+
       auto originals = existing_records(*file, *records);
       if (!originals) {
         log(wide(mod.id) + L": " + change.target.wstring() + L": " + originals.error());
         return std::nullopt;
       }
+
       return std::move(*originals);
     }
 
@@ -478,7 +545,9 @@ namespace s8::scripting {
           const auto *entry = applied_entry(mod.id, change.target, GameFileKind::Append);
           return entry && size_of(target) >= aligned_like(entry->size, change.size) + append_length(mod, change);
         }
+
         return size_of(target) == change.size + (change.unpacked_size ? change.unpacked_size : size_of(source));
+
       case GameFileKind::Records:
       case GameFileKind::Overrides:
         return records_now(mod, change) == RecordsState::Present;
@@ -508,11 +577,13 @@ namespace s8::scripting {
         auto messages = edits ? read_messages(change.target) : std::nullopt;
         if (!messages)
           return false;
+
         const auto applied = apply_message_edits(*messages, *edits);
         if (!applied)
           log(wide(mod.id) + L": " + applied.error());
         return applied.has_value();
       }
+
       default:
         return md5_of(target) == change.md5;
       }
@@ -527,20 +598,24 @@ namespace s8::scripting {
         const auto base = aligned_like(before, change.size);
         entry.size = before; // taking it off cuts the file back to here
         bool done = false;
+
         {
           std::ofstream pad(target, std::ios::binary | std::ios::app);
           constexpr char zeros[16]{};
           done = pad && pad.write(zeros, static_cast<std::streamsize>(base - before)) && pad.flush();
         }
+
         done = done && (change.unpacked_size ? append_lz4(target, source, change) : append_file(target, source)) &&
                size_of(target) == base + append_length(mod, change);
         if (!done) {
           fs::resize_file(target, before, error);
           return std::nullopt;
         }
+
         entry.append_md5 = change.md5;
         return entry;
       }
+
       if (change.kind == GameFileKind::Append) {
         if (change.unpacked_size) {
           const fs::path temporary = target.wstring() + L".s8append-" + std::to_wstring(GetCurrentProcessId());
@@ -555,9 +630,11 @@ namespace s8::scripting {
           fs::resize_file(target, change.size, error);
           return std::nullopt;
         }
+
         entry.append_md5 = change.md5;
         return entry;
       }
+
       auto backup = fs::path(L"scripts") / L"game_files_backup" / wide(mod.id) / change.target;
       if (change.kind == GameFileKind::Records)
         backup += L".records";
@@ -565,6 +642,7 @@ namespace s8::scripting {
         backup += L".overridden";
       if (change.kind == GameFileKind::Messages)
         backup += L".cells.json";
+
       fs::create_directories((game_folder / backup).parent_path(), error);
       if (change.kind == GameFileKind::Messages) {
         // What each cell held before, written first so a crash mid-way can still be undone.
@@ -573,22 +651,27 @@ namespace s8::scripting {
         const auto undos = messages ? apply_message_edits(*messages, *edits) : std::unexpected(std::wstring{});
         if (error || !undos)
           return std::nullopt;
+
         const auto text = write_message_undos(*undos);
         if (!write_bytes(game_folder / backup, Bytes(text.begin(), text.end())) ||
             !write_bytes(target, write_message_file(*messages)))
           return std::nullopt;
+
         entry.backup = std::move(backup);
         return entry;
       }
+
       if (change.kind == GameFileKind::Records) {
         // The removal later works from this copy, even if the mod folder is gone.
         const auto records = mod_records(mod, change);
         if (error || !records || !write_bytes(game_folder / backup, *records) ||
             !edit_game_records(change.target, change.index, *records, true))
           return std::nullopt;
+
         entry.backup = std::move(backup);
         return entry;
       }
+
       if (change.kind == GameFileKind::Overrides) {
         // What the keys held before, saved first so the game's records can always come back.
         const auto originals = overridden(mod, change);
@@ -596,15 +679,18 @@ namespace s8::scripting {
         if (error || !originals || !records || !write_bytes(game_folder / backup, *originals) ||
             !edit_game_records(change.target, change.index, *records, true))
           return std::nullopt;
+
         entry.backup = std::move(backup);
         return entry;
       }
+
       if (!error)
         fs::copy_file(target, game_folder / backup, fs::copy_options::overwrite_existing, error);
       if (!error)
         fs::copy_file(source, target, fs::copy_options::overwrite_existing, error);
       if (error)
         return std::nullopt;
+
       entry.backup = std::move(backup);
       return entry;
     }
@@ -612,6 +698,7 @@ namespace s8::scripting {
     std::vector<ModManifest> enabled_mods() {
       std::vector<ModManifest> found;
       std::error_code error;
+
       for (const auto &folder : fs::directory_iterator(game_folder / L"scripts" / L"mods", error)) {
         const auto manifest_path = folder.path() / L"mod.json";
         if (!fs::is_regular_file(manifest_path, error))
@@ -619,6 +706,7 @@ namespace s8::scripting {
         if (auto manifest = parse_mod_manifest(read_text(manifest_path), folder.path()))
           found.push_back(std::move(*manifest));
       }
+
       // Same rule as the loader: a mod not yet in mods.json is enabled; a broken
       // mods.json enables nothing.
       const auto state_path = game_folder / L"scripts" / L"mods.json";
@@ -629,6 +717,7 @@ namespace s8::scripting {
           return {};
         state = std::move(*parsed);
       }
+
       std::erase_if(found, [&](const ModManifest &mod) {
         if (!state)
           return false;
@@ -643,8 +732,10 @@ namespace s8::scripting {
       wchar_t raw[MAX_PATH]{};
       DWORD size = sizeof(raw);
       if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
-                       L"Personal", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, raw, &size) != ERROR_SUCCESS)
+                       L"Personal", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, raw, &size)
+                       != ERROR_SUCCESS)
         return {};
+
       wchar_t expanded[MAX_PATH]{};
       const DWORD length = ExpandEnvironmentStringsW(raw, expanded, MAX_PATH);
       return length && length <= MAX_PATH ? fs::path(expanded) : fs::path{};
@@ -660,28 +751,34 @@ namespace s8::scripting {
         log(wide(mod.id) + L": 문서 폴더를 찾지 못해 얼굴을 넣지 않았습니다.");
         return;
       }
+
       const auto folder = documents / L"KoeiTecmo" / L"SAN8R" / L"ADD_FACE";
       const auto source = mod.directory / mod.add_faces;
       std::vector<std::size_t> slots;
       std::size_t written = 0;
       std::error_code error;
+
       for (const auto &item : fs::recursive_directory_iterator(source, error)) {
         if (!item.is_regular_file())
           continue;
+
         const auto name = item.path().filename().wstring();
         const auto mark = name.rfind(L'_');
         const auto dot = name.find(L".bin.zp");
         if (mark == std::wstring::npos || dot == std::wstring::npos || dot <= mark + 1)
           continue;
+
         const auto slot = std::wcstoul(name.substr(mark + 1, dot - mark - 1).c_str(), nullptr, 10);
         if (slot >= slot_count)
           continue;
+
         slots.push_back(slot);
         const auto relative = fs::relative(item.path(), source);
         const auto target = folder / relative;
         const auto data = read_bytes(item.path());
         if (!data)
           continue;
+
         if (const auto existing = read_bytes(target)) {
           if (*existing == *data)
             continue;
@@ -691,6 +788,7 @@ namespace s8::scripting {
             fs::copy_file(target, backup, error);
           }
         }
+
         fs::create_directories(target.parent_path(), error);
         written += write_bytes(target, *data);
       }
@@ -700,11 +798,13 @@ namespace s8::scripting {
       const bool missing = flags.empty();
       if (flags.size() < slot_count * 3)
         flags.resize(slot_count * 3);
+
       bool changed = missing && !slots.empty();
       for (const auto slot : slots) {
         changed |= flags[slot * 3] != 1;
         flags[slot * 3] = 1;
       }
+
       if (changed)
         write_bytes(management, flags);
       if (written || changed)
@@ -729,6 +829,7 @@ namespace s8::scripting {
     for (const auto &skipped : selection.skipped)
       if (skipped.manifest.runtime == ModRuntime::Native)
         log(wide(skipped.manifest.id) + L": " + skipped.reason, L"[네이티브] ");
+
     for (const auto &mod : selection.active) {
       auto load = [&](const std::wstring &entry) {
         const auto path = mod.directory / entry;
@@ -737,8 +838,10 @@ namespace s8::scripting {
         const auto error = module ? ERROR_SUCCESS : GetLastError();
         log(wide(mod.id) + L"/" + entry + (module ? L": 불러왔습니다." : L": 오류 " + std::to_wstring(error)),
             L"[네이티브] ");
+
         return module != nullptr;
       };
+
       if (mod.runtime == ModRuntime::Native)
         load(mod.entry);
       for (const auto &entry : mod.native_entries)
@@ -752,6 +855,7 @@ namespace s8::scripting {
     game_folder = game;
     auto applied = load_applied();
     active_applied = &applied;
+
     const auto mods = enabled_mods();
     const auto wanted = [&](const Applied &entry) {
       const auto mod = std::ranges::find(mods, entry.mod, &ModManifest::id);
@@ -778,26 +882,32 @@ namespace s8::scripting {
       const auto mod = std::ranges::find(mods, entry.mod, &ModManifest::id);
       if (entry.kind != GameFileKind::Append || mod == mods.end())
         continue;
+
       const auto change = std::ranges::find_if(mod->game_files, [&](const GameFileChange &c) {
         return c.kind == GameFileKind::Append && c.target == entry.target && c.shared_file_id;
       });
-      if (change != mod->game_files.end() && !is_ours(*mod, *change) && std::ranges::find(broken, entry.target) == broken.end())
+      if (change != mod->game_files.end() && !is_ours(*mod, *change) &&
+          std::ranges::find(broken, entry.target) == broken.end())
         broken.push_back(entry.target);
     }
+
     for (const auto &target : broken) {
       std::vector<std::string> owners;
       for (const auto &entry : applied)
         if (entry.kind == GameFileKind::Append && entry.target == target)
           owners.push_back(entry.mod);
+
       for (auto it = applied.begin(); it != applied.end();) {
         const bool owned = std::ranges::find(owners, it->mod) != owners.end() &&
-                           ((it->kind == GameFileKind::Append && it->target == target) || it->kind == GameFileKind::Records ||
+                           ((it->kind == GameFileKind::Append && it->target == target) ||
+                             it->kind == GameFileKind::Records ||
                             it->kind == GameFileKind::Overrides);
         if (owned && restore(*it))
           it = applied.erase(it);
         else
           ++it;
       }
+
       log(target.wstring() + L" 의 공유 덧붙이기를 모두 되돌리고 차례대로 다시 붙입니다.");
       save_applied(applied);
     }
@@ -806,16 +916,21 @@ namespace s8::scripting {
     for (const auto &mod : mods) {
       if (mod.game_files.empty())
         continue;
+
       // Check every file first, so a mod is applied whole or not at all.
       std::vector<const GameFileChange *> missing;
       bool usable = true;
+
       for (const auto &change : mod.game_files) {
         // Records (or message cells) from several mods share one file; any other change owns its file.
         const bool shared = change.kind == GameFileKind::Records || change.kind == GameFileKind::Overrides ||
                             change.kind == GameFileKind::Messages ||
                             (change.kind == GameFileKind::Append && change.shared_file_id);
         // Records and overrides edit the same index side by side, so they never own it against each other.
-        const auto index_kind = [](GameFileKind k) { return k == GameFileKind::Records || k == GameFileKind::Overrides; };
+        const auto index_kind = [](GameFileKind k) {
+          return k == GameFileKind::Records || k == GameFileKind::Overrides;
+        };
+
         const auto beside = [&](const Applied &a) { return shared && index_kind(a.kind) && index_kind(change.kind); };
         auto owner = std::ranges::find_if(applied, [&](const Applied &a) {
           return a.target == change.target && a.mod == mod.id && a.kind == change.kind;
@@ -825,7 +940,8 @@ namespace s8::scripting {
             return a.target == change.target && !beside(a) && (a.mod == mod.id || a.kind != change.kind || !shared);
           });
         if (owner != applied.end() && owner->mod != mod.id) {
-          log(wide(mod.id) + L": " + change.target.wstring() + L" 은(는) 이미 " + wide(owner->mod) + L" 이(가) 쓰고 있습니다.");
+          log(wide(mod.id) + L": " + change.target.wstring() + L" 은(는) 이미 " + wide(owner->mod)
+              + L" 이(가) 쓰고 있습니다.");
           usable = false;
         } else if (owner == applied.end() && change.unpacked_size && is_ours(mod, change) &&
                    md5_of(game_folder / change.target, change.size) == change.md5) {
@@ -842,7 +958,8 @@ namespace s8::scripting {
         } else if (owner != applied.end() && fs::is_regular_file(mod.directory / change.file) && restore(*owner)) {
           // An earlier version of this mod changed the file differently (the mod was updated):
           // the game's own state is back, so the new version applies as on a first run.
-          log(wide(mod.id) + L": " + change.target.wstring() + L" 을(를) 예전 판에서 되돌리고 새 판으로 다시 바꿉니다.");
+          log(wide(mod.id) + L": " + change.target.wstring()
+              + L" 을(를) 예전 판에서 되돌리고 새 판으로 다시 바꿉니다.");
           applied.erase(owner);
           save_applied(applied);
           if (is_games(mod, change)) {
@@ -862,6 +979,7 @@ namespace s8::scripting {
           missing.push_back(&change);
         }
       }
+
       if (!usable)
         continue;
 
@@ -869,19 +987,23 @@ namespace s8::scripting {
       for (const auto *change : missing) {
         auto entry = apply(mod, *change);
         if (!entry) {
-          log(wide(mod.id) + L": " + change->target.wstring() + L" 을(를) 바꾸지 못해 이 모드의 변경을 모두 되돌립니다.");
+          log(wide(mod.id) + L": " + change->target.wstring()
+              + L" 을(를) 바꾸지 못해 이 모드의 변경을 모두 되돌립니다.");
           for (const auto &undo : done)
             restore(undo);
           std::erase_if(applied, [&](const Applied &a) { return a.mod == mod.id; });
           usable = false;
           break;
         }
+
         done.push_back(*entry);
         applied.push_back(std::move(*entry));
         save_applied(applied);
       }
+
       if (!usable)
         continue;
+
       for (const auto &change : mod.game_files)
         if (change.kind == GameFileKind::Replace || change.kind == GameFileKind::Messages)
           replaced_game_files.push_back(change.target);
@@ -890,13 +1012,16 @@ namespace s8::scripting {
       save_applied(applied);
       backgrounds = std::max(backgrounds, mod.background_count);
     }
+
     active_applied = nullptr;
     dlc_faces.clear();
+
     for (const auto &mod : mods) {
       if (!mod.add_faces.empty())
         install_add_faces(mod);
       dlc_faces.insert(dlc_faces.end(), mod.dlc_faces.begin(), mod.dlc_faces.end());
     }
+
     return backgrounds;
   }
 
@@ -929,6 +1054,7 @@ namespace s8::scripting {
   void note_save(const fs::path &file, bool loaded, int slot, int automatic) {
     if (game_folder.empty() || file.empty())
       return;
+
     log((loaded ? L"불러옴 " : L"씀 ") + file.filename().wstring() +
             (loaded ? L" 칸 " + std::to_wstring(slot + 1) : std::wstring()) + (automatic ? L" 자동" : L""),
         L"[저장] ");
@@ -946,21 +1072,26 @@ namespace s8::scripting {
     std::uint32_t current = 0;
     SIZE_T copied = 0;
     const auto requested = L"limit requested=" + std::to_wstring(count);
+
     if (!s8::platform::windows::read_self(limit, &current, sizeof(current), &copied) || copied != sizeof(current)) {
       log_background(requested + L" status=read_failed");
       return;
     }
+
     const auto observed = requested + L" before=" + std::to_wstring(current);
     if (!count || current != 65) {
       log_background(observed + L" after=" + std::to_wstring(current) +
-                     (!count ? L" status=no_request" : current == count ? L" status=already_set" : L" status=unexpected_limit"));
+                     (!count ? L" status=no_request" : current == count ? L" status=already_set"
+                       : L" status=unexpected_limit"));
       return;
     }
+
     DWORD previous = 0;
     if (!VirtualProtect(limit, sizeof(*limit), PAGE_READWRITE, &previous)) {
       log_background(observed + L" status=protect_failed win32=" + std::to_wstring(GetLastError()));
       return;
     }
+
     *limit = count;
     const bool restored = VirtualProtect(limit, sizeof(*limit), previous, &previous) != FALSE;
     log_background(observed + L" after=" + std::to_wstring(*limit) +

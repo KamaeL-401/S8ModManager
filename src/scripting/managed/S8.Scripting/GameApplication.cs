@@ -17,16 +17,20 @@ public sealed class GameApplication : IDisposable
         Context = context;
         var assembly = scriptAssembly ?? Assembly.GetCallingAssembly();
         setupConstructors = assembly.GetExportedTypes()
-            .Where(type => !type.IsAbstract && !type.ContainsGenericParameters && typeof(GameSetup).IsAssignableFrom(type))
+            .Where(type =>
+                !type.IsAbstract && !type.ContainsGenericParameters && typeof(GameSetup).IsAssignableFrom(type))
             .Select(type => type.GetConstructor(Type.EmptyTypes)
-                ?? throw new InvalidOperationException($"Game setup {type.FullName} requires a public parameterless constructor."))
+                ?? throw new InvalidOperationException(
+                    $"Game setup {type.FullName} requires a public parameterless constructor."))
             .ToArray();
+
         // Optional: only mods that use JewelComponent ship this catalog.
         string jewels = Path.Combine(context.AssetDirectory, "jewel_definitions.json");
         World = new GameWorld(File.Exists(jewels) ? JewelCatalog.Load(jewels) : null, assembly)
         {
             Application = this
         };
+
         Root = new GameObject("Application") { Application = this };
         objects.Add(Root);
     }
@@ -42,6 +46,7 @@ public sealed class GameApplication : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         if (initialized)
             return;
+
         initialized = true;
 
         bool configured = false;
@@ -53,7 +58,8 @@ public sealed class GameApplication : IDisposable
             setups.Sort((left, right) =>
             {
                 int order = left.Order.CompareTo(right.Order);
-                return order != 0 ? order : StringComparer.Ordinal.Compare(left.GetType().FullName, right.GetType().FullName);
+                return order != 0 ? order
+                    : StringComparer.Ordinal.Compare(left.GetType().FullName, right.GetType().FullName);
             });
 
             foreach (var setup in setups)
@@ -72,6 +78,7 @@ public sealed class GameApplication : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         var gameObject = new GameObject(name) { Application = this };
         objects.Add(gameObject);
+
         return gameObject;
     }
 
@@ -88,6 +95,7 @@ public sealed class GameApplication : IDisposable
     {
         if (disposed)
             return;
+
         disposed = true;
         World.Dispose();
         for (int index = setups.Count - 1; index >= 0; --index)

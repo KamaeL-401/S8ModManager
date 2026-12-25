@@ -22,6 +22,7 @@ struct MidHook {
     std::uintptr_t site = 0;
     std::vector<std::uint8_t> patch;
 };
+
 // Branch hooks may select another continuation after restoring all native registers.
 struct BranchFrame { Registers regs; std::uintptr_t continuation; };
 

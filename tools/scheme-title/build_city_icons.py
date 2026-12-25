@@ -25,6 +25,7 @@ K = WORK / 120
 BASE_BOX, TEXT_BOX = (17, 12, 102, 97), (34, 78, 83, 103)   # 원본 칸에서 원판·글자 자리
 MARKET_TEXT = (72, 189, 176, 245)  # 받은 그림들의 글자는 모두 같은 자리·글꼴: 시장 글자 범위로 같은 변환을 쓴다
 STATES = ("normal", "hi", "dim")
+
 # 원래 시설 Lv.1: 그림 폴더 이름 → 아이콘 열쇠(증축 열쇠 <계열>-2·-3 과 같은 계열 이름). 자택·여관은 시설 9 의 두 갈래.
 ORIGINAL = {"palace": "palace", "farm": "village", "camp": "camp", "workshop": "workshop", "gate": "gate",
             "tavern": "tavern", "residence": "residence", "inn": "inn", "shrine": "shrine"}
@@ -47,6 +48,7 @@ def mover(box, target):
         cx, cy = (x0 + x1 + 1) / 2 * scale, (y0 + y1 + 1) / 2 * scale
         canvas = Image.new("RGBA", source.size, (0, 0, 0, 0))
         canvas.paste(whole, (round((tx0 + tx1) / 2 - cx), round((ty0 + ty1) / 2 - cy)))
+
         return canvas
 
     return move
@@ -60,10 +62,12 @@ def frames(base: Image.Image) -> dict[str, Image.Image]:
     halo = ImageChops.subtract(shape.filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(5)), inner)
     alpha = ImageChops.lighter(halo.point(lambda value: int(value * 0.75)), line)
     out = {}
+
     for key, color in (("frame-gold", (255, 205, 110)), ("frame-white", (245, 240, 225))):
         frame = Image.new("RGBA", shape.size, color + (0,))
         frame.putalpha(alpha)
         out[key] = frame
+
     return out
 
 
@@ -71,9 +75,11 @@ def build(load, destination: Path) -> None:
     move_base = mover(bbox(load("base-normal"), 20), BASE_BOX)
     move_text = mover(MARKET_TEXT, TEXT_BOX)
     pieces = {}
+
     for state in STATES:
         pieces[f"base-{state}"] = move_base(load(f"base-{state}"))
         pieces[f"text-{state}"] = move_text(load(f"text-{state}"))
+
     pieces.update(frames(pieces["base-normal"]))
     destination.mkdir(parents=True, exist_ok=True)
     for name, picture in pieces.items():
@@ -84,6 +90,7 @@ def loader(folder: Path, prefix: str):
     def load(piece: str) -> Image.Image:
         picture = Image.open(folder / f"{prefix}{piece}.png").convert("RGBA")
         return picture if picture.size == (WORK, WORK) else picture.resize((WORK, WORK), Image.LANCZOS)
+
     return load
 
 
@@ -92,18 +99,22 @@ def main() -> None:
     output = assets / "city-icons"
     build(loader(site, ""), output / "construction")
     table = json.loads((assets / "technique-facilities.json").read_text(encoding="utf-8"))
+
     for facility in table["facilities"]:
         root = upgrades if facility.get("existing") else special
         folder = root / facility["line"] / f"Lv{facility['tier']}"
         if not (folder / f"{facility['name']}-base-normal.png").exists():
             print("그림 없음:", facility["key"], folder)
             continue
+
         build(loader(folder, f"{facility['name']}-"), output / facility["key"])
+
     if len(sys.argv) > 6:
         nine, market = Path(sys.argv[5]), Path(sys.argv[6])
         for folder, key in ORIGINAL.items():
             build(loader(nine / folder, f"{folder}-"), output / f"{key}-1")
         build(loader(market, "mk-"), output / "market-1")
+
     print("완료:", len(list(output.iterdir())), "벌")
 
 

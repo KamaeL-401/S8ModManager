@@ -79,13 +79,16 @@ internal static class EntityFields
             case "commerce_limit": c.CommerceLimit = v; break;
             case "defense_limit": c.DefenseLimit = v; break;
             case "troop_limit": c.TroopLimit = v; break;
-            case "technology_limit" or "public_order_limit" or "name" or "id": throw new ArgumentException($"도시의 {key} 는 읽기 전용입니다.");
+            case "technology_limit" or "public_order_limit" or "name" or "id":
+                throw new ArgumentException($"도시의 {key} 는 읽기 전용입니다.");
             default: throw Unknown("도시", key, CityKeys);
         }
     }
 
-    private const string OfficerKeys = "id, leadership, strength, intelligence, politics, charm, gold, action_points, civil_fame, martial_fame, infamy";
-    private const string CityKeys = "id, name, gold, grain, troops, development, commerce, defense, technology, revolt, public_order, harvest, *_limit";
+    private const string OfficerKeys =
+        "id, leadership, strength, intelligence, politics, charm, gold, action_points, civil_fame, martial_fame, infamy";
+    private const string CityKeys =
+        "id, name, gold, grain, troops, development, commerce, defense, technology, revolt, public_order, harvest, *_limit";
 
     private static ArgumentException Unknown(string what, string key, string keys) =>
         new($"{what}에 없는 값: {key} ({keys})");

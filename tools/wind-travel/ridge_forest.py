@@ -49,6 +49,7 @@ close |= isolated
 view = Path(__file__).resolve().parents[2] / 'src/mods/S8.Pungun.Travel/view.cpp'
 spots = view.read_text('utf-8-sig').split('constexpr Point spots[]')[1].split(';')[0]
 protected = np.zeros_like(cost)
+
 # 무릉에서 북상하는 지름길처럼 도로 밖을 지나는 기존 경로의 양옆도 남긴다.
 trips = paths.read_text().splitlines()
 assert len(trips)==396
@@ -68,6 +69,7 @@ outer = eligible & (((distance+4*slope>10) & ((relief>.95)|(slope>.4))) |
                     ((distance>16) & (z>4)) | ((distance>20) & (relief>.35)))
 outer = cv2.morphologyEx(outer.astype('u1'),cv2.MORPH_OPEN,
                          cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5)))>0
+
 # 보호 구역이 고립되면 주변 통로를 다시 열고, 연결이 끊긴 자투리만 정리한다.
 while True:
     _, labels = cv2.connectedComponents(((cost>0)&~outer).astype('u1'),connectivity=4)
@@ -78,6 +80,7 @@ while True:
     reopen = cv2.dilate(np.isin(labels,keep).astype('u1'),np.ones((7,7),'u1'))>0
     assert (outer & reopen).any()
     outer[reopen] = False
+
 outer |= isolated
 cost[outer] = 0
 print('외곽 이동 제외',outer.sum(),'영창 기존',close.sum())
@@ -110,6 +113,7 @@ for gate in gates:
     cv2.circle(ridge.view('u1'),(int(gate%w),int(gate//w)),13,0,-1)
 for _,a,b,c,d in marks:
     ridge[max(0,int(b*3)-1):int(d*3)+2,max(0,int(a*3)-1):int(c*3)+2] = False
+
 # 불규칙한 군락과 빈틈을 남긴다. 기존 나무의 회전과 크기를 물려받는다.
 noise = cv2.resize(rng.random((h//7,w//7),dtype='f4'),(w,h),interpolation=cv2.INTER_CUBIC)
 highland = ((gap>1) & (relief>1.4) & (z>4)) | close
@@ -118,22 +122,26 @@ candidates = np.argwhere(ridge & (noise>np.where(highland,.19,.31)) &
 rng.shuffle(candidates)
 busy = np.zeros(z.shape,'u1')
 chosen = []
+
 for v,u in candidates:
     if busy[v,u]:
         continue
     chosen.append((u,v))
     cv2.circle(busy,(int(u),int(v)),1 if highland[v,u] else 2,1,-1)
+
 # 이미 보강한 산림은 유지하고 새로 닫은 비탈에만 숲을 잇는다.
 cover = outer & (gap>.85) & (gap<12) & (noise>.36) & (z>.2) & (slope<.72)
 cover &= ~land['lake'].astype(bool) & (land['obstacle']<=z+.23)
 cover &= ~((x>111)&(x<150)&(y>156)&(y<194))
 more = np.argwhere(cover & (rng.random(z.shape)<.18))
 rng.shuffle(more)
+
 for v,u in more:
     if busy[v,u]:
         continue
     chosen.append((u,v))
     cv2.circle(busy,(int(u),int(v)),2,1,-1)
+
 # 영창 서쪽은 원래부터 통행할 수 없는 긴 비탈이라 양쪽 숲 사이를 따로 잇는다.
 west = np.zeros_like(cost)
 cv2.fillPoly(west,[np.array([(17,236),(29,221),(42,225),(37,245),(31,260),(15,258)],'i4')*3],1)
@@ -142,16 +150,19 @@ west &= ~land['lake'].astype(bool) & (land['obstacle']<=z+.23)
 patch = np.argwhere(west & (noise>.15) & (rng.random(z.shape)<.27))
 rng.shuffle(patch)
 before = len(chosen)
+
 for v,u in patch:
     if busy[v,u]:
         continue
     chosen.append((u,v))
     cv2.circle(busy,(int(u),int(v)),1,1,-1)
+
 print('영창 서쪽 추가',len(chosen)-before)
 # 이미 심은 나무까지 포함해 원래 통행 불가였던 땅의 빈터를 다시 잰다.
 u,v = np.array(chosen).T
 forest[v,u] = 0
 gap = cv2.distanceTransform(forest,cv2.DIST_L2,5)/3
+
 # 전국도 시점의 이동 윤곽 밖으로 갈수록 군락을 줄인다.
 hull = np.ones_like(cost)
 cv2.fillConvexPoly(hull,cv2.convexHull(cv2.findNonZero(cost)),0)
@@ -160,6 +171,7 @@ clear = blocked & (protected==0) & (distance>2) & (shore>2.5) & (z>.2) & (slope<
 clear &= cv2.dilate(((land['lake']!=0)|(land['obstacle']>z+.23)).astype('u1'),np.ones((3,3),'u1'))==0
 clear &= ~((x>111)&(x<150)&(y>156)&(y<194))
 clear &= (margin<24) & (gap>1.25) & (gap<22) & ((relief>.35)|(slope>.15)|(gap<7))
+
 # 반경 세 칸 이상 비어 있는 군락만 채우고 작은 틈은 남긴다.
 _, labels, stats, _ = cv2.connectedComponentsWithStats(clear.astype('u1'),connectivity=4)
 fill = (stats[:,cv2.CC_STAT_AREA]>=54) & (np.bincount(labels[gap>=3],minlength=len(stats))>0)
@@ -168,11 +180,13 @@ weight = np.clip((24-margin)/16,0,1)*np.clip((22-gap)/9,0,1)
 patch = np.argwhere(fill[labels] & (noise>.21) & (rng.random(z.shape)<.23*weight))
 rng.shuffle(patch)
 before = len(chosen)
+
 for v,u in patch:
     if busy[v,u]:
         continue
     chosen.append((u,v))
     cv2.circle(busy,(int(u),int(v)),1 if weight[v,u]>.7 else 2,1,-1)
+
 u,v = np.array(chosen[before:],dtype=int).reshape(-1,2).T
 print('기존 통행 불가 산지',len(np.unique(labels[v,u])),'곳 추가',len(u))
 print('보강 전후 숲에서 세 칸 이상 떨어진 칸',np.count_nonzero(fill[labels] & (gap>=3)),end=' ')
@@ -197,6 +211,7 @@ for a,b in [(231,322),(204,359),(50,240)]:
 parts = []
 cursor = 0
 shift = np.zeros(count+1,'i4')
+
 for i in trees[np.argsort(draws[trees,3])]:
     start,length = map(int,draws[i,3:5])
     end = start+length
@@ -205,13 +220,16 @@ for i in trees[np.argsort(draws[trees,3])]:
     group = rows[start:end][~remove[start:end]]
     assert len(group)+len(extra)
     parts.extend([rows[cursor:start],group,extra])
+
     if len(extra):
         xyz = extra[:,[3,7,11]]
         boxes[i,:3] = np.minimum(boxes[i,:3],xyz.min(0)-[1,1,.25])
         boxes[i,3:] = np.maximum(boxes[i,3:],xyz.max(0)+[1,1,3])
+
     draws[i,4] = len(group)+len(extra)
     shift[end] = int(draws[i,4])-length
     cursor = end
+
 parts.append(rows[cursor:])
 new = np.concatenate(parts)
 draws[:,3] = draws[:,3].astype(int)+shift.cumsum()[draws[:,3]]
@@ -220,6 +238,7 @@ assert np.all(draws[:,3]+draws[:,4]<=len(new))
 (out/'map-test').mkdir(parents=True,exist_ok=True)
 (out/'travel/roads.bin').write_bytes(roads)
 grid.tofile(out/'map-test/roads.grid')
+
 with (out/'map-test/campaign.s8map').open('wb') as f:
     f.write(data[:16])
     f.write(struct.pack('<I',len(new)))

@@ -15,6 +15,7 @@ inline constexpr std::size_t CITY_COUNT = 51;
 inline constexpr std::size_t CITY_FACTION_COUNT = 120;
 inline constexpr std::uint8_t NO_CITY = 0xff;
 inline constexpr std::uint16_t NO_CITY_OFFICER = 0xffff;
+
 inline constexpr std::array<std::string_view, CITY_COUNT> CITY_NAMES{
     "양평", "북평", "계", "남피", "업", "평원", "북해", "제남", "진양", "상당", "하비", "소패",
     "복양", "진류", "허창", "초", "여남", "낙양", "홍농", "장안", "천수", "무위", "광릉", "서평",
@@ -36,6 +37,7 @@ struct CitySettings {
     std::uint32_t exchange_rate = 10;
     bool auto_exchange = false;
     bool revolt_always_zero = false;
+
     bool operator==(const CitySettings&) const = default;
 };
 
@@ -49,6 +51,7 @@ struct CitySupportRoute {
     std::uint32_t grain = 0;
     std::uint32_t troops = 0;
     bool enabled = true;
+
     bool operator==(const CitySupportRoute&) const = default;
 };
 

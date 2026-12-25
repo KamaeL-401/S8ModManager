@@ -24,7 +24,9 @@ public sealed partial class TraitEditorModule : IDisposable
     private Draft? draft;
     private string? pendingError;
     private Store store = null!;
+
     private readonly Dictionary<ushort, (string Name, string Description)> accepted = [];
+
     // Detail page tabs. Row actions: 0 name, 1 description, 2..7 effects, 9 voice,
     // 10 grade.
     private static readonly (ushort Id, string Label)[] Voices = TraitVoices.Options;
@@ -34,7 +36,8 @@ public sealed partial class TraitEditorModule : IDisposable
         context = value;
         Shared = new SharedTraits(value);
         Shared.DescribeEffect = Describe;
-        using var data = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(context.AssetDirectory, "effect_definitions.json")));
+        using var data =
+            JsonDocument.Parse(File.ReadAllBytes(Path.Combine(context.AssetDirectory, "effect_definitions.json")));
 
         foreach (var item in data.RootElement.EnumerateArray())
         {
@@ -97,14 +100,16 @@ public sealed partial class TraitEditorModule : IDisposable
         store.SharedText(p.Id, "name") ?? p.Name;
 
     private string DescriptionOf(PersonalityComponent p) =>
-        accepted.TryGetValue(p.Id, out var text) ? text.Description : deleted.Contains(p.Id) && !IsGameTrait(p.Id) ? "" :
+        accepted.TryGetValue(p.Id, out var text) ? text.Description
+        : deleted.Contains(p.Id) && !IsGameTrait(p.Id) ? "" :
         store.SharedText(p.Id, "desc") ?? p.Description;
 
     private bool IsEmpty(PersonalityComponent p) => string.IsNullOrEmpty(NameOf(p)) &&
         (!Shared.Enabled || !IsGameTrait(p.Id) && !store.Occupied(p.Id));
 
     private UiRow CreateRow() =>
-        new(0, "기재 생성", $"빈 칸에 새 기재를 만듭니다. (빈 칸 {personalities.Count(IsEmpty)}/{personalities.Count})");
+        new(0, "기재 생성",
+            $"빈 칸에 새 기재를 만듭니다. (빈 칸 {personalities.Count(IsEmpty)}/{personalities.Count})");
 
     private void ShowMenu()
     {
@@ -125,11 +130,13 @@ public sealed partial class TraitEditorModule : IDisposable
             else
                 ShowCatalog(action == 2);
         };
+
         menu.Resumed = () =>
         {
             menu.SetRow(CreateRow());
             ShowPendingError();
         };
+
         List<UiRow> rows =
         [
             CreateRow(),
@@ -157,12 +164,14 @@ public sealed partial class TraitEditorModule : IDisposable
         var target = new Store(context, Shared, Shared.ExtraPath);
         ScriptedTraits.Reload();
         var list = scene!.Create(deleting ? "ExtraDelete" : "ExtraCatalog");
+
         UiRow Row(int index)
         {
             var item = ScriptedTraits.Extra[index];
             string name = string.IsNullOrWhiteSpace(item?.Name) ? "빈 칸" : item.Name;
             return new(index, $"{1001 + index} {name}", item?.Description ?? "");
         }
+
         var rows = Enumerable.Range(0, ScriptedTraits.Extra.Length)
             .Where(i => !deleting || !string.IsNullOrWhiteSpace(ScriptedTraits.Extra[i]?.Name))
             .Select(Row).ToArray();
@@ -173,14 +182,17 @@ public sealed partial class TraitEditorModule : IDisposable
                 if (confirmed)
                     Delete(list.ReadSelection().Select(i => (ushort)(1001 + i)).ToArray(), target);
             };
+
             list.Show(DialogKind.MultiSelect, "확장 기재 삭제", rows, caption: "지울 기재를 선택해 주십시오");
             return;
         }
+
         int selected = 0;
         list.Selected = index =>
         {
             selected = index;
             var item = ScriptedTraits.Extra[index];
+
             draft = new Draft((ushort)(1001 + index), item?.Name ?? "", item?.Description ?? "",
                 item?.Effects?.Select(e => new PersonalityEffect(e.Type, e.Value, e.Parameter)).ToArray()
                     ?? new PersonalityEffect[6], 0)
@@ -188,13 +200,16 @@ public sealed partial class TraitEditorModule : IDisposable
                 Grade = item is { Grade: > 0 } ? (ushort)item.Grade : (ushort)2,
                 VoiceOverride = target.ReadVoice((ushort)(1001 + index))
             };
+
             ShowDetail(target);
         };
+
         list.Resumed = () =>
         {
             list.SetRow(Row(selected));
             ShowPendingError();
         };
+
         list.Show(DialogKind.List, "확장 기재 편집", rows, false);
     }
 #endif
@@ -208,6 +223,7 @@ public sealed partial class TraitEditorModule : IDisposable
             ShowPendingError();
             return;
         }
+
         OpenDetail(slot, creating: true);
     }
 
@@ -221,12 +237,14 @@ public sealed partial class TraitEditorModule : IDisposable
             ShowPendingError();
             return;
         }
+
         var list = scene!.Create("TraitReset");
         list.Closing = (confirmed, _) =>
         {
             if (confirmed)
                 Delete(list.ReadSelection().Select(i => shown[i].Id).ToArray());
         };
+
         list.Show(DialogKind.MultiSelect, "기재 초기화",
             shown.Select((p, i) => new UiRow(i, NameOf(p), DescriptionOf(p))).ToArray(),
             caption: "원래 상태로 되돌릴 기재를 선택해 주십시오");
@@ -234,9 +252,11 @@ public sealed partial class TraitEditorModule : IDisposable
 
     private void ShowCatalog(bool deleting)
     {
-        var shown = personalities.Where(p => (!string.IsNullOrWhiteSpace(NameOf(p)) || Shared.Enabled && store.Occupied(p.Id)) &&
+        var shown = personalities.Where(p =>
+            (!string.IsNullOrWhiteSpace(NameOf(p)) || Shared.Enabled && store.Occupied(p.Id)) &&
                                              (!deleting || !IsGameTrait(p.Id))).ToList();
-        var rows = shown.Select((p, i) => new UiRow(i, Shared.Enabled ? $"{p.Id} {NameOf(p)}" : NameOf(p), DescriptionOf(p))).ToArray();
+        var rows = shown.Select((p, i) =>
+            new UiRow(i, Shared.Enabled ? $"{p.Id} {NameOf(p)}" : NameOf(p), DescriptionOf(p))).ToArray();
         var list = scene!.Create(deleting ? "TraitDelete" : "TraitCatalog");
 
         if (deleting)
@@ -246,12 +266,14 @@ public sealed partial class TraitEditorModule : IDisposable
                 if (confirmed)
                     Delete(list.ReadSelection().Select(i => shown[i].Id).ToArray());
             };
+
             list.Show(DialogKind.MultiSelect, "기재 삭제", rows, caption: "지울 기재를 선택해 주십시오");
             return;
         }
 
         catalog = list;
         list.Selected = index => OpenDetail(shown[index], creating: false);
+
         list.Resumed = () =>
         {
             for (int i = 0; i < shown.Count; ++i)
@@ -259,6 +281,7 @@ public sealed partial class TraitEditorModule : IDisposable
                     list.SetRow(new(i, Shared.Enabled ? $"{shown[i].Id} {text.Name}" : text.Name, text.Description));
             ShowPendingError();
         };
+
         list.Closing = (_, _) => catalog = null;
         list.Show(DialogKind.List, "기재 편집", rows, false);
     }
@@ -284,6 +307,7 @@ public sealed partial class TraitEditorModule : IDisposable
                 error = null;
             }
         }
+
         if (error != null)
         {
             pendingError = error;
@@ -314,12 +338,14 @@ public sealed partial class TraitEditorModule : IDisposable
         var draft = new Draft(
             source.Id,
             NameOf(source),
-            store.BaseDescription(source.Id, DescriptionOf(source)), store.SharedEffects(source.Id) ?? source.Effects.ToArray(), source.Voice);
+            store.BaseDescription(source.Id, DescriptionOf(source)),
+            store.SharedEffects(source.Id) ?? source.Effects.ToArray(), source.Voice);
         draft.VoiceOverride = store.ReadVoice(source.Id);
         Span<byte> grade = stackalloc byte[2];
 
         MemoryAccess.Read(source.Memory.Offset(0x2E), grade);
         draft.Grade = store.ReadGrade(source.Id, System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(grade));
+
         // An empty slot has no grade; the file only accepts 1..3, so a new trait starts as 범용.
         if (creating && draft.Grade is < 1 or > 3)
             draft.Grade = 2;
@@ -356,6 +382,7 @@ public sealed partial class TraitEditorModule : IDisposable
         accepted[current.Id] = (current.Name, current.Description);
         Shared.Log.Write($"기재 저장 완료 번호={current.Id}");
         deleted.Remove(current.Id);
+
         return null;
     }
 
@@ -409,13 +436,16 @@ public sealed partial class TraitEditorModule : IDisposable
                 pendingError = "기재 이름을 입력해 주십시오.";
                 return;
             }
+
             if (stage != null)
             {
                 stage(current);
                 return;
             }
+
             pendingError = SaveDraft(target, current);
         };
+
         detail.Show(DialogKind.Form, stage == null ? "기재 편집" : "프리셋 편집 · 임시", DetailRows());
         // Only a row laid out as a badge can be restyled later; an unset grade stays text.
         gradeBadge = draft!.Grade is >= 1 and <= 3;
@@ -483,7 +513,9 @@ public sealed partial class TraitEditorModule : IDisposable
                 return;
             }
 
-            bool valid = !text.Contains('\0') && (description ? text.Length <= 512 && Tokens(text).SequenceEqual(Tokens(current.OriginalDescription)) : text.Length is> 0 and <= 5);
+            bool valid = !text.Contains('\0') &&
+                (description ? text.Length <= 512 && Tokens(text).SequenceEqual(Tokens(current.OriginalDescription))
+                    : text.Length is> 0 and <= 5);
 
             if (!valid)
             {
@@ -496,11 +528,14 @@ public sealed partial class TraitEditorModule : IDisposable
             else
                 current.Name = text;
         };
-        dialog.Show(description ? DialogKind.MultilineText : DialogKind.Text, description ? "기재 설명 입력" : "기재 이름 입력", [], caption: "한글 입력은 한/영 키로 전환해 주세요.");
+
+        dialog.Show(description ? DialogKind.MultilineText : DialogKind.Text,
+            description ? "기재 설명 입력" : "기재 이름 입력", [], caption: "한글 입력은 한/영 키로 전환해 주세요.");
         input.Show(description ? current.Description : current.Name, description ? 513 : 6, description);
     }
 
-    private static IEnumerable<string> Tokens(string text) => Regex.Matches(text, @"%(?:[-+ #0]*\d*(?:\.\d+)?[diuoxXfFeEgGcs]|%)").Select(m => m.Value);
+    private static IEnumerable<string> Tokens(string text) =>
+        Regex.Matches(text, @"%(?:[-+ #0]*\d*(?:\.\d+)?[diuoxXfFeEgGcs]|%)").Select(m => m.Value);
 
     private void SelectVoice()
     {
@@ -512,10 +547,13 @@ public sealed partial class TraitEditorModule : IDisposable
             if (confirmed)
                 draft!.VoiceOverride = checked((ushort)id);
         };
+
         dialog.Show(
             DialogKind.List,
             "발동 음성 선택",
-            Voices.Select(v => new UiRow(v.Id, VoiceLabel(v.Id), v.Id == 0 ? "캐릭터 음성을 재생하지 않습니다." : "발동 캐릭터의 음성으로 재생합니다.")).ToArray());
+            Voices.Select(v =>
+                new UiRow(v.Id, VoiceLabel(v.Id),
+                    v.Id == 0 ? "캐릭터 음성을 재생하지 않습니다." : "발동 캐릭터의 음성으로 재생합니다.")).ToArray());
     }
 
     // The game stores the badge colour as the grade: gold, green, red.
@@ -542,7 +580,8 @@ public sealed partial class TraitEditorModule : IDisposable
     private void ShowGradeBadge()
     {
         int grade = draft!.Grade;
-        detail.SetRowBadge(GradeAction, 829 + grade, BadgeWidth, BadgeHeight, grade switch { 1 => 0x85, 2 => 0x8F, _ => 0x90 });
+        detail.SetRowBadge(GradeAction, 829 + grade, BadgeWidth, BadgeHeight,
+            grade switch { 1 => 0x85, 2 => 0x8F, _ => 0x90 });
     }
 
     private void SelectGrade()
@@ -555,6 +594,7 @@ public sealed partial class TraitEditorModule : IDisposable
             if (confirmed)
                 draft!.Grade = checked((ushort)id);
         };
+
         dialog.Show(DialogKind.List, "기재 등급", Enumerable.Range(1, 3)
             .Select(grade => new UiRow(grade, GradeLabel((ushort)grade), GradeDescription(grade))).ToArray());
     }
@@ -573,6 +613,7 @@ public sealed partial class TraitEditorModule : IDisposable
             ? Shared.NativeEffects.ToArray()
             : definitions.OrderBy(p => p.Key).Select(p => (Type: p.Key, Name: p.Value.Template)).ToArray();
         var dialog = scene!.Create("EffectSelection");
+
         // 값 창의 결정이 곧 효과 선택의 결정이다. 값 창이 닫히는 도중에는 목록을 닫을 수 없어서, 목록이 다시 앞에 설 때 닫는다.
         bool decided = false;
         dialog.Resumed = () =>
@@ -593,10 +634,13 @@ public sealed partial class TraitEditorModule : IDisposable
                 valuePad.Bind(valueForm);
                 UiRow ValueRow() => new(0, "값", $"{held.Value}  ({EffectCatalog.Render(held)})");
                 UiRow ParameterRow() => new(1, "P", held.Parameter?.ToString() ?? "미지정");
+
                 // P 는 설명에 {param} 을 적은 효과만 쓴다. 등록 정보에는 P 를 쓰는지가 없어서 설명으로 가린다.
-                bool usesParameter = chosen.Description.Contains("{param}") || Shared.Enabled && SharedTraits.DefaultParameter(chosen.Id) != null;
+                bool usesParameter = chosen.Description.Contains("{param}") ||
+                    Shared.Enabled && SharedTraits.DefaultParameter(chosen.Id) != null;
                 if (!usesParameter)
                     held = held with { Parameter = null };
+
                 void Refresh()
                 {
                     valueForm.SetRow(ValueRow());
@@ -612,6 +656,7 @@ public sealed partial class TraitEditorModule : IDisposable
                         Refresh();
                         return;
                     }
+
                     valuePad.Completed = (confirmed, value) =>
                     {
                         if (!confirmed)
@@ -619,16 +664,20 @@ public sealed partial class TraitEditorModule : IDisposable
                         held = field == 0 ? held with { Value = value } : held with { Parameter = value };
                         Refresh();
                     };
+
                     valuePad.Show(field == 0 ? held.Value : held.Parameter ?? 0);
                 };
+
                 valueForm.Closing = (confirmed, _) =>
                 {
                     if (!confirmed)
                         return;
+
                     script = held;
                     working = default;
                     decided = true;
                 };
+
                 valueForm.Show(DialogKind.CompactForm, chosen.Name, usesParameter
                     ? [ValueRow(), ParameterRow(), new(2, "P 초기화", "미지정으로 되돌립니다.")]
                     : [ValueRow()]);
@@ -659,6 +708,7 @@ public sealed partial class TraitEditorModule : IDisposable
                 names?.GetValueOrDefault(number) is { } name ? $"{number} ({name})" : number.ToString();
             UiRow[] Rows() => [new(0, "값", Named(definition?.Values, working.Value)),
                 new(1, "P", Named(definition?.Parameters, working.Parameter))];
+
             parameters.Clicked = field =>
             {
                 keypad.Completed = (confirmed, value) =>
@@ -675,10 +725,13 @@ public sealed partial class TraitEditorModule : IDisposable
                     {
                         Parameter = checked((ushort)value)
                     };
+
                     parameters.SetRow(Rows()[field]);
                 };
+
                 keypad.Show(field == 0 ? working.Value : working.Parameter);
             };
+
             parameters.Closing = (confirmed, _) =>
             {
                 if (!confirmed)
@@ -687,10 +740,13 @@ public sealed partial class TraitEditorModule : IDisposable
                     script = beforeScript;
                     return;
                 }
+
                 decided = true;
             };
+
             parameters.Show(DialogKind.CompactForm, "효과 매개변수", Rows());
         };
+
         dialog.Closing = (confirmed, _) =>
         {
             if (confirmed)
@@ -699,13 +755,15 @@ public sealed partial class TraitEditorModule : IDisposable
                 current.ScriptEffects[slot] = script;
             }
         };
+
         var rows = new List<UiRow>
         {
             new(0, "(없음)", "이 효과 슬롯을 비웁니다.")
         };
 
         rows.AddRange(native.Select((e, i) => new UiRow(i + 1, e.Type.ToString(), e.Name)));
-        rows.AddRange(scripts.Select((effect, i) => new UiRow(native.Length + 1 + i, "(lua) " + effect.Name, effect.Description)));
+        rows.AddRange(scripts.Select((effect, i) =>
+            new UiRow(native.Length + 1 + i, "(lua) " + effect.Name, effect.Description)));
         dialog.Show(DialogKind.List, "효과 선택", rows);
     }
 
@@ -720,7 +778,8 @@ public sealed partial class TraitEditorModule : IDisposable
         string value = definition.Values.GetValueOrDefault(effect.Value, effect.Value.ToString());
         string parameter = definition.Parameters.GetValueOrDefault(effect.Parameter, effect.Parameter.ToString());
 
-        return definition.Template.Replace("{value}", value).Replace("{param}", parameter) + $"  [값 {effect.Value} / P {effect.Parameter}]";
+        return definition.Template.Replace("{value}", value)
+            .Replace("{param}", parameter) + $"  [값 {effect.Value} / P {effect.Parameter}]";
     }
 
     private static string VoiceLabel(ushort id) => $"{id} — {Voices.FirstOrDefault(v => v.Id == id).Label ?? "미등록"}";
@@ -781,7 +840,8 @@ public sealed partial class TraitEditorModule : IDisposable
 
             root = JsonNode.Parse(initial)!.AsObject();
 
-            if (root["traits"] is not JsonArray || (root["customNames"] != null && root["customNames"] is not JsonObject))
+            if (root["traits"] is not JsonArray ||
+                (root["customNames"] != null && root["customNames"] is not JsonObject))
                 throw new InvalidDataException("The trait configuration schema is not supported.");
         }
 
@@ -798,13 +858,15 @@ public sealed partial class TraitEditorModule : IDisposable
             if (!shared.Enabled && TraitConfiguration.Official(id)) return null;
             var row = root["traits"]!.AsArray().LastOrDefault(item => item!["id"]!.GetValue<int>() == id);
             return row?["effects"]!.AsArray().Select(e => new PersonalityEffect(
-                e!["type"]!.Deserialize<ushort>(), e["value"]!.Deserialize<ushort>(), e["param"]!.Deserialize<ushort>())).ToArray();
+                e!["type"]!.Deserialize<ushort>(), e["value"]!.Deserialize<ushort>(),
+                e["param"]!.Deserialize<ushort>())).ToArray();
         }
 
         // Older saves appended rendered effect lines to "desc" and kept them in "scriptDesc";
         // the editor strips them, and saving drops them.
         public string BaseDescription(ushort id, string shown) =>
-            !shared.Enabled && !TraitConfiguration.Official(id) && root["customNames"]?[(id-1).ToString()] is JsonObject info
+            !shared.Enabled && !TraitConfiguration.Official(id) &&
+            root["customNames"]?[(id-1).ToString()] is JsonObject info
                 ? info["desc"]?.GetValue<string>() ?? "" :
             root["customNames"]?[(id - 1).ToString()]?["scriptDesc"]?.GetValue<string>() is { } suffix
                 && shown.EndsWith("\n" + suffix, StringComparison.Ordinal)
@@ -826,6 +888,7 @@ public sealed partial class TraitEditorModule : IDisposable
             Write(path, content);
             baseline = content;
             root = next;
+
             return null;
         }
 
@@ -844,7 +907,9 @@ public sealed partial class TraitEditorModule : IDisposable
             {
                 if (shared.Enabled && draft.ScriptEffects[i] is { } slot)
                     return (JsonNode)new JsonObject { ["type"] = shared.Number(slot.Id),
-                        ["value"] = slot.Value, ["param"] = slot.Parameter ?? SharedTraits.DefaultParameter(slot.Id) ?? 0 };
+                        ["value"] = slot.Value,
+                        ["param"] = slot.Parameter ?? SharedTraits.DefaultParameter(slot.Id) ?? 0 };
+
                 return new JsonObject { ["type"] = e.Id, ["value"] = e.Value, ["param"] = e.Parameter };
             }).ToArray());
             var metadata = next["customNames"] as JsonObject ?? new JsonObject();
@@ -895,7 +960,9 @@ public sealed partial class TraitEditorModule : IDisposable
 
             var next = root.DeepClone().AsObject();
             var traits = next["traits"]!.AsArray();
-            foreach (var row in traits.Where(n => n?["id"]?.GetValue<int>() is int id && ids.Contains((ushort)id)).ToArray())
+
+            foreach (var row in traits.Where(n =>
+                n?["id"]?.GetValue<int>() is int id && ids.Contains((ushort)id)).ToArray())
             {
                 if (shared.Enabled)
                 {
@@ -909,6 +976,7 @@ public sealed partial class TraitEditorModule : IDisposable
                 else
                     traits.Remove(row);
             }
+
             if (next["customNames"] is JsonObject names)
                 foreach (ushort id in ids)
                     if (shared.Enabled && (id <= 70 || id is 201 or 202))
@@ -923,6 +991,7 @@ public sealed partial class TraitEditorModule : IDisposable
             Write(path, content);
             baseline = content;
             root = next;
+
             return null;
         }
 

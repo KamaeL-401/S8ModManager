@@ -5,11 +5,13 @@ namespace S8.Titles;
 
 // 이번 달 주인공 도시에 머무는 현자 한 명. Origin 은 옮기기 전 도시(없으면 0)이고, 떠날 때 그 자리로 되돌린다.
 // Greeted 는 주점 도착 장면을 본 뒤, Done 은 설전을 치른 뒤.
-public sealed record SageVisit(ushort Year, byte Month, ushort City, ushort Sage, ushort Origin, bool Greeted = false, bool Done = false);
+public sealed record SageVisit(ushort Year, byte Month, ushort City, ushort Sage, ushort Origin, bool Greeted = false,
+    bool Done = false);
 
 // 각본 한 줄. speaker 는 hero(주인공) 또는 sage. 말씨 세 가지.
 public sealed record SageLine(string Speaker, string Down, string Level, string Up);
-public sealed record SageScript(string Name, Dictionary<string, List<SageLine>> Scenes, Dictionary<string, string> Notices, Dictionary<string, string> Picker);
+public sealed record SageScript(string Name, Dictionary<string, List<SageLine>> Scenes,
+    Dictionary<string, string> Notices, Dictionary<string, string> Picker);
 
 // 「중원의 논객」: 달이 바뀔 때 5% 확률로 현자(사마휘·화타·좌자·관로, 5005~5008) 한 명이 원래 자리를 떠나 주인공이
 // 있는 도시로 그달만 옮겨 온다. 밤 주점 「논객 설전」으로 설전을 청하고, 이기면 현자별 원본 사건과 같은 결과를 준다.
@@ -34,10 +36,13 @@ public sealed partial class TitleMod
     private void RegisterCentralDebater()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        sageScripts = JsonSerializer.Deserialize<Dictionary<string, SageScript>>(File.ReadAllText(Asset("sage-script.json")), options)!
+        sageScripts =
+            JsonSerializer.Deserialize<Dictionary<string, SageScript>>(
+                File.ReadAllText(Asset("sage-script.json")), options)!
             .ToDictionary(pair => ushort.Parse(pair.Key), pair => pair.Value);
         if (Sages.Any(sage => !sageScripts.ContainsKey(sage)))
             throw new InvalidDataException("현자 각본이 빠졌습니다.");
+
         sageMenu = AddMenu(MenuSurface.Tavern, "논객 설전", OpenSageDebate, templateId: 0, insertAfter: 0);
     }
 
@@ -64,15 +69,19 @@ public sealed partial class TitleMod
                 ReturnSage(previous);
                 World.Notify(SageNotice(previous.Sage, "⑥ 그달 안 하고 떠남", previous.City));
             }
+
             SaveSageVisit(null);
         }
+
         if (World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is not { } city ||
             Random.Shared.Next(100) >= SageChancePercent)
             return;
+
         var sage = Sages[Random.Shared.Next(Sages.Length)];
         int origin = OfficerStay.Move(sage, city);
         if (origin < 0)
             return;
+
         SaveSageVisit(new SageVisit(month.Current.Year, month.Current.Month, city, sage, (ushort)origin));
     }
 
@@ -105,15 +114,19 @@ public sealed partial class TitleMod
             huaTuoScene?.Dispose();
             huaTuoScene = null;
             Guard("중원의 논객 화타", () => FinishHuaTuo(chosen));
+
             return;
         }
+
         if (!sagePending)
             return;
+
         sagePending = false;
         Guard("중원의 논객", () =>
         {
             if (!SageHere(out var visit) || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
                 return;
+
             var me = World.Officer(self.Id);
             if (!visit.Greeted)
             {
@@ -121,6 +134,7 @@ public sealed partial class TitleMod
                 SaveSageVisit(visit);
                 PlaySageScene(visit.Sage, me.Id, "arrive");
             }
+
             ChallengeSage(visit, me);
         });
     }
@@ -135,39 +149,47 @@ public sealed partial class TitleMod
             World.Notify("설전을 시작하지 못했습니다.");
             return;
         }
+
         if (cost > before)
         {
             World.Notify("행동력이 모자라 설전할 수 없습니다.");
             return;
         }
+
         if (World.AskConfirm($"{name}에게 설전을 청하겠습니까?\n(행동력 {cost})") != true)
             return;
+
         PlaySageScene(sage, me.Id, "ask");
         var opponent = World.Officer(sage);
         var fame = (me.MartialFame, me.CivilFame, opponent.MartialFame, opponent.CivilFame);
         var result = Practice.Start(sage, debate: true, quiet: true, anyone: true);
         (me.MartialFame, me.CivilFame, opponent.MartialFame, opponent.CivilFame) = fame;
+
         if (result == PracticeResult.Failed)
         {
             World.Notify("설전을 시작하지 못했습니다.");
             return;
         }
+
         if (result == PracticeResult.Refused)
         {
             me.ActionPoints = before;
             return;
         }
+
         me.ActionPoints = Math.Max(0, before - cost);
         // 승패와 상관없이 현자는 곧바로 원래 자리로 돌아간다.
         ReturnSage(visit);
         SaveSageVisit(visit with { Done = true });
         RefreshSageMenu();
+
         if (result != PracticeResult.Won)
         {
             PlaySageScene(sage, me.Id, "lose");
             World.Notify(SageNotice(sage, "⑤ 패배 뒤", visit.City));
             return;
         }
+
         RewardSage(sage, me, visit.City);
     }
 
@@ -176,14 +198,17 @@ public sealed partial class TitleMod
     {
         AddDeed($"{OfficerName(World.Officer(sage))}와(과)의 설전에서 이겼다", sage, DeedTag.SageDebateWon);
         var script = sageScripts[sage].Scenes;
+
         switch (sage)
         {
             case SimaHui:
                 PlaySageLines(sage, me.Id, script["win"]);
                 bool changed = TalentPick.Show(me.Id);
                 PlaySageScene(sage, me.Id, "after");
-                World.Notify(SageNotice(sage, changed ? "효과 뒤(기재를 바꿈)" : "효과 뒤(고르기 창을 그냥 닫음)", city));
+                World.Notify(SageNotice(sage,
+                    changed ? "효과 뒤(기재를 바꿈)" : "효과 뒤(고르기 창을 그냥 닫음)", city));
                 return;
+
             case HuaTuo:
                 var candidates = LongevityCandidates(me);
                 if (candidates.Count == 0)
@@ -192,10 +217,12 @@ public sealed partial class TitleMod
                     World.Notify(SageNotice(sage, "고를 사람 없음", city));
                     return;
                 }
+
                 PlaySageLines(sage, me.Id, script["win"]);
                 huaTuoCity = city;
                 OpenLongevityPicker(candidates);
                 return;
+
             case GuanLu:
                 PlaySageLines(sage, me.Id, script["win"]);
                 World.SaveData.Set(GuanLuSaveKey, true);
@@ -203,6 +230,7 @@ public sealed partial class TitleMod
                 PlaySageScene(sage, me.Id, "after");
                 World.Notify(SageNotice(sage, "효과 뒤", city));
                 return;
+
             case ZuoCi:
                 var children = ProtagonistChildren();
                 if (children.Count == 0)
@@ -211,16 +239,19 @@ public sealed partial class TitleMod
                     World.Notify(SageNotice(sage, "자식 없음", city));
                     return;
                 }
+
                 PlaySageLines(sage, me.Id, script["win"]);
                 foreach (var child in children)
                     TeachChild(child);
                 PlaySageScene(sage, me.Id, "after");
                 World.Notify(SageNotice(sage, "효과 뒤", city));
+
                 return;
         }
     }
 
-    private void PlaySageScene(ushort sage, ushort me, string scene) => PlaySageLines(sage, me, sageScripts[sage].Scenes[scene]);
+    private void PlaySageScene(ushort sage, ushort me, string scene) =>
+        PlaySageLines(sage, me, sageScripts[sage].Scenes[scene]);
 
     private void PlaySageLines(ushort sage, ushort me, IEnumerable<SageLine> lines) =>
         TalkLines.Show([.. lines.Select(line =>
@@ -233,7 +264,9 @@ public sealed partial class TitleMod
     private string SageNotice(ushort sage, string key, ushort city, string target = "") =>
         sageScripts[sage].Notices.TryGetValue(key, out var text)
             ? text.Replace("{도시}", CityName(city))
-                  .Replace("{주인공}", World.Protagonist?.GetComponent<OfficerComponent>() is { } hero ? OfficerName(World.Officer(hero.Id)) : "")
+                  .Replace("{주인공}",
+                      World.Protagonist?.GetComponent<OfficerComponent>() is { } hero
+                      ? OfficerName(World.Officer(hero.Id)) : "")
                   .Replace("{대상}", target)
             : "";
 
@@ -246,12 +279,14 @@ public sealed partial class TitleMod
             if (id == me.Id || World.TryGetOfficer(id) is not { } handle ||
                 handle.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is null)
                 continue;
+
             var other = World.Officer(id);
             bool close = me.Relation(other) is OfficerRelation.Spouse or OfficerRelation.SwornSibling ||
                          me.Stage(other) >= IntimacyStage.Trust;
             if (close && !SageOfficer.HasLongevity(id))
                 list.Add(other);
         }
+
         return list;
     }
 
@@ -262,6 +297,7 @@ public sealed partial class TitleMod
         huaTuoScene = new UiScene();
         var menu = huaTuoScene.Create("HuaTuoLongevity");
         var me = World.Protagonist!.GetComponent<OfficerComponent>()!.Id;
+
         void Pick(ushort id)
         {
             if (huaTuoChoice is not null)
@@ -269,6 +305,7 @@ public sealed partial class TitleMod
             huaTuoChoice = id;
             World.RequestPlayerReady();
         }
+
         menu.Selected = index =>
         {
             if (index < 0 || index >= candidates.Count)
@@ -276,6 +313,7 @@ public sealed partial class TitleMod
             Pick(candidates[index].Id);
             menu.Close();
         };
+
         menu.Closing = (accepted, index) =>
         {
             if (accepted && index >= 0 && index < candidates.Count)
@@ -283,8 +321,10 @@ public sealed partial class TitleMod
             else
                 Pick(0);
         };
+
         menu.Show(DialogKind.List, picker.GetValueOrDefault("제목", "누구의 수명을 늘리겠습니까"),
-            [.. candidates.Select((other, index) => new UiRow(index, OfficerName(other), RelationLabel(World.Officer(me), other)))],
+            [.. candidates.Select((other, index) =>
+                new UiRow(index, OfficerName(other), RelationLabel(World.Officer(me), other)))],
             caption: picker.GetValueOrDefault("안내", ""));
     }
 
@@ -299,11 +339,13 @@ public sealed partial class TitleMod
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
             return;
+
         if (chosen == 0)
         {
             World.Notify(SageNotice(HuaTuo, "고르기 창을 그만둠", huaTuoCity));
             return;
         }
+
         SageOfficer.GrantLongevity(chosen);
         PlaySageScene(HuaTuo, self.Id, "after");
         World.Notify(SageNotice(HuaTuo, "효과 뒤", huaTuoCity, OfficerName(World.Officer(chosen))));
@@ -341,7 +383,8 @@ public sealed partial class TitleMod
     {
         if (World.TryGetOfficer(child)?.GetComponent<OfficerTrainingComponent>() is { } training)
             for (byte skill = 1; skill <= 24; ++skill)
-                if (training.GetSkill(skill) is var level && level is > TrainingLevel.Unlearned and < TrainingLevel.Three)
+                if (training.GetSkill(skill) is var level && level is > TrainingLevel.Unlearned
+                    and < TrainingLevel.Three)
                     training.SetSkill(skill, level + 1);
         SageGrowth.Train(child);
     }

@@ -27,6 +27,7 @@ namespace s8::scripting {
     thread_local EditWindowTrace *edit_window_trace = nullptr;
     // Separate budgets keep earlier unrelated faults from hiding the editor path.
     std::atomic<std::uintptr_t> fault_sites[2][16]{};
+
     bool first_fault_at(std::uintptr_t address) {
       for (auto &site : fault_sites[edit_window_trace != nullptr]) {
         std::uintptr_t existing = 0;
@@ -35,12 +36,15 @@ namespace s8::scripting {
         if (existing == address)
           return false;
       }
+
       return false;
     }
+
     // One dump per kind and run. A shared flag let an early handled fault use up the run's
     // only dump, so a later hang or crash left none (issue 29).
     std::atomic<bool> dumped_hang{false}, dumped_stall{false}, dumped_exit{false}, dumped_crash{false},
         dumped_code{false}, dumped_memory{false};
+
     // 같은 스레드에서 바로 앞에 본 예외. 이슈 39 시험(12-15)에서 게임이 먼저 다른 예외를 던지고
     // 원작 튕김 처리기 안에서 다시 접근 위반으로 죽었는데, 첫 예외는 접근 위반이 아니라 기록에 없었다.
     struct SeenException {
@@ -48,10 +52,12 @@ namespace s8::scripting {
       std::uintptr_t address;
       ULONGLONG ticks;
     };
+
     thread_local SeenException last_seen{};
     // 관찰 덤프는 세 장까지. 한 장이면 앞서 넘어간 예외가 써 버려 진짜 튕김 때 남지 않았다(12-15).
     constexpr int fault_dump_limit = 3;
     std::atomic<int> fault_dumps{0};
+
     bool take_fault_dump() { return fault_dumps.fetch_add(1) < fault_dump_limit; }
 
     std::atomic<bool> &dump_budget(const wchar_t *kind) {
@@ -65,6 +71,7 @@ namespace s8::scripting {
         return dumped_hang;
       if (wcscmp(kind, L"stall") == 0)
         return dumped_stall;
+
       return dumped_crash;
     }
 
@@ -90,11 +97,13 @@ namespace s8::scripting {
                               reinterpret_cast<LPCWSTR>(address), &module) ||
           !module)
         return false;
+
       wchar_t path[MAX_PATH]{};
       GetModuleFileNameW(module, path, MAX_PATH);
       const wchar_t *name = wcsrchr(path, L'\\');
       sprintf_s(out, size, "%ls+%llX", name ? name + 1 : path,
                 static_cast<unsigned long long>(address - reinterpret_cast<std::uintptr_t>(module)));
+
       return true;
     }
 
@@ -108,12 +117,15 @@ namespace s8::scripting {
                               reinterpret_cast<LPCWSTR>(address), &module) ||
           !module)
         return true;
+
       wchar_t path[MAX_PATH]{};
       GetModuleFileNameW(module, path, MAX_PATH);
       const wchar_t *name = wcsrchr(path, L'\\');
       name = name ? name + 1 : path;
+
       return _wcsicmp(name, L"coreclr.dll") == 0 || _wcsicmp(name, L"clrjit.dll") == 0 ||
-             _wcsicmp(name, L"ntdll.dll") == 0 || _wcsicmp(name, L"KERNELBASE.dll") == 0 || _wcsicmp(name, L"hid.dll") == 0;
+             _wcsicmp(name, L"ntdll.dll") == 0 || _wcsicmp(name, L"KERNELBASE.dll") == 0 ||
+             _wcsicmp(name, L"hid.dll") == 0;
     }
 
     // Code in no loaded image: managed code the runtime compiled, or a hook stub. Issue 39: six
@@ -133,11 +145,13 @@ namespace s8::scripting {
     bool code_fault(const EXCEPTION_RECORD &record) {
       if (record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.NumberParameters < 2)
         return false;
+
       HMODULE module = nullptr;
       if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                              static_cast<LPCWSTR>(record.ExceptionAddress), &module) &&
           module)
         return false;
+
       return record.ExceptionInformation[0] == 8 || record.ExceptionInformation[1] >= 0x10000 ||
              near_game(reinterpret_cast<std::uintptr_t>(record.ExceptionAddress));
     }
@@ -149,6 +163,7 @@ namespace s8::scripting {
           CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, 0, nullptr);
       if (file == INVALID_HANDLE_VALUE)
         return;
+
       DWORD written = 0;
       WriteFile(file, text, static_cast<DWORD>(strlen(text)), &written, nullptr);
       CloseHandle(file);
@@ -158,21 +173,25 @@ namespace s8::scripting {
     void append_stack(const CONTEXT &context, char *line, std::size_t size) {
       const auto *stack = reinterpret_cast<const std::uintptr_t *>(context.Rsp);
       int frames = 0;
+
       for (int index = 0; index < stack_words_scanned && frames < max_stack_frames; ++index) {
         std::uintptr_t word = 0;
         SIZE_T copied = 0;
         if (!ReadProcessMemory(GetCurrentProcess(), stack + index, &word, sizeof(word), &copied))
           break;
+
         std::uint8_t before[6]{};
         if (word < 0x10000 ||
             !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(word - 6), before, 6, &copied))
           continue;
+
         // call rel32 (E8), call [rip+x] (FF 15), call reg/[reg] (FF D0..D7, FF 10..17)
         const bool after_call = before[1] == 0xE8 || (before[0] == 0xFF && before[1] == 0x15) ||
                                 (before[4] == 0xFF && ((before[5] & 0xF8) == 0xD0 || (before[5] & 0xF8) == 0x10));
         char where[160]{};
         if (!after_call || !describe(word, where, sizeof(where)))
           continue;
+
         strcat_s(line, size, frames ? " " : "\r\n  stack ");
         strcat_s(line, size, where);
         ++frames;
@@ -188,14 +207,17 @@ namespace s8::scripting {
         return;
       if (wcscmp(kind, L"fault") == 0 ? !take_fault_dump() : dump_budget(kind).exchange(true))
         return;
+
       SYSTEMTIME now{};
       GetLocalTime(&now);
       wchar_t path[MAX_PATH]{};
       swprintf_s(path, L"%ls%ls-%04u%02u%02u-%02u%02u%02u.dmp", scripts_folder, kind, now.wYear, now.wMonth, now.wDay,
                  now.wHour, now.wMinute, now.wSecond);
+
       const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
       if (file == INVALID_HANDLE_VALUE)
         return;
+
       MINIDUMP_EXCEPTION_INFORMATION exception{GetCurrentThreadId(), pointers, FALSE};
       writing_dump = true;
       const bool written = write_dump(GetCurrentProcess(), GetCurrentProcessId(), file,
@@ -204,6 +226,7 @@ namespace s8::scripting {
                                       pointers ? &exception : nullptr, nullptr, nullptr);
       writing_dump = false;
       CloseHandle(file);
+
       char name[MAX_PATH * 3]{}; // the game folder may hold Hangul: UTF-8, like the rest of the log
       WideCharToMultiByte(CP_UTF8, 0, path, -1, name, sizeof(name), nullptr, nullptr);
       char line[MAX_PATH * 3 + 64]{};
@@ -225,22 +248,27 @@ namespace s8::scripting {
       const bool in_module = describe(address, where, sizeof(where));
       if (!in_module)
         sprintf_s(where, "%p", record.ExceptionAddress);
+
       char line[4096]{};
       SYSTEMTIME now{};
       GetLocalTime(&now);
       sprintf_s(line, "%s %02u:%02u:%02u 스레드 %lu 예외 %08lX 자리 %s", label, now.wHour, now.wMinute, now.wSecond,
                 GetCurrentThreadId(), record.ExceptionCode, where);
+
       if (const auto *trace = edit_window_trace) {
         char stage[256]{};
         sprintf_s(stage, " 주인공 편집: %s 창 %p 슬롯 %d 행 %p", trace->stage, trace->window, trace->slot, trace->row);
         strcat_s(line, stage);
       }
+
       if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
         char access[80]{};
-        sprintf_s(access, " %s %llX", record.ExceptionInformation[0] == 8 ? "실행" : record.ExceptionInformation[0] == 1 ? "쓰기" : "읽기",
+        sprintf_s(access, " %s %llX",
+            record.ExceptionInformation[0] == 8 ? "실행" : record.ExceptionInformation[0] == 1 ? "쓰기" : "읽기",
                   static_cast<unsigned long long>(record.ExceptionInformation[1]));
         strcat_s(line, access);
       }
+
       const SeenException previous = last_seen;
       if (previous.code && GetTickCount64() - previous.ticks < 2000) {
         char before[160]{};
@@ -251,6 +279,7 @@ namespace s8::scripting {
                   GetTickCount64() - previous.ticks);
         strcat_s(line, text);
       }
+
       const CONTEXT &context = *pointers->ContextRecord;
       char registers[400]{};
       sprintf_s(registers,
@@ -258,16 +287,19 @@ namespace s8::scripting {
                 context.Rax, context.Rbx, context.Rcx, context.Rdx, context.Rsi, context.Rdi, context.R8, context.R9,
                 context.Rsp);
       strcat_s(line, registers);
+
       if (!in_module) {
         // No image to look the instruction up in later: keep the bytes around it, the rest of the
         // registers, and where the code sits from the game image.
         sprintf_s(registers, "\r\n  rbp %llX r10 %llX r11 %llX r12 %llX r13 %llX r14 %llX r15 %llX 게임 기준 %llX",
                   context.Rbp, context.R10, context.R11, context.R12, context.R13, context.R14, context.R15,
-                  static_cast<unsigned long long>(address - reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))));
+                  static_cast<unsigned long long>(
+                    address - reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))));
         strcat_s(line, registers);
         constexpr int before = 16, after = 32;
         std::uint8_t code[before + after]{};
         SIZE_T copied = 0;
+
         if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(address - before), code, sizeof(code),
                               &copied) && copied == sizeof(code)) {
           strcat_s(line, "\r\n  code");
@@ -278,6 +310,7 @@ namespace s8::scripting {
           }
         }
       }
+
       if (record.ExceptionCode != EXCEPTION_STACK_OVERFLOW)
         append_stack(context, line, sizeof(line));
       strcat_s(line, "\r\n");
@@ -287,6 +320,7 @@ namespace s8::scripting {
     LONG CALLBACK on_exception(EXCEPTION_POINTERS *pointers) {
       if (writing_dump)
         return EXCEPTION_CONTINUE_SEARCH;
+
       const auto &record = *pointers->ExceptionRecord;
       const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
       if (fatal(record.ExceptionCode) && !runtime_module(address) && first_fault_at(address)) {
@@ -299,6 +333,7 @@ namespace s8::scripting {
         log_exception(pointers, "[예외 관찰: 모듈 밖 코드]");
         write_minidump(pointers, L"code");
       }
+
       last_seen = {record.ExceptionCode, address, GetTickCount64()};
       return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -318,6 +353,7 @@ namespace s8::scripting {
       const HANDLE file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr);
       if (file == INVALID_HANDLE_VALUE)
         return;
+
       DWORD written = 0;
       WriteFile(file, text, static_cast<DWORD>(strlen(text)), &written, nullptr);
       CloseHandle(file);
@@ -336,10 +372,12 @@ namespace s8::scripting {
       const HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
       if (file == INVALID_HANDLE_VALUE)
         return;
+
       char text[4096]{};
       DWORD read = 0;
       ReadFile(file, text, sizeof(text) - 1, &read, nullptr);
       CloseHandle(file);
+
       const char *key = strstr(text, "\"version\"");
       const char *open = key ? strchr(key + 9, '"') : nullptr;
       const char *close = open ? strchr(open + 1, '"') : nullptr;
@@ -353,12 +391,14 @@ namespace s8::scripting {
       const HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
       if (file == INVALID_HANDLE_VALUE)
         return;
+
       char text[160]{};
       DWORD read = 0;
       ReadFile(file, text, sizeof(text) - 1, &read, nullptr);
       CloseHandle(file);
       if (strncmp(text, "running ", 8) != 0)
         return;
+
       const char *how = strstr(text, " faulted") ? "튕김"
                         : strstr(text, " hung")  ? "멈춘 뒤 강제 종료"
                                                  : "원인 기록 없음(강제 종료이거나 잡지 못한 튕김)";
@@ -381,6 +421,7 @@ namespace s8::scripting {
         DWORD process;
         HWND found;
       } search{GetCurrentProcessId(), nullptr};
+
       EnumWindows(
           [](HWND window, LPARAM data) -> BOOL {
             auto &search = *reinterpret_cast<Search *>(data);
@@ -388,6 +429,7 @@ namespace s8::scripting {
             GetWindowThreadProcessId(window, &process);
             if (process != search.process || !IsWindowVisible(window) || GetWindow(window, GW_OWNER))
               return TRUE;
+
             search.found = window;
             return FALSE;
           },
@@ -402,31 +444,39 @@ namespace s8::scripting {
         DWORD id;
         CONTEXT context;
       };
+
       static Taken taken[max_threads];
       int count = 0;
       const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
       if (snapshot == INVALID_HANDLE_VALUE)
         return;
+
       THREADENTRY32 entry{sizeof(entry)};
       for (BOOL more = Thread32First(snapshot, &entry); more && count < max_threads;
            more = Thread32Next(snapshot, &entry)) {
         if (entry.th32OwnerProcessID != GetCurrentProcessId() || entry.th32ThreadID == GetCurrentThreadId())
           continue;
+
         const HANDLE thread =
-            OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
+            OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE,
+              entry.th32ThreadID);
         if (!thread)
           continue;
+
         auto &slot = taken[count];
         slot.id = entry.th32ThreadID;
         slot.context = {};
         slot.context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+
         if (SuspendThread(thread) != static_cast<DWORD>(-1)) {
           if (GetThreadContext(thread, &slot.context))
             ++count;
           ResumeThread(thread);
         }
+
         CloseHandle(thread);
       }
+
       CloseHandle(snapshot);
       // A thread that waits in game or manager code is the lead; pool and driver threads are left out.
       for (int index = 0; index < count; ++index) {
@@ -439,6 +489,7 @@ namespace s8::scripting {
         append_stack(taken[index].context, line, sizeof(line));
         if (!strstr(line, "SAN8RPK") && !strstr(line, "XINPUT1_4") && !strstr(line, "xinput1_4"))
           continue;
+
         strcat_s(line, "\r\n");
         append_log(line);
       }
@@ -456,11 +507,13 @@ namespace s8::scripting {
       const auto last = battle_progress_at.load(std::memory_order_relaxed);
       if (reported || !last || GetTickCount64() - last < battle_stall_ms)
         return;
+
       reported = true;
       SYSTEMTIME now{};
       GetLocalTime(&now);
       char line[200]{};
-      sprintf_s(line, "[전투 진행 없음] %02u:%02u:%02u 전투 중 %llu초째 부대 행동이 끝나지 않음(내 차례에 쉬는 중이면 무시). 스레드:\r\n",
+      sprintf_s(line,
+          "[전투 진행 없음] %02u:%02u:%02u 전투 중 %llu초째 부대 행동이 끝나지 않음(내 차례에 쉬는 중이면 무시). 스레드:\r\n",
                 now.wHour, now.wMinute, now.wSecond, battle_stall_ms / 1000);
       append_log(line);
       log_thread_stacks();
@@ -479,6 +532,7 @@ namespace s8::scripting {
       const auto started = cleanup_started.load();
       if (!started || dumped_exit.load() || GetTickCount64() - started < cleanup_seconds * 1000ull)
         return;
+
       SYSTEMTIME now{};
       GetLocalTime(&now);
       char line[160]{};
@@ -499,17 +553,21 @@ namespace s8::scripting {
       static bool reported = false;
       if (reported)
         return;
+
       MEMORYSTATUSEX system{sizeof(system)};
       PROCESS_MEMORY_COUNTERS_EX own{};
       if (!GlobalMemoryStatusEx(&system) || system.dwMemoryLoad < memory_load_percent ||
-          !K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&own), sizeof(own)) ||
+          !K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&own),
+            sizeof(own)) ||
           own.PrivateUsage < memory_private_bytes)
         return;
+
       reported = true;
       SYSTEMTIME now{};
       GetLocalTime(&now);
       char line[256]{};
-      sprintf_s(line, "[메모리 부족] %02u:%02u:%02u 컴퓨터 메모리 %lu%%(%.1fGiB 중 여유 %.1fGiB), 게임 커밋 %lluMiB, 작업 집합 %lluMiB. 스레드:\r\n", now.wHour,
+      sprintf_s(line,
+          "[메모리 부족] %02u:%02u:%02u 컴퓨터 메모리 %lu%%(%.1fGiB 중 여유 %.1fGiB), 게임 커밋 %lluMiB, 작업 집합 %lluMiB. 스레드:\r\n", now.wHour,
                 now.wMinute, now.wSecond, system.dwMemoryLoad, system.ullTotalPhys / 1073741824.0,
                 system.ullAvailPhys / 1073741824.0, static_cast<unsigned long long>(own.PrivateUsage >> 20),
                 static_cast<unsigned long long>(own.WorkingSetSize >> 20));
@@ -522,6 +580,7 @@ namespace s8::scripting {
       HWND window = nullptr;
       int unanswered = 0;
       bool reported = false;
+
       for (;;) {
         Sleep(1000);
         check_battle_stall();
@@ -529,15 +588,18 @@ namespace s8::scripting {
         check_memory();
         if (!window || !IsWindow(window))
           window = find_game_window();
+
         const bool hung = window && IsHungAppWindow(window);
         if (hung) {
           if (++unanswered < hang_seconds || reported)
             continue;
+
           reported = true;
           run_hung = true;
           write_running_state();
           SYSTEMTIME now{};
           GetLocalTime(&now);
+
           char line[160]{};
           sprintf_s(line, "[멈춤] %02u:%02u:%02u 게임 창이 %d초째 응답하지 않음. 스레드:\r\n", now.wHour, now.wMinute,
                     now.wSecond, hang_seconds);
@@ -546,6 +608,7 @@ namespace s8::scripting {
           write_minidump(nullptr, L"hang");
           continue;
         }
+
         if (reported) {
           char line[96]{};
           sprintf_s(line, "[멈춤 풀림] 약 %d초 뒤 다시 응답\r\n", unanswered);
@@ -553,6 +616,7 @@ namespace s8::scripting {
           run_hung = false;
           write_running_state();
         }
+
         unanswered = 0;
         reported = false;
       }
@@ -570,59 +634,76 @@ namespace s8::scripting {
       char line[768]{}, name[256]{};
       using RtlGetVersionFn = LONG(WINAPI *)(OSVERSIONINFOW *);
       OSVERSIONINFOW os{sizeof(os)};
-      if (const auto get = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")))
+      if (const auto get =
+          reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")))
         get(&os);
+
       wchar_t text[256]{};
       DWORD bytes = sizeof(text);
-      if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString",
+      if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+          L"ProcessorNameString",
                        RRF_RT_REG_SZ, nullptr, text, &bytes) == ERROR_SUCCESS)
         utf8(text, name, sizeof(name));
       MEMORYSTATUSEX memory{sizeof(memory)};
       GlobalMemoryStatusEx(&memory);
+
       SYSTEM_INFO system{};
       GetNativeSystemInfo(&system);
+
       // Edition, feature update (23H2) and patch level (UBR): the build number alone does not tell them apart.
       constexpr wchar_t windows_key[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
       char edition[64]{}, release[32]{};
       DWORD patch = 0;
       bytes = sizeof(text);
-      if (RegGetValueW(HKEY_LOCAL_MACHINE, windows_key, L"EditionID", RRF_RT_REG_SZ, nullptr, text, &bytes) == ERROR_SUCCESS)
+      if (RegGetValueW(HKEY_LOCAL_MACHINE, windows_key, L"EditionID", RRF_RT_REG_SZ, nullptr, text, &bytes)
+          == ERROR_SUCCESS)
         utf8(text, edition, sizeof(edition));
       bytes = sizeof(text);
-      if (RegGetValueW(HKEY_LOCAL_MACHINE, windows_key, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, text, &bytes) == ERROR_SUCCESS)
+      if (RegGetValueW(HKEY_LOCAL_MACHINE, windows_key, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, text, &bytes)
+          == ERROR_SUCCESS)
         utf8(text, release, sizeof(release));
       bytes = sizeof(patch);
       RegGetValueW(HKEY_LOCAL_MACHINE, windows_key, L"UBR", RRF_RT_REG_DWORD, nullptr, &patch, &bytes);
-      sprintf_s(line, "[하드웨어] 윈도우 %d %s %s (%lu.%lu.%lu.%lu), 처리기 %s(논리 %lu개), 메모리 %.1fGB 중 여유 %.1fGB\r\n",
-                os.dwBuildNumber >= 22000 ? 11 : 10, edition[0] ? edition : "?", release[0] ? release : "?", os.dwMajorVersion,
+      sprintf_s(line,
+          "[하드웨어] 윈도우 %d %s %s (%lu.%lu.%lu.%lu), 처리기 %s(논리 %lu개), 메모리 %.1fGB 중 여유 %.1fGB\r\n",
+                os.dwBuildNumber >= 22000 ? 11 : 10, edition[0] ? edition : "?", release[0] ? release : "?",
+                os.dwMajorVersion,
                 os.dwMinorVersion, os.dwBuildNumber, patch, name[0] ? name : "?", system.dwNumberOfProcessors,
                 memory.ullTotalPhys / 1073741824.0, memory.ullAvailPhys / 1073741824.0);
       append_log(line);
 
-      constexpr wchar_t display_class[] = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+      constexpr wchar_t display_class[] =
+          L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
       for (int index = 0; index < 16; ++index) {
         wchar_t key[160]{};
         swprintf_s(key, L"%ls\\%04d", display_class, index);
         wchar_t description[256]{}, version[64]{};
         DWORD size = sizeof(description);
-        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"DriverDesc", RRF_RT_REG_SZ, nullptr, description, &size) != ERROR_SUCCESS)
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"DriverDesc", RRF_RT_REG_SZ, nullptr, description, &size)
+            != ERROR_SUCCESS)
           continue;
+
         size = sizeof(version);
         RegGetValueW(HKEY_LOCAL_MACHINE, key, L"DriverVersion", RRF_RT_REG_SZ, nullptr, version, &size);
         ULONGLONG video = 0;
         size = sizeof(video);
-        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"HardwareInformation.qwMemorySize", RRF_RT_REG_QWORD, nullptr, &video,
+
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"HardwareInformation.qwMemorySize", RRF_RT_REG_QWORD,
+            nullptr, &video,
                          &size) != ERROR_SUCCESS) {
           DWORD video32 = 0;
           size = sizeof(video32);
-          if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"HardwareInformation.MemorySize", RRF_RT_DWORD, nullptr, &video32, &size) ==
+          if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"HardwareInformation.MemorySize", RRF_RT_DWORD, nullptr,
+              &video32, &size) ==
               ERROR_SUCCESS)
             video = video32;
         }
+
         char description8[256]{}, version8[64]{};
         utf8(description, description8, sizeof(description8));
         utf8(version, version8, sizeof(version8));
-        sprintf_s(line, "[하드웨어] 그래픽 %s, 드라이버 %s, 전용 메모리 %.1fGB\r\n", description8, version8[0] ? version8 : "?",
+        sprintf_s(line, "[하드웨어] 그래픽 %s, 드라이버 %s, 전용 메모리 %.1fGB\r\n", description8,
+            version8[0] ? version8 : "?",
                   video / 1073741824.0);
         append_log(line);
       }
@@ -633,6 +714,7 @@ namespace s8::scripting {
         write_running_state();
         log_exception(pointers, "[튕김]");
       }
+
       write_minidump(pointers);
       return previous_filter ? previous_filter(pointers) : EXCEPTION_CONTINUE_SEARCH;
     }
@@ -650,6 +732,7 @@ namespace s8::scripting {
     // Loaded now: a crashing process may not be able to load a library.
     if (const HMODULE dbghelp = LoadLibraryW(L"dbghelp.dll"))
       write_dump = reinterpret_cast<MiniDumpWrite>(GetProcAddress(dbghelp, "MiniDumpWriteDump"));
+
     // First in line: on_exception only looks and passes on, and the runtime's own handler, ahead of
     // a handler added last, can resume a managed fault before a later handler sees it.
     AddVectoredExceptionHandler(1, &on_exception);
@@ -662,6 +745,7 @@ namespace s8::scripting {
     sprintf_s(run_started, "%04u-%02u-%02u %02u:%02u:%02u", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
               now.wSecond);
     write_running_state();
+
     char line[128]{};
     sprintf_s(line, "[실행] 시작 매니저 %s %s\r\n", manager_version, run_started);
     append_log(line);
@@ -677,6 +761,7 @@ namespace s8::scripting {
   void note_game_cleanup(bool begin) {
     if (!scripts_folder[0])
       return;
+
     SYSTEMTIME now{};
     GetLocalTime(&now);
     char line[128]{};
@@ -687,12 +772,14 @@ namespace s8::scripting {
       const auto started = cleanup_started.exchange(0);
       sprintf_s(line, "[종료] 게임 정리 끝(%.1f초)\r\n", started ? (GetTickCount64() - started) / 1000.0 : 0.0);
     }
+
     append_log(line);
   }
 
   void mark_clean_exit() {
     if (!scripts_folder[0])
       return;
+
     // ExitProcess has begun (DLL detach): the whole shutdown time from the last cleanup start, so
     // a slow exit shows even when it stays under the cleanup watch's limit.
     SYSTEMTIME now{};

@@ -24,6 +24,7 @@ std::uint8_t city_force_id(void *city) {
   auto *force = district ? read_native<std::byte *>(district + 0x10).value_or(nullptr) : nullptr;
   if (!force || read_native<std::uintptr_t>(force).value_or(0) != native_ui_module + 0x2688C98)
     return 0;
+
   const auto id = read_native<std::uint8_t>(force + 8).value_or(0);
   return id <= max_force_id ? id : 0;
 }
@@ -40,10 +41,12 @@ std::uint64_t domestic_result(void *city, std::uint64_t kind, std::uint64_t thir
   if (const auto borrowed = work_forecast_override(city, static_cast<std::uint8_t>(kind),
                                                   reinterpret_cast<void *>(fourth)))
     return (result & ~0xFFFFFFFFull) | *borrowed;
+
   const auto value_kind = reinterpret_cast<std::uint8_t (*)(std::uint32_t)>(native_ui_module + 0x17859D0)(
       static_cast<std::uint8_t>(kind));
   if (!city || value_kind < first_value_kind || value_kind > last_value_kind)
     return result;
+
   const int current = static_cast<int>(
       reinterpret_cast<std::uint32_t (*)(void *, std::uint32_t)>(native_ui_module + 0x179CF30)(
           city, static_cast<std::uint8_t>(kind)));
@@ -51,6 +54,7 @@ std::uint64_t domestic_result(void *city, std::uint64_t kind, std::uint64_t thir
   const int gain = original - current;
   if (gain <= 0)
     return result;
+
   int after = original;
   if (value_kind == public_order_value) {
     const auto force = city_force_id(city);
@@ -59,11 +63,13 @@ std::uint64_t domestic_result(void *city, std::uint64_t kind, std::uint64_t thir
     if (percent && current < ceiling)
       after += std::max(0, std::min((gain * percent + 50) / 100, ceiling - after));
   }
+
   const int number = work_city_number(city);
   const auto facility = number > 0 && number <= max_city_id
                             ? city_domestic_bonus[number][value_kind].load(std::memory_order_relaxed) : 0;
   const int percent = static_cast<int>(facility & 0xFF);
   const auto ceiling = static_cast<std::int64_t>(facility >> 8);
+
   if (percent) {
     // 기획서: 시설 가산분은 내림. 다만 분기 임무는 한 번에 2~16 씩 오르므로(2026-11-29 건녕에서 잼) 그때마다 버리면
     // 5~10% 가산이 통째로 0 이 된다. 버린 나머지를 도시·값 종류마다 쌓아 다음 실행에 얹는다.
@@ -71,10 +77,12 @@ std::uint64_t domestic_result(void *city, std::uint64_t kind, std::uint64_t thir
     const std::int64_t scaled = std::int64_t{gain} * percent + carry.load(std::memory_order_relaxed);
     const auto add = std::max<std::int64_t>(0, std::min<std::int64_t>(scaled / 100, ceiling - after));
     after += static_cast<int>(add);
+
     // 실제 실행(17A8B10 안의 17A9A84)만 나머지를 남긴다. 예측 화면이 부를 때는 건드리지 않는다.
     if (reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module == 0x17A9A89)
       carry.store(add < scaled / 100 ? 0 : static_cast<std::uint32_t>(scaled % 100), std::memory_order_relaxed);
   }
+
   return after != original ? (result & ~0xFFFFFFFFull) | static_cast<std::uint32_t>(after) : result;
 }
 
@@ -84,14 +92,18 @@ std::uint64_t domestic_result(void *city, std::uint64_t kind, std::uint64_t thir
 ui_detail::Hook work_forecast_hook{};
 
 std::int32_t work_forecast(void *officer, std::uint8_t work) {
-  const auto gain = reinterpret_cast<std::int32_t (*)(void *, std::uint8_t)>(work_forecast_hook.original)(officer, work);
+  const auto gain =
+      reinterpret_cast<std::int32_t (*)(void *, std::uint8_t)>(work_forecast_hook.original)(officer, work);
   static constexpr std::uint8_t commands[] = {0, 1, 0xB, 0x29, 0x15, 0x1F};
   if (gain <= 0 || !officer || work < 1 || work > 5)
     return gain;
-  const auto value_kind = reinterpret_cast<std::uint8_t (*)(std::uint32_t)>(native_ui_module + 0x17859D0)(commands[work]);
+
+  const auto value_kind =
+      reinterpret_cast<std::uint8_t (*)(std::uint32_t)>(native_ui_module + 0x17859D0)(commands[work]);
   const int number = work_city_number(native_field<void *>(officer, 0x20));
   if (number <= 0 || number > max_city_id || value_kind < first_value_kind || value_kind > last_value_kind)
     return gain;
+
   const int percent = static_cast<int>(city_domestic_bonus[number][value_kind].load(std::memory_order_relaxed) & 0xFF);
   return gain + (gain * percent + 50) / 100;
 }
@@ -103,6 +115,7 @@ void install_domestic_gain(std::uintptr_t module) {
     if (ui_detail::enable_hook(work_forecast_hook) != 0)
       work_forecast_hook = {};
   }
+
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1798550),
                                                reinterpret_cast<void *>(&domestic_result))) {
     domestic_result_hook = *hook;
@@ -121,23 +134,30 @@ std::optional<std::int64_t> invoke_domestic_gain_service(Operation operation, st
           each.store(0, std::memory_order_relaxed);
       return 0;
     }
+
     const int kind = static_cast<int>(argument & 0xFF), percent = static_cast<int>((argument >> 8) & 0xFF);
     const auto ceiling = static_cast<std::uint64_t>(argument) >> 16;
     if (target > max_city_id || argument < 0 || kind < first_value_kind || kind > last_value_kind || percent > 100 ||
         ceiling > 0xFFFFFFFFull)
       return static_cast<int>(Status::InvalidApi);
-    city_domestic_bonus[target][kind].store(static_cast<std::uint64_t>(percent) | ceiling << 8, std::memory_order_relaxed);
+
+    city_domestic_bonus[target][kind]
+        .store(static_cast<std::uint64_t>(percent) | ceiling << 8, std::memory_order_relaxed);
     return 0;
   }
+
   if (operation != Operation::SetForcePublicOrderBonus)
     return std::nullopt;
+
   if (target == 0) {
     for (auto &each : force_order_bonus)
       each.store(0, std::memory_order_relaxed);
     return 0;
   }
+
   if (target > max_force_id || argument < 0 || (argument & 0xFF) > 100 || ((argument >> 8) & 0xFF) > 100)
     return static_cast<int>(Status::InvalidApi);
+
   force_order_bonus[target].store(static_cast<std::uint32_t>(argument) & 0xFFFF, std::memory_order_relaxed);
   return 0;
 }

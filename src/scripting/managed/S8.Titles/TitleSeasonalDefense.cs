@@ -15,6 +15,7 @@ public sealed partial class TitleMod
     private const uint ImprovedShopExpansionBonus = 20;
     private const int TradeGoldBonus = 50;
     private const int ImprovedTradeGoldBonus = 100;
+
     private static readonly (CityValue Field, CityValue Limit)[] ReformFields =
     [
         (CityValue.Development, CityValue.DevelopmentLimit),
@@ -70,6 +71,7 @@ public sealed partial class TitleMod
             DomesticActivityKind.Commerce => (CityValue.Commerce, CityValue.CommerceLimit),
             _ => (CityValue.Development, CityValue.DevelopmentLimit)
         };
+
         uint current = city.Get(field);
         uint limit = city.Get(cap);
         if (current < limit)
@@ -95,6 +97,7 @@ public sealed partial class TitleMod
             "신상필벌＋" => 200,
             _ => 0
         };
+
         if (award == 0)
             return;
 
@@ -119,7 +122,9 @@ public sealed partial class TitleMod
             return;
 
         var titles = ReadMonthlyTitles() ?? [];
-        var lowestCity = new Dictionary<ushort, (CityAdministrationComponent City, CityValue Field, uint Value, uint Limit, uint Gain)>();
+        var lowestCity =
+            new Dictionary<ushort, (CityAdministrationComponent City, CityValue Field, uint Value, uint Limit, uint Gain)>();
+
         for (ushort id = 1; id <= World.MaxCityId; id++)
         {
             if (World.TryGetCity(id) is not { } city ||
@@ -133,6 +138,7 @@ public sealed partial class TitleMod
                 var reformCity = city.GetComponent<CityAdministrationComponent>()!;
                 CityValue weakestField = default;
                 uint weakestValue = 0, weakestLimit = 0;
+
                 foreach (var (candidateField, candidateLimit) in ReformFields)
                 {
                     uint cap = reformCity.Get(candidateLimit);
@@ -145,6 +151,7 @@ public sealed partial class TitleMod
                     weakestValue = current;
                     weakestLimit = cap;
                 }
+
                 if (weakestLimit != 0)
                     reformCity.Set(weakestField, weakestValue + Math.Min(100u, weakestLimit - weakestValue));
                 continue;
@@ -176,11 +183,13 @@ public sealed partial class TitleMod
                 "부국강병＋" => (CityValue.Troops, 600u, false),
                 _ => default
             };
+
             if (gain == 0)
                 continue;
 
             var administration = city.GetComponent<CityAdministrationComponent>()!;
             uint value = administration.Get(field);
+
             uint limit = field switch
             {
                 CityValue.Defense => administration.Get(CityValue.DefenseLimit),
@@ -189,6 +198,7 @@ public sealed partial class TitleMod
                 CityValue.Troops => administration.Get(CityValue.TroopLimit),
                 _ => 100u
             };
+
             if (value >= limit)
                 continue;
 
@@ -201,6 +211,7 @@ public sealed partial class TitleMod
                 "부국강병" or "부국강병＋" => (CityValue.Grain, 2),
                 _ => default
             };
+
             if (costPerPoint != 0)
             {
                 uint available = administration.Get(costField);

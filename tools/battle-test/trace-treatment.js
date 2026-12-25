@@ -14,6 +14,7 @@ function officerIds(model) {
         if (!officer.isNull())
             officers.push(officer.add(8).readU16());
     }
+
     return officers;
 }
 
@@ -30,6 +31,7 @@ function snapshot(root, caster) {
         const unit = begin.add(i * Process.pointerSize).readPointer();
         if (unit.isNull() || !unit.readPointer().equals(unitTable))
             continue;
+
         const model = unit.add(8).readPointer();
         const tile = model.add(0x40).readPointer();
         const statuses = model.add(0x228);
@@ -48,6 +50,7 @@ function snapshot(root, caster) {
             unitBurning: hasStatus(statuses, 4),
         });
     }
+
     return units;
 }
 
@@ -57,6 +60,7 @@ Interceptor.attach(game.base.add(0x1E0FCF0), {
         const tactic = args[0].readPointer();
         if (tactic.add(8).readU16() !== 29)
             return;
+
         const caster = args[1];
         const root = caster.add(8).readPointer().add(0x10).readPointer().readPointer();
         const center = [args[2].readS32(), args[2].add(4).readS32()];

@@ -17,13 +17,16 @@ def plain_seal(picture):
     cx, cy, left, right, tall = 1142, 121, 76, 76, 77  # 가운데와 반지름
     y, x = np.indices(a.shape[:2])
     inside = (x >= cx) & (((x - cx) / right) ** 2 + ((y - cy) / tall) ** 2 <= 1)
+
     # 막대를 따라 그어진 붉은 줄은 둘레의 가죽색으로 메운다.
     rgb = a[..., :3].astype(int)
     line = (x >= cx - 2) & ~inside & (np.hypot(x - cx, y - cy) < 80) & (rgb[..., 0] > 75)
     line = cv2.dilate((line | inside).astype("u1"), np.ones((5, 5), "u1")) * ((a[..., 3] == 255) & (x >= cx))
     a[..., :3] = cv2.inpaint(a[..., :3].copy(), line, 3, cv2.INPAINT_TELEA)
-    flipped = cv2.remap(np.array(picture), np.float32(cx - 1 - (x - cx) * left / right), np.float32(y), cv2.INTER_LINEAR)
+    flipped = cv2.remap(np.array(picture), np.float32(cx - 1 - (x - cx) * left / right), np.float32(y),
+        cv2.INTER_LINEAR)
     a[inside] = flipped[inside]
+
     return Image.fromarray(a)
 
 
@@ -31,7 +34,8 @@ def medallion(text, sign, bright=1.0):
     """이동 상태를 적은 금색 원판. 글자 밑에 작은 표시를 둔다."""
     s = 4
     size = 74 * s
-    picture = ImageEnhance.Brightness(piece("time-medallion.png")).enhance(bright).resize((size, size), Image.Resampling.LANCZOS)
+    picture = ImageEnhance.Brightness(piece("time-medallion.png")).enhance(bright).resize((size, size),
+        Image.Resampling.LANCZOS)
     draw = ImageDraw.Draw(picture)
     font = ImageFont.truetype("C:/Windows/Fonts/NotoSerifKR-VF.ttf", 16 * s)
     font.set_variation_by_axes([900])
@@ -43,6 +47,7 @@ def medallion(text, sign, bright=1.0):
     }
     for shape in shapes[sign]:
         draw.polygon([(x * s, y * s) for x, y in shape], fill=INK)
+
     return picture
 
 

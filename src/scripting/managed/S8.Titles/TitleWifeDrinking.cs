@@ -12,7 +12,8 @@ public sealed partial class TitleMod
 {
     private const int WifeDrinkingChancePercent = 10;
     // 제목 띠는 원작 교류 밤 사건 198 「밤새도록 이야기를 나누다」를 빌린다(밤에 시작해 아침에 끝나는 장면).
-    private const ushort WifeDrinkingEvent = 198, WifeDrinkingPlace = 53, WifeDrinkingMorningPlace = 5, WifeDrinkingMusic = 23; // 원작 교류 사건처럼 밤 월창 방(53)·곡 23
+    private const ushort WifeDrinkingEvent = 198, WifeDrinkingPlace = 53, WifeDrinkingMorningPlace = 5,
+        WifeDrinkingMusic = 23; // 원작 교류 사건처럼 밤 월창 방(53)·곡 23
 
     private void MaybeWifeDrinking(ushort me, ushort wife, ushort item)
     {
@@ -25,6 +26,7 @@ public sealed partial class TitleMod
     {
         EventTalkLine Me(string text) => new(me, wife, true, text);
         EventTalkLine Her(string text) => new(me, wife, false, text);
+
         // 장면을 나눠 띄우면 사이마다 화면이 나갔다 들어오므로 한 장면 안에서 갈래로 잇는다.
         List<EventTalkLine> lines =
         [
@@ -50,7 +52,8 @@ public sealed partial class TitleMod
             Me("아무 일도 없었소. 부인은 어느새 잠들었을 뿐이오."),
         ];
         if (item != 0)
-            lines.AddRange([Her("술병이 다 비어 있던데……. 미안해요. 이 술은 돌려드릴게요."), Me("괜찮소. 덕분에 즐거운 밤이었소.")]);
+            lines.AddRange([Her("술병이 다 비어 있던데……. 미안해요. 이 술은 돌려드릴게요."),
+                Me("괜찮소. 덕분에 즐거운 밤이었소.")]);
         else
             lines.Add(Me("덕분에 즐거운 밤이었소. 다음에 또 함께 마십시다."));
         lines.AddRange(

@@ -73,10 +73,12 @@ T get(std::uintptr_t address) {
     std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(T));
     return value;
 }
+
 template<typename T>
 void put(std::uintptr_t address, T value) {
     std::memcpy(reinterpret_cast<void*>(address), &value, sizeof(T));
 }
+
 std::uintptr_t vfunc(std::uintptr_t object, int index) {
     return get<std::uintptr_t>(get<std::uintptr_t>(object) + index * 8);
 }
@@ -135,14 +137,17 @@ void report(const std::string& line) {
 std::uintptr_t atlas_of(const std::string& name) {
     if (const auto found = state->atlases.find(name); found != state->atlases.end())
         return found->second;
+
     std::ifstream file(state->folder / (name + ".g1t"), std::ios::binary);
     if (!file)
         return 0;
+
     std::vector<char> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     auto* data = new std::uint8_t[bytes.size()]; // 게임이 아틀라스로 쓰는 동안 살아 있어야 한다
     std::memcpy(data, bytes.data(), bytes.size());
     auto* stream = new std::uint64_t[4]{fn(STREAM_VTABLE), reinterpret_cast<std::uint64_t>(data), bytes.size(), 0};
     using CreateFn = std::uintptr_t (*)(std::uintptr_t, void*, int, int);
+
     const std::uintptr_t atlas
         = reinterpret_cast<CreateFn>(fn(CREATE_ATLAS))(get<std::uintptr_t>(fn(ATLAS_OWNER)), stream, 0, 0x7FFFFFFF);
     if (atlas)
@@ -158,6 +163,7 @@ const std::array<float, 8>& uv_of(const std::string& key) {
         const float v = rect[3] / std::exp2(std::ceil(std::log2(static_cast<float>(rect[3]))));
         uv = {0, 0, u, 0, 0, v, u, v};
     }
+
     return uv;
 }
 
@@ -165,28 +171,35 @@ const std::array<float, 8>& uv_of(const std::string& key) {
 bool paint(std::uintptr_t dialog, std::uintptr_t pane, const std::string& name, const std::string& key) {
     if (!pane || !state->place.contains(key))
         return false;
+
     const std::uintptr_t atlas = atlas_of(name);
     if (!atlas)
         return false;
+
     const std::uintptr_t context = get<std::uintptr_t>(get<std::uintptr_t>(dialog + 0x98) + 0x10);
     const std::uintptr_t list = context + 0xB8;
     const auto have = reinterpret_cast<std::uint64_t (*)(std::uintptr_t)>(vfunc(list, 3))(list);
     reinterpret_cast<void (*)(std::uintptr_t, std::uint64_t)>(vfunc(list, 12))(list, have + 1);
     state->labels.push_back("s8_cities_" + name + "_");
     using RegisterFn = std::uintptr_t (*)(std::uintptr_t, const char*, std::uintptr_t, int);
+
     const std::uintptr_t picture
         = reinterpret_cast<RegisterFn>(fn(REGISTER_PICTURE))(context, state->labels.back().c_str(), atlas + 0x28, 1);
     if (!picture)
         return false;
+
     const std::uintptr_t drawable
         = reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, int, int)>(vfunc(pane, 0x88 / 8))(pane, 0, 0);
     if (!drawable)
         return false;
+
     reinterpret_cast<void (*)(std::uintptr_t, std::uintptr_t)>(vfunc(drawable, 0x20 / 8))(drawable, picture);
     const auto& uv = uv_of(key);
-    const auto set_uv = reinterpret_cast<void (*)(std::uintptr_t, unsigned, unsigned, const float*)>(vfunc(pane, 0x50 / 8));
+    const auto set_uv =
+        reinterpret_cast<void (*)(std::uintptr_t, unsigned, unsigned, const float*)>(vfunc(pane, 0x50 / 8));
     for (unsigned vertex = 0; vertex < 4; ++vertex)
         set_uv(pane, 0, vertex, uv.data() + vertex * 2);
+
     return true;
 }
 
@@ -202,16 +215,20 @@ std::uintptr_t create_pane(std::uintptr_t dialog, const Rect& r) {
     return reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, int, int, int, int)>(fn(CREATE_PANE))(
         dialog, r[0], r[1], r[2], r[3]);
 }
+
 std::uintptr_t create_image(std::uintptr_t dialog, int x, int y, int w, int h, int sprite) {
     return reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, int, int, int, int, int)>(fn(CREATE_IMAGE))(
         dialog, x, y, w, h, sprite);
 }
+
 void reparent(std::uintptr_t parent, std::uintptr_t pane, std::uint8_t keep) {
     reinterpret_cast<void (*)(std::uintptr_t, std::uintptr_t, std::uint8_t)>(fn(REPARENT))(parent, pane, keep);
 }
+
 void position(std::uintptr_t pane, float x, float y) {
     reinterpret_cast<void (*)(std::uintptr_t, float, float)>(fn(POSITION))(pane, x, y);
 }
+
 void set_visible(std::uintptr_t pane, int visible) {
     reinterpret_cast<void (*)(std::uintptr_t, int)>(fn(SET_VISIBLE))(pane, visible);
 }
@@ -238,14 +255,17 @@ std::pair<std::uintptr_t, std::uintptr_t> make_layer(std::uintptr_t dialog, std:
     const std::uintptr_t group = create_pane(dialog, rect);
     if (!group)
         return {};
+
     attach_map_pane(get<std::uintptr_t>(peer_group + 0xD0), group, peer_group, static_cast<float>(rect[0]),
         static_cast<float>(rect[1]));
     const std::uintptr_t image = create_image(dialog, 0, 0, rect[2], rect[3], sprite);
     if (!image)
         return {};
+
     attach_map_pane(group, image, peer_image, 0, 0);
     set_visible(image, 0);
     paint(dialog, image, name, key);
+
     return {group, image};
 }
 
@@ -254,12 +274,15 @@ void* allocate(std::uintptr_t heap, std::uint32_t tag_kind, std::size_t size) {
         std::uint32_t kind, padding;
         std::uint64_t zero;
     } tag{tag_kind, 0, 0};
+
     void* p = reinterpret_cast<void* (*)(std::uintptr_t, std::size_t, Tag*)>(vfunc(heap, 5))(heap, size, &tag);
     if (p)
         std::memset(p, 0, size);
     return p;
 }
+
 std::uintptr_t ui_root() { return reinterpret_cast<std::uintptr_t (*)()>(fn(UI_ROOT))(); }
+
 void layout_free(void* p) {
     const std::uintptr_t heap = get<std::uintptr_t>(ui_root() + 0x28);
     reinterpret_cast<void (*)(std::uintptr_t, void*)>(vfunc(heap, 0x58 / 8))(heap, p);
@@ -267,9 +290,11 @@ void layout_free(void* p) {
 
 // --- 훅 ----------------------------------------------------------------
 
-using Fn2 = std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t);
+using Fn2 = std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t, std::uintptr_t,
+    std::uintptr_t);
 Fn2 original_build = nullptr, original_clear = nullptr, original_area_slot = nullptr, original_cursor_slot = nullptr;
-Fn2 original_map_ctor = nullptr, original_war_ctor = nullptr, original_war_phase = nullptr, original_list_show = nullptr;
+Fn2 original_map_ctor = nullptr, original_war_ctor = nullptr, original_war_phase = nullptr,
+    original_list_show = nullptr;
 Fn2 original_tint = nullptr, original_show_area = nullptr;
 
 #define FORWARD(original) original(a, b, c, d, e, f)
@@ -281,6 +306,7 @@ std::uintptr_t area_slot(ARGS) {
         return anchor_slot(id) + 2;
     return FORWARD(original_area_slot);
 }
+
 // 0x1654320·0x16541F0 은 rdx 만 쓰고 r10 은 건드리지 않는다. 시나리오 고르기 지도(0x1C22233)는 이를 믿고
 // 지도 객체를 r10 에 둔 채 부르므로, C++ 훅이 r10 을 덮으면 그 뒤 0x1D174B0 에서 튕긴다(12-07).
 // 디딤판이 rcx·rdx·r8~r11 을 지키고 훅을 부른다.
@@ -288,21 +314,28 @@ void* register_safe(void* hook) {
     std::uint8_t* code = allocate_near(state->module, 0x40);
     if (!code)
         return nullptr;
+
     const std::uint8_t head[] = {
         0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53, // push rcx rdx r8 r9 r10 r11
         0x48, 0x83, 0xEC, 0x28,                                     // sub rsp, 0x28
-        0x48, 0xB8};                                                // mov rax, imm64
+        0x48, 0xB8
+    };                                                // mov rax, imm64
+
     const std::uint8_t tail[] = {
         0xFF, 0xD0,                                                 // call rax
         0x48, 0x83, 0xC4, 0x28,                                     // add rsp, 0x28
         0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, // pop r11 r10 r9 r8 rdx rcx
-        0xC3};
+        0xC3
+    };
+
     std::memcpy(code, head, sizeof(head));
     const auto target = reinterpret_cast<std::uint64_t>(hook);
     std::memcpy(code + sizeof(head), &target, sizeof(target));
     std::memcpy(code + sizeof(head) + sizeof(target), tail, sizeof(tail));
+
     return code;
 }
+
 std::uintptr_t cursor_slot(ARGS) {
     const int id = static_cast<int>(b & 0xFF);
     if (id >= FIRST_EXTRA && id < FIRST_EXTRA + state->extra)
@@ -316,6 +349,7 @@ std::uintptr_t map_ctor(ARGS) {
     std::memset(reinterpret_cast<void*>(a + FLAG_ARRAY), 0, 8 * (FIRST_EXTRA + state->extra));
     return result;
 }
+
 // 바깥 창이 소유하는 깃발을 안쪽 창이 빌린다. 두 배열의 시작과 크기가 다르다.
 std::uintptr_t war_ctor(ARGS) {
     std::memset(reinterpret_cast<void*>(a + 0x378), 0, 8 * (FIRST_EXTRA + state->extra));
@@ -339,10 +373,13 @@ void extend_war_binding(Registers& r) {
 // Correct that source once per binding, not the pane position it will replace.
 void align_flag_anchor(std::uintptr_t array, int slot, int id) noexcept {
     if (!array || id <= 0 || id >= static_cast<int>(state->flag_layout.size())) return;
+
     const auto& center = state->flag_layout[id].marker;
     if (!center[0] || !center[1]) return;
+
     const auto anchor = get<std::uintptr_t>(array + slot * sizeof(std::uintptr_t));
     if (!anchor) return;
+
     position(anchor, static_cast<float>(std::round(center[0] - FLAG_HALF_WIDTH * state->flag_scale)),
         static_cast<float>(std::round(center[1] - FLAG_HALF_HEIGHT * state->flag_scale)));
 }
@@ -360,40 +397,50 @@ void select_anchor(Registers& r, int id) noexcept {
 void scale_flag(std::uintptr_t flag, int id) noexcept {
     if (!flag || state->flag_scale == 1.0 || get<int>(flag + 0x150) != 44)
         return;
+
     const auto root = [](std::uintptr_t window) -> std::uintptr_t {
         if (!window || get<int>(window + 0x150) <= 0)
             return 0;
         const auto slots = get<std::uintptr_t>(window + 0x148);
         return slots ? get<std::uintptr_t>(slots) : 0;
     };
+
     const auto main = root(flag);
     if (!main)
         return;
+
     const float scale = static_cast<float>(state->flag_scale);
     const bool binding = get<float>(main + 0xF4) != scale || get<float>(main + 0xF8) != scale;
     const auto set = reinterpret_cast<void (*)(std::uintptr_t, int, double)>(fn(SET_PROPERTY));
+
     const auto resize = [&](std::uintptr_t pane) {
         if (get<float>(pane + 0xF4) != scale) set(pane, 6, state->flag_scale);
         if (get<float>(pane + 0xF8) != scale) set(pane, 7, state->flag_scale);
     };
+
     resize(main);
     if (id <= 0 || id >= static_cast<int>(state->flag_layout.size())) return;
+
     const auto& layout = state->flag_layout[id];
     const auto adjust = [&](std::uintptr_t window, const std::array<int, 2>& delta) {
         const auto pane = root(window);
         if (!window || pane == main) return;
+
         if (pane) {
             auto parent = get<std::uintptr_t>(pane + 0xD0);
             while (parent && parent != main)
                 parent = get<std::uintptr_t>(parent + 0xD0);
             if (!parent) resize(pane);
         }
+
         if (!binding || (!delta[0] && !delta[1])) return;
+
         // 1EE0A40 recomposes the pane from window coordinates (+20/+24)
         // whenever the ancestor moves. These offsets are in unscaled pixels.
         const auto move = reinterpret_cast<void (*)(std::uintptr_t, float, float)>(vfunc(window, 0x88 / 8));
         move(window, get<float>(window + 0x20) + delta[0], get<float>(window + 0x24) + delta[1]);
     };
+
     adjust(get<std::uintptr_t>(flag + 0x1D0), layout.portrait);
     adjust(get<std::uintptr_t>(flag + 0x1D8), layout.troops);
 }
@@ -402,6 +449,7 @@ void select_war_anchor(Registers& r) noexcept {
     scale_flag(r.r9, static_cast<int>(r.rdi));
     select_anchor(r, static_cast<int>(r.rdi));
 }
+
 void select_refresh_anchor(Registers& r) noexcept { select_anchor(r, static_cast<int>(r.rsi)); }
 
 // 재배치 두 경로는 빈 깃발을 건너뛴다. 칸 확장이 끝난 창에서만 반복 범위를 늘린다.
@@ -449,6 +497,7 @@ void redirect_hit(Registers& r, std::uint64_t column, std::uint64_t y) noexcept 
         if (!*pixel)
             return;
     }
+
     r.rax = reinterpret_cast<std::uintptr_t>(pixel) - y - 0x5AD088;
 }
 
@@ -456,6 +505,7 @@ void map_hit(Registers& r) noexcept {
     if (get<int>(r.r13 + 0x150) == state->slot_count)
         redirect_hit(r, r.rcx, r.rdx);
 }
+
 void city_hit(Registers& r) noexcept { redirect_hit(r, r.rdx, r.r8); }
 
 // 출진 연출: 다음 시각이 1을 넘으면 바로 다음 단계로 가므로, 더한 도시가 낀 행군은 시각 1에서 한 번 더 그린다.
@@ -465,6 +515,7 @@ std::uintptr_t war_phase(ARGS) {
     const std::uintptr_t route = get<std::uintptr_t>(war + 0x368);
     bool linked = false;
     std::uint32_t phase = 0;
+
     if (route && get<float>(war + 0x370) < 1.0f) {
         int ends[2]{};
         for (int k = 0; const int offset : {8, 0x20}) {
@@ -472,14 +523,17 @@ std::uintptr_t war_phase(ARGS) {
             ends[k++] = city ? get<std::uint8_t>(city + 8) : 0;
             linked = linked || (city && get<std::uint8_t>(city + 8) >= FIRST_EXTRA);
         }
+
         linked = linked || added_native_road(ends[0], ends[1]);
         phase = get<std::uint32_t>(war + 0x364);
     }
+
     const std::uintptr_t result = FORWARD(original_war_phase);
     if (linked && get<float>(war + 0x370) > 1.0f && get<std::uint32_t>(war + 0x364) == 4 && phase != 4) {
         put<float>(war + 0x370, 1.0f);
         put<std::uint32_t>(war + 0x364, phase);
     }
+
     return result;
 }
 
@@ -490,9 +544,11 @@ std::uintptr_t list_show(ARGS) {
         const std::uintptr_t pool_base = fn(CITY_POOL);
         const std::uintptr_t pool = get<std::uintptr_t>(pool_base + 0x10);
         const std::uint32_t id = handle ? get<std::uint32_t>(handle) : 0xFFFFFFFF;
+
         if (handle && pool && id < get<std::uint32_t>(pool_base + 0x40)) {
             std::set<int> seen;
             bool clean = true;
+
             for (std::uintptr_t node = get<std::uintptr_t>(pool + id * 8); node && seen.size() < 80;
                  node = get<std::uintptr_t>(node + 8)) {
                 const auto city = get<std::uintptr_t>(node);
@@ -501,6 +557,7 @@ std::uintptr_t list_show(ARGS) {
                     break;
                 }
             }
+
             bool stock = clean && seen.size() == 51;
             for (int n = 1; stock && n <= 51; ++n)
                 stock = seen.contains(n);
@@ -509,15 +566,18 @@ std::uintptr_t list_show(ARGS) {
                 const auto mutex = fn(POOL_MUTEX);
                 if (lock)
                     reinterpret_cast<void (*)(std::uintptr_t)>(get<std::uintptr_t>(fn(LOCK_FN)))(mutex);
+
                 for (const ExtraCity& extra : state->extras) {
                     const std::uintptr_t city = city_object(extra.id);
                     if (!city || !get<std::uintptr_t>(a + FLAG_ARRAY + extra.id * 8))
                         continue;
+
                     const auto entry = reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, unsigned, std::uint8_t)>(
                         fn(APPEND_CITY))(pool_base, id, 1);
                     if (entry)
                         put<std::uintptr_t>(entry, city);
                 }
+
                 if (lock)
                     reinterpret_cast<void (*)(std::uintptr_t)>(get<std::uintptr_t>(fn(UNLOCK_FN)))(mutex);
                 for (const ExtraCity& extra : state->extras) {
@@ -528,6 +588,7 @@ std::uintptr_t list_show(ARGS) {
             }
         }
     }
+
     return FORWARD(original_list_show);
 }
 
@@ -536,19 +597,23 @@ void remember_area(std::uintptr_t dialog, std::uintptr_t id_arg, std::uintptr_t 
     const int id = static_cast<int>(id_arg & 0xFF);
     if (id < FIRST_EXTRA || id >= FIRST_EXTRA + state->extra)
         return;
+
     std::lock_guard guard(state->mutex);
     const auto found = state->pending.find(dialog);
     if (found == state->pending.end())
         return;
+
     auto& [color, visible] = found->second[id];
     if (tint)
         color = static_cast<std::uint32_t>(value);
     visible = tint || (value & 0xFF) != 0 ? 1 : 0;
 }
+
 std::uintptr_t tint(ARGS) {
     remember_area(a, b, c, true);
     return FORWARD(original_tint);
 }
+
 std::uintptr_t show_area(ARGS) {
     remember_area(a, b, c, false);
     return FORWARD(original_show_area);
@@ -565,6 +630,7 @@ bool build_extra_cities(std::uintptr_t dialog) {
     const int count = get<std::int32_t>(collection + 0x10);
     if (count != STOCK_SLOT_COUNT || !records || !array)
         return false;
+
     for (const int i : {19, 20, 30, 122, 123, 133, 210, 211, 212})
         if (!slot_at(array, i)) {
             report("중간 지도 칸 " + std::to_string(i) + "이 없어 더한 도시를 그리지 않았습니다.");
@@ -579,11 +645,13 @@ bool build_extra_cities(std::uintptr_t dialog) {
         const auto [cursor_group, cursor] = make_layer(dialog, slot_at(array, 122), slot_at(array, 123),
             0xDCC + SPRITE_SOURCE, extra.area, "cursor" + key, key);
         reserve(dialog, 4);
+
         const std::uintptr_t anchor = create_pane(dialog, extra.flag);
         if (!anchor || !area || !cursor) {
             report(key + "번 도시 지도 칸을 만들지 못했습니다.");
             return false;
         }
+
         reparent(slot_at(array, 212), anchor, 1);
         position(anchor, static_cast<float>(extra.flag[0]), static_cast<float>(extra.flag[1]));
         const int base = anchor_slot(extra.id) - STOCK_SLOT_COUNT;
@@ -600,18 +668,21 @@ bool build_extra_cities(std::uintptr_t dialog) {
         paint(dialog, slot_at(array, 2 * id + 4), "area" + key, key);
         paint(dialog, slot_at(array, 2 * id + 107), "cursor" + key, key);
     }
+
     paint(dialog, slot_at(array, 210), "edge", "edge");
 
     // 새 길은 구역 층 끝에 둔다(원래 깃발과 깃발 부품이 위에 그려지게).
     for (const ExtraCity& extra : state->extras) {
         if (!extra.has_road)
             continue;
+
         reserve(dialog, 4);
         const std::string key = "road" + std::to_string(extra.id);
         const std::uintptr_t road
             = create_image(dialog, extra.road[0], extra.road[1], extra.road[2], extra.road[3], 0xD97 + SPRITE_SOURCE);
         if (!road)
             continue;
+
         // 구역 층(19번 칸의 부모)에 붙인다. 깃발 층(212)은 시나리오 고르기의 작은 지도에서 축척이 걸리지 않아
         // 길이 지도 밖으로 크게 그려졌다(12-07). 구역 층 끝에 붙으므로 구역 위·깃발 아래에 그려진다.
         attach_map_pane(get<std::uintptr_t>(slot_at(array, 19) + 0xD0), road, slot_at(array, 19),
@@ -629,14 +700,18 @@ bool build_extra_cities(std::uintptr_t dialog) {
         if (new_records)
             layout_free(new_records);
         report("지도 칸 모음 자리를 받지 못했습니다.");
+
         return false;
     }
+
     std::memcpy(new_records, reinterpret_cast<const void*>(records), count * 0x60);
     std::memcpy(new_array, reinterpret_cast<const void*>(array), count * 8);
+
     for (int index = STOCK_SLOT_COUNT; index < state->slot_count; ++index) {
         put<std::uint32_t>(reinterpret_cast<std::uintptr_t>(new_records) + index * 0x60, 2);
         put<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(new_array) + index * 8, panes[index - STOCK_SLOT_COUNT]);
     }
+
     put<std::uintptr_t>(collection, reinterpret_cast<std::uintptr_t>(new_records));
     put<std::uintptr_t>(collection + 8, reinterpret_cast<std::uintptr_t>(new_array));
     put<std::int32_t>(collection + 0x10, state->slot_count);
@@ -649,23 +724,29 @@ bool build_extra_cities(std::uintptr_t dialog) {
         replay = std::move(state->pending[dialog]);
         state->pending.erase(dialog);
     }
+
     for (const auto& [id, value] : replay) {
         const std::uintptr_t area = panes[anchor_slot(id) + 2 - STOCK_SLOT_COUNT];
         if (!area)
             continue;
+
         const auto& [color, visible] = value;
         if (color) {
             const auto vertex_color = reinterpret_cast<void (*)(std::uintptr_t, int, unsigned)>(vfunc(area, 0x20 / 8));
             for (int vertex = 0; vertex < 4; ++vertex)
                 vertex_color(area, vertex, color);
         }
+
         set_visible(area, visible);
     }
+
     static bool reported = false;
     if (!reported) {
         reported = true;
-        report("중간 지도 창에 더한 도시 칸 " + std::to_string(state->slot_count - STOCK_SLOT_COUNT) + "개를 만들었습니다.");
+        report("중간 지도 창에 더한 도시 칸 " + std::to_string(state->slot_count - STOCK_SLOT_COUNT)
+            + "개를 만들었습니다.");
     }
+
     return true;
 }
 
@@ -696,14 +777,20 @@ std::optional<std::array<float, 2>> signboard_point(std::uintptr_t map, int id) 
     const std::uintptr_t far_button = get<std::uintptr_t>(map + FLAG_ARRAY + FAR_CITY * 8);
     if (!near_button || !far_button)
         return std::nullopt;
-    const auto sign = [&](int city_id, int axis) { return static_cast<float>(get<std::int32_t>(signs + city_id * 16 + axis * 4)); };
+
+    const auto sign = [&](int city_id, int axis) {
+        return static_cast<float>(get<std::int32_t>(signs + city_id * 16 + axis * 4));
+    };
+
     std::array<float, 2> point{};
     for (int axis = 0; axis < 2; ++axis) {
         const float span = sign(FAR_CITY, axis) - sign(NEAR_CITY, axis);
-        const float near_at = get<float>(near_button + 0x20 + axis * 4), far_at = get<float>(far_button + 0x20 + axis * 4);
+        const float near_at = get<float>(near_button + 0x20 + axis * 4),
+            far_at = get<float>(far_button + 0x20 + axis * 4);
         const float scale = span != 0 ? (far_at - near_at) / span : 1.0f;
         point[axis] = near_at + (sign(id, axis) - sign(NEAR_CITY, axis)) * scale;
     }
+
     return point;
 }
 
@@ -717,18 +804,22 @@ void place_small_map_signboards(std::uintptr_t a) {
     if (!a || get<std::int32_t>(a + 0x4B0) >= get<std::int32_t>(a + 0x4A8))
         return;
     constexpr float TOLERANCE = 12.0f;
+
     for (const ExtraCity& extra : state->extras) {
         const std::uintptr_t button = a ? get<std::uintptr_t>(a + FLAG_ARRAY + extra.id * 8) : 0;
         const auto point = button ? signboard_point(a, extra.id) : std::nullopt;
         if (!point)
             continue;
-        if (std::abs(get<float>(button + 0x20) - (*point)[0]) + std::abs(get<float>(button + 0x24) - (*point)[1]) > TOLERANCE)
+
+        if (std::abs(get<float>(button + 0x20) - (*point)[0]) + std::abs(
+            get<float>(button + 0x24) - (*point)[1]) > TOLERANCE)
             move_window(button, (*point)[0], (*point)[1]);
     }
 }
 
 // 작은 지도 화면은 지도를 만든(1656160) 뒤 164E760 으로 틀에 맞춘다(+0x4B0 크기를 여기서 쓴다). 그 뒤에 옮긴다.
 Fn2 original_fit_small_map = nullptr;
+
 std::uintptr_t fit_small_map(ARGS) {
     const std::uintptr_t result = FORWARD(original_fit_small_map);
     place_small_map_signboards(a);
@@ -740,8 +831,10 @@ std::uintptr_t build_map(ARGS) {
         std::lock_guard guard(state->mutex);
         state->pending[a].clear();
     }
+
     const std::uintptr_t result = FORWARD(original_build);
     bool built = false;
+
     try {
         const bool with_flags = get<std::uint8_t>(a + 0x21B) != 0;
         built = with_flags ? get<int>(a + 0x150) == state->slot_count : build_extra_cities(a);
@@ -749,11 +842,14 @@ std::uintptr_t build_map(ARGS) {
             // Sample after native attachment so the log includes the final window coordinates.
             for (int id : {5, 54}) {
                 if (id >= FIRST_EXTRA + state->extra) continue;
+
                 const auto flag = get<std::uintptr_t>(a + FLAG_ARRAY + id * 8);
                 if (!flag || get<int>(flag + 0x150) != 44) continue;
+
                 const auto slots = get<std::uintptr_t>(flag + 0x148);
                 const auto pane = slots ? get<std::uintptr_t>(slots) : 0;
                 if (!pane) continue;
+
                 std::ostringstream line;
                 line << "Map flag " << id << " scale=" << get<float>(pane + 0xF4);
                 for (const auto window : {flag, get<std::uintptr_t>(flag + 0x1D0), get<std::uintptr_t>(flag + 0x1D8)})
@@ -764,10 +860,12 @@ std::uintptr_t build_map(ARGS) {
     } catch (...) {
         built = false;
     }
+
     if (!built) {
         std::lock_guard guard(state->mutex);
         state->pending.erase(a);
     }
+
     return result;
 }
 
@@ -786,6 +884,7 @@ bool repainted_city(int id) {
             return true;
     return false;
 }
+
 void occupation_begin(Registers& r) {
     const int id = static_cast<int>(r.r14 & 0xFF);
     const bool middle = get<std::uint8_t>(r.rbx + 0x1D9) != 0;
@@ -793,6 +892,7 @@ void occupation_begin(Registers& r) {
         std::lock_guard guard(state->mutex);
         state->occupation[r.rbx] = id;
     }
+
     // 두 원본 그림 표에는 51개만 있다. r14는 윤곽 조회 직후 게임이 복원한다.
     if (id >= FIRST_EXTRA) {
         const int source = state->result_source.contains(id) ? state->result_source.at(id) : SPRITE_SOURCE;
@@ -800,6 +900,7 @@ void occupation_begin(Registers& r) {
         r.r14 = source;
     }
 }
+
 void occupation_paint(Registers& r) {
     int id = 0;
     {
@@ -807,9 +908,11 @@ void occupation_paint(Registers& r) {
         const auto found = state->occupation.find(r.rbx);
         if (found == state->occupation.end())
             return;
+
         id = found->second;
         state->occupation.erase(found);
     }
+
     const std::uintptr_t effect = r.rbx;
     const auto panes = get<std::uintptr_t>(effect + 0x148);
     const std::string prefix = get<std::uint8_t>(effect + 0x1D9) ? "" : "result-";
@@ -827,10 +930,12 @@ std::array<float, 2> pivot(const Rect& rect, std::uint8_t anchor) {
 const char* picture_name(std::uintptr_t pane) {
     if (!pane)
         return "";
+
     const auto drawable = reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, int, int)>(
         vfunc(pane, 0x88 / 8))(pane, 0, 0);
     if (!drawable || vfunc(drawable, 4) != fn(0xAAC9F0))
         return "";
+
     const auto picture = get<std::uintptr_t>(drawable + 0x78);
     return picture ? reinterpret_cast<const char*>(picture + 0x30) : "";
 }
@@ -839,6 +944,7 @@ void result_lines(Registers& r) {
     const auto map = get<std::uintptr_t>(r.rdi + 0x40);
     if (!map || state->result_source.empty())
         return;
+
     const auto panes = get<std::uintptr_t>(map + 0x148);
     for (int i = 0; i < get<int>(map + 0x150); ++i) {
         const auto pane = slot_at(panes, i);
@@ -846,6 +952,7 @@ void result_lines(Registers& r) {
             paint(map, pane, "result-lines", "result-lines"))
             return;
     }
+
     report("전투 결과 지도에서 경계 그림을 찾지 못했습니다.");
 }
 
@@ -859,17 +966,21 @@ void result_target(Registers& r) {
             r.rax = SPRITE_SOURCE;
             const auto map = get<std::uintptr_t>(r.rdi + 0x40);
             const auto pane = slot_at(get<std::uintptr_t>(map + 0x148), 106 - SPRITE_SOURCE);
+
             // 구형 자료로 실행해도 원본 도시가 점령된 것처럼 보이지 않게 한다.
             put<std::uint32_t>(pane + 0xF0, 0);
         }
+
         return;
     }
+
     const int source = found->second;
     r.rax = source; // r14의 실제 도시 객체는 그대로 둔다.
     const auto map = get<std::uintptr_t>(r.rdi + 0x40);
     const auto pane = slot_at(get<std::uintptr_t>(map + 0x148), 106 - source);
     const std::string name = picture_name(pane);
     int previous = source;
+
     for (const auto& [city, stock] : state->result_source)
         if (stock == source && name == "s8_cities_result-area" + std::to_string(city) + "_") {
             if (city == id)
@@ -877,12 +988,14 @@ void result_target(Registers& r) {
             previous = city;
             break;
         }
+
     const auto key = "result-" + std::to_string(id);
     if (!paint(map, pane, "result-area" + std::to_string(id), key)) {
         put<std::uint32_t>(pane + 0xF0, 0);
         report("전투 결과 영역 그림을 읽지 못했습니다 " + key);
         return;
     }
+
     const auto& from = state->place.at("result-" + std::to_string(previous));
     const auto& to = state->place.at(key);
     if (from != to) {
@@ -895,31 +1008,38 @@ void result_target(Registers& r) {
         position(pane, static_cast<std::int32_t>(pos) + (to[0]-from[0])*sx*get<float>(pane + 0xF4),
             static_cast<std::int32_t>(pos >> 32) + (to[1]-from[1])*sy*get<float>(pane + 0xF8));
     }
+
     report("전투 결과 지도 영역 " + std::to_string(id));
 }
+
 std::array<float, 3> project(const float* m, const std::array<float, 2>& from, const std::array<float, 2>& to) {
     const float dx = to[0] - from[0], dy = from[1] - to[1];
     return {m[12] + dx * m[0] + dy * m[4], m[13] + dx * m[1] + dy * m[5], m[14] + dx * m[2] + dy * m[6]};
 }
+
 const float* world_matrix(std::uintptr_t pane) {
     reinterpret_cast<void (*)(std::uintptr_t, int, int)>(vfunc(pane, 0x198 / 8))(pane, 0, 0);
     return reinterpret_cast<const float*>(get<std::uintptr_t>(pane + 0xE0));
 }
+
 void occupation_position(Registers& r) {
     const std::uintptr_t war = r.rbx, effect = r.rcx;
     const auto map = get<std::uintptr_t>(war + 0x1A8);
     if (!map || get<std::int32_t>(map + 0x150) != state->slot_count)
         return;
+
     const auto slots = get<std::uintptr_t>(map + 0x148);
     const auto target = get<std::uintptr_t>(effect + 0x1D0);
     if (!target)
         return;
+
     const ExtraCity* city = nullptr;
     for (const ExtraCity& extra : state->extras)
         if (slot_at(slots, anchor_slot(extra.id) + 2) == target)
             city = &extra;
     if (!city || !state->place.contains("8") || !state->place.contains("13"))
         return;
+
     const std::uintptr_t source = slot_at(slots, 20), control = slot_at(slots, 30);
     float m[16];
     std::memcpy(m, world_matrix(source), sizeof(m));
@@ -929,6 +1049,7 @@ void occupation_position(Registers& r) {
     for (int i = 0; i < 3; ++i)
         if (std::fabs(projected[i] - check[12 + i]) > 0.5f)
             return;
+
     const auto wanted = project(m, from, pivot(city->area, get<std::uint8_t>(target + 0x10C)));
     for (int i = 0; i < 3; ++i)
         if (std::isfinite(wanted[i]))
@@ -938,6 +1059,7 @@ void occupation_position(Registers& r) {
 // 깃발 갱신(1537960)은 지도 창의 깃발 배열(+0x500)에서 도시 번호로 꺼낸 깃발을 받는다.
 // 더한 도시 깃발이 없는 창이면 빈 값이 와서 +0x150 을 읽다 튕긴다(출진 직후). 빈 깃발이면 아무것도 하지 않는다.
 Fn2 original_flag_update = nullptr;
+
 std::uintptr_t flag_update(ARGS) {
     if (!a) {
         static std::atomic<int> reported{0};
@@ -946,12 +1068,14 @@ std::uintptr_t flag_update(ARGS) {
                 + std::to_string(reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - state->module));
         return 0;
     }
+
     return FORWARD(original_flag_update);
 }
 
 // 설정확인 상세(1C0CEC0(상세, 장수, …)) 는 작은 지도(상세 +0x1B0)의 초상(+0x4A0)을 장수 도시의 간판 단추 왼쪽 4 자리에
 // 놓는다. 더한 도시면 어느 경로에선가 건너뛰어 초상이 기본 자리에 남는다(원인 미확인, 12-15). 원본 뒤에 간판 자리로 옮긴다.
 Fn2 original_confirm_detail = nullptr;
+
 std::uintptr_t confirm_detail(ARGS) {
     const std::uintptr_t result = FORWARD(original_confirm_detail);
     const std::uintptr_t city = b ? get<std::uintptr_t>(b + 0x20) : 0;
@@ -959,13 +1083,16 @@ std::uintptr_t confirm_detail(ARGS) {
     const std::uintptr_t map = a ? get<std::uintptr_t>(a + 0x1B0) : 0;
     if (id < FIRST_EXTRA || id >= FIRST_EXTRA + state->extra || !map)
         return result;
+
     const std::uintptr_t face = get<std::uintptr_t>(map + 0x4A0);
     const auto point = signboard_point(map, id);
     if (!face || !point)
         return result;
+
     constexpr float FACE_OFFSET_X = -4.0f;
     move_window(face, (*point)[0] + FACE_OFFSET_X, (*point)[1]);
     reinterpret_cast<void (*)(std::uintptr_t, int)>(vfunc(face, 0x108 / 8))(face, 1);
+
     return result;
 }
 
@@ -984,6 +1111,7 @@ struct ByteSite {
     std::uintptr_t rva;
     std::vector<std::uint8_t> original;
 };
+
 bool redirect_tint_marks(std::vector<std::pair<std::uintptr_t, std::array<std::uint8_t, 8>>>& patches) {
     static const ByteSite INIT{0x1691F18, {0xC6, 0x45, 0xEF, 0x01, 0x48, 0x89, 0x45, 0xF0}};
     // (자리, 원래 6바이트, 전역 배열에 쓸 명령 5바이트)
@@ -993,35 +1121,44 @@ bool redirect_tint_marks(std::vector<std::pair<std::uintptr_t, std::array<std::u
         {0x1692217, {0x42, 0x80, 0x7C, 0x25, 0xEF, 0x00}, {0x42, 0x80, 0x3C, 0x20, 0x00, 0x90}}, // cmp [buf+r12],0
         {0x169230E, {0x42, 0xC6, 0x44, 0x25, 0xEF, 0x00}, {0x42, 0xC6, 0x04, 0x20, 0x00, 0x90}}, // [buf+r12]=0
     }};
+
     if (std::memcmp(reinterpret_cast<const void*>(fn(INIT.rva)), INIT.original.data(), INIT.original.size()) != 0)
         return false;
+
     for (const auto& [rva, original, replacement] : SITES)
         if (std::memcmp(reinterpret_cast<const void*>(fn(rva)), original.data(), original.size()) != 0)
             return false;
     std::uint8_t* page = allocate_near(state->module, 0x1000);
     if (!page)
         return false;
+
     std::uint8_t* const buffer = page + 0x800;
     const auto buffer_address = reinterpret_cast<std::uint64_t>(buffer);
     std::uint8_t* code = page;
+
     const auto emit = [&](std::initializer_list<std::uint8_t> bytes) {
         for (const std::uint8_t value : bytes)
             *code++ = value;
     };
+
     const auto emit64 = [&](std::uint64_t value) {
         std::memcpy(code, &value, 8);
         code += 8;
     };
+
     const auto jump_back = [&](std::uintptr_t to) {
         emit({0xFF, 0x25, 0, 0, 0, 0});
         emit64(to);
     };
+
     const auto rel_jump = [&](std::uintptr_t from, const std::uint8_t* to) {
         std::array<std::uint8_t, 8> patch{};
         patch.fill(0x90);
         patch[0] = 0xE9;
-        const auto delta = static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(to) - static_cast<std::intptr_t>(from + 5));
+        const auto delta =
+            static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(to) - static_cast<std::intptr_t>(from + 5));
         std::memcpy(patch.data() + 1, &delta, 4);
+
         return patch;
     };
 
@@ -1044,6 +1181,7 @@ bool redirect_tint_marks(std::vector<std::pair<std::uintptr_t, std::array<std::u
         emit({0x58}); // pop rax (플래그는 그대로)
         jump_back(fn(rva + 6));
     }
+
     return true;
 }
 
@@ -1053,11 +1191,15 @@ bool redirect_tint_marks(std::vector<std::pair<std::uintptr_t, std::array<std::u
 constexpr std::uintptr_t CITY_COUNTS = 0x177D510;
 constexpr std::size_t CITY_COUNTS_BYTES = 0xCC;
 alignas(16) std::int32_t city_counts_wide[128]{};
+
 Fn2 original_city_counts = nullptr;
+
 std::uintptr_t city_counts(ARGS) {
     std::memset(city_counts_wide, 0, sizeof(city_counts_wide));
-    const std::uintptr_t result = original_city_counts(a, reinterpret_cast<std::uintptr_t>(city_counts_wide), c, d, e, f);
+    const std::uintptr_t result =
+        original_city_counts(a, reinterpret_cast<std::uintptr_t>(city_counts_wide), c, d, e, f);
     std::memcpy(reinterpret_cast<void*>(b), city_counts_wide, CITY_COUNTS_BYTES);
+
     return result;
 }
 
@@ -1067,12 +1209,14 @@ struct CountRead {
     std::array<std::uint8_t, 5> original;
     std::uint8_t index; // 0 rax, 1 rcx
 };
+
 constexpr CountRead CITY_COUNT_READS[] = {
     {0x18AE5BD, {0x83, 0x7C, 0x83, 0xFC, 0x00}, 0},
     {0x18AE969, {0x83, 0x7C, 0x84, 0x3C, 0x00}, 0},
     {0x1932DF6, {0x83, 0x7C, 0x8C, 0x5C, 0x00}, 1},
     {0x1939DA8, {0x83, 0x7C, 0x8C, 0x1C, 0x00}, 1},
 };
+
 bool redirect_city_count_reads(std::vector<std::pair<std::uintptr_t, std::array<std::uint8_t, 5>>>& patches) {
     for (const CountRead& read : CITY_COUNT_READS)
         if (std::memcmp(reinterpret_cast<const void*>(fn(read.rva)), read.original.data(), 5) != 0)
@@ -1080,19 +1224,25 @@ bool redirect_city_count_reads(std::vector<std::pair<std::uintptr_t, std::array<
     std::uint8_t* code = allocate_near(state->module, 0x400);
     if (!code)
         return false;
+
     const auto emit = [&](std::initializer_list<std::uint8_t> bytes) {
         for (const std::uint8_t value : bytes)
             *code++ = value;
     };
+
     const auto emit64 = [&](std::uint64_t value) {
         std::memcpy(code, &value, 8);
         code += 8;
     };
+
     for (const CountRead& read : CITY_COUNT_READS) {
         std::array<std::uint8_t, 5> patch{0xE9};
-        const auto delta = static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(code) - static_cast<std::intptr_t>(fn(read.rva) + 5));
+        const auto delta =
+            static_cast<std::int32_t>(
+                reinterpret_cast<std::intptr_t>(code) - static_cast<std::intptr_t>(fn(read.rva) + 5));
         std::memcpy(patch.data() + 1, &delta, 4);
         patches.push_back({fn(read.rva), patch});
+
         const std::uintptr_t back = fn(read.rva + 5);
         emit({0x83, static_cast<std::uint8_t>(0xF8 | read.index), 0x33, 0x77, 19}); // cmp idx,51; ja 더한 도시(원래 cmp 5 + jmp 14 건너뜀)
         for (const std::uint8_t value : read.original)                                // 원래 cmp
@@ -1106,6 +1256,7 @@ bool redirect_city_count_reads(std::vector<std::pair<std::uintptr_t, std::array<
         emit({0xFF, 0x25, 0, 0, 0, 0});
         emit64(back);
     }
+
     return true;
 }
 
@@ -1115,9 +1266,11 @@ bool read_json(const std::filesystem::path& path, nlohmann::json& out) {
     std::ifstream file(path, std::ios::binary);
     if (!file)
         return false;
+
     std::stringstream buffer;
     buffer << file.rdbuf();
     out = nlohmann::json::parse(buffer.str(), nullptr, false);
+
     return !out.is_discarded();
 }
 
@@ -1129,6 +1282,7 @@ bool read_rect(const nlohmann::json& value, Rect& out) {
             return false;
         out[i] = value[i].get<int>();
     }
+
     return out[2] > 0 && out[3] > 0 && out[2] <= 4096 && out[3] <= 4096;
 }
 
@@ -1138,24 +1292,29 @@ bool extend_rect_tables(std::vector<std::pair<std::uintptr_t, std::int32_t>>& le
     auto* page = allocate_near(state->module, 0x2000);
     if (!page)
         return false;
+
     auto* area = page;
     auto* war = page + 0x1000;
     std::memcpy(area, reinterpret_cast<const void*>(fn(AREA_RECTS)), FIRST_EXTRA * 16);
     std::memcpy(war, reinterpret_cast<const void*>(fn(WAR_RECTS)), WAR_PREFIX + FIRST_EXTRA * 16);
     if (WAR_PREFIX + rows * 16 > 0x1000)
         return false;
+
     for (const ExtraCity& extra : state->extras) {
         std::memcpy(area + extra.id * 16, extra.area.data(), 16);
         std::memcpy(war + WAR_PREFIX + extra.id * 16, extra.flag.data(), 16);
     }
+
     const auto add = [&](std::uintptr_t rva, std::uintptr_t original, const std::uint8_t* table) {
         const std::uintptr_t at = fn(rva);
         if (get<std::uint8_t>(at + 1) != 0x8D || at + 7 + get<std::int32_t>(at + 3) != fn(original))
             return false;
+
         lea_patches.push_back({at + 3, static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(table)
                                                                   - static_cast<std::intptr_t>(at + 7))});
         return true;
     };
+
     for (const std::uintptr_t rva : WAR_RECT_LEAS)
         if (!add(rva, WAR_RECTS, war))
             return false;
@@ -1170,14 +1329,17 @@ bool load_result_map(const std::filesystem::path& folder, int extra_count) {
     if (!read_json(folder / "result-map.json", layout) || !layout.is_object() ||
         !std::filesystem::exists(folder / "result-lines.g1t"))
         return false;
+
     std::map<int, int> sources;
     for (int id = 1; id < FIRST_EXTRA + extra_count; ++id) {
         if (!repainted_city(id))
             continue;
+
         const auto key = std::to_string(id);
         const auto it = layout.find(key);
         if (it == layout.end() || !it->is_array() || it->size() != 5 || !(*it)[0].is_number_integer())
             return false;
+
         const int source = (*it)[0].get<int>();
         Rect rect{};
         if ((id < FIRST_EXTRA ? source != id : source >= FIRST_EXTRA || !sources.contains(source)) ||
@@ -1186,9 +1348,11 @@ bool load_result_map(const std::filesystem::path& folder, int extra_count) {
             !std::filesystem::exists(folder / ("result-area"+key+".g1t")) ||
             !std::filesystem::exists(folder / ("result-outline"+key+".g1t")))
             return false;
+
         sources[id] = source;
         state->place["result-"+key] = rect;
     }
+
     state->place["result-lines"] = {0, 0, 1920, 1080};
     state->result_source = std::move(sources);
     return true;
@@ -1199,63 +1363,82 @@ bool load_layout(const std::filesystem::path& folder, int extra_count) {
     if (!read_json(folder / "place.json", place) || !place.is_object() || !read_json(folder / "cities-map.json", cities)
         || !cities.contains("cities") || !cities["cities"].is_object())
         return false;
+
     if (cities.contains("flagScale")) {
         const auto& scale = cities["flagScale"];
         if (!scale.is_number() || scale < 0.6 || scale > 1.0)
             return false;
         state->flag_scale = scale.get<double>();
     }
+
     state->flag_layout.resize(FIRST_EXTRA + extra_count);
     for (int id = 1; id < FIRST_EXTRA + extra_count; ++id) {
         const auto it = cities["cities"].find(std::to_string(id));
         if (it == cities["cities"].end()) continue;
+
         auto read_delta = [&](const char* key, std::array<int, 2>& delta) {
             if (!it->contains(key)) return true;
+
             const auto& pair = it->at(key);
             if (!pair.is_array() || pair.size() != 2) return false;
+
             for (int axis = 0; axis < 2; ++axis) {
                 if (!pair[axis].is_number_integer() || pair[axis] < -96 || pair[axis] > 96)
                     return false;
                 delta[axis] = pair[axis].get<int>();
             }
+
             return true;
         };
+
         auto& layout = state->flag_layout[id];
         if (it->contains("marker")) {
             const auto& marker = it->at("marker");
             if (!marker.is_array() || marker.size() != 2) return false;
+
             for (int axis = 0; axis < 2; ++axis) {
                 if (!marker[axis].is_number_integer() || marker[axis] < 1 || marker[axis] > (axis ? 1080 : 1920))
                     return false;
                 layout.marker[axis] = marker[axis].get<int>();
             }
         }
+
         if (!read_delta("portraitOffset", layout.portrait) || !read_delta("troopOffset", layout.troops))
             return false;
     }
+
     for (const auto& [key, value] : place.items()) {
         Rect rect{};
         if (!read_rect(value, rect))
             return false;
         state->place[key] = rect;
     }
+
     for (int id = FIRST_EXTRA; id < FIRST_EXTRA + extra_count; ++id) {
         const std::string key = std::to_string(id);
         const auto& city = cities["cities"].value(key, nlohmann::json());
         if (!state->place.contains(key) || !city.is_object() || !city.contains("marker"))
             return false;
+
         const auto& marker = city["marker"];
-        if (!marker.is_array() || marker.size() != 2 || !marker[0].is_number_integer() || !marker[1].is_number_integer())
+        if (!marker.is_array() || marker.size() != 2 || !marker[0].is_number_integer()
+            || !marker[1].is_number_integer())
             return false;
+
         ExtraCity extra;
         extra.id = id;
         extra.area = state->place[key];
-        extra.flag = {marker[0].get<int>() - FLAG_HALF_WIDTH, marker[1].get<int>() - FLAG_HALF_HEIGHT,
-            2 * FLAG_HALF_WIDTH, 2 * FLAG_HALF_HEIGHT};
+
+        extra.flag = {
+            marker[0].get<int>() - FLAG_HALF_WIDTH, marker[1].get<int>() - FLAG_HALF_HEIGHT,
+            2 * FLAG_HALF_WIDTH, 2 * FLAG_HALF_HEIGHT
+        };
+
         if (city.contains("flagOffset")) {
             const auto& offset = city["flagOffset"];
             if (!offset.is_array() || offset.size() != 2)
                 return false;
+
             for (int axis = 0; axis < 2; ++axis) {
                 if (!offset[axis].is_number_integer() || offset[axis] < -32 || offset[axis] > 32)
                     return false;
@@ -1263,17 +1446,21 @@ bool load_layout(const std::filesystem::path& folder, int extra_count) {
                 state->flag_layout[id].marker[axis] += offset[axis].get<int>();
             }
         }
+
         if (const auto road = state->place.find("road" + key); road != state->place.end()) {
             extra.has_road = true;
             extra.road = road->second;
         }
+
         state->extras.push_back(extra);
     }
+
     for (const auto& [key, rect] : state->place) {
         const int id = std::atoi(key.c_str());
         if (id >= 1 && id < FIRST_EXTRA && std::to_string(id) == key)
             state->repainted.push_back(id);
     }
+
     std::vector<std::uint8_t> coverage(state->hit_map.ids.size());
     for (int id = 1; id < FIRST_EXTRA + extra_count; ++id) {
         const auto key = std::to_string(id);
@@ -1283,6 +1470,7 @@ bool load_layout(const std::filesystem::path& folder, int extra_count) {
             return false;
         }
     }
+
     if (!load_result_map(folder, extra_count))
         report("전투 결과 지도 자료가 없거나 배치가 맞지 않습니다.");
     return state->place.contains("edge");
@@ -1299,7 +1487,8 @@ struct HookSpec {
 std::vector<std::pair<std::uintptr_t, std::vector<std::uint8_t>>> pending_writes;
 std::vector<std::uintptr_t> pending_hooks;
 
-bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboards, const std::filesystem::path& folder, const Log& log) {
+bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboards, const std::filesystem::path& folder,
+    const Log& log) {
     const int extra_count=static_cast<int>(signboards.size());
     state = new State;
     state->module = module;
@@ -1307,6 +1496,7 @@ bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboar
     state->log = log;
     state->extra = extra_count;
     state->slot_count = STOCK_SLOT_COUNT + SLOTS_PER_CITY * extra_count;
+
     if (!load_layout(folder, extra_count)) {
         log("지도 배치(map 폴더의 place.json·cities-map.json)를 읽지 못했거나 더한 도시와 맞지 않습니다.");
         return false;
@@ -1317,21 +1507,26 @@ bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboar
         log("지도 위치 표를 늘리지 못했습니다.");
         return false;
     }
+
     std::vector<std::pair<std::uintptr_t, std::array<std::uint8_t, 8>>> tint_patches;
     if (!redirect_tint_marks(tint_patches)) {
         log("색칠 함수(1691EB0)의 원래 바이트가 다릅니다.");
         return false;
     }
+
     std::vector<std::pair<std::uintptr_t, std::array<std::uint8_t, 5>>> count_patches;
     if (!redirect_city_count_reads(count_patches)) {
         log("도시별 수 배열을 읽는 자리의 원래 바이트가 다릅니다.");
         return false;
     }
+
     std::vector<MidHook> mids(24);
     if (!prepare_mid_hook(module, OCCUPY_BEGIN, {0xE8, 0x12, 0xCA, 0xF2, 0xFF}, occupation_begin, mids[0])
-        || !prepare_mid_hook(module, OCCUPY_PAINT, {0x80, 0xBD, 0xD9, 0x69, 0x21, 0x00, 0x00}, occupation_paint, mids[1])
+        || !prepare_mid_hook(module, OCCUPY_PAINT, {0x80, 0xBD, 0xD9, 0x69, 0x21, 0x00, 0x00},
+            occupation_paint, mids[1])
         || !prepare_mid_hook(module, OCCUPY_POSITION, {0xE8, 0x12, 0x39, 0x7A, 0x00}, occupation_position, mids[2])
-        || !prepare_mid_hook(module, 0x1BD94C8, {0x83, 0x48, 0x40, 0x08, 0x48, 0x8B, 0x5B, 0x08}, empty_flag_mark, mids[3])
+        || !prepare_mid_hook(module, 0x1BD94C8, {0x83, 0x48, 0x40, 0x08, 0x48, 0x8B, 0x5B, 0x08},
+            empty_flag_mark, mids[3])
         || !prepare_mid_hook(module, 0x1BD91CE, {0x81, 0x48, 0x40, 0x80, 0, 0, 0}, empty_flag_mark, mids[4])
         || !prepare_mid_hook(module, 0x1BD91E2, {0x81, 0x48, 0x40, 0x80, 0, 0, 0}, empty_flag_mark, mids[5])
         || !prepare_mid_hook(module, 0x1BD91FF, {0x81, 0x60, 0x40, 0x7F, 0xFF, 0xFF, 0xFF}, empty_flag_mark, mids[6])
@@ -1342,8 +1537,10 @@ bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboar
         || !prepare_mid_hook(module, 0x1656429, {0x49, 0x8D, 0x8F, 0x40, 1, 0, 0}, select_map_anchor, mids[11])
         || !prepare_mid_hook(module, 0x1655364, {0x48, 0x89, 0x74, 0x24, 0x20}, extend_flag_refresh, mids[12])
         || !prepare_mid_hook(module, 0x165573F, {0x48, 0x89, 0x74, 0x24, 0x30}, extend_flag_refresh, mids[13])
-        || !prepare_mid_hook(module, 0x1655385, {0x48, 0x8B, 0x8C, 0xF0, 0xA0, 6, 0, 0}, select_refresh_anchor, mids[14])
-        || !prepare_mid_hook(module, 0x1655765, {0x48, 0x8B, 0x8C, 0xF0, 0xA0, 6, 0, 0}, select_refresh_anchor, mids[15])
+        || !prepare_mid_hook(module, 0x1655385, {0x48, 0x8B, 0x8C, 0xF0, 0xA0, 6, 0, 0},
+            select_refresh_anchor, mids[14])
+        || !prepare_mid_hook(module, 0x1655765, {0x48, 0x8B, 0x8C, 0xF0, 0xA0, 6, 0, 0},
+            select_refresh_anchor, mids[15])
         || !prepare_mid_hook(module, 0x1656A7B, {0x0F, 0x1F, 0x44, 0, 0}, extend_flag_group, mids[16])
         || !prepare_mid_hook(module, 0x1655DC8, {0xB1, 1, 0x66, 0x0F, 0x1F, 0x44, 0, 0}, extend_all_cities, mids[17])
         || !prepare_mid_hook(module, 0x1654530, {0x0F, 0xB6, 0x8C, 2, 0x88, 0xD0, 0x5A, 0}, map_hit, mids[18])
@@ -1364,12 +1561,14 @@ bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboar
         log("MinHook 을 켜지 못했습니다.");
         return false;
     }
+
     void* safe_area_slot = register_safe(reinterpret_cast<void*>(&area_slot));
     void* safe_cursor_slot = register_safe(reinterpret_cast<void*>(&cursor_slot));
     if (!safe_area_slot || !safe_cursor_slot) {
         log("지도 칸 훅의 디딤판을 만들지 못했습니다.");
         return false;
     }
+
     const HookSpec hooks[] = {
         {BUILD_MAP, reinterpret_cast<void*>(&build_map), &original_build},
         {CLEAR_MAP, reinterpret_cast<void*>(&clear_map), &original_clear},
@@ -1386,6 +1585,7 @@ bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboar
         {0x1C0CEC0, reinterpret_cast<void*>(&confirm_detail), &original_confirm_detail},
         {0x164E760, reinterpret_cast<void*>(&fit_small_map), &original_fit_small_map},
     };
+
     for (const HookSpec& hook : hooks)
         if (MH_CreateHook(reinterpret_cast<void*>(module + hook.rva), hook.detour,
                 reinterpret_cast<void**>(hook.original)) != MH_OK) {
@@ -1400,6 +1600,7 @@ bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboar
         const auto* bytes = reinterpret_cast<const std::uint8_t*>(&value);
         writes.push_back({at, {bytes, bytes + sizeof(value)}});
     }
+
     for (const MidHook& mid : mids)
         writes.push_back({mid.site, mid.patch});
     for (std::size_t i = 0; i < tint_patches.size(); ++i) // 첫 자리는 8바이트, 나머지는 6바이트 명령
@@ -1412,6 +1613,7 @@ bool install_city_map(std::uintptr_t module, std::span<const Signboard> signboar
         pending_hooks.push_back(module + hook.rva);
     log("중간 지도에 더한 도시 " + std::to_string(extra_count) + "곳, 그림을 바꾼 기존 도시 "
         + std::to_string(state->repainted.size()) + "곳을 준비했습니다.");
+
     return true;
 }
 

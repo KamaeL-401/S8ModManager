@@ -29,18 +29,22 @@ function applyFixture(root) {
     const collection = services.add(0x108).readPointer();
     const unitsEnd = collection.add(0x28).readPointer();
     const units = new Map();
+
     for (let p = collection.add(0x20).readPointer(); p.compare(unitsEnd) < 0; p = p.add(8)) {
         const unit = p.readPointer();
         if (!unit.readPointer().equals(moduleBase.add(0x2718188)))
             continue;
+
         const model = unit.add(8).readPointer();
         const tile = model.add(0x40).readPointer();
         const officer = model.add(0x60).readPointer();
         units.set(officer.add(8).readU16(), { unit, model, tile, officer });
     }
+
     const caster = units.get(fixture.caster);
     if (!caster || caster.tile.isNull())
         throw new Error("시험 전투에서 치료를 쓸 장수를 찾을 수 없습니다.");
+
     for (const { officer, x, y } of fixture.placement ?? []) {
         const tile = units.get(officer)?.tile;
         if (!tile || tile.isNull() || tile.add(8).readS32() !== x || tile.add(12).readS32() !== y)
@@ -57,6 +61,7 @@ function applyFixture(root) {
     const targets = candidates("target").sort((a, b) => distance(a.tile, caster.tile) - distance(b.tile, caster.tile));
     let target;
     let ally;
+
     for (const candidate of targets) {
         ally = fireCandidates.find(unit => distance(unit.tile, candidate.tile) === 1);
         if (ally) {
@@ -64,6 +69,7 @@ function applyFixture(root) {
             break;
         }
     }
+
     if (!target)
         throw new Error("시험 배치에서 서로 이웃한 치료 대상과 발화 아군을 찾을 수 없습니다.");
 
@@ -79,6 +85,7 @@ function applyFixture(root) {
     let entry = begin;
     while (!entry.equals(end) && !entry.readPointer().equals(treatment))
         entry = entry.add(0x28);
+
     if (entry.equals(end)) {
         const index = end.sub(begin).toInt32() / 0x28;
         if (end.equals(list.add(0x18).readPointer())) {
@@ -87,15 +94,18 @@ function applyFixture(root) {
             entry.writeByteArray(new Uint8Array(0x28).buffer);
             list.add(0x10).writePointer(end.add(0x28));
         }
+
         entry.writePointer(treatment);
         entry.add(0xC).writeU32(index);
     }
+
     entry.add(8).writeU32(fixture.rank);
     entry.add(0x10).writeU32(1);
     caster.officer.add(0x88).writePointer(trait);
     setSoldiers(target.unit, fixture.targetSoldiers);
     setSoldiers(ally.unit, fixture.allySoldiers);
     ignite(services.add(0x100).readPointer(), ally.tile);
+
     const fireDirection = Memory.alloc(0x20);
     makeCall(0x1D645B0, "pointer", ["pointer"])(fireDirection);
     makeCall(0x1D64560, "void", ["pointer", "pointer", "pointer"])(
@@ -111,6 +121,7 @@ function applyFixture(root) {
     const before = { target: snapshot(target), ally: snapshot(ally) };
     if (!before.ally.cellOnFire)
         throw new Error("아군 칸에 불이 붙지 않았습니다.");
+
     send({ event: "treatment-fixture-ready", caster: fixture.caster, trait: fixture.trait,
         fireDirection: fireDirection.add(0x18).readU32(), before });
 }
@@ -135,4 +146,5 @@ if (typeof automatic !== "undefined" && automatic) {
         },
     });
 }
+
 send({ event: "treatment-fixture-armed" });

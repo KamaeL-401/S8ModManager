@@ -32,37 +32,53 @@ internal sealed unsafe partial class SoulBridge
         cooperation = (delegate* unmanaged<ushort*, void>)NativeLibrary.GetExport(module, "SoulCooperationV1");
         player = (delegate* unmanaged<ushort, int, void>)NativeLibrary.GetExport(module, "SoulPlayerV1");
         events = (delegate* unmanaged<SoulEvent*, uint, uint>)NativeLibrary.GetExport(module, "SoulEventsV1");
-        jewelRoster = (delegate* unmanaged<JewelStudent*, uint, int>)NativeLibrary.GetExport(module, "SoulJewelRosterV1");
+        jewelRoster =
+            (delegate* unmanaged<JewelStudent*, uint, int>)NativeLibrary.GetExport(module, "SoulJewelRosterV1");
         jewelBonus = (delegate* unmanaged<uint, ulong, void>)NativeLibrary.GetExport(module, "SoulJewelBonusV1");
         openJewels = (delegate* unmanaged<uint, byte*, uint, int>)NativeLibrary.GetExport(module, "SoulOpenJewelsV1");
-        executionKin = (delegate* unmanaged<uint, uint, ushort*, uint, uint>)NativeLibrary.GetExport(module, "SoulExecutionKinV1");
-        additionalHero = (delegate* unmanaged<uint, AdditionalOfficer*, int>)NativeLibrary.GetExport(module, "SoulAdditionalHeroV1");
-        additional = (delegate* unmanaged<AdditionalOfficer*, uint, int>)NativeLibrary.GetExport(module, "SoulAdditionalV1");
+        executionKin =
+            (delegate* unmanaged<uint, uint, ushort*, uint, uint>)NativeLibrary.GetExport(module, "SoulExecutionKinV1");
+        additionalHero =
+            (delegate* unmanaged<uint, AdditionalOfficer*, int>)NativeLibrary.GetExport(module, "SoulAdditionalHeroV1");
+        additional = (delegate* unmanaged<AdditionalOfficer*, uint, int>)NativeLibrary.GetExport(module,
+            "SoulAdditionalV1");
         defaults = (delegate* unmanaged<byte*, uint, int>)NativeLibrary.GetExport(module, "SoulDefaultsV1");
         replace = (delegate* unmanaged<byte*, uint, int>)NativeLibrary.GetExport(module, "SoulReplaceV1");
         read = (delegate* unmanaged<uint, byte*, int>)NativeLibrary.GetExport(module, "SoulReadV1");
-        publishReactions = (delegate* unmanaged<Reaction*, int, void>)NativeLibrary.GetExport(module, "SoulReactionsV1");
-        readReaction = (delegate* unmanaged<ushort, ushort, Reaction*, void>)NativeLibrary.GetExport(module, "SoulReactionV1");
+        publishReactions =
+            (delegate* unmanaged<Reaction*, int, void>)NativeLibrary.GetExport(module, "SoulReactionsV1");
+        readReaction =
+            (delegate* unmanaged<ushort, ushort, Reaction*, void>)NativeLibrary.GetExport(module, "SoulReactionV1");
         readHonor = (delegate* unmanaged<uint, int>)NativeLibrary.GetExport(module, "SoulHonorV1");
-        contestLine = (delegate* unmanaged<ushort, ushort, uint, uint, uint, char*>)NativeLibrary.GetExport(module, "SoulContestLineV1");
-        initiativeLine = (delegate* unmanaged<ushort, ushort, int, char*>)NativeLibrary.GetExport(module, "SoulInitiativeLineV1");
+        contestLine =
+            (delegate* unmanaged<ushort, ushort, uint, uint, uint, char*>)NativeLibrary.GetExport(module,
+                "SoulContestLineV1");
+        initiativeLine =
+            (delegate* unmanaged<ushort, ushort, int, char*>)NativeLibrary.GetExport(module, "SoulInitiativeLineV1");
         march = (delegate* unmanaged<MarchFrame*, int, int>)NativeLibrary.GetExport(module, "SoulMarchV3");
-        councilPost = (delegate* unmanaged<uint, CouncilSeat*, int>)NativeLibrary.GetExport(module, "SoulCouncilPostV2");
+        councilPost =
+            (delegate* unmanaged<uint, CouncilSeat*, int>)NativeLibrary.GetExport(module, "SoulCouncilPostV2");
         expectedHeir = (delegate* unmanaged<uint, uint>)NativeLibrary.GetExport(module, "SoulExpectedHeirV1");
-        succession = (delegate* unmanaged<SuccessionNotice*, uint, uint>)NativeLibrary.GetExport(module, "SoulSuccessionV1");
+        succession = (delegate* unmanaged<SuccessionNotice*, uint, uint>)NativeLibrary.GetExport(module,
+            "SoulSuccessionV1");
         uprising = (delegate* unmanaged<uint,uint,uint,int>)NativeLibrary.GetExport(module,"SoulUprisingV1");
-        factionUprising = (delegate* unmanaged<uint,uint,uint,int>)NativeLibrary.GetExport(module,"SoulFactionUprisingV1");
+        factionUprising =
+            (delegate* unmanaged<uint,uint,uint,int>)NativeLibrary.GetExport(module,"SoulFactionUprisingV1");
         resign = (delegate* unmanaged<uint,uint,uint,int>)NativeLibrary.GetExport(module,"SoulResignV1");
-        startMarch = (delegate* unmanaged<byte, byte, ushort, int, void>)NativeLibrary.GetExport(module, "SoulMarchStartV1");
+        startMarch = (delegate* unmanaged<byte, byte, ushort, int, void>)NativeLibrary.GetExport(module,
+            "SoulMarchStartV1");
         endMarch = (delegate* unmanaged<byte, byte, void>)NativeLibrary.GetExport(module, "SoulMarchEndV1");
         setBlock = (delegate* unmanaged<int, void>)NativeLibrary.GetExport(module, "SoulSetMarchBlockV1");
-        governorWithdrawal = (delegate* unmanaged<int, int, int, int, int, int>)NativeLibrary.GetExport(module, "SoulGovernorWithdrawnV1");
+        governorWithdrawal =
+            (delegate* unmanaged<int, int, int, int, int, int>)NativeLibrary.GetExport(module,
+                "SoulGovernorWithdrawnV1");
         bindPoll = (delegate* unmanaged<nint, void>)NativeLibrary.GetExport(module, "SoulBindPollV1");
         pollMarch = NativeLibrary.GetExport(module, "SoulPollMarchV1");
         setCommands = (delegate* unmanaged<uint, void>)NativeLibrary.GetExport(module, "SoulSetCommandsV1");
         takeCommand = (delegate* unmanaged<uint>)NativeLibrary.GetExport(module, "SoulTakeCommandV1");
         plotAdvice = (delegate* unmanaged<uint*, char*>)NativeLibrary.GetExport(module, "SoulPlotAdviceV1");
-        commandDebate = (delegate* unmanaged<uint, uint, MarchDebate>)NativeLibrary.GetExport(module, "SoulCommandDebateV1");
+        commandDebate =
+            (delegate* unmanaged<uint, uint, MarchDebate>)NativeLibrary.GetExport(module, "SoulCommandDebateV1");
     }
 
     public byte[] Defaults()
@@ -141,11 +157,13 @@ internal sealed partial class SoulSession(SoulBridge bridge)
                 saved.DreamHero == ushort.MaxValue || saved.DormantDream is >= 11 ||
                 saved.History.Any(x => x.Key is 0 or ushort.MaxValue || x.Value is null))
                 throw new InvalidDataException("지원하지 않는 영혼 저장 자료입니다.");
+
             var archive = RestoreMemories(saved);
             bridge.Publish(saved.Profiles);
             state = saved with { MemoryArchive = archive };
             if (reactions.Count != 0) bridge.PublishReactions([.. reactions.Values]);
         }
+
         RestoreJewels(data.Get<byte[]>(JewelKey));
         Politics = MarchLedger.Restore(data.Get<byte[]>(PoliticsKey));
         if (Politics.Blocs.Any(b=>b.ChronicleId==0))
@@ -153,11 +171,13 @@ internal sealed partial class SoulSession(SoulBridge bridge)
             Politics=Politics.ChronicleSince(MarchLedger.Empty,0,ChronicleName,existing:true);
             data.Set(PoliticsKey,Politics.Pack());
         }
+
         RefreshAdvisorPosts();
         bridge.PublishCooperation(Politics);
         if (Today() is { } current)
             foreach (var issue in Politics.Issues)
-                if (issue.Kind == CouncilKind.March && issue.Date == current.Year * 12 + current.Month && (issue.GovernorAction == GovernorDecision.Withdraw ||
+                if (issue.Kind == CouncilKind.March && issue.Date == current.Year * 12 + current.Month &&
+                    (issue.GovernorAction == GovernorDecision.Withdraw ||
                     (issue.GovernorAction == GovernorDecision.None && issue.Speaker == 0 &&
                      issue.Debate == MarchDebate.Won && issue.Proceeded == false)))
                     bridge.RestoreWithdrawal(issue);
@@ -173,8 +193,10 @@ internal sealed partial class SoulSession(SoulBridge bridge)
     {
         if (state is null || storage is null || id is 0 or ushort.MaxValue)
             return;
+
         var h = GetHistory(id) ?? new History();
         static uint Inc(uint n) => n == uint.MaxValue ? n : n + 1;
+
         var updated = activity switch
         {
             Activity.Cultivate => h with { Cultivate = Inc(h.Cultivate) },
@@ -186,7 +208,9 @@ internal sealed partial class SoulSession(SoulBridge bridge)
             Activity.Present => h with { Present = Inc(h.Present) },
             _ => h
         };
+
         if (updated == h) return;
+
         Dictionary<ushort, Profile> profiles = [];
         Score(profiles, id, activity.ToString());
         Commit(profiles, new Dictionary<ushort, History> { [id] = updated });
@@ -197,27 +221,33 @@ internal sealed partial class SoulSession(SoulBridge bridge)
         => Commit(updates, histories, state?.DreamHero ?? 0);
 
     private void Commit(IReadOnlyDictionary<ushort, Profile> updates, IReadOnlyDictionary<ushort, History> histories,
-                        ushort dreamHero, List<Experience>? memories = null, Post? post = null, Guid? promise = null, byte? dormantDream = null)
+                        ushort dreamHero, List<Experience>? memories = null, Post? post = null, Guid? promise = null,
+                        byte? dormantDream = null)
     {
         if (storage is null || state is null)
             throw new InvalidOperationException("활성 영혼 세션이 없습니다.");
+
         var bytes = state.Profiles;
         var history = state.History;
+
         foreach (var (id, value) in histories)
         {
             if (id is 0 or ushort.MaxValue || value is null)
                 throw new InvalidDataException();
             if (history.TryGetValue(id, out var previous) && previous == value)
                 continue;
+
             if (ReferenceEquals(history, state.History))
                 history = new(state.History);
             history[id] = value;
         }
+
         foreach (var (id, value) in updates)
         {
             if (id is 0 or ushort.MaxValue || value.Dream >= 11 || value.Secondary >= 11 ||
                 value.Good is < -100 or > 100)
                 throw new InvalidDataException();
+
             int pos = (id - 1) * 3;
             if (id > 1000)
             {
@@ -232,29 +262,36 @@ internal sealed partial class SoulSession(SoulBridge bridge)
                     bytes = expanded;
                     BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(pos), id);
                 }
+
                 pos += 2;
             }
+
             if (bytes[pos] == value.Dream && bytes[pos + 1] == unchecked((byte)value.Good) &&
                 bytes[pos + 2] == value.Secondary)
                 continue;
+
             if (ReferenceEquals(bytes, state.Profiles))
                 bytes = state.Profiles.ToArray();
             bytes[pos] = value.Dream;
             bytes[pos + 1] = unchecked((byte)value.Good);
             bytes[pos + 2] = value.Secondary;
         }
+
         bool profilesChanged = !ReferenceEquals(bytes, state.Profiles);
         if (!profilesChanged && ReferenceEquals(history, state.History) && dreamHero == state.DreamHero &&
             (post is null || post == state.LastPost) && (promise is null || promise == state.LastPromise) &&
             memories is not { Count: > 0 })
             return;
+
         var next = state with
         {
             Profiles = bytes, History = history, DreamHero = dreamHero,
             DormantDream = dreamHero == state.DreamHero ? state.DormantDream : dormantDream,
-            LastPost = post ?? (dreamHero == state.DreamHero || state.LastPost?.Hero == dreamHero ? state.LastPost : null),
+            LastPost = post ??
+                (dreamHero == state.DreamHero || state.LastPost?.Hero == dreamHero ? state.LastPost : null),
             LastPromise = promise ?? state.LastPromise
         };
+
         if (memories is { Count: > 0 })
             next = AppendMemories(next, memories);
         storage.Set(Key, next);
@@ -265,6 +302,7 @@ internal sealed partial class SoulSession(SoulBridge bridge)
                 changed |= IndexMemory(memory);
             if (changed) bridge.PublishReactions([.. reactions.Values]);
         }
+
         if (profilesChanged)
             bridge.Publish(bytes);
         state = next;
@@ -283,6 +321,7 @@ public sealed partial class SoulMod : ScriptMod
         var module = GetModuleHandleW(Path.Combine(Context.ModDirectory, "S8.Pungun.Soul.dll"));
         if (module == 0)
             throw new DllNotFoundException("S8.Pungun.Soul.dll");
+
         session = new SoulSession(new SoulBridge(module))
         {
             Today = () => World.Date, LeadershipAffinity = LeadershipAffinity,
@@ -293,9 +332,11 @@ public sealed partial class SoulMod : ScriptMod
                 if (World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is not
                     { ForceId: { } force, RoleId: >= 1 and <= 7 } post) return null;
                 var officer = World.Officer(id);
-                return new AdvisorPost(force,post.CityId,new(officer.Leadership,officer.Strength,officer.Intelligence,officer.Politics,officer.Charm));
+                return new AdvisorPost(force,post.CityId,
+                    new(officer.Leadership,officer.Strength,officer.Intelligence,officer.Politics,officer.Charm));
             }
         };
+
         session.LoadRules(Path.Combine(Context.ModDirectory, "soul-rules.json"));
         ForceDetailsTab.RegisterFactions("파벌");
         AddMenu(MenuSurface.Palace, "파벌", SelectFactionMenu, templateId: 0, insertAfter: 0);
@@ -328,12 +369,14 @@ public sealed partial class SoulMod : ScriptMod
     }
 
     private bool scanAtReady;
+
     private void Begin(ulong id)
     {
         traceDreamCouncil = false;
         session!.Begin(World.SaveData);
         session.AddOfficers(session.CouncilBridge.Additional());
         scanAtReady = true;
+
         int percent = AppContext.GetData("s8.pungun.councilEventPercent") is int rate ? rate : 20;
         session.CouncilBridge.SetRate(percent);
         File.AppendAllText(Path.Combine(Context.ModDirectory, "march-opinions.log"),
@@ -348,6 +391,7 @@ public sealed partial class SoulMod : ScriptMod
         checkChoices = true;
         Flush();
     }
+
     private void End(ulong id)
     {
         pendingUprising=null;
@@ -356,6 +400,7 @@ public sealed partial class SoulMod : ScriptMod
         CloseDreams();
         session!.End();
     }
+
     private void Player(GameObject? actor)
     {
         approvedOrder = null;
@@ -369,21 +414,25 @@ public sealed partial class SoulMod : ScriptMod
             session.Politics.Council > 0 && World.Date is { } date &&
             session.Politics.Council == date.Year * 12 + date.Month)) World.RequestScreenReady();
     }
+
     private void ObserveReadyPost()
     {
         if (session!.AwaitingSuccession) session.FinishSuccession();
         if (World.PlayerReadyPlace is PlayerReadyPlace.City or PlayerReadyPlace.CouncilMenu)
         {
             if (session.AwaitingSuccession) return;
+
             session.RetryJewels();
             if (scanAtReady)
             {
                 session!.AddOfficers(session.CouncilBridge.Additional());
                 scanAtReady = false;
             }
+
             ObservePost();
         }
     }
+
     private void Flush()
     {
         var before = session!.Politics;
@@ -392,15 +441,18 @@ public sealed partial class SoulMod : ScriptMod
         ReadCouncilEvents();
         ReadMarchOpinions();
         if (!checkChoices) return;
+
         session.ReconcileChoices();
         session.CheckPromise();
         checkChoices = false;
     }
+
     protected override void OnUiClosed()
     {
         Flush();
         session!.CheckPromise();
     }
+
     private void Month(MonthChangedInfo month)
     {
         approvedOrder = null;
@@ -415,6 +467,7 @@ public sealed partial class SoulMod : ScriptMod
         ObservePost();
         VisitBenefactor(month.Current);
     }
+
     private void Council(CouncilEnteredInfo council)
     {
         if (traceDreamCouncil)
@@ -422,6 +475,7 @@ public sealed partial class SoulMod : ScriptMod
             traceDreamCouncil = false;
             TraceMusic("꿈 선택 후 평정 진입", true);
         }
+
         Flush();
         var before = session!.Politics;
         session.OpenCouncil(council.Date, id =>
@@ -429,9 +483,11 @@ public sealed partial class SoulMod : ScriptMod
         discussionDue = session.Politics.DiscussionDate != session.Politics.Council;
         LogPolitics(before);
         ObservePost();
+
         // 입장 보고가 끝난 뒤 명령 메뉴가 실제로 준비될 때 호출받는다.
         World.RequestScreenReady();
     }
+
     protected override void OnEvent(ScriptEvent kind, int owner, int value)
     {
         if (kind is ScriptEvent.Select or ScriptEvent.Click or ScriptEvent.Closing && chart?.View.Owner == owner)
@@ -440,28 +496,34 @@ public sealed partial class SoulMod : ScriptMod
             else chart.Input(kind, value);
             return;
         }
+
         if (kind == ScriptEvent.ForceFactionsRequested)
         {
             ShowFactions((byte)value, owner);
             return;
         }
+
         if (kind == ScriptEvent.FacilityMenuOpening && value == (int)MenuSurface.Shrine)
         {
             checkChoices = true;
             Flush();
             ObservePost();
+
             return;
         }
+
         if (dreamView?.Owner == owner)
         {
             DreamInput(kind, value);
             return;
         }
+
         if (kind == ScriptEvent.ChronicleSceneClosed)
         {
             checkChoices = true;
             return;
         }
+
         if (kind == ScriptEvent.BattleSessionEnded && pursuits.Count != 0)
         {
             // 마지막 공격으로 승패가 갈리면 부대 행동 종료를 거치지 않는다.
@@ -470,6 +532,7 @@ public sealed partial class SoulMod : ScriptMod
                     RecordPursuit(p, date);
             pursuits.Clear();
         }
+
         // 완료 통지는 대기열을 비우는 계기일 뿐이다. 원작 기록과 두 번 합산하지 않는다.
         if (kind is ScriptEvent.ChronicleEventCompleted or ScriptEvent.TavernMissionCompleted
             or ScriptEvent.Resume or ScriptEvent.BattleSessionEnded)
@@ -498,6 +561,7 @@ public sealed partial class SoulMod : ScriptMod
             DomesticActivityKind.Technology => Activity.Technology,
             _ => null
         };
+
         if (activity is { } kind && info.Officer.GetComponent<OfficerComponent>() is { } officer)
             Track(info.SessionId, officer.Id, kind);
     }

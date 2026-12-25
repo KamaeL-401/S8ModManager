@@ -49,12 +49,14 @@ namespace {
 
   constexpr DWORD poll_interval_ms = 100;
   constexpr DWORD unpack_timeout_ms = 120000;
+
   // Decryption is complete once these prologues (also checked by game_connection)
   // read back exactly. No component hooks them.
   struct Probe {
     std::uintptr_t rva;
     std::array<std::uint8_t, 16> bytes;
   };
+
   constexpr Probe probes[]{
       {0x145A6B0, {0x48, 0x8b, 0xc4, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d}},
       {0x1461BA0, {0x44, 0x88, 0x4c, 0x24, 0x20, 0x57, 0x48, 0x83, 0xec, 0x50, 0x48, 0xc7, 0x44, 0x24, 0x30, 0xfe}},
@@ -106,6 +108,7 @@ namespace {
                              current.size(), &copied) ||
           current != probe.bytes)
         return false;
+
       // The protection shell decrypts while .text is not executable and then locks all of it at
       // once. Patching before that lock can fault halfway or leave the page non-executable.
       constexpr DWORD executable =
@@ -115,6 +118,7 @@ namespace {
           !(page.Protect & executable))
         return false;
     }
+
     return true;
   }
 
@@ -128,15 +132,18 @@ namespace {
     UiHookApi hooks{};
     hooks.version = ui_host_version;
     hooks.size = sizeof(hooks);
+
     hooks.create = [](void *target, void *detour, void **original) -> int {
       const auto hook = s8::platform::windows::create_hook(target, detour);
       if (!hook) {
         record_failure("create", target, hook.error());
         return hook.error();
       }
+
       *original = hook->original;
       return 0;
     };
+
     hooks.enable = [](void *target) {
       const int status = batching_hooks.load() ? s8::platform::windows::queue_enable_hook({target, nullptr})
                                                : s8::platform::windows::enable_hook({target, nullptr});
@@ -144,10 +151,12 @@ namespace {
         record_failure("enable", target, status);
       return status;
     };
+
     hooks.disable = [](void *target) {
       return batching_hooks.load() ? s8::platform::windows::queue_disable_hook({target, nullptr})
                                    : s8::platform::windows::disable_hook({target, nullptr});
     };
+
     hooks.remove = [](void *target) { return s8::platform::windows::remove_hook({target, nullptr}); };
 
     // MH_EnableHook suspends every game thread on each call; with ~200 hooks that
@@ -156,10 +165,12 @@ namespace {
     const bool attached = attach_native_ui(hooks);
     batching_hooks.store(false);
     const int applied = s8::platform::windows::apply_queued_hooks();
+
     if (applied != MH_OK) {
       record_failure("apply", nullptr, applied);
       return false;
     }
+
     return attached;
   }
 
@@ -175,19 +186,23 @@ namespace {
       start_module_watch(std::filesystem::path(image).parent_path().c_str());
       load_native_mods(std::filesystem::path(image).parent_path());
     }
+
     const auto module = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     const auto started = GetTickCount64();
+
     while (!code_ready(module)) {
       if (stopping.load() || GetTickCount64() - started > unpack_timeout_ms) {
         OutputDebugStringW(L"[S8 mods] 게임 코드가 준비되지 않아 모드 매니저를 시작하지 않았습니다.\n");
         return 0;
       }
+
       Sleep(poll_interval_ms);
     }
 
     if (in_game)
       note_code_ready(module); // before our own hooks go in
     mark_dlc_faces(module);
+
     // game_connection() compares in-memory code and caches the result for the
     // process, so it must run only after the executable has been decrypted.
     const auto status = game_connection().status;
@@ -202,6 +217,7 @@ namespace {
                 static_cast<unsigned long long>(hook_failure.rva), hook_failure.status);
       write_log(line);
       report(Status::CodeMismatch);
+
       return 0;
     }
 
@@ -212,6 +228,7 @@ namespace {
       refresh_game_publication();
       Sleep(poll_interval_ms);
     }
+
     return 0;
   }
 } // namespace
@@ -234,5 +251,6 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     if (reserved && in_game) // ExitProcess; a crash or a kill never gets here
       mark_clean_exit();
   }
+
   return TRUE;
 }

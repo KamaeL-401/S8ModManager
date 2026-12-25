@@ -30,6 +30,7 @@ namespace s8::scripting {
         value = (value ^ word) * 0xD6E8FEB86659FD93;
         value ^= value >> 32;
       }
+
       return static_cast<std::uint32_t>(value);
     }
 
@@ -57,15 +58,18 @@ namespace s8::scripting {
         std::memcpy(&relative, code + 1, 4);
         return Jump{site + 5 + relative, 5};
       }
+
       std::uintptr_t target = 0;
       if (available >= 14 && code[0] == 0xFF && code[1] == 0x25 && !code[2] && !code[3] && !code[4] && !code[5]) {
         std::memcpy(&target, code + 6, 8);
         return Jump{target, 14};
       }
+
       if (available >= 12 && code[0] == 0x48 && code[1] == 0xB8 && code[10] == 0xFF && code[11] == 0xE0) {
         std::memcpy(&target, code + 2, 8);
         return Jump{target, 12};
       }
+
       return std::nullopt;
     }
 
@@ -75,16 +79,19 @@ namespace s8::scripting {
       for (int hop = 0; hop < 4; ++hop) {
         if (const auto *module = module_at(modules, target))
           return module;
+
         std::array<std::uint8_t, stub_bytes> stub{};
         // MinHook fills its pages from the end, so the next page is often not there.
         if (!read_checked(target, stub.data(), stub.size()) &&
             !read_checked(target, stub.data(), std::min<std::size_t>(stub_bytes, page_size - target % page_size)))
           return nullptr;
+
         if (const auto next = decode_jump(stub.data(), stub.size(), target);
             next && stub[0] != 0xE8 && !(next->target >= image.begin && next->target < image.end)) {
           target = next->target;
           continue;
         }
+
         for (std::size_t index = 0; index + 8 <= stub.size(); ++index) {
           std::uintptr_t value = 0;
           std::memcpy(&value, stub.data() + index, 8);
@@ -93,8 +100,10 @@ namespace s8::scripting {
           if (const auto *module = module_at(modules, value); module && !module->system)
             return module;
         }
+
         return nullptr;
       }
+
       return nullptr;
     }
 
@@ -115,14 +124,17 @@ namespace s8::scripting {
              read_checked(base + size, bytes.data() + size, page_size))
         size += page_size;
       std::map<const ModuleRange *, int> votes;
+
       for (std::size_t index = 0; index + 8 <= size; ++index) {
         std::uintptr_t value = 0;
         std::memcpy(&value, bytes.data() + index, 8);
         if (value < 0x10000 || value >> 47 || (value >= image.begin && value < image.end))
           continue;
+
         if (const auto *module = module_at(modules, value); module && !module->system)
           ++votes[module];
       }
+
       const auto most = std::ranges::max_element(votes, {}, [](const auto &vote) { return vote.second; });
       return most == votes.end() ? nullptr : most->first;
     }
@@ -144,24 +156,29 @@ namespace s8::scripting {
         std::uintptr_t begin, end;
         const ModuleRange **maker;
       };
+
       std::vector<Allocation> unknown;
       for (auto &[base, maker] : makers)
         if (const auto end = base && !maker ? allocation_end(base) : 0; end && end - base <= largest_stub_area)
           unknown.push_back({base, end, &maker});
       std::vector<std::uint8_t> bytes(largest_allocation);
       constexpr DWORD writable = PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+
       for (const auto &module : modules) {
         if (unknown.empty())
           return;
         if (module.system || module.begin == image.begin)
           continue;
+
         MEMORY_BASIC_INFORMATION page{};
-        for (auto at = module.begin; at < module.end && VirtualQuery(reinterpret_cast<const void *>(at), &page, sizeof(page));) {
+        for (auto at = module.begin;
+            at < module.end && VirtualQuery(reinterpret_cast<const void *>(at), &page, sizeof(page));) {
           const auto end = std::min(module.end, reinterpret_cast<std::uintptr_t>(page.BaseAddress) + page.RegionSize);
           for (; page.State == MEM_COMMIT && (page.Protect & writable) && at < end; at += bytes.size()) {
             const auto size = std::min<std::size_t>(bytes.size(), end - at);
             if (!read_checked(at, bytes.data(), size))
               break;
+
             for (std::size_t index = 0; index + 8 <= size; index += 8) {
               std::uintptr_t value = 0;
               std::memcpy(&value, bytes.data() + index, 8);
@@ -170,8 +187,10 @@ namespace s8::scripting {
                   *allocation.maker = &module;
             }
           }
+
           at = end;
         }
+
         std::erase_if(unknown, [](const Allocation &allocation) { return *allocation.maker != nullptr; });
       }
     }
@@ -189,15 +208,18 @@ namespace s8::scripting {
     searched_all_ = false;
     std::vector<std::uint32_t> hashes(size / block_size);
     std::vector<std::uint8_t> chunk(chunk_size);
+
     for (std::size_t at = 0; at < hashes.size() * block_size; at += chunk_size) {
       const auto bytes = std::min(chunk_size, hashes.size() * block_size - at);
       if (!read_checked(begin + at, chunk.data(), bytes)) {
         hashes_.clear();
         return;
       }
+
       for (std::size_t offset = 0; offset < bytes; offset += block_size)
         hashes[(at + offset) / block_size] = hash_block(chunk.data() + offset);
     }
+
     hashes_ = std::move(hashes);
   }
 
@@ -206,6 +228,7 @@ namespace s8::scripting {
     std::map<std::uintptr_t, CodeChange> found;
     const std::size_t size = hashes_.size() * block_size;
     const auto inside = [&](std::uintptr_t address) { return address >= image.begin && address < image.end; };
+
     const auto add = [&](std::uintptr_t site, std::uintptr_t target, const ModuleRange *owner) {
       found.insert_or_assign(site, CodeChange{site, target, owner ? owner->name : L"", owner && owner->ours});
     };
@@ -213,6 +236,7 @@ namespace s8::scripting {
     bool read_all = true;
     if (!searched_all_)
       early_sites_.clear();
+
     // Each chunk is read with the bytes around it, so a jump across its edge is seen whole.
     std::vector<std::uint8_t> chunk(chunk_size + 2 * longest_jump);
     for (std::size_t at = 0; at < size; at += chunk_size) {
@@ -221,6 +245,7 @@ namespace s8::scripting {
       const std::size_t after = std::min(longest_jump, size - at - bytes);
       const std::uintptr_t first = begin_ + at - before;
       const std::size_t length = before + bytes + after;
+
       if (!read_checked(first, chunk.data(), length)) {
         read_all = false;
         continue;
@@ -234,6 +259,7 @@ namespace s8::scripting {
           const auto jump = decode_jump(chunk.data() + offset, length - offset, site);
           if (!jump || inside(jump->target) || !executable(jump->target))
             continue;
+
           const bool start = std::ranges::binary_search(function_starts, site);
           if (start || (!module_at(modules, jump->target) && owner_of(jump->target, image, modules)))
             early_sites_.push_back(site);
@@ -243,19 +269,23 @@ namespace s8::scripting {
         const std::size_t block = before + offset;
         if (hash_block(chunk.data() + block) == hashes_[(at + offset) / block_size])
           continue;
+
         bool explained = false;
         for (std::size_t start = block >= longest_jump - 1 ? block - (longest_jump - 1) : 0; start < block + block_size;
              ++start) {
           const auto jump = decode_jump(chunk.data() + start, length - start, first + start);
           if (!jump || start + jump->size <= block || inside(jump->target) || !executable(jump->target))
             continue;
+
           add(first + start, jump->target, owner_of(jump->target, image, modules));
           explained = true;
         }
+
         if (!explained && found.size() < most_changes)
           add(first + block, 0, nullptr);
       }
     }
+
     searched_all_ = searched_all_ || read_all;
 
     for (const auto site : early_sites_) {
@@ -270,11 +300,13 @@ namespace s8::scripting {
     for (const auto &[site, change] : found) {
       if (!change.target || !change.owner.empty())
         continue;
+
       const auto base = allocation_of(change.target);
       const auto [maker, added] = makers.try_emplace(base, nullptr);
       if (added && base)
         maker->second = owner_of_allocation(base, image, modules);
     }
+
     find_keepers(makers, image, modules);
     for (auto &[site, change] : found)
       if (change.target && change.owner.empty())
@@ -285,6 +317,7 @@ namespace s8::scripting {
     changes.reserve(found.size());
     for (auto &[site, change] : found)
       changes.push_back(std::move(change));
+
     return changes;
   }
 }

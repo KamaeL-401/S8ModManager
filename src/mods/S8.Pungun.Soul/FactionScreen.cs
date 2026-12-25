@@ -29,6 +29,7 @@ public sealed partial class SoulMod
     private void OpenFactionChart()
     {
         if (chart != null || dreamView != null) return;
+
         Flush();
         if (session == null || World.Protagonist?.GetComponent<OfficerComponent>() is not { } hero ||
             hero.GameObject.GetComponent<OfficerAffiliationComponent>()?.Read() is not
@@ -37,6 +38,7 @@ public sealed partial class SoulMod
             World.Notify("세력에 소속되어야 파벌을 살펴볼 수 있습니다.");
             return;
         }
+
         session.RefreshHeirs();
         ushort? governor = viewer.CityId is { } city
             ? World.GetCity(city).GetComponent<CityAffiliationComponent>()?.Read().GovernorId : null;
@@ -45,12 +47,14 @@ public sealed partial class SoulMod
             if (World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
                 { RoleId: >= 1 and <= 7 } post && post.ForceId == force)
                 roster.Add(id, post.CityId);
+
         string Place(ushort id) => World.City(id).Name;
         AdvisorAbility Stats(ushort id)
         {
             var officer = World.Officer(id);
             return new(officer.Leadership,officer.Strength,officer.Intelligence,officer.Politics,officer.Charm);
         }
+
         // 마지막 묶음은 무소속이다. 파벌도는 파벌만 보인다.
         ChartGroup[] Groups() => FactionChart.Build(session.Politics, force, hero.Id, viewer.LordId == hero.Id,
             governor == hero.Id ? viewer.CityId : null, roster, OfficerName, Place, Stats)[..^1];
@@ -60,6 +64,7 @@ public sealed partial class SoulMod
             World.Notify("아직 확인된 파벌이 없습니다.");
             return;
         }
+
         byte[] Face(ushort id, bool small) =>
             World.TryGetOfficer(id)?.GetComponent<OfficerComponent>() is { } officer
             ? S8.Titles.TitlePortrait.Read(Context.GameDirectory,
@@ -70,6 +75,7 @@ public sealed partial class SoulMod
             {
                 var before=session.Politics;
                 if (!session.AssignAdvisor(slot,candidate)) return false;
+
                 LogPolitics(before);
                 return true;
             },() => session.Politics,force,World.Confirm,candidate =>
@@ -83,6 +89,7 @@ public sealed partial class SoulMod
                 var before=session.Politics;
                 string result=session.InfluenceHeir(lord,candidate,action);
                 LogPolitics(before);
+
                 return result;
             }, Groups, roster.Keys.ToArray(), (id,leader) =>
             {
@@ -91,6 +98,7 @@ public sealed partial class SoulMod
                 LogPolitics(before);
                 File.AppendAllText(Path.Combine(Context.ModDirectory,"march-opinions.log"),
                     $"파벌 인사  주인공 {OfficerName(hero.Id)}  대상 {OfficerName(id)}  {(leader == 0 ? "탈퇴" : OfficerName(leader)+" 일파")}  {message}{Environment.NewLine}");
+
                 return message;
             }, message => World.Notify(message),(officer,policy,work,slot) =>
             {
@@ -106,12 +114,14 @@ public sealed partial class SoulMod
                 if (action is Embassy.Unite or Embassy.Federate)
                     File.AppendAllText(Path.Combine(Context.ModDirectory,"march-opinions.log"),
                         $"통합 제안 / 수장 {OfficerName(hero.Id)} / 상대 {OfficerName(target)} / {result}\n");
+
                 return result;
             },()=>session.AvailablePurges(force),motion=>
             {
                 var before=session.Politics;
                 session.SubmitPurge(force,motion);
                 if (ReferenceEquals(before,session.Politics)) return "일파나 대상의 상황이 바뀌어 안건을 철회했습니다.";
+
                 LogPolitics(before);
                 return session.Politics.Purges![^1].Report(OfficerName);
             },demand=>
@@ -119,6 +129,7 @@ public sealed partial class SoulMod
                 var before=session.Politics;
                 string result=session.ResolvePressure(force,demand,null);
                 LogPolitics(before);
+
                 return result;
             },CurrentUprising,plan=>
             {
@@ -127,6 +138,7 @@ public sealed partial class SoulMod
                 World.RequestScreenReady();
             });
         bool ready = false;
+
         try
         {
             chart.View.OpenHiddenUnderGameDialogs();
@@ -152,6 +164,7 @@ public sealed partial class SoulMod
         var current = chart;
         chart = null;
         if (current == null) return;
+
         SetChartAmbience(false);
         chartPaused.Clear();
         StopScreenMusic(true);
@@ -177,15 +190,18 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
     internal readonly GameCanvas View = new();
     internal UiScene? List;
     private Dictionary<string,int> art = null!;
+
     private readonly Dictionary<(ushort,bool),int> faces = [];
     private readonly Dictionary<int,(int Plain,int Lit)> highlights = [];
     private readonly int[] decisions = new int[3], accepted = new int[3], rejected = new int[3];
     private readonly int[] knots = new int[5];
+
     private readonly (int Strip,int Text)[] tallies = new (int,int)[3];
     private readonly (int Back,int Face,int Frame,int Shadow,int Name)[] cards = new (int,int,int,int,int)[3];
     private int page, motion, title, number, heading, leader, caption, demand, influence, unity, mood, proposal;
     private int goalTitle, goalSeason, goalWins, goalLosses, goalResult, goalLine1, goalLine2;
     private ChartGroup Group => groups[page];
+
     private MarchIssue? Issue => Group.Agenda.ElementAtOrDefault(motion);
     private const int Previous = 1, Next = 2, Browse = 3, Officers = 5, Agenda = 6, Votes = 7, Back = 8;
     private const int Left = 120, Top = 128, FrameWidth = 296, FrameHeight = 414;
@@ -221,6 +237,7 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
         BuildDemand();
         BuildVotes();
         BuildRecent();
+
         const int goalTop = RecentTop+RecentHeight+18;
         Panel("navy",Left,goalTop,HalfWidth,LowerBottom-goalTop);
         goalTitle = Label("",Left+8,goalTop,HalfWidth-16,Band,21,36);
@@ -253,6 +270,7 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
         membershipLabel = Label("",1050,NavTop,190,60,22,0);
         Button(0x93,1260,NavTop,190,60,Invite);
         inviteLabel = Label("영입 및 포섭",1260,NavTop,190,60,22,0);
+
         const int browse = PanelLeft+FullWidth-248;
         int plain = View.Image(art["faction-list"],browse,NavTop,248,60,action:Browse);
         int lit = View.Image(art["faction-list"],browse-8,NavTop-2,264,64,action:Browse);
@@ -293,6 +311,7 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
         Picture("demand",PanelLeft+24,row,196,58);
         Label("공통 요구",PanelLeft+24,row,196,58,23);
         demand = Label("",PanelLeft+240,row,PanelWidth-264,58,27);
+
         int y = row+64, third = PanelWidth/3;
         influence = Label("",PanelLeft,y,third,50,20);
         Picture("divider",PanelLeft+third-2,y+4,4,42);
@@ -309,6 +328,7 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
         View.HitArea(PanelLeft+6,VoteTop+1,PanelWidth-64,Band-2,Agenda);
         proposal = Label("",PanelLeft+12,VoteTop,PanelWidth-68,Band,20,36);
         Button(0xd1,PanelLeft+PanelWidth-50,VoteTop+2,40,40,Votes);
+
         for (int i=0;i<3;i++)
         {
             int x = PanelLeft+BoxMargin+i*(BoxWidth+BoxGap);
@@ -316,6 +336,7 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
             tallies[i] = (Picture(i switch {0=>"navy",1=>"red",_=>"gold"},x,BoxTop,BoxWidth,Strip),
                 Label("",x,BoxTop,BoxWidth,Strip,21,i == 2 ? 1 : 36));
         }
+
         for (int i=0;i<cards.Length;i++)
         {
             int x = PanelLeft+BoxMargin+i*(BoxWidth+BoxGap)+(BoxWidth-Card)/2;
@@ -331,6 +352,7 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
     {
         Panel("navy",Left,RecentTop,HalfWidth,RecentHeight);
         Label("최근 결정",Left,RecentTop,HalfWidth,Band,24,36);
+
         for (int i=0;i<3;i++)
         {
             int y = RecentTop+Band+3+i*46;
@@ -351,6 +373,7 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
                     : View.LoadImageRegion(image,1024,1024,155,0,714,1024);
             faces.Add((id,small),image);
         }
+
         int face = faces.GetValueOrDefault((id,small),-1);
         if (face >= 0) View.SetImage(node,face);
         View.SetVisible(node,face >= 0);
@@ -366,18 +389,23 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
         RefreshDiplomacy();
         View.SetText(title,g.Name);
         View.SetText(number,$"{page+1} / {groups.Length}");
+
         var current=CurrentBloc;
         string officersText=current?.Union is { } union ? $"부대표 {name(union.Deputy)}" : $"확인 {g.Members.Length}명";
-        View.SetText(heading,$"{g.Name}    {officersText}"+(current?.Power is { } power ? $"    {power.Status} {power.Held}/{power.Total}" : ""));
+        View.SetText(heading,
+            $"{g.Name}    {officersText}"
+            +(current?.Power is { } power ? $"    {power.Status} {power.Held}/{power.Total}" : ""));
         Portrait(leader,g.Leader,false);
         View.SetVisible(leaderBorder,!Editable);
         View.SetVisible(policyHit,Editable);
         View.SetVisible(policyBand,Editable);
         View.SetVisible(policyText,Editable);
-        if (Editable) View.SetText(policyText,"정책   "+Directions[(int)(CurrentBloc?.Board?.Policy ?? Direction.Free)].Name);
+        if (Editable)
+            View.SetText(policyText,"정책   "+Directions[(int)(CurrentBloc?.Board?.Policy ?? Direction.Free)].Name);
         View.SetText(caption,g.Leader == 0 ? g.Name : $"대표  {name(g.Leader)}");
         View.SetText(demand,g.Demand);
         View.SetText(goalTitle,g.GoalTitle);
+
         var progress = g.GoalProgress;
         View.SetVisible(goalLine1,progress.HasValue);
         View.SetVisible(goalLine2,progress.HasValue);
@@ -391,15 +419,19 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
         for (int i=0;i<knots.Length;i++) View.SetVisible(knots[i],g.Cohesion == i+1);
         View.SetText(mood,$"만족도  {g.Mood}");
         View.SetText(proposal,Issue is { } issue ?
-            $"파벌 목표: {FactionChart.Topic(issue,city)}" + (g.Agenda.Length > 1 ? $"    {motion+1} / {g.Agenda.Length}" : "") :
+            $"파벌 목표: {FactionChart.Topic(issue,city)}"
+            + (g.Agenda.Length > 1 ? $"    {motion+1} / {g.Agenda.Length}" : "") :
             "파벌 목표: 확인된 목표 없음");
+
         for (int i=0;i<3;i++)
         {
-            View.SetText(decisions[i],g.Decisions.ElementAtOrDefault(i) ?? (i==1 && g.Decisions.Length==0 ? "확인된 결정 없음" : ""));
+            View.SetText(decisions[i],
+                g.Decisions.ElementAtOrDefault(i) ?? (i==1 && g.Decisions.Length==0 ? "확인된 결정 없음" : ""));
             var result = g.Effects.ElementAtOrDefault(i);
             View.SetText(accepted[i],result is { Accepted:true } ? result.Text : "");
             View.SetText(rejected[i],result is { Accepted:false } ? result.Text : "");
         }
+
         RefreshCards(g);
         RefreshBoard();
     }
@@ -414,6 +446,7 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
             bool shown = row.Length > 0;
             View.SetVisible(c.Shadow,shown);
             View.SetVisible(c.Name,shown);
+
             if (shown)
             {
                 Portrait(c.Face,row[0],true);
@@ -426,31 +459,50 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
             }
         }
     }
+
     internal void Input(ScriptEvent kind,int action)
     {
         if (confirmingHeir || confirmingMembership) return;
+
         if (kind == ScriptEvent.Select)
         {
             FocusBoard(action);
             FocusHeirs(action);
+
             foreach (var (id,button) in highlights)
             {
                 if (id == Envoy && !canTalk) continue;
                 if (id == Neutral && !canEndorse) continue;
                 if (id == Membership && !canMove || id == Invite && !canInvite) continue;
+
                 View.SetVisible(button.Plain,id != action);
                 View.SetVisible(button.Lit,id == action);
             }
+
             return;
         }
+
         if (kind != ScriptEvent.Click || List != null) return;
         if (BoardClick(action)) return;
-        if (action==SetPolicy) { Orders(-1); return; }
-        if (action < 0) { close(); return; }
+
+        if (action==SetPolicy)
+        {
+            Orders(-1);
+            return;
+        }
+
+        if (action < 0)
+        {
+            close();
+            return;
+        }
+
         var g = Group;
         switch (action)
         {
-            case Relations: ShowRelations(); return;
+            case Relations:
+                ShowRelations();
+                return;
             case Envoy:
                 if (canTalk) ShowTalks();
                 return;
@@ -461,18 +513,34 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
             case Invite:
                 if (canInvite) PickRecruit();
                 return;
-            case >= Endorse and < Endorse+4: ChooseHeir(action-Endorse); return;
-            case Neutral: ChooseHeir(-1); return;
-            case Back: close(); return;
+            case >= Endorse and < Endorse+4:
+                ChooseHeir(action-Endorse);
+                return;
+            case Neutral:
+                ChooseHeir(-1);
+                return;
+            case Back:
+                close();
+                return;
             case Previous:
             case Next:
                 if (groups.Length < 2) return;
+
                 page = (page + groups.Length + (action == Next ? 1 : -1)) % groups.Length;
                 break;
             case Browse:
-                Show("파벌 일람",groups.Select((b,i) => new UiRow(i,b.Name,b.BoardVisible && b.Leader!=0 && ledger().Blocs.FirstOrDefault(x=>x.Leader==b.Leader)?.Board is { } board ? $"{b.Demand}    정책  {Directions[(int)board.Policy].Name}" : b.Demand)).ToArray(),
-                    i => { page = i; motion = 0; });
+                Show("파벌 일람",
+                    groups.Select((b,i) =>
+                        new UiRow(i,b.Name,
+                            b.BoardVisible && b.Leader!=0 &&
+                            ledger().Blocs.FirstOrDefault(x=>x.Leader==b.Leader)?.Board is { } board
+                            ? $"{b.Demand}    정책  {Directions[(int)board.Policy].Name}" : b.Demand)).ToArray(),
+                    i => {
+                        page = i;
+                        motion = 0;
+                    });
                 return;
+
             case Agenda:
                 if (g.Agenda.Length > 1)
                     Show("파벌 목표",g.Agenda.Select((a,i) => new UiRow(i,FactionChart.Topic(a,city),
@@ -480,15 +548,18 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
                 return;
             case Officers:
                 if (g.Members.Length == 0) return;
+
                 if (g.Leader == 0) View.ShowSocialList(g.Members);
                 else ShowTrustList(g);
                 return;
             case Votes:
                 if (g.Members.Length == 0 || Issue is not { } issue) return;
+
                 ShowOpinionList(g,issue);
                 return;
             default: return;
         }
+
         motion = 0;
         Refresh();
     }
@@ -503,24 +574,29 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
             int slot=Array.IndexOf(g.Advisors,id);
             return slot>=0 ? Offices[slot] : "구성원";
         }).ToArray();
-        ShowMemberTable("FactionTrustList",dialog=>dialog.ShowOfficerTrust(ids,hero,$"{g.Name}    수장에 대한 신뢰",trust,roles));
+        ShowMemberTable("FactionTrustList",
+            dialog=>dialog.ShowOfficerTrust(ids,hero,$"{g.Name}    수장에 대한 신뢰",trust,roles));
     }
 
-    private void Show(string title,UiRow[] rows,Action<int> select,string prompt="살펴볼 항목을 선택하십시오.",bool orders=false)
+    private void Show(string title,UiRow[] rows,Action<int> select,string prompt="살펴볼 항목을 선택하십시오.",
+        bool orders=false)
     {
         List = new UiScene();
         var dialog = List.Create("FactionList");
         dialog.OrderColumns=orders;
         int chosen = -1;
         dialog.Selected = i => chosen = i;
+
         dialog.Closing = (accepted,_) =>
         {
             List?.Dispose();
             List = null;
             if (!accepted || chosen < 0) return;
+
             select(chosen);
             Refresh();
         };
+
         dialog.Show(DialogKind.List,title,rows,caption:prompt);
     }
 
@@ -529,12 +605,14 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
     {
         var stances = new string[g.Members.Length];
         var reasons = new string[g.Members.Length];
+
         for (int i=0;i<g.Members.Length;i++)
         {
             var (side,reason,second)=FactionChart.Opinion(issue,g.Members[i]);
             stances[i]=side switch { null=>"기록 없음",1 or -1=>Stance(side.Value),_=>"유보" };
             reasons[i]=second.Length==0 ? reason : $"{reason} {second}";
         }
+
         ShowMemberTable("FactionOpinionList",dialog=>dialog.ShowOfficerOpinions(g.Members,hero,
             $"{g.Name}    {FactionChart.Topic(issue,city)}",stances,reasons));
     }
@@ -543,8 +621,17 @@ internal sealed partial class FactionScreen(ChartGroup[] groups, ushort hero, Fu
     {
         List = new UiScene();
         var dialog = List.Create(key);
-        dialog.Closing = (_,_) => { List?.Dispose(); List = null; };
+
+        dialog.Closing = (_,_) => {
+            List?.Dispose();
+            List = null;
+        };
+
         try { open(dialog); }
-        catch (InvalidOperationException) { List?.Dispose(); List = null; }
+        catch (InvalidOperationException)
+        {
+            List?.Dispose();
+            List = null;
+        }
     }
 }

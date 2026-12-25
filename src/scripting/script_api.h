@@ -4,6 +4,7 @@
 namespace s8::scripting {
   inline constexpr std::uint32_t api_version = 23;
   inline constexpr std::uint64_t ui_capability = 1, data_capability = 2, memory_capability = 4;
+
   enum class Status : int {
     Ready = 0,
     InvalidApi = -1,
@@ -61,6 +62,7 @@ namespace s8::scripting {
       return L"네이티브 API 함수 테이블이 올바르지 않습니다.";
     }
   }
+
   // Inferred engine bindings and manager memory services; no editor commands.
   enum class Event : int {
     Open,
@@ -149,6 +151,7 @@ namespace s8::scripting {
     SaveRestoring,
     ForceFactionsRequested
   };
+
   enum class Operation : int {
     ShowDialog,
     CloseDialog,
@@ -557,6 +560,7 @@ namespace s8::scripting {
     std::uint16_t reserved;
     std::int32_t clone_source, background_trait, grade, voice; // -1 = unset
   };
+
   static_assert(sizeof(TraitCatalogRecord) == 72);
   inline constexpr std::uint32_t trait_catalog_count = 254;
 
@@ -595,6 +599,7 @@ namespace s8::scripting {
     int count, reserved;
     std::uint8_t row_tabs[64]; // indexed by row action
   };
+
   static_assert(sizeof(DialogTabs) == 80);
 
   // SetRowBadge: draw a form row's value as a game badge (pill image with the
@@ -603,6 +608,7 @@ namespace s8::scripting {
   struct RowBadge {
     int resource, width, height, palette;
   };
+
   static_assert(sizeof(RowBadge) == 16);
 
   // SetOptionsTab: one extra tab on the title screen's options (환경설정). Each row
@@ -616,6 +622,7 @@ namespace s8::scripting {
     const wchar_t *const *choices;
     int choice_count, reserved;
   };
+
   static_assert(sizeof(OptionRow) == 40);
 
   struct OptionsTab {
@@ -623,6 +630,7 @@ namespace s8::scripting {
     const wchar_t *label;
     const OptionRow *rows;
   };
+
   static_assert(sizeof(OptionsTab) == 24);
 
   // RegisterTavernRequests: extra tavern requests on the game's unused request records
@@ -640,11 +648,13 @@ namespace s8::scripting {
   // 2 * count. They are this month's list and replace the manager's own monthly pick until
   // the month changes. No data and no bytes goes back to the manager's pick.
   constexpr std::uint8_t tavern_request_may_evict = 1;
+
   struct TavernRequest {
     std::uint16_t id, client;
     std::uint8_t command, flags, reserved[2];
     const wchar_t *title; // facility button label, at most 64 characters
   };
+
   static_assert(sizeof(TavernRequest) == 16);
 
   struct TavernRequests {
@@ -653,6 +663,7 @@ namespace s8::scripting {
     std::uint32_t dialog_base;
     std::uint16_t host, cost;
   };
+
   static_assert(sizeof(TavernRequests) == 24);
 
   // SetMenuHidden: target = a registered menu action, argument = 1 to leave it out of its
@@ -695,7 +706,8 @@ namespace s8::scripting {
     std::uint16_t effects[18];
   };
 
-  enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot, CouncilMilitary,
+  enum class MenuSurface : int { TitleEdit, InGameEdit, Function, Palace, Shrine, Tavern, Workshop, CouncilPlot,
+      CouncilMilitary,
                                  CouncilPolicy, Residence, Market, Camp, CouncilCampaign };
 
   struct MenuItem {

@@ -62,6 +62,7 @@ struct HttpReply {
     int status = 0;
     std::string body;
 };
+
 // Any status comes back as a reply; only a failure to talk to the server is an error.
 std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, const std::string &body);
 std::expected<HttpReply, std::wstring> http_post_dump(const std::wstring &url, const std::string &report,
@@ -74,26 +75,31 @@ std::string sha256_text(std::string_view text); // lower-case hex, empty on fail
 
 // --- manifest.cpp
 std::expected<Manifest, std::wstring> parse_manifest(std::span<const std::uint8_t> bytes);
+
 struct ReleaseAssets {
     bool prerelease = false;
     std::wstring tag;
     std::wstring manifest_url, signature_url;
     std::vector<std::pair<std::string, std::wstring>> assets; // name -> download url
 };
+
 std::expected<ReleaseAssets, std::wstring> parse_release(std::span<const std::uint8_t> bytes);
 std::optional<Manifest> fetch_signed_release(const std::wstring &url, ReleaseAssets &release);
 std::expected<void, std::wstring> select_release_channel(const std::filesystem::path &game, Manifest &catalog,
                                                         ReleaseAssets &assets);
+
 // Our installed mods' versions and engine API, read from scripts\mods\<id>\mod.json.
 struct Installed {
     std::string id;
     Version version;
     int api = 0;
 };
+
 // True when the release's copy should replace the installed one: a higher version, or the same version
 // rebuilt for another API (11-28 rebuilt several mods at API 23 without raising their numbers).
 bool wants_update(const ManifestMod &mod, const Installed &have);
 std::vector<Installed> read_installed(const std::filesystem::path &game, const Manifest &manifest);
+
 // Applies the API rules (5장 4): returns the offers to show, or an empty list with a reason in the log.
 std::vector<Offer> choose_offers(const Manifest &manifest, const std::vector<Installed> &installed,
                                  const std::vector<std::pair<std::string, std::string>> &skipped);
@@ -108,12 +114,14 @@ struct State {
     bool enabled = true;
     std::vector<std::pair<std::string, std::string>> skipped; // id -> version skipped by the player
 };
+
 State read_state(const std::filesystem::path &game);
 void write_state(const std::filesystem::path &game, const State &state);
 
 // --- dialog.cpp
 enum class Choice { Download, Skip, Later };
 Choice ask(const std::vector<Offer> &offers);
+
 // Progress window; the callbacks run on the dialog's thread.
 class ProgressWindow {
 public:
@@ -134,18 +142,22 @@ private:
 // --- entry.cpp
 std::filesystem::path game_folder();
 std::optional<Manifest> fetch_latest(ReleaseAssets &release);
+
 // Downloads and applies in order with a progress window; returns the message shown at the end.
 std::wstring install_offers(const std::filesystem::path &game, const ReleaseAssets &release,
                             const std::vector<Offer> &offers);
 bool is_game_running(const std::filesystem::path &game);
+
 // True while the automatic update started with the launcher is downloading or applying.
 bool auto_update_running();
 
 // --- launcher_ui.cpp
 // Tells an open mod list that the automatic update ended, so it rereads what is installed.
 void auto_update_finished();
+
 // Adds the 「모드 매니저」 button to the launcher (its own thread) and opens the mod list on click.
 void start_launcher_button();
+
 // Deletes one installed mod folder after backing it up; the manager undoes its game-file changes
 // at the next game start (game_files.json).
 std::expected<void, std::wstring> remove_mod(const std::filesystem::path &game, const std::string &id,
@@ -157,6 +169,7 @@ std::expected<void, std::wstring> remove_mod(const std::filesystem::path &game, 
 void open_report(HWND owner);
 std::string reporter_tag();
 struct ReplyDraft { int number; std::string account; std::wstring text; };
+
 std::expected<std::wstring, std::wstring> prepare_reply(ReplyDraft draft);
 void start_history(HWND button);
 void refresh_history();

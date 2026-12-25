@@ -22,7 +22,9 @@ internal sealed partial record MarchBloc
 {
     internal FactionPower? MeasurePower(Dictionary<ushort,CouncilSeat> seats,ushort lord,int total,int date)
     {
-        if (lord==0 || Leader==0 || total<2 || !seats.TryGetValue(Leader,out var chief) || chief.Force!=Force) return null;
+        if (lord==0 || Leader==0 || total<2 || !seats.TryGetValue(Leader,out var chief) || chief.Force!=Force)
+            return null;
+
         int held=Members.Count(id=>seats.TryGetValue(id,out var seat) && seat.Force==Force && seat.Role is >=2 and <=6);
         if (held<2 || held<=total/2) return null;
         if (Power is not { } prior || prior.Chief!=Leader || prior.Lord!=lord ||
@@ -31,6 +33,7 @@ internal sealed partial record MarchBloc
         if (prior.Stage==PowerStage.Control && date-prior.Date>=12 &&
             (Satisfaction<0 || Contest!=null || held*3<total*2))
             return new(Leader,lord,held,total,PowerStage.Weakened,date);
+
         return prior with { Held=held,Total=total };
     }
 
@@ -44,12 +47,14 @@ internal sealed partial record MarchLedger
     {
         var bloc=Blocs.FirstOrDefault(b=>b.Force==force && b.Leader==chief);
         if (bloc?.Power is not { } p || p.Lord!=lord || !bloc.CanPressure(Council)) return this;
+
         // 군주와의 친분, 독점 여부, 세력 안에서의 지지와 파벌 내부 반발을 함께 본다.
         bool accepted=concede ?? (bond(lord,chief)+(p.Held==p.Total ? 1 : 0)+(bloc.Influence>=40 ? 1 : 0)
             +Math.Sign(bloc.Satisfaction)+(bloc.Working(Duty.Negotiate) ? 1 : 0)>=1);
         var stage=!accepted ? PowerStage.Refused :
             p.Stage==PowerStage.Delegated ? PowerStage.Control : PowerStage.Delegated;
         var changed=bloc with { Power=p with { Date=Council,Stage=stage } };
+
         return this with { Blocs=Blocs.Select(b=>b==bloc ? changed : b).ToArray() };
     }
 
@@ -57,6 +62,7 @@ internal sealed partial record MarchLedger
         Func<ushort,Profile?>? profile=null)
     {
         if (Council%3!=1) return this;
+
         var next=this;
         foreach (var b in Blocs)
             if (b.Power is { } p && b.Leader!=hero && p.Lord!=hero && b.CanPressure(Council) &&
@@ -72,12 +78,14 @@ internal sealed partial class SoulSession
     {
         ushort chief=demand.Chief,lord=demand.Lord;
         if (marchHero!=(concede.HasValue ? lord : chief)) return "당사자가 바뀌었습니다.";
+
         roster=null;
         var current=Politics.Measure(Roster());
         var next=current.Blocs.Any(b=>b.Force==force && b.Power==demand)
             ? current.PressLord(force,chief,lord,concede,PoliticalBond) : current;
         SavePolitics(next);
         if (next==current) return "요직과 수장 또는 군주의 상황이 바뀌어 요구를 철회했습니다.";
+
         return next.Blocs.First(b=>b.Leader==chief).Power!.Stage switch
         {
             PowerStage.Control=>"일파가 실권을 장악했습니다. 수장 안건과 공동 건의에 지지가 2 늘어납니다.",

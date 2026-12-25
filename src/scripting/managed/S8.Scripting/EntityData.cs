@@ -117,13 +117,15 @@ public sealed class OfficerTrainingComponent : OfficerDataComponent
     public TrainingLevel GetTactic(byte id) => (TrainingLevel)EntityData.Call(Operation.ReadEntityValue,
         Officer.Id, Officer.Memory.Session, EntityValueKind.Tactic, id);
 
-    public TrainingLevel SetTactic(byte id, TrainingLevel level) => (TrainingLevel)EntityData.Call(Operation.SetEntityValue,
+    public TrainingLevel SetTactic(byte id, TrainingLevel level) =>
+        (TrainingLevel)EntityData.Call(Operation.SetEntityValue,
         Officer.Id, Officer.Memory.Session, EntityValueKind.Tactic, id, (byte)level);
 
     public TrainingLevel GetSkill(byte id) => (TrainingLevel)EntityData.Call(Operation.ReadEntityValue,
         Officer.Id, Officer.Memory.Session, EntityValueKind.Skill, id);
 
-    public TrainingLevel SetSkill(byte id, TrainingLevel level) => (TrainingLevel)EntityData.Call(Operation.SetEntityValue,
+    public TrainingLevel SetSkill(byte id, TrainingLevel level) =>
+        (TrainingLevel)EntityData.Call(Operation.SetEntityValue,
         Officer.Id, Officer.Memory.Session, EntityValueKind.Skill, id, (byte)level);
 }
 
@@ -140,6 +142,7 @@ public sealed class OfficerTraitsComponent : OfficerDataComponent
         var ids = Officer.PersonalityIds.ToArray();
         ids[slot] = applied;
         Officer.PersonalityIds = ids;
+
         return applied;
     }
 }

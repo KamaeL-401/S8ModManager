@@ -317,7 +317,8 @@ public static unsafe class Native
 
     public static void Leave(nint previous) => api = (NativeApi*)previous;
 
-    internal static long Call(Operation operation, ulong target = 0, long argument = 0, void* data = null, uint bytes = 0)
+    internal static long Call(Operation operation, ulong target = 0, long argument = 0, void* data = null,
+        uint bytes = 0)
     {
         if (api == null)
             throw new InvalidOperationException("Engine calls require a game callback.");
@@ -326,34 +327,49 @@ public static unsafe class Native
         {
             Operation.ShowBattlePersonality or Operation.ShowPersonality or Operation.QueueTacticActivation
                 => NativeCapability.GameData | NativeCapability.Ui,
-            Operation.PlayMovie or Operation.SetOfficialScenes or Operation.ShowOfficerDialogue or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene or Operation.ShowChronicleResult or Operation.HoldChronicleScreen => NativeCapability.GameData | NativeCapability.Ui,
+            Operation.PlayMovie or Operation.SetOfficialScenes or Operation.ShowOfficerDialogue
+                or Operation.ShowRecruitmentResult or Operation.PlayEventTalk or Operation.PlayChronicleScene
+                or Operation.ShowChronicleResult or Operation.HoldChronicleScreen =>
+                NativeCapability.GameData | NativeCapability.Ui,
             Operation.ResolveOfficer or Operation.ResolveCity => NativeCapability.GameData,
-            Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue => NativeCapability.GameData,
+            Operation.ReadEntityValue or Operation.SetEntityValue or Operation.AddEntityValue =>
+                NativeCapability.GameData,
             Operation.AddFriendshipTokens => NativeCapability.GameData,
             Operation.PredictAlliance => NativeCapability.GameData,
             Operation.ReadOfficerAffiliation or Operation.ReadCityAffiliation => NativeCapability.GameData,
             Operation.QueryOfficerActionAvailability => NativeCapability.GameData,
             Operation.ReadCityAttackCandidates or Operation.RequestDomesticActivity => NativeCapability.GameData,
-            Operation.SetAiPolicy or Operation.SetAiParameter or Operation.SetAiRegionWeight or Operation.SetAiEventRule or
+            Operation.SetAiPolicy or Operation.SetAiParameter or Operation.SetAiRegionWeight
+                or Operation.SetAiEventRule or
             Operation.SetBattleObjectives => NativeCapability.GameData,
             Operation.RequestCityMarch => NativeCapability.GameData | NativeCapability.Ui,
             Operation.RequestPrivilegedCityMarch => NativeCapability.GameData | NativeCapability.Ui,
-            Operation.ReadPlayerPrivilege or Operation.ReadCityName or Operation.ReadOfficerName => NativeCapability.GameData,
-            Operation.ReadWorldSaveData or Operation.StageWorldSaveData or Operation.ReadChronicleCompletions => NativeCapability.GameData,
+            Operation.ReadPlayerPrivilege or Operation.ReadCityName or Operation.ReadOfficerName =>
+                NativeCapability.GameData,
+            Operation.ReadWorldSaveData or Operation.StageWorldSaveData or Operation.ReadChronicleCompletions =>
+                NativeCapability.GameData,
             Operation.ReadCityMarchResult => NativeCapability.GameData,
-            Operation.ReadBattleUnits or Operation.SetBattleSoldiers or Operation.AddBattleMorale or Operation.ReadBattleSoldiers or Operation.GetBattleContext or Operation.GetWorldContext or
+            Operation.ReadBattleUnits or Operation.SetBattleSoldiers or Operation.AddBattleMorale
+                or Operation.ReadBattleSoldiers or Operation.GetBattleContext or Operation.GetWorldContext or
             Operation.GetPersonality or Operation.ReadPersonalityName or Operation.ReadPersonalityDescription
                 => NativeCapability.GameData,
             Operation.InspectMemory or Operation.ReadMemory or Operation.WriteMemory or Operation.GetSession
                 => NativeCapability.Memory,
-            Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory or Operation.SetJewelForceMask or
-            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome or Operation.WatchScheme or Operation.AddSchemeEffect or Operation.SetRaidLethalBonus or Operation.SetDuelCardFloor or Operation.SetForceSoldierTypes or Operation.SetForcePublicOrderBonus or Operation.SetCityDomesticBonus or Operation.SetCityMilitaryBonus or Operation.SetBattleGroupPlaque or Operation.SetChronicleEvent or Operation.ReadChronicleEventDone or Operation.RearmChronicleEvent or Operation.SetForceBuildingGuard or
+            Operation.ReadGameState or Operation.SubmitGameCommand or Operation.GetGemCategory
+                or Operation.SetJewelForceMask or
+            Operation.SetTraitCatalog or Operation.SetBackground or Operation.AddCityIncome or Operation.WatchCityIncome
+            or Operation.WatchScheme or Operation.AddSchemeEffect or Operation.SetRaidLethalBonus
+            or Operation.SetDuelCardFloor or Operation.SetForceSoldierTypes or Operation.SetForcePublicOrderBonus
+            or Operation.SetCityDomesticBonus or Operation.SetCityMilitaryBonus or Operation.SetBattleGroupPlaque
+            or Operation.SetChronicleEvent or Operation.ReadChronicleEventDone or Operation.RearmChronicleEvent
+            or Operation.SetForceBuildingGuard or
             Operation.WatchInspectionCost or Operation.AddInspectionCost or
             Operation.WatchRecruitment or Operation.TakeRecruits or Operation.ReadOfficerTroopCapacity or
             Operation.SetOfficerPrivates or Operation.ReadWorkGain or Operation.ReadCityWorkBalance or
             Operation.ReadOfficerSalary or Operation.SetWorkOrder or Operation.ReadWorkOrderLimit or
             Operation.WatchBattleStat or Operation.AddBattleStat or Operation.ReadBattleStatUnit or
-            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment or Operation.WatchTacticArea or
+            Operation.WatchTacticReceive or Operation.WatchTacticUses or Operation.WatchTacticEnvironment
+            or Operation.WatchTacticArea or
             Operation.WriteWindOfficers or Operation.SetNightPicture or Operation.SceneAssassin
                 => NativeCapability.GameData,
             // Kept by the manager itself, not the game: any mod may share trait effects.
@@ -385,7 +401,8 @@ public static unsafe class Native
     }
 }
 
-public sealed class EngineCallException(ConnectionStatus status, string operation) : InvalidOperationException($"Engine operation {operation} rejected: {status}")
+public sealed class EngineCallException(ConnectionStatus status,
+    string operation) : InvalidOperationException($"Engine operation {operation} rejected: {status}")
 {
     public ConnectionStatus Status { get; } = status;
 }

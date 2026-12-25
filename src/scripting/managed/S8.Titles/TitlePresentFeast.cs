@@ -17,12 +17,14 @@ public sealed partial class TitleMod
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self || present.Officer.Id != self.Id)
             return;
+
         bool night = IsCityNight();
         bool invited = night
             ? World.Officer(self.Id).Relation(present.Partner) == OfficerRelation.Spouse
             : present.PartnerLikesWine;
         if (!invited)
             return;
+
         string? wine = null;
         if (present.Item != GiftWineSlot)
         {
@@ -31,6 +33,7 @@ public sealed partial class TitleMod
                 return;
             wine = owned.Name;
         }
+
         presentFeast = (present.Partner.Id, wine, night, wine is null ? (ushort)0 : present.Item);
         World.RequestPlayerReady();
     }
@@ -39,20 +42,31 @@ public sealed partial class TitleMod
     {
         if (presentFeast is not { } feast || World.PlayerReadyPlace != PlayerReadyPlace.Exchange)
             return;
+
         presentFeast = null;
         exchangeReadyClaimed = true;
         Guard("기증 주연", () =>
         {
             if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
                 return;
+
             ushort me = self.Id, rival = feast.Partner;
             string wine = feast.Wine is { Length: > 0 } name ? $"이 {name}" : "이 좋은 술";
             TalkLines.Show(
-                (rival, Line(rival, me, ($"{wine}을(를) 어찌 혼자 마시겠나? 한 잔 받게.", $"{wine}을(를) 어찌 혼자 마시겠소? 한 잔 받으시오.", $"{wine}을(를) 어찌 혼자 마시겠습니까? 한 잔 받으십시오."))),
-                (me, Line(me, rival, ("고맙네. 그럼 한 잔만 하지.", "고맙소. 그럼 한 잔만 합시다.", "감사합니다. 그럼 한 잔만 받겠습니다."))),
+                (rival, Line(rival, me,
+                    ($"{wine}을(를) 어찌 혼자 마시겠나? 한 잔 받게.",
+                        $"{wine}을(를) 어찌 혼자 마시겠소? 한 잔 받으시오.",
+                        $"{wine}을(를) 어찌 혼자 마시겠습니까? 한 잔 받으십시오."))),
+                (me, Line(me, rival,
+                    ("고맙네. 그럼 한 잔만 하지.", "고맙소. 그럼 한 잔만 합시다.",
+                        "감사합니다. 그럼 한 잔만 받겠습니다."))),
                 feast.Night
-                    ? (rival, Line(rival, me, ("이런 밤엔 둘이 마시는 술이 제일이지.", "이런 밤엔 둘이 마시는 술이 제일이오.", "이런 밤엔 둘이 마시는 술이 제일입니다.")))
-                    : (rival, Line(rival, me, ("낮술도 좋은 벗과 마시면 꿀맛이로군.", "낮술도 좋은 벗과 마시니 꿀맛이구려.", "낮술도 좋은 분과 마시니 꿀맛입니다."))));
+                    ? (rival, Line(rival, me,
+                        ("이런 밤엔 둘이 마시는 술이 제일이지.", "이런 밤엔 둘이 마시는 술이 제일이오.",
+                            "이런 밤엔 둘이 마시는 술이 제일입니다.")))
+                    : (rival, Line(rival, me,
+                        ("낮술도 좋은 벗과 마시면 꿀맛이로군.", "낮술도 좋은 벗과 마시니 꿀맛이구려.",
+                            "낮술도 좋은 분과 마시니 꿀맛입니다."))));
             if (feast.Night)
                 MaybeWifeDrinking(me, rival, feast.Item);
         });

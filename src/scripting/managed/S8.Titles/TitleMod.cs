@@ -9,11 +9,14 @@ namespace S8.Titles;
 
 public sealed partial class TitleMod : ScriptMod
 {
-    public sealed record OfficerTitle(int Points, string? Title, string[]? Unlocked = null, string? UniqueTitle = null, string[]? CompletedStories = null)
+    public sealed record OfficerTitle(int Points, string? Title, string[]? Unlocked = null, string? UniqueTitle = null,
+        string[]? CompletedStories = null)
     {
         // 사용자 연의전 완료와 같은 저장 연산에 확정한 선택지만 남긴다. 1=A, 2=B.
-        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        [System.Text.Json.Serialization.JsonIgnore(Condition =
+            System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, byte>? StoryChoices { get; init; }
+
         // 위명을 처음 얻으며 실제로 깎은 명성의 누계(바람 판 혼인 위명 편 조건). 이 칸이 생기기 전 저장은 0 부터 센다.
         public int SpentPoints { get; init; }
         public ushort PrivateSoldiers { get; init; }
@@ -26,6 +29,7 @@ public sealed partial class TitleMod : ScriptMod
 
         internal bool HasAcquired(string title) => Title == title || Unlocked?.Contains(title) == true;
     }
+
     // Skills 는 특기 번호(1..24)로 색인하는 레벨 배열이다. 0번 칸은 쓰지 않는다.
     private readonly record struct Eligibility(bool InService, int MartialFame, int CivilFame, int Infamy, long Gold,
         byte[]? Skills = null, int Jewels = 0, int DuelWins = 0, byte[]? OpenedJewels = null)
@@ -57,12 +61,14 @@ public sealed partial class TitleMod : ScriptMod
     private const string StartYearKey = "s8.titles.startYear.v1";
 
     private enum Page { Candidates, ConfirmTitle, Wheel, Ceremony }
-    private enum Action { Candidates, Close, Confirm, Cancel, PreviousLineage, NextLineage, EnterLineage, AdvanceCeremony, CandidateFirst }
+    private enum Action { Candidates, Close, Confirm, Cancel, PreviousLineage, NextLineage, EnterLineage,
+        AdvanceCeremony, CandidateFirst }
 
     private GameCanvas? canvas;
     private TitleBalance balance = null!;
     private Dictionary<string, TitleCondition> conditions = null!;
     private ushort[] jewelBits = [];
+
     private Dictionary<ushort, (ushort Raw, string Name)> jewelDefinitions = [];
     private Dictionary<string, JewelBoost> jewelEffects = [];
     private ushort officer;
@@ -87,6 +93,7 @@ public sealed partial class TitleMod : ScriptMod
     private readonly Dictionary<string, int> wheelBattleImages = new(StringComparer.Ordinal);
     private Dictionary<string, string> battleDescriptions = null!;
     private int battleTooltip, battleTooltipTitle, battleTooltipBody;
+
     private readonly (int Plate, int Text, int Star)[] wheelEffectRows = new (int, int, int)[EffectRowCount];
     private int wheelSummaryImage;
     private readonly int[] wheelSummaryNodes = new int[All.Length];
@@ -97,7 +104,8 @@ public sealed partial class TitleMod : ScriptMod
     private TitleMusic? music;
     private IDisposable? ceremonySound;
     private int ceremonyAssembly, ceremonyModel, ceremonyMarker, ceremonyRim, ceremonyCenter, ceremonyBoard;
-    private int ceremonyPortrait, ceremonyFlash, ceremonyTitle, ceremonyPanel, ceremonyMessage, ceremonyDetail, ceremonyNext;
+    private int ceremonyPortrait, ceremonyFlash, ceremonyTitle, ceremonyPanel, ceremonyMessage, ceremonyDetail,
+        ceremonyNext;
     private int ceremonyClosingLine, ceremonyCaption;
     private int[]? ceremonyCaptionImages;
     private readonly int[] ceremonyNameParts = new int[3];
@@ -111,6 +119,7 @@ public sealed partial class TitleMod : ScriptMod
     private int ceremonyPortraitTexture;
     private readonly int[] ceremonyFlashFrames = new int[CeremonyFrameCount];
     private int ceremonyPhase;
+
     private (string Heading, string Detail)[] ceremonyMessages = [];
     private int ceremonyStep;
     private readonly bool[][] acquiredEffectBound = All.Select(lineage => new bool[lineage.Titles.Length]).ToArray();
@@ -137,7 +146,9 @@ public sealed partial class TitleMod : ScriptMod
     private const int HoverConditionStep = 64;
     private const int HoverConditionStatusOffset = 108;
     private const int HoverBadgeWidth = 42;
-    private readonly (int Header, int Status, int Caption, int Track, int Fill, int Badge)[] hoverConditions = new (int, int, int, int, int, int)[HoverConditionSlots];
+
+    private readonly (int Header, int Status, int Caption, int Track, int Fill, int Badge)[] hoverConditions =
+        new (int, int, int, int, int, int)[HoverConditionSlots];
     private int conditionMet, conditionUnmet;
 
 #if PUNGUN_NEXT_ESTATE
@@ -171,18 +182,21 @@ public sealed partial class TitleMod : ScriptMod
                     continue;
                 foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
                 {
-                    if (method.IsAbstract || method.ContainsGenericParameters || method.MethodImplementationFlags.HasFlag(MethodImplAttributes.InternalCall))
+                    if (method.IsAbstract || method.ContainsGenericParameters ||
+                        method.MethodImplementationFlags.HasFlag(MethodImplAttributes.InternalCall))
                         continue;
                     try
                     {
                         RuntimeHelpers.PrepareMethod(method.MethodHandle);
                     }
-                    catch (Exception error) when (error is ArgumentException or NotSupportedException or BadImageFormatException or TypeLoadException)
+                    catch (Exception error) when (error is ArgumentException or NotSupportedException
+                        or BadImageFormatException or TypeLoadException)
                     {
                         // 이 메서드만 미리 못 했다. 처음 부를 때 평소처럼 컴파일된다.
                     }
                 }
             }
+
         // 저장 자료는 기본 JSON 설정으로 읽고 쓴다(WorldSaveData). 형식마다 처음 한 번 만드는 메타데이터를 미리 채운다.
         foreach (var saved in SavedTypes)
             JsonSerializerOptions.Default.GetTypeInfo(saved);
@@ -192,10 +206,12 @@ public sealed partial class TitleMod : ScriptMod
     {
         PrecompileCode();
         textures = new TitleTextures(Context.ModDirectory);
+
         travelGrade = (File.Exists(GradePath) ? File.ReadAllText(GradePath).Trim() : "") switch
         {
             "0" => 0, "2" => 2, "3" => 3, _ => 1
         };
+
         PrepareTravelMap();
         LoadUserSettings();
         LoadSettingFiles();
@@ -203,15 +219,20 @@ public sealed partial class TitleMod : ScriptMod
         LoadIdealOverrides();
         RegisterTitleRequests();
         conditions = TitleCondition.Load(Asset("title-conditions.csv"));
+
         // 개방 비트맵에는 보주가 아닌 비트도 섞여 있어, 보주 정의의 원본 번호 칸만 센다.
         using (var jewels = JsonDocument.Parse(File.ReadAllBytes(Asset("jewel_definitions.json"))))
             jewelDefinitions = jewels.RootElement.EnumerateArray().ToDictionary(
                 item => item.GetProperty("id").GetUInt16(),
-                item => (Raw: item.GetProperty("rawId").GetUInt16(), Name: item.GetProperty("name").GetString()!.TrimStart('◆', '◎')));
+                item => (Raw: item.GetProperty("rawId").GetUInt16(),
+                    Name: item.GetProperty("name").GetString()!.TrimStart('◆', '◎')));
         jewelBits = jewelDefinitions.Values.Select(jewel => jewel.Raw).ToArray();
-        var unknownJewel = conditions.FirstOrDefault(entry => entry.Value.RequiredJewels.Any(id => !jewelDefinitions.ContainsKey(id)));
+        var unknownJewel =
+            conditions.FirstOrDefault(entry => entry.Value.RequiredJewels.Any(id => !jewelDefinitions.ContainsKey(id)));
         if (unknownJewel.Key is not null)
-            throw new InvalidDataException($"title-conditions.csv: '{unknownJewel.Key}'의 필수보주에 없는 보주 번호가 있습니다.");
+            throw new InvalidDataException(
+                $"title-conditions.csv: '{unknownJewel.Key}'의 필수보주에 없는 보주 번호가 있습니다.");
+
         tacticEffects = TacticBoost.Load(Asset("title-tactic-effects.csv"));
         jewelEffects = JewelBoost.Load(Asset("title-jewel-effects.csv"), jewelDefinitions.Keys.ToHashSet());
         referenceEffects = JsonSerializer.Deserialize<Dictionary<string, string[]>>(
@@ -226,6 +247,7 @@ public sealed partial class TitleMod : ScriptMod
         referenceDescriptions = JsonSerializer.Deserialize<Dictionary<string, string[]>>(
             File.ReadAllBytes(Asset("reference-descriptions.json"))) ??
             throw new InvalidDataException("위명 설명을 읽을 수 없습니다.");
+
         foreach (var title in All.SelectMany(lineage => lineage.Titles))
         {
             if (!referenceEffects.TryGetValue(title.Name, out var rows) ||
@@ -243,6 +265,7 @@ public sealed partial class TitleMod : ScriptMod
                 tactics.Any(string.IsNullOrWhiteSpace))
                 throw new InvalidDataException($"위명 군령과 전술 목록이 올바르지 않습니다. {title.Name}");
         }
+
         AddMenu(MenuSurface.Shrine, "위명", Open, templateId: 0, insertAfter: 0);
         battleDescriptions = JsonSerializer.Deserialize<Dictionary<string, string>>(
             File.ReadAllBytes(Asset("reference-battle-descriptions.json")))!;
@@ -254,7 +277,9 @@ public sealed partial class TitleMod : ScriptMod
                 (info.Order is { } order && badgeArchive.GetEntry($"order/{order}.g1t") is null) ||
                 info.Tactics.Any(tactic => badgeArchive.GetEntry($"tactic/{tactic}.g1t") is null)))
             throw new InvalidDataException("군령·전술 배지나 설명이 누락됐습니다.");
-        recruitmentMenu = AddMenu(MenuSurface.Tavern, "사병 모집", OpenPrivateRecruitment, templateId: 0, insertAfter: 0);
+
+        recruitmentMenu =
+            AddMenu(MenuSurface.Tavern, "사병 모집", OpenPrivateRecruitment, templateId: 0, insertAfter: 0);
         trainingMenu = AddMenu(MenuSurface.Tavern, "사병 훈련", OpenPrivateTraining, templateId: 0, insertAfter: 0);
         RegisterMatchmaking();
         RegisterDuelPromise();
@@ -336,12 +361,14 @@ public sealed partial class TitleMod : ScriptMod
         World.CityIncomeAdjusting += ApplyTitleIncome;
         World.BattleStatRequested += ApplyPrivateTroops;
         World.RecruitmentConfirmed += SharePrivateRecruits;
+
         if (World.SessionId != 0)
         {
             OnTitleSessionStarted(World.SessionId);
             PickTitleRequests();
         }
     }
+
     // 배포 폴더의 assets 는 종류별 하위 폴더로 나뉜다(S8.Titles.csproj 의 Link 규칙과 같다).
     private string Asset(string name)
     {
@@ -355,6 +382,7 @@ public sealed partial class TitleMod : ScriptMod
             ".wav" => "sounds",
             _ => "textures"
         };
+
         return Path.Combine(Context.AssetDirectory, folder, name);
     }
 
@@ -367,6 +395,7 @@ public sealed partial class TitleMod : ScriptMod
         startLogoCanvas?.Close();
         reformMusic?.Dispose();
         reformMusic = null;
+
         reformIcons?.Dispose();
         reformIcons = null;
         constructionMusic?.Dispose();
@@ -465,6 +494,7 @@ public sealed partial class TitleMod : ScriptMod
         var state = source.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? new Dictionary<ushort, OfficerTitle>()
             : source.Deserialize<Dictionary<ushort, OfficerTitle>>()!;
+
         // 시나리오 시작 연도는 이 저장에서 처음 본 연도로 삼아 저장해 둔다.
         int startYear = save.Get<int>(StartYearKey);
         bool firstMonth = startYear == 0;
@@ -472,6 +502,7 @@ public sealed partial class TitleMod : ScriptMod
         bool changed = false;
         var stats = new int[5];
         var single = new Lineage[1];
+
         for (ushort id = 1; id <= 5200; id++)
         {
             if (id == protagonist.Id || World.TryGetOfficer(id) is not { } character)
@@ -485,6 +516,7 @@ public sealed partial class TitleMod : ScriptMod
             var historical = balance.HistoricalTitles.GetValueOrDefault(id);
             string? unique = null;
             Title title;
+
             if (historical is not null && month.Current.Year >= historical.AfterYear)
             {
                 (lineage, title) = AutoTitles[historical.BaseTitle];
@@ -502,12 +534,14 @@ public sealed partial class TitleMod : ScriptMod
                 stats[1] = abilities.Get(OfficerStat.Strength);
                 stats[2] = abilities.Get(OfficerStat.Intelligence);
                 stats[3] = abilities.Get(OfficerStat.Politics);
+
                 int best = Math.Max(Math.Max(stats[0], stats[1]), Math.Max(stats[2], stats[3]));
                 // 고유위명이 없는 유명 장수도 전성기를 지나면 4티어 이상위명에 오른다.
                 if (followsIdeal && idealTitle!.Rank == 3 && best >= FamousStat &&
                     month.Current.Year >= (id >= LateOfficerFirstId ? startYear + LateOfficerPrimeYears
                         : MemoryAccess.Read<ushort>(
-                            character.GetComponent<OfficerComponent>()!.Memory.Offset(DeathYearOffset)) - PastPrimeYears))
+                            character.GetComponent<OfficerComponent>()!.Memory.Offset(
+                                DeathYearOffset)) - PastPrimeYears))
                 {
                     lineage = idealLineage!;
                     title = idealTitle;
@@ -519,6 +553,7 @@ public sealed partial class TitleMod : ScriptMod
                     int martial = fame.Get(OfficerFame.Martial), civil = fame.Get(OfficerFame.Civil);
                     int infamy = fame.Get(OfficerFame.Infamy);
                     stats[4] = abilities.Get(OfficerStat.Charm);
+
                     var pool = All;
                     if (followsIdeal && TitleAffinity.PrefersIdealLineage(id))
                     {
@@ -527,17 +562,21 @@ public sealed partial class TitleMod : ScriptMod
                     }
                     else if (!inService)
                     {
-                        single[0] = All[civil > Math.Max(martial, infamy) && abilities.Gold >= MerchantGold(rank) ? 5 : 4];
+                        single[0] = All[civil > Math.Max(martial, infamy) &&
+                            abilities.Gold >= MerchantGold(rank) ? 5 : 4];
                         pool = single;
                     }
                     (lineage, title) = TitleAffinity.Choose(pool, stats, infamy > Math.Max(martial, civil), rank, id);
                 }
+
                 if (title.Name == ideal?.BaseTitle)
                     unique = ideal.OriginalId == 0 ? ideal.UniqueName : balance.OriginalTitle(ideal.OriginalId).Name;
             }
+
             var current = state.GetValueOrDefault(id);
             var unlocked = current?.Unlocked ?? [];
             List<string>? missing = null;
+
             for (var ancestor = title; ; ancestor = lineage.Titles[ancestor.Parent])
             {
                 if (Array.IndexOf(unlocked, ancestor.Name) < 0)
@@ -545,6 +584,7 @@ public sealed partial class TitleMod : ScriptMod
                 if (ancestor.Parent < 0)
                     break;
             }
+
             if (current?.Title == title.Name && current.UniqueTitle == unique && missing is null)
                 continue;
 
@@ -557,8 +597,10 @@ public sealed partial class TitleMod : ScriptMod
                 Unlocked = unlockedTitles,
                 UniqueTitle = unique
             };
+
             changed = true;
         }
+
         if (changed)
         {
             if (firstMonth) save.SetPair(StartYearKey, startYear, SaveKey, state);
@@ -567,6 +609,7 @@ public sealed partial class TitleMod : ScriptMod
             RefreshTitleBattleTraits(state);
         }
         else if (firstMonth) save.Set(StartYearKey, startYear);
+
         monthlyTitles = (source, state);
     }
 
@@ -589,6 +632,7 @@ public sealed partial class TitleMod : ScriptMod
         var view = new GameCanvas();
         officer = protagonist.Id;
         displayedHistoricalTitle = balance.HistoricalTitles.GetValueOrDefault(protagonist.Id);
+
         var ideal = balance.IdealTitles.GetValueOrDefault(officer);
         if (ideal is not null && (ideal.BaseTitle != displayedHistoricalTitle?.BaseTitle ||
             ideal.UniqueName is not null || ideal.OriginalId != 0))
@@ -596,18 +640,23 @@ public sealed partial class TitleMod : ScriptMod
         ceremonyFrames = null;
         ceremonyPortraitExit = [];
         page = Page.Wheel;
+
         bool initialized = false;
         string openingStep = "화면 등록";
+
         try
         {
-            int originalId = ideal is { OriginalId: not 0 } ? ideal.OriginalId : displayedHistoricalTitle?.OriginalId ?? 0;
-            string? originalBase = ideal is { OriginalId: not 0 } ? ideal.BaseTitle : displayedHistoricalTitle?.BaseTitle;
+            int originalId =
+                ideal is { OriginalId: not 0 } ? ideal.OriginalId : displayedHistoricalTitle?.OriginalId ?? 0;
+            string? originalBase =
+                ideal is { OriginalId: not 0 } ? ideal.BaseTitle : displayedHistoricalTitle?.BaseTitle;
             using var uniqueArt = originalId == 0 ? null :
                 ZipFile.OpenRead(Asset("unique-title-art.zip"));
             int uniqueBranch = originalId == 0 ? -1 :
                 Array.FindIndex(All, branch => branch.Titles.Any(title => title.Name == originalBase));
             view.OpenHidden();
             canvas = view;
+
             int backgroundImage = Load("lineage-background");
             int decide = Load("lineage-button-decide");
             int close = Load("lineage-button-close");
@@ -615,16 +664,19 @@ public sealed partial class TitleMod : ScriptMod
             int[] headings = Enumerable.Range(0, All.Length).Select(i => Load($"lineage-heading-{i}")).ToArray();
             for (int i = 0; i < wheelSummaryImages.Length; i++)
                 wheelSummaryImages[i] = Load($"lineage-summary-{i}", animationFrame: true);
+
             int arrowLeft = Load("lineage-arrow-left");
             int arrowRight = Load("lineage-arrow-right");
             int fameLabel = Load("lineage-fame-label");
             int wheelHeader = Load("lineage-wheel-header");
             wheelEffectRow = Load("lineage-wheel-effect-row");
             wheelEffectRowBright = Load("lineage-wheel-effect-row-bright");
+
             int effectStar = Load("lineage-effect-star");
             int portraitFooter = Load("lineage-portrait-footer");
             conditionMet = Load("lineage-condition-met");
             conditionUnmet = Load("lineage-condition-unmet");
+
             int conditionPartial = Load("lineage-condition-partial");
             Array.Fill(orbProgress, -1);
             orbProgress[0] = Load("lineage-orb-progress-0");
@@ -636,13 +688,16 @@ public sealed partial class TitleMod : ScriptMod
             byte[] costTemplate = textures.Read(Asset("lineage-orb-ready.g1t"));
             byte[][] digits = Enumerable.Range(0, 10).Select(i =>
                 File.ReadAllBytes(Asset($"lineage-cost-digit-{i}.bin"))).ToArray();
-            foreach (int cost in All.SelectMany(lineage => lineage.Titles).Select(BaseCost).Where(cost => cost > 0).Distinct())
+
+            foreach (int cost in All.SelectMany(lineage => lineage.Titles).Select(BaseCost).Where(cost => cost > 0)
+                .Distinct())
             {
                 string number = cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 byte[] picture = new byte[56 + 128 * 128 * 4];
                 costTemplate.AsSpan(0, 56).CopyTo(picture);
                 int advance = Math.Min(29, 128 / number.Length);
                 int left = (128 - advance * number.Length) / 2;
+
                 for (int i = 0; i < number.Length; i++)
                     for (int y = 0; y < 128; y++)
                         for (int x = 0; x < advance; x++)
@@ -654,32 +709,39 @@ public sealed partial class TitleMod : ScriptMod
                             picture[pixel + 2] = 255;
                             picture[pixel + 3] = alpha;
                         }
+
                 Outline(picture, 128, 128, 3);
                 costImages.Add(cost, view.LoadImage(picture));
             }
+
             string officerName = protagonist.Name;
             const int wheelPage = (int)Page.Wheel;
             view.Image(backgroundImage, 0, 0, 1920, 1080);
             int particleMarker = Load("title-particle-layer");
             hiddenLink = Load("lineage-path-hidden");
             view.Image(particleMarker, 0, 0, 1920, 1080);
+
             int rimTexture = Load("lineage-rim-source");
-            bool rotatingRim = view.PlayRotatingProjection(rimTexture, RimRotationMilliseconds, Shader("wheel-rim", "main", "cs_5_0"));
+            bool rotatingRim =
+                view.PlayRotatingProjection(rimTexture, RimRotationMilliseconds, Shader("wheel-rim", "main", "cs_5_0"));
             Image(rotatingRim ? rimTexture : Load("lineage-rim-000"), 0, 0, 1920, 1080, wheelPage);
             int wheelMarker = Load("wheel-body-marker");
             Span<int> materials = stackalloc int[originalId == 0 ? 37 : 39];
             materials[0] = uniqueArt is null ? Load("wheel-material-01-0", animationFrame: true)
                 : view.LoadAnimationFrame(UniqueArt("body"));
+
             if (uniqueArt is not null)
             {
                 materials[37] = view.LoadAnimationFrame(UniqueArt("0"));
                 materials[38] = view.LoadAnimationFrame(UniqueArt("1"));
             }
+
             for (int i = 0; i < All.Length; i++)
             {
                 materials[1 + 2 * i] = Load($"wheel-material-{12 + i:00}-0", animationFrame: true);
                 materials[2 + 2 * i] = Load($"wheel-material-{12 + i:00}-1", animationFrame: true);
             }
+
             for (int atlas = 81; atlas <= 92; atlas++)
                 for (int variant = 0; variant < 2; variant++)
                     materials[13 + (atlas - 81) * 2 + variant] =
@@ -695,16 +757,22 @@ public sealed partial class TitleMod : ScriptMod
                 Shader("wheel-glow", "Glow", "ps_5_0"));
             if (!wheelProjection)
                 throw new IOException("위명 원반을 표시할 수 없습니다.");
+
             Array.Fill(wheelImages, wheelMarker);
             wheelNode = Image(wheelImages[0], 0, 0, 1920, 1080, wheelPage);
             wheelAcquiredNode = view.Image(hiddenLink, 0, 0, 1920, 1080, wheelPage);
             wheelEquippedNode = view.Image(hiddenLink, 0, 0, 1920, 1080, wheelPage);
-            wheelHighlights = new WheelHighlights(view, textures, Path.Combine(Context.AssetDirectory, "textures"), Asset("wheel-cell-masks.zip"), wheelImages.Length,
+            wheelHighlights =
+                new WheelHighlights(view, textures, Path.Combine(Context.AssetDirectory, "textures"),
+                    Asset("wheel-cell-masks.zip"), wheelImages.Length,
                 All.Sum(lineage => lineage.Titles.Length));
+
             int selectionImage = Load("lineage-wheel-selection");
             openingStep = "전계통 및 탭 배치";
             Image(selectionImage, 0, 0, 1920, 1080, wheelPage);
-            byte[] portrait = TitlePortrait.Read(Context.GameDirectory, MemoryAccess.Read<ushort>(protagonist.Memory.Offset(0x2e)));
+            byte[] portrait =
+                TitlePortrait.Read(Context.GameDirectory, MemoryAccess.Read<ushort>(protagonist.Memory.Offset(0x2e)));
+
             int portraitImage = portrait.Length == 0 ? -1 : view.LoadImage(portrait);
             ceremonyPortraitImage = portrait;
             ceremonyPortraitTexture = portraitImage;
@@ -729,6 +797,7 @@ public sealed partial class TitleMod : ScriptMod
             wheelTitleNode = view.Text("", 18, 73, 199, 30, 25, wheelPage, palette: 36);
             wheelDescriptionFirst = view.Text("", 18, 104, 218, 23, 17, wheelPage);
             wheelDescriptionSecond = view.Text("", 18, 126, 218, 23, 17, wheelPage);
+
             for (int i = 0; i < wheelEffectRows.Length; i++)
             {
                 int y = 149 + i * 24;
@@ -736,6 +805,7 @@ public sealed partial class TitleMod : ScriptMod
                     view.Text("", 48, y + 2, 143, 22, 18, wheelPage, palette: 70),
                     view.Image(effectStar, 203, y + 4, 15, 15, wheelPage));
             }
+
             wheelOrderLabel = view.Image(Load("lineage-order-label"), 14, 302, 44, 25, wheelPage);
             wheelBattleImages.Clear();
             wheelOrder = view.Image(hiddenLink, 122, 303, 108, 25, wheelPage, BattleBadgeAction);
@@ -743,6 +813,7 @@ public sealed partial class TitleMod : ScriptMod
             for (int i = 0; i < wheelTactics.Length; i++)
                 wheelTactics[i] = view.Image(hiddenLink, 122, 333 + i * 28, 108, 25, wheelPage,
                     BattleBadgeAction + i + 1);
+
             int originalDialogPanel = Load("lineage-original-dialog-panel");
             battleTooltip = view.Image(originalDialogPanel, 252, 296, 390, 126, wheelPage);
             battleTooltipTitle = view.Text("", 270, 309, 352, 28, 22, wheelPage, palette: 36);
@@ -757,10 +828,12 @@ public sealed partial class TitleMod : ScriptMod
                 view.Image(arrowLeft, 14, 22, Scale(38), Scale(55), lineagePage, (int)Action.PreviousLineage);
                 view.Image(arrowRight, 294, 22, Scale(38), Scale(55), lineagePage, (int)Action.NextLineage);
                 Image(all, 838, 1020, 114, 36, lineagePage, (int)Action.Candidates);
+
                 int branches = branch == uniqueBranch ? view.LoadImage(UniqueArt("tree"))
                     : Load($"lineage-branches-{branch}");
                 openingStep = $"{lineage.Name} 계보 배치";
                 Image(branches, 0, 0, 1920, 1080, lineagePage);
+
                 for (int i = 1; i < lineage.Titles.Length; i++)
                 {
                     var title = lineage.Titles[i];
@@ -771,21 +844,25 @@ public sealed partial class TitleMod : ScriptMod
                     int startX = 420 + parent.Rank * 332 + startInset;
                     int span = (title.Rank - parent.Rank) * 332 - 44 - startInset;
                     var shape = (Width: span, Rise: endY - startY);
+
                     if (!highlightImages.TryGetValue(shape, out int highlight))
                     {
                         highlight = Load($"lineage-path-{shape.Width}-{shape.Rise}");
                         highlightImages.Add(shape, highlight);
                     }
+
                     int node = Image(highlight, startX - 4, Math.Min(startY, endY) - 4,
                         span + 8, Math.Abs(endY - startY) + 8, lineagePage);
                     lineageLinks[branch][i] = node;
                     view.SetVisible(node, false);
                 }
+
                 if (portraitImage >= 0)
                 {
                     int size = Scale(345);
                     view.Image(portraitImage, 0, 1080 - size, size, size, lineagePage);
                 }
+
                 view.Image(portraitFooter, 17, 1029, 270, 39, lineagePage);
                 view.Text(officerName, 34, 1037, 115, 35, 23, lineagePage);
                 view.Image(fameLabel, 148, 1040, 43, 22, lineagePage);
@@ -801,13 +878,17 @@ public sealed partial class TitleMod : ScriptMod
                     acquiredEffectBound[branch][i] = false;
                     acquiredEffectPanels[branch][i] = Image(hiddenLink, x + 49, y - effectHeight / 2,
                         145, effectHeight, lineagePage);
+
                     int action = (int)Action.CandidateFirst + i;
                     candidateOrbs[branch][i] = Image(orbProgress[0], x - 50, y - 50, 100, 100, lineagePage, action);
+
                     for (int effect = 0; effect < referenceEffects[title.Name].Length; effect++)
                     {
                         var (rowX, rowTop, rowSize) = LineageEffectRow(branch, i, effect);
-                        Image(hiddenLink, rowX, rowTop, 145, rowSize, lineagePage, LineageEffectAction + i * LineageEffectSlots + effect);
+                        Image(hiddenLink, rowX, rowTop, 145, rowSize, lineagePage,
+                            LineageEffectAction + i * LineageEffectSlots + effect);
                     }
+
                     int cost = BaseCost(title);
                     candidateCosts[branch][i] = cost > 0
                         ? Image(costImages[cost], x - 32, y - 55, 64, 24, lineagePage) : -1;
@@ -821,6 +902,7 @@ public sealed partial class TitleMod : ScriptMod
             confirmationCost = Text("", 744, 495, 438, 30, 20, confirmationPage);
             Image(Load("lineage-button-yes"), 817, 576, 120, 38, confirmationPage, (int)Action.Confirm);
             Image(Load("lineage-button-no"), 961, 576, 120, 38, confirmationPage, (int)Action.Cancel);
+
             const int ceremonyPage = (int)Page.Ceremony;
             ceremonyMarker = Load("wheel-body-marker");
             ceremonyRim = rimTexture;
@@ -844,6 +926,7 @@ public sealed partial class TitleMod : ScriptMod
             view.SetImage(ceremonyCaption, Load("lineage-path-hidden", animationFrame: true), independent: true);
             ceremonyNext = view.Image(Load("lineage-ceremony-next"), 1260, 939, 32, 32, ceremonyPage,
                 (int)Action.AdvanceCeremony);
+
             // The canvas reports clicks only on nodes with an action, so an invisible
             // full-screen node lets a click anywhere advance the dialog. Added after the
             // other ceremony nodes: the first matching node wins.
@@ -851,16 +934,21 @@ public sealed partial class TitleMod : ScriptMod
             const int hoverPage = 100;
             hoverNodes[0] = view.Image(originalDialogPanel, 1492, 180, HoverWidth, HoverHeight, hoverPage);
             for (int i = 1; i < hoverNodes.Length; i++)
-                hoverNodes[i] = view.Text("", 1492 + HoverInset, 180 + HoverTextOffsets[i - 1], HoverBarWidth, 30, i == 1 ? 24 : 19,
+                hoverNodes[i] =
+                view.Text("", 1492 + HoverInset, 180 + HoverTextOffsets[i - 1], HoverBarWidth, 30, i == 1 ? 24 : 19,
                     hoverPage, palette: i == 1 ? 36 : 0);
             CreateEffectTooltip(view, originalDialogPanel, hoverPage);
+
             int achieved = Load("lineage-condition-achieved");
             for (int i = 0; i < hoverConditions.Length; i++)
             {
                 int x = 1492 + HoverInset;
                 int y = 180 + HoverConditionTop + i * HoverConditionStep;
-                hoverConditions[i] = (view.Text($"획득조건{i + 1}", x, y, HoverConditionStatusOffset - 4, 29, 19, hoverPage, palette: 36),
-                    view.Text("", x + HoverConditionStatusOffset, y, HoverBarWidth - HoverConditionStatusOffset, 29, 15, hoverPage),
+                hoverConditions[i] =
+                    (view.Text($"획득조건{i + 1}", x, y, HoverConditionStatusOffset - 4, 29, 19, hoverPage,
+                        palette: 36),
+                    view.Text("", x + HoverConditionStatusOffset, y, HoverBarWidth - HoverConditionStatusOffset, 29,
+                        15, hoverPage),
                     view.Text("", x, y + 34, HoverBarWidth, 28, 19, hoverPage),
                     view.Image(conditionUnmet, x, y + 31, HoverBarWidth, 4, hoverPage),
                     view.Image(conditionPartial, x, y + 31, HoverBarWidth, 4, hoverPage),
@@ -881,6 +969,7 @@ public sealed partial class TitleMod : ScriptMod
                 using var input = uniqueArt!.GetEntry($"{originalId}/{name}")!.Open();
                 using var output = new MemoryStream();
                 input.CopyTo(output);
+
                 return output.ToArray();
             }
 
@@ -892,17 +981,20 @@ public sealed partial class TitleMod : ScriptMod
             }
 
             int Image(int image, int x, int y, int width, int height, int page = -1, int action = -1) =>
-                view.Image(image, 960 + Scale(x - 960), 540 + Scale(y - 540), Scale(width), Scale(height), page, action);
+                view.Image(image, 960 + Scale(x - 960), 540 + Scale(y - 540), Scale(width), Scale(height),
+                    page, action);
 
             int Text(string text, int x, int y, int width, int height, int font, int page) =>
-                view.Text(text, 960 + Scale(x - 960), 540 + Scale(y - 540), Scale(width), Scale(height), Scale(font), page);
+                view.Text(text, 960 + Scale(x - 960), 540 + Scale(y - 540), Scale(width), Scale(height),
+                    Scale(font), page);
 
             static int Scale(int value) => (int)Math.Round(value * LayoutScale);
 
         }
         catch (Exception error) when (error is IOException or EngineCallException)
         {
-            File.WriteAllText(Path.Combine(Context.ModDirectory, "open-error.log"), $"{openingStep}{Environment.NewLine}{error}");
+            File.WriteAllText(Path.Combine(Context.ModDirectory, "open-error.log"),
+                $"{openingStep}{Environment.NewLine}{error}");
             throw;
         }
         finally
@@ -917,7 +1009,8 @@ public sealed partial class TitleMod : ScriptMod
             Path.Combine(Context.ModDirectory, "shader-cache"));
 
     private static void ShowOfficerTitle(string title, string effects, string order, string tactics, string troops) =>
-        OfficerDetailsTab.Show($"현재 위명\n{title}", $"활성화 효과\n{effects}", $"군령\n{order}", $"전술\n{tactics}", troops);
+        OfficerDetailsTab.Show($"현재 위명\n{title}", $"활성화 효과\n{effects}", $"군령\n{order}",
+            $"전술\n{tactics}", troops);
 
     protected override void OnUiClosed()
     {
@@ -929,6 +1022,7 @@ public sealed partial class TitleMod : ScriptMod
         if (World.SessionId != recruitment.Session ||
             World.Protagonist?.GetComponent<OfficerComponent>()?.Id != recruitment.Officer)
             return;
+
         if (recruitment.Message is { } message)
             EventEffects.Say(World, recruitment.Officer, message);
         else if (!EventEffects.ShowRecruitmentResult(World, recruitment.Count))
@@ -945,7 +1039,9 @@ public sealed partial class TitleMod : ScriptMod
 
     // 전법 강화와 보주 강화를 함께 가진 효과는 두 설명을 잇는다.
     private string? GrowthEffectDescription(string name) =>
-        string.Join(" ", new[] { TacticEffectDescription(name), JewelEffectDescription(name) }.OfType<string>()) is { Length: > 0 } text
+        string.Join(" ",
+            new[] { TacticEffectDescription(name),
+                JewelEffectDescription(name) }.OfType<string>()) is { Length: > 0 } text
             ? text : null;
 
     private string? JewelEffectDescription(string name) =>
@@ -985,8 +1081,10 @@ public sealed partial class TitleMod : ScriptMod
         "진법" => $"수비 진영에서 부대 방어 +{FormationDefense}",
         "파죽" => $"공격 진영에서 부대 선공 +{MomentumInitiative}",
         "만용" => $"전의가 더 높은 적 부대를 상대할 때 부대 공격 +{RecklessAttackBonus}",
-        "사병훈련" => $"주점에서 사병을 훈련합니다. 사병 편성 부대는 훈련도에 비례해 공격과 방어가 각각 최대 +{PrivateTrainingMaximumBonus} 오릅니다.",
-        "모병" or "징병" => $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Standard:N0}명 모집할 수 있습니다.",
+        "사병훈련" =>
+            $"주점에서 사병을 훈련합니다. 사병 편성 부대는 훈련도에 비례해 공격과 방어가 각각 최대 +{PrivateTrainingMaximumBonus} 오릅니다.",
+        "모병" or "징병" =>
+            $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Standard:N0}명 모집할 수 있습니다.",
         "모병+" or "대량모병" or "대량모병+" or "징병+" or "징집" or "의용병모집" =>
             $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Improved:N0}명 모집할 수 있습니다.",
         "사병훈련+" => "주점에서 사병 모집 인원과 훈련 성과가 늘어납니다.",
@@ -995,7 +1093,8 @@ public sealed partial class TitleMod : ScriptMod
         "대교련" => $"주점에서 사병을 훈련하면 훈련도 +{GrandDrillTrainingBonus}",
         "집단훈련" => "주점에서 사병을 훈련해 훈련도를 10 올립니다.",
         "집단훈련+" or "집단연병" => "주점에서 사병을 훈련해 훈련도를 20 올립니다.",
-        "사병연병" => $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Improved:N0}명 모집하고 강화 훈련을 할 수 있습니다.",
+        "사병연병" =>
+            $"주점에서 한 번에 사병을 최대 {balance.PrivateRecruitment.Improved:N0}명 모집하고 강화 훈련을 할 수 있습니다.",
         "친위대" => $"사병을 데리고 출진하면 부대 방어 +{BodyguardDefense}",
         "정예사병" => $"사병을 데리고 출진하면 부대 공격 +{ElitePrivateAttack}",
         "대영지" => $"사병 보유 한도가 {balance.PrivateRecruitment.Capacity:N0}명에서 {Math.Min(ushort.MaxValue, balance.PrivateRecruitment.Capacity + LargeEstateCapacityBonus):N0}명으로 늘어납니다.",
@@ -1010,6 +1109,7 @@ public sealed partial class TitleMod : ScriptMod
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         if (ms < 3)
             return;
+
         try
         {
             File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "scripts", "mod_timing.log"),
@@ -1025,25 +1125,30 @@ public sealed partial class TitleMod : ScriptMod
             AdvanceCampaignResult();
             return;
         }
+
         // owner is a chronicle group, never a canvas or dialog identifier.
         if (kind is ScriptEvent.ChronicleResultRequested or ScriptEvent.ChronicleEventCompleted)
         {
             HandleChronicleFame(kind, owner, value);
             return;
         }
+
         if (kind == ScriptEvent.Configure)
             RegisterSettingsTab();
 #if PUNGUN_NEXT_ESTATE
         if (HandleEstateEvent(kind, owner, value))
             return;
 #endif
-        if (HandleNightCouncilEvent(kind, owner) || HandleStartLogoEvent(kind, owner, value) || HandleMapViewEvent(kind, owner, value))
+        if (HandleNightCouncilEvent(kind, owner) || HandleStartLogoEvent(kind, owner, value) ||
+            HandleMapViewEvent(kind, owner, value))
             return;
+
         if (kind == ScriptEvent.BattleGroupPlaqueClicked)
         {
             OpenBattleGroupChoice((ushort)owner);
             return;
         }
+
         if (fundingCanvas?.Owner == owner)
         {
             if (kind == ScriptEvent.Closing)
@@ -1053,6 +1158,7 @@ public sealed partial class TitleMod : ScriptMod
             }
             else
                 fundingInput?.Invoke(kind, value);
+
             return;
         }
 
@@ -1074,6 +1180,7 @@ public sealed partial class TitleMod : ScriptMod
             recoveryStartingSoldiers.Clear();
             usedNeighborRecovery.Clear();
             neighborRecoveryStartingSoldiers.Clear();
+
             return;
         }
 
@@ -1086,13 +1193,15 @@ public sealed partial class TitleMod : ScriptMod
 
             var battle = Effects.Battle;
             battle.Refresh();
+
             try
             {
                 var wounded = battle.EventUnits.Select(gameObject => gameObject.GetComponent<BattleUnitComponent>()!)
                     .Where(unit => unit.Soldiers > 0 && unit.Soldiers < unit.Capacity).ToArray();
                 var sources = wounded.Where(unit => unit.Officers.Count != 0 &&
                     traits.GetValueOrDefault(unit.Officers[0].Id)?.RecoverNeighbors == true &&
-                    neighborRecoveryStartingSoldiers.TryGetValue(unit.Id, out uint starting) && unit.Soldiers < starting &&
+                    neighborRecoveryStartingSoldiers.TryGetValue(unit.Id, out uint starting) &&
+                    unit.Soldiers < starting &&
                     usedNeighborRecovery.Add(unit.Id)).ToArray();
                 foreach (var unit in wounded)
                     if (sources.Any(source => source.Defending == unit.Defending &&
@@ -1103,6 +1212,7 @@ public sealed partial class TitleMod : ScriptMod
             {
                 battle.EndEvent();
             }
+
             return;
         }
 
@@ -1110,17 +1220,20 @@ public sealed partial class TitleMod : ScriptMod
         {
             var moraleOrders = firstDayMoraleOrders;
             var battleTraits = titleBattleTraits;
+
             // 1일째 차례 시작은 네이티브가 첫 부대 고르기에서 보낸다(battle_services.inl battle_select_unit).
             // 2일째에 도착한 원군은 받지 않는다. 부대마다 한 번만 주는 것은 openingMoraleApplied 가 지킨다.
             bool openingDay = value == 1;
             var drilled = drillOpeningMorale;
             if (!(openingDay && (moraleOrders.Count != 0 || drilled.Count != 0)) &&
-                !battleTraits.Values.Any(trait => (openingDay && trait.OpeningRecovery != 0) || trait.RecoverNeighbors ||
+                !battleTraits.Values.Any(trait =>
+                    (openingDay && trait.OpeningRecovery != 0) || trait.RecoverNeighbors ||
                     trait.WoundedRelief || trait.DesperateRecovery || trait.RestRecovery || trait.WoundedDefense))
                 return;
 
             var battle = Effects.Battle;
             battle.Refresh();
+
             try
             {
                 if (moraleBattleSession != battle.SessionId)
@@ -1128,19 +1241,23 @@ public sealed partial class TitleMod : ScriptMod
                     moraleBattleSession = battle.SessionId;
                     openingMoraleApplied.Clear();
                 }
+
                 var living = battle.EventUnits.Select(gameObject => gameObject.GetComponent<BattleUnitComponent>()!)
                     .Where(unit => unit.Soldiers > 0 && unit.Officers.Count != 0).ToArray();
                 HashSet<ulong> rallied = [];
                 List<(BattleUnitComponent Unit, int Morale)> opening = [];
+
                 foreach (var unit in living)
                 {
                     if (battleTraits.GetValueOrDefault(unit.Officers[0].Id)?.RecoverNeighbors == true)
                         neighborRecoveryStartingSoldiers.TryAdd(unit.Id, unit.Soldiers);
                     if (battleTraits.GetValueOrDefault(unit.Officers[0].Id) is
-                        { WoundedRelief: true } or { DesperateRecovery: true } or { RestRecovery: true } or { WoundedDefense: true })
+                        { WoundedRelief: true } or { DesperateRecovery: true } or { RestRecovery: true }
+                        or { WoundedDefense: true })
                         recoveryStartingSoldiers.TryAdd(unit.Officers[0].Id, unit.Soldiers);
                     if (!openingDay || !openingMoraleApplied.Add(unit.Id))
                         continue;
+
                     ushort leader = unit.Officers[0].Id;
                     int morale = 0;
                     if (battleTraits.TryGetValue(leader, out var traits))
@@ -1154,6 +1271,7 @@ public sealed partial class TitleMod : ScriptMod
                                 if (ally.Defending == unit.Defending && unit.DistanceTo(ally) == 1)
                                     rallied.Add(ally.Id);
                     }
+
                     if ((moraleOrders.Count != 0 || drilled.Count != 0) &&
                         World.TryGetOfficer(leader)?.GetComponent<OfficerAffiliationComponent>()?.Read() is
                             { ForceId: not null } affiliation)
@@ -1163,21 +1281,25 @@ public sealed partial class TitleMod : ScriptMod
                         if (affiliation.CityId is { } city)
                             morale += drilled.GetValueOrDefault(city);
                     }
+
                     opening.Add((unit, morale));
                 }
+
                 foreach (var (unit, morale) in opening)
                 {
                     int recovery = morale + (rallied.Contains(unit.Id) ? 5 : 0);
                     int before = unit.Morale;
                     if (recovery != 0)
                         unit.AddMorale(recovery);
-                    ProbeSchemeBattle($"첫날 전의: 부대장 {unit.Officers[0].Id} 가산 {recovery} 전의 {before}→{unit.Morale} 연병장 도시 {string.Join(",", drilled.Keys)}");
+                    ProbeSchemeBattle(
+                        $"첫날 전의: 부대장 {unit.Officers[0].Id} 가산 {recovery} 전의 {before}→{unit.Morale} 연병장 도시 {string.Join(",", drilled.Keys)}");
                 }
             }
             finally
             {
                 battle.EndEvent();
             }
+
             return;
         }
 
@@ -1187,6 +1309,7 @@ public sealed partial class TitleMod : ScriptMod
             councilShareLine = null;
             if (line is not null)
                 EventEffects.Say(World, (ushort)value, line);
+
             return;
         }
 
@@ -1200,9 +1323,11 @@ public sealed partial class TitleMod : ScriptMod
                 Timed("RunCampaignNightSorties", () => RunCampaignNightSorties()); // TitleCampaign.cs
                 Timed("RequestCampaignNotices", () => RequestCampaignNotices()); // TitleCampaign.cs
             }
+
             // 판을 불러오는 도중에도 메뉴가 열릴 수 있다(이슈 6). 그때는 저장 자료가 없다.
             if (value == (int)MenuSurface.Tavern && World.SessionId != 0)
-                Timed("RefreshTitleMenus", () => RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)));
+                Timed("RefreshTitleMenus",
+                    () => RefreshTitleMenus(World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)));
             if (value == (int)MenuSurface.Tavern)
             {
                 Timed("RefreshMatchmakingMenu", () => RefreshMatchmakingMenu());
@@ -1213,6 +1338,7 @@ public sealed partial class TitleMod : ScriptMod
                 Timed("RefreshRumorMenu", () => RefreshRumorMenu());
                 Timed("RefreshMediationMenus", () => RefreshMediationMenus());
             }
+
             if (value == (int)MenuSurface.Market && World.SessionId != 0)
             {
                 Timed("RefreshFestivalMenu", () => RefreshFestivalMenu());
@@ -1220,6 +1346,7 @@ public sealed partial class TitleMod : ScriptMod
                 Timed("RefreshAppraisalMenus", () => RefreshAppraisalMenus());
                 Timed("RefreshMediationMenus", () => RefreshMediationMenus());
             }
+
             if (value == (int)MenuSurface.Shrine && World.SessionId != 0)
                 Timed("RefreshShrineReadingMenu", () => RefreshShrineReadingMenu());
             if (value == (int)MenuSurface.Residence && World.SessionId != 0)
@@ -1232,6 +1359,7 @@ public sealed partial class TitleMod : ScriptMod
                 Timed("RefreshAppraisalMenus", () => RefreshAppraisalMenus());
             if (World.SessionId != 0) // 교류는 시설에서 연다. 밤이 되면 「약속」을 끄도록 시설마다 다시 맞춘다.
                 Timed("RefreshExchangePromiseButton", () => RefreshExchangePromiseButton());
+
             return;
         }
 
@@ -1244,6 +1372,7 @@ public sealed partial class TitleMod : ScriptMod
                 confirm?.Invoke();
                 OnUiClosed();
             }
+
             return;
         }
 
@@ -1269,6 +1398,7 @@ public sealed partial class TitleMod : ScriptMod
             ShowForceSchemes((byte)value, owner);
             return;
         }
+
         if (kind == ScriptEvent.OfficerDetailsRequested)
         {
             ushort officerId = (ushort)value;
@@ -1293,6 +1423,7 @@ public sealed partial class TitleMod : ScriptMod
             var effects = referenceEffects[title];
             var effectLabels = effects.Select(effect => effect.EndsWith('*') ? $"{effect[..^1]} ★" : effect).ToArray();
             using var badges = ZipFile.OpenRead(Asset("lineage-battle-badges.zip"));
+
             List<string> badgeFailures = [];
             string orderText = battle.Order is { } order
                 ? ShowBadge(0, order, "order") ? "" : order
@@ -1304,27 +1435,36 @@ public sealed partial class TitleMod : ScriptMod
             byte[] normalPlate = textures.Read(Asset("lineage-wheel-effect-row.g1t"));
             byte[] featuredPlate = textures.Read(Asset("lineage-wheel-effect-row-bright.g1t"));
             byte[] titlePlate = textures.Read(Asset("officer-title-badge.g1t"));
-            int titleBadge = OfficerDetailsTab.ShowBadge(10, $"{titleName}\n{string.Join(" ", referenceDescriptions[title])}", titlePlate);
+
+            int titleBadge =
+                OfficerDetailsTab.ShowBadge(10, $"{titleName}\n{string.Join(" ", referenceDescriptions[title])}",
+                    titlePlate);
             if (titleBadge != 0)
                 badgeFailures.Add($"{titleName}: {titleBadge}");
             int highlights = referenceEffectHighlights[title];
             List<string> missingEffects = [];
+
             for (int i = 0; i < effects.Length; i++)
             {
                 string name = effects[i].TrimEnd('*');
                 bool featured = (highlights & (1 << i)) != 0;
                 string label = effectLabels[i];
-                string description = ActiveEffectDescription(name) ?? GrowthEffectDescription(name) ?? "게임 적용 준비 중";
+                string description =
+                    ActiveEffectDescription(name) ?? GrowthEffectDescription(name) ?? "게임 적용 준비 중";
                 if (i == DuelEffectIndex(effects) && DuelCardFloorDescription(title) is { Length: > 0 } duel)
                     description += " " + duel;
-                int status = OfficerDetailsTab.ShowBadge(4 + i, $"{label}\n{description}", featured ? featuredPlate : normalPlate);
+
+                int status = OfficerDetailsTab.ShowBadge(4 + i, $"{label}\n{description}",
+                    featured ? featuredPlate : normalPlate);
                 if (status != 0)
                 {
                     missingEffects.Add(label);
                     badgeFailures.Add($"{label}: {status}");
                 }
             }
-            ShowOfficerTitle(titleBadge == 0 ? "" : titleName, effects.Length == 0 ? "없음" : string.Join("   ", missingEffects),
+
+            ShowOfficerTitle(titleBadge == 0 ? "" : titleName,
+                effects.Length == 0 ? "없음" : string.Join("   ", missingEffects),
                 orderText, battle.Tactics.Length == 0 ? "없음" : string.Join("   ", missingTactics), troops);
             if (badgeFailures.Count > 0)
                 File.WriteAllLines(Path.Combine(Context.ModDirectory, "officer-details-error.log"), badgeFailures);
@@ -1336,6 +1476,7 @@ public sealed partial class TitleMod : ScriptMod
                 using var input = entry.Open();
                 var image = new byte[checked((int)entry.Length)];
                 input.ReadExactly(image);
+
                 int status = OfficerDetailsTab.ShowBadge(slot, $"{name}\n{battleDescriptions[name]}", image);
                 if (status != 0)
                     badgeFailures.Add($"{name}: {status}");
@@ -1345,12 +1486,14 @@ public sealed partial class TitleMod : ScriptMod
 
         if (canvas?.Owner != owner)
             return;
+
         if (page == Page.Wheel && !wheelProjection &&
             kind == ScriptEvent.CanvasAnimationEnded && value == wheelNode)
         {
             Show(Page.Wheel);
             return;
         }
+
         if (page == Page.Ceremony && kind == ScriptEvent.CanvasAnimationEnded && value == ceremonyAssembly)
         {
             switch (++ceremonyPhase)
@@ -1361,11 +1504,15 @@ public sealed partial class TitleMod : ScriptMod
                         canvas.SetImage(ceremonyPortrait, ceremonyPortraitTexture, independent: true);
                         canvas.SetVisible(ceremonyPortrait, true);
                     }
+
                     canvas.AnimateImage(ceremonyAssembly, CeremonyFrameMilliseconds,
                         ceremonyFrames.AsSpan(CeremonyPortraitFrame, CeremonyTitleFrame - CeremonyPortraitFrame + 1));
-                    canvas.SyncAnimation(ceremonyFlash, ceremonyFlashFrames.AsSpan(CeremonyPortraitFrame, CeremonyTitleFrame - CeremonyPortraitFrame + 1));
+                    canvas.SyncAnimation(ceremonyFlash,
+                        ceremonyFlashFrames.AsSpan(CeremonyPortraitFrame,
+                            CeremonyTitleFrame - CeremonyPortraitFrame + 1));
                     canvas.SetVisible(ceremonyFlash, true);
                     break;
+
                 case 2:
                     canvas.SetVisible(ceremonyTitle, ceremonyGlyphCount == 0);
                     for (int i = 0; i < ceremonyGlyphCount; i++)
@@ -1374,6 +1521,7 @@ public sealed partial class TitleMod : ScriptMod
                         ceremonyFrames.AsSpan(CeremonyTitleFrame));
                     canvas.SyncAnimation(ceremonyFlash, ceremonyFlashFrames.AsSpan(CeremonyTitleFrame));
                     break;
+
                 case 3:
                     canvas.SetVisible(ceremonyPanel, true);
                     ShowCeremonyCaption();
@@ -1382,6 +1530,7 @@ public sealed partial class TitleMod : ScriptMod
                     canvas.SetVisible(ceremonyClosingLine, ceremonyCaptionImages is null);
                     canvas.SetVisible(ceremonyNext, true);
                     break;
+
                 case 5:
                     if (ceremonyPortrait >= 0)
                         canvas.SetVisible(ceremonyPortrait, false);
@@ -1390,6 +1539,7 @@ public sealed partial class TitleMod : ScriptMod
                         canvas.SetVisible(glyph, false);
                     canvas.AnimateImage(ceremonyAssembly, CeremonyBackgroundHoldMilliseconds, [hiddenLink, hiddenLink]);
                     break;
+
                 case 6:
                     try
                     {
@@ -1407,20 +1557,25 @@ public sealed partial class TitleMod : ScriptMod
                         ceremonySound = null;
                         music?.Resume();
                     }
+
                     break;
             }
+
             return;
         }
+
         if (kind == ScriptEvent.Closing)
         {
             canvas = null;
             Close();
             return;
         }
+
         if (kind == ScriptEvent.Select)
             UpdateEffectTooltip(canvas, value);
         if (IsEffectAction(value) && kind != ScriptEvent.Select)
             return;
+
         if (page == Page.Wheel && kind == ScriptEvent.Select)
         {
             int index = value - BattleBadgeAction;
@@ -1433,9 +1588,11 @@ public sealed partial class TitleMod : ScriptMod
                 canvas.SetText(battleTooltipBody, split > 0
                     ? description[..split] + "\n" + description[(split + 1)..] : description);
             }
+
             SetBattleTooltipVisible(canvas, name is not null);
             return;
         }
+
         if ((uint)(value - BattleBadgeAction) < wheelBattleNames.Length)
             return;
 
@@ -1454,6 +1611,7 @@ public sealed partial class TitleMod : ScriptMod
                 canvas.SetPosition(hoverNodes[0], panelX, panelY);
                 for (int i = 1; i < hoverNodes.Length; i++)
                     canvas.SetPosition(hoverNodes[i], panelX + HoverInset, panelY + HoverTextOffsets[i - 1]);
+
                 for (int i = 0; i < hoverConditions.Length; i++)
                 {
                     var (header, status, caption, track, fill, badge) = hoverConditions[i];
@@ -1466,10 +1624,12 @@ public sealed partial class TitleMod : ScriptMod
                     canvas.SetPosition(fill, x, y + 31);
                     canvas.SetPosition(badge, x + HoverBarWidth - HoverBadgeWidth, y);
                 }
+
                 var state = World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
                 var current = state.GetValueOrDefault(officer) ?? new OfficerTitle(balance.StartingPoints, null);
                 var eligibility = ReadEligibility();
                 canvas.SetText(hoverNodes[1], UniqueName(title.Name) ?? DisplayName(title.Name));
+
                 var description = referenceDescriptions[title.Name];
                 canvas.SetText(hoverNodes[2], description[0]);
                 canvas.SetText(hoverNodes[3], description[1]);
@@ -1480,6 +1640,7 @@ public sealed partial class TitleMod : ScriptMod
                 canvas.SetText(hoverNodes[4], current.Title == title.Name ? "현재 위명" :
                     SelectionBlock(current, lineage, title, eligibility) ??
                     (alreadyAcquired ? "변경 가능" : "획득 가능"));
+
                 string service = lineage.RequiresService ? "세력 소속" : "세력 미소속";
                 int condition = 0;
                 DrawCondition(condition++, service, serviceMet ? 1 : 0, 1, "미달성");
@@ -1488,6 +1649,7 @@ public sealed partial class TitleMod : ScriptMod
                     DrawCondition(condition++, $"{UniqueName(parent) ?? DisplayName(parent)} 개방",
                         current.HasAcquired(parent) ? 1 : 0, 1, "미개방");
                 }
+
                 if (!alreadyAcquired)
                     foreach (var (label, actual, required) in Requirements(title, eligibility))
                     {
@@ -1495,9 +1657,11 @@ public sealed partial class TitleMod : ScriptMod
                         if (condition >= hoverConditions.Length - 1)
                             break;
                         bool jewel = label.StartsWith("보주 ", StringComparison.Ordinal);
-                        DrawCondition(condition++, jewel ? $"{label} 개방" : $"{label} {required:N0} 이상", actual, required,
+                        DrawCondition(condition++, jewel ? $"{label} 개방" : $"{label} {required:N0} 이상",
+                            actual, required,
                             actual >= required ? "" : jewel ? "미개방" : $"{required - actual:N0} 남음");
                     }
+
                 if (!alreadyAcquired && cost > 0)
                     DrawCondition(condition++, $"명성 {current.Points:N0} / {cost:N0}", current.Points, cost,
                         current.Points < cost ? $"{cost - current.Points:N0} 남음" : "");
@@ -1507,6 +1671,7 @@ public sealed partial class TitleMod : ScriptMod
             else
                 for (int i = 0; i < hoverConditions.Length; i++)
                     DrawCondition(i, "", 0, 0);
+
             foreach (int node in hoverNodes)
                 canvas.SetVisible(node, show);
             return;
@@ -1529,6 +1694,7 @@ public sealed partial class TitleMod : ScriptMod
                 }
                 else
                     canvas.SetVisible(fill, false);
+
                 canvas.SetVisible(header, visible);
                 canvas.SetVisible(status, visible && !met);
                 canvas.SetVisible(label, visible);
@@ -1536,8 +1702,10 @@ public sealed partial class TitleMod : ScriptMod
                 canvas.SetVisible(badge, visible && met);
             }
         }
+
         if (kind != ScriptEvent.Click)
             return;
+
         if (page == Page.Ceremony)
         {
             if ((value == (int)Action.AdvanceCeremony || value == -1) && ceremonyPhase == 3)
@@ -1573,8 +1741,10 @@ public sealed partial class TitleMod : ScriptMod
                     canvas.SetVisible(ceremonyClosingLine, false);
                 }
             }
+
             return;
         }
+
         if (page == Page.Candidates && (value == (int)Action.Candidates || value == -1))
         {
             try
@@ -1587,8 +1757,10 @@ public sealed partial class TitleMod : ScriptMod
                     $"전계통 복귀{Environment.NewLine}{error}");
                 throw;
             }
+
             return;
         }
+
         if (page == Page.Candidates && (uint)candidateIndex < lineage.Titles.Length)
         {
             var candidate = lineage.Titles[candidateIndex];
@@ -1606,6 +1778,7 @@ public sealed partial class TitleMod : ScriptMod
                 canvas.SetText(confirmationCost, $"필요 명성 {Cost(current, candidate)}   보유 명성 {current.Points}");
                 foreach (int node in hoverNodes)
                     canvas.SetVisible(node, false);
+
                 foreach (var (header, status, caption, track, fill, badge) in hoverConditions)
                 {
                     canvas.SetVisible(header, false);
@@ -1616,6 +1789,7 @@ public sealed partial class TitleMod : ScriptMod
                     canvas.SetVisible(badge, false);
                 }
             }
+
             return;
         }
 
@@ -1640,6 +1814,7 @@ public sealed partial class TitleMod : ScriptMod
                             Array.Fill(frames, hiddenLink);
                             ceremonyBoardExit = Enumerable.Repeat(hiddenLink, 11).ToArray();
                             Array.Fill(ceremonyFlashFrames, hiddenLink);
+
                             for (int i = 91; i <= 131; i++)
                             {
                                 var entry = archive.GetEntry(i.ToString())!;
@@ -1649,17 +1824,22 @@ public sealed partial class TitleMod : ScriptMod
                                 ceremonyFlashFrames[i] =
                                     canvas.LoadAnimationFrame(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
                             }
+
                             ceremonyFrames = frames;
-                            ceremonyPortraitExit = TitleDissolve.Load(canvas, ceremonyPortraitImage, ceremonyPortraitTexture, hiddenLink);
+                            ceremonyPortraitExit =
+                                TitleDissolve.Load(canvas, ceremonyPortraitImage, ceremonyPortraitTexture, hiddenLink);
                         }
+
                         ceremonyStepName = "위명 글자 그림 준비";
                         string? uniqueName = UniqueName(candidate.Name);
                         string titleName = uniqueName ?? DisplayName(candidate.Name);
                         ceremonyGlyphCount = 0;
+
                         if (titleName.Length <= ceremonyGlyphs.Length)
                         {
                             using var glyphArchive = ZipFile.OpenRead(Asset("lineage-ceremony-glyphs.zip"));
-                            var glyphs = titleName.Select(character => glyphArchive.GetEntry(((int)character).ToString())).ToArray();
+                            var glyphs = titleName.Select(character =>
+                                glyphArchive.GetEntry(((int)character).ToString())).ToArray();
                             if (glyphs.All(entry => entry is not null))
                             {
                                 try
@@ -1676,28 +1856,37 @@ public sealed partial class TitleMod : ScriptMod
                                         canvas.SetImage(ceremonyGlyphs[i], image, independent: true);
                                         canvas.SetPosition(ceremonyGlyphs[i], x + i * 86, 741);
                                     }
+
                                     ceremonyGlyphCount = glyphs.Length;
                                 }
                                 catch (EngineCallException error)
                                 {
-                                    File.WriteAllText(Path.Combine(Context.ModDirectory, "ceremony-glyph-error.log"), error.ToString());
+                                    File.WriteAllText(Path.Combine(Context.ModDirectory, "ceremony-glyph-error.log"),
+                                        error.ToString());
                                 }
                             }
                         }
+
                         string[] effects = referenceEffects[candidate.Name];
                         int highlights = referenceEffectHighlights[candidate.Name];
-                        var applied = effects.Select(effect => (ActiveEffectDescription(effect.TrimEnd('*')) ?? GrowthEffectDescription(effect.TrimEnd('*'))) is not null).ToArray();
+                        var applied =
+                            effects.Select(effect =>
+                                (ActiveEffectDescription(effect.TrimEnd('*')) ??
+                                    GrowthEffectDescription(effect.TrimEnd('*'))) is not null).ToArray();
                         for (int i = 0; i < effects.Length; i++)
                             if (effects[i].AsSpan().TrimEnd('*') is "개수" or "개수+" or "개수++")
                                 highlights |= 1 << i;
+
                         string name = World.Protagonist?.GetComponent<OfficerComponent>()?.Name ?? "";
                         bool switching = current.HasAcquired(candidate.Name);
                         ceremonyMessages = new (string Heading, string Detail)[]
                         {
                             ("의 업적이 쌓여", ""),
-                            ("실행할 수 있는 행동", string.Join(", ", effects.Where((_, i) => applied[i] && (highlights & (1 << i)) == 0)
+                            ("실행할 수 있는 행동",
+                                string.Join(", ", effects.Where((_, i) => applied[i] && (highlights & (1 << i)) == 0)
                                 .Select(effect => effect.TrimEnd('*')))),
-                            (switching ? "적용되는 특성" : "획득한 특성", string.Join(", ", effects.Where((_, i) => applied[i] && (highlights & (1 << i)) != 0)
+                            (switching ? "적용되는 특성" : "획득한 특성",
+                                string.Join(", ", effects.Where((_, i) => applied[i] && (highlights & (1 << i)) != 0)
                                 .Select(effect => effect.TrimEnd('*'))))
                         }.Where((message, index) => index == 0 || message.Detail.Length > 0).ToArray();
                         string titleLabel = switching ? "변경 위명" : "새 위명";
@@ -1707,16 +1896,19 @@ public sealed partial class TitleMod : ScriptMod
                             : new[] { message.Heading, message.Detail }).ToArray();
                         ceremonyStepName = "확정 설명 그림 준비";
                         using var captionFont = ZipFile.OpenRead(Asset("lineage-ceremony-caption.zip"));
+
                         var letters = new Dictionary<char, byte[]>();
                         foreach (char letter in captions.SelectMany(lines => lines).SelectMany(line => line).Distinct())
                         {
                             if (captionFont.GetEntry(((int)letter).ToString()) is not { } entry)
                                 continue;
+
                             using var stream = entry.Open();
                             var mask = new byte[28 * 28];
                             stream.ReadExactly(mask);
                             letters.Add(letter, mask);
                         }
+
                         ceremonyCaptionImages = captions.All(lines => lines.All(line => line.Length <= 64 &&
                             line.All(letter => letters.ContainsKey(letter))))
                             ? captions.Select(lines => DrawCeremonyCaption(canvas, lines, letters)).ToArray() : null;
@@ -1724,6 +1916,7 @@ public sealed partial class TitleMod : ScriptMod
                         if (current.Title is { } equipped)
                             unlocked.Add(equipped);
                         unlocked.Add(candidate.Name);
+
                         state[officer] = current with
                         {
                             Points = current.Points - Cost(current, candidate),
@@ -1732,6 +1925,7 @@ public sealed partial class TitleMod : ScriptMod
                             Unlocked = unlocked.ToArray(),
                             UniqueTitle = uniqueName
                         };
+
                         ceremonyStep = 0;
                         ceremonyPhase = 0;
                         ceremonyStepName = "대사와 위명 글자 표시";
@@ -1764,8 +1958,10 @@ public sealed partial class TitleMod : ScriptMod
                         ceremonyStepName = "팔괘 연출 시작";
                         if (!canvas.StartCeremony(ceremonyMarker, ceremonyRim, ceremonyCenter, ceremonyBoard,
                                 File.ReadAllBytes(Asset("lineage-ceremony-board.mesh")),
-                                Shader("ceremony-mesh", "vertex", "vs_5_0"), Shader("ceremony-mesh", "pixel", "ps_5_0")))
+                                Shader("ceremony-mesh", "vertex", "vs_5_0"),
+                                Shader("ceremony-mesh", "pixel", "ps_5_0")))
                             throw new IOException("위명 확정 연출을 표시할 수 없습니다.");
+
                         canvas.SetVisible(ceremonyModel, true);
                         canvas.AnimateImage(ceremonyAssembly, CeremonyFrameMilliseconds,
                             ceremonyFrames.AsSpan(0, CeremonyPortraitFrame + 1));
@@ -1786,6 +1982,7 @@ public sealed partial class TitleMod : ScriptMod
                         File.WriteAllText(Path.Combine(Context.ModDirectory, "ceremony-error.log"),
                             $"{ceremonyStepName}{Environment.NewLine}{error}");
                     }
+
                     if (page == Page.Ceremony)
                     {
                         music?.Pause();
@@ -1795,7 +1992,9 @@ public sealed partial class TitleMod : ScriptMod
                             music?.Resume();
                     }
                 }
+
                 break;
+
             case Action.PreviousLineage:
                 MoveLineage(-1);
                 break;
@@ -1814,6 +2013,7 @@ public sealed partial class TitleMod : ScriptMod
                     if (page == Page.ConfirmTitle) Show(Page.Candidates);
                     else Close();
                 }
+
                 break;
         }
     }
@@ -1836,6 +2036,7 @@ public sealed partial class TitleMod : ScriptMod
         Span<int> acquiredFrames = stackalloc int[frames.Length];
         Span<int> equippedFrames = stackalloc int[frames.Length];
         int first = previous * FramesPerLineage;
+
         for (int i = 0; i < frames.Length; i++)
         {
             int frame = (first + i * step + wheelImages.Length) % wheelImages.Length;
@@ -1845,6 +2046,7 @@ public sealed partial class TitleMod : ScriptMod
             if (!wheelProjection && wheelHighlights.HasEquipped)
                 equippedFrames[i] = wheelHighlights.Image(frame, pulse: true);
         }
+
         view.AnimateImage(wheelNode, WheelFrameMilliseconds, frames);
         if (wheelProjection)
             view.SetWheelMotion(previous * 60_000, step * 60_000, FramesPerLineage * WheelFrameMilliseconds);
@@ -1863,10 +2065,13 @@ public sealed partial class TitleMod : ScriptMod
         var state = World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
         var current = state.GetValueOrDefault(officer) ?? new OfficerTitle(balance.StartingPoints, null);
         if (next == Page.Wheel && !keepWheelAngle)
-            lineageIndex = Math.Max(0, Array.FindIndex(All, branch => branch.Titles.Any(title => title.Name == current.Title)));
+            lineageIndex =
+            Math.Max(0, Array.FindIndex(All, branch => branch.Titles.Any(title => title.Name == current.Title)));
+
         var lineage = All[lineageIndex];
         var equipped = All.SelectMany(branch => branch.Titles).FirstOrDefault(title => title.Name == current.Title);
         view.SetPage(next == Page.Candidates ? LineagePageStart + lineageIndex : (int)next);
+
         switch (next)
         {
             case Page.Wheel:
@@ -1878,8 +2083,10 @@ public sealed partial class TitleMod : ScriptMod
                     view.SetImage(wheelNode, wheelImages[frame]);
                 else if (wheelProjection && !keepWheelAngle)
                     view.SetWheelMotion(lineageIndex * 60_000);
+
                 ulong acquired = 0;
                 int equippedCell = 0, cell = 0;
+
                 foreach (var branch in All)
                 foreach (var title in branch.Titles)
                 {
@@ -1889,6 +2096,7 @@ public sealed partial class TitleMod : ScriptMod
                     if (current.HasAcquired(title.Name))
                         acquired |= 1UL << cell;
                 }
+
                 if (wheelProjection)
                     view.SetWheelHighlights(acquired >> 1, equippedCell - 1);
                 else if (!keepWheelAngle)
@@ -1896,11 +2104,14 @@ public sealed partial class TitleMod : ScriptMod
                     wheelHighlights.SetTitles(equippedCell == 0 ? acquired : acquired & ~(1UL << equippedCell),
                         equippedCell);
                     view.SetImage(wheelAcquiredNode,
-                        wheelHighlights.HasAcquired ? wheelHighlights.Image(frame, pulse: false) : hiddenLink, independent: true);
+                        wheelHighlights.HasAcquired ? wheelHighlights.Image(frame, pulse: false) : hiddenLink,
+                        independent: true);
                     view.SetImage(wheelEquippedNode,
-                        wheelHighlights.HasEquipped ? wheelHighlights.Image(frame, pulse: true) : hiddenLink, independent: true);
+                        wheelHighlights.HasEquipped ? wheelHighlights.Image(frame, pulse: true) : hiddenLink,
+                        independent: true);
                     view.Blink(wheelHighlights.HasEquipped ? wheelEquippedNode : -1, 420);
                 }
+
                 view.SetText(wheelTitleNode,
                     UniqueName(current.Title) ?? current.UniqueTitle ?? DisplayName(current.Title));
                 view.SetText(wheelPointsNode, current.Points.ToString());
@@ -1908,15 +2119,18 @@ public sealed partial class TitleMod : ScriptMod
                 for (int i = 0; i < wheelSummaryNodes.Length; i++)
                     view.SetText(wheelSummaryNodes[i], i == lineageIndex ? $"{available}/{lineage.Titles.Length}" : "");
                 break;
+
             case Page.Candidates:
                 view.SetText(lineagePointsNodes[lineageIndex], current.Points.ToString());
                 var eligibility = ReadEligibility();
+
                 for (int i = 0; i < lineage.Titles.Length; i++)
                 {
                     var candidate = lineage.Titles[i];
                     bool canSelect = CanSelect(current, lineage, candidate, eligibility);
                     bool unlocked = current.HasAcquired(candidate.Name);
                     int effectPanel = acquiredEffectPanels[lineageIndex][i];
+
                     if (unlocked && !acquiredEffectBound[lineageIndex][i])
                     {
                         try
@@ -1927,9 +2141,11 @@ public sealed partial class TitleMod : ScriptMod
                         }
                         catch (EngineCallException error)
                         {
-                            File.WriteAllText(Path.Combine(Context.ModDirectory, "candidate-effect-error.log"), error.ToString());
+                            File.WriteAllText(Path.Combine(Context.ModDirectory, "candidate-effect-error.log"),
+                                error.ToString());
                         }
                     }
+
                     view.SetVisible(effectPanel, unlocked && acquiredEffectBound[lineageIndex][i]);
                     bool serviceMet = lineage.RequiresService == eligibility.InService;
                     bool parentUnlocked = true;
@@ -1939,6 +2155,7 @@ public sealed partial class TitleMod : ScriptMod
                         parentUnlocked = current.HasAcquired(parent);
                         view.SetVisible(lineageLinks[lineageIndex][i], unlocked && parentUnlocked);
                     }
+
                     int cost = Cost(current, candidate);
                     double progress = serviceMet ? 1 : 0;
                     if (!unlocked)
@@ -1947,6 +2164,7 @@ public sealed partial class TitleMod : ScriptMod
                             progress = Math.Min(progress, Ratio(metricValue, metricThreshold));
                         progress = Math.Min(progress, Ratio(current.Points, cost));
                     }
+
                     bool equippedHere = current.Title == candidate.Name;
                     int costNode = candidateCosts[lineageIndex][i];
                     if (costNode >= 0)
@@ -1956,6 +2174,7 @@ public sealed partial class TitleMod : ScriptMod
                         progressFrame = Math.Min(progressFrame, (orbProgress.Length - 1) * 3 / 4);
                     else if (!canSelect)
                         progressFrame = Math.Min(progressFrame, orbProgress.Length - 2);
+
                     int orb = candidateOrbs[lineageIndex][i];
                     if (equippedHere)
                         view.AnimateImage(orb, 85, orbActive, loop: true);
@@ -1968,11 +2187,14 @@ public sealed partial class TitleMod : ScriptMod
                             var picture = textures.Read(Asset($"lineage-orb-progress-{progressFrame}.g1t"));
                             orbProgress[progressFrame] = view.LoadImage(picture);
                         }
+
                         view.SetImage(orb, orbProgress[progressFrame], independent: true);
                     }
                 }
+
                 break;
         }
+
         page = next;
         if (page == Page.Wheel)
         {
@@ -1985,6 +2207,7 @@ public sealed partial class TitleMod : ScriptMod
                 view.SetText(wheelDescriptionFirst, lines[0]);
                 view.SetText(wheelDescriptionSecond, lines[1]);
             }
+
             wheelEffectTitle = equipped;
             DrawEffects(view, wheelEffectRows, equipped, centerOnWheel: true);
             string? order = originalBattle?.Order;
@@ -2014,8 +2237,10 @@ public sealed partial class TitleMod : ScriptMod
                         image = view.LoadImage(bytes);
                         wheelBattleImages.Add(name, image);
                     }
+
                     view.SetImage(node, image, independent: true);
                 }
+
                 view.SetVisible(node, name is not null);
             }
         }
@@ -2033,6 +2258,7 @@ public sealed partial class TitleMod : ScriptMod
     {
         string[] effects = title is null ? [] : referenceEffects[title.Name];
         int highlights = centerOnWheel && title is not null ? referenceEffectHighlights[title.Name] : 0;
+
         for (int i = 0; i < nodes.Length; i++)
         {
             var (plate, text, star) = nodes[i];
@@ -2041,6 +2267,7 @@ public sealed partial class TitleMod : ScriptMod
             view.SetVisible(plate, visible);
             view.SetVisible(text, visible);
             view.SetVisible(star, major);
+
             if (visible)
             {
                 string label = major ? effects[i][..^1] : effects[i];
@@ -2051,6 +2278,7 @@ public sealed partial class TitleMod : ScriptMod
                     int width = label.Sum(character => character is ' ' or '+' ? 9 : 18);
                     view.SetPosition(text, 34 + (166 - width) / 2, 151 + i * 24);
                 }
+
                 view.SetText(text, label);
             }
         }
@@ -2065,6 +2293,7 @@ public sealed partial class TitleMod : ScriptMod
         var skills = new byte[TitleCondition.SkillCount + 1];
         for (byte id = 1; id <= TitleCondition.SkillCount; id++)
             skills[id] = (byte)training.GetSkill(id);
+
         // 보주는 주인공에게만 있다.
         var opened = World.GetPlayer().Jewels.Read().Opened;
         int jewels = jewelBits.Count(raw => (opened[raw >> 3] & (1 << (raw & 7))) != 0);
@@ -2088,7 +2317,8 @@ public sealed partial class TitleMod : ScriptMod
     {
         nint root = (nint)BitConverter.ToInt64(GameCode.Read(GameCode.ModuleBase + GameRootPointer, sizeof(long)));
         if (root != 0)
-            GameCode.Write(root + DuelWinsOffset, BitConverter.GetBytes((ushort)Math.Min(ushort.MaxValue, ReadDuelWins() + 1)));
+            GameCode.Write(root + DuelWinsOffset,
+                BitConverter.GetBytes((ushort)Math.Min(ushort.MaxValue, ReadDuelWins() + 1)));
     }
 
     private void ShowCeremonyCaption()
@@ -2106,6 +2336,7 @@ public sealed partial class TitleMod : ScriptMod
                 File.WriteAllText(Path.Combine(Context.ModDirectory, "ceremony-caption-error.log"), error.ToString());
             }
         }
+
         view.SetVisible(ceremonyCaption, ceremonyCaptionImages is not null);
         view.SetVisible(ceremonyMessage, ceremonyCaptionImages is null);
     }
@@ -2119,11 +2350,13 @@ public sealed partial class TitleMod : ScriptMod
         template.ReadExactly(picture.AsSpan(0, 56));
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(picture.AsSpan(8), picture.Length);
         picture[38] = 0x79;
+
         for (int row = 0; row < lines.Length; row++)
         {
             string line = lines[row];
             int advance = Math.Min(23, (width - 10) / Math.Max(1, line.Length));
             int left = 4;
+
             for (int col = 0; col < line.Length; col++)
             {
                 char letter = line[col];
@@ -2132,8 +2365,10 @@ public sealed partial class TitleMod : ScriptMod
                     left += Math.Max(1, advance / 2);
                     continue;
                 }
+
                 byte[] mask = letters[letter];
                 int side = Math.Min(glyph, advance + 3);
+
                 for (int y = 0; y < glyph; y++)
                 for (int x = 0; x < side; x++)
                 {
@@ -2141,14 +2376,17 @@ public sealed partial class TitleMod : ScriptMod
                     byte alpha = mask[y * glyph + x * glyph / side];
                     if (alpha <= picture[at + 3])
                         continue;
+
                     picture[at] = (byte)(row == 1 ? 145 : 193);
                     picture[at + 1] = (byte)(row == 1 ? 201 : 221);
                     picture[at + 2] = 248;
                     picture[at + 3] = alpha;
                 }
+
                 left += advance;
             }
         }
+
         Outline(picture, width, height, 2);
         return view.LoadAnimationFrame(picture);
     }
@@ -2163,6 +2401,7 @@ public sealed partial class TitleMod : ScriptMod
             int fill = original[at + 3];
             if (fill == 255)
                 continue;
+
             int edge = fill;
             for (int dy = Math.Max(-radius, -y); dy <= Math.Min(radius, height - 1 - y); dy++)
             for (int dx = Math.Max(-radius, -x); dx <= Math.Min(radius, width - 1 - x); dx++)
@@ -2171,6 +2410,7 @@ public sealed partial class TitleMod : ScriptMod
             int border = edge * (255 - fill) / 255;
             if (border == 0)
                 continue;
+
             int alpha = fill + border;
             picture[at] = (byte)((original[at] * fill + 15 * border) / alpha);
             picture[at + 1] = (byte)((original[at + 1] * fill + 22 * border) / alpha);
@@ -2192,7 +2432,8 @@ public sealed partial class TitleMod : ScriptMod
         threshold <= 0 ? 1 : Math.Clamp((double)value / threshold, 0, 1);
 
     // 표에서 0 이 아닌 조건만 늘어놓는다. 명성 점수는 비용이라 따로 다룬다.
-    private IEnumerable<(string Label, long Value, int Threshold)> Requirements(Title candidate, Eligibility eligibility)
+    private IEnumerable<(string Label, long Value, int Threshold)> Requirements(Title candidate,
+        Eligibility eligibility)
     {
         var condition = conditions[candidate.Name];
         if (condition.MartialFame > 0)
@@ -2206,11 +2447,13 @@ public sealed partial class TitleMod : ScriptMod
         if (condition.SkillTotal > 0)
             yield return ("특기 합계", eligibility.SkillTotal, condition.SkillTotal);
         if (condition.SkillId > 0)
-            yield return ($"특기 {SkillName(condition.SkillId)}", eligibility.Skills?[condition.SkillId] ?? 0, condition.SkillLevel);
+            yield return ($"특기 {SkillName(condition.SkillId)}", eligibility.Skills?[condition.SkillId] ?? 0,
+                condition.SkillLevel);
         if (condition.Jewels > 0)
             yield return ("개방 보주", eligibility.Jewels, condition.Jewels);
         if (condition.DuelWins > 0)
             yield return ("단기접전 승리", eligibility.DuelWins, condition.DuelWins);
+
         foreach (ushort id in condition.RequiredJewels)
         {
             var (raw, name) = jewelDefinitions[id];
@@ -2239,6 +2482,7 @@ public sealed partial class TitleMod : ScriptMod
             return "소속 조건 미달";
         if (current.HasAcquired(candidate.Name))
             return null;
+
         if (candidate.Parent >= 0)
         {
             string requiredTitle = lineage.Titles[candidate.Parent].Name;
@@ -2258,6 +2502,7 @@ public sealed partial class TitleMod : ScriptMod
         ceremonySound = null;
         music?.Dispose();
         music = null;
+
         canvas?.Close();
         canvas = null;
         wheelHighlights?.Dispose();

@@ -5,12 +5,14 @@ using System.Text;
 // 쓰는 법: dotnet run --project tools/api-doc -- out/x64/Release/scripts/S8.Scripting.dll > 목록.md
 // 문서의 나머지(설명 글, 사건 표, 연산 표)는 손으로 쓴 것이라 이 도구가 만들지 않는다.
 
-const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static |
+const BindingFlags Declared =
+    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static |
                               BindingFlags.DeclaredOnly;
 
 var assembly = Assembly.LoadFrom(Path.GetFullPath(args[0]));
 var nullability = new NullabilityInfoContext();
 var output = new StringBuilder();
+
 foreach (var type in assembly.GetExportedTypes().OrderBy(Heading, StringComparer.Ordinal))
 {
     output.Append("### `").Append(Heading(type)).Append("`\n\n");
@@ -28,7 +30,8 @@ foreach (var type in assembly.GetExportedTypes().OrderBy(Heading, StringComparer
     bases.AddRange(type.GetInterfaces().Except(type.BaseType?.GetInterfaces() ?? [])
         .Where(contract => contract.Assembly == assembly));
     if (bases.Count > 0)
-        output.Append("바탕 형식과 구현 약속 ").Append(string.Join(", ", bases.Select(item => $"`{Name(item)}`"))).Append("\n\n");
+        output.Append("바탕 형식과 구현 약속 ").Append(string.Join(", ", bases.Select(item => $"`{Name(item)}`")))
+        .Append("\n\n");
 
     var lines = new List<string>();
     lines.AddRange(type.GetConstructors(Declared).Where(Visible).Where(member => !member.IsStatic)
@@ -47,8 +50,10 @@ foreach (var type in assembly.GetExportedTypes().OrderBy(Heading, StringComparer
               $"{Name(member.FieldType)} {member.Name}"));
     lines.AddRange(type.GetEvents(Declared).Where(member => member.AddMethod is { } add && Visible(add))
         .OrderBy(member => member.Name, StringComparer.Ordinal)
-        .Select(member => $"{(member.AddMethod!.IsStatic ? "static " : "")}event {Name(member.EventHandlerType!)} {member.Name}"));
-    lines.AddRange(type.GetMethods(Declared).Where(Visible).Where(member => !member.IsSpecialName || member.Name.StartsWith("op_"))
+        .Select(member =>
+            $"{(member.AddMethod!.IsStatic ? "static " : "")}event {Name(member.EventHandlerType!)} {member.Name}"));
+    lines.AddRange(type.GetMethods(Declared).Where(Visible)
+        .Where(member => !member.IsSpecialName || member.Name.StartsWith("op_"))
         .OrderBy(member => member.Name, StringComparer.OrdinalIgnoreCase)
         .Select(member => $"{Access(!member.IsPublic)}{(member.IsStatic ? "static " : "")}{Name(member.ReturnType)}" +
                           $"{(nullability.Create(member.ReturnParameter).ReadState == NullabilityState.Nullable && Nullable.GetUnderlyingType(member.ReturnType) is null ? "?" : "")} {member.Name}" +
@@ -56,6 +61,7 @@ foreach (var type in assembly.GetExportedTypes().OrderBy(Heading, StringComparer
                           $"({Parameters(member)})"));
     output.Append(lines.Count > 0 ? $"```csharp\n{string.Join("\n", lines)}\n```\n\n" : "공개 구성원 없음\n\n");
 }
+
 Console.OutputEncoding = Encoding.UTF8;
 Console.Out.Write(output.ToString());
 
@@ -79,6 +85,7 @@ static string Parameter(ParameterInfo parameter)
         : parameter.DefaultValue is string text ? $" = \"{text}\""
         : $" = {parameter.DefaultValue}";
     Type type = parameter.ParameterType.IsByRef ? parameter.ParameterType.GetElementType()! : parameter.ParameterType;
+
     return $"{prefix}{Name(type)} {parameter.Name}{fallback}";
 }
 
@@ -94,5 +101,6 @@ static string Name(Type type)
         return Name(type.GetElementType()!);
     if (!type.IsGenericType)
         return type.Name;
+
     return $"{type.Name.Split('`')[0]}<{string.Join(", ", type.GetGenericArguments().Select(Name))}>";
 }

@@ -27,6 +27,7 @@ def baseline(scene):
             if scene[field] == memory["subject"] and weight > priority:
                 selected = (stance, memory["id"])
                 priority = weight
+
     return selected
 
 
@@ -45,6 +46,7 @@ def infer(scene, args):
     with urlopen(req, timeout=args.timeout) as response:
         content = json.load(response)["choices"][0]["message"]["content"]
     answer = json.loads(content)
+
     return answer["stance"], answer["memory"]
 
 
@@ -55,6 +57,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=60)
     args = parser.parse_args()
     passed = total = 0
+
     for family in json.loads(CASES.read_text(encoding="utf-8")):
         for variant in family["variants"]:
             scene = {key: family[key] for key in ("dream", "issue", "memories")}
@@ -64,10 +67,12 @@ def main():
             except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
                 print(f"{family['id']}/{variant['id']}: ERROR {error}", file=sys.stderr)
                 return 2
+
             valid = list(result) in variant["accept"]
             total += 1
             passed += valid
             print(f"{family['id']}/{variant['id']}: {'PASS' if valid else 'FAIL'} {result}")
+
     print(f"{passed}/{total} ({args.model or 'baseline'})")
     return int(passed != total)
 

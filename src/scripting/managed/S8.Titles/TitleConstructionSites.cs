@@ -34,7 +34,8 @@ public sealed partial class TitleMod
                 var keys = OriginalIcons.Select(each => each.Icon).ToList();
                 if (File.Exists(table))
                     keys.AddRange(JsonSerializer.Deserialize<UniqueFacilityTable>(File.ReadAllText(table),
-                            new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } })!
+                            new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters =
+                                { new JsonStringEnumConverter() } })!
                         .Facilities.Select(facility => facility.Key));
                 foreach (string key in keys)
                     if (ReadCityIcon(key) is { } pieces)
@@ -42,7 +43,8 @@ public sealed partial class TitleMod
             }
             // 다 읽기 전에 모드를 내렸거나 파일이 상했다. 미리 읽기는 덤이라 여기서는 넘기고, 판 시작에
             // SendCityIcon 이 같은 파일을 직접 읽다가 같은 오류를 제 자리에서 낸다.
-            catch (Exception error) when (error is ObjectDisposedException or IOException or InvalidDataException or JsonException)
+            catch (Exception error) when (error is ObjectDisposedException or IOException or InvalidDataException
+                or JsonException)
             {
             }
         });
@@ -95,10 +97,12 @@ public sealed partial class TitleMod
     {
         if (cityIconsSent.Contains(key))
             return true;
+
         // 보낸 바이트는 네이티브가 복사해 두므로 미리 읽은 것은 꺼내며 버린다.
         var pieces = preloadedCityIcons.TryRemove(key, out var ready) ? ready : ReadCityIcon(key);
         if (pieces is null || !World.SetCityFacilityIcon(new(key, pieces)))
             return false;
+
         cityIconsSent.Add(key);
         return true;
     }
@@ -120,7 +124,8 @@ public sealed partial class TitleMod
     [
         (FacilityBoost.Recruit, CityMilitary.Recruit), (FacilityBoost.CavalryCost, CityMilitary.CavalryCost),
         (FacilityBoost.ShipCost, CityMilitary.ShipCost), (FacilityBoost.SiegeCost, CityMilitary.SiegeCost),
-        (FacilityBoost.DiplomacyGift, CityMilitary.DiplomacyGift), (FacilityBoost.TavernReward, CityMilitary.TavernReward),
+        (FacilityBoost.DiplomacyGift, CityMilitary.DiplomacyGift),
+        (FacilityBoost.TavernReward, CityMilitary.TavernReward),
     ];
 
     // 완공 시설의 내정·군사 가산을 도시마다 네이티브에 건다(한도는 지금 도시 한도, 치안은 100). 달마다 다시 건다.
@@ -132,9 +137,11 @@ public sealed partial class TitleMod
         var facilities = FacilityTable();
         var upkeep = new Dictionary<ushort, int>();
         var morale = new Dictionary<ushort, int>();
+
         foreach (ushort city in all.Keys.Union(UniqueFacilities().Keys))
         {
-            var boosts = new Dictionary<FacilityBoost, int>(Construction.CityBoosts(Construction.SlotsOf(all, city), facilities));
+            var boosts = new Dictionary<FacilityBoost, int>(Construction.CityBoosts(Construction.SlotsOf(all, city),
+                facilities));
             if (boosts.TryGetValue(FacilityBoost.GrainUpkeep, out int cut))
                 upkeep[city] = cut;
             if (boosts.TryGetValue(FacilityBoost.OpeningMorale, out int drilled))
@@ -144,6 +151,7 @@ public sealed partial class TitleMod
                 boosts[kind] = boosts.GetValueOrDefault(kind) + unique.Percent;
             if (boosts.Count == 0)
                 continue;
+
             foreach (var (boost, military) in MilitaryBoosts)
                 if (boosts.TryGetValue(boost, out int share))
                     World.SetCityMilitaryBonus(city, military, share);
@@ -157,6 +165,7 @@ public sealed partial class TitleMod
                         _ => 100,
                     });
         }
+
         grainUpkeepCut = upkeep; // 수입 사건은 다른 스레드에서도 오므로 통째로 바꾼다
         drillOpeningMorale = morale;
     }
@@ -170,6 +179,7 @@ public sealed partial class TitleMod
             ResearchTrack.Guard => FacilityBoost.GuardResearch,
             _ => (FacilityBoost?)null,
         };
+
         return boost is { } kind && LoadConstruction().TryGetValue(city, out var slots)
             ? Construction.CityBoosts(slots, FacilityTable()).GetValueOrDefault(kind)
             : 0;
@@ -210,7 +220,8 @@ public sealed partial class TitleMod
         foreach (var (city, slots) in completed)
             for (int index = 0; index < slots.Length; ++index)
                 if (slots[index].Built != all[city][index].Built)
-                    ProbeSchemeBattle($"건설 완공: 도시 {city} 카드 {index} {slots[index].Line} Lv.{slots[index].Built}");
+                    ProbeSchemeBattle(
+                        $"건설 완공: 도시 {city} 카드 {index} {slots[index].Line} Lv.{slots[index].Built}");
         if (completed.Any(pair => !pair.Value.SequenceEqual(saved[pair.Key])))
             SaveConstruction(completed);
         else
@@ -234,22 +245,27 @@ public sealed partial class TitleMod
                 constructionLinked = false;
                 return;
         }
+
         constructionRun = null;
         constructionLinked = false;
         if (StartUniqueOperation(request))
             return;
+
         ushort city = request.Officer;
         var slots = Construction.SlotsOf(LoadConstruction(), city);
         var facilities = FacilityTable();
         int index = Enumerable.Range(0, slots.Length)
             .FirstOrDefault(each => Construction.FacilityNumber(each, slots[each]) == request.Card, -1);
+
         if (World.Protagonist?.GetComponent<OfficerComponent>()?.Id is { } operatorId &&
             World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read().CityId == city && index >= 0 &&
             Construction.Operable(slots[index], index, facilities, ConstructionMonth) is { } operated)
         {
-            StartOperation(city, index, operated.Key, Construction.Operation(operated, World.Officer(operatorId).Politics));
+            StartOperation(city, index, operated.Key,
+                Construction.Operation(operated, World.Officer(operatorId).Politics));
             return;
         }
+
         if (World.Protagonist?.GetComponent<OfficerComponent>()?.Id is not { } self ||
             World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read().CityId != city || index < 0 ||
             Construction.Building(slots[index], index, facilities) is not { } facility ||
@@ -259,14 +275,17 @@ public sealed partial class TitleMod
             World.SetConstructionRun(null);
             return;
         }
+
         int gain = Construction.RunGain(World.Officer(self).Politics);
         int link = Construction.LinkGain(gain);
         string picture = Asset("construction-caption.g1t");
         constructionRun = (city, index, gain, link, null);
+
         // 이름은 실행 창의 값 이름 칸(「개발」 자리, 두 글자)에도 들어가므로 짧게 둔다.
         World.SetConstructionRun(new("건설", textures.Exists(picture) ? textures.Read(picture) : null,
             slots[index].Points, Construction.Goal(facility), gain, 0, link));
-        ProbeSchemeBattle($"건설 실행: 도시 {city} 카드 {index} {facility.Key} {slots[index].Points}/{Construction.Goal(facility)} +{gain}");
+        ProbeSchemeBattle(
+            $"건설 실행: 도시 {city} 카드 {index} {facility.Key} {slots[index].Points}/{Construction.Goal(facility)} +{gain}");
     }
 
     // 「건설」 실행이 끝났다(action 17, 연계는 그 앞에 19 로 온다): 진척을 더한다. 빌린 실행은 그 시설의 내정이라
@@ -277,12 +296,14 @@ public sealed partial class TitleMod
         constructionLinked = false;
         if (constructionRun is not { } run)
             return;
+
         if (run.Operation is { } operation)
         {
             constructionRun = null;
             FinishOperation(run.City, run.Index, operation);
             return;
         }
+
         var all = LoadConstruction();
         int gain = run.Gain + (linked ? run.Link : 0);
         var advanced = Construction.Advance(Construction.SlotsOf(all, run.City), run.Index, gain);
@@ -299,6 +320,7 @@ public sealed partial class TitleMod
             World.SetConstructionRun(null);
             return;
         }
+
         var handle = World.City(city);
         var (first, amount) = operation[0];
         long now = OperationValueOf(handle, first);
@@ -316,6 +338,7 @@ public sealed partial class TitleMod
     {
         var handle = World.City(city);
         var raised = new List<string>();
+
         foreach (var (value, amount) in operation)
         {
             long now = OperationValueOf(handle, value);
@@ -323,6 +346,7 @@ public sealed partial class TitleMod
             SetOperationValue(handle, value, after);
             raised.Add($"{Construction.OperationValueName(value)} {now:N0} → {after:N0}");
         }
+
         var all = LoadConstruction();
         var operated = Construction.Operate(Construction.SlotsOf(all, city), index, ConstructionMonth);
         SaveConstruction(new Dictionary<ushort, ConstructionSlot[]>(all) { [city] = operated });

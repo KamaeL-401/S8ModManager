@@ -29,7 +29,8 @@ public static class StrategicAi
     // percent of an ordinary one (0 = never march on it, at most 1000).
     // sinceYear: the year from which the city counts for him; before it he never marches on it.
     public static unsafe bool SetRegionWeight(int rulerOfficerId, int cityId, int percent, int sinceYear = 0) =>
-        Native.Call(Operation.SetAiRegionWeight, (ulong)(rulerOfficerId | cityId << 16), percent | (long)sinceYear << 16) == 1;
+        Native.Call(Operation.SetAiRegionWeight, (ulong)(rulerOfficerId | cityId << 16),
+            percent | (long)sinceYear << 16) == 1;
 
     public static unsafe void ClearRegionWeights() => Native.Call(Operation.SetAiRegionWeight, 0, 0);
 
@@ -56,7 +57,8 @@ public static class StrategicAi
 
     // Once the event has run (0 for none) and the month has come (year 0 for none) this ruler's AI
     // goes for every city of the other ruler, and no other AI force marches on them.
-    public static unsafe bool SetEventCampaign(int afterEventId, int rulerOfficerId, int againstOfficerId, int sinceYear,
+    public static unsafe bool SetEventCampaign(int afterEventId, int rulerOfficerId, int againstOfficerId,
+        int sinceYear,
         int sinceMonth) =>
         Native.Call(Operation.SetAiEventRule, EventRule(5, afterEventId, rulerOfficerId, 0),
             (long)(ushort)againstOfficerId | (long)(sinceYear > 0 ? sinceYear * 12 + sinceMonth : 0) << 16) == 1;
@@ -64,7 +66,8 @@ public static class StrategicAi
     // The event comes after another event (or a whole romance) and waits for a month (year 0 for none).
     // When those have come and the event still cannot run for six months, or the game marks it
     // impossible, the history has gone another way and every limit of the historical AI is lifted.
-    public static unsafe bool SetEventOrder(int eventId, int afterId, bool afterRomance, int sinceYear, int sinceMonth) =>
+    public static unsafe bool SetEventOrder(int eventId, int afterId, bool afterRomance, int sinceYear,
+        int sinceMonth) =>
         Native.Call(Operation.SetAiEventRule, EventRule(6, eventId, afterId, afterRomance ? 1 : 0),
             sinceYear > 0 ? sinceYear * 12 + sinceMonth : 0) == 1;
 

@@ -10,6 +10,7 @@ internal readonly record struct EstateLayer(string Value, int X, int Y, int Widt
 internal static class EstateScene
 {
     public const int Back = 1, Tour = 2, Lot = 10;
+
     public static byte[] Texture(string name)
     {
         using var zip = new ZipArchive(typeof(Estate).Assembly.GetManifestResourceStream("Estate.pack")
@@ -18,6 +19,7 @@ internal static class EstateScene
         using var stream = entry.Open();
         byte[] bytes = new byte[entry.Length];
         stream.ReadExactly(bytes);
+
         return bytes;
     }
 
@@ -52,6 +54,7 @@ internal static class EstateScene
         var kind = work.Target.Kind;
         if (Estate.IsRoom(kind))
             return new(null, "실내 목공", true);
+
         int months = Estate.Months(work.Target);
         int left = Math.Clamp(work.FinishMonth - month, 1, months);
         bool outdoors = kind is EstateBuilding.Yard or EstateBuilding.Garden;
@@ -61,6 +64,7 @@ internal static class EstateScene
             return kind == EstateBuilding.Garden
                 ? new("WorkGarden", "연못 조성", false)
                 : new("WorkYard", "울타리 설치", false);
+
         string site = kind == EstateBuilding.House ? "WorkHouse" : "WorkHall";
         return left switch
         {
@@ -83,9 +87,11 @@ internal static class EstateScene
             if (active && construction.Art is { } art)
                 key = art;
             if (site.FaceLeft) key += "-left";
+
             int size = site.Size;
             yield return new(key, site.X - size / 2, site.Ground - size + size / 12,
                 size, size, Visible: lot.Level > 0 || active);
+
             // Keep the finished house visible when fitting out a room. The crew works by the gate.
             int crew = size * 2 / 5;
             yield return new("Carpenters", site.X + (site.FaceLeft ? -size / 3 : size / 3) - crew / 2,
@@ -108,6 +114,7 @@ internal static class EstateScene
         WorkScene construction = state.Work is { } job ? Construction(job, month) : default;
         foreach (var building in Buildings(state, construction))
             yield return building;
+
         for (int i = 0; i < Sites.Length; i++)
         {
             var site = Sites[i];
@@ -117,6 +124,7 @@ internal static class EstateScene
             bool named = main || working || (built && focus == i);
             string name = built ? $"{Estate.Name(lot)}   {lot.Level}단계" : main ? "본채 터" : "별채 터";
             if (working) name = $"{Estate.Name(state.Work!.Target)}   공사 중";
+
             string icon = working ? "clock" : locked || !local ? "lock" : state.Work != null ? "wait"
                 : Estate.Options(state, i).Any() ? "plus" : lot.Level == 3 ? "done" : "lock";
             int mid = site.X, badge = main ? 78 : 66;
@@ -136,6 +144,7 @@ internal static class EstateScene
         bool house=focus==0, unopened=focus>state.Annexes;
         string title=house?"본채":$"별채 {focus}";
         title+="   ·   "+(unopened?"미개방":current.Level==0?"빈 터":Estate.Name(current));
+
         string a,b,c;
         if(unopened)
         {
@@ -147,7 +156,8 @@ internal static class EstateScene
         {
             if(house)
             {
-                a=current.Level==0?"초당 완공 시 별채 2곳 개방":$"별채   {state.Lots.Count(t=>t.Level>0)-1} / {state.Annexes}곳     실내   {state.Rooms.Length} / {current.Level}칸";
+                a=current.Level==0?"초당 완공 시 별채 2곳 개방"
+                    :$"별채   {state.Lots.Count(t=>t.Level>0)-1} / {state.Annexes}곳     실내   {state.Rooms.Length} / {current.Level}칸";
                 b=current.Level==0?"실내 1칸 증설 가능":state.Rooms.Length==0?"실내 증설 가능":Estate.RoomList(state);
             }
             else if(current.Level==0)
@@ -160,10 +170,12 @@ internal static class EstateScene
                 a=Estate.Purpose(current.Kind);
                 b=$"현재 {current.Level}단계   ·   상한 {state.Lots[0].Level}단계";
             }
+
             c=options.Length==0 ? current.Level==3 ? "최고 단계" : $"본채 {current.Level+1}단계 필요"
                 : !house && current.Level==0 ? $"신축 비용   {options.Min(p=>p.Gold):N0} 금부터"
                 : $"{options[0].Name}   {options[0].Gold:N0} 금   {options[0].Months}개월";
         }
+
         if (house && current.Level is 1 or 2 && options.Length > 0)
             a=$"별채 {state.Annexes} → {state.Annexes+1}곳     실내 {current.Level} → {current.Level+1}칸";
         if (state.Work is { } work)
@@ -182,6 +194,7 @@ internal static class EstateScene
                 c = $"준공까지   {work.FinishMonth - month}개월";
             }
         }
+
         if(!local) c=$"{city} 사당에서 건설 가능";
         yield return new("info",39,116,386,284,Visible:!tour);
         yield return Label(title,232,143,29,false,!tour);

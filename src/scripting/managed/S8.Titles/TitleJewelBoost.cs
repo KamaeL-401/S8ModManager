@@ -15,6 +15,7 @@ internal sealed record JewelBoost(ushort Jewel, byte Kind, int Percent)
             .Where(line => line.Text.Length > 0).ToArray();
         if (lines.Length == 0 || !lines[0].Text.Split(',').Select(cell => cell.Trim()).SequenceEqual(Header))
             throw new InvalidDataException($"{path}: 첫 줄은 {string.Join(',', Header)} 이어야 합니다.");
+
         var table = new Dictionary<string, JewelBoost>(StringComparer.Ordinal);
         foreach (var (text, line) in lines.Skip(1))
         {
@@ -27,6 +28,7 @@ internal sealed record JewelBoost(ushort Jewel, byte Kind, int Percent)
                     $"{path} {line}줄: 효과 이름(겹치지 않게), 있는 보주 번호, 효과종류(0~255, 빈칸은 전부), 비율(0~1000)을 적어야 합니다.");
             table.Add(cells[0], new JewelBoost(jewel, kind, percent));
         }
+
         return table;
     }
 }
@@ -40,6 +42,7 @@ public sealed partial class TitleMod
     private const int JewelNodeTable = 0xb11de;
     private const int JewelNodeCount = 193;
     private const int JewelTreeOffset = 0x0c;
+
     private static readonly (int Type, int Value)[] JewelEffectSlots = [(0x0e, 0x12), (0x14, 0x18), (0x1a, 0x1e)];
     // 도적 트리(9)에는 수치형 보주가 없어 같은 불법 계열인 3번 트리를 대신 키운다.
     private static readonly Dictionary<int, int> JewelTreeFallback = new() { [9] = 3 };
@@ -55,10 +58,12 @@ public sealed partial class TitleMod
         var officer = World.Protagonist?.GetComponent<OfficerComponent>();
         var title = officer == null ? null : World.SaveData.GetEntry<OfficerTitle>(SaveKey, officer.Id)?.Title;
         var boosts = title != null && referenceEffects.TryGetValue(title, out var effects)
-                ? effects.Select(effect => jewelEffects.GetValueOrDefault(effect.TrimEnd('*'))).OfType<JewelBoost>().ToArray()
+                ? effects.Select(effect => jewelEffects.GetValueOrDefault(effect.TrimEnd('*')))
+                .OfType<JewelBoost>().ToArray()
                 : [];
         ApplyRaidLethalBonus(title);
         ApplyDuelCardFloor(officer?.Id ?? 0, title);
+
         // 키울 것도 되돌릴 것도 없으면 게임 메모리를 읽지 않는다(게임 밖 시험에서도 안전하다).
         if (boosts.Length == 0 && jewelOriginalValues.Count == 0 || ReadGameRoot() is not { } root)
             return;
@@ -70,6 +75,7 @@ public sealed partial class TitleMod
             {
                 if (JewelNode(root, boost.Jewel) is not { } node)
                     continue;
+
                 int tree = GameCode.Read(node + JewelTreeOffset, 1)[0];
                 var key = (JewelTreeFallback.GetValueOrDefault(tree, tree), boost.Kind);
                 percents[key] = Math.Max(percents.GetValueOrDefault(key), boost.Percent);
@@ -81,13 +87,16 @@ public sealed partial class TitleMod
             if (JewelNode(root, id) is not { } node)
                 continue;
             int tree = GameCode.Read(node + JewelTreeOffset, 1)[0];
+
             foreach (var (typeOffset, valueOffset) in JewelEffectSlots)
             {
                 nint address = node + valueOffset;
                 byte kind = GameCode.Read(node + typeOffset, 1)[0];
                 if (kind == 0)
                     continue;
-                int percent = Math.Max(percents.GetValueOrDefault((tree, kind)), percents.GetValueOrDefault((tree, (byte)0)));
+
+                int percent =
+                    Math.Max(percents.GetValueOrDefault((tree, kind)), percents.GetValueOrDefault((tree, (byte)0)));
                 ushort current = BitConverter.ToUInt16(GameCode.Read(address, sizeof(ushort)));
                 if (!jewelOriginalValues.TryGetValue(address, out ushort original))
                 {
@@ -97,6 +106,7 @@ public sealed partial class TitleMod
                     original = current;
                     jewelOriginalValues[address] = original;
                 }
+
                 ushort wanted = (ushort)(original + (original * percent + 99) / 100);
                 if (current != wanted)
                     GameCode.Write(address, BitConverter.GetBytes(wanted));
@@ -121,7 +131,8 @@ public sealed partial class TitleMod
 
     private static nint? JewelNode(nint root, ushort id)
     {
-        nint node = (nint)BitConverter.ToInt64(GameCode.Read(root + sizeof(long) * (id + JewelNodeTable), sizeof(long)));
+        nint node = (nint)BitConverter.ToInt64(GameCode.Read(root + sizeof(long) * (id + JewelNodeTable),
+            sizeof(long)));
         return node == 0 ? null : node;
     }
 }

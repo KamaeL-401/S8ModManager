@@ -39,6 +39,7 @@ public sealed unsafe partial class GameWorld
         if (icon.Pieces.Count != CityFacilityIconPieces)
             throw new ArgumentException("pieces", nameof(icon));
         var handles = icon.Pieces.Select(piece => GCHandle.Alloc(piece, GCHandleType.Pinned)).ToArray();
+
         try
         {
             fixed (byte* key = Encoding.UTF8.GetBytes(icon.Key + '\0'))
@@ -49,7 +50,9 @@ public sealed unsafe partial class GameWorld
                     native.Pieces[piece] = (ulong)handles[piece].AddrOfPinnedObject();
                     native.Sizes[piece] = (uint)icon.Pieces[piece].Length;
                 }
-                return Native.Call(Operation.SetCityFacilityIcon, 0, 0, &native, (uint)sizeof(NativeCityFacilityIcon)) == 1;
+
+                return Native.Call(Operation.SetCityFacilityIcon, 0, 0, &native,
+                    (uint)sizeof(NativeCityFacilityIcon)) == 1;
             }
         }
         finally
@@ -67,11 +70,13 @@ public sealed unsafe partial class GameWorld
         ulong target = (ulong)city << 8 | facility;
         if (site is not { } value)
             return Native.Call(Operation.SetCityFacilitySite, target, 0, null, 0) == 1;
+
         fixed (byte* icon = value.Icon is null ? null : Encoding.UTF8.GetBytes(value.Icon + '\0'))
         fixed (char* reason = value.Reason)
         {
             var native = new NativeCityFacilitySite { Icon = icon, Reason = reason, Menu = (byte)value.Menu };
-            return Native.Call(Operation.SetCityFacilitySite, target, 0, &native, (uint)sizeof(NativeCityFacilitySite)) == 1;
+            return Native.Call(Operation.SetCityFacilitySite, target, 0, &native,
+                (uint)sizeof(NativeCityFacilitySite)) == 1;
         }
     }
 
@@ -87,6 +92,7 @@ public sealed unsafe partial class GameWorld
             CityValue.Development => 3, CityValue.Commerce => 4, CityValue.PublicOrder => 5, CityValue.Technology => 6,
             CityValue.Defense => 7, _ => throw new ArgumentOutOfRangeException(nameof(value)),
         };
+
         return Native.Call(Operation.SetCityDomesticBonus, city,
             kind | (long)Math.Clamp(percent, 0, 100) << 8 | Math.Clamp(ceiling, 0, uint.MaxValue) << 16) == 0;
     }

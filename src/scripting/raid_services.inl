@@ -16,6 +16,7 @@ void raid_step(void *target) {
     original(target);
     return;
   }
+
   auto *chance = reinterpret_cast<std::int32_t *>(native_ui_module + game_settings_rva + raid_lethal_chance_offset);
   const std::int32_t saved = *chance;
   *chance = std::clamp(saved + bonus, 0, 100);

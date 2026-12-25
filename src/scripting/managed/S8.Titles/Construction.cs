@@ -13,7 +13,8 @@ public sealed record TechniqueFacilityTable(TechniqueFacility[] Facilities);
 // 도시 건설 카드 한 장. Line 은 시설 계열(기존 시설은 원래 시설 이름), Built 는 완공 단계(기존 시설은 처음부터 1),
 // Target 은 공사 중인 단계(없으면 0), Points 는 공사 진척, Operated 는 특수 시설을 마지막으로 「운용」한 달
 // (연 × 12 + 월, 없으면 0).
-public sealed record ConstructionSlot(string? Line = null, int Built = 0, int Target = 0, int Points = 0, int Operated = 0);
+public sealed record ConstructionSlot(string? Line = null, int Built = 0, int Target = 0, int Points = 0,
+    int Operated = 0);
 
 // 「운용」이 올리는 도시 값.
 public enum OperationValue { Development, Commerce, PublicOrder, Defense, Technology, Grain, Gold, Conscripts }
@@ -65,17 +66,20 @@ public static class Construction
         var slot = slots[index];
         if (slot.Target > 0)
             return [];
+
         bool existing = index != SpecialSlot;
         IEnumerable<TechniqueFacility> candidates = slot.Line is { } line
             ? facilities.Where(each => each.Existing == existing && each.Line == line && each.Tier == slot.Built + 1)
             : existing
                 ? facilities.Where(each => each.Existing && each.Tier == 2 &&
-                                           !slots.Where((_, other) => other != index).Any(other => other.Line == each.Line))
+                                           !slots.Where((_, other) => other != index)
+                                           .Any(other => other.Line == each.Line))
                 : facilities.Where(each => !each.Existing && each.Tier == 1);
         string? busy = Enumerable.Range(0, slots.Count).Where(other => !concurrent && Blocks(slots, index, other))
             .Select(other => Shown(slots[other], other != SpecialSlot, facilities) is { } building
                 ? $"다른 공사({building.Name}) 진행 중" : "다른 공사 진행 중")
             .FirstOrDefault();
+
         return [.. candidates.Select(each => new ConstructionOption(each, busy ?? Locked(each, opened, name)))];
     }
 
@@ -96,11 +100,13 @@ public static class Construction
     {
         var slot = slots[index];
         int built = slot.Line is null && facility.Existing ? 1 : slot.Built;
-        return [.. slots.Select((each, other) => other == index ? new ConstructionSlot(facility.Line, built, facility.Tier, 0) : each)];
+        return [.. slots.Select((each, other) =>
+            other == index ? new ConstructionSlot(facility.Line, built, facility.Tier, 0) : each)];
     }
 
     // 도시 화면 시설 번호: 특수 시설은 빈 판(1), 기존 시설은 그 시설의 판(2 궁성 … 8 주점).
     public const byte SpareFacility = 1;
+
     private static readonly Dictionary<string, byte> ExistingFacility = new()
     {
         ["궁성"] = 2, ["농촌"] = 3, ["시장"] = 4, ["둔영"] = 5, ["공방"] = 6, ["성문"] = 7, ["주점"] = 8,
@@ -116,7 +122,8 @@ public static class Construction
     public static int LinkGain(int gain) => gain / 2;
 
     // 공사 중인 단계의 시설과 목표치. 공사 중이 아니면 null.
-    public static TechniqueFacility? Building(ConstructionSlot slot, int index, IReadOnlyList<TechniqueFacility> facilities) =>
+    public static TechniqueFacility? Building(ConstructionSlot slot, int index,
+        IReadOnlyList<TechniqueFacility> facilities) =>
         slot.Target > 0 ? Shown(slot, index != SpecialSlot, facilities) : null;
 
     // 목표치에 닿았다: 다음 달에 완공한다.
@@ -124,11 +131,14 @@ public static class Construction
         Building(slot, index, facilities) is { } facility && slot.Points >= Goal(facility);
 
     public static ConstructionSlot[] Advance(IReadOnlyList<ConstructionSlot> slots, int index, int gain) =>
-        [.. slots.Select((each, other) => other == index && each.Target > 0 ? each with { Points = each.Points + gain } : each)];
+        [.. slots.Select((each, other) =>
+            other == index && each.Target > 0 ? each with { Points = each.Points + gain } : each)];
 
     // 달이 바뀌었다: 목표치에 닿은 공사를 완공한다.
-    public static ConstructionSlot[] Complete(IReadOnlyList<ConstructionSlot> slots, IReadOnlyList<TechniqueFacility> facilities) =>
-        [.. slots.Select((each, index) => Ready(each, index, facilities) ? each with { Built = each.Target, Target = 0, Points = 0 } : each)];
+    public static ConstructionSlot[] Complete(IReadOnlyList<ConstructionSlot> slots,
+        IReadOnlyList<TechniqueFacility> facilities) =>
+        [.. slots.Select((each, index) =>
+            Ready(each, index, facilities) ? each with { Built = each.Target, Target = 0, Points = 0 } : each)];
 
     // 도시 화면에 놓을 자리: 공사 중이면 「건설 중」 아이콘에 건설 명령(목표치에 닿았으면 흐림), 완공된 증축·특수 시설은
     // 그 단계의 아이콘(기존 시설은 원래 명령, 특수 시설은 「운용」). 기존 시설 Lv.1 은 자리를 두지 않는다.
@@ -194,7 +204,8 @@ public static class Construction
     ];
 
     // 카드의 완공 단계 시설(공사 중이면 그 앞 단계). 기존 시설 Lv.1 처럼 표에 없으면 null.
-    public static TechniqueFacility? Built(ConstructionSlot slot, int index, IReadOnlyList<TechniqueFacility> facilities) =>
+    public static TechniqueFacility? Built(ConstructionSlot slot, int index,
+        IReadOnlyList<TechniqueFacility> facilities) =>
         slot.Line is not { } line || slot.Built <= 0
             ? null
             : facilities.FirstOrDefault(each => each.Existing == (index != SpecialSlot) && each.Line == line &&
@@ -210,10 +221,12 @@ public static class Construction
             if (percent > 0)
                 sums[kind] = Math.Min(BoostCap, sums.GetValueOrDefault(kind) + percent);
         }
+
         for (int index = 0; index < slots.Count; ++index)
         {
             if (Built(slots[index], index, facilities) is not { } facility)
                 continue;
+
             string line = facility.Key.Split('-')[0];
             int tier = Math.Clamp(facility.Tier, 1, 3) - 1;
             if (Boosts.TryGetValue(line, out var boost))
@@ -222,16 +235,19 @@ public static class Construction
                 foreach (var kind in DomesticKinds)
                     Add(kind, every[tier]);
         }
+
         return sums;
     }
 
     public static int TierPercent(int tier) => tier >= 3 ? 150 : tier == 2 ? 125 : 100;
 
     // facility 를 정치 politics 인 주인공이 한 번 운용하면 올라가는 값(한도는 부르는 쪽이 자른다).
-    public static IReadOnlyList<(OperationValue Value, int Amount)> Operation(TechniqueFacility facility, int politics) =>
+    public static IReadOnlyList<(OperationValue Value, int Amount)> Operation(TechniqueFacility facility,
+        int politics) =>
         OperationOf(facility.Key.Split('-')[0], TierPercent(facility.Tier), politics);
 
-    private static IReadOnlyList<(OperationValue Value, int Amount)> OperationOf(string line, int tierPercent, int politics)
+    private static IReadOnlyList<(OperationValue Value, int Amount)> OperationOf(string line, int tierPercent,
+        int politics)
     {
         int basis = RunGain(politics) * tierPercent / 100;
         return Operations.TryGetValue(line, out var parts)
@@ -259,7 +275,8 @@ public static class Construction
     // 시설 가산으로 거는 고유 시설의 항목. 금·군량은 수입 쪽이라 없다.
     public static FacilityBoost? UniqueBoost(UniqueFacilityKind kind) => kind switch
     {
-        UniqueFacilityKind.Commerce => FacilityBoost.Commerce, UniqueFacilityKind.Development => FacilityBoost.Development,
+        UniqueFacilityKind.Commerce => FacilityBoost.Commerce,
+        UniqueFacilityKind.Development => FacilityBoost.Development,
         UniqueFacilityKind.Defense => FacilityBoost.Defense, UniqueFacilityKind.Recruit => FacilityBoost.Recruit,
         UniqueFacilityKind.Cavalry => FacilityBoost.CavalryCost, UniqueFacilityKind.Ship => FacilityBoost.ShipCost,
         _ => null,
@@ -270,10 +287,12 @@ public static class Construction
 
     public static string DescribeOperation(UniqueFacility facility, int politics) =>
         $"{facility.Name}: {facility.Effect}. 운용: " + string.Join(", ", Operation(facility, politics)
-            .Select(part => $"{OperationValueName(part.Value)} +{part.Amount:N0}")) + ". 한 달에 한 번, 정치가 높을수록 큽니다.";
+            .Select(part => $"{OperationValueName(part.Value)} +{part.Amount:N0}"))
+            + ". 한 달에 한 번, 정치가 높을수록 큽니다.";
 
     // 고유 시설의 빈 판 자리. 운용한 달은 그 도시 특수 카드(0 번, 고유 시설 도시에서는 늘 비어 있다)의 Operated 에 적는다.
-    public static CityFacilitySite UniqueSite(UniqueFacility facility, ConstructionSlot special, int month, string describe) =>
+    public static CityFacilitySite UniqueSite(UniqueFacility facility, ConstructionSlot special, int month,
+        string describe) =>
         special.Operated == month && month != 0
             ? new(facility.Key, CityFacilityMenu.OperateDisabled, OperatedReason)
             : new(facility.Key, CityFacilityMenu.Operate, describe);
@@ -291,10 +310,12 @@ public static class Construction
 
     public static string DescribeOperation(TechniqueFacility facility, int politics) =>
         $"{facility.Name} 운용: " + string.Join(", ", Operation(facility, politics)
-            .Select(part => $"{OperationValueName(part.Value)} +{part.Amount:N0}")) + ". 한 달에 한 번, 정치가 높을수록 큽니다.";
+            .Select(part => $"{OperationValueName(part.Value)} +{part.Amount:N0}"))
+            + ". 한 달에 한 번, 정치가 높을수록 큽니다.";
 
     // 완공한 특수 시설이고 이번 달(month = 연 × 12 + 월)에 아직 운용하지 않았다.
-    public static TechniqueFacility? Operable(ConstructionSlot slot, int index, IReadOnlyList<TechniqueFacility> facilities,
+    public static TechniqueFacility? Operable(ConstructionSlot slot, int index,
+        IReadOnlyList<TechniqueFacility> facilities,
         int month) =>
         index == SpecialSlot && slot.Target == 0 && slot.Operated != month ? Shown(slot, false, facilities) : null;
 
@@ -314,17 +335,20 @@ public static class Construction
             {
                 bool ready = Ready(slot, index, facilities);
                 yield return (number, new(BuildingIcon,
-                    ready ? CityFacilityMenu.ConstructionDisabled : CityFacilityMenu.Construction, ready ? ReadyReason : null));
+                    ready ? CityFacilityMenu.ConstructionDisabled : CityFacilityMenu.Construction,
+                    ready ? ReadyReason : null));
             }
             else if (Shown(slot, index != SpecialSlot, facilities) is { } built)
                 yield return (number, index != SpecialSlot ? new(built.Key, CityFacilityMenu.Original)
-                    : slot.Operated == month && month != 0 ? new(built.Key, CityFacilityMenu.OperateDisabled, OperatedReason)
+                    : slot.Operated == month && month != 0
+                    ? new(built.Key, CityFacilityMenu.OperateDisabled, OperatedReason)
                     : new(built.Key, CityFacilityMenu.Operate, describe?.Invoke(built)));
         }
     }
 
     // 카드의 지금 시설 단계(공사 중이면 짓는 단계, 아니면 완공 단계). 기존 시설 Lv.1 처럼 표에 없는 단계는 null.
-    public static TechniqueFacility? Shown(ConstructionSlot slot, bool existing, IReadOnlyList<TechniqueFacility> facilities) =>
+    public static TechniqueFacility? Shown(ConstructionSlot slot, bool existing,
+        IReadOnlyList<TechniqueFacility> facilities) =>
         slot.Line is not { } line
             ? null
             : facilities.FirstOrDefault(each => each.Existing == existing && each.Line == line &&

@@ -16,6 +16,7 @@ internal static class CampaignTiesChecks
     {
         var campaign = new CampaignRecord { Attacker = 3, Defender = 4, Start = 100 };
         byte cell = CampaignTies.Hold(campaign, Key, before, 6)!.Value;
+
         for (int passed = 1; passed < 6; ++passed)
         {
             if (CampaignTies.Hold(campaign, Key, cell, 6 - passed + 1) is not { } held)
@@ -23,6 +24,7 @@ internal static class CampaignTiesChecks
                 CampaignTies.Release(campaign, Key, cell);
                 return (cell, passed);
             }
+
             cell = held;
             CampaignTies.PassMonth(campaign);
             cell = (byte)Math.Max(0, cell - 1);
@@ -30,6 +32,7 @@ internal static class CampaignTiesChecks
             if (passed == changeMonth)
                 cell = change;
         }
+
         cell = CampaignTies.Release(campaign, Key, cell) ?? cell;
         Expect(campaign.SavedAlliances.Count == 0 && campaign.HeldAlliances.Count == 0, "끝난 전역에 동맹 기록이 남음");
         return (cell, 0);
@@ -51,12 +54,17 @@ internal static class CampaignTiesChecks
         HashSet<byte> alive = [3, 4, 5, 6, 7, 8];
         var ours = CampaignTies.OldCoalitions(old, 4, alive, f => f is 3 or 5 or 6 or 7 ? (3, 4) : (0, 0));
         Expect(ours.Count == 4 && ours[3].SequenceEqual([0, 0, 0]) && ours[5].SequenceEqual([5, 8, 6]) &&
-               ours[6].SequenceEqual([5, 8, 6]) && ours[7].SequenceEqual([0, 0, 0]), "예전 연합을 남은 달까지 되돌려야 한다");
+               ours[6].SequenceEqual([5, 8, 6]) && ours[7].SequenceEqual([0, 0, 0]),
+               "예전 연합을 남은 달까지 되돌려야 한다");
+
         var changed = CampaignTies.OldCoalitions(old, 4, alive, f => f is 5 or 6 ? (6, 4) : (3, 4));
-        Expect(changed.Count == 2 && !changed.ContainsKey(5) && !changed.ContainsKey(6), "원작이 바꾼 연합은 건드리면 안 된다");
+        Expect(changed.Count == 2 && !changed.ContainsKey(5) && !changed.ContainsKey(6),
+            "원작이 바꾼 연합은 건드리면 안 된다");
         var dead = CampaignTies.OldCoalitions(old, 4, new HashSet<byte> { 3, 4, 5, 6, 7 }, _ => (3, 4));
         Expect(dead.Values.All(v => v[0] == 0), "표적이 망한 연합은 되살리면 안 된다");
-        Expect(CampaignTies.OldCoalitions(old, 10, alive, _ => (3, 4)).Values.All(v => v[0] == 0), "기간이 지난 연합은 되살리면 안 된다");
+        Expect(CampaignTies.OldCoalitions(old, 10, alive, _ => (3, 4)).Values.All(v => v[0] == 0),
+            "기간이 지난 연합은 되살리면 안 된다");
+
         return 11;
     }
 }

@@ -33,6 +33,7 @@ int main() {
   scenario_tab_bridge();
   mod_state_and_order();
   code_watch();
+
   std::puts("mod manager checks passed");
   return 0;
 }

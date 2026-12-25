@@ -36,13 +36,15 @@ internal static class SchemeResearchChecks
 
         // 목표 지정: 목표치는 지정한 순간의 도시 수로 굳는다. 같은 목표를 다시 지정해도 점수와 목표치가 남는다.
         var small = Target(empty, cities: 2);
-        Expect(small.Projects.Single() is { Goal: 240, Points: 0, Target: "test" }, "지정한 목표가 저장되지 않았습니다.");
+        Expect(small.Projects.Single() is { Goal: 240, Points: 0, Target: "test" },
+            "지정한 목표가 저장되지 않았습니다.");
         Expect(Target(small, cities: 10).Projects.Single().Goal == 240, "도시가 늘자 굳은 목표치가 바뀌었습니다.");
         Expect(Target(small, target: "other").Projects.Single() is { Target: "other", Points: 0 },
             "목표를 바꿨는데 새 목표로 시작하지 않았습니다.");
         Expect(SchemeResearch.SetTarget(small, Force, City, ResearchTrack.Scheme, null, 0, 0).Projects.Count == 0,
             "목표를 비웠는데 연구가 남았습니다.");
-        Expect(Target(small, track: ResearchTrack.Guard).Projects.Count == 2, "갈래가 다른 연구를 함께 둘 수 없습니다.");
+        Expect(Target(small, track: ResearchTrack.Guard).Projects.Count == 2,
+            "갈래가 다른 연구를 함께 둘 수 없습니다.");
         checks += 5;
 
         // 지원 조건
@@ -53,18 +55,22 @@ internal static class SchemeResearchChecks
             "기술 1999에서 지원할 수 있습니다.");
         Expect(SchemeResearch.CheckApply(set, Force, City, ResearchTrack.Scheme, 100, 2000) is null,
             "기술 2000에서 지원할 수 없습니다.");
+
         var oneApplied = SchemeResearch.Apply(set, Force, City, ResearchTrack.Scheme, 100);
         Expect(SchemeResearch.CheckApply(oneApplied, Force, City, ResearchTrack.Scheme, 100, 2000) is not null,
             "같은 장수가 두 번 지원할 수 있습니다.");
         var twoApplied = SchemeResearch.Apply(oneApplied, Force, City, ResearchTrack.Scheme, 101);
         Expect(SchemeResearch.CheckApply(twoApplied, Force, City, ResearchTrack.Scheme, 102, 2000) is not null,
             "셋째 장수가 지원할 수 있습니다.");
-        Expect(SchemeResearch.CheckApply(twoApplied, Force, City, ResearchTrack.Scheme, 102, 2000, player: 102) is null &&
-               SchemeResearch.CheckApply(SchemeResearch.Apply(twoApplied, Force, City, ResearchTrack.Scheme, 102), Force,
+        Expect(SchemeResearch.CheckApply(twoApplied, Force, City, ResearchTrack.Scheme, 102, 2000,
+            player: 102) is null &&
+               SchemeResearch.CheckApply(SchemeResearch.Apply(twoApplied, Force, City, ResearchTrack.Scheme,
+                   102), Force,
                    City, ResearchTrack.Scheme, 103, 2000, player: 102) is not null &&
                SchemeResearch.CheckApply(oneApplied, Force, City, ResearchTrack.Scheme, 103, 2000, player: 100) is null,
             "플레이어가 정원에 막히거나, 플레이어가 다른 장수의 정원을 차지했습니다.");
         ++checks;
+
         var both = Target(twoApplied, track: ResearchTrack.Guard);
         Expect(SchemeResearch.CheckApply(both, Force, City, ResearchTrack.Guard, 100, 2000) is not null,
             "한 장수가 두 연구에 지원할 수 있습니다.");
@@ -83,6 +89,7 @@ internal static class SchemeResearchChecks
             101 => new Researcher(101, 80, true),
             _ => null,
         };
+
         var month1 = SchemeResearch.Advance(twoApplied, Lookup);
         Expect(month1.State.Projects.Single() is { Points: 176, Officers.Length: 2 } && month1.Completed.Count == 0,
             "한 달 진척이 두 사람의 기여 합과 다르거나 분기 중에 지원이 비었습니다.");
@@ -92,7 +99,9 @@ internal static class SchemeResearchChecks
             "새 분기에 지원이 비지 않았거나 같은 분기에 다시 비웠습니다.");
         Expect(SchemeResearch.Advance(nextPeriod, Lookup).State.Projects.Single().Points == 176,
             "지원한 사람이 없는데 진척이 쌓였습니다.");
-        var alone = SchemeResearch.Advance(SchemeResearch.Apply(nextPeriod, Force, City, ResearchTrack.Scheme, 100), Lookup);
+
+        var alone = SchemeResearch.Advance(SchemeResearch.Apply(nextPeriod, Force, City, ResearchTrack.Scheme,
+            100), Lookup);
         Expect(alone.State is { Period: 5 } && alone.State.Projects.Single().Points == 256,
             "한 명만 지원한 달의 진척이 틀리거나 분기 표시가 사라졌습니다.");
         var gone = SchemeResearch.Advance(SchemeResearch.Apply(set, Force, City, ResearchTrack.Scheme, 999), Lookup);
@@ -107,14 +116,17 @@ internal static class SchemeResearchChecks
                SchemeResearch.ExecutionRecord(new Researcher(100, 1, false)) == 1,
             "한 번 실행의 임무실적이 초안과 다르거나 0 이 됩니다.");
         ++checks;
-        Expect(SchemeResearch.Execute(twoApplied, new Researcher(101, 80, true), linked: true).Projects.Single().Points ==
+        Expect(SchemeResearch.Execute(twoApplied, new Researcher(101, 80, true),
+            linked: true).Projects.Single().Points ==
                96 / 3 + 96 / 3 / 2,
             "연계가 터진 실행에 절반이 더 붙지 않았습니다.");
         ++checks;
+
         var executed = SchemeResearch.Execute(twoApplied, new Researcher(101, 80, true));
         Expect(executed.Projects.Single().Points == 96 / 3 && executed.Projects.Single().Officers.Length == 2 &&
                ReferenceEquals(SchemeResearch.Execute(twoApplied, new Researcher(102, 90, false)), twoApplied) &&
-               SchemeResearch.ProjectOf(twoApplied, 100)?.Target == "test" && SchemeResearch.ProjectOf(twoApplied, 102) is null,
+               SchemeResearch.ProjectOf(twoApplied, 100)?.Target == "test" &&
+               SchemeResearch.ProjectOf(twoApplied, 102) is null,
             "직접 실행의 점수가 틀리거나 지원하지 않은 장수가 점수를 올렸습니다.");
         ++checks;
 
@@ -122,6 +134,7 @@ internal static class SchemeResearchChecks
         var state = twoApplied;
         IReadOnlyList<ResearchProject> completed = [];
         int months = 0;
+
         while (completed.Count == 0 && months < 10)
         {
             var result = SchemeResearch.Advance(state, Lookup);
@@ -129,12 +142,14 @@ internal static class SchemeResearchChecks
             state = result.State;
             ++months;
         }
+
         Expect(months == 3 && completed.Single().Target == "test", "480점 연구가 석 달에 끝나지 않았습니다.");
         Expect(state.Projects.Count == 0, "끝난 연구가 목록에 남았습니다.");
         checks += 2;
 
         // 달성예측
-        Expect(SchemeResearch.Forecast(month1.State.Projects.Single(), [new(100, 80, false), new(101, 80, true)]) == 352,
+        Expect(SchemeResearch.Forecast(month1.State.Projects.Single(),
+            [new(100, 80, false), new(101, 80, true)]) == 352,
             "달성예측이 지금 점수에 기여를 더한 값이 아닙니다.");
         Expect(SchemeResearch.PeriodForecast(month1.State.Projects.Single(),
                    [new(100, 80, false), new(101, 80, true)]) == 176 + 3 * 176,
@@ -163,9 +178,11 @@ internal static class SchemeResearchChecks
                SchemeResearch.SetTarget(preparing, Force, City, ResearchTrack.Scheme, "test", 3, 10).Projects.Single()
                    is { Prepare: false, Goal: 480 },
             "준비 목표가 연구 목표와 구별되지 않습니다.");
+
         var stocked = SchemeWorkshop.AddStock(learned, Force, "test", 2);
         Expect(SchemeWorkshop.StockOf(stocked, Force, "test") == 1 &&
-               ReferenceEquals(SchemeWorkshop.AddStock(SchemeWorkshop.AddStock(stocked, Force, "test", 2), Force, "test", 2),
+               ReferenceEquals(SchemeWorkshop.AddStock(SchemeWorkshop.AddStock(stocked, Force, "test", 2),
+                   Force, "test", 2),
                    SchemeWorkshop.AddStock(stocked, Force, "test", 2)) is false &&
                SchemeWorkshop.StockOf(SchemeWorkshop.AddStock(SchemeWorkshop.AddStock(stocked, Force, "test", 2), Force,
                    "test", 2), Force, "test") == 2,
@@ -178,7 +195,8 @@ internal static class SchemeResearchChecks
             "태수가 고를 목표의 차례가 틀립니다.");
         var opened = SchemeResearch.Execute(twoApplied, new Researcher(101, 80, true)).Projects.Single();
         var openedState = new ResearchState([opened]);
-        var turned = SchemeResearch.Retarget(openedState, Force, City, ResearchTrack.Scheme, "other", 1, 10, true, opened);
+        var turned = SchemeResearch.Retarget(openedState, Force, City, ResearchTrack.Scheme, "other", 1, 10,
+            true, opened);
         Expect(turned.Projects.Single() is { Target: "other", Prepare: true, Points: 0, Goal: 160 } changed &&
                changed.Officers.SequenceEqual(opened.Officers) &&
                SchemeResearch.Retarget(turned, Force, City, ResearchTrack.Scheme, opened.Target, 3, 10, opened.Prepare,
@@ -190,31 +208,36 @@ internal static class SchemeResearchChecks
 
         // 준비 갈래가 생기기 전의 저장: 비책·방책 연구 갈래의 준비 목표는 준비 갈래로 옮긴다.
         var old = new ResearchState([new(Force, City, ResearchTrack.Scheme, "a", 160, 10, [], true),
-            new(Force, City, ResearchTrack.Guard, "b", 160, 0, [], true), new(Force, City, ResearchTrack.Scheme, "c", 480, 0, [])]);
+            new(Force, City, ResearchTrack.Guard, "b", 160, 0, [], true),
+            new(Force, City, ResearchTrack.Scheme, "c", 480, 0, [])]);
         var migrated = ResearchTracks.Migrated(old);
         Expect(migrated.Projects.Select(project => project.Track).SequenceEqual(
                    [ResearchTrack.SchemeStock, ResearchTrack.GuardStock, ResearchTrack.Scheme]) &&
                migrated.Projects[0].Points == 10 && ReferenceEquals(ResearchTracks.Migrated(migrated), migrated) &&
-               ResearchTrack.GuardStock.Base() == ResearchTrack.Guard && ResearchTrack.Scheme.Stock() == ResearchTrack.SchemeStock,
+               ResearchTrack.GuardStock.Base() == ResearchTrack.Guard &&
+               ResearchTrack.Scheme.Stock() == ResearchTrack.SchemeStock,
             "옛 저장의 준비 목표를 준비 갈래로 옮기지 못했습니다.");
         ++checks;
 
         // 저장 왕복
         var json = JsonSerializer.Serialize(twoApplied);
         var loaded = JsonSerializer.Deserialize<ResearchState>(json)!;
-        Expect(loaded.Projects.Single() is { Target: "test", Goal: 480, Officers.Length: 2 }, "저장 왕복에서 연구가 바뀌었습니다.");
+        Expect(loaded.Projects.Single() is { Target: "test", Goal: 480, Officers.Length: 2 },
+            "저장 왕복에서 연구가 바뀌었습니다.");
         ++checks;
 
         var bookResearch = new ResearchState([
             new(Force, City, ResearchTrack.Technique, "기법 개방서", 1000, 990, [101]),
             new(Force, 11, ResearchTrack.Technique, "기법 개방서", 1000, 990, [102])])
         { Techniques = new() { [Force] = new(990, 2) } };
+
         var credited = SchemeResearch.Execute(bookResearch, new(101, 90, false));
         Expect(credited.Techniques[Force] == new TechniqueStock(20, 3) &&
             credited.Projects.All(p => p.Points == 20), "공방 개방서 발급과 도시 간 잔여 점수 공유 실패");
         var monthly = SchemeResearch.Advance(credited, id => id == 102 ? new Researcher(id, 80, false) : null);
         Expect(monthly.Completed.Count == 0 && monthly.State.Techniques[Force] == new TechniqueStock(100, 3) &&
             monthly.State.Projects.All(p => p.Points == 100), "월간 기법 점수 중복 정산");
+
         var savedBooks = JsonSerializer.Deserialize<ResearchState>(
             JsonSerializer.Serialize(SchemeResearch.StartPeriod(monthly.State, 4)))!;
         Expect(savedBooks.Techniques[Force] == new TechniqueStock(100, 3), "분기 변경 후 개방서 저장 실패");
@@ -223,6 +246,7 @@ internal static class SchemeResearchChecks
             ReferenceEquals(first, SchemeResearch.UnlockTechnique(first, Force, "first", [])) &&
             ReferenceEquals(first, SchemeResearch.UnlockTechnique(first, Force, "last", ["first", "second"])),
             "중복 개방 또는 선행 기법 미충족 상태에서 개방서 소비");
+
         var next = SchemeResearch.UnlockTechnique(first, Force, "second", ["first"]);
         var retained = JsonSerializer.Deserialize<ResearchState>(JsonSerializer.Serialize(
             SchemeResearch.Advance(next, _ => null).State))!;
@@ -236,6 +260,7 @@ internal static class SchemeResearchChecks
         Expect(issued.Techniques[Force] is { Points: 70, Books: 1 } &&
             spent.Techniques[Force] is { Points: 70, Books: 0 } &&
             spent.Projects.All(project => project.Points == 70), "월말 첫 개방서 발급·사용 뒤 잔여 점수 오류");
+
         return checks + 6;
     }
 }

@@ -44,11 +44,13 @@ public sealed partial class TitleMod
 
     // 세력 기록: +0x1D8 관작 기록(+8 번호), +0x149+상대 번호 동맹 표. 장수 +0x18 이 세력.
     private const int ForceRankOffset = 0x1D8, ForceAllianceOffset = 0x149;
+
     private void RegisterCampaign()
     {
         World.MonthChanged += AdvanceCampaigns;
         World.PlayerReady += ShowCampaignNotices;
         campaignMenu = AddMenu(MenuSurface.CouncilCampaign, "전역", OpenCampaignDeclare, templateId: 0, insertAfter: 0);
+
         // 선포는 야간이다(12-09). 낮 정규 평정에서는 흐리게 두고, 야간 평정실이 열릴 때만 푼다(LockNightCouncilMenus).
         SetMenuDisabled(campaignMenu, true, CampaignDayReason);
     }
@@ -83,6 +85,7 @@ public sealed partial class TitleMod
         var map = ReadCampaignMap();
         int now = MonthIndex(month.Current);
         ReleaseOldCoalitions(state, now - 1);
+
         // 밤을 건너뛰어 지난달 출진을 못 넣었으면 지금 넣는다. 원본 행군 줄은 다음 개인·달력 경계에서 돈다.
         if (state.SortieMonth < now - 1 && state.Active.Count > 0)
             QueueCampaignSorties(state, map, now - 1);
@@ -95,32 +98,39 @@ public sealed partial class TitleMod
                 EndCampaign(state, campaign, now, won);
                 continue;
             }
+
             // 원작 달 처리가 곧 1 을 줄인다. 하나 더 적어야 마지막 달까지 동맹이 이어진다.
             KeepCampaignAlliances(campaign, CampaignMonths - (now - campaign.Start) + 1);
             CampaignTies.PassMonth(campaign);
         }
+
         // 밤을 건너뛰어 지난달 인공지능 선포를 못 굴렸으면 지금 굴린다.
         if (state.DeclareMonth < now - 1)
             RollAiCampaigns(state, map, now - 1);
         SaveCampaigns(state);
     }
 
-    private sealed record CampaignCity(ushort Id, byte Force, byte Region, long Troops, ulong Corps, IReadOnlyList<ushort> Links);
+    private sealed record CampaignCity(ushort Id, byte Force, byte Region, long Troops, ulong Corps,
+        IReadOnlyList<ushort> Links);
 
     private List<CampaignCity> ReadCampaignMap()
     {
         List<CampaignCity> cities = [];
         for (ushort id = 1; id <= World.MaxCityId; ++id)
         {
-            if (World.TryGetCity(id) is not { } city || city.GetComponent<CityComponent>() is not { IsBound: true } data)
+            if (World.TryGetCity(id) is not { } city ||
+                city.GetComponent<CityComponent>() is not { IsBound: true } data)
                 continue;
+
             var affiliation = city.GetComponent<CityAffiliationComponent>()!.Read();
             if (affiliation.ForceId is not { } force)
                 continue;
+
             var handle = World.City(id);
             cities.Add(new(id, force, CampaignRegionOf(id), handle.Troops,
                 affiliation.DistrictNumber ?? 0, handle.AdjacentCityIds));
         }
+
         return cities;
     }
 
@@ -129,15 +139,20 @@ public sealed partial class TitleMod
     {
         for (ushort id = 1; id <= World.MaxCityId; ++id)
         {
-            if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read() is not { } a || a.ForceId != force ||
+            if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read() is not { } a ||
+                a.ForceId != force ||
                 a.LordId is not { } lord)
                 continue;
+
             nint root = ReadPointer(GameCode.ModuleBase + GameRootPointer);
             nint officer = root == 0 ? 0 : ReadPointer(root + OfficerTableOffset + lord * 8);
             nint record = officer == 0 ? 0 : ReadPointer(officer + OfficerForceOffset);
-            return record != 0 && BitConverter.ToInt64(GameCode.Read(record, sizeof(long))) == GameCode.ModuleBase + ForceVtable
+
+            return record != 0 &&
+                BitConverter.ToInt64(GameCode.Read(record, sizeof(long))) == GameCode.ModuleBase + ForceVtable
                 ? record : 0;
         }
+
         return 0;
     }
 
@@ -148,9 +163,11 @@ public sealed partial class TitleMod
     {
         if (map.Where(c => c.Force == force).Select(c => c.Corps).Distinct().Count() < CampaignMinCorps)
             return false;
+
         nint record = ForceRecord(force);
         nint rank = record == 0 ? 0 : ReadPointer(record + ForceRankOffset);
         int id = rank == 0 ? 0 : BitConverter.ToUInt16(GameCode.Read(rank + 8, sizeof(ushort)));
+
         return id is >= 1 and <= CampaignLowestRank;
     }
 
@@ -178,11 +195,13 @@ public sealed partial class TitleMod
                 continue;
             if (BestCampaignTarget(state, map, attacker) is not { } target)
                 continue;
+
             StartCampaign(state, map, attacker, target.Defender, target.Region, now);
         }
     }
 
-    private void StartCampaign(CampaignState state, List<CampaignCity> map, byte attacker, byte defender, byte region, int now,
+    private void StartCampaign(CampaignState state, List<CampaignCity> map, byte attacker, byte defender,
+        byte region, int now,
         IReadOnlySet<byte>? attackerAccepted = null)
     {
         var campaign = new CampaignRecord { Attacker = attacker, Defender = defender, Region = region, Start = now };
@@ -199,25 +218,31 @@ public sealed partial class TitleMod
         (byte, byte)? best = null;
         double bestRatio = 0;
         var byId = map.ToDictionary(c => c.Id);
+
         foreach (var region in map.Where(c => c.Force == attacker).GroupBy(c => c.Region))
         {
             if (region.Count() < 2 || state.Active.Any(c => c.Region == region.Key))
                 continue;
             var fronts = region.SelectMany(c => c.Links)
-                .Where(id => byId.TryGetValue(id, out var other) && other.Region == region.Key && other.Force != attacker &&
+                .Where(id => byId.TryGetValue(id, out var other) && other.Region == region.Key &&
+                    other.Force != attacker &&
                              !World.City(id).AlliedWith(region.First().Id))
                 .Select(id => byId[id].Force).Distinct();
+
             foreach (byte defender in fronts)
             {
                 if (CampaignOf(state, defender) is not null || !CampaignEligible(defender, map))
                     continue;
+
                 long own = region.Sum(c => c.Troops);
-                long theirs = Math.Max(1, map.Where(c => c.Region == region.Key && c.Force == defender).Sum(c => c.Troops));
+                long theirs =
+                    Math.Max(1, map.Where(c => c.Region == region.Key && c.Force == defender).Sum(c => c.Troops));
                 double ratio = (double)own / theirs;
                 if (own * 100 >= theirs * CampaignTroopRatio && ratio > bestRatio)
                     (best, bestRatio) = ((defender, region.Key), ratio);
             }
         }
+
         return best;
     }
 
@@ -233,7 +258,8 @@ public sealed partial class TitleMod
     private ushort? ForceLord(byte force)
     {
         for (ushort id = 1; id <= World.MaxCityId; ++id)
-            if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read() is { ForceId: { } f, LordId: { } lord } && f == force)
+            if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()
+                ?.Read() is { ForceId: { } f, LordId: { } lord } && f == force)
                 return lord;
         return null;
     }
@@ -243,8 +269,10 @@ public sealed partial class TitleMod
     {
         if ((envoy ?? ForceLord(proposer)) is not { } sender || ForceLord(target) is not { } lord)
             return false;
+
         bool accepted = Diplomacy.PredictAlliance(sender, lord);
-        ProbeSchemeBattle($"전역 동맹 제안: {ForceName(proposer)} → {ForceName(target)} {(accepted ? "수락" : "거절")}");
+        ProbeSchemeBattle(
+            $"전역 동맹 제안: {ForceName(proposer)} → {ForceName(target)} {(accepted ? "수락" : "거절")}");
         return accepted;
     }
 
@@ -261,28 +289,34 @@ public sealed partial class TitleMod
     {
         var anyCity = map.GroupBy(c => c.Force).ToDictionary(g => g.Key, g => g.First().Id);
         byte? player = PlayerForce();
+
         foreach (byte helper in CampaignCandidates(state, map, campaign))
         {
             // 이미 동맹인 세력은 제안 없이 그 편으로 참전한다. 원작 판정은 동맹을 또 맺자는 제안을 거절한다(12-10 사용자 지시).
-            bool alliedAttacker = CampaignAllied(campaign.Attacker, helper), alliedDefender = CampaignAllied(campaign.Defender, helper);
+            bool alliedAttacker = CampaignAllied(campaign.Attacker, helper),
+                alliedDefender = CampaignAllied(campaign.Defender, helper);
             // 플레이어 세력은 전역 대응 창에서 스스로 고른다(기존 동맹이면 그 편으로 바로 참전).
             if (helper == player && !alliedAttacker && !alliedDefender)
                 continue;
+
             bool toAttacker = alliedAttacker || (!alliedDefender && (attackerAccepted is null
                 ? CampaignProposalAccepted(campaign.Attacker, helper)
                 : attackerAccepted.Contains(helper)));
-            bool toDefender = alliedDefender || (!alliedAttacker && CampaignProposalAccepted(campaign.Defender, helper));
+            bool toDefender =
+                alliedDefender || (!alliedAttacker && CampaignProposalAccepted(campaign.Defender, helper));
             if (toAttacker && toDefender)
             {
                 var city = World.City(anyCity[helper]);
                 bool attacker = city.ForceFriendship(campaign.Attacker) >= city.ForceFriendship(campaign.Defender);
                 (toAttacker, toDefender) = (attacker, !attacker);
             }
+
             if (toAttacker)
                 campaign.AttackHelpers.Add(helper);
             else if (toDefender)
                 campaign.DefendHelpers.Add(helper);
         }
+
         KeepCampaignAlliances(campaign, CampaignMonths);
     }
 
@@ -302,6 +336,7 @@ public sealed partial class TitleMod
             nint record = ForceRecord(from);
             if (record == 0)
                 continue;
+
             nint cell = record + ForceAllianceOffset + to;
             int key = from << 8 | to;
             if (CampaignTies.Hold(campaign, key, GameCode.Read(cell, 1)[0], months) is not { } value)
@@ -310,6 +345,7 @@ public sealed partial class TitleMod
                 RemoveCampaignHelper(campaign, b);
                 return;
             }
+
             GameCode.Write(cell, [value]);
         }
     }
@@ -318,7 +354,8 @@ public sealed partial class TitleMod
     {
         nint record = ForceRecord((byte)(key >> 8));
         nint cell = record + ForceAllianceOffset + (key & 0xFF);
-        if (CampaignTies.Release(campaign, key, record == 0 ? (byte)0 : GameCode.Read(cell, 1)[0]) is { } value && record != 0)
+        if (CampaignTies.Release(campaign, key, record == 0 ? (byte)0 : GameCode.Read(cell, 1)[0]) is { } value &&
+            record != 0)
             GameCode.Write(cell, [value]);
     }
 
@@ -329,25 +366,31 @@ public sealed partial class TitleMod
         var old = state.Active.Where(c => c.SavedCoalitions.Count > 0).ToList();
         if (old.Count == 0)
             return false;
+
         nint root = ReadPointer(GameCode.ModuleBase + GameRootPointer);
         nint Record(int force) => root == 0 || force is < 1 or > 0x78 ? 0 : ReadPointer(root + 0x557390 + force * 8);
         int Id(nint at) => ReadPointer(at) is var record and not 0 ? GameCode.Read(record + 8, 1)[0] : 0;
         var alive = ReadCampaignMap().Select(c => c.Force).ToHashSet();
+
         foreach (var campaign in old)
         {
-            foreach (var (force, back) in CampaignTies.OldCoalitions(campaign, Math.Max(0, month - campaign.Start), alive,
+            foreach (var (force, back) in CampaignTies.OldCoalitions(campaign,
+                Math.Max(0, month - campaign.Start), alive,
                          f => Record(f) is var r and not 0 ? (Id(r + 0x1C8), Id(r + 0x1D0)) : (0, 0)))
             {
                 nint record = Record(force);
                 GameCode.Write(record + 0x1C8, BitConverter.GetBytes((long)Record(back[0])));
                 GameCode.Write(record + 0x1D0, BitConverter.GetBytes((long)Record(back[1])));
                 GameCode.Write(record + 0x1C2, [(byte)back[2]]);
-                ProbeSchemeBattle($"예전 전역 연합 정리: {ForceName(force)} → 맹주 {back[0]} 표적 {back[1]} 남은 달 {back[2]}");
+                ProbeSchemeBattle(
+                    $"예전 전역 연합 정리: {ForceName(force)} → 맹주 {back[0]} 표적 {back[1]} 남은 달 {back[2]}");
             }
+
             campaign.SavedCoalitions.Clear();
             // 연합 대신 동맹으로 묶는다(공격 편은 연합 칸만 있었다).
             KeepCampaignAlliances(campaign, Math.Max(1, CampaignMonths - (month - campaign.Start)));
         }
+
         return true;
     }
 
@@ -361,6 +404,7 @@ public sealed partial class TitleMod
                 state.PendingResults.Add(new(attack == attackerWon, hero.Id));
             }
         }
+
         foreach (int key in campaign.SavedAlliances.Keys.ToList())
             ReleaseCampaignAlliance(campaign, key);
         state.Active.Remove(campaign);
@@ -376,8 +420,11 @@ public sealed partial class TitleMod
     {
         string helpers = string.Join(" ", new[]
         {
-            campaign.AttackHelpers.Count > 0 ? $"{string.Join(", ", campaign.AttackHelpers.Select(ForceName))}이(가) 공격 쪽 원군으로," : "",
-            campaign.DefendHelpers.Count > 0 ? $"{string.Join(", ", campaign.DefendHelpers.Select(ForceName))}이(가) 방어 쪽 원군으로 섰습니다." : "",
+            campaign.AttackHelpers.Count > 0
+                ? $"{string.Join(", ", campaign.AttackHelpers.Select(ForceName))}이(가) 공격 쪽 원군으로," : "",
+            campaign.DefendHelpers.Count > 0
+                ? $"{string.Join(", ", campaign.DefendHelpers.Select(ForceName))}이(가) 방어 쪽 원군으로 섰습니다."
+                : "",
         }.Where(s => s.Length > 0));
         return $"큰일입니다! {ForceName(campaign.Attacker)}이(가) {RegionName(campaign.Region)}에서 {ForceName(campaign.Defender)}에게 전역을 선포했습니다. {helpers}".TrimEnd();
     }
@@ -395,6 +442,7 @@ public sealed partial class TitleMod
     {
         if (World.SessionId == 0 || World.PlayerReadyPlace != PlayerReadyPlace.City || resultQueue.Count > 0)
             return;
+
         var state = LoadCampaigns();
         if (World.Date is { } today && ReleaseOldCoalitions(state, MonthIndex(today)))
             SaveCampaigns(state);
@@ -404,10 +452,13 @@ public sealed partial class TitleMod
             state.PendingResults.RemoveAt(0);
             SaveCampaigns(state);
             PlayCampaignResults([result]);
+
             return;
         }
+
         if (state.PendingNotices.Count == 0 && state.PendingCampMaps.Count == 0)
             return;
+
         var notices = state.PendingNotices.ToList();
         var camps = new Queue<CampaignRecord>(state.PendingCampMaps);
         state.PendingNotices.Clear();
@@ -415,6 +466,7 @@ public sealed partial class TitleMod
         SaveCampaigns(state);
         foreach (var notice in notices)
             EventEffects.Say(World, MessengerOfficer, notice);
+
         // 전역 연출부터 마지막 진영 지도까지 원작 도시 사건이 끼어들지 못하게 한다(12-12 사용자 지시).
         if (camps.Count > 0)
             World.HoldCityEvents(true);
@@ -430,6 +482,7 @@ public sealed partial class TitleMod
             World.HoldCityEvents(false);
             return;
         }
+
         void Step(System.Action action) => Guard("전역 알림", () =>
         {
             try { action(); }
@@ -443,7 +496,8 @@ public sealed partial class TitleMod
         void After() => Step(() =>
         {
             EventEffects.Say(World, MessengerOfficer, CampaignAnnouncement(campaign));
-            OpenCampaignResponse(campaign, () => ShowCampaignCamps(LiveCampaign(campaign) ?? campaign, overCouncilMenu: false, Next));
+            OpenCampaignResponse(campaign,
+                () => ShowCampaignCamps(LiveCampaign(campaign) ?? campaign, overCouncilMenu: false, Next));
         });
         Step(() =>
         {
@@ -479,6 +533,7 @@ public sealed partial class TitleMod
         string Names(IEnumerable<byte> forces) => string.Join(", ", forces.Select(ForceName));
         string text = $"{RegionName(campaign.Region)} 전역\n공격 편: {Names(attack)}\n방어 편: {Names(defend)}" +
                       (neutral.Count > 0 ? $"\n중립: {Names(neutral)}" : "");
+
         // 원작 지도는 지금 고른 도시 주인의 시점으로 범례(동맹·표적·연합)를 칠한다(12-10 확인). 처음 고르는 도시는
         // 목록 순서와 상관없이 지도가 정한다(형초에서는 양양). 플레이어 도시를 누르면 플레이어 시점이 된다.
         var region = map.Where(c => c.Region == campaign.Region).Select(c => c.Id).ToArray();
@@ -487,6 +542,7 @@ public sealed partial class TitleMod
             World.ShowCityMap(region, overCouncilMenu);
             done?.Invoke();
         }
+
         if (!World.Notify(text, Map))
             Map();
     }
@@ -496,11 +552,13 @@ public sealed partial class TitleMod
     {
         if (!IsCityNight() || World.Date is not { } date)
             return;
+
         var state = LoadCampaigns();
         int now = MonthIndex(date);
         bool declare = state.DeclareMonth < now;
         if (declare)
             RollAiCampaigns(state, ReadCampaignMap(), now);
+
         if (state.Active.Count == 0 || state.SortieMonth >= now)
         {
             if (declare)
@@ -508,10 +566,13 @@ public sealed partial class TitleMod
                 SaveCampaigns(state);
                 RequestCampaignNotices();
             }
+
             return;
         }
+
         QueueCampaignSorties(state, ReadCampaignMap(), now);
         SaveCampaigns(state);
+
         // 넣은 행군은 다음 경계에서 돈다. 곧바로 경계를 불러 플레이어가 고르는 다음 일(야간 평정 등)과 겹치지 않게 한다.
         World.RequestPlayerReady();
     }
@@ -526,6 +587,7 @@ public sealed partial class TitleMod
         byte? player = PlayerForce();
         var byId = map.ToDictionary(c => c.Id);
         var used = new HashSet<ushort>();
+
         foreach (var campaign in state.Active)
         {
             var attackers = campaign.AttackHelpers.Append(campaign.Attacker).ToHashSet();
@@ -537,12 +599,14 @@ public sealed partial class TitleMod
                 QueueSideSorties(campaign, map, byId, [campaign.Attacker], defenders, player, used);
                 continue;
             }
+
             QueueSideSorties(campaign, map, byId, attackers, defenders, player, used);
             QueueSideSorties(campaign, map, byId, defenders, attackers, player, used);
         }
     }
 
-    private void QueueSideSorties(CampaignRecord campaign, List<CampaignCity> map, Dictionary<ushort, CampaignCity> byId,
+    private void QueueSideSorties(CampaignRecord campaign, List<CampaignCity> map,
+        Dictionary<ushort, CampaignCity> byId,
         HashSet<byte> side, HashSet<byte> enemy, byte? player, HashSet<ushort> used)
     {
         foreach (var source in map.Where(c => side.Contains(c.Force) && c.Force != player && !used.Contains(c.Id)))
@@ -552,9 +616,11 @@ public sealed partial class TitleMod
                 .MinBy(t => t!.Troops);
             if (target is null || source.Troops * 10 < target.Troops * 12)
                 continue;
+
             try
             {
-                World.GetCity(source.Id)!.GetComponent<CityAiComponent>()!.RequestCampaignMarch(World.GetCity(target.Id)!);
+                World.GetCity(source.Id)!.GetComponent<CityAiComponent>()!.RequestCampaignMarch(
+                    World.GetCity(target.Id)!);
                 used.Add(source.Id);
                 ProbeSchemeBattle($"전역 출진: {ForceName(source.Force)} 도시 {source.Id} → {target.Id}");
             }
@@ -572,6 +638,7 @@ public sealed partial class TitleMod
             return false;
         if (CampaignOf(LoadCampaigns(), force) is not { } campaign)
             return false;
+
         var map = ReadCampaignMap();
         var here = map.FirstOrDefault(c => c.Id == city);
         return here is not null && (here.Region == campaign.Region ||

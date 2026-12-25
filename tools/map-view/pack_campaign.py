@@ -17,6 +17,7 @@ def pack_map(src, dst):
         raise ValueError("5판 지도가 필요합니다")
     struct.pack_into("<I", header, 4, 6)
     dst.write(header)
+
     for _ in range(count):
         desc = src.read(24)
         w, h, levels, fmt, _ = struct.unpack("<4IQ", desc)
@@ -24,6 +25,7 @@ def pack_map(src, dst):
             raise ValueError("지원하지 않는 지도 그림입니다")
         dst.write(desc)
         copy_bytes(src, dst, byte_count(w, h, levels, fmt))
+
     copy_bytes(src, dst, materials * 64 + draws * 72)
     if os.fstat(src.fileno()).st_size - src.tell() != nv * 32 + ni * 4 + instances * 48:
         raise ValueError("지도 형상 자료 크기가 일치하지 않습니다")
@@ -38,6 +40,7 @@ def pack_map(src, dst):
         packed["normal"][:, :3] = np.rint(normals * 127)
         packed["uv"] = vertices[:, 6:]
         packed.tofile(dst)
+
     copy_bytes(src, dst, ni * 4 + instances * 48)
 
 
@@ -48,12 +51,14 @@ def pack_foliage(src, dst, work, tool):
     dst.write(struct.pack("<8s3I", b"S8LEAF02", materials, bases, count))
     copy_bytes(src, dst, materials * 68 + bases * 12)
     textures = []
+
     for _ in range(count):
         w, h, levels = struct.unpack("<3I", src.read(12))
         if w % 4 or h % 4 or not (0 < w <= 16384 and 0 < h <= 16384 and 1 <= levels <= 15):
             raise ValueError("수풀 그림 크기가 잘못되었습니다")
         textures.append((w, h, levels, src.tell()))
         src.seek(byte_count(w, h, levels, RGBA8), 1)
+
     if src.tell() != os.fstat(src.fileno()).st_size:
         raise ValueError("수풀 그림 크기가 일치하지 않습니다")
     encode(src, textures, set(), work, tool)
@@ -64,6 +69,7 @@ def pack_foliage(src, dst, work, tool):
                     or struct.unpack_from("<I", desc, 28)[0] != levels
                     or struct.unpack_from("<I", desc, 128)[0] != BC7):
                 raise ValueError(f"수풀 그림 {i}의 압축 형식이 잘못되었습니다")
+
             dst.write(struct.pack("<3I", w, h, levels))
             copy_bytes(image, dst, byte_count(w, h, levels, BC7))
             if image.read(1):
@@ -76,6 +82,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+
     with tempfile.TemporaryDirectory(dir=args.output) as folder:
         temp = Path(folder)
         with args.campaign.open("rb") as source, (temp / "campaign.s8map").open("wb") as target:

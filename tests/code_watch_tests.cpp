@@ -45,9 +45,11 @@ void code_watch() {
   auto *stub = page(0x1000, at(game) + size);
   auto *other = page(0x1000), *own = page(0x1000);
   const ModuleRange image{at(game), at(game) + size, L"game.exe", false, false};
+
   const std::vector<ModuleRange> modules{image,
                                          {at(other), at(other) + 0x1000, L"other.dll", false, false},
                                          {at(own), at(own) + 0x1000, L"own.dll", false, true}};
+
   const std::vector<std::uintptr_t> starts{at(game) + 0x100, at(game) + 0x200};
 
   CodeWatch untouched;
@@ -60,6 +62,7 @@ void code_watch() {
   jump_far(stub, other + 0x40);
   jump_near(game + 0x1234, stub);
   jump_near(game + 0x4321, stub + 0x800); // leads nowhere: the middle of some instruction
+
   CodeWatch watch;
   watch.take_baseline(at(game), size);
   auto changes = watch.scan(image, modules, starts);
@@ -73,6 +76,7 @@ void code_watch() {
   jump_near(game + 0x200, stub + 0x100);
   std::memset(stub + 0x200, 0x50, 0x20);
   stub[0x220] = 0x48, stub[0x221] = 0xB8; // mov rax, other+0x80
+
   const auto *callback = other + 0x80;
   std::memcpy(stub + 0x222, &callback, 8);
   jump_near(game + 0x5003, stub + 0x200);
@@ -105,6 +109,7 @@ void code_watch() {
   jump_near(lone, game + 0x8005);
   jump_near(game + 0x8000, lone);
   assert(watch.scan(image, modules, starts)[6].owner.empty());
+
   std::memcpy(other + 0x200, &lone, 8);
   assert(watch.scan(image, modules, starts)[6].owner == L"other.dll");
 

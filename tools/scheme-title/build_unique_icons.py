@@ -18,13 +18,16 @@ def main() -> None:
     unique, assets = map(Path, sys.argv[1:3])
     template = (assets / "lineage-ceremony-rim.g1t").read_bytes()
     table = json.loads((assets / "unique-facilities.json").read_text(encoding="utf-8"))
+
     for facility in table["facilities"]:
         folder, name, key = unique / facility["folder"], facility["name"], facility["key"]
         build(loader(folder, f"{name}-"), assets / "city-icons" / key)
         box = composite(folder, name, "normal").getbbox()
+
         for state, suffix in (("normal", "normal"), ("hi", "hover")):
             picture = square(composite(folder, name, state), box)
             (assets / f"technique-facility-{key}-{suffix}.g1t").write_bytes(g1t(picture, template))
+
         print("만듦:", key)
 
 

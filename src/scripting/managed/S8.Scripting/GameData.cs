@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 namespace S8.Scripting;
 
 public readonly record struct PersonalityEffect(ushort Id, ushort Value, ushort Parameter);
+
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct PersonalityRecord
 {

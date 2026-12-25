@@ -28,16 +28,19 @@ public static class ChronicleDialogue
         h.AsSpan(20, 37).Fill(2);
         h[57] = 4;
         h[58] = h[59] = 255;
+
         return h;
     }
 
     public static ChronicleDialogueRow[] Read(ReadOnlySpan<byte> resource)
     {
         if (resource.Length < Header) throw new InvalidDataException("Missing XL header.");
+
         int count = BinaryPrimitives.ReadUInt16LittleEndian(resource[8..]);
         if (resource.Length != Header + count * Stride || resource.Length > ushort.MaxValue ||
             !resource[..Header].SequenceEqual(HeaderFor(count)))
             throw new InvalidDataException("Unsupported XL layout.");
+
         var result = new ChronicleDialogueRow[count];
         for (int i = 0; i < count; ++i)
         {
@@ -50,6 +53,7 @@ public static class ChronicleDialogue
             result[i] = new(w[0], new(w[1],w[2]), new(w[3],w[4]), new(w[5],w[6]), w[7], w[8], w[9], w[10],
                 Commands(11,5), w[21..25], Commands(25,6), BinaryPrimitives.ReadUInt32LittleEndian(row[74..]));
         }
+
         return result;
     }
 
@@ -60,19 +64,37 @@ public static class ChronicleDialogue
         using var stream = new MemoryStream(Header + rows.Count * Stride);
         using var writer = new BinaryWriter(stream);
         writer.Write(header);
+
         foreach (var row in rows)
         {
             if (row.Commands.Length != 5 || row.Inserts.Length != 4 || row.ExtraCommands.Length != 6)
-                throw new ArgumentException("XL rows require five commands, four inserts and six extra command pairs.", nameof(rows));
+                throw new ArgumentException("XL rows require five commands, four inserts and six extra command pairs.",
+                    nameof(rows));
+
             writer.Write(row.Place);
-            foreach (var actor in new[] {row.Left, row.Center, row.Right}) { writer.Write(actor.Id); writer.Write(actor.Flag); }
-            writer.Write(row.SpeakingSide); writer.Write(row.Speaker); writer.Write(row.Message); writer.Write(row.Face);
-            void Put(ChronicleCommand cmd) { writer.Write(cmd.Kind); writer.Write(cmd.Argument); }
+            foreach (var actor in new[] {row.Left, row.Center, row.Right})
+            {
+                writer.Write(actor.Id);
+                writer.Write(actor.Flag);
+            }
+
+            writer.Write(row.SpeakingSide);
+            writer.Write(row.Speaker);
+            writer.Write(row.Message);
+            writer.Write(row.Face);
+
+            void Put(ChronicleCommand cmd)
+            {
+                writer.Write(cmd.Kind);
+                writer.Write(cmd.Argument);
+            }
+
             foreach (var cmd in row.Commands) Put(cmd);
             foreach (var insert in row.Inserts) writer.Write(insert);
             foreach (var cmd in row.ExtraCommands) Put(cmd);
             writer.Write(row.Tail);
         }
+
         return stream.ToArray();
     }
 }
@@ -82,10 +104,12 @@ public sealed class SceneActor
     private SceneActor(ushort id) => Id = id;
     internal ushort Id { get; }
     public EventTalkLine Center(string text) => EventTalkLine.Center(Id, text);
+
     public static SceneActor Empty { get; } = new(0);
     public static SceneActor Protagonist { get; } = new(EventTalk.Protagonist);
     public static SceneActor CivilOfficer { get; } = new(5014);
     public static SceneActor Soldier { get; } = new(5017);
     public static SceneActor SimaHui { get; } = new(5005);
+
     public static SceneActor FromOfficer(OfficerComponent officer) => new(officer.Id);
 }

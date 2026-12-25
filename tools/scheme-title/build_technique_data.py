@@ -53,10 +53,12 @@ def convert(effect, value, key):
         return [("gold", round(-value / 2))] if value < 0 else []
     if e == "province_public_order_technologies":
         return [("publicOrder", 1)]
+
     if e in ("force_all_campaign_recruitment_cost_all", "province_mustering_speed", "replenishment_technologies",
              "unit_rank_new_recruits_peasants", "progression_limit_army", "province_population_attraction_technologies",
              "retinue_deployment_limit_per_turn"):
         return [("troops", 3)]
+
     if e == "force_retinue_upkeep":
         return [("grainUpkeep", -4)]
     if e.startswith("deployables"):
@@ -134,6 +136,7 @@ for record in records:
         raw = []
         for item in original[key].get("originalEffects", []):
             raw += convert(item["effect"], item["value"], key)
+
     merged = {}
     for item in raw:
         kind, value = item[0], item[1]
@@ -142,6 +145,7 @@ for record in records:
         if kind == "publicOrder":
             value = 1
         merged[(kind, troop, side)] = merged.get((kind, troop, side), 0) + value
+
     effects = []
     for (kind, troop, side), value in merged.items():
         if value == 0:
@@ -149,6 +153,7 @@ for record in records:
         if kind == "publicOrder":
             effects.append({"kind": kind, "amount": min(value, 2)})
             continue
+
         effect = {"kind": kind, "percent": value}
         if troop != "all":
             effect["troop"] = troop if kind != "research" else None
@@ -157,6 +162,7 @@ for record in records:
         if side != "any":
             effect["side"] = side
         effects.append({k: v for k, v in effect.items() if v is not None})
+
     if key in soldier_types:
         effects.append({"kind": "soldierType", "amount": soldier_types[key]})
     if not effects:
@@ -169,8 +175,10 @@ for record in records:
 # 계통 세력에서는 replaces(계통의 대표 기법) 노드가 이 기법으로 바뀐다. 원소 계통은 대표 기법이 없어 「지역 징병」 자리를 쓴다.
 # art 는 기법 화면 그림 폴더(build_unique_nodes.py 가 reform-bloom/unique/<art> 에 만든다).
 unique = {
-    "s8_unique_tuntian": {"name": "둔전제", "lineage": "cao", "replaces": "3k_main_tech_wood_tier3_agricultural_garrisons",
-                          "art": "tuntian", "effects": [{"kind": "grain", "percent": 5}, {"kind": "soldierType", "amount": 22}],
+    "s8_unique_tuntian": {"name": "둔전제", "lineage": "cao",
+        "replaces": "3k_main_tech_wood_tier3_agricultural_garrisons",
+                          "art": "tuntian", "effects": [{"kind": "grain", "percent": 5},
+                              {"kind": "soldierType", "amount": 22}],
                           "description": "병사가 둔전을 일구어 스스로 먹을 것을 마련한다. 도시의 군량 수입이 늘어난다. "
                                          "청주 황건의 항복병으로 '청주병'을 편제할 수 있다."},
     "s8_unique_mobilization": {"name": "동원술", "lineage": "yuan", "replaces": "3k_main_tech_fire_tier2_regional_levy",
@@ -179,7 +187,8 @@ unique = {
                                            {"kind": "soldierType", "amount": 25}],
                                "description": "호족과 명문의 연줄로 장정을 모은다. 도시의 정기 병력 수입이 늘어난다. "
                                               "큰 극을 든 '대극사'와 북방의 '오환돌기'를 편제할 수 있다."},
-    "s8_unique_fierce_charge": {"name": "맹습돌격", "lineage": "liang", "replaces": "3k_main_tech_fire_tier3_barded_mounts",
+    "s8_unique_fierce_charge": {"name": "맹습돌격", "lineage": "liang",
+        "replaces": "3k_main_tech_fire_tier3_barded_mounts",
                                 "art": "shock-charge",
                                 "effects": [{"kind": "attack", "percent": 5, "troop": "cavalry", "tactics": [4, 7]},
                                             # 모드가 넓힌 병종 표의 21번(hid.dll 없이 쓴다).
@@ -187,12 +196,15 @@ unique = {
                                 "description": "서량 기병의 거친 돌격을 다듬는다. 기병이 맹돌과 돌격 전법을 쓸 때 공격치가 오른다. "
                                                "서량의 '서량철기'를 편제할 수 있다."},
     # 한실부흥: 명분은 분기마다 쌓이고, 명분 20마다 비책 준비 점수가 1%씩(최대 5%) 준다(TechniqueBonus 상수).
-    "s8_unique_han_restoration": {"name": "한실부흥", "lineage": "liu", "replaces": "3k_main_tech_earth_tier3_mandate_of_heaven",
+    "s8_unique_han_restoration": {"name": "한실부흥", "lineage": "liu",
+        "replaces": "3k_main_tech_earth_tier3_mandate_of_heaven",
                                   "art": "han-restoration",
-                                  "effects": [{"kind": "mandate", "percent": -5}, {"kind": "soldierType", "amount": 26}],
+                                  "effects": [{"kind": "mandate", "percent": -5},
+                                      {"kind": "soldierType", "amount": 26}],
                                   "description": "한 황실을 다시 일으킨다는 대의로 사람을 모은다. 분기마다 세력 명분이 쌓이고, "
                                                  "명분이 높을수록 비책 준비가 빨라진다. 연발 쇠뇌를 든 '원융노병'을 편제할 수 있다."},
-    "s8_unique_private_army": {"name": "사병운용", "lineage": "sun", "replaces": "3k_main_tech_fire_tier3_hereditary_buqu",
+    "s8_unique_private_army": {"name": "사병운용", "lineage": "sun",
+        "replaces": "3k_main_tech_fire_tier3_hereditary_buqu",
                                "art": "private-army",
                                "effects": [{"kind": "privateShare", "percent": 10, "amount": 70},
                                            {"kind": "soldierType", "amount": 24}],
@@ -227,20 +239,26 @@ soldiers = json.loads((assets / "technique-balance.json").read_text(encoding="ut
 for technique in techniques.values():
     if technique.get("art") and technique.get("description", "").endswith("편제할 수 있다."):
         technique["description"] = technique["description"].rsplit(". ", 1)[0] + "."
+
 (assets / "technique-balance.json").write_text(
-    json.dumps({"limits": limits, "techniques": techniques, "soldierTypes": soldiers}, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    json.dumps({"limits": limits, "techniques": techniques, "soldierTypes": soldiers}, ensure_ascii=False,
+        indent=2) + "\n", encoding="utf8")
 
 # --- 시나리오 시작 기법 ---
 WEI = ["wood", "fire", "metal", "earth", "water"]
 preferences = {
-    **{n: (WEI, "3k_main_tech_wood_tier3_agricultural_garrisons") for n in ("조조", "조비", "조예", "조방", "조모", "조환")},
-    **{n: (["earth", "water", "fire", "wood", "metal"], "3k_main_tech_earth_tier3_mandate_of_heaven") for n in ("유비", "유선")},
+    **{n: (WEI, "3k_main_tech_wood_tier3_agricultural_garrisons")
+        for n in ("조조", "조비", "조예", "조방", "조모", "조환")},
+    **{n: (["earth", "water", "fire", "wood", "metal"], "3k_main_tech_earth_tier3_mandate_of_heaven")
+        for n in ("유비", "유선")},
     **{n: (["fire", "water", "metal", "wood", "earth"], "3k_main_tech_fire_tier3_hereditary_buqu")
        for n in ("손견", "손책", "손권", "손량", "손휴", "손호")},
     **{n: (["earth", "fire", "wood", "metal", "water"], None) for n in ("원소", "원상", "원담")},
     "원술": (["metal", "earth", "fire", "water", "wood"], None),
-    **{n: (["fire", "earth", "metal", "wood", "water"], "3k_main_tech_fire_tier3_barded_mounts") for n in ("동탁", "이각")},
-    **{n: (["fire", "wood", "metal", "earth", "water"], "3k_main_tech_fire_tier3_barded_mounts") for n in ("마등", "마초", "한수")},
+    **{n: (["fire", "earth", "metal", "wood", "water"], "3k_main_tech_fire_tier3_barded_mounts")
+        for n in ("동탁", "이각")},
+    **{n: (["fire", "wood", "metal", "earth", "water"], "3k_main_tech_fire_tier3_barded_mounts")
+        for n in ("마등", "마초", "한수")},
     **{n: (["fire", "wood", "earth", "metal", "water"], "3k_main_tech_fire_tier2_shock_warfare")
        for n in ("공손찬", "공손도", "공손강", "공손공", "공손연")},
     "유표": (["water", "wood", "earth", "metal", "fire"], None),
@@ -251,6 +269,7 @@ preferences = {
     "맹획": (["fire", "wood", "earth", "metal", "water"], None),
     "하진": (["earth", "fire", "metal", "wood", "water"], None),
 }
+
 # 세력 고유 기법의 계통 표식(기획서 6.3): 시나리오 군주로 정하고, 같은 세력의 군주가 바뀌어도 잇는다.
 LINEAGE = {
     **{n: "cao" for n in ("조조", "조비", "조예", "조방", "조모", "조환")},
@@ -279,6 +298,7 @@ def chain(target, opened):
         for required in requires[key]:
             visit(required)
         out.append(key)
+
     visit(target)
     return out
 
@@ -290,15 +310,18 @@ def pick(lord_name, lord_id, count):
         path = chain(signature, set(opened))
         if len(path) <= count:
             opened += path
+
     while len(opened) < count:
         ready = [k for k in requires if k not in opened and all(r in opened for r in requires[k])]
         if not ready:
             break
         ready.sort(key=lambda k: (tier(k), order.index(element(k)) if element(k) in order else 9, k))
         best_rank = min(order.index(element(k)) for k in ready)
+
         # 같은 단계라면 좋아하는 계열을 먼저, 그래도 두 단계 넘게 깊어지면 얕은 기법을 먼저.
         ready.sort(key=lambda k: (order.index(element(k)) + 2 * tier(k), k))
         opened.append(ready[0])
+
     return opened
 
 
@@ -309,6 +332,7 @@ for line in Path(sys.argv[1]).read_text(encoding="utf8").splitlines():
     entry = json.loads(line)
     number = entry["scenario"]
     year, month = number // 1000, number % 100
+
     # 가상 시나리오(제목 화면 목록 끝의 번호들). 264110 은 실제 시나리오(종회·등애)다.
     virtual = number in (184101, 184201, 184301, 184401, 208101, 192107, 219207, 198101)
     forces = {}
@@ -323,6 +347,7 @@ for line in Path(sys.argv[1]).read_text(encoding="utf8").splitlines():
         forces[str(ruler["id"])] = {"lord": ruler["name"], "opened": pick(ruler["name"], ruler["id"], count)}
         if ruler["name"] in LINEAGE:
             forces[str(ruler["id"])]["lineage"] = LINEAGE[ruler["name"]]
+
     scenarios[str(number)] = {"name": f"{year}년 {month}월" + (" (가상)" if virtual else ""), "forces": forces}
 
 (assets / "technique-start.json").write_text(

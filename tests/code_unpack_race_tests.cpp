@@ -24,6 +24,7 @@ int run(unsigned char* page, bool check_lock) {
             YieldProcessor();
         for (int i = 0; i < 50; ++i)
             s8::pungun::cities::write_code(address + 1, CHANGED, sizeof(CHANGED));
+
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -41,6 +42,7 @@ int round(bool check_lock, int delay) {
     });
     int result = run(page, check_lock);
     shell.join();
+
     MEMORY_BASIC_INFORMATION info{};
     VirtualQuery(page, &info, sizeof(info));
     if (result == 0 && info.Protect != PAGE_EXECUTE_READ)
@@ -48,6 +50,7 @@ int round(bool check_lock, int delay) {
     if (result == 0 && std::memcmp(page + 1, CHANGED, sizeof(CHANGED)) != 0)
         result = 3;
     VirtualFree(page, 0, MEM_RELEASE);
+
     return result;
 }
 } // namespace
@@ -58,9 +61,11 @@ int main() {
         for (int i = 0; i < ROUNDS; ++i)
             ++counts[check_lock][round(check_lock != 0, i * 10)];
     for (int i = 0; i < 2; ++i)
-        std::printf("%s: 정상 %d, 접근 위반 %d, 실행 불가로 남음 %d, 안 바뀜 %d\n", i ? "잠금까지 확인" : "바이트만 확인",
+        std::printf("%s: 정상 %d, 접근 위반 %d, 실행 불가로 남음 %d, 안 바뀜 %d\n",
+            i ? "잠금까지 확인" : "바이트만 확인",
                     counts[i][0], counts[i][1], counts[i][2], counts[i][3]);
     if (counts[0][0] == ROUNDS)
         std::puts("이번에는 바이트만 볼 때의 문제가 재현되지 않았습니다(시간에 따라 다름).");
+
     return counts[1][0] == ROUNDS ? 0 : 1;
 }

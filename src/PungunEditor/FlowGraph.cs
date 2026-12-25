@@ -15,34 +15,42 @@ enum UnitKind {
     CityValue,FacilityValue,SiteValue,PositionValue,TroopValue,TerrainValue,WeatherValue,Decimal,Toggle,
     NumberToBool,BoolToNumber,Floor,Ceiling,Round,NumberToText,OfficerValue
 }
+
 record UnitSpec(string Group,string Name,string Inputs,string Outputs,string Expression=""){
     public override string ToString()=>Group+"    "+Name;
 }
+
 sealed record FlowUnit(int Id,UnitKind Kind,int X,int Y,int A=0,int B=0){
     public int Mask {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public decimal Real {get;init;}
     [JsonIgnore] public bool Constant=>Kind is UnitKind.Number or UnitKind.Decimal or UnitKind.OfficerValue;
+
     public string ValueText(int pin)=>Kind==UnitKind.Decimal?
         Real.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture):
         ValueAt(pin).ToString(System.Globalization.CultureInfo.InvariantCulture);
     public bool Checked(int i)=>(Mask&(1<<i))!=0;
     [JsonIgnore] public UnitKind[]? Choices=>FlowGraph.QueryFields(Kind);
+
     [JsonIgnore] public bool Changes=>Kind is UnitKind.ChangeOfficer or UnitKind.ChangeCity;
     public ImmutableDictionary<int,int> Values {get;init;}=ImmutableDictionary<int,int>.Empty;
     public int ValueAt(int pin)=>Changes?Values.GetValueOrDefault(pin):pin==0?A:B;
     public FlowUnit WithValue(int pin,int value)=>Changes?this with{Values=Values.SetItem(pin,value)}:
         pin==0?this with{A=value}:this with{B=value};
-    public bool HasPin(bool output,int pin)=>Choices==null||(Changes?output||pin==0||Checked(pin-1):!output||Checked(pin));
+    public bool HasPin(bool output,int pin)=>
+        Choices==null||(Changes?output||pin==0||Checked(pin-1):!output||Checked(pin));
+
     public string FieldName(int i){
         string name=FlowGraph.Library[Choices![i]].Name;
         return Changes?name.Replace("도시 ","").Replace(" 지정",""):name;
     }
+
     public string InputLabel(int i){
         if(Constant)return Spec.Name;
         if(Spec.Inputs[i]=='f')return "실행";
         if(Spec.Inputs[i]=='s')return "대사";
         if(Changes)return FieldName(i-1);
         if(Choices!=null)return FlowGraph.InputName(Kind);
+
         return Kind switch{
             UnitKind.DistrictSentiment=>i==0?"도시":"시설",
             UnitKind.InspectionCost=>i==0?"무장 번호":"견문 장소",
@@ -68,11 +76,14 @@ sealed record FlowUnit(int Id,UnitKind Kind,int X,int Y,int A=0,int B=0){
             _=>Spec.Name
         };
     }
+
     public string? Line {get;init;}
     public string? Caption {get;init;}
     [JsonIgnore] public UnitSpec Spec=>FlowGraph.Library[Kind];
 }
+
 sealed record Wire(int From,int Output,int To,int Input);
+
 sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
 {
     // f = 실행, n = 숫자, b = 논리, s = 문자열. 식은 정의된 항목만 사용한다.
@@ -150,6 +161,7 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
         [UnitKind.Or]=new("논리","하나라도 충족","bb","b","{0} or {1}"),
         [UnitKind.Not]=new("논리","반대","b","b","not {0}")
     };
+
     public static string Explain(UnitKind kind)=>kind switch{
         UnitKind.Event=>"효과를 호출할 시점과 계산 항목을 선택합니다.",
         UnitKind.Branch=>"조건이 맞으면 참, 맞지 않으면 거짓으로 실행합니다. 거짓을 비우면 효과가 없습니다.",
@@ -184,7 +196,8 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
         UnitKind.Defending=>"수비 측으로 참전한 부대이면 참입니다.",
         UnitKind.Number=>"직접 입력한 고정 숫자를 출력합니다.",
         UnitKind.Decimal=>"소수점 셋째 자리까지 입력합니다. 게임에 반영되는 최종 수치는 내림합니다.",
-        UnitKind.OfficerValue=>"초상화와 이름으로 고른 무장의 번호를 출력합니다. 무장 번호와 비교하거나 무장 조회에 연결하세요.",
+        UnitKind.OfficerValue=>
+            "초상화와 이름으로 고른 무장의 번호를 출력합니다. 무장 번호와 비교하거나 무장 조회에 연결하세요.",
         UnitKind.CityValue=>"고른 도시의 번호를 출력합니다. 도시 조회에 연결하거나 도시 번호와 비교하세요.",
         UnitKind.FacilityValue=>"고른 시설의 번호를 출력합니다. 시설 민심에 연결하세요.",
         UnitKind.SiteValue=>"고른 견문 장소의 번호를 출력합니다. 견문 비용에 연결하거나 견문 번호와 비교하세요.",
@@ -223,27 +236,39 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
         UnitKind.And=>"두 조건이 모두 참일 때만 참입니다.",
         UnitKind.Or=>"두 조건 중 하나라도 참이면 참입니다.",
         UnitKind.Not=>"참을 거짓으로, 거짓을 참으로 바꿉니다.",
-        UnitKind.ChangeOfficer or UnitKind.ChangeCity=>"월 변경 때 체크한 항목만 지정합니다. 왼쪽에 숫자를 연결하거나 칸을 눌러 값을 입력하세요.",
-        UnitKind.OtherOfficer=>"상대 부대의 대장, 부장1, 부장2 중 한 명을 고르고 조회할 항목을 체크하세요. 해당 무장이 없으면 0을 반환합니다.",
-        _ when Queries.ContainsKey(kind)=>InputName(kind) is {Length:>0} label?$"{label}를 입력하고 노드에서 조회할 항목을 체크하세요. 순번은 1부터 시작합니다.":"노드에서 조회할 항목을 체크하세요. 선택한 항목마다 출력 단자가 생깁니다.",
+        UnitKind.ChangeOfficer or UnitKind.ChangeCity=>
+            "월 변경 때 체크한 항목만 지정합니다. 왼쪽에 숫자를 연결하거나 칸을 눌러 값을 입력하세요.",
+        UnitKind.OtherOfficer=>
+            "상대 부대의 대장, 부장1, 부장2 중 한 명을 고르고 조회할 항목을 체크하세요. 해당 무장이 없으면 0을 반환합니다.",
+        _ when Queries.ContainsKey(kind)=>
+            InputName(kind) is {Length:>0} label
+            ?$"{label}를 입력하고 노드에서 조회할 항목을 체크하세요. 순번은 1부터 시작합니다."
+            :"노드에서 조회할 항목을 체크하세요. 선택한 항목마다 출력 단자가 생깁니다.",
         _=>Fields[kind].Help
     };
+
     public FlowUnit Get(int id)=>Units.First(n=>n.Id==id);
     public FlowGraph Copy()=>new([..Units],[..Wires]);
+
     public int Add(UnitKind kind,int x,int y,int a=0,int b=0){
         int id=Units.Count==0?1:Units.Max(n=>n.Id)+1;
-        Units.Add(new(id,kind,x,y,a,b));return id;
+        Units.Add(new(id,kind,x,y,a,b));
+        return id;
     }
+
     public void Validate(){
         if(Units.Count is <1 or >128||Units.Select(n=>n.Id).Distinct().Count()!=Units.Count||
            Units.Count(n=>n.Kind==UnitKind.Event)!=1||
            Units.Any(n=>n.Id<=0||!Library.ContainsKey(n.Kind)||Math.Abs((long)n.X)>100000||Math.Abs((long)n.Y)>100000||
-             n.Kind==UnitKind.Event&&(uint)n.A>=Moments.Length||n.Choices is {} choices&&(uint)n.Mask>>choices.Length!=0))
+             n.Kind==UnitKind.Event&&(uint)n.A>=Moments.Length||
+             n.Choices is {} choices&&(uint)n.Mask>>choices.Length!=0))
             throw new InvalidDataException("노드 종류, 위치 또는 시작점이 잘못되었습니다.");
         if(Units.Any(n=>Math.Abs(n.Real)>1000000||decimal.Round(n.Real,3)!=n.Real))
             throw new InvalidDataException("소수 상수는 -1000000부터 1000000까지, 소수점 셋째 자리까지 입력하세요.");
+
         HashSet<(int,int)> occupied=[],flow=[];
         var degrees=Units.ToDictionary(u=>u.Id,_=>0);
+
         foreach(var w in Wires){
             if(!degrees.ContainsKey(w.From)||!degrees.ContainsKey(w.To)||
                (uint)w.Output>=Get(w.From).Spec.Outputs.Length||(uint)w.Input>=Get(w.To).Spec.Inputs.Length||
@@ -253,35 +278,46 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
                 throw new InvalidDataException("같은 종류의 출력과 입력을 연결하세요.");
             degrees[w.To]++;
         }
+
         var queue=new Queue<int>(degrees.Where(p=>p.Value==0).Select(p=>p.Key));
         while(queue.TryDequeue(out int id))
             foreach(var edge in Wires.Where(w=>w.From==id))
                 if(--degrees[edge.To]==0)queue.Enqueue(edge.To);
-        if(degrees.Values.Any(d=>d!=0))throw new InvalidDataException("자기 자신으로 돌아오는 연결은 사용할 수 없습니다.");
+        if(degrees.Values.Any(d=>d!=0))
+            throw new InvalidDataException("자기 자신으로 돌아오는 연결은 사용할 수 없습니다.");
     }
+
     public void Connect(Wire wire){
         var next=Copy();
         next.Wires.RemoveAll(w=>w.To==wire.To&&w.Input==wire.Input||
             w.From==wire.From&&w.Output==wire.Output&&Get(w.From).Spec.Outputs[w.Output]=='f');
-        next.Wires.Add(wire);next.Validate();
-        Wires.Clear();Wires.AddRange(next.Wires);
+        next.Wires.Add(wire);
+        next.Validate();
+        Wires.Clear();
+        Wires.AddRange(next.Wires);
     }
+
     public static FlowGraph From(EffectGraph? old){
         if(old?.Flow is {} saved)return saved.Copy().UpgradeQueries();
+
         FlowGraph g=new([],[]);
         int start=g.Add(UnitKind.Event,0,0,old?.Trigger??0);
         if(old==null){
             g.Wires.Add(new(start,0,g.Add(UnitKind.Return,360,0),0));
             return g;
         }
+
         int previous=start,x=224;
         foreach(var step in old.Steps){
             int branch=g.Add(UnitKind.Branch,x+218,0);
             g.Wires.Add(new(previous,0,branch,0));
             previous=branch;
-            int source=g.Add(step.Kind switch{3 or 4=>UnitKind.Defending,2 or 5=>UnitKind.Soldiers,_=>UnitKind.Morale},x-224,184);
+            int source=g.Add(step.Kind switch{3 or 4=>UnitKind.Defending,2 or 5=>UnitKind.Soldiers,
+                _=>UnitKind.Morale},x-224,184);
+
             if(step.Kind!=3){
-                int check=g.Add(step.Kind switch{4=>UnitKind.Not,1 or 2=>UnitKind.AtMost,_=>UnitKind.AtLeast},x,150,0,step.Threshold);
+                int check=g.Add(step.Kind switch{4=>UnitKind.Not,1 or 2=>UnitKind.AtMost,_=>UnitKind.AtLeast},x,150,0,
+                    step.Threshold);
                 if(step.Kind==2){
                     int max=g.Add(UnitKind.Capacity,x-224,480);
                     int percentage=g.Add(UnitKind.Multiply,x,480,0,step.Threshold);
@@ -289,30 +325,41 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
                     g.Wires.AddRange([new(max,0,percentage,0),new(percentage,0,check,1),new(source,0,scale,0)]);
                     source=scale;
                 }
-                g.Wires.Add(new(source,0,check,0));source=check;
+
+                g.Wires.Add(new(source,0,check,0));
+                source=check;
             }
-            g.Wires.Add(new(source,0,branch,1));x+=454;
+
+            g.Wires.Add(new(source,0,branch,1));
+            x+=454;
         }
+
         int end=g.Add(UnitKind.Return,x+20,-45),value=g.Add(UnitKind.Value,x-224,184);
         if(old?.Result is >0){
             int op=g.Add(old.Result==1?UnitKind.Subtract:UnitKind.Percent,x-224,320);
             if(old.Result!=1)g.Wires.Add(new(g.Add(old.Result==2?UnitKind.Amount:UnitKind.Capacity,x-245,480),0,op,0));
-            g.Wires.Add(new(value,0,op,1));value=op;
+            g.Wires.Add(new(value,0,op,1));
+            value=op;
         }
+
         g.Wires.AddRange([new(previous,0,end,0),new(value,0,end,1)]);
         return g.UpgradeQueries();
     }
+
     public bool Available(UnitKind kind){
         if(Queries.TryGetValue(kind,out var options))return options.Any(Available);
         var moment=Current;
+
         return kind switch{
                 UnitKind.CityName=>moment.Handler is "month_changed" or "city_income" or "scheme",
                 UnitKind.Officer=>!moment.Turn,
                 UnitKind.Amount=>moment.Mode!=Result.Line,
-                UnitKind.Morale or UnitKind.Soldiers or UnitKind.Capacity or UnitKind.Defending=>moment.Battle||moment.Turn,
+                UnitKind.Morale or UnitKind.Soldiers or UnitKind.Capacity or UnitKind.Defending=>
+                    moment.Battle||moment.Turn,
                 UnitKind.Param or UnitKind.IsTroop or UnitKind.IsTerrain or UnitKind.IsWeather or UnitKind.Troop or
                     UnitKind.Terrain or UnitKind.Weather or UnitKind.Allies or UnitKind.Enemies or
-                    UnitKind.PositionValue or UnitKind.TroopValue or UnitKind.TerrainValue or UnitKind.WeatherValue=>moment.Battle,
+                    UnitKind.PositionValue or UnitKind.TroopValue or UnitKind.TerrainValue or UnitKind.WeatherValue=>
+                    moment.Battle,
                 UnitKind.TextLiteral or UnitKind.NumberToText=>moment.Turn||Speech,
                 UnitKind.ShowLine or UnitKind.UnitMorale=>moment.Turn,
                 UnitKind.ReturnBool=>moment.Mode is Result.Allow or Result.Block or Result.Burn,
@@ -320,37 +367,53 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
                 _=>!Fields.TryGetValue(kind,out var field)||field.Available(moment)
             };
     }
+
     public string Compile(string id,string name,string? description=null){
         var start=Units.Single(n=>n.Kind==UnitKind.Event);
         var moment=Moments[start.A];
         var locals=new List<string>();
+
         foreach(var u in Units){
             if(u.Choices is {} fields)
                 for(int i=0;i<fields.Length;i++)
-                    if(u.Checked(i)&&!Available(fields[i]))throw new InvalidDataException($"{moment.Name} 시점에는 {u.Spec.Name}의 {u.FieldName(i)} 항목을 해제하세요.");
-            if(!Available(u.Kind))throw new InvalidDataException($"{moment.Name} 시점에는 {u.Spec.Group} · {u.Spec.Name} 노드를 사용할 수 없습니다.");
+                    if(u.Checked(i)&&!Available(fields[i]))
+                    throw new InvalidDataException(
+                        $"{moment.Name} 시점에는 {u.Spec.Name}의 {u.FieldName(i)} 항목을 해제하세요.");
+            if(!Available(u.Kind))
+                throw new InvalidDataException(
+                    $"{moment.Name} 시점에는 {u.Spec.Group} · {u.Spec.Name} 노드를 사용할 수 없습니다.");
         }
-        if(Units.Any(u=>u.Kind is UnitKind.OtherOfficer or UnitKind.OtherInfo||u.Spec.Group is "상대" or "상대 무장"))locals.Add("    local side = e.opponent or e.caster");
-        if(Units.Any(u=>u.Kind==UnitKind.FieldUnit||u.Spec.Group=="전장"))locals.Add("    local units = battle.units()");
+
+        if(Units.Any(u=>u.Kind is UnitKind.OtherOfficer or UnitKind.OtherInfo||u.Spec.Group is "상대" or "상대 무장"))
+            locals.Add("    local side = e.opponent or e.caster");
+        if(Units.Any(u=>u.Kind==UnitKind.FieldUnit||u.Spec.Group=="전장"))
+            locals.Add("    local units = battle.units()");
         HashSet<int> used=[start.Id];
         bool loops=Units.Any(n=>n.Kind is UnitKind.For or UnitKind.While or UnitKind.Repeat);
         if(loops)locals.Add("    local budget, iteration = 256, 0");
-        if(Units.Any(n=>n.Kind is UnitKind.Set or UnitKind.Accumulate or UnitKind.Read))locals.Add("    local total = 0");
+        if(Units.Any(n=>n.Kind is UnitKind.Set or UnitKind.Accumulate or UnitKind.Read))
+            locals.Add("    local total = 0");
+
         HashSet<string> dynamicValues=[],emitted=[];
         // 무장·도시 지정, 회복량, 월 변경은 정수가 아니면 게임에서 효과가 취소된다.
         bool fractional=Units.Any(n=>n.Kind==UnitKind.Decimal);
         string Whole(string value)=>fractional?$"math.floor({value})":value;
         static string Key(Wire w)=>$"v{w.From}_{w.Output}";
+
         string Input(FlowUnit node,int index){
             var wire=Wires.Find(w=>w.To==node.Id&&w.Input==index);
             if(wire==null){
-                if(node.Spec.Inputs[index]=='n')return node.ValueAt(index).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if(node.Spec.Inputs[index]=='n')
+                    return node.ValueAt(index).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 throw new InvalidDataException($"{node.Spec.Name}에 논리값을 연결하세요.");
             }
+
             var src=Get(wire.From);
             if(src.Kind==UnitKind.TextLiteral&&string.IsNullOrWhiteSpace(src.Line))
                 throw new InvalidDataException("문자열 노드에 대사를 입력하세요.");
-            if(src.Kind==UnitKind.Index&&!loops)throw new InvalidDataException("반복 순번을 사용하려면 반복 노드를 추가하세요.");
+            if(src.Kind==UnitKind.Index&&!loops)
+                throw new InvalidDataException("반복 순번을 사용하려면 반복 노드를 추가하세요.");
+
             used.Add(src.Id);
             string key=Key(wire);
             if(emitted.Add(key)){
@@ -362,81 +425,106 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
                     src.Kind==UnitKind.CityName?"e.city.name == \""+Quote(src.Line??"")+"\"":
                     src.Kind==UnitKind.Toggle?(src.A!=0?"true":"false"):
                     src.Constant?src.ValueText(0):
-                    string.Format(src.Spec.Expression,Enumerable.Range(0,src.Spec.Inputs.Length).Select(i=>(object)Input(src,i)).ToArray());
-                if(moment.Turn&&src.Kind is (UnitKind.Morale or UnitKind.Soldiers or UnitKind.Capacity or UnitKind.Defending))
+                    string.Format(src.Spec.Expression,
+                        Enumerable.Range(0,src.Spec.Inputs.Length).Select(i=>(object)Input(src,i)).ToArray());
+                if(moment.Turn&&
+                    src.Kind is (UnitKind.Morale or UnitKind.Soldiers or UnitKind.Capacity or UnitKind.Defending))
                     formula="unit."+formula[2..];
-                if(moment.Mode==Result.Line||(int)src.Kind>=100||src.Kind is UnitKind.Index or UnitKind.Read||Wires.Any(w=>w.To==src.Id&&dynamicValues.Contains(Key(w)))){
+                if(moment.Mode==Result.Line||(int)src.Kind>=100||src.Kind is UnitKind.Index or UnitKind.Read||
+                    Wires.Any(w=>w.To==src.Id&&dynamicValues.Contains(Key(w)))){
                     dynamicValues.Add(key);
                     locals.Add($"    local function {key}() return {formula} end");
                 }else locals.Add($"    local {key} = {formula}");
             }
+
             string value=dynamicValues.Contains(key)?key+"()":key;
-            bool whole=node.Spec.Inputs[index]=='n'&&((int)node.Kind>=100&&node.Kind<UnitKind.TextLiteral||node.Kind==UnitKind.UnitMorale);
+            bool whole=node.Spec.Inputs[index]=='n'&&
+                ((int)node.Kind>=100&&node.Kind<UnitKind.TextLiteral||node.Kind==UnitKind.UnitMorale);
             return whole?Whole(value):value;
         }
+
         string Route(int from,int output,string pad,int depth=0){
             var wire=Wires.Find(w=>w.From==from&&w.Output==output);
             if(wire==null){
                 if(output==1&&Get(from).Kind==UnitKind.Branch||depth>0&&Get(from).Spec.Outputs=="f")return "";
                 throw new InvalidDataException($"{Get(from).Spec.Name}의 실행 출력을 연결하세요.");
             }
-            var node=Get(wire.To);used.Add(node.Id);
+
+            var node=Get(wire.To);
+            used.Add(node.Id);
             if(node.Kind==UnitKind.Break){
                 if(depth==0)throw new InvalidDataException("반복 중단은 반복 본문 안에서만 사용하세요.");
                 return pad+"break\n";
             }
+
             int linePin=node.Spec.Inputs.IndexOf('s');
             string line=linePin>=0&&Wires.Any(w=>w.To==node.Id&&w.Input==linePin)?Input(node,linePin):
                 string.IsNullOrWhiteSpace(node.Line)?"nil":"\""+Quote(node.Line)+"\"";
             if(node.Kind==UnitKind.NoChange)return pad+"return nil\n";
+
             if(node.Kind==UnitKind.ShowLine){
                 if(line=="nil")throw new InvalidDataException("발동 대사를 입력하세요.");
                 return pad+"e:show("+line+")\n"+Route(node.Id,0,pad,depth);
             }
+
             if(node.Kind==UnitKind.Return&&moment.Mode==Result.Line){
                 if(Wires.Any(w=>w.To==node.Id&&w.Input==1)||node.B!=0)
-                    throw new InvalidDataException("이 시점은 숫자를 반환하지 않습니다. 실행 노드로 변경하고 반환 수치를 비우세요.");
+                    throw new InvalidDataException(
+                        "이 시점은 숫자를 반환하지 않습니다. 실행 노드로 변경하고 반환 수치를 비우세요.");
                 return pad+"return "+line+"\n";
             }
+
             if(node.Changes){
                 if(node.Mask==0)throw new InvalidDataException($"{node.Spec.Name}에서 변경할 항목을 체크하세요.");
+
                 var pins=Enumerable.Range(0,node.Choices!.Length).Where(node.Checked).ToArray();
                 var targets=pins.Select(i=>Library[node.Choices[i]].Expression);
                 var values=pins.Select(i=>Input(node,i+1));
+
                 return pad+string.Join(", ",targets)+" = "+string.Join(", ",values)+"\n"+Route(node.Id,0,pad,depth);
             }
+
             string val=Input(node,1);
             if(node.Kind==UnitKind.Return&&(moment.Mode==Result.Area||moment.Handler=="inspection_cost"))val=Whole(val);
             if(node.Kind==UnitKind.StartingUses)return pad+"return "+val+", true\n";
+
             if(node.Kind is UnitKind.Return or UnitKind.ReturnBool){
                 string speech=Speech&&line!="nil"?", "+line+
                     (string.IsNullOrWhiteSpace(node.Caption)?"":", \""+Quote(node.Caption)+"\""):"";
                 if(node.Kind==UnitKind.Return&&moment.Mode==Result.Block)
                     return pad+"if "+val+" == 0 then return nil end\n"+pad+"return false"+speech+"\n";
+
                 string result=node.Kind==UnitKind.ReturnBool?val:moment.Mode switch{
                     Result.Allow=>val+" ~= 0 or nil",
                     Result.Fire=>val+" ~= 0 and 'ignite' or nil",
                     Result.Area=>$"({{[1]='through_target',[2]='around_target',[3]='around_secondary'}})[{val}]",
                     _=>val
                 };
+
                 return pad+"return "+result+speech+"\n";
             }
+
             if(node.Kind==UnitKind.UnitMorale)
-                return pad+$"if units[{val}] then units[{val}]:add_morale({Input(node,2)}) end\n"+Route(node.Id,0,pad,depth);
+                return pad+$"if units[{val}] then units[{val}]:add_morale({Input(node,2)}) end\n"
+                +Route(node.Id,0,pad,depth);
             if(Fields.ContainsKey(node.Kind))
-                return pad+(LegacyFields.ContainsKey(node.Kind)?node.Spec.Expression+" = "+val:string.Format(node.Spec.Expression,val))+"\n"+Route(node.Id,0,pad,depth);
+                return pad+(LegacyFields.ContainsKey(node.Kind)?node.Spec.Expression+" = "+val
+                    :string.Format(node.Spec.Expression,val))+"\n"+Route(node.Id,0,pad,depth);
             if(node.Kind is UnitKind.Set or UnitKind.Accumulate)
                 return pad+"total = "+(node.Kind==UnitKind.Set?"":"total + ")+val+"\n"+Route(node.Id,0,pad,depth);
+
             if(node.Kind==UnitKind.Branch){
                 string yes=Route(node.Id,0,pad+"  ",depth),no=Route(node.Id,1,pad+"  ",depth);
                 return pad+"if "+val+" then\n"+yes+(no==""?"":pad+"else\n"+no)+pad+"end\n";
             }
+
             string index="i"+node.Id,outer="outer"+node.Id;
             string head=node.Kind switch{
                 UnitKind.For=>$"for {index} = 1, {val} do",
                 UnitKind.While=>$"while {val} do",
                 _=>"repeat"
             };
+
             string tail=node.Kind==UnitKind.Repeat?"until "+val:"end";
             string body=Route(node.Id,0,pad+"    ",depth+1);
             return pad+$"do\n{pad}  local {outer} = iteration\n{pad}  iteration = 0\n{pad}  {head}\n"+
@@ -444,9 +532,12 @@ sealed partial record FlowGraph(List<FlowUnit> Units,List<Wire> Wires)
                 pad+"    iteration = "+(node.Kind==UnitKind.For?index:"iteration + 1")+"\n"+
                 body+pad+"  "+tail+"\n"+pad+"  iteration = "+outer+"\n"+pad+"end\n"+Route(node.Id,1,pad,depth);
         }
+
         string route=Route(start.Id,0,"    ");
         if(used.Count!=Units.Count)throw new InvalidDataException("연결되지 않은 노드를 연결하거나 삭제하세요.");
-        static string Quote(string text)=>text.Replace("\\","\\\\").Replace("\"","\\\"").Replace("\r"," ").Replace("\n"," ");
+
+        static string Quote(string text)=>
+            text.Replace("\\","\\\\").Replace("\"","\\\"").Replace("\r"," ").Replace("\n"," ");
         string safe=Quote(name),desc=Quote(description??(Events[start.A]+" · "+name));
         return "effect \""+safe+"\" {\n  id = \""+id+"\",\n  description = \""+desc+"\",\n"+
             "  "+moment.Handler+" = function("+(moment.Turn?"unit":"officer")+", value, e)\n"+

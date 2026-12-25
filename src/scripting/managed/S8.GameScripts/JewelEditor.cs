@@ -87,12 +87,14 @@ public sealed partial class JewelEditorModule : IDisposable
         treeDialog = scene.Create("JewelTree");
         tree = treeDialog.GameObject.AddComponent<GemTreeComponent>();
         tree.Dialog = treeDialog;
+
         tree.NodeClicked = id =>
         {
             var definition = definitions.First(item => item.Id == id);
             SetOpened(definition, !IsOpened(definition));
             Refresh();
         };
+
         tree.PrimaryClicked = OpenForcedList;
         tree.SecondaryClicked = () =>
         {
@@ -104,9 +106,11 @@ public sealed partial class JewelEditorModule : IDisposable
 
             Refresh();
         };
+
         tree.BackRequested = () => treeDialog.Close(false);
         treeDialog.Resumed = Refresh;
-        treeDialog.Show(DialogKind.GemTree, "보주 편집", [new(0, "확인", "")], caption: "편집할 보주를 선택해 주십시오");
+        treeDialog.Show(DialogKind.GemTree, "보주 편집", [new(0, "확인", "")],
+            caption: "편집할 보주를 선택해 주십시오");
         Refresh();
     }
 
@@ -128,7 +132,8 @@ public sealed partial class JewelEditorModule : IDisposable
 
     private void Refresh()
     {
-        tree.SetNodes(definitions.Select(item => new TreeNode(item.Id, IsOpened(item) ? (byte)1 : (byte)0, 1)).ToArray());
+        tree.SetNodes(definitions.Select(item => new TreeNode(item.Id, IsOpened(item) ? (byte)1 : (byte)0, 1))
+            .ToArray());
         tree.SetFooter(0, "강제적용");
         tree.SetFooter(1);
         MenuExtensionComponent.SetWindowDirty(window,
@@ -152,6 +157,7 @@ public sealed partial class JewelEditorModule : IDisposable
 
             draft.Forced = selection;
         };
+
         dialog.Show(DialogKind.MultiSelect, "보주 강제적용",
             available.Select(item => new UiRow(item.Id, item.Name, $"보조계통 강제적용 · ID {item.Id}")).ToArray(),
             caption: "강제적용할 보주를 선택해 주십시오",

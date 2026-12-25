@@ -15,6 +15,7 @@ struct NightWorkDecide {
   int shown_frames = 0; // 창이 뜬(하위 2) 뒤 지난 틀
   std::vector<std::pair<std::byte *, std::uint16_t>> opened; // 창을 지금 임무로 채운 직후의 명령(+0x351 | +0x352 << 8)
 };
+
 std::optional<NightWorkDecide> night_work;
 
 constexpr std::uint32_t night_training_bits = 0x1F00000; // 장수 +0x320, 단련 종류 1~5 = 비트 20~24
@@ -54,11 +55,13 @@ void preload_night_work_orders(void *window) {
     native_field<std::uint8_t>(officer, 0x352) = native_field<std::uint8_t>(officer, 0x351) ? 0 : training;
   });
   redeal_work_orders(window);
+
   // 연구 모드가 나눠 담으며 자기 연구자를 기술(3)로 다시 적을 수 있다. 그 상태를 기준으로 삼아 사용자가 바꾼 것만 옮긴다.
   night_work->opened.clear();
   for_city_officers(night_work->city, force, [](std::byte *officer, int) {
     night_work->opened.emplace_back(officer, static_cast<std::uint16_t>(native_field<std::uint8_t>(officer, 0x351) |
-                                                                          native_field<std::uint8_t>(officer, 0x352) << 8));
+                                                                          native_field<std::uint8_t>(officer,
+                                                                            0x352) << 8));
   });
 }
 
@@ -80,6 +83,7 @@ void apply_night_work_orders() {
         bits |= 0x100000u << (training - 1);
       log_trait(std::format(L"야간 평정: 장수 {:#x} 임무 {} 단련 {}", id, duty, training));
     }
+
     native_field<std::uint8_t>(officer, 0x350) = 0;
     native_field<std::uint8_t>(officer, 0x351) = 0;
     native_field<std::uint8_t>(officer, 0x352) = 0;
@@ -100,6 +104,7 @@ void force_work_state(std::byte *machine, int id) {
     reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x1D8D0)(machine + 8, old);
     native_field<int>(machine, 0x3C) = 0;
   }
+
   void *next = reinterpret_cast<void *(*)(void *, int)>(native_field<std::uintptr_t *>(machine, 0)[2])(machine, id);
   native_field<void *>(machine, 0x30) = next;
   if (next)
@@ -111,14 +116,17 @@ void force_work_state(std::byte *machine, int id) {
 std::int64_t open_night_work() {
   if (night_work || !council_room_active())
     return -8;
+
   auto *root = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
   auto *me = root ? native_field<std::byte *>(root, 0xE0) : nullptr;
   auto *city = me ? native_field<std::byte *>(me, 0x20) : nullptr;
   void *force = me ? native_field<void *>(me, 0x18) : nullptr;
+
   // 태수 본인이거나 같은 도시의 군사(신분 4~6).
   void *governor = city ? native_field<void *>(city, 0x98) : nullptr;
   if (!city || !force || !governor)
     return -2;
+
   if (governor != me) {
     const auto role = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x17126C0)(me);
     if (role < 4 || role > 6)
@@ -129,30 +137,38 @@ std::int64_t open_night_work() {
     std::uint32_t kind;
     std::uint64_t zero;
   } tag{0x37, 0};
+
   void *heap = native_field<void *>(reinterpret_cast<void *(*)()>(native_ui_module + 0x14ED0)(), 0x28);
-  auto *memory = reinterpret_cast<void *(*)(void *, std::size_t, Tag *)>(native_field<std::uintptr_t *>(heap, 0)[0x28 / 8])(
+  auto *memory =
+      reinterpret_cast<void *(*)(void *, std::size_t, Tag *)>(native_field<std::uintptr_t *>(heap, 0)[0x28 / 8])(
       heap, 0x490, &tag);
   if (!memory)
     return -3;
+
   void *pair[2] = {city, force};
   hold_council_pictures(*council_room); // also covers a scripted room without the command menu
   night_work = NightWorkDecide{};
   night_work->city = city;
   night_work->force = force;
+
   {
     std::lock_guard lock(native_ui_mutex);
     night_work->epoch = game_publication.epoch;
   }
+
   night_work->phase = reinterpret_cast<std::byte *(*)(void *, void *)>(native_ui_module + 0x1BCDCB0)(memory, pair);
   void *app = night_app();
   auto *methods = native_field<std::uintptr_t *>(night_work->phase, 0);
-  reinterpret_cast<void (*)(void *, void *, void *)>(methods[2])(night_work->phase, native_field<void *>(app, 0x190), app);
+  reinterpret_cast<void (*)(void *, void *, void *)>(methods[2])(night_work->phase,
+      native_field<void *>(app, 0x190), app);
+
   // 상태 1(초기화)이 시작됐지만 아직 한 번도 돌지 않았다. 곧장 태수 결정(8)으로 옮긴다.
   std::byte *machine = night_work_machine();
   force_work_state(machine, 8);
   auto *state = native_field<std::byte *>(machine, 0x30);
   log_trait(std::format(L"야간 평정: 시작 상태 {} 하위 {}", state ? native_field<int>(state, 8) : -1,
                         state ? native_field<int>(state, 0x20) : -1));
+
   return 0;
 }
 
@@ -160,10 +176,12 @@ std::int64_t open_night_work() {
 void tick_night_work() {
   if (!night_work)
     return;
+
   void *app = night_app();
   auto *phase = night_work->phase;
   auto *methods = native_field<std::uintptr_t *>(phase, 0);
   std::byte *machine = night_work_machine();
+
   // 갱신 전에 길을 잡는다. 홀수 상태(9 반영 포함)는 같은 갱신 안에서 바로 돌기 때문이다.
   if (auto *state = native_field<std::byte *>(machine, 0x30)) {
     const int id = native_field<int>(state, 8), step = native_field<int>(state, 0x20);
@@ -171,6 +189,7 @@ void tick_night_work() {
       log_trait(std::format(L"야간 평정: 상태 {} 하위 {}", id, step));
     night_work->last_state = id;
     night_work->last_step = step;
+
     if (id < 8) {
       force_work_state(machine, 8);
     } else if (id == 8 && step == 0) {
@@ -189,6 +208,7 @@ void tick_night_work() {
         std::lock_guard lock(native_ui_mutex);
         now = game_publication.epoch;
       }
+
       if (same_council_world(*council_room) &&
           native_field<void *>(council_room->protagonist, 0x20) == night_work->city &&
           native_field<void *>(council_room->protagonist, 0x18) == night_work->force) {
@@ -196,21 +216,25 @@ void tick_night_work() {
       } else {
         log_trait(std::format(L"야간 평정: 판 또는 소속 변경({} → {}), 임무 반영을 건너뜀", night_work->epoch, now));
       }
+
       night_work->stale = now != night_work->epoch || !night_work->applied;
       force_work_state(machine, 10);
     } else if (id == 9) {
       force_work_state(machine, 10);
     }
   }
+
   reinterpret_cast<void (*)(void *, int, void *, void *)>(methods[6])(phase, 0, native_field<void *>(app, 0x190), app);
   if (native_field<int>(phase, 8) != 0x7FFFFFFD)
     return;
+
   reinterpret_cast<void (*)(void *, void *, void *)>(methods[3])(phase, native_field<void *>(app, 0x190), app);
   reinterpret_cast<void (*)(void *, int)>(methods[0])(phase, 1);
   const bool applied = night_work->applied;
   const bool stale = night_work->stale;
   log_trait(std::format(L"야간 평정: 끝, 반영 {}", applied));
   night_work.reset();
+
   // 세션이 바뀌면 모드 쪽 닫기 요청은 세션 검사에서 거절된다. 여기서 직접 방을 닫는다.
   if (stale)
     close_council_room();
@@ -234,21 +258,26 @@ std::int64_t duty_merit(std::uint64_t id, std::int64_t argument) {
   auto *officer = duty_officer(id);
   if (!officer || argument < 0)
     return -1;
+
   const int mode = static_cast<int>(argument & 3);
   const auto value = static_cast<int>(std::min<std::int64_t>(argument >> 2, 0xFFFF));
   const auto duty = native_field<std::uint8_t>(officer, 0xF8);
   auto &merit = native_field<std::uint16_t>(officer, 0x100);
   if (mode == 0)
     return (std::int64_t{duty} << 16) | std::clamp(duty_total(officer), 0, 0xFFFF);
+
   if (mode == 2) {
     reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x16F6210)(officer, -value); // 0 아래는 0 으로 자른다
     return 0;
   }
+
   if (mode != 1)
     return -1;
+
   const int gain = duty_total(officer) - value;
   if (duty < 1 || duty > 5 || gain <= 0)
     return 0;
+
   // 늘어난 몫만 세도록 실적 칸을 잠깐 [몫, 0, 0] 으로 두고 원본 계산을 부른 뒤 되돌린다.
   std::int16_t kept[3];
   std::memcpy(kept, officer + 0xFA, sizeof(kept));
@@ -257,6 +286,7 @@ std::int64_t duty_merit(std::uint64_t id, std::int64_t argument) {
   const auto before = merit;
   reinterpret_cast<void (*)(void *, int, std::uint8_t, int, std::int64_t, void *, std::uint8_t, int)>(
       native_ui_module + 0x1759CA0)(officer, duty == 5 ? 0x3A : 0x39, 0, 1, 0, nullptr, 0, 0);
+
   std::memcpy(officer + 0xFA, kept, sizeof(kept));
   return std::max(0, merit - before);
 }
@@ -291,18 +321,22 @@ bool council_menu_proceed(void *state) {
       leave_council_menu_for_work(state);
     return true;
   }
+
   void *owner = native_field<void *>(native_field<void *>(native_field<void *>(state, 0x18), 0), 0x60);
   void *bar = owner ? native_field<void *>(owner, 0x10) : nullptr;
   void *button = bar ? native_field<void *>(bar, 0x1B0) : nullptr;
   if (!button || !native_field<std::uint8_t>(button, 0x1F0))
     return false;
+
   native_field<std::uint8_t>(button, 0x1F0) = 0;
   void *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
   if (void *lines = global_ui ? native_field<void *>(global_ui, 0x10) : nullptr)
     if (void *line = native_field<void *>(lines, 0x1A0 + native_field<int>(lines, 0x21C) * 8))
       native_field<std::uint8_t>(line, 0x3D8) = 0;
-  if (council_room->right_button_tick && GetTickCount64() - council_room->right_button_tick < council_right_button_window_ms)
+  if (council_room->right_button_tick &&
+      GetTickCount64() - council_room->right_button_tick < council_right_button_window_ms)
     return true; // 오른쪽 단추: 진행하지 않는다
+
   leave_council_menu_for_work(state);
   return true;
 }
@@ -310,16 +344,19 @@ bool council_menu_proceed(void *state) {
 // 19D2A30(진행 단추, 명령 번호): 평정 명령은 모두 이리로 모여 하위 상태로 바뀐다. 야간 평정실에서는 출진(0x16)·
 // 모의 출진(0x2F)·외교(0x1F~0x27)를 막는다. 비책·기법·건설은 모드 메뉴라 모드가 흐리게 한다.
 ui_detail::Hook council_command_run_hook{};
+
 bool council_march_blocked() {
   if (auto module = GetModuleHandleW(L"S8.Pungun.Soul.dll"))
     if (auto blocked = reinterpret_cast<int (*)()>(GetProcAddress(module, "SoulMarchBlockedV1")))
       return blocked() != 0;
   return false;
 }
+
 std::uint64_t council_command_run(void *button, std::uint32_t command, void *c, void *d) {
   const bool withdrawn = command == 0x16 && council_march_blocked();
   if (withdrawn || (council_room && council_room->command_menu &&
-      (((command == 0x16 || command == 0x2F) && !council_room->sortie_allowed) || (command >= 0x1F && command <= 0x27)))) {
+      (((command == 0x16 || command == 0x2F) && !council_room->sortie_allowed) ||
+        (command >= 0x1F && command <= 0x27)))) {
     log_trait(withdrawn ? L"간언 수용으로 이번 평정 출진 제한" : std::format(L"야간 평정: 막은 명령 {:#x}", command));
     // 누른 쪽이 메뉴를 잠가 두고 상태가 바뀌기를 기다린다. 원본 「진행 → 아니오」처럼 줄 표시를 풀고 초점을 돌려준다.
     void *global_ui = *reinterpret_cast<void **>(native_ui_module + 0x2E99460);
@@ -328,8 +365,10 @@ std::uint64_t council_command_run(void *button, std::uint32_t command, void *c, 
         native_field<std::uint8_t>(line, 0x3D8) = 0;
     if (global_ui)
       reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1D082A0)(global_ui);
+
     return 0;
   }
+
   const auto result = reinterpret_cast<std::uint64_t (*)(void *, std::uint32_t, void *, void *)>(
       council_command_run_hook.original)(button, command, c, d);
   if (council_room && council_room->command_menu)

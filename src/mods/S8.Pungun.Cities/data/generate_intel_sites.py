@@ -23,11 +23,13 @@ def main() -> None:
     table = pe.OPTIONAL_HEADER.DATA_DIRECTORY[3]
     disassembler = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     lines = []
+
     for at in range(table.VirtualAddress, table.VirtualAddress + table.Size, 12):
         begin, end = struct.unpack_from("<II", image, at)
         if not begin or begin >= LAST_CODE or b"\x34" not in image[begin:end]:
             continue
         code = list(disassembler.disasm(image[begin:end], begin))
+
         for k, i in enumerate(code):
             found = re.search(r"byte ptr \[(\w+) \+ (\w+) \+ (0x22|0xfa)\]", i.op_str)
             if not found or "rsp" in found[0]:
@@ -43,6 +45,7 @@ def main() -> None:
             data = ", ".join(f"0x{b:02X}" for b in i.bytes)
             lines.append(f"    {{0x{i.address:X}, 0x{bound.address + bound.size - 1:X}, {number}, {base}, "
                          f"{overwrites}, {i.size}, {{{data}}}}},")
+
     output = Path(__file__).resolve().parent.parent / "city_intel_sites.inl"
     output.write_text("\n".join([
         "// generate_intel_sites.py 가 만든 파일이다. 손으로 고치지 말 것.",

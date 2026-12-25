@@ -16,12 +16,14 @@ public sealed class WorldSaveData
     private readonly uint generation;
     // 같은 회차의 모드는 같은 저장 원본을 읽는다. 게시한 사전은 수정하지 않는다.
     private sealed record Snapshot(byte[] Bytes, Dictionary<string, JsonElement> Values);
+
     private sealed class SharedSave(ulong session, uint generation)
     {
         public readonly ulong Session = session;
         public readonly uint Generation = generation;
         public volatile Snapshot? Current;
     }
+
     private static readonly WeakReference<SharedSave> latest = new(null!);
     private SharedSave? shared;
 
@@ -34,6 +36,7 @@ public sealed class WorldSaveData
             shared = new SharedSave(session, generation);
             latest.SetTarget(shared);
         }
+
         Read();
     }
 
@@ -56,6 +59,7 @@ public sealed class WorldSaveData
         ObjectDisposedException.ThrowIf(shared is null, this);
         if (!Read().TryGetValue(key, out var map) || map.ValueKind == JsonValueKind.Null)
             return default;
+
         Span<byte> digits = stackalloc byte[5];
         System.Buffers.Text.Utf8Formatter.TryFormat(id, digits, out int length);
         return map.TryGetProperty(digits[..length], out var value) ? value.Deserialize<T>() : default;
@@ -76,11 +80,13 @@ public sealed class WorldSaveData
         ObjectDisposedException.ThrowIf(shared is null, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(firstKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(secondKey);
+
         var next = new Dictionary<string, JsonElement>(Read())
         {
             [firstKey] = JsonSerializer.SerializeToElement(first),
             [secondKey] = JsonSerializer.SerializeToElement(second)
         };
+
         Stage(next);
     }
 
@@ -89,6 +95,7 @@ public sealed class WorldSaveData
         byte[] data = JsonSerializer.SerializeToUtf8Bytes(new Envelope(1, next));
         fixed (byte* pointer = data)
             Native.Call(Operation.StageWorldSaveData, session, generation, pointer, (uint)data.Length);
+
         // 반영에 성공한 내용은 이미 해석되어 있다. 다음 조회에서도 게임 쪽 바이트와 비교한다.
         shared!.Current = new Snapshot(data, next);
     }
@@ -109,6 +116,7 @@ public sealed class WorldSaveData
         var snapshot = cache.Current;
         bool compare = snapshot?.Bytes.Length == length;
         byte[] buffer = compare ? ArrayPool<byte>.Shared.Rent(length) : new byte[length];
+
         try
         {
             fixed (byte* pointer = buffer)
@@ -121,6 +129,7 @@ public sealed class WorldSaveData
                 ?? throw new InvalidDataException("Missing world save envelope.");
             if (envelope.Version != 1 || envelope.Values == null)
                 throw new InvalidDataException("Unsupported world save schema.");
+
             cache.Current = new Snapshot(compare ? data.ToArray() : buffer, envelope.Values);
             return envelope.Values;
         }

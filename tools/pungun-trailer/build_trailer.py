@@ -30,7 +30,8 @@ SHOTS = [
     (REC.format('2026-11-26 095122'), 1.8, 5.0, '풍운 風雲', '삼국지8 리메이크 PK 확장 모드'),
     (REC.format('2026-11-26 190042'), 35.5, 43.0, '세력 기법', '매화 가지에 새긴 공통 기법 83종'),
     (REC.format('2026-11-26 190042'), 43.0, 52.0, '기법 개방서로 연다', '선행 기법을 따라 세력의 길을 정한다'),
-    (SHOT.format('26 080653'), None, 4.5, '세력 고유 기법', '둔전제 · 동원술 · 맹습돌격 · 한실부흥 · 사병운용, 창업 세력은 셋 중 하나'),
+    (SHOT.format('26 080653'), None, 4.5, '세력 고유 기법',
+        '둔전제 · 동원술 · 맹습돌격 · 한실부흥 · 사병운용, 창업 세력은 셋 중 하나'),
     (REC.format('2026-11-24 172250'), 206.0, 214.5, '고급 연구', '임무명령에서 비책 · 방책 · 기법을 연구한다'),
     (REC.format('2026-11-24 172250'), 214.8, 220.5, '^비책 · 방책', '연구로 배우고 준비로 재고를 쌓는다'),
     (REC.format('2026-11-23 144629'), 15.6, 20.0, '^비책 발동', ''),
@@ -59,9 +60,11 @@ def caption_filters(index, duration, big, small):
     filters = [f"drawbox=x=0:y={band}:w=iw:h={150 if top and not small else 250}:color=black@0.55:t=fill",
                f"drawtext=fontfile='{FONT}':textfile='{text_file(f'big{index}.txt', big)}':fontsize=76:fontcolor=0xF3E2B3:"
                f"x=(w-text_w)/2:y={line}:shadowcolor=black@0.8:shadowx=3:shadowy=3:alpha='{alpha}'"]
+
     if small:
         filters.append(f"drawtext=fontfile='{FONT}':textfile='{text_file(f'small{index}.txt', small)}':fontsize=36:"
                        f"fontcolor=white:x=(w-text_w)/2:y={140 if top else 'h-110'}:shadowcolor=black@0.8:shadowx=2:shadowy=2:alpha='{alpha}'")
+
     return filters
 
 
@@ -78,6 +81,7 @@ def frame_filter(path):
     if height > width * 9 // 16 + 8:
         content = width * 9 // 16
         return f'crop={width}:{content}:0:{height - content - 2},'
+
     return ''
 
 
@@ -93,12 +97,14 @@ def build_shot(path, index, start, end, big, small):
     else:
         filters = [frame_filter(path) + 'scale=1920:1080:flags=lanczos', f'fps={FPS}']
         inputs = ['-ss', str(start), '-t', f'{duration:.3f}', '-i', path]
+
     if big:
         filters += caption_filters(index, duration, big, small)
     filters += [f'fade=t=in:st=0:d={FADE}', f'fade=t=out:st={duration - FADE:.2f}:d={FADE}']
     out = os.path.join(WORK, f'clip{index:02}.mp4')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', *inputs, '-an', '-vf', ','.join(filters),
                     '-t', f'{duration:.3f}', *ENCODE, out], check=True)
+
     return out, duration
 
 
@@ -117,6 +123,7 @@ def build_end_card(recordings):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(at), '-t', '1', '-i', source,
                     '-loop', '1', '-t', str(END), '-i', LOGO, '-filter_complex', graph, '-map', '[v]', '-an',
                     '-t', str(END), *ENCODE, out], check=True)
+
     return out
 
 
@@ -135,6 +142,7 @@ def main():
         clip, duration = build_shot(os.path.join(folder, name), index, start, end, big, small)
         clips.append(clip)
         total += duration
+
     clips.append(build_end_card(args.recordings))
     listing = os.path.join(WORK, 'list.txt')
     with open(listing, 'w', encoding='utf-8') as f:

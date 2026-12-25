@@ -15,6 +15,7 @@ assert {s['key'] for s in sites} == {'baima', 'ganlu', 'congtai', 'langya'} and 
 images = [im for im in bpy.data.images if im.source == 'FILE']
 assert len(images) > 0 and all(image.packed_file for image in images)
 checked = set()
+
 for site in sites:
     coll = bpy.data.collections[site['title']]
     assert coll.asset_data and coll['site'] == site['key']
@@ -29,6 +30,7 @@ for site in sites:
                for obj in coll.objects for v in obj.bound_box]
     assert all(math.isfinite(coord) for point in offsets for coord in point)
     assert abs(min(point.z for point in offsets)) < 1e-5
+
     for obj in coll.objects:
         mesh = obj.data
         if mesh in checked:
@@ -37,7 +39,9 @@ for site in sites:
         if 'source' in mesh:
             assert mesh.uv_layers.active
         checked.add(mesh)
+
     print('PASS',site['key'],site['triangles'],'triangles')
+
 print('PASS',len(checked),'meshes,',len(images),'packed images')
 
 # This arrangement is only for the verification render. Never save these transforms.
@@ -46,6 +50,7 @@ for i,site in enumerate(sites):
     target = Vector(((i%2-.5)*10.25,(.5-i//2)*12.75,0))
     for obj in coll.objects:
         obj.location = target + obj.location - coll.instance_offset
+
 camera = scene.camera
 camera.location = Vector((0,-30,23.8))
 camera.rotation_euler = (Vector((0,0,1.3))-camera.location).to_track_quat('-Z','Y').to_euler()

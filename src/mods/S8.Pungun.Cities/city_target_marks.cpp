@@ -33,12 +33,14 @@ Ptr collect(Ptr a, Ptr b, Ptr c, Ptr list, Ptr e, Ptr f, Marks marks, Ptr h) {
     TargetWork work(marks);
     const auto result = original_collect[Command](a, b, c, list, e, f, work.marks(), h);
     work.copy_back(marks);
+
     // 명령 객체의 +ED4 표 바로 다음에 +FA0 목록이 있다. 실행자를 지정하면
     // 별도 임시 표를 만들어 직접 화면에 복사하므로 명령의 캐시는 보존한다.
     const bool cached = reinterpret_cast<Ptr>(marks + TargetWork::base) == list;
     std::lock_guard guard(display_mutex);
     display.select_world(*world);
     display.collect(Command, work, cached ? marks : nullptr);
+
     return result;
 }
 
@@ -47,6 +49,7 @@ int copy_cached(Marks marks) {
     std::lock_guard guard(display_mutex);
     display.select_world(*world);
     display.restore(marks);
+
     return result;
 }
 
@@ -67,6 +70,7 @@ Marks row(Marks out, Ptr city) {
     const auto id = *reinterpret_cast<const std::uint8_t*>(city + 8);
     auto* result = original_row[Command](out, city);
     if (id > TargetWork::base) result[1] = extra(id);
+
     return result;
 }
 
@@ -85,18 +89,22 @@ void reset_target_marks() {
 bool install_target_marks(Ptr module, std::size_t count, const Log& log) {
     if (!count) return true;
     if (count > TargetWork::limit - TargetWork::base) return false;
+
     world = reinterpret_cast<const Ptr*>(module + CITY_WORLD_POINTER_RVA);
     last_city = TargetWork::base + static_cast<unsigned>(count);
     format_label = reinterpret_cast<Format>(module + 0x62A080);
+
     struct Hook {
         Ptr rva;
         void* replacement;
         void** original;
         std::array<unsigned char, 5> expected;
     };
+
     const auto hook = [](Ptr rva, auto replacement, auto& original, std::array<unsigned char, 5> bytes) {
         return Hook{rva, reinterpret_cast<void*>(replacement), reinterpret_cast<void**>(&original), bytes};
     };
+
     const Hook hooks[] = {
         hook(0x18AD640, &collect<0>, original_collect[0], {0x4C,0x89,0x4C,0x24,0x20}),
         hook(0x18AD330, &collect<1>, original_collect[1], {0x4C,0x89,0x4C,0x24,0x20}),
@@ -107,11 +115,13 @@ bool install_target_marks(Ptr module, std::size_t count, const Log& log) {
         hook(0x1AFE6B0, &row<1>, original_row[1], {0x44,0x0F,0xB6,0x42,0x08}),
         hook(0x1AFE700, &label<1>, original_label[1], {0x0F,0xB6,0x51,0x08,0x48}),
     };
+
     const auto init = MH_Initialize();
     if (init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED) {
         log("평정 공작 초기화 실패 " + std::string(MH_StatusToString(init)));
         return false;
     }
+
     std::size_t created = 0;
     const auto rollback = [&] {
         while (created) {
@@ -119,6 +129,7 @@ bool install_target_marks(Ptr module, std::size_t count, const Log& log) {
             if (status != MH_OK) log("평정 공작 복원 실패 " + std::string(MH_StatusToString(status)));
         }
     };
+
     for (const auto& item : hooks) {
         auto* site = reinterpret_cast<void*>(module + item.rva);
         if (std::memcmp(site, item.expected.data(), item.expected.size()) != 0) {
@@ -126,14 +137,17 @@ bool install_target_marks(Ptr module, std::size_t count, const Log& log) {
             rollback();
             return false;
         }
+
         const auto status = MH_CreateHook(site, item.replacement, item.original);
         if (status != MH_OK) {
             log("평정 공작 설치 실패 " + std::to_string(item.rva) + " " + MH_StatusToString(status));
             rollback();
             return false;
         }
+
         ++created;
     }
+
     for (const auto& item : hooks) {
         const auto status = MH_EnableHook(reinterpret_cast<void*>(module + item.rva));
         if (status != MH_OK) {
@@ -142,6 +156,7 @@ bool install_target_marks(Ptr module, std::size_t count, const Log& log) {
             return false;
         }
     }
+
     log("평정 공작 대상 표시 확장 완료 " + std::to_string(last_city) + "개 도시");
     return true;
 }

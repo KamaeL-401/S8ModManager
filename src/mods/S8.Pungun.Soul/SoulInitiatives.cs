@@ -7,6 +7,7 @@ internal sealed unsafe partial class SoulBridge
     private readonly delegate* unmanaged<uint,uint,uint,int> resign;
     internal bool Resign(ushort id,byte force,int roll)=>resign(id,force,(uint)roll)!=0;
     private readonly delegate* unmanaged<ushort, ushort, int, char*> initiativeLine;
+
     internal string Line(ushort from, ushort to, int scene) => new(initiativeLine(from, to, scene));
 }
 
@@ -29,6 +30,7 @@ internal sealed partial record MarchLedger
                 if (resign(id,bloc.Force,roll)) return id;
             }
         }
+
         return null;
     }
 }
@@ -43,15 +45,20 @@ internal sealed partial class SoulSession
         HashSet<ushort> seen = [];
         foreach (var e in Recall(actor))
         {
-            if (e.Other != actor || e.Kind is not (MemoryKind.Rescue or MemoryKind.Betrayal or MemoryKind.Release or MemoryKind.Grudge)) continue;
+            if (e.Other != actor ||
+                e.Kind is not (MemoryKind.Rescue or MemoryKind.Betrayal or MemoryKind.Release
+                    or MemoryKind.Grudge)) continue;
+
             var pair = actor < e.Officer ? (actor, e.Officer) : (e.Officer, actor);
             var reaction = reactions.GetValueOrDefault(pair);
             if (reaction.Actor != e.Officer || !reaction.Matches(e.Kind) || !seen.Add(e.Officer)) continue;
+
             yield return e;
         }
     }
 
-    internal IEnumerable<ushort> Visitors() => reactions.Values.Where(r => r.Reason is Recollection.Rescue or Recollection.Release)
+    internal IEnumerable<ushort> Visitors() =>
+        reactions.Values.Where(r => r.Reason is Recollection.Rescue or Recollection.Release)
         .Select(r => r.Other).Distinct().Order();
 
     internal bool HasActed(ushort actor, ushort target, MemoryKind kind, int cause) =>
@@ -85,13 +92,17 @@ public sealed partial class SoulMod
                 if (session.HasActed(visitor, host, MemoryKind.Visit, debt.Sequence) ||
                     World.TryGetOfficer(host)?.GetComponent<OfficerAffiliationComponent>()?.Read() is not
                         { RoleId: >= 1 and <= 10, CityId: { } city }) continue;
+
                 // 재야 장수는 타지에도 찾아간다. 관직에 있는 장수는 임지를 떠나지 않는다.
                 if (home != city && guest.RoleId != 10) continue;
+
                 var a = World.Officer(visitor);
                 var b = World.Officer(host);
                 if (a.Relation(b) == OfficerRelation.Enemy) continue;
+
                 var name = World.GetOfficer(host).GetComponent<OfficerComponent>()!.Name;
                 int origin = home == city ? 0 : OfficerStay.Move(visitor, city);
+
                 try
                 {
                     session.RecordAction(date, visitor, host, MemoryKind.Visit, debt.Sequence,
@@ -107,6 +118,7 @@ public sealed partial class SoulMod
                 {
                     if (origin > 0) OfficerStay.Move(visitor, (ushort)origin);
                 }
+
                 return;
             }
         }
@@ -126,6 +138,7 @@ public sealed partial class SoulMod
         pursuits.Clear();
         if (session!.NeedsDream || World.Protagonist?.GetComponent<OfficerComponent>() is not { } hero ||
             !battle.SetObjectives([])) return;
+
         var units = battle.EventUnits.Select(o => o.GetComponent<BattleUnitComponent>()!)
             .Where(u => u.Soldiers > 0 && u.Officers.Count > 0).ToArray();
         var positions = new Dictionary<ushort, BattleUnitComponent>();
@@ -137,6 +150,7 @@ public sealed partial class SoulMod
             if (!unit.Automatic || unit.Officers.Any(o => o.Id == hero.Id)) continue;
             // 목표가 시야 밖이면 전투 인공지능이 그 다음 후보를 검토한다.
             HashSet<ulong> candidates = [];
+
             foreach (bool aid in new[] { true, false })
             foreach (var member in unit.Officers)
             {
@@ -146,10 +160,12 @@ public sealed partial class SoulMod
                     if (positions.TryGetValue(debt.Officer, out var target) && unit != target &&
                         (unit.Defending == target.Defending) == aid &&
                         (!aid || SoulSession.InDanger(target.Soldiers, target.Capacity, target.Morale)) &&
-                        !session.HasActed(actor, debt.Officer, aid ? MemoryKind.Relief : MemoryKind.Revenge, debt.Sequence) &&
+                        !session.HasActed(actor, debt.Officer, aid ? MemoryKind.Relief : MemoryKind.Revenge,
+                            debt.Sequence) &&
                         candidates.Add(target.Id))
                         pursuits.Add(new(unit, target, actor, debt.Officer, debt.Sequence, aid));
                 if (aid) continue;
+
                 var officer = World.Officer(actor);
                 foreach (var enemy in units)
                 {
@@ -158,7 +174,10 @@ public sealed partial class SoulMod
                     {
                         if (officer.Relation(World.Officer(rival.Id)) != OfficerRelation.Enemy ||
                             session.HasActed(actor, rival.Id, MemoryKind.Revenge, 0) ||
-                            session.Debts(actor).Any(e => e.Officer == rival.Id && e.Kind is MemoryKind.Betrayal or MemoryKind.Grudge)) continue;
+                            session.Debts(actor)
+                            .Any(e => e.Officer == rival.Id && e.Kind is MemoryKind.Betrayal
+                                or MemoryKind.Grudge)) continue;
+
                         candidates.Add(enemy.Id);
                         pursuits.Add(new(unit, enemy, actor, rival.Id, 0, false));
                         break;
@@ -166,6 +185,7 @@ public sealed partial class SoulMod
                 }
             }
         }
+
         FinishPursuits(battle);
     }
 
@@ -192,27 +212,34 @@ public sealed partial class SoulMod
         ulong acting = battle.CurrentEvent!.ActingUnitId;
         if (pursuits.Count == 0 || World.Date is not { } date) return;
         if (acting != 0 && !pursuits.Any(p => p.Unit.Id == acting)) return;
-        if (acting != 0 && !battle.SetObjectives(pursuits.Select(p => new BattleObjective(p.Unit.Id, p.Target.Id)).ToArray()))
+
+        if (acting != 0 &&
+            !battle.SetObjectives(pursuits.Select(p => new BattleObjective(p.Unit.Id, p.Target.Id)).ToArray()))
         {
             pursuits.Clear();
             return;
         }
+
         foreach (var p in pursuits.Where(p => acting == 0 || p.Unit.Id == acting).ToArray())
         {
             if (!pursuits.Contains(p) || !p.Unit.Automatic || !p.Unit.IsCurrent || p.Unit.Soldiers == 0) continue;
+
             if (p.Aid)
             {
                 var target = p.Target;
                 if (!target.IsCurrent || p.Unit.Defending != target.Defending || p.Unit.DistanceTo(target) > 2 ||
                     !SoulSession.InDanger(target.Soldiers, target.Capacity, target.Morale)) continue;
+
                 uint restored = target.RestoreSoldiers(Math.Clamp(target.Capacity / 10, 1u, (uint)ushort.MaxValue));
                 if (target.AddMorale(10) == 0 && restored == 0) continue;
             }
             else if (!p.Struck) continue;
+
             pursuits.RemoveAll(q => q.Unit == p.Unit || (p.Aid && q.Aid && q.Target == p.Target));
             RecordPursuit(p, date);
             EventEffects.Say(World, p.Actor, session!.InitiativeLine(p.Actor, p.Other, p.Aid ? 2 : 3));
         }
+
         if (acting != 0) pursuits.RemoveAll(p => p.Unit.Id == acting);
         battle.SetObjectives(pursuits.Select(p => new BattleObjective(p.Unit.Id, p.Target.Id)).ToArray());
     }

@@ -27,8 +27,10 @@ internal static class WoundedChecks
         Expect(Wounded.Total(pending, Us) == 0 && Wounded.Total(Wounded.Settle(pending, Holder), Us) == 1500,
             "주인을 가리기 전의 부상병이 세력에 잡히거나, 가린 뒤에 잡히지 않습니다.");
         var settled = Wounded.Settle(Wounded.Add(pending, 20, 500), Holder);
-        Expect(Wounded.Of(settled, 10, Us) == 1500 && Wounded.Of(settled, 20, Them) == 500 && settled.Pending.Count == 0,
+        Expect(Wounded.Of(settled, 10, Us) == 1500 && Wounded.Of(settled, 20, Them) == 500 &&
+            settled.Pending.Count == 0,
             "부상병이 돌아간 도시의 세력에 쌓이지 않았습니다.");
+
         // 도시를 빼앗은 쪽의 부상병이 들어오면 앞 주인이 남긴 것은 사라진다
         var taken = Wounded.Settle(Wounded.Add(settled, 20, 400), city => city == 20 ? Us : Holder(city));
         Expect(Wounded.Of(taken, 20, Us) == 400 && Wounded.Of(taken, 20, Them) == 0,
@@ -71,7 +73,8 @@ internal static class WoundedChecks
         var poison = SchemeEffects.Find(SchemeEffects.Poison)!;
         var cursed = new[] { new ActiveEffect(SchemeEffects.Poison, Them, Us, 20, [10], cast + poison.Months - 1) };
         Expect(poison.Months == 3 && Enumerable.Range(cast, 4).Select(ended =>
-                SchemeEffects.IsUnder(cursed, SchemeEffects.Poison, Us, ended)).SequenceEqual([true, true, true, false]),
+                SchemeEffects.IsUnder(cursed, SchemeEffects.Poison, Us, ended))
+                .SequenceEqual([true, true, true, false]),
             "독천이 건 달부터 세 번의 회복을 막지 않습니다.");
         checks += 1;
 

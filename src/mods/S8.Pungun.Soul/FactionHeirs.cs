@@ -7,7 +7,9 @@ internal sealed partial class FactionScreen
     private const int Endorse = 32, Neutral = 36, HeirLeft = PanelLeft+FullWidth-HalfWidth;
     private int lordName, backingLine, backing, competition, previousLord, neutralLabel;
     private bool canEndorse, confirmingHeir;
-    private readonly (int Back,int Face,int Frame,int Active,int Lit,int Shadow,int Name,int Detail,int Support)[] heirs =
+
+    private readonly (int Back,int Face,int Frame,int Active,int Lit,int Shadow,int Name,int Detail,
+        int Support)[] heirs =
         new (int,int,int,int,int,int,int,int,int)[4];
     private ushort[] displayedHeirs = [];
 
@@ -18,6 +20,7 @@ internal sealed partial class FactionScreen
         lordName=Label("",HeirLeft,621,HalfWidth/2,46,22);
         backingLine=Picture("divider",HeirLeft+HalfWidth/2-2,626,4,36);
         backing=Label("",HeirLeft+HalfWidth/2,621,HalfWidth/2,46,22);
+
         for (int i=0;i<heirs.Length;i++)
         {
             const int y=671, size=144;
@@ -28,6 +31,7 @@ internal sealed partial class FactionScreen
                 Picture("shadow",x+10,y+98,124,36),Label("",x+8,y+99,128,34,20,0),
                 Label("",x-27,818,198,29,17),Label("",x-27,848,198,28,17,11));
         }
+
         competition=Label("",HeirLeft+10,710,HalfWidth-20,62,22);
         previousLord=Label("",HeirLeft+8,878,HalfWidth-196,50,18);
         Button(0x93,HeirLeft+HalfWidth-170,878,152,48,Neutral);
@@ -57,6 +61,7 @@ internal sealed partial class FactionScreen
         View.SetVisible(highlights[Neutral].Plain,canEndorse);
         View.SetVisible(highlights[Neutral].Lit,false);
         View.SetVisible(neutralLabel,canEndorse);
+
         string position = camp == null ? (Group.BoardVisible ? "다음 평정에서 확인" : "비공개") :
             camp.Support != 0 ? $"{name(camp.Support)} 지지" :
             camp.Leader == hero && !camp.Declared && camp.Lord!=hero ? "지지 미정" : "중립";
@@ -64,10 +69,12 @@ internal sealed partial class FactionScreen
         View.SetVisible(backingLine,camp!=null);
         View.SetText(backing,camp==null ? "" : position);
         View.SetText(previousLord,"");
+
         var candidates=camp?.Candidates ?? [];
         displayedHeirs=candidates.Select(c=>c.Id).ToArray();
         View.SetText(competition,camp==null ? position : candidates.Length==0 ? "후계 후보 없음" : "");
         var book=ledger();
+
         for (int i=0;i<heirs.Length;i++)
         {
             var h=heirs[i];
@@ -79,6 +86,7 @@ internal sealed partial class FactionScreen
             View.SetVisible(h.Support,shown);
             Portrait(h.Face,displayedHeirs.ElementAtOrDefault(i),true);
             if (!shown) continue;
+
             var candidate=candidates[i];
             int votes=book.Blocs.Count(b=>b.Force==force && b.Camp is { } c &&
                 c.Lord==camp!.Lord && c.Support==candidate.Id);
@@ -87,8 +95,10 @@ internal sealed partial class FactionScreen
             View.SetText(h.Support,candidate.Disgraced ? "실각 · 지지 불가" :
                 candidate.Courted ? $"회유 · {votes}개 파벌 지지" : $"{votes}개 파벌 지지");
         }
+
         FocusHeirs(-1);
         if (camp == null) return;
+
         var split = book.LordChanges?.LastOrDefault(c => c.Force == force && c.Cause == SuccessionCause.Split &&
             c.Former == camp.Lord && c.Date >= (bloc!.LastChange?.Date ?? 0));
         if (split != null)
@@ -97,7 +107,8 @@ internal sealed partial class FactionScreen
         {
             string effect = bloc.SuccessionEffect(book.Council) switch
                 { 1 => "만족도 +1", -1 => "만족도 -1", -2=>"만족도 -2", _ => "" };
-            View.SetText(previousLord,$"{last.Reason}  {name(last.Former)} → {name(last.Successor)}  {last.Position}  {effect}");
+            View.SetText(previousLord,
+                $"{last.Reason}  {name(last.Former)} → {name(last.Successor)}  {last.Position}  {effect}");
         }
         else if (camp.Candidates is [{ Expected: true } expected, ..])
             View.SetText(previousLord,$"{name(expected.Id)} 자동 선출 예정");
@@ -106,11 +117,17 @@ internal sealed partial class FactionScreen
     private void ChooseHeir(int index)
     {
         if (!canEndorse || CurrentBloc?.Camp is not { } camp || index>=displayedHeirs.Length) return;
+
         ushort id=index<0 ? (ushort)0 : displayedHeirs[index];
         if (id!=0)
         {
             var candidate=camp.Candidates.First(c=>c.Id==id);
-            if (candidate.Disgraced) { notify("실각한 후보는 여섯 달 동안 지지를 받을 수 없습니다."); return; }
+            if (candidate.Disgraced)
+            {
+                notify("실각한 후보는 여섯 달 동안 지지를 받을 수 없습니다.");
+                return;
+            }
+
             if (ledger().HeirOption(CurrentBloc!,candidate) is { } action)
             {
                 bool court=action==HeirAction.Court;
@@ -120,20 +137,28 @@ internal sealed partial class FactionScreen
                 Show($"{name(id)}    후계 경쟁",[new UiRow(0,"지지 선언","이 후보를 차기 군주로 지지합니다."),
                     new UiRow(1,title,effect)],i=>
                 {
-                    if (i==0) { ConfirmPledge(camp,id); return; }
+                    if (i==0)
+                    {
+                        ConfirmPledge(camp,id);
+                        return;
+                    }
+
                     confirmingHeir=confirm($"「{name(id)}」 {title} 시도를 진행하시겠습니까?\n{effect}",yes=>
                     {
                         confirmingHeir=false;
                         if (!yes || CurrentBloc?.Camp!=camp) return;
+
                         string result=influenceHeir(camp.Lord,id,action);
                         groups=rebuild();
                         Refresh();
                         notify(result);
                     });
                 },"회유와 실각 시도는 합쳐서 석 달에 한 번 가능합니다. 원작의 자동 선출 순서는 유지됩니다.");
+
                 return;
             }
         }
+
         ConfirmPledge(camp,id);
     }
 

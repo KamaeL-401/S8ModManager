@@ -39,15 +39,18 @@ const IntelSite* visit_site() {
 std::vector<std::uint8_t> stub_of(const IntelSite& site, std::uintptr_t module, std::uintptr_t side) {
     std::vector<std::uint8_t> code;
     const auto emit = [&](std::initializer_list<std::uint8_t> bytes) { code.insert(code.end(), bytes); };
+
     const auto emit_u64 = [&](std::uint64_t value) {
         const auto* bytes = reinterpret_cast<const std::uint8_t*>(&value);
         code.insert(code.end(), bytes, bytes + 8);
     };
+
     const auto original = [&] { code.insert(code.end(), site.original.begin(), site.original.begin() + site.length); };
     const auto back = [&] {
         emit({0xFF, 0x25, 0, 0, 0, 0});
         emit_u64(module + site.rva + site.length);
     };
+
     const std::uint8_t high = site.base >> 3, low = site.base & 7;
     // 원래 명령이 쓰는 변위를 미리 빼 둔다. 0xFA 는 4바이트 변위라 명령이 7바이트 이상이다.
     const std::uintptr_t displacement = site.length >= 7 ? 0xFA : 0x22;
@@ -63,6 +66,7 @@ std::vector<std::uint8_t> stub_of(const IntelSite& site, std::uintptr_t module, 
     if (!site.overwrites)
         emit({static_cast<std::uint8_t>(0x40 | high), static_cast<std::uint8_t>(0x58 | low)}); // pop 기준
     back();
+
     return code;
 }
 
@@ -83,11 +87,13 @@ bool install_city_intel(std::uintptr_t module, int extra, const Log& log) {
     const auto matches = [&](std::uint32_t rva, const void* bytes, std::size_t size) {
         return std::memcmp(reinterpret_cast<const void*>(module + rva), bytes, size) == 0;
     };
+
     for (const IntelSite& site : INTEL_SITES)
         if (!matches(site.rva, site.original.data(), site.length) || !matches(site.bound, &BOUND, 1)) {
             log("첩보 기한 자리의 원래 바이트가 다릅니다: " + std::to_string(site.rva));
             return false;
         }
+
     constexpr std::uint32_t old_count = BOUND;
     if (!matches(MONTHLY_COUNT, &old_count, 4)) {
         log("첩보 기한을 줄이는 반복의 원래 바이트가 다릅니다.");
@@ -107,16 +113,19 @@ bool install_city_intel(std::uintptr_t module, int extra, const Log& log) {
     if (grant == std::end(INTEL_SITES) || !prepare_mid_hook(module, grant->rva,
         {grant->original.begin(), grant->original.begin()+grant->length}, capture_spy_grant, grantHook, Replay::omit))
         return false;
+
     if (extra <= 0 || extra > 16 || force.empty()) {
         return write_code(grantHook.site, grantHook.patch.data(), grantHook.patch.size())
             && install_spy_missions(module, LAST_ORIGINAL);
     }
+
     const auto side = reinterpret_cast<std::uintptr_t>(force.data() + INTEL_ROW);
     std::uint8_t* code = allocate_near(module, 0x4000);
     if (!code) {
         log("첩보 기한 우회 자리를 받지 못했습니다.");
         return false;
     }
+
     std::vector<std::uint8_t*> stubs;
     for (const IntelSite& site : INTEL_SITES) {
         const auto stub = stub_of(site, module, side);
@@ -124,11 +133,13 @@ bool install_city_intel(std::uintptr_t module, int extra, const Log& log) {
         stubs.push_back(code);
         code += stub.size();
     }
+
     const auto bound = static_cast<std::uint8_t>(BOUND + extra);
     for (std::size_t n = 0; n < stubs.size(); ++n) {
         const IntelSite& site = INTEL_SITES[n];
         if (site.rva == VISIT)
             continue;
+
         auto patch = nops;
         patch[0] = 0xE9;
         const auto delta = static_cast<std::int32_t>(
@@ -136,14 +147,17 @@ bool install_city_intel(std::uintptr_t module, int extra, const Log& log) {
         std::memcpy(patch.data() + 1, &delta, 4);
         if (&site == grant)
             std::copy(grantHook.patch.begin(), grantHook.patch.end(), patch.begin());
+
         if (!write_code(module + site.rva, patch.data(), site.length) || !write_code(module + site.bound, &bound, 1)) {
             log("첩보 기한 우회를 쓰지 못했습니다.");
             return false;
         }
     }
+
     const std::uint32_t count = bound;
     write_code(module + MONTHLY_COUNT, &count, 4);
     log("방문으로는 도시 정보가 열리지 않게 하고, 첩보를 더한 도시 " + std::to_string(extra) + "곳으로 넓혔습니다.");
+
     return install_spy_missions(module, LAST_ORIGINAL + extra);
 }
 

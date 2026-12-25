@@ -9,22 +9,26 @@ internal static unsafe partial class Program
         ushort ready = 0;
         int opened = 0;
         byte[] bits = new byte[34];
+
         var account = new SoulSession(bridge)
         {
             OpenEarned = (hero, earned) =>
             {
                 if (hero != ready) return false;
+
                 earned.CopyTo(bits);
                 opened++;
                 return true;
             }
         };
+
         account.Begin(data);
         account.Commit(new Dictionary<ushort,Profile> { [1001]=new(1,0,5), [5200]=new(4,0,4) },
             new Dictionary<ushort,History>());
         account.SelectPlayer(521);
         JewelStudent[] students = [new(521,100), new(1001,0), new(5200,10), new(5199,0)];
         account.GrowJewels(100, students);
+
         int writes = saveWrites;
         account.GrowJewels(100, students);
         Check(writes==saveWrites && data.Get<byte[]>(SoulSession.JewelKey)!.Length==22,
@@ -32,6 +36,7 @@ internal static unsafe partial class Program
         students[1]=new(1001,1);
         for (int month=101; month<=103; month++) account.GrowJewels(month,students);
         rejectSave=true;
+
         Reject<EngineCallException>(()=>account.GrowJewels(104,students));
         rejectSave=false;
         ready=1001;
@@ -59,6 +64,7 @@ internal static unsafe partial class Program
         account.SelectPlayer(5200);
         Check(Unlocked().SequenceEqual(StatJewel.Nodes.Select(n=>(int)n.Raw)) &&
             Unlocked().Distinct().Count()==28,"끝까지 성장해도 능력 보주 28개만 개방");
+
         var totals=StatJewel.Bonuses(StatJewel.All);
         Check(Enumerable.Range(0,5).All(index=>((totals>>(index*8)) & 255)==
             (ulong)StatJewel.Nodes.Where(n=>n.Stat==index+1).Sum(n=>n.Amount)), "능력별 가산 누계");

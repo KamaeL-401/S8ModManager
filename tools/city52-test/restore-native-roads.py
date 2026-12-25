@@ -38,6 +38,7 @@ def texture(name, frame):
     header = b"DDS " + struct.pack("<7I44x", 124, 0x1007, height, width, width * height, 0, 0)
     header += struct.pack("<2I4s5I", 32, 4, b"DXT5", 0, 0, 0, 0, 0) + struct.pack("<5I", 0x1000, 0, 0, 0, 0)
     data = (MAP / f"{name}.g1t").read_bytes()[-width * height:]
+
     return canvas(Image.open(io.BytesIO(header + data)).convert("RGBA").crop((0, 0, *frame[2:])), frame)
 
 
@@ -59,4 +60,5 @@ for city in range(53, 66):  # 52 는 build-road.py 가 이미 넣는다.
     (MAP / f"{key}.g1t").write_bytes(g1t(padded, (MAP / "area52.g1t").read_bytes()))
     place[key] = frame
     print(key, frame, int(missing.sum()))
+
 (MAP / "place.json").write_text(json.dumps(place, ensure_ascii=False, indent=2) + "\n", encoding="utf8", newline="\n")

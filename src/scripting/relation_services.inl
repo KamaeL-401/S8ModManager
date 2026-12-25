@@ -18,7 +18,8 @@ std::byte *world_root() {
 
 int intimacy(std::byte *root, void *a, void *b) {
   return static_cast<std::int8_t>(reinterpret_cast<std::uint8_t (*)(void *, std::uint16_t, std::uint16_t)>(
-      native_ui_module + 0x1712670)(root + 0x72C8, native_field<std::uint16_t>(a, 8), native_field<std::uint16_t>(b, 8)));
+      native_ui_module + 0x1712670)(root + 0x72C8, native_field<std::uint16_t>(a, 8),
+      native_field<std::uint16_t>(b, 8)));
 }
 
 void set_intimacy(std::byte *root, void *a, void *b, int value) {
@@ -37,10 +38,12 @@ int count(std::byte *root, void *officer, std::uint8_t kind, void **leader = nul
     if (!record || native_field<std::uint8_t>(record, 8) != kind ||
         (native_field<void *>(record, 0x10) != officer && native_field<void *>(record, 0x18) != officer))
       continue;
+
     ++found;
     if (leader && kind == 1)
       *leader = native_field<void *>(record, 0x28);
   }
+
   return found;
 }
 
@@ -51,9 +54,11 @@ int count(std::byte *root, void *officer, std::uint8_t kind, void **leader = nul
 void play_relation_scene(void *a, void *b, std::uint8_t kind) {
   auto *heap = native_field<void *>(reinterpret_cast<void *(*)()>(native_ui_module + 0x14ED0)(), 0x28);
   struct { std::int32_t tag; std::int32_t pad; std::uint64_t zero; } request{0x37, 0, 0};
-  auto *memory = reinterpret_cast<void *(*)(void *, std::size_t, void *)>(native_field<void **>(heap, 0)[5])(heap, 0xC0, &request);
+  auto *memory =
+      reinterpret_cast<void *(*)(void *, std::size_t, void *)>(native_field<void **>(heap, 0)[5])(heap, 0xC0, &request);
   if (!memory)
     return;
+
   void *scene = reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1B12DC0)(memory);
   alignas(16) std::byte parameters[0x20]{};
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x59AC80)(parameters);
@@ -64,6 +69,7 @@ void play_relation_scene(void *a, void *b, std::uint8_t kind) {
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x10A20)(parameters + 8);
   reinterpret_cast<void (*)(void *, void *)>(native_ui_module + 0x1B0F4A0)(
       reinterpret_cast<void *(*)()>(native_ui_module + 0x166AF0)(), scene);
+
   const DispatchYield yield;
   reinterpret_cast<void (*)()>(native_ui_module + 0x1B0F620)();
 }
@@ -78,7 +84,9 @@ void open_game_state(void *manager, const char *name, void *config, void *callba
     if (!native_field<void *>(config, 0))
       native_field<void *>(config, 0) = std::exchange(social_record_officer, nullptr);
   }
-  reinterpret_cast<void (*)(void *, const char *, void *, void *)>(social_record_hook.original)(manager, name, config, callback);
+
+  reinterpret_cast<void (*)(void *, const char *, void *, void *)>(social_record_hook.original)(manager, name,
+      config, callback);
 }
 
 // 배우자(2)나 의형제(1)를 맺는다. 이미 관계가 있거나 한도를 넘으면 맺지 않는다. 맺은 뒤의 종류를 돌려준다.
@@ -86,6 +94,7 @@ std::uint8_t bond(std::byte *root, void *a, void *b, std::uint8_t kind, bool pre
   const auto current = kind_between(a, b);
   if (a == b || current != 0)
     return current;
+
   void *leader = nullptr;
   if (kind == 2) {
     const auto male = [](void *officer) { return native_field<std::uint8_t>(officer, 0x30) == 0; };
@@ -95,9 +104,12 @@ std::uint8_t bond(std::byte *root, void *a, void *b, std::uint8_t kind, bool pre
     void *first = nullptr, *second = nullptr;
     if (count(root, a, 1, &first) >= 3 || count(root, b, 1, &second) >= 3 || (first && second && first != second))
       return current;
+
     // 기존 무리의 맏이를 잇고, 둘 다 처음이면 게임처럼 나이 많은 쪽(1743940)이 맏이다.
-    leader = first ? first : second ? second : reinterpret_cast<void *(*)(void *, void *)>(native_ui_module + 0x1743940)(a, b);
+    leader = first ? first : second ? second
+        : reinterpret_cast<void *(*)(void *, void *)>(native_ui_module + 0x1743940)(a, b);
   }
+
   // 여섯째 인자는 끝나면 부르는 콜백(std::function 크기 0x40, +0x38 이 비면 빈 것)이다. 컴퓨터 세력의 혼인(185C56C)은
   // 깃발을 모두 0 으로, 주인공 쪽 맺기(17A278B·192CCCD 등)는 (1, 0, 1, 0) 으로 부르고 연출은 따로 띄운다.
   alignas(16) std::byte callback[0x40]{};
@@ -106,10 +118,12 @@ std::uint8_t bond(std::byte *root, void *a, void *b, std::uint8_t kind, bool pre
                             std::uint8_t, std::uint8_t)>(native_ui_module + 0x17926B0)(
       a, b, kind, nullptr, leader, callback, shown, 0, shown, 0);
   const auto bonded = kind_between(a, b);
+
   if (presented && bonded == kind) {
     social_record_officer = social_record_hook.original ? a : nullptr;
     play_relation_scene(a, b, kind);
   }
+
   return bonded;
 }
 
@@ -121,6 +135,7 @@ std::optional<std::int64_t> relation_entity_value(std::uint32_t kind, std::uint3
                                                   std::uint64_t session, void *record) {
   if (kind < 19 || kind > 22)
     return std::nullopt;
+
   auto *root = relation_detail::world_root();
   if (!root)
     return static_cast<int>(Status::InvalidBinding);
@@ -134,15 +149,19 @@ std::optional<std::int64_t> relation_entity_value(std::uint32_t kind, std::uint3
                                            sizeof(other));
   if (*status <= 0)
     return *status == 0 ? static_cast<int>(Status::InvalidBinding) : *status;
+
   auto *partner = reinterpret_cast<void *>(other.memory.address);
   if (partner == record)
     return static_cast<int>(Status::InvalidApi);
+
   if (kind == 19) {
     if (!reading)
       relation_detail::set_intimacy(root, record, partner, static_cast<int>(value) - 30);
     // 음수는 엔진 거부로 읽히므로 쓰기처럼 +30 해서 돌려준다(0..130).
     return relation_detail::intimacy(root, record, partner) + 30;
   }
+
   return reading ? relation_detail::kind_between(record, partner)
-                 : relation_detail::bond(root, record, partner, static_cast<std::uint8_t>(value & 0xFF), (value & 0x100) != 0);
+                 : relation_detail::bond(root, record, partner, static_cast<std::uint8_t>(value & 0xFF),
+                   (value & 0x100) != 0);
 }

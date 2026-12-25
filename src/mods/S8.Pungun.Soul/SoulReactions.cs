@@ -22,6 +22,7 @@ internal sealed unsafe partial class SoulBridge
     private readonly delegate* unmanaged<Reaction*, int, void> publishReactions;
     private readonly delegate* unmanaged<ushort, ushort, Reaction*, void> readReaction;
     private readonly delegate* unmanaged<uint, int> readHonor;
+
     internal int ReadHonor(ushort id) => readHonor(id);
 
     internal void PublishReactions(Reaction[] rows)
@@ -60,15 +61,19 @@ internal sealed partial class SoulSession
             MemoryKind.Recovery => Recollection.Recovery,
             _ => Recollection.None
         };
+
         if (reason == Recollection.None) return false;
+
         var actor = item.Officer;
         // 직책과 세력 변화는 개인의 화제다. 같은 사건에 등장한 장수에게 임의로 원한을 부여하지 않는다.
         bool personal = reason is >= Recollection.Promotion and <= Recollection.Recovery;
         ushort other = personal ? (ushort)0 : item.Other;
         if (actor == other || (other == 0 && !personal)) return false;
+
         var pair = actor < other ? (actor, other) : (other, actor);
         var previous = reactions.GetValueOrDefault(pair);
         int strength = 2 * item.HonorBand;
+
         int trust = reason switch
         {
             Recollection.Grudge => -10 - strength,
@@ -80,15 +85,18 @@ internal sealed partial class SoulSession
             Recollection.Marriage => Math.Max(5, (int)previous.Trust),
             _ => 0
         };
+
         // 석방으로 가족의 원한이나 구명의 은혜를 덮지 않는다.
         if (reason == Recollection.Release &&
             (previous.Reason is Recollection.Grudge or Recollection.Rescue || previous.Trust > trust))
             return false;
+
         // 약속을 지켜도 남은 불신이나 큰 은혜의 방향은 뒤집히지 않는다.
         var next = reason == Recollection.Promise && (trust < 0 || previous.Trust >= 3)
             ? previous with { Trust = (sbyte)trust }
             : new Reaction(actor, other, reason, (sbyte)trust);
         if (previous == next) return false;
+
         reactions[pair] = next;
         return true;
     }

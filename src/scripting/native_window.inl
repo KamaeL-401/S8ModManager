@@ -24,6 +24,7 @@ void bind_native_window(void *window) {
     if (active_window == &binding)
       active_window = nullptr;
   }
+
   binding = {++next_window_id, window};
 }
 
@@ -34,6 +35,7 @@ struct WindowRowItem {
   std::int32_t kind = -1;
   void *context = nullptr;
 };
+
 static_assert(offsetof(WindowRowItem, kind) == 0x18 && offsetof(WindowRowItem, context) == 0x20);
 std::array<WindowRowItem, 6> mod_window_items; // RegisterWindowRow accepts slots 4..9.
 
@@ -57,16 +59,20 @@ void *ensure_native_window_item(void *list, int slot, void *bound_row) {
   const int top = native_field<int>(list, 0x200);
   if (top < 0 || index < top || native_field<int>(list, 0x1FC) <= 0)
     return nullptr;
+
   auto **methods = *static_cast<void ***>(list);
   const int first = reinterpret_cast<int (*)(void *)>(methods[0x2B8 / 8])(list);
   if (first < 0 || first >= capacity)
     return nullptr;
+
   void *row = rows[(static_cast<std::size_t>(first) + index - top) % capacity];
   if (!row || native_field<std::uintptr_t>(row, 0) != native_ui_module + 0x258E050)
     return nullptr;
+
   if (index == count) {
     if (row != bound_row && (native_field<std::uint32_t>(row, 0x40) & 1))
       return nullptr;
+
     // Match the game's pointer-table allocation (205CD) and destructor (1EE3716).
     void *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0x14ED0)();
     void *heap = native_field<void *>(manager, 0x28);
@@ -76,6 +82,7 @@ void *ensure_native_window_item(void *list, int slot, void *bound_row) {
         heap_methods[0x28 / 8])(heap, (static_cast<std::size_t>(count) + 1) * sizeof(void *), tag.data());
     if (!extended)
       return nullptr;
+
     void **previous = items;
     if (count)
       std::copy_n(previous, count, extended);
@@ -85,6 +92,7 @@ void *ensure_native_window_item(void *list, int slot, void *bound_row) {
     if (previous)
       reinterpret_cast<void (*)(void *, void *)>(heap_methods[0x58 / 8])(heap, previous);
   }
+
   native_field<void *>(row, 0x218) = item;
   return row;
 }
@@ -94,6 +102,7 @@ void bind_native_window_row(void *window, void *row, const WindowRegistration &r
   trace.row = row;
   auto **heads = *reinterpret_cast<void ***>(native_ui_module + 0x34C8630);
   void *button = native_field<void *>(row, 0x1B8);
+
   // The spare row has the game's value-edit callback but no backing value.
   // Keep its hover cursor and replace that callback with ours (bound below).
   void *row_events = native_field<void *>(row, 0x80);
@@ -149,15 +158,18 @@ void bind_native_window_row(void *window, void *row, const WindowRegistration &r
   std::function<void(void *)> clicked = [window, slot = registration.slot, action = registration.action](void *) {
     if (native_ui_active.load(std::memory_order_acquire))
       return;
+
     EditWindowTrace click_trace("행 클릭", window, slot);
     log_trait(L"주인공 편집: 클릭 슬롯 " + std::to_wstring(slot));
     auto &binding = native_windows.at(window);
+
     {
       std::lock_guard lock(native_ui_mutex);
       if (!native_ui_publication.ready)
         return;
       native_ui_session.source = native_ui_publication;
     }
+
     binding.state = native_field<void *>(native_field<void *>(window, 0x288), 8);
     active_window = &binding;
     native_ui_active.store(true, std::memory_order_release);
@@ -177,6 +189,7 @@ void bind_native_window_row(void *window, void *row, const WindowRegistration &r
 
       if (native_field<int>(entry, 0) != 0x7FFFFFFE)
         continue;
+
       *reinterpret_cast<std::function<void(void *)> *>(static_cast<std::byte *>(entry) + 8) = nullptr;
       break;
     }
@@ -194,11 +207,13 @@ void bind_native_window_row(void *window, void *row, const WindowRegistration &r
 void update_native_window(void *window, void *event) {
   if (window == native_tree_view.parent_window)
     return;
+
   EditWindowTrace trace("원본 창 갱신", window);
   reinterpret_cast<void (*)(void *, void *)>(window_update_hook.original)(window, event);
   const auto found = native_windows.find(window);
   if (found == native_windows.end())
     return;
+
   auto &binding = found->second;
   if (!binding.state) {
     trace.stage = "창 상태 조회";
@@ -211,9 +226,11 @@ void update_native_window(void *window, void *event) {
     log_trait(L"주인공 편집: 첫 갱신 완료");
     return;
   }
+
   void *list = native_field<void *>(native_field<void *>(window, 0x238), 0x1A0);
   if (!list)
     return;
+
   trace.stage = "기존 행 갱신";
   for (const auto &registration : window_registrations) {
     auto &previous = binding.rows[registration.slot - 4];
@@ -222,10 +239,12 @@ void update_native_window(void *window, void *event) {
     trace.row = row;
     if (!row)
       continue;
+
     if (row != previous) {
       bind_native_window_row(window, row, registration);
       previous = row;
     }
+
     auto *vtable = native_field<std::uintptr_t *>(row, 0);
     reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(row, true);
     reinterpret_cast<void (*)(void *, bool)>(vtable[0x120 / 8])(row, true);
@@ -236,6 +255,7 @@ bool native_window_dirty(void *window) {
   EditWindowTrace trace("변경 여부 확인", window);
   const bool changed = reinterpret_cast<bool (*)(void *)>(window_dirty_hook.original)(window);
   const auto found = native_windows.find(window);
+
   return changed || (found != native_windows.end() && found->second.dirty);
 }
 
@@ -245,6 +265,7 @@ void native_window_exit(void *state) {
   int window_id = 0;
   bool accepted = false;
   EditWindowTrace trace("닫기 결과 조회", found != native_windows.end() ? found->first : nullptr);
+
   if (found != native_windows.end()) {
     window_id = found->second.id;
     void *context = *native_field<void **>(state, 0x18);
@@ -266,6 +287,7 @@ void native_window_exit(void *state) {
 void suspend_native_window() {
   if (!active_window)
     return;
+
   native_tree_view.parent_window = active_window->window;
   auto *vtable = native_field<std::uintptr_t *>(active_window->window, 0);
   reinterpret_cast<void (*)(void *, bool)>(vtable[0x120 / 8])(active_window->window, false);

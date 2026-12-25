@@ -25,6 +25,7 @@ public sealed unsafe class BattleWorld : IDisposable
     private readonly Dictionary<ulong, GameObject> units = [];
     private readonly Dictionary<ushort, GameObject> officers = [];
     private readonly Stack<EventScope> scopes = [];
+
     private readonly Dictionary<ulong, (uint Soldiers, bool Defending)> lastSeen = [];
     private GameScene? scene;
 
@@ -72,7 +73,8 @@ public sealed unsafe class BattleWorld : IDisposable
         var records = new BattleUnitRecord[count];
 
         fixed (BattleUnitRecord* data = records)
-            Native.Call(Operation.ReadBattleUnits, data: data, bytes: checked((uint)(count * sizeof(BattleUnitRecord))));
+            Native.Call(Operation.ReadBattleUnits, data: data,
+                bytes: checked((uint)(count * sizeof(BattleUnitRecord))));
 
         World.BeginSession(context.WorldSession);
 

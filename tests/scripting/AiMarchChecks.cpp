@@ -21,6 +21,7 @@
 template <class T> T &native_field(void *object, std::size_t offset) {
   return *reinterpret_cast<T *>(static_cast<std::byte *>(object) + offset);
 }
+
 constexpr std::size_t city_id_capacity = 67;
 std::uintptr_t native_ui_module = 0;
 std::uintptr_t return_site = 0;
@@ -31,113 +32,150 @@ struct Block { alignas(8) std::array<std::byte, 0x400> bytes{}; };
 std::array<Block, 16> cities{}, forces{}, corps{}, people{};
 std::array<Block, 0x800> world{};
 std::array<std::vector<void *>, 16> residents{};
+
 void *city(int i) { return cities[i].bytes.data(); }
 void *force(int i) { return forces[i].bytes.data(); }
 void *person(int i) { return people[i].bytes.data(); }
 void *ai_world() { return world.data(); }
 bool ai_alive(void *object) { return object != nullptr; }
+
 bool ai_is_city(void *, void *object) {
   for (auto &each : cities)
     if (each.bytes.data() == object)
       return true;
   return false;
 }
+
 void *ai_force_of(void *object) {
   auto *group = native_field<void *>(object, 0x90);
   return group ? native_field<void *>(group, 0x10) : nullptr;
 }
+
 void *player = nullptr;
 void *ai_player_force(void *) { return player; }
 bool ai_front_player_city(void *, void *) { return false; }
+
 int month = 100;
 int ai_month(void *) { return month; }
+
 std::array<void *, 6> ai_neighbours(void *at) {
   std::array<void *, 6> around{};
   for (int i = 0; i < 6; ++i)
     around[i] = native_field<void *>(at, 0x20 + 8 * i);
   return around;
 }
+
 bool ai_next_to(void *at, void *other) {
   const auto around = ai_neighbours(at);
   return std::find(around.begin(), around.end(), other) != around.end();
 }
+
 bool ai_allied(void *one, void *other) {
   return one == other || native_field<std::int8_t>(one, 0x149 + native_field<std::uint8_t>(other, 8)) > 0 ||
          (native_field<void *>(one, 0x1C8) && native_field<void *>(one, 0x1C8) == native_field<void *>(other, 0x1C8));
 }
+
 template <class Visit> void ai_officers(void *at, Visit visit) {
   for (int i = 0; i < 16; ++i)
     if (at == city(i))
       for (void *each : residents[i])
         visit(each);
 }
+
 template <class Visit> void ai_list_items(void *list, Visit visit) {
   for (void *each : *static_cast<std::vector<void *> *>(list))
     visit(each);
 }
+
 void log_trait(const std::wstring &) {}
 std::wstring ai_date(void *) { return {}; }
 std::array<bool, 6> ai_decision_items{true, true, true, true, true, true};
 bool ai_focus_enabled = false;
 constexpr int ai_attack_least = 90;
+
 bool ai_history_on() { return false; }
 int ai_region_weight(void *, void *) { return 100; }
 void *withdrawn = nullptr;
+
 bool ai_governor_withdrawn(void *, void *target, void *) { return target == withdrawn; }
 std::int64_t ai_city_power(void *) { return 1; }
 std::int64_t ai_lead(void *, std::int64_t, void *, void *) { return 100; }
+
 bool weapon_field = true;
 bool ai_needs_full_army(void *, void *) { return weapon_field; }
 int support_event = 0;
+
 struct AiSupportConditions {
   int event = support_event, private_rate = 100;
   static std::int64_t mobilized(void *at) { return native_field<int>(at, 0xC4); }
 };
+
 struct AiDefense {
   int base = 0, relief = 0, near_relief = 0, late_relief = 0;
   int total() const { return base + relief; }
 };
+
 struct AiFrontEntry {
   int attack = 0, defense = 0, month = 0, committed = 0, additional_goal = 0;
   bool unassigned = false;
   struct { int limit = 0; } candidates{};
 };
+
 struct AiFrontHistory {
-  struct Record { void *world, *city, *force, *district; int month; } occupation{}, sortie{}, relief{};
+  struct Record {
+    void *world, *city, *force, *district; int month;
+  } occupation{}, sortie{}, relief{};
+
   struct { void *world, *city, *force, *target, *enemy; } objective{};
   std::unordered_map<void *, AiFrontEntry> entries;
+
   const AiFrontEntry *find(void *, void *, void *, void *target, void *, int now, const AiSupportConditions &) const {
     const auto found = entries.find(target);
-    return found != entries.end() && now >= found->second.month && now - found->second.month <= 6 ? &found->second : nullptr;
+    return found != entries.end() && now >= found->second.month && now - found->second.month <= 6
+        ? &found->second : nullptr;
   }
+
   int adjusted(const AiFrontEntry &entry, int, int) const { return entry.defense; }
 };
+
 std::array<AiFrontHistory, city_id_capacity + 1> ai_front_history{};
-struct AiFrontRequest { int priority = 0, urgent = 0, occupation = 0, attack = 0, defense = 0, goal = 0; };
+
+struct AiFrontRequest {
+  int priority = 0, urgent = 0, occupation = 0, attack = 0, defense = 0, goal = 0;
+};
+
 int occupation_need = 0;
 AiFrontRequest ai_battle_supply(void *, void *, void *, int) { return {0, 0, occupation_need}; }
 std::unordered_map<void *, AiFrontRequest> front_requests;
+
 AiFrontRequest ai_front_reinforcement(void *, void *at, void *, void *, int, int) { return front_requests[at]; }
 constexpr std::array<int, 3> ai_stock_fields{0xC0, 0xC4, 0xBC};
 void *income_city = nullptr;
 bool ai_income_enabled = true;
+
 bool player_force(void *force) { return force == player; }
 using AiPlayerForce = bool (*)(void *);
 ui_detail::Hook ai_player_force_hook{reinterpret_cast<void *>(&player_force)};
 std::unordered_map<void *, AiFrontRequest> urgent_requests;
+
 AiFrontRequest ai_urgent_request(void *, void *at, void *, int) { return urgent_requests[at]; }
 void *wandering = nullptr;
 void *ai_wandering_base(void *) { return wandering; }
+
 // @EARLY@
 thread_local AiTransportStaff *ai_transport_current = nullptr;
+
 bool ai_transport_staff_reserved(void *who, void *at) {
   const auto &staff = ai_transport_staff[native_field<std::uint8_t>(at, 8)];
   return staff.administrator == who || staff.courier == who;
 }
+
 float scores[16]{};
 float score_of(void *, void *target) { return scores[native_field<std::uint8_t>(target, 8) - 1]; }
 ui_detail::Hook ai_score_hook{reinterpret_cast<void *>(&score_of)};
+
 void reset_ai_free_runtime();
+
 // @BODY@
 void reset_ai_free_runtime() {
   ai_free_failures = {};
@@ -145,18 +183,21 @@ void reset_ai_free_runtime() {
 }
 
 int failures = 0;
+
 void check(bool condition, const std::string &name) {
   if (!condition) {
     std::cerr << name << '\n';
     ++failures;
   }
 }
+
 void place(std::uintptr_t rva, void *function) {
   auto *at = reinterpret_cast<std::uint8_t *>(native_ui_module + rva);
   at[0] = 0x48, at[1] = 0xB8;
   std::memcpy(at + 2, &function, 8);
   at[10] = 0xFF, at[11] = 0xE0;
 }
+
 template <class T> T &global(std::uintptr_t rva) { return *reinterpret_cast<T *>(native_ui_module + rva); }
 
 void clear() {
@@ -184,6 +225,7 @@ void clear() {
   ai_pending_battle = {};
   player = force(9), withdrawn = nullptr, wandering = nullptr, ai_urgent_current = nullptr;
   month = 100, support_event = 0, weapon_field = true, ai_resupply_enabled = true;
+
   std::fill(std::begin(scores), std::end(scores), 1.0f);
   for (int i = 0; i < 16; ++i) {
     native_field<std::uint8_t>(city(i), 8) = static_cast<std::uint8_t>(i + 1);
@@ -192,7 +234,9 @@ void clear() {
     native_field<void *>(corps[i].bytes.data(), 0x10) = force(i);
   }
 }
+
 void hold(int c, int f) { native_field<void *>(city(c), 0x90) = f ? corps[f].bytes.data() : nullptr; }
+
 void live(int p, int c, int f, int privates, int power = 1000) {
   static Block role;
   native_field<std::uint8_t>(role.bytes.data(), 8) = 3;
@@ -207,6 +251,7 @@ void live(int p, int c, int f, int privates, int power = 1000) {
 void compare_original(const char *path) {
   std::ifstream file(path);
   std::unordered_map<std::string, int> passed, total;
+
   for (std::string line; std::getline(file, line);) {
     std::istringstream in(line);
     std::string kind;
@@ -215,6 +260,7 @@ void compare_original(const char *path) {
     for (int value; in >> value;)
       v.push_back(value);
     clear();
+
     std::size_t at = 0;
     if (kind == "free" || kind == "crowd") {
       for (int i = 0; i < 9; ++i) {
@@ -225,12 +271,14 @@ void compare_original(const char *path) {
         for (int k = 0; k < 6; ++k, ++at)
           native_field<void *>(city(i), 0x20 + 8 * k) = v[at] < 0 ? nullptr : city(v[at]);
       }
+
       for (int a = 1; a < 5; ++a)
         for (int b = 1; b < 5; ++b)
           native_field<std::int8_t>(force(a), 0x149 + b) = static_cast<std::int8_t>(v[at++]);
       for (int a = 1; a < 5; ++a)
         native_field<void *>(force(a), 0x1C8) = v[at++] ? &world : nullptr;
     }
+
     bool same = false;
     if (kind == "free") {
       AiFreeMemory memory;
@@ -238,7 +286,8 @@ void compare_original(const char *path) {
       if (v[at + 3])
         memory.move_failures = 1, memory.move_target = candidate;
       const AiFreeMoveAttempt attempt{force(v[at]), city(v[at + 2]), nullptr, &memory, true};
-      same = ai_free_strength(candidate) == v[at + 4] && ai_free_move_score(candidate, attempt.force, attempt) == v[at + 5];
+      same = ai_free_strength(candidate) == v[at + 4] &&
+          ai_free_move_score(candidate, attempt.force, attempt) == v[at + 5];
     } else if (kind == "crowd") {
       void *from = city(v[at]), *to = city(v[at + 1]);
       global<int>(0x3BAF898) = v[at + 2];
@@ -252,6 +301,7 @@ void compare_original(const char *path) {
       live(0, 0, 1, v[5]);
       ai_front_supply.days = v[6];
       ai_front_history[1].relief = {ai_world(), city(0), force(1), city(1), 95};
+
       int asked[3]{};
       const auto any = ai_relief_demand(city(0), asked, 0);
       same = asked[0] == v[7] && asked[1] == v[8] && asked[2] == 0 && (any != 0) == (v[7] || v[8]);
@@ -262,6 +312,7 @@ void compare_original(const char *path) {
       native_field<int>(city(0), 0xC4) = v[0];
       live(0, 0, 1, 200000), live(1, 0, 1, 200000);
       ai_gold_supply = true;
+
       int asked[3]{};
       same = ai_gold_demand(city(0), asked, 0) == 1 && asked[2] == v[1] && !asked[0] && !asked[1];
     } else if (kind == "hold") {
@@ -270,11 +321,13 @@ void compare_original(const char *path) {
       same = plan.hold(v[1], v[5], v[6], v[7]) == v[8];
     } else if (kind == "export") {
       native_field<int>(city(0), 0x100) = v[0];
-      native_field<int>(city(0), 0xC0) = v[1], native_field<int>(city(0), 0xC4) = v[2], native_field<int>(city(0), 0xBC) = v[3];
+      native_field<int>(city(0), 0xC0) = v[1], native_field<int>(city(0), 0xC4) = v[2],
+          native_field<int>(city(0), 0xBC) = v[3];
       native_field<std::uint8_t>(city(0), 0x10A) = static_cast<std::uint8_t>(v[4]);
       native_field<std::uint8_t>(city(0), 0x10B) = static_cast<std::uint8_t>(v[5]);
       native_field<std::uint8_t>(city(0), 0x109) = static_cast<std::uint8_t>(v[6]);
-      global<int>(0x3BB17C4) = v[7], global<int>(0x3BB17C8) = v[8], global<int>(0x3BB17CC) = v[9], global<int>(0x3BB17D0) = v[10];
+      global<int>(0x3BB17C4) = v[7], global<int>(0x3BB17C8) = v[8], global<int>(0x3BB17CC) = v[9],
+          global<int>(0x3BB17D0) = v[10];
       global<int>(0x3BB0090) = v[11], global<int>(0x3BB17C0) = v[12];
       int stock[3]{v[13], v[14], v[15]};
       ai_inland_export(city(0), stock);
@@ -283,6 +336,7 @@ void compare_original(const char *path) {
       native_field<void *>(corps[5].bytes.data(), 0x10) = force(1);
       if (v[at++])
         native_field<std::int8_t>(force(2), 0x149 + 3) = native_field<std::int8_t>(force(3), 0x149 + 2) = 1;
+
       for (int i = 0; i < 9; ++i) {
         const int owner = v[at];
         hold(i, owner);
@@ -292,11 +346,13 @@ void compare_original(const char *path) {
         native_field<std::uint8_t>(city(i), 0x10B) = static_cast<std::uint8_t>(v[at + 5]);
         native_field<std::uint8_t>(city(i), 0x105) = static_cast<std::uint8_t>(v[at + 6]);
         if (owner)
-          live(i, i, owner == 5 ? 1 : owner, v[at + 7], static_cast<int>((v[at + 8] * 1000LL + v[at + 7] - 1) / v[at + 7]));
+          live(i, i, owner == 5 ? 1 : owner, v[at + 7],
+            static_cast<int>((v[at + 8] * 1000LL + v[at + 7] - 1) / v[at + 7]));
         at += 9;
         for (int k = 0; k < 6; ++k, ++at)
           native_field<void *>(city(i), 0x20 + 8 * k) = v[at] < 0 ? nullptr : city(v[at]);
       }
+
       if (kind == "safety") {
         occupation_need = v[at + 1];
         same = ai_safety_need(ai_world(), city(v[at]), ai_force_of(city(v[at])), month) == v[at + 2];
@@ -306,13 +362,18 @@ void compare_original(const char *path) {
         ai_city_progress[id].owner = ai_force_of(from);
         ai_city_progress[id].capture = month - v[at + 2];
         ai_front_history[id].entries[to] = {1, 1, month - v[at + 8], v[at + 6], v[at + 5], v[at + 7] != 0, {v[at + 4]}};
-        const float score = ai_breakthrough_score(ai_world(), from, ai_force_of(from), to, month, static_cast<float>(v[at + 3]) / 1000.0f);
+
+        const float score =
+            ai_breakthrough_score(ai_world(), from, ai_force_of(from), to, month,
+              static_cast<float>(v[at + 3]) / 1000.0f);
         same = std::abs(score * 10000.0f - v[at + 9]) <= 1.0f;
       } else {
         for (int i = 0; i < 9; ++i, at += 4)
           if (v[at])
             front_requests[city(i)] = {0, 0, 0, v[at + 1], v[at + 2], v[at + 3]};
-        const AiTransportStaff staff{city(0), force(1), native_field<void *>(city(0), 0x90), ai_world(), nullptr, nullptr, month};
+
+        const AiTransportStaff staff{city(0), force(1), native_field<void *>(city(0), 0x90), ai_world(), nullptr,
+            nullptr, month};
         void *front = v[at] < 0 ? nullptr : city(v[at]);
         AiFrontShare share;
         const bool given = kind == "food" ? ai_share_food(staff, front, share) : ai_share_troops(staff, front, share);
@@ -326,6 +387,7 @@ void compare_original(const char *path) {
         if (v[1 + k])
           ai_front_history[9].entries[city(k)] = {v[7 + k], v[13 + k], month};
       }
+
       if (v[0] >= 0)
         ai_front_history[9].objective = {ai_world(), city(8), force(1), city(v[0]), force(2)};
       std::array<AiRetryChoice, 6> choices{};
@@ -333,10 +395,12 @@ void compare_original(const char *path) {
       for (int k = 0; k < 6; ++k)
         same = same && choices[k].target == city(v[19 + k]);
     }
+
     ++total[kind];
     passed[kind] += same;
     check(same, "원본과 다름: " + line);
   }
+
   check(total.size() == 11, "원본 비교 자료 열한 종류를 모두 읽음");
   for (const auto &[kind, count] : total)
     std::cout << "원본 비교 " << kind << ' ' << passed[kind] << '/' << count << '\n';
@@ -347,7 +411,8 @@ void march_checks() {
   AiMarchTry attempt{city(0)};
   ai_march_try = &attempt;
   ai_measured_march = true;
-  check(ai_march_gate(99.99f, 80) == 0 && ai_march_gate(100, 101) == 2 && ai_march_gate(101, 101) == 1, "전력비 하한 100 경계");
+  check(ai_march_gate(99.99f, 80) == 0 && ai_march_gate(100, 101) == 2 && ai_march_gate(101, 101) == 1,
+      "전력비 하한 100 경계");
   check(ai_march_chance(104.99f, 80) == 20 && ai_march_chance(105, 80) == 40 && ai_march_chance(109.99f, 80) == 40 &&
             ai_march_chance(110, 80) == 80 && ai_march_chance(100, 10) == 10,
         "단계별 확률 경계");
@@ -370,6 +435,7 @@ void march_checks() {
   check(weak(0.09f) && !weak(0.10f), "9개월 정체면 10");
   hold(1, 3);
   check(weak(0.29f), "목표의 주인이 바뀌면 정체를 잇지 않음");
+
   native_field<void *>(corps[1].bytes.data(), 0x30) = force(3);
   check(!weak(0.01f), "군단 목표는 늘 후보");
 
@@ -378,12 +444,15 @@ void march_checks() {
   for (int k = 0; k < 6; ++k)
     hold(k, 2), native_field<void *>(city(8), 0x20 + 8 * k) = city(k);
   hold(2, 1);
+
   native_field<std::int8_t>(force(3), 0x149 + 1) = 1;
   hold(3, 3);
   scores[4] = 0.1f;
   withdrawn = city(5);
+
   std::array<AiRetryChoice, 6> choices{};
-  check(ai_retry_choices(ai_world(), city(8), force(1), city(0), city(0), month, choices) == 1 && choices[0].target == city(1),
+  check(ai_retry_choices(ai_world(), city(8), force(1), city(0), city(0), month, choices) == 1 &&
+      choices[0].target == city(1),
         "재시도는 이미 고른 곳, 아군, 동맹, 약한 후보, 철수 대상을 뺌");
 }
 
@@ -392,11 +461,13 @@ void memory_checks() {
   hold(0, 1), hold(1, 2);
   live(0, 0, 1, 5000);
   native_field<int>(city(0), 0xC4) = 10000;
+
   auto lose = [&](int started, int ended, int winner = 1) {
     ai_pending_battle = {ai_world(), city(0), city(1), force(1), force(2), started, 5000, 10000};
     month = ended;
     ai_note_battle(ai_world(), city(1), force(1), force(2), winner);
   };
+
   auto score = [&] { return ai_memory_score(city(0), city(1), force(1), month, 100); };
   lose(100, 100);
   check(score() == 100, "한 번 진 목표는 그대로");
@@ -407,10 +478,12 @@ void memory_checks() {
   check(score() == 75, "12개월 안은 연패 감점");
   month = 137;
   check(score() == 75, "36개월까지 장기 기억");
+
   native_field<int>(person(0), 0x374) = 5500;
   check(score() == 100, "전력이 1할 늘면 다시 도전");
   native_field<int>(city(0), 0xC4) = 9999;
   check(score() == 75, "동원 병력이 그때보다 적으면 계속 피함");
+
   native_field<int>(person(0), 0x374) = 5000;
   month = 138;
   check(score() == 100, "36개월이 지나면 잊음");
@@ -449,6 +522,7 @@ void staff_checks() {
   native_field<int>(city(0), 0xC4) = 8000;
   ai_staff_guard = true;
   live(0, 0, 1, 5000), live(1, 0, 1, 5000), live(2, 0, 1, 5000), live(3, 0, 1, 100);
+
   native_field<void *>(city(0), 0x98) = person(3);
   check(ai_admin_allowed(person(0)) && !ai_admin_allowed(person(1)) && ai_admin_allowed(person(2)),
         "사병이 같으면 번호 순서로 필요한 만큼만 지키고 첫 자리는 허용");
@@ -461,6 +535,7 @@ void staff_checks() {
   check(ai_admin_allowed(person(1)) && ai_admin_allowed(person(0)), "플레이어 세력은 그대로");
   clear();
   hold(0, 1);
+
   native_field<int>(city(0), 0x290) = 1;
   native_field<int>(city(0), 0xC4) = 8000;
   live(0, 0, 1, 5000);
@@ -494,7 +569,9 @@ void staff_checks() {
   live(0, 0, 1, 100), live(1, 2, 2, 100);
   std::vector<void *> chosen{person(0), person(1)};
   ai_note_relief(&chosen, city(1));
-  check(ai_front_history[1].relief.district == city(1) && !ai_front_history[3].relief.city, "같은 세력이 보낸 원군만 적음");
+  check(ai_front_history[1].relief.district == city(1) && !ai_front_history[3].relief.city,
+      "같은 세력이 보낸 원군만 적음");
+
   int asked[3]{};
   native_field<int>(person(0), 0x374) = 5000;
   native_field<int>(city(0), 0x100) = 100000;
@@ -527,6 +604,7 @@ void staff_checks() {
   check(!ai_gold_demand(city(0), asked, 0) && !asked[2], "열세 달째는 요청 없음");
   weapon_field = true;
   asked[2] = 0;
+
   native_field<int>(city(0), 0xBC) = 20000;
   check(!ai_gold_demand(city(0), asked, 0), "금이 충분하면 요청 없음");
   native_field<int>(city(0), 0xBC) = 0;
@@ -539,6 +617,7 @@ void staff_checks() {
   int stock[3]{};
   native_field<int>(city(0), 0xBC) = 10000;
   check(!ai_gold_surplus(city(0), stock, 0), "1만은 남김");
+
   native_field<int>(city(0), 0xBC) = 12345;
   check(ai_gold_surplus(city(0), stock, 0) == 1 && stock[2] == 2345, "1만을 넘는 금만 내보냄");
   native_field<int>(city(0), 0xBC) = 90000;
@@ -554,12 +633,14 @@ void urgent_checks() {
     native_field<std::uint8_t>(city(i), 0x10B) = 2;
     native_field<int>(city(i), 0x290) = i ? 1 : 0;
   }
+
   native_field<int>(city(0), 0xC4) = 50000;
   native_field<void *>(city(0), 0x20) = city(1);
   native_field<void *>(city(1), 0x20) = city(2);
   native_field<void *>(city(2), 0x20) = city(3);
   AiTransportStaff staff{city(0), force(1), corps[1].bytes.data(), ai_world()};
   staff.month = month;
+
   std::vector<void *> list{city(1), city(2)};
   urgent_requests = {{city(1), {8000, 9000}}, {city(2), {9000, 9000}}, {city(3), {12000, 9000}}};
   check(ai_urgent_destination(staff, 40000, &list) == city(2), "목록 안에서 가장 급한 곳을 고름");
@@ -582,10 +663,12 @@ void selection_checks() {
   Block army;
   native_field<void *>(army.bytes.data(), 0) = city(0);
   native_field<void *>(army.bytes.data(), 0x10) = city(1);
+
   auto with = [&](int privates) {
     native_field<int>(person(0), 0x374) = privates;
     return ai_selection_score(person(0), 1000);
   };
+
   ai_private_selection = true;
   check(with(20000) == 1000, "컴퓨터 세력의 출진 밖은 그대로");
   ai_selection_army = army.bytes.data();
@@ -601,10 +684,12 @@ void wandering_checks() {
   auto **heads = static_cast<void **>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
   void *nodes[2][2]{{city(1), nodes[1]}, {city(2), nullptr}};
   heads[0] = nodes[0];
+
   global<void **>(0x34C8630) = heads;
   global<void *>(0x34C8628) = heads;
   global<std::uint32_t>(0x34C8660) = 1;
   hold(0, 2), hold(1, 2), hold(2, 3);
+
   native_field<void *>(city(0), 0x20) = city(1);
   native_field<void *>(city(0), 0x28) = city(2);
   native_field<int>(city(1), 0xC4) = 10000;
@@ -614,6 +699,7 @@ void wandering_checks() {
   AiFreeMoveAttempt attempt{force(1), city(0), nullptr, &memory, true};
   ai_free_move_attempt = &attempt;
   check(ai_free_move_target(&handle, city(1)) == city(2), "1할 넘게 약한 후보로 바꿈");
+
   native_field<int>(city(2), 0xC4) = 9000;
   check(ai_free_move_target(&handle, city(1)) == city(1), "정확히 9할이면 그대로");
   attempt.pressed = false;
@@ -658,6 +744,7 @@ void office_checks() {
   native_field<void *>(force(1), 0xC0) = ruler;
   native_field<void *>(ruler, 0x20) = city(1);
   income_city = city(0);
+
   for (const auto site : {0x17A7290, 0x17A757C, 0x17AF1B8, 0x1459415}) {
     return_site = site;
     native_field<void *>(city(0), 0x98) = self;
@@ -668,15 +755,18 @@ void office_checks() {
     check(!ai_is_player_force(force(1)), "직책이 없으면 도시를 맡아도 제외");
     office = 2;
     check(!ai_is_player_force(force(1)), "군단장 직책은 태수 자리만으로 인정하지 않음");
+
     native_field<void *>(corps[1].bytes.data(), 0x20) = self;
     check(ai_is_player_force(force(1)), "군단장은 군단 도시 수입");
   }
+
   for (const auto site : {0x17A6F76, 0x17953A0}) {
     return_site = site;
     office = 2;
     check(ai_is_player_force(force(1)), "세력 수입은 군주가 있는 도시의 군단장을 인정");
     office = 3;
     check(!ai_is_player_force(force(1)), "다른 도시 태수에게는 세력 수입을 인정하지 않음");
+
     native_field<void *>(city(1), 0x98) = self;
     check(ai_is_player_force(force(1)), "군주가 있는 도시의 태수는 인정");
     native_field<void *>(city(1), 0x98) = nullptr;
@@ -684,6 +774,7 @@ void office_checks() {
     check(ai_is_player_force(force(1)), "군주는 언제나 인정");
     native_field<void *>(force(1), 0xC0) = ruler;
   }
+
   check(!ai_is_player_force(force(2)), "다른 세력은 그대로");
   return_site = 0x1000;
   check(ai_is_player_force(force(1)), "다른 자리의 물음은 원작 그대로");
@@ -700,33 +791,41 @@ void shipment_checks() {
     native_field<std::uint8_t>(city(i), 0x10A) = native_field<std::uint8_t>(city(i), 0x10B) = 2;
     native_field<int>(city(i), 0xC4) = 10000;
   }
+
   hold(3, 2);
   native_field<void *>(city(0), 0x20) = city(1), native_field<void *>(city(0), 0x28) = city(2);
   native_field<int>(city(0), 0xC0) = 100000;
   front_requests[city(1)] = {0, 0, 0, 8000, 10000, 20000};
   front_requests[city(2)] = {0, 0, 0, 8000, 10000, 20000};
+
   auto &staff = ai_transport_staff[1];
   staff = {city(0), force(1), native_field<void *>(city(0), 0x90), ai_world(), nullptr, nullptr, month};
   ai_transport_current = &staff;
   int stock[3]{};
-  check(ai_prepare_shipment(staff, stock, 0, 0, 0) == 1 && stock[0] == 10000 && !stock[1] && !stock[2], "넉넉한 군량의 1할을 나눔");
+  check(ai_prepare_shipment(staff, stock, 0, 0, 0) == 1 && stock[0] == 10000 && !stock[1] && !stock[2],
+      "넉넉한 군량의 1할을 나눔");
   check(ai_front_shares[1].to == city(1), "동점이면 번호가 앞선 전선");
+
   int asked[3]{5000, 700, 0};
   ai_shipment_demand(city(2), asked, 1);
   check(asked[0] == 0 && asked[1] == 700, "나누기로 한 군량은 다른 도시로 보내지 않음");
   int empty[3]{9, 9, 9};
-  check(ai_shipment_demand(city(1), empty, 0) == 1 && empty[0] == 10000 && !empty[1] && !empty[2], "정한 도시에는 정한 만큼");
+  check(ai_shipment_demand(city(1), empty, 0) == 1 && empty[0] == 10000 && !empty[1] && !empty[2],
+      "정한 도시에는 정한 만큼");
   ++month, staff.month = month;
+
   int again[3]{};
   const bool same_quarter = (month - 1) / 3 == (month - 2) / 3;
   check((ai_prepare_shipment(staff, again, 0, 0, 0) == 0) == same_quarter, "나눔은 분기에 한 번");
   month += 3, staff.month = month;
   check(ai_prepare_shipment(staff, again, 0, 0, 0) == 1, "다음 분기에는 다시 나눔");
+
   int busy[3]{500, 0, 0};
   month += 3, staff.month = month;
   ai_prepare_shipment(staff, busy, 1, 500, 0);
   check(busy[0] == 500 && !ai_front_shares[1].active, "게임이 군량을 내보내는 달에는 나누지 않음");
   ai_resupply_enabled = false;
+
   int off[3]{1, 2, 3};
   check(ai_shipment_demand(city(1), off, 1) == 1 && off[0] == 1 && off[1] == 2, "전선 보충을 끄면 그대로");
 
@@ -736,20 +835,25 @@ void shipment_checks() {
     hold(i, 1);
     native_field<std::uint8_t>(city(i), 0x10B) = 2;
   }
+
   native_field<void *>(city(0), 0x20) = city(1), native_field<void *>(city(0), 0x28) = city(2);
   native_field<int>(city(0), 0xC4) = 30000;
   urgent_requests[city(1)] = {12000, 8000};
   live(2, 2, 1, 50000);
+
   native_field<int>(city(2), 0xC4) = 5000, native_field<int>(city(2), 0xC0) = 50000;
   auto &inland = ai_transport_staff[1];
   inland = {city(0), force(1), native_field<void *>(city(0), 0x90), ai_world(), nullptr, nullptr, month};
   ai_transport_current = &inland;
+
   int goods[3]{0, 10000, 0};
   ai_front_shares[1] = {ai_world(), force(1), city(1), 0, 0, 500, true};
   ai_prepare_shipment(inland, goods, 1, 0, 10000);
-  check(goods[1] == 20000 && ai_urgent_supply[1].target == city(1) && ai_urgent_supply[1].budget == 8000 && !ai_urgent_current,
+  check(goods[1] == 20000 && ai_urgent_supply[1].target == city(1) && ai_urgent_supply[1].budget == 8000 &&
+      !ai_urgent_current,
         "내륙 병사를 유지량까지 내보내고 급한 전선 몫을 정함");
   check(!ai_front_shares[1].active, "내륙이 된 도시는 지난 나눔을 버림");
+
   int wanted[3]{0, 18000, 0};
   ai_shipment_demand(city(2), wanted, 1);
   check(wanted[1] == 12000, "안전한 도시로 실을 때 급한 전선 몫을 남김");
@@ -762,12 +866,14 @@ void shipment_checks() {
   void *all[3]{city(0), city(1), city(2)};
   native_field<void **>(ai_world(), 0x7378) = all, native_field<void **>(ai_world(), 0x7380) = all + 3;
   hold(3, 2);
+
   for (int i = 0; i < 3; ++i) {
     hold(i, 1);
     native_field<int>(city(i), 0x290) = 1;
     native_field<void *>(city(i), 0x20) = city(3);
     ai_city_progress[i + 1].owner = force(1), ai_city_progress[i + 1].capture = month - 9;
   }
+
   ai_front_history[1].entries[city(3)] = {7000, 10000, month};
   ai_front_history[2].entries[city(3)] = {8000, 10000, month - 3};
   ai_front_history[3].entries[city(3)] = {10000, 10000, month};
@@ -794,6 +900,7 @@ int main(int, char **arguments) {
   wandering_checks();
   office_checks();
   shipment_checks();
+
   std::cout << "출진 보강 검사 실패 " << failures << '\n';
   return failures ? 1 : 0;
 }

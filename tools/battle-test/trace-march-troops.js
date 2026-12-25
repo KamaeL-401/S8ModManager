@@ -7,18 +7,21 @@ const cityTroops = new NativeFunction(game.base.add(0x17122f0), "uint", ["pointe
 let marchSequence = 0;
 let pendingMarch = 0;
 let activeMarch = 0;
+
 Interceptor.attach(game.base.add(0x194a050), {
     onEnter(args) {
         const march = ++marchSequence;
         activeMarch = 0;
         pendingMarch = march;
         const units = [];
+
         for (let index = 0; index < 10; ++index) {
             const unit = args[0].add(0x48 + index * 0x48);
             const leader = unit.readPointer();
             if (!leader.isNull())
                 units.push({ index, officer: leader.add(8).readU16(), soldiers: unit.add(0x28).readU32() });
         }
+
         send({ event: "march-packet", march, caller: this.returnAddress.sub(game.base).toUInt32(), units });
     },
 });
@@ -32,15 +35,18 @@ Interceptor.attach(game.base.add(0x1d7a180), {
     onLeave() {
         if (!this.root || pendingMarch !== this.march)
             return;
+
         pendingMarch = 0;
         activeMarch = this.march;
         const collection = this.root.add(0x50).readPointer().add(0x108).readPointer();
         const end = collection.add(0x28).readPointer();
+
         for (let entry = collection.add(0x20).readPointer(); entry.compare(end) < 0;
             entry = entry.add(Process.pointerSize)) {
             const unit = entry.readPointer();
             if (unit.isNull() || !unit.readPointer().equals(game.base.add(0x2718188)))
                 continue;
+
             const leader = unit.add(8).readPointer().add(0x60).readPointer();
             if (!leader.isNull())
                 send({ event: "battle-initial-unit", march: this.march, officer: leader.add(8).readU16(),
@@ -64,6 +70,7 @@ for (const caller of [0x194c616, 0x194c8c9]) {
     Interceptor.attach(game.base.add(caller), function () {
         if (!pendingMarch)
             return;
+
         const formation = this.context.rsi;
         const leader = formation.add(8).readPointer();
         if (!leader.isNull())
@@ -100,6 +107,7 @@ for (const [address, operation] of [[0x17b01f0, "adjust"], [0x1710fc0, "add"], [
         onEnter(args) {
             if (args[0].isNull())
                 return;
+
             this.march = pendingMarch || activeMarch;
             this.city = args[0];
             this.before = cityTroops(this.city);
@@ -132,11 +140,13 @@ for (const [address, route] of [[0x1d5bb40, "city"], [0x1d5ba80, "special"]]) {
                 survivorRate: args[3].toInt32(),
                 lossRecoveryRate: args[4].toInt32(),
             };
+
             if (this.settlement.caller === 0x1e4e6a7 || this.settlement.caller === 0x1e4e695) {
                 const result = this.context.r12;
                 this.settlement.unitResult = result.toString();
                 const owner = result.add(8).readPointer();
                 this.settlement.resultOwner = owner.toString();
+
                 if (!owner.isNull()) {
                     const formation = owner.add(0x18).readPointer();
                     this.settlement.formationRecord = formation.toString();

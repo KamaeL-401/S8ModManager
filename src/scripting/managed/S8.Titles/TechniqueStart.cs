@@ -5,7 +5,8 @@ namespace S8.Titles;
 // 세력은 군주 장수 번호로 찾는다. Lord 는 표를 손으로 고칠 때 알아보기 위한 이름이고 동작에는 쓰이지 않는다.
 
 // Lineage 는 세력 고유 기법의 계통 표식이다(technique-balance.json 의 lineage 와 맞춘다). 없으면 고유 기법이 없다.
-public sealed record TechniqueStartForce(string? Lord, string[] Opened, int Books = 0, int Points = 0, string? Lineage = null);
+public sealed record TechniqueStartForce(string? Lord, string[] Opened, int Books = 0, int Points = 0,
+    string? Lineage = null);
 
 public sealed record TechniqueStartScenario(string? Name, Dictionary<ushort, TechniqueStartForce> Forces);
 
@@ -28,10 +29,12 @@ public sealed class TechniqueStartTable
                     (force.Lineage is not null && string.IsNullOrWhiteSpace(force.Lineage)))
                     throw new InvalidDataException($"{source}: 시나리오 {number} 군주 {lord} 의 값을 확인하세요.");
                 var opened = new HashSet<string>();
+
                 foreach (string key in force.Opened)
                 {
                     if (!requires.TryGetValue(key, out var needed))
-                        throw new InvalidDataException($"{source}: 시나리오 {number} 군주 {lord} 의 기법 {key} 이 없습니다.");
+                        throw new InvalidDataException(
+                            $"{source}: 시나리오 {number} 군주 {lord} 의 기법 {key} 이 없습니다.");
                     if (needed.Any(required => !opened.Contains(required)))
                         throw new InvalidDataException($"{source}: 시나리오 {number} 군주 {lord} 의 기법 {key} 이 " +
                             "선행 기법보다 앞에 있습니다(선행 순서대로 적으세요).");
@@ -39,6 +42,7 @@ public sealed class TechniqueStartTable
                 }
             }
         }
+
         return table;
     }
 
@@ -56,6 +60,7 @@ public sealed class TechniqueStartTable
     {
         if (!Scenarios.TryGetValue(scenario, out var entry))
             return state;
+
         var techniques = new Dictionary<byte, TechniqueStock>(state.Techniques);
         foreach (var (force, lord) in forces)
             if (!techniques.ContainsKey(force) && entry.Forces.TryGetValue(lord, out var start))
@@ -79,6 +84,7 @@ public sealed class TechniqueStartTable
             if (stock?.Lineage is null && LineageOfLord(lord) is { } lineage)
                 techniques[force] = (stock ?? new TechniqueStock()) with { Lineage = lineage };
         }
+
         return state with { Techniques = techniques, LineageChecked = true };
     }
 

@@ -12,7 +12,8 @@ public sealed partial class TitleMod
     private ConstructionDutyState LoadConstructionDuty() =>
         World.SaveData.Get<ConstructionDutyState>(ConstructionDutySaveKey) ?? ConstructionDutyState.Empty;
 
-    private void SaveConstructionDuty(ConstructionDutyState state) => World.SaveData.Set(ConstructionDutySaveKey, state);
+    private void SaveConstructionDuty(ConstructionDutyState state) =>
+        World.SaveData.Set(ConstructionDutySaveKey, state);
 
     private static bool IsConstructionCard(WorkResearchRequest request) =>
         request.Card >= ConstructionDuties.FirstCard &&
@@ -25,6 +26,7 @@ public sealed partial class TitleMod
         var facilities = FacilityTable();
         ushort? self = ProtagonistId();
         var rooms = new Dictionary<int, int>();
+
         for (int index = 0; index < slots.Length; ++index)
             if (Construction.Building(slots[index], index, facilities) is not null &&
                 !Construction.Ready(slots[index], index, facilities))
@@ -34,6 +36,7 @@ public sealed partial class TitleMod
                 if (room > 0)
                     rooms[index] = room;
             }
+
         return rooms;
     }
 
@@ -58,7 +61,8 @@ public sealed partial class TitleMod
                 DescribeConstructionCard(state, slots, facilities, context, index));
     }
 
-    private WorkResearchCard DescribeConstructionCard(ConstructionDutyState state, IReadOnlyList<ConstructionSlot> slots,
+    private WorkResearchCard DescribeConstructionCard(ConstructionDutyState state,
+        IReadOnlyList<ConstructionSlot> slots,
         IReadOnlyList<TechniqueFacility> facilities, WorkContext context, int index)
     {
         var slot = slots[index];
@@ -68,10 +72,13 @@ public sealed partial class TitleMod
             return new(built is null ? "공사 없음" : $"{built} 공사 없음", "", 0, 1, false, [],
                 built ?? (index == Construction.SpecialSlot ? "특수 건설" : "기존 증축"));
         }
+
         var officers = ConstructionDuties.Officers(state, context.City, index);
         int forecast = ConstructionDuties.PeriodForecast(slot.Points,
             officers.Where(each => each != context.Officer).Select(each => World.Officer(each).Politics));
-        string line = Construction.Ready(slot, index, facilities) ? "목표치 도달, 다음 달 완공" : $"Lv.{facility.Tier} 공사 중";
+        string line =
+            Construction.Ready(slot, index, facilities) ? "목표치 도달, 다음 달 완공" : $"Lv.{facility.Tier} 공사 중";
+
         return new(line, $"{forecast}(+{forecast - slot.Points})", slot.Points, Construction.Goal(facility),
             officers.Contains(context.Officer), officers, facility.Name);
     }
@@ -91,6 +98,7 @@ public sealed partial class TitleMod
             default:
                 return;
         }
+
         RefreshResearchCards(context);
         DescribeConstructionCards(context);
     }
@@ -101,18 +109,21 @@ public sealed partial class TitleMod
         var before = LoadConstructionDuty();
         bool applied = ConstructionDuties.Officers(before, context.City, index).Contains(context.Officer);
         if (!applied && SpyAssigned(context.Officer)) return;
+
         var withdrawn = ConstructionDuties.Withdraw(before, context.Officer);
         if (applied)
         {
             SaveConstructionDuty(withdrawn);
             return;
         }
+
         if (ConstructionDuties.CheckApply(withdrawn, Construction.SlotsOf(LoadConstruction(), context.City), index,
                 FacilityTable(), context.City, context.Officer, context.Officer) is { } reason)
         {
             System.Diagnostics.Trace.WriteLine($"[구주의 번영] 건설 지원 거절: {reason}");
             return;
         }
+
         SaveConstructionDuty(ConstructionDuties.Apply(withdrawn, context.City, index, context.Officer));
         WithdrawResearch(context.Officer);
     }
@@ -121,6 +132,7 @@ public sealed partial class TitleMod
     private void AssignConstruction(WorkContext context, int index, ushort officer)
     {
         if (SpyAssigned(officer)) return;
+
         var state = LoadConstructionDuty();
         if (SchemeResearch.ProjectOf(LoadResearch(), officer) is not null ||
             ConstructionDuties.CheckApply(state, Construction.SlotsOf(LoadConstruction(), context.City), index,
@@ -129,6 +141,7 @@ public sealed partial class TitleMod
             ProbeSchemeBattle($"건설 배정 거절: 장수 {officer} 카드 {index}");
             return;
         }
+
         SaveConstructionDuty(ConstructionDuties.Apply(state, context.City, index, officer));
     }
 
@@ -156,6 +169,7 @@ public sealed partial class TitleMod
         var state = LoadConstructionDuty();
         if (state.Duties.Count == 0)
             return all;
+
         ushort? self = ProtagonistId();
         int? Politics(ushort officer, ushort city) =>
             officer != self && CityOf(officer) == city ? World.Officer(officer).Politics : null;
@@ -166,8 +180,10 @@ public sealed partial class TitleMod
                     AddWorkRecord(officer, month.Previous.Month, ConstructionDuties.MonthlyRecord(politics));
         foreach (var duty in state.Duties)
             if (advanced.TryGetValue(duty.City, out var slots) && duty.Index < slots.Length)
-                ProbeSchemeBattle($"건설 임무: 도시 {duty.City} 카드 {duty.Index} 장수 {string.Join(",", duty.Officers)} → " +
+                ProbeSchemeBattle(
+                    $"건설 임무: 도시 {duty.City} 카드 {duty.Index} 장수 {string.Join(",", duty.Officers)} → " +
                                   $"{slots[duty.Index].Points}");
+
         return advanced;
     }
 }

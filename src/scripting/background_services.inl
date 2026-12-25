@@ -25,6 +25,7 @@ template <class T> std::optional<T> read_native(const void *address) {
   if (!address || !s8::platform::windows::read_self(address, &value, sizeof(value), &copied) ||
       copied != sizeof(value))
     return std::nullopt;
+
   return value;
 }
 
@@ -64,6 +65,7 @@ template <class... Args> void trace_event_background(const wchar_t *format, Args
 
 using BackgroundSlotLookup = int (*)(void *, int, int, std::uint8_t);
 BackgroundSlotLookup background_slot_original{};
+
 int trace_background_slot(void *table, int group, int id, std::uint8_t flags) {
   const int result = background_slot_original(table, group, id, flags);
   if (group == 0x33)
@@ -73,11 +75,13 @@ int trace_background_slot(void *table, int group, int id, std::uint8_t flags) {
         trace_event_background(L"trace id=%d stage=slot_lookup result=%d", id, result);
         break;
       }
+
   return result;
 }
 
 using BackgroundArchiveQueue = int (*)(void *, void *, int, int, std::uint32_t, std::uint32_t, std::uint8_t);
 BackgroundArchiveQueue background_archive_queue_original{};
+
 int trace_background_archive_queue(void *manager, void *source, int group, int slot, std::uint32_t layout_key,
                                    std::uint32_t archive_key, std::uint8_t flags) {
   auto *trace = group == 0x33 ? background_trace_for_slot(slot) : nullptr;
@@ -86,6 +90,7 @@ int trace_background_archive_queue(void *manager, void *source, int group, int s
     trace_event_background(L"trace id=%d stage=archive_request slot=%d layout_key=%08X archive_key=%08X",
                            trace->id, slot, layout_key, archive_key);
   }
+
   const int result = background_archive_queue_original(manager, source, group, slot, layout_key, archive_key, flags);
   if (trace)
     trace_event_background(L"trace id=%d stage=archive_queued result=%d", trace->id, result);
@@ -94,6 +99,7 @@ int trace_background_archive_queue(void *manager, void *source, int group, int s
 
 using BackgroundArchiveWork = bool (*)(const std::byte *);
 BackgroundArchiveWork background_archive_work_original{};
+
 bool trace_background_archive_work(const std::byte *job) {
   const auto key = *reinterpret_cast<const std::uint32_t *>(job + 0x3C);
   for (const auto &trace : event_background_trace)
@@ -103,14 +109,17 @@ bool trace_background_archive_work(const std::byte *job) {
       event_background_io = previous;
       trace_event_background(L"trace id=%d stage=archive_worker_result archive_key=%08X result=%d job_state=%d",
                              trace.id, key, result, *reinterpret_cast<const int *>(job + 0x50));
+
       return result;
     }
+
   return background_archive_work_original(job);
 }
 
 using BackgroundArchiveLoad = bool (*)(void *, void *, std::uint32_t, std::uint8_t, std::uint8_t,
                                       void *, std::uint8_t, int, std::uint8_t, std::uint32_t);
 BackgroundArchiveLoad background_archive_load_original{};
+
 bool trace_background_archive_load(void *archive, void *job, std::uint32_t entry_key, std::uint8_t option1,
                                    std::uint8_t option2, void *options, std::uint8_t option3, int mode,
                                    std::uint8_t option4, std::uint32_t name_key) {
@@ -124,6 +133,7 @@ bool trace_background_archive_load(void *archive, void *job, std::uint32_t entry
 
 using BackgroundFileLookup = void *(*)(void *, void *, std::uint32_t);
 BackgroundFileLookup background_file_lookup_original{};
+
 void *trace_background_file_lookup(void *archive, void *options, std::uint32_t index) {
   const auto result = background_file_lookup_original(archive, options, index);
   if (event_background_io)
@@ -134,6 +144,7 @@ void *trace_background_file_lookup(void *archive, void *options, std::uint32_t i
 
 using BackgroundReadFile = decltype(&ReadFile);
 BackgroundReadFile background_read_file_original{};
+
 BOOL WINAPI trace_background_read_file(HANDLE file, LPVOID buffer, DWORD bytes, LPDWORD copied, LPOVERLAPPED pending) {
   const auto result = background_read_file_original(file, buffer, bytes, copied, pending);
   if (event_background_io) {
@@ -143,11 +154,13 @@ BOOL WINAPI trace_background_read_file(HANDLE file, LPVOID buffer, DWORD bytes, 
                            result ? 0UL : error, pending != nullptr);
     SetLastError(error);
   }
+
   return result;
 }
 
 using BackgroundCachePublish = bool (*)(void *, void *, int, int, void *, void *, void *, std::uint8_t, std::uint8_t);
 BackgroundCachePublish background_cache_original{};
+
 bool trace_background_cache(void *manager, void *arg2, int group, int slot, void *data, void *secondary,
                             void *loaded, std::uint8_t flags, std::uint8_t mode) {
   const bool result = background_cache_original(manager, arg2, group, slot, data, secondary, loaded, flags, mode);
@@ -158,26 +171,31 @@ bool trace_background_cache(void *manager, void *arg2, int group, int slot, void
     trace_event_background(L"trace id=%d stage=cache_publish result=%d slot=%d input=%p entry=%p data=%p",
                            trace->id, result, slot, data, entry, payload);
   }
+
   return result;
 }
 
 using BackgroundUiRequest = bool (*)(const std::byte *);
 BackgroundUiRequest background_ui_request_original{};
+
 bool trace_background_ui_request(const std::byte *request) {
   const auto group = *reinterpret_cast<const int *>(request + 8);
   const auto id = *reinterpret_cast<const int *>(request + 12);
   if (group != 0x33 || (id != 73 && id != 77))
     return background_ui_request_original(request);
+
   const auto previous = std::exchange(event_background_layer, id);
   trace_event_background(L"trace id=%d stage=ui_request", id);
   const bool result = background_ui_request_original(request);
   event_background_layer = previous;
   trace_event_background(L"trace id=%d stage=ui_request_result result=%d", id, result);
+
   return result;
 }
 
 using BackgroundLayerCreate = void *(*)(void *, void *, const std::byte *, const char *, const char *, int);
 BackgroundLayerCreate background_layer_original{};
+
 void *trace_background_layer(void *arg1, void *arg2, const std::byte *entry, const char *name,
                              const char *override_name, int flags) {
   int id = event_background_layer;
@@ -187,11 +205,13 @@ void *trace_background_layer(void *arg1, void *arg2, const std::byte *entry, con
     else if (std::strcmp(name, "stl_event_bg_077") == 0)
       id = 77;
   }
+
   const auto payload = id && entry ? *reinterpret_cast<void *const *>(entry + 8) : nullptr;
   const auto result = background_layer_original(arg1, arg2, entry, name, override_name, flags);
   if (id)
     trace_event_background(L"trace id=%d stage=ui_layer_create name=%hs entry=%p data=%p result=%p",
                            id, name ? name : "", entry, payload, result);
+
   return result;
 }
 
@@ -202,9 +222,11 @@ void install_event_background_trace() {
       trace_event_background(L"trace hook=%ls create_error=%d", name, hook.error());
       return;
     }
+
     original = reinterpret_cast<Function>(hook->original);
     trace_event_background(L"trace hook=%ls enable_result=%d", name, ui_detail::enable_hook(*hook));
   };
+
   auto native = [&]<class Function>(const wchar_t *name, std::uintptr_t rva,
                                    const std::array<unsigned char, 8> &bytes, Function detour, Function &original) {
     auto *target = reinterpret_cast<void *>(native_ui_module + rva);
@@ -213,6 +235,7 @@ void install_event_background_trace() {
     else
       trace_event_background(L"trace hook=%ls prologue_mismatch", name);
   };
+
   native(L"slot_lookup", 0x1EF4E70, {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C},
          &trace_background_slot, background_slot_original);
   native(L"archive_queue", 0x1EEAA50, {0x48, 0x8B, 0xC4, 0x44, 0x89, 0x48, 0x20, 0x53},
@@ -229,7 +252,8 @@ void install_event_background_trace() {
          &trace_background_ui_request, background_ui_request_original);
   native(L"ui_layer_create", 0x1EEA300, {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C},
          &trace_background_layer, background_layer_original);
-  if (const auto target = read_native<void *>(reinterpret_cast<void *>(native_ui_module + 0x1FC2290)); target && *target)
+  if (const auto target = read_native<void *>(reinterpret_cast<void *>(native_ui_module + 0x1FC2290));
+      target && *target)
     install(L"ReadFile", *target, &trace_background_read_file, background_read_file_original);
 }
 
@@ -246,9 +270,11 @@ constexpr std::uintptr_t drop_cache_slot_rva = 0x1EEA630;
 constexpr std::uint32_t background_record_id(std::uint32_t n) {
   return (n % 10) * 0x4DBF7801u + 0x37BEB9AEu + (n / 10 % 10) * 0x7E6103DFu;
 }
+
 constexpr std::uint32_t background_picture_key(std::uint32_t n) {
   return (n / 10) * 0xA98DAB55u + (n / 100) * 0x3589F84Au + n * 0x8D3AB181u + 0x648E2F5Fu;
 }
+
 static_assert(background_picture_key(73) == 0x4D2A7C7B && background_record_id(73) == 0x95A43CCA);
 
 // scan: 0 not started, 1 running (worker thread), 2 done. fields belong to
@@ -267,12 +293,15 @@ void scan_background_pictures_once() {
   std::unordered_map<std::uint32_t, std::uint32_t> wanted; // record id -> background
   for (std::uint32_t n = 1; n < pictures.shown.size(); ++n)
     wanted.emplace(background_record_id(n), n);
+
   constexpr std::size_t chunk = 0x800000, record = 0x48, page_size = 0x1000;
   std::vector<std::byte> buffer(chunk + record);
   MEMORY_BASIC_INFORMATION own{};
   VirtualQuery(buffer.data(), &own, sizeof(own));
+
   const auto started = GetTickCount64();
   MEMORY_BASIC_INFORMATION page{};
+
   for (auto *at = reinterpret_cast<std::byte *>(0x10000); VirtualQuery(at, &page, sizeof(page)) && page.RegionSize;
        at = static_cast<std::byte *>(page.BaseAddress) + page.RegionSize) {
     const auto protect = page.Protect & 0xFF;
@@ -280,6 +309,7 @@ void scan_background_pictures_once() {
         !(protect == PAGE_READWRITE || protect == PAGE_WRITECOPY || protect == PAGE_EXECUTE_READWRITE) ||
         page.AllocationBase == own.AllocationBase)
       continue;
+
     auto *region = static_cast<std::byte *>(page.BaseAddress);
     // Only pages already in the working set are read. Reading the rest would fault in
     // the game's whole 1.7 GB heap, after which every VirtualQuery on it (other mods
@@ -293,21 +323,25 @@ void scan_background_pictures_once() {
       if (!QueryWorkingSetEx(GetCurrentProcess(), residency.data(),
                              static_cast<DWORD>(pages * sizeof(PSAPI_WORKING_SET_EX_INFORMATION))))
         continue;
+
       for (std::size_t first = 0; first < pages;) {
         if (!residency[first].VirtualAttributes.Valid) {
           ++first;
           continue;
         }
+
         std::size_t last = first;
         while (last < pages && residency[last].VirtualAttributes.Valid)
           ++last;
         auto *base = region + chunk_offset + first * page_size;
         const std::size_t offset = 0, length = (last - first) * page_size;
         first = last;
+
       SIZE_T copied = 0;
       if (length < record || !s8::platform::windows::read_self(base + offset, buffer.data(), length, &copied) ||
           copied != length)
         continue;
+
       for (std::size_t i = 0; i + record <= length; i += 4) {
         const auto *r = buffer.data() + i;
         std::uint32_t size, list;
@@ -315,9 +349,11 @@ void scan_background_pictures_once() {
         std::memcpy(&list, r + 0x10, 4);
         if (std::memcmp(r, "IDOK0000", 8) != 0 || size != record || list != background_list_id)
           continue;
+
         std::uint32_t id, key;
         std::memcpy(&id, r + 0xC, 4);
         std::memcpy(&key, r + 0x3C, 4);
+
         // As the original (FUN_18001da70): only a record still showing its own
         // picture. The scan also crosses the .NET heap, where copies or stray bytes
         // can look like records (one had key 2).
@@ -328,10 +364,12 @@ void scan_background_pictures_once() {
       }
     }
   }
+
   std::size_t count = 0;
   for (const auto &[id, list] : pictures.fields)
     count += list.size();
-  log_background(L"picture_scan records=" + std::to_wstring(count) + L" ms=" + std::to_wstring(GetTickCount64() - started));
+  log_background(L"picture_scan records=" + std::to_wstring(count) + L" ms="
+      + std::to_wstring(GetTickCount64() - started));
 }
 
 // The game loads the list on its title screen (all of it about 30 s after launch,
@@ -346,8 +384,10 @@ void scan_background_pictures() {
       missing += !background_pictures.fields.contains(background_record_id(n));
     if (!missing || std::chrono::steady_clock::now() >= deadline)
       break;
+
     std::this_thread::sleep_for(std::chrono::seconds(5));
   }
+
   background_pictures.scan.store(2, std::memory_order_release);
 }
 
@@ -366,10 +406,12 @@ void drop_background_cache(int background) {
   const auto slot_start = read_native<std::int32_t>(record + 0x17C);
   if (magic != 0x33u || !first || !count || !slot_start || background < *first || background >= *first + *count)
     return;
+
   const auto slot = static_cast<std::uint32_t>(background - *first + *slot_start);
   const auto cache = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + resource_cache_rva));
   if (!cache || !*cache)
     return;
+
   // Use table at [cache + 0x18]: +8 first slot, +0xC slot count, +0x10 int per slot.
   if (const auto use = read_native<std::byte *>(*cache + 0x18); use && *use) {
     const auto low = read_native<std::uint32_t>(*use + 8), length = read_native<std::uint32_t>(*use + 0xC);
@@ -380,6 +422,7 @@ void drop_background_cache(int background) {
       return;
     }
   }
+
   // As the original's dropnow: only a loaded entry (its first word 0x33) is freed, and
   // dropfree frees it through the game. The slot is logged before and after, since an
   // old picture was once seen to stay after this call.
@@ -390,6 +433,7 @@ void drop_background_cache(int background) {
     log_background(L"picture_drop background=" + std::to_wstring(background) + L" status=not_loaded");
     return;
   }
+
   reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + drop_cache_slot_rva)(*cache, slot);
   const auto after = read_native<std::byte *>(entry).value_or(nullptr);
   log_background(L"picture_drop background=" + std::to_wstring(background) + L" slot=" + std::to_wstring(slot) +
@@ -403,14 +447,17 @@ void show_background_key(int background, std::uint32_t key) {
   auto &pictures = background_pictures;
   if (background <= 0 || background >= static_cast<int>(pictures.shown.size()))
     return;
+
   if (key == background_picture_key(static_cast<std::uint32_t>(background)))
     key = 0;
   if (pictures.shown[background] == key)
     return;
+
   if (pictures.scan.load(std::memory_order_acquire) != 2) {
     start_background_picture_scan();
     return;
   }
+
   const auto found = pictures.fields.find(background_record_id(static_cast<std::uint32_t>(background)));
   // Pictures past 76 are only in root.rdb, not in the list, so the key is not checked
   // against the list (the original does not check it either).
@@ -419,6 +466,7 @@ void show_background_key(int background, std::uint32_t key) {
                    L" status=not_listed");
     return;
   }
+
   // Every field is checked again before the write (as FUN_18001d3d0 does): the whole
   // record must still be this background's, holding the key we last put there. A
   // moved .NET object at an old address fails it; the key itself is swapped with a
@@ -428,6 +476,7 @@ void show_background_key(int background, std::uint32_t key) {
   const auto expected = pictures.shown[background] ? pictures.shown[background] : own;
   const auto wanted = key ? key : own;
   int written = 0, refused = 0;
+
   for (auto *field : found->second) {
     const auto *head = reinterpret_cast<const std::byte *>(field) - 0x3C;
     const auto record = read_native<std::array<std::byte, 0x48>>(head);
@@ -437,21 +486,25 @@ void show_background_key(int background, std::uint32_t key) {
       std::memcpy(&id, record->data() + 0xC, 4);
       std::memcpy(&list, record->data() + 0x10, 4);
     }
+
     const bool same_record = record && std::memcmp(record->data(), "IDOK0000", 8) == 0 && size == 0x48 &&
                              id == record_id && list == background_list_id;
     if (same_record &&
         static_cast<std::uint32_t>(InterlockedCompareExchange(reinterpret_cast<volatile LONG *>(field),
-                                                              static_cast<LONG>(wanted), static_cast<LONG>(expected))) ==
+                                                              static_cast<LONG>(wanted),
+                                                              static_cast<LONG>(expected))) ==
             expected)
       ++written;
     else
       ++refused;
   }
+
   if (refused)
     log_background(L"picture background=" + std::to_wstring(background) + L" refused=" + std::to_wstring(refused) +
                    L" written=" + std::to_wstring(written));
   if (!written)
     return;
+
   pictures.shown[background] = key;
   drop_background_cache(background);
   log_background(L"picture background=" + std::to_wstring(background) + L" shows_key=" + std::to_wstring(key));
@@ -469,6 +522,7 @@ bool background_mods_ready() {
     if (!game_publication.ready)
       return false;
   }
+
   return application_ready;
 }
 
@@ -480,6 +534,7 @@ int player_location() {
   auto *player = root ? read_native<std::byte *>(static_cast<std::byte *>(root) + 0xE0).value_or(nullptr) : nullptr;
   auto *place = player ? read_native<std::byte *>(player + 0x20).value_or(nullptr) : nullptr;
   const auto city = place ? read_native<std::uint16_t>(place + 8).value_or(0) : 0;
+
   return city >= 1 && city <= 0xFF ? city : 0;
 }
 
@@ -499,19 +554,23 @@ int request_background(int kind, int original, std::uint16_t officer, bool alter
   const auto previous = background_answer, previous_picture = background_picture_answer;
   background_answer = 0;
   background_picture_answer = 0;
+
   const bool dispatched = dispatch_mod_event(
       Event::BackgroundRequested,
-      static_cast<int>(static_cast<std::uint32_t>(kind | (alternate ? 0x10 : 0) | (month << 8) | (std::min(limit, 0xFF) << 16)) |
+      static_cast<int>(
+        static_cast<std::uint32_t>(kind | (alternate ? 0x10 : 0) | (month << 8) | (std::min(limit, 0xFF) << 16)) |
                        static_cast<std::uint32_t>(player_location()) << 24),
       original | (static_cast<int>(officer) << 16));
   const auto answer = background_answer;
   auto picture = background_picture_answer;
   background_answer = previous;
   background_picture_answer = previous_picture;
+
   // kind 2 asks only for the picture of original itself.
   const int selected = kind == 2 ? original : answer ? answer : original;
   // 밤에는 보일 그림(모드가 고른 그림, 없으면 배경 자기 그림)의 밤 그림으로 바꾼다.
-  if (const auto night = night_pictures[picture ? picture : selected & 0xFF].load(); night && city_facilities_at_night())
+  if (const auto night = night_pictures[picture ? picture : selected & 0xFF].load();
+      night && city_facilities_at_night())
     show_background_key(selected, night);
   else
     show_background_picture(selected, picture);
@@ -521,24 +580,29 @@ int request_background(int kind, int original, std::uint16_t officer, bool alter
     if (decision != last_decision) {
       last_decision = decision;
       wchar_t line[256]{};
-      swprintf_s(line, L"talk officer=%u alternate=%d month=%d limit=%d original=%d override=%d selected=%d dispatch_ok=%d",
+      swprintf_s(line,
+          L"talk officer=%u alternate=%d month=%d limit=%d original=%d override=%d selected=%d dispatch_ok=%d",
                  static_cast<unsigned>(officer), alternate, month, limit, original, answer, selected, dispatched);
       log_background(line);
     }
   }
+
   return selected;
 }
 
 void sweep_background_pictures_if_stale();
 
 int talk_background(void *place, std::uint8_t alternate) {
-  const auto original = reinterpret_cast<int (*)(void *, std::uint8_t)>(talk_background_hook.original)(place, alternate);
+  const auto original =
+      reinterpret_cast<int (*)(void *, std::uint8_t)>(talk_background_hook.original)(place, alternate);
   if (!place || original <= 0 || !background_mods_ready())
     return original;
+
   sweep_background_pictures_if_stale();
   const auto officer = read_native<std::uint16_t>(static_cast<std::byte *>(place) + 8);
   if (!officer || *officer == 0)
     return original;
+
   return request_background(0, original, *officer, alternate != 0);
 }
 
@@ -553,22 +617,26 @@ void sweep_background_pictures_if_stale() {
     start_background_picture_scan();
     return;
   }
+
   void *root = read_native<void *>(reinterpret_cast<void *>(native_ui_module + game_root_rva)).value_or(nullptr);
   auto *player = root ? read_native<std::byte *>(static_cast<std::byte *>(root) + 0xE0).value_or(nullptr) : nullptr;
   const auto officer = player ? read_native<std::uint16_t>(player + 8).value_or(0) : 0;
   const auto date = root ? read_native<std::uint32_t>(static_cast<std::byte *>(root) + 0x72D0).value_or(0) : 0;
   if (!officer)
     return;
+
   std::uint64_t epoch = 0;
   {
     std::lock_guard lock(native_ui_mutex);
     epoch = game_publication.epoch;
   }
+
   // 밤·낮이 바뀌어도 다시 묻는다: 밤 그림으로 바꾸거나 되돌린다.
   const std::uint64_t state = epoch << 17 | (city_facilities_at_night() ? 1ull << 16 : 0) |
                               ((date >> 16) & 0xFF) << 8 | static_cast<std::uint64_t>(player_location());
   if (state == background_pictures_swept)
     return;
+
   background_pictures_swept = state;
   const int count = std::min(background_count(), static_cast<int>(background_pictures.shown.size()) - 1);
   for (int background = 1; background <= count; ++background)
@@ -594,14 +662,17 @@ std::uint64_t scene_backgrounds_epoch = 0;
 void refresh_scene_backgrounds() {
   if (!background_mods_ready())
     return;
+
   const auto manager =
       read_native<std::uintptr_t>(reinterpret_cast<void *>(native_ui_module + game_data_manager_rva));
   // A nonzero byte-order flag means big-endian values; this build has none.
   if (!manager || read_native<std::uint8_t>(reinterpret_cast<void *>(*manager + 0xA0)).value_or(1) != 0)
     return;
+
   auto *head = read_native<std::byte *>(reinterpret_cast<void *>(*manager + 0x78)).value_or(nullptr);
   if (!head || read_native<std::uint32_t>(head) != scene_count)
     return;
+
   MEMORY_BASIC_INFORMATION page{};
   if (!VirtualQuery(head, &page, sizeof(page)) || page.State != MEM_COMMIT ||
       !(page.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE)))
@@ -609,11 +680,14 @@ void refresh_scene_backgrounds() {
 
   void *root = read_native<void *>(reinterpret_cast<void *>(native_ui_module + game_root_rva)).value_or(nullptr);
   void *player = root ? read_native<void *>(static_cast<std::byte *>(root) + 0xE0).value_or(nullptr) : nullptr;
+
   const std::uint16_t officer =
       player ? read_native<std::uint16_t>(static_cast<std::byte *>(player) + 8).value_or(std::uint16_t{})
              : std::uint16_t{};
+
   if (!officer)
     return;
+
   sweep_background_pictures_if_stale();
   // Marked only once the tables are reachable, so an early call is retried.
   {
@@ -626,6 +700,7 @@ void refresh_scene_backgrounds() {
     const auto entry = read_native<std::array<std::uint32_t, 2>>(head + 4 + scene * 8);
     if (!entry)
       return;
+
     auto *table = head + (*entry)[0];
     const auto header = read_native<SceneTableHeader>(table);
     if (!header || header->magic[0] != 'X' || header->magic[1] != 'L' || header->magic[2] != 0x13 ||
@@ -641,6 +716,7 @@ void refresh_scene_backgrounds() {
       const std::uint16_t original = found != scene_originals.end() ? found->second : *field;
       if (original == 0 || original >= answers.size())
         continue;
+
       if (!answers[original])
         answers[original] = request_background(1, original, officer, false);
       const auto chosen = static_cast<std::uint16_t>(answers[original]);
@@ -669,6 +745,7 @@ void refresh_scene_backgrounds_if_stale() {
     if (game_publication.epoch == scene_backgrounds_epoch)
       return;
   }
+
   refresh_scene_backgrounds();
 }
 
@@ -677,22 +754,27 @@ std::optional<std::int64_t> invoke_background_service(Operation operation, std::
     const auto picture = target & 0xFF;
     if (!picture || (target >> 40) != 0)
       return -1;
+
     night_pictures[picture].store(static_cast<std::uint32_t>(target >> 8));
     background_pictures_swept = 0; // 이미 한 갱신에도 밤 그림이 들도록 다시 묻는다.
     return 0;
   }
+
   if (operation != Operation::SetBackground)
     return std::nullopt;
+
   // target: background (0 keeps the original) | picture << 16 (0 = its own picture).
   const auto background = static_cast<int>(target & 0xFFFF), picture = static_cast<int>((target >> 16) & 0xFFFF);
   if (script_callback_event != Event::BackgroundRequested || target == 0 || (target >> 32) != 0 ||
       background > background_count() || picture >= 0x100)
     return -1;
+
   // mods.json order: the first mod to answer wins.
   if (!background_answer && !background_picture_answer) {
     background_answer = background;
     background_picture_answer = picture;
   }
+
   return 0;
 }
 
@@ -706,15 +788,18 @@ void install_background_hooks() {
   constexpr std::array<unsigned char, 16> talk_bytes{0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83,
                                                      0xec, 0x20, 0x0f, 0xb6, 0xfa, 0x48, 0x8b, 0xd9};
   auto *target = reinterpret_cast<void *>(native_ui_module + talk_rva);
+
   if (read_native<std::array<unsigned char, 16>>(target) != talk_bytes) {
     log_background(L"talk_hook status=prologue_mismatch");
     return;
   }
+
   const auto hook = ui_detail::create_hook(target, reinterpret_cast<void *>(&talk_background));
   if (!hook) {
     log_background(L"talk_hook status=create_failed");
     return;
   }
+
   // The detour calls through original, so it is set before the hook goes live.
   talk_background_hook = *hook;
   const auto status = ui_detail::enable_hook(talk_background_hook);

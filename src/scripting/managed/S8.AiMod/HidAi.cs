@@ -33,18 +33,21 @@ public static partial class HidAi
     {
         if (!File.Exists(path))
             return null;
+
         var choices = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string line in File.ReadAllLines(path))
         {
             int split = line.IndexOf('=');
             if (split < 1)
                 continue;
+
             string key = line[..split].Trim();
             string value = line[(split + 1)..].Trim();
             if ((key == SharedKey || key.StartsWith("ai_combat_", StringComparison.Ordinal) &&
                     !key.StartsWith("ai_combat_legacy_", StringComparison.Ordinal)) && value is "true" or "false")
                 choices[key] = value;
         }
+
         return choices;
     }
 
@@ -71,6 +74,7 @@ public static partial class HidAi
         string configPath = ConfigOf(gameDirectory);
         if (!File.Exists(configPath))
             return [];
+
         try
         {
             // 같은 키가 여러 번 있으면 치트는 마지막 값을 읽는다.
@@ -81,6 +85,7 @@ public static partial class HidAi
             foreach (var (policy, keys) in Counterparts)
                 if (keys.All(key => current.GetValueOrDefault(key) == "true"))
                     handled.Add(policy);
+
             return handled;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -95,11 +100,14 @@ public static partial class HidAi
         // 통합치트 제거 뒤 남은 설정과 이전 선택 보관 파일을 그대로 둔다.
         if (!Loaded(gameDirectory))
             return;
+
         string configPath = ConfigOf(gameDirectory);
         if (!File.Exists(configPath))
             return;
+
         string keptPath = KeptOf(gameDirectory);
         var original = ReadKept(keptPath);
+
         // 예전 보관 파일에는 표식이 없다. 그 파일은 기존의 공유 기능 차단 요청으로 해석한다.
         bool blockShared = shared ?? (original is not null && original.GetValueOrDefault(SharedKey) != "false");
         var active = AiProfile.Items.Where(item => AiProfile.IsOn(saved, item))
@@ -110,20 +118,24 @@ public static partial class HidAi
         var pending = original is null ? new Dictionary<string, string>(StringComparer.Ordinal) :
             new Dictionary<string, string>(original, StringComparer.Ordinal);
         pending[SharedKey] = blockShared ? "true" : "false";
+
         var next = new Dictionary<string, string>(pending, StringComparer.Ordinal);
         string text = Bytes.GetString(File.ReadAllBytes(configPath));
+
         // 같은 키가 여러 번 있으면 치트가 읽는 마지막 값을 한 번만 선택한다.
         var current = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Match match in Choice().Matches(text))
             current[match.Groups[1].Value.Split('"')[1]] = match.Groups[2].Value;
         var replacements = new Dictionary<string, string>(current, StringComparer.Ordinal);
+
         foreach (var (key, value) in current)
         {
             bool overlap = key switch
             {
                 "ai_combat_attack_candidates" or "ai_combat_refusal_response" => active.Contains("march_decisions"),
                 "ai_combat_player_exceptions" => active.Contains("march_decisions") || active.Contains("short_grace"),
-                "ai_combat_attack_thresholds" => focus || active.Overlaps(["weak_points", "eager_attack", "active_stance", "easy_prey"]),
+                "ai_combat_attack_thresholds" =>
+                    focus || active.Overlaps(["weak_points", "eager_attack", "active_stance", "easy_prey"]),
                 "ai_combat_vacant_ruler_restriction" => active.Contains("peaceful_rulers"),
                 "ai_combat_honor_surrender" => active.Contains("honor_surrender"),
                 "ai_combat_formation_budget" => active.Contains("formation_budget"),
@@ -141,6 +153,7 @@ public static partial class HidAi
                 "ai_combat_wandering_reserve" => active.Contains("wandering_attack"),
                 _ => false
             };
+
             bool suppress = blockShared && overlap || key == EmployKey && employ ||
                             key == SchemesKey && schemes;
             if (suppress)
@@ -154,6 +167,7 @@ public static partial class HidAi
             else if (next.Remove(key, out string? restored))
                 replacements[key] = restored;
         }
+
         string edited = Choice().Replace(text, match =>
             match.Groups[1].Value + replacements[match.Groups[1].Value.Split('"')[1]]);
 
@@ -173,9 +187,11 @@ public static partial class HidAi
                 File.Delete(path);
             return;
         }
+
         if (previous is not null && previous.Count == choices.Count &&
             choices.All(pair => previous.TryGetValue(pair.Key, out var value) && value == pair.Value))
             return;
+
         string text = string.Join(Environment.NewLine, choices.OrderBy(pair => pair.Key, StringComparer.Ordinal)
             .Select(pair => pair.Key + "=" + pair.Value)) + Environment.NewLine;
         WriteCompleteFile(path, Encoding.UTF8.GetBytes(text));
@@ -189,6 +205,7 @@ public static partial class HidAi
             file.Write(bytes);
             file.Flush(flushToDisk: true);
         }
+
         // 완전히 기록한 같은 폴더의 파일로 교체한다. 쓰기가 실패하면 기존 파일은 그대로 남는다.
         if (File.Exists(path))
             File.Replace(temporary, path, null);

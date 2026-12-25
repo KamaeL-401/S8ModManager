@@ -19,7 +19,8 @@ public sealed record TimedScheme(string Id, string Name, string Title, string Su
 
 // 걸려 있는 효과. Force 가 건 세력, Target 이 당한 세력(자기 세력용이면 Force 와 같다).
 // Cities 는 효과가 미치는 도시, LaunchCity 는 수탈한 수입을 받는 도시. Until 은 효과가 남아 있는 마지막 달.
-public sealed record ActiveEffect(string Scheme, byte Force, byte Target, ushort LaunchCity, ushort[] Cities, int Until);
+public sealed record ActiveEffect(string Scheme, byte Force, byte Target, ushort LaunchCity,
+    ushort[] Cities, int Until);
 
 public sealed record SchemeEffectsState(IReadOnlyList<ActiveEffect> Active)
 {
@@ -60,16 +61,21 @@ public static class SchemeEffects
 
     public static IReadOnlyList<TimedScheme> All { get; } =
     [
-        new(Seal, "봉인지책", "seal", "적 세력의 비책을 봉하고\n걸려 있던 효과를 푼다", TimedTarget.EnemyForce, 2, SealGuard),
-        new(Plunder, "수탈지책", "plunder", "이웃한 적 도시의 수입을\n빼앗아 온다", TimedTarget.EnemyRegion, 3, PlunderGuard),
-        new(Rabble, "오합지책", "rabble", "이웃한 적 도시의\n징병을 어지럽힌다", TimedTarget.EnemyRegion, 3, RabbleGuard),
+        new(Seal, "봉인지책", "seal", "적 세력의 비책을 봉하고\n걸려 있던 효과를 푼다", TimedTarget.EnemyForce,
+            2, SealGuard),
+        new(Plunder, "수탈지책", "plunder", "이웃한 적 도시의 수입을\n빼앗아 온다", TimedTarget.EnemyRegion, 3,
+            PlunderGuard),
+        new(Rabble, "오합지책", "rabble", "이웃한 적 도시의\n징병을 어지럽힌다", TimedTarget.EnemyRegion, 3,
+            RabbleGuard),
         new(Wealth, "구재지책", "wealth", "세력의 모든 도시가\n수입을 더 거둔다", TimedTarget.Self, 3, null),
         new(Granary, "점량지책", "granary", "봉록을 주지 않고\n군량을 더 거둔다", TimedTarget.Self, 3, null),
-        new(Cutoff, "절도지책", "cutoff", "적 세력의 원군을\n장수당 3천으로 묶는다", TimedTarget.EnemyForce, 3, CutoffGuard),
+        new(Cutoff, "절도지책", "cutoff", "적 세력의 원군을\n장수당 3천으로 묶는다", TimedTarget.EnemyForce, 3,
+            CutoffGuard),
         new(Throng, "용중지책", "throng", "세력 장수들의\n지휘 병력을 늘린다", TimedTarget.Self, 3, null),
         new(Rally, "고무지책", "rally", "세력 모든 부대의\n공격과 방어를 올린다", TimedTarget.Self, 2, null),
         new(Heal, "치유지책", "heal", "세력의 부상병이\n바로 병력으로 돌아온다", TimedTarget.Self, 0, null),
-        new(Poison, "독천지책", "poison", "적 세력의 부상병이\n낫지 못하고 죽는다", TimedTarget.EnemyForce, 3, PoisonGuard),
+        new(Poison, "독천지책", "poison", "적 세력의 부상병이\n낫지 못하고 죽는다", TimedTarget.EnemyForce, 3,
+            PoisonGuard),
         new(Chain, "연환지책", "chain", "적 세력 모든 부대의\n발을 묶는다", TimedTarget.EnemyForce, 2, null),
         new(Artless, "무책지책", "artless", "적 세력 모든 부대의\n전법 횟수를 줄인다", TimedTarget.EnemyForce, 2, null),
     ];
@@ -82,7 +88,8 @@ public static class SchemeEffects
 
     // 전투 직전에 AI 가 자기 세력에 거는 비책의 순서. 공격하는 쪽은 군이 이미 짜여 있어 고무가 먼저고,
     // 지키는 쪽은 이제부터 군을 짜므로 용중이 먼저다.
-    public static IReadOnlyList<string> OwnBeforeBattle(bool attacking) => attacking ? [Rally, Throng] : [Throng, Rally];
+    public static IReadOnlyList<string> OwnBeforeBattle(bool attacking) =>
+        attacking ? [Rally, Throng] : [Throng, Rally];
 
     // 절도에 걸린 세력의 원군(12PK 와 같다): 한 부대가 데려오는 병사와 한 전투에 나서는 부대 수의 한도.
     public const int CutoffReliefSoldiers = 3000, CutoffReliefUnits = 4;
@@ -138,9 +145,11 @@ public static class SchemeEffects
         {
             if (effect.Until < month || Find(effect.Scheme) is not { Months: > 0 } scheme)
                 continue;
+
             bool plunderIncome = effect.Scheme == Plunder && effect.Force == force;
             if (effect.Target != force && !plunderIncome)
                 continue;
+
             string side = effect.Force == force ? "강화" : "약화";
             string detail = effect.Scheme switch
             {
@@ -157,9 +166,11 @@ public static class SchemeEffects
                 Artless => "전법별 사용 횟수 −1",
                 _ => scheme.Summary.Replace('\n', ' '),
             };
+
             yield return new(side, scheme.Name, forceName(effect.Force), detail, $"{effect.Until - month + 1}개월",
                 scheme.Title, effect.Scheme is Plunder or Rabble or Wealth or Granary ? effect.Cities : null);
         }
+
         if (ops.LastUse.TryGetValue(SealKey(force), out int until) && until >= month)
         {
             string source = ops.LastUse.TryGetValue($"seal-source:{force}", out int id) && id is >= 0 and <= 255
@@ -179,7 +190,8 @@ public static class SchemeEffects
         if (!hasAuthority)
             return "군주나 태수가 아니면 특권이 있어야 합니다.";
         if ((scheme.Target == TimedTarget.Self) != (targetForce == force))
-            return scheme.Target == TimedTarget.Self ? "자기 세력에만 쓸 수 있습니다." : "자기 세력에는 쓸 수 없습니다.";
+            return scheme.Target == TimedTarget.Self ? "자기 세력에만 쓸 수 있습니다."
+            : "자기 세력에는 쓸 수 없습니다.";
         if (IsSealed(ops, force, month))
             return "봉인당해 비책을 쓸 수 없습니다.";
         if (!SchemeWorkshop.Knows(schemes, force, scheme.Id))
@@ -194,10 +206,12 @@ public static class SchemeEffects
             month - last < SchemeOperations.ReuseMonths)
             return $"{scheme.Name}은 {SchemeOperations.ReuseMonths}개월마다 한 번 쓸 수 있습니다.";
         if (cities.Count < 1)
-            return scheme.Target == TimedTarget.EnemyRegion ? "이 도시와 이어진 적 도시가 없습니다." : "대상 도시가 없습니다.";
+            return scheme.Target == TimedTarget.EnemyRegion ? "이 도시와 이어진 적 도시가 없습니다."
+            : "대상 도시가 없습니다.";
         if (effects.Active.Any(effect => effect.Scheme == scheme.Id && effect.Force == force &&
                                          effect.Target == targetForce && effect.Until >= month))
             return "이미 같은 비책의 효과가 걸려 있습니다.";
+
         return null;
     }
 
@@ -223,6 +237,7 @@ public static class SchemeEffects
         lastUse[force.ToString()] = month;
         lastUse[$"{force}:{scheme.Id}"] = month;
         var active = effects.Active;
+
         if (outcome is not { Countered: true })
         {
             int until = month + scheme.Months - 1;
@@ -235,7 +250,9 @@ public static class SchemeEffects
             else
                 active = [.. active, new ActiveEffect(scheme.Id, force, targetForce, launchCity, [.. cities], until)];
         }
-        return new(schemes with { Stock = stock }, new SchemeOpsState(lastUse), new SchemeEffectsState(active), outcome);
+
+        return new(schemes with { Stock = stock }, new SchemeOpsState(lastUse),
+            new SchemeEffectsState(active), outcome);
     }
 
     // 기간이 끝난 효과와, 주인이 바뀐 도시를 뺀다. 도시가 하나도 안 남은 효과도 뺀다.
@@ -279,6 +296,7 @@ public static class SchemeEffects
                     if (city == effect.LaunchCity)
                         delta += effect.Cities.Sum(victim => lastAmount(victim, kind) * PlunderPercent / 100);
                     break;
+
                 case Rabble when kind == IncomeKind.Troops && inside:
                     delta -= amount * RabblePercent / 100;
                     break;
@@ -293,6 +311,7 @@ public static class SchemeEffects
                     break;
             }
         }
+
         return delta;
     }
 }

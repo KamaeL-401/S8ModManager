@@ -34,42 +34,51 @@ constexpr WindOfficer wind_officers[]{
 std::int64_t write_wind_officers(std::uint64_t year) {
   if (year < 100 || year > 400)
     return static_cast<int>(Status::InvalidApi);
+
   auto *root = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8)).value_or(nullptr);
   if (!root)
     return 0;
+
   ensure_wind_surnames();
   std::int64_t written = 0;
+
   for (const auto &officer : wind_officers) {
     auto *person = read_native<std::byte *>(root + 0x21BDF0 + std::size_t{officer.id} * 8).value_or(nullptr);
     if (!person || read_native<std::uintptr_t>(person).value_or(0) != native_ui_module + 0x2688548 ||
         read_native<std::uint16_t>(person + 8).value_or(0) != officer.id)
       continue;
+
     // 원래 빈 칸(이름 0)이거나 우리가 쓴 칸일 때만 쓴다. 다른 모드가 이 번호를 쓰고 있으면 비켜 간다.
     const auto surname = read_native<std::uint16_t>(person + 0x28).value_or(0xFFFF);
     // 1496~1499 는 예전 판이 이 장수들 성에 쓰던 칸이다(그 저장도 새 칸으로 옮긴다).
     if (surname != 0 && surname != officer.surname && (surname < 1496 || surname > 1499))
       continue;
+
     native_field<std::uint16_t>(person, 0x28) = officer.surname;
     native_field<std::uint16_t>(person, 0x2A) = officer.given;
     native_field<std::uint16_t>(person, 0x2E) = officer.face;
     native_field<std::uint16_t>(person, 0x30) = officer.female;
+
     if (read_native<std::uint16_t>(person + 0x34).value_or(0) == 0) {
       const auto birth = static_cast<std::uint16_t>(year - officer.age);
       native_field<std::uint16_t>(person, 0x34) = birth;
       native_field<std::uint16_t>(person, 0x36) = static_cast<std::uint16_t>(birth + 70);
     }
+
     std::memcpy(person + 0x39, officer.stats, sizeof(officer.stats));
     // 게임이 읽는 현재 능력(0x17118D0)은 같은 기록의 +0xAA~+0xAE 다. 빈 칸은 0 이라 대결 창에 무력 1 로 나왔다.
     // 판 중에 경험으로 오른 값은 지우지 않도록 그보다 낮을 때만 올린다.
     for (std::size_t i = 0; i < std::size(officer.stats); ++i)
       if (native_field<std::uint8_t>(person, 0xAA + i) < officer.stats[i])
         native_field<std::uint8_t>(person, 0xAA + i) = officer.stats[i];
+
     // 말투는 빈 칸(0)일 때만 채운다.
     if (officer.voice != 0 && native_field<std::uint8_t>(person, 0x68) == 0)
       for (const std::size_t offset : {0x68, 0x6C, 0x70})
         native_field<std::uint8_t>(person, offset) = officer.voice;
     ++written;
   }
+
   return written;
 }
 

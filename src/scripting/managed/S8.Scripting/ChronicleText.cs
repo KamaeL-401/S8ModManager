@@ -19,6 +19,7 @@ public static partial class ChronicleText
             "warning" => "^0D",
             _ => throw new InvalidOperationException()
         };
+
         return string.Concat(color, match.Groups[2].Value, "^00");
     });
 }

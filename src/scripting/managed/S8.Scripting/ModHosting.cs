@@ -37,6 +37,7 @@ public static unsafe partial class ModDispatch
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             module.Dispatch((ScriptEvent)kind, owner, value);
             DispatchTiming.Note(started, module, (ScriptEvent)kind, owner, value);
+
             return 0;
         }
         catch (Exception error)
@@ -67,13 +68,17 @@ public static unsafe partial class ModDispatch
         int count = Interlocked.Increment(ref reported);
         if (count > ReportLimit)
             return;
+
         try
         {
             string log = Path.Combine(AppContext.BaseDirectory, "scripts", "mod_manager.log");
             if (!Directory.Exists(Path.GetDirectoryName(log)))
                 return;
-            string more = count == ReportLimit ? $"{Environment.NewLine}[모드 예외] 이번 실행에서는 더 적지 않습니다." : "";
-            File.AppendAllText(log, $"[모드 예외] {DateTime.Now:HH:mm:ss} {what}{Environment.NewLine}{error}{more}{Environment.NewLine}");
+
+            string more =
+                count == ReportLimit ? $"{Environment.NewLine}[모드 예외] 이번 실행에서는 더 적지 않습니다." : "";
+            File.AppendAllText(log,
+                $"[모드 예외] {DateTime.Now:HH:mm:ss} {what}{Environment.NewLine}{error}{more}{Environment.NewLine}");
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -99,6 +104,7 @@ public static unsafe partial class ModDispatch
             {
                 Report(what, error);
             }
+
             DispatchTiming.Note(started, what, handler);
         }
     }
@@ -118,6 +124,7 @@ public static unsafe partial class ModDispatch
             {
                 Report(what, error);
             }
+
             DispatchTiming.Note(started, what, handler);
         }
     }
@@ -183,6 +190,7 @@ public static unsafe class AotModHost<TModule> where TModule : IScriptModule, ne
             module = default;
             if (stopped == null)
                 return;
+
             try
             {
                 stopped.Disable();

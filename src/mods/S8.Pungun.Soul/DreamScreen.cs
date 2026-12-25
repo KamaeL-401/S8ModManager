@@ -10,6 +10,7 @@ internal sealed partial class SoulSession
     internal DreamReview PendingDream => LastPost is { } post && post.Hero == marchHero
         ? post.Review : DreamReview.None;
     public bool NeedsDream => FirstDream || PendingDream != DreamReview.None;
+
     internal byte? CurrentDream => PendingDream == DreamReview.None ? null : bridge.Get(marchHero)?.Dream;
     private static readonly string[] DreamTitles =
         ["왕좌","대의","재간","패권","정복","출세","할거","유지","안전","의협","은둔"];
@@ -18,11 +19,13 @@ internal sealed partial class SoulSession
     {
         if (!NeedsDream || hero is 0 or ushort.MaxValue || dream >= 11 || marchHero != 0 && hero != marchHero)
             throw new InvalidOperationException("꿈을 선택할 수 없습니다.");
+
         // 주인공에게는 보조 꿈이 없다. 숨은 칸은 고른 꿈과 같게 둬 초안의 보조 꿈이 남지 않게 한다.
         var profile = bridge.Get(hero) ?? new Profile(dream, 0, dream);
         var updates = new Dictionary<ushort, Profile>();
         List<Experience>? entries = null;
         Post? resolved = null;
+
         if (!FirstDream)
         {
             resolved = LastPost! with { Review = DreamReview.None };
@@ -35,6 +38,7 @@ internal sealed partial class SoulSession
                     $"Dream.{PendingDream}", Outcome: $"Dream.{profile.Dream}.{dream}")];
             }
         }
+
         if (FirstDream || profile.Dream != dream)
             updates[hero] = profile with { Dream = dream, Secondary = dream };
         Commit(updates, new Dictionary<ushort, History>(), hero, entries, resolved,
@@ -75,18 +79,27 @@ public sealed partial class SoulMod
         place is PlayerReadyPlace.CouncilOpening or PlayerReadyPlace.SaveOpening;
 
     private bool introPending;
+
     private bool PlayIntro()
     {
         if (!introPending) return false;
+
         introPending = false;
         if (!BeforeScene(World.PlayerReadyPlace)) return false;
+
         var game = Path.GetDirectoryName(Environment.ProcessPath) ?? "";
         var movie = Path.GetRelativePath(game, Path.Combine(Context.ModDirectory, "movie", "SOUL_INTRO"));
         if (movie.StartsWith("..") || !File.Exists(Path.Combine(game, movie + ".webm")))
             return false;
+
         // 새 게임(CouncilOpening)은 영상이 끝날 때까지 PlayMovie 가 돌아오지 않는다: 시나리오 곡을 먼저 멈춘다.
         SilenceGameMusic();
-        if (!World.PlayMovie(movie)) { StopDreamMusic(); return false; }
+        if (!World.PlayMovie(movie))
+        {
+            StopDreamMusic();
+            return false;
+        }
+
         World.RequestScreenReady();
         return true;
     }
@@ -98,6 +111,7 @@ public sealed partial class SoulMod
     private int silencedSong = -1;
     private byte silencedVariant;
     private S8.Titles.TitleEngineSound? screenTrack;
+
     private delegate void StopMusicFn(nint channel, float fadeMilliseconds);
     private delegate int RequestMusicFn(nint channel, int song, int useSavedPosition, float fadeInMilliseconds,
         float fadeOutMilliseconds, int keepCurrent, byte variant);
@@ -107,15 +121,22 @@ public sealed partial class SoulMod
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         nint image = process.MainModule!.BaseAddress;
         nint manager = Marshal.ReadIntPtr(image + MusicManager);
+
         return (image, manager == 0 ? 0 : manager + 0x50);
     }
 
     private void SilenceGameMusic()
     {
         var (image, channel) = MusicChannel();
-        if (channel == 0 || silencedSong >= 0) { TraceMusic($"멈춤 건너뜀 {silencedSong}", false); return; }
+        if (channel == 0 || silencedSong >= 0)
+        {
+            TraceMusic($"멈춤 건너뜀 {silencedSong}", false);
+            return;
+        }
+
         int queued = Marshal.ReadInt32(channel + 0x14), song = queued >= 0 ? queued : Marshal.ReadInt32(channel + 0xC);
         if (song is < 0 or >= SongCount) return;
+
         silencedSong = song;
         silencedVariant = Marshal.ReadByte(channel + 0x18);
         Marshal.GetDelegateForFunctionPointer<StopMusicFn>(image + StopMusic)(channel, 300);
@@ -130,12 +151,15 @@ public sealed partial class SoulMod
         nint sound = audio == 0 ? 0 : Marshal.ReadIntPtr(audio + 0x38);
         screenTrack?.Dispose();
         screenTrack = sound == 0 ? null : S8.Titles.TitleEngineSound.Play(image, channel, sound, track);
+
         string screen = track == S8.Titles.TitleEngineSound.Faction ? "파벌도" : "꿈";
-        TraceMusic($"{screen} 곡 시작 " + (sound == 0 ? "음향 장치 없음" : S8.Titles.TitleEngineSound.LastFailure), screenTrack != null);
+        TraceMusic($"{screen} 곡 시작 " + (sound == 0 ? "음향 장치 없음" : S8.Titles.TitleEngineSound.LastFailure),
+            screenTrack != null);
         if (screenTrack == null && track == S8.Titles.TitleEngineSound.Faction) StopScreenMusic(true);
     }
 
     private bool traceDreamCouncil;
+
     private void StopDreamMusic()
     {
         if (screenTrack is { } track)
@@ -145,6 +169,7 @@ public sealed partial class SoulMod
             traceDreamCouncil = World.PlayerReadyPlace == PlayerReadyPlace.CouncilOpening;
             TraceMusic($"꿈 곡 즉시 정지 반환값 {result}", result == 0);
         }
+
         StopScreenMusic(silencedSong >= 0 && !BeforeScene(World.PlayerReadyPlace));
     }
 
@@ -153,8 +178,14 @@ public sealed partial class SoulMod
         screenTrack?.Dispose();
         screenTrack = null;
         if (silencedSong < 0) return;
+
         // 진입할 장면에서 원작이 곡을 고른다. 이전 화면의 곡을 다시 걸지 않는다.
-        if (!restore) { silencedSong = -1; return; }
+        if (!restore)
+        {
+            silencedSong = -1;
+            return;
+        }
+
         var (image, channel) = MusicChannel();
         if (channel != 0)
             Marshal.GetDelegateForFunctionPointer<RequestMusicFn>(image + RequestMusic)(
@@ -176,9 +207,11 @@ public sealed partial class SoulMod
     private void ShowDreams()
     {
         if (dreamView != null || chart != null || session?.NeedsDream != true) return;
+
         var id = World.Protagonist?.GetComponent<OfficerComponent>()?.Id ?? 0;
         // 화면 전용 요청(RequestScreenReady)이라 전쟁 끝·교류에서는 소비되지 않고 다음 플레이어 화면까지 남는다.
         if (!CanShowDreams(World.PlayerReadyPlace, id) || PlayIntro()) return;
+
         var view = new GameCanvas();
         if (BeforeScene(World.PlayerReadyPlace) ||
             World.PlayerReadyPlace is PlayerReadyPlace.CouncilEntry or PlayerReadyPlace.CouncilMenu)
@@ -195,9 +228,11 @@ public sealed partial class SoulMod
         }
         else
             view.OpenHidden();
+
         dreamView = view;
         dreamHero = id;
         previousDream = session.CurrentDream;
+
         try
         {
             BuildDreams(view);
@@ -221,8 +256,10 @@ public sealed partial class SoulMod
         using var file = MemoryMappedFile.CreateFromFile(source, null, 0, MemoryMappedFileAccess.Read,
             HandleInheritability.None, leaveOpen: true);
         using var view = file.CreateViewAccessor(0, length, MemoryMappedFileAccess.Read);
+
         byte* data = null;
         view.SafeMemoryMappedViewHandle.AcquirePointer(ref data);
+
         try
         {
             return load(new ReadOnlySpan<byte>(data + view.PointerOffset, length));
@@ -245,35 +282,43 @@ public sealed partial class SoulMod
         dreamNames = atlas.Names;
         view.Image(LoadDreamImage(DreamFile("back.g1t"), view.LoadImage), 0, 0, 1920, 1080);
         int cards = LoadDreamImage(DreamFile("cards.g1t"), view.LoadImage);
+
         int Region(string name)
         {
             var r = atlas.Regions[name];
             return view.LoadImageRegion(cards, atlas.Width, atlas.Height, r[0], r[1], r[2], r[3]);
         }
+
         for (int i = 0; i < 11; i++)
         {
             dim[i] = Region("dim" + i);
             hot[i] = Region("hot" + i);
             view.HitArea(355 + i * 110, 901, 110, 60, i);
         }
+
         view.HitArea(28, 465, 100, 134, Previous);
         view.HitArea(1792, 465, 100, 134, Next);
         for (int j = 0; j < 4; j++)
-            slots[j] = view.Image(dim[j], DreamLayout.X(j), DreamLayout.CardTop, DreamLayout.CardWidth, DreamLayout.CardHeight);
+            slots[j] = view.Image(dim[j], DreamLayout.X(j), DreamLayout.CardTop, DreamLayout.CardWidth,
+                DreamLayout.CardHeight);
         int clear = Region("clear");
         for (int j = 0; j < 4; j++)
-            cardHits[j] = view.Image(clear, DreamLayout.X(j), DreamLayout.HitTop, DreamLayout.CardWidth, DreamLayout.HitHeight,
+            cardHits[j] =
+            view.Image(clear, DreamLayout.X(j), DreamLayout.HitTop, DreamLayout.CardWidth, DreamLayout.HitHeight,
                 action: Card + j);
         mark = view.Image(Region("mark"), 358, 952, 104, 16);
         asking = false;
         armed = -1;
+
         if (previousDream is { } previous)
         {
-            string reason = session!.PendingDream == DreamReview.Fall ? "몸담았던 세력이 멸망했습니다." : "재야로 물러났습니다.";
+            string reason =
+                session!.PendingDream == DreamReview.Fall ? "몸담았던 세력이 멸망했습니다." : "재야로 물러났습니다.";
             view.Text($"{reason} 앞으로도 같은 꿈을 품으시겠습니까?", 350, 68, 1220, 56, 26 | 0x100, palette: 1);
             view.Text($"「{dreamNames[previous]}」의 꿈을 지킨다", 690, 127, 540, 58, 27 | 0x100, palette: 36);
             view.HitArea(690, 127, 540, 58, KeepDream);
         }
+
         FocusDream(previousDream ?? 0);
         // 좌상단 제목: 게임 제목 띠에 「꿈 선택」 글자 그림만 끼운다(build-soul.py, 다른 화면 제목과 같은 글꼴).
         LoadDreamImage(DreamFile("caption.g1t"), bytes => World.SetHeaderCaption(bytes, raise: true));
@@ -283,6 +328,7 @@ public sealed partial class SoulMod
     {
         var view = dreamView!;
         int start = DreamLayout.Start(i);
+
         for (int j = 0; j < 4; j++)
         {
             int k = start + j;
@@ -290,10 +336,12 @@ public sealed partial class SoulMod
             view.SetVisible(slots[j], shown);
             view.SetVisible(cardHits[j], shown && !asking);
             if (!shown) continue;
+
             view.SetImage(slots[j], k == i ? hot[k] : dim[k]);
             view.MoveNode(slots[j], DreamLayout.X(k), k == i ? DreamLayout.RaisedTop : DreamLayout.CardTop, 160);
             view.SetPosition(cardHits[j], DreamLayout.X(k), DreamLayout.HitTop);
         }
+
         view.SetPosition(mark, 358 + 110 * i, 952);
         if (i != focused) armed = -1;
         focused = i;
@@ -305,6 +353,7 @@ public sealed partial class SoulMod
         int k = focused;
         string name = k < dreamNames.Length ? dreamNames[k] : "";
         char last = name.Length > 0 ? name[^1] : '\0';
+
         // 받침이 있으면(ㄹ 받침 빼고) 「으로」.
         bool batchim = last is >= '가' and <= '힣' && (last - '가') % 28 is not (0 or 8);
         string question = previousDream == k ? $"「{name}」의 꿈을 그대로 지키시겠습니까?"
@@ -313,6 +362,7 @@ public sealed partial class SoulMod
         asking = World.Confirm(question, yes =>
         {
             if (dreamView != owner) return;
+
             asking = false;
             FocusDream(focused);
             if (yes && focused == k) ConfirmDream();
@@ -331,17 +381,22 @@ public sealed partial class SoulMod
             StopDreamMusic();
             World.SetHeaderCaption(null);
             if (session!.NeedsDream || session.PendingLeadership != null) World.RequestScreenReady();
+
             return;
         }
+
         if (kind == ScriptEvent.Select)
         {
             // 마우스나 패드 커서를 올린 카드에 초점.
-            if (!asking && value is >= Card and < Card + 4 && DreamLayout.Start(focused) + value - Card is var k && k < 11 &&
+            if (!asking && value is >= Card
+                and < Card + 4 && DreamLayout.Start(focused) + value - Card is var k && k < 11 &&
                 k != focused)
                 FocusDream(k);
             return;
         }
+
         if (kind != ScriptEvent.Click || asking) return;
+
         // 첫 선택은 필수다. 재선택 중 취소하면 기존 꿈을 지킬지 확인한다.
         if ((value == KeepDream || value == -1) && previousDream is { } previous)
         {
@@ -355,9 +410,14 @@ public sealed partial class SoulMod
         {
             int k = DreamLayout.Start(focused) + value - Card;
             if (k >= 11) return;
+
             if (k != focused) FocusDream(k);
             // 같은 카드를 두 번 누르면 확인 창.
-            if (armed == k) { armed = -1; AskDream(); }
+            if (armed == k)
+            {
+                armed = -1;
+                AskDream();
+            }
             else armed = k;
         }
     }
@@ -370,9 +430,11 @@ public sealed partial class SoulMod
             World.RequestScreenReady();
             return;
         }
+
         session!.ChooseDream(dreamHero, (byte)focused);
         StopDreamMusic();
         World.SetHeaderCaption(null);
+
         // 페이드 퇴장은 수동 취소와 달리 Closing을 보내지 않는다.
         try { dreamView!.CloseWithFade(); }
         catch (EngineCallException) { CloseDreams(); }
@@ -385,6 +447,7 @@ public sealed partial class SoulMod
         dreamView = null;
         StopDreamMusic();
         if (view is null) return;
+
         World.SetHeaderCaption(null);
         view.Close();
     }

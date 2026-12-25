@@ -35,6 +35,7 @@ constexpr std::array<int, 8> LENT{7, 9, 15, 16, 17, 18, 19, 21};
 struct Track {
     std::uint32_t offset, size, samples, loop;
 };
+
 struct Fields { // 스트림 항목의 표본 수, 반복 시작, 위치, 크기
     std::uint32_t samples, zero, loop, mask, a, b, offset, size;
 };
@@ -60,6 +61,7 @@ T& at(std::uintptr_t address, std::uintptr_t offset = 0) {
 
 using SongFn = int (*)(std::uintptr_t);
 SongFn original_song = nullptr;
+
 int song_of_city(std::uintptr_t city) {
     end_travel_month_turn(); // 플레이어 도시 화면이 열렸다: 달 넘김 처리가 끝났다
     int song = original_song(city);
@@ -72,6 +74,7 @@ int song_of_city(std::uintptr_t city) {
     wanted = track;
     wanted_song = song;
     keep_city_music.store(desired() >= 0 && wanted_song >= 0, std::memory_order_release);
+
     // 같은 곡 번호면 게임이 이어서 튼다. 실제 곡이 다르면 변형 값을 어긋나게 해 새로 시작하게 한다.
     const auto channel = at<std::uintptr_t>(game + MANAGER) + CHANNEL;
     if (channel != CHANNEL && desired() != playing
@@ -93,6 +96,7 @@ bool widen_file(std::uintptr_t node) {
     const auto file = holder ? at<std::uintptr_t>(holder, 8) : 0;
     if (!file)
         return false;
+
     const auto handle = at<std::uint64_t>(file, 0x38);
     const auto view = static_cast<std::uintptr_t>((handle >> 3) & ~0x1FULL);
     std::array<std::uint64_t, 9> now{};
@@ -100,10 +104,12 @@ bool widen_file(std::uintptr_t node) {
     if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(view), now.data(), sizeof(now), &read)
         || now[1] != handle || now[7] != STREAM_BASE)
         return false;
+
     const auto game_size = GAME_FILE - STREAM_BASE, full = file_size - STREAM_BASE;
     auto& limit = at<std::uint64_t>(file, 0x48);
     if ((limit != game_size && limit != full) || (now[8] != game_size && now[8] != full))
         return false;
+
     at<std::uint64_t>(view, 0x40) = full;
     limit = full;
     return true;
@@ -115,24 +121,28 @@ std::uint32_t borrow(std::uintptr_t channel, const Track& track, bool second_tab
     const auto sound = audio ? at<std::uintptr_t>(audio, 0x38) : 0;
     if (!sound)
         return 0;
+
     // 방금 멈춘 소리는 잦아드는 동안 다시 못 쓰므로 돌아가며 쓴다.
     const int song = LENT[next_host++ % LENT.size()];
     const auto id = at<std::uint32_t>(game + (second_table ? SONGS : OTHER_SONGS) + song * SONG_STRIDE);
     const auto node = find_stream(sound, id);
     if (!node)
         return 0;
+
     const auto entry = at<std::uintptr_t>(node, 0x38);
     const auto info = entry + at<std::uint32_t>(entry, 4) - 0x40;
     if (at<std::uint32_t>(entry) != 0x70CBCCC5 || at<std::uint32_t>(entry, 4) < 0x70
         || at<std::uint32_t>(info) != 0x7D43D038 || at<int>(info, 0xC) != 2 || at<int>(info, 0x18) != 48000
         || !widen_file(node))
         return 0;
+
     auto* fields = &at<Fields>(info, 0x1C);
     borrowed.try_emplace(id, fields, *fields);
     fields->samples = track.samples;
     fields->loop = track.loop;
     fields->offset = static_cast<std::uint32_t>(GAME_FILE - STREAM_BASE) + track.offset;
     fields->size = track.size;
+
     return id;
 }
 
@@ -142,10 +152,12 @@ void start_song(Registers& r) noexcept {
         *found->second.first = found->second.second;
         borrowed.erase(found);
     }
+
     playing = -1;
     const int track = desired();
     if (track < 0 || at<int>(r.rbx, PLAYING_SONG) != wanted_song)
         return;
+
     if (const auto id = borrow(r.rbx, library[track], (r.r9 & 0xFF) == 0)) {
         r.rbp = id;
         playing = track;
@@ -156,14 +168,18 @@ bool read_library(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file)
         return false;
+
     file_size = static_cast<std::uint64_t>(file.tellg());
     std::array<std::uint32_t, 2> head{};
     file.seekg(GAME_FILE);
     if (!file.read(reinterpret_cast<char*>(head.data()), sizeof(head)) || head[0] != TABLE_MAGIC || head[1] > 64)
         return false;
+
     library.resize(head[1]);
-    if (!file.read(reinterpret_cast<char*>(library.data()), static_cast<std::streamsize>(library.size() * sizeof(Track))))
+    if (!file.read(reinterpret_cast<char*>(library.data()),
+        static_cast<std::streamsize>(library.size() * sizeof(Track))))
         return false;
+
     return std::all_of(library.begin(), library.end(),
         [](const Track& t) { return GAME_FILE + t.offset + t.size <= file_size; });
 }
@@ -178,19 +194,23 @@ bool install_city_music(std::uintptr_t module, std::vector<int> tracks, const st
         log("배경음 파일에 풍운 곡이 없어 더한 도시는 게임 곡을 씁니다.");
         return false;
     }
+
     for (int& track : music)
         if (track >= static_cast<int>(library.size()))
             track = -1;
     constexpr std::uint8_t head[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9};
     auto* target = reinterpret_cast<void*>(module + SONG_OF_CITY);
     MidHook start;
+
     if (std::memcmp(target, head, sizeof(head)) != 0
         || !prepare_mid_hook(module, START_SONG, {0x8B, 0x93, 0xC0, 0, 0, 0}, start_song, start)
-        || MH_CreateHook(target, reinterpret_cast<void*>(&song_of_city), reinterpret_cast<void**>(&original_song)) != MH_OK
+        || MH_CreateHook(target, reinterpret_cast<void*>(&song_of_city),
+            reinterpret_cast<void**>(&original_song)) != MH_OK
         || !write_code(start.site, start.patch.data(), start.patch.size()) || MH_EnableHook(target) != MH_OK) {
         log("도시 배경음 훅을 걸지 못했습니다.");
         return false;
     }
+
     log("더한 도시의 배경음을 켰습니다(곡 " + std::to_string(library.size()) + "개).");
     return true;
 }
@@ -214,11 +234,13 @@ extern "C" __declspec(dllexport) int S8KeepCityMusic() {
 extern "C" __declspec(dllexport) void S8PlayOutingMusic(int track) {
     if (!original_song || track >= static_cast<int>(library.size()))
         return;
+
     outing = track;
     keep_city_music.store(desired() >= 0 && wanted_song >= 0, std::memory_order_release);
     const auto manager = at<std::uintptr_t>(game + MANAGER);
     if (!manager || wanted_song < 0)
         return;
+
     // (채널, 곡, 이어 틀기, 밝아짐 ms, 잦아듦 ms, 같은 곡이면 그대로, 변형)
     using RequestFn = int (*)(std::uintptr_t, int, int, float, float, int, std::uint8_t);
     reinterpret_cast<RequestFn>(game + 0x15678C0)(manager + CHANNEL, wanted_song, 0, 0, 500, 0, 0);

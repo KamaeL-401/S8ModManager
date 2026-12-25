@@ -10,7 +10,9 @@ int city_lighting_layer(const void* bytes,SIZE_T n) {
         {0x97,0xb4,0x40,0x03,0x89,0x90,0x3a,0x90,0x57,0xd0,0xa8,0x17,0xb2,0x6e,0x83,0xa4},
         {0x1a,0xc7,0x2b,0x95,0x4b,0x41,0x3c,0x10,0x96,0x2f,0x3f,0x70,0x8a,0x0f,0xaf,0x99}
     };
+
     if (!bytes || n<32 || n%4) return -1;
+
     for(int i=0;i<std::size(hashes);++i)
         if (!memcmp(static_cast<const BYTE*>(bytes)+4,hashes[i],16)) return i;
     return -1;
@@ -100,6 +102,7 @@ std::span<const UINT> shader_program(const Words& container) {
         if(container[pos]==0x58454853 || container[pos]==0x52444853)
             return std::span(container).subspan(pos+2,container[pos+1]/4);
     }
+
     return {};
 }
 
@@ -108,13 +111,19 @@ Words compile_lamp_resolve(int layer) {
         {"t7","t3","t4","s2","0"},{"t8","t4","t5","s2","1"},
         {"t8","t4","t5","s1","0"},{"t9","t5","t6","s2","1"}
     };
+
     if (layer<0 || layer>=std::size(bindings)) return {};
+
     const auto& b=bindings[layer];
-    const D3D_SHADER_MACRO defs[]={{"EMISSION_SLOT",b.emission},{"DEPTH_SLOT",b.depth},
-        {"ALBEDO_SLOT",b.albedo},{"FILTER_SLOT",b.sampler},{"LAYER",b.slice},{nullptr,nullptr}};
+    const D3D_SHADER_MACRO defs[]={
+        {"EMISSION_SLOT",b.emission},{"DEPTH_SLOT",b.depth},
+        {"ALBEDO_SLOT",b.albedo},{"FILTER_SLOT",b.sampler},{"LAYER",b.slice},{nullptr,nullptr}
+    };
+
     ComPtr<ID3DBlob> blob;
     if(FAILED(D3DCompile(lamp_resolve_ps,sizeof lamp_resolve_ps-1,nullptr,defs,nullptr,"main","ps_5_0",
                          D3DCOMPILE_OPTIMIZATION_LEVEL3,0,&blob,nullptr))) return {};
+
     Words code(blob->GetBufferSize()/4);
     memcpy(code.data(),blob->GetBufferPointer(),blob->GetBufferSize());
     return code;
@@ -125,25 +134,31 @@ Words compile_lamp_resolve(int layer) {
 // native registers after the final native RGB and alpha have been saved.
 bool append_lamp_resolve(std::span<const UINT> native,std::span<const UINT> lamp,Words& output) {
     if(native.size()<3 || lamp.size()<3 || native.front()!=lamp.front()) return false;
+
     auto visit=[](std::span<const UINT> program,auto&& fn) {
         for(size_t i=2;i<program.size();) {
             const size_t n=(program[i]>>24)&127;
             if(!n || n>program.size()-i || !fn(program.subspan(i,n),i+n==program.size())) return false;
             i+=n;
         }
+
         return true;
     };
+
     UINT maxTemps=0;
     auto count=[&](std::span<const UINT> ins,bool) {
         if((ins[0]&2047)==104 && ins.size()==2) maxTemps=std::max(maxTemps,ins[1]);
         return true;
     };
+
     if(!visit(native,count)||!visit(lamp,count)||!maxTemps||maxTemps>4093) return false;
+
     output.assign(native.begin(),native.begin()+2);
     auto append=[&](std::span<const UINT> ins,bool last,bool tail) {
         UINT code=ins[0]&2047;
         if(code==62) return last && ins.size()==1;
         if(tail && (code>=88 && code<=106)) return true; // dcl_* in this ps_5_0 program
+
         Words copy(ins.begin(),ins.end());
         if(code==104) copy[1]=maxTemps+2;
         if(code<88 || code>106) {
@@ -154,21 +169,30 @@ bool append_lamp_resolve(std::span<const UINT> native,std::span<const UINT> lamp
                 copy[operand+1]=maxTemps+(tail?1:0);
             }
         }
+
         output.insert(output.end(),copy.begin(),copy.end());
         return true;
     };
+
     if(!visit(native,[&](auto ins,bool last){return append(ins,last,false);}) ||
        !visit(lamp,[&](auto ins,bool last){return append(ins,last,true);})) return false;
+
     output.insert(output.end(),{op(50,9),0x102072,0,temp_src,maxTemps,0x100ff6,maxTemps+1,temp_src,maxTemps+1,
                                 op(54,5),0x102082,0,temp_src,maxTemps,op(62,1)});
     output[1]=UINT(output.size());
     return true;
 }
+
 Words lighting_container(const Words& native,int layer) {
-    static const Words programs[]={compile_lamp_resolve(0),compile_lamp_resolve(1),
-                                  compile_lamp_resolve(2),compile_lamp_resolve(3)};
+    static const Words programs[]={
+        compile_lamp_resolve(0),compile_lamp_resolve(1),
+                                  compile_lamp_resolve(2),compile_lamp_resolve(3)
+    };
+
     if (layer<0 || layer>=std::size(programs)) return {};
+
     const auto lamp=shader_program(programs[layer]);
     if(lamp.empty()) return {};
+
     return rewrite_pixel_container(native,[&](auto code,Words& out){return append_lamp_resolve(code,lamp,out);});
 }

@@ -43,23 +43,28 @@ public sealed partial class TitleMod
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self ||
             World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is not { } city)
             return;
+
         var locals = LocalOfficers(city, self.Id);
         ProbeSchemeBattle($"만남 주선: 도시 {city} 장수 {locals.Count}명");
         matchmakingScene?.Dispose();
         matchmakingScene = new UiScene();
+
         var menu = matchmakingScene.Create("MatchmakingKind");
         // None 은 「친목 주선」: 관계를 맺지 않고 두 장수의 친밀만 한 단계 올린다.
         OfficerRelation[] kinds = [OfficerRelation.Spouse, OfficerRelation.SwornSibling, OfficerRelation.None];
+
         // 종류만 우리 창에서 고른다. 뒤의 장수 일람·대사·확인·연출은 모두 기다리는 게임 함수라 게임 작업(로직 스레드)
         // 안에서만 돈다. 창을 닫고 PlayerReady 를 청하면 주점 시설 단계가 그 작업 안에서 RunMatchmaking 을 부른다.
         menu.Selected = index =>
         {
             if (index is not (0 or 1 or 2))
                 return;
+
             matchmakingPending = (kinds[index], locals);
             menu.Close();
             World.RequestPlayerReady();
         };
+
         menu.Closing = (accepted, index) =>
         {
             if (matchmakingPending is null && accepted && index is 0 or 1 or 2)
@@ -68,6 +73,7 @@ public sealed partial class TitleMod
                 World.RequestPlayerReady();
             }
         };
+
         menu.Show(DialogKind.List, "만남 주선",
             [new UiRow(0, "혼인 중매", "경애하는 두 남녀를 배우자로 맺어 줍니다"),
              new UiRow(1, "의형제 결연", "경애하는 두 장수를 의형제로 맺어 줍니다"),
@@ -86,6 +92,7 @@ public sealed partial class TitleMod
                 continue;
             found.Add(World.Officer(id));
         }
+
         return found;
     }
 
@@ -127,9 +134,11 @@ public sealed partial class TitleMod
             return "같은 성별";
         if (FirstRefusal(second, kind) is { } full)
             return full;
+
         // 같은 무리면 이미 의형제 관계다. 둘 다 의형제가 있으면 서로 다른 무리라 게임이 합쳐 주지 않는다.
         if (kind == OfficerRelation.SwornSibling && first.RelationCount(kind) > 0 && second.RelationCount(kind) > 0)
             return "서로 다른 의형제 무리";
+
         return first.Stage(second) == IntimacyStage.Devotion ? null : "친밀이 경애 미만";
     }
 
@@ -139,6 +148,7 @@ public sealed partial class TitleMod
     {
         if (matchmakingPending is not var (kind, locals))
             return;
+
         matchmakingPending = null;
         matchmakingScene?.Dispose();
         matchmakingScene = null;
@@ -146,16 +156,20 @@ public sealed partial class TitleMod
         {
             if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
                 return;
+
             if (kind == OfficerRelation.None)
             {
                 RunFriendship(locals, self.Id);
                 return;
             }
+
             if (ChooseMatchmakingOfficer(kind, locals, self.Id, null) is not { } first ||
                 ChooseMatchmakingOfficer(kind, locals, self.Id, first) is not { } second)
                 return;
+
             string a = OfficerName(first), b = OfficerName(second), relation = RelationName(kind);
             ushort me = self.Id, x = first.Id, y = second.Id;
+
             // 원작 「결혼」(사건 46)·「의형제의 연」(41) 화면을 쓰고 각본만 우리 것이다. 배경 15, 음악 결혼 22·의형제 23.
             EventTalkLine[] lines = kind == OfficerRelation.Spouse
                 ? [new(me, x, true, $"{a}, {b}. 오늘 이 자리를 마련한 것은 두 분의 인연을 잇기 위함이오."),
@@ -167,10 +181,12 @@ public sealed partial class TitleMod
             // 확인을 받은 뒤에 사건 화면을 띄운다.
             if (World.AskConfirm($"{a}와(과) {b}의 관계를 「{relation}」(으)로 바꾸시겠습니까?") != true)
                 return;
+
             bool spouse = kind == OfficerRelation.Spouse;
             if (!EventTalk.PlayWaiting(lines, spouse ? (ushort)46 : (ushort)41, 15, spouse ? (ushort)22 : (ushort)23))
                 foreach (var line in lines)
                     EventEffects.Say(World, line.LeftSpeaks ? line.Left : line.Right, line.Text);
+
             // 묻는 동안 바뀌었을 수 있어 다시 본다. 맺기는 게임의 알림·연출과 함께 한다.
             string? refusal = FirstRefusal(first, kind) ?? PairRefusal(first, second, kind);
             if (refusal is not null)
@@ -201,41 +217,50 @@ public sealed partial class TitleMod
             World.Notify($"소지금이 부족합니다. 친목 주선에는 금 {FriendshipGold:N0} 이 듭니다.");
             return;
         }
+
         if (ChooseMatchmakingOfficer(OfficerRelation.None, locals, self, null) is not { } first ||
             ChooseMatchmakingOfficer(OfficerRelation.None, locals, self, first) is not { } second)
             return;
+
         string a = OfficerName(first), b = OfficerName(second);
         if (World.AskConfirm($"금 {FriendshipGold:N0} 을 들여 {a}와(과) {b}의 자리를 마련하시겠습니까?") != true)
             return;
+
         // 원작 「의형제의 연」(41) 화면을 빌리되 배경은 주점(11), 음악은 새벽 주점과 같은 「수경의 가르침」(21), 제목 띠는 우리 것이다. 대사는 지금 사이에 따라 다르다.
         var talk = FriendshipTalk(self, first.Id, second.Id, a, b, first.Stage(second));
         if (!EventTalk.PlayWaiting(talk, 41, 11, 21, title: "친목의 술자리"))
             foreach (var line in talk)
                 EventEffects.Say(World, line.LeftSpeaks ? line.Left : line.Right, line.Text);
+
         // 묻는 동안 바뀌었을 수 있어 다시 본다.
         uint before = funds.Money;
-        string? refusal = before < FriendshipGold ? "소지금이 부족합니다" : PairRefusal(first, second, OfficerRelation.None);
+        string? refusal =
+            before < FriendshipGold ? "소지금이 부족합니다" : PairRefusal(first, second, OfficerRelation.None);
         if (refusal is not null)
         {
             World.Notify(refusal + ".");
             return;
         }
+
         var from = first.Stage(second);
         int target = NextStageIntimacy(from);
         funds.SetMoney(before - FriendshipGold);
         first.SetIntimacy(second, Math.Max(first.Intimacy(second), target));
         second.SetIntimacy(first, Math.Max(second.Intimacy(first), target));
+
         if (first.Stage(second) == from)
         {
             funds.SetMoney(before);
             World.Notify("두 사람의 사이를 바꾸지 못했습니다.");
             return;
         }
+
         World.Notify($"{a}와(과) {b}의 사이가 「{StageName(from)}」에서 「{StageName(first.Stage(second))}」(으)로 가까워졌습니다.");
         AddDeed($"{a}와(과) {b}의 친목을 주선했다", first.Id);
     }
 
-    private static EventTalkLine[] FriendshipTalk(ushort me, ushort x, ushort y, string a, string b, IntimacyStage stage) =>
+    private static EventTalkLine[] FriendshipTalk(ushort me, ushort x, ushort y, string a, string b,
+        IntimacyStage stage) =>
         stage switch
         {
             IntimacyStage.Hatred or IntimacyStage.Disregard =>
@@ -277,13 +302,16 @@ public sealed partial class TitleMod
             World.Notify("이 도시에는 주인공 외에 주선할 장수가 두 명 이상 있어야 합니다.");
             return null;
         }
+
         var me = World.Officer(self);
         var candidates = new List<Officer>();
         var reasons = new Dictionary<string, int>();
+
         foreach (var officer in locals)
         {
             if (first is { } selected && officer == selected)
                 continue;
+
             // 한 장수는 처음 걸린 사유에만 센다.
             string? reason;
             if (kind == OfficerRelation.SwornSibling && officer.Relation(me) == OfficerRelation.SwornSibling)
@@ -304,6 +332,7 @@ public sealed partial class TitleMod
             else
                 reasons[reason] = reasons.GetValueOrDefault(reason) + 1;
         }
+
         if (candidates.Count == 0)
         {
             if (kind == OfficerRelation.None)
@@ -313,15 +342,19 @@ public sealed partial class TitleMod
                     : "이 도시의 주선 대상 장수들은 서로 이미 경애하는 사이입니다.");
                 return null;
             }
+
             string title = first is { } b
                 ? $"{OfficerName(b)}의 {RelationName(kind)} 후보가 없습니다."
                 : $"이 도시에 {RelationName(kind)} 후보가 없습니다.";
             var counts = reasons.Select(pair => $"{pair.Key} {pair.Value}명");
             World.Notify(title + "\n" + string.Join("\n", counts.Chunk(2).Select(row => string.Join(" · ", row))));
+
             return null;
         }
+
         int? id = DialogComponent.ChooseOfficer(candidates.Select(officer => officer.Id).ToArray(), first?.Id ?? self,
-            first is { } c ? $"{OfficerName(c)}와(과) 맺어 줄 무장을 선택해주십시오" : "중매할 첫 번째 무장을 선택해주십시오");
+            first is { } c ? $"{OfficerName(c)}와(과) 맺어 줄 무장을 선택해주십시오"
+            : "중매할 첫 번째 무장을 선택해주십시오");
         ProbeSchemeBattle($"만남 주선: 일람 고름 {id}");
         return candidates.FirstOrDefault(officer => officer.Id == id);
     }

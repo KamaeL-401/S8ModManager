@@ -29,6 +29,7 @@ def square(picture: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
     side = max(x1 - x0, y1 - y0)
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     crop = picture.crop((cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side))
+
     return crop.resize((SIZE, SIZE), Image.LANCZOS)
 
 
@@ -36,11 +37,14 @@ def main() -> None:
     *pictures, assets = map(Path, sys.argv[1:])
     template = (assets / "lineage-ceremony-rim.g1t").read_bytes()
     table = json.loads((assets / "technique-facilities.json").read_text(encoding="utf-8"))
+
     for facility in table["facilities"]:
         part = Path(facility["line"]) / f"Lv{facility['tier']}"
-        folder = next(root / part for root in pictures if (root / part / f"{facility['name']}-base-normal.png").exists())
+        folder = next(root / part for root in pictures
+            if (root / part / f"{facility['name']}-base-normal.png").exists())
         normal = composite(folder, facility["name"], "normal")
         box = normal.getbbox()
+
         for state, suffix in (("normal", "normal"), ("hi", "hover")):
             picture = square(composite(folder, facility["name"], state), box)
             (assets / f"technique-facility-{facility['key']}-{suffix}.g1t").write_bytes(g1t(picture, template))

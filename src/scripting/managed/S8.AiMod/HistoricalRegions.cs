@@ -37,6 +37,7 @@ public static class HistoricalRegions
             problems.Add("rulers 와 houses 가 있어야 합니다.");
             return weights;
         }
+
         foreach (var ruler in rulers.EnumerateArray())
         {
             string name = ruler.TryGetProperty("name", out var named) ? named.GetString() ?? "" : "";
@@ -46,28 +47,33 @@ public static class HistoricalRegions
                 problems.Add($"{name}: houses 에 「{house}」 가 없거나 ids 가 없습니다.");
                 continue;
             }
+
             foreach (var city in cities.EnumerateObject())
             {
                 int number = Array.IndexOf(Cities, city.Name) + 1;
                 if (number == 0 && extraCities?.IndexOf(city.Name) is int extra and >= 0)
                     number = Cities.Length + 1 + extra;
+
                 // A value is the percent, or [percent, the year the city counts from].
                 var value = city.Value;
                 int since = 0;
                 bool dated = value.ValueKind == JsonValueKind.Array && value.GetArrayLength() == 2 &&
                              value[1].TryGetInt32(out since) && since is >= 150 and <= 400;
                 int percent = -1;
+
                 if (number == 0 || !(dated ? value[0] : value).TryGetInt32(out percent) || percent is < 0 or > 1000 ||
                     (value.ValueKind == JsonValueKind.Array && !dated))
                 {
                     problems.Add($"{house}: 「{city.Name}」 은(는) 도시 이름이 아니거나 값이 0~1000(또는 [값, 연도])이 아닙니다.");
                     continue;
                 }
+
                 foreach (var id in ids.EnumerateArray())
                     if (id.TryGetInt32(out int officer) && officer is > 0 and <= 0xFFFF)
                         weights.Add(new Weight(officer, number, percent, since));
             }
         }
+
         return weights;
     }
 
@@ -86,6 +92,7 @@ public static class HistoricalRegions
             problems.Add("extra-cities.json 은 도시 이름 배열이어야 합니다.");
             return names;
         }
+
         foreach (var each in document.RootElement.EnumerateArray())
         {
             string name = each.ValueKind == JsonValueKind.String ? each.GetString() ?? "" : "";
@@ -96,8 +103,10 @@ public static class HistoricalRegions
                 names.Add("");
                 continue;
             }
+
             names.Add(name);
         }
+
         return names;
     }
 
@@ -110,18 +119,22 @@ public static class HistoricalRegions
     {
         string path = Path.Combine(context.AssetDirectory, "historical-regions.json");
         string report = Path.Combine(context.ModDirectory, "historical-regions.problems.txt");
+
         // 새로 고침마다 불린다. 파일이 그대로면 넣어 둔 규칙도 그대로이니 다시 읽지 않는다.
         string extraPath = Path.Combine(context.AssetDirectory, "extra-cities.json");
         var file = new FileInfo(path);
         var extraFile = new FileInfo(extraPath);
         var stamp = (file.Exists, file.Exists ? file.Length : 0, file.Exists ? file.LastWriteTimeUtc : default,
-                     extraFile.Exists, extraFile.Exists ? extraFile.Length : 0, extraFile.Exists ? extraFile.LastWriteTimeUtc : default);
+                     extraFile.Exists, extraFile.Exists ? extraFile.Length : 0,
+                     extraFile.Exists ? extraFile.LastWriteTimeUtc : default);
         if (stamp == applied)
             return;
+
         applied = stamp;
         StrategicAi.ClearRegionWeights();
         if (!File.Exists(path))
             return;
+
         var problems = new List<string>();
         try
         {
@@ -142,6 +155,7 @@ public static class HistoricalRegions
         {
             problems.Add(error.Message);
         }
+
         if (problems.Count > 0)
             File.WriteAllLines(report, problems);
         else

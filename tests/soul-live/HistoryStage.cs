@@ -7,24 +7,30 @@ internal sealed partial class SoulSession
 {
     internal int HistoryRoll;
     internal void StageBook(MarchLedger value)=>Politics=value;
-    internal void ClosePeer()=>SavePolitics(Politics with {Blocs=[Politics.Blocs[0]],Treaties=null,Insiders=null,Operations=null});
+    internal void ClosePeer()=>
+        SavePolitics(Politics with {Blocs=[Politics.Blocs[0]],Treaties=null,Insiders=null,Operations=null});
 }
 
 public sealed partial class SoulMod
 {
     private int historyRound;
     private MarchLedger? prepared;
+
     private void StageHistory()
     {
         if (historyRound>=12 || World.PlayerReadyPlace is not (PlayerReadyPlace.CouncilMenu or PlayerReadyPlace.City) ||
             World.Protagonist?.GetComponent<OfficerComponent>() is not { } actor ||
             session is not { NeedsDream:false } s || World.Date is not { } today) return;
-        void Log(string line)=>File.AppendAllText(Path.Combine(Context.ModDirectory,"../../../../../history-live-1222/history.log"),line+"\n");
+
+        void Log(string line)=>
+            File.AppendAllText(Path.Combine(Context.ModDirectory,
+                "../../../../../history-live-1222/history.log"),line+"\n");
         ushort hero=actor.Id;
         byte force=s.Seat(hero)!.Value.Force;
         int date=today.Year*12+today.Month;
         var archive=Path.Combine(Context.ModDirectory,"../../../../../history-live-1222/chronicle.br");
         if (World.PlayerReadyPlace==PlayerReadyPlace.CouncilMenu && historyRound==0) historyRound=2;
+
         var others=s.LocalCandidates(force).Where(id=>id!=hero && s.Seat(id)?.Role!=1).Take(4).ToArray();
         ushort aide=others[0],peer=others[1],spy=others[2];
         if (prepared==null)
@@ -34,15 +40,19 @@ public sealed partial class SoulMod
             s.StageBook(raw.ChronicleSince(MarchLedger.Empty,hero,OfficerName));
             s.RefreshHeirs();
             var camp=s.Politics.Blocs[0].Camp!;
-            Log($"군주 {OfficerName(camp.Lord)} 후보 "+string.Join(" ",camp.Candidates.Select(c=>OfficerName(c.Id)+(c.Expected?"(예정)":""))));
+            Log($"군주 {OfficerName(camp.Lord)} 후보 "
+                +string.Join(" ",camp.Candidates.Select(c=>OfficerName(c.Id)+(c.Expected?"(예정)":""))));
+
             var other=s.Politics.Blocs[1].Camp!.Support;
             var mine=camp.Candidates.First(c=>c.Id!=hero && c.Id!=other).Id;
             Log($"{OfficerName(hero)} 지지 {OfficerName(mine)} {s.DeclareHeir(mine)} 상대 {other}");
             var seed=s.Politics;
             var rival=seed.Blocs[1];
             var target=other!=0 && other!=hero ? other : camp.Candidates.First(c=>c.Id!=hero && c.Id!=mine).Id;
-            if (target!=other) seed=seed with {Blocs=[seed.Blocs[0],rival with {Camp=rival.Camp! with {Support=target}}]};
+            if (target!=other)
+                seed=seed with {Blocs=[seed.Blocs[0],rival with {Camp=rival.Camp! with {Support=target}}]};
             seed=seed.RecordAccord(seed.Relation(force,hero,peer) with {Trust=2,Allied=true});
+
             foreach (var action in new[]{HeirAction.Court,HeirAction.Discredit})
             {
                 var id=action==HeirAction.Court ? mine : target;
@@ -52,7 +62,13 @@ public sealed partial class SoulMod
                     s.StageBook(seed);
                     string message=s.InfluenceHeir(camp.Lord,id,action);
                     var saved=MarchLedger.Restore(s.Politics.Pack());
-                    if (saved.HeirBids?.LastOrDefault() is not { } bid) {Log(message+" 판정 없음");break;}
+
+                    if (saved.HeirBids?.LastOrDefault() is not { } bid)
+                    {
+                        Log(message+" 판정 없음");
+                        break;
+                    }
+
                     var own=saved.Blocs[0];
                     var c=own.Camp!.Candidates.First(x=>x.Id==id);
                     var p=saved.Relation(force,hero,peer);
@@ -60,21 +76,27 @@ public sealed partial class SoulMod
                     seed=seed with {Chronicle=saved.Chronicle};
                 }
             }
+
             prepared=seed with {Treaties=null};
             s.StageBook(prepared);
         }
+
         var start=prepared with {Chronicle=s.Politics.Chronicle};
         var epoch=World.SessionId;
         if (historyRound<2)
         {
             var camp=start.Blocs[0].Camp!;
-            LordChange loss=new(date,force,others[3],camp.Lord,hero,camp.Support,SuccessionCause.Automatic,Stand:SuccessionStand.Pending);
+            LordChange loss=
+                new(date,force,others[3],camp.Lord,hero,camp.Support,SuccessionCause.Automatic,
+                    Stand:SuccessionStand.Pending);
             var win=loss with {Leader=peer,Support=camp.Lord,Stand=SuccessionStand.None};
-            var dispute=start with {Blocs=[start.Blocs[0] with {LastChange=loss},start.Blocs[1] with {LastChange=win}],LordChanges=[loss,win]};
+            var dispute=start with {Blocs=[start.Blocs[0] with {LastChange=loss},start.Blocs[1] with {LastChange=win}],
+                LordChanges=[loss,win]};
             s.StageBook(dispute.RecordAccord(dispute.Relation(force,hero,peer) with {Trust=1,Allied=true}));
             Log($"분쟁 시작 {historyRound}");
             DiscussClaim(s,force,hero);
             if (World.SessionId!=epoch) return;
+
             var saved=MarchLedger.Restore(s.Politics.Pack());
             var pact=saved.Relation(force,hero,peer);
             Log($"분쟁 {saved.Blocs[0].LastChange?.Position} 만족 보정 {saved.Blocs[0].SuccessionEffect(date)} 신뢰 {pact.Trust} 연대 {pact.Allied}");
@@ -90,14 +112,17 @@ public sealed partial class SoulMod
                 EpisodeKind.Meeting=>start.RecordAccord(start.Relation(force,hero,peer) with { Trust=2 }),
                 _=>start.RecordAccord(start.Relation(force,hero,peer) with { Trust=-1 })
             };
+
             s.StageBook(book);
             Log($"장면 {historyRound} {kind}");
             DiscussEpisode(s,force,hero,[hero,aide,peer,spy]);
             if (World.SessionId!=epoch) return;
+
             var saved=MarchLedger.Restore(s.Politics.Pack());
             var pact=saved.Relation(force,hero,peer);
             Log($"{saved.Episode?.Kind} {saved.Chronicle![^1].Text} 신뢰 {pact.Trust} 연대 {pact.Allied} 동료 {saved.Blocs[0].Regard(aide)} 내통자 {saved.Blocs[1].Regard(spy)}");
         }
+
         if (++historyRound<12)
         {
             if (World.PlayerReadyPlace==PlayerReadyPlace.CouncilMenu) World.RequestScreenReady();

@@ -67,7 +67,8 @@ public sealed partial class TitleMod
             {
                 Conditions = [
                     new("주인공이 세력에 소속되어 있다", InForce(world)),
-                    new(ChronicleText.Format("<keyword>직속 전투단</keyword>을 아직 창설하지 않았다"), !IsComplete(world))
+                    new(ChronicleText.Format("<keyword>직속 전투단</keyword>을 아직 창설하지 않았다"),
+                        !IsComplete(world))
                 ]
             };
 
@@ -132,11 +133,15 @@ public sealed partial class TitleMod
                     "mufu" => (ChronicleBackground.CommandRoom, ChronicleMusic.WaterMirror),
                     _ => (ChronicleBackground.Camp, ChronicleMusic.MartialTraining)
                 };
+
                 yield return Scene(place, music, drill, name, selected.Name);
             }
+
             if (story.Outro.Length > 0)
-                yield return Scene(ChronicleBackground.CommandTent, ChronicleMusic.WaterMirror, story.Outro, name, selected.Name);
-            yield return new ChronicleResult(ChronicleText.Format($"직속 전투단 「<force>{selected.Name}</force>」(★1)을 창설했다."));
+                yield return Scene(ChronicleBackground.CommandTent, ChronicleMusic.WaterMirror, story.Outro, name,
+                    selected.Name);
+            yield return new ChronicleResult(
+                ChronicleText.Format($"직속 전투단 「<force>{selected.Name}</force>」(★1)을 창설했다."));
             mod.ProbeSchemeBattle("전투단 창설 종료: 결과 장면 닫힘");
         }
 
@@ -148,6 +153,7 @@ public sealed partial class TitleMod
             var stage = new ChronicleStage(place, music,
                 clerkOnLeft ? SceneActor.CivilOfficer : SceneActor.Protagonist,
                 soldier ? SceneActor.Soldier : SceneActor.CivilOfficer);
+
             return stage.Play(lines.Select(line =>
             {
                 string text = ChronicleText.Format(line.Text).Replace("{protagonist}", name).Replace("{group}", group);

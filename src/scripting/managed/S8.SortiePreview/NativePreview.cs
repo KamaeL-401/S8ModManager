@@ -9,6 +9,7 @@ internal sealed unsafe class NativePreview : IDisposable
     private readonly nint game = GameCode.ModuleBase;
     private readonly object sync = new();
     private readonly Func<nint, bool, (bool Changed, PreviewFrame? Frame)> refresh;
+
     private readonly UpdateDelegate update;
     private readonly DestroyDelegate destroy;
     private readonly HideDelegate hide;
@@ -32,6 +33,7 @@ internal sealed unsafe class NativePreview : IDisposable
         update = Update;
         destroy = Destroy;
         hide = HideDialog;
+
         nint updateAddress = Marshal.GetFunctionPointerForDelegate(update);
         nint destroyAddress = Marshal.GetFunctionPointerForDelegate(destroy);
         nint hideAddress = Marshal.GetFunctionPointerForDelegate(hide);
@@ -61,6 +63,7 @@ internal sealed unsafe class NativePreview : IDisposable
              new(0x25865C8, CodePatchKind.Bytes, BitConverter.GetBytes((long)(game + 0x28900)),
                 BitConverter.GetBytes((long)hideAddress), 0, CodeBase.Module)])]);
         lifetime = GCHandle.Alloc(this);
+
         if (patches.Apply() != CodePatchStatus.Applied)
         {
             lifetime.Free();
@@ -82,6 +85,7 @@ internal sealed unsafe class NativePreview : IDisposable
                         remaining.Release();
                     panels.Clear();
                     Detach();
+
                     return;
                 }
 
@@ -91,6 +95,7 @@ internal sealed unsafe class NativePreview : IDisposable
                 nint parent = state != 0 && *(nint*)state == game + 0x257E008 ? *(nint*)(state + 0x18) : 0;
                 bool active = parent != 0 && *(nint*)parent == game + 0x25BFBF0;
                 panels.TryGetValue(dialog, out Panel? panel);
+
                 if (!active)
                 {
                     panel?.Deactivate();
@@ -106,8 +111,10 @@ internal sealed unsafe class NativePreview : IDisposable
                     if (config == 0 || *(int*)(config + 0x20) is not (1 or 2)
                         || footer == 0 || *(nint*)(footer + 0xA0) == 0)
                         return;
+
                     panels.Add(dialog, panel = new Panel(game, footer));
                 }
+
                 bool down = (GetAsyncKeyState(1) & 0x8000) != 0;
                 if (down && !mouseWasDown && panel.ToggleContains(x, y))
                 {
@@ -115,10 +122,12 @@ internal sealed unsafe class NativePreview : IDisposable
                     if (!previewEnabled)
                         panel.Hide();
                 }
+
                 mouseWasDown = down;
                 panel.ShowToggle(previewEnabled);
                 if (!previewEnabled)
                     return;
+
                 panel.RestoreDisplay();
                 // 비교 영역으로 옮기는 동안에는 마지막으로 가리킨 후보를 유지한다.
                 bool navigating = (GetAsyncKeyState(0x26) & 0x8000) != 0 || (GetAsyncKeyState(0x28) & 0x8000) != 0
@@ -134,9 +143,11 @@ internal sealed unsafe class NativePreview : IDisposable
                             panel.Hide();
                             return;
                         }
+
                         panel.Draw(frame);
                     }
                 }
+
                 panel.Hover(x, y);
             }
             catch (Exception error)
@@ -158,6 +169,7 @@ internal sealed unsafe class NativePreview : IDisposable
             nint result = ((delegate* unmanaged<nint, uint, nint>)(game + 0x34D00))(dialog, flags);
             if (disposed && panels.Count == 0)
                 Detach();
+
             return result;
         }
     }
@@ -223,12 +235,14 @@ internal sealed unsafe class NativePreview : IDisposable
             this.footer = footer;
             root = *(nint*)(footer + 0xA0);
             originalLayer = *(int*)(footer + 0x14);
+
             int control = *(int*)(footer + 0x150);
             nint group = footer + 0x140;
             nint manager = ((delegate* unmanaged<nint>)(game + 0x14ED0))();
             nint allocator = *(nint*)(manager + 0x28);
             nint methods = *(nint*)allocator;
             ulong* tag = stackalloc ulong[] { 0x37, 0 };
+
             for (int offset = 0; offset <= 8; offset += 8)
             {
                 int stride = offset == 0 ? 0x60 : 8;
@@ -238,11 +252,13 @@ internal sealed unsafe class NativePreview : IDisposable
                     allocator, (nuint)newSize, tag);
                 if (extended == 0)
                     throw new OutOfMemoryException("미리보기 버튼을 등록하지 못했습니다.");
+
                 Buffer.MemoryCopy((void*)previous, (void*)extended, newSize, oldSize);
                 new Span<byte>((void*)(extended + oldSize), stride).Clear();
                 *(nint*)(group + offset) = extended;
                 ((delegate* unmanaged<nint, nint, void>)(*(nint*)(methods + 0x58)))(allocator, previous);
             }
+
             *(int*)(group + 0x10) = control + 1;
             int buttonX = 1110 - (int)*(float*)(footer + 0x20);
             int buttonY = 987 - (int)*(float*)(footer + 0x24);
@@ -254,6 +270,7 @@ internal sealed unsafe class NativePreview : IDisposable
                 toggle, buttonX, buttonY, 160, 30, footer);
             *(int*)(toggle + 0x88) = control;
             *(int*)(toggle + 0x8C) = 1;
+
             nint descriptor = *(nint*)group + control * 0x60;
             *(int*)descriptor = 14;
             *(int*)(descriptor + 4) = buttonX;
@@ -265,18 +282,22 @@ internal sealed unsafe class NativePreview : IDisposable
             ((delegate* unmanaged<nint, int, nint, void>)(game + 0x1D16E10))(group, control, toggle);
             heading = Text(Left + 48, Top + 8, Width - 96, 33, 25, 2);
             ((delegate* unmanaged<nint, int, void>)(game + 0x1D167B0))(heading, 14);
+
             for (int column = 0; column < 2; column++)
             {
                 titles[column] = Text(0, 0, 84, 22, 17);
                 troopLabels[column] = Text(0, 0, 84, 22, 14);
+
                 for (int stat = 0; stat < StatNames.Length; stat++)
                 {
                     deltaLabels[column, stat] = Text(0, 0, 40, 20, 15);
                     deltaValues[column, stat] = Text(0, 0, 40, 20, 15, 4);
                 }
+
                 for (int i = 0; i < 3; i++)
                     sections[column * 3 + i] = Text(0, 0, 180, 24, 17);
             }
+
             for (int i = 0; i < traitImages.Length; i++)
                 traitImages[i] = Image(0, 0, ChipWidth, 28, i < 18 ? 831 : 832);
             for (int i = 0; i < cells.Length; i++)
@@ -288,10 +309,12 @@ internal sealed unsafe class NativePreview : IDisposable
                 color(name, 0x8F);
                 cells[i] = new Cell(sign, name);
             }
+
             for (int i = 0; i < arrows.Length; i++)
                 arrows[i] = Text(0, 0, 16, 20, 15, 2);
             for (int line = 0; line < dividers.Length; line++)
-                dividers[line] = Image(0, 0, line < 3 ? Width - 32 : 2, line < 3 ? 2 : Bottom - Top, line < 3 ? 984 : 983);
+                dividers[line] =
+                Image(0, 0, line < 3 ? Width - 32 : 2, line < 3 ? 2 : Bottom - Top, line < 3 ? 984 : 983);
             tooltip = Text(0, 0, Width - 48, 420, 20);
             for (int grade = 0; grade < tooltipBadges.Length; grade++)
                 tooltipBadges[grade] = Image(0, 0, 130, 34, 830 + grade);
@@ -301,7 +324,8 @@ internal sealed unsafe class NativePreview : IDisposable
         }
 
         internal bool Contains(int x, int y) => shown && x >= Left && x < Left + Width && y >= Top && y < Bottom;
-        internal bool ToggleContains(int x, int y) => toggleState.HasValue && x is >= 1110 and < 1270 && y is >= 987 and < 1017;
+        internal bool ToggleContains(int x, int y) =>
+            toggleState.HasValue && x is >= 1110 and < 1270 && y is >= 987 and < 1017;
 
         internal void ShowToggle(bool enabled)
         {
@@ -330,33 +354,40 @@ internal sealed unsafe class NativePreview : IDisposable
             {
                 nint* panes = *(nint**)(frame.Detail + 0x148);
                 int paneCount = *(int*)(frame.Detail + 0x150);
-                if (panes == null || paneCount <= 158 || panes[2] == 0 || panes[86] == 0 || panes[133] == 0 || panes[158] == 0)
+                if (panes == null || paneCount <= 158 || panes[2] == 0 || panes[86] == 0 || panes[133] == 0
+                    || panes[158] == 0)
                     return;
+
                 backing = new BorrowedPane(panes[158]);
                 PlacePaper(backing, heading, Left, Top, Width, Bottom - Top);
                 background = new BorrowedPane(panes[2]);
                 PlacePaper(background, heading, Left, Top, Width, Bottom - Top);
                 titleBackground = new BorrowedPane(panes[86]);
                 PlacePaper(titleBackground, heading, Left, Top, Width, 39);
+
                 foreach (int id in new[] { 110, 114, 118, 126 })
                 {
                     if (panes[id] == 0)
                         continue;
+
                     var sectionPaper = new BorrowedPane(panes[id]);
                     sectionPapers.Add(sectionPaper);
                     PlacePaper(sectionPaper, heading, Left + 8, Top + 43, Width - 16, 100);
                 }
+
                 tooltipBackground = new BorrowedPane(panes[133]);
                 PlacePaper(tooltipBackground, tooltip, Left + 8, Top, Width - 16, 100);
                 SetLayer(originalLayer + 1);
                 shown = true;
             }
+
             ClearNodes();
             Visible(backing!.Node, true);
             Visible(background!.Node, true);
             Visible(titleBackground!.Node, true);
             Label(heading, frame.Candidate + "  편성 미리보기");
             usedCells = 0;
+
             int added = 0, removed = 18;
             int count = frame.Options.Count;
             int width = count == 1 ? Width - 32 : ColumnStep - 14;
@@ -368,6 +399,7 @@ internal sealed unsafe class NativePreview : IDisposable
             Span<int> skillCounts = stackalloc int[count];
             Span<int> traitCounts = stackalloc int[count];
             int tacticRows = 0, skillRows = 0, traitRows = 0;
+
             for (int column = 0; column < count; column++)
             {
                 FormationResult after = frame.Options[column].Result;
@@ -381,6 +413,7 @@ internal sealed unsafe class NativePreview : IDisposable
                 skillRows = Math.Max(skillRows, (skillCounts[column] + columns - 1) / columns);
                 traitRows = Math.Max(traitRows, (traitCounts[column] + across - 1) / across);
             }
+
             const int SectionHeight = 42, TraitPitch = 30;
             int tacticsTop = top + 143;
             int pitch = Math.Min(31, (Bottom - tacticsTop - 3 * SectionHeight - traitRows * TraitPitch - 10)
@@ -390,6 +423,7 @@ internal sealed unsafe class NativePreview : IDisposable
             int contentBottom = traitsTop + SectionHeight + traitRows * TraitPitch;
             int[] boxTops = [Top + 43, tacticsTop - 4, skillsTop - 4, traitsTop - 4];
             int[] boxBottoms = [tacticsTop - 8, skillsTop - 8, traitsTop - 8, contentBottom];
+
             for (int section = 0; section < sectionPapers.Count; section++)
             {
                 BorrowedPane sectionPaper = sectionPapers[section];
@@ -397,6 +431,7 @@ internal sealed unsafe class NativePreview : IDisposable
                     boxBottoms[section] - boxTops[section]);
                 Visible(sectionPaper.Node, true);
             }
+
             int[] boundaries = [tacticsTop, skillsTop, traitsTop];
             for (int line = 0; line < dividers.Length; line++)
             {
@@ -408,8 +443,10 @@ internal sealed unsafe class NativePreview : IDisposable
                     Position(divider, Left + ColumnStep + 6, Top + 45);
                     Scale(divider, 1, (double)(contentBottom - Top - 45) / *(short*)(divider + 0xF2));
                 }
+
                 Visible(divider, line < 3 || count == 2);
             }
+
             if (count == 1)
                 widgets[1].Hide();
 
@@ -424,6 +461,7 @@ internal sealed unsafe class NativePreview : IDisposable
                 Label(titles[column], option.Title);
                 Position(troopLabels[column], cardLeft, cardTop + 25);
                 Label(troopLabels[column], $"병사 {after.Troops:N0}");
+
                 for (int stat = 0; stat < StatNames.Length; stat++)
                 {
                     int row = cardTop + stat * 21;
@@ -432,38 +470,46 @@ internal sealed unsafe class NativePreview : IDisposable
                     Position(deltaValues[column, stat], cardLeft + 124, row);
                     Label(deltaValues[column, stat], (after.Stats[stat] - before.Stats[stat]).ToString("+0;-0;0"));
                 }
+
                 NativeFormationWidgets view = widgets[column];
                 view.DrawChart(after, *(nint*)(frame.Detail + 0x558), tooltipBackground!.Node, groupLeft, top);
                 view.ClearRanks();
 
                 int section = column * 3;
                 int traits = 0;
-                RankSection("전법", SortiePreviewMod.Tactics, before.Tactics, after.Tactics, tacticCounts[column], false, sections[section], tacticsTop);
-                RankSection("특기", SortiePreviewMod.Skills, before.Skills, after.Skills, skillCounts[column], true, sections[section + 1], skillsTop);
+                RankSection("전법", SortiePreviewMod.Tactics, before.Tactics, after.Tactics, tacticCounts[column],
+                    false, sections[section], tacticsTop);
+                RankSection("특기", SortiePreviewMod.Skills, before.Skills, after.Skills, skillCounts[column], true,
+                    sections[section + 1], skillsTop);
                 Position(sections[section + 2], x, traitsTop);
                 Label(sections[section + 2], traitCounts[column] == 0 ? "기재  변화 없음" : "기재");
 
-                void RankSection(string title, string[] names, byte[] oldRanks, byte[] newRanks, int changed, bool skill, nint label, int y)
+                void RankSection(string title, string[] names, byte[] oldRanks, byte[] newRanks, int changed,
+                    bool skill, nint label, int y)
                 {
                     Position(label, x, y);
                     Label(label, changed == 0 ? title + "  변화 없음" : title);
                     y += 27;
                     int tile = 0;
+
                     for (int i = 0; i < names.Length; i++)
                     {
                         if (names[i].Length == 0 || oldRanks[i] == newRanks[i])
                             continue;
+
                         int left = x + tile % columns * (width / columns), row = y + tile / columns * pitch;
                         bool special = skill ? i is 5 or 6 or 12 : i % 5 == 4;
                         double scale = Math.Min(0.52, (pitch - 1) / 54.0);
                         view.DrawRankPair(skill ? 35 + i : i, tooltipBackground!.Node, skill, special,
                             names[i], oldRanks[i], newRanks[i], left, row, scale);
+
                         int arrowLeft = left + (int)Math.Round((72 * scale + 58 - 16) / 2);
                         Position(arrows[arrow], arrowLeft, row + Math.Max(0, (pitch - 18) / 2));
                         Label(arrows[arrow++], "→");
                         tile++;
                     }
                 }
+
                 foreach (var (id, name) in after.Traits)
                     if (!before.Traits.ContainsKey(id))
                         Trait(name, after.Descriptions[id], after.TraitGrades[id], true);
@@ -482,6 +528,7 @@ internal sealed unsafe class NativePreview : IDisposable
                     cell.Title = name;
                     cell.Grade = grade;
                     cell.Description = description;
+
                     nint image = traitImages[gain ? added++ : removed++];
                     Position(image, cell.X, cell.Y);
                     Visible(image, true);
@@ -492,6 +539,7 @@ internal sealed unsafe class NativePreview : IDisposable
                 }
             }
         }
+
         internal void Hover(int x, int y)
         {
             Cell? hit = null;
@@ -499,14 +547,17 @@ internal sealed unsafe class NativePreview : IDisposable
                 for (int i = 0; i < usedCells; i++)
                 {
                     Cell cell = cells[i];
-                    if (cell.Description != null && x >= cell.X && x < cell.X + ChipWidth && y >= cell.Y && y < cell.Y + cell.Height)
+                    if (cell.Description != null && x >= cell.X && x < cell.X + ChipWidth && y >= cell.Y
+                        && y < cell.Y + cell.Height)
                     {
                         hit = cell;
                         break;
                     }
                 }
+
             if (hit == hovered)
                 return;
+
             hovered = hit;
             foreach (nint badge in tooltipBadges)
                 Visible(badge, false);
@@ -520,10 +571,12 @@ internal sealed unsafe class NativePreview : IDisposable
             {
                 var wrapped = new StringBuilder();
                 int width = 0, lines = 1;
+
                 foreach (char character in hit.Description!)
                 {
                     if (character == '\r')
                         continue;
+
                     int advance = character < 128 ? 1 : 2;
                     if (character != '\n' && width + advance > 64)
                     {
@@ -531,16 +584,19 @@ internal sealed unsafe class NativePreview : IDisposable
                         width = 0;
                         lines++;
                     }
+
                     wrapped.Append(character);
                     width = character == '\n' ? 0 : width + advance;
                     if (character == '\n')
                         lines++;
                 }
+
                 int height = Math.Clamp(lines * 24 + 65, 100, 474);
                 int top = hit.Y + hit.Height + 8;
                 if (top + height > Bottom)
                     top = Math.Max(Top, hit.Y - height - 8);
                 PlacePaper(tooltipBackground, tooltip, Left + 8, top, Width - 16, height);
+
                 nint tooltipBadge = tooltipBadges[hit.Grade - 1];
                 Position(tooltipBadge, Left + 22, top + 8);
                 Visible(tooltipBadge, true);
@@ -557,6 +613,7 @@ internal sealed unsafe class NativePreview : IDisposable
         {
             if (backing == null)
                 return;
+
             ClearNodes();
             if (tooltipBackground != null)
                 Restore(tooltipBackground);
@@ -606,9 +663,11 @@ internal sealed unsafe class NativePreview : IDisposable
                 int index = Children(root).IndexOf(before);
                 if (index < 0)
                     throw new InvalidOperationException("출진 미리보기의 그림 순서를 찾을 수 없습니다.");
+
                 ((delegate* unmanaged<nint, nint, byte, void>)(game + 0xAA9690))(root, pane.Node, 1);
                 InsertLast(Children(root), index);
             }
+
             Scale(pane.Node, (double)width / *(short*)(pane.Node + 0xF0), (double)height / *(short*)(pane.Node + 0xF2));
             Position(pane.Node, x, y);
         }
@@ -617,6 +676,7 @@ internal sealed unsafe class NativePreview : IDisposable
         {
             if (*(nint*)(pane.Node + 0xD0) != root)
                 return;
+
             ((delegate* unmanaged<nint, nint, byte, void>)(game + 0xAA9690))(pane.Parent, pane.Node, 1);
             Span<nint> children = Children(pane.Parent);
             InsertLast(children, Math.Min(pane.Index, children.Length - 1));
@@ -655,6 +715,7 @@ internal sealed unsafe class NativePreview : IDisposable
                 Index = Parent == 0 ? -1 : Children(Parent).IndexOf(node);
                 if (Index < 0)
                     throw new InvalidOperationException("출진 상세의 배경 위치를 찾을 수 없습니다.");
+
                 ulong position = ((delegate* unmanaged<nint, ulong>)(GameCode.ModuleBase + 0x1D16250))(node);
                 X = (int)position;
                 Y = (int)(position >> 32);
@@ -680,6 +741,7 @@ internal sealed unsafe class NativePreview : IDisposable
             nodes.Add(node);
             if ((*(uint*)(node + 0x104) & 0x40) != 0)
                 Apply(node, resource);
+
             return node;
         }
 
@@ -697,6 +759,7 @@ internal sealed unsafe class NativePreview : IDisposable
             nodes.Add(node);
             ((delegate* unmanaged<nint, ulong, void>)(game + 0x1D13550))(node, ((ulong)size << 25) | alignment);
             ((delegate* unmanaged<nint, int, void>)(game + 0x1D167B0))(node, 1);
+
             return node;
         }
 

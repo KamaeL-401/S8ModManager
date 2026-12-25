@@ -34,7 +34,9 @@ public sealed partial class ModApplication : ScriptMod
         if (kind == ScriptEvent.Configure)
             SetOptionsTab("@s8.editors", [new(0, "편집기", "편집할 항목을 선택하세요.", ["열기"])], EditWorkbench);
         if (!traits.Shared.Enabled) return;
-        if (World.SessionId != 0 && kind is ScriptEvent.Configure or ScriptEvent.PlayerReady or ScriptEvent.MarchStarting
+
+        if (World.SessionId != 0 && kind is ScriptEvent.Configure or ScriptEvent.PlayerReady
+            or ScriptEvent.MarchStarting
             or ScriptEvent.BattleTurnStarted or ScriptEvent.MonthChanged or ScriptEvent.BattleStatRequested)
             voices?.Refresh(kind != ScriptEvent.BattleStatRequested);
 #if S8_EXPERIMENTAL

@@ -15,9 +15,11 @@ internal static unsafe partial class Program
             MarchBloc third=new(1,MarchDemand.Guard,1,14,[14,15]);
             MarchLedger book=new(2401,[],[first,second,third],Treaties:[new(1,1,11,-2),new(1,1,14,-2)]);
             book=book.Measure(seats);
+
             MarchLedger grievance=new(2401,[],[]);
             int raids=0,operations=0,hits=0,spies=0;
             int Skill(ushort id,int slot)=>55+(id*17+slot*13+seed*11)%41;
+
             for (int q=1;q<=120;q++)
             {
                 int date=2401+3*q;
@@ -25,6 +27,7 @@ internal static unsafe partial class Program
                     ? (leader==1 ? 1 : (officer+leader+seed+q/4)%3) : 0;
                 var prior=book;
                 book=book.Reorganize(date,seats,18);
+
                 // 매년 같은 시기에 수장 간 대립과 내부 불만을 다시 일으킨다.
                 if (q%4==1)
                 {
@@ -32,36 +35,44 @@ internal static unsafe partial class Program
                         book=book.RecordAccord(book.Relation(1,1,bloc.Leader).Shift(-1,AccordEvent.Dispute));
                     book=book with { Blocs=book.Blocs.Select(b=>b.ShiftTrust(b.Members[^1],-2,date)).ToArray() };
                 }
+
                 book=book.RunFactionPolitics(prior,18,seats,Bond,Skill,_=>new Profile(1,-1,0));
                 book=book.ReviewSuccession(seats,18,(id,_)=>id is 5 or 6,(_,_)=>0);
+
                 foreach (var op in book.Operations ?? [])
                     if (op.Date==date)
                     {
                         operations++;
                         if (op.Success) hits++;
                     }
+
                 spies+=book.Insiders?.Count(i=>i.Date==date) ?? 0;
                 var row=new CouncilRow(date,18,1,11,1,1,CouncilKind.Dispute,2,0);
                 grievance=(grievance with { Council=date }).ObserveSilence(row,1,_=>null)
                     .ResolveSilence(SilenceReply.Refuse,MarchDebate.None,0);
                 int roll=dice.Next(100);
+
                 if (roll<grievance.Silence!.RaidChance)
                 {
                     grievance=grievance.ScheduleRaid(roll).ScheduleRaid(null);
                     raids++;
                 }
+
                 if (q%4==0)
                 {
                     book=MarchLedger.Restore(book.Pack());
                     grievance=MarchLedger.Restore(grievance.Pack());
                     Check(book.Blocs.SelectMany(b=>b.Members).Distinct().Count()==book.Blocs.Sum(b=>b.Members.Length)
-                        && book.Blocs.All(b=>b.Members.Contains(b.Leader) && b.Influence<=100),"장기 진행 중 소속·대표·영향력 보존");
+                        && book.Blocs.All(b=>b.Members.Contains(b.Leader) && b.Influence<=100),
+                        "장기 진행 중 소속·대표·영향력 보존");
                 }
+
                 if (q%40==0)
                 {
                     int support=book.Blocs.Where(b=>b.Camp?.Support>0).GroupBy(b=>b.Camp!.Support)
                         .Select(g=>g.Count()).DefaultIfEmpty().Max();
-                    Console.WriteLine($"{seed},{q/4},{book.Blocs.Length},{book.Blocs.Max(b=>b.Members.Length)},{operations},{hits},{spies},{raids},{support}");
+                    Console.WriteLine(
+                        $"{seed},{q/4},{book.Blocs.Length},{book.Blocs.Max(b=>b.Members.Length)},{operations},{hits},{spies},{raids},{support}");
                 }
             }
         }
@@ -79,6 +90,7 @@ internal static unsafe partial class Program
         var thaw=Settle(calm,112);
         Check(Settle(calm,109).Relation(1,1,6).Trust==-2 && thaw.Relation(1,1,6).Trust==-1 &&
             Settle(Settle(thaw,124),136).Relation(1,1,6).Trust==0,"무분쟁 1년마다 중립까지만 관계 회복");
+
         var clash=Settle(calm,109).Operate(1,1,6,Embassy.Leak,(_,_)=>70,99);
         var repeat=Settle(clash,112).Operate(1,1,6,Embassy.Leak,(_,_)=>70,99);
         Check(Settle(clash,112).Relation(1,1,6).Trust==-3 && repeat.Operations![^1].Chance==65 &&
@@ -88,6 +100,7 @@ internal static unsafe partial class Program
         Check((spy with { Council=103 }).ReviewInsiders(1,seats,(_,_)=>0).Insiders!.Length==1 &&
             (spy with { Council=112 }).ReviewInsiders(1,seats,(_,_)=>0).Insiders is [{ Date:112 }],
             "같은 내통자의 반복 유출은 1년간 차단");
+
         var pact=start.RecordAccord(new(1,1,6,2,true));
         Check(pact.MergeObstacle(pact.Blocs[0],pact.Blocs[1],false)!=null &&
             pact.RecordAccord(new(1,1,6,3,true)).MergeObstacle(pact.Blocs[0],pact.Blocs[1],false)==null,
@@ -98,12 +111,14 @@ internal static unsafe partial class Program
         CouncilSilence silence=new(1,1,100,5,6,7,new(),Reprisals:3);
         var used=MarchLedger.Restore((start with { Silence=silence }).ScheduleRaid(0).ScheduleRaid(null).Pack());
         MarchLedger Refuse(int date)=>(used with { Council=date }).ObserveSilence(
-            new(date,1,6,7,1,1,CouncilKind.Dispute,2,0),7,_=>null).ResolveSilence(SilenceReply.Refuse,MarchDebate.None,0);
+            new(date,1,6,7,1,1,CouncilKind.Dispute,2,0),7,_=>null)
+            .ResolveSilence(SilenceReply.Refuse,MarchDebate.None,0);
         Check(Refuse(111).ScheduleRaid(0).Silence is { RaidRoll:null,RaidChance:0 } &&
             Refuse(112).ScheduleRaid(0).Silence?.RaidRoll==0,"자객 습격 후 저장해도 1년 동안 재습격 차단");
         seats[1]=new(1,3);
         seats[2]=new(1,4);
         seats[9]=new(1,1);
+
         var control=a with { Power=new(1,9,2,2,PowerStage.Control,100), Satisfaction=-1 };
         var weak=control.MeasurePower(seats,9,2,112)!;
         Check(control.MeasurePower(seats,9,2,109)?.Stage==PowerStage.Control &&
@@ -112,8 +127,10 @@ internal static unsafe partial class Program
             (control with { Power=weak }).MeasurePower(seats,9,2,118)?.Stage==PowerStage.Majority,
             "실권 유지 심사와 약화 이후 재압박 유예");
         var revolt=raw with { Blocs=[a with { Satisfaction=-2 },b], Uprisings=[new(100,1,6,9,2,2,[])] };
-        RebelPlot? Seek(int date)=>(revolt with { Council=date }).FindRebellion(9,seats,id=>(byte)(id==1 ? 2 : 1),(_,_)=>0,_=>null);
+        RebelPlot? Seek(int date)=>
+            (revolt with { Council=date }).FindRebellion(9,seats,id=>(byte)(id==1 ? 2 : 1),(_,_)=>0,_=>null);
         Check(Seek(109)==null && Seek(112)!=null,"독립 직후 같은 세력 다른 수장의 연쇄 반란 방지");
+
         var rivals=new MarchLedger(100,[],[a with { Members=[1,2] },b with { Members=[6,5] },
             new(1,MarchDemand.Guard,1,3,[3,4])]);
         var election=rivals.ReviewSuccession(seats,9,(id,_)=>id is 2 or 4 or 7 or 8,(_,id)=>id is 7 or 8 ? 0 : -1,_=>7);

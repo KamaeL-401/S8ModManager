@@ -82,9 +82,11 @@ std::uint8_t* prepare_facilities(std::uintptr_t module, const Log& log) {
             return nullptr;
         }
     }
+
     constexpr auto size = std::size(FACILITY_SITES) * FACILITY_STRIDE;
     auto* page = allocate_near(module, size);
     if (!page) return nullptr;
+
     auto* entry = page;
     for (const auto& site : FACILITY_SITES) {
         const auto& code = site.code;
@@ -95,10 +97,12 @@ std::uint8_t* prepare_facilities(std::uintptr_t module, const Log& log) {
             .bytes({rex, 0x81, static_cast<std::uint8_t>(0xF8 | reg)}).u32(52 * 11)
             .bytes({0x72, 7})
             .bytes({rex, 0x81, static_cast<std::uint8_t>(0xC0 | reg)}).u32(FACILITY_OFFSET - 0x148 - 52 * 11);
+
         auto* next = entry + 20;
         std::memcpy(next, code.data() + 4, site.size - 4);
         auto* end = next + site.size - 4;
         const auto resume = module + site.row + site.size;
+
         // 뿌리 포인터를 명령 기준 상대 주소로 읽는 여섯 곳.
         if (code[4] == 0x48 && (code[5] == 0x8B || code[5] == 0x03) && (code[6] & 0xC7) == 5) {
             const auto delta = static_cast<std::intptr_t>(module + CITY_WORLD_POINTER_RVA) -
@@ -106,12 +110,15 @@ std::uint8_t* prepare_facilities(std::uintptr_t module, const Log& log) {
             if (delta > INT32_MAX || delta < INT32_MIN) return nullptr;
             CodeWriter(end - 4).u32(static_cast<std::uint32_t>(delta));
         }
+
         CodeWriter(end).jump(resume);
         entry += FACILITY_STRIDE;
     }
+
     DWORD old;
     if (!VirtualProtect(page, size, PAGE_EXECUTE_READ, &old) ||
         !FlushInstructionCache(GetCurrentProcess(), page, size)) return nullptr;
+
     return page;
 }
 
@@ -122,6 +129,7 @@ bool install_facilities(std::uintptr_t module, std::uint8_t* entry, std::uint8_t
             return false;
         entry += FACILITY_STRIDE;
     }
+
     for (const auto& site : FACILITY_SITES)
         if (!write_code(module + site.bound, &last_city, 1)) return false;
     return true;

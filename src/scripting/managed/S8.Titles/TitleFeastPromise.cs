@@ -15,15 +15,22 @@ public sealed partial class TitleMod
 
     private void RegisterFeastPromise()
     {
-        tavernFeastMenu = AddMenu(MenuSurface.Tavern, "약속 주연", () => { tavernFeastPending = true; World.RequestPlayerReady(); },
+        tavernFeastMenu = AddMenu(MenuSurface.Tavern, "약속 주연", () => {
+            tavernFeastPending = true;
+            World.RequestPlayerReady();
+        },
             templateId: 0, insertAfter: 0);
     }
 
     // 술 흥미와 관계없이 받아들인다(기획서: 술에 흥미가 없는 장수도 수락할 수 있다).
     private void BookFeastPromise(ushort me, ushort rival, GameDate date, ushort city)
     {
-        TalkLines.Show((me, Line(me, rival, ("오늘 밤 주점에서 나와 한잔하겠나?", "오늘 밤 주점에서 한잔하지 않겠소?", "오늘 밤 주점에서 한잔 올려도 되겠습니까?"))),
-            (rival, Line(rival, me, ("좋네. 밤에 주점으로 오게.", "좋소. 밤에 주점에서 봅시다.", "좋습니다. 밤에 주점에서 뵙겠습니다."))));
+        TalkLines.Show((me,
+            Line(me, rival,
+                ("오늘 밤 주점에서 나와 한잔하겠나?", "오늘 밤 주점에서 한잔하지 않겠소?",
+                    "오늘 밤 주점에서 한잔 올려도 되겠습니까?"))),
+            (rival, Line(rival, me,
+                ("좋네. 밤에 주점으로 오게.", "좋소. 밤에 주점에서 봅시다.", "좋습니다. 밤에 주점에서 뵙겠습니다."))));
         SaveDuelPromise(new DuelPromise(date.Year, date.Month, city, rival, DuelKind.Feast));
         RefreshExchangePromiseButton();
     }
@@ -45,12 +52,14 @@ public sealed partial class TitleMod
         {
             if (!FeastReady(out var promise, out var me))
                 return;
+
             List<OwnedItem> wines = [.. OfficerItems.List(me.Id).Where(item => WineKinds.Contains(item.Kind))];
             if (wines.Count == 0)
             {
                 World.Notify("주연에 쓸 명품 술이 없습니다.\n의적주·두강주 같은 명품 술을 지니고 다시 오십시오.\n약속은 그대로 두었습니다.");
                 return;
             }
+
             if (PickFeastWine(wines, OfficerName(World.Officer(promise.Officer))) is { } wine)
                 FinishFeast(promise, me, wine);
         });
@@ -62,8 +71,10 @@ public sealed partial class TitleMod
         for (int index = 0; ; index = (index + 1) % wines.Count)
         {
             var wine = wines[index];
-            string question = $"{wine.Name}을(를) {name}와(과) 마시겠습니까? (술은 없어집니다 · 친밀 +{FeastIntimacyGain} · 행동력 {FeastCost})";
-            int answer = wines.Count > 1 ? TalkChoice.Ask(question, "이 술로 한다", "다른 술을 본다", "그만둔다") : TalkChoice.Ask(question, "이 술로 한다", "그만둔다");
+            string question =
+                $"{wine.Name}을(를) {name}와(과) 마시겠습니까? (술은 없어집니다 · 친밀 +{FeastIntimacyGain} · 행동력 {FeastCost})";
+            int answer = wines.Count > 1 ? TalkChoice.Ask(question, "이 술로 한다", "다른 술을 본다", "그만둔다")
+                : TalkChoice.Ask(question, "이 술로 한다", "그만둔다");
             if (answer == 0)
                 return wine;
             if (answer != 1 || wines.Count == 1)
@@ -79,6 +90,7 @@ public sealed partial class TitleMod
         if (PromiseHereTonight() is not { Kind: DuelKind.Feast } found ||
             World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
             return false;
+
         promise = found;
         me = World.Officer(self.Id);
         string name = OfficerName(World.Officer(found.Officer));
@@ -87,11 +99,13 @@ public sealed partial class TitleMod
             World.Notify($"{name}이(가) 주점에 나오지 않았습니다.\n약속은 그대로 두었습니다.");
             return false;
         }
+
         if (me.ActionPoints < FeastCost)
         {
             World.Notify("행동력이 모자라 주연을 열 수 없습니다.");
             return false;
         }
+
         return true;
     }
 
@@ -102,6 +116,7 @@ public sealed partial class TitleMod
             World.Notify("그 술은 이미 지니고 있지 않습니다.");
             return;
         }
+
         ushort rival = promise.Officer;
         var opponent = World.Officer(rival);
         me.ActionPoints -= FeastCost;
@@ -109,9 +124,14 @@ public sealed partial class TitleMod
         SaveDuelPromise(promise with { Done = true });
         RefreshTavernFeastMenu();
         TalkLines.Show(
-            (rival, Line(rival, me.Id, ("왔는가. 기다리고 있었네.", "왔구려. 기다리고 있었소.", "오셨습니까. 기다리고 있었습니다."))),
-            (me.Id, Line(me.Id, rival, ($"오늘은 {wine.Name}을(를) 가져왔네. 한잔 받게.", $"오늘은 {wine.Name}을(를) 가져왔소. 한잔 받으시오.", $"오늘은 {wine.Name}을(를) 가져왔습니다. 한잔 받으십시오."))),
-            (rival, Line(rival, me.Id, ("좋은 술이로군. 덕분에 즐거운 밤이네.", "좋은 술이구려. 덕분에 즐거운 밤이오.", "좋은 술입니다. 덕분에 즐거운 밤입니다."))));
+            (rival, Line(rival, me.Id,
+                ("왔는가. 기다리고 있었네.", "왔구려. 기다리고 있었소.", "오셨습니까. 기다리고 있었습니다."))),
+            (me.Id, Line(me.Id, rival,
+                ($"오늘은 {wine.Name}을(를) 가져왔네. 한잔 받게.", $"오늘은 {wine.Name}을(를) 가져왔소. 한잔 받으시오.",
+                    $"오늘은 {wine.Name}을(를) 가져왔습니다. 한잔 받으십시오."))),
+            (rival, Line(rival, me.Id,
+                ("좋은 술이로군. 덕분에 즐거운 밤이네.", "좋은 술이구려. 덕분에 즐거운 밤이오.",
+                    "좋은 술입니다. 덕분에 즐거운 밤입니다."))));
         AddDeed($"{OfficerName(opponent)}와(과) {wine.Name}을(를) 나눴다", rival);
         World.Notify($"{OfficerName(opponent)}와(과) {wine.Name}을(를) 나눴습니다.\n친밀 +{FeastIntimacyGain}");
     }

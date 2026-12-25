@@ -13,6 +13,7 @@ import numpy as np
 
 REGION = Path("../S8ModManager/out/tw-blender/regional")
 TILE, FINE, LARGE = 40.0, 20.0, 30000
+
 # 낙양에서 진류로 가는 육로를 막던 성벽 토막(가운데 자리 x0, y0, x1, y1)
 GAP = 295.8, 370.5, 296.9, 373.8
 
@@ -21,7 +22,8 @@ def erase_roads(image):
     size = image.shape[0]
     distance = np.minimum(np.load(REGION / "check-hydro/road-distance.npy"), np.load(REGION / "wind/clear.npy"))
     at = (np.arange(size, dtype="f4") + 0.5) / size * 600
-    road = (cv2.remap(distance, *np.meshgrid(at * 6, (570 - at) * 6), cv2.INTER_LINEAR, borderValue=99) < 0.65).astype("f4")
+    road = (cv2.remap(distance, *np.meshgrid(at * 6, (570 - at) * 6), cv2.INTER_LINEAR,
+        borderValue=99) < 0.65).astype("f4")
     keep = 1 - road
     rgb = image[..., :3].astype("f4")
     blur = lambda v: cv2.GaussianBlur(v, (0, 0), 7)
@@ -29,6 +31,7 @@ def erase_roads(image):
     soft = cv2.GaussianBlur(road, (0, 0), 1.5)[..., None]
     out = image.copy()
     out[..., :3] = np.clip(rgb + (fill - rgb) * np.maximum(soft, road[..., None]), 0, 255)
+
     return out
 
 
@@ -37,6 +40,7 @@ def mips(image):
     while max(levels[-1].shape[:2]) > 1:
         h, w = levels[-1].shape[:2]
         levels.append(cv2.resize(levels[-1], (max(w // 2, 1), max(h // 2, 1)), interpolation=cv2.INTER_AREA))
+
     return levels
 
 
@@ -58,11 +62,13 @@ def main(source, dest):
     if magic != b"S8MP" or version != 2:
         raise ValueError("판 2 지도가 아니다")
     p, textures = 128, []
+
     for _ in range(nt):
         w, h, m = struct.unpack("<3I", data[p:p + 12].tobytes())
         size = sum(max(w >> k, 1) * max(h >> k, 1) * 4 for k in range(m))
         textures.append((w, h, m, p, 12 + size))
         p += 12 + size
+
     materials = data[p:p + 64 * nm].tobytes()
     blend = np.frombuffer(materials, "<i4").reshape(nm, 16)[:, 3]
     p += 64 * nm
@@ -81,6 +87,7 @@ def main(source, dest):
     circle = lambda size: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
     clear = (cv2.dilate(clear, circle(11)) | cv2.dilate(fresh, circle(27))) > 0
     out, bounds, sorted_groups = [], [], {}
+
     for index, count, base, first, number, material in draws:
         position = vertices[base + indices[index:index + count].astype("i8"), :3]
         if number == 1 and count > LARGE:
@@ -93,11 +100,14 @@ def main(source, dest):
             order = np.lexsort((morton(*inner.T), key))
             indices[index:index + count] = indices[index:index + count].reshape(-1, 3)[order].ravel()
             world, key = world.reshape(-1, 3, 3)[order], key[order]
+
             for a, b in runs(key):
                 box = world[a:b].reshape(-1, 3)
                 out.append((index + 3 * a, 3 * (b - a), base, first, 1, material))
                 bounds.append(np.concatenate([box.min(0), box.max(0)]))
+
             continue
+
         low, high = position.min(0), position.max(0)
         group = int(first), int(number)
         if group not in sorted_groups:
@@ -107,17 +117,21 @@ def main(source, dest):
             order = np.argsort(key, kind="stable")
             instances[first:first + number] = rows[order]
             sorted_groups[group] = list(runs(key[order]))
+
         rows = instances[first:first + number]
         center = rows[:, :, :3] @ ((low + high) / 2) + rows[:, :, 3]
         rows[(center[:, 0] > GAP[0]) & (center[:, 1] > GAP[1]) & (center[:, 0] < GAP[2]) & (center[:, 1] < GAP[3])
              & (count < 3000), :, :3] = 0
+
         if blend[material] == 6:  # 길을 덮는 나무
             at = np.clip(np.rint(center[:, :2] * 6).astype("i8"), 0, 3599)
             rows[clear[at[:, 1], at[:, 0]], :, :3] = 0
+
         radius = np.linalg.norm(high - low) / 2 * np.linalg.norm(rows[:, :, :3], axis=1).max(1)
         for a, b in sorted_groups[group]:
             out.append((index, count, base, first + a, b - a, material))
-            bounds.append(np.concatenate([(center[a:b] - radius[a:b, None]).min(0), (center[a:b] + radius[a:b, None]).max(0)]))
+            bounds.append(np.concatenate([(center[a:b] - radius[a:b, None]).min(0),
+                (center[a:b] + radius[a:b, None]).max(0)]))
 
     temp = dest.with_suffix(".tmp")
     with temp.open("wb") as file:
@@ -130,12 +144,14 @@ def main(source, dest):
                     level.tofile(file)
             else:
                 data[at:at + size].tofile(file)
+
         file.write(materials)
         np.asarray(out, "<u4").tofile(file)
         np.asarray(bounds, "<f4").tofile(file)
         vertices.tofile(file)
         indices.tofile(file)
         instances.tofile(file)
+
     temp.replace(dest)
     print("그리기", nd, "→", len(out))
 

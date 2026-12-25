@@ -21,6 +21,7 @@ namespace s8::scripting {
     std::uintptr_t target = 0; // where a jump or call leaves the game; 0 for a plain byte change
     std::wstring owner;        // module the jump ends in; empty when none could be told
     bool ours = false;
+
     bool operator==(const CodeChange &) const = default;
   };
 
@@ -34,6 +35,7 @@ namespace s8::scripting {
     // The code as the game unpacked it. Jumps that are already there are still found, once, by scan.
     void take_baseline(std::uintptr_t begin, std::size_t size);
     bool ready() const { return !hashes_.empty(); }
+
     // image: the game's whole range; a jump inside it is the game's own.
     // function_starts: sorted; where a jump out of the game cannot be the middle of an instruction.
     // Result is sorted by site.

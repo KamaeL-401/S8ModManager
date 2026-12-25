@@ -21,6 +21,7 @@ void native_tree_visual(void *gem, int animation) {
       animation = node->second.opened ? opened[state] : closed[state];
     }
   }
+
   reinterpret_cast<void (*)(void *, int)>(tree_visual_hook.original)(gem, animation);
 }
 
@@ -58,6 +59,7 @@ void update_native_tree(void *layout, void *event) {
 
     auto *vtable = native_field<std::uintptr_t *>(layout, 0);
     reinterpret_cast<void (*)(void *, bool)>(vtable[0x108 / 8])(layout, true);
+
     // Show reattaches the shared footer only if its owner is active already.
     // The retained CDataSelect owns the shared caption stack. Showing this
     // unmanaged tree must not push another caption on every child return:
@@ -69,6 +71,7 @@ void update_native_tree(void *layout, void *event) {
 
     auto *dialog_vtable = native_field<std::uintptr_t *>(dialog, 0);
     reinterpret_cast<void (*)(void *, bool)>(dialog_vtable[0x120 / 8])(dialog, true);
+
     // Hiding the paper's texture pane alone leaves its two native BG
     // controls hit-testable above the tree on the wrapper's input layer.
     void *backgrounds = native_field<void *>(dialog, 0x180);
@@ -167,6 +170,7 @@ void update_native_tree(void *layout, void *event) {
         reinterpret_cast<void (*)(void *)>(native_ui_module + 0x15ECD90)(layout);
         native_tree_view.categories_bound = false;
       };
+
       // RegisterCallback keeps an occupied event unchanged. Release the
       // game's category-selection callback before installing the editor's.
       void *event_handle = native_field<void *>(button, 0x80);
@@ -179,6 +183,7 @@ void update_native_tree(void *layout, void *event) {
 
           if (native_field<int>(entry, 0) != 0x7FFFFFFE)
             continue;
+
           *reinterpret_cast<std::function<void(void *)> *>(static_cast<std::byte *>(entry) + 8) = nullptr;
           break;
         }
@@ -232,6 +237,7 @@ void native_tree_clicked(void *callback, void **argument) {
     reinterpret_cast<void (*)(void *, void **)>(tree_click_hook.original)(callback, argument);
     return;
   }
+
   if (*argument && !native_tree_view.suspended) {
     const auto id = native_field<std::uint16_t>(*argument, 0x1D8);
     const auto found = native_tree_view.nodes.find(id);
@@ -245,6 +251,7 @@ void native_tree_footer_clicked(void *callback, void **argument) {
     reinterpret_cast<void (*)(void *, void **)>(tree_footer_hook.original)(callback, argument);
     return;
   }
+
   if (*argument && !native_tree_view.suspended)
     dispatch_mod_event(Event::TreeClick, native_ui_session.frame().script_owner,
                        -1 - native_field<int>(*argument, 0x88));
@@ -255,6 +262,7 @@ void native_tree_back_clicked(void *callback, void **argument) {
     reinterpret_cast<void (*)(void *, void **)>(tree_back_hook.original)(callback, argument);
     return;
   }
+
   if (!native_tree_view.suspended)
     dispatch_mod_event(Event::TreeClick, native_ui_session.frame().script_owner, -3);
 }

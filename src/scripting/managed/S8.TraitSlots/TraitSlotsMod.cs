@@ -32,6 +32,7 @@ public sealed class TraitSlotsMod : ScriptMod
             CodePatchStatus.LiveObjects => "게임 화면이 아직 패치된 코드를 쓰고 있습니다",
             _ => "다른 도구가 같은 자리를 바꿔 일부를 되돌리지 않았습니다",
         };
+
         File.AppendAllText(Path.Combine(Context.ModDirectory, "traitslots.log"),
             $"{DateTime.Now:s} {action} 실패: {reason} ({patches.Failed}){Environment.NewLine}");
     }

@@ -25,17 +25,21 @@ namespace s8::scripting::battle_group_panel {
       const int edge = std::min(69 * pixels - beyond, dy + 21 * pixels);
       const int fade = 9 * pixels + beyond;
       auto *row = result.data() + header + y * pixels * 4;
+
       for (int x = 0; x * size < anchor_x * pixels; ++x) {
         const int amount = edge + x * size - anchor_x * pixels;
         if (amount >= fade)
           break;
+
         auto &alpha = row[x * 4 + 3];
         alpha = static_cast<std::byte>(std::to_integer<int>(alpha) * std::max(0, amount) / fade);
       }
+
       if (right)
         for (int x = 0; x < pixels / 2; ++x)
           std::swap_ranges(row + x * 4, row + x * 4 + 4, row + (pixels - 1 - x) * 4);
     }
+
     return result;
   }
 } // namespace s8::scripting::battle_group_panel

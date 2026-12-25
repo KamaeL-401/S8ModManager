@@ -11,9 +11,11 @@ namespace S8.Titles;
 public sealed record WoundedCity(byte Force, int Count);
 
 // Pending 은 아직 정산 중인 전투의 부상병(도시별). 누구 것인지는 도시의 주인이 정해진 뒤에 가린다(Settle).
-public sealed record WoundedState(IReadOnlyDictionary<string, WoundedCity> Cities, IReadOnlyDictionary<string, int> Pending)
+public sealed record WoundedState(IReadOnlyDictionary<string, WoundedCity> Cities,
+    IReadOnlyDictionary<string, int> Pending)
 {
-    public static WoundedState Empty { get; } = new(new Dictionary<string, WoundedCity>(), new Dictionary<string, int>());
+    public static WoundedState Empty { get; } =
+        new(new Dictionary<string, WoundedCity>(), new Dictionary<string, int>());
 }
 
 public static class Wounded
@@ -46,10 +48,12 @@ public static class Wounded
     {
         if (state.Pending.Count == 0)
             return state;
+
         var cities = new Dictionary<string, WoundedCity>(state.Cities);
         foreach (var (key, count) in state.Pending)
             if (forceOf(ushort.Parse(key)) is { } force)
-                cities[key] = new(force, (cities.TryGetValue(key, out var held) && held.Force == force ? held.Count : 0) + count);
+                cities[key] =
+                new(force, (cities.TryGetValue(key, out var held) && held.Force == force ? held.Count : 0) + count);
         return new(cities, new Dictionary<string, int>());
     }
 
@@ -83,17 +87,20 @@ public static class Wounded
         state = Settle(state, forceOf);
         var cities = new Dictionary<string, WoundedCity>();
         var recovered = new Dictionary<ushort, int>();
+
         foreach (var (key, held) in state.Cities)
         {
             ushort city = ushort.Parse(key);
             if (forceOf(city) != held.Force)
                 continue;
+
             int back = Math.Clamp(share(held), 0, held.Count);
             if (back > 0)
                 recovered[city] = back;
             if (held.Count > back)
                 cities[key] = held with { Count = held.Count - back };
         }
+
         return (state with { Cities = cities }, recovered);
     }
 }

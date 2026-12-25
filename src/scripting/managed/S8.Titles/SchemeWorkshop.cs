@@ -50,7 +50,8 @@ public static class SchemeWorkshop
     public static IReadOnlySet<ushort> ProducingCities(SchemeState state, IEnumerable<ResearchProject> projects,
         byte force) =>
         state.Jobs.Where(job => job.Force == force && job.Kind == SchemeWorkKind.Prepare).Select(job => job.City)
-            .Concat(projects.Where(project => project.Force == force && project.Prepare).Select(project => project.City))
+            .Concat(projects.Where(project => project.Force == force && project.Prepare)
+                .Select(project => project.City))
             .ToHashSet();
 
     // 이 도시에서 새로 재고를 만들 수 없으면 그 이유. 이미 만들고 있는 도시는 늘 된다.
@@ -60,10 +61,12 @@ public static class SchemeWorkshop
     {
         if (producing.Contains(city) || city == reserved)
             return null;
+
         int others = producing.Count(each => each != reserved);
         int limit = reserved is null ? MaxProducingCities : MaxProducingCities - 1;
         if (others < limit)
             return null;
+
         return reserved is null
             ? $"재고를 만드는 도시는 세력마다 {MaxProducingCities}곳까지입니다."
             : $"재고를 만드는 도시는 주인공이 있는 도시 말고 {limit}곳까지입니다.";
@@ -80,6 +83,7 @@ public static class SchemeWorkshop
     {
         if (Knows(state, force, scheme))
             return state;
+
         var known = state.Known.ToDictionary(pair => pair.Key, pair => pair.Value);
         known[force.ToString()] = [.. known.GetValueOrDefault(force.ToString()) ?? [], scheme];
         return state with { Known = known };
@@ -91,6 +95,7 @@ public static class SchemeWorkshop
         int stock = StockOf(state, force, scheme);
         if (stock >= limit)
             return state;
+
         var stocks = state.Stock.ToDictionary(pair => pair.Key, pair => pair.Value);
         stocks[StockKey(force, scheme)] = stock + 1;
         return state with { Stock = stocks };
@@ -129,6 +134,7 @@ public static class SchemeWorkshop
         {
             if (!Knows(state, context.Force, scheme.Id))
                 return "먼저 연구를 마쳐야 합니다.";
+
             int limit = scheme.StockLimit + context.StockBonus;
             if (ReservedStock(state, context.Force, scheme.Id) >= limit)
                 return $"재고는 준비 중인 것까지 {limit}개까지만 둘 수 있습니다.";
@@ -141,6 +147,7 @@ public static class SchemeWorkshop
             return "도시 금이 부족합니다.";
         if (context.OfficerActionPoints < cost.ActionPoints)
             return "행동력이 부족합니다.";
+
         return null;
     }
 

@@ -37,6 +37,7 @@ PIECES = (
     ("045_tenki_strom2_02", 18, (0, 0, 0.9375, 0.527344), (2048, 1024)),
     ("045_tenki_strom2_03", 19, (0, 0, 0.9375, 0.527344), (2048, 1024)),
 )
+
 # 화면 전체 섬광은 흰 그림 한 장에 연출이 연보라색을 곱해 만든다. 그림에서 붉은 기만 조금 빼서
 # 보라 대신 옅은 푸른 흰빛이 되게 한다. 짙은 파랑을 넣으면 화면이 파란 막으로 덮여 보인다.
 FLASH = ("045_ani_tenki_white", (4, 4), (217, 255, 255))
@@ -64,6 +65,7 @@ def recoloured(picture: Image.Image) -> Image.Image:
     hsv[..., 2] = np.where(coloured, hsv[..., 2] * VALUE, hsv[..., 2])
     result = Image.fromarray(hsv.astype(np.uint8), "HSV").convert("RGB")
     result.putalpha(alpha)
+
     return result
 
 
@@ -71,6 +73,7 @@ def main() -> None:
     textures, assets = Path(sys.argv[1]), Path(sys.argv[2])
     template = (assets / "lineage-ceremony-rim.g1t").read_bytes()
     loaded: dict[int, Image.Image] = {}
+
     for name, index, (left, top, right, bottom), size in PIECES:
         if index not in loaded:
             loaded[index] = Image.open(textures / f"{PACK}_{index}.png").convert("RGBA")
@@ -79,11 +82,13 @@ def main() -> None:
                round(bottom * sheet.height))
         piece = recoloured(sheet.crop(box).resize(size, Image.Resampling.LANCZOS))
         (assets / f"scheme-effect-{name}.g1t").write_bytes(g1t(piece, template))
+
     for letter, key in CLOUDS:
         cloud = Image.open(textures / f"storm_{key}.png").convert("RGBA").resize(CLOUD_SIZE, Image.Resampling.LANCZOS)
         pixels = np.asarray(cloud, dtype=np.float32) * np.asarray(CLOUD_TINT + (1.0,), dtype=np.float32)
         cloud = Image.fromarray(pixels.astype(np.uint8), "RGBA")
         (assets / f"scheme-effect-{STORM}.{letter}.g1t").write_bytes(g1t(cloud, template))
+
     name, size, colour = FLASH
     (assets / f"scheme-effect-{name}.g1t").write_bytes(g1t(Image.new("RGBA", size, colour + (255,)), template))
 

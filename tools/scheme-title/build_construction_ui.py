@@ -34,6 +34,7 @@ def taller_card(picture: Image.Image) -> Image.Image:
     result.paste(picture.crop((0, 0, width, top)), (0, 0))
     result.paste(picture.crop((0, top, width, bottom)).resize((width, band), Image.LANCZOS), (0, top))
     result.paste(picture.crop((0, bottom, width, height)), (0, top + band))
+
     return result
 
 
@@ -41,6 +42,7 @@ def taller_card(picture: Image.Image) -> Image.Image:
 # 네 배 크기로 그린 뒤 줄여 가장자리를 매끄럽게 한다.
 ADD_SIZE = 256
 ADD_FILL, ADD_RING, ADD_CROSS = (25, 59, 57, 255), (163, 158, 113, 255), (233, 223, 180, 255)
+
 # 비활성 카드(card-disabled.png, 은회색 틀·검은 바탕)에 맞춘 잿빛 「+」. 공사가 하나 진행 중이면 다른 카드에 쓴다.
 ADD_DISABLED = (30, 30, 30, 255), (118, 118, 114, 255), (158, 158, 154, 255)
 
@@ -59,6 +61,7 @@ def add_button(size: int = ADD_SIZE, scale: int = 4,
     arm, half = 16 * unit, 1.5 * unit
     draw.rectangle((middle - arm, middle - half, middle + arm, middle + half), fill=cross)
     draw.rectangle((middle - half, middle - arm, middle + half, middle + arm), fill=cross)
+
     return picture.resize((size, size), Image.LANCZOS)
 
 
@@ -74,9 +77,11 @@ def main() -> None:
             picture = taller_card(picture)
         (assets / f"{name}.g1t").write_bytes(raw_g1t(picture, power_of_two(picture.size)))
         print(name, picture.size)
+
     (assets / "construction-add.g1t").write_bytes(raw_g1t(add_button(), (ADD_SIZE, ADD_SIZE)))
     (assets / "construction-add-disabled.g1t").write_bytes(
         raw_g1t(add_button(colors=ADD_DISABLED), (ADD_SIZE, ADD_SIZE)))
+
     # 제목판은 게임이 칸 전체에 펴 그리므로 다른 제목판처럼 1024×256 에 맞춘다(압축만 하지 않는다).
     (assets / "construction-caption.g1t").write_bytes(raw_g1t(caption(font, "건설"), TEXTURE))
     # 완공한 특수 시설의 「운용」 실행 창 제목.

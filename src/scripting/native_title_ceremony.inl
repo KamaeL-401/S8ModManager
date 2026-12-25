@@ -22,11 +22,13 @@ bool start_title_ceremony(std::span<void *const, 4> textures,
 
   auto output = std::make_shared<TitleCeremonyOutput>();
   std::array<ID3D11ShaderResourceView *, 4> images{};
+
   for (std::size_t i = 0; i < images.size(); ++i) {
     images[i] = native_field<ID3D11ShaderResourceView *>(textures[i], 0x08);
     if (!images[i])
       return false;
   }
+
   output->marker = images[0];
   output->marker_srgb = native_field<ID3D11ShaderResourceView *>(textures[0], 0x10);
   ComPtr<ID3D11Device> device;
@@ -43,6 +45,7 @@ bool start_title_ceremony(std::span<void *const, 4> textures,
   vertex_desc.ByteWidth = sizeof(vertices);
   vertex_desc.Usage = D3D11_USAGE_IMMUTABLE;
   vertex_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+
   D3D11_BUFFER_DESC index_desc = vertex_desc;
   index_desc.ByteWidth = sizeof(indices);
   index_desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
@@ -52,19 +55,23 @@ bool start_title_ceremony(std::span<void *const, 4> textures,
   motion_desc.Usage = D3D11_USAGE_DYNAMIC;
   motion_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
   motion_desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+
   ComPtr<ID3D11Buffer> vertex_buffer, index_buffer;
   ComPtr<ID3D11VertexShader> vertex_shader;
   ComPtr<ID3D11PixelShader> pixel_shader;
   ComPtr<ID3D11InputLayout> layout;
+
   const D3D11_INPUT_ELEMENT_DESC elements[]{
       {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
       {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+
   if (FAILED(device->CreateBuffer(&vertex_desc, &vertex_data, &vertex_buffer)) ||
       FAILED(device->CreateBuffer(&index_desc, &index_data, &index_buffer)) ||
       FAILED(device->CreateVertexShader(vertex_code.data(), vertex_code.size(), nullptr, &vertex_shader)) ||
       FAILED(device->CreatePixelShader(pixel_code.data(), pixel_code.size(), nullptr, &pixel_shader)) ||
       FAILED(device->CreateInputLayout(elements, 2, vertex_code.data(), vertex_code.size(), &layout)))
     return false;
+
   for (auto &buffer : output->motion)
     if (FAILED(device->CreateBuffer(&motion_desc, nullptr, &buffer)))
       return false;
@@ -75,18 +82,24 @@ bool start_title_ceremony(std::span<void *const, 4> textures,
   target_desc.MipLevels = target_desc.ArraySize = target_desc.SampleDesc.Count = 1;
   target_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
   target_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+
   D3D11_RASTERIZER_DESC raster_desc{};
   raster_desc.FillMode = D3D11_FILL_SOLID;
   raster_desc.CullMode = D3D11_CULL_NONE;
   raster_desc.DepthClipEnable = TRUE;
+
   D3D11_BLEND_DESC blend_desc{};
-  blend_desc.RenderTarget[0] = {TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA,
+  blend_desc.RenderTarget[0] = {
+    TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA,
       D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA,
-      D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
+      D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL
+  };
+
   D3D11_SAMPLER_DESC sampler_desc{};
   sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
   sampler_desc.AddressU = sampler_desc.AddressV = sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
   sampler_desc.ComparisonFunc = D3D11_COMPARISON_NEVER;
+
   ComPtr<ID3D11Texture2D> target;
   ComPtr<ID3D11RenderTargetView> target_view;
   ComPtr<ID3D11RasterizerState> raster;
@@ -117,15 +130,18 @@ bool start_title_ceremony(std::span<void *const, 4> textures,
   recording->RSSetState(raster.Get());
   recording->OMSetRenderTargets(1, target_view.GetAddressOf(), nullptr);
   recording->OMSetBlendState(blend.Get(), nullptr, ~0u);
+
   for (std::size_t i = 0; i < output->motion.size(); ++i) {
     recording->VSSetConstantBuffers(0, 1, output->motion[i].GetAddressOf());
     auto *image = images[i == 0 ? 1 : i == 1 ? 2 : 3];
     recording->PSSetShaderResources(0, 1, &image);
     recording->DrawIndexed(6, 0, static_cast<INT>(4 * i));
   }
+
   if (FAILED(recording->FinishCommandList(FALSE, &output->commands)) ||
       !install_title_render_hooks(output->context.Get()))
     return false;
+
   output->started = std::chrono::steady_clock::now();
   title_ceremony_output.store(std::move(output));
   return true;
@@ -138,13 +154,16 @@ void update_title_ceremony(ID3D11DeviceContext *context, const TitleCeremonyOutp
   const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
   const float opacity = fade_started < 0 ? 1.0f :
       1.0f - (std::clamp)((static_cast<float>(now_ms - fade_started) - 250.0f) / 250.0f, 0.0f, 1.0f);
+
   for (std::size_t i = 0; i < output.motion.size(); ++i) {
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(output.motion[i].Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
       return;
+
     const float values[]{elapsed, static_cast<float>(i), opacity, 0};
     std::memcpy(mapped.pData, values, sizeof(values));
     context->Unmap(output.motion[i].Get(), 0);
   }
+
   context->ExecuteCommandList(output.commands.Get(), TRUE);
 }

@@ -22,6 +22,7 @@ internal static class TitlePortrait
 
         string directory = Path.Combine(gameDirectory, "0002");
         uint hash = 0;
+
         foreach (var (file, name) in small ?
         [
             ("CharaCenter_PK", "texture_chara_center_pk"),
@@ -35,6 +36,7 @@ internal static class TitlePortrait
             string metadata = Path.Combine(directory, file + ".fdata.info");
             if (!File.Exists(metadata))
                 continue;
+
             string textureName = $"{name}_{face:D4}］";
             foreach (string line in File.ReadLines(metadata))
             {
@@ -44,9 +46,11 @@ internal static class TitlePortrait
                     uint.TryParse(fields[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out hash))
                     break;
             }
+
             if (hash != 0)
                 break;
         }
+
         if (hash == 0)
             return [];
 
@@ -64,30 +68,37 @@ internal static class TitlePortrait
         bool hasAlpha = face[entry + 1] == 0x5b;
         if (!hasAlpha && face[entry + 1] != 0x06 || face[entry + 2] != 0x99)
             return face;
+
         int start = entry + 20, block = hasAlpha ? 16 : 8;
 
         byte[] result = new byte[PixelStart + size * size * 4];
         // 압축 없는 256x256 그림 묶음의 머리
-        Convert.FromHexString("47543147303630303800040020000000010000000a00000000000000000000000400000010018800111021100c0000000000000000000001").CopyTo(result, 0);
+        Convert.FromHexString(
+            "47543147303630303800040020000000010000000a00000000000000000000000400000010018800111021100c0000000000000000000001").CopyTo(result, 0);
         BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(8), result.Length);
         Span<int> texel = stackalloc int[4];
         Span<int> sum = stackalloc int[3];
+
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
                 float dx = x - 127.5f, dy = y - 127.5f;
                 if (dx * dx + dy * dy > 127.5f * 127.5f) continue;
+
                 sum.Clear();
                 for (int i = 0; i < 4; i++)
                 {
                     int sx = cropX + x * crop / size + (i & 1), sy = cropY + y * crop / size + (i >> 1);
-                    ReadTexel(face.AsSpan(start + (sy / 4 * (source / 4) + sx / 4) * block, block), (sy & 3) * 4 + (sx & 3), texel);
+                    ReadTexel(face.AsSpan(start + (sy / 4 * (source / 4) + sx / 4) * block, block),
+                        (sy & 3) * 4 + (sx & 3), texel);
                     for (int c = 0; c < 3; c++) sum[c] += texel[c] * texel[3] + backdrop[c] * (255 - texel[3]);
                 }
+
                 int at = PixelStart + (y * size + x) * 4;
                 for (int c = 0; c < 3; c++) result[at + c] = (byte)(sum[c] / (4 * 255));
                 result[at + 3] = 255;
             }
+
         return result;
     }
 
@@ -96,17 +107,24 @@ internal static class TitlePortrait
     {
         bool hasAlpha = block.Length == 16;
         var colors = block[^8..];
-        int first = BinaryPrimitives.ReadUInt16LittleEndian(colors), second = BinaryPrimitives.ReadUInt16LittleEndian(colors[2..]);
+        int first = BinaryPrimitives.ReadUInt16LittleEndian(colors),
+            second = BinaryPrimitives.ReadUInt16LittleEndian(colors[2..]);
         int code = colors[4 + index / 4] >> (index % 4 * 2) & 3;
         bool four = hasAlpha || first > second;
-        var (a, b, scale) = code switch { 0 => (1, 0, 1), 1 => (0, 1, 1), 2 => four ? (2, 1, 3) : (1, 1, 2), _ => four ? (1, 2, 3) : (0, 0, 1) };
+
+        var (a, b, scale) =
+            code switch { 0 => (1, 0, 1), 1 => (0, 1, 1), 2 => four ? (2, 1, 3) : (1, 1, 2),
+                _ => four ? (1, 2, 3) : (0, 0, 1) };
+
         texel[0] = ((first & 31) * a + (second & 31) * b) * 255 / (31 * scale);
         texel[1] = ((first >> 5 & 63) * a + (second >> 5 & 63) * b) * 255 / (63 * scale);
         texel[2] = ((first >> 11) * a + (second >> 11) * b) * 255 / (31 * scale);
         texel[3] = four || code != 3 ? 255 : 0;
         if (!hasAlpha) return;
+
         int high = block[0], low = block[1];
         int step = (int)(BinaryPrimitives.ReadUInt64LittleEndian(block) >> (16 + 3 * index) & 7);
+
         texel[3] = step switch
         {
             0 => high,
@@ -149,6 +167,7 @@ internal static class PackedGameData
 
         using var decoded = new MemoryStream((int)size);
         int offset = payloadOffset;
+
         for (int block = 0; block < blocks; block++)
         {
             uint length = BinaryPrimitives.ReadUInt32LittleEndian(packed.AsSpan(16 + block * sizeof(uint)));

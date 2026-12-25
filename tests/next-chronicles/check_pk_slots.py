@@ -19,17 +19,20 @@ def verify(game):
     groups = require_table(body, 25, 301)
     proposed_groups = range(236, 244)
     proposed_events = range(1168, 1200)
+
     for ids, start, size in [(proposed_groups, groups, 25), (proposed_events, events, 36)]:
         for i in ids:
             row = body[start + i * size:start + (i + 1) * size]
             if row != struct.pack("<HH", i, i) + bytes(size - 4):
                 raise ValueError(f"Occupied row {i}")
+
     for i in range(1201):
         row = events + i * 36
         if u16(body, row + 7) in proposed_groups or any(
             x in proposed_events for x in struct.unpack_from("<6H", body, row + 14)
         ):
             raise ValueError(f"Existing reference from event {i}")
+
     files = sorted(game.glob("0001_PK_*/data_msg.bin"))
     if game / "0001_PK_KR/data_msg.bin" not in files:
         raise ValueError("Missing Korean titles")

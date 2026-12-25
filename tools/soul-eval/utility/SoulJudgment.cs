@@ -24,6 +24,7 @@ internal static class SoulJudgment
         {
             bool target = proposal.Target == memory.Subject;
             bool source = proposal.Source == memory.Subject;
+
             int weight = (dream, memory.Kind) switch
             {
                 ("의협", "rescue") when target => proposal.AidsTarget ? 2 : -2,
@@ -35,6 +36,7 @@ internal static class SoulJudgment
                 ("할거", "supply") when target && proposal.AidsTarget => 2,
                 _ => 0
             };
+
             if (weight != 0) reasons.Add(new(memory.Id, weight));
         }
 

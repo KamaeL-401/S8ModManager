@@ -20,7 +20,8 @@ BIN_US = 250_000  # 0.25초 묶음
 
 SYSTEM = {"ntoskrnl.exe", "ntkrnlmp.exe", "hal.dll", "ntdll.dll", "kernelbase.dll", "kernel32.dll",
           "win32u.dll", "ucrtbase.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"}
-CALLER_GROUPS = ["게임 본체", "통합 치트", "우리 네이티브", "우리 관리형", "그래픽 드라이버", "스팀", "소리", "기타", "시스템 스레드"]
+CALLER_GROUPS = ["게임 본체", "통합 치트", "우리 네이티브", "우리 관리형", "그래픽 드라이버", "스팀", "소리", "기타",
+    "시스템 스레드"]
 GRAPHICS = ("nvwgf2um", "nvldumd", "d3d11.dll", "dxgi.dll", "d3d12", "nvlddmkm.sys", "dxgkrnl.sys", "dxgmms2.sys")
 
 
@@ -55,10 +56,13 @@ class Modules:
                 table = sorted((s.address, s.name.decode()) for s in pe.DIRECTORY_ENTRY_EXPORT.symbols if s.name)
             except Exception:
                 table = []
+
             self.exports[path] = table
+
         table = self.exports[path]
         rva = addr - base
         i = bisect.bisect_right(table, (rva, "\uffff")) - 1
+
         return f"{name}!{table[i][1]}" if i >= 0 else f"{name}+0x{rva:x}"
 
 
@@ -71,14 +75,18 @@ def caller_group(item) -> str:
         return "우리 네이티브"
     if name == "san8rpk.exe":
         return "게임 본체"
-    if name in ("coreclr.dll", "clrjit.dll", "hostfxr.dll", "hostpolicy.dll", "system.private.corelib.dll") or name.startswith("s8."):
+
+    if name in ("coreclr.dll", "clrjit.dll", "hostfxr.dll", "hostpolicy.dll",
+        "system.private.corelib.dll") or name.startswith("s8."):
         return "우리 관리형"
+
     if name.startswith(GRAPHICS):
         return "그래픽 드라이버"
     if name.startswith(("steam", "gameoverlay")):
         return "스팀"
     if name.startswith(("xaudio", "audioses", "mmdevapi")):
         return "소리"
+
     return "기타"
 
 
@@ -124,13 +132,16 @@ def main(etl: str, output: str) -> None:
                 continue
             addr = int(parts[4], 16)
             item = mods.find(addr)
+
             if item is None or item[2] in SYSTEM or item[2].endswith(".sys") and not item[2].startswith(GRAPHICS):
                 if item is not None and not item[2].endswith((".sys", ".exe")) and item[2] != "hal.dll":
                     state[1], state[2] = addr, item  # 사용자 영역 시스템 dll 틀: 호출자가 부른 함수 후보
                 continue
+
             finish(key, state, caller_group(item), f"{item[2]}+0x{addr - item[0]:x}")
             del pending[key]
             continue
+
         is_sample = head.startswith("SampledProfile,")
         is_present = head.startswith("Microsoft-Windows-DXGI/Present/win:Start,")
         is_image = head.startswith(("I-DCStart,", "I-Start,"))
@@ -143,9 +154,11 @@ def main(etl: str, output: str) -> None:
         if parts[2] != pid:
             continue
         stamp = int(parts[1])
+
         if is_image:
             mods.add(int(parts[3], 16), int(parts[4], 16), parts[8].strip('"') if len(parts) > 8 else "")
             continue
+
         first = stamp if first is None else first
         last = stamp
         if is_present:
@@ -153,10 +166,12 @@ def main(etl: str, output: str) -> None:
             if parts[3] == main_tid:
                 presents.append(stamp)
             continue
+
         item = mods.find(int(parts[4], 16))
         name = item[2] if item else "ntoskrnl.exe"
         start = parts[6].rsplit("!", 1)[-1]
         pending[(stamp, parts[3])] = [leaf_group(name), None, None, int(start, 16) if start.startswith("0x") else 0]
+
     proc.wait()
     for key, state in pending.items():
         # 스택에 사용자 영역 호출자가 없는 표본(커널 스택만 남은 것): 그 스레드를 시작한 모듈 몫으로 돌린다.
@@ -176,12 +191,14 @@ def main(etl: str, output: str) -> None:
     for _, tid, cgroup, _ in records:
         if cgroup != "시스템 스레드":
             per_thread[tid][cgroup] += 1
+
     owner_of = {}
     for tid in orphan_threads:
         if per_thread[tid]:
             group, n = per_thread[tid].most_common(1)[0]
             if n >= 0.9 * sum(per_thread[tid].values()):
                 owner_of[tid] = group
+
     records = [(s, tid, owner_of.get(tid, c) if c == "시스템 스레드" else c, leaf) for s, tid, c, leaf in records]
 
     # 0.25초 묶음: 모든 스레드, 호출자 기준
@@ -190,6 +207,7 @@ def main(etl: str, output: str) -> None:
     for stamp, _, cgroup, leaf in records:
         bins[stamp // BIN_US][cgroup] += 1
         leaf_bins[stamp // BIN_US][leaf] += 1
+
     # 틀마다(화면 갱신 사이): 주 스레드와 모든 스레드의 호출자별 표본 수
     frame_main = [Counter() for _ in presents[1:]]
     frame_all = [Counter() for _ in presents[1:]]
@@ -199,11 +217,13 @@ def main(etl: str, output: str) -> None:
             frame_all[i][cgroup] += 1
             if tid == main_tid:
                 frame_main[i][cgroup] += 1
+
     merged: Counter = Counter()
     for (tid, c, w, a), n in entries.items():
         if c == "시스템 스레드" and tid in owner_of:
             c, w = owner_of[tid], f"스레드 {tid} (사용자 스택 없음)"
         merged[(c, w, a)] += n
+
     top = [{"caller": c, "where": w, "api": a, "samples": n} for (c, w, a), n in merged.most_common(40)]
     result = {
         "file": etl, "process": pid, "main_tid": main_tid, "bin_us": BIN_US,

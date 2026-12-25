@@ -25,6 +25,7 @@ def game_frames(directory, events):
     frames = sorted(directory.glob("??????????????_*.jpg"))
     used = set()
     result = {}
+
     for row in shots:
         t = row["time"] / 1000
         matches = []
@@ -32,10 +33,12 @@ def game_frames(directory, events):
             stamp = datetime.strptime(path.stem.split("_")[0], "%Y%m%d%H%M%S").timestamp()
             if path not in used and -1.0 < stamp - t < 1.0:
                 matches.append(path)
+
         if not matches:
             raise ValueError(f"Missing Steam frame for {row['tag']}")
         result[row["tag"]] = matches[0]
         used.add(matches[0])
+
     return result
 
 
@@ -44,6 +47,7 @@ def territory_masks():
     pieces = json.loads((ART / "pieces.json").read_text())["pieces"]
     coverage = np.zeros((1080, 1920), dtype=np.uint8)
     counts = {}
+
     for city in ("8", "13", "52"):
         x, y, width, height = layout[city]
         data = (ART / "game" / f"area{city}.g1t").read_bytes()
@@ -53,6 +57,7 @@ def territory_masks():
         mask = np.asarray(tex.getchannel("A"))[:height, :width] >= 128
         coverage[y:y+height, x:x+width] += mask
         counts[city] = int(mask.sum())
+
     overlap = int(np.count_nonzero(coverage > 1))
     correct = overlap == 0 and all(counts[c] == pieces[c]["pixels"] for c in counts)
     return correct, {"pixels": counts, "overlap": overlap}
@@ -82,9 +87,11 @@ def verify(directory, output):
     y, x = np.mgrid[201:284, 1165:1242]
     mask = (np.asarray(exterior.filter(ImageFilter.MaxFilter(9))) == 0) & ((y < 237) | (x > 1228))
     dark = {}
+
     for tag in ("occupation", "occupied"):
         delta = (rgb[tag] - rgb["empty"])[201:284, 1165:1242].mean(axis=2)[mask]
         dark[tag] = float((delta < -30).mean())
+
     # Off-centre points avoid the white lettering and anti-aliased flag outlines.
     samples = {"flag52": (1198, 228), "flag8": (1240, 237), "flag13": (1156, 257),
                "territory52": (1206, 268), "westRoad": (1183, 244), "eastRoad": (1226, 236)}
@@ -98,7 +105,8 @@ def verify(directory, output):
     pos = json.loads((TEST / "occupation52-position.json").read_text())
     before, after = snapshots["empty"], snapshots["after"]
     regions_ok, regions = territory_masks()
-    checks = {"territories": regions_ok, "portrait": bool(path_ok), "vacant": before["force"] == 0 and min(neutral["flag52"]) > 245,
+    checks = {"territories": regions_ok, "portrait": bool(path_ok),
+        "vacant": before["force"] == 0 and min(neutral["flag52"]) > 245,
               "occupied": after["force"] == 1 and blue(owned["flag52"]) and blue(owned["territory52"]) and
                           after["areas"][1]["color"] == after["areas"][2]["color"],
               "occupationPosition": pos["calibrated"] and pos["wanted"] == pos["measured"],
@@ -117,11 +125,13 @@ def verify(directory, output):
     pen = ImageDraw.Draw(sheet)
     font = ImageFont.truetype("C:/Windows/Fonts/malgun.ttf", 16)
     captions = ["공백지", "복양 출발", "이동 중", "제북 도착 직전", "제북 도착", "점령 시작", "세력색 전환", "점령 후"]
+
     for i, (tag, caption) in enumerate(zip(TAGS, captions)):
         x, y = (i % 4) * 310, (i // 4) * 240
         crop = images[tag].crop((1100, 150, 1300, 290)).resize((300, 210))
         sheet.paste(crop, (x, y))
         pen.text((x+4, y+211), caption, font=font, fill="white")
+
     sheet.save(output / "timeline.jpg", quality=96)
     print(json.dumps(checks))
     return all(checks.values())

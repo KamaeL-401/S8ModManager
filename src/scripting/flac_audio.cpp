@@ -24,6 +24,7 @@ namespace {
         FAILED(type->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16)) ||
         FAILED(reader->SetCurrentMediaType(audio, nullptr, type.Get())))
       return false;
+
     ComPtr<IMFMediaType> actual;
     UINT32 rate{}, channels{}, bits{};
     if (FAILED(reader->GetCurrentMediaType(audio, &actual)) ||
@@ -39,20 +40,24 @@ namespace {
       if (FAILED(reader->ReadSample(audio, 0, nullptr, &flags, nullptr, &sample)) ||
           (flags & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)))
         return false;
+
       if (sample) {
         ComPtr<IMFMediaBuffer> buffer;
         BYTE *data{};
         DWORD count{};
         if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) || FAILED(buffer->Lock(&data, nullptr, &count)))
           return false;
+
         const bool fits = count <= capacity - used;
         if (fits && count)
           std::memcpy(pcm + used, data, count);
         buffer->Unlock();
         if (!fits)
           return false;
+
         used += count;
       }
+
       if (flags & MF_SOURCE_READERF_ENDOFSTREAM)
         return used == capacity;
     }
@@ -64,9 +69,11 @@ namespace {
 extern "C" __declspec(dllexport) int S8DecodeFlac(const wchar_t *path, BYTE *pcm, DWORD capacity) {
   if (!path || !pcm || !capacity)
     return 0;
+
   const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE)
     return 0;
+
   HMODULE platform = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
   HMODULE readers = LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
   bool decoded = false;
@@ -74,14 +81,18 @@ extern "C" __declspec(dllexport) int S8DecodeFlac(const wchar_t *path, BYTE *pcm
     auto startup = reinterpret_cast<decltype(&MFStartup)>(GetProcAddress(platform, "MFStartup"));
     auto shutdown = reinterpret_cast<decltype(&MFShutdown)>(GetProcAddress(platform, "MFShutdown"));
     auto create = reinterpret_cast<decltype(&MFCreateMediaType)>(GetProcAddress(platform, "MFCreateMediaType"));
-    auto open = reinterpret_cast<decltype(&MFCreateSourceReaderFromURL)>(GetProcAddress(readers, "MFCreateSourceReaderFromURL"));
+    auto open = reinterpret_cast<decltype(&MFCreateSourceReaderFromURL)>(GetProcAddress(readers,
+        "MFCreateSourceReaderFromURL"));
+
     if (startup && shutdown && create && open && SUCCEEDED(startup(MF_VERSION, MFSTARTUP_LITE))) {
       decoded = read_pcm(path, pcm, capacity, open, create);
       shutdown();
     }
   }
+
   if (readers) FreeLibrary(readers);
   if (platform) FreeLibrary(platform);
   if (SUCCEEDED(initialized)) CoUninitialize();
+
   return decoded;
 }

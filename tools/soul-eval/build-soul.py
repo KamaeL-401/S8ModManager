@@ -18,6 +18,7 @@ MOD = ROOT / "src/mods/S8.Pungun.Soul"
 CITIES = MOD.parent / "S8.Pungun.Cities"
 DRAFT = ROOT / "docs/design/Pungun_Soul_Officer_Draft.csv"
 TALK = ROOT / "docs/design/Pungun_Soul_Talk_Lines_KR.csv"
+
 # soul_talk.h 의 Topic 과 같은 순서. 값은 선·중·악(꿈은 꿈마다) 갈래에 있어야 할 문장 수.
 REPLIES = "승낙 거절 충절 자유 귀순 해방 권유 사면 불허".split()
 TOPICS = {"상생": 3, "좋음": 3, "보통": 3, "어색": 3, "흥미맞음": 3, "흥미어긋남": 3, "꿈": 3,
@@ -32,8 +33,11 @@ def read_draft():
     with DRAFT.open(encoding="utf-8-sig", newline="") as stream:
         records = list(csv.DictReader(stream))
         rows = {int(r["번호"]): (soul.DN.index(r["꿈"]), int(r["선악"]), soul.DN.index(r["보조꿈"])) for r in records}
-    if len(records) != 1000 or rows.keys() != set(range(1, 1001)) or any(abs(good) > 100 for _, good, _ in rows.values()):
+
+    if len(records) != 1000 or rows.keys() != set(range(1, 1001)) or any(abs(good) > 100 for _, good,
+        _ in rows.values()):
         raise ValueError("초안의 번호나 선악 값이 올바르지 않습니다")
+
     return rows
 
 
@@ -52,12 +56,14 @@ def write_tables(draft):
         for person in people:
             dream, person.good, _ = draft[person.id]
             person.dream = soul.DN[dream]
+
         row = lambda o: "{%d, %d, %d, %d, %d, %d, %d, %d, %d}" % (
             soul.DN.index(o.dream), o.good, o.per, o.greed, o.hob, o.val, *o.fame)
         for _ in range(2000):
             a, b = dice.sample(people, 2)
             distance = soul.sd(a, b)
             lines.append(f"{{{row(a)}, {row(b)}, {distance}, {expected(distance, a, b)}}},\n")
+
     (OUT / "soul_cases.inc").write_text("".join(lines), encoding="utf-8")
 
 
@@ -76,13 +82,17 @@ def write_talk():
             number = tags(topic).index(tag)
             down, even, up = (row[tone] for tone in ("하대", "대등", "공대"))
             texts = (down or even or up, up or even or down, even or down or up)
+
             for text in texts:
                 parts = text.split("/")
                 if len(parts) > 2 or any(not p or p != p.strip() or len(p) > LINE_LIMIT for p in parts):
                     raise ValueError(f"문장 모양이 올바르지 않습니다: {text!r}")
+
             counts[topic, number] = counts.get((topic, number), 0) + 1
-            rows.append("{static_cast<s8::pungun::soul::Topic>(%d), %d, {%s}},\n" % (topics.index(topic), number, ", ".join(
+            rows.append("{static_cast<s8::pungun::soul::Topic>(%d), %d, {%s}},\n" % (topics.index(topic), number,
+                ", ".join(
                 "L" + json.dumps(text.replace("/", "\n"), ensure_ascii=False) for text in texts)))
+
     expected = {(topic, number): count for topic, count in TOPICS.items()
                 for number in range(len(tags(topic)))}
     if counts != expected:
@@ -95,6 +105,7 @@ def write_talk():
     # 같은 표를 관리 모듈에도 포함한다. 화법 번호와 변형은 장수마다 한 쌍이다.
     kinds = "담백 호방 거침 과묵 신중 책략 냉소 위엄 온화 유쾌 당찬 공손".split()
     styles = {}
+
     with (DRAFT.parent / "Pungun_Soul_Officer_Styles.csv").open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
             officer = int(row["번호"])
@@ -102,7 +113,9 @@ def write_talk():
             if (officer in styles or roster.get(officer) != row["이름"] or
                     not 0 <= kind < len(kinds) or row["화법"] != kinds[kind] or not 0 <= variant <= 255):
                 raise ValueError(f"화법표 오류: {row}")
+
             styles[officer] = (kind, variant)
+
     if styles.keys() != roster.keys() or len(set(styles.values())) != len(roster):
         raise ValueError("장수별 화법 누락 또는 중복")
     (OUT / "soul_styles.inc").write_text("".join(
@@ -115,14 +128,18 @@ def write_talk():
             if officer in portraits or roster.get(officer) != row["이름"]:
                 raise ValueError(f"화자 번호·이름 불일치 또는 중복: {officer}")
             texts = [row[tone] for tone in ("하대", "공대", "대등")]
+
             for text in texts:
                 if not text or text != text.strip() or len(text.encode("utf-16-le")) > LINE_LIMIT * 2 or any(
                         c in text for c in "\r\n{}|/"):
                     raise ValueError(f"장수 {officer}의 담화 형식 오류: {text!r}")
+
                 if text in spoken:
                     raise ValueError(f"장수 {spoken[text]}·{officer} 담화 중복: {text}")
                 spoken[text] = officer
+
             portraits[officer] = "{" + ", ".join("L" + json.dumps(s, ensure_ascii=False) for s in texts) + "},\n"
+
     if portraits.keys() != roster.keys():
         raise ValueError(f"개별 담화 누락: {sorted(roster.keys() - portraits.keys())}")
     (OUT / "soul_portraits.inc").write_text("".join(portraits[i] for i in sorted(roster)), encoding="utf-8")
@@ -135,12 +152,14 @@ def compile_all():
                                   "-property", "installationPath"], text=True).strip()
     setup = Path(vs) / "VC/Auxiliary/Build/vcvars64.bat"
     common = ["cl", "/nologo", "/utf-8", "/std:c++20", "/EHsc", "/O2", "/W4", "/MT", f"/I{OUT}"]
+
     for args in (common + [str(ROOT / "tests/soul_score_tests.cpp"), "/Fe:soul_score_tests.exe"],
                  common + [str(ROOT / "tests/soul_talk_tests.cpp"), "/Fe:soul_talk_tests.exe"],
                  common + [str(ROOT / "tests/soul_event_tests.cpp"), "/Fe:soul_event_tests.exe"],
                  common + ["/Gy", "/LD", str(MOD / "soul.cpp"), str(CITIES / "mid_hook.cpp"),
                            str(CITIES / "city_expansion.cpp"), "/link", "/OPT:REF", "/OUT:S8.Pungun.Soul.dll"]):
         subprocess.run(f'call "{setup}" >nul && ' + subprocess.list2cmdline(args), cwd=OUT, shell=True, check=True)
+
     for test in ("soul_score_tests.exe", "soul_talk_tests.exe", "soul_event_tests.exe"):
         subprocess.run([OUT / test], check=True)
 
@@ -151,11 +170,14 @@ def dream_art(package, env):
              (line.split("|") for line in design.split("## 꿈 11종")[1].split("###")[0].splitlines())
              if len(p) == 6}
     rows = []
+
     for name in soul.DN:
         others = sorted((d for d in soul.DN if d != name), key=lambda d: soul.DS[name, d])
         rows.append([name, goals[name], others[-1], others[0]])
+
     data = OUT / "dream-text.json"
     data.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+
     # 꿈 선택 화면: 코덱스 설계(out/soul/ui-study/v3/Program.csx)를 그대로 그려 내보낸다(tools/soul-eval/dream-picker).
     picker = ROOT / "tools/soul-eval/dream-picker"
     subprocess.run(["dotnet", "build", picker / "DreamPicker.csproj", "-c", "Release", "-m:1",
@@ -163,6 +185,7 @@ def dream_art(package, env):
     shutil.rmtree(package / "dream", ignore_errors=True)
     subprocess.run(["dotnet", picker / "bin/Release/net10.0-windows/DreamPicker.dll", package / "dream", data,
                     MOD / "dream-cards.png"], cwd=ROOT / "out/soul/ui-study/v3", env=env, check=True)
+
     # 좌상단 제목 「꿈 선택」 글자(게임 제목 띠에 끼움). tools/scheme-title/build_caption.py 로 만든 것.
     shutil.copy2(MOD / "dream-caption.g1t", package / "dream/caption.g1t")
 
@@ -195,7 +218,9 @@ if __name__ == "__main__":
     package.mkdir(exist_ok=True)
     dream_art(package, env)
     intro_movie(package)
+
     for source in (OUT / "S8.Pungun.Soul.dll", MOD / "bin/Release/net10.0/S8.Soul.World.dll",
                    MOD / "soul-rules.json", MOD / "soul-rules.draft.json", MOD / "mod.json"):
         shutil.copy2(source, package)
+
     print(package)

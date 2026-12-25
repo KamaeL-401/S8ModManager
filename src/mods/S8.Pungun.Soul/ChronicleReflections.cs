@@ -5,6 +5,7 @@ namespace S8.Soul;
 internal static class ChronicleReflections
 {
     internal enum Group { 교류, 의뢰, 종극, 목표, 지도 }
+
     internal static readonly IReadOnlyDictionary<ushort, (Group Category, string Text)> Lines =
         new Dictionary<ushort, (Group, string)>
     {
@@ -162,13 +163,16 @@ internal static class ChronicleReflections
         {
             (523 or 524 or 525 or 526, Recollection.Grudge) => "내 가족을 잃던 날도 이처럼 가슴이 탔지.",
             (517 or 526 or 734 or 735 or 740, Recollection.Release) => "나도 한때 포승이 풀리던 날이 있었지.",
-            (501 or 503 or 887 or 888 or 889 or 890, Recollection.Betrayal) => "한번 믿었던 이에게 등을 보인 대가가 컸지.",
+            (501 or 503 or 887 or 888 or 889 or 890, Recollection.Betrayal) =>
+                "한번 믿었던 이에게 등을 보인 대가가 컸지.",
             (501 or 502 or 503 or 687 or 688 or 689 or 747 or 748 or 889 or 890, Recollection.Rescue)
                 => "그때 나를 구해 준 이에게도 은혜를 갚아야지.",
-            (501 or 503 or 887 or 888 or 889 or 890, Recollection.Friend) => "오랜 벗과 마주 앉아 이 이야기를 나누고 싶군.",
+            (501 or 503 or 887 or 888 or 889 or 890, Recollection.Friend) =>
+                "오랜 벗과 마주 앉아 이 이야기를 나누고 싶군.",
             (687 or 688 or 689 or 747 or 748, Recollection.Marriage) => "집에 돌아가면 내 짝의 안부부터 살펴야겠군.",
             _ => null
         };
+
         thought ??= (stage, profile.Good) switch
         {
             (526, >= 20) => "다시는 남을 울리지 않기를 바랄 뿐이다.",
@@ -176,13 +180,15 @@ internal static class ChronicleReflections
             (529 or 740 or 742 or 744, >= 20) => "이 돈을 받고 누구 앞에 떳떳할 수 있을까.",
             (529 or 740 or 742 or 744, <= -20) => "다음에는 값을 더 불러도 되겠군.",
             (523 or 524 or 525 or 532 or 533 or 534 or 535 or 882, >= 20) => "다시는 억울한 이가 없도록 해야지.",
-            (523 or 524 or 525 or 532 or 533 or 534 or 535 or 882, <= -20) => "이 일로 내 힘을 똑똑히 보여 줄 수 있겠군.",
+            (523 or 524 or 525 or 532 or 533 or 534 or 535 or 882, <= -20) =>
+                "이 일로 내 힘을 똑똑히 보여 줄 수 있겠군.",
             (>= 901 and <= 904, >= 20) => "어떻게 해야 이 오명을 씻을 수 있을까.",
             (>= 901 and <= 904, <= -20) => "두려움만큼 다루기 쉬운 고삐도 없지.",
             (>= 542 and <= 548 or >= 752 and <= 764 or 935, >= 20) => "백성들이 마음 놓고 밭을 갈 수 있으면 좋겠군.",
             (>= 542 and <= 548 or >= 752 and <= 764 or 935, <= -20) => "지금이야말로 내 몫을 챙길 때로군.",
             _ => null
         };
+
         // 새로 관직을 맡았을 때만 그 자리에서 무슨 일을 할지 떠올린다.
         if (stage is 540 or 541 or 936 or 937)
             thought = profile.Dream switch
@@ -199,6 +205,7 @@ internal static class ChronicleReflections
                 9 => "그동안 신세 진 이들을 불러야겠군.",
                 _ => "이젠 한가로이 낚시할 틈도 없겠구나."
             };
+
         return thought == null ? text : text + "\n" + thought;
     }
 }
@@ -206,6 +213,7 @@ internal static class ChronicleReflections
 internal sealed partial class SoulSession
 {
     private readonly Queue<(ushort Hero, string Line)> reflections = new();
+
     // 한 화면 복귀까지 일반 사건이 연달아 일어나면 마지막 한 건만 남기고 연의전을 우선한다.
     private (ushort Hero, string Line)? generalReflection;
     internal bool HasReflection => reflections.Count != 0 || generalReflection != null;
@@ -217,6 +225,7 @@ internal sealed partial class SoulSession
             generalReflection = null;
             return recent.Hero == hero ? recent.Line : null;
         }
+
         while (reflections.TryDequeue(out var item))
             if (hero == item.Hero) return item.Line;
         return null;
@@ -230,8 +239,10 @@ public sealed partial class SoulMod
         if ((!session!.HasReflection && !session.HasContest) || session.AwaitingSuccession || session.NeedsDream ||
             World.PlayerReadyPlace is not (PlayerReadyPlace.City or PlayerReadyPlace.CouncilMenu) ||
             World.Protagonist?.GetComponent<OfficerComponent>() is not { } speaker) return;
+
         if (session.TakeContest(speaker.Id) is { } match &&
-            World.TryGetOfficer(match.Number)?.GetComponent<OfficerAffiliationComponent>()?.Read() is { RoleId: >= 1 and <= 10 })
+            World.TryGetOfficer(match.Number)?.GetComponent<OfficerAffiliationComponent>()
+            ?.Read() is { RoleId: >= 1 and <= 10 })
         {
             bool enemy = World.Officer(speaker.Id).Relation(World.Officer(match.Number)) == OfficerRelation.Enemy;
             if (session.ContestLines(match, enemy) is { } lines && TalkLines.Show(lines))
@@ -240,6 +251,7 @@ public sealed partial class SoulMod
                 return;
             }
         }
+
         if (session.TakeReflection(speaker.Id) is { } text)
             EventEffects.Say(World, speaker.Id, OfficerReflections.Apply(speaker.Id, text));
         if (session.HasReflection) World.RequestScreenReady();

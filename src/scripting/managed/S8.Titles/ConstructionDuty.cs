@@ -40,6 +40,7 @@ public static class ConstructionDuties
             return "이미 건설에 지원했습니다.";
         if (officer != player && Officers(state, city, index).Count(each => each != player) >= MaxBuilders)
             return $"건설은 카드마다 {MaxBuilders}명까지만 맡을 수 있습니다.";
+
         return null;
     }
 
@@ -55,7 +56,8 @@ public static class ConstructionDuties
             ? state
             : state with
             {
-                Duties = [.. state.Duties.Select(duty => duty with { Officers = [.. duty.Officers.Where(each => each != officer)] })
+                Duties = [.. state.Duties.Select(duty =>
+                    duty with { Officers = [.. duty.Officers.Where(each => each != officer)] })
                     .Where(duty => duty.Officers.Length > 0)],
             };
 
@@ -82,6 +84,7 @@ public static class ConstructionDuties
             if (gain > 0)
                 result[duty.City] = Construction.Advance(slots, duty.Index, gain);
         }
+
         return result;
     }
 
@@ -90,7 +93,9 @@ public static class ConstructionDuties
         IReadOnlyDictionary<ushort, ConstructionSlot[]> cities, IReadOnlyList<TechniqueFacility> facilities) =>
         state with
         {
-            Duties = [.. state.Duties.Where(duty => cities.TryGetValue(duty.City, out var slots) && duty.Index < slots.Length &&
-                                                    Construction.Building(slots[duty.Index], duty.Index, facilities) is not null)],
+            Duties = [.. state.Duties.Where(duty =>
+                cities.TryGetValue(duty.City, out var slots) && duty.Index < slots.Length &&
+                                                    Construction.Building(slots[duty.Index], duty.Index,
+                                                        facilities) is not null)],
         };
 }

@@ -24,6 +24,7 @@ namespace {
     std::ifstream file(path, std::ios::binary);
     std::ostringstream content;
     content << file.rdbuf();
+
     return content.str();
   }
 
@@ -38,6 +39,7 @@ void game_files() {
   fs::remove_all(game);
   write(game / "0002" / "pack.fdata", "GAME");
   write(game / "0002" / "root.rdb", "abc"); // MD5 900150983cd24fb0d6963f7d28e17f72
+
   const auto mod = game / "scripts" / "mods" / "t.files";
   write(mod / "files" / "extra.bin", "-EXTRA");
   write(mod / "files" / "root.rdb", "OURS");
@@ -48,6 +50,7 @@ void game_files() {
   enable(game, true);
   assert(s8::scripting::apply_game_files(game) == 99);
   assert(read(game / "0002" / "pack.fdata") == "GAME-EXTRA" && read(game / "0002" / "root.rdb") == "OURS");
+
   // A second start finds everything in place and changes nothing.
   assert(s8::scripting::apply_game_files(game) == 99);
   assert(read(game / "0002" / "pack.fdata") == "GAME-EXTRA");

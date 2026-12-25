@@ -36,6 +36,7 @@ def g1t(pixels: bytes, size: int, fmt: int) -> bytes:
     head_len = 0x1C + 4
     total = head_len + len(body) + len(pixels)
     head = b"GT1G0600" + struct.pack("<IIIIII", total, 0x1C, 1, 0, 0, 4)
+
     return head + body + pixels
 
 
@@ -45,9 +46,11 @@ def zp(data: bytes) -> bytes:
     out = bytearray(b"zp1\0" + struct.pack("<III", len(data), BLOCK, len(blocks)))
     out += b"".join(struct.pack("<I", len(p) + 4) for p in packed)
     out += bytes(2048 - len(out))
+
     for p in packed:
         out += struct.pack("<I", len(p)) + p
         out += bytes(-len(out) % 128)
+
     return bytes(out)
 
 
@@ -57,6 +60,7 @@ def place(portrait: Image.Image, left: int, right: int, bottom: int) -> Image.Im
     scaled = portrait.resize((width, height), Image.LANCZOS)
     canvas = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
     canvas.alpha_composite(scaled, ((left + right) // 2 - width // 2, 0))
+
     return canvas
 
 
@@ -71,6 +75,7 @@ def icon_box(large: Image.Image) -> tuple[int, int, int, int]:
     center = (int(cols[0]) + int(cols[-1])) // 2
     left = min(max(center - side // 2, 0), 1024 - side)
     y = min(max(top - 12, 0), 1024 - side)
+
     return left, y, left + side, y + side
 
 
@@ -81,6 +86,7 @@ def images(portrait: Image.Image) -> dict[str, Image.Image]:
     background.alpha_composite(large.crop((184, 30, 838, 684)))
     small = background.resize((512, 512), Image.LANCZOS)
     tiny = large.crop(icon_box(large))  # 투명 바탕 그대로
+
     return {"L": large, "M": middle, "S": small, "SS": tiny.resize((64, 64), Image.LANCZOS)}
 
 
@@ -92,6 +98,7 @@ def main(source: Path, output: Path, tool: Path, first: int | None = None) -> No
     unknown = [p.name for p in portraits if p.name[:2] not in SLOTS]
     if unknown or len(portraits) != len(SLOTS):
         raise SystemExit(f"초상은 01~08 로 시작하는 {len(SLOTS)}장이어야 합니다: {unknown or len(portraits)}")
+
     with tempfile.TemporaryDirectory() as work:
         for path in portraits:
             slot = SLOTS[path.name[:2]]
@@ -105,6 +112,7 @@ def main(source: Path, output: Path, tool: Path, first: int | None = None) -> No
                 (folder / f"EDIT_KAO_{kind}_{slot}.bin.zp").write_bytes(zp(g1t(raw.read_bytes(), size, fmt)))
                 if kind == "L":
                     picture.save(output / f"preview_{slot}.png")
+
             print(slot, path.name)
 
 

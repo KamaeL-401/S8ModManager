@@ -46,6 +46,7 @@ int main(){
         cases = [(full,x) for full in range(3) for x in vals]
         out = subprocess.check_output([str(folder/"callback.exe")],cwd=temp,text=True,
                                       input="".join(f"{full} {x}\n" for full,x in cases))
+
         return dict(zip(cases,map(int,out.split()),strict=True))
 
 
@@ -58,6 +59,7 @@ def emulate(full,leadership,partial):
     cpu = Uc(UC_ARCH_X86,UC_MODE_64)
     cpu.mem_map(0x10000,0x20000)
     capture,combine = bytearray(code_bytes("capture")),bytearray(code_bytes("combine"))
+
     # Dummy vcall and return addresses, replacing only the embedded pointers.
     capture[-8:] = struct.pack("<Q",0x11000)
     combine[-8:] = struct.pack("<Q",0x13000)
@@ -103,4 +105,5 @@ if __name__=="__main__":
     for (mode,x),value in helper().items():
         if mode!=2:
             emulate(mode,x,value)
+
     print("initiative arithmetic and x64 stubs OK")

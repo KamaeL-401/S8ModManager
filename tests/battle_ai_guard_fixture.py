@@ -140,8 +140,10 @@ int ai_battle_current_range(void*){return shot_range;}
 int fire=-1;
 void log_trait(const wchar_t*) {}
 '''
-head += section('int ai_battle_terrain(const AiBattleMap &map, int cell) {','bool ai_battle_crosses_bank(const AiBattleMap &map, int from, int to) {')
-head += section('bool ai_battle_cell_burning(const AiBattleMap &map, int cell) {','// 전선 칸에서 이 걸음 수').replace('bool ai_battle_cell_burning(', 'bool tile_burning(')
+head += section('int ai_battle_terrain(const AiBattleMap &map, int cell) {',
+    'bool ai_battle_crosses_bank(const AiBattleMap &map, int from, int to) {')
+head += section('bool ai_battle_cell_burning(const AiBattleMap &map, int cell) {',
+    '// 전선 칸에서 이 걸음 수').replace('bool ai_battle_cell_burning(', 'bool tile_burning(')
 head += r'''
 bool ai_battle_cell_burning(const AiBattleMap&m,int i){return fire==-2 ? tile_burning(m,i) : (i>=0&&i==fire);}
 void ai_battle_trace(const AiBattleMap&,const std::wstring&){}
@@ -169,7 +171,8 @@ std::uint64_t shoot(void* plan,void* target){
  return allow_shot;
 }
 '''
-head += section('int ai_battle_attack_list(', 'std::uint64_t ai_battle_think(').replace('native_ui_module + 0x1489920','&shoot')
+head += section('int ai_battle_attack_list(', 'std::uint64_t ai_battle_think(').replace('native_ui_module + 0x1489920',
+    '&shoot')
 head += 'bool ai_raid_member(const AiBattleUnit&,int);\n'
 head += 'bool ai_guard_duty(const AiBattleUnit&,const AiBattleRegion&,int);\n'
 head += section('constexpr int ai_battle_front_strike_reach','bool ai_battle_front(')
@@ -182,12 +185,14 @@ head += next(line for line in svc.splitlines() if line.startswith('struct AiBatt
 head += section('std::vector<AiBattleChoke> ai_battle_crossings(', '\n}') + '\n}\n'
 head += section('bool ai_raid_member(', 'void reset_ai_battle_runtime()')
 head += section('battle_journal::plan::Identity ai_identity(', 'std::uint64_t ai_battle_role(void *context) {')
-head += section('std::uint64_t ai_battle_move(void *mover, const AiBattlePoint *destination) {','// 시험용 부대 이동 명령')
+head += section('std::uint64_t ai_battle_move(void *mover, const AiBattlePoint *destination) {',
+    '// 시험용 부대 이동 명령')
 head += r'''
 int run_idle(AiBattleMap &map, const AiBattleUnit *actor, void *brain, int result) {
   static_cast<std::byte*>(brain)[0x4F0]=std::byte(result);
 '''
-head += section('  // PK can skip its movement callback', '  if (battle_journal::decision)\n    battle_journal::record(L"action"')
+head += section('  // PK can skip its movement callback',
+    '  if (battle_journal::decision)\n    battle_journal::record(L"action"')
 head += r'''
   return result;
 }
@@ -1097,6 +1102,7 @@ int main(){
  assert(!dropped);std::puts("movement dispatch OK");
 }
 '''
+
 with tempfile.TemporaryDirectory() as work:
     folder = Path(work)
     (folder / "scripts").mkdir()

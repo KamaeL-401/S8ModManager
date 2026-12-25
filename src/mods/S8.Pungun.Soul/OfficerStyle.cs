@@ -6,8 +6,10 @@ internal static class OfficerStyle
 
     static OfficerStyle()
     {
-        using var reader = new StreamReader(typeof(OfficerStyle).Assembly.GetManifestResourceStream("officer-styles.csv")!);
+        using var reader =
+            new StreamReader(typeof(OfficerStyle).Assembly.GetManifestResourceStream("officer-styles.csv")!);
         reader.ReadLine();
+
         while (reader.ReadLine() is { } row)
         {
             string[] cells = row.Split(',');

@@ -27,8 +27,10 @@ constexpr wchar_t list_class[] = L"S8ModsList";
 // Small, in the launcher's bottom-left corner (the user's choice, 2026-11-29).
 constexpr int button_width = 160, button_height = 36, corner_margin = 8;
 constexpr UINT loaded_message = WM_APP + 10, done_message = WM_APP + 11, auto_done_message = WM_APP + 12;
-constexpr int id_list = 301, id_install = 302, id_update = 303, id_remove = 304, id_close = 305, id_status = 306, id_report = 307;
+constexpr int id_list = 301, id_install = 302, id_update = 303, id_remove = 304, id_close = 305, id_status = 306,
+    id_report = 307;
 constexpr int id_history = 308;
+
 enum {
     id_mods = 310,
     id_saves,
@@ -60,10 +62,12 @@ struct ButtonState {
     HBITMAP art[4]{}; // normal, hover, pressed, disabled
     bool hover = false, pressed = false;
 };
+
 ButtonState button;
 HWND launcher_window = nullptr;
 std::atomic<bool> list_open = false;
 std::atomic<HWND> list_window = nullptr; // the open mod list, for the automatic update thread to notify
+
 void open_list(HWND owner);
 
 LRESULT CALLBACK button_procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -78,8 +82,10 @@ LRESULT CALLBACK button_procedure(HWND window, UINT message, WPARAM wparam, LPAR
         SelectObject(memory, old);
         DeleteDC(memory);
         EndPaint(window, &paint);
+
         return 0;
     }
+
     case WM_MOUSEMOVE:
         if (!button.hover) {
             button.hover = true;
@@ -87,7 +93,9 @@ LRESULT CALLBACK button_procedure(HWND window, UINT message, WPARAM wparam, LPAR
             TrackMouseEvent(&track);
             InvalidateRect(window, nullptr, FALSE);
         }
+
         return 0;
+
     case WM_MOUSELEAVE:
         button.hover = button.pressed = false;
         InvalidateRect(window, nullptr, FALSE);
@@ -102,17 +110,21 @@ LRESULT CALLBACK button_procedure(HWND window, UINT message, WPARAM wparam, LPAR
         button.pressed = false;
         ReleaseCapture();
         InvalidateRect(window, nullptr, FALSE);
+
         POINT at{static_cast<short>(LOWORD(lparam)), static_cast<short>(HIWORD(lparam))};
         RECT area{};
         GetClientRect(window, &area);
         if (was_pressed && !list_open && PtInRect(&area, at))
             open_list(launcher_window);
+
         return 0;
     }
+
     case WM_SETCURSOR:
         SetCursor(LoadCursorW(nullptr, IDC_HAND));
         return TRUE;
     }
+
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
@@ -123,6 +135,7 @@ HWND find_child_with_prefix(HWND top, const wchar_t *prefix) {
         const wchar_t *prefix;
         HWND found;
     } search{prefix, nullptr};
+
     EnumChildWindows(top, [](HWND child, LPARAM data) -> BOOL {
         auto *search = reinterpret_cast<Search *>(data);
         wchar_t text[64]{};
@@ -131,6 +144,7 @@ HWND find_child_with_prefix(HWND top, const wchar_t *prefix) {
             search->found = child;
             return FALSE;
         }
+
         return TRUE;
     }, reinterpret_cast<LPARAM>(&search));
     return search.found;
@@ -146,8 +160,10 @@ HWND wait_for_launcher() {
             if (owner == self && IsWindowVisible(window) && find_child_with_prefix(window, L"BMP_ENQUETE"))
                 return window;
         }
+
         Sleep(100);
     }
+
     return nullptr;
 }
 
@@ -156,10 +172,12 @@ HRGN shape_from_art(HBITMAP art) {
     DIBSECTION section{};
     if (!art || GetObjectW(art, sizeof(section), &section) != sizeof(section) || section.dsBm.bmBitsPixel != 24)
         return nullptr;
+
     const int width = section.dsBm.bmWidth, height = std::abs(section.dsBm.bmHeight);
     const bool bottom_up = section.dsBmih.biHeight > 0;
     const auto *bits = static_cast<const std::uint8_t *>(section.dsBm.bmBits);
     HRGN shape = CreateRectRgn(0, 0, 0, 0);
+
     for (int y = 0; y < height; ++y) {
         const auto *row = bits + static_cast<std::size_t>(bottom_up ? height - 1 - y : y) * section.dsBm.bmWidthBytes;
         for (int x = 0; x < width;) {
@@ -168,6 +186,7 @@ HRGN shape_from_art(HBITMAP art) {
                 ++x;
                 continue;
             }
+
             const int start = x;
             while (x < width && !black(x))
                 ++x;
@@ -176,6 +195,7 @@ HRGN shape_from_art(HBITMAP art) {
             DeleteObject(run);
         }
     }
+
     return shape;
 }
 
@@ -186,6 +206,7 @@ void run_button() {
         log(L"런처 창을 찾지 못해 모드 매니저 단추를 달지 않았습니다.");
         return;
     }
+
     HWND anchor = find_child_with_prefix(launcher_window, L"BMP_ENQUETE");
     HWND parent = GetParent(anchor);
     RECT client{};
@@ -200,6 +221,7 @@ void run_button() {
     window_class.hInstance = module;
     window_class.lpszClassName = button_class;
     RegisterClassExW(&window_class);
+
     HWND window = CreateWindowExW(0, button_class, L"모드 매니저", WS_CHILD | WS_VISIBLE, corner_margin,
                                   client.bottom - button_height - corner_margin, button_width, button_height, parent,
                                   nullptr, module, nullptr);
@@ -207,6 +229,7 @@ void run_button() {
         log(L"모드 매니저 단추를 만들지 못했습니다(" + std::to_wstring(GetLastError()) + L")");
         return;
     }
+
     // The art's corners are pure black, which the launcher's own buttons do not show: cut them away.
     if (HRGN shape = shape_from_art(button.art[0]))
         SetWindowRgn(window, shape, FALSE);
@@ -216,6 +239,7 @@ void run_button() {
     SetWindowPos(window, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
     RedrawWindow(parent, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
     start_history(window);
+
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
         if (HWND manager = list_window; manager && message.message == WM_KEYDOWN &&
@@ -224,6 +248,7 @@ void run_button() {
                                       GetKeyState(VK_SHIFT) < 0));
             continue;
         }
+
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
@@ -251,6 +276,7 @@ struct ListState {
     std::vector<Row> rows;
     bool loaded = false, busy = false;
 };
+
 std::shared_ptr<ListState> list_state; // shared with the thread that reads the release
 
 HFONT ui_font() {
@@ -281,6 +307,7 @@ void fill_rows(ListState &state) {
     state.rows.clear();
     if (!state.manifest)
         return;
+
     state.installed_all = read_installed(state.game, *state.manifest);
     for (const auto &mod : state.manifest->mods) {
         Row row{mod, std::nullopt};
@@ -288,6 +315,7 @@ void fill_rows(ListState &state) {
             row.installed = *have;
         state.rows.push_back(std::move(row));
     }
+
     for (const auto &row : state.rows)
         SendMessageW(state.list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(row.mod.name.c_str()));
     SendMessageW(state.list,LB_SETCURSEL,0,0);
@@ -315,16 +343,20 @@ std::expected<std::vector<Offer>, std::wstring> install_plan(const ListState &st
     const auto *manager = find_installed(state, "s8.manager");
     if (!manager)
         return std::unexpected(std::wstring(L"모드매니저 정보를 읽지 못했습니다."));
+
     std::vector<Offer> plan;
     std::set<std::string> seen;
     std::vector<const ManifestMod *> pending{&target};
+
     while (!pending.empty()) {
         const auto *mod = pending.back();
         pending.pop_back();
         if (!seen.insert(mod->id).second || find_installed(state, mod->id))
             continue;
         if (mod->api != manager->api)
-            return std::unexpected(mod->name + L" 은(는) 지금 모드매니저와 판이 맞지 않습니다. 모드매니저를 먼저 업데이트해 주십시오.");
+            return std::unexpected(mod->name
+                + L" 은(는) 지금 모드매니저와 판이 맞지 않습니다. 모드매니저를 먼저 업데이트해 주십시오.");
+
         plan.push_back({*mod, Version{}});
         for (const auto &id : mod->needs) {
             const auto found = std::ranges::find(state.manifest->mods, id, &ManifestMod::id);
@@ -333,6 +365,7 @@ std::expected<std::vector<Offer>, std::wstring> install_plan(const ListState &st
             pending.push_back(&*found);
         }
     }
+
     std::ranges::reverse(plan); // what is required first
     return plan;
 }
@@ -364,11 +397,13 @@ void on_install(ListState &state) {
     const Row *row = selected(state);
     if (!row)
         return;
+
     auto plan = install_plan(state, row->mod);
     if (!plan) {
         MessageBoxW(state.window, plan.error().c_str(), L"모드 매니저", MB_OK | MB_ICONWARNING);
         return;
     }
+
     std::wstring text = L"다음 모드를 설치합니다.\n\n";
     for (const auto &offer : *plan)
         text += L"• " + offer.mod.name + L" " + version_text(offer.mod.version) + L"\n";
@@ -381,15 +416,19 @@ void on_update(ListState &state) {
     const Row *row = selected(state);
     if (!row || !row->installed)
         return;
+
     auto plan = update_plan(state, *row);
     if (plan.empty()) {
-        MessageBoxW(state.window, L"이 판은 지금 모드매니저와 맞지 않거나, 함께 올려야 할 모드가 릴리스에 없습니다.\n모드매니저를 먼저 업데이트해 주십시오.",
+        MessageBoxW(state.window,
+            L"이 판은 지금 모드매니저와 맞지 않거나, 함께 올려야 할 모드가 릴리스에 없습니다.\n모드매니저를 먼저 업데이트해 주십시오.",
                     L"모드 매니저", MB_OK | MB_ICONWARNING);
         return;
     }
+
     std::wstring text = L"다음 모드를 업데이트합니다.\n\n";
     for (const auto &offer : plan)
-        text += L"• " + offer.mod.name + L" " + version_text(offer.installed) + L" → " + version_text(offer.mod.version) + L"\n";
+        text += L"• " + offer.mod.name + L" " + version_text(offer.installed) + L" → "
+        + version_text(offer.mod.version) + L"\n";
     if (ask_yes(state.window, text + L"\n업데이트할까요?"))
         run_job(state, std::move(plan));
 }
@@ -398,6 +437,7 @@ void on_remove(ListState &state) {
     const Row *row = selected(state);
     if (!row || !row->installed)
         return;
+
     std::wstring dependents;
     for (const auto &other : state.rows)
         if (other.installed && std::ranges::find(other.mod.needs, row->mod.id) != other.mod.needs.end())
@@ -408,6 +448,7 @@ void on_remove(ListState &state) {
     text += L"\n지운 폴더는 scripts\\update\\backup 에 남기고, 이 모드가 바꾼 게임 파일은 다음 게임 시작 때 되돌립니다.\n잠시 끄기만 하려면 게임 안 「모드」 설정 탭을 쓰십시오. 지울까요?";
     if (!ask_yes(state.window, text))
         return;
+
     if (auto removed = remove_mod(state.game, row->mod.id, row->installed->version); !removed)
         MessageBoxW(state.window, removed.error().c_str(), L"모드 매니저", MB_OK | MB_ICONWARNING);
     fill_rows(state);
@@ -437,6 +478,7 @@ void select_save(ListState &s) {
             SendMessageW(s.slot, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(slot_label(slot).c_str()));
         SendMessageW(s.slot, CB_SETCURSEL, row->slot.number - 1, 0);
     }
+
     InvalidateRect(s.window, nullptr, FALSE);
 }
 
@@ -448,6 +490,7 @@ void switch_page(ListState &s, int page) {
     for (int id : {id_manual, id_auto, id_archive, id_rows, id_transfer})
         ShowWindow(GetDlgItem(s.window, id), page ? SW_SHOW : SW_HIDE);
     SetWindowTextW(s.manage, page == 0 ? L"저장 자료 관리" : page == 3 ? L"수동 저장 보기" : L"보관함 열기");
+
     if (page) {
         SetWindowTextW(s.transfer, page == 3 ? L"선택한 칸에 복원" : L"보관함으로 이동");
         SendMessageW(s.saves, LB_RESETCONTENT, 0, 0);
@@ -458,6 +501,7 @@ void switch_page(ListState &s, int page) {
             SendMessageW(s.saves, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(row.officer.c_str()));
         SendMessageW(s.saves, LB_SETCURSEL, 0, 0);
     }
+
     select_save(s);
     RedrawWindow(s.window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
@@ -466,34 +510,42 @@ void transfer_save(ListState &s) {
     const auto *row = chosen_save(s);
     if (!row)
         return;
+
     const bool restoring = s.page == 3;
     auto target = row->slot;
     std::string digest;
     std::wstring prompt = row->officer + L"  ·  " + row->scenario + L"  ·  " + row->date + L"\n\n";
+
     if (restoring) {
         target.number = 1 + static_cast<int>(SendMessageW(s.slot, CB_GETCURSEL, 0, 0));
         if (!target.number)
             return;
+
         auto current = vault::target_digest(s.paths, target);
         if (!current) {
             MessageBoxW(s.window, current.error().c_str(), L"저장 복원", MB_ICONWARNING);
             return;
         }
+
         digest = *current;
         if (!digest.empty())
             prompt += L"이 칸의 기존 자료를 먼저 보관한 뒤 교체합니다.\n";
         prompt += slot_label(target) + L"번에 복원할까요? 보관본은 유지됩니다.";
     } else {
-        prompt += slot_label(target) + L"번의 원본과 부가 파일을 압축해 아래에 보관합니다.\n" + s.paths.archive.wstring() +
+        prompt += slot_label(target) + L"번의 원본과 부가 파일을 압축해 아래에 보관합니다.\n"
+            + s.paths.archive.wstring() +
                   L"\n\n검증이 끝나면 게임 저장 폴더에서 해당 파일을 제거합니다.\n스팀 동기화 시 클라우드에서도 삭제될 수 "
                   L"있습니다. 이동할까요?";
     }
+
     if (MessageBoxW(s.window, prompt.c_str(), L"저장 자료 관리", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) != IDYES)
         return;
+
     if (is_game_running({})) {
         MessageBoxW(s.window, L"게임을 종료한 뒤 다시 시도하세요.", L"저장 자료 관리", MB_ICONWARNING);
         return;
     }
+
     auto result = restoring ? vault::restore(s.paths, *row, target.number, digest) : vault::store(s.paths, *row);
     switch_page(s, s.page);
     if (!result)
@@ -501,7 +553,9 @@ void transfer_save(ListState &s) {
     else if (restoring)
         MessageBoxW(s.window, (slot_label(target) + L"번에 복원했습니다.").c_str(), L"저장 자료 관리", MB_OK);
 }
-constexpr COLORREF ink = RGB(246, 246, 248), soft = RGB(202, 202, 209), lime = RGB(184, 237, 108), gold = RGB(255, 220, 85),
+
+constexpr COLORREF ink = RGB(246, 246, 248), soft = RGB(202, 202, 209), lime = RGB(184, 237, 108),
+    gold = RGB(255, 220, 85),
                    mint = RGB(83, 212, 197), panel = RGB(62, 62, 65), dark = RGB(37, 37, 40), bar = RGB(41, 41, 44),
                    edge = RGB(24, 24, 26);
 
@@ -550,16 +604,20 @@ void draw_control(const ListState &s, const DRAWITEMSTRUCT &d) {
                 id == id_close ? 20 : 14, true, true);
         if (d.itemState & ODS_FOCUS)
             DrawFocusRect(dc, &d.rcItem);
+
         return;
     }
+
     if (d.itemID == UINT(-1))
         return;
+
     bool highlight = d.itemState & ODS_SELECTED;
     box(dc, 0, y, w, h, highlight ? RGB(65, 79, 90) : d.itemID % 2 ? RGB(56, 56, 59) : panel);
     if (highlight) {
         SetDCBrushColor(dc, RGB(122, 204, 255));
         FrameRect(dc, &d.rcItem, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     }
+
     if (d.CtlID == id_rows) {
         auto &r = s.files.rows[d.itemID];
         caption(dc, 10, y, 90, h, slot_label(r.slot), RGB(150, 212, 255), 12);
@@ -572,6 +630,7 @@ void draw_control(const ListState &s, const DRAWITEMSTRUCT &d) {
         caption(dc, 20, y, 205, h, r.mod.name, ink, 15, highlight);
         caption(dc, 232, y, 138, h, r.installed ? version_text(r.installed->version) : L"—");
         caption(dc, 380, y, 105, h, version_text(r.mod.version));
+
         bool update = r.installed && wants_update(r.mod, *r.installed);
         caption(dc, 495, y, w - 496, h,
                 !r.installed ? L"미설치"
@@ -591,6 +650,7 @@ void paint_manager(const ListState &s, HDC dc) {
     DrawIconEx(dc, 16, 9, icon, 32, 32, 0, nullptr, DI_NORMAL);
     caption(dc, 57, 0, 150, 50, L"모드 매니저", ink, 19, true);
     box(dc, 0, 572, 982, 48, dark);
+
     auto node = [&](int x, int y, int w, int h, COLORREF color, const wchar_t *symbol, const wchar_t *category,
                     const std::wstring &title) {
         box(dc, x + 3, y + 4, w, h, RGB(15, 15, 16));
@@ -603,6 +663,7 @@ void paint_manager(const ListState &s, HDC dc) {
         caption(dc, x + 58, y + 6, w - 66, 18, category, soft, 13);
         caption(dc, x + 58, y + 22, w - 66, 27, title, ink, 19, true);
     };
+
     node(16, 71, 620, 484, saves ? mint : gold, L"≡", L"조회", saves ? L"저장 목록" : L"모드 목록");
     if (!saves)
         caption(dc, 450, 77, 165, 47, std::format(L"전체 모드    {}개", s.rows.size()), soft, 14, false, true);
@@ -611,11 +672,13 @@ void paint_manager(const ListState &s, HDC dc) {
     caption(dc, 239, 130, 145, 35, saves ? L"시나리오" : L"설치된 판", soft, 13);
     caption(dc, 396, 130, 110, 35, saves ? L"저장 날짜" : L"최신 판", soft, 13);
     caption(dc, saves ? 531 : 512, 130, 94, 35, saves ? L"동기화 크기" : L"상태", soft, 13);
+
     auto field = [&](int y, const wchar_t *label, const std::wstring &v) {
         caption(dc, 671, y, 98, 28, label, soft);
         box(dc, 772, y, 176, 28, dark);
         caption(dc, 782, y, 161, 28, v);
     };
+
     auto mod = selected(s);
     auto file = chosen_save(s);
     node(654, 71, 311, 236, lime, saves ? L"▣" : L"ϟ", saves ? L"선택한 저장" : L"선택한 모드",
@@ -629,6 +692,7 @@ void paint_manager(const ListState &s, HDC dc) {
                 field(181, L"저장 종류", slot_label(file->slot));
             caption(dc, 671, 211, 280, 33, std::format(L"원본 1개  ·  부가 파일 {}개", file->companions), soft);
         }
+
         auto info = s.files.error.empty() ? std::format(L"{}개   ·   읽기 실패 {}개    |    보관함   {}",
                                                         s.files.rows.size(), s.files.skipped, s.paths.archive.wstring())
                                           : s.files.error;
@@ -638,12 +702,14 @@ void paint_manager(const ListState &s, HDC dc) {
         field(181, L"최신 판", version_text(mod->mod.version));
         caption(dc, 671, 211, 280, 33, mod->mod.summary, soft, 13);
     }
+
     node(654, 323, 311, 232, RGB(207, 143, 255), L"☷", L"저장 공간", L"스팀 클라우드");
     int percent = s.cloud.readable ? s.cloud.percent() : 0;
     auto color = percent >= 100 ? RGB(255, 140, 125) : percent >= 90 ? gold : mint;
     caption(dc, 671, 392, 280, 24, s.cloud.label(), ink, 13);
     caption(dc, 671, 416, 280, 21, L"로컬 예상 사용량  ·  설정 파일 제외", soft, 12);
     box(dc, 671, 443, 277, 11, dark);
+
     if (s.cloud.readable) {
         box(dc, 671, 443, 277 * std::min(100, percent) / 100, 11, color);
         caption(dc, 671, 458, 279, 35,
@@ -676,8 +742,10 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         SetTextColor(dc, ink);
         SetBkColor(dc, dark);
         SetDCBrushColor(dc, dark);
+
         return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
     }
+
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         auto dc = BeginPaint(window, &ps);
@@ -690,8 +758,10 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         DeleteObject(bitmap);
         DeleteDC(buffer);
         EndPaint(window, &ps);
+
         return 0;
     }
+
     case WM_COMMAND:
         switch (LOWORD(wparam)) {
         case id_minimize:
@@ -718,8 +788,10 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
                 fill_rows(state);
                 refresh_buttons(state);
             }
+
             switch_page(state, state.page);
             return 0;
+
         case id_transfer:
             transfer_save(state);
             return 0;
@@ -739,10 +811,12 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
                             MB_OK | MB_ICONWARNING);
                 return 0;
             }
+
             LOWORD(wparam) == id_install  ? on_install(state)
             : LOWORD(wparam) == id_update ? on_update(state)
                                           : on_remove(state);
             return 0;
+
         case id_report:
             open_report(window);
             return 0;
@@ -754,31 +828,39 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
                 DestroyWindow(window);
             return 0;
         }
+
         break;
+
     case loaded_message:
         state.loaded = true;
         fill_rows(state);
         set_status(state, !state.manifest         ? L"릴리스를 읽지 못했습니다. 인터넷 연결을 확인해 주십시오."
                           : auto_update_running() ? L"자동 업데이트 중입니다. 끝나면 목록이 바뀝니다."
-                                                  : L"릴리스 " + state.release.tag + L" 기준입니다. 모드를 고르십시오.");
+                                                  : L"릴리스 " + state.release.tag
+                                                  + L" 기준입니다. 모드를 고르십시오.");
         refresh_buttons(state);
         return 0;
+
     case auto_done_message:
         if (!state.loaded)
             return 0;
+
         fill_rows(state);
         refresh_buttons(state);
         if (state.manifest && !state.busy)
             set_status(state, L"자동 업데이트가 끝났습니다. 릴리스 " + state.release.tag + L" 기준입니다.");
         return 0;
+
     case done_message: {
         std::unique_ptr<std::wstring> result(reinterpret_cast<std::wstring *>(lparam));
         state.busy = false;
         fill_rows(state);
         refresh_buttons(state);
         set_status(state, *result);
+
         return 0;
     }
+
     case WM_CLOSE:
         if (!state.busy)
             DestroyWindow(window);
@@ -789,8 +871,10 @@ LRESULT CALLBACK list_procedure(HWND window, UINT message, WPARAM wparam, LPARAM
         list_window = nullptr;
         EnableWindow(launcher_window, TRUE);
         SetForegroundWindow(launcher_window);
+
         return 0;
     }
+
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
@@ -806,28 +890,34 @@ void open_list(HWND owner) {
             LoadImageW(window_class.hInstance, MAKEINTRESOURCEW(IDI_MOD_MANAGER), IMAGE_ICON, 32, 32, LR_SHARED));
         window_class.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
         window_class.lpszClassName = list_class;
+
         return RegisterClassExW(&window_class) != 0;
     }();
     if (!registered)
         return;
+
     list_state = std::make_shared<ListState>();
     auto &state = *list_state;
     state.game = game_folder();
     constexpr int width = 982, height = 620;
     RECT owner_rect{};
     GetWindowRect(owner, &owner_rect);
+
     MONITORINFO monitor{sizeof(monitor)};
     GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor);
     auto work = monitor.rcWork;
     auto left = std::max(work.left, std::min(work.right - width, (owner_rect.left + owner_rect.right - width) / 2));
     auto top = std::max(work.top, std::min(work.bottom - height, (owner_rect.top + owner_rect.bottom - height) / 2));
-    state.window = CreateWindowExW(0, list_class, L"모드 매니저", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
+    state.window =
+        CreateWindowExW(0, list_class, L"모드 매니저", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
                                    left, top, width, height, owner, nullptr, self_module(), nullptr);
     if (!state.window)
         return;
+
     auto add_button = [&](const wchar_t *label, int x, int y, int w, int id) {
         return add(state.window, L"BUTTON", label, BS_OWNERDRAW | WS_TABSTOP, x, y, w, 31, id);
     };
+
     add_button(L"모드 관리", 212, 10, 108, id_mods);
     add_button(L"저장 자료", 325, 10, 108, id_saves);
     add_button(L"새로 고침", 438, 10, 102, id_refresh);
@@ -838,6 +928,7 @@ void open_list(HWND owner) {
     add_button(L"수동 저장", 300, 87, 101, id_manual);
     add_button(L"자동 저장", 406, 87, 101, id_auto);
     add_button(L"보관함", 512, 87, 108, id_archive);
+
     auto list_style = LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP;
     state.list = add(state.window, L"LISTBOX", L"", list_style, 17, 165, 618, 388, id_list);
     state.saves = add(state.window, L"LISTBOX", L"", list_style, 17, 165, 618, 388, id_rows);

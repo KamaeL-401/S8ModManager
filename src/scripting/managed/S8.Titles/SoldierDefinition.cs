@@ -11,7 +11,8 @@ public sealed record SoldierOverride(int Id, int? Cost = null, int? Attack = nul
                 row.Cost is < 0 or > 255 || row.Attack is < 1 or > 255 || row.Defense is < 1 or > 255 ||
                 row.Initiative is < 0 or > 255 || row.Damage is < 0 or > 255 || row.Range is < 0 or > 3 ||
                 row.Name != null && !SoldierDefinition.ValidText(row.Name, 6))
-                throw new InvalidDataException("1~20번은 한 번씩만 지정하세요. 병종명 1~6자, 공격·방어 1~255, 편제금·선공·통상공격 0~255, 사거리 1~4칸입니다.");
+                throw new InvalidDataException(
+                    "1~20번은 한 번씩만 지정하세요. 병종명 1~6자, 공격·방어 1~255, 편제금·선공·통상공격 0~255, 사거리 1~4칸입니다.");
     }
 }
 
@@ -23,6 +24,7 @@ public sealed record SoldierDefinition(int Id, int Base, int Cost, int Attack, i
         if (rows.Length is < 6 or > 9)
             throw new InvalidDataException("풍운 병종은 21번부터 6~9개까지 등록할 수 있습니다.");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         for (int i = 0; i < rows.Length; i++)
         {
             var row = rows[i];

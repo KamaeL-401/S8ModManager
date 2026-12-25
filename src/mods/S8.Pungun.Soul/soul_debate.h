@@ -16,12 +16,15 @@ GovernorDecision governor_decision(Debate result, bool original, Draw draw) {
     if (original && result == Debate::unavailable) return GovernorDecision::withdraw;
     return GovernorDecision::proceed;
 }
+
 // 야간 도시와 같은 순서. 닫기 등 다른 응답으로는 강행하지 않는다.
 enum class Advice : int { result = 0, yes = 1, no = 2 };
+
 struct Response {
     Debate debate;
     Override choice;
 };
+
 template<class Play>
 Response hear_advice(Advice answer, bool command, Play play) {
     if (command && answer == Advice::result)
@@ -29,9 +32,11 @@ Response hear_advice(Advice answer, bool command, Play play) {
     if (answer == Advice::no) return {play(), Override::none};
     return {Debate::accepted, Override::none};
 }
+
 inline std::uint8_t force_cost(int opposed, int present, Debate result) {
     return static_cast<std::uint8_t>(1 + (opposed * 2 > present) + (result == Debate::lost));
 }
+
 inline bool withdrawn(Debate result, Override choice = Override::none) {
     return choice == Override::none &&
         (result == Debate::accepted || result == Debate::lost || result == Debate::draw || result == Debate::blocked);
@@ -45,6 +50,7 @@ struct DebateResult {
     std::uint16_t flags{};
     std::int32_t extra{};
 };
+
 struct DebateSetup {
     DebateResult* result;
     std::uintptr_t hero, governor;
@@ -54,6 +60,7 @@ struct DebateSetup {
     std::uint32_t options = 0x10101;
     std::uint8_t reserved[16]{};
 };
+
 static_assert(offsetof(DebateResult,winner) == 8 && sizeof(DebateResult) == 0x28);
 static_assert(offsetof(DebateSetup,debate) == 0x20 && sizeof(DebateSetup) == 0x38);
 
@@ -64,12 +71,14 @@ inline bool proceed(Debate result) {
 template<class Engine>
 Debate settle(Engine& engine, std::uintptr_t hero, std::uintptr_t governor) {
     if (!hero || !governor || hero == governor || !engine.ready()) return Debate::unavailable;
+
     DebateResult result{};
     alignas(16) DebateSetup setup{&result, hero, governor, 1, engine.mode(hero, governor)};
     if (setup.mode == 0) engine.prepare(setup);
     engine.play(setup);
     if (result.winner == hero) return Debate::won;
     if (result.winner == governor) return Debate::lost;
+
     return Debate::draw;
 }
 }

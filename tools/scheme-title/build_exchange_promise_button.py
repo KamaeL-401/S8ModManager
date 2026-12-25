@@ -54,6 +54,7 @@ def lz4_stream(src, start, end, out):
         token = src[i]
         i += 1
         n = token >> 4
+
         if n == 15:
             while True:
                 b = src[i]
@@ -61,6 +62,7 @@ def lz4_stream(src, start, end, out):
                 n += b
                 if b != 255:
                     break
+
         out += src[i:i + n]
         i += n
         if i >= end:
@@ -68,6 +70,7 @@ def lz4_stream(src, start, end, out):
         offset = src[i] | (src[i + 1] << 8)
         i += 2
         m = token & 15
+
         if m == 15:
             while True:
                 b = src[i]
@@ -75,6 +78,7 @@ def lz4_stream(src, start, end, out):
                 m += b
                 if b != 255:
                     break
+
         m += 4
         pos = len(out) - offset
         if offset >= m:
@@ -100,10 +104,12 @@ def unpack(mm, rec):
         return bytes(mm[pos:pos + stored])
     out = bytearray()
     end = at + size
+
     while pos < end and len(out) < unpacked:
         length, = struct.unpack_from("<H", mm, pos)
         lz4_stream(mm, pos + 10, pos + 10 + length, out)
         pos += 10 + length
+
     return bytes(out)
 
 
@@ -121,16 +127,20 @@ def read_pack(spec):
         if recs[index][4] != key:
             raise SystemExit(f"{file} 의 {index}번 기록 열쇠가 다르다: {recs[index][4]:#x} != {key:#x}")
         texture, table = unpack(mm, recs[index]), unpack(mm, recs[index + 1])
+
     width, height = 1 << (texture[38] & 15), 1 << (texture[38] >> 4)
     picture = Image.open(BytesIO(dds(width, height, texture[56:]))).convert("RGBA")
     sprites = []
+
     for j in range(struct.unpack_from("<I", table, 0)[0]):
         entry = table[4 + j * 104:4 + (j + 1) * 104]
         name = entry[:64].split(b"\0")[0].decode()
         _, u0, v0, u1, _, _, _, _, v1, _ = struct.unpack_from("<i9f", entry, 64)
+
         # 값 순서: 왼위(u,v) 오른위(u,v) 왼아래(u,v) 오른아래(u,v) -> 위에서 u1 은 오른위 u, v1 은 왼아래 v
         sprites.append(dict(name=name, uv=[u0, v0, u1, v1], rect=[round(u0 * width), round(v0 * height),
                                                                     round(u1 * width), round(v1 * height)]))
+
     return picture, bytes(texture[:56]), sprites
 
 
@@ -140,10 +150,12 @@ def load_font():
     record = archive.index(bytes.fromhex("be41518e")) - 36
     font = bytearray()
     cursor = record + 56
+
     while len(font) < struct.unpack_from("<Q", archive, record + 24)[0]:
         length = struct.unpack_from("<H", archive, cursor)[0]
         font.extend(lz4.block.decompress(archive[cursor + 10:cursor + 10 + length], uncompressed_size=16384))
         cursor += 10 + length
+
     return font
 
 
@@ -151,6 +163,7 @@ def font_word(font, text):
     """게임 글꼴 글자 마스크(64 높이 칸, 가로 이어 붙임)."""
     table, payload = struct.unpack_from("<I", font, 36)[0], struct.unpack_from("<I", font, 20)[0]
     canvas, x = Image.new("L", (64 * len(text), 64), 0), 0
+
     for char in text:
         index = struct.unpack_from("<H", font, table + 2 * ord(char))[0]
         width, height, _, _, advance, _, _, _, offset = struct.unpack_from("<8BI", font, table + 131072 + 12 * index)
@@ -158,6 +171,7 @@ def font_word(font, text):
         pixels = np.stack((raw >> 4, raw & 15), axis=1).ravel()[:width * height]
         canvas.paste(Image.fromarray(pixels.reshape(height, width) * 17), (x, 0))
         x += advance
+
     return canvas.crop((0, 0, x, 64))
 
 
@@ -173,6 +187,7 @@ def fit(mask, box):
     canvas = Image.new("L", (344, 120), 0)
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     canvas.paste(piece, (round(cx - piece.width / 2), round(cy - piece.height / 2)))
+
     return canvas
 
 
@@ -186,6 +201,7 @@ def scroll_icon(box):
     d = ImageDraw.Draw(s)
     r = lambda x0, y0, x1, y1, rad, fill: d.rounded_rectangle(
         [x0 * unit, y0 * unit, x1 * unit, y1 * unit], rad * unit, fill=fill)
+
     # 원본 아이콘처럼 속이 찬 실루엣. 크기는 ICON_SCALE 로 원본 아이콘 면적(4K 2800~3200 화소)에 맞춘다.
     r(6, 3, 94, 19, 8, 255)
     r(6, 81, 94, 97, 8, 255)
@@ -196,6 +212,7 @@ def scroll_icon(box):
     d.ellipse([(62 - 5) * unit, (60 - 5) * unit, (62 + 5) * unit, (60 + 5) * unit], fill=255)
     cx, cy, half = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, (box[2] - box[0]) * ICON_SCALE / 2
     box = (cx - half, cy - half, cx + half, cy + half)
+
     return fit(s, box)
 
 
@@ -208,13 +225,16 @@ def estimate_kernel(core, premult):
     ys, xs = np.nonzero(outside)
     size = 2 * KERNEL + 1
     design = np.empty((len(ys), size * size), np.float32)
+
     for dy in range(size):
         for dx in range(size):
             design[:, dy * size + dx] = pad[ys + 2 * KERNEL - dy, xs + 2 * KERNEL - dx]
+
     gram = design.T @ design + 2.0 * np.eye(size * size, dtype=np.float32)
     kernels = []
     for channel in premult:
         kernels.append(np.linalg.solve(gram, design.T @ channel[ys, xs]).reshape(size, size))
+
     return np.stack(kernels)
 
 
@@ -225,6 +245,7 @@ def convolve(mask, kernel):
     pad_w, pad_h = w + size, h + size
     full = np.fft.irfft2(np.fft.rfft2(mask, (pad_h, pad_w)) * np.fft.rfft2(kernel, (pad_h, pad_w)), (pad_h, pad_w))
     half = size // 2
+
     return full[half:half + h, half:half + w]
 
 
@@ -232,14 +253,17 @@ def grain_of(piece, core, region):
     """몸통 안 가로줄 평균색과 거칠기(휘도 표준편차)."""
     rows = np.zeros((piece.shape[0], 3), np.float32)
     have = np.zeros(piece.shape[0], bool)
+
     for y in range(piece.shape[0]):
         sel = core[y] & region[y]
         if sel.sum() > 3:
             rows[y], have[y] = piece[y][sel][:, :3].mean(0), True
+
     idx = np.nonzero(have)[0]
     for c in range(3):
         rows[:, c] = np.interp(np.arange(piece.shape[0]), idx, rows[idx, c])
     resid = (piece[..., :3] - rows[:, None, :])[core & region]
+
     return rows, float(resid.std())
 
 
@@ -255,16 +279,19 @@ def restyle(reference, new_mask, seed):
     icon_region = np.broadcast_to(columns < 136, core.shape)
     rng = np.random.default_rng(seed)
     fill = np.zeros(core.shape + (3,), np.float32)
+
     for region in (icon_region, ~icon_region):
         rows, sigma = grain_of(piece, core, region)
         noise = np.asarray(Image.fromarray((rng.standard_normal(core.shape) * 40 + 128).clip(0, 255).astype(np.uint8))
                            .filter(ImageFilter.GaussianBlur(1.0)), np.float32)
         noise = (noise - noise.mean()) / max(noise.std(), 1e-6) * sigma
         fill = np.where(region[..., None], rows[:, None, :] + noise[..., None], fill)
+
     cover = new_mask[..., None]
     rgb = fill / 255 * cover + halo[:3].transpose(1, 2, 0) * (1 - cover)
     a = new_mask + halo[3] * (1 - new_mask)
     straight = np.where(a[..., None] > 1e-4, rgb / np.maximum(a[..., None], 1e-4), 0)
+
     return Image.fromarray(np.dstack([straight * 255, a * 255]).round().clip(0, 255).astype(np.uint8), "RGBA")
 
 
@@ -274,6 +301,7 @@ def raw_g1t(picture, header):
     h = bytearray(header)
     h[37:39] = bytes((1, (picture.height.bit_length() - 1) * 16 + picture.width.bit_length() - 1))
     h[8:12] = (56 + len(pixels)).to_bytes(4, "little")
+
     return bytes(h) + pixels
 
 
@@ -285,6 +313,7 @@ def power_canvas(picture):
         h *= 2
     canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     canvas.paste(picture, (0, 0))
+
     return canvas
 
 
@@ -293,22 +322,27 @@ def main():
     original.mkdir(parents=True, exist_ok=True)
     promise.mkdir(parents=True, exist_ok=True)
     layout, packs = {}, {}
+
     for spec in PACKS:
         label, pack, file, _, first, key = spec
         picture, header, sprites = read_pack(spec)
         packs[label] = (picture, header, sprites)
+
         for number, sprite in enumerate(sprites):
             x0, y0, x1, y1 = sprite["rect"]
             sprite["number"] = first + number
             picture.crop((x0, y0, x1, y1)).save(original / f"{first + number:04X}_{sprite['name']}_{label}.png")
+
         layout[label] = dict(texture=pack, file=f"0002/{file}.fdata", key=f"{key:#x}", size=list(picture.size),
                              sprites=sprites)
         picture.save(original / f"_texture_{label}.png")
+
     (original / "layout.json").write_text(json.dumps(layout, ensure_ascii=False, indent=1), encoding="utf8")
 
     font = load_font()
     word = font_word(font, "약속")
     built = {}
+
     for label in ("4k", "2k"):
         picture, header, sprites = packs[label]
         refs = [s for s in sprites if s["name"].startswith(REFERENCE)]
@@ -316,6 +350,7 @@ def main():
             ref_pieces = [picture.crop(tuple(s["rect"])) for s in refs]
             icon_box, text_box = (43, 19, 116, 92), (157, 22, 289, 90)
             icon, text = scroll_icon(icon_box), fit(word, text_box)
+
             # 원본 단추 글자 획 굵기(4K 기준 3.4~4.3 화소)에 맞춘다. 불리지 않고 가장자리만 또렷하게 한다(12-06 사용자 지적: 굵음).
             text = text.point(lambda v: min(255, max(0, round((v - TEXT_CUT) * 255 / 110))))
             mask = np.maximum(np.asarray(icon, np.float32), np.asarray(text, np.float32)) / 255
@@ -323,6 +358,7 @@ def main():
             built["4k"] = made
         else:
             made = [p.resize((p.width // 2, p.height // 2), Image.Resampling.LANCZOS) for p in built["4k"]]
+
         built[label] = made
         records_out = []
         for state, picture_out in enumerate(made):
@@ -333,7 +369,9 @@ def main():
             (promise / f"{name}-raw.g1t").write_bytes(raw_g1t(sheet, header))
             records_out.append(dict(name=f"{NEW_NAME}{state}", piece=list(picture_out.size), texture=list(sheet.size),
                                     uv=[0, 0, picture_out.width / sheet.width, picture_out.height / sheet.height]))
+
         layout[f"promise_{label}"] = records_out
+
     (promise / "layout.json").write_text(json.dumps({k: v for k, v in layout.items() if k.startswith("promise")},
                                                     ensure_ascii=False, indent=1), encoding="utf8")
 
@@ -342,6 +380,7 @@ def main():
     for state in range(STATES):
         panel.alpha_composite(ref_pieces[state], (0, state * 120))
         panel.alpha_composite(built["4k"][state], (344, state * 120))
+
     panel.save(out_dir / "compare.png")
 
 

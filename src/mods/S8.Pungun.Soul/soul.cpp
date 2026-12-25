@@ -39,10 +39,12 @@ struct Draft {
     std::int8_t good;
     std::uint8_t secondary;
 };
+
 // 장수 번호 순서. 0번은 빈 칸이고 1~1000 만 있다. 추가 장수는 명부에서 읽어 저장 자료에 덧붙인다.
 constexpr Draft drafts[] = {
 #include "soul.inc"
 };
+
 constexpr unsigned OFFICER_COUNT = static_cast<unsigned>(std::size(drafts)) - 1;
 static_assert(sizeof(Draft) == 3 && OFFICER_COUNT == 1000);
 
@@ -75,6 +77,7 @@ soul::Reaction reaction_for(unsigned a, unsigned b) {
     const auto found = reactions.find(pair_key(a, b));
     const auto result = found == reactions.end() ? soul::Reaction{} : found->second;
     ReleaseSRWLockShared(&reaction_lock);
+
     return result;
 }
 
@@ -85,11 +88,13 @@ extern "C" __declspec(dllexport) void SoulReactionV1(std::uint16_t a, std::uint1
 bool profile(unsigned id, Draft& value) {
     if (!id || id >= UINT16_MAX)
         return false;
+
     AcquireSRWLockShared(&profile_lock);
     const bool found = has_session ? profiles[id].dream != 255 : id <= OFFICER_COUNT;
     if (found)
         value = has_session ? profiles[id] : drafts[id];
     ReleaseSRWLockShared(&profile_lock);
+
     return found;
 }
 
@@ -111,23 +116,29 @@ extern "C" __declspec(dllexport) int SoulReplaceV1(const std::uint8_t* data, uns
         AcquireSRWLockExclusive(&profile_lock);
         has_session = false;
         ReleaseSRWLockExclusive(&profile_lock);
+
         return 1;
     }
+
     if (!data || bytes < base || (bytes - base) % 5)
         return 0;
+
     unsigned last = OFFICER_COUNT;
     for (unsigned i = 0; i < bytes; i += 3) {
         if (i >= base) {
             const unsigned id = data[i] | (data[i + 1] << 8);
             if (id <= last || id == UINT16_MAX)
                 return 0;
+
             last = id;
             i += 2;
         }
+
         if (data[i] >= soul::DREAM_COUNT || data[i + 2] >= soul::DREAM_COUNT ||
             std::abs(static_cast<int>(static_cast<std::int8_t>(data[i + 1]))) > 100)
             return 0;
     }
+
     AcquireSRWLockExclusive(&profile_lock);
     std::memcpy(profiles.data() + 1, data, base);
     std::fill(profiles.begin() + OFFICER_COUNT + 1, profiles.end(), Draft{255, 0, 0});
@@ -135,6 +146,7 @@ extern "C" __declspec(dllexport) int SoulReplaceV1(const std::uint8_t* data, uns
         std::memcpy(&profiles[data[i] | (data[i + 1] << 8)], data + i + 2, sizeof(Draft));
     has_session = true;
     ReleaseSRWLockExclusive(&profile_lock);
+
     return 1;
 }
 
@@ -167,14 +179,19 @@ bool load(std::uintptr_t person, soul::Officer& out) {
     Draft current{};
     if (!profile(id, current))
         return false;
-    out = {current.dream, current.good, read<std::uint8_t>(person + 0x64), read<std::uint8_t>(person + 0x82),
+
+    out = {
+        current.dream, current.good, read<std::uint8_t>(person + 0x64), read<std::uint8_t>(person + 0x82),
            read<std::uint8_t>(person + 0x83), read<std::uint8_t>(person + 0xa4), read<std::uint16_t>(person + 0x106),
-           read<std::uint16_t>(person + 0x104), read<std::uint16_t>(person + 0x108)};
+           read<std::uint16_t>(person + 0x104), read<std::uint16_t>(person + 0x108)
+    };
+
     // 풍운이 빈 칸에 만든 장수는 성격·물욕이 비어 있을 수 있다. 궁합 계산에서만 중립값을 쓴다.
     if (id > OFFICER_COUNT) {
         if (!out.personality) out.personality = 4;
         if (!out.greed) out.greed = 2;
     }
+
     return soul::valid(out);
 }
 
@@ -194,9 +211,12 @@ bool active_synergy_record(std::uintptr_t record) {
 
 // 배우자, 의형제, 가족, 상생인가.
 bool bonded(std::uintptr_t a, std::uintptr_t b) {
-    const auto kind = reinterpret_cast<std::uint8_t (*)(std::uintptr_t, std::uintptr_t, void*)>(game_base + RELATION_KIND)(a, b, nullptr);
+    const auto kind =
+        reinterpret_cast<std::uint8_t (*)(std::uintptr_t, std::uintptr_t, void*)>(game_base + RELATION_KIND)(a,
+            b, nullptr);
     if (kind == 1 || kind == 2 || family(a, b))
         return true;
+
     const auto record = nature_record(a, b);
     return record && active_synergy_record(record);
 }
@@ -209,6 +229,7 @@ void revenge(Registers& regs) {
             const auto record = nature_record(victim, candidate);
             if (!record)
                 return false;
+
             // 원작의 앞선 상생 검사와 같은 순서로 관계 기록의 유효 여부를 확인한다.
             const auto valid = read<std::uintptr_t>(read<std::uintptr_t>(record) + 0x48);
             return reinterpret_cast<bool (*)(std::uintptr_t)>(valid)(record) && active_synergy_record(record);
@@ -225,6 +246,7 @@ void invitation(Registers& regs) {
     // 일반 등용과 포로 권유의 공통 확률. 원작의 거절 사유 판정 뒤, 확정 여부 계산 전이다.
     Draft value;
     if (original_distance || !regs.rsi || regs.rsi >= 100 || !other_dream(regs.r12, value)) return;
+
     Draft recruiter;
     const int good = other_dream(regs.r14, recruiter) ? recruiter.good : 0;
     const auto applicant = regs.r12;
@@ -249,8 +271,10 @@ void after_damage(Registers& regs) {
         read<std::uintptr_t>(table + 0x30))(unit);
     regs.rax = remaining;
     if (!remaining || table != game_base + 0x2718188) return;
+
     const auto model = read<std::uintptr_t>(unit + 8);
     if (read<unsigned>(model + 0x6c0) & 0x10) return; // 이미 이탈 대기 중
+
     const auto strength = read<std::uintptr_t>(model + 0x18);
     Draft value;
     if (!strength || !other_dream(read<std::uintptr_t>(model + 0x60), value) ||
@@ -258,12 +282,14 @@ void after_damage(Registers& regs) {
     if (!reinterpret_cast<bool (*)(std::uintptr_t)>(game_base + 0x1e3a770)(unit) ||
         reinterpret_cast<bool (*)(std::uintptr_t, bool, bool)>(game_base + 0x1e435b0)(unit, true, false) ||
         reinterpret_cast<bool (*)(std::uintptr_t)>(game_base + 0x1e41b10)(unit)) return;
+
     const auto root = read<std::uintptr_t>(read<std::uintptr_t>(model + 0x10));
     for (auto offset : {0x10, 0x18}) {
         const auto side = read<std::uintptr_t>(root + offset);
         const auto army = side ? read<std::uintptr_t>(side + 0x20) : 0;
         if (army && read<std::uintptr_t>(army + 0xa8) == unit) return;
     }
+
     // 병력은 그대로 두고 원작 이탈 처리로 보낸다. 상대 없이 유형 5로 처리해 포박 추첨을 피한다.
     regs.r15 = 0;
     regs.r13 = 10; // 0x1e42c67 분기표의 기본값
@@ -276,9 +302,11 @@ void adjust(Registers& regs) {
         const unsigned first = read<std::uint16_t>(regs.rdi + 8), second = read<std::uint16_t>(regs.rbx + 8);
         if (!first || !second || first == second)
             return;
+
         const int before = static_cast<int>(regs.rax & 0xff);
         const int base = load(regs.rdi, a) && load(regs.rbx, b) ? soul::adjusted_distance(before, a, b) : before;
         const int after = soul::remembered_distance(before, base, reaction_for(first, second).trust);
+
         // 맺어진 사이는 영혼이 달라도 원작보다 멀어지지 않는다.
         if (after <= before || !bonded(regs.rdi, regs.rbx))
             regs.rax = static_cast<std::uint64_t>(after);
@@ -306,6 +334,7 @@ extern "C" __declspec(dllexport) int SoulHonorV1(unsigned id) {
 bool self_test() {
     if (GetFileAttributesW((folder + L"selftest").c_str()) == INVALID_FILE_ATTRIBUTES)
         return false;
+
     std::uintptr_t person = 0;
     for (unsigned i = 0; i < 600 && !(officer_ready(521, person) && officer_ready(952, person)); ++i)
         Sleep(500);
@@ -313,14 +342,18 @@ bool self_test() {
     FILE* file = nullptr;
     if (_wfopen_s(&file, (folder + L"selftest.csv").c_str(), L"w") || !file)
         return false;
-    std::fputs("a,b,sang_a,sang_b,result,per_a,per_b,greed_a,greed_b,hob_a,hob_b,val_a,val_b,m_a,m_b,c_a,c_b,i_a,i_b\n", file);
+
+    std::fputs("a,b,sang_a,sang_b,result,per_a,per_b,greed_a,greed_b,hob_a,hob_b,val_a,val_b,m_a,m_b,c_a,c_b,i_a,i_b\n",
+        file);
     const auto distance = reinterpret_cast<std::uint8_t (*)(std::uintptr_t, std::uintptr_t)>(game_base + DISTANCE);
     constexpr unsigned lords[]{521, 952, 553, 736, 35, 1};
+
     for (const unsigned lord : lords) {
         for (unsigned id = 1; id <= OFFICER_COUNT; ++id) {
             std::uintptr_t a = 0, b = 0;
             if (!officer_ready(lord, a) || !officer_ready(id, b))
                 continue;
+
             std::fprintf(file, "%u,%u,%u,%u,%u", lord, id, read<std::uint8_t>(a + 0x5d), read<std::uint8_t>(b + 0x5d),
                          distance(a, b));
             for (const unsigned at : {0x64u, 0x82u, 0x83u, 0xa4u})
@@ -330,6 +363,7 @@ bool self_test() {
             std::fputc('\n', file);
         }
     }
+
     std::fclose(file);
     return true;
 }
@@ -347,17 +381,23 @@ extern "C" __declspec(dllexport) int SoulResignV1(unsigned id, unsigned force, u
     std::uintptr_t actor;
     Draft value;
     if (!game_base || original_distance || !id || id > OFFICER_COUNT || !officer_ready(id,actor) ||
-        !other_dream(actor,value) || std::memcmp(reinterpret_cast<const void*>(game_base+0x17551d0),entry,sizeof(entry))) return 0;
+        !other_dream(actor,value) ||
+        std::memcmp(reinterpret_cast<const void*>(game_base+0x17551d0),entry,sizeof(entry))) return 0;
+
     const auto root=read<std::uintptr_t>(game_base+CITY_WORLD_POINTER_RVA);
     if (!read<std::uintptr_t>(root+0xe0)) return 0;
+
     const auto faction=read<std::uintptr_t>(actor+0x18);
     if (!faction || read<std::uint8_t>(faction+8)!=force || !read<std::uintptr_t>(actor+0x20)) return 0;
+
     const auto lord=read<std::uintptr_t>(faction+0xc0);
     const auto role=reinterpret_cast<std::uint8_t (*)(std::uintptr_t)>(game_base+0x17126c0);
     if (!lord || lord==actor || role(actor)!=7 || bonded(actor,lord)) return 0;
+
     const int chance=soul::resignation_chance(read<std::uint8_t>(actor+0xec),value.dream,
         {read<std::uint8_t>(actor+0x5e)});
     if (roll>=static_cast<unsigned>(chance) || !marches::CouncilDebate{}.ready()) return 0;
+
     using Resign=void (*)(std::uintptr_t,std::uintptr_t,std::uintptr_t,std::uintptr_t,bool,int,bool,int);
     reinterpret_cast<Resign>(game_base+0x17551d0)(actor,0,0,0,false,0,true,0);
     return role(actor)==10 && !read<std::uintptr_t>(actor+0x18);
@@ -368,20 +408,26 @@ int start_uprising(unsigned hero, unsigned force, unsigned lord, bool player) {
     constexpr unsigned char entry[]{0x48,0x85,0xc9,0x0f,0x84,0xf8,0x17,0,0,0x55,0x41,0x54,0x41,0x55,0x41,0x56};
     if (!game_base || !hero || hero > OFFICER_COUNT ||
         std::memcmp(reinterpret_cast<const void*>(game_base + 0x18bf070), entry, sizeof(entry)) != 0) return 0;
+
     const auto root = read<std::uintptr_t>(game_base + CITY_WORLD_POINTER_RVA);
     const auto protagonist=root ? read<std::uintptr_t>(root + 0xe0) : 0;
     if (!protagonist) return 0;
+
     auto actor=protagonist;
     if (player) {
         if (read<std::uint16_t>(actor + 8)!=hero) return 0;
     } else if (!officer_ready(hero,actor) || actor==protagonist) return 0;
+
     const auto old = read<std::uintptr_t>(actor + 0x18);
     if (!old || read<std::uint8_t>(old + 8) != force) return 0;
+
     const auto ruler = read<std::uintptr_t>(old + 0xc0);
     if (!ruler || ruler == actor || read<std::uint16_t>(ruler + 8) != lord ||
         !read<std::uintptr_t>(actor + 0x20) || !marches::CouncilDebate{}.ready()) return 0;
+
     const auto role = reinterpret_cast<std::uint8_t (*)(std::uintptr_t)>(game_base + 0x17126c0)(actor);
     if (role != 2 && role != 3) return 0;
+
     reinterpret_cast<void (*)(std::uintptr_t)>(game_base + 0x18bf070)(actor);
     return 1;
 }
@@ -399,8 +445,10 @@ extern "C" __declspec(dllexport) unsigned SoulExpectedHeirV1(unsigned lord) {
     std::uintptr_t person;
     if (!succession::ready.load() || !lord || lord > OFFICER_COUNT || !officer_ready(lord, person))
         return 0;
+
     const auto force = read<std::uintptr_t>(person + 0x18);
     if (!force || read<std::uintptr_t>(force + 0xc0) != person) return 0;
+
     const auto next = reinterpret_cast<std::uintptr_t (*)(std::uintptr_t)>(game_base + 0x1775380)(force);
     return next ? read<std::uint16_t>(next + 8) : 0;
 }
@@ -419,15 +467,18 @@ DWORD WINAPI install(void*) {
     const auto game = GetModuleHandleW(L"SAN8RPK.exe");
     if (!game)
         return 0;
+
     game_base = reinterpret_cast<std::uintptr_t>(game);
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(game);
     const auto* pe = reinterpret_cast<const IMAGE_NT_HEADERS*>(game_base + dos->e_lfanew);
     if (pe->OptionalHeader.SizeOfImage != 0x440f000 || pe->FileHeader.TimeDateStamp != 0x69a67ed1)
         return 0;
+
     if (const auto host = GetModuleHandleW(L"xinput1_4.dll")) {
         events::request_screen = std::bit_cast<events::RequestScreen>(GetProcAddress(host, "S8RequestSoulScreenV1"));
         events::contest_allowed = std::bit_cast<events::ContestAllowed>(GetProcAddress(host, "S8SoulContestAllowedV1"));
     }
+
     const std::array sites{
         // 야망은 호출과 바로 뒤의 공통값 읽기를 함께 대체한다.
         ambition::site(0x66c3c1, 0x88, ambition::load<&Registers::rdi, &Registers::rcx, 0>),
@@ -508,23 +559,37 @@ DWORD WINAPI install(void*) {
         Site{0x1860786, {0x4c, 0x8b, 0xc0, 0x48, 0x8b, 0xd3}, visit_reply},
         Site{0x19bc4d0, {0x49, 0x8b, 0x16, 0x49, 0x8b, 0xcf}, council_prepare},
         Site{0x1ca12ac, {0x33, 0xc9, 0x45, 0x33, 0xc9}, council_reply},
-        Site{0x1e5b9f3, {0x33, 0xc9, 0x41, 0xb9, 0x96, 0x00, 0x00, 0x00}, [](Registers& r) { reply(r, r.rbx, r.r15, soul::Mood::enlist); }},
-        Site{0x1e59998, {0x41, 0x0f, 0xb7, 0x56, 0x08}, [](Registers& r) { reply(r, r.r14, r.rbx, soul::Mood::release); }},
-        Site{0x1e5b424, {0x33, 0xc9, 0x41, 0xb9, 0x8c, 0x00, 0x00, 0x00}, [](Registers& r) { reply(r, r.r14, r.r13, soul::Mood::invite); }},
-        Site{0x1e5a080, {0x48, 0x8b, 0xd0, 0x48, 0x8d, 0x7d, 0xc0}, [](Registers& r) { reply(r, r.r13, r.r15, soul::Mood::spare); }},
-        Site{0x1e5a1f0, {0x48, 0x8b, 0xd0, 0x48, 0x8d, 0x7d, 0xc0}, [](Registers& r) { reply(r, r.r13, r.r15, soul::Mood::deny); }},
+        Site{0x1e5b9f3, {0x33, 0xc9, 0x41, 0xb9, 0x96, 0x00, 0x00, 0x00}, [](Registers& r) {
+            reply(r, r.rbx, r.r15, soul::Mood::enlist);
+        }},
+        Site{0x1e59998, {0x41, 0x0f, 0xb7, 0x56, 0x08}, [](Registers& r) {
+            reply(r, r.r14, r.rbx, soul::Mood::release);
+        }},
+        Site{0x1e5b424, {0x33, 0xc9, 0x41, 0xb9, 0x8c, 0x00, 0x00, 0x00}, [](Registers& r) {
+            reply(r, r.r14, r.r13, soul::Mood::invite);
+        }},
+        Site{0x1e5a080, {0x48, 0x8b, 0xd0, 0x48, 0x8d, 0x7d, 0xc0}, [](Registers& r) {
+            reply(r, r.r13, r.r15, soul::Mood::spare);
+        }},
+        Site{0x1e5a1f0, {0x48, 0x8b, 0xd0, 0x48, 0x8d, 0x7d, 0xc0}, [](Registers& r) {
+            reply(r, r.r13, r.r15, soul::Mood::deny);
+        }},
     };
+
     // 게임 코드의 압축이 풀릴 때까지 기다린다.
     for (unsigned i = 0; i < 6000; ++i) {
         if (std::all_of(sites.begin(), sites.end(), [](const Site& site) {
-                return std::memcmp(reinterpret_cast<const void*>(game_base + site.rva), site.code.data(), site.code.size()) == 0 &&
+                return std::memcmp(reinterpret_cast<const void*>(game_base + site.rva), site.code.data(),
+                    site.code.size()) == 0 &&
                        code_unpacked(game_base + site.rva);
             }))
             break;
         Sleep(20);
     }
+
     talk_log = GetFileAttributesW((folder + L"talklog").c_str()) != INVALID_FILE_ATTRIBUTES;
     std::array<MidHook, sites.size()> hooks;
+
     for (std::size_t i = 0; i < sites.size(); ++i) {
         if (!prepare_mid_hook(game_base, sites[i].rva, sites[i].code, sites[i].handler, hooks[i],
                               sites[i].replay, sites[i].branch)) {
@@ -532,16 +597,19 @@ DWORD WINAPI install(void*) {
             return 0;
         }
     }
+
     for (std::size_t i = 0; i < sites.size(); ++i) {
         if (!write_code(hooks[i].site, hooks[i].patch.data(), hooks[i].patch.size())) {
             while (i > 0) {
                 --i;
                 write_code(hooks[i].site, sites[i].code.data(), sites[i].code.size());
             }
+
             OutputDebugStringW(L"[S8.Pungun.Soul] 훅을 쓰지 못해 되돌렸습니다.\n");
             return 0;
         }
     }
+
     constexpr unsigned char select_code[]{0x40,0x55,0x53,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57};
     succession::ready.store(std::memcmp(reinterpret_cast<const void*>(game_base + 0x1775380),
                                         select_code, sizeof(select_code)) == 0);
@@ -550,6 +618,7 @@ DWORD WINAPI install(void*) {
     if (self_test())
         talk_self_test();
     compare();
+
     return 0;
 }
 } // namespace
@@ -560,10 +629,13 @@ BOOL WINAPI DllMain(HMODULE module, DWORD reason, void*) {
         GetModuleFileNameW(module, path, MAX_PATH);
         folder = path;
         folder.resize(folder.find_last_of(L'\\') + 1);
+
         const HANDLE thread = CreateThread(nullptr, 0, install, nullptr, 0, nullptr);
         if (!thread)
             return FALSE;
+
         CloseHandle(thread);
     }
+
     return TRUE;
 }

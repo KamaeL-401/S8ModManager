@@ -7,6 +7,7 @@ public sealed class DispatchProbe : IScriptModule
 {
     private string log = "";
     private string id = "";
+
     public void Initialize(ModContext context)
     {
         log = Path.Combine(context.GameDirectory, "order.txt");
@@ -33,14 +34,17 @@ internal static unsafe class DispatchChecks
         string input = Path.Combine(scripts.FullName, "B", "test.lua");
         string marker = Path.Combine(scripts.FullName, "developer_mode");
         File.WriteAllText(marker, "");
+
         var register = (delegate* unmanaged[Cdecl]<char*, char*, char*, char*, char*, int>)&Entry.Register;
         var send = (delegate* unmanaged[Cdecl]<NativeApi*, int, int, int, int, int>)&Entry.Dispatch;
         var api = new NativeApi { Version = NativeContract.Version, Size = (uint)sizeof(NativeApi),
             Connection = new EngineConnection { Status = ConnectionStatus.Ready } };
+
         foreach (string name in new[] { "A", "B" })
         {
             var mod = scripts.CreateSubdirectory(name);
             if (name == "B") File.WriteAllText(input, "-- first");
+
             fixed (char* id = name, folder = mod.FullName, root = game.FullName,
                    assembly = typeof(DispatchProbe).Assembly.Location, type = nameof(DispatchProbe))
             {
@@ -49,6 +53,7 @@ internal static unsafe class DispatchChecks
                     throw new InvalidOperationException("시험 모드 등록 실패");
             }
         }
+
         File.SetLastWriteTimeUtc(input, DateTime.UtcNow.AddMinutes(1));
         Thread.Sleep(1100);
         if (send(&api, 0, (int)ScriptEvent.Select, 7, 42) != 0 || File.ReadAllText(log) != "+A+B-B+B>A")
@@ -59,6 +64,7 @@ internal static unsafe class DispatchChecks
         handlers += n => sequence = sequence * 10 + n;
         Action notify = () => sequence *= 10;
         notify += () => sequence++;
+
         for (int pass = 0; pass < 2; pass++)
         {
             long start = GC.GetAllocatedBytesForCurrentThread();
@@ -66,14 +72,17 @@ internal static unsafe class DispatchChecks
             {
                 if (send(&api, 0, (int)ScriptEvent.Select, 0, 0) != 0)
                     throw new InvalidOperationException("사건 전달 실패");
+
                 ModDispatch.Raise(handlers, 3, "값");
                 ModDispatch.Raise(notify, "알림");
                 if (sequence != 331) throw new InvalidOperationException("처리기 순서 오류");
             }
+
             long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
             Console.WriteLine($"전달 1만 회와 알림 2만 회 할당 {bytes}바이트");
             if (pass == 1 && bytes > 4096) throw new InvalidOperationException("반복 전달 중 할당 증가");
         }
+
         File.Delete(marker);
         File.SetLastWriteTimeUtc(input, DateTime.UtcNow.AddMinutes(2));
         Thread.Sleep(1100);
@@ -88,6 +97,7 @@ internal static unsafe class DispatchChecks
                 {
                     string name = $"Extra{count}";
                     var mod = scripts.CreateSubdirectory(name);
+
                     fixed (char* id = name, folder = mod.FullName, root = game.FullName,
                            assembly = typeof(DispatchProbe).Assembly.Location, type = nameof(DispatchProbe))
                     {
@@ -96,6 +106,7 @@ internal static unsafe class DispatchChecks
                             throw new InvalidOperationException("추가 모드 등록 실패");
                     }
                 }
+
                 if (count is not (2 or 16))
                     continue;
                 for (int round = 0; round < 6; ++round)
@@ -116,6 +127,7 @@ internal static unsafe class DispatchChecks
         if (send(&api, 0, (int)ScriptEvent.Select, 7, 42) != 0 ||
             File.ReadAllText(log) != beforeEnable + "-B+B>A")
             throw new InvalidOperationException("개발 모드 재활성화 시 변경 반영 순서 오류");
+
         Console.WriteLine("개발 모드 전환 및 스크립트 변경 반영 순서 확인");
         game.Delete(recursive: true);
         return 0;

@@ -93,6 +93,7 @@ public sealed class CouncilStrategyComponent : Component,
                     Result = proposal.Result
                 });
         }
+
         GameObject.World.DomesticActivityCompleted += OnActivityCompleted;
         Persist();
     }
@@ -135,6 +136,7 @@ public sealed class CouncilStrategyComponent : Component,
         var world = GameObject.World!;
         if (approvingOfficerId != null && world.GetPlayer().Character.GetComponent<OfficerComponent>()!.Id != officerId)
             throw new InvalidOperationException("Only the current protagonist can use a player privilege.");
+
         var officer = world.GetOfficer(officerId).GetComponent<OfficerAffiliationComponent>()!.Read();
         if (officer.CityId is not { } source || officer.ForceId is not { } force)
             throw new InvalidOperationException("The proposer must belong to a faction and city.");
@@ -151,6 +153,7 @@ public sealed class CouncilStrategyComponent : Component,
             OfficerId = officerId, SourceCityId = source, TargetCityId = targetCityId,
             ForceId = force, Date = current
         };
+
         if (approvingOfficerId is { } approver)
         {
             if (evaluations.GetValueOrDefault(source) == current ||
@@ -162,10 +165,12 @@ public sealed class CouncilStrategyComponent : Component,
             proposal.Status = ProposalStatus.Submitted;
             evaluations[source] = current;
         }
+
         submissions[officerId] = current;
         proposals.Add(proposal);
         Persist();
         ProposalChanged?.Invoke(proposal);
+
         return proposal;
     }
 
@@ -205,6 +210,7 @@ public sealed class CouncilStrategyComponent : Component,
     {
         date = council.Date;
         RefreshResults();
+
         // 실제로 들어간 평정마다 알린다: hid.dll 의 「매월 평정」이면 달마다 온다.
         QuarterlyCouncil?.Invoke(council.Date);
         Persist();
@@ -242,6 +248,7 @@ public sealed class CouncilStrategyComponent : Component,
                 Persist();
                 return;
             }
+
             order = entry.Order;
         }
         else
@@ -268,6 +275,7 @@ public sealed class CouncilStrategyComponent : Component,
             SourceCityId = cityId, TargetCityId = target.Target.GetComponent<CityComponent>()!.Id,
             ForceId = force, Date = current
         };
+
         proposals.Add(proposal);
         Submit(proposal, city);
         Persist();
@@ -306,6 +314,7 @@ public sealed class CouncilStrategyComponent : Component,
             changed = true;
             ProposalChanged?.Invoke(proposal);
         }
+
         if (changed)
             Persist();
     }

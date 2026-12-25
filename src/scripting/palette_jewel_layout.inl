@@ -1,5 +1,6 @@
 // 원작 035_01_02_81~91 중심점과 선분. SAM8REPKCheat/src/domain/jewel_layout.h 기준, 한 변 1080.
 struct GemPoint { int id, branch; float x, y; int icon; };
+
 constexpr GemPoint gem_points[]{
   {2, 0, 440, 540, 1},
   {3, 0, 340, 540, 0},
@@ -187,7 +188,9 @@ constexpr GemPoint gem_points[]{
   {190, 10, 540, 740, 4},
   {191, 10, 740, 540, 4},
 };
+
 struct GemEdge { int branch; float ax, ay, bx, by; };
+
 constexpr GemEdge gem_edges[]{
   {0, 540, 540, 440, 540},
   {0, 440, 540, 340, 540},

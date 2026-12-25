@@ -36,7 +36,8 @@ DEFAULT_PREFIXES = [
 
 
 def mod_json(source: zipfile.ZipFile) -> tuple[str, dict]:
-    names = [n for n in source.namelist() if n.count("/") == 3 and n.startswith("scripts/mods/") and n.endswith("/mod.json")]
+    names = [n for n in source.namelist()
+        if n.count("/") == 3 and n.startswith("scripts/mods/") and n.endswith("/mod.json")]
     if len(names) != 1:
         raise SystemExit(f"mod.json 이 하나가 아닙니다: {names}")
     return names[0].rsplit("/", 1)[0] + "/", json.loads(source.read(names[0]).decode("utf-8-sig"))
@@ -48,6 +49,7 @@ def main() -> None:
     package, data_version, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
     prefixes = sys.argv[4:] or DEFAULT_PREFIXES
     out.mkdir(parents=True, exist_ok=True)
+
     with zipfile.ZipFile(package) as source:
         folder, manifest = mod_json(source)
         data_id = manifest["id"] + "-data"
@@ -57,12 +59,14 @@ def main() -> None:
             raise SystemExit("출력이 입력 묶음과 같습니다. 다른 폴더를 주십시오.")
         is_data = lambda name: name.startswith(folder) and any(name[len(folder):].startswith(p) for p in prefixes)
         moved = 0
+
         with zipfile.ZipFile(code_path, "w") as code, zipfile.ZipFile(data_path, "w") as data:
             for item in source.infolist():
                 target = data if is_data(item.filename) else code
                 moved += target is data and not item.is_dir()
                 with source.open(item) as src, target.open(item, "w") as dst:
                     shutil.copyfileobj(src, dst, 1 << 20)
+
             marker = {
                 "id": data_id,
                 "name": manifest.get("name", manifest["id"]) + " 자료",
@@ -73,6 +77,7 @@ def main() -> None:
             }
             data.writestr(f"scripts/mods/{data_id}/mod.json", json.dumps(marker, ensure_ascii=False, indent=2),
                           zipfile.ZIP_DEFLATED)
+
     if not moved:
         raise SystemExit("자료로 옮긴 파일이 없습니다. 경로 앞부분을 확인하십시오.")
     for path in (code_path, data_path):

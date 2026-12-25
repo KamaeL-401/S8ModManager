@@ -32,6 +32,7 @@ internal static unsafe class PersonalActivityChecks
             new Span<byte>(data, (int)bytes).Clear();
             *(ulong*)data = session;
             *(ushort*)((byte*)data + 8) = 1;
+
             return 0;
         }
 
@@ -41,6 +42,7 @@ internal static unsafe class PersonalActivityChecks
             *(ulong*)data = 0x100000 + target * 0x1000;
             *(ulong*)((byte*)data + 8) = session;
             *(ushort*)((byte*)data + 16) = (ushort)target;
+
             return 1;
         }
 
@@ -64,6 +66,7 @@ internal static unsafe class PersonalActivityChecks
             Connection = new() { Capabilities = NativeCapability.GameData },
             Invoke = &Invoke
         };
+
         nint previous = Native.Enter(&api);
 
         try
@@ -110,6 +113,7 @@ internal static unsafe class PersonalActivityChecks
             MonthChangedInfo? month = null;
             CouncilEnteredInfo? council = null;
             int monthSignals = 0, councilSignals = 0;
+
             // A subscriber that throws is reported; the ones after it still hear the month.
             world.MonthChanged += _ => throw new InvalidOperationException("check: a failing subscriber");
             world.MonthChanged += value => month = value;
@@ -139,7 +143,8 @@ internal static unsafe class PersonalActivityChecks
             Check(counter.Disables == 1 && partnerCounter.Disables == 1 && unrelated.Disables == 1,
                 "Changing save sessions releases activity components");
             Check(!ReferenceEquals(world.GetOfficer(1), officer)
-                && world.GetOfficer(1).GetComponent<Counter>() == null, "Component state does not leak to a new session");
+                && world.GetOfficer(1).GetComponent<Counter>() == null,
+                "Component state does not leak to a new session");
         }
         finally
         {

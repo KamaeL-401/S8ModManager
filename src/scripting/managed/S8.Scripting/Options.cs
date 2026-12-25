@@ -45,10 +45,12 @@ public sealed record ModCatalog(int HostApiVersion, uint GameBuild, IReadOnlyLis
             {
                 int length;
                 fixed (char* data = buffer)
-                    length = checked((int)Native.Call(Operation.ReadModList, data: data, bytes: (uint)(capacity * sizeof(char))));
+                    length = checked((int)Native.Call(Operation.ReadModList, data: data,
+                        bytes: (uint)(capacity * sizeof(char))));
                 if (length <= capacity)
                     return previous != null && buffer.AsSpan(0, length).SequenceEqual(previous)
                         ? previous : new string(buffer, 0, length);
+
                 capacity = length;
             }
             finally
@@ -62,7 +64,8 @@ public sealed record ModCatalog(int HostApiVersion, uint GameBuild, IReadOnlyLis
     public static unsafe void SetEnabled(string id, bool enabled)
     {
         fixed (char* text = id)
-            Native.Call(Operation.SetModEnabled, argument: enabled ? 1 : 0, data: text, bytes: (uint)(id.Length * sizeof(char)));
+            Native.Call(Operation.SetModEnabled, argument: enabled ? 1 : 0, data: text,
+                bytes: (uint)(id.Length * sizeof(char)));
     }
 
     // The ReadModList text: a header line (host API, game build) and one line per mod.
@@ -74,6 +77,7 @@ public sealed record ModCatalog(int HostApiVersion, uint GameBuild, IReadOnlyLis
 
         var header = lines[0].Split('\t');
         var mods = new List<ModInfo>();
+
         foreach (var line in lines.Skip(1))
         {
             var f = line.Split('\t');
@@ -90,6 +94,7 @@ public sealed record ModCatalog(int HostApiVersion, uint GameBuild, IReadOnlyLis
                 f[6], int.Parse(f[7], CultureInfo.InvariantCulture), Hex(f[8]), List(f[9]), List(f[10]),
                 f.Length > 11 ? f[11] : ""));
         }
+
         return new ModCatalog(int.Parse(header[0], CultureInfo.InvariantCulture), Hex(header[1]), mods);
     }
 
@@ -123,6 +128,7 @@ internal static unsafe class OptionsTabNative
                 allocations.Add((nint)choices);
                 for (int c = 0; c < rows[i].Choices.Count; ++c)
                     choices[c] = (char*)Text(rows[i].Choices[c]);
+
                 nativeRows[i] = new NativeOptionRow
                 {
                     Action = rows[i].Action,
@@ -136,7 +142,8 @@ internal static unsafe class OptionsTabNative
 
             fixed (NativeOptionRow* pointer = nativeRows)
             {
-                var tab = new NativeOptionsTab { Owner = owner, Count = rows.Count, Label = (char*)Text(label), Rows = pointer };
+                var tab = new NativeOptionsTab { Owner = owner, Count = rows.Count, Label = (char*)Text(label),
+                    Rows = pointer };
                 Native.Call(Operation.SetOptionsTab, data: &tab, bytes: (uint)sizeof(NativeOptionsTab));
             }
         }

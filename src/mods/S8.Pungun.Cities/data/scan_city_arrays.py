@@ -23,6 +23,7 @@ for names in (("rax", "eax", "ax", "al"), ("rbx", "ebx", "bx", "bl"), ("rcx", "e
               ("rbp", "ebp", "bp", "bpl")):
     for name in names:
         FAMILIES[name] = names[0]
+
 for n in range(8, 16):
     for suffix in ("", "d", "w", "b"):
         FAMILIES[f"r{n}{suffix}"] = f"r{n}"
@@ -50,14 +51,17 @@ def main() -> None:
                 ins = next(cs.disasm(bytes(image[site - back:site - back + 15]), site - back, 1))
             except StopIteration:
                 continue
+
             if ins.address + ins.size > site:
                 start = ins.address
                 break
+
         if start is None:
             continue
         # 경계 명령이 비교하는 값을 만든 명령(lea eax,[reg-1] / movzx)에서 도시 번호 레지스터를 잡는다.
         prior = list(cs.disasm(bytes(image[start - 24:start]), start - 24))
         tainted: set[str] = set()
+
         for ins in reversed(prior):
             if ins.address + ins.size != start and not tainted:
                 pass
@@ -67,7 +71,9 @@ def main() -> None:
                     tainted.add(family(ins.reg_name(src.mem.base)))
                 elif src.type == x86.X86_OP_REG:
                     tainted.add(family(ins.reg_name(src.reg)))
+
                 break
+
         if not tainted:
             continue
         for ins in cs.disasm(bytes(image[start:start + WINDOW * 8]), start):
@@ -83,9 +89,12 @@ def main() -> None:
                     continue
                 key = (op.mem.disp, op.mem.scale, op.size)
                 found[key].append(f"{site:X}:{ins.address:X} {ins.mnemonic} {ins.op_str}")
+
             # 비트 묶음: 도시 번호로 비트를 고르는 명령(65번은 64비트를 넘는다)
-            if ins.mnemonic in ("bt", "bts", "btr", "btc", "shl", "shr", "sar", "rol") and len(ops) == 2                     and ops[1].type == x86.X86_OP_REG and family(ins.reg_name(ops[1].reg)) in tainted:
+            if ins.mnemonic in ("bt", "bts", "btr", "btc", "shl", "shr", "sar",
+                "rol") and len(ops) == 2                     and ops[1].type == x86.X86_OP_REG and family(ins.reg_name(ops[1].reg)) in tainted:
                 found[("bit", ins.mnemonic, 0)].append(f"{site:X}:{ins.address:X} {ins.mnemonic} {ins.op_str}")
+
             # 색 전파: 도시 번호에서 나온 값을 받는 레지스터를 더하고, 덮이면 뺀다.
             if len(ops) == 2 and ops[0].type == x86.X86_OP_REG:
                 dst = family(ins.reg_name(ops[0].reg))
@@ -93,6 +102,7 @@ def main() -> None:
                 from_city = (src.type == x86.X86_OP_REG and family(ins.reg_name(src.reg)) in tainted) or (
                     ins.mnemonic == "lea" and src.type == x86.X86_OP_MEM and src.mem.index == 0 and src.mem.base
                     and family(ins.reg_name(src.mem.base)) in tainted)
+
                 if ins.mnemonic in ("mov", "movzx", "movsxd", "movsx", "lea"):
                     if from_city:
                         tainted.add(dst)
@@ -100,6 +110,7 @@ def main() -> None:
                         tainted.discard(dst)
                 elif ins.mnemonic in ("xor",) and src.type == x86.X86_OP_REG and src.reg == ops[0].reg:
                     tainted.discard(dst)
+
             if ins.mnemonic in ("call",):
                 tainted -= {"rax", "rcx", "rdx", "r8", "r9", "r10", "r11"}
             if not tainted or ins.mnemonic == "ret":

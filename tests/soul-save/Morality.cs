@@ -8,16 +8,21 @@ internal static unsafe partial class Program
         var original = saved;
         var day = new GameDate(192, 4);
         int reads = 0;
+
         var run = new SoulSession(bridge)
         {
             Honor = id =>
             {
                 ++reads;
-                return id switch { 217 => 4, 147 => 5, 959 => 10, 5021 => 11, _ => throw new InvalidOperationException() };
+                return id switch { 217 => 4, 147 => 5, 959 => 10, 5021 => 11,
+                    _ => throw new InvalidOperationException() };
             }
         };
+
         using var old = new MemoryStream();
-        using (var writer = new BinaryWriter(new System.IO.Compression.ZLibStream(old, System.IO.Compression.CompressionLevel.Fastest, true)))
+        using (var writer =
+            new BinaryWriter(new System.IO.Compression.ZLibStream(old,
+                System.IO.Compression.CompressionLevel.Fastest, true)))
         {
             writer.Write((byte)1);
             writer.Write7BitEncodedInt(1);
@@ -30,9 +35,12 @@ internal static unsafe partial class Program
             writer.Write("구원");
             writer.Write7BitEncodedInt(0);
         }
-        data.Set(SoulSession.Key, new SoulSave(1, bridge.Defaults(), [], MemoryArchive: new() { [521] = old.ToArray() }));
+
+        data.Set(SoulSession.Key,
+            new SoulSave(1, bridge.Defaults(), [], MemoryArchive: new() { [521] = old.ToArray() }));
         run.Begin(data);
         Check(bridge.ReadReaction(521,5021).Trust == 6 && reads == 0, "이전 기억은 현재 의리와 무관하게 복원");
+
         foreach (ushort id in new ushort[] { 217, 147, 959, 5021 })
         {
             run.RecordAction(day, 35, id, MemoryKind.Rescue, 0, "구원");
@@ -42,19 +50,24 @@ internal static unsafe partial class Program
             run.RecordAction(day, 736, id, MemoryKind.Grudge, 0, "가족 처형");
             run.RecordAction(day, 736, id, MemoryKind.Release, 0, "석방");
         }
+
         run.RecordAction(day, 521, 147, MemoryKind.Visit, 1, "문안");
         run.Begin(data);
-        Check(reads == 24 && bridge.ReadReaction(521,5021).Trust == 6, "재압축한 이전 기억 보존과 복원 시 의리 재조회 방지");
+        Check(reads == 24 && bridge.ReadReaction(521,5021).Trust == 6,
+            "재압축한 이전 기억 보존과 복원 시 의리 재조회 방지");
+
         foreach (ushort id in new ushort[] { 217, 147, 959, 5021 })
         {
             int band = id == 217 ? -1 : id == 5021 ? 1 : 0;
             var rescue = bridge.ReadReaction(35,id);
             Check(rescue.Trust == 6 + 2 * band && bridge.ReadReaction(987,id).Trust == 4 + 2 * band &&
-                bridge.ReadReaction(694,id).Trust == -8 - 2 * band && bridge.ReadReaction(736,id).Trust == -10 - 2 * band &&
+                bridge.ReadReaction(694,id).Trust == -8 - 2 * band &&
+                bridge.ReadReaction(736,id).Trust == -10 - 2 * band &&
                 run.Debts(id).Single(e => e.Officer == 35).HonorBand == band, $"의리 구간별 은혜와 원한 보존 {id}");
             Check(MarchLedger.Judge(id,new(0,0,0),3,false,150,100,30,false,rescue,1,false,resistance:4).Side == band,
                 $"구원받은 장수의 의리별 출진 찬반 {id}");
         }
+
         run.End();
         saved = original;
     }
@@ -64,6 +77,7 @@ internal static unsafe partial class Program
         var original = saved;
         var day = new GameDate(192, 4);
         int lookups = 0;
+
         var run = new SoulSession(bridge)
         {
             Today = () => day,
@@ -73,6 +87,7 @@ internal static unsafe partial class Program
                 return victim == 35 && executor == 521 ? [217, 959] : [];
             }
         };
+
         run.LoadRules(path);
         run.Begin(data);
         run.Commit(new Dictionary<ushort, Profile>
@@ -87,9 +102,11 @@ internal static unsafe partial class Program
             new(521, EventKind.ChronicleRun, 558)
         ];
         rejectSave = true;
+
         Reject<EngineCallException>(() => run.Record(decisions));
         rejectSave = false;
-        Check(!run.Recall(521).Any() && bridge.Get(521)?.Good == 0 && bridge.ReadReaction(521,217) == default, "처분 저장 실패 시 선악과 기억 유지");
+        Check(!run.Recall(521).Any() && bridge.Get(521)?.Good == 0 && bridge.ReadReaction(521,217) == default,
+            "처분 저장 실패 시 선악과 기억 유지");
         run.Record(decisions);
         run.Begin(data);
         run.Record(decisions);
@@ -109,7 +126,8 @@ internal static unsafe partial class Program
         run.Begin(data);
         run.Record([new(217, EventKind.ChronicleDone, 558)]);
         Check(bridge.Get(521)?.Good == 8 && bridge.Get(987)?.Good == -16 && run.GetHistory(987)?.Betrayals == 2 &&
-            bridge.Get(959)?.Good == 100 && bridge.Get(217)?.Good == -100, "연의전 당사자별 증감과 중복 방지 및 상하한");
+            bridge.Get(959)?.Good == 100 && bridge.Get(217)?.Good == -100,
+            "연의전 당사자별 증감과 중복 방지 및 상하한");
         run.RecordAction(day, 147, 521, MemoryKind.Relief, 1, "구원했다.");
         other.Set("s8.pungun.duel-promise.v3", new { Year = 192, Month = 5, Hero = 521, Officer = 147,
             Kind = 3, Done = true, Completion = Guid.NewGuid() });
@@ -142,6 +160,7 @@ internal static unsafe partial class Program
         Check(bridge.Get(521)?.Good == 18, "속죄 요구와 악덕관리 묵인 기본값");
         run.Record([new(521, EventKind.Release, 217)]);
         run.Begin(data);
+
         var grudge = run.Debts(217).Single(e => e.Officer == 521);
         var grace = run.Debts(147).Single(e => e.Officer == 521);
         Check(grudge.Kind == MemoryKind.Grudge && grudge.Source == "Execution.35" &&

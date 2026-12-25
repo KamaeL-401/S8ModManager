@@ -17,15 +17,19 @@ internal sealed class CouncilHistory
     public bool IsAllianceCandidate(int force, int first, int second)
     {
         if (first == second) return false;
+
         var councils = new HashSet<int>();
         int agreements = 0;
+
         foreach (var (key, stance) in positions)
         {
             if (key.Force != force || key.Officer != first || stance == "defer") continue;
             if (positions.GetValueOrDefault((force, key.Council, key.Agenda, second)) != stance) continue;
+
             agreements++;
             councils.Add(key.Council);
         }
+
         return agreements >= 3 && councils.Count >= 2;
     }
 }

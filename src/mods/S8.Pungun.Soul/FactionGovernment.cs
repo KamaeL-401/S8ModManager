@@ -11,6 +11,7 @@ internal sealed partial record MarchBloc
         bool shortHanded=Members.Length<5;
         var preference=chief.Pursuit(profile.Dream).Policy(shortHanded,allied);
         bool avoidPlot=profile.Dream is 0 or 1 or 7 or 8 or 9 or 10 && chief.Drive!=0;
+
         var policy=(Satisfaction,profile.Dream) switch
         {
             (<=-2,_) => Direction.Guard,
@@ -27,6 +28,7 @@ internal sealed partial record MarchBloc
             _ when Demand==MarchDemand.Guard => Direction.Guard,
             _ => Direction.Develop
         };
+
         Duty[] duties=[
             discontent ? Duty.Unity : hostile && chief.Loyalty<=0 && !avoidPlot ? Duty.Disrupt : Duty.Research,
             policy==Direction.Recruit ? Duty.Scout : policy==Direction.Advance ? Duty.March : Duty.Military,

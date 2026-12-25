@@ -43,7 +43,8 @@ public sealed class PersonalActivityProbe : Component,
     {
         ++months;
         ++total;
-        Write("month.changed", $"previous={month.Previous.Year}/{month.Previous.Month} current={month.Current.Year}/{month.Current.Month}");
+        Write("month.changed",
+            $"previous={month.Previous.Year}/{month.Previous.Month} current={month.Current.Year}/{month.Current.Month}");
     }
 
     public void OnCouncilEntered(CouncilEnteredInfo council)

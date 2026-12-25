@@ -23,7 +23,8 @@ public sealed partial class TitleMod
     private ushort? NightCallGovernor()
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } self ||
-            World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read() is not { ForceId: not null, CityId: { } city } me ||
+            World.Protagonist.GetComponent<OfficerAffiliationComponent>()
+            ?.Read() is not { ForceId: not null, CityId: { } city } me ||
             me.RoleId is 0 or (>= 11 and <= 14) || IsStrategistRole(me.RoleId))
             return null;
         if (World.TryGetCity(city)?.GetComponent<CityAffiliationComponent>()?.Read().GovernorId is not { } governor ||
@@ -31,6 +32,7 @@ public sealed partial class TitleMod
             return null;
         if (ProtagonistActionDone() || World.Date is not { } date || BeforeCouncilMonth(date))
             return null;
+
         return governor;
     }
 
@@ -40,6 +42,7 @@ public sealed partial class TitleMod
         if (World.SessionId == 0 || nightCouncilOpen || !IsCityNight() || World.Date is not { } date ||
             ProtagonistCity() is not { } city || StayingAway() || CheatMonthlyCouncil())
             return;
+
         // 매월 평정 중에는 추첨 기록을 남기지 않아 같은 밤에 끄면 첫 추첨이 가능하다.
         if (World.SaveData.Get<NightCall>(NightCallSaveKey) is { } night && night.Year == date.Year &&
             night.Month == date.Month && night.City == city)
@@ -49,6 +52,7 @@ public sealed partial class TitleMod
                 AskNightCall();
             return;
         }
+
         bool eligible = NightCallGovernor() is not null;
         bool called = eligible && (Random.Shared.Next(100) < PungunRules.Current.NightOrDefault.CallPercent);
         World.SaveData.Set(NightCallSaveKey, new NightCall(date.Year, (byte)date.Month, city, called, false));
@@ -71,21 +75,26 @@ public sealed partial class TitleMod
             OpenNightCallCouncil();
             return;
         }
+
         if (!nightCallPending)
             return;
+
         nightCallPending = false;
         if (!IsCityNight() || StayingAway() || CheatMonthlyCouncil() ||
             World.SaveData.Get<NightCall>(NightCallSaveKey) is not { Called: true, Answered: false } night)
             return;
+
         World.SaveData.Set(NightCallSaveKey, night with { Answered = true });
         // 부름을 받은 뒤 신분·도시·태수가 바뀌었으면 부름은 끝난다.
         if (NightCallGovernor() is not { } governor || ProtagonistCity() != night.City)
             return;
+
         // 태수의 뜻을 전하러 온 문관: 같은 도시 장수 가운데 정치가 가장 높은 사람(주인공·태수 제외), 없으면 태수 본인.
         ushort me = World.Protagonist!.GetComponent<OfficerComponent>()!.Id;
         ushort envoy = NightCityOfficers().Where(id => id != me && id != governor)
             .OrderByDescending(id => World.Officer(id).Politics).Select(id => (ushort?)id).FirstOrDefault() ?? governor;
         string name = OfficerName(World.Officer(governor));
+
         // 원작 교류 사건처럼 밤 방(53)에서 문관과 마주한 채 묻는다. 한 장면 안의 질문이라 두 얼굴이 남는다.
         EventTalkLine Me(string text) => new(me, envoy, true, text);
         EventTalkLine Envoy(string text) => new(me, envoy, false, text);
@@ -104,8 +113,13 @@ public sealed partial class TitleMod
             EventTalkLine.Branch(me, envoy, EventTalkControl.Join),
         ];
         int? choice;
-        try { choice = EventTalk.PlayWaitingChoice(lines, NightCallEvent, NightCallPlace, NightCallMusic, NightCallTitle); }
+
+        try
+        {
+            choice = EventTalk.PlayWaitingChoice(lines, NightCallEvent, NightCallPlace, NightCallMusic, NightCallTitle);
+        }
         catch (EngineCallException) { choice = null; }
+
         if (choice is null)
         {
             // 게임이 장면을 받지 않았다(장면 글자 자리를 못 얻는 등). 부름은 남겨 두고 다음 시설 메뉴에서 다시 묻는다.
@@ -113,11 +127,13 @@ public sealed partial class TitleMod
             ProbeSchemeBattle("야간 호출: 장면을 띄우지 못해 다음 메뉴에서 다시 묻는다");
             return;
         }
+
         if (choice != 0)
         {
             ProbeSchemeBattle($"야간 호출: 사양({choice})");
             return;
         }
+
         ProbeSchemeBattle($"야간 호출: 태수 {governor} 의 부름에 응함");
         // 연출 안에서 바로 열면 원본의 연출 끝 처리(도시 화면 부품·우상단 메뉴 되살리기)가 돌지 않아
         // 돌아온 전경에 전신 그림과 메뉴가 빠졌다(12-09). 연출이 끝난 뒤의 PlayerReady 에서 연다.

@@ -51,25 +51,31 @@ public sealed partial class TitleMod
                 var detached = LoadDetached();
                 if (detached.Count == 0)
                     break;
+
                 var builders = World.SaveData.Get<List<ushort>>(DetachedBuildersSaveKey);
                 // 건설 명단이 없는 옛 저장에서만 연구 과제로 소속을 판단한다.
                 var researching = builders is null
                     ? LoadResearch().Projects.SelectMany(project => project.Officers).ToHashSet() : null;
+
                 foreach (ushort officer in detached)
                 {
                     if (CityOf(officer) != city || Duty(officer) != 0)
                         continue;
+
                     SetDuty(officer, TechnologyDuty);
                     World.SetWorkDutyLabel(officer, builders?.Contains(officer) ?? !researching!.Contains(officer));
                     evaluating.Add(officer);
                 }
+
                 break;
+
             case WorkResearchAction.Evaluated:
                 foreach (ushort officer in evaluating.Where(officer => Duty(officer) == TechnologyDuty))
                     SetDuty(officer, 0);
                 World.ClearWorkDutyLabels();
                 evaluating.Clear();
                 break;
+
             case WorkResearchAction.Run:
                 RestoreForRun();
                 break;
@@ -89,6 +95,7 @@ public sealed partial class TitleMod
         var detached = LoadDetached().Where(officer => !chosen(officer)).ToList();
         var builders = LoadDetachedBuilders().Where(officer => !chosen(officer)).ToList();
         var building = LoadConstructionDuty().Duties.SelectMany(duty => duty.Officers).ToHashSet();
+
         foreach (ushort officer in researchers)
         {
             // 야간 재배정 때 그대로 둔 연구자는 이미 분리되어 있다. 평가 명단에는 남긴다.
@@ -101,6 +108,7 @@ public sealed partial class TitleMod
             if (building.Contains(officer))
                 builders.Add(officer);
         }
+
         World.SaveData.Set(DetachedSaveKey, detached);
         World.SaveData.Set(DetachedBuildersSaveKey, builders);
     }
@@ -126,7 +134,9 @@ public sealed partial class TitleMod
         if (World.Protagonist?.GetComponent<OfficerComponent>()?.Id is not { } self ||
             SchemeResearch.ProjectOf(LoadResearch(), self) is not { } project)
             return;
-        foreach (ushort officer in project.Officers.Where(officer => officer == self || CityOf(officer) == project.City))
+
+        foreach (ushort officer in project.Officers.Where(officer =>
+            officer == self || CityOf(officer) == project.City))
             if (Duty(officer) == 0)
             {
                 SetDuty(officer, TechnologyDuty);

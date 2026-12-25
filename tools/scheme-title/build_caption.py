@@ -24,6 +24,7 @@ INK_TOP, INK_BOTTOM = (117, 111, 92), (53, 50, 50)
 GLOW = (244, 244, 234)
 STROKE = 0     # 덧입히는 획. 이 글꼴은 그대로도 원본만큼 굵다
 WIDEN = 1.1    # 원본 글씨가 더 넓적하다
+
 # 원본은 글자 안팎에 빈 곳이 많다. 네모를 꽉 채우는 글자를 같은 높이로 그리면 더 커 보이므로 줄인다.
 SCALE = 0.86
 TEXTURE = (1024, 256)
@@ -54,12 +55,14 @@ def caption(font_path: str, text: str) -> Image.Image:
     alpha = letters + glow
     colour = (ink * letters[..., None] + np.array(GLOW) * glow[..., None]) / np.maximum(alpha, 1e-6)[..., None]
     pixels = np.dstack([colour, alpha[..., None] * 255]).round().clip(0, 255).astype(np.uint8)
+
     return Image.fromarray(pixels, "RGBA")
 
 
 def main() -> None:
     font, assets = sys.argv[1], Path(sys.argv[2])
     template = (assets / "lineage-ceremony-rim.g1t").read_bytes()
+
     # 「비책」은 비책 일람과 대상 지도, 「…연구」는 공방에서 연구를 실행하는 화면의 제목이다. 두 글자 셋은
     # 태수가 연구 카드에서 여는 장수 목록의 제목이기도 하다.
     for text, name in CAPTIONS.items():

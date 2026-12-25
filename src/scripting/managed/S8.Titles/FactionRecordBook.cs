@@ -24,11 +24,13 @@ internal sealed record FactionRecordBook(FactionEntry[]? Chronicle)
     internal static FactionEntry[] Entries(byte[]? packed)
     {
         if (packed==null) return [];
+
         using var zip=new BrotliStream(new MemoryStream(packed),CompressionMode.Decompress);
         var entries=JsonSerializer.Deserialize<FactionRecordBook>(zip)?.Chronicle;
         if (entries==null) return [];
         if (entries.Any(e=>e is not { Id:>0,Date:>=0,Name.Length:>0,Kind.Length:>0,Text.Length:>0 }))
             throw new InvalidDataException("파벌 연대기 항목이 올바르지 않습니다.");
+
         return entries;
     }
 

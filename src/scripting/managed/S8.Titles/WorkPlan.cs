@@ -45,6 +45,7 @@ public static class WorkPlan
             needs.Add(CityWork.Commerce);
         if (grain < troops && canFarm)
             needs.Add(CityWork.Farming);
+
         return needs;
     }
 
@@ -64,14 +65,18 @@ public static class WorkPlan
         {
             if (!Open() || Room(work) <= 0)
                 return false;
-            var best = free.OrderByDescending(officer => officer.Gains[(int)work]).ThenBy(officer => officer.Id).First();
+
+            var best = free.OrderByDescending(officer => officer.Gains[(int)work])
+                .ThenBy(officer => officer.Id).First();
             if (best.Gains[(int)work] <= 0)
                 return false;
+
             free.Remove(best);
             result.Add(new(best.Id, work, WorkTraining.None));
             planned[(int)work] = Math.Min(planned[(int)work] + best.Gains[(int)work] * QuarterRuns,
                 city.Limits[(int)work] - city.Values[(int)work]);
             ++count[(int)work];
+
             return true;
         }
 
@@ -88,6 +93,7 @@ public static class WorkPlan
             Fill(CityWork.Repair, () => Reached(CityWork.Repair) <= RepairLow);
         Fill(CityWork.Commerce, () => city.GoldBalance(planned[(int)CityWork.Commerce]) < 0);
         Fill(CityWork.Farming, () => city.GrainBalance(planned[(int)CityWork.Farming]) < 0);
+
         var builds = (city.ConstructionRooms ?? new Dictionary<int, int>()).Where(room => room.Value > 0)
             .ToDictionary(room => room.Key, room => room.Value);
         while (builds.Count > 0 && Open())
@@ -95,6 +101,7 @@ public static class WorkPlan
             {
                 if (!Open())
                     break;
+
                 var best = free.OrderByDescending(officer => officer.Stats[3]).ThenBy(officer => officer.Id).First();
                 free.Remove(best);
                 result.Add(new(best.Id, CityWork.Technology, WorkTraining.None, Construction: card));
@@ -114,6 +121,7 @@ public static class WorkPlan
         int Tier(ResearchTrack track) =>
             city.UrgentStock?.Contains(track) == true ? 0 : track.IsStock() ? 2 : 1;
         var rooms = city.ResearchRooms.Where(room => room.Value > 0).ToDictionary(room => room.Key, room => room.Value);
+
         foreach (var tier in rooms.Keys.GroupBy(Tier).OrderBy(group => group.Key))
         {
             var open = tier.OrderBy(track => track).ToList();
@@ -122,7 +130,9 @@ public static class WorkPlan
                 {
                     if (!Open())
                         break;
-                    var best = free.OrderByDescending(officer => officer.Research).ThenBy(officer => officer.Id).First();
+
+                    var best = free.OrderByDescending(officer => officer.Research)
+                        .ThenBy(officer => officer.Id).First();
                     free.Remove(best);
                     result.Add(new(best.Id, CityWork.Technology, WorkTraining.None, track));
                     if (--rooms[track] == 0)
@@ -138,7 +148,8 @@ public static class WorkPlan
 
         if (!city.TrainingOpen)
         {
-            CityWork[] extra = [CityWork.Commerce, CityWork.Farming, CityWork.Repair, CityWork.Technology, CityWork.PublicOrder];
+            CityWork[] extra =
+                [CityWork.Commerce, CityWork.Farming, CityWork.Repair, CityWork.Technology, CityWork.PublicOrder];
             while (extra.Count(Take) > 0) { }
             return result;
         }
@@ -147,10 +158,12 @@ public static class WorkPlan
         {
             if (!Open())
                 break;
+
             int lowest = Enumerable.Range(0, 5).OrderBy(stat => officer.Stats[stat]).ThenBy(stat => stat).First();
             free.Remove(officer);
             result.Add(new(officer.Id, CityWork.None, (WorkTraining)(lowest + 1)));
         }
+
         return result;
     }
 }

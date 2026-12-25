@@ -11,6 +11,7 @@ void *allocate_widget(std::size_t size) {
       native_field<std::uintptr_t *>(heap, 0)[0x28 / 8])(heap, size, tag);
   if (!part)
     return nullptr;
+
   std::memset(part, 0, size);
   reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1EDE250)(part);
   return part;
@@ -21,6 +22,7 @@ void *attach_widget(void *scene, void *part, int x, int y) {
   void *node = native_field<void *>(part, 0xA0);
   if (!node)
     return nullptr;
+
   reinterpret_cast<void (*)(void *, void *, bool)>(native_ui_module + 0xAA9690)(native_field<void *>(scene, 0xA0),
                                                                               node, true);
   reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
@@ -28,6 +30,7 @@ void *attach_widget(void *scene, void *part, int x, int y) {
   const auto *table = native_field<std::uintptr_t *>(part, 0);
   reinterpret_cast<void (*)(void *, int)>(table[0x80 / 8])(part, native_field<int>(scene, 0x14) + 1);
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDF240)(part);
+
   return part;
 }
 
@@ -37,6 +40,7 @@ void *create_slider_part(void *scene, const char *layout, int x, int y) {
   auto *part = allocate_widget(0x1C0);
   if (!part)
     return nullptr;
+
   const auto *table = native_field<std::uintptr_t *>(part, 0);
   reinterpret_cast<void (*)(void *, int, int, void *, const char *, int, void *)>(table[0x220 / 8])(
       part, x, y, scene, layout, 0, nullptr);
@@ -49,6 +53,7 @@ void *create_window_part(void *scene, int x, int y, int width, int height, std::
   auto *part = allocate_widget(0x1A0);
   if (!part)
     return nullptr;
+
   reinterpret_cast<void (*)(void *, int, int, int, int, void *, int)>(native_ui_module + 0x1EDF550)(
       part, x, y, width, height, scene, 0);
   std::byte records[0x60]{};
@@ -60,6 +65,7 @@ void *create_window_part(void *scene, int x, int y, int width, int height, std::
   std::memcpy(records + 0x58, &end, 4);
   reinterpret_cast<void (*)(void *, void *, int, void *)>(native_ui_module + 0x1D13E60)(
       static_cast<std::byte *>(part) + 0x140, records, 1, part);
+
   return attach_widget(scene, part, x, y);
 }
 
@@ -75,10 +81,13 @@ void *create_soldier_bar(void *scene, int x, int y, int width) {
   auto *part = allocate_widget(0x1C0);
   if (!part)
     return nullptr;
+
   *static_cast<std::uintptr_t *>(part) = native_ui_module + 0x25F1938;
   constexpr int bar_height = 14, small_layout = 1;
-  reinterpret_cast<void (*)(void *, int, int, int, int, void *, int)>(native_field<std::uintptr_t *>(part, 0)[0x1A8 / 8])(
+  reinterpret_cast<void (*)(void *, int, int, int, int, void *, int)>(native_field<std::uintptr_t *>(part,
+      0)[0x1A8 / 8])(
       part, x, y, width, bar_height, scene, small_layout);
+
   return attach_widget(scene, part, x, y);
 }
 
@@ -98,11 +107,13 @@ bool game_cursor(std::int64_t &x, std::int64_t &y) {
   GetWindowThreadProcessId(window, &pid);
   if (pid != GetCurrentProcessId())
     return false;
+
   POINT cursor{};
   RECT bounds{};
   if (!GetCursorPos(&cursor) || !ScreenToClient(window, &cursor) || !GetClientRect(window, &bounds) ||
       !bounds.right || !bounds.bottom)
     return false;
+
   // The game keeps the layout 16:9 inside its render size and leaves bars on the wider side (its own
   // conversion is at 17EC4B6), so a plain stretch is only right at 16:9.
   const auto screen = *reinterpret_cast<void **>(native_ui_module + 0x2EA67D8);
@@ -110,6 +121,7 @@ bool game_cursor(std::int64_t &x, std::int64_t &y) {
   double height = screen ? native_field<std::int32_t>(screen, 0x14) : 0;
   if (width <= 0 || height <= 0)
     width = 1920, height = 1080;
+
   const double across = cursor.x * width / bounds.right, down = cursor.y * height / bounds.bottom;
   if (width * 9 > height * 16) {
     x = static_cast<std::int64_t>((across - (width - height * 16 / 9) / 2) * 1080 / height);
@@ -118,6 +130,7 @@ bool game_cursor(std::int64_t &x, std::int64_t &y) {
     x = static_cast<std::int64_t>(across * 1920 / width);
     y = static_cast<std::int64_t>((down - (height - width * 9 / 16) / 2) * 1920 / width);
   }
+
   return true;
 }
 
@@ -139,7 +152,11 @@ struct NativeSlider {
 
   int bar_x() const { return x + bar_offset_x; }
   int bar_y() const { return y + bar_offset_y; }
-  int travel_start() const { return bar_x() + thumb_start_inset; } // measured: the handle sits 3 px further left at the minimum
+
+  int travel_start() const {
+    return bar_x() + thumb_start_inset;
+  } // measured: the handle sits 3 px further left at the minimum
+
   int travel_end() const { return bar_x() + width - thumb_inset; }
   int right_x() const { return bar_x() + width + right_gap; }
   int span() const { return maximum - minimum; }
@@ -163,15 +180,18 @@ void set_native_slider_range(NativeSlider &slider, int minimum, int maximum, int
 void set_slider_part_state(void *part, int &current, int state) {
   if (std::exchange(current, state) == state)
     return;
+
   // Animation names "normal", "focus", "press", "disable" in the game's string table.
   constexpr std::uintptr_t names[]{0x210D8A4, 0x210D8F8, 0x210D8F0, 0x210D8E8};
   if (state == NativeSlider::Focus) {
     auto *sound = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E99738);
     constexpr int focus_sound = 0x51;
     if (sound)
-      reinterpret_cast<void (*)(void *, int, float, float, int)>(native_ui_module + 0x1565F40)(sound + 0x140, focus_sound,
+      reinterpret_cast<void (*)(void *, int, float, float, int)>(native_ui_module + 0x1565F40)(sound + 0x140,
+        focus_sound,
                                                                                             0.0f, 0.0f, state);
   }
+
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE800)(part);
   reinterpret_cast<void (*)(void *, const char *, int, float)>(native_ui_module + 0x1ED4880)(
       static_cast<std::byte *>(part) + 0xA8, reinterpret_cast<const char *>(native_ui_module + names[state]), 1, 1.0f);
@@ -197,10 +217,12 @@ bool create_native_slider(NativeSlider &slider, void *scene, int x, int y, int w
   slider.left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
   if (!slider.frame || !slider.bar || !slider.left || !slider.right || !slider.thumb)
     return false;
+
   // Every sprite slot gets its texture; the state animations pick which slot shows.
   bind_slider_part(slider.left, slider_left_names, 6, slider_left_texture, false);
   bind_slider_part(slider.right, slider_right_names, 6, slider_right_texture, false);
   bind_slider_part(slider.thumb, slider_handle_names, 11, slider_handle_texture, false);
+
   return true;
 }
 
@@ -221,9 +243,11 @@ void place_native_slider(NativeSlider &slider, void *scene) {
 
   const auto move = reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640);
   const float origin_x = native_field<float>(scene, 0x20), origin_y = native_field<float>(scene, 0x24);
+
   const auto place = [&](void *part, float px, float py) {
     move(native_field<void *>(part, 0xA0), px - origin_x, py - origin_y);
   };
+
   place(slider.frame, slider.bar_x() - 1.0f, slider.bar_y() - 1.0f);
   place(slider.bar, static_cast<float>(slider.bar_x()), static_cast<float>(slider.bar_y()));
   place(slider.left, static_cast<float>(slider.x), static_cast<float>(slider.y));
@@ -239,22 +263,27 @@ bool handle_native_slider_input(NativeSlider &slider, bool active) {
   const bool released = !down && slider.left_down;
   const bool pressed = down && !slider.left_down;
   slider.left_down = down;
+
   std::int64_t x{-1}, y{-1};
   const bool movable = slider.span() > 0;
   if (!active || !movable || !game_cursor(x, y)) {
     slider.dragging = false;
     x = y = -1;
   }
+
   const int before = slider.value;
   const int top = slider.y, bottom = slider.y + NativeSlider::arrow_size;
   const int start = slider.travel_start(), end = slider.travel_end();
   const bool on_left = y >= top && y < bottom && x >= slider.x && x < slider.x + NativeSlider::arrow_size;
-  const bool on_right = y >= top && y < bottom && x >= slider.right_x() && x < slider.right_x() + NativeSlider::arrow_size;
+  const bool on_right =
+      y >= top && y < bottom && x >= slider.right_x() && x < slider.right_x() + NativeSlider::arrow_size;
   const int thumb_left = static_cast<int>(slider.thumb_x()), thumb_top = slider.y + NativeSlider::thumb_offset_y;
   const bool on_thumb = x >= thumb_left && x < thumb_left + 2 * NativeSlider::thumb_half && y >= thumb_top &&
                         y < thumb_top + NativeSlider::thumb_height;
+
   if (x >= 0) {
-    if (pressed && y >= top && y < bottom && x >= start - NativeSlider::thumb_half && x <= end + NativeSlider::thumb_half)
+    if (pressed && y >= top && y < bottom && x >= start - NativeSlider::thumb_half &&
+        x <= end + NativeSlider::thumb_half)
       slider.dragging = true;
     if (slider.dragging) {
       const auto offset = std::clamp<std::int64_t>(x, start, end) - start;
@@ -267,13 +296,18 @@ bool handle_native_slider_input(NativeSlider &slider, bool active) {
       slider.value = std::min(slider.maximum, slider.value + 1);
     }
   }
+
   const auto state = [&](bool enabled, bool held, bool hovered) {
-    return !enabled ? NativeSlider::Disable : held ? NativeSlider::Press : hovered ? NativeSlider::Focus : NativeSlider::Normal;
+    return !enabled ? NativeSlider::Disable : held ? NativeSlider::Press : hovered ? NativeSlider::Focus
+        : NativeSlider::Normal;
   };
+
   set_slider_part_state(slider.left, slider.left_state,
                         state(movable && slider.value > slider.minimum, down && on_left && !slider.dragging, on_left));
   set_slider_part_state(slider.right, slider.right_state,
-                        state(movable && slider.value < slider.maximum, down && on_right && !slider.dragging, on_right));
+                        state(movable && slider.value < slider.maximum,
+                          down && on_right && !slider.dragging, on_right));
   set_slider_part_state(slider.thumb, slider.thumb_state, state(movable, slider.dragging, on_thumb));
+
   return slider.value != before;
 }

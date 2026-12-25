@@ -17,16 +17,19 @@ def build(art: Path) -> None:
     layout = json.loads((game / "place.json").read_text(encoding="utf-8"))
     pieces = json.loads((art / "pieces.json").read_text(encoding="utf-8"))["pieces"]
     template = (ROOT / "src/scripting/managed/S8.Titles/assets/lineage-ceremony-rim.g1t").read_bytes()
+
     for city in ("8", "13", "52"):
         x, y, width, height = layout[city]
         left, top = pieces[city]["topleft"]
         with Image.open(art / f"outline_{int(city):02d}.png") as outline:
             logical = Image.new("RGBA", (width, height))
             logical.paste(outline.convert("RGBA"), (left - x, top - y))
+
         padded = Image.new("RGBA", tuple(max(4, 1 << (n - 1).bit_length()) for n in logical.size))
         padded.paste(logical, (0, 0))
         data = g1t(padded, template)
         decoded = Image.frombytes("RGBA", padded.size, data[56:], "bcn", 3)
+
         # BC3 stores intermediate alpha approximately. The transparent padding and
         # the visible contour must survive compression and remain in the area frame.
         alpha = decoded.getchannel("A")

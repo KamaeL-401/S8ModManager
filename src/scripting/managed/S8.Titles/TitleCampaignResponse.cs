@@ -18,6 +18,7 @@ public sealed partial class TitleMod
             done();
             return;
         }
+
         var map = ReadCampaignMap();
         bool? attackSide = campaign.Attacker == player || campaign.AttackHelpers.Contains(player) ? true
             : campaign.Defender == player || campaign.DefendHelpers.Contains(player) ? false : null;
@@ -42,6 +43,7 @@ public sealed partial class TitleMod
         campaignScene = new UiScene();
         var list = campaignScene.Create("CampaignResponse");
         list.Selected = row => chosen = row;
+
         list.Closing = (decided, value) =>
         {
             campaignScene?.Dispose();
@@ -55,6 +57,7 @@ public sealed partial class TitleMod
                     done();
                     return;
                 }
+
                 void Reopen() => Guard("전역 대응", () => OpenCampaignResponse(campaign, done, asked));
                 byte target = rows[chosen].Force;
                 if (!asked.Add(attackSide is null ? (byte)0 : target))
@@ -63,13 +66,17 @@ public sealed partial class TitleMod
                         Reopen();
                     return;
                 }
+
                 string answer = RespondToCampaign(campaign, player, attackSide, target);
                 if (!World.Notify(answer, Reopen))
                     Reopen();
             });
         };
+
         list.Show(DialogKind.List, "전역 대응",
-            [.. rows.Select((r, i) => new UiRow(i, r.Label, asked.Contains(attackSide is null ? (byte)0 : r.Force) ? "사절 보냄" : r.Status))],
+            [.. rows.Select((r, i) =>
+                new UiRow(i, r.Label,
+                    asked.Contains(attackSide is null ? (byte)0 : r.Force) ? "사절 보냄" : r.Status))],
             caption: $"{RegionName(campaign.Region)} 전역. 사절을 보낼 곳을 고르십시오. 닫으면 진영 지도를 봅니다");
     }
 
@@ -79,6 +86,7 @@ public sealed partial class TitleMod
         var state = LoadCampaigns();
         if (LiveCampaign(seen, state) is not { } campaign)
             return "전역이 이미 끝났습니다.";
+
         ushort? envoy = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
         int months = Math.Max(1, CampaignMonths - (World.Date is { } date ? MonthIndex(date) - campaign.Start : 0));
         string result;
@@ -87,6 +95,7 @@ public sealed partial class TitleMod
             bool attack = target == campaign.Attacker;
             if (!CampaignProposalAccepted(player, target, envoy))
                 return $"{ForceName(target)}이(가) 참전 제안을 거절했습니다.";
+
             (attack ? campaign.AttackHelpers : campaign.DefendHelpers).Add(player);
             result = $"{ForceName(target)}이(가) 받아들였습니다. 우리 세력이 {(attack ? "공격" : "방어")} 편으로 참전합니다.";
         }
@@ -97,6 +106,7 @@ public sealed partial class TitleMod
             byte enemyLeader = attackSide.Value ? campaign.Defender : campaign.Attacker;
             if (!CampaignProposalAccepted(player, target, envoy))
                 return $"{ForceName(target)}이(가) 제안을 거절했습니다.";
+
             if (theirs.Contains(target))
             {
                 bool loyal = OriginallyAllied(campaign, enemyLeader, target);
@@ -115,6 +125,7 @@ public sealed partial class TitleMod
                 result = $"{ForceName(target)}이(가) 동맹을 받아들여 우리 편으로 참전합니다.";
             }
         }
+
         KeepCampaignAlliances(campaign, months);
         SaveCampaigns(state);
         return result;
@@ -122,12 +133,14 @@ public sealed partial class TitleMod
 
     // 전역 전 동맹 표 값으로 본 동맹(우리가 전역 동안 걸어 둔 값은 빼고).
     private bool OriginallyAllied(CampaignRecord campaign, byte force, byte other) =>
-        campaign.SavedAlliances.TryGetValue(force << 8 | other, out byte saved) ? saved > 0 : CampaignAllied(force, other);
+        campaign.SavedAlliances.TryGetValue(force << 8 | other, out byte saved) ? saved > 0
+        : CampaignAllied(force, other);
 
     // 원군 하나를 전역에서 뺀다. 우리가 걸어 둔 동맹 칸은 전역 전 값으로 돌린다.
     private void RemoveCampaignHelper(CampaignRecord campaign, byte helper)
     {
-        foreach (int key in campaign.SavedAlliances.Keys.Where(k => (k >> 8) == helper || (k & 0xFF) == helper).ToList())
+        foreach (int key in campaign.SavedAlliances.Keys.Where(k =>
+            (k >> 8) == helper || (k & 0xFF) == helper).ToList())
             ReleaseCampaignAlliance(campaign, key);
         campaign.AttackHelpers.Remove(helper);
         campaign.DefendHelpers.Remove(helper);

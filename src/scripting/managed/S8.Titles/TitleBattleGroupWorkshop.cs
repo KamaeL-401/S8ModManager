@@ -46,32 +46,41 @@ public sealed partial class TitleMod
     {
         if (GroupTable() is not { } table || World.Protagonist?.GetComponent<OfficerComponent>() is not { } officer)
             return;
+
         var state = LoadBattleGroups();
         if (BattleGroupUpgradeRefusal(table, state) is { } refusal)
         {
             EventEffects.Say(World, officer.Id, refusal + ".");
             return;
         }
+
         var group = table.Find(state.ProtagonistKey!)!;
         int level = state.ProtagonistLevel, cost = table.UpgradeCostFrom(level)!.Value;
         var resources = World.GetPlayer().Resources;
         uint money = resources.Money;
+
         if (money < cost)
         {
-            EventEffects.Say(World, officer.Id, $"소지금이 모자랍니다. ★{level + 1} 로 올리려면 금 {cost:N0} 이 듭니다.");
+            EventEffects.Say(World, officer.Id,
+                $"소지금이 모자랍니다. ★{level + 1} 로 올리려면 금 {cost:N0} 이 듭니다.");
             return;
         }
+
         string next = DescribeBattleGroup(group, level + 1);
         ulong session = World.SessionId;
-        World.Confirm($"「{group.Name}」을(를) ★{level + 1} 로 올리시겠습니까?\n금 {cost:N0}(소지금 {money:N0})\n{next}", yes =>
+        World.Confirm(
+            $"「{group.Name}」을(를) ★{level + 1} 로 올리시겠습니까?\n금 {cost:N0}(소지금 {money:N0})\n{next}", yes =>
         {
             // 묻는 동안 바뀌었을 수 있어 다시 읽는다.
             var latest = LoadBattleGroups();
-            if (!yes || World.SessionId != session || latest.ProtagonistKey != group.Key || latest.ProtagonistLevel != level)
+            if (!yes || World.SessionId != session || latest.ProtagonistKey != group.Key
+                || latest.ProtagonistLevel != level)
                 return;
+
             uint before = resources.Money;
             if (before < cost || resources.SetMoney(before - (uint)cost) != before - (uint)cost)
                 return;
+
             SaveBattleGroups(BattleGroups.Upgrade(latest, table));
             ProbeSchemeBattle($"전투단 강화: {group.Name} ★{level} → ★{level + 1}, 금 {cost}");
             EventEffects.Say(World, officer.Id, $"「{group.Name}」이(가) ★{level + 1} 이 되었습니다.");

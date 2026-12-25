@@ -27,6 +27,7 @@ public static class DeveloperMode
             checkedAt = now;
             everChecked = true;
         }
+
         return cached;
     }
 

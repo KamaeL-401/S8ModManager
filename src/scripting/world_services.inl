@@ -2,6 +2,7 @@ struct WorldEntityBinding {
   MemoryRef memory;
   std::uint16_t id, personalities[3];
 };
+
 static_assert(sizeof(WorldEntityBinding) == 24);
 
 // Included by native_ui_services.inl. World entity references are resolved
@@ -12,34 +13,42 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     const bool training = argument == 1;
     if (target || (argument && !training) || !data || bytes != (training ? 3 : 5) * sizeof(std::uint32_t))
       return static_cast<int>(Status::InvalidApi);
+
     const auto *preview = static_cast<const std::uint32_t *>(data);
     const auto [money, cost, soldiers, recruits, capacity] =
         std::array{preview[0], preview[1], preview[2], training ? 0u : preview[3], training ? 0u : preview[4]};
     if (!tavern_click_context || private_recruitment_scene ||
         (training ? (!money || money > UINT16_MAX || cost >= soldiers || soldiers > 100) :
-         (!cost || cost > money || !recruits || capacity > UINT16_MAX || recruits > capacity || soldiers > capacity - recruits)))
+         (!cost || cost > money || !recruits || capacity > UINT16_MAX || recruits > capacity ||
+           soldiers > capacity - recruits)))
       return 0;
+
     auto *handle = native_field<void **>(tavern_click_context, 0x1D8);
     auto *city_scene = native_field<void *>(*handle, 8);
     auto *manager = static_cast<std::byte *>(native_field<void *>(city_scene, 0x130)) + 0x10;
     opening_private_recruitment = true;
     reinterpret_cast<void (*)(void *, std::uint16_t)>(native_ui_module + 0x1576BC0)(tavern_click_context, 0x60);
     opening_private_recruitment = false;
+
     auto *scene = native_field<void *>(manager, 0x30);
     if (!scene || native_field<std::uintptr_t>(scene, 0) != native_ui_module + 0x2698E98)
       return 0;
+
     private_recruitment_scene = scene;
     auto *layout = native_field<void *>(scene, 0x20);
     auto *consumption = layout ? static_cast<std::byte *>(native_field<void *>(layout, 0x218)) : nullptr;
     auto *prediction = layout ? static_cast<std::byte *>(native_field<void *>(layout, 0x220)) : nullptr;
+
     if (!consumption || !prediction) {
       native_field<int>(scene, 0x30) = 2;
       return 0;
     }
+
     consumption += 0x140;
     prediction += 0x140;
     auto set = reinterpret_cast<void (*)(void *, int, const wchar_t *, bool)>(native_ui_module + 0x1D17190);
     auto color = reinterpret_cast<void (*)(void *, int, int)>(native_ui_module + 0x1D17280);
+
     if (training) {
       set(consumption, 2, L"사병 훈련", true);
       for (const int slot : {11, 12, 14, 17})
@@ -54,8 +63,10 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
       set(prediction, 5, L"", true);
       for (const int slot : {10, 11})
         color(prediction, slot, 7);
+
       return 1;
     }
+
     set(consumption, 11, L"금", true);
     set(consumption, 12, std::to_wstring(money).c_str(), true);
     set(consumption, 14, std::to_wstring(money - cost).c_str(), true);
@@ -72,11 +83,14 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
       color(prediction, slot, 7);
     for (const int slot : {4, 5})
       color(prediction, slot, 9);
+
     return 1;
   }
+
   if (operation == Operation::ShowRecruitmentResult) {
     if (!target || target > UINT16_MAX || argument <= 0 || data || bytes)
       return static_cast<int>(Status::InvalidApi);
+
     void *officer;
     {
       std::lock_guard lock(native_ui_mutex);
@@ -84,9 +98,11 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
         return static_cast<int>(Status::StaleSession);
       if (!game_publication.ready || game_publication.protagonist_id == UINT16_MAX)
         return static_cast<int>(Status::InvalidBinding);
+
       auto *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
       officer = native_field<void *>(root, 0xE0);
     }
+
     const auto id = native_field<std::uint16_t>(officer, 8);
     auto *messages = reinterpret_cast<void *>(native_ui_module + 0x2C64650);
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1720240)(messages);
@@ -99,30 +115,37 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
         messages, 0x5304B);
     if (!scene)
       return 0;
+
     const struct alignas(16) {
       std::uint64_t pose;
       void *speaker;
       void *subject;
     } presentation{0x43, officer, officer};
+
     // Waits until the player closes the line; the city menu rebuilds meanwhile and dispatches.
     const DispatchYield yield;
     reinterpret_cast<void (*)(std::uint16_t, void *, const void *)>(native_ui_module + 0x5960A0)(
         id, scene, &presentation);
     return 1;
   }
+
   if (operation == Operation::GetWorldContext) {
     struct WorldContext {
       std::uint64_t epoch;
       std::uint16_t protagonist, reserved;
       std::uint32_t save_generation;
     };
+
     static_assert(sizeof(WorldContext) == 16);
     if (!data || bytes != sizeof(WorldContext) || target || argument)
       return static_cast<int>(Status::InvalidApi);
 
     std::lock_guard lock(native_ui_mutex);
-    *static_cast<WorldContext *>(data) = {game_publication.epoch, game_publication.protagonist_id, 0,
-                                        world_save_generation};
+    *static_cast<WorldContext *>(data) = {
+      game_publication.epoch, game_publication.protagonist_id, 0,
+                                        world_save_generation
+    };
+
     return 0;
   }
 
@@ -130,9 +153,11 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     struct TokenChange { std::int32_t delta; std::uint32_t show_message; };
     if (!data || bytes != sizeof(TokenChange) || argument <= 0)
       return static_cast<int>(Status::InvalidApi);
+
     const auto change = *static_cast<const TokenChange *>(data);
     if (change.show_message > 1)
       return static_cast<int>(Status::InvalidApi);
+
     {
       std::lock_guard lock(native_ui_mutex);
       if (static_cast<std::uint64_t>(argument) != game_publication.epoch)
@@ -155,6 +180,7 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
       return static_cast<int>(Status::StaleSession);
     if (!game_publication.ready || target != game_publication.protagonist_id)
       return static_cast<int>(Status::InvalidBinding);
+
     auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
     return native_field<std::uint8_t>(root, 0xEA);
   }
@@ -231,10 +257,12 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     const auto length = wcsnlen_s(name, capacity);
     if (length >= capacity)
       return static_cast<int>(Status::InvalidApi);
+
     auto *output_name = static_cast<wchar_t *>(data);
     if (length)
       std::memcpy(output_name, name, length * sizeof(wchar_t));
     output_name[length] = L'\0';
+
     return static_cast<std::int64_t>(length);
   }
 
@@ -246,26 +274,32 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     auto *header = read_native<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2C64390)).value_or(nullptr);
     if (!header || display != target + 1)
       return 0;
+
     const unsigned index = 9079u + display - 53u;
     const auto count = read_native<std::uint16_t>(header + 8).value_or(0);
     const auto stride = read_native<std::uint16_t>(header + 0xA).value_or(0);
     const auto start = read_native<std::uint32_t>(header + 0x10).value_or(0);
     if (index >= count || stride < sizeof(std::uint32_t) || !start)
       return 0;
+
     auto *table = header + start;
     const auto offset = read_native<std::uint32_t>(table + index * stride).value_or(0);
     if (!offset)
       return 0;
+
     // City names are published in a 32-character buffer by the city expansion.
     const auto name = read_native<std::array<wchar_t, 32>>(table + offset);
     if (!name)
       return 0;
+
     const auto length = wcsnlen_s(name->data(), name->size());
     if (length == name->size() || length >= bytes / sizeof(wchar_t))
       return static_cast<int>(Status::InvalidApi);
+
     std::copy_n(name->data(), length + 1, static_cast<wchar_t *>(data));
     return length;
   }
+
   if (city_name) {
     const auto name = s8::domain::CITY_NAMES[target - 1];
     const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data(),
@@ -277,6 +311,7 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data(),
                         static_cast<int>(name.size()), output_name, length);
     output_name[length] = L'\0';
+
     return length;
   }
 
@@ -305,6 +340,7 @@ std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint6
     QueryPerformanceCounter(&after);
     battle_presentation_ticks += after.QuadPart - before.QuadPart;
   }
+
   return 1;
 }
 
@@ -321,11 +357,13 @@ std::optional<std::int64_t> invoke_officer_action_service(Operation operation, s
     std::uint64_t session;
     Result result;
   };
+
   struct ExecutionRequest {
     Request availability;
     std::int32_t status, target_condition, target_reason;
     std::uint32_t reserved;
   };
+
   static_assert(sizeof(Result) == 8 && sizeof(Request) == 16 && sizeof(ExecutionRequest) == 32);
 
   if (!data || bytes != (executing ? sizeof(ExecutionRequest) : sizeof(Request)) || argument < 1 || argument > 100 ||
@@ -358,6 +396,7 @@ std::optional<std::int64_t> invoke_officer_action_service(Operation operation, s
     auto **object = reinterpret_cast<void ***>(record);
     return reinterpret_cast<bool (*)(void *)>((*object)[9])(object);
   };
+
   if (!valid(role) || !valid(action) || native_field<std::uint8_t>(reinterpret_cast<void *>(action), 8) != argument)
     return static_cast<int>(Status::InvalidBinding);
 
@@ -405,6 +444,7 @@ std::optional<std::int64_t> invoke_officer_action_service(Operation operation, s
     std::uintptr_t vtable;
     void *token;
   } participants{native_ui_module + 0x2578A30, nullptr};
+
   struct EmptyCallback { std::uint64_t slots[8]{}; } before, after;
   static_assert(sizeof(Participants) == 16 && sizeof(EmptyCallback) == 64);
 
@@ -412,6 +452,7 @@ std::optional<std::int64_t> invoke_officer_action_service(Operation operation, s
   reinterpret_cast<Execute>(native_ui_module + 0x17A8B10)(
       city, static_cast<std::uint8_t>(argument), officer, &participants, nullptr, &before, &after);
   execution.status = 1; // Invoked; this is not a promise of a particular stat delta.
+
   return 0;
 }
 

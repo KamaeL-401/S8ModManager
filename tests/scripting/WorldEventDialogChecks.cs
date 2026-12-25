@@ -17,6 +17,7 @@ internal static unsafe class WorldEventDialogChecks
     {
         public List<int> LegacySlots { get; } = [];
         protected override void OnLoad() { }
+
         protected override void OnEvent(ScriptEvent kind, int owner, int value)
         {
             if (kind == ScriptEvent.ChronicleEventRun)
@@ -34,13 +35,19 @@ internal static unsafe class WorldEventDialogChecks
                 ((ushort*)data)[4] = ushort.MaxValue;
                 return 0;
             case Operation.ShowOfficerDialogue:
-                try { pumpUi?.Invoke(); return 1; }
+                try
+                {
+                    pumpUi?.Invoke();
+                    return 1;
+                }
                 catch { return (long)ConnectionStatus.ScriptFailure; }
             case Operation.NewUiId:
                 return ++owner;
+
             case Operation.ShowDialog:
                 if (rejectShow)
                     return (long)ConnectionStatus.InvalidBinding;
+
                 var spec = (DialogSpec*)data;
                 kind = spec->Kind;
                 padding = spec->Padding;
@@ -48,6 +55,7 @@ internal static unsafe class WorldEventDialogChecks
                 caption = new string(spec->Caption);
                 body = new string(spec->Rows[0].Text);
                 return 0;
+
             case Operation.CloseDialog:
                 ++closes;
                 closeOwner = checked((int)target);
@@ -67,10 +75,13 @@ internal static unsafe class WorldEventDialogChecks
                 throw new Exception(description);
             ++checks;
         }
+
         var api = new NativeApi {
             Version = NativeContract.Version, Size = (uint)sizeof(NativeApi),
-            Connection = new EngineConnection { Capabilities = NativeCapability.Ui | NativeCapability.GameData }, Invoke = &Invoke
+            Connection = new EngineConnection { Capabilities = NativeCapability.Ui | NativeCapability.GameData },
+            Invoke = &Invoke
         };
+
         nint previous = Native.Enter(&api);
         try
         {
@@ -79,6 +90,7 @@ internal static unsafe class WorldEventDialogChecks
             var events = world.Events;
             List<int> results = [];
             UiRow[] rows = [new(0, "A", ""), new(51, "B", "")];
+
             var story = events.Attach(new ScriptedWorldEvent("staged", "start", _ => true, context =>
                 context.ChooseConfirmed("Decision", rows, (returned, choice) =>
                 {
@@ -99,14 +111,17 @@ internal static unsafe class WorldEventDialogChecks
             events.DispatchUi(ScriptEvent.Click, list, 51);
             events.DispatchUi(ScriptEvent.Select, list, 0);
             events.DispatchUi(ScriptEvent.Select, list, 51);
-            Check(closes == closureCount && story.AwaitingChoice && results.Count == 0, "Selections keep the list open");
+            Check(closes == closureCount && story.AwaitingChoice && results.Count == 0,
+                "Selections keep the list open");
             events.DispatchUi(ScriptEvent.Closing, list, 51);
             events.DispatchUi(ScriptEvent.Resume, list, 0);
             events.Signal("start");
             Check(results.Count == 0 && story.ExecutionCount == 1, "A pending close cannot advance or restart");
             events.DispatchUi(ScriptEvent.Resume, 0, 0);
             Check(results.SequenceEqual([51]) && owner != list && kind == DialogKind.Message &&
-                title == "Speaker" && body == "This is the line." && padding == 256, "Confirmed choice opens native message after pop");
+                title == "Speaker" && body == "This is the line." && padding == 256,
+                "Confirmed choice opens native message after pop");
+
             int message = owner;
             events.DispatchUi(ScriptEvent.Closing, message, 0);
             Check(results.Count == 1, "Message confirmation waits for pop");
@@ -133,9 +148,11 @@ internal static unsafe class WorldEventDialogChecks
 
             rejectShow = true;
             bool failed = false;
+
             try { events.Signal("start"); }
             catch (EngineCallException) { failed = true; }
             finally { rejectShow = false; }
+
             Check(failed && !story.AwaitingChoice && !events.DispatchUi(ScriptEvent.Select, owner, 0),
                 "Rejected page creation leaves no blocked event or registered owner");
             events.Signal("start");
@@ -156,7 +173,8 @@ internal static unsafe class WorldEventDialogChecks
             events.DispatchUi(ScriptEvent.Closing, owner, 51);
             world.BeginSession(120);
             events.DispatchUi(ScriptEvent.Resume, 0, 0);
-            Check(!legacy.AwaitingChoice && results.Count == beforeDetach, "Loading a save invalidates queued callbacks");
+            Check(!legacy.AwaitingChoice && results.Count == beforeDetach,
+                "Loading a save invalidates queued callbacks");
 
             bool rejectedContinuationRan = false, otherContinuationRan = false;
             var throwing = events.Attach(new ScriptedWorldEvent("throw", "throw", _ => true, context =>
@@ -173,8 +191,10 @@ internal static unsafe class WorldEventDialogChecks
             events.Signal("separate");
             events.DispatchUi(ScriptEvent.Closing, owner, 0);
             events.DispatchUi(ScriptEvent.Resume, 0, 0);
-            Check(!throwing.AwaitingChoice && throwing.ExecutionCount == 1 && !other.AwaitingChoice && otherContinuationRan &&
-                closeStatus == -1 && closeOwner == owner, "Failure cancels a partially opened successor and releases other callbacks");
+            Check(!throwing.AwaitingChoice && throwing.ExecutionCount == 1 && !other.AwaitingChoice &&
+                otherContinuationRan &&
+                closeStatus == -1 && closeOwner == owner,
+                "Failure cancels a partially opened successor and releases other callbacks");
             Check(!events.DispatchUi(ScriptEvent.Closing, owner, 0) && !rejectedContinuationRan,
                 "Broken continuation cannot advance the cancelled successor");
 
@@ -191,15 +211,18 @@ internal static unsafe class WorldEventDialogChecks
             events.Signal("separate");
             int priorSessionOwner = owner;
             world.BeginSession(121);
-            Check(!other.AwaitingChoice && closeOwner == priorSessionOwner && !events.DispatchUi(ScriptEvent.Closing, priorSessionOwner, 0),
+            Check(!other.AwaitingChoice && closeOwner == priorSessionOwner &&
+                !events.DispatchUi(ScriptEvent.Closing, priorSessionOwner, 0),
                 "A new session dismisses an open owned page");
 
             using var mod = new ChronicleMod();
             IScriptModule module = mod;
             module.Initialize(new ModContext("chronicle-nesting", AppContext.BaseDirectory));
             mod.World.BeginSession(ChronicleSession);
+
             List<string> order = [];
-            mod.World.Events.Attach(new ScriptedWorldEvent("slot.one", WorldEventTriggers.ChronicleRun(1), _ => true, context =>
+            mod.World.Events.Attach(new ScriptedWorldEvent("slot.one", WorldEventTriggers.ChronicleRun(1),
+                _ => true, context =>
             {
                 order.Add("chronicle");
                 context.ShowMessage("Chronicle", "Nested line", (_, _) => order.Add("dismissed"));
@@ -210,6 +233,7 @@ internal static unsafe class WorldEventDialogChecks
                 EventEffects.Say(context, 7, "Outer line");
                 order.Add("after dialogue");
             }));
+
             // The synchronous game presentation pumps an unrelated legacy slot and then the subscribed slot.
             // Only the nested UI callback owns the phase in which the new chronicle page may open.
             pumpUi = () =>
@@ -217,15 +241,19 @@ internal static unsafe class WorldEventDialogChecks
                 module.Dispatch(ScriptEvent.ChronicleEventRun, 2, 0);
                 module.Dispatch(ScriptEvent.ChronicleEventRun, 1, 0);
             };
+
             try { mod.World.Events.Signal("outer"); }
             finally { pumpUi = null; }
             Check(order.SequenceEqual(["before dialogue", "chronicle", "after dialogue"]) &&
-                kind == DialogKind.Message && title == "Chronicle", "Subscribed slot opens during the nested game UI callback");
-            Check(mod.LegacySlots.SequenceEqual([2]), "Only unsubscribed slots reach the mod's original OnEvent handler");
+                kind == DialogKind.Message && title == "Chronicle",
+                "Subscribed slot opens during the nested game UI callback");
+            Check(mod.LegacySlots.SequenceEqual([2]),
+                "Only unsubscribed slots reach the mod's original OnEvent handler");
             module.Dispatch(ScriptEvent.Closing, owner, 0);
             module.Dispatch(ScriptEvent.Resume, 0, 0);
             Check(order.SequenceEqual(["before dialogue", "chronicle", "after dialogue", "dismissed"]),
                 "The nested chronicle continues exactly once after its own page pops");
+
             return checks;
         }
         finally { Native.Leave(previous); }

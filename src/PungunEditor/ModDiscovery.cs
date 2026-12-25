@@ -55,10 +55,12 @@ internal static class ModDiscovery
         string[] lines;
         try { lines = File.ReadAllLines(file); }
         catch (Exception e) when (Unavailable(e)) { yield break; }
+
         foreach (var line in lines)
         {
             var pair = Regex.Match(line, """^\s*"([^"]+)"\s+"([^"]+)"\s*$""");
             if (!pair.Success) continue;
+
             var name = pair.Groups[1].Value;
             if (name.Equals(key, StringComparison.OrdinalIgnoreCase) || (legacy && int.TryParse(name, out _)))
                 yield return pair.Groups[2].Value.Replace(@"\\", @"\");
@@ -80,10 +82,12 @@ internal static class ModDiscovery
             if (root == null) continue;
             var paths = Values(Path.Combine(root, "steamapps/libraryfolders.vdf"), "path", true)
                 .Concat(Values(Path.Combine(root, "config/libraryfolders.vdf"), "path", true));
+
             foreach (var library in paths.Prepend(root).Select(Absolute))
             {
                 if (library == null || !libraries.Add(library)) continue;
                 var apps = Path.Combine(library, "steamapps");
+
                 foreach (var name in Values(Path.Combine(apps, $"appmanifest_{AppId}.acf"), "installdir"))
                 {
                     if (name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
@@ -108,11 +112,14 @@ internal static class ModDiscovery
         {
             if (dir.Name.Equals("s8.pungun", StringComparison.OrdinalIgnoreCase)
                 && Editor.FindMod(dir.FullName) is string local) return local;
-            if ((Editor.FindMod(Path.Combine(dir.FullName, RelativeMod)) ?? Editor.TraitRoot(dir.FullName)) is string nearby) return nearby;
+            if ((Editor.FindMod(Path.Combine(dir.FullName, RelativeMod))
+                ?? Editor.TraitRoot(dir.FullName)) is string nearby) return nearby;
         }
+
         foreach (var game in registered.Concat(Games(roots)).Select(Absolute))
             if (game != null && File.Exists(Path.Combine(game, "SAN8RPK.exe"))
-                && (Editor.FindMod(Path.Combine(game, RelativeMod)) ?? Editor.TraitRoot(game)) is string installed) return installed;
+                && (Editor.FindMod(Path.Combine(game, RelativeMod)) ?? Editor.TraitRoot(game)) is string installed)
+                return installed;
 
         for (var dir = new DirectoryInfo(baseDirectory); dir != null; dir = dir.Parent)
             if (Editor.FindMod(dir.FullName) is string fallback) return fallback;

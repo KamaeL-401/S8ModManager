@@ -11,6 +11,7 @@ public sealed partial class TitleMod
     private const int ImprovedDrillTrainingBonus = 10;
     private const int GrandDrillTrainingBonus = 15;
     private System.Action? confirmPrivateRecruitment;
+
     private (ulong Session, ushort Officer, ushort Count, string? Message)? privateRecruitmentResult;
 
     public sealed record PrivateTroopDeployment(int Formation, uint Regular, ushort Private);
@@ -24,6 +25,7 @@ public sealed partial class TitleMod
 
         ushort id = request.Self.Officers[0];
         var save = World.SaveData;
+
         // 출진과 귀환 알림도 실제로 사병이 변할 때만 전체 위명을 읽는다.
         var title = save.GetEntry<OfficerTitle>(SaveKey, id);
         if (title is null)
@@ -38,6 +40,7 @@ public sealed partial class TitleMod
                 formedSortieCapacity[id] = (int)request.Amount;
                 request.Delta = -reserve;
             }
+
             return;
         }
 
@@ -45,9 +48,11 @@ public sealed partial class TitleMod
         {
             if (title.DeployedPrivateTroops is null && title.Title is { } equippedTitle &&
                 CanFieldPrivateTroops(referenceEffects[equippedTitle]))
-                request.Delta = Math.Min(title.PrivateSoldiers, SortiePrivateRoom(id, request.Self.Soldiers, request.Self.Capacity));
+                request.Delta =
+                Math.Min(title.PrivateSoldiers, SortiePrivateRoom(id, request.Self.Soldiers, request.Self.Capacity));
             return;
         }
+
         if (request.Kind == BattleStatKind.PrivateTroopDeployment)
         {
             uint regular = request.Self.Soldiers;
@@ -75,9 +80,11 @@ public sealed partial class TitleMod
                 PrivateSoldiersAssigned = (ushort)count,
                 DeployedPrivateTroops = new(request.Tactic, regular, (ushort)count)
             };
+
             save.Set(SaveKey, titles);
             RefreshTitleBattleTraits(titles);
             request.Delta = count;
+
             return;
         }
 
@@ -93,12 +100,14 @@ public sealed partial class TitleMod
 
         ushort remaining = (ushort)(title.PrivateSoldiers - (deployed.Private - request.Amount));
         var settled = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)!;
+
         settled[id] = title with
         {
             PrivateSoldiers = remaining,
             PrivateSoldiersAssigned = Math.Min(title.PrivateSoldiersAssigned, remaining),
             DeployedPrivateTroops = null
         };
+
         save.Set(SaveKey, settled);
         RefreshTitleBattleTraits(settled);
     }
@@ -114,10 +123,12 @@ public sealed partial class TitleMod
     {
         if (recruitmentMenu == 0) // 메뉴를 등록하기 전(게임 밖 시험 포함)
             return;
+
         var protagonist = World.Protagonist;
         var record = titles is not null && protagonist?.GetComponent<OfficerComponent>() is { } officer
             ? titles.GetValueOrDefault(officer.Id) : null;
         var effects = record?.Title is { } title && referenceEffects.TryGetValue(title, out var found) ? found : [];
+
         // 마우스를 올리면 설명 띠에 드는 값을, 고를 수 없을 때는 그 까닭을 보인다.
         var (cost, _, _, _, actionCost) = balance.PrivateRecruitment;
         bool tired = record is not null && protagonist?.GetComponent<OfficerComponent>()?.Id is { } actor &&
@@ -125,12 +136,15 @@ public sealed partial class TitleMod
         string shortage = $"행동력이 부족합니다(필요 {actionCost})";
         if (PrivateRecruitmentTier(effects) == 0)
             SetMenuHidden(recruitmentMenu, true);
-        else if (protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force && UsesPrivateShare(force))
-            SetMenuDisabled(recruitmentMenu, true, "「사병운용」 세력에서는 징병 때 사병을 배분받으므로 직접 모집할 수 없습니다");
+        else if (protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force &&
+            UsesPrivateShare(force))
+            SetMenuDisabled(recruitmentMenu, true,
+                "「사병운용」 세력에서는 징병 때 사병을 배분받으므로 직접 모집할 수 없습니다");
         else if (tired)
             SetMenuDisabled(recruitmentMenu, true, shortage);
         else
             SetMenuDisabled(recruitmentMenu, false, $"금 {cost:N0}과 행동력 {actionCost}을 들여 사병을 모집합니다");
+
         // 사병 훈련은 훈련할 사병이 없거나 훈련도가 이미 최대면 띄우되 고를 수 없게 한다.
         if (PrivateTrainingGain(effects) == 0)
             SetMenuHidden(trainingMenu, true);
@@ -142,7 +156,8 @@ public sealed partial class TitleMod
             SetMenuDisabled(trainingMenu, true, shortage);
         else
             SetMenuDisabled(trainingMenu, false, $"행동력 {actionCost}을 들여 사병을 훈련합니다");
-        SetMenuHidden(fundingMenu, !effects.Any(effect => effect.AsSpan().TrimEnd('*') is "사재조달" or "사재조달+" or "국고납입"));
+        SetMenuHidden(fundingMenu,
+            !effects.Any(effect => effect.AsSpan().TrimEnd('*') is "사재조달" or "사재조달+" or "국고납입"));
     }
 
     private static bool CanFieldPrivateTroops(string[] effects) =>
@@ -167,6 +182,7 @@ public sealed partial class TitleMod
         ulong session = World.SessionId;
         var save = World.SaveData;
         var current = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(id);
+
         if (current is not { Title: { } title, PrivateSoldiers: > 0 })
         {
             EventEffects.Say(World, id, "훈련할 사병이 없습니다.");
@@ -229,7 +245,8 @@ public sealed partial class TitleMod
             titles[id] = latest with { PrivateTraining = training };
             save.Set(SaveKey, titles);
             RefreshTitleBattleTraits(titles);
-            privateRecruitmentResult = (session, id, 0, $"사병 훈련도가 {latest.PrivateTraining}에서 {training}(으)로 올랐습니다.");
+            privateRecruitmentResult =
+                (session, id, 0, $"사병 훈련도가 {latest.PrivateTraining}에서 {training}(으)로 올랐습니다.");
         };
     }
 
@@ -244,6 +261,7 @@ public sealed partial class TitleMod
         var save = World.SaveData;
         var current = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(id);
         var effects = current?.Title is { } title ? referenceEffects[title] : [];
+
         // 「사병운용」 세력이면 사병 상한은 부대 병사 상한의 70%(기법 수치)다.
         byte? force = World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId;
         ushort capacity = (force is { } owner ? SharedPrivateCapacity(id, owner) : null) ??
@@ -254,6 +272,7 @@ public sealed partial class TitleMod
         int month = CurrentMonthIndex;
         bool sharedThisMonth = current is not null &&
             PrivateShare.Blocks(current.PrivateMonth, current.PrivateSource, month, PrivateSource.Personal);
+
         // 「사병운용」 세력의 위명은 배분형이라 개인 직접 모집을 하지 못한다(기획서 7.2).
         // 세력이 기법을 얻거나 잃으면 그때부터 바로 바뀐다(전환은 즉시).
         bool sharedMode = force is { } shareForce && UsesPrivateShare(shareForce);
@@ -286,6 +305,7 @@ public sealed partial class TitleMod
             uint money = resources.Money;
             var actor = World.Officer(id);
             int points = actor.ActionPoints;
+
             if (titles?.GetValueOrDefault(id) is not { } latest || points < actionCost ||
                 latest.Title != current.Title || latest.PrivateSoldiers != before ||
                 World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } nowForce &&
@@ -311,6 +331,7 @@ public sealed partial class TitleMod
                 actor.ActionPoints = points;
                 resources.SetMoney(money);
                 privateRecruitmentResult = (session, id, 0, "행동력을 치르지 못해 사병을 모으지 못했습니다.");
+
                 return;
             }
 
@@ -320,6 +341,7 @@ public sealed partial class TitleMod
                 PrivateMonth = month,
                 PrivateSource = PrivateSource.Personal,
             };
+
             bool saved = false;
             try
             {

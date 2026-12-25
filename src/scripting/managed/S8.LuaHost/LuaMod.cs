@@ -18,6 +18,7 @@ public sealed class LuaMod : ScriptMod
     private Script? script;
     private ScriptedTraitComponent? currentTrait;
     private ModLog log = null!;
+
     private readonly List<(string Id, DynValue Function)> monthly = [];
     private readonly List<(string Id, DynValue Function, string Description)> incomeEffects = [];
     private readonly List<(string Id, DynValue Function)> statEffects = [];
@@ -27,7 +28,9 @@ public sealed class LuaMod : ScriptMod
     private readonly List<(string Id, DynValue Function)> tacticAreaEffects = [];
     private readonly List<(string Id, DynValue Function)> schemeEffects = [];
     private readonly List<(string Id, DynValue Function)> inspectionCostEffects = [];
-    private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role, bool Governor);
+    private sealed record IncomeHolder(ushort Officer, ushort Personality, string Effect, int Value, byte Role,
+        bool Governor);
+
     private Dictionary<byte, List<IncomeHolder>>? incomeHolders;
     private ulong incomeHoldersSession;
     private long incomeHoldersBuilt;
@@ -55,6 +58,7 @@ public sealed class LuaMod : ScriptMod
                 using var file = File.Open(path, FileMode.CreateNew, FileAccess.Write);
                 Log("새 main.lua 생성");
             }
+
             string source = File.ReadAllText(path);
             string user = LegacyExamples.UserSource(source);
             if (source != user && user != source.ReplaceLineEndings("\n"))
@@ -67,6 +71,7 @@ public sealed class LuaMod : ScriptMod
             Log($"적재 실패 {error.GetType().Name} {error.Message}");
             throw;
         }
+
         Log($"적재: 월 변경 효과 {monthly.Count}개, 수입 효과 {incomeEffects.Count}개, 전투 능력치 효과 {statEffects.Count}개, 계략 효과 {schemeEffects.Count}개");
     }
 
@@ -81,6 +86,7 @@ public sealed class LuaMod : ScriptMod
             World.MonthChanged -= ForgetIncomeHolders;
             World.MonthChanged -= AnnounceIncome;
         }
+
         incomeEffects.Clear();
         if (statEffects.Count != 0)
             World.BattleStatRequested -= RunBattleStat;
@@ -143,15 +149,20 @@ public sealed class LuaMod : ScriptMod
             var district = Whole<byte>(Number(a, 1, "시설 번호"), "시설 번호");
             if (a[2].IsNil())
                 return [DynValue.NewNumber(city.DistrictSentiment(district))];
+
             city.SetDistrictSentiment(district, Whole<int>(Number(a, 2, "민심"), "민심"));
             return [];
         });
         Add("events_on", EventsOn);
         Add("effect_define", EffectDefine);
-        Add("trait_show", a => { Trait.Show(String(a, 0, "대사")); return []; });
+        Add("trait_show", a => {
+            Trait.Show(String(a, 0, "대사"));
+            return [];
+        });
         Add("trait_get", TraitGet);
         Add("unit_get", UnitGet);
-        Add("unit_restore", a => [DynValue.NewNumber(Trait.Unit.RestoreSoldiers(Whole<uint>(Number(a, 0, "회복량"), "회복량")))]);
+        Add("unit_restore",
+            a => [DynValue.NewNumber(Trait.Unit.RestoreSoldiers(Whole<uint>(Number(a, 0, "회복량"), "회복량")))]);
         Add("unit_morale", a => [DynValue.NewNumber(Trait.Unit.AddMorale(Whole<int>(Number(a, 0, "전의"), "전의")))]);
         Add("battle_units", BattleUnits);
         Add("battle_morale", a =>
@@ -160,9 +171,14 @@ public sealed class LuaMod : ScriptMod
             var unit = Effects.Battle.FindUnit(id)?.GetComponent<BattleUnitComponent>()
                 ?? throw new ArgumentException($"전투에 없는 부대: {id}");
             _ = Trait;
+
             return [DynValue.NewNumber(unit.AddMorale(Whole<int>(Number(a, 1, "전의"), "전의")))];
         });
-        Add("log", a => { Log(a[0].ToPrintString()); return []; });
+        Add("log", a => {
+            Log(a[0].ToPrintString());
+            return [];
+        });
+
         return raw;
     }
 
@@ -181,7 +197,8 @@ public sealed class LuaMod : ScriptMod
     }
 
     private static string String(CallbackArguments a, int index, string what) =>
-        a[index].Type == DataType.String ? a[index].String : throw new ArgumentException($"{what}: 문자열이 필요합니다.");
+        a[index].Type == DataType.String ? a[index].String
+        : throw new ArgumentException($"{what}: 문자열이 필요합니다.");
 
     private static double Number(CallbackArguments a, int index, string what) =>
         a[index].Type == DataType.Number ? a[index].Number : throw new ArgumentException($"{what}: 숫자가 필요합니다.");
@@ -228,11 +245,14 @@ public sealed class LuaMod : ScriptMod
             "in_game_edit" => MenuSurface.InGameEdit,
             "function" => MenuSurface.Function,
             "palace" => MenuSurface.Palace,
-            var other => throw new ArgumentException($"알 수 없는 메뉴 위치: {other} (title_edit, in_game_edit, function, palace)")
+            var other => throw new ArgumentException(
+                $"알 수 없는 메뉴 위치: {other} (title_edit, in_game_edit, function, palace)")
         };
+
         string label = String(a, 1, "메뉴 이름");
         var function = Function(a, 2);
         AddMenu(surface, label, () => Invoke(function));
+
         return [];
     }
 
@@ -240,6 +260,7 @@ public sealed class LuaMod : ScriptMod
     {
         string name = String(a, 0, "사건 이름");
         var function = Function(a, 1);
+
         void PutDate(Table t, string prefix, GameDate date)
         {
             t[prefix + "year"] = (double)date.Year;
@@ -256,7 +277,9 @@ public sealed class LuaMod : ScriptMod
                     PutDate(t, "previous_", month.Previous);
                     Invoke(function, DynValue.NewTable(t));
                 };
+
                 break;
+
             case "council_entered":
                 World.CouncilEntered += council =>
                 {
@@ -264,7 +287,9 @@ public sealed class LuaMod : ScriptMod
                     PutDate(t, "", council.Date);
                     Invoke(function, DynValue.NewTable(t));
                 };
+
                 break;
+
             // The handler returns a background number to show instead, or nil.
             case "background":
                 // 선택한 월별 그림만 처리한다. 일반 장면과 교류는 전체를 전달한다.
@@ -283,10 +308,13 @@ public sealed class LuaMod : ScriptMod
                         Log($"오류: background 처리 중 {error.GetType().Name}: {error.Message}");
                     }
                 };
+
                 break;
+
             default:
                 throw new ArgumentException($"알 수 없는 사건: {name} (month_changed, council_entered, background)");
         }
+
         return [];
     }
 
@@ -295,7 +323,8 @@ public sealed class LuaMod : ScriptMod
                     var officer = request.Officer;
                     var affiliation = officer.GetComponent<OfficerAffiliationComponent>()!.Read();
                     var t = new Table(script);
-                    t["scene"] = request.Scene switch { BackgroundScene.Talk => "talk", BackgroundScene.Picture => "picture", _ => "scene" };
+                    t["scene"] = request.Scene switch { BackgroundScene.Talk => "talk",
+                        BackgroundScene.Picture => "picture", _ => "scene" };
                     t["original"] = (double)request.Original;
                     t["alternate"] = request.Alternate;
                     t["month"] = (double)request.Month;
@@ -306,16 +335,21 @@ public sealed class LuaMod : ScriptMod
                     t["role"] = (double)affiliation.RoleId;
                     if (affiliation.RankId is { } rank) t["rank"] = (double)rank;
                     if (affiliation.TitleGrade is { } title) t["title"] = (double)title;
+
                     var result = Call(function, DynValue.NewTable(t));
                     if (result == null || result.IsNil())
                         return;
+
                     // return background[, picture]: picture shows under that background's number.
                     var values = result.Type == DataType.Tuple ? result.Tuple : null;
                     static bool Whole(DynValue v, double max) =>
-                        v.Type == DataType.Number && v.Number >= 1 && v.Number <= max && v.Number == Math.Floor(v.Number);
+                        v.Type == DataType.Number && v.Number >= 1 && v.Number <= max &&
+                        v.Number == Math.Floor(v.Number);
                     var first = values is null ? result : values.Length > 0 ? values[0] : DynValue.Nil;
                     var second = values is { Length: > 1 } ? values[1] : DynValue.Nil;
-                    if ((first.IsNil() || Whole(first, ushort.MaxValue)) && (second.IsNil() || Whole(second, byte.MaxValue)))
+
+                    if ((first.IsNil() || Whole(first, ushort.MaxValue)) &&
+                        (second.IsNil() || Whole(second, byte.MaxValue)))
                     {
                         if (!first.IsNil()) request.Background = (ushort)first.Number;
                         if (!second.IsNil()) request.Picture = (byte)second.Number;
@@ -333,11 +367,13 @@ public sealed class LuaMod : ScriptMod
             ? Path.GetFileName(Path.TrimEndingDirectorySeparator(Context.ModDirectory)) + "/" + name
             : String(a, 0, "id");
         string description = String(a, 2, "description");
+
         Action<ScriptedTraitComponent>? Handler(int index)
         {
             if (a[index].IsNil())
                 return null;
             var function = Function(a, index);
+
             return component =>
             {
                 currentTrait = component;
@@ -362,12 +398,14 @@ public sealed class LuaMod : ScriptMod
             scheme == null && inspectionCost == null && tacticReceive == null && tacticUses == null &&
             tacticEnvironment == null && tacticArea == null)
             throw new ArgumentException("전투·도시·계략·견문·전법 효과 처리기를 하나 이상 정의해야 합니다.");
+
         try { Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end); }
         catch (Exception error)
         {
             Log($"효과 등록 실패 {id} {error.GetType().Name} {error.Message}");
             throw;
         }
+
         Log($"효과 등록 {id}");
         if (month != null)
         {
@@ -375,6 +413,7 @@ public sealed class LuaMod : ScriptMod
                 World.MonthChanged += RunMonthly;
             monthly.Add((id, month));
         }
+
         if (income != null)
         {
             if (incomeEffects.Count == 0)
@@ -384,50 +423,59 @@ public sealed class LuaMod : ScriptMod
                 World.MonthChanged += ForgetIncomeHolders;
                 World.MonthChanged += AnnounceIncome;
             }
+
             incomeEffects.Add((id, income, description));
         }
+
         if (stat != null)
         {
             if (statEffects.Count == 0)
                 World.BattleStatRequested += RunBattleStat;
             statEffects.Add((id, stat));
         }
+
         if (scheme != null)
         {
             if (schemeEffects.Count == 0)
                 World.SchemeRequested += RunScheme;
             schemeEffects.Add((id, scheme));
         }
+
         if (inspectionCost != null)
         {
             if (inspectionCostEffects.Count == 0)
                 World.InspectionCostRequested += RunInspectionCost;
             inspectionCostEffects.Add((id, inspectionCost));
         }
+
         if (tacticReceive != null)
         {
             if (tacticReceiveEffects.Count == 0)
                 World.TacticReceiveRequested += RunBattleStat;
             tacticReceiveEffects.Add((id, tacticReceive));
         }
+
         if (tacticUses != null)
         {
             if (tacticUsesEffects.Count == 0)
                 World.TacticUsesRequested += RunBattleStat;
             tacticUsesEffects.Add((id, tacticUses));
         }
+
         if (tacticEnvironment != null)
         {
             if (tacticEnvironmentEffects.Count == 0)
                 World.TacticEnvironmentRequested += RunBattleStat;
             tacticEnvironmentEffects.Add((id, tacticEnvironment));
         }
+
         if (tacticArea != null)
         {
             if (tacticAreaEffects.Count == 0)
                 World.TacticAreaRequested += RunBattleStat;
             tacticAreaEffects.Add((id, tacticArea));
         }
+
         return [];
     }
 
@@ -440,6 +488,7 @@ public sealed class LuaMod : ScriptMod
     {
         var done = new HashSet<(ushort Officer, string Effect)>();
         int resolved = 0, ran = 0, homeless = 0;
+
         for (ushort id = 1; id <= MaxOfficerId; ++id)
         {
             GameObject officer;
@@ -456,12 +505,14 @@ public sealed class LuaMod : ScriptMod
                     {
                         if (slot is not { } held || held.Id != effectId || !done.Add((id, effectId)))
                             continue;
+
                         var affiliation = officer.GetComponent<OfficerAffiliationComponent>()!.Read();
                         if (affiliation.CityId is not { } city)
                         {
                             ++homeless;
                             continue;
                         }
+
                         ++ran;
                         var e = new Table(script);
                         e["id"] = (double)personality;
@@ -470,22 +521,30 @@ public sealed class LuaMod : ScriptMod
                         e["month"] = (double)month.Current.Month;
                         e["role"] = (double)affiliation.RoleId;
                         e["city"] = Entity(false, city);
-                        e["governor"] = World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read().GovernorId == id;
+                        e["governor"] =
+                            World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read().GovernorId == id;
+
                         if (script != null)
                             try
                             {
                                 // Text returned shows as the trait's activation, as in battle.
-                                var line = script.Call(function, Entity(true, id), DynValue.NewNumber(held.Value), DynValue.NewTable(e));
+                                var line = script.Call(function, Entity(true, id), DynValue.NewNumber(held.Value),
+                                    DynValue.NewTable(e));
                                 // Shown only for the player's side: every AI officer holding the
                                 // trait would otherwise stop the month for its own activation.
-                                if (line.Type == DataType.String && line.String.Length != 0 && PlayersSide(id, affiliation))
+                                if (line.Type == DataType.String && line.String.Length != 0 &&
+                                    PlayersSide(id, affiliation))
                                     World.ShowPersonality(id, personality, line.String);
                             }
-                            catch (InterpreterException error) { Log($"월 변경 효과={effectId} 기재={personality} {error.DecoratedMessage ?? error.Message}"); }
+                            catch (InterpreterException error)
+                            {
+                                Log($"월 변경 효과={effectId} 기재={personality} {error.DecoratedMessage ?? error.Message}");
+                            }
                             catch (Exception error) { Log($"오류: 기재 발동 표시 {error.Message}"); }
                     }
             }
         }
+
         Log($"월 변경 {month.Current.Year}.{month.Current.Month}: 무장 {resolved}명 중 효과 실행 {ran}번, 도시 없음 {homeless}번");
     }
 
@@ -499,38 +558,47 @@ public sealed class LuaMod : ScriptMod
         if (incomeHolders != null && incomeHoldersSession == World.SessionId &&
             Environment.TickCount64 - incomeHoldersBuilt < IncomeHoldersLifetimeMs)
             return incomeHolders;
+
         var index = new Dictionary<byte, List<IncomeHolder>>();
         var governors = new Dictionary<byte, ushort?>();
         var slotsByPersonality = new Dictionary<ushort, IReadOnlyList<EffectSlot?>?>();
+
         for (ushort id = 1; id <= MaxOfficerId; ++id)
         {
             if (World.TryGetOfficer(id) is not { } officer)
                 continue;
             OfficerAffiliation? affiliation = null;
+
             foreach (ushort personality in officer.GetComponent<OfficerComponent>()!.PersonalityIds)
             {
                 if (personality == 0)
                     continue;
+
                 if (!slotsByPersonality.TryGetValue(personality, out var slots))
                     slotsByPersonality[personality] = slots = EffectCatalog.SlotsOf(personality);
                 if (slots is null)
                     continue;
+
                 foreach (var slot in slots)
                     foreach (var (effectId, _, _) in incomeEffects)
                     {
                         if (slot is not { } held || held.Id != effectId)
                             continue;
+
                         affiliation ??= officer.GetComponent<OfficerAffiliationComponent>()!.Read();
                         if (affiliation.Value.CityId is not { } city)
                             continue;
+
                         if (!governors.TryGetValue(city, out var governor))
-                            governors[city] = governor = World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read().GovernorId;
+                            governors[city] = governor =
+                            World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read().GovernorId;
                         if (!index.TryGetValue(city, out var list))
                             index[city] = list = [];
                         list.Add(new(id, personality, effectId, held.Value, affiliation.Value.RoleId, governor == id));
                     }
             }
         }
+
         incomeHoldersSession = World.SessionId;
         incomeHoldersBuilt = Environment.TickCount64;
         return incomeHolders = index;
@@ -546,11 +614,13 @@ public sealed class LuaMod : ScriptMod
     {
         if (script == null)
             return;
+
         int m = month.Current.Month;
         string[] kinds = m == 7 ? ["gold", "salary", "troops", "grain", "grain_upkeep"]
             : m is 1 or 4 or 10 ? ["gold", "salary", "troops"] : [];
         if (kinds.Length == 0)
             return;
+
         const double sample = 1000;
         foreach (var (city, holders) in IncomeHolders())
             foreach (var holder in holders)
@@ -558,10 +628,16 @@ public sealed class LuaMod : ScriptMod
                 var (_, function, description) = incomeEffects.Find(x => x.Id == holder.Effect);
                 if (function == null || !Applies(function, holder, city, kinds, sample))
                     continue;
+
                 var affiliation = World.GetOfficer(holder.Officer).GetComponent<OfficerAffiliationComponent>()!.Read();
                 if (!PlayersSide(holder.Officer, affiliation))
                     continue;
-                try { World.ShowPersonality(holder.Officer, holder.Personality, description.Replace("{value}", holder.Value.ToString())); }
+
+                try
+                {
+                    World.ShowPersonality(holder.Officer, holder.Personality,
+                        description.Replace("{value}", holder.Value.ToString()));
+                }
                 catch (Exception error) { Log($"오류: 기재 발동 표시 {error.Message}"); }
             }
     }
@@ -578,14 +654,20 @@ public sealed class LuaMod : ScriptMod
             e["role"] = (double)holder.Role;
             e["governor"] = holder.Governor;
             e["city"] = Entity(false, city);
+
             try
             {
-                var result = script!.Call(function, Entity(true, holder.Officer), DynValue.NewNumber(holder.Value), DynValue.NewTable(e));
+                var result = script!.Call(function, Entity(true, holder.Officer), DynValue.NewNumber(holder.Value),
+                    DynValue.NewTable(e));
                 if (result.Type == DataType.Number && Math.Floor(result.Number) != sample)
                     return true;
             }
-            catch (InterpreterException error) { Log($"수입 사전 계산 효과={holder.Effect} {error.DecoratedMessage ?? error.Message}"); }
+            catch (InterpreterException error)
+            {
+                Log($"수입 사전 계산 효과={holder.Effect} {error.DecoratedMessage ?? error.Message}");
+            }
         }
+
         return false;
     }
 
@@ -601,6 +683,7 @@ public sealed class LuaMod : ScriptMod
             IncomeKind.Gold => "gold", IncomeKind.Grain => "grain", IncomeKind.Troops => "troops",
             IncomeKind.Salary => "salary", _ => "grain_upkeep"
         };
+
         foreach (var (effectId, function, _) in incomeEffects)
         {
             long best = 0;
@@ -608,6 +691,7 @@ public sealed class LuaMod : ScriptMod
             {
                 if (holder.Effect != effectId)
                     continue;
+
                 var e = new Table(script);
                 e["kind"] = kind;
                 e["amount"] = (double)request.Amount;
@@ -617,17 +701,24 @@ public sealed class LuaMod : ScriptMod
                 e["governor"] = holder.Governor;
                 e["settling"] = request.Settling;
                 e["city"] = Entity(false, request.CityId);
+
                 try
                 {
-                    var result = script.Call(function, Entity(true, holder.Officer), DynValue.NewNumber(holder.Value), DynValue.NewTable(e));
+                    var result = script.Call(function, Entity(true, holder.Officer), DynValue.NewNumber(holder.Value),
+                        DynValue.NewTable(e));
                     if (result.Type != DataType.Number)
                         continue;
+
                     long delta = (long)Math.Floor(result.Number) - request.Amount;
                     if (Math.Abs(delta) > Math.Abs(best))
                         best = delta;
                 }
-                catch (InterpreterException error) { Log($"수입 효과={effectId} 기재={holder.Personality} {error.DecoratedMessage ?? error.Message}"); }
+                catch (InterpreterException error)
+                {
+                    Log($"수입 효과={effectId} 기재={holder.Personality} {error.DecoratedMessage ?? error.Message}");
+                }
             }
+
             request.Delta += best;
         }
     }
@@ -643,11 +734,13 @@ public sealed class LuaMod : ScriptMod
         Span<ushort> traits = stackalloc ushort[9];
         Span<ushort> holders = stackalloc ushort[9];
         int count = 0;
+
         for (int member = 0; member < 3; ++member)
         {
             ushort officer = request.Self.Officers[member];
             if (officer == 0xFFFF)
                 continue;
+
             foreach (ushort personality in request.Self.Traits[member])
             {
                 if (personality == 0 || (request.NearbyTrait != 0 && personality != request.NearbyTrait) ||
@@ -666,6 +759,7 @@ public sealed class LuaMod : ScriptMod
             BattleStatKind.TacticArea => tacticAreaEffects,
             _ => statEffects
         };
+
         foreach (var (effectId, function) in effects)
         {
             bool handled = false;
@@ -674,6 +768,7 @@ public sealed class LuaMod : ScriptMod
                 ushort personality = traits[i];
                 if (EffectCatalog.SlotsOf(personality) is not { } slots)
                     continue;
+
                 foreach (var slot in slots)
                 {
                     if (slot is not { } binding || binding.Id != effectId)
@@ -702,6 +797,7 @@ public sealed class LuaMod : ScriptMod
             or BattleStatKind.StatusReceive or BattleStatKind.AmbushDetection
             or BattleStatKind.TrapPreview or BattleStatKind.TrapDetection;
         var e = new Table(vm);
+
         e["kind"] = request.Kind switch
         {
             BattleStatKind.Attack => "attack",
@@ -737,17 +833,20 @@ public sealed class LuaMod : ScriptMod
             BattleStatKind.StatusReceive => "status_receive",
             _ => throw new ArgumentOutOfRangeException(nameof(request.Kind))
         };
+
         e["step_cost"] = (double)request.StepCost;
         if (request.Kind == BattleStatKind.MoveCost)
             e["destination_terrain"] = (double)request.DestinationTerrain;
         e["amount"] = (double)request.Amount;
         if (request.Kind == BattleStatKind.TacticArea)
             e["secondary"] = request.SecondaryEffect;
+
         if (request.Kind == BattleStatKind.StatusChance)
         {
             e["status"] = (double)request.Status;
             e["ambush"] = request.Tactic == 0;
         }
+
         if (request.Kind == BattleStatKind.StatusReceive)
         {
             e["status"] = (double)request.Status;
@@ -759,6 +858,7 @@ public sealed class LuaMod : ScriptMod
                 _ => "direct"
             };
         }
+
         if (request.Kind is BattleStatKind.TacticEnvironment or BattleStatKind.TacticDeployment)
             e["condition"] = (double)request.Amount;
         if (request.IsExecuting || request.Kind is BattleStatKind.TacticDeployment or BattleStatKind.StatusChance)
@@ -782,6 +882,7 @@ public sealed class LuaMod : ScriptMod
         e["value"] = (double)value;
         if (binding.Parameter is { } parameter)
             e["param"] = (double)parameter;
+
         try
         {
             var result = vm.Call(function, Entity(true, officer), DynValue.NewNumber(value), DynValue.NewTable(e));
@@ -799,6 +900,7 @@ public sealed class LuaMod : ScriptMod
                         caption = values[2].String;
                 }
             }
+
             if (request.Kind == BattleStatKind.TacticHit)
             {
                 if (result.Type != DataType.String || result.String != "ignite")
@@ -806,6 +908,7 @@ public sealed class LuaMod : ScriptMod
                 request.Delta = 1;
                 return true;
             }
+
             if (request.Kind == BattleStatKind.TacticArea)
             {
                 request.Area = result.Type == DataType.String ? result.String switch
@@ -817,6 +920,7 @@ public sealed class LuaMod : ScriptMod
                 } : null;
                 return request.Area.HasValue;
             }
+
             bool preventBurn = request.Kind is BattleStatKind.BurnDamage or BattleStatKind.BurnMorale;
             if ((bypassing || receiving || preventBurn) && result.Type == DataType.Boolean &&
                 result.Boolean == bypassing)
@@ -829,6 +933,7 @@ public sealed class LuaMod : ScriptMod
                     request.QueueActivation(officer, personality, speech, caption);
                 return true;
             }
+
             if (limitingUses)
             {
                 var values = result.Type == DataType.Tuple ? result.Tuple : [result];
@@ -849,7 +954,11 @@ public sealed class LuaMod : ScriptMod
                     request.QueueActivation(officer, personality, speech, caption);
             }
         }
-        catch (InterpreterException error) { Log($"전투 {request.Kind} 효과={binding.Id} 기재={personality} 무장={officer} {error.DecoratedMessage ?? error.Message}"); }
+        catch (InterpreterException error)
+        {
+            Log($"전투 {request.Kind} 효과={binding.Id} 기재={personality} 무장={officer} {error.DecoratedMessage ?? error.Message}");
+        }
+
         return false;
     }
 
@@ -859,9 +968,11 @@ public sealed class LuaMod : ScriptMod
     {
         if (script == null)
             return;
+
         ushort[] traits;
         try { traits = World.GetOfficer(request.OfficerId).GetComponent<OfficerComponent>()!.PersonalityIds.ToArray(); }
         catch (KeyNotFoundException) { return; }
+
         foreach (var (effectId, function) in schemeEffects)
         {
             (ushort Personality, int Value)? held = null;
@@ -872,19 +983,25 @@ public sealed class LuaMod : ScriptMod
                             held ??= (personality, s.Value);
             if (held is not { } h)
                 continue;
+
             var e = new Table(script);
             e["kind"] = request.Kind == SchemeKind.Sabotage ? "sabotage" : "incite";
             e["amount"] = (double)request.Amount;
             e["city"] = Entity(false, request.CityId);
             e["id"] = (double)h.Personality;
             e["value"] = (double)h.Value;
+
             try
             {
-                var result = script.Call(function, Entity(true, request.OfficerId), DynValue.NewNumber(h.Value), DynValue.NewTable(e));
+                var result = script.Call(function, Entity(true, request.OfficerId), DynValue.NewNumber(h.Value),
+                    DynValue.NewTable(e));
                 if (result.Type == DataType.Number)
                     request.Delta += (long)Math.Floor(result.Number);
             }
-            catch (InterpreterException error) { Log($"계략 효과={effectId} 기재={h.Personality} {error.DecoratedMessage ?? error.Message}"); }
+            catch (InterpreterException error)
+            {
+                Log($"계략 효과={effectId} 기재={h.Personality} {error.DecoratedMessage ?? error.Message}");
+            }
         }
     }
 
@@ -895,6 +1012,7 @@ public sealed class LuaMod : ScriptMod
 
         var traits = World.GetOfficer(request.OfficerId).GetComponent<OfficerComponent>()!.PersonalityIds;
         var slots = traits.SelectMany(id => EffectCatalog.SlotsOf(id) ?? []).ToArray();
+
         foreach (var (effectId, function) in inspectionCostEffects)
         {
             var trait = slots.FirstOrDefault(slot => slot?.Id == effectId);
@@ -904,13 +1022,18 @@ public sealed class LuaMod : ScriptMod
             var e = new Table(script);
             e["action"] = (double)request.ActionId;
             e["amount"] = (double)request.Amount;
+
             try
             {
-                var result = script.Call(function, Entity(true, request.OfficerId), DynValue.NewNumber(held.Value), DynValue.NewTable(e));
+                var result = script.Call(function, Entity(true, request.OfficerId), DynValue.NewNumber(held.Value),
+                    DynValue.NewTable(e));
                 if (result.Type == DataType.Number)
                     request.Delta += Whole<int>(result.Number, "견문 행동력 보정");
             }
-            catch (InterpreterException error) { Log($"견문 효과={effectId} 무장={request.OfficerId} {error.DecoratedMessage ?? error.Message}"); }
+            catch (InterpreterException error)
+            {
+                Log($"견문 효과={effectId} 무장={request.OfficerId} {error.DecoratedMessage ?? error.Message}");
+            }
         }
     }
 
@@ -925,12 +1048,14 @@ public sealed class LuaMod : ScriptMod
         t["terrain"] = (double)side.Terrain;
         t["troop"] = (double)side.Troop;
         t["defending"] = side.Defending;
+
         var officers = new Table(script!);
         int index = 0;
         foreach (ushort officer in side.Officers)
             if (officer != 0xFFFF)
                 officers[++index] = Entity(true, officer);
         t["officers"] = officers;
+
         return t;
     }
 
@@ -939,6 +1064,7 @@ public sealed class LuaMod : ScriptMod
         ushort player = World.PlayerOfficer.Id;
         if (player == officer)
             return true;
+
         var force = World.GetOfficer(player).GetComponent<OfficerAffiliationComponent>()!.Read().ForceId;
         return force != null && force == affiliation.ForceId;
     }
@@ -983,6 +1109,7 @@ public sealed class LuaMod : ScriptMod
     {
         var self = Trait.Unit;
         var list = new Table(script);
+
         foreach (var gameObject in Effects.Battle.Units)
         {
             var unit = gameObject.GetComponent<BattleUnitComponent>()!;
@@ -999,6 +1126,7 @@ public sealed class LuaMod : ScriptMod
             t["distance"] = (double)self.DistanceTo(unit);
             list.Append(DynValue.NewTable(t));
         }
+
         return [DynValue.NewTable(list)];
     }
 
@@ -1020,12 +1148,14 @@ public sealed class LuaMod : ScriptMod
         }
 
         private static string Key(DynValue index) =>
-            index.Type == DataType.String ? index.String : throw new ScriptRuntimeException("이름: 문자열이 필요합니다.");
+            index.Type == DataType.String ? index.String
+            : throw new ScriptRuntimeException("이름: 문자열이 필요합니다.");
 
         public DynValue Index(Script script, object obj, DynValue index, bool isDirectIndexing)
         {
             var e = Live(obj);
             string key = Key(index);
+
             try
             {
                 if (key == "id")
@@ -1048,6 +1178,7 @@ public sealed class LuaMod : ScriptMod
             string key = Key(index);
             if (value.Type != DataType.Number)
                 throw new ScriptRuntimeException($"{key}: 숫자가 필요합니다.");
+
             try
             {
                 if (e.IsOfficer)
@@ -1059,6 +1190,7 @@ public sealed class LuaMod : ScriptMod
             {
                 throw new ScriptRuntimeException(error.Message);
             }
+
             return true;
         }
 

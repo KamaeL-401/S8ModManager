@@ -29,7 +29,8 @@ public sealed partial class TitleMod
     private TechniqueFacility[]? facilityTable;
 
     private TechniqueFacility[] FacilityTable() => facilityTable ??= JsonSerializer.Deserialize<TechniqueFacilityTable>(
-        File.ReadAllText(Asset("technique-facilities.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Facilities;
+        File.ReadAllText(Asset("technique-facilities.json")),
+        new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Facilities;
 
     private Dictionary<string, TechniqueFacility[]> FacilityByNode()
     {
@@ -52,6 +53,7 @@ public sealed partial class TitleMod
             FacilityIconSize, FacilityIconSize, action: FacilityIconAction + index)).ToArray();
         foreach (int icon in facilityIcons)
             view.SetVisible(icon, false);
+
         int tipArt = view.LoadImage(textures.Screen(Path.Combine(folder, "reform-info.g1t")));
         facilityTip = view.Image(tipArt, 0, 0, FacilityTipWidth, FacilityTipHeight);
         facilityTipTitle = view.Text(" ", 0, 0, 200, 34, 24);
@@ -66,12 +68,14 @@ public sealed partial class TitleMod
         facilityDrop = drop;
         facilityShown = FacilityByNode().GetValueOrDefault(nodeKey) ?? [];
         ShowFacilityTip(view, null);
+
         for (int index = 0; index < facilityIcons.Length; index++)
         {
             bool shown = index < facilityShown.Length;
             view.SetVisible(facilityIcons[index], shown);
             if (!shown)
                 continue;
+
             view.SetImage(facilityIcons[index], FacilityImages(view, facilityShown[index]).Normal);
             view.SetPosition(facilityIcons[index], FacilityIconLeft(index), FacilityIconY + drop);
         }
@@ -93,12 +97,14 @@ public sealed partial class TitleMod
     {
         if (facilityShown.Length == 0)
             return false;
+
         int hovered = value - FacilityIconAction;
         for (int index = 0; index < facilityShown.Length; index++)
         {
             var images = FacilityImages(view, facilityShown[index]);
             view.SetImage(facilityIcons[index], index == hovered ? images.Hover : images.Normal);
         }
+
         bool onIcon = hovered >= 0 && hovered < facilityShown.Length;
         ShowFacilityTip(view, onIcon ? facilityShown[hovered] : null);
         return onIcon;
@@ -112,6 +118,7 @@ public sealed partial class TitleMod
                 view.LoadImage(textures.Screen(Asset($"technique-facility-{facility.Key}-hover.g1t"))));
             facilityImages[facility.Key] = images;
         }
+
         return images;
     }
 
@@ -123,6 +130,7 @@ public sealed partial class TitleMod
             view.SetVisible(line, false);
         if (facility is null)
             return;
+
         // 설명창 왼쪽에 붙이고, 아이콘 높이에 맞추되 화면 안에 둔다.
         int x = ReformPanel[0] - FacilityTipWidth;
         int y = Math.Clamp(FacilityIconY + facilityDrop + FacilityIconSize - FacilityTipHeight + 40, 64,
@@ -130,6 +138,7 @@ public sealed partial class TitleMod
         view.SetPosition(facilityTip, x, y);
         view.SetPosition(facilityTipTitle, x + 40, y + 24);
         view.SetText(facilityTipTitle, facility.Name);
+
         var rows = FacilityTipText(facility).SelectMany(WrapFacilityTip).Take(FacilityTipLineCount).ToArray();
         for (int line = 0; line < rows.Length; line++)
         {
@@ -141,14 +150,17 @@ public sealed partial class TitleMod
 
     private IEnumerable<string> FacilityTipText(TechniqueFacility facility)
     {
-        yield return facility.Existing ? $"{facility.Line} 증축 Lv.{facility.Tier}" : $"{facility.Line} 계열 Lv.{facility.Tier}";
+        yield return facility.Existing ? $"{facility.Line} 증축 Lv.{facility.Tier}"
+            : $"{facility.Line} 계열 Lv.{facility.Tier}";
         yield return facility.Effect;
         if (facility.Feature is { } feature)
             yield return $"새 기능  {feature}";
+
         // 이 글꼴은 가운뎃점(·)을 두 점으로 그려서 항목마다 한 줄씩 「이름  값」으로 적는다.
         yield return $"선행 시설  {facility.Previous}";
         yield return $"건설비  금 {facility.Gold:N0}";
         yield return $"목표치  {Construction.Goal(facility)}";
+
         // Lv.3 에 일반 기법과 고유 기법이 함께 걸리면 어느 쪽이든 하나로 충족한다(기획서).
         if (facility.Nodes.Length > 1)
             for (int index = 0; index < facility.Nodes.Length; index++)
@@ -163,6 +175,7 @@ public sealed partial class TitleMod
     {
         string line = "";
         int width = 0;
+
         foreach (char c in text)
         {
             int advance = c > 127 ? 19 : 10;
@@ -174,10 +187,13 @@ public sealed partial class TitleMod
                 line = rest;
                 width = rest.Sum(ch => ch > 127 ? 19 : 10);
             }
+
             if (line.Length == 0 && c == ' ') continue;
+
             line += c;
             width += advance;
         }
+
         if (line.Length > 0) yield return line;
     }
 }

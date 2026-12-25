@@ -11,6 +11,7 @@ namespace s8::pungun::cities {
     int notice{}, completed{}, logEntry{}, credits{}, progress{};
     std::array<unsigned char, 0x298> history{};
   };
+
   using SpyMissions = std::vector<SpyMission>;
   SpyMissions spy_snapshot(std::array<unsigned char, 16> *intel = nullptr);
   void restore_spies(SpyMissions);

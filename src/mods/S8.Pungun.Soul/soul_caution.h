@@ -31,20 +31,24 @@ constexpr int recruitment_chance(int chance, unsigned dream, int recruiter_good,
                                  Disposition applicant = {}, bool serving = false, unsigned loyalty = 0) {
     int drive = applicant.drive();
     if ((dream == 8 || dream == 10) && drive > 0) drive = -1;
+
     // 재야에서는 신의를 지킬 군주가 없다. 이적은 원작의 충성·의리 판정을 거친 뒤에만 보정한다.
     int change = (dream == 5 ? 5 : 3) * drive;
     if (serving) {
         change -= 4 * applicant.honor();
         if (loyalty >= 95 && change > 0) change = 0;
     }
+
     return moral_chance(invitation_chance(chance, dream), recruiter_good / 10 + change);
 }
 
 constexpr int resignation_chance(unsigned loyalty, unsigned dream, Disposition officer) {
     if (loyalty >= 70) return 0;
+
     const int wish = dream == 10 ? 6 : dream == 8 ? 3 : dream == 0 || dream == 9 ? -3 : 0;
     const int urge = (dream == 10 ? -2 : 2) * officer.drive() - 4 * officer.honor();
     const int chance = 2 + (loyalty < 50 ? 3 : 0) + wish + urge;
+
     return chance < 0 ? 0 : chance > 15 ? 15 : chance;
 }
 

@@ -2,7 +2,13 @@ using System.Runtime.InteropServices;
 
 namespace S8.Scripting;
 
-public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment, BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower, TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive, TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview, TrapDetection, TrapMorale, PrivateTroopDeployment, PrivateTroopSettlement, PrivateTroopSettled, PrivateTroopCapacity, TacticCommitted, NormalAttackCommitted, BowTacticAvailability, TacticDefenseCommitted, MoraleLoss, AmbushPanicSucceeded, TacticPower,
+public enum BattleStatKind { Attack, Defense, Move, BurnDamage, TacticReceive, TacticUses, TacticEnvironment,
+    BurnMorale, TacticArea, TacticHit, TacticRange, TacticImmunity, TacticEquipment, TacticSiegeUnitPower,
+    TacticDeployment, RepeatAttack, StatusChance, TacticSelfTarget, TacticExtinguish, NormalAttackRange, StatusReceive,
+    TacticGrant, Initiative, AmbushDetection, MoveCost, DailyRecovery, NearbyAttack, NearbyDefense, TrapPreview,
+    TrapDetection, TrapMorale, PrivateTroopDeployment, PrivateTroopSettlement, PrivateTroopSettled,
+    PrivateTroopCapacity, TacticCommitted, NormalAttackCommitted, BowTacticAvailability, TacticDefenseCommitted,
+    MoraleLoss, AmbushPanicSucceeded, TacticPower,
     // A unit's attack and defense in a battle the strategy map computes without a battlefield (forces the
     // player does not lead). Only Self's officers and soldiers are known; Delta is added the same way.
     MapAttack, MapDefense,
@@ -51,14 +57,17 @@ public sealed unsafe class BattleStatSide
         Troop = side.Troop;
         Defending = side.Side != 0;
         AmbushAttack = side.AmbushAttack != 0;
+
         var officers = new ushort[3];
         var traits = new ushort[3][];
+
         for (int member = 0; member < 3; ++member)
         {
             officers[member] = side.Unit.Officers[member];
             traits[member] = [side.Unit.Personalities[member * 3], side.Unit.Personalities[member * 3 + 1],
                 side.Unit.Personalities[member * 3 + 2]];
         }
+
         Officers = officers;
         Traits = traits;
     }
@@ -69,6 +78,7 @@ public sealed unsafe class BattleStatSide
     // The tile's terrain (1 road, 2 plain, 3 wasteland, 4 grassland, 5 forest, 6 marsh,
     // 7 mountain, 8 river, 9 lake, 10 bridge, 11 ford, 12 rock), 0 when unknown.
     public byte Terrain { get; }
+
     public (int Column, int Row)? Position { get; }
     // The troop type (1..4 infantry, 5..8 cavalry, 9..12 archers, 13..16 ships), 0 when unknown.
     public byte Troop { get; }
@@ -103,9 +113,12 @@ public sealed class BattleStatRequest
         Wind = unit.Wind;
         WindDirection = unit.WindDirection;
         StepCost = kind is BattleStatKind.Move or BattleStatKind.MoveCost ? unit.StepCost : 0;
-        NearbyTrait = kind is BattleStatKind.NearbyAttack or BattleStatKind.NearbyDefense ? (ushort)unit.StepCost : (ushort)0;
-        Status = kind == BattleStatKind.StatusChance ? unit.StepCost : kind == BattleStatKind.StatusReceive ? (int)amount : 0;
-        StatusSource = kind == BattleStatKind.StatusReceive ? (BattleStatusSource)unit.StepCost : BattleStatusSource.Direct;
+        NearbyTrait =
+            kind is BattleStatKind.NearbyAttack or BattleStatKind.NearbyDefense ? (ushort)unit.StepCost : (ushort)0;
+        Status = kind == BattleStatKind.StatusChance ? unit.StepCost : kind == BattleStatKind.StatusReceive
+            ? (int)amount : 0;
+        StatusSource =
+            kind == BattleStatKind.StatusReceive ? (BattleStatusSource)unit.StepCost : BattleStatusSource.Direct;
         SecondaryEffect = kind == BattleStatKind.TacticArea && unit.StepCost != 0;
         IsExecuting = isExecuting;
     }
@@ -147,6 +160,7 @@ public sealed class BattleStatRequest
     public long Delta { get; set; }
     // The game is processing a committed action or checking the command that will execute it.
     public bool IsExecuting { get; }
+
     public (ushort Officer, ushort Personality, string Speech)? Activation { get; set; }
 
     // Collect an applied effect's line. The game shows each holder's unique trait once per action.
@@ -157,6 +171,7 @@ public sealed class BattleStatRequest
     {
         if (!IsExecuting)
             return;
+
         bool hasCaption = !string.IsNullOrEmpty(caption);
         var message = hasCaption ? string.Concat(speech, "\0", caption) : speech;
         fixed (char* text = message)
@@ -277,13 +292,16 @@ public sealed unsafe partial class GameWorld
             BattleStatKind.TacticArea => tacticAreaRequested,
             _ => battleStatRequested,
         };
+
         if (handlers is null)
             return true;
 
         BattleStatUnitRecord unit;
-        bool isExecuting = Native.Call(Operation.ReadBattleStatUnit, 0, 0, &unit, (uint)sizeof(BattleStatUnitRecord)) == 1;
+        bool isExecuting =
+            Native.Call(Operation.ReadBattleStatUnit, 0, 0, &unit, (uint)sizeof(BattleStatUnitRecord)) == 1;
         var request = new BattleStatRequest(SessionId, (BattleStatKind)owner, value, unit, isExecuting);
         handlers(request);
+
         if (request.Kind == BattleStatKind.TacticUses)
         {
             if (request.StartingUses is int uses)
@@ -297,7 +315,9 @@ public sealed unsafe partial class GameWorld
                 Native.Call(Operation.AddBattleStat, (ulong)area);
             return true;
         }
-        if (request.PreventLoss && request.Kind is (BattleStatKind.BurnDamage or BattleStatKind.BurnMorale or BattleStatKind.MoraleLoss))
+
+        if (request.PreventLoss
+            && request.Kind is (BattleStatKind.BurnDamage or BattleStatKind.BurnMorale or BattleStatKind.MoraleLoss))
             Native.Call(Operation.AddBattleStat, argument: 1);
         else if (request.Delta != 0)
             Native.Call(Operation.AddBattleStat, unchecked((ulong)request.Delta));

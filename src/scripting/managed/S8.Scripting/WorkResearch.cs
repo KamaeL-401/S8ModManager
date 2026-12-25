@@ -23,7 +23,8 @@ namespace S8.Scripting;
 // ConstructionRun: 공사 중인 시설의 「건설」이 눌렸다(Card = 시설 번호, Officer = 도시 번호). SetConstructionRun 으로 답하면
 // 게임의 기술 실행 화면이 그 공사로 열린다. ConstructionRan / ConstructionLinked / ConstructionRunEnded 는 그 실행의
 // Ran / Linked / RunEnded 다(실행 완료 알림 DomesticActivityCompleted(Technology)가 Ran 뒤에 온다).
-public enum WorkResearchAction { Describe, Apply, Withdraw, Linked, Choose, Assign, Unassign, ListOpened, ListClosed, Govern,
+public enum WorkResearchAction { Describe, Apply, Withdraw, Linked, Choose, Assign, Unassign, ListOpened,
+    ListClosed, Govern,
     Committed, Evaluating, Evaluated, Run, RunEnded, Ran, ConstructionRun, ConstructionRan, ConstructionRunEnded,
     ConstructionLinked }
 
@@ -102,6 +103,7 @@ public sealed unsafe partial class GameWorld
             {
                 Target = target, Forecast = forecast, Points = value.Points, Goal = value.Goal, Title = title,
             };
+
             for (int index = 0; index < 4 && index < (value.Officers?.Count ?? 0); ++index)
                 native.Officers[index] = value.Officers![index];
             return Native.Call(Operation.SetWorkResearchCard, (ulong)card, value.Applied ? 1 : 0, &native,
@@ -124,6 +126,7 @@ public sealed unsafe partial class GameWorld
             Native.Call(Operation.SetWorkResearchCommand, target, 0, null, 0);
             return;
         }
+
         fixed (char* label = command.Label)
         fixed (byte* picture = command.Picture)
         {
@@ -133,6 +136,7 @@ public sealed unsafe partial class GameWorld
                 Points = command.Points, Goal = command.Goal, Gain = command.Gain, Record = command.Record,
                 Link = command.Link,
             };
+
             Native.Call(Operation.SetWorkResearchCommand, target, 0, &native, (uint)sizeof(NativeWorkResearchCommand));
         }
     }
@@ -146,6 +150,7 @@ public sealed unsafe partial class GameWorld
             Native.Call(Operation.SetConstructionRun, 0, 0, null, 0);
             return;
         }
+
         fixed (char* label = command.Label)
         fixed (byte* picture = command.Picture)
         {
@@ -155,6 +160,7 @@ public sealed unsafe partial class GameWorld
                 Points = command.Points, Goal = command.Goal, Gain = command.Gain, Record = command.Record,
                 Link = command.Link,
             };
+
             Native.Call(Operation.SetConstructionRun, 0, 0, &native, (uint)sizeof(NativeWorkResearchCommand));
         }
     }
@@ -168,7 +174,8 @@ public sealed unsafe partial class GameWorld
     public int ReadCityWorkBalance(ushort city, CityWork work, int gain)
     {
         long answer = Native.Call(Operation.ReadCityWorkBalance, city,
-            (work == CityWork.Farming ? 1 : work == CityWork.Commerce ? 2 : 0) | ((long)Math.Max(gain, 0) << 8), null, 0);
+            (work == CityWork.Farming ? 1 : work == CityWork.Commerce ? 2
+                : 0) | ((long)Math.Max(gain, 0) << 8), null, 0);
         return answer == 0 ? 0 : (int)(answer - (1L << 32)); // the balance comes up by 2^32: it may be below zero
     }
 

@@ -69,9 +69,11 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
         string caption = $"{authority} / 특권 {world.GetPlayer().Resources.Privileges}개 / 뒤로: 궁성으로 복귀";
         UiRow[] choices =
             [new(0, inCouncilRoom ? "출진" : "출진 상신", submission, Enabled: canSubmit),
-             new(1, "결재", commands ? "지휘 도시의 상신을 승인·보류·거절" : "태수·군주 지휘 권한 필요", Enabled: commands),
+             new(1, "결재", commands ? "지휘 도시의 상신을 승인·보류·거절" : "태수·군주 지휘 권한 필요",
+                 Enabled: commands),
              new(2, "기록", affiliated ? "자기 세력의 상신·출진 결과" : "소속 세력 필요", Enabled: affiliated),
-             new(3, inCouncilRoom ? "목표" : "도시 목표·위임", commands ? "지휘 도시의 복구·방어·공세 위임" : "태수·군주 지휘 권한 필요", Enabled: commands)];
+             new(3, inCouncilRoom ? "목표" : "도시 목표·위임",
+                 commands ? "지휘 도시의 복구·방어·공세 위임" : "태수·군주 지휘 권한 필요", Enabled: commands)];
 
         if (inCouncilRoom)
             context.ChooseMenu("", "",
@@ -84,6 +86,7 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                     const int disabledBackgroundSlot = 11;
                     UiSprites.Register(activeSprite, 0x61);
                     UiSprites.Register(disabledSprite, 0x66);
+
                     // Swords, order, log, check mark, and exit.
                     ReadOnlySpan<int> icons = [0x855, 0x28E, 0xDC, 0x225, 0x7C];
                     for (int index = 0; index < choices.Length; ++index)
@@ -93,11 +96,13 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                         dialog.SetButtonBounds(choice.Action, x, 966, 162, 50);
                         dialog.SetButtonIcon(choice.Action, icons[index], x + 37, 974, 34);
                         dialog.SetButtonLabel(choice.Action, x + 76, 976, 25);
+
                         string sprite = choice.Enabled ? activeSprite : disabledSprite;
                         if (UiSprites.Find(sprite).HasValue)
                             dialog.ApplyRowSprite(choice.Action,
                                 choice.Enabled ? activeBackgroundSlot : disabledBackgroundSlot, sprite);
                     }
+
                     int leaveX = 252 + choices.Length * 178;
                     dialog.SetButtonBounds(LeaveCouncil, leaveX, 966, 162, 50);
                     dialog.SetButtonIcon(LeaveCouncil, icons[^1], leaveX + 37, 974, 34);
@@ -140,11 +145,13 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
             context.Message("출진 상신", "월 변경 또는 평정 진입을 한 번 확인한 뒤 이용할 수 있습니다.");
             return;
         }
+
         if (membership.CityId is not { } city || membership.ForceId == null)
         {
             context.Message("출진 상신", "세력과 도시에 소속된 장수만 상신할 수 있습니다.");
             return;
         }
+
         if (strategy.HasSubmittedThisMonth(officer))
         {
             context.Message("출진 상신", "이번 달에는 이미 상신했습니다. 장수당 월 1건입니다.");
@@ -154,9 +161,11 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
         var targets = world.GetCity(city).GetComponent<CityAiComponent>()!.GetAttackCandidates();
         if (targets.Length == 0)
         {
-            context.Message("출진 상신", "게임이 허용한 인접 공격 대상이 없습니다.", (returned, _) => ShowMain(returned));
+            context.Message("출진 상신", "게임이 허용한 인접 공격 대상이 없습니다.",
+                (returned, _) => ShowMain(returned));
             return;
         }
+
         string title = $"{CityName(world, city)} — 출진 제안 대상";
         if (inCouncilRoom)
             context.ChooseCity(title, city,
@@ -175,16 +184,19 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                 ShowMain(next);
                 return;
             }
+
             ushort target = checked((ushort)selectedCity);
             string route = $"{CityName(next.World, city)} → {CityName(next.World, target)}";
             var command = next.World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read();
             ushort? approver = command.GovernorId is { } governor && governor != officer
                 ? governor : command.LordId is { } lord && lord != officer ? lord : null;
             byte privileges = next.World.GetPlayer().Resources.Privileges;
+
             var actions = new List<UiRow>
             {
                 new(0, "일반 상신", $"{route} / 결재 대기로 등록")
             };
+
             bool cityReady = !strategy.HasMarchAttemptThisMonth(city) &&
                 !strategy.Proposals.Any(p => p.SourceCityId == city && p.Status == ProposalStatus.Submitted);
             string reason = approver == null ? "직속 태수·군주 결재 대상이 없음" :
@@ -192,7 +204,8 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                 command.GovernorId == approver ? "태수에게 특권 건의 가능" : "군주에게 특권 건의 가능";
             actions.Add(new(1, "특권 건의", $"{reason} / 특권 {privileges}개 보유 / 1개 사용",
                 Enabled: privileges > 0 && approver != null && cityReady));
-            next.ChooseMenu($"출진 상신 — {route}", "일반 상신은 결재 대기, 특권 건의는 승인 대화 후 출진합니다", actions,
+            next.ChooseMenu($"출진 상신 — {route}",
+                "일반 상신은 결재 대기, 특권 건의는 승인 대화 후 출진합니다", actions,
                 (confirmed, action) =>
                 {
                     if (action < 0)
@@ -200,6 +213,7 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                         ShowTargets(confirmed);
                         return;
                     }
+
                     if (action == 1)
                     {
                         EventEffects.Say(confirmed, officer,
@@ -209,10 +223,13 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                         strategy.SubmitPrivilegedMarch(officer, target, approver.Value);
                         if (inCouncilRoom)
                             confirmed.CloseCouncil();
+
                         return;
                     }
+
                     strategy.SubmitMarch(officer, target);
-                    confirmed.Message("상신 접수", "결재 대기 상태로 등록했습니다.", (returned, _) => ShowMain(returned));
+                    confirmed.Message("상신 접수", "결재 대기 상태로 등록했습니다.",
+                        (returned, _) => ShowMain(returned));
                 });
         }
     }
@@ -223,6 +240,7 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
         var membership = world.GetPlayer().Character.GetComponent<OfficerAffiliationComponent>()!.Read();
         ushort officer = PlayerId(world);
         strategy.RefreshResults();
+
         var proposals = strategy.Proposals.Where(proposal =>
         {
             if (membership.ForceId != proposal.ForceId)
@@ -231,15 +249,18 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                 return true;
             if (proposal.Status is not (ProposalStatus.Pending or ProposalStatus.Deferred))
                 return false;
+
             var city = world.GetCity(proposal.SourceCityId).GetComponent<CityAffiliationComponent>()!.Read();
             return city.ForceId == proposal.ForceId && Commands(officer, city);
         })
             .Reverse().ToArray();
         if (proposals.Length == 0)
         {
-            context.Message(decisions ? "결재" : "기록", "표시할 상신이 없습니다.", (returned, _) => ShowMain(returned));
+            context.Message(decisions ? "결재" : "기록", "표시할 상신이 없습니다.",
+                (returned, _) => ShowMain(returned));
             return;
         }
+
         context.Choose(decisions ? "결재 대기" : "상신·출진 기록",
             proposals.Select((proposal, index) => new UiRow(index,
                 $"{CityName(world, proposal.SourceCityId)} → {CityName(world, proposal.TargetCityId)}",
@@ -251,23 +272,28 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                     ShowMain(next);
                     return;
                 }
+
                 var proposal = proposals[index];
                 if (!decisions)
                 {
-                    next.Message("요청 기록", $"장수 {proposal.OfficerId} / {CityName(next.World, proposal.SourceCityId)} → {CityName(next.World, proposal.TargetCityId)} / " +
+                    next.Message("요청 기록",
+                        $"장수 {proposal.OfficerId} / {CityName(next.World, proposal.SourceCityId)} → {CityName(next.World, proposal.TargetCityId)} / " +
                         $"{Status(proposal)} (요청 실행과 전투 승패는 별개)",
                         (returned, _) => ShowProposals(returned, decisions: false));
                     return;
                 }
 
                 bool canApprove = !strategy.HasMarchAttemptThisMonth(proposal.SourceCityId) &&
-                    !strategy.Proposals.Any(p => p.SourceCityId == proposal.SourceCityId && p.Status == ProposalStatus.Submitted);
+                    !strategy.Proposals.Any(p =>
+                        p.SourceCityId == proposal.SourceCityId && p.Status == ProposalStatus.Submitted);
                 var choices = new List<UiRow>();
-                choices.Add(new(0, "승인", canApprove ? "출진 요청 등록 / 다음 활동·달력 경계에서 게임이 실행 여부 판단" :
+                choices.Add(new(0, "승인",
+                    canApprove ? "출진 요청 등록 / 다음 활동·달력 경계에서 게임이 실행 여부 판단" :
                     "이번 달 출진 시도 또는 처리 중인 요청 있음", Enabled: canApprove));
                 choices.Add(new(1, "보류", "결재 대기로 유지"));
                 choices.Add(new(2, "거절", "이번 상신 종료"));
-                next.ChooseMenu($"{CityName(next.World, proposal.SourceCityId)} → {CityName(next.World, proposal.TargetCityId)} 결재", "상신 처리 방침을 선택해 주십시오", choices,
+                next.ChooseMenu(
+                    $"{CityName(next.World, proposal.SourceCityId)} → {CityName(next.World, proposal.TargetCityId)} 결재", "상신 처리 방침을 선택해 주십시오", choices,
                     (confirmed, action) =>
                     {
                         if (action < 0)
@@ -275,8 +301,10 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                             ShowProposals(confirmed, decisions: true);
                             return;
                         }
+
                         strategy.Decide(proposal, PlayerId(confirmed.World), action == 0, defer: action == 1);
-                        confirmed.Message("결재 결과", Status(proposal), (returned, _) => ShowProposals(returned, decisions: true));
+                        confirmed.Message("결재 결과", Status(proposal),
+                            (returned, _) => ShowProposals(returned, decisions: true));
                     });
             });
     }
@@ -287,17 +315,21 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
         var force = world.GetPlayer().Character.GetComponent<OfficerAffiliationComponent>()!.Read().ForceId;
         ushort officer = PlayerId(world);
         var cities = new List<ushort>();
+
         for (ushort id = 1; id <= world.MaxCityId; ++id)
         {
             var city = world.GetCity(id).GetComponent<CityAffiliationComponent>()!.Read();
             if (force != null && city.ForceId == force && Commands(officer, city))
                 cities.Add(id);
         }
+
         if (cities.Count == 0)
         {
-            context.Message("도시 목표·위임", "주인공이 태수 또는 군주로 지휘하는 도시가 없습니다.", (returned, _) => ShowMain(returned));
+            context.Message("도시 목표·위임", "주인공이 태수 또는 군주로 지휘하는 도시가 없습니다.",
+                (returned, _) => ShowMain(returned));
             return;
         }
+
         context.Choose("도시 목표·위임", cities.Select((id, index) =>
             new UiRow(index, CityName(world, id), Order(strategy.GetCityOrder(id)))).ToArray(),
             (next, index) =>
@@ -307,8 +339,10 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                     ShowMain(next);
                     return;
                 }
+
                 ushort city = cities[index];
-                next.ChooseMenu($"{CityName(next.World, city)} 목표", "도시의 목표와 출진 위임 여부를 선택해 주십시오", [new(0, "복구", "추가 자동 출진 중지"),
+                next.ChooseMenu($"{CityName(next.World, city)} 목표", "도시의 목표와 출진 위임 여부를 선택해 주십시오",
+                    [new(0, "복구", "추가 자동 출진 중지"),
                     new(1, "방어", "추가 자동 출진 중지"),
                     new(2, "제한 공세 위임", "게임이 허용한 인접 대상 자동 선택 / 도시당 월 1회 시도")],
                     (confirmed, goal) =>
@@ -318,12 +352,15 @@ internal sealed class CouncilStrategyMenuEvent(CouncilStrategyComponent strategy
                             ShowCities(confirmed);
                             return;
                         }
-                        var affiliation = confirmed.World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read();
+
+                        var affiliation =
+                            confirmed.World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read();
                         if (!Commands(PlayerId(confirmed.World), affiliation))
                         {
                             confirmed.Message("권한 변경", "현재 이 도시의 지휘 권한이 없습니다.");
                             return;
                         }
+
                         var order = new CityStrategyOrder((CityStrategyGoal)goal, goal == 2);
                         strategy.SetCityOrder(city, order);
                         confirmed.Message("도시 목표 설정", Order(order), (returned, _) => ShowCities(returned));

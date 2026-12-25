@@ -12,6 +12,7 @@ internal sealed partial class SoulSession
 {
     internal Func<GameDate?> Today { get; init; } = () => null;
     private static readonly Dictionary<string, string> Names = ReadNames();
+
     private static Dictionary<string, string> ReadNames()
     {
         using var stream = typeof(SoulSession).Assembly.GetManifestResourceStream("memory-names.json")!;
@@ -34,19 +35,23 @@ internal sealed partial class SoulSession
             "ChronicleDone.907" => (959, 147, MemoryKind.Rescue, "관우가 상용으로 탈출하도록 도왔다."),
             _ when key.StartsWith("User.", StringComparison.Ordinal) &&
                 storage?.Get<string>($"s8.pungun.record.user.{key[5..^2]}") is { } caption =>
-                (hero, partner, kind, $"창작 연의전 「{caption}」에서 {(outcome == "A" ? "첫" : "두")} 번째 길을 택했다."),
+                (hero, partner, kind,
+                    $"창작 연의전 「{caption}」에서 {(outcome == "A" ? "첫" : "두")} 번째 길을 택했다."),
             _ when key.StartsWith("User.", StringComparison.Ordinal) =>
-                (hero, partner, kind, outcome == "A" ? "창작 연의전에서 첫 번째 길을 택했다." : "창작 연의전에서 두 번째 길을 택했다."),
+                (hero, partner, kind,
+                    outcome == "A" ? "창작 연의전에서 첫 번째 길을 택했다." : "창작 연의전에서 두 번째 길을 택했다."),
             _ when kind == MemoryKind.Chronicle &&
                 storage?.Get<string>($"s8.pungun.record.{key["ChronicleDone.".Length..]}") is { } title =>
                 (hero, partner, kind, $"연의전 「{title}」 완료"),
             _ => (hero, partner, kind, Names.GetValueOrDefault(key) ??
                 $"{(kind == MemoryKind.Tavern ? "주점 의뢰" : "연의전")} {key[(key.IndexOf('.') + 1)..]}번 완료")
         };
+
         var (actor, other, category, text) = details;
         if (category is MemoryKind.Betrayal or MemoryKind.Rescue &&
             (entries.Any(e => e.Source == key) || Recall(actor, kind: category).Any(e => e.Source == key)))
             return false;
+
         var h = changes.GetValueOrDefault(actor) ?? GetHistory(actor) ?? new History();
         changes[actor] = category switch
         {
@@ -55,17 +60,21 @@ internal sealed partial class SoulSession
             MemoryKind.Recovery => h with { Recoveries = Next(h.Recoveries) },
             _ => h
         };
+
         var date = Today().GetValueOrDefault();
         entries.Add(new(date.Year, date.Month, actor, text, category, key, other, outcome));
         return true;
     }
 
-    private sealed record Promise(ushort Year, byte Month, ushort Hero, byte Kind, bool Done, Guid Completion, ushort Officer);
+    private sealed record Promise(ushort Year, byte Month, ushort Hero, byte Kind, bool Done, Guid Completion,
+        ushort Officer);
+
     internal void CheckPromise()
     {
         if (state is null || storage?.Get<Promise>("s8.pungun.duel-promise.v3") is not
             { Done: true, Hero: > 0 and < ushort.MaxValue, Kind: <= 3 } p ||
             p.Completion == Guid.Empty || state.LastPromise == p.Completion) return;
+
         string text = p.Kind switch
         {
             0 => "설전 약속을 지켰다.",
@@ -73,6 +82,7 @@ internal sealed partial class SoulSession
             2 => "함께 술을 마시기로 한 약속을 지켰다.",
             _ => "함께 책을 읽기로 한 약속을 지켰다."
         };
+
         var h = GetHistory(p.Hero) ?? new History();
         Dictionary<ushort, Profile> profiles = [];
         Score(profiles, p.Hero, "Promise");
@@ -83,12 +93,15 @@ internal sealed partial class SoulSession
     }
 
     internal Post? LastPost => state?.LastPost;
+
     internal void Observe(Post now, GameDate date, bool lostForce)
     {
         if (state is null || AwaitingSuccession || now.Role is 0 or > 10) return;
+
         var old = LastPost;
         if (!lostForce && old == now && !(now.Fallen && now.Role == 1 && now.Force.HasValue))
             return;
+
         List<Experience> entries = [];
         Dictionary<ushort, History> changes = [];
         if (old?.Hero == now.Hero)
@@ -102,6 +115,7 @@ internal sealed partial class SoulSession
                 else if (old.Role is >= 2 and <= 7 && now.Role == 10 && now.Force == null && review == DreamReview.None)
                     review = DreamReview.Leave;
             }
+
             now = now with { Fallen = old.Fallen, Review = review };
             if (lostForce)
             {
@@ -110,6 +124,7 @@ internal sealed partial class SoulSession
                     MemoryKind.Fall, $"Force.{old.Force}", Outcome: "Fallen"));
                 now = now with { Fallen = true };
             }
+
             if (now.Fallen && now.Role == 1 && now.Force.HasValue)
             {
                 h = h with { Recoveries = Next(h.Recoveries) };
@@ -117,6 +132,7 @@ internal sealed partial class SoulSession
                     MemoryKind.Recovery, $"Force.{now.Force}", Outcome: "Recovered"));
                 now = now with { Fallen = false };
             }
+
             // 같은 세력 안에서 일반 장수와 지휘직 사이의 이동만 센다. 군사와 태수 사이에는 서열을 매기지 않는다.
             if (old.Force != null && old.Force == now.Force)
             {
@@ -130,12 +146,15 @@ internal sealed partial class SoulSession
                 else if ((now.Role == 7 && old.Role is >= 2 and <= 6) || (old.Role == 2 && now.Role == 3))
                 {
                     h = h with { Demotions = Next(h.Demotions) };
-                    entries.Add(new(date.Year, date.Month, now.Hero, now.Role == 7 ? "직책을 내려놓고 일반 장수가 되었다." : "도독에서 태수로 물러났다.",
+                    entries.Add(new(date.Year, date.Month, now.Hero,
+                        now.Role == 7 ? "직책을 내려놓고 일반 장수가 되었다." : "도독에서 태수로 물러났다.",
                         MemoryKind.Demotion, $"Force.{now.Force}", Outcome: $"Role.{old.Role}.{now.Role}"));
                 }
             }
+
             if (entries.Count > 0) changes[now.Hero] = h;
         }
+
         if (old != now || entries.Count > 0)
             Commit(new Dictionary<ushort, Profile>(), changes, state.DreamHero, entries, now);
     }
@@ -147,6 +166,7 @@ public sealed partial class SoulMod
     {
         var player = World.Protagonist;
         if (player?.GetComponent<OfficerComponent>() is not { } hero || World.Date is not { } date) return;
+
         var office = player.GetComponent<OfficerAffiliationComponent>()!.Read();
         bool lost = false;
         if (session!.LastPost is { Force: { } previous } old && old.Hero == hero.Id && previous != office.ForceId)
@@ -158,8 +178,10 @@ public sealed partial class SoulMod
                 if (World.TryGetCity(id)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId is { } force)
                     forces.Add(force);
             if (forces.Count == 0) return;
+
             lost = !forces.Contains(previous);
         }
+
         var before = session.PendingDream;
         session.Observe(new(hero.Id, office.RoleId, office.ForceId), date, lost);
         if (before == DreamReview.None && session.PendingDream != DreamReview.None)

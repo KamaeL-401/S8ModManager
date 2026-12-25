@@ -22,7 +22,8 @@ internal readonly record struct AdvisorAbility(int Leadership, int Strength, int
 
 internal readonly record struct AdvisorPost(byte Force, byte? City, AdvisorAbility Ability);
 
-internal sealed record AdvisoryBoard(ushort Leader, ushort[] Seats, Direction Policy=Direction.Free, Assignment?[]? Jobs=null)
+internal sealed record AdvisoryBoard(ushort Leader, ushort[] Seats, Direction Policy=Direction.Free,
+    Assignment?[]? Jobs=null)
 {
     internal bool Valid(MarchBloc bloc) => Leader != 0 && Leader == bloc.Leader &&
         Seats is { Length:4 } && Enum.IsDefined(Policy) &&
@@ -36,7 +37,10 @@ internal sealed record AdvisoryBoard(ushort Leader, ushort[] Seats, Direction Po
         if (bloc.Board is not { } board) return bloc;
         if (bloc.Leader != board.Leader) return bloc with { Board = null };
         if (board.Seats.All(id => id == 0 || bloc.Members.Contains(id))) return bloc;
-        return bloc with { Board = board with { Jobs = board.Jobs?.Select((job,i)=>bloc.Members.Contains(board.Seats[i]) ? job : null).ToArray(),
+
+        return bloc with { Board =
+            board with { Jobs =
+                board.Jobs?.Select((job,i)=>bloc.Members.Contains(board.Seats[i]) ? job : null).ToArray(),
             Seats = board.Seats.Select(id =>
             bloc.Members.Contains(id) ? id : (ushort)0).ToArray() } };
     }
@@ -55,12 +59,14 @@ internal sealed record AdvisoryBoard(ushort Leader, ushort[] Seats, Direction Po
     {
         var seats = new ushort[4];
         var candidates = bloc.Members.Where(id => id != bloc.Leader && active(id)).Order().ToList();
+
         for (int slot = 0; slot < seats.Length && candidates.Count > 0; ++slot)
         {
             var best = candidates.MaxBy(id => skill(id,slot)+Math.Min(0,bloc.Regard(id))*8);
             seats[slot] = best;
             candidates.Remove(best);
         }
+
         return seats;
     }
 
@@ -68,15 +74,18 @@ internal sealed record AdvisoryBoard(ushort Leader, ushort[] Seats, Direction Po
     {
         int index = Array.FindIndex(book.Blocs,b => b.Leader == hero && hero != 0);
         if (index < 0) return book;
+
         var bloc = book.Blocs[index];
         var seats = bloc.Board?.Seats.ToArray() ?? new ushort[4];
         if (candidate != 0 && (candidate == hero || !bloc.Members.Contains(candidate) || seats.Contains(candidate)))
             return book;
+
         seats[slot] = candidate;
         var blocs = book.Blocs.ToArray();
         var jobs=bloc.Board?.Jobs?.ToArray();
         if (jobs!=null) jobs[slot]=null;
         blocs[index] = bloc with { Board = new(hero,seats,bloc.Board?.Policy ?? Direction.Free,jobs) };
+
         return book with { Blocs = blocs };
     }
 }
@@ -98,6 +107,7 @@ internal sealed record CouncilAdvisors(MarchBloc Bloc, ushort[] Seats, int[] Ski
     {
         int slot = Office(kind);
         if (slot < 0) return;
+
         ushort officer = Seats[slot];
         var advisor = officer == 0 ? null : votes.Find(v => v.Officer == officer);
         int trust = officer == 0 ? 0 : Bloc.Regard(officer);
@@ -108,38 +118,48 @@ internal sealed record CouncilAdvisors(MarchBloc Bloc, ushort[] Seats, int[] Ski
             letter && Skills[slot] < 80 ? DutyResult.LowSkill :
             letter && trust < 0 ? DutyResult.LowTrust : null;
         if (stopped == null && letter) side = letterVote?.Invoke(officer);
+
         stopped ??= side switch { null => DutyResult.Absent, 0 => DutyResult.Undecided, _ => null };
         var report = reports == null ? null : new AdvisorReport(Bloc.Leader, slot, officer, Skills[slot], trust, side,
             letter ? city : null) { Result = stopped ?? DutyResult.NoTarget };
         if (report != null) reports!.Add(report);
         if (stopped != null) return;
+
         int direction = side!.Value;
         int limit = !letter && Skills[slot] >= 90 ? 2 : 1;
+
         var reason = slot switch
         {
             0 => MarchReason.Strategist, 1 => MarchReason.Military,
             2 => MarchReason.Administration, _ => MarchReason.Diplomacy
         };
+
         // 발언 순서가 바뀌어도 같은 장수가 설득되도록 한다.
         foreach (var id in Bloc.Members.Order())
         {
             if (id == hero || id == Bloc.Leader) continue;
+
             int index = votes.FindIndex(v => v.Officer == id && v.Side == 0);
             if (index < 0) continue;
+
             report?.Targets.Add(id);
             votes[index] = votes[index] with { Side = direction,
                 Demand = direction > 0 ? MarchDemand.Advance : MarchDemand.Guard,
                 First = reason, Second = MarchReason.None, Memory = 0 };
+
             if (--limit == 0) break;
         }
+
         if (report is { Targets.Count: > 0 }) report.Result = DutyResult.Persuaded;
     }
 }
 
-internal sealed record AdvisorReport(ushort Leader, int Slot, ushort Officer, int Skill, int Trust, int? Side, byte? LetterCity = null)
+internal sealed record AdvisorReport(ushort Leader, int Slot, ushort Officer, int Skill, int Trust, int? Side,
+    byte? LetterCity = null)
 {
     internal DutyResult Result;
     private string? unavailable;
+
     internal string? Skipped
     {
         get => unavailable ?? (Officer == 0 ? "담당 공석" : Result switch
@@ -153,6 +173,7 @@ internal sealed record AdvisorReport(ushort Leader, int Slot, ushort Officer, in
         });
         init => unavailable = value;
     }
+
     internal readonly List<ushort> Targets = [];
 
     internal string Describe(Func<ushort,string> name, Func<byte,string>? place = null)
@@ -166,6 +187,7 @@ internal sealed record AdvisorReport(ushort Leader, int Slot, ushort Officer, in
         string outcome = Targets.Count == 0
             ? $"미발동  {Skipped}"
             : $"발동  {string.Join(", ", Targets.Select(id => $"{name(id)} 유보 → {side}"))}";
+
         return $"{label}  {details}  {outcome}";
     }
 }
@@ -181,6 +203,7 @@ internal sealed partial class SoulSession
     private void RefreshAdvisorPosts()
     {
         if (AdvisorStats == null) return;
+
         var posts = new Dictionary<ushort,AdvisorPost>();
         foreach (var bloc in Politics.Blocs)
         {
@@ -189,12 +212,14 @@ internal sealed partial class SoulSession
                 if (AdvisorStats(id) is { } post && post.Force == bloc.Force)
                     posts[id] = post;
         }
+
         advisorPosts = posts;
     }
 
     // 원작 표결 중에는 이름을 조회하지 않는다. 확정된 표결을 기록할 때만 이름으로 바꾼다.
     internal readonly System.Runtime.CompilerServices.ConditionalWeakTable<MarchVote[], List<AdvisorReport>> AdvisorReports = new();
-    private ((int Date, byte Force, ushort Hero, byte Origin, byte Target) Key, List<AdvisorReport> Reports)? pendingPoll;
+    private ((int Date, byte Force, ushort Hero, byte Origin, byte Target) Key,
+        List<AdvisorReport> Reports)? pendingPoll;
 
     internal List<AdvisorReport> StartReports(byte force, CouncilKind kind, CouncilAdvisors[] boards)
     {
@@ -205,6 +230,7 @@ internal sealed partial class SoulSession
                 reports.Add(new(bloc.Leader,slot,0,0,0,null) { Skipped = "수장 능력 자료 미확보" });
         if (reports.Count == 0 && boards.Length == 0)
             reports.Add(new(0,slot,0,0,0,null) { Skipped = "수장이 있는 파벌 없음" });
+
         return reports;
     }
 
@@ -212,20 +238,24 @@ internal sealed partial class SoulSession
     {
         var posts = advisorPosts;
         if (posts.Count == 0) return [];
+
         var result = new List<CouncilAdvisors>();
         foreach (var bloc in Politics.Blocs)
         {
             if (bloc.Force != force || bloc.Leader == 0) continue;
+
             var stats = new Dictionary<ushort,AdvisorPost>();
             foreach (ushort id in bloc.Members)
                 if (posts.TryGetValue(id,out var post) && post.Force == force)
                     stats[id] = post;
             if (!stats.ContainsKey(bloc.Leader)) continue;
+
             var seats = AdvisoryBoard.Arrange(bloc,hero,stats.ContainsKey,(id,i) => stats[id].Ability.Score(i));
             var skills = seats.Select((id,i) => id == 0 ? 0 :
                 Math.Max(0,stats[id].Ability.Score(i)-Politics.PersuasionLoss(force,bloc.Leader,id))).ToArray();
             result.Add(new(bloc,seats,skills,seats.Select(id => stats.GetValueOrDefault(id).City).ToArray()));
         }
+
         return result.ToArray();
     }
 
@@ -233,6 +263,7 @@ internal sealed partial class SoulSession
     {
         var next = Politics.Appoint(marchHero,slot,candidate,OfficeSkill,Roster());
         if (ReferenceEquals(next,Politics)) return false;
+
         SavePolitics(next);
         return true;
     }

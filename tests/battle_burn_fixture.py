@@ -73,6 +73,7 @@ int main() {
   std::puts("burn resolution OK");
 }
 """
+
 with tempfile.TemporaryDirectory() as cwd:
     headers = ("atomic", "cassert", "cstddef", "cstdint", "cstdio", "sstream", "utility", "vector", "algorithm")
     code = "".join(f"#include <{h}>\n" for h in headers) + source

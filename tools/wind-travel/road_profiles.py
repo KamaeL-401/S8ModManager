@@ -33,6 +33,7 @@ def profile(runs, fallback, points):
     length = np.r_[0., np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
     ends = np.cumsum([count for _, count in runs])
     index = np.searchsorted(ends[:-1], length * ends[-1] / length[-1], side="right")
+
     return np.array([kind for kind, _ in runs], "u1")[index]
 
 
@@ -45,13 +46,16 @@ def import_profiles(exe, field):
     ids = {row["name"]:int(key) for key,row in layout.items()}
     ids["건업"] = 44
     wind = []
+
     for i in range(50):
         addr = struct.unpack_from("<I",exe,0x51f020+4*i)[0]-0x400000
         wind.append(ids[exe[addr:exe.index(b"\0",addr)].decode("cp949")])
+
     assert len(set(wind)) == 50
     # Staggered rows alternate 100 and 99 cells. A ferry landing (6) belongs
     # to the crossing. Plains (3) and open water (4) are not road edges.
     road = {0:0, 1:1, 2:2, 5:3, 6:2}
+
     def trace(start,goal):
         prev = {start:None}
         todo = deque([start])
@@ -62,7 +66,9 @@ def import_profiles(exe, field):
                 while prev[k] != start:
                     k = prev[k]
                     sequence.append(road[cells[k,1]])
+
                 return sequence[::-1]
+
             for step in (-99,99,-100,100):
                 j = k+step
                 if not 0 <= j < len(cells) or j in prev or cells[j,1] not in road:
@@ -71,7 +77,9 @@ def import_profiles(exe, field):
                     continue
                 prev[j]=k
                 todo.append(j)
+
         raise ValueError((start,goal))
+
     traces = {}
     for i,row in enumerate(near):
         for j in row:
@@ -80,6 +88,7 @@ def import_profiles(exe, field):
             seq = trace(gates[i],gates[j])
             if wind[i]>wind[j]: seq.reverse()
             traces[tuple(sorted((wind[i],wind[j])))] = seq
+
     assert len(traces)==112
     cfg = json.loads((MOD/"cities.json").read_text("utf8"))
     native = (HERE.parents[1]/"out/wind-travel/wind67/neighbours.bin").read_bytes()
@@ -89,15 +98,18 @@ def import_profiles(exe, field):
     edges.update(map(tuple,cfg["roads"]["addNative"]))
     edges.difference_update((path[0],path[-1]) for path in cfg["roads"]["removeNative"])
     assert len(edges)==125 and len(edges & traces.keys())==66
+
     # Preserve source profiles for continuous ground under the split routes.
     edges.update(SPLIT_PROFILES)
     assert len(edges & traces.keys())==74
+
     # Keep the explicit restriction on the shortcut around Jiameng Pass.
     traces[26,29] = [3]
     lines = []
     for a,b in sorted(edges & traces.keys()):
         runs = [[kind,len(list(group))] for kind,group in groupby(traces[a,b])]
         lines.append(f'  "{a}-{b}": {json.dumps(runs)}')
+
     (HERE/"profiles67.json").write_text("{\n"+",\n".join(lines)+"\n}\n","utf8")
 
 

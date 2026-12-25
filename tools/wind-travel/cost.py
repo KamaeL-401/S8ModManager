@@ -28,6 +28,7 @@ class Leg:
         if (self.carry + self.length - self.cursor) // self.unit > ap:
             raise ValueError('Budget changed during travel')
         cost, rest = divmod(self.carry + distance - self.cursor, self.unit)
+
         return replace(self, carry=rest, cursor=distance), ap - cost
 
 
@@ -43,10 +44,13 @@ if __name__ == '__main__':
             assert resumed.advance(1, 160, ap) == (resumed, ap)
             finished, left = resumed.advance(2, 160-cut, ap)
             assert (finished.carry, left) == (expected[0].carry, expected[1])
+
     for budget in (0, 1):
         try:
             Leg.start(1, 100, 160, 70, budget)
         except ValueError:
             continue
+
         raise AssertionError('Overdraw accepted')
+
     print('Passed 15900 split/replan cases and insufficient budget checks')

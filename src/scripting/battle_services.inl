@@ -19,6 +19,7 @@ void read_battle_unit_state(void *unit, BattleUnitRecord &record) {
   auto *model = native_field<void *>(unit, 8);
   if (!model)
     return;
+
   record.morale = native_field<std::uint8_t>(model, 0x80);
   // Model +40 is the unit's map cell (cell +10 is the terrain slot +48 returns); the cell
   // holds its column and row at +8 and +C.
@@ -26,6 +27,7 @@ void read_battle_unit_state(void *unit, BattleUnitRecord &record) {
     record.x = native_field<std::int32_t>(cell, 8);
     record.y = native_field<std::int32_t>(cell, 0xC);
   }
+
   record.side = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit);
 }
 
@@ -50,9 +52,11 @@ std::atomic<std::uint64_t> battle_sequence{0};
 std::uint64_t battle_session_id = 0, battle_session_epoch = 0, battle_unit_sequence = 0;
 void *battle_session_root = nullptr, *battle_session_manager = nullptr;
 std::unordered_map<void *, std::pair<void *, std::uint64_t>> battle_unit_ids;
+
 struct BattleObjective {
   std::uint64_t actor, target;
 };
+
 std::vector<BattleObjective> battle_objectives;
 bool battle_objectives_enabled();
 thread_local LONGLONG battle_presentation_ticks = 0;
@@ -94,6 +98,7 @@ bool holds_battle_personality(const BattleUnitRecord &unit, std::uint16_t office
       return std::find(std::begin(unit.personalities[member]), std::end(unit.personalities[member]), personality) !=
              std::end(unit.personalities[member]);
   }
+
   return false;
 }
 
@@ -110,6 +115,7 @@ void *copy_battle_personality_page(void *allocator, void *list, void *next, std:
     std::memcpy(page + 0x2182, caption.data(), caption.size() * sizeof(wchar_t));
     std::memset(page + 0x2182 + caption.size() * sizeof(wchar_t), 0, sizeof(wchar_t));
   }
+
   return reinterpret_cast<decltype(&copy_battle_personality_page)>(battle_personality_page_hook.original)(
       allocator, list, next, page);
 }
@@ -187,6 +193,7 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
                                   [target](const auto &binding) { return binding.record.token == target; });
   if (found == battle_units->end())
     return static_cast<int>(Status::StaleSession);
+
   const auto identity = battle_unit_ids.find(found->unit);
   if (identity == battle_unit_ids.end() || identity->second.second != found->record.identity)
     return static_cast<int>(Status::StaleSession);
@@ -202,11 +209,13 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
   if (operation == Operation::AddBattleMorale) {
     if (data || bytes || argument < -100 || argument > 100)
       return static_cast<int>(Status::InvalidApi);
+
     using Slot = void *(*)(void *);
     auto *morale = reinterpret_cast<Slot>(native_ui_module + 0x1E3A5C0)(found->unit);
     auto *model = native_field<void *>(found->unit, 8);
     if (!morale || !model)
       return static_cast<int>(Status::StaleSession);
+
     const int current = native_field<std::uint8_t>(morale, 8);
     const int floor = reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E40520)(native_field<void *>(morale, 0));
     auto *config = reinterpret_cast<std::byte *(*)()>(native_ui_module + 0x685840)();
@@ -216,6 +225,7 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
     reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1E41620)(morale, next);
     next = native_field<std::uint8_t>(morale, 8);
     found->record.morale = next;
+
     if (next != current) {
       auto *owner = native_field<void **>(model, 0x10);
       auto *queue = owner ? static_cast<std::byte *>(*owner) + 0xA8 : nullptr;
@@ -226,6 +236,7 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
         native_field<std::int32_t>(entry, 8) = 1;
       }
     }
+
     return next;
   }
 
@@ -240,6 +251,7 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
           return g.actor == actor && g.target == found->record.identity;
         }))
       return static_cast<int>(Status::InvalidBinding);
+
     const auto &a = helper->record, &b = found->record;
     const int dx = a.x - b.x, dz = (a.y - a.x / 2) - (b.y - b.x / 2);
     if (std::max({std::abs(dx), std::abs(dz), std::abs(dx + dz)}) > 2 ||
@@ -262,6 +274,7 @@ std::optional<std::int64_t> invoke_battle_service(Operation operation, std::uint
 
     if (!holds_battle_personality(found->record, officer, personality))
       return static_cast<int>(Status::InvalidBinding);
+
     show_battle_personality(officer, personality, speech);
     return 0;
   }
@@ -288,6 +301,7 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
     std::lock_guard lock(native_ui_mutex);
     epoch = native_ui_publication.epoch.value;
   }
+
   if (root != battle_session_root || manager != battle_session_manager || epoch != battle_session_epoch) {
     reset_battle_session();
     battle_session_root = root;
@@ -317,6 +331,7 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
   std::vector<BattleUnitBinding> bindings;
   const auto sequence = ++battle_sequence;
   BattleEventContext context{battle_session_id, sequence, 0, event, 0, epoch};
+
   for (auto **entry = begin; entry != end; ++entry) {
     void *unit = *entry;
     if (!unit || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
@@ -330,18 +345,22 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
     binding.record.token = (sequence << 8) | (bindings.size() + 1);
     binding.record.soldiers = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit);
     binding.record.capacity = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A860)(unit);
+
     auto *model = native_field<void *>(unit, 8);
     auto [identity, inserted] = battle_unit_ids.try_emplace(unit, model, 0);
     if (inserted || identity->second.first != model) {
       identity->second = {model, ++battle_unit_sequence};
     }
+
     binding.record.identity = identity->second.second;
     if (unit == selected_unit)
       context.acting_unit = binding.record.identity;
+
     for (unsigned member = 0; member < 3; ++member) {
       auto *officer = native_field<void *>(model, 0x60 + member * sizeof(void *));
       if (!officer)
         continue;
+
       binding.record.officers[member] = native_field<std::uint16_t>(officer, 8);
       for (unsigned slot = 0; slot < 3; ++slot) {
         auto *personality = native_field<void *>(officer, 0x88 + slot * sizeof(void *));
@@ -349,6 +368,7 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
           binding.record.personalities[member][slot] = native_field<std::uint16_t>(personality, 8);
       }
     }
+
     read_battle_unit_state(unit, binding.record);
     binding.record.reserved[0] =
         !reinterpret_cast<bool (*)(void *, bool, bool)>(native_ui_module + 0x1E435B0)(unit, true, false) &&
@@ -372,6 +392,7 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
   battle_units = &bindings;
   battle_context = &context;
   if (event == Event::BattleTurnStarted) battle_objectives.clear();
+
   const auto previous_presentation = battle_presentation_ticks;
   battle_presentation_ticks = 0;
   dispatch_mod_event(event, 0, day);
@@ -386,9 +407,11 @@ void dispatch_battle_event(void *root, void *manager, Event event, void *selecte
       (finished.QuadPart - started.QuadPart - battle_presentation_ticks) * 1000000 / frequency);
   battle_script_timing.last_microseconds.store(processing, std::memory_order_relaxed);
   auto maximum = battle_script_timing.maximum_microseconds.load(std::memory_order_relaxed);
+
   while (maximum < processing && !battle_script_timing.maximum_microseconds.compare_exchange_weak(
                                      maximum, processing, std::memory_order_relaxed)) {
   }
+
   battle_script_timing.presentation_microseconds.store(
       static_cast<std::uint64_t>(battle_presentation_ticks * 1000000 / frequency), std::memory_order_relaxed);
   battle_script_timing.calls.fetch_add(1, std::memory_order_relaxed);

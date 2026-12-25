@@ -41,6 +41,7 @@ internal sealed class Launcher : Form
         Controls.Add(action);
         action.Click += async delegate { await Toggle(); };
         AcceptButton = action;
+
         monitor.Tick += delegate
         {
             if (pending == null && server != null && server.HasExited)
@@ -51,6 +52,7 @@ internal sealed class Launcher : Form
                 action.Text = "다시 시작";
             }
         };
+
         monitor.Start();
     }
 
@@ -59,23 +61,37 @@ internal sealed class Launcher : Form
         foreach (int port in new[] { 8080, 18381, 18382 })
         {
             var listener = new TcpListener(IPAddress.Loopback, port);
-            try { listener.ExclusiveAddressUse = true; listener.Start(); return port; }
+            try
+            {
+                listener.ExclusiveAddressUse = true;
+                listener.Start();
+                return port;
+            }
             catch (SocketException) { }
             finally { listener.Stop(); }
         }
+
         throw new IOException("연결 포트가 모두 사용 중입니다. 다른 로컬 AI 창을 닫고 다시 시도해 주세요.");
     }
 
     private async Task Toggle()
     {
-        if (pending != null) { action.Enabled = false; pending.Cancel(); return; }
+        if (pending != null)
+        {
+            action.Enabled = false;
+            pending.Cancel();
+            return;
+        }
+
         if (server != null)
         {
             StopServer();
             status.Text = "서버를 종료했습니다. 다음 실행에는 저장된 모델을 사용합니다.";
             action.Text = "다시 시작";
+
             return;
         }
+
         var operation = new CancellationTokenSource();
         pending = operation;
         var token = operation.Token;
@@ -84,6 +100,7 @@ internal sealed class Launcher : Form
             if (pending == operation && !token.IsCancellationRequested) status.Text = value;
         });
         action.Text = "취소";
+
         try
         {
             status.Text = "실행 파일을 준비하고 있습니다.";
@@ -91,17 +108,21 @@ internal sealed class Launcher : Form
             token.ThrowIfCancellationRequested();
             int port = PickPort();
             lastError = null;
+
             var info = new ProcessStartInfo(exe, "-m \"" + files.Model + "\" --alias " + Alias +
                 " --host 127.0.0.1 --port " + port + " -ngl 0 -t 1 -tb 1 -c 1024 -np 1")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(exe)
             };
+
             server = Process.Start(info);
             server.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
             {
                 if (!String.IsNullOrWhiteSpace(e.Data)) Volatile.Write(ref lastError, e.Data);
-            };
+            }
+
+            ;
             server.BeginErrorReadLine();
             status.Text = "모델을 열고 첫 응답을 확인하고 있습니다.";
             await CheckServer(port, token);
@@ -112,7 +133,8 @@ internal sealed class Launcher : Form
         {
             StopServer();
             status.Text = token.IsCancellationRequested ? "취소했습니다. 다시 시작할 수 있습니다." :
-                "준비를 마치지 못했습니다. " + (error is WebException ? "인터넷 연결을 확인해 주세요.\n" : "\n") + error.Message;
+                "준비를 마치지 못했습니다. "
+                + (error is WebException ? "인터넷 연결을 확인해 주세요.\n" : "\n") + error.Message;
             action.Text = "다시 시도";
         }
         finally
@@ -132,6 +154,7 @@ internal sealed class Launcher : Form
             http.BaseAddress = new Uri("http://127.0.0.1:" + port);
             http.Timeout = Timeout.InfiniteTimeSpan;
             deadline.CancelAfter(TimeSpan.FromMinutes(3));
+
             try
             {
                 while (true)
@@ -143,8 +166,10 @@ internal sealed class Launcher : Form
                             if (health.IsSuccessStatusCode) break;
                     }
                     catch (HttpRequestException) { }
+
                     await Task.Delay(350, deadline.Token);
                 }
+
                 string json = new JavaScriptSerializer().Serialize(new {
                     model = Alias, max_tokens = 8, temperature = 0,
                     messages = new[] { new { role = "user", content = "Reply with OK." } }
@@ -153,7 +178,8 @@ internal sealed class Launcher : Form
                 using (var reply = await http.PostAsync("/v1/chat/completions", body, deadline.Token))
                 {
                     reply.EnsureSuccessStatusCode();
-                    var result = new JavaScriptSerializer().Deserialize<Completion>(await reply.Content.ReadAsStringAsync());
+                    var result = new JavaScriptSerializer()
+                        .Deserialize<Completion>(await reply.Content.ReadAsStringAsync());
                     if (result == null || result.choices == null || !result.choices.Any(
                         c => c != null && c.message != null && !String.IsNullOrWhiteSpace(c.message.content)))
                         throw new InvalidDataException("모델이 빈 응답을 보냈습니다.");
@@ -180,9 +206,18 @@ internal sealed class Launcher : Form
     private void StopServer()
     {
         if (server == null) return;
-        try { if (!server.HasExited) { server.Kill(); server.WaitForExit(3000); } }
+        try {
+            if (!server.HasExited)
+        {
+            server.Kill();
+            server.WaitForExit(3000);
+        } }
         catch (InvalidOperationException) { }
-        finally { server.Dispose(); server = null; }
+        finally
+        {
+            server.Dispose();
+            server = null;
+        }
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -193,7 +228,12 @@ internal sealed class Launcher : Form
             closing = true;
             pending.Cancel();
         }
-        else { monitor.Stop(); StopServer(); }
+        else
+        {
+            monitor.Stop();
+            StopServer();
+        }
+
         base.OnFormClosing(e);
     }
 
@@ -204,6 +244,7 @@ internal sealed class Launcher : Form
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         bool first;
+
         using (var guard = new Mutex(true, @"Local\PungunSoulServer_Launcher", out first))
         {
             if (first) Application.Run(new Launcher());

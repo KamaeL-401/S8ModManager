@@ -14,10 +14,12 @@ namespace s8::scripting {
     Personality personality{};
     if (invoke_engine(Operation::GetPersonality, id, 0, &personality, sizeof(personality), 0) != 1)
       return false;
+
     // Added traits have no built-in voice. A selected voice opts them into scripted
     // activation dialogue without changing their grade or the original traits.
     if (((id >= 71 && id <= 200) || (id >= 203 && id <= 254)) && personality.voice != 0)
       return true;
+
     std::uint16_t grade = 0;
     return s8::platform::windows::read_self(reinterpret_cast<const void *>(personality.memory.address + 0x2E),
                              &grade, sizeof(grade), nullptr) && grade == 1;
@@ -30,6 +32,7 @@ namespace s8::scripting {
     if (operation == Operation::GetGemCategory) {
       if (target >= 512)
         return -1;
+
       std::uintptr_t root = 0, record = 0;
       std::uint8_t category = 0;
       SIZE_T copied = 0;
@@ -42,6 +45,7 @@ namespace s8::scripting {
           !s8::platform::windows::read_self(reinterpret_cast<void *>(record + 0xC), &category, sizeof(category),
                              &copied))
         return -8;
+
       return category;
     }
 
@@ -154,7 +158,9 @@ namespace s8::scripting {
       if (operation == Operation::InspectMemory) {
         *static_cast<scripting::MemoryRegion *>(data) = {
             reinterpret_cast<std::uintptr_t>(first.BaseAddress), first.RegionSize, first.Protect,
-            (first.Protect & 0xFF) == PAGE_READWRITE || (first.Protect & 0xFF) == PAGE_WRITECOPY ? 1u : 0u};
+            (first.Protect & 0xFF) == PAGE_READWRITE || (first.Protect & 0xFF) == PAGE_WRITECOPY ? 1u : 0u
+        };
+
         return 0;
       }
 

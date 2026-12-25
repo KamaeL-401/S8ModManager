@@ -29,20 +29,25 @@ using Microsoft::WRL::ComPtr;
 namespace scripting {
   enum class Event { OutingMapRequested };
 }
+
 void dispatch_mod_event(scripting::Event, int, int) {}
 bool game_cursor(std::int64_t &, std::int64_t &) { return false; }
 bool install_title_render_hooks(ID3D11DeviceContext *) { return true; }
 void log_background(std::wstring_view text) { std::wprintf(L"%.*ls\n", int(text.size()), text.data()); }
+
 template <class T> T native_field(void *object, size_t offset) {
   return *reinterpret_cast<T *>(static_cast<std::byte *>(object) + offset);
 }
+
 static std::atomic<bool> simulate_pressure{};
+
 static BOOL memory_status(MEMORYSTATUSEX *status) {
   const auto result = GlobalMemoryStatusEx(status);
   if (simulate_pressure) {
     status->dwMemoryLoad = 95;
     status->ullAvailPhys = 1ull << 30;
   }
+
   return result;
 }
 #define GlobalMemoryStatusEx memory_status
@@ -55,6 +60,7 @@ static void check(bool ok, const char *reason) {
     std::exit(1);
   }
 }
+
 static void checked(HRESULT hr) {
   if (FAILED(hr)) {
     std::fprintf(stderr, "D3D11 failure %08lx\n", hr);
@@ -64,30 +70,36 @@ static void checked(HRESULT hr) {
 
 // Track the lifetime of the actual resources, including references held by recorded commands.
 static std::atomic<int> live{};
+
 struct Tracker final
     : Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IUnknown> {
   Tracker() { ++live; }
   ~Tracker() { --live; }
 };
+
 static void track(ID3D11DeviceChild *resource) {
   constexpr GUID key{0x5539ce21, 0x8831, 0x47a9, {0xa4, 0x31, 0xde, 0x99, 0x81, 0x01, 0x39, 0x50}};
   checked(resource->SetPrivateDataInterface(key, Microsoft::WRL::Make<Tracker>().Get()));
 }
+
 static void wait_idle() {
   std::unique_lock lock(prepared_map.lock);
   check(prepared_map.done.wait_for(lock, std::chrono::seconds(90), [] { return !prepared_map.working; }),
         "preparation never finished");
 }
+
 static void track_prepared() {
   wait_idle();
   std::scoped_lock lock(prepared_map.lock);
   check(prepared_map.ready != nullptr, "no prepared map");
   const auto &assets = *prepared_map.ready;
+
   for (auto &view : assets.textures) {
     ComPtr<ID3D11Resource> texture;
     view->GetResource(&texture);
     track(texture.Get());
   }
+
   track(assets.vertex_buffer.Get());
   track(assets.index_buffer.Get());
   track(assets.instance_buffer.Get());
@@ -97,15 +109,19 @@ static void track_prepared() {
 int wmain(int argc, wchar_t **argv) {
   if (argc != 2)
     return 2;
+
   const std::filesystem::path root(argv[1]);
   const auto path = (root / L"map-test/campaign.s8map").wstring();
+
   const auto shader = [&](const char *entry, const char *profile) {
     ComPtr<ID3DBlob> code;
     checked(D3DCompileFromFile((root / L"assets/shaders/map-view.hlsl").c_str(), nullptr, nullptr, entry, profile, 0, 0,
                                &code, nullptr));
     auto *start = static_cast<const std::byte *>(code->GetBufferPointer());
+
     return std::vector<std::byte>(start, start + code->GetBufferSize());
   };
+
   const auto vs = shader("vertex", "vs_5_0"), ps = shader("pixel", "ps_5_0");
   HWND window =
       CreateWindowW(L"STATIC", L"", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -117,11 +133,13 @@ int wmain(int argc, wchar_t **argv) {
   desc.BufferCount = 2;
   desc.OutputWindow = window;
   desc.Windowed = TRUE;
+
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> context;
   ComPtr<IDXGISwapChain> chain;
   checked(D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
                                         &desc, &chain, &device, nullptr, &context));
+
   const auto initial = map_view_detail::memory(device.Get());
   check(initial.can_prepare(), "insufficient RAM or GPU headroom for the preload test");
   auto limited = initial;
@@ -136,27 +154,33 @@ int wmain(int argc, wchar_t **argv) {
   checked(device->CreateTexture2D(&td, nullptr, &marker));
   ComPtr<ID3D11ShaderResourceView> view;
   checked(device->CreateShaderResourceView(marker.Get(), nullptr, &view));
+
   ID3D11ShaderResourceView *slots[]{nullptr, view.Get(), nullptr};
   const auto prepare = [&] {
     request_map_prepare(path);
     kick_map_prepare(chain.Get());
   };
+
   const auto empty_cache = [&] {
     std::scoped_lock lock(prepared_map.lock);
     check(!prepared_map.pending && !prepared_map.working && !prepared_map.ready,
           "unexpected map request or second copy");
   };
+
   const auto drain = [&] {
     context->ClearState();
     context->Flush();
+
     for (int n = 0; n < 200 && live; ++n) {
       Sleep(10);
       context->Flush();
     }
+
     checked(device->GetDeviceRemovedReason());
     check(!live, "map resource still referenced");
     empty_cache();
   };
+
   simulate_pressure = true;
   prepare();
   empty_cache();
@@ -190,9 +214,11 @@ int wmain(int argc, wchar_t **argv) {
       check_prepared_map_memory();
       for (int n = 0; n < 10000; ++n)
         kick_map_prepare(chain.Get());
+
       std::scoped_lock lock(prepared_map.lock);
       check(prepared_map.ready && !prepared_map.working && !prepared_map.pending, "duplicate preparation");
     }
+
     check(start_map_view(slots, path.c_str(), vs, ps) == 0, "open failed");
     kick_map_prepare(chain.Get());
     empty_cache();
@@ -201,6 +227,7 @@ int wmain(int argc, wchar_t **argv) {
     map_view_output.store(nullptr);
     drain();
   }
+
   chain.Reset();
   DestroyWindow(window);
   std::wprintf(L"Map lifetime checks passed\n");

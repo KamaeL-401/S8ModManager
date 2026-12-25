@@ -14,6 +14,7 @@ void scenario_tab_bridge() {
   config.first_file = 300;
   assert(invoke_scenario_tab(1, 0, &config, sizeof(config)) == 0);
   assert(S8ScenarioTabRead(&snapshot) == 0 && snapshot.enabled && snapshot.config.last_file == 470);
+
   auto revision = snapshot.revision;
   assert(invoke_scenario_tab(1, 2, nullptr, 0) == static_cast<int>(ScenarioTabState::Pending));
   assert(invoke_scenario_tab(2, 0, &config, sizeof(config)) == -8);

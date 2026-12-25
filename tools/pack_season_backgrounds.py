@@ -21,7 +21,9 @@ def pack(source, output):
                 dest.write(struct.pack("<I", len(payload)))
                 dest.write(payload)
                 digest.update(block)
+
         path.replace(output)
+
     print(f"{source.stat().st_size} bytes, MD5 {digest.hexdigest()}, packed {output.stat().st_size}")
 
 

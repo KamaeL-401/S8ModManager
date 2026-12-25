@@ -20,6 +20,7 @@ public static unsafe class EffectCatalog
     private static readonly Dictionary<string, (ScriptEffectDefinition Definition, object Owner)> definitions = [];
     private static (object Owner, Func<ushort, IReadOnlyList<EffectSlot?>?> Source)? bindings;
     private static readonly ConditionalWeakTable<object, StrongBox<int>> ownerIds = new();
+
     private static readonly Dictionary<int, (long Revision, string Text)> shared = [];
     private static (string? Text, Dictionary<ushort, IReadOnlyList<EffectSlot?>> Slots) sharedSlots = (null, []);
 
@@ -50,23 +51,29 @@ public static unsafe class EffectCatalog
     {
         if (bindings is not { } current || !ReferenceEquals(current.Owner, owner))
             return;
+
         var text = new StringBuilder();
-        for (ushort personality = 1; personality <= 1300; personality = personality == 254 ? (ushort)1001 : (ushort)(personality + 1))
+        for (ushort personality = 1; personality <= 1300;
+            personality = personality == 254 ? (ushort)1001 : (ushort)(personality + 1))
         {
             if (current.Source(personality) is not { } slots || slots.All(slot => slot == null))
                 continue;
+
             text.Append(personality);
             foreach (var slot in slots)
             {
                 text.Append(Field);
                 if (slot is not { } held)
                     continue;
+
                 text.Append(held.Id).Append(Part).Append(held.Value);
                 if (held.Parameter is { } parameter)
                     text.Append(Part).Append(parameter);
             }
+
             text.Append(Record);
         }
+
         Publish(BindingsKind, owner, text.ToString());
     }
 
@@ -74,13 +81,15 @@ public static unsafe class EffectCatalog
     {
         bool removed = false;
 
-        foreach (string id in definitions.Where(entry => ReferenceEquals(entry.Value.Owner, owner)).Select(entry => entry.Key).ToArray())
+        foreach (string id in definitions.Where(entry => ReferenceEquals(entry.Value.Owner, owner))
+            .Select(entry => entry.Key).ToArray())
             removed |= definitions.Remove(id);
         if (bindings is { } current && ReferenceEquals(current.Owner, owner))
         {
             bindings = null;
             Publish(BindingsKind, owner, "");
         }
+
         if (removed)
         {
             PublishDefinitions(owner);
@@ -97,6 +106,7 @@ public static unsafe class EffectCatalog
         if (!definitions.ContainsKey(definition.Id) && Shared(DefinitionsKind) is { } text &&
             ParseDefinitions(text).ContainsKey(definition.Id))
             throw new ArgumentException($"효과 {definition.Id} 는 다른 모드가 이미 정의했습니다.");
+
         definitions[definition.Id] = (definition, owner);
         PublishDefinitions(owner);
         Changed?.Invoke();
@@ -108,6 +118,7 @@ public static unsafe class EffectCatalog
             return local.Source(personality);
         if (Shared(BindingsKind) is not { } text)
             return null;
+
         if (!ReferenceEquals(sharedSlots.Text, text))
         {
             var slots = new Dictionary<ushort, IReadOnlyList<EffectSlot?>>();
@@ -116,6 +127,7 @@ public static unsafe class EffectCatalog
                 string[] fields = row.Split(Field);
                 if (fields.Length != 7 || !ushort.TryParse(fields[0], out var id) || slots.ContainsKey(id))
                     continue;
+
                 var entries = new EffectSlot?[6];
                 for (int index = 0; index < entries.Length; ++index)
                 {
@@ -124,10 +136,13 @@ public static unsafe class EffectCatalog
                         entries[index] = new EffectSlot(parts[0], value,
                             parts.Length == 3 && int.TryParse(parts[2], out int parameter) ? parameter : null);
                 }
+
                 slots.Add(id, Array.AsReadOnly(entries));
             }
+
             sharedSlots = (text, slots);
         }
+
         return sharedSlots.Slots.GetValueOrDefault(personality);
     }
 
@@ -148,6 +163,7 @@ public static unsafe class EffectCatalog
             if (fields.Length == 3)
                 parsed.TryAdd(fields[0], new ScriptEffectDefinition(fields[0], fields[1], fields[2]));
         }
+
         return parsed;
     }
 
@@ -163,6 +179,7 @@ public static unsafe class EffectCatalog
                 return;
             id = ownerIds.GetValue(owner, _ => new StrongBox<int>(number));
         }
+
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         TryCall(() =>
         {
@@ -180,6 +197,7 @@ public static unsafe class EffectCatalog
             return cached.Text;
         if (!TryCall(() => Native.Call(Operation.ReadEffectShare, (ulong)kind, 1), out long length))
             return null;
+
         byte[] bytes = new byte[length];
         if (length > 0)
         {
@@ -192,6 +210,7 @@ public static unsafe class EffectCatalog
             if (!read || copied != length)
                 return null;
         }
+
         string text = Encoding.UTF8.GetString(bytes);
         shared[kind] = (revision, text);
         return text;

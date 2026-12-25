@@ -11,6 +11,7 @@ internal sealed partial class FactionScreen
     private readonly (int Band,int Title)[] officeTitles = new (int,int)[4];
     private readonly (int Plate,int Text)[] trustMarks = new (int,int)[4];
     private readonly (int Band,int Light,int Dark,int Rule,int Detail)[] duties = new (int,int,int,int,int)[4];
+
     private int boardTitle, selectedSeat = -1;
 
     internal static string TrustLabel(int score) => score switch { >0=>"만족", <0=>"불만", _=>"보통" };
@@ -19,12 +20,15 @@ internal sealed partial class FactionScreen
     {
         if (bloc is null) return "비공개";
         if (id==bloc.Leader) return "해당 없음";
+
         int score=bloc.Regard(id);
         return $"{TrustLabel(score)}  {score:+0;-0;0}";
     }
+
     private bool Editable => Group.Leader == hero;
     private bool CanRecruit => Editable && Group.Candidates.Length > 0;
     private const int BoardLeft = PanelLeft+PanelWidth+18;
+
     private static int SeatX(int i) => BoardLeft+6+i%2*308;
     private static int SeatY(int i) => Top+Band+23+i/2*177;
 
@@ -32,6 +36,7 @@ internal sealed partial class FactionScreen
     {
         Panel("navy",BoardLeft,Top,PanelWidth,VoteTop+VoteHeight-Top);
         boardTitle=Label("파벌 자문회",BoardLeft,Top,PanelWidth,Band,24,36);
+
         for (int i=0;i<offices.Length;i++)
         {
             int x=SeatX(i), y=SeatY(i);
@@ -47,6 +52,7 @@ internal sealed partial class FactionScreen
                 Label(Offices[i],x+157,y+5,120,31,19));
             offices[i]=(picture,frame,Label("",x+132,y+46,152,36,21),
                 Label("",x+130,y+83,156,36,15),vacant,active,lit);
+
             int row=y+123;
             duties[i]=(Picture("duty-waiting",x+4,row,72,36),
                 Label("",x+8,row,64,36,18,0),Label("",x+8,row,64,36,18,1),
@@ -77,6 +83,7 @@ internal sealed partial class FactionScreen
         View.SetVisible(nodes.Light,false);
         View.SetVisible(nodes.Dark,false);
         if (!show) return;
+
         var strip=DutyStrip.For(bloc!,seat,id,officeSkills[seat],ledger().Council);
         var (text,band)=strip.Style;
         View.SetImage(nodes.Band,art[band]);
@@ -103,6 +110,7 @@ internal sealed partial class FactionScreen
             0=>"파벌 자문회", 1=>$"파벌 자문회    {unhappy[0]} 불만",
             _=>$"파벌 자문회    {unhappy[0]} 외 {unhappy.Length-1}명 불만"
         });
+
         bool available=CanRecruit;
         for (int i=0;i<4;i++)
         {
@@ -113,12 +121,14 @@ internal sealed partial class FactionScreen
             bool show=id!=0 && bloc!=null;
             View.SetVisible(mark.Plate,show);
             View.SetVisible(mark.Text,show);
+
             if (show)
             {
                 string mood=TrustLabel(bloc!.Regard(id));
                 View.SetImage(mark.Plate,art[mood]);
                 View.SetText(mark.Text,mood);
             }
+
             View.SetVisible(slot.Vacant,id==0 && g.BoardVisible && g.Leader!=0);
             View.SetText(slot.Name,id!=0 ? name(id) : g.Leader==0 ? "추대 중" :
                 !g.BoardVisible ? "비공개" : "공석");
@@ -131,9 +141,11 @@ internal sealed partial class FactionScreen
                 line=loss>0 ? $"설득 {officeSkills[i]}  방관 -{loss}" : score.Detail(i);
             }
             else if (Editable) line=available ? "배정 가능" : "후보 없음";
+
             View.SetText(slot.Detail,line);
             ShowDuty(i,true);
         }
+
         FocusBoard(-1);
     }
 
@@ -161,22 +173,27 @@ internal sealed partial class FactionScreen
             if (action==Dismiss) Change(index,0);
             else if (action==Replace && CanRecruit) Pick(index);
             else if (action==SetDuty) Orders(index);
+
             return true;
         }
+
         if (action is < SeatAction or >= Dismiss) return false;
         if (!Editable) return true;
+
         int seat=action-SeatAction;
         if (Group.Advisors[seat]==0)
         {
             if (CanRecruit) Pick(seat);
             return true;
         }
+
         if (View.ShowSocialCommands(SeatX(seat)+130,SeatY(seat),CanRecruit,Dismiss,Replace,CancelSeat,SetDuty))
         {
             selectedSeat=seat;
             ShowOfficeDetails(seat,false);
             FocusBoard(-1);
         }
+
         return true;
     }
 
@@ -185,16 +202,23 @@ internal sealed partial class FactionScreen
     {
         List = new UiScene();
         var dialog = List.Create("FactionAdvisorPick");
+
         dialog.Closing = (_,id) =>
         {
             List?.Dispose();
             List = null;
             if (id > 0) Change(index,(ushort)id);
         };
+
         string office = Offices[index];
         int last = office[^1]-0xAC00;
         string particle = last < 0 || last%28 is 0 or 8 ? "로" : "으로"; // 받침 없음·ㄹ 받침은 「로」
-        try { dialog.ShowOfficers(Group.Candidates,hero,$"{office}{particle} 임명할 무장을 선택해주십시오",abilityTabOnly:true); }
+
+        try
+        {
+            dialog.ShowOfficers(Group.Candidates,hero,$"{office}{particle} 임명할 무장을 선택해주십시오",
+                abilityTabOnly:true);
+        }
         catch (InvalidOperationException)
         {
             List?.Dispose();

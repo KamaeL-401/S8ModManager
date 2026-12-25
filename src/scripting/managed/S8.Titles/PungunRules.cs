@@ -48,16 +48,21 @@ public sealed record PungunRules(PungunRules.ResearchRules Research, PungunRules
         {
             throw new InvalidDataException($"{source}: {error.Message}", error);
         }
-        if (rules?.Research is not { } research || rules.Workshop is not { } workshop || rules.Schemes is not { } schemes)
+
+        if (rules?.Research is not { } research || rules.Workshop is not { } workshop ||
+            rules.Schemes is not { } schemes)
             throw new InvalidDataException($"{source}: research, workshop, schemes 가 모두 있어야 합니다.");
-        if (research is not { RequiredTechnology: >= 0 and <= 2000, PointsPerMonth: > 0, MaxResearchers: > 0, MaxTechniqueCities: > 0,
+        if (research is not { RequiredTechnology: >= 0 and <= 2000, PointsPerMonth: > 0, MaxResearchers: > 0,
+            MaxTechniqueCities: > 0,
                 InventorBonusPercent: >= 0 })
             throw new InvalidDataException($"{source}: 연구 수치를 확인하세요.");
         if (workshop is not { MaxProducingCities: > 0, JobsPerForce: > 0 })
             throw new InvalidDataException($"{source}: 공방 수치를 확인하세요.");
+
         int[] percents = [schemes.PlunderPercent, schemes.RabblePercent, schemes.WealthPercent, schemes.GranaryPercent,
             schemes.ThrongPercent, schemes.RallyPercent, schemes.ChainPercent];
-        if (percents.Any(percent => percent is < 0 or > 100) || schemes.ReuseMonths < 1 || schemes.LoyaltyLoss is < 0 or > 100 ||
+        if (percents.Any(percent => percent is < 0 or > 100) || schemes.ReuseMonths < 1 ||
+            schemes.LoyaltyLoss is < 0 or > 100 ||
             schemes.LoyaltyRecoveryMonths < 1 || schemes.ReportLevel is < 0 or > 3)
             throw new InvalidDataException($"{source}: 비책 수치를 확인하세요(비율 0~100, 재사용·회복 1개월 이상).");
         if (rules.Night is { CallPercent: < 0 or > 50 })
@@ -66,6 +71,7 @@ public sealed record PungunRules(PungunRules.ResearchRules Research, PungunRules
             throw new InvalidDataException($"{source}: 전역 선포 확률은 0~50 이어야 합니다.");
         if (rules.CouncilEventPercent is < 5 or > 30 || rules.CouncilEventPercent % 5 != 0)
             throw new InvalidDataException($"{source}: 평정 사건 확률은 5부터 30까지 5 단위로 설정하세요.");
+
         return rules;
     }
 }

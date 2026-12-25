@@ -10,7 +10,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-GROUPS = ["게임 본체", "통합 치트", "우리 네이티브", "우리 관리형", "그래픽 드라이버", "스팀", "소리", "기타", "시스템 스레드"]
+GROUPS = ["게임 본체", "통합 치트", "우리 네이티브", "우리 관리형", "그래픽 드라이버", "스팀", "소리", "기타",
+    "시스템 스레드"]
 SECTIONS = {"1-boot": "1. 시작 화면까지", "2-outing": "2. 도시 → 외출", "3-council": "3. 야간 평정 → 새벽"}
 DIGITS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -24,6 +25,7 @@ def encode(values: list[int]) -> str:
         else:
             v = min(v, 62 ** 3 - 1)
             out.append("~" + DIGITS[v // 3844] + DIGITS[v // 62 % 62] + DIGITS[v % 62])
+
     return "".join(out)
 
 
@@ -39,6 +41,7 @@ def summarize(d: dict) -> dict:
     for b in d["cpu_bins"].values():
         totals.update(b)
     total = sum(totals.values())
+
     return {
         "frame": encode([round(f) for f in frames_ms]),
         "main": {g: encode([f.get(g, 0) for f in d["frame_main"]]) for g in GROUPS},
@@ -60,13 +63,16 @@ def main() -> None:
     prefix = sys.argv[3] if len(sys.argv) > 3 else "r2"
     header = Path(sys.argv[4]).read_text(encoding="utf-8") if len(sys.argv) > 4 else ""
     data = {}
+
     for key, title in SECTIONS.items():
         runs = {}
         for mode in ("off", "on", "fixed"):
             f = src / f"{prefix}-{key}-{mode}.json"
             if f.exists():
                 runs[mode] = summarize(json.loads(f.read_text(encoding="utf-8")))
+
         data[key] = {"title": title, "runs": runs}
+
     template = (Path(__file__).parent / "report_template.html").read_text(encoding="utf-8")
     template = template.replace("<h2>요약</h2>", header + "<h2>요약</h2>", 1)
     html = template.replace("/*DATA*/null", json.dumps({"groups": GROUPS, "sections": data}, ensure_ascii=False))

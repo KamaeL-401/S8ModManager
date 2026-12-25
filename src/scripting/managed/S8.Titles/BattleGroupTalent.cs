@@ -33,8 +33,10 @@ internal sealed class BattleGroupTalent
     internal Referral? Finish(ulong battle, ushort hero, BattleGroupState state, bool settled)
     {
         if (battle <= closedThrough) return null;
+
         closedThrough = battle;
         if (fielded is not { } seen || seen.Battle > battle) return null;
+
         fielded = null;
         return settled && seen.Battle == battle && seen.Founder == hero &&
             state.FounderId == hero && state.ProtagonistKey == seen.GroupKey ? seen : null;

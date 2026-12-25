@@ -9,10 +9,12 @@ using var garden = new Bitmap(Path.Combine(folder, "garden.png"));
 using var houses = new Bitmap(Path.Combine(folder, "houses.png"));
 using var works = new Bitmap(Path.Combine(folder, "works.png"));
 using var output = new ZipArchive(File.Create(args[1]), ZipArchiveMode.Create);
+
 void Paint(string key, int w, int h, int logW, int logH, Action<Graphics> draw)
 {
     int width = 1 << logW, height = 1 << logH;
     using var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+
     using (var g = Graphics.FromImage(bitmap))
     {
         g.ScaleTransform(width / (float)w, height / (float)h);
@@ -21,10 +23,14 @@ void Paint(string key, int w, int h, int logW, int logH, Action<Graphics> draw)
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         draw(g);
     }
-    byte[] header = Convert.FromHexString("47543147303630303800800020000000010000000A0000000000000000000000040000001001AB00111021100C0000000000000000000001");
+
+    byte[] header =
+        Convert.FromHexString(
+            "47543147303630303800800020000000010000000A0000000000000000000000040000001001AB00111021100C0000000000000000000001");
     byte[] pixels = new byte[4 * width * height];
     BitConverter.GetBytes(header.Length + pixels.Length).CopyTo(header, 8);
     header[38] = (byte)(logW + (logH << 4));
+
     var bits = bitmap.LockBits(new(0,0,width,height), ImageLockMode.ReadOnly, bitmap.PixelFormat);
     Marshal.Copy(bits.Scan0, pixels, 0, pixels.Length);
     bitmap.UnlockBits(bits);
@@ -51,6 +57,7 @@ void Plate(Graphics g, int x, int y, int w, int h, bool paper = false, bool lit 
     g.DrawRectangle(trim,x+3,y+3,w-6,h-6);
     g.DrawRectangle(paper ? Pens.SaddleBrown : glint,x+8,y+8,w-16,h-16);
     if (w <= 60) return;
+
     foreach (int dx in new[]{-1,1})
     foreach (int dy in new[]{-1,1})
     {
@@ -70,6 +77,7 @@ Paint("grounds",1920,1080,11,10,g=>{
     g.DrawRectangle(trim,2,2,1916,1076);
     g.DrawRectangle(trim,26,26,1868,1028);
     g.DrawRectangle(glint,31,31,1858,1018);
+
     foreach (int side in new[]{0,1,2,3})
     {
         var state = g.Save();
@@ -90,6 +98,7 @@ Paint("info",414,284,9,8,g=>{
 });
 Paint("strip",330,64,9,6,g=>Plate(g,6,3,318,51,true));
 Paint("status",350,70,9,7,g=>Plate(g,6,3,338,57));
+
 foreach (bool lit in new[]{false,true})
 {
     Paint(lit?"button-on":"button",230,76,8,7,g=>Plate(g,6,3,218,63,false,lit));
@@ -101,11 +110,34 @@ foreach (bool lit in new[]{false,true})
             Plate(g,-30,-30,60,60,false,lit);
             g.Restore(state);
             using var p = new Pen(glyph is "wait" or "lock" ? Color.Silver : light, 4);
-            if (glyph=="plus") {g.DrawLine(p,34,46,62,46);g.DrawLine(p,48,32,48,60);}
-            if (glyph=="lock") {g.DrawArc(p,40,30,16,20,180,180);g.FillRectangle(Brushes.Silver,35,40,26,19);g.FillEllipse(Brushes.Black,45,45,6,9);}
+
+            if (glyph=="plus")
+            {
+                g.DrawLine(p,34,46,62,46);
+                g.DrawLine(p,48,32,48,60);
+            }
+
+            if (glyph=="lock")
+            {
+                g.DrawArc(p,40,30,16,20,180,180);
+                g.FillRectangle(Brushes.Silver,35,40,26,19);
+                g.FillEllipse(Brushes.Black,45,45,6,9);
+            }
+
             if (glyph=="done") g.DrawLines(p,new Point[]{new(35,46),new(45,55),new(62,35)});
-            if (glyph=="clock") {g.DrawEllipse(p,34,32,28,28);g.DrawLine(p,48,35,48,46);g.DrawLine(p,48,46,55,50);}
-            if (glyph=="wait") {g.FillRectangle(Brushes.Silver,38,35,7,22);g.FillRectangle(Brushes.Silver,51,35,7,22);}
+            if (glyph=="clock")
+            {
+                g.DrawEllipse(p,34,32,28,28);
+                g.DrawLine(p,48,35,48,46);
+                g.DrawLine(p,48,46,55,50);
+            }
+
+            if (glyph=="wait")
+            {
+                g.FillRectangle(Brushes.Silver,38,35,7,22);
+                g.FillRectangle(Brushes.Silver,51,35,7,22);
+            }
+
             if (glyph=="home") {
                 g.DrawLines(p,new Point[]{new(30,44),new(48,32),new(66,44)});
                 g.DrawLine(p,30,45,66,45);
@@ -114,6 +146,7 @@ foreach (bool lit in new[]{false,true})
             }
         });
 }
+
 // Fade the pale paper fringe of the atlas on upload, keeping opaque walls and roof details.
 using var tiles = new ImageAttributes();
 tiles.SetColorMatrix(new ColorMatrix(new float[][] {
@@ -124,6 +157,7 @@ tiles.SetColorMatrix(new ColorMatrix(new float[][] {
     [0, 0, 0, -5.8f, 1]
 }));
 using var siteColors = new ImageAttributes();
+
 siteColors.SetColorMatrix(new ColorMatrix { Matrix00 = .94f, Matrix11 = .95f, Matrix22 = .93f,
     Matrix33 = 1.1f, Matrix43 = -.035f });
 PackSites(houses, tiles, ["House1","House2","House3","Study","GuestHall","Yard","Garden","Workshop"]);
@@ -148,17 +182,20 @@ void DrawSite(Graphics g, Bitmap atlas, ImageAttributes colors, int i, int cell,
 {
         using var path = new GraphicsPath();
         path.AddEllipse(-6, 166, 410, 222);
+
         using var brush = new PathGradientBrush(path)
         {
             CenterColor = Color.FromArgb(178, 53, 41, 17),
             SurroundColors = [Color.Transparent]
         };
+
         g.FillPath(brush, path);
         if (left)
         {
             g.TranslateTransform(400, 0);
             g.ScaleTransform(-1, 1);
         }
+
         g.DrawImage(atlas, new Rectangle(0, 0, 400, 400),
             i % 3 * cell, i / 3 * cell, cell, cell, GraphicsUnit.Pixel, colors);
 }

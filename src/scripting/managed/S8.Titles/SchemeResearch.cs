@@ -12,7 +12,8 @@ public enum ResearchTrack { Scheme, Guard, Technique, SchemeStock, GuardStock }
 
 public static class ResearchTracks
 {
-    public static bool IsStock(this ResearchTrack track) => track is ResearchTrack.SchemeStock or ResearchTrack.GuardStock;
+    public static bool IsStock(this ResearchTrack track) =>
+        track is ResearchTrack.SchemeStock or ResearchTrack.GuardStock;
 
     // 준비 갈래가 만드는 것의 연구 갈래(비책준비 → 비책연구). 기법 보정·후보 목록은 이것으로 본다.
     public static ResearchTrack Base(this ResearchTrack track) => track switch
@@ -31,9 +32,11 @@ public static class ResearchTracks
 
     // 준비 갈래가 생기기 전의 저장: 비책·방책 연구 갈래의 준비 목표를 준비 갈래로 옮긴다.
     public static ResearchState Migrated(ResearchState state) =>
-        state.Projects.Any(project => project.Prepare && !project.Track.IsStock() && project.Track != ResearchTrack.Technique)
+        state.Projects.Any(project =>
+            project.Prepare && !project.Track.IsStock() && project.Track != ResearchTrack.Technique)
             ? state with { Projects = [.. state.Projects.Select(project =>
-                project.Prepare && project.Track != ResearchTrack.Technique ? project with { Track = project.Track.Stock() } : project)] }
+                project.Prepare && project.Track != ResearchTrack.Technique
+                ? project with { Track = project.Track.Stock() } : project)] }
             : state;
 }
 
@@ -51,6 +54,7 @@ public readonly record struct ResearchCandidate(string Scheme, bool Known, int S
 // Mandate 는 한실부흥으로 쌓는 세력 명분(0~100)이다. Founding 은 창업 세력이 고른 고유 기법(기법 키)이다.
 public sealed record TechniqueStock(int Points = 0, int Books = 0, string[]? Opened = null, string? Lineage = null,
     int Mandate = 0, string? Founding = null);
+
 public sealed record ResearchState(IReadOnlyList<ResearchProject> Projects, int Period = 0)
 {
     public Dictionary<byte, TechniqueStock> Techniques { get; init; } = [];
@@ -78,10 +82,12 @@ public static class SchemeResearch
         if (!state.Techniques.TryGetValue(force, out var stock) || stock.Books == 0 ||
             (lineage is not null && TechniqueBalance.LineageOf(stock) != lineage))
             return state;
+
         var opened = stock.Opened ?? [];
         if (opened.Contains(key) || prerequisites.Any(required => !opened.Contains(required)) ||
             rivals?.Any(opened.Contains) == true)
             return state;
+
         return state with { Techniques = new(state.Techniques)
         {
             [force] = stock with { Books = stock.Books - 1, Opened = [.. opened, key] },
@@ -93,13 +99,16 @@ public static class SchemeResearch
         var stock = state.Techniques.GetValueOrDefault(force) ?? new TechniqueStock();
         int total = stock.Points + gain;
         int points = total % BookPoints;
+
         return state with
         {
-            Techniques = new(state.Techniques) { [force] = stock with { Points = points, Books = stock.Books + total / BookPoints } },
+            Techniques = new(state.Techniques) { [force] =
+                stock with { Points = points, Books = stock.Books + total / BookPoints } },
             Projects = [.. state.Projects.Select(p => p.Track == ResearchTrack.Technique && p.Force == force
                 ? p with { Points = points } : p)],
         };
     }
+
     // 초안(2026-11-24): 지력 80 두 명이 한 달에 쌓는 점수를 예전 「1개월」로 본다.
     public static int PointsPerMonth => PungunRules.Current.Research.PointsPerMonth;
     public static int MaxResearchers => PungunRules.Current.Research.MaxResearchers;
@@ -122,7 +131,8 @@ public static class SchemeResearch
         researcher.Inventor ? researcher.Intelligence * (100 + InventorBonusPercent) / 100 : researcher.Intelligence;
 
     public static ResearchProject? Find(ResearchState state, byte force, ushort city, ResearchTrack track) =>
-        state.Projects.FirstOrDefault(project => project.Force == force && project.City == city && project.Track == track);
+        state.Projects.FirstOrDefault(project =>
+            project.Force == force && project.City == city && project.Track == track);
 
     // 초안(2026-11-24, 태수의 목표 지정 화면이 생기기 전의 순서): 아는데 재고가 없는 비책의 준비가 먼저다(배워
     // 놓고 못 쓰는 일이 없게). 다음은 모르는 비책의 연구, 마지막이 재고를 상한까지 채우는 준비다. 없으면 null.
@@ -139,7 +149,8 @@ public static class SchemeResearch
 
     // 태수가 고를 수 있는 목표: 모르는 비책의 연구와, 아는데 재고가 상한에 못 미친 비책의 준비. 목록 순서 그대로다.
     public static IReadOnlyList<(string Scheme, bool Prepare)> Choices(IReadOnlyList<ResearchCandidate> schemes) =>
-        [.. schemes.Where(each => !each.Known || each.Stock < each.StockLimit).Select(each => (each.Scheme, each.Known))];
+        [.. schemes.Where(each => !each.Known || each.Stock < each.StockLimit)
+            .Select(each => (each.Scheme, each.Known))];
 
     // 태수가 목표를 바꾼다. 지원한 장수는 그대로 남고 점수는 0 에서 다시 쌓인다. kept(화면을 열 때의 연구)가 같은
     // 목표이면 되돌아온 것이므로 그 점수와 목표치를 되살린다.
@@ -149,6 +160,7 @@ public static class SchemeResearch
         var current = Find(state, force, city, track);
         if (current?.Target == target && current.Prepare == prepare)
             return state;
+
         bool back = kept is not null && kept.Target == target && kept.Prepare == prepare;
         ResearchProject next = new(force, city, track, target, back ? kept!.Goal : Goal(months, cityCount, goalPercent),
             back ? kept!.Points : 0, current?.Officers ?? [], prepare);
@@ -162,6 +174,7 @@ public static class SchemeResearch
         var current = Find(state, force, city, track);
         if (current?.Target == target && (target is null || current!.Prepare == prepare))
             return state;
+
         var others = state.Projects.Where(project => project != current);
         return target is null
             ? state with { Projects = [.. others] }
@@ -191,9 +204,11 @@ public static class SchemeResearch
     {
         if (ProjectOf(state, researcher.Officer) is not { } project)
             return state;
+
         int gain = Boosted(Execution(researcher) + (linked ? LinkBonus(researcher) : 0), project, boost);
         if (project.Track == ResearchTrack.Technique)
             return CreditTechnique(state, project.Force, gain);
+
         return state with { Projects = [.. state.Projects.Select(each =>
             each == project ? each with { Points = each.Points + gain } : each)] };
     }
@@ -213,6 +228,7 @@ public static class SchemeResearch
             return "이미 연구에 지원했습니다.";
         if (officer != player && project.Officers.Count(each => each != player) >= MaxResearchers)
             return $"연구는 {MaxResearchers}명까지만 맡을 수 있습니다.";
+
         return null;
     }
 
@@ -241,7 +257,8 @@ public static class SchemeResearch
     public static ResearchState StartPeriod(ResearchState state, int period) =>
         state.Period == period
             ? state
-            : state with { Projects = [.. state.Projects.Select(project => project with { Officers = [] })], Period = period };
+            : state with { Projects = [.. state.Projects.Select(project => project with { Officers = [] })],
+                Period = period };
 
     // 한 달 뒤의 점수.
     public static int Forecast(ResearchProject project, IEnumerable<Researcher> researchers) =>
@@ -259,7 +276,8 @@ public static class SchemeResearch
         foreach (var group in state.Projects.Where(p => p.Track == ResearchTrack.Technique).GroupBy(p => p.Force))
             state = CreditTechnique(state, group.Key, Boosted(group.SelectMany(p => p.Officers)
                 .Select(lookup).OfType<Researcher>().Sum(Contribution), group.First(), boost));
-        var advanced = state.Projects.Select(project => project.Track == ResearchTrack.Technique ? project : project with
+        var advanced =
+            state.Projects.Select(project => project.Track == ResearchTrack.Technique ? project : project with
         {
             Points = project.Points + Boosted(project.Officers.Select(lookup).OfType<Researcher>().Sum(Contribution),
                 project, boost, facility),
@@ -285,12 +303,15 @@ public static class SchemeResearch
     public static ResearchState AutoTechnique(ResearchState state, byte force,
         IReadOnlyList<(ushort City, IReadOnlyList<Researcher> Candidates)> cities)
     {
-        var others = state.Projects.Where(project => !(project.Force == force && project.Track == ResearchTrack.Technique))
+        var others = state.Projects.Where(project =>
+            !(project.Force == force && project.Track == ResearchTrack.Technique))
             .ToList();
         if (cities.Count == 0)
             return others.Count == state.Projects.Count ? state : state with { Projects = others };
+
         var busy = others.SelectMany(project => project.Officers).ToHashSet();
         int points = state.Techniques.GetValueOrDefault(force)?.Points ?? 0;
+
         foreach (var (city, candidates) in cities.Take(MaxTechniqueCities))
         {
             ushort[] officers = [.. candidates.Where(candidate => !busy.Contains(candidate.Officer))
@@ -299,6 +320,7 @@ public static class SchemeResearch
             busy.UnionWith(officers);
             others.Add(new(force, city, ResearchTrack.Technique, "기법 개방서", BookPoints, points, officers));
         }
+
         return state with { Projects = others };
     }
 }

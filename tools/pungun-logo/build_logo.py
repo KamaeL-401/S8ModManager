@@ -18,6 +18,7 @@ canvas.paste(logo.resize((512, height), Image.Resampling.LANCZOS), (0, 256 - hei
 header = bytearray((assets / "lineage-ceremony-rim.g1t").read_bytes()[:56])
 header[38] = 0x89  # 가로 2^9, 세로 2^8
 struct.pack_into("<I", header, 8, 56 + 512 * 256)
+
 with BytesIO() as output:
     canvas.save(output, "DDS", pixel_format="DXT5")
     (assets / "title-start-logo.g1t").write_bytes(header + output.getvalue()[128:])

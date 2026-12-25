@@ -27,10 +27,12 @@ SERIF = "C:/Windows/Fonts/HANBatangB.ttf"
 BODY = "C:/Windows/Fonts/malgun.ttf"
 BODY_BOLD = "C:/Windows/Fonts/malgunbd.ttf"
 W, H = 1920, 1080
+
 # 잠긴 가지는 이만큼 옅게 둔다(열리면 가지 조각이 다시 채운다).
 LOCKED_FADE = 0.8
 # 꽃 셰이더의 자람(C# BloomConstants 의 Kit.w 와 같아야 한다).
 GROW = 4
+
 # 오행 갈래의 표식 색.
 ELEMENT_COLOUR = {"wood": (74, 116, 62), "fire": (164, 44, 40), "earth": (158, 116, 44),
                   "metal": (104, 104, 112), "water": (44, 84, 138)}
@@ -55,6 +57,7 @@ def raw_g1t(picture: Image.Image, size: tuple[int, int] | None = None) -> bytes:
     raw[37] = 0x01
     raw[38] = (height.bit_length() - 1) * 16 + (width.bit_length() - 1)
     raw[8:12] = (56 + len(pixels)).to_bytes(4, "little")
+
     return bytes(raw) + pixels
 
 
@@ -80,6 +83,7 @@ def periodic_noise(shape: tuple[int, int], smooth: float, seed: int, power: floa
     spectrum = np.exp(-(radius * smooth) ** 2 * 0.5) / np.maximum(radius, 1.0 / max(shape)) ** power
     out = np.real(np.fft.ifft2(field * spectrum))
     out -= out.min()
+
     return out / max(out.max(), 1e-9)
 
 
@@ -91,6 +95,7 @@ def blur(field: np.ndarray, radius: float) -> np.ndarray:
     fx = np.fft.rfftfreq(padded.shape[1])[None, :]
     kernel = np.exp(-2 * (math.pi * radius) ** 2 * (fx * fx + fy * fy))
     out = np.fft.irfft2(np.fft.rfft2(padded) * kernel, s=padded.shape)
+
     return out[pad:pad + field.shape[0], pad:pad + field.shape[1]]
 
 
@@ -124,6 +129,7 @@ def chaikin(points: np.ndarray, rounds: int) -> np.ndarray:
         q = points[:-1] * 0.75 + points[1:] * 0.25
         r = points[:-1] * 0.25 + points[1:] * 0.75
         points = np.vstack([points[:1], np.column_stack([q, r]).reshape(-1, 2), points[-1:]])
+
     return points
 
 
@@ -141,6 +147,7 @@ def bough(start, end, rng, bend: float, droop: float) -> np.ndarray:
     for k in range(1, joints):
         points[k] = points[k] + side * rng.uniform(-0.16, 0.16) * length / joints
     line = chaikin(np.array(points), 2)
+
     # 고르게 나눈다(붓 도장 간격이 고르도록).
     steps = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
     marks = np.linspace(0, steps[-1], max(8, int(steps[-1] / 2)))
@@ -152,10 +159,12 @@ def nearest(strokes: list[Stroke], point) -> tuple[Stroke, int]:
     for stroke in strokes:
         gaps = np.linalg.norm(stroke.points - point, axis=1)
         index = int(np.argmin(gaps))
+
         # 굵은 줄기에 붙는 쪽을 조금 더 반긴다(가는 잔가지 끝에 큰 가지가 달리지 않게).
         gap = gaps[index] - stroke.radii[index] * 2.5
         if gap < best_gap:
             best, best_index, best_gap = stroke, index, gap
+
     return best, best_index
 
 
@@ -164,6 +173,7 @@ def grow_tree(nodes: list[dict], seed: int = 8) -> list[Stroke]:
     keys = [node["Key"] for node in nodes]
     centre = {node["Key"]: np.array(node["Position"], float) + 17 for node in nodes}
     children: dict[str, list[str]] = {key: [] for key in keys}
+
     for node in nodes:
         if node["Requires"]:
             children[node["Requires"][0]].append(node["Key"])
@@ -183,9 +193,11 @@ def grow_tree(nodes: list[dict], seed: int = 8) -> list[Stroke]:
     trunk_line = np.vstack([
         bezier(np.array([190., 1150.]), np.array([240., 960.]), np.array([180., 860.]), np.array([330., 800.]), 120),
         bezier(np.array([330., 800.]), np.array([520., 730.]), np.array([760., 700.]), np.array([930., 600.]), 160)[1:],
-        bezier(np.array([930., 600.]), np.array([1050., 530.]), np.array([1150., 470.]), np.array([1290., 430.]), 120)[1:],
+        bezier(np.array([930., 600.]), np.array([1050., 530.]), np.array([1150., 470.]), np.array([1290., 430.]),
+            120)[1:],
     ])
     along = np.linspace(0, 1, len(trunk_line))
+
     # 줄기 굵기는 마디마다 불룩하고 잘록하다.
     trunk_radii = (58 * (1 - along) ** 1.35 + 9) * (1 + 0.16 * np.sin(along * 23 + 1.3) * np.sin(along * 7.1))
     strokes.append(Stroke(trunk_line, trunk_radii, -1, 0.0))
@@ -197,6 +209,7 @@ def grow_tree(nodes: list[dict], seed: int = 8) -> list[Stroke]:
                    key=lambda k: np.linalg.norm(centre[k] - trunk_line[0]))
     index_of = {key: i for i, key in enumerate(keys)}
     end_of: dict[str, Stroke] = {}
+
     for key in roots:
         host, at = nearest(strokes, centre[key])
         line = bough(host.points[at], centre[key], rng, 0.16, 0.04)
@@ -225,6 +238,7 @@ def grow_tree(nodes: list[dict], seed: int = 8) -> list[Stroke]:
         base = end_of[key]
         heading = base.points[-1] - base.points[-6]
         heading /= np.linalg.norm(heading) or 1
+
         for _ in range(int(rng.integers(1, 3))):
             angle = math.atan2(heading[1], heading[0]) + rng.uniform(-0.9, 0.9)
             reach = rng.uniform(28, 85)
@@ -233,6 +247,7 @@ def grow_tree(nodes: list[dict], seed: int = 8) -> list[Stroke]:
             radii = base.radii[-1] * 0.7 * (1 - np.linspace(0, 1, len(line))) ** 0.6 + 0.5
             owner = -1 if base.owner < 0 else base.owner
             strokes.append(Stroke(line, radii, owner, base.end_distance))
+
     for _ in range(12):
         at = int(rng.integers(40, len(trunk_line) - 20))
         point = trunk_line[at]
@@ -246,6 +261,7 @@ def grow_tree(nodes: list[dict], seed: int = 8) -> list[Stroke]:
         radii = (trunk_radii[at] * 0.22 + 2) * (1 - np.linspace(0, 1, len(line))) ** 0.6 + 0.5
         twig = Stroke(line, radii, -1, float(strokes[0].distance[at]))
         strokes.append(twig)
+
         # 한 번 갈라진다.
         fork = int(len(line) * rng.uniform(0.45, 0.7))
         heading = line[fork] - line[fork - 3]
@@ -254,6 +270,7 @@ def grow_tree(nodes: list[dict], seed: int = 8) -> list[Stroke]:
         branch = bough(line[fork], far, rng, 0.2, 0.04)
         strokes.append(Stroke(branch, radii[fork] * 0.8 * (1 - np.linspace(0, 1, len(branch))) ** 0.6 + 0.5, -1,
                               float(twig.distance[fork])))
+
     return strokes
 
 
@@ -270,6 +287,7 @@ def bristle(across: np.ndarray, along: np.ndarray, seed: float) -> np.ndarray:
     """마른 붓 자국: 획을 가로지르는 위치마다 털 하나가 획을 따라 길게 끌린다."""
     rows = ((across * 0.5 + 0.5) * 60 + seed * 37) % BRISTLES.shape[0]
     cols = (along * 0.08 + seed * 101) % BRISTLES.shape[1]
+
     return BRISTLES[rows.astype(int), cols.astype(int)]
 
 
@@ -280,6 +298,7 @@ def paint(strokes: list[Stroke], max_distance: float):
     direction = np.zeros((H, W, 2))
     owned: dict[int, np.ndarray] = {}
     rough = periodic_noise((64, 1024), 3.0, 77)
+
     for number, stroke in enumerate(strokes):
         seed = number * 0.6180339
         tangents = np.gradient(stroke.points, axis=0)
@@ -288,11 +307,13 @@ def paint(strokes: list[Stroke], max_distance: float):
         if stroke.owner >= 0:
             mask = owned.setdefault(stroke.owner, np.zeros((H, W), dtype=np.float32))
         step_from = 0
+
         for i in range(len(stroke.points)):
             r = float(stroke.radii[i])
             if i > step_from and np.linalg.norm(stroke.points[i] - stroke.points[step_from]) < max(0.6, r * 0.22):
                 continue
             step_from = i
+
             # 테두리가 들쭉날쭉하다: 반지름이 획을 따라 흔들린다.
             wobble = rough[int(number * 7) % 64, int(stroke.distance[i] * 0.6) % 1024]
             r *= 0.82 + 0.36 * wobble
@@ -306,12 +327,15 @@ def paint(strokes: list[Stroke], max_distance: float):
             tx, ty = tangents[i]
             across = (dx * -ty + dy * tx) / max(r, 0.5)
             reach = np.sqrt(dx * dx + dy * dy) / max(r, 0.5)
+
             # 테두리는 굵기와 상관없이 2~3 화소만 부드럽다(굵은 줄기 가장자리가 뿌옇지 않게).
             soft = min(0.28, 2.6 / max(r, 0.5))
             cover = smoothstep(1.0, 1.0 - soft, reach)
+
             # 굵은 획일수록 털 자국이 뚜렷하다. 가는 잔가지는 거의 꽉 찬 먹.
             dry = bristle(across, stroke.distance[i], seed)
             dryness = min(0.8, r / 45)
+
             # 굵은 획은 가장자리로 갈수록 붓털이 갈라져 종이가 비친다.
             split = dryness * smoothstep(0.62, 0.22, dry) * (0.45 + 0.55 * np.abs(across))
             cover = cover * (1 - split)
@@ -325,6 +349,7 @@ def paint(strokes: list[Stroke], max_distance: float):
             dir_region[stronger] = (tx, ty)
             if mask is not None:
                 np.maximum(mask[y0:y1, x0:x1], cover, out=mask[y0:y1, x0:x1])
+
     return shape, order, direction, owned
 
 
@@ -340,6 +365,7 @@ def blossom(width: int, height: int, stage: int, palette: int, turn: float, kind
     canvas = Image.new("RGBA", (width * scale, height * scale))
     pen = ImageDraw.Draw(canvas)
     deep, mid, light = PALETTES[palette]
+
     if kind == "bud":
         # 아래 왼쪽 밑동에서 오른쪽 위로 뻗는 가는 가지와 봉오리 셋.
         base = np.array([0.08 * width, 0.92 * height]) * scale
@@ -347,32 +373,41 @@ def blossom(width: int, height: int, stage: int, palette: int, turn: float, kind
         pen.line([tuple(base), tuple((base + tip) / 2 + np.array([-4, 6]) * scale), tuple(tip)],
                  fill=(22, 18, 20, 255), width=max(2, int(1.6 * scale)), joint="curve")
         grown = (stage + 1) / 5
+
         for t, size in ((0.45, 0.22), (0.72, 0.18), (0.98, 0.15)):
             spot = base + (tip - base) * t
             radius = size * min(width, height) * scale * (0.45 + 0.55 * grown)
             pen.ellipse((spot[0] - radius, spot[1] - radius * 1.15, spot[0] + radius, spot[1] + radius * 0.9),
                         fill=deep + (255,))
-            pen.ellipse((spot[0] - radius * 0.5, spot[1] - radius * 0.9, spot[0] + radius * 0.3, spot[1] - radius * 0.2),
+            pen.ellipse((spot[0] - radius * 0.5, spot[1] - radius * 0.9, spot[0] + radius * 0.3,
+                spot[1] - radius * 0.2),
                         fill=mid + (200,))
+
         return canvas.resize((width, height), Image.Resampling.LANCZOS)
+
     cx, cy = width * scale / 2, height * scale / 2
     full = min(width, height) * scale * 0.46
     opening = (0.18, 0.4, 0.66, 0.86, 1.0)[stage]
+
     if stage == 0:
         radius = full * 0.32
         pen.ellipse((cx - radius, cy - radius * 1.1, cx + radius, cy + radius), fill=deep + (255,))
         pen.ellipse((cx - radius * 0.45, cy - radius * 0.8, cx + radius * 0.2, cy - radius * 0.2), fill=mid + (220,))
+
         return canvas.resize((width, height), Image.Resampling.LANCZOS)
+
     petal = full * 0.52 * opening
     spread = full * 0.48 * opening
     for k in range(5):
         angle = turn + k * 2 * math.pi / 5
         px, py = cx + math.cos(angle) * spread, cy + math.sin(angle) * spread
+
         # 꽃잎: 안은 짙고 끝은 밝다(동심원 세 겹).
         for colour, shrink in ((deep, 1.0), (mid, 0.86), (light, 0.52)):
             r = petal * shrink
             ox, oy = math.cos(angle) * petal * (1 - shrink) * 0.6, math.sin(angle) * petal * (1 - shrink) * 0.6
             pen.ellipse((px + ox - r, py + oy - r, px + ox + r, py + oy + r), fill=colour + (255,))
+
     centre = full * 0.2 * opening
     pen.ellipse((cx - centre, cy - centre, cx + centre, cy + centre), fill=deep + (255,))
     if stage >= 3:
@@ -382,6 +417,7 @@ def blossom(width: int, height: int, stage: int, palette: int, turn: float, kind
             ex, ey = cx + math.cos(angle) * reach, cy + math.sin(angle) * reach
             pen.line([(cx, cy), (ex, ey)], fill=(250, 236, 200, 230), width=max(1, scale // 2))
             pen.ellipse((ex - scale, ey - scale, ex + scale, ey + scale), fill=(255, 214, 90, 255))
+
     return canvas.resize((width, height), Image.Resampling.LANCZOS)
 
 
@@ -396,6 +432,7 @@ def blossom_parts(index: int, x: int, y: int, heading: np.ndarray) -> list[tuple
     cx, cy = x + 17, y + 17
     back_angle = math.atan2(-heading[1], -heading[0])  # 가지가 들어오는 쪽
     parts = []
+
     for k in range(int(rng.integers(7, 10))):
         angle = back_angle + rng.uniform(-1.6, 1.6) + (math.pi if k % 3 == 0 else 0)
         reach = rng.uniform(26, 62)
@@ -403,12 +440,14 @@ def blossom_parts(index: int, x: int, y: int, heading: np.ndarray) -> list[tuple
         px, py = cx + math.cos(angle) * reach - size / 2, cy + math.sin(angle) * reach - size / 2
         parts.append((px, py, size, size, "flower", "back", int(rng.integers(0, 2)), rng.uniform(0, 1.3),
                       rng.uniform(0.55, 0.85), rng.choice([0.0, 0.25]), (0.5, 0.5), 0.0))
+
     for _ in range(2):
         angle = back_angle + rng.uniform(-2.4, 2.4)
         reach = rng.uniform(30, 55)
         w, h = 44, 52
         px, py = cx + math.cos(angle) * reach - 4, cy + math.sin(angle) * reach - h + 4
         parts.append((px, py, w, h, "bud", "back", 0, 0.0, 0.7, 0.0, (0.08, 0.92), 0.0))
+
     for _ in range(int(rng.integers(3, 5))):
         angle = rng.uniform(0, 2 * math.pi)
         reach = rng.uniform(20, 40)
@@ -416,6 +455,7 @@ def blossom_parts(index: int, x: int, y: int, heading: np.ndarray) -> list[tuple
         px, py = cx + math.cos(angle) * reach - size / 2, cy + math.sin(angle) * reach - size / 2
         parts.append((px, py, size, size, "flower", "front", int(rng.integers(0, 2)), rng.uniform(0, 1.3),
                       rng.uniform(0.6, 0.9), 0.25, (0.5, 0.5), float(rng.random() < 0.5)))
+
     return [(round(px), round(py), *rest) for px, py, *rest in parts]
 
 
@@ -428,18 +468,23 @@ def disk(size: int, fill, ring, ring_width: float, glyph: str | None, glyph_colo
     picture = Image.new("RGBA", (big, big))
     pen = ImageDraw.Draw(picture)
     margin = big * 0.06
+
     if glow:
         halo = Image.new("RGBA", (big, big))
         ImageDraw.Draw(halo).ellipse((margin * 0.2, margin * 0.2, big - margin * 0.2, big - margin * 0.2), fill=glow)
         picture.alpha_composite(halo.filter(ImageFilter.GaussianBlur(big * 0.05)))
-    pen.ellipse((margin + scale, margin + 2 * scale, big - margin + scale, big - margin + 2 * scale), fill=(0, 0, 0, 60))
+
+    pen.ellipse((margin + scale, margin + 2 * scale, big - margin + scale, big - margin + 2 * scale),
+        fill=(0, 0, 0, 60))
     pen.ellipse((margin, margin, big - margin, big - margin), fill=fill)
     if ring:
         inset = margin + ring_width * scale / 2
         pen.ellipse((inset, inset, big - inset, big - inset), outline=ring, width=int(ring_width * scale))
+
     if glyph:
         font = ImageFont.truetype(SERIF, int(big * 0.48))
         pen.text((big / 2, big / 2 + big * 0.02), glyph, font=font, anchor="mm", fill=glyph_colour)
+
     return picture.resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -451,15 +496,18 @@ def markers(node: dict, element: str) -> dict[str, Image.Image]:
     ready = disk(48, (236, 232, 224, 255), ink, 2.2, glyph, (40, 34, 36, 255))
     muted = disk(48, (248, 247, 244, 150), (255, 255, 255, 120), 1.5, glyph, (120, 116, 112, 60))
     pictures = {"researched": researched, "ready": ready, "muted": muted}
+
     for state, glow in (("available", (255, 214, 120, 150)), ("hover", (255, 240, 200, 210))):
         canvas = Image.new("RGBA", (96, 96))
         ring = (196, 150, 60, 255) if state == "available" else colour + (255,)
         canvas.alpha_composite(disk(72, (0, 0, 0, 0), None, 0, None, None, glow).resize((96, 96)), (0, 0))
         canvas.alpha_composite(disk(48, (240, 236, 226, 255), ring, 3.0, glyph, (40, 34, 36, 255)), (24, 24))
         pictures[state] = canvas
+
     big = Image.new("RGBA", (96, 96))
     big.alpha_composite(researched, (24, 24))
     pictures["acquired"] = big
+
     return pictures
 
 
@@ -470,6 +518,7 @@ def lock_mark() -> Image.Image:
     pen.arc((18, 6, 46, 36), 180, 360, fill=(20, 18, 18, 255), width=6)
     pen.rounded_rectangle((12, 26, 52, 58), 6, fill=(20, 18, 18, 255))
     pen.ellipse((28, 36, 36, 44), fill=(200, 190, 170, 255))
+
     return picture.resize((16, 16), Image.Resampling.LANCZOS)
 
 
@@ -481,11 +530,13 @@ def ink_plate(size: tuple[int, int], seed: int, spread: str, ragged: float) -> t
     ys, xs = np.mgrid[0:height, 0:width] / np.array([height, width])[:, None, None]
     edge_noise = periodic_noise((height, width), 6.0, seed)
     soft = periodic_noise((height, width), 24.0, seed + 1)
+
     if spread == "down":
         border = np.minimum.reduce([xs * 6, (1 - xs) * 6, ys * 30, (1 - ys) * 5])
         order = np.clip(ys * 0.85 + (soft - 0.5) * 0.25 + 0.05, 0, 1)
         streak = periodic_noise((height, width // 8 or 1), 1.5, seed + 2)
-        grain = np.asarray(Image.fromarray((streak * 255).astype("uint8")).resize((width, height), Image.Resampling.BICUBIC)) / 255
+        grain = np.asarray(Image.fromarray((streak * 255).astype("uint8")).resize((width, height),
+            Image.Resampling.BICUBIC)) / 255
     elif spread == "smoke":
         # 오른쪽 아래가 짙고 왼쪽 위로 갈수록 연기처럼 흩어진다.
         reach = (xs * 0.9 + ys * 0.7)
@@ -497,6 +548,7 @@ def ink_plate(size: tuple[int, int], seed: int, spread: str, ragged: float) -> t
         border = np.minimum.reduce([xs * 9, (1 - xs) * 7, ys * 7, (1 - ys) * 7])
         order = np.clip(xs * 0.85 + (soft - 0.5) * 0.3 + 0.05, 0, 1)
         grain = periodic_noise((height, width), 2.0, seed + 4)
+
     shape = smoothstep(0.0, 1.0, border + (edge_noise - 0.5) * ragged)
     shape *= 0.82 + 0.18 * soft
     return shape, grain, order
@@ -510,6 +562,7 @@ def flow_kit(direction: np.ndarray, strength: float, size: tuple[int, int], seed
     noise_b = periodic_noise((height, width), 10.0, seed)
     noise_a = periodic_noise((height, width), 5.0, seed + 1)
     channels = np.dstack([rg[..., 0], rg[..., 1], noise_b, noise_a])
+
     return Image.fromarray(np.rint(channels * 255).astype("uint8"), "RGBA")
 
 
@@ -534,15 +587,18 @@ def paper() -> Image.Image:
     picture = Image.fromarray(np.clip(light, 0, 255).astype("uint8")).convert("RGBA")
     pen = ImageDraw.Draw(picture, "RGBA")
     rng = np.random.default_rng(9)
+
     for _ in range(0):  # 종이 섬유(지금은 쓰지 않는다: 줄로 도드라진다)
         x, y = rng.uniform(0, W), rng.uniform(0, H)
         angle, length = rng.uniform(0, math.pi), rng.uniform(6, 28)
         tone = int(rng.choice([150, 240]))
         pen.line([(x, y), (x + math.cos(angle) * length, y + math.sin(angle) * length)],
                  fill=(tone, tone, tone, int(rng.integers(5, 12))), width=1)
+
     tint = np.asarray(picture, dtype=float)
     tint[..., 0] *= 1.006
     tint[..., 2] *= 0.985
+
     return Image.fromarray(np.clip(tint, 0, 255).astype("uint8"), "RGBA")
 
 
@@ -553,6 +609,7 @@ def dark_panel(size: tuple[int, int], seed: int) -> Image.Image:
     tone = 18 + grain * 16
     alpha = np.clip(shape * 1.15, 0, 1) * 245
     picture = np.dstack([tone, tone * 0.92, tone * 0.95, alpha])
+
     return Image.fromarray(np.clip(picture, 0, 255).astype("uint8"), "RGBA")
 
 
@@ -567,6 +624,7 @@ def ink_button(text: str, face: str) -> Image.Image:
     pen = ImageDraw.Draw(picture)
     offset = 2 if face == "down" else 0
     pen.text((130 + offset, 40 + offset), text, anchor="mm", font=ImageFont.truetype(SERIF, 36), fill=gold + (255,))
+
     return picture
 
 
@@ -580,6 +638,7 @@ def seal() -> Image.Image:
     worn = periodic_noise((big, big), 3.0, 91)
     alpha = np.asarray(picture.getchannel("A"), dtype=float) * (0.7 + 0.3 * smoothstep(0.25, 0.6, worn))
     picture.putalpha(Image.fromarray(alpha.astype("uint8")))
+
     return picture.resize((128, 128), Image.Resampling.LANCZOS)
 
 
@@ -600,6 +659,7 @@ def detail_texture(node: dict, nodes_by_key: dict, element: str, emblem: Image.I
     paragraphs = [(node["description"], "#c5ab82"),
                   ("선행 기법  " + (" · ".join(nodes_by_key[k]["name"] for k in node["requires"]) or "없음"), "white")]
     y_text, lines = 77, []
+
     for paragraph, colour in paragraphs:
         line = ""
         for word in paragraph.split():
@@ -610,28 +670,34 @@ def detail_texture(node: dict, nodes_by_key: dict, element: str, emblem: Image.I
                 line = word
             else:
                 line = candidate
+
         lines.append((y_text, line, colour))
         y_text += body_font.size + 10
+
     for y, line, colour in lines:
         pen.text((16, y), line, font=body_font, fill=colour)
     texture = Image.new("RGBA", (364, 900))
     texture.alpha_composite(content, (44, 130))
     card_height = 532 + max(0, y_text - 278)
+
     return texture.resize((512, 1024), Image.Resampling.LANCZOS), card_height
 
 
 def label_pictures(name: str) -> tuple[dict[str, Image.Image], int]:
     font = ImageFont.truetype(BODY_BOLD, 13)
     words = name.strip().split()
-    split = (min(range(1, len(words)), key=lambda i: max(font.getlength(" ".join(words[:i])), font.getlength(" ".join(words[i:]))))
+    split = (min(range(1, len(words)),
+        key=lambda i: max(font.getlength(" ".join(words[:i])), font.getlength(" ".join(words[i:]))))
              if len(words) > 1 else 1)
-    lines = [" ".join(words[:split]), " ".join(words[split:])] if font.getlength(" ".join(words)) > 52 else [" ".join(words)]
+    lines = [" ".join(words[:split]),
+        " ".join(words[split:])] if font.getlength(" ".join(words)) > 52 else [" ".join(words)]
     lines = [line for line in lines if line]
     while max(map(font.getlength, lines)) > 58:
         font = font.font_variant(size=font.size - 1)
     w = round(max(map(font.getlength, lines))) + 6
     h = 17 * len(lines) + 4
     pictures = {}
+
     for prefix, fill, border, text in (("label", "#e6e1d6", "#191715", "#000000"),
                                        ("label-inactive", "#6d6b68c8", "#282624b0", "#c0c0c0")):
         label = Image.new("RGBA", (64, 48))
@@ -640,6 +706,7 @@ def label_pictures(name: str) -> tuple[dict[str, Image.Image], int]:
         for row, line in enumerate(lines):
             pen.text((63 - w / 2, 24 + (row - (len(lines) - 1) / 2) * 17), line, anchor="mm", font=font, fill=text)
         pictures[prefix] = label.resize((64, 64), Image.Resampling.LANCZOS)
+
     return pictures, w
 
 
@@ -657,19 +724,23 @@ def main() -> None:
     max_distance = max(stroke.end_distance for stroke in strokes) * 1.02
     shape, order, direction, owned = paint(strokes, max_distance)
     grain = periodic_noise((H, W), 2.5, 12, power=0.8)
+
     # 먹의 농담: 굵은 줄기 안쪽에 먹이 고여 짙고, 큰 얼룩이 은은히 진하고 옅다.
     pooling = blur(shape, 6)
     wide = smoothstep(0.55, 0.95, blur(shape, 12))
     wash = periodic_noise((H, W), 30.0, 13)
+
     # 넓은 줄기 안은 먹이 고이거나 엷게 번져 농담이 생긴다. 가는 가지는 진한 먹 그대로.
     density = np.clip(shape * (0.75 + 0.25 * pooling) * (1 - 0.42 * wide * smoothstep(0.65, 0.25, wash)), 0, 1)
     locked = np.zeros((H, W), dtype=np.float32)
     for owner, mask in owned.items():
         if nodes[owner]["Requires"]:
             np.maximum(locked, mask, out=locked)
+
     base_shape = density * (1 - LOCKED_FADE * locked)
     save_raw = lambda name, picture, size=None: (OUTPUT / name).write_bytes(raw_g1t(picture, size))
     save_raw("tree-ink.g1t", ink_kit(order, grain, base_shape), (2048, 1024))
+
     # 흐름: 획 방향을 넓게 번져 먹 바깥까지 채운다.
     flow = np.dstack([blur(direction[..., 0] * shape, 14), blur(direction[..., 1] * shape, 14)])
     weight = blur(shape, 14)[..., None]
@@ -691,18 +762,22 @@ def main() -> None:
     glow = Image.new("RGBA", (64, 64))
     ImageDraw.Draw(glow).ellipse((8, 8, 56, 56), fill=(255, 236, 190, 255))
     glow = glow.filter(ImageFilter.GaussianBlur(7))
+
     for tick in range(40):
         opacity = (0.45 + 0.35 * math.sin(tick / 40 * 2 * math.pi - math.pi / 2)) * 0.8
         frame = glow.copy()
         frame.putalpha(glow.getchannel("A").point(lambda a: round(a * opacity)))
         save(f"hover-{tick:02}.g1t", frame)
+
     for role, caption in (("ruler", "개방"), ("governor", "건의")):
         for face in ("active", "hover", "down"):
             save(f"unlock-{role}-{face}.g1t", ink_button(caption, face), (256, 64))
+
     guide_title = ImageFont.truetype(BODY_BOLD, 25)
     guide_body = ImageFont.truetype(BODY, 18)
     for name, title, body in (
-        ("reform-guide", "기법 개방", "공방 연구 1000점마다 기법\n개방서 한 권을 얻습니다.\n\n기법을 누르면 설명이 고정되고,\n"
+        ("reform-guide", "기법 개방",
+            "공방 연구 1000점마다 기법\n개방서 한 권을 얻습니다.\n\n기법을 누르면 설명이 고정되고,\n"
          "다시 누르면 고정이 풀립니다.\n\n선행 기법을 모두 열었으면\n군주는 「개방」을, 태수와 도독은\n"
          "「건의」를 누르십시오. 군주는\n건의를 받아들입니다.\n\n확정하면 개방서 한 권을 씁니다."),
         ("reform-info", "기법 정보", ""),
@@ -753,6 +828,7 @@ def main() -> None:
         record["Bloom"] = [x0, y0, x1 - x0, y1 - y0]
         ordered = [p for p in parts if p[5] == "back"] + [None] + [p for p in parts if p[5] == "front"]
         strips, shelf_x, shelf_y, shelf_h = [], 0, 0, 0
+
         for part in ordered:
             w, h = (96, 96) if part is None else part[2:4]
             if shelf_x + 5 * w > 1024:
@@ -760,11 +836,13 @@ def main() -> None:
             strips.append((shelf_x, shelf_y))
             shelf_x += 5 * w
             shelf_h = max(shelf_h, h)
+
         kit_size = (1024, 1 << (shelf_y + shelf_h - 1).bit_length())
         kit = Image.new("RGBA", kit_size)
         final = Image.new("RGBA", (x1 - x0, y1 - y0))
         table = []
         cap = 2.03
+
         for part, (sx, sy) in zip(ordered, strips):
             if part is None:
                 for step in range(5):
@@ -772,6 +850,7 @@ def main() -> None:
                 final.alpha_composite(pictures["acquired"], (x - 31 - x0, y - 31 - y0))
                 table.append([x - 31 - x0, y - 31 - y0, 96, 96, sx, sy, 1, 1, 0.5, 0.5, 0, 2])
                 continue
+
             px, py, w, h, kind, _, palette, turn, scale, start, pivot, fade = part
             frames = [blossom(w, h, step, palette, turn, kind) for step in range(5)]
             for step, frame in enumerate(frames):
@@ -781,6 +860,7 @@ def main() -> None:
             spot = (round(px - x0 + pivot[0] * w * (1 - 1 / shrink)), round(py - y0 + pivot[1] * h * (1 - 1 / shrink)))
             final.alpha_composite(frames[4].resize(size, Image.Resampling.LANCZOS), (max(spot[0], 0), max(spot[1], 0)))
             table.append([px - x0, py - y0, w, h, sx, sy, round(scale, 3), start, pivot[0], pivot[1], fade, cap])
+
         assert len(table) <= 40, key
         record["Parts"] = table
         record["Kit"] = list(kit_size)
@@ -802,29 +882,35 @@ def main() -> None:
             alpha = mask[my:my + mh, mx:mx + mw]
             lift = np.clip((full - dimmed) / np.maximum(1 - dimmed, 1e-3), 0, 1) * alpha
             inside = order[my:my + mh, mx:mx + mw][alpha * full > 0.1]
-            record["BranchOrder"] = [round(float(inside.min()), 4), round(float(inside.max()), 4)] if inside.size else [0, 1]
+            record["BranchOrder"] = [round(float(inside.min()), 4),
+                round(float(inside.max()), 4)] if inside.size else [0, 1]
             branch = ink_kit(order[my:my + mh, mx:mx + mw], grain[my:my + mh, mx:mx + mw], lift)
             save_raw(f"branch-{index:02}.g1t", branch, tuple(1 << (n - 1).bit_length() for n in branch.size))
             ready, muted = pictures["ready"], pictures["muted"]
         else:
             ready = muted = pictures["ready"]
+
         for prefix, marker in (("ready", ready), ("muted", muted)):
             cell = Image.new("RGBA", (64, 64))
             cell.alpha_composite(marker, (8, 0))
             if node.get("originalBuildings"):
                 cell.alpha_composite(lock, (31, 43))
             save(f"{prefix}-{index:02}.g1t", cell)
+
         records.append(record)
+
     (OUTPUT / "nodes.json").write_text(json.dumps(records, ensure_ascii=False), encoding="utf8")
 
     # 확인용 정지 그림: 종이 위에 다 번진 나무와 표식.
     preview = paper().convert("RGB")
     ink = np.asarray(preview, dtype=float) * (1 - base_shape[..., None] * 0.93) + 14 * base_shape[..., None] * 0.93
     preview = Image.fromarray(np.clip(ink, 0, 255).astype("uint8")).convert("RGBA")
+
     for index, record in enumerate(records):
         x, y = record["Position"]
         marker = markers(record, keys[index].split("_")[3])
         preview.alpha_composite(marker["ready" if not record["Requires"] else "muted"], (x - 7, y - 7))
+
     preview.convert("RGB").save(OUTPUT.parent / "preview.jpg", quality=90)
     print("기법", len(records), "획", len(strokes))
 

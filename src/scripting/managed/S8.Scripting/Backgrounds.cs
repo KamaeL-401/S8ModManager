@@ -50,13 +50,15 @@ public sealed unsafe partial class GameWorld
     private bool DispatchBackground(int owner, int value)
     {
         var request = new BackgroundRequest(SessionId, (BackgroundScene)(owner & 0xF),
-            (ushort)(value & 0xFFFF), GetOfficer(checked((ushort)((uint)value >> 16))), (owner & 0x10) != 0, (byte)((owner >> 8) & 0xFF), (owner >> 16) & 0xFF,
+            (ushort)(value & 0xFFFF), GetOfficer(checked((ushort)((uint)value >> 16))), (owner & 0x10) != 0,
+            (byte)((owner >> 8) & 0xFF), (owner >> 16) & 0xFF,
             (byte)((uint)owner >> 24));
         BackgroundRequested?.Invoke(request);
         var background = request.Background is { } chosen && chosen != request.Original
             && chosen <= request.BackgroundCount ? chosen : 0;
         if (background != 0 || request.Picture is > 0)
             Native.Call(Operation.SetBackground, (ulong)(uint)background | (ulong)(request.Picture ?? 0) << 16);
+
         return true;
     }
 }

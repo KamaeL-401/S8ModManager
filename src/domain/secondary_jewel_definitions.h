@@ -5,8 +5,13 @@
 
 namespace s8::domain {
 
-enum class JewelCategory { Common, Ronin, Leader, Normal, Strategist, Governor, Viceroy, Ruler, Evil, Warrior, Scholar };
-struct SecondaryJewelDefinition { std::uint16_t id; std::uint16_t raw_id; const char* name; JewelCategory category; };
+enum class JewelCategory { Common, Ronin, Leader, Normal, Strategist, Governor, Viceroy, Ruler, Evil,
+    Warrior, Scholar };
+
+struct SecondaryJewelDefinition {
+  std::uint16_t id; std::uint16_t raw_id; const char* name; JewelCategory category;
+};
+
 inline constexpr std::array<SecondaryJewelDefinition, 185> SECONDARY_JEWEL_DEFINITIONS{{
     {2, 66, "예감", JewelCategory::Common},
     {3, 67, "매력+1", JewelCategory::Common},

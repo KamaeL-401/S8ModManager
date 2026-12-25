@@ -25,9 +25,11 @@ def main() -> None:
                     if sprite.mode != "RGBA" or sprite.size != (size, size):
                         raise ValueError(f"Expected {size}x{size} RGBA: {stem}")
                     texture = raw_g1t(sprite)
+
                 name = f"{stem}.g1t"
                 (ASSETS / name).write_bytes(texture)
                 archive.writestr(f"scripts/mods/s8.pungun/assets/textures/{name}", texture)
+
     print(PACKAGE)
 
 

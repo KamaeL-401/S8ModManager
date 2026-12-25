@@ -70,30 +70,38 @@ internal static class TitleAffinity
         Lineage? selected = null;
         Title? winner = null;
         int best = int.MinValue;
+
         foreach (var lineage in lineages)
         {
             int bias = Jitter(seed, lineage.Name, LineageJitterRange);
             int raw = int.MinValue, adjusted = int.MinValue;
             Title? local = null;
+
             foreach (var title in lineage.Titles)
             {
                 if (title.Rank != 2 || (!notorious && title.Requirement == Measure.Infamy)) continue;
+
                 var (primary, secondary, bonus) = ThirdTier[title.Name];
                 int rest = secondary is { } stat ? stats[(int)stat] : 0;
                 int score = 2 * stats[(int)primary] + rest + bonus + Jitter(seed, title.Name, JitterRange) + bias;
                 raw = Math.Max(raw, score);
                 score += Balance.GetValueOrDefault(title.Name);
                 if (score <= adjusted) continue;
+
                 adjusted = score;
                 local = title;
             }
+
             // 계통은 보정 전 최고점으로 정하고, 동점이면 먼저 나온 후보를 유지한다.
             if (raw <= best) continue;
+
             best = raw;
             selected = lineage;
             winner = local;
         }
+
         if (selected is null || winner is null) throw new InvalidOperationException("선택할 위명이 없습니다.");
+
         return (selected, rank == 2 ? winner : selected.Titles[winner.Parent]);
     }
 
@@ -107,6 +115,7 @@ internal static class TitleAffinity
         foreach (char character in name) hash = hash * 31 + character;
         hash ^= hash >> 15;
         hash *= 0x2c1b3c6d;
+
         hash ^= hash >> 12;
         return (int)(hash % (uint)range);
     }

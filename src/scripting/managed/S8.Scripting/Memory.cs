@@ -25,7 +25,8 @@ public static unsafe class MemoryAccess
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
         MemoryRegion region;
 
-        Native.Call(Operation.InspectMemory, memory.Address, memory.Session > long.MaxValue ? -1 : (long)memory.Session, &region, checked((uint)bytes));
+        Native.Call(Operation.InspectMemory, memory.Address, memory.Session > long.MaxValue ? -1 : (long)memory.Session,
+            &region, checked((uint)bytes));
         return region;
     }
 
@@ -55,7 +56,8 @@ public static unsafe class MemoryAccess
     public static void Write(MemoryReference memory, ReadOnlySpan<byte> buffer)
     {
         fixed (byte* data = buffer)
-            Native.Call(Operation.WriteMemory, memory.Address, checked((long)memory.Session), data, (uint)buffer.Length);
+            Native.Call(Operation.WriteMemory, memory.Address, checked((long)memory.Session), data,
+                (uint)buffer.Length);
     }
 }
 

@@ -23,6 +23,7 @@ std::uintptr_t allocate_code_near(std::uintptr_t target, std::size_t size) {
     const auto allocate = [&](std::uintptr_t begin, std::uintptr_t end, bool descending) -> std::uintptr_t {
         if (end <= begin || end - begin < size)
             return 0;
+
         std::uintptr_t candidate = 0;
         if (descending) {
             candidate = (end - size) & ~(alignment - 1);
@@ -35,6 +36,7 @@ std::uintptr_t allocate_code_near(std::uintptr_t target, std::size_t size) {
             if (candidate < begin || candidate > end - size)
                 return 0;
         }
+
         const auto made = reinterpret_cast<std::uintptr_t>(VirtualAlloc(reinterpret_cast<void*>(candidate), size,
             MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
         // Never read here: the module watch tells whose code this is by the address kept in our data.
@@ -42,6 +44,7 @@ std::uintptr_t allocate_code_near(std::uintptr_t target, std::size_t size) {
         static std::atomic<std::size_t> count{0};
         if (made)
             kept[count++ % std::size(kept)] = made;
+
         return made;
     };
 
@@ -50,35 +53,44 @@ std::uintptr_t allocate_code_near(std::uintptr_t target, std::size_t size) {
         MEMORY_BASIC_INFORMATION region{};
         if (!VirtualQuery(reinterpret_cast<const void*>(cursor), &region, sizeof(region)))
             break;
+
         const auto begin = reinterpret_cast<std::uintptr_t>(region.BaseAddress);
         const auto end = begin + region.RegionSize;
         if (end <= cursor)
             break;
+
         if (region.State == MEM_FREE) {
             const auto result = allocate(std::max(begin, low), std::min(end, high), false);
             if (result)
                 return result;
         }
+
         cursor = end;
     }
+
     cursor = target;
     while (cursor > low) {
         MEMORY_BASIC_INFORMATION region{};
         if (!VirtualQuery(reinterpret_cast<const void*>(cursor - 1), &region, sizeof(region)))
             break;
+
         const auto begin = reinterpret_cast<std::uintptr_t>(region.BaseAddress);
         const auto end = begin + region.RegionSize;
         if (end <= begin)
             break;
+
         if (region.State == MEM_FREE) {
             const auto result = allocate(std::max(begin, low), std::min(end, high), true);
             if (result)
                 return result;
         }
+
         if (begin <= low)
             break;
+
         cursor = begin;
     }
+
     return 0;
 }
 

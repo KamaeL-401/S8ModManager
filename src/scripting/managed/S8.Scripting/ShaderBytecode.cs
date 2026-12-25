@@ -12,6 +12,7 @@ public static class ShaderBytecode
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(Encoding.UTF8.GetBytes($"d3dcompiler_47:32768:{entryPoint}:{profile}\0"));
         hash.AppendData(source);
+
         string cachePath = Path.Combine(cacheDirectory, Convert.ToHexString(hash.GetHashAndReset()) + ".cso");
         if (File.Exists(cachePath))
             return File.ReadAllBytes(cachePath);
@@ -32,6 +33,7 @@ public static class ShaderBytecode
             string temporaryPath = cachePath + "." + Guid.NewGuid().ToString("N");
             File.WriteAllBytes(temporaryPath, bytecode);
             File.Move(temporaryPath, cachePath, overwrite: true);
+
             return bytecode;
         }
         finally

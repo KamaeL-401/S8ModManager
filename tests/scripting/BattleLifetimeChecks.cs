@@ -60,7 +60,12 @@ internal static unsafe class BattleLifetimeChecks
         protected override void OnLoad()
         {
             Effects.Register(new("test.heal", "Heal", "Heal {value}%"),
-                onTurnEnd: trait => { ++Runs; LastValue = trait.Value; LastUnit = trait.Unit; trait.Unit.RestoreSoldiers(5); });
+                onTurnEnd: trait => {
+                    ++Runs;
+                    LastValue = trait.Value;
+                    LastUnit = trait.Unit;
+                    trait.Unit.RestoreSoldiers(5);
+                });
             Effects.Register(new("test.other", "Other", "Not held"), onUnitActionEnd: _ => ++ActionRuns);
         }
     }
@@ -90,6 +95,7 @@ internal static unsafe class BattleLifetimeChecks
         result.Officers[0] = officer;
         result.Officers[1] = result.Officers[2] = ushort.MaxValue;
         result.Personalities[0] = 254;
+
         return result;
     }
 
@@ -101,6 +107,7 @@ internal static unsafe class BattleLifetimeChecks
             new Span<byte>(data, (int)bytes).Clear();
             *(ulong*)data = current.WorldSession;
             *(ushort*)((byte*)data + 8) = protagonist;
+
             return 0;
         }
 
@@ -116,6 +123,7 @@ internal static unsafe class BattleLifetimeChecks
             *(ulong*)((byte*)data + 8) = current.WorldSession;
             *(ushort*)((byte*)data + 16) = (ushort)target;
             *(ushort*)((byte*)data + 18) = 254;
+
             return 1;
         }
 
@@ -140,6 +148,7 @@ internal static unsafe class BattleLifetimeChecks
             int index = Array.FindIndex(roster, unit => unit.Token == target);
             if (operation == 55)
                 return roster[index].Soldiers;
+
             roster[index].Soldiers = (uint)argument;
             return 0;
         }
@@ -158,12 +167,14 @@ internal static unsafe class BattleLifetimeChecks
             Connection = new() { Capabilities = NativeCapability.GameData },
             Invoke = &Invoke
         };
+
         nint previous = Native.Enter(&api);
 
         try
         {
             current = new() { WorldSession = 10 };
             protagonist = 565;
+
             using (var sceneWorld = new GameWorld())
             {
                 int starts = 0, ends = 0;
@@ -172,6 +183,7 @@ internal static unsafe class BattleLifetimeChecks
                 sceneWorld.SessionEnded += _ => ++ends;
                 sceneWorld.BeginSession(10);
                 sceneWorld.BeginSession(10);
+
                 var officer = sceneWorld.GetOfficer(565);
                 var city = sceneWorld.GetCity(1);
                 Check(officer.GetComponent<OfficerComponent>()!.IsBound
@@ -181,6 +193,7 @@ internal static unsafe class BattleLifetimeChecks
                 Check(sceneWorld.GetOfficer(565) == officer
                     && officer.GetComponent<OfficerComponent>()!.Memory.Address != oldAddress,
                     "Native relocation refreshes the binding without replacing the GameObject");
+
                 bool missing = false;
                 try { sceneWorld.GetCity(2); }
                 catch (KeyNotFoundException) { missing = true; }
@@ -213,6 +226,7 @@ internal static unsafe class BattleLifetimeChecks
                 bool availableAtStart = false;
                 loaded.SessionStarted += _ => availableAtStart = loaded.Protagonist != null;
                 loaded.RefreshSession();
+
                 var hero = loaded.Protagonist!;
                 var role = hero.GetComponent<ProtagonistComponent>();
                 var state = hero.AddComponent<Counter>(counter => counter.Value = 17);
@@ -238,7 +252,8 @@ internal static unsafe class BattleLifetimeChecks
             using var game = new GameWorld();
             using var world = new BattleWorld(game);
 
-            current = new() { WorldSession = 1, Session = 1, Sequence = 1, ActingUnit = 11, Kind = ScriptEvent.BattleUnitActionEnded };
+            current = new() { WorldSession = 1, Session = 1, Sequence = 1, ActingUnit = 11,
+                Kind = ScriptEvent.BattleUnitActionEnded };
             roster = [Record(11, 101, 565), Record(22, 102, 100)];
             world.Refresh();
             var unitObject = world.FindUnit(11)!;
@@ -258,11 +273,15 @@ internal static unsafe class BattleLifetimeChecks
             int lambdaCalls = 0;
             BattleUnitComponent? lambdaUnit = null;
             registry.Register(new("lambda", "Lambda", "No class needed"),
-                onTurnEnd: trait => { ++lambdaCalls; lambdaUnit = trait.Unit; });
+                onTurnEnd: trait => {
+                    ++lambdaCalls;
+                    lambdaUnit = trait.Unit;
+                });
             Check(registry.Handles("lambda", ScriptEvent.BattleTurnEnded)
                 && !registry.Handles("lambda", ScriptEvent.BattleTurnStarted)
                 && !registry.Handles("lambda", ScriptEvent.BattleUnitActionEnded),
                 "Lambda effect handles only the events it was given");
+
             var lambda = registry.Attach("lambda", officerObject, 255);
             ((IBattleTurnEndEffect)lambda).OnBattleTurnEnded();
             Check(lambdaCalls == 1 && ReferenceEquals(lambdaUnit, unit) && lambda.PersonalityId == 255,
@@ -286,7 +305,8 @@ internal static unsafe class BattleLifetimeChecks
                 && effect.Calls == 2 && effect.Enables == 1, "Effect instance state survives events");
             Check(unit.Soldiers == 95 && unitState.Enables == 1, "Snapshot refresh does not enable components again");
 
-            current = new() { WorldSession = 1, Session = 1, Sequence = 3, ActingUnit = 22, Kind = ScriptEvent.BattleUnitActionEnded };
+            current = new() { WorldSession = 1, Session = 1, Sequence = 3, ActingUnit = 22,
+                Kind = ScriptEvent.BattleUnitActionEnded };
             roster = [Record(11, 301, 565, 95), Record(22, 302, 100)];
             world.Refresh();
             world.FindUnit(22)!.GetComponent<BattleUnitComponent>()!.RestoreSoldiers(0);
@@ -302,10 +322,12 @@ internal static unsafe class BattleLifetimeChecks
             current = new() { WorldSession = 1, Session = 1, Sequence = 4, Kind = ScriptEvent.BattleTurnStarted };
             roster = [Record(11, 401, 565)];
             world.Refresh();
-            Check(removedUnit.Disables == 1 && removedOfficer.Disables == 0, "Retiring a unit preserves its world officer");
+            Check(removedUnit.Disables == 1 && removedOfficer.Disables == 0,
+                "Retiring a unit preserves its world officer");
             Check(game.FindOfficer(100)!.GetComponent<BattleMembershipComponent>() == null,
                 "Retiring an officer removes only battle membership");
             Check(ReferenceEquals(world.FindUnit(11), unitObject), "Other unit retirement preserves this unit");
+
             var detached = officerObject.AddComponent<Counter>();
             Check(officerObject.RemoveComponent(detached) && !officerObject.RemoveComponent(detached)
                 && detached.Disables == 1, "Removing an effect disables it once");
@@ -328,7 +350,9 @@ internal static unsafe class BattleLifetimeChecks
             world.Refresh();
             Check(unitState.Disables == 1 && officerState.Disables == 1, "Session replacement disables old components");
             Check(removedOfficer.Disables == 1, "Loading another session disposes officers absent from battle");
-            Check(!ReferenceEquals(world.FindUnit(11), unitObject), "Reused identity in another session creates a new object");
+            Check(!ReferenceEquals(world.FindUnit(11), unitObject),
+                "Reused identity in another session creates a new object");
+
             var final = world.FindUnit(11)!.AddComponent<Counter>();
             world.EndEvent();
             world.Dispose();
@@ -339,6 +363,7 @@ internal static unsafe class BattleLifetimeChecks
             IScriptModule module = mod;
             current = new() { WorldSession = 7 };
             module.Initialize(new ModContext("fixture", Path.GetFullPath("resources")));
+
             bool unknownRejected = false;
             try { mod.Effects.Bind(254, "missing"); }
             catch (ArgumentException) { unknownRejected = true; }
@@ -346,6 +371,7 @@ internal static unsafe class BattleLifetimeChecks
             Check(EffectCatalog.Find("test.heal")?.Name == "Heal"
                 && EffectCatalog.Render(new("test.heal", 40)) == "Heal 40%",
                 "A defined effect is listed for every mod and renders its value");
+
             bool duplicateRejected = false;
             try { new BattleEffects(mod.World).Register(new("test.heal", "Again", ""), onTurnEnd: _ => { }); }
             catch (ArgumentException) { duplicateRejected = true; }
@@ -371,7 +397,8 @@ internal static unsafe class BattleLifetimeChecks
             Check(holder.GetComponent<BattleMembershipComponent>() == null, "Battle end releases memberships");
             module.Dispose();
             Check(holder.GetComponent<ScriptedTraitComponent>() == null, "Unloading the mod detaches its effects");
-            Check(EffectCatalog.Find("test.heal") == null && EffectCatalog.Render(new("test.heal", 40)).Contains("없는 효과"),
+            Check(EffectCatalog.Find("test.heal") == null
+                && EffectCatalog.Render(new("test.heal", 40)).Contains("없는 효과"),
                 "Unloading withdraws the mod's effects from the shared list");
             EffectCatalog.Withdraw(editor);
         }

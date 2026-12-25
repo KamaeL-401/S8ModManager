@@ -12,6 +12,7 @@ namespace {
     value.runtime = runtime;
     value.directory = folder;
     value.entry = L"S8.GameScripts.dll";
+
     return value;
   }
 } // namespace
@@ -43,6 +44,7 @@ void mod_selection() {
   host.native_entries = {L"S8.Pungun.Greetings.dll"};
   auto old = manifest("s8.pungun.greetings", {0, 0, 3}, ModRuntime::Native, L"b");
   old.entry = L"s8.pungun.greetings.DLL";
+
   auto folded = select_mods({host, old});
   assert(folded.active.size() == 1 && folded.active[0].id == "s8.pungun");
   assert(folded.skipped.size() == 1 && folded.skipped[0].manifest.id == "s8.pungun.greetings");
@@ -57,10 +59,14 @@ void mod_selection() {
       L"mods");
   assert(jit && jit->runtime == ModRuntime::Jit && jit->type == L"S8.GameScripts.ModApplication");
   assert(!parse_mod_manifest(R"({"id":"s8.editors","version":"0.0.1","runtime":"jit","entry":"x.dll"})", L"m"));
-  const auto native = parse_mod_manifest(R"({"id":"s8r.usertab","version":"3.5.0","runtime":"native","entry":"s8r_usertab.dll"})", L"m");
+  const auto native =
+      parse_mod_manifest(
+        R"({"id":"s8r.usertab","version":"3.5.0","runtime":"native","entry":"s8r_usertab.dll"})", L"m");
   assert(native && native->runtime == ModRuntime::Native && native->entry == L"s8r_usertab.dll");
   assert(!parse_mod_manifest(R"({"id":"s8r.usertab","version":"3.5.0","runtime":"native","entry":"..\\x.dll"})", L"m"));
-  const auto data = parse_mod_manifest(R"({"id":"s8.pungun-data","version":"1.0.0","runtime":"data","apiVersion":23})", L"m");
+
+  const auto data =
+      parse_mod_manifest(R"({"id":"s8.pungun-data","version":"1.0.0","runtime":"data","apiVersion":23})", L"m");
   assert(data && data->runtime == ModRuntime::Data && data->entry.empty());
   assert(!parse_mod_manifest(R"({"id":"s8.editors","version":"0.0.1","runtime":"aot","entry":"..\\x.dll"})", L"m"));
   assert(!parse_mod_manifest(R"({"id":"S8 Editors","version":"0.0.1","runtime":"aot","entry":"x.dll"})", L"m"));
@@ -73,13 +79,17 @@ void mod_selection() {
         {"target":"0002/root.rdb","replace":"files/root.rdb","md5":"d44821c5fa436ac5a0910cec0b7fed66"}]})",
       L"m");
   assert(files && files->author == L"x" && files->background_count == 99 && files->game_files.size() == 2 &&
-         files->game_files[0].kind == GameFileKind::Append && files->game_files[0].size == 10 && files->game_files[1].kind == GameFileKind::Replace &&
+         files->game_files[0].kind == GameFileKind::Append && files->game_files[0].size == 10 &&
+         files->game_files[1].kind == GameFileKind::Replace &&
          files->game_files[1].target == std::filesystem::path(L"0002/root.rdb"));
+
   const auto rejected_file = [](const char *change) {
-    return !parse_mod_manifest(std::string(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameFiles":[)") +
+    return !parse_mod_manifest(
+        std::string(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameFiles":[)") +
                                    change + "]}",
                                L"m");
   };
+
   assert(rejected_file(R"({"target":"../x","append":"a","size":1})"));
   assert(rejected_file(R"({"target":"C:/x","append":"a","size":1})"));
   assert(rejected_file(R"({"target":"x","append":"../a","size":1})"));
@@ -88,13 +98,15 @@ void mod_selection() {
   assert(rejected_file(R"({"target":"x","append":"a","replace":"b","size":1})"));
   assert(rejected_file(R"({"target":"x","append":"a","size":1},{"target":"x","append":"b","size":1})"));
   assert(rejected_file(R"({"target":"x","records":"a"},{"target":"x","records":"b"})"));
+
   const auto index_pair = parse_mod_manifest(
       R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameFiles":[
         {"target":"0002/root.rdb","records":"files/new.records"},
         {"target":"0002/root.rdb","overrides":"files/old.records"}]})",
       L"m");
   assert(index_pair && index_pair->game_files[1].kind == GameFileKind::Overrides);
-  assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","backgroundCount":64})", L"m"));
+  assert(!parse_mod_manifest(
+      R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","backgroundCount":64})", L"m"));
 
   // Declarations: dependencies, conflicts and the API version.
   const auto declared = parse_mod_manifest(
@@ -103,16 +115,23 @@ void mod_selection() {
   assert(declared && declared->api == 17 && declared->dependencies.size() == 1 &&
          declared->dependencies[0].id == "core" && (declared->dependencies[0].minimum == ModVersion{0, 2, 0}) &&
          declared->conflicts == std::vector<std::string>{"b"});
-  assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","dependencies":{"a":"1.0.0"}})", L"m"));
-  assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","dependencies":{"core":"1.0"}})", L"m"));
+  assert(!parse_mod_manifest(
+      R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","dependencies":{"a":"1.0.0"}})", L"m"));
+  assert(!parse_mod_manifest(
+      R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","dependencies":{"core":"1.0"}})", L"m"));
   assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","conflicts":"b"})", L"m"));
   assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","apiVersion":0})", L"m"));
+
   // gameBuild: the executable build stamp as hex; omitted means any build.
-  const auto built = parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameBuild":"69A67ED1"})", L"m");
+  const auto built =
+      parse_mod_manifest(
+        R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameBuild":"69A67ED1"})", L"m");
   assert(built && built->game_build == 0x69A67ED1 && declared->game_build == 0);
-  assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameBuild":"xyz"})", L"m"));
+  assert(!parse_mod_manifest(
+      R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameBuild":"xyz"})", L"m"));
   assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameBuild":1})", L"m"));
-  assert(!parse_mod_manifest(R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameBuild":"169A67ED1"})", L"m"));
+  assert(!parse_mod_manifest(
+      R"({"id":"a","version":"1.0.0","runtime":"aot","entry":"a.dll","gameBuild":"169A67ED1"})", L"m"));
 }
 
 namespace {
@@ -160,7 +179,8 @@ void mod_state_and_order() {
 
   // A dependency loads first even when the state file lists it later.
   ModState late{{{"user", true}, {"core", true}}};
-  auto dependent = select_mods({needing("user", "core", {1, 0, 0}, L"u"), manifest("core", {1, 0, 0}, ModRuntime::Jit, L"c")},
+  auto dependent =
+      select_mods({needing("user", "core", {1, 0, 0}, L"u"), manifest("core", {1, 0, 0}, ModRuntime::Jit, L"c")},
                                late);
   assert((ids(dependent) == std::vector<std::string>{"core", "user"}));
 
@@ -172,11 +192,13 @@ void mod_state_and_order() {
 
   // Missing, disabled or too old dependencies skip the dependent, and that cascades.
   ModState core_off{{{"core", false}}};
-  auto cascade = select_mods({manifest("core", {1, 0, 0}, ModRuntime::Jit, L"c"), needing("user", "core", {1, 0, 0}, L"u"),
+  auto cascade =
+      select_mods({manifest("core", {1, 0, 0}, ModRuntime::Jit, L"c"), needing("user", "core", {1, 0, 0}, L"u"),
                               needing("addon", "user", {1, 0, 0}, L"a")},
                              core_off);
   assert(cascade.active.empty() && cascade.skipped.size() == 3);
-  auto old = select_mods({manifest("core", {0, 9, 0}, ModRuntime::Jit, L"c"), needing("user", "core", {1, 0, 0}, L"u")});
+  auto old = select_mods({manifest("core", {0, 9, 0}, ModRuntime::Jit, L"c"),
+      needing("user", "core", {1, 0, 0}, L"u")});
   assert((ids(old) == std::vector<std::string>{"core"}));
 
   // A conflict keeps the mod that comes first; either side may declare it.
@@ -200,6 +222,7 @@ void mod_state_and_order() {
   auto slots = manifest("s8.traitslots", {0, 1, 0}, ModRuntime::Aot, L"slots");
   auto council = manifest("s8.council-strategy", {0, 0, 1}, ModRuntime::Jit, L"council");
   season.api = sortie.api = slots.api = council.api = 21;
+
   auto compatible = select_mods({season, sortie, slots, council}, {}, 23);
   assert(compatible.active.size() == 3 && compatible.skipped.size() == 1 &&
          compatible.skipped[0].manifest.id == council.id);

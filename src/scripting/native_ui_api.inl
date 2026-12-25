@@ -1,25 +1,31 @@
 // 지도 사전 준비에서도 사용한다. 게임 상태에 접근하지 않고 호출마다 별도 파일을 연다.
-static std::int64_t read_archive_resource(std::uint64_t target, std::int64_t argument, void *data, std::uint32_t bytes) {
+static std::int64_t read_archive_resource(std::uint64_t target, std::int64_t argument, void *data,
+    std::uint32_t bytes) {
     if (target > UINT32_MAX || argument < 0 || (!data && bytes))
       return -1;
+
     wchar_t executable[MAX_PATH];
     const auto length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
     if (!length || length >= MAX_PATH)
       return -8;
+
     wchar_t filename[24];
     swprintf_s(filename, L"0x%08x.fdata", static_cast<unsigned>(target));
     const auto path = std::filesystem::path(executable).parent_path() / L"0002" / filename;
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
     if (!stream)
       return -8;
+
     const auto size = static_cast<std::int64_t>(stream.tellg());
     struct Record {
       char magic[8];
       std::uint64_t total, stored, decoded;
       std::uint32_t fields[4];
     } record{};
+
     constexpr std::uint64_t limit = 256 * 1024 * 1024;
-    if (size < static_cast<std::int64_t>(sizeof(record)) || argument > size - static_cast<std::int64_t>(sizeof(record)) ||
+    if (size < static_cast<std::int64_t>(sizeof(record)) ||
+        argument > size - static_cast<std::int64_t>(sizeof(record)) ||
         !stream.seekg(argument).read(reinterpret_cast<char *>(&record), sizeof(record)) ||
         std::memcmp(record.magic, "IDRK0000", 8) != 0 || record.total < sizeof(record) ||
         record.total > static_cast<std::uint64_t>(size - argument) ||
@@ -30,6 +36,7 @@ static std::int64_t read_archive_resource(std::uint64_t target, std::int64_t arg
       return record.decoded;
     if (bytes != record.decoded)
       return -1;
+
     stream.seekg(argument + record.total - record.stored);
     if (record.stored == record.decoded)
       return stream.read(static_cast<char *>(data), bytes) ? static_cast<std::int64_t>(bytes) : -8;
@@ -37,6 +44,7 @@ static std::int64_t read_archive_resource(std::uint64_t target, std::int64_t arg
     std::vector<unsigned char> compressed(static_cast<std::size_t>(record.stored));
     if (!stream.read(reinterpret_cast<char *>(compressed.data()), compressed.size()))
       return -8;
+
     auto *output = static_cast<unsigned char *>(data);
     for (const std::size_t wrapper : {10, 4}) {
       std::size_t source = 0, written = 0;
@@ -46,9 +54,11 @@ static std::int64_t read_archive_resource(std::uint64_t target, std::int64_t arg
         source += wrapper;
         if (!block_size || block_size > compressed.size() - source)
           break;
+
         const std::size_t end = source + block_size;
         const std::size_t block_start = written;
         const std::size_t output_end = std::min<std::size_t>(written + 16384, bytes);
+
         auto read_length = [&](std::size_t count) {
           if (count == 15) {
             while (source < end) {
@@ -57,15 +67,19 @@ static std::int64_t read_archive_resource(std::uint64_t target, std::int64_t arg
               if (extension != 255)
                 return count;
             }
+
             return SIZE_MAX;
           }
+
           return count;
         };
+
         while (source < end) {
           const auto token = compressed[source++];
           const auto literals = read_length(token >> 4);
           if (literals > end - source || literals > output_end - written)
             break;
+
           std::memcpy(output + written, compressed.data() + source, literals);
           source += literals;
           written += literals;
@@ -73,21 +87,26 @@ static std::int64_t read_archive_resource(std::uint64_t target, std::int64_t arg
             break;
           if (end - source < 2 || output_end - written < 4)
             break;
+
           const auto distance = static_cast<std::size_t>(compressed[source] | (compressed[source + 1] << 8));
           source += 2;
           const auto match = read_length(token & 15);
           if (!distance || distance > written - block_start || match > output_end - written - 4)
             break;
+
           for (std::size_t i = 0; i < match + 4; ++i, ++written)
             output[written] = output[written - distance];
         }
+
         if (source != end || written != output_end)
           break;
       }
+
       if (written == bytes && (source == compressed.size() ||
           (compressed.size() - source == 2 && !compressed[source] && !compressed[source + 1])))
         return bytes;
     }
+
     return -8;
 }
 
@@ -126,6 +145,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       operation == Operation::ApplyUiSprite) {
     if (!session.source.ready || !data || bytes < 4 || bytes > 512 || bytes % sizeof(wchar_t))
       return -1;
+
     const auto *name = static_cast<const wchar_t *>(data);
     const auto length = bytes / sizeof(wchar_t) - 1;
     if (wcsnlen_s(name, length + 1) != length)
@@ -151,6 +171,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
 
     if (sprite == sprites.end() || session.frames.empty())
       return -8;
+
     auto &frame = session.frame();
     const auto row = static_cast<std::uint32_t>(static_cast<std::uint64_t>(argument) >> 32);
     const auto image_slot = static_cast<std::uint32_t>(argument);
@@ -179,6 +200,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     const bool opening = operation == Operation::OpenCouncilRoom;
     if (target || data || bytes || argument < 0 || argument > (opening ? 7 : 0))
       return -1;
+
     // 이미 열린 야간 평정실에 출진 허용(4)을 다시 청하면 그 방에서 푼다. 모드 창이 닫히는 중에도 온다.
     if (opening && (argument & 4) && council_room_active())
       return allow_night_council_sortie() ? 0 : -8;
@@ -188,14 +210,17 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     if (opening) {
       if (!session.source.ready)
         return -8;
+
       void *in_game = council_room_in_game();
       void *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
       if (!in_game || !root || native_field<int>(root, 0xD0) != 7 || city_return_in_game)
         return -8;
+
       open_council_room(in_game, (argument & 1) != 0, (argument & 2) != 0, (argument & 4) != 0);
     } else {
       close_council_room();
     }
+
     return 0;
   }
 
@@ -218,11 +243,13 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
         continue;
       if (!page->owned_event_page)
         return -8;
+
       page->owner_detached = true;
       if (page.get() == &session.frame())
         cancel_detached_event_page(*page);
       break;
     }
+
     return 0;
   }
 
@@ -237,9 +264,11 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     // Tabs for the next ShowDialog of this owner (a form); rows are checked by the caller.
     if (!data || bytes != sizeof(scripting::DialogTabs) || argument || target == 0 || target > INT32_MAX)
       return -1;
+
     const auto &tabs = *static_cast<const scripting::DialogTabs *>(data);
     if (!tabs.labels || tabs.count < 2 || tabs.count > 8)
       return -1;
+
     for (int i = 0; i < tabs.count; ++i)
       if (!tabs.labels[i] || !*tabs.labels[i] || wcsnlen_s(tabs.labels[i], 64) == 64)
         return -1;
@@ -249,12 +278,14 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     session.pending_tabs_owner = static_cast<int>(target);
     session.pending_tab_labels.assign(tabs.labels, tabs.labels + tabs.count);
     std::copy(std::begin(tabs.row_tabs), std::end(tabs.row_tabs), session.pending_row_tabs.begin());
+
     return 0;
   }
 
   if (operation == Operation::ShowDialog) {
     if (!data || bytes != sizeof(scripting::DialogSpec))
       return -1;
+
     const auto &spec = *static_cast<const scripting::DialogSpec *>(data);
     if (spec.padding == owned_event_page_flag) {
       // A logic callback can run while a different thread owns an open modal.
@@ -267,9 +298,11 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       default:
         return -8;
       }
+
       if (!native_ui_active.load(std::memory_order_acquire))
         return -8;
     }
+
     if (session.frames.size() >= 16 || session.text_input_open)
       return -1;
     // The state is enqueued before its native layout is constructed. A second
@@ -286,14 +319,17 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       return -1;
 
     if (spec.kind == DialogKind::CityMap) {
-      if (!council_room_active() || !session.frames.empty() || spec.reserved < 1 || spec.reserved > native_max_city_id() ||
+      if (!council_room_active() || !session.frames.empty() || spec.reserved < 1 ||
+          spec.reserved > native_max_city_id() ||
           spec.count < 1 || spec.count > native_max_city_id())
         return -1;
       auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+
       for (int index = -1; index < spec.count; ++index) {
         const int id = index == -1 ? spec.reserved : spec.rows[index].action;
         if (id < 1 || id > native_max_city_id())
           return -1;
+
         void *city = native_field<void *>(root, native_city_offset() + id * sizeof(void *));
         if (!city || native_field<std::uintptr_t>(city, 0) != native_ui_module + 0x2689638)
           return -8;
@@ -324,6 +360,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
     if (spec.selection_count < 0 || spec.selection_count > spec.count ||
         (spec.selection_count && (!spec.selection || spec.kind != DialogKind::MultiSelect)))
       return -1;
+
     for (int i = 0; i < spec.selection_count; ++i) {
       const int action = spec.selection[i];
       bool found = false;
@@ -338,14 +375,17 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
                                          NativeDialogStyle::MultilineText, NativeDialogStyle::Message,
                                          NativeDialogStyle::GemTree,       NativeDialogStyle::MultiSelect,
                                          NativeDialogStyle::CityMap};
+
     if (spec.kind == DialogKind::GemTree) {
       if (std::any_of(session.frames.begin(), session.frames.end(),
                       [](const auto &frame) { return frame->page == NativeDialogStyle::GemTree; }))
         return -8;
+
       void *parent_window = native_tree_view.parent_window;
       native_tree_view = {};
       native_tree_view.parent_window = parent_window;
     }
+
     if (session.frames.empty())
       suspend_native_window();
     show_native_dialog(styles[static_cast<int>(spec.kind)], spec);
@@ -362,6 +402,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       return -1;
     if (frame.dialog)
       return -8;
+
     frame.hide_form_decoration = true;
     return 0;
   }
@@ -374,11 +415,13 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       return -1;
     if (frame.dialog)
       return -8;
+
     const auto &bounds = *static_cast<const std::array<int, 4> *>(data);
     const auto [x, y, width, height] = bounds;
     if (width < 1 || height < 1 || width > 1920 || height > 1080 ||
         x < 0 || y < 0 || x > 1920 - width || y > 1080 - height)
       return -1;
+
     frame.button_bounds[argument] = bounds;
     return 0;
   }
@@ -390,10 +433,12 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       return -1;
     if (frame.dialog)
       return -8;
+
     const auto &icon = *static_cast<const std::array<int, 4> *>(data);
     const auto [resource, x, y, size] = icon;
     if (resource < 0 || size < 1 || size > 1080 || x < 0 || y < 0 || x > 1920 - size || y > 1080 - size)
       return -1;
+
     frame.button_icons[argument] = icon;
     return 0;
   }
@@ -404,10 +449,12 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
         std::none_of(frame.visible.begin(), frame.visible.end(),
                      [argument](const auto &row) { return row.action == argument; }))
       return -1;
+
     const auto badge = *static_cast<const scripting::RowBadge *>(data);
     if (badge.resource < 1 || badge.width < 1 || badge.width > 1110 || badge.height < 1 || badge.height > 128 ||
         badge.palette < 0 || badge.palette > 255)
       return -1;
+
     auto &current = frame.row_badges[argument];
     if (frame.dialog) {
       // A built row can only restyle the badge it was laid out with.
@@ -416,14 +463,17 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       if (void *image = frame.row_nodes[argument][2]) {
         using ApplyImage = void (*)(void *, int, void *, int, int, int, bool);
         reinterpret_cast<ApplyImage>(native_ui_module + 0x1D122D0)(image, badge.resource, frame.dialog, 1, 1, 0, true);
+
         // Applying the image shows it; keep a badge on another tab hidden.
         if (!frame.tab_config.empty() && static_cast<std::size_t>(argument) < frame.row_tabs.size())
           reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
               image, frame.row_tabs[argument] == frame.tab);
       }
+
       if (void *text = frame.text_nodes[argument])
         reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(text, badge.palette);
     }
+
     current = badge;
     return 0;
   }
@@ -435,10 +485,12 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       return -1;
     if (frame.dialog)
       return -8;
+
     const auto &style = *static_cast<const std::array<int, 3> *>(data);
     const auto [x, y, font_size] = style;
     if (x < 0 || x >= 1920 || y < 0 || y >= 1080 || font_size < 1 || font_size > 127)
       return -1;
+
     frame.button_labels[argument] = style;
     return 0;
   }
@@ -456,6 +508,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
       reinterpret_cast<void (*)(void *, bool)>(vtable[0x110 / 8])(button, false);
       reinterpret_cast<void (*)(void *, bool)>(vtable[0x120 / 8])(button, false);
     }
+
     return 0;
   }
 
@@ -524,6 +577,7 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
           if (entry.row == index)
             reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0)(
                 entry.pane, entry.column == 0 ? row.label.c_str() : row.text.c_str());
+
         return 0;
       }
 
@@ -551,11 +605,13 @@ std::int64_t script_engine_invoke(scripting::Operation operation, std::uint64_t 
                                  current.text_input_open = false;
                                  current.text_input_owner = nullptr;
                                  dispatch_mod_event(scripting::Event::NumberInput, owner, accepted ? value : -1);
+
                                  // Keypad teardown already leaves its parent visible; only enable input.
                                  auto *vtable = native_field<std::uintptr_t *>(dialog, 0);
                                  reinterpret_cast<void (*)(void *, bool)>(vtable[0x120 / 8])(dialog, true);
                                  dispatch_mod_event(scripting::Event::Resume, owner);
                                });
+
     return 0;
   }
 

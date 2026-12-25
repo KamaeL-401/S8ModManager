@@ -9,16 +9,19 @@ struct GroundPages {
   std::array<UINT,side*side> slots{};
   std::array<UINT,56> owners{};
   std::vector<std::byte> scratch;
+
   bool initialize(ID3D11Device *dev) {
     D3D11_TEXTURE2D_DESC d{extent,extent,2,capacity*2,DXGI_FORMAT_BC7_UNORM,{1,0},
                           D3D11_USAGE_DEFAULT,D3D11_BIND_SHADER_RESOURCE};
     if(FAILED(dev->CreateTexture2D(&d,nullptr,&pages)) ||
        FAILED(dev->CreateShaderResourceView(pages.Get(),nullptr,&views[0])))return false;
+
     d.Width=d.Height=side;
     d.MipLevels=d.ArraySize=1;
     d.Format=DXGI_FORMAT_R32_UINT;
     owners.fill(UINT_MAX);
     scratch.resize(extent*extent);
+
     D3D11_SUBRESOURCE_DATA data{slots.data(),side*4};
     return SUCCEEDED(dev->CreateTexture2D(&d,&data,&table)) &&
            SUCCEEDED(dev->CreateShaderResourceView(table.Get(),nullptr,&views[1]));
@@ -31,12 +34,14 @@ struct GroundPages {
       const UINT x=(tile%side*inner+stride-(4>>mip))%stride;
       const UINT y=(tile/side*inner+stride-(4>>mip))%stride;
       const UINT run=(std::min)(blocks,stride-x);
+
       for(UINT row=0;row<blocks;++row) {
         auto *dst=scratch.data()+row*blocks*16;
         auto *src=levels[layer][mip]+((y+row)%stride)*stride*16;
         std::memcpy(dst,src+x*16,run*16);
         if(run<blocks)std::memcpy(dst+run*16,src,(blocks-run)*16);
       }
+
       ctx->UpdateSubresource(pages.Get(),slot*4+layer*2+mip,nullptr,scratch.data(),blocks*16,0);
     }
   }
@@ -44,6 +49,7 @@ struct GroundPages {
   void update(ID3D11DeviceContext *ctx,const float *m) {
     std::array<std::pair<float,UINT>,side*side> order;
     UINT count=0;
+
     for(UINT tile=0;tile<side*side;++tile) {
       const float x=(float(tile%side)+.5f)*37.5f,y=570-(float(tile/side)+.5f)*37.5f;
       const float px=m[0]*x+m[1]*y+m[2]*6+m[3],py=m[4]*x+m[5]*y+m[6]*6+m[7];
@@ -53,22 +59,27 @@ struct GroundPages {
       if(w>0 && dx<1.25f*w && dy<1.25f*w)
         order[count++]={(dx>w||dy>w?100.f:0.f)+(px*px+py*py)/(w*w),tile};
     }
+
     std::sort(order.begin(),order.begin()+count);
     count=(std::min)(capacity,count);
     std::array<bool,side*side> keep{};
     for(UINT i=0;i<count;++i)keep[order[i].second]=true;
+
     UINT slot=0,loaded=0;
     for(UINT i=0;i<count && loaded<6;++i) {
       const UINT tile=order[i].second;
       if(slots[tile])continue;
+
       while(slot<capacity && owners[slot]!=UINT_MAX && keep[owners[slot]])++slot;
       if(slot==capacity)break;
+
       if(owners[slot]!=UINT_MAX)slots[owners[slot]]=0;
       upload(ctx,tile,slot);
       owners[slot]=tile;
       slots[tile]=slot+1;
       ++loaded;
     }
+
     if(loaded)ctx->UpdateSubresource(table.Get(),0,nullptr,slots.data(),side*4,0);
   }
 };

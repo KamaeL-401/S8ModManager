@@ -20,12 +20,14 @@ def main(path):
     runs = collections.OrderedDict()
     states = {}
     failed = collections.Counter()
+
     for line in open(path, encoding="utf-8-sig"):
         level, hid, year, run, text = line.rstrip("\n").split("\t", 4)
         if not text.startswith("{"):
             continue
         event = json.loads(text)
         key = (level, hid, year)
+
         if event["event"] == "ai-test-state":
             states[key] = event
         elif event["event"] == "ai-test-result":
@@ -40,8 +42,11 @@ def main(path):
         for _, pick in COLUMNS:
             values = [pick(result) for result in results]
             mean = sum(values) / len(values)
-            cells.append("%.1f (%d~%d)" % (mean, min(values), max(values)) if min(values) != max(values) else "%d" % mean)
+            cells.append("%.1f (%d~%d)" % (mean, min(values), max(values)) if min(values) != max(values)
+                else "%d" % mean)
+
         print("| %s | %s | %s | %d | %s |" % (level, hid, year, len(results), " | ".join(cells)))
+
     for key, count in failed.items():
         print("실패 %s: %d회" % ("/".join(key), count))
 

@@ -19,7 +19,8 @@ public static class AiProfile
 {
     private static readonly string[] StallScopes = ["기존 2단계", "도시", "세력", "도시와 세력"];
     private static int StallScopeOf(IReadOnlyDictionary<string, string> saved) =>
-        saved.TryGetValue("stall_scope", out var value) && int.TryParse(value, out int scope) && scope is >= 0 and <= 3 ? scope : 0;
+        saved.TryGetValue("stall_scope", out var value) && int.TryParse(value, out int scope) && scope is >= 0 and <= 3
+        ? scope : 0;
 
     public const int LevelRow = 1, StallScopeRow = 2, FirstItemRow = 10, FirstValueRow = 100;
 
@@ -41,7 +42,8 @@ public static class AiProfile
             "【의리 높은 군주의 권고 수락 억제】\n의리가 높은 군주는 항복 권고를 좀처럼 받아들이지 않습니다.", 2, 1),
         new("peaceful_rulers", "평화 성향 군주의 출진 제한 해제",
             "【평화 성향 군주의 출진 제한 해제】\n게임이 따로 정해 둔 군주 열한 명은 빈 도시로 출진하지 않고\n" +
-            "다른 세력을 칠 때도 출진 확률이 50 깎입니다.\n켜면 이 군주들도 다른 군주와 같은 기준으로 판단합니다.", 3, 1),
+            "다른 세력을 칠 때도 출진 확률이 50 깎입니다.\n켜면 이 군주들도 다른 군주와 같은 기준으로 판단합니다.", 3,
+            1),
         new("rivalry_check", "이호경식 출진도 전력 확인",
             "【이호경식 출진도 전력 확인】\n이호경식에 걸린 세력은 전력을 따지지 않고 출진합니다.\n" +
             "켜면 이 출진도 다른 출진처럼 병력 우위를 먼저 확인합니다.", 4, 1),
@@ -56,7 +58,8 @@ public static class AiProfile
             "병사가 1.5배·2배·3배 이상이면 병력 우위 문턱도 40·70·100 깎습니다.\n" +
             "게임은 편성한 부대만 상대 방어와 견주어서, 병사가 몇 배 많아도 출진을 접기 때문입니다.\n약한 곳은 놓치지 않고, 질 싸움은 걸지 않습니다.", 6, 2),
         new("short_grace", "시나리오 초반 출진 유예 단축",
-            "【시나리오 초반 출진 유예 단축】\n컴퓨터 세력은 시나리오 시작 뒤 24개월 동안 다른 세력을 치지 않습니다.\n" +
+            "【시나리오 초반 출진 유예 단축】\n컴퓨터 세력은 시나리오 시작 뒤 24개월 동안 다른 세력을 치지 않습니다.\n"
+            +
             "어려움은 6개월로 줄이고, 극악은 없앱니다.\n" +
             "게임 설정의 컴퓨터 성향에 따라 어떤 출진도 하지 않는 기간(12/9/6개월)도\n6개월, 극악은 3개월로 맞춥니다.",
             0, 1, (9, 6, 0), (38, 6, 3), (39, 6, 3), (40, 6, 3)),
@@ -81,11 +84,13 @@ public static class AiProfile
             (16, 1, 1), (17, 1, 1), (18, 1500, 1000), (37, 12, 15)),
         new("schemes", "계략 적극 사용",
             "【계략 적극 사용】\n컴퓨터 세력이 이웃 도시에 계략 다섯 가지(파괴·선동 등)를 걸\n기본 확률은 10%에 감점 10이 붙습니다.\n" +
-            "기본 확률을 20%(극악 30%)로 올리고 감점을 없앱니다.\n치기 전에 상대 도시의 방어와 치안부터 깎습니다.", 0, 2,
+            "기본 확률을 20%(극악 30%)로 올리고 감점을 없앱니다.\n치기 전에 상대 도시의 방어와 치안부터 깎습니다.", 0,
+            2,
             (26, 20, 30), (27, 20, 30), (28, 20, 30), (29, 20, 30), (30, 20, 30),
             (31, 0, 0), (32, 0, 0), (33, 0, 0), (34, 0, 0), (35, 0, 0)),
         new("city_work", "컴퓨터 세력의 내정 가속",
-            "【컴퓨터 세력의 내정 가속】\n도시 임무를 맡은 무장이 한 달에 내정을 처리하는 횟수는 숙련도로 정해집니다.\n" +
+            "【컴퓨터 세력의 내정 가속】\n도시 임무를 맡은 무장이 한 달에 내정을 처리하는 횟수는 숙련도로 정해집니다.\n"
+            +
             "컴퓨터 세력의 무장만 그 횟수를 두 배로 늘려 후방 도시가 빨리 자라게 합니다.\n플레이어 세력의 무장은 그대로입니다.", 7, 2),
         new("small_drafts", "징병 문턱 낮춤",
             "【징병 문턱 낮춤】\n도시는 한 번에 2000명 이상 뽑을 수 있을 때만 징병합니다.\n1500명(극악 1000명)으로 낮춰 병력을 끊기지 않게 채웁니다.", 0, 2, (36, 1500, 1000)),
@@ -144,22 +149,26 @@ public static class AiProfile
             "【세력 처리 순서 뒤집기】\n세력 처리 순서 돌리기가 켜져 있을 때만 적용됩니다.\n세 달마다 돌리는 대신 기준 순서의 마지막 세력부터 거꾸로 진행합니다.", 30, 3),
         new("battle_defender_sight", "전투: 수비측 자동 부대 전체 시야",
             "【전투: 수비측 자동 부대 전체 시야】\n수비측 컴퓨터 부대는 전장 전체의 생존 부대를 보고 판단합니다.\n" +
-            "플레이어 수비측과 직접 조작 부대는 원래 시야를 사용합니다.\n화면의 안개와 표시 범위는 바꾸지 않습니다.", 17, 1),
+            "플레이어 수비측과 직접 조작 부대는 원래 시야를 사용합니다.\n화면의 안개와 표시 범위는 바꾸지 않습니다.",
+            17, 1),
         new("battle_tactics", "전투: 수비 구역과 요격 판단",
             "【전투: 수비 구역과 요격 판단】\n원래 방침 판단 뒤에 성·관문·방어 건물 주변의 수비 구역과 적 분포를 비교합니다.\n" +
             "본진 주변은 5칸, 외곽 거점은 3칸을 핵심 구역으로 삼고, 요격 범위는 각각 12칸과 7칸입니다.\n" +
             "지휘관과 거점의 수비대를 남기고, 병력·사기로 추정한 주변 전력이 우세할 때 요격합니다.\n" +
             "주변 전력이 두 배 이상이면 진출 한계를 6칸 넓혀 돌파를 시도합니다.\n" +
             "양측 컴퓨터 부대는 공격 후보 안에서 약한 부대·격파 가능한 부대와, 호위가 적고 전력이 낮은 지휘관을 먼저 노립니다.\n" +
-            "이동과 전법 실행은 게임의 경로·사거리 검사를 그대로 거칩니다. 플레이어 소속 부대에는 적용하지 않습니다.", 18, 1),
+            "이동과 전법 실행은 게임의 경로·사거리 검사를 그대로 거칩니다. 플레이어 소속 부대에는 적용하지 않습니다.",
+            18, 1),
         new("battle_arrival", "전투: 도착한 원군도 즉시 행동",
             "【전투: 도착한 원군도 즉시 행동】\n턴 끝의 원군 도착을 행동 완료 표시 해제보다 먼저 처리합니다.\n" +
             "새로 도착한 원군도 다음 부대 처리에서 행동할 수 있습니다. 양측에 적용됩니다.\n" +
             "다른 모드가 같은 순서를 이미 적용한 경우 그 변경을 덮어쓰지 않습니다.", 19, 1),
         new("battle_placement", "전투: 수비 원군의 본진 인근 배치",
-            "【전투: 수비 원군의 본진 인근 배치】\n컴퓨터 수비측 원군이 지휘관 주변 1~5칸의 빈칸에 도착하도록 합니다.\n" +
+            "【전투: 수비 원군의 본진 인근 배치】\n컴퓨터 수비측 원군이 지휘관 주변 1~5칸의 빈칸에 도착하도록 합니다.\n"
+            +
             "지휘관 위치가 없으면 본진을 기준으로 삼고, 배치 가능한 칸이 없으면 원래 위치 선택을 사용합니다.\n" +
-            "공격측과 플레이어 수비측은 그대로입니다. 다른 모드가 도착 위치 호출을 바꿨으면 중복 적용하지 않습니다.", 20, 1),
+            "공격측과 플레이어 수비측은 그대로입니다. 다른 모드가 도착 위치 호출을 바꿨으면 중복 적용하지 않습니다.",
+            20, 1),
         new("battle_outposts", "전투: 첫날 외곽 거점 수비대 편성",
             "【전투: 첫날 외곽 거점 수비대 편성】\n컴퓨터 수비측의 요새·관문 같은 외곽 거점에, 1일째에 성 수비대 일부를 수비대로 보냅니다.\n" +
             "거점마다 우리 전력의 3할이 될 때까지 거점에 가까운 부대부터 보내고, 성에는 지휘관 말고 두 부대 이상을 남깁니다.\n" +
@@ -209,7 +218,8 @@ public static class AiProfile
             "전선에 새로 배치된 무장은 3개월 동안 다시 옮기지 않습니다. 행동을 마치거나 그 도시가 전선이 아니게 되면 풀립니다.", 35, 1),
         new("gold_supply", "전선 병기 자금 보급",
             "【전선 병기 자금 보급】\n병기를 갖춰야 하는 전장과 맞닿은 전선 도시가 예상 출진 병력에 맞춰 금 20,000~80,000을 목표로 요청합니다.\n" +
-            "최근 12개월 안에 병기 값이 모자랐으면 그때 쓴 금액과 부족분에 10,000을 더한 값도 견주어 큰 쪽을 씁니다.\n" +
+            "최근 12개월 안에 병기 값이 모자랐으면 그때 쓴 금액과 부족분에 10,000을 더한 값도 견주어 큰 쪽을 씁니다.\n"
+            +
             "수입이 봉급보다 많은 후방 도시는 금 10,000을 남기고 20,000까지 보냅니다.", 36, 1),
         new("roaming_retreat", "막힌 방랑군의 근거지 이동",
             "【막힌 방랑군의 근거지 이동】\n같은 도시에 두 번 이상 졌거나 이웃 원군에 두 달 이상 막힌 방랑군은 이동 확률이 있을 때 반드시 옮깁니다.\n" +
@@ -234,7 +244,8 @@ public static class AiProfile
             "【출진 군량 요구 계수】\n출진할 병력에 비례해 도시에 있어야 하는 군량의 계수입니다. 게임 기본은 30입니다.\n높일수록 군량이 넉넉할 때만 출진합니다.",
             [15, 30, 45, 60, 90], ""),
         new(5, "출진 뒤 남길 군량",
-            "【출진 뒤 남길 군량】\n도시에 이만큼의 군량은 남겨 두고 출진을 따집니다. 게임 기본은 1000입니다.", [0, 1000, 3000, 5000, 10000], ""),
+            "【출진 뒤 남길 군량】\n도시에 이만큼의 군량은 남겨 두고 출진을 따집니다. 게임 기본은 1000입니다.",
+            [0, 1000, 3000, 5000, 10000], ""),
         new(7, "전투: 수비측 거점 철수 시작 턴",
             "【전투: 수비측 거점 철수 시작 턴】\n이 턴부터, 가까이에 적이 없는 거점의 수비 부대가\n본진으로 물러나 지키기 시작합니다. 게임 기본은 5턴입니다.\n" +
             "늦출수록 수비 부대가 거점을 오래 지킵니다.", [5, 10, 20, 30, 9999], "턴"),
@@ -275,17 +286,20 @@ public static class AiProfile
         var saved = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!File.Exists(PathOf(gameDirectory)))
             return saved;
+
         foreach (var line in File.ReadAllLines(PathOf(gameDirectory)))
         {
             int split = line.IndexOf('=');
             if (split > 0)
                 saved[line[..split].Trim()] = line[(split + 1)..].Trim();
         }
+
         return saved;
     }
 
     public static int LevelOf(IReadOnlyDictionary<string, string> saved) =>
-        saved.TryGetValue("level", out var text) && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int level) &&
+        saved.TryGetValue("level", out var text) &&
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int level) &&
         level is >= 0 and <= 2 ? level : 0;
 
     public static bool IsOn(IReadOnlyDictionary<string, string> saved, Item item) =>
@@ -316,6 +330,7 @@ public static class AiProfile
         var saved = Read(gameDirectory);
         StrategicAi.SetParameter(41, StallScopeOf(saved));
         bool extreme = LevelOf(saved) == 2;
+
         try
         {
             HidAi.ApplySaved(gameDirectory, saved);
@@ -324,6 +339,7 @@ public static class AiProfile
         {
             // 치트나 게임이 설정 파일을 잡고 있으면 이번엔 넘기고 다음 새로고침에서 다시 쓴다.
         }
+
         refused.Clear();
         foreach (var item in Items)
         {
@@ -333,9 +349,11 @@ public static class AiProfile
                 refused.Add(item.Key);
                 on = false; // 정책이 거절되면 그 정책을 전제로 한 매개변수도 게임 값으로 둔다.
             }
+
             foreach (var (parameter, hard, most) in item.Values)
                 StrategicAi.SetParameter(parameter, on ? extreme ? most : hard : null);
         }
+
         foreach (var value in Values)
             StrategicAi.SetParameter(value.Parameter, ValueOf(saved, value));
     }
@@ -372,6 +390,7 @@ public static class AiProfile
         {
             return;
         }
+
         File.WriteAllLines(PathOf(gameDirectory), saved.OrderBy(pair => pair.Key, StringComparer.Ordinal)
             .Select(pair => pair.Key + "=" + pair.Value));
         Apply(gameDirectory);
@@ -395,29 +414,35 @@ public static class AiProfile
                 "도시 또는 세력은 선택한 쪽이, 도시와 세력은 양쪽 모두가 교착일 때 한 단계 완화합니다.",
                 StallScopes, StallScopeOf(saved)),
         };
+
         var handled = refused.Count == 0 || !HidAi.Loaded(gameDirectory) ? null : HidAi.HandledPolicies(gameDirectory);
         rows.AddRange(Items.Select((item, index) => refused.Contains(item.Key) && handled?.Contains(item.Policy) == true
             ? new OptionRow(FirstItemRow + index, item.Label, item.Description +
                 "\n\n지금: 통합치트가 같은 기능을 처리하고 있습니다. 세부 조건은 통합치트를 따릅니다.\n" +
-                "우리 것을 쓰려면 아래 「치트의 공유 인공지능 기능」을 「중복 방지」로 바꾸고 게임을 다시 켜 주세요.", ByCheat)
+                "우리 것을 쓰려면 아래 「치트의 공유 인공지능 기능」을 「중복 방지」로 바꾸고 게임을 다시 켜 주세요.",
+                ByCheat)
             : refused.Contains(item.Key)
             ? new OptionRow(FirstItemRow + index, item.Label, item.Description +
                 "\n\n지금은 쓸 수 없습니다. 다른 모드(hid.dll 등)가 같은 자리를 이미 고쳤습니다.\n" +
                 "그쪽의 같은 기능을 끄고 게임을 다시 켜 주세요.", Refused)
             : new OptionRow(FirstItemRow + index, item.Label,
                 item.Description + "\n\n지금: " + (IsOn(saved, item) ? "켜짐" : "꺼짐"), ItemChoices,
-                saved.TryGetValue("item." + item.Key, out var choice) && choice is "on" or "off" ? choice == "on" ? 2 : 1 : 0)));
+                saved.TryGetValue("item." + item.Key, out var choice) && choice is "on" or "off" ? choice == "on"
+                ? 2 : 1 : 0)));
         rows.AddRange(Values.Select((value, index) =>
         {
             int? now = ValueOf(saved, value);
-            int selected = saved.TryGetValue("value." + value.Parameter.ToString(CultureInfo.InvariantCulture), out var text) &&
-                           int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number)
+            int selected =
+                saved.TryGetValue("value." + value.Parameter.ToString(CultureInfo.InvariantCulture), out var text) &&
+                           int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture,
+                               out int number)
                 ? Array.IndexOf(value.Choices, number) + 1
                 : 0;
             return new OptionRow(FirstValueRow + index, value.Label,
                 value.Description + "\n\n지금: " + (now is int current ? current + value.Unit : "게임 기본"),
                 value.Choices.Select(number => number + value.Unit).Prepend(Follow).ToArray(), selected);
         }));
+
         return rows;
     }
 }

@@ -69,6 +69,7 @@ namespace s8::scripting {
     config.font_size = 24;
     config.string_capacity = 15;
     config.option1 = config.option2 = 1;
+
     // CInputStringState::Init (0x1EC6296) sets layout layer 12 when this
     // flag is enabled. The retained detail dialog is on layer 6.
     config.foreground_layer = 1;
@@ -80,6 +81,7 @@ namespace s8::scripting {
     auto *input_mode = reinterpret_cast<int *>(ui_manager + 0x608);
     const int previous_input_mode = *input_mode;
     *input_mode = 0;
+
     // UI activation runs outside the state coroutine (manager+0x48 is null).
     // Queue input and return to the UI dispatcher; do not suspend/resume a
     // coroutine here. The completion updates the retained detail layout.

@@ -9,12 +9,17 @@ internal static unsafe partial class Program
         var day = new GameDate(192, 4);
         bool dateReady = true;
         List<ushort> unlocks = [];
+
         var run = new SoulSession(bridge)
         {
             Today = () => dateReady ? day : null,
             ChronicleName = id => $"장수{id}",
-            OpenEarned = (id, bits) => { unlocks.Add(id); return true; }
+            OpenEarned = (id, bits) => {
+                unlocks.Add(id);
+                return true;
+            }
         };
+
         SoulSave Book() => data.Get<SoulSave>(SoulSession.Key)!;
         run.Begin(data);
         run.SelectPlayer(521);
@@ -32,10 +37,12 @@ internal static unsafe partial class Program
         run.Observe(new(521, 10, null), day, true);
         for (int m=1; m<=6; m++) run.GrowJewels(m, [new(147,0)]);
         Check(run.PendingDream==DreamReview.Fall && Book().DormantDream==7, "전임자의 기존 꿈과 미결 선택");
+
         var before = saved;
         run.SelectPlayer(0);
         Check(saved==before && Book().DreamHero==521, "조작 장수가 비어 있는 동안 승계 보류");
         rejectSave=true;
+
         Reject<EngineCallException>(()=>run.SelectPlayer(147));
         rejectSave=false;
         Check(saved==before && unlocks.Count==0 && run.AwaitingSuccession &&
@@ -52,6 +59,7 @@ internal static unsafe partial class Program
             bridge.ReadReaction(521,694).Reason==Recollection.Betrayal, "개인 기억과 원한 분리");
         run.Observe(new(147,1,3),day,false);
         Check(run.GetHistory(147)?.Recoveries==0 && !run.NeedsDream, "전임자의 멸망을 후계자의 재기로 세지 않음");
+
         var writes=saveWrites;
         run.SelectPlayer(147);
         run.Begin(data);

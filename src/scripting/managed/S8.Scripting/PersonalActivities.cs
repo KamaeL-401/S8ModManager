@@ -39,7 +39,8 @@ public sealed record MarchInfo(ulong SessionId, byte OriginCity, byte TargetCity
         : this(SessionId, OriginCity, TargetCity, Commander, false) { }
 
     public void Deconstruct(out ulong SessionId, out byte OriginCity, out byte TargetCity, out ushort Commander) =>
-        (SessionId, OriginCity, TargetCity, Commander) = (this.SessionId, this.OriginCity, this.TargetCity, this.Commander);
+        (SessionId, OriginCity, TargetCity, Commander) =
+        (this.SessionId, this.OriginCity, this.TargetCity, this.Commander);
 }
 
 // A unit's soldiers going back to a city as its battle is settled: Deployed went out, Survivors are left.
@@ -47,7 +48,8 @@ public sealed record UnitReturnInfo(ulong SessionId, byte City, int Deployed, in
 
 // One of the month's battles, about to be shown on the map. Index is its place among the month's battles;
 // a city is 0 where the game gave none (a force without a city).
-public sealed record BattleReplayInfo(ulong SessionId, int Index, byte AttackerCity, byte DefenderCity, bool AttackerWon);
+public sealed record BattleReplayInfo(ulong SessionId, int Index, byte AttackerCity, byte DefenderCity,
+    bool AttackerWon);
 
 // 교류 「기증」이 받아들여졌다. Item 은 명품 번호(종류 0x1A 는 금으로 사는 선물 칸 251~254).
 public sealed record PresentInfo(ulong SessionId, Officer Officer, Officer Partner, ushort Item, bool PartnerLikesWine);
@@ -188,16 +190,19 @@ public sealed partial class GameWorld
     {
         if (titlePictures.Count > 4)
             throw new ArgumentException("At most four title pictures.", nameof(titlePictures));
+
         string text = name + '\0' + description + '\0';
         byte[] request = new byte[titlePictures.Count * sizeof(uint) + titlePictures.Sum(picture => picture.Length) +
                                   text.Length * sizeof(char)];
         int offset = titlePictures.Count * sizeof(uint);
+
         for (int i = 0; i < titlePictures.Count; i++)
         {
             BitConverter.TryWriteBytes(request.AsSpan(i * sizeof(uint)), (uint)titlePictures[i].Length);
             titlePictures[i].CopyTo(request, offset);
             offset += titlePictures[i].Length;
         }
+
         System.Runtime.InteropServices.MemoryMarshal.AsBytes(text.AsSpan()).CopyTo(request.AsSpan(offset));
         int token = nextConfirmation++;
         if (closed is not null)
@@ -205,7 +210,9 @@ public sealed partial class GameWorld
         long shown;
         fixed (byte* data = request)
             shown = Native.Call(Operation.ShowTurningPoint, (ulong)(uint)titlePictures.Count | (lingers ? 0x100UL : 0) |
-                (overCouncilMenu ? 0x200UL : 0) | (soldiers ? 0x400UL : 0) | ((ulong)(uint)token << 32), 0, data, (uint)request.Length);
+                (overCouncilMenu ? 0x200UL : 0) | (soldiers ? 0x400UL : 0) | ((ulong)(uint)token << 32), 0, data,
+                (uint)request.Length);
+
         // 1: shown and already closed. 2: queued, the closing comes as ConfirmAnswered.
         if (shown != 2 && confirmations.Remove(token) && shown == 1)
             closed!();
@@ -226,6 +233,7 @@ public sealed partial class GameWorld
                 writer.Write((uint)picture.Length);
                 writer.Write(picture);
             }
+
         byte[] bytes = request.ToArray();
         fixed (byte* data = bytes)
             if (Native.Call(Operation.SetTurningPointPictures, (ulong)pictures.Count, 0, data, (uint)bytes.Length) != 1)
@@ -243,21 +251,26 @@ public sealed partial class GameWorld
         byte[] ids = forceIds.Distinct().ToArray();
         if (ids.Length is 0 or > 255)
             return false;
+
         byte[] request = new byte[ids.Length + (caption.Length + 1) * sizeof(char)];
         ids.CopyTo(request, 0);
         System.Runtime.InteropServices.MemoryMarshal.AsBytes(caption.AsSpan()).CopyTo(request.AsSpan(ids.Length));
         int token = nextConfirmation++;
         forceChoices[token] = chosen;
+
         long shown;
         fixed (byte* data = request)
             shown = Native.Call(Operation.ChooseForceOnMap, (overCouncilMenu ? 1UL : 0) | ((ulong)ids.Length << 8) |
                 ((ulong)(uint)token << 32), 0, data, (uint)request.Length);
+
         // 1: queued, the answer comes as ConfirmAnswered. 2 and up: shown and closed, answer = shown - 2.
         if (shown == 1)
             return true;
+
         forceChoices.Remove(token);
         if (shown < 2)
             return false;
+
         chosen(shown - 2 is >= 1 and <= 256 ? (byte)(shown - 3) : null);
         return true;
     }
@@ -279,7 +292,8 @@ public sealed partial class GameWorld
     public unsafe bool? AskConfirm(string text)
     {
         fixed (char* line = text)
-            return Native.Call(Operation.AskConfirm, 0, 0, line, checked((uint)((text.Length + 1) * sizeof(char)))) switch
+            return Native.Call(Operation.AskConfirm, 0, 0, line,
+                checked((uint)((text.Length + 1) * sizeof(char)))) switch
             {
                 2 => true,
                 1 => false,
@@ -301,6 +315,7 @@ public sealed partial class GameWorld
                     checked((uint)((text.Length + 1) * sizeof(char)))) != 1)
                 return false;
         }
+
         confirmations[token] = answered;
         return true;
     }
@@ -339,10 +354,12 @@ public sealed partial class GameWorld
                 var handlers = inspectionCostRequested;
                 if (handlers is null)
                     return true;
+
                 var request = new InspectionCostRequest((ushort)(officerId & 0xFFFF), (byte)(officerId >> 16), value);
                 handlers(request);
                 if (request.Delta != 0)
                     Native.Call(Operation.AddInspectionCost, argument: request.Delta);
+
                 return true;
             }
 
@@ -377,7 +394,8 @@ public sealed partial class GameWorld
 
             case ScriptEvent.PresentCompleted:
                 ModDispatch.Raise(PresentCompleted, new PresentInfo(SessionId, Officer((ushort)(officerId & 0xFFFF)),
-                    Officer((ushort)(value & 0xFFFF)), (ushort)((uint)value >> 16), (officerId & 1 << 16) != 0), nameof(PresentCompleted));
+                    Officer((ushort)(value & 0xFFFF)), (ushort)((uint)value >> 16), (officerId & 1 << 16) != 0),
+                    nameof(PresentCompleted));
                 return true;
 
             case ScriptEvent.PlayerReady:
@@ -386,12 +404,15 @@ public sealed partial class GameWorld
                     ModDispatch.Raise(CityRestConfirmed, value == 7, nameof(CityRestConfirmed));
                     return true;
                 }
-                PlayerReadyPlace = Enum.IsDefined((PlayerReadyPlace)value) ? (PlayerReadyPlace)value : PlayerReadyPlace.City;
+
+                PlayerReadyPlace =
+                    Enum.IsDefined((PlayerReadyPlace)value) ? (PlayerReadyPlace)value : PlayerReadyPlace.City;
                 ModDispatch.Raise(PlayerReady, nameof(PlayerReady));
                 return true;
 
             case ScriptEvent.MarchStarting:
-                ModDispatch.Raise(MarchStarting, new MarchInfo(SessionId, (byte)officerId, (byte)value, (ushort)(value >> 8),
+                ModDispatch.Raise(MarchStarting,
+                    new MarchInfo(SessionId, (byte)officerId, (byte)value, (ushort)(value >> 8),
                     (value & 1 << 24) != 0), nameof(MarchStarting));
                 return true;
 
@@ -401,11 +422,13 @@ public sealed partial class GameWorld
                 return true;
 
             case ScriptEvent.MarchConfirmed:
-                ModDispatch.Raise(MarchConfirmed, new MarchInfo(SessionId, (byte)officerId, (byte)value), nameof(MarchConfirmed));
+                ModDispatch.Raise(MarchConfirmed, new MarchInfo(SessionId, (byte)officerId, (byte)value),
+                    nameof(MarchConfirmed));
                 return true;
 
             case ScriptEvent.MarchEnded:
-                ModDispatch.Raise(MarchEnded, new MarchInfo(SessionId, (byte)officerId, (byte)value), nameof(MarchEnded));
+                ModDispatch.Raise(MarchEnded, new MarchInfo(SessionId, (byte)officerId, (byte)value),
+                    nameof(MarchEnded));
                 return true;
 
             case ScriptEvent.BattleReplayStarting:

@@ -25,7 +25,8 @@ internal sealed record EpisodeScript(string Kind,string Title,string Opening,str
 internal sealed record FactionEpisode(int Date,EpisodeKind Kind,ushort Hero,ushort Peer,ushort Speaker,bool First=false)
 {
     internal bool Valid(int now)=>Date>0 && Date<=now && Enum.IsDefined(Kind) && Hero!=0 && Peer!=0 &&
-        Speaker!=0 && Hero!=Peer && Hero!=Speaker && (Speaker==Peer)==(Kind is EpisodeKind.Meeting or EpisodeKind.Peace);
+        Speaker!=0 && Hero!=Peer && Hero!=Speaker &&
+        (Speaker==Peer)==(Kind is EpisodeKind.Meeting or EpisodeKind.Peace);
 
     internal EpisodeScript Script(Func<ushort,string> name)=>Kind switch
     {
@@ -78,9 +79,11 @@ internal sealed partial record MarchLedger
     internal FactionEpisode? ChooseEpisode(byte force,ushort hero,HashSet<ushort> present)
     {
         if (Episode!=null && Episode.Date>Council-6) return null;
+
         var leaders=Blocs.Where(b=>b.Force==force && b.Leader!=0 && b.Contest==null && b.Offer==null)
             .ToDictionary(b=>b.Leader);
         if (!leaders.TryGetValue(hero,out var own)) return null;
+
         foreach (var spy in (Insiders ?? []).Reverse())
         {
             if (spy.Force!=force || spy.Date<=Council-6 || !present.Contains(spy.Officer) ||
@@ -91,7 +94,9 @@ internal sealed partial record MarchLedger
             if (spy.Contact==hero && spy.Result==Betrayal.Leak)
                 return new(Council,EpisodeKind.Letter,hero,spy.Source,spy.Officer);
         }
-        ushort witness=own.Members.Where(id=>id!=hero && present.Contains(id)).OrderByDescending(own.Regard).FirstOrDefault();
+
+        ushort witness=
+            own.Members.Where(id=>id!=hero && present.Contains(id)).OrderByDescending(own.Regard).FirstOrDefault();
         if (witness!=0 && Operations?.LastOrDefault(o=>o.Force==force && o.Target==hero && o.Traced &&
             o.Date>Council-6 && leaders.ContainsKey(o.Actor)) is { } attack)
             return new(Council,EpisodeKind.Report,hero,attack.Actor,witness);
@@ -99,12 +104,14 @@ internal sealed partial record MarchLedger
         foreach (var peer in leaders.Keys)
         {
             if (peer==hero || !present.Contains(peer)) continue;
+
             var pact=Relation(force,hero,peer);
             if (pact.Allied || pact.Promise!=null || pact.LastTalk==Council ||
                 Episode is { } last && last.Hero==hero && last.Peer==peer && last.Date>Council-12) continue;
             if (pact.Trust>=2) return new(Council,EpisodeKind.Meeting,hero,peer,peer);
             if (pact.Trust<0) return new(Council,EpisodeKind.Peace,hero,peer,peer);
         }
+
         return null;
     }
 
@@ -120,6 +127,7 @@ internal sealed partial record MarchLedger
                 EpisodeKind.Letter=>-1,
                 _=>1
             };
+
             ushort leader=scene.Kind==EpisodeKind.Letter ? scene.Peer : scene.Hero;
             return next with { Blocs=Blocs.Select(b=>b.Force==force && b.Leader==leader
                 ? b.ShiftTrust(scene.Speaker,shift,Council) : b).ToArray() };
@@ -134,13 +142,15 @@ internal sealed partial record MarchLedger
             EpisodeKind.Peace when first=>pact.Shift(2,AccordEvent.Conciliation),
             _=>pact.Shift(-1,AccordEvent.Rejected)
         };
+
         return next.RecordAccord(changed with { LastTalk=Council });
     }
 }
 
 internal sealed partial class SoulSession
 {
-    internal void AnswerEpisode(byte force,FactionEpisode scene,bool first)=>SavePolitics(Politics.ResolveEpisode(force,scene,first));
+    internal void AnswerEpisode(byte force,FactionEpisode scene,bool first)=>
+        SavePolitics(Politics.ResolveEpisode(force,scene,first));
 }
 
 public sealed partial class SoulMod
@@ -149,23 +159,29 @@ public sealed partial class SoulMod
     {
         var before=current.Politics;
         if (before.ChooseEpisode(force,hero,present) is not { } scene) return false;
+
         var epoch=World.SessionId;
         var script=scene.Script(OfficerName);
+
         // 교류 사건의 밤 방과 음악을 사용한다.
         int? choice;
         try { choice=EventTalk.PlayWaitingChoice(script.Lines(hero,scene.Speaker),198,53,23,script.Title); }
-        catch (EngineCallException error) when (error.Status is ConnectionStatus.InvalidApi or ConnectionStatus.InvalidBinding)
+        catch (EngineCallException error) when (error.Status is ConnectionStatus.InvalidApi
+            or ConnectionStatus.InvalidBinding)
         {
             choice=null;
         }
+
         if (World.SessionId!=epoch || session!=current || current.Politics!=before ||
             World.Protagonist?.GetComponent<OfficerComponent>()?.Id!=hero) return true;
         if (choice==null) return false;
+
         if (choice is 0 or 1)
         {
             current.AnswerEpisode(force,scene,choice==0);
             LogPolitics(before);
         }
+
         return true;
     }
 }

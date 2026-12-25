@@ -10,6 +10,7 @@ struct FamilyQuestion {
     std::uint8_t grandparents = 1; // 조부모와 손주도 본다.
     std::uintptr_t kind = 0, sworn = 0;
 };
+
 static_assert(sizeof(FamilyQuestion) == 0x28);
 
 constexpr bool active_synergy(std::uint8_t kind, std::uint8_t flags) {

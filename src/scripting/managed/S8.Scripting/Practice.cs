@@ -33,7 +33,8 @@ public static unsafe class Practice
 
     public static PracticeResult Start(ushort rival, bool debate, bool quiet = false, bool anyone = false)
     {
-        long result = Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | (quiet ? 8 : 0) | (anyone ? 16 : 0));
+        long result =
+            Native.Call(Operation.StartPractice, rival, (debate ? 1 : 0) | (quiet ? 8 : 0) | (anyone ? 16 : 0));
         return result is >= 1 and <= 3 ? (PracticeResult)result : PracticeResult.Failed;
     }
 }
@@ -54,12 +55,14 @@ public static unsafe class ExchangeCommand
     {
         if (pictures.Count != 6)
             return false;
+
         var buffer = new List<byte>();
         foreach (var picture in pictures)
         {
             buffer.AddRange(BitConverter.GetBytes(picture.Length));
             buffer.AddRange(picture);
         }
+
         byte[] data = buffer.ToArray();
         fixed (byte* pointer = data)
             return Native.Call(Operation.ExchangeCommand, 0, 4, pointer, (uint)data.Length) == 0;
@@ -92,6 +95,7 @@ public static unsafe class TalkLines
             buffer.AddRange(BitConverter.GetBytes(checked((ushort)text.Length)));
             buffer.AddRange(System.Text.Encoding.Unicode.GetBytes(text));
         }
+
         byte[] data = buffer.ToArray();
         fixed (byte* pointer = data)
             return Native.Call(Operation.ShowTalkLines, 0, keep ? 1 : 0, pointer, (uint)data.Length) > 0;
@@ -105,11 +109,13 @@ public static unsafe class TalkChoice
     {
         var buffer = new List<byte>();
         buffer.AddRange(BitConverter.GetBytes(checked((ushort)labels.Length)));
+
         foreach (var text in labels.Prepend(question))
         {
             buffer.AddRange(BitConverter.GetBytes(checked((ushort)text.Length)));
             buffer.AddRange(System.Text.Encoding.Unicode.GetBytes(text));
         }
+
         byte[] data = buffer.ToArray();
         fixed (byte* pointer = data)
             return (int)Native.Call(Operation.AskTalkChoice, 0, 0, pointer, (uint)data.Length);
@@ -136,8 +142,11 @@ public static unsafe class OfficerStay
 public static unsafe class OfficerFate
 {
     public static bool Kill(ushort officer) => Native.Call(Operation.OfficerFate, officer, 1L << 16) == 1;
-    public static bool SetRole(ushort officer, byte role) => Native.Call(Operation.OfficerFate, officer, (2L << 16) | role) == 1;
-    public static bool Divorce(ushort officer, ushort spouse) => Native.Call(Operation.OfficerFate, officer, (3L << 16) | spouse) == 1;
+    public static bool SetRole(ushort officer, byte role) =>
+        Native.Call(Operation.OfficerFate, officer, (2L << 16) | role) == 1;
+    public static bool Divorce(ushort officer, ushort spouse) =>
+        Native.Call(Operation.OfficerFate, officer, (3L << 16) | spouse) == 1;
+
     // 전체 장수 목록에 올린다(이미 있으면 그대로). 여기 없으면 도시가 있어도 도시의 장수로 나오지 않는다.
     public static bool Enlist(ushort officer) => Native.Call(Operation.OfficerFate, officer, 4L << 16) == 1;
 }
@@ -148,8 +157,10 @@ public static unsafe class SageOfficer
     // 원본 연명 표식(사망 연도 +20년). 켜져 있으면 다시 늘릴 수 없다.
     public static bool HasLongevity(ushort officer) => Native.Call(Operation.SageOfficer, officer, 0) == 1;
     public static bool GrantLongevity(ushort officer) => Native.Call(Operation.SageOfficer, officer, 1) == 1;
+
     // 주인공의 자식인가(아버지·어머니 칸).
     public static bool IsProtagonistChild(ushort officer) => Native.Call(Operation.SageOfficer, officer, 2) == 1;
+
     // 행동력 상한(원본 0x16F6330). 못 읽으면 -1.
     public static int ActionPointCap(ushort officer) => (int)Native.Call(Operation.SageOfficer, officer, 13);
 }
@@ -195,20 +206,24 @@ public static unsafe class OfficerItems
     {
         const int capacity = 200 * 70;
         var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(capacity);
+
         try
         {
             long count;
             fixed (byte* pointer = buffer)
                 count = Native.Call(Operation.OfficerItems, officer, 0, pointer, capacity);
+
             for (int i = 0, at = 0; i < count; i++)
             {
                 ushort kind = BitConverter.ToUInt16(buffer, at + 2);
                 if (kinds?.Contains(kind) == true) return true;
+
                 int length = BitConverter.ToUInt16(buffer, at + 6) * 2;
                 items?.Add(new OwnedItem(BitConverter.ToUInt16(buffer, at), kind,
                     System.Text.Encoding.Unicode.GetString(buffer, at + 8, length), buffer[at + 4], buffer[at + 5]));
                 at += 8 + length;
             }
+
             return false;
         }
         finally
@@ -258,7 +273,8 @@ public static unsafe class DutyMerit
     public static int Settle(ushort officer, int alreadySettled) =>
         (int)Math.Max(0, Native.Call(Operation.DutyMerit, officer, 1 | ((long)alreadySettled << 2)));
 
-    public static void Take(ushort officer, int merit) => Native.Call(Operation.DutyMerit, officer, 2 | ((long)merit << 2));
+    public static void Take(ushort officer, int merit) =>
+        Native.Call(Operation.DutyMerit, officer, 2 | ((long)merit << 2));
 }
 
 // 원작 외교 판정을 대화·실행 없이 묻는다.

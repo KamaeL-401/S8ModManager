@@ -21,10 +21,12 @@ def run(arrived, remote, answer, cheat, fixed):
     u.mem_map(WORLD, 0x400000)
     put = lambda p, v: u.mem_write(p, struct.pack('<Q', v))
     get = lambda p: struct.unpack('<Q', u.mem_read(p, 8))[0]
+
     for p, v in [(0x2e98bc8, WORLD), (WORLD + 0xe0, PLAYER), (TASK + 0x40, PLAYER), (TASK + 0x48, DEST),
                  (PLAYER + 0x20, HOME), (PLAYER, VT), (DEST, VT), (DEST + 8, 18), (VT + 0x48, VT + 0x80),
                  (HOME + 8, 1), (AWAY + 8, 22), (WORLD + 0xf0, AWAY if remote else 0)]:
         put(p, v)
+
     u.mem_write(VT + 0x80, bytes.fromhex("b801000000c3"))
     u.mem_write(STUB, stub)
     u.mem_write(FLAG, bytes([arrived]))
@@ -44,11 +46,14 @@ def run(arrived, remote, answer, cheat, fixed):
             u.reg_write(UC_X86_REG_RIP, 0x181b0f5)  # 사건 장면은 건너뛴다
         elif at in (0x18271af, 0x181b133):
             u.emu_stop()
+
     u.hook_add(UC_HOOK_CODE, step)
     u.reg_write(UC_X86_REG_RSP, TOP)
     u.reg_write(UC_X86_REG_RBX, TASK)
     u.emu_start(0x182719f, 0, count=400)
-    return get(WORLD + 0xf0) == DEST, struct.unpack('<i', u.mem_read(TASK + 0x50, 4))[0], bool(asked), u.mem_read(FLAG, 1)[0]
+
+    return get(WORLD + 0xf0) == DEST, struct.unpack('<i', u.mem_read(TASK + 0x50, 4))[0], bool(asked), u.mem_read(FLAG,
+        1)[0]
 
 
 checks = 0
@@ -61,5 +66,7 @@ for remote in (False, True):
             went = bool(answer) and not cheat
             assert run(0, remote, answer, cheat, True) == (went, 0 if went else 5, True, 0)
             checks += 1
+
         checks += 1
+
 print(f"수정 전 거절 2건 재현, 수정 후 {checks}건 통과")

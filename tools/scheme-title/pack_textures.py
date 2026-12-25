@@ -20,6 +20,7 @@ def pack(list_file, destination):
                 entry = ZipInfo(name)
                 entry.compress_type = ZIP_DEFLATED
                 archive.writestr(entry, Path(source).read_bytes())
+
         if not names:
             raise ValueError("Empty texture pack")
         os.replace(temporary, destination)

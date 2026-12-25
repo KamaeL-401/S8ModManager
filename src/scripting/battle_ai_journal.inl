@@ -7,6 +7,7 @@ struct Caster {
   int tactic{};
   std::uint64_t cast{};
 };
+
 struct History {
   std::uint64_t session = ~0ull;
   std::array<Caster, 61> area{};
@@ -25,6 +26,7 @@ struct History {
   const void *previous_root{};
   std::array<const void *, 61> previous_casters{}, previous_models{};
 };
+
 thread_local History history;
 
 // 개발 모드(scripts\developer_mode 파일)에서만 기록한다. 일반 사용자 폴더에 비교 기록이 쌓이지 않게 한다.
@@ -38,6 +40,7 @@ bool enabled() noexcept {
   }();
   return on;
 }
+
 thread_local std::uint64_t decision{};
 std::atomic<std::uint64_t> sequence{}, cast_number{}, decision_number{}, dropped{};
 
@@ -46,6 +49,7 @@ History &current() noexcept {
     history = {};
     history.session = battle_session_id;
   }
+
   return history;
 }
 
@@ -62,32 +66,50 @@ void append(const std::wstring &line, bool flush) {
   static std::uint64_t bytes{};
   std::lock_guard guard(lock);
   constexpr std::uint64_t limit = 16 * 1024 * 1024;
+
   if (!stream.is_open()) {
     std::error_code ec;
     bytes = std::filesystem::file_size(path, ec);
     if (ec) bytes = 0;
   }
+
   if (bytes >= limit) {
     stream.close();
     if (!MoveFileExW(path.c_str(), (path.wstring() + L".1").c_str(), MOVEFILE_REPLACE_EXISTING)) {
       ++dropped;
       return;
     }
+
     bytes = 0;
   }
+
   if (!stream.is_open()) stream.open(path, std::ios::binary | std::ios::app);
-  if (!stream) { ++dropped; return; }
-  const int count = WideCharToMultiByte(CP_UTF8, 0, line.data(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
-  if (count <= 0) { ++dropped; return; }
-  std::string encoded(count, '\0');
-  if (!WideCharToMultiByte(CP_UTF8, 0, line.data(), static_cast<int>(line.size()), encoded.data(), count, nullptr, nullptr)) {
+  if (!stream) {
     ++dropped;
     return;
   }
+
+  const int count =
+      WideCharToMultiByte(CP_UTF8, 0, line.data(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
+  if (count <= 0) {
+    ++dropped;
+    return;
+  }
+
+  std::string encoded(count, '\0');
+  if (!WideCharToMultiByte(CP_UTF8, 0, line.data(), static_cast<int>(line.size()), encoded.data(), count,
+      nullptr, nullptr)) {
+    ++dropped;
+    return;
+  }
+
   stream.write(encoded.data(), count);
   bytes += count;
   if (flush) stream.flush();
-  if (!stream) { stream.close(); ++dropped; }
+  if (!stream) {
+    stream.close();
+    ++dropped;
+  }
 }
 
 // Must be shared across record<F> instantiations, even when the first cast and
@@ -102,7 +124,8 @@ template<class F> void record(const wchar_t *event, F fields) noexcept {
     return;
   try {
     std::wostringstream out;
-    out << L"run=" << GetCurrentProcessId() << L'-' << run_start() << L" seq=" << ++sequence << L" battle=" << battle_session_id
+    out << L"run=" << GetCurrentProcessId() << L'-' << run_start() << L" seq=" << ++sequence << L" battle="
+        << battle_session_id
         << L" decision=" << decision << L" dropped=" << dropped.load() << L" event=" << event;
     fields(out);
     out << L'\n';
@@ -113,12 +136,14 @@ template<class F> void record(const wchar_t *event, F fields) noexcept {
 void report_exposure(std::uint64_t cast, int number, const void *unit, const void *model, plan::Point at,
                      unsigned before, unsigned after, bool found) noexcept {
   if (number < 1 || number > 60 || !before) return;
+
   auto &h = current();
   auto &f = h.forecasts[number];
   auto &seen = h.observed[number];
   auto &sent = h.accepted[number];
   const bool hit = found && after < before;
   if (!hit && !f.decision && !seen.decision && !sent.decision && found) return;
+
   const bool same = h.objects[number] == unit && h.models[number] == model;
   const bool pending = sent.decision && plan::same(sent.cell,at) && sent.generation == h.generation[number] && same;
   const auto &position = pending ? sent : seen;
@@ -136,7 +161,12 @@ void report_exposure(std::uint64_t cast, int number, const void *unit, const voi
       << L" position_neighbors=" << position.risk.neighbors << L" position_range=" << position.risk.range
       << L" position_exposed=" << plan::exposed_power(position.risk,before);
   });
-  if (!same || !found || !after) { seen = {}; sent = {}; }
+
+  if (!same || !found || !after) {
+    seen = {};
+    sent = {};
+  }
+
   if (!same || !found || !after || !plan::same(f.cell,at)) f = {};
 }
 } // namespace battle_journal

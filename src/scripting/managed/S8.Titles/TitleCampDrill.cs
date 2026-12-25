@@ -19,12 +19,16 @@ public sealed partial class TitleMod
 
     private void RegisterCampDrill()
     {
-        campDrillMenu = AddMenu(MenuSurface.Camp, "야간 교련", () => { campDrillPending = true; World.RequestPlayerReady(); },
+        campDrillMenu = AddMenu(MenuSurface.Camp, "야간 교련", () => {
+            campDrillPending = true;
+            World.RequestPlayerReady();
+        },
             templateId: 0, insertAfter: 0);
     }
 
     // 원본 단련과 같은 무력 × 115%. 621 경로가 25 단위라 내리되, 무력이 낮아도 0 이 되지 않게 최소 25.
-    private static int TrainingGain(Officer officer) => Math.Max(25, officer.Strength * TrainingPercent / 100 / 25 * 25);
+    private static int TrainingGain(Officer officer) =>
+        Math.Max(25, officer.Strength * TrainingPercent / 100 / 25 * 25);
 
     private bool CampDrillDoneThisMonth() =>
         World.SaveData.Get<CampDrillVisit>(CampDrillSaveKey) is { } visit && World.Date is { } date &&
@@ -34,12 +38,14 @@ public sealed partial class TitleMod
     {
         if (campDrillMenu == 0)
             return;
+
         // 밤에 보일 때는 SetMenuDisabled 가 함께 보이게 한다. 숨김을 먼저 풀면 흐림도 풀렸다가 다시 걸려
         // 시설 명령 목록이 매번 다시 지어지고 마우스 올림 설명 띠가 지워진다.
         if (!IsCityNight())
             SetMenuHidden(campDrillMenu, true);
         if (!IsCityNight() || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
             return;
+
         if (CampDrillDoneThisMonth())
             SetMenuDisabled(campDrillMenu, true, "이번 달에는 이미 교련했습니다.");
         else if (World.Officer(self.Id).ActionPoints < CampDrillCost)
@@ -58,19 +64,23 @@ public sealed partial class TitleMod
             if (!IsCityNight() || CampDrillDoneThisMonth() || World.Date is not { } date ||
                 World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
                 return;
+
             var me = World.Officer(self.Id);
             if (me.ActionPoints < CampDrillCost)
             {
                 World.Notify("행동력이 모자라 교련할 수 없습니다.");
                 return;
             }
+
             me.ActionPoints -= CampDrillCost;
             World.SaveData.Set(CampDrillSaveKey, new CampDrillVisit(date.Year, date.Month));
             RefreshCampDrillMenu();
             campDrillGain = TrainingGain(me);
             SageGrowth.AddExperience(me.Id, StrengthAbility, campDrillGain);
+
             // 시험 표식에 campspar 가 있으면 늘 조우한다(실게임 시험용).
-            if ((ConstructionProbe("campspar") || Random.Shared.Next(100) < CampDrillEncounterPercent) && PickCampSparrer(me) is { } rival)
+            if ((ConstructionProbe("campspar") || Random.Shared.Next(100) < CampDrillEncounterPercent) &&
+                PickCampSparrer(me) is { } rival)
                 OfferCampSpar(me, rival);
             else
                 World.Notify($"홀로 교련을 마쳤습니다.\n무력 경험 +{campDrillGain}");
@@ -85,14 +95,17 @@ public sealed partial class TitleMod
         if (mine is not { CityId: { } city, ForceId: { } force } ||
             World.TryGetCity(city)?.GetComponent<CityAffiliationComponent>()?.Read().ForceId != force)
             return null;
+
         var candidates = new List<Officer>();
         for (ushort id = 1; id < 0x1450; ++id)
         {
-            if (id == me.Id || World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is not { } other ||
+            if (id == me.Id ||
+                World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is not { } other ||
                 other.CityId != city || other.ForceId != force || !Practice.WouldAccept(id, debate: false))
                 continue;
             candidates.Add(World.Officer(id));
         }
+
         return candidates.Count == 0 ? null : candidates[Random.Shared.Next(candidates.Count)];
     }
 
@@ -100,10 +113,13 @@ public sealed partial class TitleMod
     {
         int gap = rival.Strength - me.Strength;
         (string ask, string reply) = gap > 0
-            ? ("방금 그 수, 내 앞에서도 통할까? 이리 오게.\n오늘은 내가 한 수 봐주도록 하지.", "바라던 바요.\n어느 대목에서 틈을 보였는지 짚어 주시오.")
+            ? ("방금 그 수, 내 앞에서도 통할까? 이리 오게.\n오늘은 내가 한 수 봐주도록 하지.",
+                "바라던 바요.\n어느 대목에서 틈을 보였는지 짚어 주시오.")
             : gap < 0
-                ? ("아까 세 번째 합에서 발을 어떻게 옮기셨소?\n눈으로는 따라가질 못했소. 한 수 배우고 싶소.", "좋소. 내 앞에 서 보시오.\n이번에는 천천히 해 봅시다.")
-                : ("솜씨가 엇비슷해 보이는군. 우리 둘이 마주 서면\n누가 먼저 한 점을 얻겠소?", "마침 몸도 풀렸소. 한 판 겨뤄 봅시다.");
+                ? ("아까 세 번째 합에서 발을 어떻게 옮기셨소?\n눈으로는 따라가질 못했소. 한 수 배우고 싶소.",
+                    "좋소. 내 앞에 서 보시오.\n이번에는 천천히 해 봅시다.")
+                : ("솜씨가 엇비슷해 보이는군. 우리 둘이 마주 서면\n누가 먼저 한 점을 얻겠소?",
+                    "마침 몸도 풀렸소. 한 판 겨뤄 봅시다.");
         TalkLines.ShowKeep((rival.Id, ask));
         if (TalkChoice.Ask($"{OfficerName(rival)}와(과) 대련하겠습니까?", "대련한다", "오늘은 혼자 익힌다") != 0)
         {
@@ -111,16 +127,19 @@ public sealed partial class TitleMod
             World.Notify($"홀로 교련을 마쳤습니다.\n무력 경험 +{campDrillGain}");
             return;
         }
+
         TalkLines.Show((me.Id, reply));
         // 승부 장면만 연다. 원본이 주는 명성은 되돌린다(승수는 아래에서 따로 올린다).
         var fame = (me.MartialFame, me.CivilFame, rival.MartialFame, rival.CivilFame);
         var result = Practice.Start(rival.Id, debate: false, quiet: true);
         (me.MartialFame, me.CivilFame, rival.MartialFame, rival.CivilFame) = fame;
+
         if (result is PracticeResult.Failed or PracticeResult.Refused)
         {
             World.Notify($"대련을 열지 못해 홀로 교련을 마쳤습니다.\n무력 경험 +{campDrillGain}");
             return;
         }
+
         // 야간 교련 승리는 단기접전 승수(보주·위명 조건)에 넣는다.
         if (result == PracticeResult.Won)
             AddDuelWin();

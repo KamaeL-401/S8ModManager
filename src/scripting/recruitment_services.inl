@@ -34,6 +34,7 @@ enum CityMilitaryKind : int {
   MilitaryRecruit, MilitaryCavalryCost, MilitaryShipCost, MilitarySiegeCost, MilitaryDiplomacyGift,
   MilitaryTavernReward, MilitaryKindCount
 };
+
 constexpr int max_military_city = city_id_capacity;
 std::array<std::array<std::atomic<std::uint8_t>, MilitaryKindCount>, max_military_city + 1> city_military_bonus{};
 std::atomic<bool> city_military_any{false};
@@ -42,6 +43,7 @@ std::atomic<bool> city_military_any{false};
 int officer_city_military(void *officer, CityMilitaryKind kind) {
   if (!officer || !city_military_any.load(std::memory_order_relaxed))
     return 0;
+
   auto *city = read_native<std::byte *>(static_cast<std::byte *>(officer) + 0x20).value_or(nullptr);
   const auto number = city ? read_native<std::uint8_t>(city + 8).value_or(0) : 0;
   return number > 0 && number <= max_military_city ? city_military_bonus[number][kind].load(std::memory_order_relaxed)
@@ -61,17 +63,21 @@ std::uint32_t add_recruit_bonus(void *officer, std::byte *soldiers, std::uint32_
   const int percent = officer_city_military(officer, MilitaryRecruit);
   if (!percent || after <= before)
     return after;
+
   std::int64_t extra = std::int64_t{after - before} * percent / 100;
   if (city_slot) {
     auto *city = read_native<std::byte *>(static_cast<std::byte *>(officer) + 0x20).value_or(nullptr);
     const std::int64_t limit = city ? read_native<std::uint32_t>(city + 0x100).value_or(after) : after;
     extra = std::min(extra, std::max<std::int64_t>(0, limit - after));
   }
+
   if (extra <= 0)
     return after;
+
   const auto raised = static_cast<std::uint32_t>(after + extra);
   *reinterpret_cast<std::uint32_t *>(soldiers) = raised;
   log_trait(L"도시 징병 가산: " + std::to_wstring(after - before) + L" +" + std::to_wstring(extra));
+
   return raised;
 }
 
@@ -87,6 +93,7 @@ bool share_recruitment(void *officer, std::byte *soldiers, std::uint32_t before,
     return false;
   if (!recruitment_watched.load(std::memory_order_relaxed))
     return true;
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard)
     return true;
@@ -99,6 +106,7 @@ bool share_recruitment(void *officer, std::byte *soldiers, std::uint32_t before,
   recruitment_dispatching = false;
   if (const auto taken = static_cast<std::uint32_t>(std::clamp<std::int64_t>(recruitment_taken, 0, recruitment_gain)))
     *reinterpret_cast<std::uint32_t *>(soldiers) = after - taken;
+
   return true;
 }
 
@@ -118,6 +126,7 @@ std::uint64_t confirm_recruitment(void *officer, std::uint64_t a2, std::uint64_t
   const auto result = reinterpret_cast<Original>(recruitment_hook.original)(officer, a2, a3, a4);
   if (soldiers)
     share_recruitment(officer, soldiers, before, false);
+
   return result;
 }
 
@@ -128,13 +137,16 @@ std::uint64_t city_recruit_room(void *officer, std::uint64_t amount) {
   void *city = officer ? read_native<void *>(static_cast<std::byte *>(officer) + 0x20).value_or(nullptr) : nullptr;
   if (!ai_alive(city))
     return amount;
+
   const std::int64_t regular = native_field<std::int32_t>(city, 0xC4), total = ai_city_soldiers(city);
   if (total <= regular)
     return amount;
+
   const std::int64_t room = std::max<std::int64_t>(0, std::int64_t{native_field<std::uint32_t>(city, 0x100)} - total);
   const auto requested = static_cast<std::int64_t>(static_cast<std::int32_t>(amount));
   if (requested <= room)
     return amount;
+
   log_trait(L"사병 포함 병사 상한: 징병 " + std::to_wstring(requested) + L" → " + std::to_wstring(room) + L" (정규군 " +
             std::to_wstring(regular) + L", 사병 " + std::to_wstring(total - regular) + L", 상한 " +
             std::to_wstring(native_field<std::uint32_t>(city, 0x100)) + L")");
@@ -155,6 +167,7 @@ std::uint64_t confirm_lord_recruitment(std::uint64_t amount, void *officer, std:
   if (soldiers && share_recruitment(officer, soldiers, before, true) && council &&
       recruitment_watched.load(std::memory_order_relaxed))
     council_recruit_officer.store(native_field<std::uint16_t>(officer, 8) + 1u);
+
   return result;
 }
 
@@ -185,6 +198,7 @@ std::int32_t formation_cost(void *entry) {
   const int siege = officer_city_military(officer, MilitarySiegeCost);
   if (total <= 0 || !cavalry && !ship && !siege)
     return total;
+
   alignas(16) std::array<std::byte, formation_entry_size> copy{};
   std::memcpy(copy.data(), entry, copy.size());
   std::memset(copy.data() + 0x30, 0, sizeof(void *));
@@ -201,15 +215,18 @@ std::int32_t formation_cost(void *entry) {
     cut += std::int64_t{ship_part} * ship / 100;
   if (siege)
     cut += std::int64_t{weapon_part} * siege / 100;
+
   if (cut > 0) {
     // 편성 화면은 같은 부대를 자주 묻는다: 값이 바뀔 때만 남긴다.
     static thread_local std::int64_t last_total = -1, last_cut = -1;
     if (std::exchange(last_total, total) != total | std::exchange(last_cut, cut) != cut)
-      log_trait(L"도시 편제금 할인: 병종 " + std::to_wstring(type_id) + L" 합계 " + std::to_wstring(total) + L" 병종 몫 " +
+      log_trait(L"도시 편제금 할인: 병종 " + std::to_wstring(type_id) + L" 합계 " + std::to_wstring(total)
+        + L" 병종 몫 " +
                 std::to_wstring(soldier_part) + L" 함선 몫 " + std::to_wstring(ship_part) + L" 병기 몫 " +
                 std::to_wstring(weapon_part) + L" -" +
                 std::to_wstring(cut));
   }
+
   return cut > 0 ? static_cast<std::int32_t>(std::max<std::int64_t>(0, total - cut)) : total;
 }
 
@@ -228,6 +245,7 @@ void change_force_gold(void *force, std::int32_t *request) {
   const auto back = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
   if (!request || *request >= 0 || back != 0x18E70B5 && back != 0x18EF7AD)
     return original(force, request);
+
   diplomacy_gift_paying = true;
   original(force, request);
   diplomacy_gift_paying = false;
@@ -239,11 +257,13 @@ void change_city_gold(void *city, std::int32_t *request) {
   if (!diplomacy_gift_paying || !city || !request || *request >= 0 ||
       !city_military_any.load(std::memory_order_relaxed))
     return original(city, request);
+
   const auto number = read_native<std::uint8_t>(static_cast<std::byte *>(city) + 8).value_or(0);
   const int percent = number > 0 && number <= max_military_city
                           ? city_military_bonus[number][MilitaryDiplomacyGift].load(std::memory_order_relaxed) : 0;
   if (!percent)
     return original(city, request);
+
   std::array<std::int32_t, 8> copy{}; // 원본이 읽는 칸은 +0x18 까지
   std::memcpy(copy.data(), request, sizeof(copy));
   const std::int64_t gift = -std::int64_t{copy[0]};
@@ -260,30 +280,35 @@ void install_recruitment(std::uintptr_t module) {
     if (ui_detail::enable_hook(city_gold_hook) != 0)
       city_gold_hook = {};
   }
+
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1772F70),
                                                reinterpret_cast<void *>(&change_force_gold))) {
     force_gold_hook = *hook;
     if (ui_detail::enable_hook(force_gold_hook) != 0)
       force_gold_hook = {};
   }
+
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1898BF0),
                                                reinterpret_cast<void *>(&formation_cost))) {
     formation_cost_hook = *hook;
     if (ui_detail::enable_hook(formation_cost_hook) != 0)
       formation_cost_hook = {};
   }
+
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1826000),
                                                reinterpret_cast<void *>(&confirm_recruitment))) {
     recruitment_hook = *hook;
     if (ui_detail::enable_hook(recruitment_hook) != 0)
       recruitment_hook = {};
   }
+
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1946BD0),
                                                reinterpret_cast<void *>(&confirm_lord_recruitment))) {
     lord_recruitment_hook = *hook;
     if (ui_detail::enable_hook(lord_recruitment_hook) != 0)
       lord_recruitment_hook = {};
   }
+
   if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1442B40),
                                                reinterpret_cast<void *>(&step_council_recruit))) {
     council_recruit_step_hook = *hook;
@@ -302,18 +327,22 @@ std::optional<std::int64_t> invoke_recruitment_service(Operation operation, std:
       city_military_any.store(false, std::memory_order_relaxed);
       return 0;
     }
+
     const int kind = static_cast<int>(argument & 0xFF), percent = static_cast<int>((argument >> 8) & 0xFF);
     if (target > max_military_city || argument < 0 || kind >= MilitaryKindCount || percent > 100)
       return static_cast<int>(Status::InvalidApi);
+
     city_military_bonus[target][kind].store(static_cast<std::uint8_t>(percent), std::memory_order_relaxed);
     if (percent)
       city_military_any.store(true, std::memory_order_relaxed);
     return 0;
   }
+
   if (operation == Operation::WatchRecruitment) {
     recruitment_watched.store(target != 0, std::memory_order_relaxed);
     return 0;
   }
+
   if (operation == Operation::TakeRecruits) {
     if (script_callback_event != Event::RecruitmentConfirmed || !recruitment_dispatching || argument < 0 ||
         recruitment_taken + argument > recruitment_gain)
@@ -321,11 +350,14 @@ std::optional<std::int64_t> invoke_recruitment_service(Operation operation, std:
     recruitment_taken += argument;
     return 0;
   }
+
   if (operation != Operation::ReadOfficerTroopCapacity)
     return std::nullopt;
+
   WorldEntityBinding binding{};
   const auto status = invoke_world_service(Operation::ResolveOfficer, target, argument, &binding, sizeof(binding));
   if (*status <= 0)
     return *status == 0 ? static_cast<int>(Status::InvalidBinding) : *status;
+
   return std::max<std::int64_t>(officer_troop_capacity(reinterpret_cast<void *>(binding.memory.address)), 0);
 }

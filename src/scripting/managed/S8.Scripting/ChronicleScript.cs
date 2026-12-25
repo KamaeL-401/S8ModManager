@@ -17,7 +17,8 @@ public readonly record struct ChronicleSpeech
 }
 
 /// <summary>The cast and setting shared by a batch of lines. Each Play opens one EventView.</summary>
-public sealed class ChronicleStage(ChronicleBackground background, ChronicleMusic music, SceneActor left, SceneActor right)
+public sealed class ChronicleStage(ChronicleBackground background, ChronicleMusic music, SceneActor left,
+    SceneActor right)
 {
     public ChronicleSpeech Left(string text) => new(true, text);
     public ChronicleSpeech Right(string text) => new(false, text);
@@ -26,7 +27,9 @@ public sealed class ChronicleStage(ChronicleBackground background, ChronicleMusi
     public ChronicleScene PlayLines(IReadOnlyList<EventTalkLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        return new(background, music, lines.Select(line => line.Control is EventTalkControl.Narration or EventTalkControl.SoloCenter ? line : line with { Left = left.Id, Right = right.Id }).ToArray());
+        return new(background, music,
+            lines.Select(line => line.Control is EventTalkControl.Narration or EventTalkControl.SoloCenter ? line
+                : line with { Left = left.Id, Right = right.Id }).ToArray());
     }
 
     /// <summary>before 대사 뒤 rival 과 단기접전을 열고, 이기면 won, 지면 lost 대사를 잇는다(ChronicleDuel).</summary>
@@ -42,7 +45,8 @@ public sealed class ChronicleStage(ChronicleBackground background, ChronicleMusi
         ArgumentNullException.ThrowIfNull(lines);
         if (lines.Length is < 1 or > 10)
             throw new ArgumentOutOfRangeException(nameof(lines), "One scene supports one to ten lines.");
-        return new(background, music, lines.Select(line => new EventTalkLine(left.Id, right.Id, line.Left, line.Text)).ToArray());
+        return new(background, music,
+            lines.Select(line => new EventTalkLine(left.Id, right.Id, line.Left, line.Text)).ToArray());
     }
 }
 
@@ -51,6 +55,7 @@ public sealed class ChronicleScene : ChronicleStep
     private readonly ChronicleBackground background;
     private readonly ChronicleMusic music;
     private readonly EventTalkLine[] lines;
+
     internal ChronicleScene(ChronicleBackground background, ChronicleMusic music, EventTalkLine[] lines) =>
         (this.background, this.music, this.lines) = (background, music, lines);
 
@@ -98,8 +103,10 @@ public sealed class ChronicleDuel : ChronicleStep
     private readonly ushort rival, place, music;
     private readonly EventTalkLine[] before, won, lost;
 
-    internal ChronicleDuel(ushort rival, ushort place, ushort music, EventTalkLine[] before, EventTalkLine[] won, EventTalkLine[] lost) =>
-        (this.rival, this.place, this.music, this.before, this.won, this.lost) = (rival, place, music, before, won, lost);
+    internal ChronicleDuel(ushort rival, ushort place, ushort music, EventTalkLine[] before, EventTalkLine[] won,
+        EventTalkLine[] lost) =>
+        (this.rival, this.place, this.music, this.before, this.won, this.lost) =
+        (rival, place, music, before, won, lost);
 
     public PracticeResult Result { get; private set; } = PracticeResult.Failed;
     public long NativeCode { get; private set; }
@@ -112,12 +119,14 @@ public sealed class ChronicleDuel : ChronicleStep
             try { return EventTalk.PlayWaiting(lines, title, place, music, keep, continued); }
             catch (EngineCallException) { return false; }
         }
+
         if (before.Length == 0 || !Talk(before, keep: true, continued: false))
             NativeCode = 20;
         else
         {
             NativeCode = Practice.SceneDuel(rival);
-            Result = NativeCode switch { 1 => PracticeResult.Won, 2 or 3 => PracticeResult.Lost, _ => PracticeResult.Failed };
+            Result = NativeCode switch { 1 => PracticeResult.Won, 2 or 3 => PracticeResult.Lost,
+                _ => PracticeResult.Failed };
             var tail = Result == PracticeResult.Won ? won : Result == PracticeResult.Lost ? lost : [];
             if (tail.Length == 0 || !Talk(tail, keep: false, continued: true))
                 Practice.SceneDuel(0); // 이어 둔 사건 화면을 닫는다
@@ -129,7 +138,8 @@ public sealed class ChronicleDuel : ChronicleStep
 public sealed record ChronicleOption<T>(T Value, string Label, string Description);
 
 /// <summary>Yield this step, then read the confirmed value with TryGetSelection.</summary>
-public sealed class ChronicleChoice<T>(string title, IEnumerable<ChronicleOption<T>> options, string caption) : ChronicleStep
+public sealed class ChronicleChoice<T>(string title, IEnumerable<ChronicleOption<T>> options,
+    string caption) : ChronicleStep
 {
     private readonly ChronicleOption<T>[] options = options.ToArray();
     private int selection = -1;
@@ -197,6 +207,7 @@ public abstract class ChronicleScript(string id, int slot, int stage = 0)
                 throw new InvalidOperationException($"Chronicle slot {Slot} is already claimed by {other.Id}.");
             claims[Slot] = this;
         }
+
         World!.MonthChanged += OnMonth;
         World.CouncilEntered += OnCouncil;
         World.ProtagonistChanged += OnProtagonist;
@@ -212,6 +223,7 @@ public abstract class ChronicleScript(string id, int slot, int stage = 0)
     {
         if (!Attached || World is not { SessionId: > 0 } world)
             return;
+
         bool complete = IsComplete(world);
         var definition = Describe(world);
         if (program is null && !complete && ChronicleEvents.IsDone(Slot))
@@ -226,12 +238,14 @@ public abstract class ChronicleScript(string id, int slot, int stage = 0)
         bool asResult = ChronicleEvents.TakeResultOnly(Slot);
         if (program is not null || IsComplete(world))
             return;
+
         var definition = Describe(world);
         if (definition.Conditions?.Any(c => !c.Met) == true || PastDeadline(world, definition.Deadline))
         {
             Refresh();
             return;
         }
+
         try
         {
             program = Run(world).GetEnumerator();
@@ -244,6 +258,7 @@ public abstract class ChronicleScript(string id, int slot, int stage = 0)
         }
         // The chronicle screen would return to its list in the gaps between queued steps. Hold it until Finish.
         ChronicleEvents.Hold(Slot, true);
+
         Advance(context);
     }
 
@@ -274,6 +289,7 @@ public abstract class ChronicleScript(string id, int slot, int stage = 0)
                         view.Image(view.LoadImage(picture.Span), 0, 0, 1920, 1080);
                     }
                 }
+
                 current.Current.Open(context, Slot, Advance);
                 return;
             }
@@ -291,6 +307,7 @@ public abstract class ChronicleScript(string id, int slot, int stage = 0)
         var current = program;
         program = null;
         (resultOnly, toChoice) = (false, false);
+
         try { current?.Dispose(); }
         finally
         {

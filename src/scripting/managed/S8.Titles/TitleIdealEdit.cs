@@ -37,6 +37,7 @@ public sealed partial class TitleMod
         balance.IdealTitles.Clear();
         foreach (var (officer, entry) in idealOriginals)
             balance.IdealTitles[officer] = entry;
+
         foreach (var (officer, title) in idealOverrides)
         {
             if (title is null)
@@ -56,7 +57,8 @@ public sealed partial class TitleMod
         string temporary = IdealOverridePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(
             idealOverrides.OrderBy(pair => pair.Key).ToDictionary(pair => pair.Key, pair => pair.Value),
-            new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            new JsonSerializerOptions { WriteIndented = true,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         File.Move(temporary, IdealOverridePath, true);
         ApplyIdealOverrides();
     }
@@ -84,17 +86,24 @@ public sealed partial class TitleMod
             IdealText(officers[index].Key));
         var list = idealScene.Create("IdealOfficers");
         int opened = -1;
+
         list.Selected = index =>
         {
             opened = index;
             ChooseIdealLineage(officers[index].Key, officers[index].Value.Name);
         };
+
         list.Resumed = () =>
         {
             if (opened >= 0)
                 list.SetRow(Row(opened));
         };
-        list.Closing = (_, _) => { idealScene?.Dispose(); idealScene = null; };
+
+        list.Closing = (_, _) => {
+            idealScene?.Dispose();
+            idealScene = null;
+        };
+
         list.Show(DialogKind.List, "이상위명 편집", officers.Select((_, index) => Row(index)).ToArray(),
             false, caption: "이상위명을 바꿀 장수를 선택해 주십시오");
     }
@@ -105,12 +114,14 @@ public sealed partial class TitleMod
         idealDraft = null;
         var lineages = TitleLineages.All;
         var list = idealScene!.Create("IdealLineages");
+
         UiRow[] Rows()
         {
             string? saved = SavedIdeal(officer);
             string? shown = idealHasDraft ? idealDraft : saved;
             bool pending = idealHasDraft && idealDraft != saved;
             string Mark(string title) => pending ? $"변경: {title} (결정하면 적용)" : $"현재: {title}";
+
             return
             [
                 new(0, "없음", shown is null ? Mark("이상위명 없음") : "이상위명을 두지 않습니다"),
@@ -118,11 +129,13 @@ public sealed partial class TitleMod
                     shown is not null && lineage.Titles.Any(title => title.Name == shown) ? Mark(shown) : ""))
             ];
         }
+
         void Refresh()
         {
             foreach (var row in Rows())
                 list.SetRow(row);
         }
+
         // 양식 창의 줄 누름은 Selected 가 아니라 Clicked 로 온다.
         list.Clicked = index =>
         {
@@ -131,11 +144,13 @@ public sealed partial class TitleMod
                 ChooseIdealTitle(officer, lineages[index - 1]);
                 return;
             }
+
             // 「없음」을 고른 상태로 보인다. 적용은 결정에서 한다.
             idealHasDraft = true;
             idealDraft = null;
             Refresh();
         };
+
         list.Resumed = Refresh;
         list.Closing = (accepted, _) =>
         {
@@ -144,6 +159,7 @@ public sealed partial class TitleMod
             idealHasDraft = false;
             idealDraft = null;
         };
+
         list.Show(DialogKind.Form, name ?? $"장수 {officer}", Rows(),
             caption: "계통을 골라 위명을 정하고, 결정을 누르면 적용합니다");
     }
@@ -153,6 +169,7 @@ public sealed partial class TitleMod
         var titles = lineage.Titles.OrderBy(title => title.Rank).ToArray();
         string? shown = idealHasDraft ? idealDraft : SavedIdeal(officer);
         var list = idealScene!.Create("IdealTitles");
+
         list.Closing = (accepted, index) =>
         {
             if (!accepted || index < 0 || index >= titles.Length)
@@ -160,6 +177,7 @@ public sealed partial class TitleMod
             idealHasDraft = true;
             idealDraft = titles[index].Name;
         };
+
         list.Show(DialogKind.List, lineage.Name,
             titles.Select((title, index) => new UiRow(index, title.Name,
                 title.Name == shown ? $"{title.Rank + 1}단계, 현재" : $"{title.Rank + 1}단계")).ToArray(),

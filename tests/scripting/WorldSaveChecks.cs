@@ -18,12 +18,14 @@ internal static unsafe class WorldSaveChecks
             saved.CopyTo(new Span<byte>(data, (int)bytes));
             return 0;
         }
+
         if (operation == 45) // StageWorldSaveData
         {
             writes++;
             saved = new ReadOnlySpan<byte>(data, (int)bytes).ToArray();
             return 0;
         }
+
         return (int)ConnectionStatus.InvalidApi;
     }
 
@@ -45,6 +47,7 @@ internal static unsafe class WorldSaveChecks
             Connection = new() { Capabilities = NativeCapability.GameData },
             Invoke = &Invoke
         };
+
         nint previous = Native.Enter(&api);
         try
         {
@@ -76,6 +79,7 @@ internal static unsafe class WorldSaveChecks
             int[] source = [1, 2, 3];
             firstData.Set("items", source);
             source[0] = 9;
+
             var copy = firstData.Get<int[]>("items")!;
             Check(copy[0] == 1, "저장한 뒤 원본 변경은 반영하지 않음");
             copy[0] = 8;
@@ -92,26 +96,32 @@ internal static unsafe class WorldSaveChecks
             Console.WriteLine($"다른 모드의 위명 원본 첫 조회 할당 {otherRead}바이트");
             Check(otherSource.GetProperty("245").GetProperty("Points").GetInt32() == 245,
                 "다른 모드에서 같은 저장 원본 읽기");
+
             var original = saved;
             firstData.Set("year", 216);
             Check(titleSource.Equals(firstData.GetElement("titles")), "연도만 바꾸면 위명 원본 유지");
             firstData.Set("titles", titles);
+
             var separate = saved;
             saved = original;
             int beforePair = writes;
             firstData.SetPair("year", 216, "titles", titles);
             Check(writes == beforePair + 1 && saved.AsSpan().SequenceEqual(separate),
                 "시작 연도와 위명을 한 번에 저장해도 기존 자료와 일치");
+
             var entry = firstData.GetEntry<S8.Titles.TitleMod.OfficerTitle>("titles", ushort.MaxValue)!;
             entry.Unlocked![0] = "수정";
-            Check(firstData.GetEntry<S8.Titles.TitleMod.OfficerTitle>("titles", ushort.MaxValue)?.Unlocked![0] == "해금" &&
-                firstData.GetEntry<S8.Titles.TitleMod.OfficerTitle>("titles", 501) == null, "다섯 자리 번호, 독립 사본, 누락 장수");
+            Check(firstData.GetEntry<S8.Titles.TitleMod.OfficerTitle>("titles", ushort.MaxValue)?.Unlocked![0]
+                == "해금" &&
+                firstData.GetEntry<S8.Titles.TitleMod.OfficerTitle>("titles", 501) == null,
+                "다섯 자리 번호, 독립 사본, 누락 장수");
             int titleSize = saved.Length;
             titles[245] = titles[245] with { PrivateSoldiers = 51 };
             secondData.Set("titles", titles);
             Check(saved.Length == titleSize &&
                 firstData.GetEntry<S8.Titles.TitleMod.OfficerTitle>("titles", 245)?.PrivateSoldiers == 51,
                 "다른 모드의 같은 길이 변경 반영");
+
             foreach (bool single in new[] { false, true })
             {
                 long baseline = GC.GetAllocatedBytesForCurrentThread();
@@ -125,27 +135,32 @@ internal static unsafe class WorldSaveChecks
             }
 
             saved = [];
-            Check(firstData.GetEntry<S8.Titles.TitleMod.OfficerTitle>("titles", 245) == null, "빈 저장에서 위명 초기화");
+            Check(firstData.GetEntry<S8.Titles.TitleMod.OfficerTitle>("titles", 245) == null,
+                "빈 저장에서 위명 초기화");
             Check(firstData.Get<int[]>("items") is null, "빈 저장으로 전환");
             secondData.Set("padding", new string('x', 128 * 1024));
             secondData.Set("count", 42);
             Check(firstData.Get<int>("count") == 42 && firstData.Get<int[]>("items") is null,
                 "빈 저장을 거친 후 크기가 다른 자료 읽기");
             firstData.Get<int>("count");
+
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             long before = GC.GetAllocatedBytesForCurrentThread();
             int sum = 0;
             for (int i = 0; i < 1000; ++i)
                 sum += firstData.Get<int>("count");
+
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
-            Console.WriteLine($"저장 {saved.Length}바이트 1000회 조회 합계 {sum}, 할당 {allocated}바이트, {elapsed.TotalMilliseconds:F3}밀리초");
+            Console.WriteLine(
+                $"저장 {saved.Length}바이트 1000회 조회 합계 {sum}, 할당 {allocated}바이트, {elapsed.TotalMilliseconds:F3}밀리초");
             Check(sum == 42000 && allocated < saved.Length, "같은 자료 반복 조회 시 원본 크기의 배열 재할당 방지");
         }
         finally
         {
             Native.Leave(previous);
         }
+
         return checks;
     }
 }

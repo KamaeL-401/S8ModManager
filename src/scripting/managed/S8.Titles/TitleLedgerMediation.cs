@@ -16,15 +16,22 @@ public sealed partial class TitleMod
 
     private void RegisterLedgerMediation()
     {
-        mediationMenu = AddMenu(MenuSurface.Tavern, "중재 면담", () => { mediationPending = true; World.RequestPlayerReady(); },
+        mediationMenu = AddMenu(MenuSurface.Tavern, "중재 면담", () => {
+            mediationPending = true;
+            World.RequestPlayerReady();
+        },
             templateId: 0, insertAfter: 0);
-        mediationProposalMenu = AddMenu(MenuSurface.Market, "분할 지급", () => { mediationProposalPending = true; World.RequestPlayerReady(); },
+        mediationProposalMenu = AddMenu(MenuSurface.Market, "분할 지급", () => {
+            mediationProposalPending = true;
+            World.RequestPlayerReady();
+        },
             templateId: 0, insertAfter: 0);
     }
 
     // 비단 감정을 이미 했으면 막는다(같은 분쟁을 닫는 다른 갈래, 12-09 사용자 결정).
     private bool CanMediate(LedgerCase? ledger) =>
-        ledger is { Settled: false, MediatedOn: 0, AppraisedOn: 0 } && IsCityNight() && ProtagonistCity() == ledger.City && HasDeed(DeedTag.SageDebateWon);
+        ledger is { Settled: false, MediatedOn: 0, AppraisedOn: 0 } && IsCityNight() &&
+        ProtagonistCity() == ledger.City && HasDeed(DeedTag.SageDebateWon);
 
     private bool CanProposeInstallments(LedgerCase? ledger) =>
         ledger is { Settled: false, MediatedOn: > 0 } && ledger.MediatedOn < CurrentMonthKey() && !IsCityNight() &&
@@ -34,6 +41,7 @@ public sealed partial class TitleMod
     {
         if (mediationMenu == 0)
             return;
+
         // 시험 표식에 sagewin 이 있으면 설전 승리 행적을 미리 넣는다(현자 방문은 달마다 5% 라 실게임 시험용).
         if (ConstructionProbe("sagewin") && !HasDeed(DeedTag.SageDebateWon))
             AddDeed("(시험) 현자와의 설전에서 이겼다", 0, DeedTag.SageDebateWon);
@@ -50,8 +58,10 @@ public sealed partial class TitleMod
             Guard("분할 지급", ProposeInstallments);
             return;
         }
+
         if (!mediationPending)
             return;
+
         mediationPending = false;
         Guard("중재 면담", Mediate);
     }
@@ -61,14 +71,17 @@ public sealed partial class TitleMod
         var ledger = LoadLedger();
         if (!CanMediate(ledger) || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
             return;
+
         var me = World.Officer(self.Id);
         if (me.ActionPoints < MediationCost)
         {
             World.Notify("행동력이 모자라 면담을 열 수 없습니다.");
             return;
         }
+
         if (World.AskConfirm($"상인과 짐꾼을 불러 양쪽 사정을 듣겠습니까?\n(행동력 {MediationCost})") != true)
             return;
+
         me.ActionPoints -= MediationCost;
         World.SaveData.Set(LedgerSaveKey, ledger! with { MediatedOn = CurrentMonthKey() });
         RefreshMediationMenus();
@@ -85,8 +98,10 @@ public sealed partial class TitleMod
         var ledger = LoadLedger();
         if (!CanProposeInstallments(ledger) || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
             return;
+
         var me = World.Officer(self.Id);
-        TalkLines.Show((self.Id, "한 필 값을 석 달에 나눠 갚으면 어떻겠소? 짐꾼은 일을 계속하고, 상인은 값을 다 받게 되오."),
+        TalkLines.Show((self.Id,
+            "한 필 값을 석 달에 나눠 갚으면 어떻겠소? 짐꾼은 일을 계속하고, 상인은 값을 다 받게 되오."),
             (LedgerPorter, "그만하면 갚을 수 있겠습니다요."),
             (LedgerMerchant, "……좋소. 그대의 얼굴을 보아 받아들이겠소."));
         World.SaveData.Set(LedgerSaveKey, ledger! with { Settled = true });

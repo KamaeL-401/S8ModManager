@@ -3,7 +3,8 @@ using System.Numerics;
 namespace S8.Soul;
 
 // tools/soul-eval/simulation/soul.py의 DV 순서와 코사인 유사도. 주된 꿈과 보조꿈을 3대 1로 합친다.
-internal readonly record struct Admission(int Adjustment=0,string? Reason=null,bool Incompatible=false,int Independence=0,
+internal readonly record struct Admission(int Adjustment=0,string? Reason=null,bool Incompatible=false,
+    int Independence=0,
     byte? ApplicantDream=null)
 {
     private static readonly Vector4[] Dreams=Array.ConvertAll<Vector4,Vector4>(
@@ -32,6 +33,7 @@ internal readonly record struct Admission(int Adjustment=0,string? Reason=null,b
         int dream=alignment switch { >=.65f=>1, <=-.65f=>-2, <=-.35f=>-1, _=>0 };
         int gap=Math.Abs(chief.Good-applicant.Good);
         int morals=gap switch { >=80=>-3, >=55=>-2, >=35=>-1, <=15 when Math.Abs((int)chief.Good)>=30=>1, _=>0 };
+
         int policy=bloc.Board?.Policy switch
         {
             Direction.Advance when aim.Z<-.5f => -1,
@@ -47,11 +49,13 @@ internal readonly record struct Admission(int Adjustment=0,string? Reason=null,b
         foreach (ushort member in bloc.Members)
         {
             if (member==bloc.Leader || read(member) is not { } peer) continue;
+
             float likeness=Vector4.Dot(aim,Aim(peer));
             int distance=Math.Abs(peer.Good-applicant.Good);
             if (distance>=60 || likeness<=-.65f) consensus--;
             else if (distance<=25 && likeness>=.65f) consensus++;
         }
+
         int group=consensus switch { >=2=>1, <=-2=>-1, _=>0 };
         int score=morals+dream+policy+group;
         string? reason=score>=0 ? null :
@@ -59,7 +63,9 @@ internal readonly record struct Admission(int Adjustment=0,string? Reason=null,b
             dream<0 ? "수장과 이루려는 꿈이 달라 합류가 거절됐습니다." :
             policy<0 ? "일파의 정책과 뜻이 맞지 않아 합류가 거절됐습니다." :
             "동료들의 뜻과 맞지 않아 합류가 거절됐습니다.";
-        return new(Math.Clamp(score,-4,2),reason,Independence:Reluctance(applicant.Dream),ApplicantDream:applicant.Dream);
+
+        return new(Math.Clamp(score,-4,2),reason,Independence:Reluctance(applicant.Dream),
+            ApplicantDream:applicant.Dream);
     }
 
     internal string? Objection(int bond) =>

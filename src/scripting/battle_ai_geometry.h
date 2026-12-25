@@ -36,10 +36,12 @@ struct AiBattleTiles {
   std::byte *read(int index, AiBattlePoint &point) const {
     if (index < 0 || index >= count)
       return nullptr;
+
     std::byte *record;
     std::memcpy(&record, tile(index), sizeof(record));
     if (record != records + index * 12)
       return nullptr;
+
     std::memcpy(&point, record, sizeof(point));
     return find(point) == index ? record : nullptr;
   }
@@ -98,13 +100,16 @@ int ai_battle_front_step(int count, int start, int target, Cost cost, Distance d
     return -1;
   if (cost(target) > 0)
     return target;
+
   int best = -1, remaining = distance(start), best_cost = 0;
   if (remaining == INT32_MAX)
     return -1;
+
   for (int i = 0; i < count; ++i) {
     const int spent = cost(i);
     if (spent <= 0)
       continue;
+
     const int steps = distance(i);
     if (steps < remaining || (steps == remaining && spent < best_cost)) {
       best = i;
@@ -112,6 +117,7 @@ int ai_battle_front_step(int count, int start, int target, Cost cost, Distance d
       best_cost = spent;
     }
   }
+
   return best;
 }
 
@@ -120,6 +126,7 @@ struct AiBattleGeometry {
   struct Cell { AiBattlePoint point; std::array<int, 6> neighbors; };
   AiBattleTiles source;
   std::vector<Cell> cells;
+
   int find(AiBattlePoint point) const { return source.find(point); }
 
   bool connect(AiBattleTiles table) {
@@ -127,6 +134,7 @@ struct AiBattleGeometry {
     cells.clear();
     if (!table.valid())
       return false;
+
     cells.resize(table.count);
     for (int i = 0; i < table.count; ++i) {
       if (!table.read(i, cells[i].point)) {
@@ -134,8 +142,10 @@ struct AiBattleGeometry {
         return false;
       }
     }
+
     source = table;
     constexpr std::array<AiBattlePoint, 6> directions{{{1, 0}, {1, -1}, {0, -1}, {-1, 0}, {-1, 1}, {0, 1}}};
+
     for (auto &cell : cells) {
       const int axial_y = cell.point.y - (cell.point.x + 1) / 2;
       for (std::size_t direction = 0; direction < directions.size(); ++direction) {
@@ -144,6 +154,7 @@ struct AiBattleGeometry {
         cell.neighbors[direction] = find({x, y});
       }
     }
+
     return true;
   }
 };

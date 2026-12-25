@@ -74,15 +74,18 @@ BOOL WINAPI shell_execute_ex(SHELLEXECUTEINFOW *info) {
 void hook_launch() {
     if (hooks::initialize_hooks() != 0)
         return;
+
     const auto attach = [](const char *name, void *detour, hooks::Hook &slot) {
         // The launcher imports shell32 itself; no loading inside DllMain.
         HMODULE shell = GetModuleHandleW(L"shell32.dll");
         void *target = shell ? reinterpret_cast<void *>(GetProcAddress(shell, name)) : nullptr;
         if (!target)
             return;
+
         if (auto hook = hooks::create_hook(target, detour); hook && hooks::enable_hook(*hook) == 0)
             slot = *hook;
     };
+
     attach("ShellExecuteW", reinterpret_cast<void *>(&shell_execute), shell_execute_hook);
     attach("ShellExecuteExW", reinterpret_cast<void *>(&shell_execute_ex), shell_execute_ex_hook);
 }
@@ -91,26 +94,33 @@ bool game_running(const fs::path &game) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE)
         return game.empty();
+
     bool running = false;
     PROCESSENTRY32W entry{sizeof(entry)};
+
     for (BOOL more = Process32FirstW(snapshot, &entry); more && !running; more = Process32NextW(snapshot, &entry)) {
         if (_wcsicmp(entry.szExeFile, L"SAN8RPK.exe") != 0 && _wcsicmp(entry.szExeFile, L"SAN8R.exe") != 0)
             continue;
+
         if (game.empty()) { // All installations share SAVE_DATA.
             running = true;
             break;
         }
+
         HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
         if (!process)
             continue;
+
         wchar_t path[MAX_PATH]{};
         DWORD size = MAX_PATH;
         if (QueryFullProcessImageNameW(process, 0, path, &size)) {
             std::error_code error;
             running = fs::equivalent(fs::path(path).parent_path(), game, error);
         }
+
         CloseHandle(process);
     }
+
     CloseHandle(snapshot);
     return running;
 }
@@ -120,8 +130,10 @@ bool game_running(const fs::path &game) {
 std::wstring release_url() {
     wchar_t value[1024]{};
     const DWORD size = GetEnvironmentVariableW(L"S8_UPDATER_RELEASE_URL", value, static_cast<DWORD>(std::size(value)));
-    if (size && size < std::size(value) && std::wstring_view(value).starts_with(L"https://api.github.com/repos/KamaeL-401/"))
+    if (size && size < std::size(value) &&
+        std::wstring_view(value).starts_with(L"https://api.github.com/repos/KamaeL-401/"))
         return value;
+
     return latest_release;
 }
 
@@ -133,11 +145,13 @@ std::optional<Manifest> fetch_signed_release(const std::wstring &url, ReleaseAss
         log(L"릴리스 확인 실패: " + body.error());
         return std::nullopt;
     }
+
     auto parsed = parse_release(*body);
     if (!parsed) {
         log(parsed.error());
         return std::nullopt;
     }
+
     release = std::move(*parsed);
     auto manifest_bytes = http_get(release.manifest_url, small_limit);
     auto signature = http_get(release.signature_url, 1024);
@@ -145,15 +159,18 @@ std::optional<Manifest> fetch_signed_release(const std::wstring &url, ReleaseAss
         log(L"목록 파일을 받지 못했습니다: " + release.tag);
         return std::nullopt;
     }
+
     if (!verify_signature(*manifest_bytes, *signature)) {
         log(L"서명이 맞지 않아 릴리스를 버립니다: " + release.tag);
         return std::nullopt;
     }
+
     auto manifest = parse_manifest(*manifest_bytes);
     if (!manifest) {
         log(manifest.error());
         return std::nullopt;
     }
+
     return std::move(*manifest);
 }
 
@@ -173,6 +190,7 @@ bool restart_launcher() {
     const auto folder = fs::path(exe).parent_path();
     std::wstring command = L"cmd.exe /d /c ping -n 3 127.0.0.1 >nul & start \"\" /d \"" + folder.wstring() + L"\" \"" +
                            exe + L"\"";
+
     // The reopened launcher inherits this and never restarts again, even if the manager offer keeps coming back.
     SetEnvironmentVariableW(restarted_variable, L"1");
     STARTUPINFOW startup{sizeof(startup)};
@@ -180,6 +198,7 @@ bool restart_launcher() {
     if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, folder.c_str(),
                         &startup, &process))
         return false;
+
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
     return true;
@@ -195,16 +214,21 @@ std::wstring download_and_apply(const fs::path &game, const ReleaseAssets &relea
     std::error_code error;
     fs::create_directories(folder, error);
     applying = true;
+
     std::wstring result = L"적용했습니다. 게임을 시작하면 새 판으로 실행됩니다.";
     std::size_t done = 0;
+
     for (const auto &offer : offers) {
-        const auto asset = std::ranges::find(release.assets, offer.mod.asset, &std::pair<std::string, std::wstring>::first);
+        const auto asset =
+            std::ranges::find(release.assets, offer.mod.asset, &std::pair<std::string, std::wstring>::first);
         if (asset == release.assets.end()) {
             result = L"릴리스에 " + offer.mod.name + L" 압축이 없습니다.";
             break;
         }
+
         const auto file = folder / fs::path(std::u8string(offer.mod.asset.begin(), offer.mod.asset.end())).filename();
-        auto downloaded = http_download(asset->second, file, offer.mod.size, [&](std::uint64_t done, std::uint64_t total) {
+        auto downloaded =
+            http_download(asset->second, file, offer.mod.size, [&](std::uint64_t done, std::uint64_t total) {
             window.set(percent_text(offer, done, total), total ? static_cast<int>(done * 100 / total) : 0);
             return !window.cancelled();
         });
@@ -212,19 +236,23 @@ std::wstring download_and_apply(const fs::path &game, const ReleaseAssets &relea
             result = downloaded.error();
             break;
         }
+
         window.set(offer.mod.name + L" 확인 중…", 100);
         if (auto hash = sha256_file(file); !hash || *hash != offer.mod.sha256) {
             result = offer.mod.name + L" 압축이 목록과 다릅니다. 받지 않았습니다.";
             break;
         }
+
         window.set(offer.mod.name + L" 적용 중…", 100);
         if (auto applied = apply_archive(game, offer, file); !applied) {
             result = applied.error() + L"\n카페 글에서 받아 주십시오.";
             break;
         }
+
         fs::remove(file, error);
         ++done;
     }
+
     if (restart && done == offers.size()) {
         window.set(L"모드매니저를 새로 깔았습니다. 실행 창을 다시 엽니다…", 100);
         log(L"모드매니저를 먼저 깔았습니다. 실행 창을 다시 열어 남은 모드를 받습니다.");
@@ -232,9 +260,11 @@ std::wstring download_and_apply(const fs::path &game, const ReleaseAssets &relea
             ExitProcess(0);
         result = L"모드매니저를 새로 깔았습니다. 실행 창을 닫고 다시 열면 남은 모드를 받습니다.";
     }
+
     applying = false;
     log(result);
     window.finish(result);
+
     return result;
 }
 
@@ -246,21 +276,26 @@ void run() {
         log(L"개발자 모드라 업데이트를 확인하지 않습니다.");
         return;
     }
+
     auto state = read_state(game);
     if (!state.enabled)
         return;
+
     ReleaseAssets release;
     const auto manifest = fetch_latest(release);
     if (!manifest)
         return;
+
     const auto offers = choose_offers(*manifest, read_installed(game, *manifest), state.skipped);
     log(L"릴리스 " + release.tag + L": 새 판 " + std::to_wstring(offers.size()) + L"개");
     if (offers.empty())
         return;
+
     if (game_running(game)) {
         log(L"게임이 이미 실행 중이라 이번에는 받지 않습니다.");
         return;
     }
+
     // 매니저 새 판이 다른 모드와 함께 오면 매니저만 먼저 깔고 실행 창을 다시 연다. 남은 모드는 새 업데이터가
     // 자기 규칙(새로 생긴 요구 모드 등)으로 다시 고른다.
     const auto manager = std::ranges::find(offers, std::string("s8.manager"),
@@ -269,6 +304,7 @@ void run() {
         download_and_apply(game, release, {*manager}, true);
         return;
     }
+
     // 자동 업데이트가 켜져 있으면 묻지 않고 받는다(2026-11-29 사용자 결정). 진행 창은 그대로 띄운다.
     download_and_apply(game, release, offers);
 }
@@ -282,6 +318,7 @@ DWORD WINAPI worker(void *) {
         log(L"업데이트 중 예외: " + std::wstring(what.begin(), what.end()));
         applying = false;
     }
+
     auto_applying = false;
     auto_update_finished();
     return 0;
@@ -299,6 +336,7 @@ std::optional<Manifest> fetch_latest(ReleaseAssets &release) {
             return std::nullopt;
         }
     }
+
     return manifest;
 }
 
@@ -327,11 +365,14 @@ void log(const std::wstring &line) {
     std::lock_guard guard(log_lock);
     if (log_file.empty())
         return;
-    const int size = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
+
+    const int size =
+        WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
     std::string text(static_cast<std::size_t>(size), '\0');
     WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), text.data(), size, nullptr, nullptr);
     SYSTEMTIME now{};
     GetLocalTime(&now);
+
     char stamp[32]{};
     std::snprintf(stamp, sizeof(stamp), "%04d-%02d-%02d %02d:%02d:%02d ", now.wYear, now.wMonth, now.wDay, now.wHour,
                   now.wMinute, now.wSecond);
@@ -343,15 +384,18 @@ void log(const std::wstring &line) {
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
+
     DisableThreadLibraryCalls(module);
     // Only inside the launcher: the game and the tools do not load xinput1_3, but stay safe if one does.
     wchar_t path[MAX_PATH]{};
     GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (_wcsicmp(std::filesystem::path(path).filename().c_str(), L"S8R_Launcher.exe") != 0)
         return TRUE;
+
     s8::updater::hook_launch();
     s8::updater::start_launcher_button();
     if (HANDLE thread = CreateThread(nullptr, 0, s8::updater::worker, nullptr, 0, nullptr))
         CloseHandle(thread);
+
     return TRUE;
 }

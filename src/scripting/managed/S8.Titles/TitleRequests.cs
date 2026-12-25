@@ -36,7 +36,8 @@ public sealed partial class TitleMod
     {
         if (!GameFiles.IsReplaced(StoryMessagesFile))
             System.Diagnostics.Trace.WriteLine("[풍운] GameMsg.bin 이 바뀌지 않아 위명 의뢰를 등록하지 않습니다.");
-        else if (!TavernRequests.Register(TitleRequestTable, TitleRequestOffers, TitleRequestDialogBase, TitleRequestHost, TitleRequestCost))
+        else if (!TavernRequests.Register(TitleRequestTable, TitleRequestOffers, TitleRequestDialogBase,
+            TitleRequestHost, TitleRequestCost))
             System.Diagnostics.Trace.WriteLine("[풍운] 위명 의뢰를 등록하지 못했습니다.");
         else
             titleRequestsRegistered = true;
@@ -59,7 +60,8 @@ public sealed partial class TitleMod
         {
             // 매니저 0.0.2 는 이 호출을 모른다. 그때는 매니저가 스스로 고른 목록을 그대로 쓴다.
             titleRequestsRegistered = false;
-            System.Diagnostics.Trace.WriteLine($"[풍운] 주점 의뢰 목록을 정하지 못해 매니저 고르기를 씁니다: {error.Message}");
+            System.Diagnostics.Trace.WriteLine(
+                $"[풍운] 주점 의뢰 목록을 정하지 못해 매니저 고르기를 씁니다: {error.Message}");
         }
     }
 
@@ -82,10 +84,12 @@ public sealed partial class TitleMod
     {
         var hard = HardRequests.Contains(mission);
         int gold = hard ? 500 : 300;
+
         // 주점 증축: 주인공 소속 도시의 금전 보수 가산.
         if (World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId is { } city &&
             LoadConstruction().TryGetValue(city, out var slots))
-            gold += gold * Construction.CityBoosts(slots, FacilityTable()).GetValueOrDefault(FacilityBoost.TavernReward) / 100;
+            gold += gold * Construction.CityBoosts(slots, FacilityTable())
+            .GetValueOrDefault(FacilityBoost.TavernReward) / 100;
         World.GetPlayer().Resources.AddMoney(gold);
         return new FameStory($"request.{mission}", hard ? 6 : 4);
     }

@@ -29,6 +29,7 @@ public sealed partial class TitleMod
         var settled = Wounded.Settle(state, CityForce);
         if (!ReferenceEquals(settled, state))
             World.SaveData.Set(WoundedKey, settled);
+
         return settled;
     }
 
@@ -39,6 +40,7 @@ public sealed partial class TitleMod
         int count = Wounded.From(unit.Deployed, unit.Survivors);
         if (count <= 0)
             return;
+
         World.SaveData.Set(WoundedKey, Wounded.Add(LoadWounded(), unit.City, count));
         ProbeSchemeBattle($"부상병: 도시 {unit.City} 출진 {unit.Deployed} 생존 {unit.Survivors} 부상 {count}");
     }
@@ -52,9 +54,11 @@ public sealed partial class TitleMod
         var active = activeEffects;
         int month = SchemeMonth();
         var poisoned = new HashSet<byte>();
-        ProbeSchemeBattle($"달 {month} 효과 {string.Join(" ", active.Select(e => $"{e.Scheme}:{e.Force}>{e.Target}~{e.Until}"))}");
+        ProbeSchemeBattle(
+            $"달 {month} 효과 {string.Join(" ", active.Select(e => $"{e.Scheme}:{e.Force}>{e.Target}~{e.Until}"))}");
         ReturnWounded(Wounded.Recover(LoadWounded(), CityForce, force =>
-            SchemeEffects.IsUnder(active, SchemeEffects.Poison, force, month) && (poisoned.Add(force) || true)), toTroops: false);
+            SchemeEffects.IsUnder(active, SchemeEffects.Poison, force, month) && (poisoned.Add(force) || true)),
+            toTroops: false);
         if (poisoned.Count > 0)
             ProbeSchemeBattle($"독천: 세력 {string.Join(",", poisoned)}의 부상병이 낫지 못하고 죽음");
     }
@@ -72,9 +76,12 @@ public sealed partial class TitleMod
             else
                 World.City(city).Conscripts += count;
         }
+
         if (result.Recovered.Count > 0)
             ProbeSchemeBattle($"부상병 {(toTroops ? "병력 복귀" : "병역인구 편입")}: " +
-                string.Join(", ", result.Recovered.Select(pair => $"{pair.Key}:{pair.Value}→{(toTroops ? World.City(pair.Key).Troops : World.City(pair.Key).Conscripts)}")));
+                string.Join(", ",
+                    result.Recovered.Select(pair =>
+                        $"{pair.Key}:{pair.Value}→{(toTroops ? World.City(pair.Key).Troops : World.City(pair.Key).Conscripts)}")));
         return result.Recovered.Values.Sum();
     }
 }

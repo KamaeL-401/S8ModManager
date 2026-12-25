@@ -58,6 +58,7 @@ namespace {
     const bool clear = operation == Operation::SetChronicleEvent && !bytes;
     if (calling_mod && clear && owner.empty())
       return 0;
+
     // Rearm can precede Set immediately after a save loads. It queues a native
     // change, so it must acquire the same ownership as registration.
     const bool claim = calling_mod && owner.empty() && !clear && operation != Operation::ReadChronicleEventDone;
@@ -66,6 +67,7 @@ namespace {
     const auto status = current->invoke(operation, slot, argument, data, bytes);
     if ((claim && status != 0) || (clear && status == 0))
       owner.clear();
+
     return status;
   }
 
@@ -85,6 +87,7 @@ namespace {
                              std::uint32_t bytes) {
     if (kind > 1)
       return -1;
+
     std::lock_guard lock(effect_share.mutex);
     if (operation == Operation::SetEffectShare) {
       if (argument <= 0 || (bytes && !data))
@@ -95,14 +98,17 @@ namespace {
         effect_share.blobs.erase({kind, argument});
       return static_cast<std::int64_t>(++effect_share.revision);
     }
+
     if (argument == 0)
       return static_cast<std::int64_t>(effect_share.revision);
+
     std::string joined;
     for (const auto &[key, blob] : effect_share.blobs)
       if (key.first == kind)
         joined += blob;
     if (data && joined.size() <= bytes)
       std::memcpy(data, joined.data(), joined.size());
+
     return static_cast<std::int64_t>(joined.size());
   }
 
@@ -123,10 +129,12 @@ namespace {
       const std::int32_t id = next.fetch_add(1, std::memory_order_relaxed) + 1;
       return id > 0 ? id : -1;
     }
+
     if (operation == Operation::ReadModList)
       return read_mod_list(data, bytes);
     if (operation == Operation::SetModEnabled)
       return set_mod_enabled(argument, data, bytes);
+
     if ((operation >= Operation::GetPersonality && operation <= Operation::WriteMemory) ||
         operation == Operation::GetGemCategory) {
       const auto session = current->invoke(Operation::GetSession, 0, 0, nullptr, 0);
@@ -217,6 +225,7 @@ namespace {
                   L"삼국지8 리메이크 모드 매니저", MB_YESNO | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
               if (answer == IDYES)
                 ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
+
               return 0;
             },
             nullptr, 0, nullptr))
@@ -234,10 +243,12 @@ namespace {
     NearHeapHold() {
       constexpr std::uintptr_t span = 16ull << 30, granularity = 0x10000;
       const auto base = reinterpret_cast<std::uintptr_t>(GetProcessHeap());
+
       for (std::uintptr_t address = base; address < base + span;) {
         MEMORY_BASIC_INFORMATION info{};
         if (!VirtualQuery(reinterpret_cast<void *>(address), &info, sizeof(info)))
           break;
+
         const auto next = reinterpret_cast<std::uintptr_t>(info.BaseAddress) + info.RegionSize;
         const auto start = (address + granularity - 1) & ~(granularity - 1);
         const auto stop = std::min(next, base + span) & ~(granularity - 1);
@@ -247,10 +258,12 @@ namespace {
         address = next;
       }
     }
+
     ~NearHeapHold() {
       for (void *held : held_)
         VirtualFree(held, 0, MEM_RELEASE);
     }
+
     NearHeapHold(const NearHeapHold &) = delete;
     NearHeapHold &operator=(const NearHeapHold &) = delete;
 
@@ -265,6 +278,7 @@ namespace {
                        reinterpret_cast<LPCWSTR>(&module_directory), &self);
     if (!GetModuleFileNameW(self, image, 32768))
       return {};
+
     return std::filesystem::path(image).parent_path();
   }
 
@@ -273,7 +287,8 @@ namespace {
     std::size_t capacity = std::size(fxr_path);
 
     if (const int found = get_hostfxr_path(fxr_path, &capacity, nullptr); found != 0) {
-      log(L"닷넷 호스트: 닷넷 런타임을 찾지 못했습니다(" + hex_code(found) + L"). .NET 10 Desktop Runtime (Windows x64)을 설치하세요.");
+      log(L"닷넷 호스트: 닷넷 런타임을 찾지 못했습니다(" + hex_code(found)
+          + L"). .NET 10 Desktop Runtime (Windows x64)을 설치하세요.");
       tell_dotnet_missing();
       return false;
     }
@@ -282,7 +297,8 @@ namespace {
         LoadLibraryExW(fxr_path, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 
     if (!fxr) {
-      log(std::wstring(L"닷넷 호스트: ") + fxr_path + L" 를 불러오지 못했습니다(오류 " + std::to_wstring(GetLastError()) + L").");
+      log(std::wstring(L"닷넷 호스트: ") + fxr_path + L" 를 불러오지 못했습니다(오류 "
+          + std::to_wstring(GetLastError()) + L").");
       return false;
     }
 
@@ -312,7 +328,8 @@ namespace {
     if (result < 0 || !context) {
       // 0x80008096: the framework (Microsoft.NETCore.App 10) is not installed; others are listed
       // in the .NET host error codes.
-      log(L"닷넷 호스트: 런타임을 시작하지 못했습니다(" + hex_code(result) + L"). .NET 10 Desktop Runtime (Windows x64) 설치 상태를 확인하세요.");
+      log(L"닷넷 호스트: 런타임을 시작하지 못했습니다(" + hex_code(result)
+          + L"). .NET 10 Desktop Runtime (Windows x64) 설치 상태를 확인하세요.");
       tell_dotnet_missing();
       return false;
     }
@@ -362,6 +379,7 @@ namespace {
       else
         log(path.wstring() + L": " + manifest.error());
     }
+
     return manifests;
   }
 
@@ -389,6 +407,7 @@ namespace {
       FreeLibrary(library);
       return false;
     }
+
     return true;
   }
 
@@ -429,10 +448,12 @@ namespace {
       std::ostringstream content;
       content << file.rdbuf();
       auto parsed = parse_mod_state(content.str());
+
       if (!parsed) {
         log(path.wstring() + L": " + parsed.error() + L" 파일을 고칠 때까지 모드를 하나도 적재하지 않습니다.");
         return blocked_mod_state(found);
       }
+
       state = std::move(*parsed);
     }
 
@@ -449,6 +470,7 @@ namespace {
   bool save_state(const std::filesystem::path &path, const ModState &state) {
     std::error_code error;
     const auto temporary = path.wstring() + L".tmp";
+
     {
       // A short write (full disk) must not replace the good file with a partial one.
       std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
@@ -460,6 +482,7 @@ namespace {
         return false;
       }
     }
+
     std::filesystem::rename(temporary, path, error);
     if (error)
       log(path.wstring() + L": 상태 파일을 저장하지 못했습니다.");
@@ -483,6 +506,7 @@ namespace {
     std::ranges::replace(text, L'\t', L' ');
     std::ranges::replace(text, L'\n', L' ');
     std::ranges::replace(text, L'\r', L' ');
+
     return text;
   }
 
@@ -497,22 +521,27 @@ namespace {
     wchar_t executable[MAX_PATH]{};
     if (!GetModuleFileNameW(nullptr, executable, MAX_PATH))
       return {};
+
     const auto directory = std::filesystem::path(executable).parent_path();
     std::wstring lines;
+
     struct External {
       const wchar_t *id, *file, *name;
     };
+
     for (const auto &[id, file, name] : {External{L"external.hid", L"hid.dll", L"종합 치트 모드"},
                                          External{L"external.version", L"version.dll", L"종합편집기 모드"}}) {
       const auto path = directory / file;
       std::error_code error;
       if (!std::filesystem::is_regular_file(path, error))
         continue;
+
       // By full path: the system DLL of the same name is often loaded as well.
       const bool running = GetModuleHandleW(path.c_str()) != nullptr;
       lines += std::wstring(id) + L"\t" + name + L"\t-\texternal\t1\t" + (running ? L"loaded" : L"skipped") + L"\t" +
                (running ? L"" : L"게임이 불러오지 않았습니다.") + L"\t0\t\t\t\t\n";
     }
+
     // The 8리 scenario generator's DLL borrows one of these names and marks itself
     // with "S8R-USERTAB-DLL v<version> / ..." inside the file.
     // Reading these whole costs tens of milliseconds, and the list is rebuilt on every menu refresh
@@ -522,32 +551,39 @@ namespace {
       std::filesystem::file_time_type written{};
       std::optional<std::string> version;
     };
+
     static std::map<std::filesystem::path, Scanned> scanned;
-    for (const auto *file : {L"d3dcompiler_47.dll", L"dinput8.dll", L"xinput1_4.dll", L"XAudio2_8.dll", L"version.dll"}) {
+    for (const auto *file : {L"d3dcompiler_47.dll", L"dinput8.dll", L"xinput1_4.dll", L"XAudio2_8.dll",
+        L"version.dll"}) {
       const auto path = directory / file;
       std::error_code error;
       const auto size = std::filesystem::file_size(path, error);
       if (error)
         continue;
+
       const auto written = std::filesystem::last_write_time(path, error);
       auto &entry = scanned[path];
       if (error || entry.size != size || entry.written != written) {
         std::ifstream stream(path, std::ios::binary);
         if (!stream)
           continue;
+
         const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
         // Assembled at run time: the generator treats any file holding this text as its own
         // DLL and deletes it, so the manager's xinput1_4.dll must not contain it whole.
         const std::string marker = std::string("S8R-") + "USERTAB-" + "DLL v";
         const auto at = bytes.find(marker);
         entry = {size, written, std::nullopt};
+
         if (at != std::string::npos) {
           const auto start = at + marker.size();
           entry.version = bytes.substr(start, bytes.find_first_not_of("0123456789.", start) - start);
         }
       }
+
       if (!entry.version)
         continue;
+
       const auto &version = *entry.version;
       const bool running = GetModuleHandleW(path.c_str()) != nullptr;
       lines += std::wstring(L"external.s8r-usertab\t8리 유저 시나리오 DLL (") + file + L")\t" +
@@ -555,12 +591,14 @@ namespace {
                (running ? L"loaded" : L"skipped") + L"\t" + (running ? L"" : L"게임이 불러오지 않았습니다.") +
                L"\t0\t\t\t\t\n";
     }
+
     return lines;
   }
 
   std::int64_t read_mod_list(void *data, std::uint32_t bytes) {
     std::wstring text = std::to_wstring(api_version) + L"\t" + hex(game_connection().game_build) + L"\n";
     text += external_mods();
+
     for (const auto &item : host.listing) {
       const auto &mod = item.manifest;
       std::wstring dependencies, conflicts;
@@ -578,6 +616,7 @@ namespace {
               hex(mod.game_build) + L"\t" + dependencies + L"\t" + conflicts + L"\t" +
               field(mod.author) + L"\n";
     }
+
     // The caller learns the length first and retries with room for all of it.
     if (data && bytes >= text.size() * sizeof(wchar_t))
       std::memcpy(data, text.data(), text.size() * sizeof(wchar_t));
@@ -587,6 +626,7 @@ namespace {
   std::int64_t set_mod_enabled(std::int64_t argument, const void *data, std::uint32_t bytes) {
     if (!data || bytes == 0 || bytes > 256 || bytes % sizeof(wchar_t) != 0 || (argument != 0 && argument != 1))
       return -1;
+
     const std::wstring wide(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t));
     const auto narrow = std::filesystem::path(wide).u8string();
     const std::string id(narrow.begin(), narrow.end());
@@ -595,17 +635,21 @@ namespace {
 
     ModState state;
     const auto path = state_path();
+
     {
       std::ifstream file(path, std::ios::binary);
       std::ostringstream content;
       content << file.rdbuf();
       auto parsed = parse_mod_state(content.str());
+
       if (!parsed) {
         log(path.wstring() + L": " + parsed.error() + L" 고쳐 쓰지 않습니다.");
         return -1;
       }
+
       state = std::move(*parsed);
     }
+
     const auto entry = std::ranges::find(state.mods, id, &ModStateEntry::id);
     if (entry == state.mods.end())
       state.mods.push_back({id, argument == 1});
@@ -613,6 +657,7 @@ namespace {
       entry->enabled = argument == 1;
     if (!save_state(path, state))
       return -1;
+
     for (auto &item : host.listing)
       if (item.manifest.id == id)
         item.enabled = argument == 1;
@@ -629,6 +674,7 @@ namespace {
   bool unload(LoadedMod &mod, const EngineApi *api) {
     if (!mod.manifest.native_entries.empty() || (mod.aot ? !mod.aot_unload : mod.handle < 0))
       return false;
+
     auto aot_api = *api;
     if (mod.manifest.api != 0)
       aot_api.version = mod.manifest.api;
@@ -641,6 +687,7 @@ namespace {
       if (chronicle_owners[slot] == mod.manifest.id)
         invoke_chronicle(Operation::SetChronicleEvent, slot, 0, nullptr, 0);
     calling_mod = caller;
+
     return true;
   }
 
@@ -652,6 +699,7 @@ namespace {
       const auto entry = std::ranges::find(state.mods, id, &ModStateEntry::id);
       return entry == state.mods.end() || entry->enabled;
     };
+
     const auto selected = [&](const ModManifest &manifest) {
       return std::ranges::any_of(selection.active, [&](const auto &other) { return same_mod(manifest, other); });
     };
@@ -669,6 +717,7 @@ namespace {
                              ? L"네이티브 모드는 내릴 수 없어 다음 실행부터 빠집니다."
                              : L"이 AOT 모드는 내릴 수 없어 다음 실행부터 빠집니다.";
       }
+
       host.listing.push_back(std::move(listing));
     }
 
@@ -676,6 +725,7 @@ namespace {
     // Dependencies come first in the selection, so a failure here reaches every
     // dependent below it, and through them their own dependents.
     std::vector<std::string> failed;
+
     for (auto &manifest : selection.active) {
       ModListing listing{manifest, true};
       if (manifest.runtime == ModRuntime::Data) { // nothing to load; its files are already in place
@@ -683,7 +733,10 @@ namespace {
         host.listing.push_back(std::move(listing));
         continue;
       }
-      const auto kept = std::ranges::find_if(host.mods, [&](const LoadedMod &mod) { return same_mod(mod.manifest, manifest); });
+
+      const auto kept = std::ranges::find_if(host.mods, [&](const LoadedMod &mod) {
+        return same_mod(mod.manifest, manifest);
+      });
       if (kept != host.mods.end()) {
         kept->active = true;
         kept->manifest = manifest;
@@ -701,6 +754,7 @@ namespace {
                             : mod.manifest.runtime == ModRuntime::Aot  ? load_aot(mod)
                                                                        : load_jit(mod);
         calling_mod = caller;
+
         if (loaded) {
           ordered.push_back(std::move(mod));
         } else {
@@ -712,8 +766,10 @@ namespace {
                                : L"모드를 불러오지 못했습니다.";
         }
       }
+
       host.listing.push_back(std::move(listing));
     }
+
     // Stopped mods (and AOT mods that could not stop) keep their slots after the selection.
     for (auto &mod : host.mods)
       if (!selected(mod.manifest)) {
@@ -723,6 +779,7 @@ namespace {
           unload(mod, api);
         ordered.push_back(std::move(mod));
       }
+
     host.mods = std::move(ordered);
   }
 
@@ -732,11 +789,13 @@ namespace {
     std::ifstream file(path, std::ios::binary);
     std::ostringstream content;
     content << file.rdbuf();
+
     auto state = parse_mod_state(content.str());
     if (!state) {
       log(path.wstring() + L": " + state.error() + L" 모드 구성을 바꾸지 않습니다.");
       return;
     }
+
     apply_selection(*state, api);
     host.changed = true;
   }
@@ -754,7 +813,8 @@ namespace {
 // to every active mod. The first failing status is reported,
 // but one mod's failure does not stop delivery to the others.
 // Exported only so the smoke test can check the rejection paths outside the game.
-extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::EngineApi *api, s8::scripting::Event event, int page,
+extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::EngineApi *api,
+    s8::scripting::Event event, int page,
                                 int action) {
   using namespace s8::scripting;
 
@@ -799,11 +859,13 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
   const std::string chronicle_owner = chronicle_run && static_cast<unsigned>(page) < chronicle_owners.size()
                                           ? chronicle_owners[page] : std::string{};
   ++host.walking;
+
   for (const auto &mod : host.mods) {
     if (!mod.active || mod.manifest.runtime == ModRuntime::Native) // no S8 API, receives no events
       continue;
     if (chronicle_run && (chronicle_owner.empty() || mod.manifest.id != chronicle_owner))
       continue;
+
     const auto *caller = std::exchange(calling_mod, &mod.manifest.id);
     auto aot_api = facade;
     if (mod.manifest.api != 0)

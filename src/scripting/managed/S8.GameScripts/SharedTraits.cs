@@ -17,11 +17,13 @@ internal sealed unsafe class SharedTraits
     private readonly Dictionary<int, string> ids = new();
     private string? registered;
     private readonly HashSet<int> appended = [];
+
     internal List<(ushort Type, string Name)> NativeEffects { get; } = [];
     public readonly string Path;
     public readonly int Limit;
     internal readonly Dictionary<int,int> Display = [];
     internal Func<PersonalityEffect,string> DescribeEffect = null!;
+
     internal bool ExtrasEnabled => Display.GetValueOrDefault(-1,1) != 0;
     internal bool Active(int id) => Enabled || ExtrasEnabled || TraitConfiguration.Official(id);
     public readonly string? ExtraPath;
@@ -36,6 +38,7 @@ internal sealed unsafe class SharedTraits
         Path = System.IO.Path.Combine(context.ModDirectory, TraitConfiguration.FileName);
         Limit = TraitCatalog.Count;
         mapping = System.IO.Path.Combine(context.GameDirectory, "S8RPK_lua_effect_ids.json");
+
         string dll = System.IO.Path.Combine(context.GameDirectory, "hid.dll");
         if (!OperatingSystem.IsWindows() || !File.Exists(dll) || (module = GetModuleHandleW(dll)) == 0)
         {
@@ -47,9 +50,11 @@ internal sealed unsafe class SharedTraits
                         int.TryParse(fields[1],out int value) && value >= 0 && value <= (key < 0 ? 1 : 5))
                         Display[key] = value;
                 }
+
             Log.Write("독립 기재 사용");
             return;
         }
+
         using var stream = File.OpenRead(dll);
         switch (Convert.ToHexString(SHA256.HashData(stream)))
         {
@@ -67,14 +72,17 @@ internal sealed unsafe class SharedTraits
                 Log.Write("미지원 통합치트 버전, 효과 표 등록 생략");
                 string extra = System.IO.Path.Combine(context.GameDirectory, "S8RPK_traits_extra.json");
                 if (File.Exists(extra)) ExtraPath = extra;
-                else if (!File.Exists(System.IO.Path.Combine(context.GameDirectory, "S8RPK_traits_default.json"))) return;
+                else if (!File.Exists(System.IO.Path.Combine(context.GameDirectory,
+                    "S8RPK_traits_default.json"))) return;
                 break;
         }
+
         Path = System.IO.Path.Combine(context.GameDirectory, "S8RPK_traits_default.json");
         Enabled = true;
         Limit = 202;
         numbers.Add("s8.lua-effect.natural-recovery", 30001);
         numbers.Add("s8.lua-effect.attack-up", 30002);
+
         if (File.Exists(mapping))
             foreach (var (key, value) in JsonNode.Parse(File.ReadAllText(mapping))!.AsObject())
             {
@@ -84,14 +92,17 @@ internal sealed unsafe class SharedTraits
                     Log.Write($"잘못된 효과 번호 {key} {number}");
                     throw new InvalidDataException("잘못된 루아 효과 번호입니다.");
                 }
+
                 numbers[key] = number;
             }
+
         foreach (var (key, number) in numbers)
             if (!ids.TryAdd(number, key))
             {
                 Log.Write($"효과 번호 중복 {number} {ids[number]} / {key}");
                 throw new InvalidDataException($"루아 효과 번호 중복 {number}");
             }
+
         Log.Write($"공유 기재 사용, 확장={ExtraPath != null} 효과 번호={ids.Count}");
     }
 
@@ -116,10 +127,13 @@ internal sealed unsafe class SharedTraits
     public void Register(IReadOnlyList<ScriptEffectDefinition> definitions)
     {
         if (table == 0) return;
+
         string signature = string.Join('\n', definitions.Select(d => d.Id + "\t" + d.Name + "\t" + d.Description));
         if (signature == registered) return;
+
         Log.Write($"효과 표 동기화 시작, 루아={definitions.Count}");
         int next = ids.Keys.Max();
+
         foreach (var definition in definitions.OrderBy(d => d.Id, StringComparer.Ordinal))
             if (!numbers.ContainsKey(definition.Id))
             {
@@ -127,6 +141,7 @@ internal sealed unsafe class SharedTraits
                 numbers.Add(definition.Id, next);
                 ids.Add(next, definition.Id);
             }
+
         if (definitions.Count != 0)
         {
             var json = new JsonObject();
@@ -138,8 +153,10 @@ internal sealed unsafe class SharedTraits
                 File.Move(mapping + ".tmp", mapping, true);
             }
         }
+
         var vector = (byte**)(module + table);
         if (vector[0] == vector[1] && definitions.Count == 0) return;
+
         if (vector[0] == vector[1])
             ((delegate* unmanaged<void>)(module + initialize))();
         const int size = 56;
@@ -149,16 +166,19 @@ internal sealed unsafe class SharedTraits
             Log.Write($"효과 표 형식 불일치, 행={count}");
             throw new InvalidDataException("통합치트 효과 표 형식이 다릅니다.");
         }
+
         var rows = new List<(int Type, string Name, int Value, int Param, int Flags)>();
         for (int i = 0; i < count; ++i)
         {
             byte* p = vector[0] + i * size;
             int type = *(int*)p;
             if (appended.Contains(type)) continue;
+
             byte* text = *(ulong*)(p + 32) > 15 ? *(byte**)(p + 8) : p + 8;
             rows.Add((type, Encoding.UTF8.GetString(text, checked((int)*(ulong*)(p + 24))),
                 *(int*)(p + 40), *(int*)(p + 44), *(int*)(p + 48)));
         }
+
         NativeEffects.Clear();
         foreach (var row in rows)
             if (row.Type is > 0 and <= ushort.MaxValue)
@@ -169,6 +189,7 @@ internal sealed unsafe class SharedTraits
             registered = signature;
             return;
         }
+
         var nativeTypes = rows.Select(row => row.Type).ToHashSet();
         foreach (var d in definitions.OrderBy(d => numbers[d.Id]))
         {
@@ -180,14 +201,17 @@ internal sealed unsafe class SharedTraits
                 Log.Write($"효과 번호 충돌 {type}, 기존 효과 유지, 추가 생략 {d.Id}");
                 continue;
             }
+
             rows.Add((type, "(lua) " + label, type == 30001 ? 5 : 1,
                 DefaultParameter(d.Id) ?? (d.Description.Contains("{param}") ? 0 : -1), 15));
         }
+
         byte[] data = new byte[rows.Count * size + rows.Sum(r => Encoding.UTF8.GetByteCount(r.Name) + 1)];
         fixed (byte* start = data)
         {
             byte* cursor = start + rows.Count * size;
             byte* p = start;
+
             foreach (var row in rows)
             {
                 *(int*)p = row.Type;
@@ -202,9 +226,11 @@ internal sealed unsafe class SharedTraits
                 *(int*)(p + 48) = row.Flags;
                 p += size;
             }
+
             Log.Write($"효과 표 반영 직전, 기존={count} 변경 후={rows.Count}");
             ((delegate* unmanaged<byte**, byte*, nint, void>)(module + assign))(vector, start, rows.Count);
         }
+
         appended.Clear();
         foreach (var row in rows)
             if (!nativeTypes.Contains(row.Type)) appended.Add(row.Type);

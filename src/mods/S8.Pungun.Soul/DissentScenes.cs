@@ -9,9 +9,11 @@ internal static class DissentScenes
         var contest = bloc.Contest!;
         if (contest.Followers.Length * 2 > bloc.Members.Length) return Scene.Majority;
         if (bloc.Board?.Seats.Contains(contest.Candidate) == true) return Scene.Advisor;
+
         var opinion = bloc.Internal?.Opinions.GetValueOrDefault(contest.Candidate);
         if (opinion?.Cause is BoardCause.Dismissed or BoardCause.PassedOver or BoardCause.Outsider)
             return Scene.Appointment;
+
         return opinion is { Round: > 0, Net: < 0 } ? Scene.Council : Scene.Challenge;
     }
 
@@ -32,6 +34,7 @@ internal static class DissentScenes
         string who = name(rival);
         bool up = polite(rival);
         List<(ushort Speaker,string Text)> lines = [];
+
         if (reporter != 0)
         {
             int count = contest.Followers.Length;
@@ -39,6 +42,7 @@ internal static class DissentScenes
                 ? $"큰일입니다! {who} 공을 비롯해\n{count}명이 수장을 바꾸자고 나섰습니다!"
                 : $"이보시오, 소식 들었소?\n{who} 공을 비롯해 {count}명이 수장을 바꾸자 하오!"));
         }
+
         switch (Select(bloc))
         {
             case Scene.Majority:
@@ -50,6 +54,7 @@ internal static class DissentScenes
                     ? "동료들이 둘로 갈라지기 전에\n제게 수장 자리를 넘겨 주십시오."
                     : "동료들이 두 편으로 갈라지기 전에\n내게 자리를 넘겨 주시오."));
                 break;
+
             case Scene.Advisor:
                 int slot = Array.IndexOf(bloc.Board!.Seats,rival);
                 string office = FactionScreen.Offices[slot];
@@ -61,6 +66,7 @@ internal static class DissentScenes
                     ? "예. …그 자리는 제가 맡겠습니다."
                     : "그렇소. 이제부터는 내가 맡겠소!"));
                 break;
+
             case Scene.Appointment:
                 var grievance = bloc.Internal!.Opinions[rival];
                 string post = FactionScreen.Offices[grievance.Slot];
@@ -74,6 +80,7 @@ internal static class DissentScenes
                     : "우리가 맡은 자리는 바뀌는데\n어찌 수장 자리만은 그대로여야 하오?"));
                 lines.Add((bloc.Leader, "옛 자리를 돌려 달라는 줄 알았더니…\n내 자리를 두고 하는 말이었군."));
                 break;
+
             case Scene.Council:
                 lines.Add((rival, up
                     ? "지난 평정 때까진 아무리 억울해도\n명이라면 따르려 했습니다."
@@ -84,6 +91,7 @@ internal static class DissentScenes
                 lines.Add((bloc.Leader, "그래서… 이제는 그대가 내 자리에 앉겠다?"));
                 lines.Add((rival, up ? "그렇습니다. 저를 따를 이들도 있습니다." : "그렇소. 나 혼자만의 뜻도 아니오."));
                 break;
+
             default:
                 lines.Add((rival, up
                     ? "저를 따르겠다는 이들이 있습니다.\n이제 제가 앞장서겠습니다."
@@ -91,6 +99,7 @@ internal static class DissentScenes
                 lines.Add((bloc.Leader, "잠깐! 그게 무슨 소리요?\n정녕 나와 갈라서겠다는 거요?"));
                 break;
         }
+
         return lines.ToArray();
     }
 }

@@ -40,10 +40,12 @@ archive = (game / "0002/0x4d6df5f2.fdata").read_bytes()
 record = archive.index(bytes.fromhex("be41518e")) - 36
 font = bytearray()
 cursor = record + 56
+
 while len(font) < struct.unpack_from("<Q", archive, record + 24)[0]:
     length = struct.unpack_from("<H", archive, cursor)[0]
     font.extend(lz4.block.decompress(archive[cursor + 10:cursor + 10 + length], uncompressed_size=16384))
     cursor += 10 + length
+
 del archive
 table = struct.unpack_from("<I", font, 36)[0]
 payload = struct.unpack_from("<I", font, 20)[0]
@@ -52,10 +54,12 @@ payload = struct.unpack_from("<I", font, 20)[0]
 @lru_cache(maxsize=None)
 def glyph(char):
     import numpy as np
+
     index = struct.unpack_from("<H", font, table + 2 * ord(char))[0]
     width, height, _, _, advance, _, _, _, offset = struct.unpack_from("<8BI", font, table + 131072 + 12 * index)
     raw = np.frombuffer(font, np.uint8, (width * height + 1) // 2, payload + offset)
     pixels = np.stack((raw >> 4, raw & 15), axis=1).ravel()[:width * height]
+
     return Image.fromarray(pixels.reshape(height, width) * 17), advance
 
 
@@ -68,10 +72,12 @@ def lettering(draw, pos, value, size, color, anchor="mm"):
         return
     mask = Image.new("L", (int(measure(value, 64)), 64))
     x = 0
+
     for char in value:
         piece, advance = glyph(char)
         mask.paste(piece, (x, 0))
         x += advance
+
     mask = mask.resize((max(1, round(x * size / 64)), size), Image.Resampling.LANCZOS)
     left = pos[0] if anchor == "lm" else pos[0] - mask.width / 2
     draw.bitmap((round(left), round(pos[1] - size / 2)), mask, fill=color)
@@ -88,6 +94,7 @@ def write(folder, name, picture, size=None, lettered=False):
     if not lettered:
         (folder / (name + ".g1t")).write_bytes(g1t(picture, header))
         return
+
     # 글자가 든 그림은 압축하면 둘레에 점이 생긴다. 원본 화소 그대로(BGRA) 싣는다.
     pixels = picture.tobytes("raw", "BGRA")
     h = bytearray(header)
@@ -138,9 +145,11 @@ for key, unique in balance["techniques"].items():
     for stage in range(5):
         kit.paste(piece, (sx + stage * w, sy))
     full = blank(128, 128)
+
     for part in rec["Parts"][:-1]:
         px, py, pw, ph, psx, psy = (int(v) for v in part[:6])
         full.alpha_composite(kit.crop((psx + 4 * pw, psy, psx + 5 * pw, psy + ph)), (px, py))
+
     full.alpha_composite(piece, (x, y))
     write(folder, "bloom", kit)
     write(folder, "open", full, lettered=True)  # 작은 표식이라 압축하지 않는다(배포 그림과 같게).
@@ -152,6 +161,7 @@ for key, unique in balance["techniques"].items():
     lettering(dr, (142, 119), name, 22, "#ffefd0", "lm")
     dr.line((90, 156, 343, 156), fill="#ae8c61")
     lines = []
+
     # 게임 글꼴에 가운뎃점·홑낫표가 없어(점 두 개, 다른 글자로 보인다) 쉼표와 작은따옴표로 쓴다.
     requires = "선행 기법  " + (", ".join(names[k] for k in rec["Requires"]) or "없음")
     for paragraph in [unique.get("description", ""), f"세력 고유 기법, '{names[unique['replaces']]}' 자리", requires]:
@@ -160,8 +170,11 @@ for key, unique in balance["techniques"].items():
             if measure(line + char, 16) > 250:
                 lines.append(line)
                 line = ""
+
             line += char
+
         lines.extend([line, ""])
+
     for row, line in enumerate(lines):
         lettering(dr, (90, 172 + row * 20), line, 16, "#ece1cb", "lm")
     write(folder, "detail", detail, (512, 512), lettered=True)
@@ -171,11 +184,13 @@ for key, unique in balance["techniques"].items():
         encoding="utf8")
     built += 1
     print(f"{name}: 노드 {index} ({names[unique['replaces']]}) → {folder}")
+
 print(built, "개 고유 기법 노드")
 
 # 고유 기법 표식 뒤에 까는 금빛 글로우(모든 고유 기법이 같이 쓴다). 화면의 반복 애니메이션 칸은
 # 선택 테두리가 쓰므로 멈춘 그림 한 장으로 만든다.
 import numpy as np
+
 glow_folder = distribution / "unique"
 glow_folder.mkdir(parents=True, exist_ok=True)
 for old in glow_folder.glob("glow-*.g1t"):

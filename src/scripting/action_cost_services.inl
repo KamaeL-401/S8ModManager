@@ -10,7 +10,8 @@ bool is_inspection_action(unsigned action) {
 }
 
 int adjust_action_cost(void *officer, std::uint8_t action, int cost) {
-  if (cost > 0 && officer && free_player_actions.load() && reinterpret_cast<std::uintptr_t>(officer) == action_player.load())
+  if (cost > 0 && officer && free_player_actions.load() &&
+      reinterpret_cast<std::uintptr_t>(officer) == action_player.load())
     return 0;
   if (cost <= 0 || !officer || !is_inspection_action(action) || action_cost_dispatching ||
       !action_cost_watchers.load(std::memory_order_relaxed))
@@ -19,11 +20,13 @@ int adjust_action_cost(void *officer, std::uint8_t action, int cost) {
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard)
     return cost;
+
   const auto officer_id = native_field<std::uint16_t>(officer, 8);
   action_cost_delta = 0;
   action_cost_dispatching = true;
   dispatch_mod_event(Event::InspectionCostRequested, officer_id | (action << 16), cost);
   action_cost_dispatching = false;
+
   return static_cast<int>(std::clamp<std::int64_t>(cost + action_cost_delta, 0, INT_MAX));
 }
 
@@ -50,10 +53,12 @@ std::optional<std::int64_t> invoke_action_cost_service(Operation operation, std:
       action_cost_watchers.fetch_sub(1, std::memory_order_relaxed);
     return 0;
   }
+
   if (operation != Operation::AddInspectionCost)
     return std::nullopt;
   if (script_callback_event != Event::InspectionCostRequested || !action_cost_dispatching)
     return static_cast<int>(Status::InvalidApi);
+
   action_cost_delta += argument;
   return 0;
 }

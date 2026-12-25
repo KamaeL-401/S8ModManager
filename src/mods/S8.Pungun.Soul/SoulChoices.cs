@@ -21,17 +21,22 @@ internal sealed partial class SoulSession
     public void ReconcileChoices()
     {
         if (state is null || storage is null) return;
+
         Dictionary<ushort, History> changes = [];
         Dictionary<ushort, Profile> profiles = [];
         List<Experience> memories = [];
+
         void Accept(ushort hero, string prefix, string result, string other, ushort partner = 0)
         {
             if (hero is 0 or ushort.MaxValue) return;
+
             var key = prefix + result;
             if (!ChoiceKey(key.Split('.'))) return;
+
             var h = changes.GetValueOrDefault(hero) ?? GetHistory(hero) ?? new History();
             if (h.Events is { } seen && (seen.ContainsKey(key) || seen.ContainsKey(prefix + other)))
                 return;
+
             var events = h.Events is null ? new Dictionary<string, uint>() : new(h.Events);
             events[key] = 1;
             changes[hero] = h with { Events = events };
@@ -43,9 +48,11 @@ internal sealed partial class SoulSession
         {
             var progress = storage.Get<SpouseChoice>($"spouse-chronicle-{id}");
             if (progress is not { Stage: >= 2 and <= 4 }) continue;
+
             var prefix = $"Spouse.{id}.";
             if (progress.Choice is 1 or 2)
-                Accept(progress.ChoiceHero, prefix, progress.Choice == 1 ? "A" : "B", progress.Choice == 1 ? "B" : "A", id);
+                Accept(progress.ChoiceHero, prefix, progress.Choice == 1 ? "A" : "B",
+                    progress.Choice == 1 ? "B" : "A", id);
             if (progress.Stage == 4 && progress.End is "married" or "friend")
                 Accept(progress.EndHero, prefix, progress.End == "married" ? "Married" : "Friend",
                        progress.End == "married" ? "Friend" : "Married", id);
@@ -63,6 +70,7 @@ internal sealed partial class SoulSession
                     Accept(hero, "User." + story[5..] + ".", branch == 1 ? "A" : "B", branch == 1 ? "B" : "A");
                 }
             }
+
         Commit(profiles, changes, state.DreamHero, memories);
     }
 }

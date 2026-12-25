@@ -9,7 +9,8 @@ internal sealed record TitleCondition(int Points, int MartialFame, int CivilFame
 {
     // 필수보주는 보주 정의 번호(jewel_definitions.json 의 id)를 빈칸으로 나눠 적는다.
     private static readonly string[] Header =
-        ["위명", "명성점수", "무명", "문명", "악명", "소지금", "특기합계", "특정특기번호", "특정특기레벨", "보주", "단기접전승리", "필수보주"];
+        ["위명", "명성점수", "무명", "문명", "악명", "소지금", "특기합계", "특정특기번호", "특정특기레벨", "보주",
+            "단기접전승리", "필수보주"];
 
     // 특기 번호는 1..24, 레벨은 0..3 이다.
     internal const int SkillCount = 24;
@@ -26,11 +27,13 @@ internal sealed record TitleCondition(int Points, int MartialFame, int CivilFame
 
         var names = TitleLineages.All.SelectMany(lineage => lineage.Titles).Select(title => title.Name).ToHashSet();
         var table = new Dictionary<string, TitleCondition>(StringComparer.Ordinal);
+
         foreach (var (text, line) in lines.Skip(1))
         {
             var cells = Split(text);
             if (cells.Length != Header.Length)
                 throw new InvalidDataException($"{path} {line}줄: 칸이 {Header.Length}개여야 합니다.");
+
             string name = cells[0];
             if (!names.Contains(name) || table.ContainsKey(name))
                 throw new InvalidDataException($"{path} {line}줄: '{name}'은 없는 위명이거나 두 번 적혔습니다.");
@@ -42,6 +45,7 @@ internal sealed record TitleCondition(int Points, int MartialFame, int CivilFame
                     return 0;
                 if (!int.TryParse(cell, out int value) || value < 0)
                     throw new InvalidDataException($"{path} {line}줄 '{Header[column]}': 0 이상의 정수여야 합니다.");
+
                 return value;
             }
 
@@ -49,9 +53,11 @@ internal sealed record TitleCondition(int Points, int MartialFame, int CivilFame
             if (skillId > SkillCount || skillLevel > MaxSkillLevel || (skillId == 0) != (skillLevel == 0))
                 throw new InvalidDataException(
                     $"{path} {line}줄: 특정특기번호(1~{SkillCount})와 특정특기레벨(1~{MaxSkillLevel})은 함께 적어야 합니다.");
+
             var jewels = cells[11].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(cell =>
                 ushort.TryParse(cell, out ushort id) && id > 0 ? id
-                    : throw new InvalidDataException($"{path} {line}줄 '필수보주': 보주 번호는 빈칸으로 나눈 양의 정수여야 합니다."))
+                    : throw new InvalidDataException(
+                        $"{path} {line}줄 '필수보주': 보주 번호는 빈칸으로 나눈 양의 정수여야 합니다."))
                 .ToArray();
             table.Add(name, new TitleCondition(Number(1), Number(2), Number(3), Number(4), Number(5), Number(6),
                 (byte)skillId, (byte)skillLevel, Number(9), Number(10), jewels));
@@ -60,6 +66,7 @@ internal sealed record TitleCondition(int Points, int MartialFame, int CivilFame
         var missing = names.Where(name => !table.ContainsKey(name)).ToArray();
         if (missing.Length > 0)
             throw new InvalidDataException($"{path}: 다음 위명의 줄이 없습니다. {string.Join(", ", missing)}");
+
         return table;
 
         static string[] Split(string text) => text.Split(',').Select(cell => cell.Trim()).ToArray();

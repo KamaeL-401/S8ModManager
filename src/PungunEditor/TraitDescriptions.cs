@@ -7,13 +7,17 @@ sealed record TraitChoice(int Type,string? Script,string Label)
     public string Template { get; init; }="";
     public JsonNode? Values { get; init; }
     public JsonNode? Parameters { get; init; }
+
     public override string ToString()=>Label;
+
     public string Describe(int value,string parameter){
         if(Template.Length==0)return Type==0&&Script==null?"":"설명을 찾을 수 없습니다. 현재 배정은 그대로 유지됩니다.";
+
         string key=value.ToString();
         string number=Values?[key]?.GetValue<string>()??key;
         string p=parameter.Trim();
         if(p=="")p=Script==null?"0":"기본값";
+
         return Template.Replace("{value}",number).Replace("{param}",Parameters?[p]?.GetValue<string>()??p);
     }
 
@@ -25,25 +29,32 @@ sealed record TraitChoice(int Type,string? Script,string Label)
         var weather=new JsonObject{["0"]="맑음",["1"]="흐림",["2"]="비",["3"]="호우",["4"]="눈"};
         var terrain=new JsonObject();
         for(int i=0;i<Workspace.TerrainNames.Length;i++)terrain[(i+1).ToString()]=Workspace.TerrainNames[i];
+
         foreach(var (type,template) in descriptions){
             var values=type switch{
                 54 or 55=>city,201 or 203 or 204 or 209=>groups,
                 230 or 231 or 250 or 264 or 267 or 275 or 281 or 284=>tactics,
                 242=>weather,245=>terrain,
-                274=>new JsonObject{["0"]="복병 기습 시 간파 무시",["1"]="지형에 관계없이 복병으로 배치",["2"]="복병 배치와 간파 무시 모두 적용"},
+                274=>new JsonObject{["0"]="복병 기습 시 간파 무시",["1"]="지형에 관계없이 복병으로 배치",
+                    ["2"]="복병 배치와 간파 무시 모두 적용"},
                 _=>null
             };
+
             var parameters=type switch{
                 287=>new JsonObject{["0"]="통상 공격만",["1"]="통상 공격과 전법"},
                 289=>new JsonObject{["0"]="전법",["1"]="통상 공격"},
                 291=>new JsonObject{["0"]="유지",["1"]="무효화"},
                 _=>null
             };
-            yield return new(type,null,$"{type}  "+(type==274?"복병 배치와 간파 무시":template.Replace("{value}","[값]").Replace("{param}","[매개변수]"))){
+
+            yield return new(type,null,
+                $"{type}  "+(type==274?"복병 배치와 간파 무시"
+                    :template.Replace("{value}","[값]").Replace("{param}","[매개변수]"))){
                 Template=template,Values=values,Parameters=parameters
             };
         }
     }
+
     static readonly Dictionary<int,string> descriptions=new(){
         [54]="계절마다 소재 도시의 {value} 수치가 {param} 증가",
         [55]="계절마다 소재 도시의 {value} 수치가 {param} 감소",

@@ -21,7 +21,8 @@ constexpr std::array ATTACK_ORIGINAL = native_hex("493B4D30740A488B4718493B45387
 
 constexpr std::array POST_ORIGINAL = native_hex("483BC30F8538FDFFFF");
 constexpr std::array SURRENDER_ORIGINAL = native_hex("48897DC048895DC8488975E8488B4620");
-constexpr std::array ATTACK_TEMPLATE = native_hex("49bb1111111111111111f049ff034885c90f846c010000498b55104885d20f845f0100004839d10f84470100004883ec"
+constexpr std::array ATTACK_TEMPLATE =
+    native_hex("49bb1111111111111111f049ff034885c90f846c010000498b55104885d20f845f0100004839d10f84470100004883ec"
     "2048b82222222222222222ffd04883c42084c00f852b010000488b8790000000488b4010493b45307419488b4718493b"
     "4538740f49bb1111111111111111f049ff43084889fa4889f14883ec2048b83333333333333333ffd04883c4204d8b45"
     "104c8b8f900000004d8b491049ba1111111111111111410fb640083d960000000f8784000000c1e0054d8d9402000100"
@@ -40,7 +41,8 @@ constexpr auto POST_TEMPLATE = native_hex(
     "49ba111111111111111141c1e0054d01c2"
     "410fb793d07200006bd20c410fb68bd272000001ca"
     "49895a00498942084d895a104189521883c2024189521c");
-constexpr std::array SURRENDER_TEMPLATE = native_hex("80f9010f852f0100004881ecd0000000488944242048894c242848895424304c894424384c894c24404c895424484c89"
+constexpr std::array SURRENDER_TEMPLATE =
+    native_hex("80f9010f852f0100004881ecd0000000488944242048894c242848895424304c894424384c894c24404c895424484c89"
     "5c2450f30f7f442460f30f7f4c2470f30f7f942480000000f30f7f9c2490000000f30f7fa424a0000000f30f7fac24b0"
     "0000004885f67476488b4e204885c9746d48b81111111111111111ffd04885c0745c488b80c00000004885c074500fb6"
     "405e83e00f83f80b724483e80b488d15b20000000fb60402898424c0000000b96400000031d24531c048b82222222222"
@@ -48,6 +50,7 @@ constexpr std::array SURRENDER_TEMPLATE = native_hex("80f9010f852f0100004881ecd0
     "24384c8b4c24404c8b5424484c8b5c2450f30f6f442460f30f6f4c2470f30f6f942480000000f30f6f9c2490000000f3"
     "0f6fa424a0000000f30f6fac24b00000004881c4d000000048897dc048895dc8488975e8488b4620ff25000000003333"
     "3333333333331e140a0501");
+
 static_assert(ATTACK_TEMPLATE.size() == 399);
 static_assert(SURRENDER_TEMPLATE.size() == 0x15b);
 
@@ -62,6 +65,7 @@ bool relocate(std::span<std::byte> code, std::span<const Marker> markers) {
     for (const Marker& marker : markers) {
         valid = (replace_native_marker(code, marker.value, marker.replacement) != 0) && valid;
     }
+
     return valid;
 }
 
@@ -95,13 +99,16 @@ bool prepare_cave(AiWarPolicy& state, std::uintptr_t base) {
         {0x3333333333333333ULL, base + 0x017a5130}, {0x4444444444444444ULL, base + 0x0144d27a},
         {0x5555555555555555ULL, base + 0x02e98bc8}
     }};
+
     const std::array<Marker, 2> post_markers{{
         {0x1111111111111111ULL, cave + 0x1100}, {0x5555555555555555ULL, base + 0x02e98bc8}
     }};
+
     const std::array<Marker, 3> surrender_markers{{
         {0x1111111111111111ULL, base + 0x017121d0}, {0x2222222222222222ULL, base + 0x00125aa0},
         {0x3333333333333333ULL, base + 0x0193ca40}
     }};
+
     bool valid = relocate(std::span<std::byte>(code).subspan(0, ATTACK_TEMPLATE.size()), attack_markers);
 
     valid = relocate(std::span<std::byte>(code).subspan(0x600, POST_TEMPLATE.size()), post_markers) && valid;
@@ -109,14 +116,17 @@ bool prepare_cave(AiWarPolicy& state, std::uintptr_t base) {
     constexpr auto resume = 0x600 + POST_TEMPLATE.size();
     for (const auto displacement : {4u, 9u, 14u, 32u, 46u})
         code[0x600 + displacement] = static_cast<std::byte>(POST_TEMPLATE.size() - displacement - 1);
+
     std::copy(POST_ORIGINAL.begin(), POST_ORIGINAL.end(), code.begin() + resume);
     valid = put_native_rel32(code, resume + 5, cave + resume + 5, base + 0x1451c26) && valid;
     code[resume + 9] = std::byte{0xe9};
     valid = put_native_rel32(code, resume + 10, cave + resume + 10, base + 0x1451eee) && valid;
+
     if (!valid || !platform::windows::write_code_memory(cave, code)) {
         platform::windows::free_code(cave);
         return false;
     }
+
     state.module_base = base;
     state.cave = cave;
     return true;
@@ -143,10 +153,12 @@ bool link_decisions(AiWarPolicy& state) {
     valid = append_native_patch(patches, base + 0x0145bdab, RESULT_ORIGINAL, RESULT_REPLACEMENT) && valid;
     valid = append_native_absolute_branch(patches, base + 0x0144d248, state.cave, ATTACK_ORIGINAL) && valid;
     valid = append_native_branch(patches, base + 0x01451ee5, state.cave + 0x600, POST_ORIGINAL) && valid;
+
     if (!valid) {
         state.decisions.last_result = platform::windows::CodePatchResult::WriteFailed;
         return false;
     }
+
     state.decisions = patches;
     state.decisions_linked = true;
     return true;
@@ -166,6 +178,7 @@ bool link_surrender(AiWarPolicy& state) {
         state.surrender.last_result = platform::windows::CodePatchResult::WriteFailed;
         return false;
     }
+
     state.surrender = patches;
     state.surrender_linked = true;
     return true;
@@ -191,6 +204,7 @@ bool link_bytes(NativePatchGroup& group, bool& linked, std::uintptr_t address,
         group.last_result = platform::windows::CodePatchResult::WriteFailed;
         return false;
     }
+
     group = patches;
     linked = true;
     return true;
@@ -209,19 +223,25 @@ bool set_ai_war_policy(AiWarPolicy& state, std::uintptr_t module_base, AiWarItem
             bytes.last_result = platform::windows::CodePatchResult::InvalidInput;
             return false;
         }
+
         if (!bytes_linked) {
             if (!enabled) {
                 return true;
             }
+
             if (!(rulers     ? link_bytes(bytes, bytes_linked, module_base + 0x0145bd60, RULERS_ORIGINAL, RULERS_PATCH)
-                  : governor ? link_bytes(bytes, bytes_linked, module_base + 0x01458434, GOVERNOR_ORIGINAL, GOVERNOR_PATCH)
-                             : link_bytes(bytes, bytes_linked, module_base + 0x0145b161, RIVALRY_ORIGINAL, RIVALRY_PATCH))) {
+                  : governor ? link_bytes(bytes, bytes_linked, module_base + 0x01458434, GOVERNOR_ORIGINAL,
+                      GOVERNOR_PATCH)
+                             : link_bytes(bytes, bytes_linked, module_base + 0x0145b161, RIVALRY_ORIGINAL,
+                                 RIVALRY_PATCH))) {
                 return false;
             }
         }
+
         if (bytes.applied == enabled && !bytes.uncertain) {
             return true; // asked again for the state it is in
         }
+
         return set_native_patch_group(bytes, enabled);
     }
 
@@ -234,21 +254,26 @@ bool set_ai_war_policy(AiWarPolicy& state, std::uintptr_t module_base, AiWarItem
         group.last_result = platform::windows::CodePatchResult::InvalidInput;
         return false;
     }
+
     if (!linked) {
         if (!enabled) {
             return true; // never applied: nothing to take back
         }
+
         if (!state.cave && !prepare_cave(state, module_base)) {
             group.last_result = platform::windows::CodePatchResult::WriteFailed;
             return false;
         }
+
         if (!(decisions ? link_decisions(state) : link_surrender(state))) {
             return false;
         }
     }
+
     if (group.applied == enabled && !group.uncertain) {
         return true;
     }
+
     return set_native_patch_group(group, enabled);
 }
 

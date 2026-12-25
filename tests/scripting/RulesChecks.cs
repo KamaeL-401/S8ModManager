@@ -19,21 +19,25 @@ internal static class RulesChecks
         {
             return;
         }
+
         throw new InvalidOperationException(message);
     }
 
     public static int Run()
     {
-        var shipped = PungunRules.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "rules.json")), "rules.json");
+        var shipped =
+            PungunRules.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "rules.json")), "rules.json");
         Expect(shipped.CouncilEventPercent == 20, "평정 사건 기본 확률");
         const string previous = """{"research":{},"workshop":{},"schemes":{}}""";
         Expect(PungunRules.Parse(previous, "이전 설정").CouncilEventPercent == 20, "이전 설정 기본값");
+
         foreach (int rate in new[] { 5, 10, 15, 20, 25, 30, 0, 7, 35 })
         {
             string json = previous[..^1] + ",\"councilEventPercent\":" + rate + "}";
             if (rate is 0 or 7 or 35) Rejects(json, "잘못된 평정 사건 확률");
             else Expect(PungunRules.Parse(json, "평정").CouncilEventPercent == rate, "평정 사건 확률 반영");
         }
+
         Expect(shipped == PungunRules.Default ||
                (shipped.Research == PungunRules.Default.Research && shipped.Workshop == PungunRules.Default.Workshop &&
                 shipped.Schemes == PungunRules.Default.Schemes),
@@ -43,6 +47,7 @@ internal static class RulesChecks
 
         var lowered = shipped with { Research = shipped.Research with { RequiredTechnology = 1500 } };
         PungunRules.Current = lowered;
+
         try
         {
             Expect(SchemeWorkshop.RequiredTechnology == 1500 &&
@@ -61,7 +66,9 @@ internal static class RulesChecks
         Rejects("""{"research":{"maxResearchers":0},"workshop":{},"schemes":{}}""", "연구 인원 0 을 받았습니다.");
         Rejects("""{"research":{},"workshop":{},"schemes":{"chainPercent":120}}""", "100 넘는 비율을 받았습니다.");
         Rejects("""{"research":{"unknown":1},"workshop":{},"schemes":{}}""", "모르는 항목을 받았습니다.");
-        Rejects("""{"research":{"requiredTechnology":2500},"workshop":{},"schemes":{}}""", "도시 기술 상한 2000 을 넘는 연구 기술 조건을 받았습니다.");
+        Rejects("""{"research":{"requiredTechnology":2500},"workshop":{},"schemes":{}}""",
+            "도시 기술 상한 2000 을 넘는 연구 기술 조건을 받았습니다.");
+
         return 19;
     }
 }

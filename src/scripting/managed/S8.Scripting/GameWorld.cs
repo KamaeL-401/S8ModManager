@@ -45,6 +45,7 @@ public sealed class OfficerComponent : Component
             ids[0] == binding.Personalities[0] && ids[1] == binding.Personalities[1] &&
             ids[2] == binding.Personalities[2])
             return;
+
         PersonalityIds = new ushort[]
         {
             binding.Personalities[0], binding.Personalities[1], binding.Personalities[2]
@@ -100,11 +101,14 @@ public sealed partial class GameWorld : IDisposable
     {
         JewelDefinitions = jewelDefinitions;
         Events = new WorldEventRuntime(this);
+
         // Collect once from this mod, not from every assembly in the process.
         setupConstructors = (scriptAssembly ?? Assembly.GetCallingAssembly()).GetExportedTypes()
-            .Where(type => !type.IsAbstract && !type.ContainsGenericParameters && typeof(WorldSetup).IsAssignableFrom(type))
+            .Where(type =>
+                !type.IsAbstract && !type.ContainsGenericParameters && typeof(WorldSetup).IsAssignableFrom(type))
             .Select(type => type.GetConstructor(Type.EmptyTypes)
-                ?? throw new InvalidOperationException($"World setup {type.FullName} requires a public parameterless constructor."))
+                ?? throw new InvalidOperationException(
+                    $"World setup {type.FullName} requires a public parameterless constructor."))
             .ToArray();
     }
 
@@ -204,7 +208,8 @@ public sealed partial class GameWorld : IDisposable
             setups.Sort((left, right) =>
             {
                 int order = left.Order.CompareTo(right.Order);
-                return order != 0 ? order : StringComparer.Ordinal.Compare(left.GetType().FullName, right.GetType().FullName);
+                return order != 0 ? order
+                    : StringComparer.Ordinal.Compare(left.GetType().FullName, right.GetType().FullName);
             });
 
             foreach (var setup in setups)
@@ -245,6 +250,7 @@ public sealed partial class GameWorld : IDisposable
         WorldContext snapshot;
         Native.Call(Operation.GetWorldContext, data: &snapshot, bytes: (uint)sizeof(WorldContext));
         context = snapshot;
+
         return SessionId == snapshot.Epoch && saveGeneration == snapshot.SaveGeneration &&
             observedProtagonist == snapshot.Protagonist;
     }
@@ -402,6 +408,7 @@ public sealed partial class GameWorld : IDisposable
         CurrentScene = next;
         SceneEntered?.Invoke(next);
         Events.Publish(WorldEventTriggers.SceneEntered, next);
+
         return next;
     }
 
@@ -438,6 +445,7 @@ public sealed partial class GameWorld : IDisposable
             setups[index].Dispose();
         setups.Clear();
         Events.Clear();
+
         player?.Invalidate();
         player = null;
         LeaveScene();

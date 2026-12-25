@@ -27,12 +27,14 @@ consteval std::array<std::byte, (N - 1) / 2> native_hex(const char (&text)[N]) {
         } else {
             throw "Invalid native code hex digit";
         }
+
         if (index % 2 == 0) {
             bytes[index / 2] = static_cast<std::byte>(value << 4);
         } else {
             bytes[index / 2] |= static_cast<std::byte>(value);
         }
     }
+
     return bytes;
 }
 

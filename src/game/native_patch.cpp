@@ -14,6 +14,7 @@ bool native_bytes_match(std::uintptr_t address, std::span<const std::byte> expec
         !platform::windows::read_memory(address, std::span(current.data(), expected.size()))) {
         return false;
     }
+
     return std::equal(expected.begin(), expected.end(), current.begin());
 }
 
@@ -32,6 +33,7 @@ bool append_native_patch(NativePatchGroup& group, std::uintptr_t address,
     std::copy(original.begin(), original.end(), entry.original.begin());
     std::copy(replacement.begin(), replacement.end(), entry.replacement.begin());
     ++group.count;
+
     return true;
 }
 
@@ -51,6 +53,7 @@ bool put_native_rel32(std::span<std::byte> code, std::size_t offset,
         if (distance > static_cast<std::uintptr_t>(std::numeric_limits<std::int32_t>::max())) {
             return false;
         }
+
         displacement = static_cast<std::int32_t>(distance);
     } else {
         const std::uintptr_t distance = next - destination;
@@ -60,8 +63,10 @@ bool put_native_rel32(std::span<std::byte> code, std::size_t offset,
         if (distance > NEGATIVE_LIMIT) {
             return false;
         }
+
         displacement = static_cast<std::int32_t>(-static_cast<std::int64_t>(distance));
     }
+
     std::memcpy(code.data() + offset, &displacement, sizeof(displacement));
     return true;
 }
@@ -70,6 +75,7 @@ bool put_native_pointer(std::span<std::byte> code, std::size_t offset, std::uint
     if (offset > code.size() || sizeof(value) > code.size() - offset) {
         return false;
     }
+
     std::memcpy(code.data() + offset, &value, sizeof(value));
     return true;
 }
@@ -81,11 +87,13 @@ bool append_native_branch(NativePatchGroup& group, std::uintptr_t address,
     if (original.size() < 5 || original.size() > branch.size()) {
         return false;
     }
+
     std::fill(branch.begin(), branch.end(), std::byte{0x90});
     branch[0] = opcode;
     if (!put_native_rel32(branch, 1, address + 1, destination)) {
         return false;
     }
+
     return append_native_patch(group, address, original,
         std::span<const std::byte>(branch.data(), original.size()));
 }
@@ -97,13 +105,16 @@ bool append_native_absolute_branch(NativePatchGroup& group, std::uintptr_t addre
     if (original.size() < 14 || original.size() > branch.size()) {
         return false;
     }
+
     std::fill(branch.begin(), branch.end(), std::byte{0x90});
     branch[0] = std::byte{0xff};
     branch[1] = std::byte{0x25};
     std::fill(branch.begin() + 2, branch.begin() + 6, std::byte{0});
+
     if (!put_native_pointer(branch, 6, destination)) {
         return false;
     }
+
     return append_native_patch(group, address, original,
         std::span<const std::byte>(branch.data(), original.size()));
 }
@@ -123,6 +134,7 @@ std::size_t replace_native_marker(std::span<std::byte> code, std::uint64_t marke
             ++offset;
         }
     }
+
     return count;
 }
 
@@ -138,9 +150,12 @@ bool set_native_patch_group(NativePatchGroup& group, bool enabled) {
         const std::span<const std::byte> original(entry.original.data(), entry.size);
         const std::span<const std::byte> replacement(entry.replacement.data(), entry.size);
 
-        patches[index] = {entry.address, enabled ? original : replacement,
-            enabled ? replacement : original};
+        patches[index] = {
+            entry.address, enabled ? original : replacement,
+            enabled ? replacement : original
+        };
     }
+
     group.last_result = platform::windows::commit_code_patches(
         std::span<const platform::windows::CodePatch>(patches.data(), group.count));
     if (platform::windows::code_patch_succeeded(group.last_result)) {
@@ -148,10 +163,12 @@ bool set_native_patch_group(NativePatchGroup& group, bool enabled) {
         group.uncertain = false;
         return true;
     }
+
     if (group.last_result == platform::windows::CodePatchResult::RollbackFailed ||
         group.last_result == platform::windows::CodePatchResult::ResumeFailed) {
         group.uncertain = true;
     }
+
     return false;
 }
 

@@ -22,6 +22,7 @@ async function createMod(create) {
 
         const gameDirectory = folders[0].fsPath;
         const requiredFiles = ['SAN8RPK.exe', 'scripts/S8.Scripting.dll', 'scripts/S8.Scripting.Host.dll'];
+
         for (const file of requiredFiles) {
             const stat = await fs.stat(path.join(gameDirectory, file), { throwIfNoEntry: false });
             if (!stat?.isFile())
@@ -116,6 +117,7 @@ public sealed class Mod : ScriptMod
     await makeModDirectory(modDirectory, id);
     const sourceDirectory = path.join(modDirectory, 'source');
     await fs.mkdir(sourceDirectory);
+
     const sourcePath = path.join(sourceDirectory, 'Mod.cs');
     await Promise.all([
         fs.writeFile(sourcePath, source),

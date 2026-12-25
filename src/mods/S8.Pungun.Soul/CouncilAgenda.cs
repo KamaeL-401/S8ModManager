@@ -30,6 +30,7 @@ internal sealed record CouncilAgenda(CouncilDecision Decision, string Opening, s
                 "순찰을 늘릴까, 백성부터 만나 볼까?",
                 "성문과 장터에 순찰을 더 두는 게 좋겠소.", "먼저 마을 어른들을 불러 봅시다.",
                 "백성들이 놀라지 않게 일러 두지요.", "그럼 어느 마을부터 살필지 알아보지요.");
+
         if (t.Grain < t.Troops)
         {
             bool buy = t.Gold >= 1000;
@@ -44,6 +45,7 @@ internal sealed record CouncilAgenda(CouncilDecision Decision, string Opening, s
                 buy ? "상인들이 얼마를 부르는지 알아보지요." : "얼마가 필요한지 헤아려 보지요.",
                 "어디에 곡식이 쓰였는지 살펴보지요.");
         }
+
         if (border is { } b && t.Troops > 0)
         {
             bool stronger = t.Troops > b.Troops;
@@ -58,6 +60,7 @@ internal sealed record CouncilAgenda(CouncilDecision Decision, string Opening, s
                     $"{target} 공략을 준비하는 게 좋겠소.", $"{city} 수비가 먼저요.",
                     "그럼 성에 남길 병력부터 헤아려 보지요.", "출진은 뒤로 미루고 성을 살피겠습니다.",
                     b.City, (int)t.Troops, (int)b.Troops, Offensive: true);
+
             return new(new($"{target} 방면 경계", "정찰 강화", "성내 수비", evidence),
                 $"{target}에 군사가 {b.Troops}명 있습니다.\n그 방면에 척후를 더 보내시지요.",
                 b.Friendship >= 70 ? "사이가 좋은 이웃을 자극할까 염려되오.\n성 안의 경계만 다집시다."
@@ -68,6 +71,7 @@ internal sealed record CouncilAgenda(CouncilDecision Decision, string Opening, s
                 "국경을 넘지 않도록 이르겠습니다.", "성문마다 파수를 살펴보겠습니다.",
                 b.City, (int)t.Troops, (int)b.Troops);
         }
+
         if (t.Defense < t.DefenseLimit)
             return new(new("성벽 보수", "성벽 보수", "군자금 비축", $"방어 {t.Defense}/{t.DefenseLimit}, 금 {t.Gold}"),
                 $"{city}의 방어는 {t.Defense}입니다.\n성벽을 더 손볼 여지가 있습니다.",
@@ -84,6 +88,7 @@ internal sealed record CouncilAgenda(CouncilDecision Decision, string Opening, s
                 "논밭을 늘릴까, 장터를 넓힐까?",
                 "논밭을 더 일구는 게 좋겠소.", "장터부터 돌보는 게 좋겠소.",
                 "개간할 땅을 찾아보겠습니다.", "상인들의 사정을 들어 보지요.");
+
         return null;
     }
 }
@@ -94,7 +99,8 @@ public sealed partial class SoulMod
     {
         var home = World.City(city);
         var town = new CouncilTown(home.Name, home.Troops, home.Grain, home.Gold, home.PublicOrder,
-            home.Defense, home.DefenseLimit, home.Development, home.DevelopmentLimit, home.Commerce, home.CommerceLimit);
+            home.Defense, home.DefenseLimit, home.Development, home.DevelopmentLimit, home.Commerce,
+            home.CommerceLimit);
         CouncilBorder? border = null;
         if (town.Order >= 70 && town.Grain >= town.Troops && town.Troops > 0)
         {
@@ -102,16 +108,21 @@ public sealed partial class SoulMod
             foreach (var candidate in World.GetCity(city).GetComponent<CityAiComponent>()!.GetAttackCandidates())
             {
                 var target = candidate.Target;
-                if (target.GetComponent<CityAffiliationComponent>()!.Read().ForceId is not { } owner || owner == force) continue;
+                if (target.GetComponent<CityAffiliationComponent>()!.Read().ForceId is not { } owner
+                    || owner == force) continue;
+
                 var id = checked((byte)target.GetComponent<CityComponent>()!.Id);
                 if (home.AlliedWith(id)) continue;
+
                 int friendship = home.ForceFriendship(owner);
                 if (border is { } best && (friendship >= 70, candidate.EstimatedDefense, id)
                     .CompareTo((best.Friendship >= 70, best.Defense, best.City)) >= 0) continue;
+
                 var other = World.City(id);
                 border = new(id, other.Name, other.Troops, friendship, candidate.EstimatedDefense);
             }
         }
+
         return CouncilAgenda.Select(town, border);
     }
 }

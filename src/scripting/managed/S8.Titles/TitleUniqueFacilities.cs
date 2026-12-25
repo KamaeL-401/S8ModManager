@@ -21,21 +21,26 @@ public sealed partial class TitleMod
     {
         if (uniqueFacilities is not null)
             return uniqueFacilities;
+
         var table = JsonSerializer.Deserialize<UniqueFacilityTable>(File.ReadAllText(Asset("unique-facilities.json")),
-                new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } })!
+                new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters =
+                    { new JsonStringEnumConverter() } })!
             .Facilities.ToDictionary(facility => facility.City);
         // 시험 도시는 주인공이 있는 도시. 아직 모르면 영안으로 두고 기억하지 않는다(다음 번에 다시 정한다).
         ushort? here = World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId;
         ushort probeCity = here is > 0 ? here.Value : UniqueProbeCity;
         bool probed = false;
+
         foreach (var each in table.Values.ToArray())
             if (ConstructionProbe($"uniquehere-{each.Kind.ToString().ToLowerInvariant()}"))
             {
                 table[probeCity] = each with { City = probeCity };
                 probed = true;
             }
+
         if (probed && here is not > 0)
             return table;
+
         return uniqueFacilities = table;
     }
 
@@ -66,18 +71,23 @@ public sealed partial class TitleMod
                 if (request.Settling)
                     ProbeSchemeBattle($"군량고 소비: 도시 {request.CityId} {request.Amount} -{saved}");
             }
+
             return;
         }
+
         var kind = request.Kind switch
         {
             IncomeKind.Gold => UniqueFacilityKind.Gold,
             IncomeKind.Grain => UniqueFacilityKind.Grain,
             _ => (UniqueFacilityKind?)null,
         };
-        if (kind is null || request.SessionId != World.SessionId || UniqueFacilityOf(request.CityId) is not { } facility ||
+
+        if (kind is null || request.SessionId != World.SessionId ||
+            UniqueFacilityOf(request.CityId) is not { } facility ||
             facility.Kind != kind || World.TryGetCity(request.CityId) is not { } city ||
             city.GetComponent<CityAffiliationComponent>()!.Read().ForceId is null)
             return;
+
         long delta = TechniqueBonus.Scale(request.Amount, facility.Percent);
         adjustment += delta;
         if (request.Settling)
@@ -90,6 +100,7 @@ public sealed partial class TitleMod
         ushort city = request.Officer;
         if (request.Card != Construction.SpareFacility || UniqueFacilityOf(city) is not { } facility)
             return false;
+
         var special = Construction.SlotsOf(LoadConstruction(), city)[Construction.SpecialSlot];
         if (World.Protagonist?.GetComponent<OfficerComponent>()?.Id is not { } self ||
             World.Protagonist.GetComponent<OfficerAffiliationComponent>()?.Read().CityId != city ||
@@ -99,6 +110,7 @@ public sealed partial class TitleMod
             World.SetConstructionRun(null);
             return true;
         }
+
         StartOperation(city, Construction.SpecialSlot, facility.Key,
             Construction.Operation(facility, World.Officer(self).Politics));
         return true;

@@ -14,12 +14,14 @@ public static class UpdateCheck
     {
         var path = StatePath(gameDirectory);
         if (!File.Exists(path)) return true;
+
         try
         {
             var state = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
             return state?["enabled"]?.GetValue<bool>() ?? true;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or System.Text.Json.JsonException or InvalidOperationException)
         {
             return true; // no file yet, or unreadable: the default is on
         }
@@ -35,14 +37,17 @@ public static class UpdateCheck
             {
                 state = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                or System.Text.Json.JsonException)
             {
                 state = new JsonObject();
             }
         }
+
         state ??= new JsonObject();
         state["enabled"] = on;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, state.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(path,
+            state.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 }

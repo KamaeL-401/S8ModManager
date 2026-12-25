@@ -28,6 +28,7 @@ pair = lambda x, y: tuple(sorted((x, y)))
 edges = {pair(i, j) for i, city in enumerate(config["cities"], 52) for j in city["neighbours"]}
 edges.update(pair(*row) for row in rules["addNative"])
 added = edges - {pair(*e) for e in bindings["addedEdges"]}
+
 # The Yiling-Wuling fork already exists in the base field. Reuse it once
 # both approaches to the new castle have been built.
 shared = {(40,67)}
@@ -35,11 +36,13 @@ assert shared <= added
 added -= shared
 types.update(SURFACE_ONLY)
 profiles = load_profiles()
+
 # Route labels describe the map. The player can change caps without rebaking
 # it, even reversing which surface has the tighter limit on a mixed route.
 removed = {pair(path[0], path[-1]) for path in rules["removeNative"]}
 extra = {(pair(a,b), TYPES.index(name)) for name, rows in rules["additionalSurfaces"].items() for a,b in rows}
 expected = set()
+
 for edge, runs in profiles.items():
     if edge in removed:
         continue
@@ -47,6 +50,7 @@ for edge, runs in profiles.items():
     primary = types.get(edge, 0)
     assert primary in kinds, edge
     expected.update((edge,k) for k in kinds if k != primary)
+
 assert extra == expected, extra ^ expected
 overlay = json.loads(Path(__file__).with_name('roads67.json').read_text('utf8'))
 assert added == {tuple(map(int,k.split('-'))) for k in overlay}, "2D and 3D roads differ"
@@ -68,6 +72,7 @@ water = np.load(src / "water.npz")
 river = (cost == 3) | ((water["kind"] == 7) & (water["level"] > h - .02))
 land = (h > -.2) & ~river & ~terrain["lake"]
 block = ((terrain["obstacle"] > h + .23) | ~land) & ~river & (cost != 1)
+
 # Pick dry, level ground. All 65 original castles remain in place.
 yy, xx = np.indices(shape, dtype="f4")
 for i, (_, x, y) in new.items():
@@ -80,12 +85,14 @@ for i, (_, x, y) in new.items():
     anchors[str(i)] = dict(name=config["cities"][i-52]["name"], xyz=[float(col/3), float(row/3), float(h[row,col])])
     print(i, anchors[str(i)], "relief", spread[row,col], flush=True)
 
+
 def route(a, b, kind, fresh):
     # Prefer the existing corridors. Minimise earthworks and stay off other castles.
     start, goal = int(gates[a]), int(gates[b])
     r, c = divmod(goal, width)
     weight = np.where(cost == 1, .83 if fresh else .22, np.where(cost == 2, 1., 1.3))
     weight[river] = .33 if kind == 2 else 2.2
+
     if not fresh:
         # Match the already baked road instead of cutting a new line on land.
         weight[cost == 0] = np.inf
@@ -94,15 +101,18 @@ def route(a, b, kind, fresh):
         # Both gates are on the same bank. Keep the waterway fare on its
         # approach without sending the rider north to seek open water.
         weight[river] = 1.3
+
     weight[block] = np.inf
     for k in gates[1:]:
         if k not in (start, goal):
             y, x = divmod(int(k), width)
             weight[y-9:y+10, x-9:x+10] = np.inf
+
     weight = weight.ravel()
     best, prev = {start:0.}, {}
     heap = [(0.,0.,start)]
     flat = z.ravel()
+
     while heap:
         _, paid, cell = heapq.heappop(heap)
         if paid > best[cell]: continue
@@ -110,6 +120,7 @@ def route(a, b, kind, fresh):
             path = [goal]
             while path[-1] != start: path.append(prev[path[-1]])
             return np.array([(p%width,p//width) for p in reversed(path)], "i4")
+
         for step in (1,-1,width,-width,width+1,width-1,1-width,-width-1):
             j = cell + step
             if j < 0 or j >= len(flat) or abs(j%width-cell%width)>1: continue
@@ -120,11 +131,14 @@ def route(a, b, kind, fresh):
                 continue
             dz = abs(float(flat[j])-float(flat[cell]))
             value = paid + v*(1.414 if diag else 1.) + dz*(1.5 if kind==3 else 4.)
+
             if value < best.get(j, np.inf):
                 best[j],prev[j]=value,cell
                 estimate = max(abs(j%width-c),abs(j//width-r))*(.7 if fresh and kind!=2 else .22)
                 heapq.heappush(heap, (value+estimate, value, j))
+
     raise ValueError((a,b))
+
 
 # Rasterise in the same coordinate space as the navigation field. A road's
 # class never switches the actor to a boat unless its surface is actually wet.
@@ -132,6 +146,7 @@ classes = np.where(river,2,0).astype("u1")
 new_road = np.zeros(shape, "u1")
 tracks, paths = [], {}
 nearest = np.full(shape, 100, "i4")
+
 for a,b in sorted(added | types.keys(), key=lambda e: (e in shared, e in added, e)):
     kind = types.get((a,b), 0)
     line = route(a,b,kind,(a,b) in added)
@@ -139,12 +154,14 @@ for a,b in sorted(added | types.keys(), key=lambda e: (e in shared, e in added, 
     mask = np.zeros(shape, "u1")
     cv2.polylines(mask, [line], False, 1, 3 if (a,b) in added else 5)
     band = (mask>0) & ~block
+
     if (a,b) in added:
         # A thin navigation corridor keeps the path traversable at diagonal turns.
         new_road[band] = 1
         cost[band] = np.where(river[band], 3, 1)
         tracks.append(smooth(line / 3., .32))
         print(a,b,kind,len(line),flush=True)
+
     # Use the closest centreline at junctions. Preserve true water cells.
     # On a shared pixel the same traversal cost must apply in both directions.
     kinds = profile(profiles.get((a,b)), kind, line)
@@ -159,17 +176,21 @@ for a,b in sorted(added | types.keys(), key=lambda e: (e in shared, e in added, 
             xx,yy = x[take],y[take]
             classes[yy,xx] = kinds[valid][take]
             nearest[yy,xx] = distance
+
 classes[cost == 3] = 2
 classes[cost == 0] = 0
+
 # Keep boat height on newly opened crossings.
 wet = (new_road>0) & river
 z[wet] = np.maximum(z[wet], water["level"][wet])
 assert np.all(cost.flat[gates[1:]] != 0)
 _, labels = cv2.connectedComponents((cost>0).astype("u1"), connectivity=4)
 assert len(set(labels.flat[gates[1:]])) == 1
+
 with (dest / "travel/roads.bin").open("wb") as f:
     f.write(struct.pack("<4sii", b"W67E", width, height))
     for v in (gates,z,cost,classes): v.tofile(f)
+
 (dest / "bindings.json").write_text(json.dumps(bindings, ensure_ascii=False, indent=2), "utf8")
 (dest / "paths.json").write_text(json.dumps(paths), "utf8")
 
@@ -186,25 +207,31 @@ np.minimum(layer, np.frombuffer(old,"u1",layer.size,24).reshape(layer.shape), ou
 first = chain(layer, 61)
 (dest / "map-test/roads.layer").write_bytes(old[:8]+first+old[8+len(first):])
 
+
 def pack():
     """Reuse the actual city meshes and extend the v4 draw, bounds and LOD tables."""
     data = np.memmap(src / 'map-test/campaign.s8map','u1','r')
     tag,ver,nv,ni,nn,nd,nm,nt = struct.unpack_from('<4s7I',data)
     assert tag == b'S8MP' and ver == 4
     p = 128
+
     for _ in range(nt):
         w,h,m = struct.unpack_from('<3I',data,p)
         p += 12 + sum(max(w>>k,1)*max(h>>k,1)*4 for k in range(m))
+
     blend = np.frombuffer(data,'<i4',nm*16,p).reshape(-1,16)[:,3]
     p += 64*nm
+
     def table(offset, dtype):
         return np.frombuffer(data,dtype,nd*6,p+offset*nd).reshape(nd,6).copy()
+
     draws,bounds,lod = table(0,'<u4'),table(24,'<f4'),table(48,'<u4')
     end = p + 72*nd
     pos = end + 32*nv + 4*ni
     inst = np.frombuffer(data,'<f4',nn*12,pos).reshape(nn,3,4).copy()
     assert pos + nn*48 == data.size
     clear = cv2.dilate(new_road,np.ones((5,5),'u1'))
+
     for city,(donor,_,_) in new.items():
         origin = np.array(anchors[str(donor)]["xyz"])
         target = np.array(anchors[str(city)]["xyz"])
@@ -221,6 +248,7 @@ def pack():
         draws = np.vstack([draws,more])
         bounds = np.vstack([bounds,(bounds[rows]+np.tile(target-origin,2)).astype('<f4')])
         lod = np.vstack([lod,lod[rows]])
+
     # The tree groups share instance ranges across material draws.
     trees = np.zeros(len(inst),bool)
     for _,_,_,first,count,mat in draws:
@@ -228,9 +256,12 @@ def pack():
     x,y = np.rint(inst[:,:2,3].T*3).astype(int)
     remove = trees & (clear[y.clip(0,height-1),x.clip(0,width-1)]!=0)
     inst[remove,2,3] = -120
+
     with (dest/'map-test/campaign.s8map').open('wb') as f:
         f.write(struct.pack('<4s7I',tag,ver,nv,ni,len(inst),len(draws),nm,nt))
         for item in [data[32:p],draws,bounds,lod,data[end:pos],inst]: item.tofile(f)
+
     print('draws',len(draws),'instances',len(inst),'cleared trees',remove.sum())
+
 
 pack()

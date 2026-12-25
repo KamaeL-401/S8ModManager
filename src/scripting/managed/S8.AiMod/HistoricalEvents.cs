@@ -29,6 +29,7 @@ public static class HistoricalEvents
                 rules.Enthroners.Add(ruler);
             else
                 problems.Add($"enthroners: {ruler} 은(는) 무장 번호가 아닙니다.");
+
         foreach (var (line, number) in Lines(root, "holds", problems))
         {
             int ruler = line.TryGetProperty("ruler", out var named) && named.TryGetInt32(out int id) ? id : 0;
@@ -37,12 +38,14 @@ public static class HistoricalEvents
                 problems.Add($"holds 사건 {number}: ruler 가 무장 번호가 아닙니다.");
                 continue;
             }
+
             foreach (int city in Numbers(line, "cities"))
                 if (city is >= 1 and <= GameWorld.CityIdCapacity)
                     rules.Holds.Add((number, ruler, city));
                 else
                     problems.Add($"holds 사건 {number}: {city} 은(는) 도시 번호(1~{GameWorld.CityIdCapacity})가 아닙니다.");
         }
+
         foreach (var (line, number) in Lines(root, "rulers", problems))
             foreach (int ruler in Numbers(line, "rulers"))
                 if (IsOfficer(ruler))
@@ -51,24 +54,29 @@ public static class HistoricalEvents
                     problems.Add($"rulers 사건 {number}: {ruler} 은(는) 무장 번호가 아닙니다.");
         Pairs(root, "truces", "untilYear", "untilMonth", rules.Truces, problems);
         Pairs(root, "campaigns", "sinceYear", "sinceMonth", rules.Campaigns, problems);
+
         foreach (var (line, number) in Lines(root, "floors", problems))
         {
-            int Number(string name) => line.TryGetProperty(name, out var value) && value.TryGetInt32(out int read) ? read : 0;
+            int Number(string name) =>
+                line.TryGetProperty(name, out var value) && value.TryGetInt32(out int read) ? read : 0;
             var (year, month) = (Number("year"), Number("month"));
             if (year is < 150 or > 400 || month is < 1 or > 12)
                 problems.Add($"floors 사건 {number}: year·month 가 날짜가 아닙니다.");
             else
                 rules.Floors.Add((number, year, month));
         }
+
         foreach (var (line, number) in Lines(root, "orders", problems))
         {
-            int Number(string name) => line.TryGetProperty(name, out var value) && value.TryGetInt32(out int read) ? read : 0;
+            int Number(string name) =>
+                line.TryGetProperty(name, out var value) && value.TryGetInt32(out int read) ? read : 0;
             var (year, month) = (Number("year"), Number("month"));
             if (year != 0 && (year is < 150 or > 400 || month is < 1 or > 12))
             {
                 problems.Add($"orders 사건 {number}: year·month 가 날짜가 아닙니다.");
                 continue;
             }
+
             foreach (int before in Numbers(line, "after"))
                 if (before is >= 1 and <= 1200)
                     rules.Orders.Add((number, before, false, year, month));
@@ -80,6 +88,7 @@ public static class HistoricalEvents
                 else
                     problems.Add($"orders 사건 {number}: afterRomances {before} 은(는) 연의전 번호가 아닙니다.");
         }
+
         return rules;
     }
 
@@ -90,9 +99,11 @@ public static class HistoricalEvents
         if (root.TryGetProperty(list, out var lines) && lines.ValueKind == JsonValueKind.Array)
             foreach (var line in lines.EnumerateArray())
             {
-                int Number(string name) => line.ValueKind == JsonValueKind.Object && line.TryGetProperty(name, out var held) &&
+                int Number(string name) =>
+                    line.ValueKind == JsonValueKind.Object && line.TryGetProperty(name, out var held) &&
                                            held.TryGetInt32(out int value) ? value : 0;
-                var (number, ruler, other, year, month) = (Number("event"), Number("ruler"), Number("other"), Number(yearName),
+                var (number, ruler, other, year, month) =
+                    (Number("event"), Number("ruler"), Number("other"), Number(yearName),
                     Number(monthName));
                 if (!IsOfficer(ruler) || !IsOfficer(other) || ruler == other)
                     problems.Add($"{list}: ruler 와 other 가 서로 다른 무장 번호가 아닌 줄이 있습니다.");
@@ -115,7 +126,8 @@ public static class HistoricalEvents
     }
 
     // The lines of one list with their event number (1~1200).
-    private static IEnumerable<(JsonElement Line, int Event)> Lines(JsonElement root, string name, List<string> problems)
+    private static IEnumerable<(JsonElement Line, int Event)> Lines(JsonElement root, string name,
+        List<string> problems)
     {
         if (!root.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array)
             yield break;
@@ -138,15 +150,18 @@ public static class HistoricalEvents
     {
         string path = Path.Combine(context.AssetDirectory, "historical-events.json");
         string report = Path.Combine(context.ModDirectory, "historical-events.problems.txt");
+
         // 새로 고침마다 불린다. 파일이 그대로면 넣어 둔 규칙도 그대로이니 다시 읽지 않는다.
         var file = new FileInfo(path);
         var stamp = (file.Exists, file.Exists ? file.Length : 0, file.Exists ? file.LastWriteTimeUtc : default);
         if (stamp == applied)
             return;
+
         applied = stamp;
         StrategicAi.ClearEventRules();
         if (!File.Exists(path))
             return;
+
         var problems = new List<string>();
         try
         {
@@ -170,6 +185,7 @@ public static class HistoricalEvents
         {
             problems.Add(error.Message);
         }
+
         if (problems.Count > 0)
             File.WriteAllLines(report, problems);
         else

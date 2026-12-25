@@ -9,6 +9,7 @@ namespace S8.Titles;
 internal sealed record TacticBoost(int FirstRow, int LastRow, int FirstTier, int LastTier, int Percent)
 {
     private static readonly string[] Header = ["효과", "전법줄", "티어", "비율"];
+
     private static readonly Dictionary<string, (int First, int Last)> Rows = new(StringComparer.Ordinal)
     {
         ["병종"] = (1, 4), ["보병"] = (1, 1), ["기병"] = (2, 2), ["궁병"] = (3, 3), ["함선"] = (4, 4),
@@ -27,6 +28,7 @@ internal sealed record TacticBoost(int FirstRow, int LastRow, int FirstTier, int
             .Where(line => line.Text.Length > 0).ToArray();
         if (lines.Length == 0 || !lines[0].Text.Split(',').Select(cell => cell.Trim()).SequenceEqual(Header))
             throw new InvalidDataException($"{path}: 첫 줄은 {string.Join(',', Header)} 이어야 합니다.");
+
         var table = new Dictionary<string, TacticBoost>(StringComparer.Ordinal);
         foreach (var (text, line) in lines.Skip(1))
         {
@@ -39,8 +41,10 @@ internal sealed record TacticBoost(int FirstRow, int LastRow, int FirstTier, int
                 !int.TryParse(cells[3], out int percent) || percent is < 0 or > 1000)
                 throw new InvalidDataException(
                     $"{path} {line}줄: 효과 이름(겹치지 않게), 전법줄({string.Join('·', Rows.Keys)}), 티어(1~5 또는 1-3), 비율(0~1000)을 적어야 합니다.");
+
             table.Add(cells[0], new TacticBoost(rows.First, rows.Last, first, last, percent));
         }
+
         return table;
     }
 }
@@ -55,8 +59,11 @@ public sealed partial class TitleMod
 
     private void RefreshTacticBoosts(Dictionary<ushort, OfficerTitle> titles) =>
         officerTacticBoosts = titles
-            .Select(entry => (Officer: entry.Key, Boosts: entry.Value.Title is { } title && referenceEffects.TryGetValue(title, out var effects)
-                ? effects.Select(effect => tacticEffects.GetValueOrDefault(effect.TrimEnd('*'))).OfType<TacticBoost>().ToArray()
+            .Select(entry =>
+                (Officer: entry.Key,
+                    Boosts: entry.Value.Title is { } title && referenceEffects.TryGetValue(title, out var effects)
+                ? effects.Select(effect => tacticEffects.GetValueOrDefault(effect.TrimEnd('*')))
+                .OfType<TacticBoost>().ToArray()
                 : []))
             .Where(entry => entry.Boosts.Length > 0)
             .ToDictionary(entry => entry.Officer, entry => entry.Boosts);
@@ -66,9 +73,12 @@ public sealed partial class TitleMod
     {
         bool attack = request.Kind == BattleStatKind.Attack && request.Tactic is >= 1 and <= AttackTacticCount;
         if (!attack && request.Kind != BattleStatKind.TacticPower || request.Tactic == 0 ||
-            request.Self.Officers.Count == 0 || !officerTacticBoosts.TryGetValue(request.Self.Officers[0], out var boosts))
+            request.Self.Officers.Count == 0 ||
+            !officerTacticBoosts.TryGetValue(request.Self.Officers[0], out var boosts))
             return;
-        int percent = boosts.Where(boost => boost.Covers(request.Tactic)).Select(boost => boost.Percent).DefaultIfEmpty().Max();
+
+        int percent =
+            boosts.Where(boost => boost.Covers(request.Tactic)).Select(boost => boost.Percent).DefaultIfEmpty().Max();
         if (percent > 0)
             request.Delta += request.Amount * percent / 100;
     }
@@ -77,12 +87,15 @@ public sealed partial class TitleMod
     {
         if (!tacticEffects.TryGetValue(name, out var boost))
             return null;
+
         string rows = (boost.FirstRow, boost.LastRow) switch
         {
             (1, 4) => "모든 병종", (5, 5) => "군략", (6, 6) => "보조", (7, 7) => "둔갑",
             var (first, _) => new[] { "보병", "기병", "궁병", "함선" }[first - 1]
         };
-        string tiers = boost.FirstTier == boost.LastTier ? $"{boost.FirstTier}단계" : $"{boost.FirstTier}~{boost.LastTier}단계";
+
+        string tiers =
+            boost.FirstTier == boost.LastTier ? $"{boost.FirstTier}단계" : $"{boost.FirstTier}~{boost.LastTier}단계";
         return $"익힌 {rows} 전법 중 {tiers}의 효과가 {boost.Percent}% 커집니다.";
     }
 }

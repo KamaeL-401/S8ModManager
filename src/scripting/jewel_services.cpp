@@ -30,6 +30,7 @@ namespace s8::scripting {
       const auto base = module_base();
       if (!game::set_secondary_jewels(value, base, base + game_root_rva))
         return false;
+
       current_mask = mask;
       return true;
     }

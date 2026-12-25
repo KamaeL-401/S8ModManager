@@ -20,6 +20,7 @@ public sealed partial class TitleMod
                 ProbeSchemeBattle($"연의전 명성 지급 {group}/{stage} +{story.Reward}");
             return;
         }
+
         if (World.Protagonist?.GetComponent<OfficerComponent>() is { } protagonist &&
             World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey)?.GetValueOrDefault(protagonist.Id)
                 ?.CompletedStories?.Contains(story.Id, StringComparer.Ordinal) != true)
@@ -36,6 +37,7 @@ public sealed partial class TitleMod
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } protagonist)
             return;
+
         EventEffects.ChronicleCompletion[] completions;
         try
         {
@@ -46,16 +48,19 @@ public sealed partial class TitleMod
             // An older manager does not expose completion history.
             return;
         }
+
         if (completions.Length == 0)
             return;
 
         var save = World.SaveData;
         var titles = ReadMonthlyTitles() ?? [];
+
         // Native history belongs to the playthrough, even after a protagonist change.
         // Never re-credit a past protagonist's recorded reward to their successor.
         var credited = titles.Values.SelectMany(t => t.CompletedStories ?? []).ToHashSet(StringComparer.Ordinal);
         List<string> missing = [];
         int points = 0;
+
         foreach (var (group, stage) in completions)
         {
             if (ChronicleReward(group, stage) is not { } story || !credited.Add(story.Id))
@@ -63,6 +68,7 @@ public sealed partial class TitleMod
             missing.Add(story.Id);
             points = checked(points + story.Reward);
         }
+
         if (missing.Count == 0)
             return;
 
@@ -73,6 +79,7 @@ public sealed partial class TitleMod
             Points = checked(current.Points + points),
             CompletedStories = [.. current.CompletedStories ?? [], .. missing]
         };
+
         save.Set(SaveKey, titles);
         ProbeSchemeBattle($"연의전 명성 보정 장수 {protagonist.Id} +{points} ({string.Join(", ", missing)})");
     }
@@ -96,6 +103,7 @@ public sealed partial class TitleMod
                 ? new Dictionary<string, byte>(current.StoryChoices ?? []) { [story.Id] = choice }
                 : current.StoryChoices
         };
+
         save.Set(SaveKey, titles);
         return true;
     }

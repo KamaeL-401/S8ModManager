@@ -29,12 +29,14 @@ bool write_code(std::uintptr_t address, const void* bytes, std::size_t size) {
     DWORD old = 0;
     auto* target = reinterpret_cast<void*>(address);
     const bool writable = VirtualProtect(target, size, PAGE_EXECUTE_READWRITE, &old) != FALSE;
+
     if (writable) {
         std::memcpy(target, bytes, size);
         DWORD ignored = 0;
         VirtualProtect(target, size, old, &ignored);
         FlushInstructionCache(GetCurrentProcess(), target, size);
     }
+
     ReleaseMutex(turn);
     return writable;
 }
@@ -45,6 +47,7 @@ std::uint8_t* allocate_near(std::uintptr_t module, std::size_t size) {
     static volatile std::uintptr_t made[256];
     static std::atomic<std::size_t> made_count{0};
     constexpr std::uintptr_t STEP = 0x10000;
+
     for (std::uintptr_t offset = STEP; offset < 0x7FF00000; offset += STEP) {
         if (module <= offset)
             break;
@@ -54,6 +57,7 @@ std::uint8_t* allocate_near(std::uintptr_t module, std::size_t size) {
             return static_cast<std::uint8_t*>(page);
         }
     }
+
     return nullptr;
 }
 
@@ -100,10 +104,12 @@ constexpr int ORIGINAL_SLOTS = 52; // 0번 칸 포함, 1~51번 도시
 // The editor owns the entire 50-byte city selection block, including its bounds
 // and table displacement. Keep it intact so enabling/disabling the editor works.
 constexpr std::uintptr_t SELECT_CITY = 0x1980F70, SELECT_CITY_DONE = 0x1980FA2;
+
 constexpr std::array<std::uint8_t, SELECT_CITY_DONE - SELECT_CITY> SELECT_CITY_BYTES{
     0x0F,0xB6,0x4F,0x08,0x48,0x8B,0x15,0x4D,0x7C,0x51,0x01,0x84,0xC9,0x74,0x1A,0x8D,
     0x41,0xFF,0x3C,0x32,0x77,0x13,0x0F,0xB6,0xC1,0x48,0x83,0xF8,0x34,0x73,0x2F,0x48,
     0x8B,0x84,0xC2,0x08,0x68,0x54,0x00,0xEB,0x02,0x33,0xC0,0x48,0x89,0x82,0xE0,0x69,0x21,0x00};
+
 std::uintptr_t selection_module = 0;
 int selection_slots = 0;
 
@@ -111,6 +117,7 @@ void select_expanded_city(Registers& regs) {
     if (std::memcmp(reinterpret_cast<const void*>(selection_module + SELECT_CITY),
             SELECT_CITY_BYTES.data(), SELECT_CITY_BYTES.size()) != 0)
         return; // The editor supplies its own selection. Replay the original call into it.
+
     auto city = reinterpret_cast<void*>(regs.rdi);
     using IsValid = bool (*)(void*);
     const auto vtable = *reinterpret_cast<const std::uintptr_t*>(city);
@@ -120,6 +127,7 @@ void select_expanded_city(Registers& regs) {
         const auto table = reinterpret_cast<void* const*>(world + TAIL_OFFSET);
         *reinterpret_cast<void**>(world + 0x2169E0) = id && id < selection_slots ? table[id] : nullptr;
     }
+
     reinterpret_cast<BranchFrame&>(regs).continuation = selection_module + SELECT_CITY_DONE;
 }
 
@@ -153,19 +161,24 @@ public:
         const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
         if (snapshot == INVALID_HANDLE_VALUE)
             return;
+
         THREADENTRY32 entry{sizeof(entry)};
         for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
             if (entry.th32OwnerProcessID != process || entry.th32ThreadID == self)
                 continue;
+
             const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID);
             if (!thread)
                 continue;
+
             if (SuspendThread(thread) == static_cast<DWORD>(-1)) {
                 CloseHandle(thread);
                 continue;
             }
+
             threads_.push_back(thread);
         }
+
         CloseHandle(snapshot);
     }
 
@@ -191,35 +204,42 @@ void* allocate_game_memory(std::uintptr_t module, std::size_t size) {
         std::uint32_t padding;
         std::uint64_t zero;
     };
+
     using OwnerFn = std::uintptr_t (*)();
     using AllocateFn = void* (*)(void*, std::size_t, Tag*);
     const std::uintptr_t owner = reinterpret_cast<OwnerFn>(module + ALLOCATOR_OWNER_RVA)();
     void* allocator = read<void*>(owner + 0x28);
     const auto table = read<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(allocator));
     Tag tag{ALLOCATION_TAG, 0, 0};
+
     return reinterpret_cast<AllocateFn>(read<std::uintptr_t>(table + 0x28))(allocator, size, &tag);
 }
 
 class CodeWriter {
 public:
     explicit CodeWriter(std::uint8_t* at) : at_(at) {}
+
     CodeWriter& bytes(std::initializer_list<std::uint8_t> list) {
         for (const std::uint8_t value : list)
             *at_++ = value;
         return *this;
     }
+
     CodeWriter& u32(std::uint32_t value) {
         std::memcpy(at_, &value, 4);
         at_ += 4;
         return *this;
     }
+
     CodeWriter& u64(std::uint64_t value) {
         std::memcpy(at_, &value, 8);
         at_ += 8;
         return *this;
     }
+
     // call [rip+2]; jmp +8; dq target — 레지스터를 건드리지 않는 절대 호출.
     CodeWriter& call(std::uintptr_t target) { return bytes({0xFF, 0x15, 2, 0, 0, 0, 0xEB, 8}).u64(target); }
+
     // jmp [rip+0]; dq target
     CodeWriter& jump(std::uintptr_t target) { return bytes({0xFF, 0x25, 0, 0, 0, 0}).u64(target); }
 
@@ -231,6 +251,7 @@ std::array<std::uint8_t, 5> rel32_jump(std::uintptr_t from, std::uintptr_t to) {
     const auto delta = static_cast<std::int32_t>(static_cast<std::intptr_t>(to) - static_cast<std::intptr_t>(from + 5));
     std::array<std::uint8_t, 5> code{0xE9};
     std::memcpy(code.data() + 1, &delta, 4);
+
     return code;
 }
 
@@ -261,6 +282,7 @@ std::uint8_t* prepare_pair_table(std::uintptr_t module, int rows) {
     std::uint8_t* page = allocate_near(module, 0x1000 + size);
     if (!page)
         return nullptr;
+
     const auto buffer = reinterpret_cast<std::uintptr_t>(page + 0x1000);
     CodeWriter fill(page);
     fill.bytes({0x31, 0xD2})                       // xor edx, edx
@@ -274,6 +296,7 @@ std::uint8_t* prepare_pair_table(std::uintptr_t module, int rows) {
     read.bytes({0x48, 0xB8}).u64(buffer - PAIR_READ_BIAS) // mov rax, buffer - 0xF2 (rax 는 여기서 죽은 값)
         .bytes({0x0F, 0xB7, 0x34, 0x48})                  // movzx esi, word [rax+rcx*2]
         .jump(module + PAIR_READ_BACK_RVA);
+
     return page;
 }
 
@@ -283,6 +306,7 @@ bool hook_pair_table(std::uintptr_t module, std::uint8_t* page) {
     const auto to_fill = rel32_jump(module + PAIR_FILL_RVA, reinterpret_cast<std::uintptr_t>(page));
     std::memcpy(fill.data(), to_fill.data(), to_fill.size());
     const auto to_read = rel32_jump(module + PAIR_READ_RVA, reinterpret_cast<std::uintptr_t>(page + 0x80));
+
     return write_code(module + PAIR_FILL_RVA, fill.data(), fill.size())
         && write_code(module + PAIR_READ_RVA, to_read.data(), to_read.size());
 }
@@ -301,12 +325,14 @@ bool write_value(std::uintptr_t address, std::uint8_t size, std::uint32_t value)
 constexpr std::int32_t STACK_GROWTH = 0x100;
 constexpr std::int32_t MAP_STATE_SIZE = 0x790;  // 중간 지도 상태의 원래 크기
 constexpr std::int32_t MAP_STOCK_BYTES = 68 * 4; // 옮긴 배열 하나(0~67번 도시)
+
 struct StackSite {
     std::uint32_t rva;
     std::uint8_t size; // 4 는 명령의 변위·즉값과 쿠키 자리, 2 는 되감기 정보(.xdata), 1 은 칸 수
     std::int32_t original;
     std::int32_t growth;
 };
+
 constexpr StackSite STACK_SITES[] = {
     {0x1458B1F, 4, -0x158, -STACK_GROWTH}, // lea rbp, [rax-0x158]
     {0x1458B26, 4, 0x230, STACK_GROWTH},   // sub rsp, 0x230
@@ -452,6 +478,7 @@ SidePage prepare_side_page(std::uintptr_t module, const std::vector<Signboard>& 
     std::uint8_t* page = allocate_near(module, 0x1000);
     if (!page)
         return {};
+
     SidePage side{page, page + 0x100, page + 0x100 + rows * 16};
 
     CodeWriter force(side.force_cave);
@@ -471,6 +498,7 @@ SidePage prepare_side_page(std::uintptr_t module, const std::vector<Signboard>& 
     for (int index = 0; index < extra; ++index) // mov qword [rbx+칸], 0
         tail.bytes({0x48, 0xC7, 0x83}).u32(SIGNBOARD_ARRAY_OFFSET + (ORIGINAL_SLOTS + index) * 8).u32(0);
     tail.bytes({0x48, 0x8B, 0xC3, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3});
+
     return side;
 }
 
@@ -479,6 +507,7 @@ bool jump_with_padding(std::uintptr_t from, std::uintptr_t to, std::size_t lengt
     code.fill(0x90);
     const auto jump = rel32_jump(from, to);
     std::memcpy(code.data(), jump.data(), jump.size());
+
     return write_code(from, code.data(), length);
 }
 
@@ -519,11 +548,13 @@ bool force_side_ready = false; // 세력 곁 배열(force_cities)이 걸렸으�
 std::uint32_t capped(std::uint32_t rva, std::uint32_t original, std::uint32_t value, bool force_group) {
     if (force_group && force_side_ready)
         return value;
+
     for (const std::uint32_t site : BITMASK_BOUNDS)
         if (site == rva)
             return (std::min)(value, BITMASK_LIMIT);
     if (force_group || rva == SCENARIO_RECORD_BOUND)
         return (std::min)(value, original + GAP_SLOTS);
+
     return value;
 }
 
@@ -542,6 +573,7 @@ bool enlarge_root(std::uintptr_t module, const Log& log) {
             return false;
         }
     }
+
     const std::uint32_t enlarged = ROOT_SIZE + TAIL_SIZE;
     for (const std::uintptr_t site : ROOT_SIZE_SITES) {
         if (!write_code(module + site, &enlarged, sizeof(enlarged))) {
@@ -549,6 +581,7 @@ bool enlarge_root(std::uintptr_t module, const Log& log) {
             return false;
         }
     }
+
     return true;
 }
 
@@ -561,6 +594,7 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
         log("더할 도시 수가 범위를 벗어났습니다: " + std::to_string(extra_count));
         return false;
     }
+
     const auto root = read<std::uintptr_t>(module + CITY_WORLD_POINTER_RVA);
     if (!root)
         return false;
@@ -570,13 +604,18 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     // 평정 등용 등에서 만드는 장수 목록은 세력 121칸 뒤에 도시별 52칸씩 두 벌이 붙는다.
     // 추가 도시는 다음 목록이나 객체 뒤를 침범하므로 세력별 등록(176C0D9)으로 바로 간다.
     constexpr std::uintptr_t roster_site = 0x176C06E;
+
     constexpr std::uint8_t roster_original[] = {
-        0x80,0xF9,0x01,0x76,0x06,0x48,0x83,0xC6,0x79,0xEB,0x07,0x48,0x81,0xC6,0xAD,0,0,0};
+        0x80,0xF9,0x01,0x76,0x06,0x48,0x83,0xC6,0x79,0xEB,0x07,0x48,0x81,0xC6,0xAD,0,0,0
+    };
+
     constexpr std::uint8_t roster_patch[] = {
         0x83,0xFE,ORIGINAL_SLOTS, 0x73,0x66, // 도시 번호가 52 이상이면 176C0D9
         0x48,0x83,0xC6,0x79,                 // 첫 목록은 121번부터
         0x80,0xF9,0x01, 0x77,0x04,           // 신분 8·9만 두 번째 목록
-        0x48,0x83,0xC6,ORIGINAL_SLOTS};
+        0x48,0x83,0xC6,ORIGINAL_SLOTS
+    };
+
     static_assert(sizeof(roster_patch) == sizeof(roster_original));
     mismatched += !bytes_match(module + roster_site, roster_original, sizeof(roster_original));
     for (const TableSite& site : TABLE_SITES)
@@ -594,6 +633,7 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     mismatched += !side_sites_match(module);
     for (const ValueSite& site : VALUE_SITES)
         mismatched += applies(site.group) && read_value(module + site.rva, site.size) != site.original;
+
     if (mismatched) {
         log("원래 바이트가 다른 자리 " + std::to_string(mismatched) + "곳: 도시 확장을 켜지 않았습니다.");
         return false;
@@ -609,12 +649,14 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     // 더할 도시 객체: 게임의 CityData 생성자로 만들고 번호만 넣는다. 세력·장수·이웃은 비운다.
     using ConstructFn = void* (*)(void*);
     std::vector<void*> extras;
+
     for (int index = 0; index < extra_count; ++index) {
         void* city = allocate_game_memory(module, CITY_SIZE);
         if (!city) {
             log("도시 객체 자리를 받지 못했습니다.");
             return false;
         }
+
         reinterpret_cast<ConstructFn>(module + CITY_CONSTRUCTOR_RVA)(city);
         *reinterpret_cast<std::uint8_t*>(reinterpret_cast<std::uintptr_t>(city) + 8)
             = static_cast<std::uint8_t>(ORIGINAL_SLOTS + index);
@@ -641,6 +683,7 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     const std::uint32_t save_count = static_cast<std::uint32_t>(count);
     bool written = true;
     std::size_t paused = 0;
+
     {
         OtherThreadsPaused pause;
         paused = pause.count();
@@ -648,6 +691,7 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
             log("평정 장수 목록 경계 적용 실패로 도시 확장을 켜지 않았습니다.");
             return false;
         }
+
         selection_module = module;
         selection_slots = count;
 
@@ -663,28 +707,34 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
                 : static_cast<std::int32_t>(TAIL_OFFSET + (site.original - OLD_TABLE_OFFSET));
             written = write_code(module + site.rva, &value, sizeof(value)) && written;
         }
+
         for (const BoundSite& site : BOUND_SITES) {
             const auto value = static_cast<std::uint8_t>(
                 capped(site.rva, site.original, site.original == 0x32 ? count - 2 : count, false));
             written = write_code(module + site.rva, &value, sizeof(value)) && written;
         }
+
         written = write_code(module + VALIDITY_BOUND_RVA, &validity, sizeof(validity)) && written;
         for (const std::uintptr_t rva : PLACEMENT_BOUND_RVAS)
             written = write_code(module + rva, &validity, sizeof(validity)) && written;
         written = write_code(module + SAVE_WRITE_COUNT_RVA, &save_count, sizeof(save_count)) && written;
         written = write_code(module + SAVE_READ_COUNT_RVA, &save_count, sizeof(save_count)) && written;
         written = hook_pair_table(module, pair_page) && written;
+
         for (const StackSite& site : STACK_SITES) {
             const std::int32_t value = site.original + site.growth;
             written = write_code(module + site.rva, &value, site.size) && written;
         }
+
         for (const ValueSite& site : VALUE_SITES) {
             if (!applies(site.group))
                 continue;
             const std::uint32_t value = capped(site.rva, site.original,
-                site.one_extra + site.step * static_cast<std::uint32_t>(extra_count - 1), site.group == SiteGroup::Force);
+                site.one_extra + site.step * static_cast<std::uint32_t>(extra_count - 1),
+                site.group == SiteGroup::Force);
             written = write_value(module + site.rva, site.size, value) && written;
         }
+
         written = hook_side_page(module, side) && written;
         if (written && facilities)
             facilities_ready = install_facilities(module, facilities, static_cast<std::uint8_t>(count - 1));
@@ -700,6 +750,7 @@ bool open_extra_cities(std::uintptr_t module, const std::vector<Signboard>& sign
     log("도시 표를 뿌리+" + hex(TAIL_OFFSET) + " 로 옮겼습니다: 칸 " + std::to_string(count) + ", 변위 "
         + std::to_string(std::size(TABLE_SITES)) + "곳, 경계 " + std::to_string(std::size(BOUND_SITES))
         + "곳, 멈춘 스레드 " + std::to_string(paused) + (written ? "" : ", 쓰기 실패 있음"));
+
     return written;
 }
 

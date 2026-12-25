@@ -7,6 +7,7 @@ sealed partial class Workspace
     readonly record struct Bounds(decimal Min,decimal Max,int Digits=0)
     {
         public string Hint=>$"{Min} ~ {Max}"+(Digits==0?"":" (소수 2자리)");
+
         public void Check(string text){
             bool valid=decimal.TryParse(text,NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture,out var n) && n>=Min && n<=Max;
@@ -44,10 +45,12 @@ sealed partial class Workspace
             if(file is not ("rules.json" or "balance.json" or "technique-balance.json"))return null;
             keys=keys[1..];
         }
+
         switch(file){
             case "road-settings.json":
                 if(keys is ["가도" or "산길" or "수로" or "잔도",var roadKey])
                     return roadKey switch{"distanceMultiplier"=>new(1,4,2),"maxUnits"=>new(1,10),_=>null};
+
                 break;
             case "cities-map.json":return keys is ["flagScale"]?new(0.6m,1,2):null;
             case "rules.json":return keys switch{
@@ -63,6 +66,7 @@ sealed partial class Workspace
                 ["schemes","reportLevel"]=>new(0,3),
                 _=>null
             };
+
             case "balance.json":return keys switch{
                 ["startingPoints"]=>new(0,10000),
                 ["chronicleFameByGroup",var group,"points"] when int.TryParse(group,out int id)&&id>0=>new(1,1000),
@@ -71,6 +75,7 @@ sealed partial class Workspace
                 ["privateRecruitment","actionPoints"]=>new(1,200),
                 _=>null
             };
+
             case "technique-balance.json":return keys switch{
                 ["limits","gold" or "grain" or "research"]=>new(1,100),
                 ["limits","troops"]=>new(1,60),
@@ -81,6 +86,7 @@ sealed partial class Workspace
                 ["techniques",_,"effects","[]",var field]=>EffectLimit(TextOf(parent,"kind"),field),
                 _=>null
             };
+
             case "battle-groups.json":return keys switch{
                 ["upgradeCost","[]"]=>new(1,99999),
                 ["groups","[]","main","[]","percent"] or ["groups","[]","main","[]","levels","[]"]=>new(1,50),
@@ -93,26 +99,34 @@ sealed partial class Workspace
             };
             case "unique-facilities.json":return keys is ["facilities","[]","percent"]?new(1,100):null;
         }
+
         return null;
     }
 
     static string? TextOf(JsonElement parent,string name)=>
-        parent.ValueKind==JsonValueKind.Object && parent.TryGetProperty(name,out var v) && v.ValueKind==JsonValueKind.String?v.GetString():null;
+        parent.ValueKind==JsonValueKind.Object && parent.TryGetProperty(name,out var v) &&
+        v.ValueKind==JsonValueKind.String?v.GetString():null;
     static int IntOf(JsonElement parent,string name,int fallback=0)=>
-        parent.ValueKind==JsonValueKind.Object && parent.TryGetProperty(name,out var v) && v.ValueKind==JsonValueKind.Number && v.TryGetInt32(out int n)?n:fallback;
+        parent.ValueKind==JsonValueKind.Object && parent.TryGetProperty(name,out var v) &&
+        v.ValueKind==JsonValueKind.Number && v.TryGetInt32(out int n)?n:fallback;
 
     int baseCapacity=3000;
     int? personalCapacity;
+
     Bounds? StateLimit(ReadOnlySpan<string> keys,JsonElement parent){
         switch(keys){
-            case ["Values","s8.titles.officers.v1",var officer,var field] when int.TryParse(officer,out int id)&&id is >=1 and <=5200:
+            case ["Values","s8.titles.officers.v1",var officer,var field] when int.TryParse(officer,out int id)&&
+                id is >=1 and <=5200:
                 return field switch{
                     "Points"=>new(0,999999),
                     "PrivateTraining"=>new(0,100),
                     "PrivateSoldiers" when IntOf(parent,"PrivateSoldiersAssigned")==0 &&
-                        (!parent.TryGetProperty("DeployedPrivateTroops",out var deployed)||deployed.ValueKind==JsonValueKind.Null)=>new(0,Math.Min(10000,personalCapacity??baseCapacity)),
+                        (!parent.TryGetProperty("DeployedPrivateTroops",out var deployed)||
+                            deployed.ValueKind==JsonValueKind.Null)=>
+                            new(0,Math.Min(10000,personalCapacity??baseCapacity)),
                     _=>null
                 };
+
             case ["Values","s8.pungun.wounded.v1","Cities",_,"Count"]:return new(0,99999);
             case ["Values","s8.pungun.research.v1","Projects","[]","Points"]:
                 int goal=IntOf(parent,"Goal");
@@ -128,22 +142,28 @@ sealed partial class Workspace
         var balance=Files.FirstOrDefault(f=>Path.GetFileName(f.Path)=="balance.json");
         var user=Files.FirstOrDefault(f=>Path.GetFileName(f.Path)=="settings.user.json");
         if(balance==null || (!balance.Dirty && user?.Dirty!=true))return;
+
         JsonDocument Read(Document f){
             var data=batch.GetValueOrDefault(f.Path)??f.Original;
             int start=data.AsSpan().StartsWith(Encoding.UTF8.Preamble)?3:0;
             return JsonDocument.Parse(data.AsMemory(start));
         }
+
         using var source=Read(balance);
         if(!source.RootElement.TryGetProperty("privateRecruitment",out var baseValues))return;
+
         void Validate(JsonElement overrides){
             int Value(string k)=>IntOf(overrides,k,IntOf(baseValues,k));
             Require(Value("standard")>0 && Value("standard")<=Value("improved") && Value("improved")<=Value("capacity"),
                 "사병 모집 인원은 강화 모집 인원 이하여야 합니다. 강화 모집 인원은 보유 한도를 넘을 수 없습니다. 개인 설정도 확인하세요.");
         }
+
         Validate(default);
         if(user==null)return;
+
         using var personal=Read(user);
-        if(personal.RootElement.TryGetProperty("balance.json",out var data) && data.TryGetProperty("privateRecruitment",out var values))
+        if(personal.RootElement.TryGetProperty("balance.json",out var data) &&
+            data.TryGetProperty("privateRecruitment",out var values))
             Validate(values);
     }
 }

@@ -47,8 +47,10 @@ public static unsafe class ChronicleEvents
         if (unit is < 0 or >= Units) throw new ArgumentOutOfRangeException(nameof(unit));
         if (unit < LegacySlots * Stages) return (ushort)(1100 + unit);
         if (unit >= FirstExtra * Stages) return (ushort)(1168 + unit - FirstExtra * Stages);
+
         return (ushort)(1096 - (unit / Stages - LegacySlots) * Stages + unit % Stages);
     }
+
     public const int Stages = 4;
     public const int Units = Slots * Stages;
     public static int Unit(int slot, int stage = 0) => slot is >= 0 and < Slots && stage is >= 0 and < Stages
@@ -57,6 +59,7 @@ public static unsafe class ChronicleEvents
     // 단위마다 이번 실행이 확인창의 「결과」(연출 건너뛰기)였는가. 실행 알림이 적고 ChronicleScript 가 실행을 시작할 때 꺼내 간다.
     private static readonly bool[] resultOnly = new bool[Units];
     internal static void MarkResultOnly(int slot, bool value) => resultOnly[slot] = value;
+
     internal static bool TakeResultOnly(int slot)
     {
         bool value = resultOnly[slot];
@@ -66,14 +69,17 @@ public static unsafe class ChronicleEvents
 
     // 칸을 등록하거나 고친다. available 이 거짓이면 목록에 보이되 「실행」이 흐리다. description 은 오른쪽 설명 칸에 보일
     // 글의 GameMsg 키(그룹*20000+칸, 모드 gameFiles "messages" 로 넣은 칸)이고 0 이면 설명이 비어 보인다.
-    public static bool Set(int slot, ChronicleKind kind, string groupTitle, string title, bool available, uint description = 0)
+    public static bool Set(int slot, ChronicleKind kind, string groupTitle, string title, bool available,
+        uint description = 0)
     {
         if (!ValidTitles(slot, groupTitle, title))
             return false;
+
         string text = groupTitle + '\0' + title + '\0';
         long argument = (available ? 1L : 0L) | (long)kind << 8 | (long)description << 32;
         fixed (char* data = text)
-            return Native.Call(Operation.SetChronicleEvent, (ulong)slot, argument, data, (uint)(text.Length * sizeof(char))) == 0;
+            return Native.Call(Operation.SetChronicleEvent, (ulong)slot, argument, data,
+                (uint)(text.Length * sizeof(char))) == 0;
     }
 
     /// <summary>Register or refresh a definition and its current eligibility. An event past its
@@ -83,6 +89,7 @@ public static unsafe class ChronicleEvents
         ArgumentNullException.ThrowIfNull(definition);
         if (!ValidTitles(slot, definition.GroupTitle, definition.Title) || !Enum.IsDefined(definition.Kind))
             return false;
+
         ushort[] officers = definition.Representatives?.ToArray() ?? [];
         string preview = definition.ResultPreview ?? "";
         string summary = definition.Summary ?? "";
@@ -99,10 +106,12 @@ public static unsafe class ChronicleEvents
         if (conditions.Length > 32 || conditions.Any(c => c is null || string.IsNullOrWhiteSpace(c.Text) ||
             c.Text.Length > 279 || c.Text.Any(char.IsControl)))
             return false;
+
         available &= conditions.All(c => c.Met);
         const int header = 6;
         int titleEnd = header + definition.GroupTitle.Length + definition.Title.Length + 2;
-        var data = new char[titleEnd + (preview.Length == 0 ? 0 : preview.Length + 1) + (summary.Length == 0 ? 0 : summary.Length + 1) +
+        var data = new char[titleEnd + (preview.Length == 0 ? 0 : preview.Length + 1) + (summary.Length == 0 ? 0
+            : summary.Length + 1) +
                             conditions.Sum(c => c.Text.Length + 2)];
         data[0] = (char)1;
         for (int i = 0; i < officers.Length; ++i)
@@ -111,12 +120,14 @@ public static unsafe class ChronicleEvents
         data[5] = (char)(definition.Deadline?.Month ?? 0);
         definition.GroupTitle.CopyTo(0, data, header, definition.GroupTitle.Length);
         definition.Title.CopyTo(0, data, header + definition.GroupTitle.Length + 1, definition.Title.Length);
+
         long argument = 2L | (available ? 1L : 0L) | (long)definition.Kind << 8 | (long)definition.Description << 32;
         if (preview.Length != 0)
         {
             preview.CopyTo(0, data, titleEnd, preview.Length);
             argument |= 4L;
         }
+
         int cursor = titleEnd + (preview.Length == 0 ? 0 : preview.Length + 1);
         if (summary.Length != 0)
         {
@@ -124,6 +135,7 @@ public static unsafe class ChronicleEvents
             cursor += summary.Length + 1;
             argument |= 0x10L;
         }
+
         if (conditions.Length != 0)
             argument |= 8L;
         foreach (var condition in conditions)
@@ -132,8 +144,10 @@ public static unsafe class ChronicleEvents
             condition.Text.CopyTo(0, data, cursor, condition.Text.Length);
             cursor += condition.Text.Length + 1;
         }
+
         fixed (char* words = data)
-            return Native.Call(Operation.SetChronicleEvent, (ulong)slot, argument, words, (uint)(data.Length * sizeof(char))) == 0;
+            return Native.Call(Operation.SetChronicleEvent, (ulong)slot, argument, words,
+                (uint)(data.Length * sizeof(char))) == 0;
     }
 
     private static bool ValidTitles(int slot, string group, string title) =>

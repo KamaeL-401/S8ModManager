@@ -17,7 +17,8 @@ public readonly record struct CityAffiliation(
         : this(ForceId, LordId, GovernorId, DistrictNumber, null) { }
 
     public void Deconstruct(out byte? ForceId, out ushort? LordId, out ushort? GovernorId, out ulong? DistrictNumber) =>
-        (ForceId, LordId, GovernorId, DistrictNumber) = (this.ForceId, this.LordId, this.GovernorId, this.DistrictNumber);
+        (ForceId, LordId, GovernorId, DistrictNumber) =
+        (this.ForceId, this.LordId, this.GovernorId, this.DistrictNumber);
 }
 
 [StructLayout(LayoutKind.Sequential)]

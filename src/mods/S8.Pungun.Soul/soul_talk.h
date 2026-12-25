@@ -21,8 +21,10 @@ enum class Topic : std::uint8_t {
     sibling_good, sibling_plain, sibling_awkward, clan_good, clan_plain, clan_awkward, spouse, sworn,
     accept, decline, loyal, free, enlist, release, invite, spare, deny, kin_reply, ambition
 };
+
 // 게임이 정한 분위기. best 는 풍운의 장수별 담화 문장이 나오는 가장 좋은 단계다.
-enum class Mood : std::uint8_t { close, best, good, plain, awkward, shared, unshared, accept, decline, loyal, free, enlist, release, invite, spare, deny };
+enum class Mood : std::uint8_t { close, best, good, plain, awkward, shared, unshared, accept, decline, loyal, free,
+    enlist, release, invite, spare, deny };
 enum class Kin : std::uint8_t { none, parent, child, sibling, clan, spouse, sworn };
 enum Tone : std::uint8_t { tone_down, tone_up, tone_even }; // 게임 말투 판정과 같은 번호: 하대, 공대, 대등
 
@@ -39,16 +41,19 @@ struct Speaker {
 };
 
 inline constexpr int GOOD_LINE = 20;
+
 inline std::uint8_t moral(const Speaker& who) {
     return !who.known ? 1 : who.good >= GOOD_LINE ? 0 : who.good <= -GOOD_LINE ? 2 : 1;
 }
 
-inline const wchar_t* line_at(std::span<const TalkLine> lines, Topic topic, std::uint8_t tag, std::uint8_t tone, unsigned turn) {
+inline const wchar_t* line_at(std::span<const TalkLine> lines, Topic topic, std::uint8_t tag, std::uint8_t tone,
+    unsigned turn) {
     unsigned count = 0;
     for (const auto& line : lines)
         count += line.topic == topic && line.tag == tag;
     if (count == 0)
         return nullptr;
+
     turn %= count;
     for (const auto& line : lines)
         if (line.topic == topic && line.tag == tag && turn-- == 0)
@@ -60,10 +65,17 @@ inline const wchar_t* line_at(std::span<const TalkLine> lines, Topic topic, std:
 inline bool recruitment(unsigned message, Mood& mood) {
     switch (message) {
     case 0x66901: case 0x668c2: case 0x668c4: case 0x4e210: case 0x428833:
-        mood = Mood::accept; return true;
-    case 0x66902: mood = Mood::decline; return true;
-    case 0x668c7: case 0x4e211: case 0x4e216: mood = Mood::loyal; return true;
-    case 0x668c6: case 0x6690a: mood = Mood::free; return true;
+        mood = Mood::accept;
+        return true;
+    case 0x66902:
+        mood = Mood::decline;
+        return true;
+    case 0x668c7: case 0x4e211: case 0x4e216:
+        mood = Mood::loyal;
+        return true;
+    case 0x668c6: case 0x6690a:
+        mood = Mood::free;
+        return true;
     default: return false;
     }
 }
@@ -80,18 +92,25 @@ inline const wchar_t* choose_line(std::span<const TalkLine> lines, Mood mood, Ki
             return nullptr;
         if (mood == Mood::accept && turn % 2 == 0)
             return line_at(lines, Topic::ambition, who.dream, tone, turn / 2);
+
         return line_at(lines, static_cast<Topic>(static_cast<unsigned>(Topic::accept) + index), morals, tone, turn);
     }
+
     const bool favorable = mood == Mood::close || mood == Mood::best || mood == Mood::good;
     if (favorable && (kin == Kin::spouse || kin == Kin::sworn)) // 원작에도 부부와 의형제 대사가 있어 번갈아 쓴다.
-        return turn % 2 ? nullptr : line_at(lines, kin == Kin::spouse ? Topic::spouse : Topic::sworn, morals, tone, turn / 2);
+        return turn % 2 ? nullptr
+        : line_at(lines, kin == Kin::spouse ? Topic::spouse : Topic::sworn, morals, tone, turn / 2);
+
     if (kin >= Kin::parent && kin <= Kin::clan && mood < Mood::shared) {
         const int step = favorable ? 0 : mood == Mood::plain ? 1 : 2;
-        const int first = static_cast<int>(Topic::parent_good) + (static_cast<int>(kin) - static_cast<int>(Kin::parent)) * 3;
+        const int first =
+            static_cast<int>(Topic::parent_good) + (static_cast<int>(kin) - static_cast<int>(Kin::parent)) * 3;
         return line_at(lines, static_cast<Topic>(first + step), morals, tone, turn);
     }
+
     if (!who.known)
         return nullptr;
+
     switch (mood) {
     case Mood::best: // 꿈, 선악, 장수별 문장이 돌아가며 나온다.
         return turn % 3 == 2 ? nullptr

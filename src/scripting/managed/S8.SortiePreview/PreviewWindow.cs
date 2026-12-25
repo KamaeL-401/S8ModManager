@@ -10,6 +10,7 @@ internal sealed unsafe class PreviewWindow : IDisposable
     private static readonly WindowSubclass Callback = Dispatch;
     private static readonly WindowSubclass PaintCallback = Paint;
     private readonly object sync = new();
+
     private readonly Func<(bool Changed, PreviewFrame? Frame)> refresh;
     private readonly MessageHook attachHook;
     private readonly Timer discovery;
@@ -46,6 +47,7 @@ internal sealed unsafe class PreviewWindow : IDisposable
                 uint thread = GetWindowThreadProcessId(window, out uint process);
                 if (process != (uint)Environment.ProcessId || !IsWindowVisible(window))
                     return true;
+
                 Span<char> name = stackalloc char[64];
                 fixed (char* buffer = name)
                     if (GetClassName(window, buffer, name.Length) is var length &&
@@ -60,6 +62,7 @@ internal sealed unsafe class PreviewWindow : IDisposable
                     if (!PostMessage(window, 0, 0, 0))
                         ClearHook();
                 }
+
                 return false;
             }, 0);
         }
@@ -85,6 +88,7 @@ internal sealed unsafe class PreviewWindow : IDisposable
                     handle.Free();
             }
         }
+
         return CallNextHookEx(0, code, argument, data);
     }
 
@@ -106,6 +110,7 @@ internal sealed unsafe class PreviewWindow : IDisposable
                 ClearHook();
             window = owner;
         }
+
         if (window != 0)
             SendMessage(window, RemoveMessage, SubclassId, 0);
     }
@@ -121,14 +126,17 @@ internal sealed unsafe class PreviewWindow : IDisposable
                 System.Diagnostics.Trace.WriteLine(error);
                 view.Remove();
             }
+
             return 0;
         }
+
         if (message == DestroyMessage || (message == RemoveMessage && argument == id))
         {
             view.Remove();
             if (message == RemoveMessage)
                 return 0;
         }
+
         return DefSubclassProc(window, message, argument, data);
     }
 
@@ -155,12 +163,14 @@ internal sealed unsafe class PreviewWindow : IDisposable
             panel = CreateWindowEx(0x080800A0, "STATIC", "", 0x80800000, 0, 0, 0, 0, owner, 0, 0, 0);
             if (panel == 0)
                 return;
+
             if (!SetWindowSubclass(panel, PaintCallback, SubclassId, GCHandle.ToIntPtr(handle)))
             {
                 DestroyWindow(panel);
                 panel = 0;
                 return;
             }
+
             SetLayeredWindowAttributes(panel, 0, 255, 2);
         }
 
@@ -191,6 +201,7 @@ internal sealed unsafe class PreviewWindow : IDisposable
         if (dc != 0 && view.frame is { } current)
             PreviewDrawing.Draw(dc, view.lastWidth, view.lastHeight, current);
         EndPaint(window, ref paint);
+
         return 0;
     }
 
@@ -231,17 +242,21 @@ internal sealed unsafe class PreviewWindow : IDisposable
 
     private delegate bool EnumWindow(nint window, nint argument);
     private delegate nint MessageHook(int code, nuint argument, nint data);
-    private delegate nint WindowSubclass(nint window, uint message, nuint argument, nint data, nuint id, nint reference);
+    private delegate nint WindowSubclass(nint window, uint message, nuint argument, nint data, nuint id,
+        nint reference);
 
     [DllImport("kernel32")] private static extern uint GetCurrentThreadId();
     [DllImport("user32")] private static extern bool EnumWindows(EnumWindow callback, nint argument);
     [DllImport("user32")] private static extern bool IsWindow(nint window);
     [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
-    [DllImport("user32", EntryPoint = "GetClassNameW")] private static extern int GetClassName(nint window, char* name, int length);
-    [DllImport("user32", EntryPoint = "SetWindowsHookExW")] private static extern nint SetWindowsHookEx(int kind, MessageHook callback, nint module, uint thread);
+    [DllImport("user32", EntryPoint = "GetClassNameW")] private static extern int GetClassName(nint window, char* name,
+        int length);
+    [DllImport("user32", EntryPoint = "SetWindowsHookExW")] private static extern nint SetWindowsHookEx(int kind,
+        MessageHook callback, nint module, uint thread);
     [DllImport("user32")] private static extern bool UnhookWindowsHookEx(nint hook);
     [DllImport("user32")] private static extern nint CallNextHookEx(nint hook, int code, nuint argument, nint data);
-    [DllImport("user32", EntryPoint = "PostMessageW")] private static extern bool PostMessage(nint window, uint message, nuint argument, nint data);
+    [DllImport("user32", EntryPoint = "PostMessageW")] private static extern bool PostMessage(nint window, uint message,
+        nuint argument, nint data);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32")] private static extern bool IsIconic(nint window);
     [DllImport("user32")] private static extern nint GetForegroundWindow();
@@ -249,13 +264,21 @@ internal sealed unsafe class PreviewWindow : IDisposable
     [DllImport("user32")] private static extern bool ClientToScreen(nint window, ref Point point);
     [DllImport("user32")] private static extern nuint SetTimer(nint window, nuint id, uint interval, nint callback);
     [DllImport("user32")] private static extern bool KillTimer(nint window, nuint id);
-    [DllImport("user32", EntryPoint = "SendMessageW")] private static extern nint SendMessage(nint window, uint message, nuint arg, nint data);
-    [DllImport("user32", EntryPoint = "CreateWindowExW", CharSet = CharSet.Unicode)] private static extern nint CreateWindowEx(uint extended, string type, string text, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint parameter);
+    [DllImport("user32", EntryPoint = "SendMessageW")] private static extern nint SendMessage(nint window, uint message,
+        nuint arg, nint data);
+    [DllImport("user32", EntryPoint = "CreateWindowExW",
+        CharSet = CharSet.Unicode)] private static extern nint CreateWindowEx(uint extended, string type, string text,
+        uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint parameter);
     [DllImport("user32")] private static extern bool DestroyWindow(nint window);
     [DllImport("user32")] private static extern bool ShowWindow(nint window, int command);
-    [DllImport("user32")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte alpha, uint flags);
-    [DllImport("user32")] private static extern bool SetWindowPos(nint window, nint order, int x, int y, int w, int h, uint flags);
-    [DllImport("comctl32")] private static extern bool SetWindowSubclass(nint window, WindowSubclass callback, nuint id, nint data);
-    [DllImport("comctl32")] private static extern bool RemoveWindowSubclass(nint window, WindowSubclass callback, nuint id);
-    [DllImport("comctl32")] private static extern nint DefSubclassProc(nint window, uint message, nuint argument, nint data);
+    [DllImport("user32")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte alpha,
+        uint flags);
+    [DllImport("user32")] private static extern bool SetWindowPos(nint window, nint order, int x, int y, int w, int h,
+        uint flags);
+    [DllImport("comctl32")] private static extern bool SetWindowSubclass(nint window, WindowSubclass callback,
+        nuint id, nint data);
+    [DllImport("comctl32")] private static extern bool RemoveWindowSubclass(nint window,
+        WindowSubclass callback, nuint id);
+    [DllImport("comctl32")] private static extern nint DefSubclassProc(nint window, uint message,
+        nuint argument, nint data);
 }

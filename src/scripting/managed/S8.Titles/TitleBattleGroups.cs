@@ -13,12 +13,14 @@ public sealed partial class TitleMod
         new Dictionary<ushort, (BattleGroupDefinition, int)>();
 
     private BattleGroupTable? GroupTable() =>
-        battleGroupTable ??= File.Exists(Asset("battle-groups.json")) ? BattleGroupTable.Load(Asset("battle-groups.json")) : null;
+        battleGroupTable ??= File.Exists(Asset("battle-groups.json"))
+        ? BattleGroupTable.Load(Asset("battle-groups.json")) : null;
 
     private void RegisterBattleGroups()
     {
         if (GroupTable() is null)
             return;
+
         World.BattleStatRequested += ApplyBattleGroups;
         World.SessionStarted += RefreshBattleGroupsOnSession;
         World.MonthChanged += RefreshBattleGroupsOnMonth;
@@ -39,6 +41,7 @@ public sealed partial class TitleMod
         World.MarchStarting -= RefreshAiBattleGroupsOnMarch;
         UnregisterProtagonistBattleGroupEvent();
         World.ClearBattleGroupPlaques();
+
         battleGroupScene?.Dispose();
         battleGroupScene = null;
     }
@@ -59,9 +62,11 @@ public sealed partial class TitleMod
     {
         if (GroupTable() is not { } table)
             return;
+
         var state = LoadBattleGroups();
         ushort? protagonist = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
         var units = new Dictionary<ushort, (BattleGroupDefinition, int)>();
+
         foreach (var (leader, key) in state.Assignments)
         {
             if (table.Find(key) is not { } group)
@@ -72,10 +77,12 @@ public sealed partial class TitleMod
                     units[leader] = (group, state.ProtagonistLevel);
                 continue;
             }
+
             if (World.TryGetOfficer(leader)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId is { } force &&
                 CityAffiliationOf(group.City).ForceId == force)
                 units[leader] = (group, table.UniqueLevel);
         }
+
         // 주인공이 일반 장수면 출진을 군주(인공지능)가 짜서 고르기 메뉴를 열 기회가 없다. 주인공 전투단이 있고 주인공에게
         // 따로 붙인 전투단이 없으면 주인공 부대에 저절로 붙인다(사용자 결정 2026-12-15).
         if (protagonist is { } hero && !state.Assignments.ContainsKey(hero) && state.ProtagonistKey is { } own &&
@@ -90,7 +97,8 @@ public sealed partial class TitleMod
 
     // AI 세력의 고유 시설 전투단(사용자 결정 2026-11-28). 플레이어 세력은 출진 화면에서 직접 붙이므로 뺀다.
     // 세력 → 그 세력이 가진 도시의 전투단. 출진이 시작될 때마다 다시 세고, 그 출진에서 누가 무엇을 쥐었는지를 비운다.
-    private volatile IReadOnlyDictionary<byte, BattleGroupDefinition[]> aiBattleGroups = new Dictionary<byte, BattleGroupDefinition[]>();
+    private volatile IReadOnlyDictionary<byte, BattleGroupDefinition[]> aiBattleGroups =
+        new Dictionary<byte, BattleGroupDefinition[]>();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ushort> aiBattleGroupClaims = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ushort, BattleGroupDefinition> aiBattleGroupUnits = new();
 
@@ -105,6 +113,7 @@ public sealed partial class TitleMod
         aiBattleGroupUnits.Clear();
         if (GroupTable() is not { } table)
             return;
+
         byte? player = PlayerForce();
         aiBattleGroups = table.Groups.Where(group => !group.Protagonist)
             .Select(group => (Group: group, Force: CityForce(group.City)))
@@ -118,11 +127,14 @@ public sealed partial class TitleMod
     {
         if (aiBattleGroupUnits.TryGetValue(leader, out var held))
             return held;
+
         var owned = aiBattleGroups;
         if (owned.Count == 0 || request.Self.Troop == 0 || SchemeUnitForce(request) is not { } force ||
             !owned.TryGetValue(force, out var groups) ||
-            BattleGroups.AiChoice(groups, request.Self.Troop, group => aiBattleGroupClaims.TryAdd(group.Key, leader)) is not { } pick)
+            BattleGroups.AiChoice(groups, request.Self.Troop,
+                group => aiBattleGroupClaims.TryAdd(group.Key, leader)) is not { } pick)
             return null;
+
         ProbeSchemeBattle($"AI 전투단: 세력 {force} 부대장 {leader} {pick.Name}");
         if (aiBattleGroupMark is { } mark)
             World.SetPreparedBattleGroupMark(leader, mark.Number, mark.Panel);
@@ -136,12 +148,14 @@ public sealed partial class TitleMod
     {
         if (request.Self.Officers.Count == 0)
             return;
+
         if (!battleGroupUnits.TryGetValue(request.Self.Officers[0], out var unit))
         {
             if (GroupTable() is not { } table || AiBattleGroupOf(request, request.Self.Officers[0]) is not { } given)
                 return;
             unit = (given, table.UniqueLevel);
         }
+
         // 전법 목록을 만들 때(TacticGrant)는 장수만 알고 병종을 모른다. 같은 부대장의 앞선 판정(출진 상세 화면 포함)에서
         // 본 병종을 쓴다.
         ushort leader = request.Self.Officers[0];
@@ -151,7 +165,8 @@ public sealed partial class TitleMod
         else if (request.Kind == BattleStatKind.TacticGrant)
             troop = battleGroupTroops.GetValueOrDefault(leader);
         var check = new BattleGroupCheck(request.Kind, request.Amount, troop, request.Tactic, request.TacticKind,
-            request.Opponent?.Troop ?? 0, request.Self.Soldiers, request.Opponent?.Soldiers ?? 0, request.DestinationTerrain,
+            request.Opponent?.Troop ?? 0, request.Self.Soldiers, request.Opponent?.Soldiers ?? 0,
+            request.DestinationTerrain,
             request.BattleDay, request.Self.Terrain, request.Allies, request.Enemies, request.Status,
             request.StatusSource == BattleStatusSource.Direct, request.Self.Capacity, request.Self.Defending,
             request.Opponent?.Defending);
@@ -177,8 +192,10 @@ public sealed partial class TitleMod
         World.ClearBattleGroupPlaques();
         if (textures.BattleImage(Asset("battle-group-empty.g1t"), "전투단") is not { } empty)
             return;
+
         World.SetBattleGroupPlaque(GameWorld.BattleGroupDefaultPlaque, empty);
         aiBattleGroupMark = LoadMark("normal-2");
+
         foreach (var (leader, (group, level)) in units)
         {
             if (BattleGroupPicture(group.Protagonist ? $"rare-{level}" : "normal") is { } picture)
@@ -199,13 +216,15 @@ public sealed partial class TitleMod
     private sealed record BattleMark(BattleGroupImage Number, BattleGroupImage Panel);
     private volatile BattleMark? aiBattleGroupMark;
 
-    private static string DescribeBattleGroup(BattleGroupDefinition group, int level) => BattleGroups.Describe(group, level);
+    private static string DescribeBattleGroup(BattleGroupDefinition group, int level) =>
+        BattleGroups.Describe(group, level);
 
     // 명판을 눌렀다: 이 부대장이 쓸 수 있는 전투단을 게임 일람표로 보이고, 결정하면 붙인다(첫 줄은 떼기).
     private void OpenBattleGroupChoice(ushort leader)
     {
         if (GroupTable() is not { } table)
             return;
+
         var state = LoadBattleGroups();
         ushort? protagonist = World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
         byte? force = World.TryGetOfficer(leader)?.GetComponent<OfficerAffiliationComponent>()?.Read().ForceId;
@@ -216,20 +235,28 @@ public sealed partial class TitleMod
             choices.AddRange(BattleGroups.UniqueGroupsOf(table, table.Groups.Where(group => !group.Protagonist)
                     .Select(group => group.City).Where(city => CityAffiliationOf(city).ForceId == owner))
                 .Select(group => (group, table.UniqueLevel)));
+
         string? current = state.Assignments.GetValueOrDefault(leader);
-        var rows = new List<UiRow> { new(0, "붙이지 않음", current is null ? "지금 붙인 전투단이 없습니다" : "붙인 전투단을 뗍니다") };
+        var rows = new List<UiRow> { new(0, "붙이지 않음",
+            current is null ? "지금 붙인 전투단이 없습니다" : "붙인 전투단을 뗍니다") };
+
         for (int index = 0; index < choices.Count; ++index)
         {
             var (group, level) = choices[index];
-            string where = state.Assignments.FirstOrDefault(entry => entry.Value == group.Key && entry.Key != leader).Key is var other and not 0
-                ? $"  (다른 부대: {World.TryGetOfficer(other)?.GetComponent<OfficerComponent>()?.Name})" : group.Key == current ? "  (붙어 있음)" : "";
+            string where =
+                state.Assignments.FirstOrDefault(entry =>
+                    entry.Value == group.Key && entry.Key != leader).Key is var other and not 0
+                ? $"  (다른 부대: {World.TryGetOfficer(other)?.GetComponent<OfficerComponent>()?.Name})"
+                : group.Key == current ? "  (붙어 있음)" : "";
             rows.Add(new UiRow(index + 1, group.Name, DescribeBattleGroup(group, level) + where));
         }
+
         battleGroupScene?.Dispose();
         battleGroupScene = new UiScene();
         var list = battleGroupScene.Create("BattleGroupList");
         int chosen = -1;
         list.Selected = row => chosen = row;
+
         list.Closing = (accepted, value) =>
         {
             ProbeSchemeBattle($"전투단 일람 닫힘: 부대장 {leader} 결정 {accepted} 값 {value} 고른 줄 {chosen}");
@@ -237,21 +264,26 @@ public sealed partial class TitleMod
             battleGroupScene = null;
             if (!accepted || chosen < 0 || chosen > choices.Count)
                 return;
+
             var latest = LoadBattleGroups();
             if (chosen == 0)
             {
                 SaveBattleGroups(BattleGroups.Assign(latest, leader, null));
                 return;
             }
+
             var group = choices[chosen - 1].Group;
             if (BattleGroups.Refusal(group, leader, protagonist, !group.Protagonist, latest.Assignments) is { } refusal)
             {
                 EventEffects.Say(World, 5014, $"{group.Name}: {refusal}.");
                 return;
             }
+
             SaveBattleGroups(BattleGroups.Assign(latest, leader, group.Key));
             ProbeSchemeBattle($"전투단 붙임: 부대장 {leader} {group.Name}, 효과 중인 부대장 {battleGroupUnits.Count}");
         };
-        list.Show(DialogKind.List, "전투단", rows.ToArray(), caption: "이 부대에 붙일 전투단을 고르고 결정을 눌러 주십시오. 맞지 않는 부대에 붙이면 기본 효과는 절반, 특성은 없습니다");
+
+        list.Show(DialogKind.List, "전투단", rows.ToArray(),
+            caption: "이 부대에 붙일 전투단을 고르고 결정을 눌러 주십시오. 맞지 않는 부대에 붙이면 기본 효과는 절반, 특성은 없습니다");
     }
 }

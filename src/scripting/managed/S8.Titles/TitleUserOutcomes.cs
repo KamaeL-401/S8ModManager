@@ -9,11 +9,13 @@ public sealed partial class TitleMod
     {
         var plan=new StoryChanges();
         report=plan.Report;
+
         try{
             foreach(var effect in second?chapter.EffectsB:chapter.EffectsA){
                 void Add(Func<long> read,Action<long> write,long max,long min=0)=>plan.Plan(effect,read,write,max,min);
                 if(effect.Target=="체류 도시"){
                     if(ProtagonistCity() is not {} id || World.TryGetCity(id)==null)return false;
+
                     var city=World.City(id);
                     switch(effect.Field){
                         case "금":Add(()=>city.Gold,v=>city.Gold=v,uint.MaxValue);break;
@@ -25,8 +27,10 @@ public sealed partial class TitleMod
                         case "치안":Add(()=>city.PublicOrder,v=>city.PublicOrder=v,100);break;
                         default:return false;
                     }
+
                     continue;
                 }
+
                 var person=World.Officer(effect.Target=="주인공"?hero:checked((ushort)chapter.Actor));
                 switch(effect.Field){
                     case "소지금":Add(()=>person.Gold,v=>person.Gold=v,uint.MaxValue);break;
@@ -43,6 +47,7 @@ public sealed partial class TitleMod
                     default:return false;
                 }
             }
+
             byte choice = chapter.Branch ? (byte)(second ? 2 : 1) : (byte)0;
             return plan.Commit(()=>AwardStoryFame(new FameStory(key,points), choice),msg=>ProbeSchemeBattle(msg));
         }catch(Exception ex){

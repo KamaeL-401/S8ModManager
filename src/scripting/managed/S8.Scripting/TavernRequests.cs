@@ -33,7 +33,8 @@ public static unsafe class TavernRequests
 
     // 해제 전까지 한 번만 받는다. 게임 문구에는 의뢰마다 수락·현장·완료 세 줄이 dialogBase 부터
     // 등록 순서대로 있어야 한다. 매달 offers 개까지 목록에 뜨고, 수락에 행동력 cost 가 든다.
-    public static bool Register(IReadOnlyList<TavernRequest> requests, int offers, uint dialogBase, ushort host, ushort cost)
+    public static bool Register(IReadOnlyList<TavernRequest> requests, int offers, uint dialogBase, ushort host,
+        ushort cost)
     {
         var titles = new List<nint>();
         try
@@ -43,19 +44,24 @@ public static unsafe class TavernRequests
             {
                 nint title = Marshal.StringToHGlobalUni(requests[i].Title);
                 titles.Add(title);
+
                 native[i] = new NativeTavernRequest
                 {
                     Id = requests[i].Id, Client = requests[i].Client, Command = requests[i].Command,
                     Flags = requests[i].MayEvict ? MayEvictFlag : (byte)0, Title = (char*)title
                 };
             }
+
             fixed (NativeTavernRequest* pointer = native)
             {
                 var spec = new NativeTavernRequests
                 {
-                    Requests = pointer, Count = requests.Count, Offers = offers, DialogBase = dialogBase, Host = host, Cost = cost
+                    Requests = pointer, Count = requests.Count, Offers = offers, DialogBase = dialogBase,
+                    Host = host, Cost = cost
                 };
-                return Native.Call(Operation.RegisterTavernRequests, data: &spec, bytes: (uint)sizeof(NativeTavernRequests)) == 0;
+
+                return Native.Call(Operation.RegisterTavernRequests, data: &spec,
+                    bytes: (uint)sizeof(NativeTavernRequests)) == 0;
             }
         }
         finally
@@ -83,6 +89,7 @@ public static unsafe class GameFiles
     public static bool IsReplaced(string target)
     {
         fixed (char* text = target)
-            return Native.Call(Operation.IsGameFileReplaced, data: text, bytes: (uint)(target.Length * sizeof(char))) == 1;
+            return Native.Call(Operation.IsGameFileReplaced, data: text,
+                bytes: (uint)(target.Length * sizeof(char))) == 1;
     }
 }

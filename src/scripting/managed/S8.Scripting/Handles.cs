@@ -94,7 +94,8 @@ public readonly struct Officer : IEquatable<Officer>
         _ => IntimacyStage.Devotion
     };
 
-    public OfficerRelation Relation(Officer other) => (OfficerRelation)checked((byte)Read(EntityValueKind.Relation, other.Id));
+    public OfficerRelation Relation(Officer other) =>
+        (OfficerRelation)checked((byte)Read(EntityValueKind.Relation, other.Id));
 
     public int RelationCount(OfficerRelation kind) => checked((int)Read(EntityValueKind.RelationCount, (uint)kind));
 
@@ -126,9 +127,11 @@ public readonly struct Officer : IEquatable<Officer>
     public int Infamy { get => Fame(OfficerFame.Infamy); set => SetFame(OfficerFame.Infamy, value); }
 
     private byte Stat(OfficerStat stat) => checked((byte)Read(EntityValueKind.Stat, (uint)stat));
-    private void SetStat(OfficerStat stat, int value) => Write(EntityValueKind.Stat, (uint)stat, Clamp(value, byte.MaxValue));
+    private void SetStat(OfficerStat stat, int value) =>
+        Write(EntityValueKind.Stat, (uint)stat, Clamp(value, byte.MaxValue));
     private ushort Fame(OfficerFame kind) => checked((ushort)Read(EntityValueKind.Fame, (uint)kind));
-    private void SetFame(OfficerFame kind, int value) => Write(EntityValueKind.Fame, (uint)kind, Clamp(value, ushort.MaxValue));
+    private void SetFame(OfficerFame kind, int value) =>
+        Write(EntityValueKind.Fame, (uint)kind, Clamp(value, ushort.MaxValue));
 
     private static long Clamp(long value, long max) => ValueRange.Clamp(value, max);
 
@@ -172,7 +175,8 @@ public readonly struct City : IEquatable<City>
     public long PublicOrder { get => Get(CityValue.PublicOrder); set => Set(CityValue.PublicOrder, value); }
     // 풍작 (bumper harvest) this year: 1 or 0. The game rolls it in July.
     public long Harvest { get => Get(CityValue.Harvest); set => Set(CityValue.Harvest, value); }
-    public long DevelopmentLimit { get => Get(CityValue.DevelopmentLimit); set => Set(CityValue.DevelopmentLimit, value); }
+    public long DevelopmentLimit { get => Get(CityValue.DevelopmentLimit);
+        set => Set(CityValue.DevelopmentLimit, value); }
     public long CommerceLimit { get => Get(CityValue.CommerceLimit); set => Set(CityValue.CommerceLimit, value); }
     public long DefenseLimit { get => Get(CityValue.DefenseLimit); set => Set(CityValue.DefenseLimit, value); }
     public long TroopLimit { get => Get(CityValue.TroopLimit); set => Set(CityValue.TroopLimit, value); }
@@ -188,7 +192,8 @@ public readonly struct City : IEquatable<City>
         {
             var ids = new List<ushort>(6);
             for (uint link = 0; link < 6; ++link)
-                if (EntityData.Call(Operation.ReadEntityValue, Id, Session, EntityValueKind.AdjacentCity, link) is > 0 and var id)
+                if (EntityData.Call(Operation.ReadEntityValue, Id, Session, EntityValueKind.AdjacentCity,
+                    link) is > 0 and var id)
                     ids.Add(checked((ushort)id));
             return ids;
         }
@@ -203,7 +208,8 @@ public readonly struct City : IEquatable<City>
         Id, Session, EntityValueKind.Allied, otherCityId) == 1;
 
     // 이 도시의 시설 9 가 주인공의 자택이면 true, 여관이면 false(게임의 0x17ABB60).
-    public bool IsProtagonistHome => EntityData.Call(Operation.ReadEntityValue, Id, Session, EntityValueKind.IsHome, 0) == 1;
+    public bool IsProtagonistHome =>
+        EntityData.Call(Operation.ReadEntityValue, Id, Session, EntityValueKind.IsHome, 0) == 1;
 
     public int DistrictSentiment(byte districtId) => checked((int)EntityData.Call(Operation.ReadEntityValue,
         Id, Session, EntityValueKind.DistrictSentiment, districtId));

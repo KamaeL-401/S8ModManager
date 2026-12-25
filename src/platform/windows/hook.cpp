@@ -13,6 +13,7 @@ std::expected<Hook, int> create_hook(void* target, void* detour) {
     const auto status = MH_CreateHook(target, detour, &hook.original);
     if (status != MH_OK)
         return std::unexpected(static_cast<int>(status));
+
     return hook;
 }
 

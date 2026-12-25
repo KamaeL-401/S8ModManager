@@ -18,9 +18,11 @@ public static class TraitConfiguration
         for (int i = rows.Count - 1; i >= 0; --i)
             if (bundle[rows[i]!["index"]!.GetValue<int>()]?.Effects != null)
                 rows.RemoveAt(i);
+
         for (int i = 0; i < bundle.Count; ++i)
         {
             if (bundle[i] is not { Effects: { } effects } item) continue;
+
             rows.Add(new JsonObject {
                 ["index"] = i, ["id"] = i + 1,
                 ["effects"] = new JsonArray(effects.Select(e => (JsonNode)new JsonObject {
@@ -28,6 +30,7 @@ public static class TraitConfiguration
                 }).ToArray())
             });
             if (!item.HasMetadata) continue;
+
             var info = new JsonObject();
             if (item.Name != null) info["name"] = item.Name;
             if (item.Description != null) info["desc"] = item.Description;
@@ -37,6 +40,7 @@ public static class TraitConfiguration
             if (item.BackgroundTrait != -1) info["bgTrait"] = item.BackgroundTrait;
             names[i.ToString()] = info;
         }
+
         return next;
     }
 
@@ -53,6 +57,7 @@ public static class TraitConfiguration
                 $"    \"{int.Parse(pair.Key)}\": {pair.Value!.ToJsonString(format)}")));
         lines.Add("  }");
         lines.Add("}");
+
         return string.Join('\n', lines) + "\n";
     }
 
@@ -81,6 +86,7 @@ public static class TraitConfiguration
                 definitions[i] = entry with { Description = string.Join(" · ",parts).ReplaceLineEndings(" ") };
             }
         }
+
         TraitCatalog.Publish(definitions);
         return null;
     }
@@ -89,6 +95,7 @@ public static class TraitConfiguration
     {
         error = "기재 설정 파일 형식이 올바르지 않습니다.";
         JsonDocument document;
+
         try
         {
             document = JsonDocument.Parse(json.ToArray());
@@ -108,9 +115,11 @@ public static class TraitConfiguration
             int offset = extended ? 1000 : 0;
             int count = extended ? 300 : TraitCatalog.Count;
             var effects = new TraitEffectValue[count][];
+
             foreach (var row in traits.EnumerateArray())
             {
-                if (row.ValueKind != JsonValueKind.Object || !Integer(row, "index", offset, offset + count - 1, out int index) ||
+                if (row.ValueKind != JsonValueKind.Object ||
+                    !Integer(row, "index", offset, offset + count - 1, out int index) ||
                     !Integer(row, "id", offset + 1, offset + count, out int id) || id != index + 1 ||
                     !row.TryGetProperty("effects", out var slots) || slots.ValueKind != JsonValueKind.Array ||
                     slots.GetArrayLength() != 6)
@@ -118,6 +127,7 @@ public static class TraitConfiguration
 
                 var values = new TraitEffectValue[6];
                 int slot = 0;
+
                 foreach (var effect in slots.EnumerateArray())
                 {
                     if (effect.ValueKind != JsonValueKind.Object || !Integer(effect, "type", 0, 65535, out int type) ||
@@ -126,9 +136,11 @@ public static class TraitConfiguration
                         return null;
                     values[slot++] = new((ushort)type, (ushort)value, (ushort)parameter);
                 }
+
                 // Repeated indices: the last row wins, as in the original file format.
                 effects[index - offset] = values;
             }
+
             if (effects.All(row => row == null))
                 return null;
 
@@ -142,6 +154,7 @@ public static class TraitConfiguration
                 error = null;
                 return definitions;
             }
+
             if (names.ValueKind != JsonValueKind.Object)
                 return null;
 
@@ -149,7 +162,8 @@ public static class TraitConfiguration
             {
                 if (!int.TryParse(entry.Name, out int index) || index < offset || index >= offset + count ||
                     entry.Value.ValueKind != JsonValueKind.Object ||
-                    !Text(entry.Value, "name", out string? name) || !Text(entry.Value, "desc", out string? description) ||
+                    !Text(entry.Value, "name", out string? name) ||
+                    !Text(entry.Value, "desc", out string? description) ||
                     !Optional(entry.Value, "cloneSrc", int.MinValue, int.MaxValue, out int clone) ||
                     !Optional(entry.Value, "bgTrait", int.MinValue, int.MaxValue, out int background) ||
                     !Optional(entry.Value, "grade", extended ? -1 : 1, 3, out int grade) || grade == 0 ||
@@ -168,6 +182,7 @@ public static class TraitConfiguration
                     Voice = voice
                 };
             }
+
             error = null;
             return definitions;
         }
@@ -194,6 +209,7 @@ public static class TraitConfiguration
             return true;
         if (field.ValueKind != JsonValueKind.String)
             return false;
+
         value = field.GetString();
         return value != null && !value.Contains('\0');
     }

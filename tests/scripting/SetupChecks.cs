@@ -77,6 +77,7 @@ internal static class SetupChecks
 
         SetupFixtureState.Active = true;
         SetupFixtureState.Calls.Clear();
+
         try
         {
             using var application = new GameApplication(new ModContext("fixture", Path.GetFullPath("resources")));
@@ -118,6 +119,7 @@ internal static class SetupChecks
         {
             SetupFixtureState.Active = SetupFixtureState.FailWorld = false;
         }
+
         return checks;
     }
 }

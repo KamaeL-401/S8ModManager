@@ -3,8 +3,10 @@ using System.Text.Json;
 
 namespace S8.Soul;
 
-internal enum EventKind : ushort { Event = 1, ChronicleRun, ChronicleDone, Tavern, Execution, Release, ChronicleQuiet, EventQuiet,
+internal enum EventKind : ushort { Event = 1, ChronicleRun, ChronicleDone, Tavern, Execution, Release,
+    ChronicleQuiet, EventQuiet,
     DuelWon, DuelLost, DuelDraw, DebateWon, DebateLost, DebateDraw }
+
 [StructLayout(LayoutKind.Sequential)]
 internal readonly record struct SoulEvent(ushort Officer, EventKind Kind, ushort Number);
 
@@ -14,6 +16,7 @@ internal sealed unsafe partial class SoulBridge
     private readonly delegate* unmanaged<SoulEvent*, uint, uint> events;
 
     private readonly delegate* unmanaged<uint, uint, ushort*, uint, uint> executionKin;
+
     internal ushort[] ExecutionKin(ushort victim, ushort executor)
     {
         ushort* ids = stackalloc ushort[5200];
@@ -22,11 +25,13 @@ internal sealed unsafe partial class SoulBridge
     }
 
     public void Player(ushort id, bool reset) => player(id, reset ? 1 : 0);
+
     public int Peek(Span<SoulEvent> buffer)
     {
         fixed (SoulEvent* p = buffer)
             return checked((int)events(p, (uint)buffer.Length));
     }
+
     public void Acknowledge(int count) => events(null, (uint)count);
 }
 
@@ -39,8 +44,10 @@ internal sealed partial class SoulSession
     public void LoadRules(string path)
     {
         if (!File.Exists(path)) return;
+
         var next = new Dictionary<string, int>();
         using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
+
         foreach (var pair in doc.RootElement.EnumerateObject())
         {
             var key = pair.Name;
@@ -54,6 +61,7 @@ internal sealed partial class SoulSession
                 !next.TryAdd(key, delta))
                 throw new InvalidDataException($"잘못된 선악 규칙: {key}");
         }
+
         rules = next;
     }
 
@@ -65,6 +73,7 @@ internal sealed partial class SoulSession
             generalReflection = null;
             reflections.Clear();
         }
+
         marchHero = state is null ? (ushort)0 : id;
         bridge.Player(marchHero, false);
         pendingJewels = jewels.TryGetValue(marchHero, out var growth) && growth.Opened != 0;
@@ -90,19 +99,23 @@ internal sealed partial class SoulSession
             profiles[marchHero] = heir with { Secondary = heir.Dream };
 
             // 두 사람의 기억 색인을 연결하지 않는다. 기록서에는 후계자의 행적으로 한 번 남긴다.
-            string text = $"「{ChronicleName(former)}」의 뒤를 이어 「{DreamTitles[heir.Dream]}」의 꿈을 품고 나아갔다.";
+            string text =
+                $"「{ChronicleName(former)}」의 뒤를 이어 「{DreamTitles[heir.Dream]}」의 꿈을 품고 나아갔다.";
             Commit(profiles, new Dictionary<ushort, History>(), marchHero,
                 [new(day.Year, day.Month, marchHero, text, MemoryKind.Succession, $"Player.{former}")],
                 dormantDream: heir.Secondary);
         }
+
         RetryJewels();
     }
 
     public void Flush()
     {
         if (state is null) return;
+
         FlushSuccession();
         Span<SoulEvent> buffer = stackalloc SoulEvent[128];
+
         while (bridge.Peek(buffer) is int n && n > 0)
         {
             Record(buffer[..n]);
@@ -118,18 +131,21 @@ internal sealed partial class SoulSession
             if (bridge.Get(id) is not { } original) return;
             current = original;
         }
+
         profiles[id] = current with { Good = (sbyte)Math.Clamp(current.Good + delta, -100, 100) };
     }
 
     public void Record(ReadOnlySpan<SoulEvent> rows)
     {
         if (state is null) return;
+
         List<Experience> memories = [];
         Dictionary<ushort, History> changes = [];
         Dictionary<ushort, Profile> profiles = [];
         HashSet<SoulEvent>? decisions = null;
         SoulEvent? contest = null;
         List<(ushort Hero, ushort Stage, int Sequence, Profile Profile, string? General)>? completed = null;
+
         foreach (var (id, source, number) in rows)
         {
             var kind = source switch
@@ -138,23 +154,28 @@ internal sealed partial class SoulSession
                 EventKind.EventQuiet => EventKind.Event,
                 _ => source
             };
+
             if (id is 0 or ushort.MaxValue || !Enum.IsDefined(kind) ||
                 number == 0) continue;
+
             if (kind >= EventKind.DuelWon)
             {
                 if (id == marchHero && number <= 5200 && number != id)
                     contest = new(id, kind, number);
                 continue;
             }
+
             var key = $"{kind}.{number}";
             if (kind is EventKind.Execution or EventKind.Release)
             {
                 if (number > 5200 || number == id || !(decisions ??= []).Add(new(id, kind, number))) continue;
+
                 bool kill = kind == EventKind.Execution;
                 var action = kill ? MemoryKind.Execution : MemoryKind.Release;
                 var date = Today().GetValueOrDefault();
                 if (Recall(id, number, action).Any(e => e.Officer == id &&
                     (kill || (e.Year == date.Year && e.Month == date.Month)))) continue;
+
                 string text = $"포로로 잡은 「{ChronicleName(number)}」을 {(kill ? "처형" : "석방")}했다.";
                 memories.Add(new(date.Year, date.Month, id, text, action, key, number));
                 if (kill)
@@ -163,56 +184,71 @@ internal sealed partial class SoulSession
                     foreach (ushort relative in ExecutionKin(number, id))
                         memories.Add(new(date.Year, date.Month, id, text, MemoryKind.Grudge, key, relative));
                 }
+
                 Score(profiles, id, kind.ToString());
                 continue;
             }
+
             if (number > (kind == EventKind.Tavern ? 600 : 1200)) continue;
+
             if (!changes.TryGetValue(id, out var h))
             {
                 h = GetHistory(id) ?? new History();
                 h = h with { Events = h.Events is null ? [] : new(h.Events) };
             }
+
             var counts = h.Events!;
             uint before = counts.GetValueOrDefault(key);
             if (before == uint.MaxValue || (kind == EventKind.ChronicleDone && before != 0))
                 continue;
+
             counts[key] = before + 1;
             changes[id] = h;
             if (kind is EventKind.ChronicleDone or EventKind.Tavern)
             {
-                if (!Remember(id, key, changes, memories, kind == EventKind.Tavern ? MemoryKind.Tavern : MemoryKind.Chronicle))
+                if (!Remember(id, key, changes, memories,
+                    kind == EventKind.Tavern ? MemoryKind.Tavern : MemoryKind.Chronicle))
                     continue;
                 var action = memories[^1];
-                Score(profiles, action.Officer, !rules.ContainsKey(key) && action.Kind is MemoryKind.Betrayal or MemoryKind.Rescue
+                Score(profiles, action.Officer,
+                    !rules.ContainsKey(key) && action.Kind is MemoryKind.Betrayal or MemoryKind.Rescue
                     ? action.Kind.ToString() : key);
             }
             else if (kind == EventKind.Event) Score(profiles, id, key);
 
             if (id != marchHero || before != 0) continue;
+
             string? general = source == EventKind.Event ? GeneralReflections.Line(number) : null;
-            if (general == null && (source != EventKind.ChronicleDone || !ChronicleReflections.Lines.ContainsKey(number)))
+            if (general == null &&
+                (source != EventKind.ChronicleDone || !ChronicleReflections.Lines.ContainsKey(number)))
                 continue;
+
             if ((profiles.TryGetValue(id, out var updated) ? updated : bridge.Get(id)) is { } speaker)
                 (completed ??= []).Add((id, number, lastSequence + memories.Count, speaker, general));
         }
+
         Commit(profiles, changes, state.DreamHero, memories);
         if (contest.HasValue) pendingContest = contest;
         if (completed == null) return;
+
         foreach (var (hero, stage, sequence, profile, general) in completed)
         {
             Recollection memory = Recollection.None;
             foreach (var item in Recall(hero))
             {
                 if (item.Sequence > sequence || item.Other == 0) continue;
+
                 var peer = item.Officer == hero ? item.Other : item.Officer;
                 var relation = reactions.GetValueOrDefault(hero < peer ? (hero,peer) : (peer,hero));
-                if (item.Kind == MemoryKind.Choice && relation.Reason is (Recollection.Friend or Recollection.Marriage) ||
+                if (item.Kind == MemoryKind.Choice &&
+                    relation.Reason is (Recollection.Friend or Recollection.Marriage) ||
                     item.Other == hero && relation.Actor == item.Officer && relation.Matches(item.Kind))
                 {
                     memory = relation.Reason;
                     break;
                 }
             }
+
             if (general != null)
             {
                 if (reflections.Count == 0)

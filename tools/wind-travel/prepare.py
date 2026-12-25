@@ -17,23 +17,27 @@ def prepare(coords, data, destination):
     config = json.loads((mod/'cities.json').read_text(encoding='utf8'))
     extra = config['cities']
     anchors = {}
+
     with coords.open(encoding='utf-8-sig') as f:
         for row in list(csv.reader(f))[1:]:
             key, name = row[:2]
             assert key not in anchors and cities[key]['name'] == name
             anchors[key] = {'name':name, 'xyz':list(map(float,row[4:7]))}
+
     # The Blender export is the retained 65-city base. expand67.py owns
     # both added castle instances and the twenty new road centre lines.
     assert set(anchors) == {str(i) for i in range(1,66)}
     overlay = {tuple(map(int,k.split('-'))) for k in
                json.loads(Path(__file__).with_name('roads67.json').read_text('utf8'))}
     links = set()
+
     for i,c in enumerate(extra[:14],52):
         assert anchors[str(i)]['name'] == c['name']
         for dest in c['neighbours']:
             if tuple(sorted([i,dest])) in overlay: continue
             assert str(dest) in anchors
             links.add(tuple(sorted([i,dest])))
+
     bindings = {}
     for label, archive, pattern, magic in (
         ('Chara','0xabfa3235',r'R_G1M［(?:MH001_HORSE_A|M[PG]\d+_.*)］', b'_M1G'),
@@ -52,7 +56,9 @@ def prepare(coords, data, destination):
                 bindings[keys.pop(key)] = [archive, f'{key:08x}',len(blob)]
                 if not keys:
                     break
+
         assert not keys, keys
+
     manifest = dict(anchors=anchors, addedEdges=sorted(links), duelCandidates=bindings)
     destination.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
     print(len(anchors),len(links),len(bindings))

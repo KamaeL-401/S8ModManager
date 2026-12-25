@@ -22,9 +22,11 @@ def main() -> None:
         "// 도시 표(root+0x546808)를 가리키는 4바이트 변위. end 는 표 끝(다음 표 시작 0x5469A8)을 가리킨다.",
         f"inline constexpr TableSite TABLE_SITES[{len(tables)}]{{",
     ]
+
     for site in tables:
         kind = "TableKind::End" if site["kind"] == "end" else "TableKind::Slot"
         lines.append(f"    {{{site['rva']}, {site['original']}, {kind}}},")
+
     lines += [
         "};",
         "",
@@ -41,9 +43,11 @@ def main() -> None:
         f"inline constexpr ValueSite VALUE_SITES[{len(values)}]{{",
     ]
     groups = {"map": "SiteGroup::Map", "force": "SiteGroup::Force", "minimap": "SiteGroup::Minimap"}
+
     for site in values:
         group = groups[site["why"].split()[0]]
         lines.append(f"    {{{site['rva']:#x}, {site['size']}, {site['from']:#x}, {site['to']:#x}, {site['step']}, {group}}},")
+
     lines += ["};", ""]
     OUTPUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"{OUTPUT}: 변위 {len(tables)}곳, 경계 {len(bounds)}곳, 즉값 {len(values)}곳")

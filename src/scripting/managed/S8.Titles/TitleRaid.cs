@@ -21,10 +21,12 @@ public sealed partial class TitleMod
     private void ApplyRaidLethalBonus(string? title)
     {
         int bonus = title != null && referenceEffects.TryGetValue(title, out var effects)
-                ? effects.Select(effect => RaidLethalBonuses.GetValueOrDefault(effect.TrimEnd('*'))).DefaultIfEmpty().Max()
+                ? effects.Select(effect => RaidLethalBonuses.GetValueOrDefault(effect.TrimEnd('*')))
+                .DefaultIfEmpty().Max()
                 : 0;
         if (bonus == appliedRaidLethalBonus)
             return;
+
         World.SetRaidLethalBonus(bonus);
         appliedRaidLethalBonus = bonus;
     }

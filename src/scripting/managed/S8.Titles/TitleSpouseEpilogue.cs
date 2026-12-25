@@ -15,7 +15,10 @@ public sealed partial class TitleMod
 
     private void RegisterSpouseEpilogue()
     {
-        epilogueMenu = AddMenu(MenuSurface.Residence, "부부의 밤", () => { epiloguePending = true; World.RequestPlayerReady(); },
+        epilogueMenu = AddMenu(MenuSurface.Residence, "부부의 밤", () => {
+            epiloguePending = true;
+            World.RequestPlayerReady();
+        },
             templateId: 0, insertAfter: 0);
     }
 
@@ -25,22 +28,29 @@ public sealed partial class TitleMod
     private (SpouseStory Story, SpouseProgress Progress)? DueEpilogue()
     {
         if (!IsCityNight() || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self ||
-            ProtagonistCity() is not { } city || !World.City(city).IsProtagonistHome || LoadSpouseStories() is not { } stories)
+            ProtagonistCity() is not { } city || !World.City(city).IsProtagonistHome ||
+            LoadSpouseStories() is not { } stories)
             return null;
+
         var hero = World.Officer(self.Id);
         int now = EpilogueMonth(World);
+
         foreach (var story in stories.Spouses)
         {
             if (story.Epilogue is not { Length: > 0 } ||
-                World.SaveData.Get<SpouseProgress>($"spouse-chronicle-{story.Id}") is not { End: "married", Epilogue: false } progress)
+                World.SaveData.Get<SpouseProgress>($"spouse-chronicle-{story.Id}") is not { End: "married",
+                    Epilogue: false } progress)
                 continue;
+
             int wed = progress.Wed != 0 ? progress.Wed : progress.Month; // 이 칸이 생기기 전 혼인은 결 직전 단계의 달로 센다
             if (now - wed < EpilogueDelayMonths || World.TryGetOfficer(story.Id) is null ||
                 hero.Relation(World.Officer(story.Id)) != OfficerRelation.Spouse ||
                 World.TryGetOfficer(story.Id)?.GetComponent<OfficerAffiliationComponent>()?.Read().CityId != city)
                 continue;
+
             return (story, progress);
         }
+
         return null;
     }
 
@@ -60,12 +70,14 @@ public sealed partial class TitleMod
         {
             if (DueEpilogue() is not { } due || World.Protagonist?.GetComponent<OfficerComponent>() is not { } self)
                 return;
+
             ushort me = self.Id, spouse = due.Story.Id;
             string heroName = self.Name, name = OfficerName(World.Officer(spouse));
             var lines = due.Story.Epilogue!.Select(line => new EventTalkLine(me, spouse, line.Who == "hero",
                 line.Text.Replace("{hero}", heroName).Replace("{name}", name))).ToList();
             if (!EventTalk.PlayWaiting(lines, EpilogueEvent, EpiloguePlace, EpilogueMusic))
                 return; // 띄우지 못했으면 보지 않은 것으로 둔다
+
             World.SaveData.Set($"spouse-chronicle-{spouse}", due.Progress with { Epilogue = true });
             AddDeed($"{name}와(과) 부부의 밤을 함께 보냈다", spouse);
             RefreshEpilogueMenu();

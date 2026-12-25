@@ -20,14 +20,17 @@ internal sealed class Preview : Form
     {
         if (art.TryGetValue(key, out var image))
             return image;
+
         byte[] data = EstateScene.Texture(key);
         int width = 1 << (data[38] & 15), height = 1 << (data[38] >> 4);
         if (data[37] != 1 || width > 4096 || height > 4096 || data.Length != 56 + width * height * 4)
             throw new InvalidDataException(key);
+
         image = new Bitmap(width, height, PixelFormat.Format32bppArgb);
         var bits = image.LockBits(new(0, 0, width, height), ImageLockMode.WriteOnly, image.PixelFormat);
         Marshal.Copy(data, 56, bits.Scan0, data.Length - 56);
         image.UnlockBits(bits);
+
         return art[key] = image;
     }
 
@@ -63,13 +66,16 @@ internal sealed class Preview : Form
         using var green = new SolidBrush(Color.FromArgb(18, 51, 48));
         using var shadow = new SolidBrush(Color.FromArgb(168, 9, 12, 11));
         using var trim = new Pen(gold, 2);
+
         void Label(string value, int x, int y, int size, Brush? color = null)
         {
-            using var font = new Font("Batang", size, size >= 23 ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+            using var font =
+                new Font("Batang", size, size >= 23 ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
             if (color != ink)
                 g.DrawString(value, font, shadow, x + 1, y + 2, center);
             g.DrawString(value, font, color ?? Brushes.White, x, y, center);
         }
+
         foreach (var layer in EstateScene.Draw(state, "유비", "성도", money, month, focus, hovered, tour, true))
         {
             if (!layer.Visible) continue;
@@ -78,24 +84,29 @@ internal sealed class Preview : Form
             else
                 Label(layer.Value, layer.X, layer.Y, layer.Font, layer.Ink ? ink : Brushes.White);
         }
+
         void Button(int x, int y, string title)
         {
             g.FillRectangle(green, x - 92, y, 184, 60);
             g.DrawRectangle(trim, x - 92, y, 184, 60);
             Label(title, x, y + 15, 24, gold);
         }
+
         if (tour) return;
+
         g.DrawImage(ImageFor("status"), 1280, 961, 292, 70);
         Label($"{month / 12}년 {month % 12 + 1}월", 1426, 976, 23);
         g.DrawImage(ImageFor("button"), 1590, 958, 230, 76);
         Label("다음 달", 1705, 975, 25, gold);
         if (choices.Length == 0)
             return;
+
         g.FillRectangle(shadow, 0, 0, 1920, 1080);
         int foot = ListTop + 78 * choices.Length + 20;
         g.FillRectangle(green, 503, 245, 914, foot - 135);
         g.DrawRectangle(trim, 503, 245, 914, foot - 135);
         Label(choices[0].Slot == 0 ? "본채 관리" : $"별채 {choices[0].Slot} 건설", 960, 277, 33, gold);
+
         for (int i = 0; i < choices.Length; i++)
         {
             int y = ListTop + i * 78;
@@ -104,6 +115,7 @@ internal sealed class Preview : Form
             Label(choices[i].Name, 686, y + 17, 24, gold);
             Label(choices[i].Details, 1090, y + 20, 21);
         }
+
         Button(775, foot, "취소");
         Button(1145, foot, money >= choices[selected].Gold ? "결정" : "소지금 부족");
     }
@@ -116,12 +128,14 @@ internal sealed class Preview : Form
             if (new Rectangle(x, y, w, h).Contains(p))
                 return i;
         }
+
         return -1;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         if (choices.Length != 0) return;
+
         var p = Local(e.Location);
         int slot = SlotAt(p);
         int action = new Rectangle(60,958,230,76).Contains(p) ? EstateScene.Back
@@ -129,6 +143,7 @@ internal sealed class Preview : Form
             : !tour && slot >= 0 ? EstateScene.Lot + slot : -1;
         Cursor = action >= 0 || (!tour && new Rectangle(1590,958,230,76).Contains(p)) ? Cursors.Hand : Cursors.Default;
         if (hovered == action) return;
+
         hovered = action;
         if (!tour && slot >= 0) focus = slot;
         Invalidate();
@@ -151,6 +166,7 @@ internal sealed class Preview : Form
             steps = [.. steps, (3, EstateBuilding.Yard), (0, EstateBuilding.House),
                 (4, EstateBuilding.GuestHall), (1, EstateBuilding.Study), (1, EstateBuilding.Study),
                 (0, EstateBuilding.Reception), (0, EstateBuilding.Pavilion)];
+
         foreach (var (slot, kind) in steps)
         {
             var plan = Estate.Options(state, slot).Single(p => p.Target.Kind == kind);
@@ -228,6 +244,7 @@ internal sealed class Preview : Form
         if (e.KeyCode == Keys.F3) Sample(complete: true);
         if (e.KeyCode == Keys.F4) ConstructionSample();
         if (e.KeyCode == Keys.Space && !tour && choices.Length == 0) NextMonth();
+
         if (e.KeyCode == Keys.R)
         {
             tour = false;
@@ -237,6 +254,7 @@ internal sealed class Preview : Form
             money = 10000;
             month = 207 * 12;
         }
+
         Invalidate();
     }
 
@@ -255,6 +273,7 @@ internal sealed class Preview : Form
         {
             if (!ok) throw new InvalidOperationException(name);
         }
+
         void Save(string name)
         {
             // Each visible action diamond must point at its own lot in both canvases.
@@ -262,6 +281,7 @@ internal sealed class Preview : Form
                 .Where(layer => layer.Font == 0 && layer.Width == layer.Height &&
                     layer.Width < 100 && layer.Value is not ("home" or "Carpenters")).ToArray();
             Check(badges.Length == state.Lots.Length, "missing lot marker");
+
             for (int i = 0; i < badges.Length; i++)
             {
                 var b = badges[i];
@@ -269,16 +289,19 @@ internal sealed class Preview : Form
                 Check(SlotAt(new(b.X + 5, b.Y + b.Height / 2)) == i &&
                     SlotAt(new(b.X + b.Width - 5, b.Y + b.Height / 2)) == i, "marker hit test");
             }
+
             using var bmp = new Bitmap(1920, 1080);
             using var g = Graphics.FromImage(bmp);
             PaintPage(g);
             bmp.Save(Path.Combine(output, name + ".png"), ImageFormat.Png);
         }
+
         Point Center(int slot)
         {
             var (x, y, w, h) = EstateScene.Bounds(slot);
             return new(x + w / 2, y + h / 2);
         }
+
         string[] Visuals(EstateState source, bool viewing) =>
             EstateScene.Draw(source, "유비", "성도", money, month, focus, hovered, viewing, true)
                 .Where(layer => layer.Visible && (layer.Value.StartsWith("Work", StringComparison.Ordinal)
@@ -290,6 +313,7 @@ internal sealed class Preview : Form
             int index = Array.FindIndex(choices, p => p.Target.Kind == kind);
             Check(index >= 0, kind.ToString());
             ClickPage(new(680, ListTop + index * 78 + 20));
+
             var option = choices[index];
             uint before = money;
             Check(Estate.Start(state, option, month, option.Gold - 1) is null, "insufficient funds");
@@ -299,6 +323,7 @@ internal sealed class Preview : Form
             Check(Estate.Start(state, option, month, money) is null, "duplicate");
             Check(!Enumerable.Range(0, 5).Any(i => Estate.Options(state, i).Any()), "queue busy");
             Check(state.At(month + option.Months - 1).Work != null, "early completion");
+
             string? previous = null;
             for (int m = 0; m < option.Months; m++)
             {
@@ -315,11 +340,13 @@ internal sealed class Preview : Form
                 if (kind == EstateBuilding.Study && option.Months == 1) Save("Estate-Study");
                 ClickPage(new(1670, 990));
             }
+
             Check(state.Work is null && ReferenceEquals(state.At(month), state), "finish once");
             Check(Visuals(state, false).Length == 0, "worksite cleared");
             if (kind == EstateBuilding.House && option.Months == 3)
                 Save("Estate-Phase4");
         }
+
         var areas = new List<Rectangle>();
         for (int i = 0; i < 5; ++i)
         {
@@ -328,6 +355,7 @@ internal sealed class Preview : Form
             Check(!areas.Any(area.IntersectsWith), "lot overlap");
             areas.Add(area);
         }
+
         Check(ImageFor("Workshop").Width == 512, "workshop image");
         Save("Estate-Start");
         Check(!Estate.Options(state, 1).Any(), "unbuilt");
@@ -341,6 +369,7 @@ internal sealed class Preview : Form
         Pick(2, EstateBuilding.Garden);
         Check(state.Annexes == 3, "three slots");
         focus = 0;
+
         var snapshot = JsonSerializer.Serialize(state);
         Sample();
         Check(JsonSerializer.Serialize(state) == snapshot && money == 7900 && month == 207 * 12 + 6, "sample");
@@ -379,9 +408,11 @@ internal sealed class Preview : Form
         Back();
         Check(!tour, "return from tour");
         Check(money == 4250 && month == 208 * 12 + 6, "cost and duration");
+
         string report = $"PASS   {month}  {money}";
         ConstructionSample();
         Check(state.Work?.Target == new EstateLot(EstateBuilding.House, 3) && money == 6400, "F4");
+
         // Four close views from the same plot and the same running save, one month apart.
         using var sequence = new Bitmap(1680, 464);
         using var graphics = Graphics.FromImage(sequence);
@@ -390,6 +421,7 @@ internal sealed class Preview : Form
         graphics.Clear(Color.FromArgb(22, 38, 36));
         graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         string[] captions = ["기초 다지기", "골조 세우기", "지붕 마감", "대저택 준공"];
+
         for (int i = 0; i < captions.Length; ++i)
         {
             var saved = graphics.Save();
@@ -401,6 +433,7 @@ internal sealed class Preview : Form
                 i*420 + 210, 416, align);
             if (i < 3) NextMonth();
         }
+
         Check(state.Lots[0].Level == 3 && state.Work == null, "F4 finish");
         sequence.Save(Path.Combine(output, "Estate-Construction.png"), ImageFormat.Png);
         File.WriteAllText(Path.Combine(output, "passed.txt"), report);

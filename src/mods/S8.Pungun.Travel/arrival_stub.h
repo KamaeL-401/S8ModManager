@@ -20,10 +20,12 @@ inline std::array<unsigned char,64> arrival_stub(std::uintptr_t base,std::uintpt
         0xff,0xe0,                  // jmp rax
         0x48,0xb8,0,0,0,0,0,0,0,0,  // mov rax,원본 확인창
         0xff,0xe0};                 // jmp rax
+
     const auto put=[&](int at,std::uintptr_t value){std::memcpy(code.data()+at,&value,8);};
     put(2,arriving);
     put(28,base+0x18271cc);
     put(42,base+0x181b030);
     put(54,base+0x16710);
+
     return code;
 }

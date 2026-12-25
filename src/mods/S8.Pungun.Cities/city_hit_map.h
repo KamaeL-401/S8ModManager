@@ -21,18 +21,22 @@ struct CityHitMap {
         if (id <= 0 || id > 255 || left < 0 || top < 0 || w <= 0 || h <= 0 ||
             w > width - left || h > height - top)
             return false;
+
         std::ifstream in(path, std::ios::binary);
         std::uint8_t header[56];
         if (!in.read(reinterpret_cast<char*>(header), sizeof(header)) ||
             std::memcmp(header, "GT1G0600", 8) || header[12] != 32 || header[16] != 1 ||
             header[32] != 4 || header[37] != 8 || header[44] != 12)
             return false;
+
         const int tw = 1 << (header[38] & 15), th = 1 << (header[38] >> 4);
         if (tw < w || th < h || tw < 4 || th < 4 || tw > 2048 || th > 2048)
             return false;
+
         std::vector<std::uint8_t> blocks(tw * th);
         if (!in.read(reinterpret_cast<char*>(blocks.data()), blocks.size()))
             return false;
+
         for (int y = 0; y < h; y += 4) {
             for (int x = 0; x < w; x += 4) {
                 const auto* block = blocks.data() + y * tw + x * 4;
@@ -40,12 +44,15 @@ struct CityHitMap {
                 const int steps = alpha[0] > alpha[1] ? 7 : 5;
                 for (int j = 1; j < steps; ++j)
                     alpha[j + 1] = ((steps - j) * alpha[0] + j * alpha[1]) / steps;
+
                 std::uint64_t bits = 0;
                 std::memcpy(&bits, block + 2, 6);
+
                 for (int i = 0; i < 16; ++i, bits >>= 3) {
                     const int dx = x + i % 4, dy = y + i / 4;
                     if (dx >= w || dy >= h)
                         continue;
+
                     const int pos = (left + dx) * height + top + dy;
                     const int a = alpha[bits & 7];
                     if (a >= 32 && a > coverage[pos]) {
@@ -55,6 +62,7 @@ struct CityHitMap {
                 }
             }
         }
+
         return true;
     }
 };

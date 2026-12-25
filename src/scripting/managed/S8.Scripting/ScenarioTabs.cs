@@ -36,6 +36,7 @@ public sealed unsafe class ScenarioSelectionTab : IDisposable
         options.Validate();
         int owner = Native.NewUiId();
         Publish(owner, options);
+
         return new ScenarioSelectionTab(owner);
     }
 
@@ -73,6 +74,7 @@ public sealed unsafe class ScenarioSelectionTab : IDisposable
             X = options.X, Y = options.Y, Width = options.Width, Height = options.Height,
             Spacing = options.Spacing, TitleHeight = options.TitleHeight
         };
+
         options.Label.AsSpan().CopyTo(new Span<char>(config.Label, 64));
         Native.Call(Operation.ScenarioTab, (ulong)owner, data: &config, bytes: (uint)sizeof(Config));
     }

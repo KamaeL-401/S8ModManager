@@ -21,7 +21,8 @@ public sealed record LoyaltyLossSource(byte? Force, int Points);
 
 public sealed record CounterOutcome(int Chance, bool Countered);
 
-public sealed record AlienationResult(SchemeState Schemes, SchemeOpsState Ops, IReadOnlyList<AlienationAttempt> Attempts,
+public sealed record AlienationResult(SchemeState Schemes, SchemeOpsState Ops,
+    IReadOnlyList<AlienationAttempt> Attempts,
     CounterOutcome? Counter);
 
 public static class SchemeOperations
@@ -61,6 +62,7 @@ public static class SchemeOperations
                 remaining.Add(entry with { Points = points });
             total -= points;
         }
+
         if (total > 0)
             remaining.Add(new(null, total));
         remaining.Reverse();
@@ -75,7 +77,8 @@ public static class SchemeOperations
 
     // 방어 세력이 대응할 수 있는가(연구했고 재고가 있음).
     public static bool CanCounter(SchemeState schemes, byte force) =>
-        SchemeWorkshop.Knows(schemes, force, InternalWatch) && SchemeWorkshop.StockOf(schemes, force, InternalWatch) > 0;
+        SchemeWorkshop.Knows(schemes, force, InternalWatch)
+        && SchemeWorkshop.StockOf(schemes, force, InternalWatch) > 0;
 
     // 이번 달 이 세력 플레이어에게 대응 창을 아직 안 띄웠으면 true. 띄우면 MarkAsked 로 남긴다.
     public static bool MayAsk(SchemeOpsState ops, byte force, int month) =>
@@ -112,6 +115,7 @@ public static class SchemeOperations
             return "이 도시와 이어진 적 도시가 없습니다.";
         if (Targets(region).Count < 2)
             return "권역에 대상 장수가 둘 이상 있어야 합니다.";
+
         return null;
     }
 
@@ -144,6 +148,7 @@ public static class SchemeOperations
         var lastUse = ops.LastUse.ToDictionary(pair => pair.Key, pair => pair.Value);
         lastUse[force.ToString()] = month;
         lastUse[$"{force}:{Alienation}"] = month;
+
         return new(schemes with { Stock = stock }, new SchemeOpsState(lastUse), attempts, outcome);
     }
 }

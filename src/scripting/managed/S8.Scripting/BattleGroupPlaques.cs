@@ -40,6 +40,7 @@ public sealed unsafe partial class GameWorld
         BitConverter.TryWriteBytes(data, picture.Length);
         picture.CopyTo(data, 4);
         Encoding.Unicode.GetBytes(name, data.AsSpan(4 + picture.Length));
+
         return SendBattleGroupImage(officer, 0, data);
     }
 
@@ -53,6 +54,7 @@ public sealed unsafe partial class GameWorld
         var data = new byte[4 + picture.Length + sizeof(char)];
         BitConverter.TryWriteBytes(data, picture.Length);
         picture.CopyTo(data, 4);
+
         return SendBattleGroupImage(officer, kind, data);
     }
 
@@ -64,7 +66,8 @@ public sealed unsafe partial class GameWorld
     }
 
     // 그 부대장의 명판을 지운다(기본 명판으로 돌아간다).
-    public void ClearBattleGroupPlaque(ushort officer) => Native.Call(Operation.SetBattleGroupPlaque, officer, 0, null, 0);
+    public void ClearBattleGroupPlaque(ushort officer) =>
+        Native.Call(Operation.SetBattleGroupPlaque, officer, 0, null, 0);
 
     // 모든 명판을 지운다. 기본 명판도 없으므로 명판이 보이지 않는다.
     public void ClearBattleGroupPlaques() => Native.Call(Operation.SetBattleGroupPlaque, 0xFFFFFFFFUL, 0, null, 0);

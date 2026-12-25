@@ -44,15 +44,18 @@ namespace s8::scripting {
   std::expected<std::vector<MessageEdit>, std::wstring> parse_message_edits(std::string_view json);
 
   std::expected<MessageFile, std::wstring> read_message_file(const Bytes &file);
+
   // Packs each chunk as one fixed-Huffman zlib stream (the game rejects stored blocks).
   Bytes write_message_file(const MessageFile &messages);
 
   // Every edit's cell holds its entry.
   bool message_edits_present(const MessageFile &messages, const std::vector<MessageEdit> &edits);
+
   // Writes the edits in order. Fails, leaving messages unchanged, when a group is
   // missing or an index lies past the end of its group.
   std::expected<std::vector<MessageUndo>, std::wstring> apply_message_edits(MessageFile &messages,
                                                                            const std::vector<MessageEdit> &edits);
+
   // Puts back each cell that still holds the edit's entry (another tool's later
   // text stays). An appended cell is removed only while it is last in its group.
   // Returns how many cells were left as they were.

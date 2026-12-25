@@ -4,11 +4,18 @@ namespace S8.Scripting;
 
 public sealed unsafe class GameCanvas
 {
-    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace, PrepareMapView, SetOutingBlocked, LoadImageRegion, ShowSocialList, ShowSocialCommands }
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage,
+        IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation,
+        Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel,
+        SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony,
+        FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea,
+        RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace,
+        PrepareMapView, SetOutingBlocked, LoadImageRegion, ShowSocialList, ShowSocialCommands }
 
     public int Owner { get; } = Native.NewUiId();
 
     public void Open() => Call(Command.Open);
+
     public bool OpenCouncil()
     {
         int mode = 4;
@@ -63,6 +70,7 @@ public sealed unsafe class GameCanvas
     }
 
     public void RevealWithFade() => Call(Command.RevealWithFade);
+
     // A compute shader that redraws one picture each frame it is drawn: t0 the picture, t1 `flow`, u0 the
     // replacement. Constant buffer b0: float4 (sine, cosine, elapsed / milliseconds, elapsed seconds), then
     // `constants` (a multiple of 16 bytes). Restarting the same picture with the same shader keeps its GPU
@@ -72,6 +80,7 @@ public sealed unsafe class GameCanvas
     {
         if (constants.Length % 16 != 0)
             throw new ArgumentException("Shader constants must be a multiple of 16 bytes.", nameof(constants));
+
         byte[] request = new byte[checked(20 + constants.Length + shader.Length)];
         var header = MemoryMarshal.Cast<byte, int>(request.AsSpan(0, 20));
         header[0] = image;
@@ -95,9 +104,12 @@ public sealed unsafe class GameCanvas
         fixed (byte* data = request)
             return Call(Command.PlayWheelRim, data, request.Length) == 1;
     }
+
     public void Close() => Call(Command.Close);
+
     /// Covers the screen in black, closes, and lifts the black over what is beneath.
     public void CloseWithFade() => Call(Command.CloseWithFade);
+
     public bool PlayParticleEffect(int markerImage, int sparkImage, int glowImage)
     {
         int* images = stackalloc int[] { markerImage, sparkImage, glowImage };
@@ -119,6 +131,7 @@ public sealed unsafe class GameCanvas
         region[2] = (float)y / atlasHeight;
         region[3] = (float)(x + width) / atlasWidth;
         region[4] = (float)(y + height) / atlasHeight;
+
         return checked((int)Call(Command.LoadImageRegion, region, 5 * sizeof(float)));
     }
 
@@ -159,6 +172,7 @@ public sealed unsafe class GameCanvas
     {
         var spec = new NodeSpec(x, y, width, height, page, -1, -1, font, palette);
         byte[] request = new byte[checked(sizeof(NodeSpec) + (text.Length + 1) * sizeof(char))];
+
         fixed (byte* data = request)
         {
             *(NodeSpec*)data = spec;
@@ -308,20 +322,24 @@ public sealed unsafe class GameCanvas
             39 => Command.LoadUniqueRaisedWheel,
             _ => throw new ArgumentException("Expected 13, 37 or 39 wheel materials.", nameof(materials))
         };
+
         int textureCount = materials.Length + 1;
         int headerSize = (textureCount + 6) * sizeof(int);
         byte[][] parts = [mesh.ToArray(), vertexShader, pixelShader, cellShader, spreadShader, glowShader];
         byte[] request = new byte[checked(headerSize + parts.Sum(part => part.Length))];
+
         var header = MemoryMarshal.Cast<byte, int>(request.AsSpan(0, headerSize));
         header[0] = marker;
         materials.CopyTo(header[1..textureCount]);
         int offset = headerSize;
+
         for (int i = 0; i < parts.Length; i++)
         {
             header[textureCount + i] = parts[i].Length;
             parts[i].CopyTo(request, offset);
             offset += parts[i].Length;
         }
+
         fixed (byte* data = request)
             return Call(command, data, request.Length) == 1;
     }
@@ -336,6 +354,7 @@ public sealed unsafe class GameCanvas
         header[1] = rim;
         header[2] = center;
         header[3] = board;
+
         int offset = 7 * sizeof(int);
         for (int i = 0; i < parts.Length; i++)
         {
@@ -343,6 +362,7 @@ public sealed unsafe class GameCanvas
             parts[i].CopyTo(request, offset);
             offset += parts[i].Length;
         }
+
         fixed (byte* data = request)
             return Call(Command.StartCeremony, data, request.Length) == 1;
     }
@@ -360,6 +380,7 @@ public sealed unsafe class GameCanvas
         header[1] = vertexShader.Length;
         header[2] = pixelShader.Length;
         header[3] = pathBytes;
+
         int offset = 4 * sizeof(int);
         vertexShader.CopyTo(request, offset);
         pixelShader.CopyTo(request, offset + vertexShader.Length);
@@ -376,7 +397,8 @@ public sealed unsafe class GameCanvas
     {
         string text = path + '\0';
         fixed (char* data = text)
-            Native.Call(Operation.Canvas, checked((ulong)(grade + 2)), (long)Command.PrepareMapView, data, checked((uint)(text.Length * sizeof(char))));
+            Native.Call(Operation.Canvas, checked((ulong)(grade + 2)), (long)Command.PrepareMapView, data,
+                checked((uint)(text.Length * sizeof(char))));
     }
 
     /// Answers OutingBlockQuery: greys out the gate's 「외출」 and shows the campaign reason on hover. Needs no open canvas.

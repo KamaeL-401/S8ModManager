@@ -16,13 +16,16 @@ internal static class TraitVoices
     {
         Dictionary<ushort,ushort> voices = [];
         if (text == null) return voices;
+
         using var document = JsonDocument.Parse(text);
         foreach (var pair in document.RootElement.EnumerateObject())
         {
             if (!ushort.TryParse(pair.Name, out ushort id) || id is not (>= 1 and <= 202 or >= 1001 and <= 1300) ||
-                !pair.Value.TryGetUInt16(out ushort voice) || !Options.Any(v => v.Id == voice) || !voices.TryAdd(id,voice))
+                !pair.Value.TryGetUInt16(out ushort voice) || !Options.Any(v => v.Id == voice) ||
+                !voices.TryAdd(id,voice))
                 throw new InvalidDataException($"기재 {pair.Name}의 발동 음성 설정을 확인하세요.");
         }
+
         return voices;
     }
 }

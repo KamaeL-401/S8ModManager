@@ -19,6 +19,7 @@ image = image.crop((512, 512, 1536, 1536))
 header = bytearray(original[:56])
 header[38] = 0xAA
 struct.pack_into("<I", header, 8, 56 + 1024 * 1024)
+
 with BytesIO() as output:
     image.save(output, "DDS", pixel_format="DXT5")
     (assets / "lineage-ceremony-board.g1t").write_bytes(header + output.getvalue()[128:])
@@ -33,6 +34,7 @@ for piece in range(8):
         x, y = x - 512, y - 512
         x, y = x * cos(angle) - y * sin(angle), x * sin(angle) + y * cos(angle)
         mesh.extend(struct.pack("<4f", x / 512, -y / 512, (x + 512) / 1024, (y + 512) / 1024))
+
 (assets / "lineage-ceremony-board.mesh").write_bytes(mesh)
 
 with ZipFile(assets / "lineage-ceremony-motion.zip") as archive:
@@ -50,6 +52,7 @@ image.putalpha(Image.fromarray(alpha.astype(np.uint8)))
 header = bytearray((assets / "lineage-ceremony-rim.g1t").read_bytes()[:56])
 header[38] = 0x99
 struct.pack_into("<I", header, 8, 56 + 512 * 512)
+
 with BytesIO() as output:
     image.save(output, "DDS", pixel_format="DXT5")
     (assets / "lineage-ceremony-yin.g1t").write_bytes(header + output.getvalue()[128:])

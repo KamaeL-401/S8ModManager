@@ -19,34 +19,41 @@ bool apply(std::uintptr_t game_base, bool enabled, bool& changed) {
     if (!game_base) {
         return false;
     }
+
     std::array<std::uint8_t, 34> bitmap{};
     const auto address = game_base + 0x71e0;
     if (!platform::windows::read_memory(address, std::as_writable_bytes(std::span(bitmap)))) {
         return false;
     }
+
     for (std::size_t i = 0; i < MASK.size(); ++i) {
         const auto value = static_cast<std::uint8_t>(enabled ? bitmap[i] | MASK[i] : bitmap[i] & ~MASK[i]);
         if (value != bitmap[i]) {
             if (!platform::windows::write_memory(address + i, std::as_bytes(std::span(&value, 1)))) {
                 return false;
             }
+
             changed = true;
         }
     }
+
     return true;
 }
 
 } // namespace
 
 bool set_jewel_open(JewelOpen& state, std::uintptr_t game_base, std::uint16_t raw_id, bool open) {
-    const auto found = std::find_if(domain::SECONDARY_JEWEL_DEFINITIONS.begin(), domain::SECONDARY_JEWEL_DEFINITIONS.end(),
+    const auto found =
+        std::find_if(domain::SECONDARY_JEWEL_DEFINITIONS.begin(), domain::SECONDARY_JEWEL_DEFINITIONS.end(),
         [raw_id](const domain::SecondaryJewelDefinition& definition) { return definition.raw_id == raw_id; });
     if (!game_base || found == domain::SECONDARY_JEWEL_DEFINITIONS.end()) return false;
+
     const std::size_t byte = raw_id >> 3;
     const std::uint8_t bit = static_cast<std::uint8_t>(1u << (raw_id & 7));
     std::uint8_t value = 0;
     const std::uintptr_t address = game_base + 0x71e0 + byte;
     if (!platform::windows::read_memory(address, std::as_writable_bytes(std::span(&value, 1)))) return false;
+
     value = open ? value | bit : value & ~bit;
     if (!platform::windows::write_memory(address, std::as_bytes(std::span(&value, 1)))) return false;
 
@@ -55,6 +62,7 @@ bool set_jewel_open(JewelOpen& state, std::uintptr_t game_base, std::uint16_t ra
     state.preferred = false;
     if (state.bitmap) (*state.bitmap)[byte] = value;
     reset_secondary_jewel_cache();
+
     return true;
 }
 
@@ -65,6 +73,7 @@ bool set_all_jewels_open(JewelOpen& state, std::uintptr_t game_base, bool enable
     if (applied && enabled) {
         reset_secondary_jewel_cache();
     }
+
     return applied;
 }
 
@@ -72,6 +81,7 @@ void update_jewel_open(JewelOpen& state, std::uintptr_t game_base, std::uint64_t
     if (now_ms - state.last_check_ms < 250) {
         return;
     }
+
     state.last_check_ms = now_ms;
     if (state.preferred) {
         bool changed = false;
@@ -79,6 +89,7 @@ void update_jewel_open(JewelOpen& state, std::uintptr_t game_base, std::uint64_t
             reset_secondary_jewel_cache();
         }
     }
+
     std::array<std::uint8_t, 34> bitmap{};
     if (game_base && platform::windows::read_memory(game_base + 0x71e0, std::as_writable_bytes(std::span(bitmap)))) {
         state.bitmap = bitmap;

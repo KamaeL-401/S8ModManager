@@ -21,7 +21,9 @@ public sealed partial class TitleMod
         if (World.Date is { } date)
             World.WriteWindOfficers(date.Year);
         nint module = LoadedModule("S8.Pungun.Cities.dll");
-        if (module != 0 && System.Runtime.InteropServices.NativeLibrary.TryGetExport(module, "S8RefreshExtraCities", out nint export))
+        if (module != 0
+            && System.Runtime.InteropServices.NativeLibrary.TryGetExport(module, "S8RefreshExtraCities",
+                out nint export))
             System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer<ExtraCityRefresher>(export)();
     }
 

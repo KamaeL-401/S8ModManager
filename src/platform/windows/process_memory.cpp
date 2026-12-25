@@ -29,6 +29,7 @@ bool is_committed_memory(std::uintptr_t address, std::size_t size) {
         if (region_end < region_start || region_end < cursor) {
             return false;
         }
+
         if (end <= region_end) {
             return true;
         }
@@ -77,6 +78,7 @@ bool write_code_memory(std::uintptr_t address, std::span<const std::byte> bytes)
     DWORD old_protection = 0;
     if (!VirtualProtect(target, bytes.size(), PAGE_EXECUTE_READWRITE, &old_protection))
         return false;
+
     const bool written = write_memory(address, bytes);
     DWORD ignored = 0;
     const bool protection_restored = VirtualProtect(target, bytes.size(), old_protection, &ignored) != FALSE;
@@ -90,6 +92,7 @@ bool write_specialty_slot(std::uintptr_t slot, std::uintptr_t object) {
     if (!VirtualProtect(reinterpret_cast<void*>(slot - 8), 0x14, PAGE_READWRITE, &old_protection)) {
         return false;
     }
+
     std::uint32_t old_enabled = 0, old_bought = 0;
     std::uintptr_t old_object = 0;
     const bool read = read_memory(slot - 8, std::as_writable_bytes(std::span(&old_enabled, 1))) &&
@@ -97,6 +100,7 @@ bool write_specialty_slot(std::uintptr_t slot, std::uintptr_t object) {
         read_memory(slot + 8, std::as_writable_bytes(std::span(&old_bought, 1)));
     constexpr std::uint32_t ENABLED = 1, BOUGHT = 0;
     bool written = false;
+
     if (read) {
         written = write_memory(slot - 8, std::as_bytes(std::span(&ENABLED, 1))) &&
             write_memory(slot, std::as_bytes(std::span(&object, 1))) &&
@@ -107,12 +111,14 @@ bool write_specialty_slot(std::uintptr_t slot, std::uintptr_t object) {
             read_memory(slot, std::as_writable_bytes(std::span(&current, 1))) &&
             read_memory(slot + 8, std::as_writable_bytes(std::span(&bought, 1))) &&
             enabled == ENABLED && (current & 0x0000ffffffffffffULL) == object && bought == BOUGHT;
+
         if (!written) {
             write_memory(slot - 8, std::as_bytes(std::span(&old_enabled, 1)));
             write_memory(slot, std::as_bytes(std::span(&old_object, 1)));
             write_memory(slot + 8, std::as_bytes(std::span(&old_bought, 1)));
         }
     }
+
     DWORD ignored = 0;
     VirtualProtect(reinterpret_cast<void*>(slot - 8), 0x14, old_protection, &ignored);
     return written;

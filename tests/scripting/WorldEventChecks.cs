@@ -42,12 +42,16 @@ internal static class WorldEventChecks
         bool eligible = false;
         world.Events.Attach(new ScriptedWorldEvent("once", "check",
             EventConditions.All(_ => eligible, EventConditions.Not(_ => false)),
-            context => { retained = context; ++calls; }) { Once = true });
+            context => {
+                retained = context;
+                ++calls;
+            }) { Once = true });
         world.Events.Signal("check");
         eligible = true;
         world.Events.Signal("check");
         world.Events.Signal("check");
         Check(calls == 1, "A conditional once event waits for eligibility and runs only once");
+
         bool expired = false;
         try { retained!.Signal("late"); }
         catch (InvalidOperationException) { expired = true; }

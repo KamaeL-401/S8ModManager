@@ -22,6 +22,7 @@ def build(source=ROOT / "out", destination=None):
     stock = {c["sprite"]: np.array(c["marker"]) - origin for c in reg["cities"]}
     centre = np.array(json.loads((art / "pieces.json").read_text())["seed52"]) - origin
     road = Image.open(test / "san8/UITexture2K/910_prt_map_base_m_road.png").convert("RGBA")
+
     # Draw the two branches in the foreground road pane.
     margin = 14
     lo = np.minimum.reduce([centre, stock[8], stock[13]]).astype(int) - margin
@@ -30,10 +31,12 @@ def build(source=ROOT / "out", destination=None):
     overlay = Image.new("RGBA", tuple((hi - lo) * scale))
     pen = ImageDraw.Draw(overlay)
     t = np.linspace(0, 1, 61)[:, None]
+
     for width, color in [(10, (82, 72, 54, 65)), (7, (89, 78, 60, 190)), (4, (255, 244, 219, 255))]:
         for city, bend in [(8, [20, -4]), (13, [-25, 2])]:
             curve = (1-t)**2 * centre + 2*t*(1-t)*(centre + bend) + t*t*stock[city]
             pen.line([tuple(v) for v in ((curve-lo)*scale).round().astype(int)], fill=color, width=width*scale)
+
     overlay = overlay.resize(tuple(hi-lo), Image.Resampling.LANCZOS)
     # The dynamic territory covers part of the native 8-13 road. Restore the
     # original pixels under the fork, extending three pixels across the border
@@ -46,9 +49,11 @@ def build(source=ROOT / "out", destination=None):
     mask.paste(area, tuple(np.array([left, top]) - origin - lo))
     direct = road.crop((*lo, *hi))
     direct.putalpha(ImageChops.multiply(direct.getchannel("A"), mask.filter(ImageFilter.MaxFilter(7))))
+
     # Keep transparent RGB outside the repair unchanged for BC3 compression.
     direct.paste((0, 0, 0, 0), mask=direct.getchannel("A").point(lambda a: 255 if a == 0 else 0))
     overlay = Image.alpha_composite(direct, overlay)
+
     # Reuse the original marker's radial profile, excluding the two road exits.
     a = np.array(road)
     x, y = stock[8]
@@ -64,6 +69,7 @@ def build(source=ROOT / "out", destination=None):
     template = (game / "area52.g1t").read_bytes()
     (game / "road52.g1t").write_bytes(g1t(padded, template))
     frame = [*(origin+lo).tolist(), *overlay.size]
+
     if layout.get("road52") != frame:
         layout["road52"] = frame
         path.write_text(json.dumps(layout, ensure_ascii=False, indent=2) + "\n", encoding="utf8")

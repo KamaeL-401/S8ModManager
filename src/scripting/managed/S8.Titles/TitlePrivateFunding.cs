@@ -22,6 +22,7 @@ public sealed partial class TitleMod
         bool improved = effects.Any(effect => effect.AsSpan().TrimEnd('*') is "사재조달+");
         bool canSupply = improved || effects.Any(effect => effect.AsSpan().TrimEnd('*') is "사재조달");
         bool canDeposit = effects.Any(effect => effect.AsSpan().TrimEnd('*') is "국고납입");
+
         if (affiliation is not { ForceId: not null, CityId: { } cityId } || (!canSupply && !canDeposit))
         {
             EventEffects.Say(World, id, "소속 도시에서 사재조달 또는 국고납입 효과가 있는 위명을 착용해야 합니다.");
@@ -33,17 +34,20 @@ public sealed partial class TitleMod
         var resources = World.GetPlayer().Resources;
         uint money = resources.Money;
         var offers = new List<(CityValue Field, string Label, uint Units, uint Price)>(3);
+
         if (canSupply)
         {
             offers.Add((CityValue.Grain, "병량", improved ? 2u : 1u, 1));
             offers.Add((CityValue.Troops, "병력", 1, improved ? 1u : 2u));
         }
+
         if (canDeposit)
             offers.Add((CityValue.Gold, "도시 금", 1, 1));
 
         const uint CityStockLimit = 999_999;
         uint[] before = new uint[offers.Count];
         int[] maximum = new int[offers.Count];
+
         for (int index = 0; index < offers.Count; index++)
         {
             var (field, _, units, price) = offers[index];
@@ -54,6 +58,7 @@ public sealed partial class TitleMod
             uint lots = Math.Min(Math.Min(money, int.MaxValue) / price, available / units);
             maximum[index] = (int)(lots * price);
         }
+
         int choice = Array.FindIndex(maximum, amount => amount > 0);
         if (choice < 0)
         {
@@ -65,6 +70,7 @@ public sealed partial class TitleMod
         var view = new GameCanvas();
         view.Open();
         fundingCanvas = view;
+
         bool ready = false;
         try
         {
@@ -75,24 +81,28 @@ public sealed partial class TitleMod
             view.Text(!canSupply ? "국고납입" : improved ? "사재조달+" : "사재조달",
                 465, 383, 280, 46, 32, palette: DarkText);
             view.Text("개인 소지금에서 지출할 금액을 입력해 주십시오", 688, 668, 580, 40, 24, palette: DarkText);
+
             for (int index = 0; index < offers.Count; index++)
             {
                 int x = 796 + index * 179;
                 view.NativeImage(0x93, x, 383, 148, 46, index);
                 view.Text(offers[index].Label, x + 32, 388, 115, 38, 27);
             }
+
             view.NativeImage(0x93, 1190, 545, 180, 52, Number);
             int number = view.Text("", 1214, 552, 145, 40, 28);
             view.NativeImage(0x42, 470, 464, 260, 47);
             view.NativeImage(0x42, 1140, 464, 280, 47);
             view.Text(cityObject.GetComponent<CityComponent>()!.Name, 515, 471, 195, 43, 30);
             view.Text(officer.Name, 1185, 471, 215, 43, 30);
+
             int cityAmount = view.Text("", 465, 550, 285, 44, 25, palette: DarkText);
             int moneyAmount = view.Text("", 1140, 607, 315, 36, 25, palette: DarkText);
             int decide = view.NativeImage(0x93, 838, 959, 115, 53, Confirm);
             int decideLabel = view.Text("결정", 870, 966, 98, 43, 28);
             view.NativeImage(0x93, 978, 959, 115, 53, Back);
             view.Text("뒤로", 1010, 966, 98, 43, 28);
+
             int slider = view.Slider(758, 555, 335, 0, maximum[choice], 0);
 
             void CloseFunding()
@@ -136,6 +146,7 @@ public sealed partial class TitleMod
                     uint lots = (uint)view.SliderValue(slider) / price;
                     if (lots == 0)
                         return;
+
                     if (World.SessionId == session &&
                         World.Protagonist?.GetComponent<OfficerComponent>()?.Id == id &&
                         protagonist.GetComponent<OfficerAffiliationComponent>()!.Read() == affiliation &&
@@ -163,9 +174,11 @@ public sealed partial class TitleMod
                             }
                         }
                     }
+
                     CloseFunding();
                 }
             };
+
             Redraw();
             ready = true;
         }

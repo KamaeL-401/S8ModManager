@@ -31,6 +31,7 @@ inline constexpr std::array<std::array<double, 4>, DREAM_COUNT> DREAMS{{
     {1, .6, .1, -.2}, {.3, 1, 0, -.5}, {0, .1, .2, .2}, {-1, -.1, .7, .8}, {-.4, -.4, 1, .5}, {0, -.6, .2, 1},
     {-.5, -.2, -.2, .7}, {.5, .3, -.8, 0}, {.2, 0, -1, -.5}, {.1, .8, .2, -.7}, {0, .2, -.7, -1},
 }};
+
 inline constexpr std::array<std::array<double, 6>, 6> PERSONALITIES{{
     {}, {0, .6, .5, 0, .2, -.6}, {0, .5, .5, -.3, -.5, -.6}, {0, 0, -.3, .6, .5, .3},
     {0, .2, -.5, .5, .6, 0}, {0, -.6, -.6, .3, 0, .4},
@@ -43,11 +44,13 @@ inline bool valid(const Officer& o) {
 inline double dream_match(const Officer& a, const Officer& b) {
     const auto &x = DREAMS[a.dream], &y = DREAMS[b.dream];
     double dot = 0, xx = 0, yy = 0;
+
     for (std::size_t i = 0; i < x.size(); ++i) {
         dot += x[i] * y[i];
         xx += x[i] * x[i];
         yy += y[i] * y[i];
     }
+
     return dot / std::sqrt(xx * yy);
 }
 
@@ -55,6 +58,7 @@ inline double dream_match(const Officer& a, const Officer& b) {
 inline double fame_view(const Officer& a, const Officer& b) {
     if (a.values == 5)
         return 0;
+
     const int fame = a.values == 1 ? b.martial : a.values == 2 ? b.civil : a.values == 4 ? b.infamy
                                                                          : (std::max)(b.martial, b.civil);
     const double liked = (std::min)(1., fame / 2500.) * 1.4 - .4;
@@ -67,7 +71,8 @@ inline double hobby_match(const Officer& a, const Officer& b) {
 }
 
 inline double affinity(const Officer& a, const Officer& b) {
-    const double personality = (PERSONALITIES[a.personality][b.personality] + PERSONALITIES[b.personality][a.personality]) / 2;
+    const double personality =
+        (PERSONALITIES[a.personality][b.personality] + PERSONALITIES[b.personality][a.personality]) / 2;
     return 32 * dream_match(a, b) + 24 * (std::max)(-1., 1 - std::abs(a.good - b.good) / 60.) +
            14 * (fame_view(a, b) + fame_view(b, a)) / 2 + 12 * personality + 9 * (1 - std::abs(a.greed - b.greed)) +
            9 * hobby_match(a, b);

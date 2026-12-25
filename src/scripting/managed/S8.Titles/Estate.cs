@@ -5,6 +5,7 @@ namespace S8.Titles;
 internal enum EstateBuilding { Empty, House, Study, GuestHall, Yard, Garden, Workshop, Library, Reception, Pavilion }
 internal sealed record EstateLot(EstateBuilding Kind, int Level);
 internal sealed record EstateWork(int Slot, EstateLot Target, int FinishMonth);
+
 internal sealed record EstateState(ushort City, EstateLot[] Lots, EstateBuilding[] Rooms, EstateWork? Work)
 {
     public static EstateState Empty(ushort city) =>
@@ -19,6 +20,7 @@ internal sealed record EstateState(ushort City, EstateLot[] Lots, EstateBuilding
             return this;
         if (Estate.IsRoom(work.Target.Kind))
             return this with { Rooms = [.. Rooms, work.Target.Kind], Work = null };
+
         var next = Lots.ToArray();
         next[work.Slot] = work.Target;
         return this with { Lots = next, Work = null };
@@ -33,6 +35,7 @@ internal sealed record EstatePlan(int Slot, EstateLot Target, uint Gold, int Mon
 internal static class Estate
 {
     private sealed record Building(string Name, uint Price, string Purpose);
+
     private static readonly Dictionary<EstateBuilding, Building> Catalog = new()
     {
         [EstateBuilding.House] = new("본채", 500, "주거"),
@@ -57,7 +60,8 @@ internal static class Estate
         ? HouseName(lot.Level) : Catalog[lot.Kind].Name;
 
     internal static string RoomList(EstateState state) =>
-        state.Rooms.Length == 0 ? "" : "본채 안   " + string.Join(" · ", state.Rooms.Select(kind => Catalog[kind].Name));
+        state.Rooms.Length == 0 ? ""
+        : "본채 안   " + string.Join(" · ", state.Rooms.Select(kind => Catalog[kind].Name));
 
     internal static string Purpose(EstateBuilding kind) => Catalog[kind].Purpose;
 
@@ -66,6 +70,7 @@ internal static class Estate
         if (state.Work is not null || slot < 0 || slot > state.Annexes)
             yield break;
         var lot = state.Lots[slot];
+
         foreach (var (kind, building) in Catalog)
         {
             if (IsRoom(kind))
@@ -73,19 +78,25 @@ internal static class Estate
                 if (slot == 0 && state.Rooms.Length < lot.Level && !state.Rooms.Contains(kind))
                 {
                     var room = new EstateLot(kind, 1);
-                    yield return new(slot, room, building.Price, Months(room), $"{building.Name} 증설", building.Purpose);
+                    yield return new(slot, room, building.Price, Months(room), $"{building.Name} 증설",
+                        building.Purpose);
                 }
+
                 continue;
             }
+
             if ((slot == 0) != (kind == EstateBuilding.House) ||
                 (lot.Kind == EstateBuilding.Empty ? state.Lots.Any(other => other.Kind == kind) : lot.Kind != kind))
                 continue;
+
             int level = lot.Level + 1;
             if (level > 3 || (slot > 0 && level > state.Lots[0].Level))
                 continue;
+
             var next = new EstateLot(kind, level);
             string effect = slot == 0 ? $"별채 {level + 1}곳 · 실내 {level}칸" : $"{building.Purpose}  {level}단계";
-            yield return new(slot, next, building.Price * (uint)level, Months(next), Name(next) + (level == 1 ? " 신축" : " 증축"), effect);
+            yield return new(slot, next, building.Price * (uint)level, Months(next),
+                Name(next) + (level == 1 ? " 신축" : " 증축"), effect);
         }
     }
 

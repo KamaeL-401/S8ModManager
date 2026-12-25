@@ -103,11 +103,14 @@ namespace s8::scripting {
 
   std::expected<ModState, std::wstring> parse_mod_state(std::string_view json);
   std::string write_mod_state(const ModState &state);
+
   // Appends newly found ids (enabled) and keeps entries for absent mods, so a
   // mod that is removed for a while keeps its setting and position.
   ModState merge_mod_state(ModState state, const std::vector<ModManifest> &found);
+
   // Every found mod switched off: used when mods.json does not parse.
   ModState blocked_mod_state(const std::vector<ModManifest> &found);
+
   // The first dependency of mod listed in failed, if any.
   std::optional<std::string> failed_dependency(const ModManifest &mod, const std::vector<std::string> &failed);
 

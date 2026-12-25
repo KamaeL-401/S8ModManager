@@ -19,7 +19,8 @@ public sealed unsafe partial class GameWorld
 
     // 내정 치안이 ceiling 미만일 때 오른 양에 percent% 를 더한다(더한 몫은 ceiling 까지). percent 0 이면 지운다.
     public void SetForcePublicOrderBonus(byte forceId, int percent, int ceiling) =>
-        Native.Call(Operation.SetForcePublicOrderBonus, forceId, Math.Clamp(percent, 0, 100) | (Math.Clamp(ceiling, 0, 100) << 8));
+        Native.Call(Operation.SetForcePublicOrderBonus, forceId,
+            Math.Clamp(percent, 0, 100) | (Math.Clamp(ceiling, 0, 100) << 8));
 
     public void ClearForcePublicOrderBonus() => Native.Call(Operation.SetForcePublicOrderBonus, 0, 0);
 

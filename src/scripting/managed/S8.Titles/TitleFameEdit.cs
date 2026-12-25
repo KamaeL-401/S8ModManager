@@ -16,6 +16,7 @@ public sealed partial class TitleMod
     {
         if (World.Protagonist?.GetComponent<OfficerComponent>() is not { } protagonist)
             return;
+
         int saved = (World.SaveData.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [])
             .GetValueOrDefault(protagonist.Id)?.Points ?? balance.StartingPoints;
         int shown = fameDrafts.GetValueOrDefault(window, saved);
@@ -33,11 +34,13 @@ public sealed partial class TitleMod
         if (!fameDrafts.Remove(window, out int value) || !accepted ||
             World.Protagonist?.GetComponent<OfficerComponent>() is not { } protagonist)
             return;
+
         var save = World.SaveData;
         var titles = save.Get<Dictionary<ushort, OfficerTitle>>(SaveKey) ?? [];
         var current = titles.GetValueOrDefault(protagonist.Id) ?? new OfficerTitle(balance.StartingPoints, null);
         if (current.Points == value)
             return;
+
         titles[protagonist.Id] = current with { Points = value };
         save.Set(SaveKey, titles);
     }

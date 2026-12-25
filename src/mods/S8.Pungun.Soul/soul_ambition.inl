@@ -17,6 +17,7 @@ Site site(std::uintptr_t rva, std::uint8_t destination, MidHandler handler) {
     std::memcpy(code.data() + 1, &delta, sizeof(delta));
     if (rva == 0x177463e) code.push_back(0x44); // r9d
     code.insert(code.end(), {0x0f, 0xb6, destination, 0xcc, 0x24, 0, 0});
+
     return {rva, std::move(code), handler, false, Replay::omit};
 }
 
@@ -27,21 +28,26 @@ void check() {
         if (i == 600) return;
         Sleep(500);
     }
+
     Sleep(2000);
     FILE* file = nullptr;
     if (_wfopen_s(&file, (folder + L"ambition-test.csv").c_str(), L"w") || !file) return;
+
     const auto value = reinterpret_cast<unsigned (*)(std::uintptr_t)>(game_base + 0x170c5c0);
     const auto field = reinterpret_cast<unsigned (*)(std::uintptr_t, std::uintptr_t)>(game_base + 0x1b9ee80);
     const auto honor = reinterpret_cast<unsigned (*)(std::uintptr_t)>(game_base + 0x1711b00);
     const auto root = read<std::uintptr_t>(game_base + CITY_WORLD_POINTER_RVA);
     std::fputs("id,packed,ambition,field,honor,after\n", file);
+
     for (unsigned id = 1; id <= OFFICER_COUNT; ++id) {
         officer = read<std::uintptr_t>(root + ROOT_OFFICERS + id * 8);
         if (!officer || read<std::uint16_t>(officer + 8) != id) continue;
+
         const unsigned packed = read<std::uint8_t>(officer + 0x5e);
         const unsigned a = value(officer), f = field(0, officer), h = honor(officer);
         std::fprintf(file, "%u,%u,%u,%u,%u,%u\n", id, packed, a, f, h, read<std::uint8_t>(officer + 0x5e));
     }
+
     std::fclose(file);
 }
 } // namespace ambition

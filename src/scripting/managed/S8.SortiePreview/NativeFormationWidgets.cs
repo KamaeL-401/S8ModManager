@@ -29,7 +29,8 @@ internal sealed unsafe class NativeFormationWidgets(nint game, nint owner, int l
             HideWidget(chart);
     }
 
-    internal void DrawRankPair(int index, nint overlay, bool skill, bool special, string name, byte before, byte after, int x, int y, double scale)
+    internal void DrawRankPair(int index, nint overlay, bool skill, bool special, string name, byte before, byte after,
+        int x, int y, double scale)
     {
         int slot = index * 2;
         Badge(slot, overlay, skill, special, name, before, x, y, scale);
@@ -42,7 +43,9 @@ internal sealed unsafe class NativeFormationWidgets(nint game, nint owner, int l
             if (shown.Remove(badge))
                 HideWidget(badge);
     }
-    private void Badge(int index, nint overlay, bool skill, bool special, string name, byte rank, int x, int y, double scale)
+
+    private void Badge(int index, nint overlay, bool skill, bool special, string name, byte rank, int x, int y,
+        double scale)
     {
         nint widget = badges[index];
         if (widget == 0)
@@ -54,10 +57,12 @@ internal sealed unsafe class NativeFormationWidgets(nint game, nint owner, int l
             *(int*)(widget + 0x1A8) = -1;
             ((delegate* unmanaged<nint, int, int, int, int, nint, byte, byte, byte, void>)(
                 *(nint*)(*(nint*)widget + 0x240)))(widget, skill ? 3 : 1, 146, 3, 72, owner, 0, 0, 0);
+
             nint* panes = *(nint**)(widget + 0x148);
             if (*(int*)(widget + 0x150) < 7 || *(nint*)(widget + 0xA0) == 0 || panes == null || panes[2] == 0)
                 throw new InvalidOperationException("전법이나 특기 그림을 불러오지 못했습니다.");
         }
+
         *(byte*)(widget + 0x1A5) = special ? (byte)1 : (byte)0;
         ((delegate* unmanaged<nint, int, void>)(game + 0x161BC30))(widget, rank);
         ((delegate* unmanaged<nint, int, void>)(game + 0x162EFA0))(widget, rank == 0 ? 6 : skill ? 4 : 9);
@@ -75,6 +80,7 @@ internal sealed unsafe class NativeFormationWidgets(nint game, nint owner, int l
             heap, (nuint)size, tag);
         if (layout == 0)
             throw new OutOfMemoryException("출진 상세 표시 요소를 만들 수 없습니다.");
+
         return layout;
     }
 
@@ -93,11 +99,13 @@ internal sealed unsafe class NativeFormationWidgets(nint game, nint owner, int l
                 children[index] = node;
             }
         }
+
         var resize = (delegate* unmanaged<nint, int, double, void>)(game + 0xAAB2E0);
         resize(node, 6, scale);
         resize(node, 7, scale);
         ((delegate* unmanaged<nint, float, float, void>)(game + 0x1D12640))(
             node, x - *(float*)(owner + 0x20), y - *(float*)(owner + 0x24));
+
         if (shown.Add(widget))
         {
             ((delegate* unmanaged<nint, int, void>)(*(nint*)(*(nint*)widget + 0x80)))(widget, layer);

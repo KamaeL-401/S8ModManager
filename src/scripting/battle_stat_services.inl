@@ -67,6 +67,7 @@ void read_battle_stat_officer(void *officer, BattleStatSide &out, unsigned membe
   out.record.officers[member] = 0xFFFF;
   if (!officer)
     return;
+
   out.record.officers[member] = read_native<std::uint16_t>(static_cast<std::byte *>(officer) + 8).value_or(0xFFFF);
   for (unsigned slot = 0; slot < 3; ++slot) {
     auto *personality =
@@ -87,6 +88,7 @@ void read_battle_stat_officers(void *model, BattleStatSide &out) {
 bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
   if (!unit || read_native<std::uintptr_t>(unit).value_or(0) != native_ui_module + 0x2718188)
     return false;
+
   auto *model = read_native<void *>(static_cast<std::byte *>(unit) + 8).value_or(nullptr);
   if (!model)
     return false;
@@ -95,11 +97,13 @@ bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
   read_battle_stat_officers(model, out);
   out.record.soldiers = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit);
   out.record.capacity = reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A860)(unit);
+
   if (auto *cell = read_native<void *>(static_cast<std::byte *>(model) + 0x40).value_or(nullptr)) {
     out.record.x = native_field<std::int32_t>(cell, 8);
     out.record.y = native_field<std::int32_t>(cell, 0xC);
     out.reserved[0] = 1;
   }
+
   // Slot +B0 of the unit's table: the morale 1E2D5D0 compares with its threshold.
   out.morale = reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E3A5D0)(unit);
   using Slot = void *(*)(void *);
@@ -110,6 +114,7 @@ bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
     out.troop = read_native<std::uint8_t>(static_cast<std::byte *>(troop) + 8).value_or(0);
   out.side = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit);
   out.present = 1;
+
   return true;
 }
 
@@ -119,12 +124,14 @@ bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
 void *battle_stat_root() {
   if (battle_session_root)
     return battle_session_root;
+
   void *node = read_native<void *>(reinterpret_cast<void *>(native_ui_module + 0x3510578)).value_or(nullptr);
   for (const std::uintptr_t offset : {0x100, 0x78, 0x0}) {
     if (!node)
       return nullptr;
     node = read_native<void *>(static_cast<std::byte *>(node) + offset).value_or(nullptr);
   }
+
   return node;
 }
 
@@ -133,24 +140,30 @@ void count_battle_sides(std::uint8_t side, BattleStatUnit &out, std::span<void *
   void *root = battle_stat_root();
   if (!root)
     return;
+
   auto *services = read_native<void *>(static_cast<std::byte *>(root) + 0x50).value_or(nullptr);
   if (services) {
     out.weather = read_native<std::uint8_t>(static_cast<std::byte *>(services) + 0xE8).value_or(0);
     out.wind = read_native<std::uint8_t>(static_cast<std::byte *>(services) + 0xF9).value_or(0);
     out.wind_direction = read_native<std::uint8_t>(static_cast<std::byte *>(services) + 0xF8).value_or(0xFF);
   }
-  auto *collection = services ? read_native<void *>(static_cast<std::byte *>(services) + 0x108).value_or(nullptr) : nullptr;
+
+  auto *collection =
+      services ? read_native<void *>(static_cast<std::byte *>(services) + 0x108).value_or(nullptr) : nullptr;
   if (!collection)
     return;
+
   auto **begin = read_native<void **>(static_cast<std::byte *>(collection) + 0x20).value_or(nullptr);
   auto **end = read_native<void **>(static_cast<std::byte *>(collection) + 0x28).value_or(nullptr);
   if (!begin || end < begin || end - begin > 60)
     return;
+
   for (auto **entry = begin; entry != end; ++entry) {
     void *unit = read_native<void *>(entry).value_or(nullptr);
     if (!unit || read_native<std::uintptr_t>(unit).value_or(0) != native_ui_module + 0x2718188 ||
         !reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit))
       continue;
+
     if (!living.empty())
       living[out.allies + out.enemies] = unit;
     if (reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit) == side)
@@ -194,6 +207,7 @@ std::int64_t dispatch_battle_stat(int kind, int amount, const BattleStatUnit &un
   starting_tactic_uses_delta.reset();
   battle_stat_loss_prevented = false;
   battle_stat_unit = &unit;
+
   const auto event = kind == 8 ? Event::TacticAreaRequested
                    : kind == 6 ? Event::TacticEnvironmentRequested
                    : kind == 5 ? Event::TacticUsesRequested
@@ -202,13 +216,17 @@ std::int64_t dispatch_battle_stat(int kind, int amount, const BattleStatUnit &un
   battle_stat_unit = nullptr;
   battle_stat_dispatching = false;
   requested_battle_activations = previous;
-  const auto delta = (kind == 3 || kind == 7 || kind == 39) && battle_stat_loss_prevented ? -static_cast<std::int64_t>(amount)
-                   : kind == 5 ? (std::min)(starting_tactic_uses_delta.value_or(0), battle_stat_delta) : battle_stat_delta;
+
+  const auto delta =
+      (kind == 3 || kind == 7 || kind == 39) && battle_stat_loss_prevented ? -static_cast<std::int64_t>(amount)
+                   : kind == 5 ? (std::min)(starting_tactic_uses_delta.value_or(0), battle_stat_delta)
+                   : battle_stat_delta;
   const bool ineffective_stat = (kind == 0 || kind == 1) &&
                                 ((amount == 0 && delta < 0) || (amount == INT32_MAX && delta > 0));
   if (activations && (delta == 0 || ineffective_stat || (kind == 4 && delta > 0) ||
                       ((kind == 6 || kind == 14 || kind == 15) && delta < 0)))
     activations->entries.resize(count);
+
   return delta;
 }
 
@@ -216,6 +234,7 @@ ui_detail::Hook tactic_status_chance_hook{}, ambush_status_hook{};
 ui_detail::Hook private_troop_deployment_hook{}, private_troop_settlement_hook{};
 ui_detail::Hook private_troop_march_hook{};
 bool private_troop_march_pending = false; // 치트가 먼저 대조하도록 출진 실행 훅을 미루는 중
+
 void enable_private_troop_march();
 void *sortie_private_draft_owner = nullptr;
 // The UI and march run on different threads. Publish the officer ID and count together.
@@ -225,6 +244,7 @@ std::atomic<std::uint32_t> sortie_private_capacity{};
 thread_local bool player_march = false;
 // 194A050 안에서 AI 출진이 도는 동안 참. 이때 짜는 부대(공격군·원군·수비군 모두)는 부대장 사병을 데려간다.
 thread_local bool ai_march_running = false;
+
 // 전투 부대(0x70 바이트)는 1D5E280 이 전투 편 객체 안의 배열에 덧붙여 만든다. 배열이 늘면 통째로 옮겨지므로
 // 부대 주소는 정산 때까지 남지 않는다. 그래서 배열 머리(편 객체 안이라 옮겨지지 않는다)와 순번을 적어 둔다.
 struct PrivateUnit {
@@ -232,18 +252,25 @@ struct PrivateUnit {
   std::ptrdiff_t index;
   std::uint16_t officer;
 };
+
 thread_local struct {
   void *unit;
   std::byte *header;
   std::ptrdiff_t index;
 } created_unit{};
+
 ui_detail::Hook unit_create_hook{};
+
 std::uintptr_t create_battle_unit(void *side, std::uintptr_t kind) {
   const auto unit = reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t)>(unit_create_hook.original)(side, kind);
   auto *header = static_cast<std::byte *>(side) + (kind & 0xFF) * 0x18 + 8;
   const auto begin = read_native<std::uintptr_t>(header).value_or(0);
-  created_unit = {reinterpret_cast<void *>(unit), header,
-                  begin && unit >= begin ? static_cast<std::ptrdiff_t>((unit - begin) / 0x70) : -1};
+
+  created_unit = {
+    reinterpret_cast<void *>(unit), header,
+                  begin && unit >= begin ? static_cast<std::ptrdiff_t>((unit - begin) / 0x70) : -1
+  };
+
   return unit;
 }
 
@@ -273,6 +300,7 @@ void forget_private_unit(void *record) {
   std::lock_guard units(private_units_lock);
   std::erase_if(private_units, [record](const auto &unit) { return private_unit_has_record(unit, record); });
 }
+
 thread_local bool settling_unit = false;
 bool trace_private_sortie = false;
 
@@ -288,6 +316,7 @@ int sortie_private_troop_capacity(void *leader, std::uint32_t regular, std::uint
   request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
   request.self.record.soldiers = regular;
   request.self.record.capacity = capacity;
+
   return static_cast<int>(std::clamp<std::int64_t>(
       dispatch_battle_stat(34, 0, request), 0, UINT16_MAX - regular));
 }
@@ -299,12 +328,14 @@ void fit_sortie_regular(void *scene, std::byte *unit, int capacity, int private_
   auto *bar = native_field<void *>(scene, 0x590);
   if (!bar || capacity <= 0)
     return;
+
   const int minimum = std::max(0, native_field<int>(bar, 0x1A8));
   const int maximum = std::max(minimum, native_field<int>(bar, 0x1A4));
   const int step = std::max(1, native_field<int>(bar, 0x1B0));
   const int target = std::clamp(std::max(0, capacity - private_count) / step * step, minimum, maximum);
   if (native_field<std::uint32_t>(unit, 0x28) == static_cast<std::uint32_t>(target))
     return;
+
   reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1695660)(bar, target);
   native_field<std::uint32_t>(unit, 0x28) = static_cast<std::uint32_t>(target);
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x19EE2F0)(scene);
@@ -317,6 +348,7 @@ void update_sortie_private_troops(void *scene) {
   const int index = native_field<int>(scene, 0x250);
   if (index < 0 || index >= 10)
     return;
+
   auto *unit = static_cast<std::byte *>(scene) + 0x288 + index * 0x48;
   auto *leader = native_field<void *>(unit, 0);
   const auto officer = leader ? native_field<std::uint16_t>(leader, 8) : UINT16_MAX;
@@ -324,6 +356,7 @@ void update_sortie_private_troops(void *scene) {
   const auto regular = native_field<std::uint32_t>(unit, 0x28);
   auto *owner = native_field<void *>(scene, 0x958);
   const bool owner_changed = sortie_private_draft_owner != owner;
+
   if (owner_changed) {
     if (trace_private_sortie) {
       log_trait(L"private sortie owner thread=" + std::to_wstring(GetCurrentThreadId()) +
@@ -331,9 +364,11 @@ void update_sortie_private_troops(void *scene) {
                 L" new=" + std::to_wstring(reinterpret_cast<std::uintptr_t>(owner)) +
                 L" clearing=" + std::to_wstring(static_cast<std::uint16_t>(sortie_private_draft.load())));
     }
+
     sortie_private_draft_owner = owner;
     sortie_private_draft.store(0);
   }
+
   static NativeInputBuffer keypad;
   static bool pending = false;
   static bool left_down = false;
@@ -344,6 +379,7 @@ void update_sortie_private_troops(void *scene) {
   static int active_capacity = 0;
   static int fitted_private = -1;
   constexpr int row_top = 794;
+
   // Left arrow corner and bar width, aligned with the sortie soldier row above.
   constexpr int slider_x = 307, slider_y = row_top + 14, bar_width = 232;
   static NativeSlider slider;
@@ -361,6 +397,7 @@ void update_sortie_private_troops(void *scene) {
   const auto count = reinterpret_cast<std::size_t (*)(void *)>(methods[3])(nodes);
   const bool new_layout = active_scene != scene || active_soldier_heading != soldier_heading ||
                           (heading && count == 229);
+
   if (new_layout || owner_changed || active_leader != leader) {
     if (new_layout) {
       heading = nullptr;
@@ -369,10 +406,12 @@ void update_sortie_private_troops(void *scene) {
       pending = false;
       left_down = false;
     }
+
     active_scene = scene;
     active_soldier_heading = soldier_heading;
     active_leader = leader;
     active_regular = regular;
+
     // 사병 막대는 정규군을 최소 편성 수까지 줄였을 때 남는 자리까지 열고, 이 부대장을 처음 고르면 최대로 채운다.
     // 정규군은 아래에서 사병에 맞춰 줄인다.
     auto *regular_bar = native_field<void *>(scene, 0x590);
@@ -384,6 +423,7 @@ void update_sortie_private_troops(void *scene) {
     const bool selected = draft != 0 && (draft & 0xFFFF0000u) == officer_key;
     set_native_slider_range(slider, 0, maximum, selected ? static_cast<std::uint16_t>(draft) : maximum);
     fitted_private = -1;
+
     if (maximum > 0) {
       sortie_private_capacity.store(static_cast<std::uint32_t>(std::max(0, active_capacity)));
       sortie_private_draft.store(officer_key | static_cast<std::uint32_t>(slider.value));
@@ -397,6 +437,7 @@ void update_sortie_private_troops(void *scene) {
       sortie_private_draft.store(officer_key | static_cast<std::uint32_t>(slider.value));
     }
   }
+
   const auto visible = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
   // With no listening mod there is no private troop feature, so the row stays hidden.
   if (!battle_stat_watched.load(std::memory_order_relaxed)) {
@@ -407,17 +448,21 @@ void update_sortie_private_troops(void *scene) {
         visible(native_field<void *>(heading_band, 0xA0), false);
       set_native_slider_visible(slider, false);
     }
+
     return;
   }
+
   if (!heading) {
     // One attempt per layout: a failed build must not allocate new parts every frame.
     if (parts_failed)
       return;
+
     reinterpret_cast<void (*)(void *, std::size_t)>(methods[12])(nodes, count + 6);
     const auto image = reinterpret_cast<void *(*)(void *, int, int, int, int, int)>(
         native_ui_module + 0x1ED5570);
     const auto create = reinterpret_cast<void *(*)(void *, int, int, int, int, const wchar_t *)>(
         native_ui_module + 0x1EDAB20);
+
     // Panels are created first: later nodes draw on top, and the slider parts must sit above the panel.
     // Use the game's original texture identifiers so the image pane sets up the drawable.
     background = image(scene, 283, row_top, 520, 60, 0x452);
@@ -426,24 +471,30 @@ void update_sortie_private_troops(void *scene) {
     heading_band = create_window_part(scene, 110, row_top + 10, 160, 40, 0x3F);
     heading = create(scene, 134, row_top + 16, 112, 28, L"사병");
     constexpr std::uint64_t caption_font = 28, centred = 2;
-    reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(heading, caption_font << 25 | centred);
+    reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(heading,
+        caption_font << 25 | centred);
     reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(heading, 14);
     number_plate = image(scene, 629, row_top + 6, 152, 48, 0x93);
+
     // 크기를 정하지 않으면 글자가 칸 높이에 꽉 차게 그려진다(「0」 한 글자가 판을 넘친다): 위 병사 수와 같은 크기로 둔다.
     number = create(scene, 629, row_top + 16, 152, 28, L"");
-    reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(number, caption_font << 25 | centred);
-    if (!heading_band || !create_native_slider(slider, scene, slider_x, slider_y, bar_width, slider.minimum, slider.maximum,
+    reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(number,
+        caption_font << 25 | centred);
+    if (!heading_band ||
+        !create_native_slider(slider, scene, slider_x, slider_y, bar_width, slider.minimum, slider.maximum,
                               slider.value)) {
       parts_failed = true;
       heading = nullptr; // keeps the per-frame code below from using missing parts
       return;
     }
   }
+
   const auto set_text = reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0);
   set_text(number, std::to_wstring(slider.value).c_str());
   for (auto *pane : {background, heading, number, number_plate})
     visible(pane, true);
   visible(native_field<void *>(heading_band, 0xA0), true);
+
   // Widgets are placed relative to the scene, which slides while the screen opens.
   reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
       native_field<void *>(heading_band, 0xA0), 110.0f - native_field<float>(scene, 0x20),
@@ -467,16 +518,20 @@ void update_sortie_private_troops(void *scene) {
                 L" selected=" + std::to_wstring(slider.value));
     }
   }
+
   const bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
   const bool clicked = !down && left_down;
   left_down = down;
   std::int64_t x{}, y{};
+
   // Clicking the number plate opens the game's number pad.
   if (!active || slider.span() <= 0 || !clicked || !game_cursor(x, y) || x < 629 || x >= 781 ||
       y < row_top + 6 || y >= row_top + 54)
     return;
+
   pending = true;
-  keypad.input_number(native_ui_module, slider.value, 0, slider.maximum, [leader, officer_key, owner, scene](bool accepted, int count) {
+  keypad.input_number(native_ui_module, slider.value, 0, slider.maximum,
+      [leader, officer_key, owner, scene](bool accepted, int count) {
     pending = false;
     if (accepted && active_scene == scene && active_leader == leader && sortie_private_draft_owner == owner) {
       slider.value = std::clamp(count, slider.minimum, slider.maximum);
@@ -495,6 +550,7 @@ int march_city_number(void *candidate) {
   void *world = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
   if (!world || !candidate)
     return 0;
+
   for (int number = 1; number <= native_max_city_id(); ++number)
     if (native_field<void *>(world, native_city_offset() + number * 8) == candidate)
       return number;
@@ -513,14 +569,17 @@ int raise_march_starting(void *march, bool player_formation) {
   const int origin = packet ? march_city_number(packet[3]) : 0;
   if (!origin)
     return 0;
+
   {
     std::lock_guard lock(native_ui_mutex);
     if (!game_publication.ready)
       return 0;
   }
+
   const int destination = march_city_number(packet[1]);
   // packet[0] is the commanding officer where the game gave one (the player's own march leaves it empty).
   const int commander = packet[0] ? read_native<std::uint16_t>(static_cast<std::byte *>(packet[0]) + 8).value_or(0) : 0;
+
   // Bit 24: the player may still call this march off in the formation screen; MarchConfirmed follows if not.
   dispatch_mod_event(Event::MarchStarting, origin, destination | commander << 8 | (player_formation ? 1 << 24 : 0));
   return origin | destination << 8;
@@ -531,6 +590,7 @@ int raise_march_starting(void *march, bool player_formation) {
 // otherwise the march is going ahead: the defender's army and the reliefs are made after this.
 ui_detail::Hook march_formation_hook{};
 int march_awaiting_formation = 0;
+
 std::uintptr_t run_march_formation(std::uintptr_t first, std::uintptr_t second, std::uintptr_t third,
                                    std::uintptr_t fourth) {
   const auto result = reinterpret_cast<std::uintptr_t (*)(std::uintptr_t, std::uintptr_t, std::uintptr_t,
@@ -547,6 +607,7 @@ std::uintptr_t run_march_formation(std::uintptr_t first, std::uintptr_t second, 
       dispatch_mod_event(Event::MarchConfirmed, march & 0xFF, march >> 8);
     }
   }
+
   return result;
 }
 
@@ -572,14 +633,17 @@ int reserve_private_troops(void *leader, int capacity) {
   if (!ai_march_running || player_march || !leader || capacity <= 0 ||
       !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return 0;
+
   auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
   if (!root || leader == native_field<void *>(root, 0xE0))
     return 0;
+
   std::lock_guard guard(dispatch_lock);
   BattleStatUnit request{};
   request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
   request.self.record.soldiers = static_cast<std::uint32_t>(capacity);
   request.self.record.capacity = static_cast<std::uint32_t>(capacity);
+
   const auto reserved = static_cast<int>(
       std::clamp<std::int64_t>(-dispatch_battle_stat(44, capacity, request), 0, capacity - 1));
   if (trace_private_sortie && reserved)
@@ -593,6 +657,7 @@ int unit_capacity(void *unit) {
   const auto alive = [](void *object) {
     return object && reinterpret_cast<bool (*)(void *)>((*static_cast<void ***>(object))[9])(object);
   };
+
   constexpr int raised_limit = 30000;
   auto *leader = unit ? native_field<void *>(unit, 0) : nullptr;
   auto *force = alive(leader) ? native_field<void *>(leader, 0x18) : nullptr;
@@ -600,6 +665,7 @@ int unit_capacity(void *unit) {
                               std::memory_order_relaxed) : 0;
       percent > 0 && capacity > 0 && capacity < raised_limit)
     capacity = std::min(raised_limit, capacity + capacity * percent / 100);
+
   const int limit = relief_unit_capacity.load(std::memory_order_relaxed);
   if (limit > 0)
     capacity = std::min(capacity, limit);
@@ -613,6 +679,7 @@ void form_relief(void *request, void *formation, int units) {
   if (limit.soldiers && formation)
     log_trait(L"원군 편성 쪽 " + std::to_wstring(side) + L" 남은 부대 " + std::to_wstring(limit.units) + L" 한도 쪽 " +
               std::to_wstring(limit.sides));
+
   if (!limit.soldiers || !formation || !((side == 4 && (limit.sides & 1)) || (side == 2 && (limit.sides & 2)))) {
     original(request, formation, units);
     // Where the group comes from: its first leader's city (officer + 20), the officers still at home here.
@@ -622,25 +689,31 @@ void form_relief(void *request, void *formation, int units) {
       int formed = 0;
       for (int index = 0; index < 10; ++index)
         formed += native_field<void *>(static_cast<std::byte *>(formation) + 0x30 + index * 0x48, 0) ? 1 : 0;
-      log_trait(L"원군 편성 쪽 " + std::to_wstring(side) + L" 출발 도시 " + std::to_wstring(native_field<std::uint8_t>(from, 8)) +
+      log_trait(L"원군 편성 쪽 " + std::to_wstring(side) + L" 출발 도시 "
+          + std::to_wstring(native_field<std::uint8_t>(from, 8)) +
                 L" 부대 " + std::to_wstring(formed));
     }
+
     return;
   }
+
   // The game's formation takes 0 units as no limit: with none left the group is left empty the way 18FBB30 itself
   // starts one (189BCE0), and the march adds no empty group (189BE90).
   if (limit.units <= 0) {
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x189BCE0)(formation);
     return;
   }
+
   relief_unit_capacity.store(limit.soldiers);
   original(request, formation, units < 0 || units > limit.units ? limit.units : units);
   relief_unit_capacity.store(0);
+
   for (int index = 0; index < 10; ++index) {
     auto *unit = static_cast<std::byte *>(formation) + 0x30 + index * 0x48;
     auto &soldiers = native_field<std::int32_t>(unit, 0x28);
     if (!native_field<void *>(unit, 0) || soldiers <= 0)
       continue;
+
     soldiers = std::min(soldiers, limit.soldiers);
     limit.units = std::max(0, limit.units - 1);
   }
@@ -655,6 +728,7 @@ bool march_with_private_troops(void *march) {
               L" thread=" + std::to_wstring(GetCurrentThreadId()) +
               L" selected=" + std::to_wstring(static_cast<std::uint16_t>(sortie_private_draft.load())));
   }
+
   const int raised = raise_march_starting(march, player_sortie);
   const bool previous = std::exchange(player_march, player_sortie);
   const bool previous_ai = std::exchange(ai_march_running, !player_sortie);
@@ -662,8 +736,10 @@ bool march_with_private_troops(void *march) {
     std::lock_guard units(private_units_lock);
     private_units.clear();
   }
+
   const auto original = reinterpret_cast<bool (*)(void *)>(private_troop_march_hook.original);
   const auto outer_march = std::exchange(march_awaiting_formation, player_sortie ? raised : 0);
+
   // 일반 장수의 건의는 편제 화면을 거치지 않는다. 승인 후 자동 편성한 부대의
   // 심의가 끝난 경우에만 수동 편제와 동일한 출진 확정 알림을 보낸다.
   if (march_awaiting_formation)
@@ -684,12 +760,14 @@ bool march_with_private_troops(void *march) {
     sortie_private_draft.store(0);
   player_march = previous;
   ai_march_running = previous_ai;
+
   if (--march_depth == 0 && trace_private_sortie) {
     std::lock_guard units(private_units_lock);
     for (const auto &unit : private_units)
       log_trait(L"private sortie unsettled officer=" + std::to_wstring(unit.officer) +
                 L" index=" + std::to_wstring(unit.index));
   }
+
   return result;
 }
 
@@ -709,6 +787,7 @@ void set_deployed_soldiers(void *formation, std::uint32_t soldiers) {
       request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
       request.self.record.soldiers = soldiers;
       request.tactic = native_field<std::uint8_t>(formation, 0x68) | (caller == 0x194C8C9 ? 0x100 : 0);
+
       int assigned = protagonist ? 0 : UINT16_MAX;
       if (protagonist && caller == 0x194C616 && player_march) {
         auto draft = sortie_private_draft.load();
@@ -718,6 +797,7 @@ void set_deployed_soldiers(void *formation, std::uint32_t soldiers) {
           request.self.record.capacity = sortie_private_capacity.load();
         }
       }
+
       const auto added = static_cast<std::uint32_t>(std::clamp<std::int64_t>(
           dispatch_battle_stat(31, assigned, request), 0, UINT16_MAX - soldiers));
       if (trace_private_sortie) {
@@ -727,6 +807,7 @@ void set_deployed_soldiers(void *formation, std::uint32_t soldiers) {
                   L" assigned=" + std::to_wstring(assigned) +
                   L" regular=" + std::to_wstring(soldiers) + L" added=" + std::to_wstring(added));
       }
+
       soldiers += added;
       // 194C563 이 방금 1D5E280 으로 만든 부대다. 아니면(훅이 없을 때) 1E4E5B0 을 거치는 정산만 남는다.
       const bool known = created_unit.unit == formation && created_unit.index >= 0;
@@ -734,11 +815,13 @@ void set_deployed_soldiers(void *formation, std::uint32_t soldiers) {
         std::lock_guard units(private_units_lock);
         private_units.push_back({created_unit.header, created_unit.index, request.self.record.officers[0]});
       }
+
       if (added && trace_private_sortie)
         log_trait(L"private sortie unit officer=" + std::to_wstring(request.self.record.officers[0]) +
                   L" known=" + std::to_wstring(known) + L" index=" + std::to_wstring(created_unit.index));
     }
   }
+
   original(formation, soldiers);
 }
 
@@ -749,14 +832,17 @@ std::uintptr_t settle_deployed_soldiers(void *result, void *city) {
     const bool previous = std::exchange(settling_unit, true);
     const auto returned = inner(unit, target);
     settling_unit = previous;
+
     return returned;
   };
+
   if (!battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching || !result)
     return original(result, city);
 
   auto *record = native_field<void *>(result, 0x30);
   auto *leader = native_field<void *>(result, 8);
   auto *root = native_field<void *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+
   // 사병을 데려간 부대장이면 누구든(AI 포함) 정산한다. 데려가지 않았으면 C# 쪽이 0 을 돌려준다.
   if (!record || !leader || !root || native_field<std::uint8_t>(record, 0xC))
     return original(result, city);
@@ -771,6 +857,7 @@ std::uintptr_t settle_deployed_soldiers(void *result, void *city) {
   BattleStatUnit request{};
   request.self.record.officers[0] = native_field<std::uint16_t>(leader, 8);
   request.self.record.soldiers = total;
+
   const auto count = dispatch_battle_stat(32, 0, request);
   if (count <= 0 || count > total)
     return original(result, city);
@@ -789,6 +876,7 @@ std::uintptr_t settle_deployed_soldiers(void *result, void *city) {
               L" total=" + std::to_wstring(total) + L" private=" + std::to_wstring(count) +
               L" survivors=" + std::to_wstring(living) + L" private_survivors=" + std::to_wstring(private_survivors) +
               L" settled=" + std::to_wstring(native_field<std::uint8_t>(record, 0xC)));
+
   return returned;
 }
 
@@ -807,6 +895,7 @@ std::uintptr_t return_private_share(UnitReturn original, void *record, void *cit
   if (settling_unit || !record || battle_stat_dispatching ||
       !battle_stat_watched.load(std::memory_order_relaxed) || native_field<std::uint8_t>(record, 0xC))
     return plain();
+
   const auto officer = private_unit_officer(record);
   auto &survivors = native_field<std::uint32_t>(record, 8);
   if (!officer || !deployed || deployed > UINT16_MAX || survivors > deployed)
@@ -816,19 +905,23 @@ std::uintptr_t return_private_share(UnitReturn original, void *record, void *cit
   BattleStatUnit request{};
   request.self.record.officers[0] = *officer;
   request.self.record.soldiers = deployed;
+
   const auto count = dispatch_battle_stat(32, 0, request);
   if (count <= 0 || count > deployed)
     return plain();
+
   const auto living = survivors;
   const auto private_survivors = static_cast<std::uint32_t>(static_cast<std::uint64_t>(living) * count / deployed);
   survivors -= private_survivors;
   const auto returned = original(record, city, deployed - static_cast<std::uint32_t>(count), percent, other);
   survivors = living;
+
   const bool settled = native_field<std::uint8_t>(record, 0xC);
   if (settled) {
     dispatch_battle_stat(33, static_cast<int>(private_survivors), request);
     forget_private_unit(record);
   }
+
   if (trace_private_sortie)
     log_trait(L"private sortie return officer=" + std::to_wstring(request.self.record.officers[0]) +
               L" total=" + std::to_wstring(deployed) + L" private=" + std::to_wstring(count) +
@@ -844,17 +937,21 @@ void *ai_front_retreat_city(void *force, void *battle_city, void *fallback);
 bool ai_retreat_wounded_on();
 std::wstring ai_neighbour_summary(void *city);
 std::wstring ai_city_name(void *city);
+
 extern thread_local std::unordered_map<void *, int> ai_retreat_sent;
 thread_local void *retreated_to = nullptr, *retreat_from = nullptr;
 thread_local std::vector<int> pending_wounded;
+
 void flush_pending_wounded() {
   const int number = retreated_to ? march_city_number(retreated_to) : 0;
   if (!number) return;
+
   for (const int packed : pending_wounded) {
     log_trait(L"[전선 퇴각] 부상병 도시 " + ai_city_name(retreated_to) + L" 출진 " + std::to_wstring(packed >> 16) +
               L" 생존 " + std::to_wstring(packed & 0xFFFF));
     dispatch_mod_event(Event::UnitReturned, number, packed);
   }
+
   pending_wounded.clear();
 }
 
@@ -870,6 +967,7 @@ std::uintptr_t fall_back_unit(void *record, void *force, std::uint32_t deployed,
                                                std::min<std::uint32_t>(deployed, 0xFFFF) << 16));
     flush_pending_wounded();
   }
+
   return returned;
 }
 
@@ -885,6 +983,7 @@ std::uintptr_t return_unit(void *record, void *city, std::uint32_t deployed, std
     dispatch_mod_event(Event::UnitReturned, number,
                        static_cast<int>(std::min<std::uint32_t>(survivors, 0xFFFF) |
                                         std::min<std::uint32_t>(deployed, 0xFFFF) << 16));
+
   return returned;
 }
 
@@ -902,6 +1001,7 @@ std::uintptr_t apply_battle(void *a, void *b, void *c, void *d, void *e, void *f
   void *const previous_retreat = std::exchange(retreated_to, nullptr);
   void *const previous_from = std::exchange(retreat_from, nullptr);
   ai_retreat_sent.clear();
+
   auto *attacker = world ? native_field<void *>(world, 0x1EDF10) : nullptr;
   auto *defender = world ? native_field<void *>(world, 0x1EDFB8) : nullptr;
   const int winner = world ? native_field<std::uint8_t>(world, 0x1EE030) : -1;
@@ -913,6 +1013,7 @@ std::uintptr_t apply_battle(void *a, void *b, void *c, void *d, void *e, void *f
   retreated_to = previous_retreat;
   retreat_from = previous_from;
   applying_battle_city = previous;
+
   return result;
 }
 
@@ -934,6 +1035,7 @@ std::uintptr_t move_officer(void *officer, void *city, void *force, void *r9, st
     retreated_to = front;
     flush_pending_wounded();
   }
+
   return reinterpret_cast<OfficerMove>(officer_move_hook.original)(officer, city, force, r9, s0, s1, s2, s3, s4);
 }
 
@@ -943,17 +1045,20 @@ void install_private_troop_hooks(std::uintptr_t module) {
     battle_apply_hook = *apply;
     ui_detail::enable_hook(battle_apply_hook);
   }
+
   if (const auto move = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x17B0BA0),
           reinterpret_cast<void *>(&move_officer))) {
     officer_move_hook = *move;
     ui_detail::enable_hook(officer_move_hook);
   }
+
   wchar_t executable[MAX_PATH];
   const auto length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
   if (length && length < MAX_PATH) {
     const auto marker = std::filesystem::path(executable).parent_path() / L"scripts" / L"trace_private_sortie";
     trace_private_sortie = GetFileAttributesW(marker.c_str()) != INVALID_FILE_ATTRIBUTES;
   }
+
   const auto settlement = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1E4E5B0),
       reinterpret_cast<void *>(&settle_deployed_soldiers));
   const auto deployment = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1D5E3F0),
@@ -962,6 +1067,7 @@ void install_private_troop_hooks(std::uintptr_t module) {
       reinterpret_cast<void *>(&march_with_private_troops));
   if (!settlement || !deployment || !march)
     return;
+
   // Without this one a limited march only loses its limit: the march itself does not depend on it.
   if (const auto relief = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x18FBB30),
           reinterpret_cast<void *>(&form_relief))) {
@@ -973,21 +1079,25 @@ void install_private_troop_hooks(std::uintptr_t module) {
       ui_detail::enable_hook(unit_capacity_hook);
     }
   }
+
   if (const auto returned = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1D5BB40),
           reinterpret_cast<void *>(&return_unit))) {
     unit_return_hook = *returned;
     ui_detail::enable_hook(unit_return_hook);
   }
+
   if (const auto created = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1D5E280),
           reinterpret_cast<void *>(&create_battle_unit))) {
     unit_create_hook = *created;
     ui_detail::enable_hook(unit_create_hook);
   }
+
   if (const auto fallback = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1D5BA80),
           reinterpret_cast<void *>(&fall_back_unit))) {
     unit_fallback_hook = *fallback;
     ui_detail::enable_hook(unit_fallback_hook);
   }
+
   if (const auto formation = ui_detail::create_hook(reinterpret_cast<void *>(module + 0x1431570),
           reinterpret_cast<void *>(&run_march_formation))) {
     march_formation_hook = *formation;
@@ -999,10 +1109,12 @@ void install_private_troop_hooks(std::uintptr_t module) {
   private_troop_march_hook = *march;
   if (ui_detail::enable_hook(private_troop_settlement_hook) != 0)
     return;
+
   if (ui_detail::enable_hook(private_troop_deployment_hook) != 0) {
     ui_detail::disable_hook(private_troop_settlement_hook);
     return;
   }
+
   // 통합치트 「AI 전투 빈도」는 수송을 켜면 출진 실행(194A050) 머리를 원본 그대로인지 대조하고, 다르면 전체를 보류한다
   // (「AI 검증 영역 충돌」, V1.15·V1.152). 머리를 고치지는 않으므로 치트가 적용을 마친 뒤에 건다: 같은 함수 안쪽
   // 194A16C 에 치트 조각이 깔리거나 30초가 지나면. 그 뒤에 치트 설정을 바꿔 다시 적용하면 치트 쪽이 보류된다.
@@ -1025,6 +1137,7 @@ void tick_private_troop_march() {
   static std::uint64_t first = 0;
   if (!private_troop_march_pending)
     return;
+
   const auto now = GetTickCount64();
   if (!first)
     first = now;
@@ -1047,6 +1160,7 @@ struct TacticLogUnit {
   const void *identity = nullptr;
   int terrain = -1;
 };
+
 thread_local std::wstring tactic_log_statuses;
 // 전법에 맞아 병사 0 이 된 부대 번호(1..60). 전장 이탈 기록이 「전법에 전멸」로 적는 데 쓴다.
 std::array<bool, 60> tactic_wiped_units{};
@@ -1073,25 +1187,32 @@ void *battle_log_collection(void *caster) {
   auto *owner = model ? native_field<void *>(model, 0x10) : nullptr;
   auto *root = owner ? native_field<void *>(owner, 0) : nullptr;
   auto *services = root ? native_field<void *>(root, 0x50) : nullptr;
+
   return services ? native_field<void *>(services, 0x108) : nullptr;
 }
 
 int battle_log_terrain(void *tile);
+
 std::vector<TacticLogUnit> battle_log_units(void *collection) {
   std::vector<TacticLogUnit> out;
   if (!collection)
     return out;
+
   auto **begin = native_field<void **>(collection, 0x20);
   auto **end = native_field<void **>(collection, 0x28);
   if (!begin || end < begin || end - begin > 120)
     return out;
+
   for (auto **entry = begin; entry != end; ++entry) {
     auto *unit = *entry;
     if (!unit || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
       continue;
+
     TacticLogUnit entry_unit{unit, reinterpret_cast<unsigned (*)(void *)>(native_ui_module + 0x1E3A8D0)(unit),
-                             reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E3A5D0)(unit), tactic_log_number(unit),
+                             reinterpret_cast<int (*)(void *)>(native_ui_module + 0x1E3A5D0)(unit),
+                             tactic_log_number(unit),
                              reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit)};
+
     // 전장 AI 기록과 같은 좌표(모델 +0x48). 칸 객체 +8·+0xC 는 다른 좌표계라 맞지 않았다(12-11: 4,5 가 4,3 으로 찍힘).
     if (auto *unit_model = native_field<void *>(unit, 8)) {
       entry_unit.identity = unit_model;
@@ -1099,8 +1220,10 @@ std::vector<TacticLogUnit> battle_log_units(void *collection) {
       entry_unit.x = native_field<std::int32_t>(unit_model, 0x48);
       entry_unit.y = native_field<std::int32_t>(unit_model, 0x4C);
     }
+
     out.push_back(entry_unit);
   }
+
   return out;
 }
 
@@ -1119,6 +1242,7 @@ bool tactic_mask(void *caster, AiBattlePoint aim, std::uint8_t pattern, s8::batt
                  AiBattlePoint &size, const AiBattlePoint *forecast_origin = nullptr) {
   if (!caster || !pattern || pattern > 11)
     return false;
+
   auto *model = native_field<void *>(caster, 8);
   auto *owner = model ? native_field<void *>(model, 0x10) : nullptr;
   auto *root = owner ? native_field<void *>(owner, 0) : nullptr;
@@ -1126,20 +1250,24 @@ bool tactic_mask(void *caster, AiBattlePoint aim, std::uint8_t pattern, s8::batt
   auto *terrain = services ? native_field<void *>(services, 0x18) : nullptr;
   if (!terrain)
     return false;
+
   size = native_field<AiBattlePoint>(terrain, 0x190);
   if (size.x <= 0 || size.y <= 0 || std::int64_t(size.x) * size.y > 600 || aim.x < 0 || aim.x >= size.x || aim.y < 0 ||
       aim.y >= size.y)
     return false;
+
   alignas(16) std::byte storage[0x20]{};
   auto *shape = reinterpret_cast<void *(*)(void *, std::uint8_t)>(native_ui_module + 0x1D70290)(storage, pattern);
   if (!shape)
     return false;
+
   auto **methods = *static_cast<void ***>(shape);
   using Build = void *(*)(void *, void *, const AiBattlePoint *, const AiBattlePoint *, const AiBattlePoint *);
   const auto origin = forecast_origin ? *forecast_origin : native_field<AiBattlePoint>(model, 0x48);
   reinterpret_cast<Build>(methods[1])(shape, &result, &origin, &aim, &size);
   if (storage[0x10] != std::byte{})
     reinterpret_cast<void (*)(void *, unsigned)>(methods[0])(shape, 0);
+
   const auto side = reinterpret_cast<std::uint8_t (*)(void *)>((*static_cast<void ***>(caster))[15])(caster);
   reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1D58FC0)(&result, owner, side);
   return true;
@@ -1148,6 +1276,7 @@ bool tactic_mask(void *caster, AiBattlePoint aim, std::uint8_t pattern, s8::batt
 void log_tactic_mask(void **context, void *effect, std::uint8_t pattern) {
   if (!tactic_log_running || !effect || !context || context[0xD] != effect)
     return;
+
   auto aim = native_field<AiBattlePoint>(context, 0x18);
   if (native_field<std::uint8_t>(effect, 2) == 10)
     aim = native_field<AiBattlePoint>(native_field<void *>(context[1], 8), 0x48);
@@ -1155,15 +1284,18 @@ void log_tactic_mask(void **context, void *effect, std::uint8_t pattern) {
   AiBattlePoint size{};
   if (!tactic_mask(context[1], aim, pattern, mask, size))
     return;
+
   const bool primary = effect == static_cast<std::byte *>(context[2]) + 6;
   tactic_log_area += primary ? L" primary=" : L" secondary=";
   tactic_log_area += std::to_wstring(pattern) + L"[";
+
   for (int i = 0; i < size.x * size.y; ++i)
     if (mask.has(i)) {
       if (tactic_log_area.back() != L'[')
         tactic_log_area += L"|";
       tactic_log_area += std::to_wstring(i / size.y) + L"," + std::to_wstring(i % size.y);
     }
+
   tactic_log_area += L"]";
 }
 
@@ -1179,6 +1311,7 @@ void write_tactic_log(void *caster, int tactic, bool success, const std::vector<
     tactic_log_session = battle_session_id;
     tactic_log_lines = 0;
   }
+
   // Collect real, surviving co-victims before the diagnostic line cap.
   // A missing entry, status-only hit or slot reuse must not create a pair.
   auto *model = native_field<void *>(caster, 8);
@@ -1187,6 +1320,7 @@ void write_tactic_log(void *caster, int tactic, bool success, const std::vector<
   const int today = root ? native_field<int>(root,0x28) : -1;
   const auto after = tactic_log_snapshot(caster);
   const auto caster_side = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(caster);
+
   if (success && caster_side == 0 && root) {
     std::vector<s8::battle_compare::Identity> survivors;
     for (const auto &old : before) {
@@ -1198,14 +1332,17 @@ void write_tactic_log(void *caster, int tactic, bool success, const std::vector<
           break;
         }
     }
+
     ai_multi_hits.remember(battle_session_id,root,today,survivors);
   }
+
   if (tactic_log_lines >= tactic_log_limit) {
     battle_journal::record(L"cast_unavailable", [&](auto &o) {
       o << L" reason=legacy_limit tactic=" << tactic << L" success=" << success;
     });
     return;
   }
+
   const auto cast = ++battle_journal::cast_number;
   battle_journal::plan::Impact impact;
   const auto caster_number = tactic_log_number(caster);
@@ -1214,6 +1351,7 @@ void write_tactic_log(void *caster, int tactic, bool success, const std::vector<
   for (const auto &unit : before)
     if (unit.unit == caster)
       where = L" 위치 " + std::to_wstring(unit.x) + L"," + std::to_wstring(unit.y);
+
   for (const auto &old : before) {
     const auto now = std::find_if(after.begin(), after.end(), [&](const auto &unit) { return unit.unit == old.unit; });
     const unsigned soldiers = now == after.end() ? 0 : now->soldiers;
@@ -1237,15 +1375,19 @@ void write_tactic_log(void *caster, int tactic, bool success, const std::vector<
       if (success && found && !soldiers && old.soldiers && old.number > 0 && old.number <= 60)
         battle_journal::current().wiped[old.number] = cast;
     }
+
     if (soldiers == old.soldiers && morale == old.morale)
       continue;
+
     if (soldiers == 0 && old.number >= 1 && old.number <= tactic_wiped_units.size()) {
       if (tactic_wiped_session != battle_session_id) {
         tactic_wiped_units = {};
         tactic_wiped_session = battle_session_id;
       }
+
       tactic_wiped_units[old.number - 1] = true;
     }
+
     if (old.side != caster_side && soldiers < old.soldiers)
       ++enemy_hits;
     hits += L" / " + std::to_wstring(old.number) + L"(편 " + std::to_wstring(old.side) + L") " +
@@ -1253,13 +1395,16 @@ void write_tactic_log(void *caster, int tactic, bool success, const std::vector<
             std::to_wstring(old.soldiers) + L"→" + std::to_wstring(soldiers) + L" 사기 " +
             std::to_wstring(old.morale) + L"→" + std::to_wstring(morale) + (soldiers == 0 ? L" 전멸" : L"");
   }
+
   if (enemy_hits >= 2 && caster_number >= 1 && caster_number <= tactic_area_casters.size()) {
     if (tactic_area_session != battle_session_id) {
       tactic_area_casters = {};
       tactic_area_session = battle_session_id;
     }
+
     tactic_area_casters[caster_number - 1] = true;
   }
+
   ++tactic_log_lines;
   if (success && impact.hits >= 2 && caster_number >= 1 && caster_number <= 60)
     battle_journal::current().area[caster_number] = {caster,tactic,cast};
@@ -1271,36 +1416,43 @@ void write_tactic_log(void *caster, int tactic, bool success, const std::vector<
     AiBattlePoint from{-1, -1};
     for (const auto &old : before)
       if (old.unit == caster && old.identity == model) from = {old.x, old.y};
+
     const auto *reason = !h.previous_decision ? L"no_snapshot" :
                          !root || root != h.previous_root ? L"battle" : age < 0 ? L"expired" :
                          h.previous_casters[caster_number] != caster ? L"caster" :
                          !model || h.previous_models[caster_number] != model ? L"model" :
                          from.x < 0 || from.y < 0 ? L"position" : L"ok";
     if (std::wcscmp(reason,L"ok") == 0)
-      match = match_cast(h.previous_casts, caster_number, tactic, tactic_log_rank, from, tactic_log_aim, h.previous_singles);
+      match = match_cast(h.previous_casts, caster_number, tactic, tactic_log_rank, from, tactic_log_aim,
+        h.previous_singles);
     constexpr const wchar_t *names[]{L"unavailable", L"tactic_missing", L"origin_missing", L"aim_missing", L"exact"};
     battle_journal::record(L"cast_check", [&](auto &o) {
       o << L" cast=" << cast << L" previous=" << h.previous_decision << L" caster=" << +caster_number
         << L" tactic=" << tactic << L" origin=" << from.x << L',' << from.y
-        << L" aim=" << tactic_log_aim.x << L',' << tactic_log_aim.y << L" match=" << (tactic==35 && (h.special_seen & (1ull<<caster_number)) &&
+        << L" aim=" << tactic_log_aim.x << L',' << tactic_log_aim.y << L" match="
+        << (tactic==35 && (h.special_seen & (1ull<<caster_number)) &&
                             match==ForecastMatch::tactic_missing ? L"special" : names[int(match)])
         << L" day=" << today << L" previous_day=" << h.previous_day << L" age=" << age
         << L" reason=" << reason << L" hits=" << impact.hits;
     });
   }
+
   battle_journal::record(L"cast", [&](auto &o) {
     o << L" cast=" << cast << L" caster=" << +caster_number << L" side=" << +caster_side
       << L" tactic=" << tactic << L" success=" << success << L" hits=" << impact.hits
       << L" wiped=" << impact.wiped << L" missing=" << impact.missing << L" loss=" << impact.loss
       << L" legacy_hits=" << enemy_hits << L" complete=" << (!before.empty() && !after.empty() && !impact.missing)
-      << L" limit=" << (tactic_log_lines == tactic_log_limit) << where << tactic_log_area << hits << tactic_log_statuses;
+      << L" limit=" << (tactic_log_lines == tactic_log_limit) << where << tactic_log_area << hits
+      << tactic_log_statuses;
   });
   log_trait(L"전장 전법 " + std::to_wstring(tactic_log_number(caster)) + L"(편 " +
             std::to_wstring(reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(caster)) +
-            L")" + where + L" 전법 " + std::to_wstring(tactic) + (enemy_hits >= 2 ? L" 범위 " + std::to_wstring(enemy_hits) + L"부대" : L"") +
+            L")" + where + L" 전법 "
+            + std::to_wstring(tactic) + (enemy_hits >= 2 ? L" 범위 " + std::to_wstring(enemy_hits) + L"부대" : L"") +
             (success ? L"" : L" 실행 실패") +
             tactic_log_area + (hits.empty() ? L" / 변화 없음" : hits) + tactic_log_statuses);
 }
+
 thread_local void *ambush_forecast_caster = nullptr;
 thread_local void *ambush_forecast_target = nullptr;
 
@@ -1308,18 +1460,22 @@ int resolve_status_chance(int chance, void *caster, void *target, void *tactic,
                           int status, BattleActivations *activations) {
   if (!battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return chance;
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   BattleStatUnit unit{};
   if (!guard || !read_battle_stat_unit(caster, unit.self) ||
       !read_battle_stat_unit(target, unit.opponent))
     return chance;
+
   if (tactic) {
     unit.tactic = native_field<std::uint8_t>(tactic, 8);
     unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
   }
+
   unit.step_cost = status;
   count_battle_sides(unit.self.side, unit);
   const auto delta = dispatch_battle_stat(16, chance, unit, activations);
+
   return static_cast<int>(chance + std::clamp<std::int64_t>(
       delta, -static_cast<std::int64_t>(chance), 100LL - chance));
 }
@@ -1328,10 +1484,12 @@ std::uint64_t tactic_status_chance(void *effect, void *caster, void *target, voi
   const auto original = reinterpret_cast<decltype(&tactic_status_chance)>(tactic_status_chance_hook.original);
   const auto chance = original(effect, caster, target, tactic);
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
+
   // Both status activator paths check immunity before asking for the chance.
   const bool executing = resolving_tactic_status && caller == 0x1D6DFE7;
   if (!tactic || (!executing && caller != 0x1D6DD77))
     return chance;
+
   if (executing)
     note_tactic_status(target, native_field<std::uint8_t>(effect, 2), static_cast<int>(chance));
   return resolve_status_chance(static_cast<int>(chance), caster, target, tactic,
@@ -1344,6 +1502,7 @@ void *ambush_status(void *context, void *result, void *target, int duration, int
   // The ambush attack passes its caster in the status context and keeps the stock duration.
   if (reinterpret_cast<std::uintptr_t>(_ReturnAddress()) != native_ui_module + 0x1E3C5EB)
     return original(context, result, target, duration, chance);
+
   constexpr std::uint8_t panic = 3;
   const auto status = native_field<std::uint8_t>(context, 8);
   auto *caster = native_field<void *>(context, 0x10);
@@ -1351,6 +1510,7 @@ void *ambush_status(void *context, void *result, void *target, int duration, int
   const auto adjusted = resolve_status_chance(chance, caster, target, nullptr, status, &activations);
   auto *applied = original(context, result, target, duration, adjusted);
   const auto outcome = native_field<std::uint8_t>(result, 0);
+
   if (outcome == 1 || outcome == 5 || outcome == 6) {
     if (status == panic && battle_stat_watched.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
       std::unique_lock guard(dispatch_lock, std::try_to_lock);
@@ -1358,8 +1518,10 @@ void *ambush_status(void *context, void *result, void *target, int duration, int
       if (guard && read_battle_stat_unit(caster, record.self) && read_battle_stat_unit(target, record.opponent))
         dispatch_battle_stat(40, 0, record);
     }
+
     activations.show();
   }
+
   return applied;
 }
 
@@ -1382,6 +1544,7 @@ int ambush_forecast_chance(void *unused, void *target) {
   if (!ambush_forecast_caster || !battle_stat_watched.load(std::memory_order_relaxed) ||
       reinterpret_cast<std::uintptr_t>(_ReturnAddress()) != native_ui_module + 0x1DF0C23)
     return chance;
+
   constexpr std::uint8_t confusion = 3;
   if (chance == 0) {
     // Zero can mean immunity or an eligible target whose resistance reduced the chance to zero.
@@ -1391,6 +1554,7 @@ int ambush_forecast_chance(void *unused, void *target) {
     if (!accepts_status(confusion, target, duration))
       return chance;
   }
+
   return resolve_status_chance(chance, ambush_forecast_caster, target, nullptr, confusion, nullptr);
 }
 
@@ -1402,11 +1566,14 @@ StatusSource status_source(std::uint8_t status, std::uintptr_t caller) {
   if (caller != 0x13996CC && caller != 0x1E2A13F && caller != 0x1E2B61E &&
       (caller != 0x1D6DF91 || status != 1))
     return StatusSource::Direct;
+
   void *frames[16];
   const auto count = CaptureStackBackTrace(0, static_cast<DWORD>(std::size(frames)), frames, nullptr);
+
   const auto has_frame = [&](std::uintptr_t rva) {
     return std::find(frames, frames + count, reinterpret_cast<void *>(native_ui_module + rva)) != frames + count;
   };
+
   if ((caller == 0x13996CC || (caller == 0x1E2A13F && has_frame(0x1399705)) ||
        (caller == 0x1E2B61E && has_frame(0x1E2A2A0) && has_frame(0x1399705))) &&
       (has_frame(0x1399E7D) || has_frame(0x1399F5B)))
@@ -1416,28 +1583,33 @@ StatusSource status_source(std::uint8_t status, std::uintptr_t caller) {
     return StatusSource::Trap;
   if (status == 3 && caller == 0x1E2B61E && has_frame(0x1E25865))
     return StatusSource::BattleEvent;
+
   return StatusSource::Direct;
 }
 
 bool block_status(std::uint8_t status, void *recipient, void *caster, std::uintptr_t caller) {
   if (!battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return false;
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   BattleStatUnit unit{};
   if (!guard || !read_battle_stat_unit(recipient, unit.self))
     return false;
+
   read_battle_stat_unit(caster, unit.opponent);
   unit.step_cost = static_cast<int>(status_source(status, caller));
   count_battle_sides(unit.self.side, unit);
   const bool applying = caller == 0x1D6DF91 || caller == 0x1E2B61E ||
                         caller == 0x1E2A13F || caller == 0x13996CC || caller == 0x1D68944;
+
   return dispatch_battle_stat(20, status, unit, applying ? combat_activations : nullptr) > 0;
 }
 
 bool check_status_eligibility(std::uint8_t status, void *recipient, unsigned duration) {
   const auto original = reinterpret_cast<decltype(&check_status_eligibility)>(status_eligibility_hook.original);
   return original(status, recipient, duration) &&
-         !block_status(status, recipient, nullptr, reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module);
+         !block_status(status, recipient, nullptr,
+           reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module);
 }
 
 void *find_status_to_extend(void *statuses, void *request) {
@@ -1446,10 +1618,12 @@ void *find_status_to_extend(void *statuses, void *request) {
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - native_ui_module;
   if (!status || caller != 0x1D68944)
     return status;
+
   const auto kind = native_field<std::uint8_t>(request, 0);
   if (kind >= 6 && kind <= 8 &&
       block_status(kind - 5, native_field<void *>(request, 0x10), native_field<void *>(request, 8), caller))
     return nullptr;
+
   return status;
 }
 
@@ -1462,6 +1636,7 @@ struct RepeatAttack {
   bool pending = false;
   BattleActivations activations;
 };
+
 RepeatAttack repeat_attack;
 
 void clear_repeat_attack() {
@@ -1492,10 +1667,12 @@ void complete_battle_action(void *group, void *action) {
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard || !read_battle_stat_unit(caster, unit.self))
     return;
+
   if (auto **entry = native_field<void **>(action, 0x1B8)) {
     unit.tactic = native_field<std::uint8_t>(*entry, 8);
     unit.tactic_kind = native_field<std::uint8_t>(*entry, 0xC);
   }
+
   count_battle_sides(unit.self.side, unit);
   auto *move = static_cast<std::byte *>(group) + 0x20;
   const int budget = reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x1E25FE0)(move)
@@ -1532,6 +1709,7 @@ std::uint8_t next_battle_action_state(void **battle) {
   native_field<std::uint16_t>(action, 0x1D8) = 0;
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1E21050)(action);
   activations.show();
+
   return next;
 }
 
@@ -1540,12 +1718,14 @@ bool battle_command_auto_wait(void *state) {
   if (repeat_attack.group) {
     auto *root = *native_field<void **>(state, 0x18);
     auto *group = active_command_group(root);
+
     // An empty March range normally auto-waits. Keep the command open while
     // the extra attack is available; the player can still choose to wait.
     if (group == repeat_attack.group && !native_field<std::uint8_t>(group, 0x2A9) &&
         !native_field<std::uint8_t>(root, 0x180D4))
       return true;
   }
+
   return original(state);
 }
 
@@ -1561,22 +1741,27 @@ void *preview_normal_attack(void *result, void *action) {
   auto *previous = std::exchange(normal_attack_preview, caller == 0x1E1A3B3 ? action : nullptr);
   auto *output = original(result, action);
   normal_attack_preview = previous;
+
   return output;
 }
 
 bool is_active_battle_unit(void *unit) {
   if (!unit || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
     return false;
+
   auto *model = static_cast<std::byte *>(native_field<void *>(unit, 8));
   if (!model)
     return false;
+
   auto **owner = native_field<void **>(model, 0x10);
   auto *root = owner ? *owner : nullptr;
   if (!root)
     return false;
+
   auto *phase = native_field<void *>(root, 0x88);
   if (!phase || native_field<void **>(phase, 0x18) != owner)
     return false;
+
   // Unit turn begin, act, player and automatic command, attack, move, tactic, end, pause.
   switch (native_field<std::uintptr_t>(phase, 0) - native_ui_module) {
   case 0x2707758: case 0x27079A0: case 0x27076B0: case 0x2707B20:
@@ -1585,6 +1770,7 @@ bool is_active_battle_unit(void *unit) {
   default:
     return false;
   }
+
   auto *services = native_field<void *>(root, 0x50);
   auto *collection = services ? native_field<void *>(services, 0x108) : nullptr;
   return collection && native_field<void **>(collection, 8) == owner &&
@@ -1600,6 +1786,7 @@ int normal_attack_range_for(void *unit, int range, void *target = nullptr) {
   BattleStatUnit record{};
   if (!guard || !read_battle_stat_unit(unit, record.self))
     return range;
+
   BattleActivations *activations = nullptr;
   if (target && read_battle_stat_unit(target, record.opponent)) {
     auto *model = native_field<std::byte *>(unit, 8);
@@ -1608,6 +1795,7 @@ int normal_attack_range_for(void *unit, int range, void *target = nullptr) {
     if (distance(model + 0x48, target_model + 0x48) > range)
       activations = combat_activations;
   }
+
   count_battle_sides(record.self.side, record);
   return dispatch_battle_stat(19, range, record, activations) > 0 ? 2 : range;
 }
@@ -1616,10 +1804,12 @@ int normal_attack_range_for(void *unit, int range, void *target = nullptr) {
 int soldier_attack_distance(void *unit, std::uint8_t variant, int original) {
   if (!unit || (standalone_soldiers ? original != 0 : original <= 0 || original >= 4))
     return original;
+
   const auto methods = *static_cast<void ***>(unit);
   auto *type = reinterpret_cast<void *(*)(void *, std::uint8_t)>(methods[0x28 / 8])(unit, variant);
   if (!type)
     return original;
+
   // 통합치트 1.17 편집기는 3칸까지다. 원본 표를 바꾸지 않고 풍운의 명시적 4칸만 반영한다.
   if (!standalone_soldiers) {
     static const auto four_tiles = [] {
@@ -1630,9 +1820,11 @@ int soldier_attack_distance(void *unit, std::uint8_t variant, int original) {
     }();
     return four_tiles[native_field<std::uint8_t>(type, 8)] ? 4 : original;
   }
+
   const auto code = native_field<std::uint8_t>(type, 0x14);
   if (code != 2 && code != 3)
     return 0;
+
   const auto valid = (*static_cast<void ***>(type))[0x48 / 8];
   return reinterpret_cast<bool (*)(void *)>(valid)(type) ? code + 1 : 0;
 }
@@ -1644,18 +1836,21 @@ int normal_attack_range(void *unit, std::uint8_t variant) {
   auto *target = action && native_field<void *>(action, 8) == unit &&
                          reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x1E24196
                      ? native_field<void *>(action, 0x20) : nullptr;
+
   return normal_attack_range_for(unit, range, target);
 }
 
 void *normal_attack_context(void *result, void *action, void *target) {
   const auto original = reinterpret_cast<decltype(&normal_attack_context)>(normal_attack_context_hook.original);
   auto *out = original(result, action, target);
+
   // This constructor inlines both troop classifications instead of using 1E25D00.
   auto *unit = native_field<void *>(out, 0x20);
   for (std::uint8_t variant = 0; variant < 2; ++variant) {
     auto &distance = native_field<int>(out, 0x3C + 4 * variant);
     distance = soldier_attack_distance(unit, variant, distance);
   }
+
   if (native_field<int>(out, 0x3C) == 1 || native_field<int>(out, 0x40) == 1) {
     if (normal_attack_range_for(unit, 1) == 2) {
       for (const auto offset : {0x3C, 0x40})
@@ -1663,6 +1858,7 @@ void *normal_attack_context(void *result, void *action, void *target) {
           native_field<int>(out, offset) = 2;
     }
   }
+
   return out;
 }
 
@@ -1678,8 +1874,10 @@ void observe_normal_attack(void *actor, void *target, bool success, bool committ
       if (u.unit == object && u.identity) return &u;
     return nullptr;
   };
+
   const auto *source = find(before,actor), *old = find(before,target);
   if (!source || !old || source->side == old->side) return;
+
   const auto after = tactic_log_snapshot(actor);
   const auto *now = find(after,target);
   const bool observed = now && now->identity == old->identity && now->number == old->number && now->side == old->side;
@@ -1714,6 +1912,7 @@ bool execute_normal_attack(void *state) {
   normal_attack_execution = previous_attack;
   combat_activations = previous;
   if (!before.empty()) observe_normal_attack(actor,victim,success,committed.self.present,before);
+
   if (success) {
     if (committed.self.present) {
       std::unique_lock guard(dispatch_lock, std::try_to_lock);
@@ -1723,8 +1922,10 @@ bool execute_normal_attack(void *state) {
           dispatch_battle_stat(38, 0, defense);
       }
     }
+
     activations.show();
   }
+
   return success;
 }
 
@@ -1733,21 +1934,27 @@ std::uint64_t apply_unit_burn(void *context, void *unit) {
   // PK calls this at burn resolution. A movement query never incurs damage.
   const auto apply = [&]() {
     if (!battle_stat_watched.load(std::memory_order_relaxed)) return original(context,unit);
+
     BattleActivations activations;
     const auto previous = std::exchange(burn_activations,&activations);
     const auto result = original(context,unit);
     burn_activations = previous;
     activations.show();
+
     return result;
   };
+
   if (!battle_journal::enabled() || !unit || native_field<std::uintptr_t>(unit,0)!=native_ui_module+0x2718188)
     return apply();
+
   auto *model = native_field<std::byte *>(unit,8);
   auto *tile = model ? native_field<void *>(model,0x40) : nullptr;
   if (!tile || native_field<void *>(tile,0x18)!=unit) return apply();
+
   const bool raw = native_field<std::uint8_t>(tile,0x38)!=0;
   const bool status = reinterpret_cast<bool (*)(void *,std::uint8_t)>(native_ui_module+0x1E27D60)(model+0x228,4);
   if (!raw && !status) return apply();
+
   const int terrain = battle_log_terrain(tile);
   const bool water = terrain==11 || terrain==12;
   auto *owner = native_field<void *>(model,0x10);
@@ -1756,6 +1963,7 @@ std::uint64_t apply_unit_burn(void *context, void *unit) {
   auto *collection = battle_log_collection(unit);
   const auto before = battle_log_units(collection);
   const auto result = apply();
+
   // Reacquire through the collection. The original may have removed the unit.
   const auto after = battle_log_units(collection);
   for (const auto &u:before) if (u.unit==unit && u.identity==model) {
@@ -1772,6 +1980,7 @@ std::uint64_t apply_unit_burn(void *context, void *unit) {
     });
     break;
   }
+
   return result;
 }
 
@@ -1781,6 +1990,7 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
   if (base_only || (kind != 7 && kind != 8) || !context || !battle_stat_watched.load(std::memory_order_relaxed) ||
       battle_stat_dispatching)
     return result;
+
   void *self = *context;
   void *opponent = nullptr;
   if (target && read_native<std::uint8_t>(target).value_or(0) == 1) {
@@ -1793,6 +2003,7 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
       opponent = battle_stat_last_attacker;
     }
   }
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard)
     return result;
@@ -1805,6 +2016,7 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
     auto *map_model = read_native<std::byte *>(static_cast<std::byte *>(self) + 8).value_or(nullptr);
     if (!map_model)
       return result;
+
     BattleStatUnit map_unit{};
     for (unsigned member = 0; member < 3; ++member)
       read_battle_stat_officer(read_native<void *>(map_model + 0x40 + member * sizeof(void *)).value_or(nullptr),
@@ -1815,6 +2027,7 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
       map_unit.self.troop = read_native<std::uint8_t>(static_cast<std::byte *>(troop) + 8).value_or(0);
     map_unit.self.side = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x13A0200)(self);
     map_unit.self.present = 1;
+
     const auto map_amount = static_cast<std::int32_t>(result);
     const auto map_adjusted = std::clamp<std::int64_t>(
         map_amount + dispatch_battle_stat(kind == 7 ? 42 : 43, map_amount, map_unit), 0, 0x7FFFFFFF);
@@ -1824,6 +2037,7 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
   BattleStatUnit unit{};
   if (!read_battle_stat_unit(self, unit.self))
     return result;
+
   if (opponent && opponent != self)
     read_battle_stat_unit(opponent, unit.opponent);
   std::array<void *, 60> living;
@@ -1860,38 +2074,47 @@ std::uint64_t battle_stat(void **context, int kind, void *target, char base_only
   auto *model = native_field<std::byte *>(self, 8);
   const auto distance = reinterpret_cast<int (*)(void *, void *)>(native_ui_module + 0x1D784F0);
   std::int64_t strongest_nearby[2][255]{};
+
   for (auto *source : std::span(living).first(unit.allies + unit.enemies)) {
     if (source == self)
       continue;
+
     auto *source_model = native_field<std::byte *>(source, 8);
     if (!source_model || distance(model + 0x48, source_model + 0x48) != 1)
       continue;
+
     BattleStatUnit nearby = unit;
     if (!read_battle_stat_unit(source, nearby.self))
       continue;
+
     nearby.opponent = unit.self;
     const bool enemy = nearby.self.side != unit.self.side;
     if (enemy)
       std::swap(nearby.allies, nearby.enemies);
     std::uint16_t evaluated[9]{};
     auto *end = evaluated;
+
     for (const auto &member : nearby.self.record.personalities) {
       for (const auto trait : member) {
         if (!trait || trait >= std::size(strongest_nearby[0]) ||
             std::find(evaluated, end, trait) != end)
           continue;
+
         *end++ = trait;
         nearby.step_cost = trait;
         const auto adjustment = dispatch_battle_stat(kind == 7 ? 26 : 27, amount, nearby);
         auto &strongest = strongest_nearby[enemy][trait];
+
         const auto magnitude = [](std::int64_t value) {
           return value < 0 ? 0 - static_cast<std::uint64_t>(value) : static_cast<std::uint64_t>(value);
         };
+
         if (magnitude(adjustment) > magnitude(strongest))
           strongest = adjustment;
       }
     }
   }
+
   for (const auto &side : strongest_nearby)
     for (const auto adjustment : side)
       delta += adjustment;
@@ -1908,21 +2131,26 @@ ui_detail::Hook move_budget_hook{}, move_cost_hook{};
 
 struct MoveCostQuery {
   void *actor;
+
   struct Cost {
     std::uint32_t base = 0xFF;
     std::uint32_t adjusted = 0;
   };
+
   std::array<Cost, 18> terrain{};
 };
+
 thread_local MoveCostQuery *move_cost_query = nullptr;
 
 std::uint32_t battle_move_cost(void *actor, void *cell, std::uint32_t cost) {
   const auto original = reinterpret_cast<decltype(&battle_move_cost)>(move_cost_hook.original);
   if (cost >= 0xFF || !cell || !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return original(actor, cell, cost);
+
   auto *terrain = native_field<void *>(cell, 0x10);
   if (!terrain)
     return original(actor, cell, cost);
+
   const auto destination = native_field<std::uint8_t>(terrain, 8);
   if (destination < 1 || destination > 17 || (0xFF02u & (1u << destination)) ||
       !is_active_battle_unit(actor))
@@ -1952,6 +2180,7 @@ std::uint32_t battle_move_cost(void *actor, void *cell, std::uint32_t cost) {
       }
     }
   }
+
   return original(actor, cell, cost);
 }
 
@@ -1960,17 +2189,21 @@ std::uint64_t move_budget(void *finder, std::uint32_t *request, void *a3, void *
   const auto original = reinterpret_cast<Original>(move_budget_hook.original);
   if (!request || !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return original(finder, request, a3, a4);
+
   const auto budget = request[8];
   void *unit = *reinterpret_cast<void **>(request + 10);
   if (budget >= 0xFFFE)
     return original(finder, request, a3, a4);
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   BattleStatUnit record{};
   if (!guard || !read_battle_stat_unit(unit, record.self))
     return original(finder, request, a3, a4);
+
   count_battle_sides(record.self.side, record);
   const auto variant = reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A650)(unit);
-  if (auto *troop = reinterpret_cast<std::byte *(*)(void *, std::uint8_t)>(native_ui_module + 0x1E3A8E0)(unit, variant)) {
+  if (auto *troop =
+      reinterpret_cast<std::byte *(*)(void *, std::uint8_t)>(native_ui_module + 0x1E3A8E0)(unit, variant)) {
     const auto cost = native_field<std::uint8_t>(troop, 0x16 + 2);
     record.step_cost = cost == 0xFF ? 0 : cost;
   }
@@ -1983,6 +2216,7 @@ std::uint64_t move_budget(void *finder, std::uint32_t *request, void *a3, void *
   const auto result = original(finder, request, a3, a4);
   move_cost_query = previous;
   request[8] = budget;
+
   return result;
 }
 
@@ -1995,6 +2229,7 @@ int adjust_burn_loss(void *unit, int damage) noexcept {
   BattleStatUnit record{};
   if (!guard || !read_battle_stat_unit(unit, record.self))
     return damage;
+
   count_battle_sides(record.self.side, record);
 
   const auto delta = dispatch_battle_stat(kind, damage, record, burn_activations);
@@ -2012,6 +2247,7 @@ void *apply_burn_morale(void *context, void *result, void *unit, int change) {
     if (change == 0)
       return result;
   }
+
   return original(context, result, unit, change);
 }
 
@@ -2021,6 +2257,7 @@ void *apply_burn_morale(void *context, void *result, void *unit, int change) {
 void install_burn_after_cheat(std::uintptr_t module) {
   const auto at = module + 0x1E493B7;
   constexpr std::uint8_t expected[]{0x44, 0x0F, 0xB6, 0xE0, 0x48, 0x8B, 0x33}; // movzx r12d, al; mov rsi, [rbx]
+
   std::uint8_t code[]{
       0x50,                                           // push rax (the call's result)
       0x48, 0x83, 0xEC, 0x28,                         // sub rsp, 28h
@@ -2035,15 +2272,18 @@ void install_burn_after_cheat(std::uintptr_t module) {
       0x48, 0x8B, 0x33,                               // mov rsi, [rbx]
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1E493BE
   };
+
   const auto callback = reinterpret_cast<std::uintptr_t>(&adjust_burn_loss<3>);
   const std::uint64_t back = module + 0x1E493BE;
   std::memcpy(code + 13, &callback, 8);
   std::memcpy(code + sizeof(code) - 8, &back, 8);
   const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
+
   if (!stub) {
     log_trait(L"염상 병력: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
   log_trait(patch_jump(at, expected, stub) ? L"염상 병력: 통합 치트 뒤에 연결" : L"염상 병력: 통합 치트 뒤 연결 실패");
@@ -2058,6 +2298,7 @@ void install_burn_loss_sites(std::uintptr_t module) {
   const auto original = module + 0x1E42540;
   constexpr std::uint8_t soldiers_expected[]{0xE8, 0x89, 0x91, 0xFF, 0xFF};
   constexpr std::uint8_t morale_expected[]{0xE8, 0x28, 0x9A, 0xFF, 0xFF};
+
   std::uint8_t code[]{
       0x48, 0x83, 0xEC, 0x28,                         // sub rsp, 28h
       0x41, 0x8B, 0xD6,                               // mov edx, r14d
@@ -2068,14 +2309,17 @@ void install_burn_loss_sites(std::uintptr_t module) {
       0x48, 0x83, 0xC4, 0x28,                         // add rsp, 28h
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 // jmp [rip] to the original call target
   };
+
   std::uint8_t morale_code[]{0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   const auto callback = reinterpret_cast<std::uintptr_t>(&adjust_burn_loss<3>);
   const auto morale_callback = reinterpret_cast<std::uintptr_t>(&apply_burn_morale);
   const auto stub = pw::allocate_code_near(soldiers_site, sizeof(code) + sizeof(morale_code));
+
   if (!stub) {
     log_trait(L"염상 피해 연결: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   std::memcpy(code + 9, &callback, sizeof(callback));
   std::memcpy(code + sizeof(code) - sizeof(original), &original, sizeof(original));
   std::memcpy(morale_code + 6, &morale_callback, sizeof(morale_callback));
@@ -2088,10 +2332,12 @@ void install_burn_loss_sites(std::uintptr_t module) {
   const auto morale_relative = static_cast<std::int32_t>(stub + sizeof(code) - (morale_site + sizeof(morale_call)));
   std::memcpy(soldiers_call + 1, &soldiers_relative, sizeof(soldiers_relative));
   std::memcpy(morale_call + 1, &morale_relative, sizeof(morale_relative));
+
   const pw::CodePatch patches[]{
       {morale_site, std::as_bytes(std::span(morale_expected)), std::as_bytes(std::span(morale_call))},
       {soldiers_site, std::as_bytes(std::span(soldiers_expected)), std::as_bytes(std::span(soldiers_call))},
   };
+
   // The soldiers call is one of the cheat's 「추가 기재」 sites; with the cheat loaded it keeps it.
   const bool cheat = overlay_cheat_present();
   const auto result = pw::commit_code_patches(std::span(patches, cheat ? 1 : 2));
@@ -2118,6 +2364,7 @@ struct InitiativeSample {
   int leadership{}, partial{}, restore{};
   const wchar_t *mode{};
 };
+
 thread_local InitiativeSample initiative_sample{};
 
 int initiative_partial(void *actor, int partial, int leadership) {
@@ -2126,6 +2373,7 @@ int initiative_partial(void *actor, int partial, int leadership) {
   const bool full = !std::memcmp(load, initiative_full_load, sizeof(initiative_full_load));
   const int restore = byte ? leadership - static_cast<std::uint8_t>(leadership) : 0;
   initiative_sample = {actor, leadership, partial, restore, byte ? L"manager" : full ? L"external" : L"unknown"};
+
   return static_cast<int>(static_cast<unsigned>(partial) + static_cast<unsigned>(restore));
 }
 
@@ -2139,6 +2387,7 @@ int adjust_battle_initiative(void *actor, int score) {
       result = static_cast<int>(score + std::clamp<std::int64_t>(dispatch_battle_stat(22, score, unit),
           static_cast<std::int64_t>(INT32_MIN) - score, static_cast<std::int64_t>(INT32_MAX) - score));
   }
+
   if (battle_journal::enabled() && actor && native_field<std::uintptr_t>(actor, 0) == native_ui_module + 0x2718188)
     battle_journal::record(L"initiative", [&](auto &o) {
       o << L" unit=" << +tactic_log_number(actor) << L" mode=" << (sample.actor == actor ? sample.mode : L"unobserved");
@@ -2156,6 +2405,7 @@ void install_full_leadership_initiative(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
   auto &patch = full_leadership_patch;
   if (patch.applied || patch.uncertain || GetTickCount64() < full_leadership_retry_after) return;
+
   // Do not assume a foreign save stub preserves EAX. The original or
   // hid's known full-width load is required before taking these sites.
   const auto save = module + 0x1E205FE, sum = module + 0x1E20639;
@@ -2163,6 +2413,7 @@ void install_full_leadership_initiative(std::uintptr_t module) {
   constexpr std::uint8_t original_save[]{0x48,0x8B,0x1F,0xFF,0x93,0xF8,0,0,0};
   constexpr std::uint8_t original_sum[]{0x41,0x0F,0xB6,0x16,0x48,0x8B,0xCF,0x66,0x41,0x89,0x46,0xFB,0x98,0x03,0xD0};
   const auto *load = reinterpret_cast<const void *>(module + 0x1E20648);
+
   if (std::memcmp(load, initiative_full_load, 5) &&
       (std::memcmp(load, initiative_byte_load, 5) ||
        std::memcmp(reinterpret_cast<const void *>(module + 0x1E205F7), store, sizeof(store)))) {
@@ -2170,6 +2421,7 @@ void install_full_leadership_initiative(std::uintptr_t module) {
     full_leadership_retry_after = GetTickCount64() + 1000;
     return;
   }
+
   if (!patch.count) {
     // Both sites are inside the existing aligned frame with shadow space.
     // At save, preserve EAX before the vcall. At sum, pass the original
@@ -2179,6 +2431,7 @@ void install_full_leadership_initiative(std::uintptr_t module) {
       0x48,0x8B,0x1F,0xFF,0x93,0xF8,0,0,0,          // mov rbx,[rdi] / call [rbx+F8]
       0xFF,0x25,0,0,0,0, 0,0,0,0,0,0,0,0
     };
+
     std::uint8_t combine[]{
       0x41,0x0F,0xB6,0x16,0x48,0x8B,0xCF,0x66,0x41,0x89,0x46,0xFB,0x98,0x03,0xD0,
       0x45,0x8B,0x46,0xF7,                        // mov r8d,[r14-9]
@@ -2186,6 +2439,7 @@ void install_full_leadership_initiative(std::uintptr_t module) {
       0x8B,0xD0,0x48,0x8B,0xCF,                    // mov edx,eax / mov rcx,rdi
       0xFF,0x25,0,0,0,0, 0,0,0,0,0,0,0,0
     };
+
     const auto callback = reinterpret_cast<std::uintptr_t>(&initiative_partial);
     const auto saved = save + sizeof(original_save), combined = sum + sizeof(original_sum);
     std::memcpy(capture + sizeof(capture)-8, &saved, 8);
@@ -2193,18 +2447,22 @@ void install_full_leadership_initiative(std::uintptr_t module) {
     std::memcpy(combine + sizeof(combine)-8, &combined, 8);
     const auto stub = pw::allocate_code_near(save, sizeof(capture) + sizeof(combine));
     game::NativePatchGroup next{};
+
     if (!stub || !game::append_native_branch(next, save, stub, std::as_bytes(std::span(original_save))) ||
         !game::append_native_branch(next, sum, stub + sizeof(capture), std::as_bytes(std::span(original_sum)))) {
       if (stub) pw::free_code(stub);
       full_leadership_retry_after = GetTickCount64() + 1000;
       log_trait(L"선공 통솔 보정 준비 실패");
+
       return;
     }
+
     std::memcpy(reinterpret_cast<void *>(stub), capture, sizeof(capture));
     std::memcpy(reinterpret_cast<void *>(stub + sizeof(capture)), combine, sizeof(combine));
     FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(capture) + sizeof(combine));
     patch = next;
   }
+
   if (game::set_native_patch_group(patch, true))
     log_trait(L"선공 통솔 보정 연결 완료 (통합치트 원본 검사 위치 유지)");
   else {
@@ -2220,6 +2478,7 @@ void install_full_leadership_initiative(std::uintptr_t module) {
 void install_initiative_after_cheat(std::uintptr_t module) {
   const auto at = module + 0x1E20656;
   constexpr std::uint8_t expected[]{0xFF, 0x50, 0x30, 0x66, 0x41, 0x89, 0x46, 0xFD}; // call [rax+30h]; mov [r14-3], ax
+
   std::uint8_t code[]{
       0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51,       // push rax, rcx, rdx, r8, r9
       0x48, 0x83, 0xEC, 0x28,                         // sub rsp, 28h
@@ -2233,15 +2492,18 @@ void install_initiative_after_cheat(std::uintptr_t module) {
       0x66, 0x41, 0x89, 0x46, 0xFD,                   // mov [r14-3], ax
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1E2065E
   };
+
   const auto callback = reinterpret_cast<std::uintptr_t>(&adjust_battle_initiative);
   const std::uint64_t back = module + 0x1E2065E;
   std::memcpy(code + 17, &callback, 8);
   std::memcpy(code + sizeof(code) - 8, &back, 8);
   const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
+
   if (!stub) {
     log_trait(L"선공치: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
   log_trait(patch_jump(at, expected, stub) ? L"선공치: 통합 치트 뒤에 연결" : L"선공치: 통합 치트 뒤 연결 실패");
@@ -2253,13 +2515,16 @@ void install_battle_initiative_site(std::uintptr_t module) {
     install_initiative_after_cheat(module);
     return;
   }
+
   namespace pw = s8::platform::windows;
   const auto site = module + 0x1E2064F;
+
   constexpr std::uint8_t expected[]{
       0x41, 0x89, 0x56, 0xF7,  // mov [r14-9], edx
       0x48, 0x8B, 0x07,        // mov rax, [rdi]
       0xFF, 0x50, 0x30,        // call [rax+30h]
   };
+
   std::uint8_t code[]{
       0x48, 0x83, 0xEC, 0x28,                // sub rsp, 28h
       0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, // mov rax, adjust_battle_initiative
@@ -2270,11 +2535,13 @@ void install_battle_initiative_site(std::uintptr_t module) {
       0x48, 0x8B, 0x07,                      // mov rax, [rdi]
       0xFF, 0x60, 0x30,                      // jmp [rax+30h]
   };
+
   const auto stub = pw::allocate_code_near(site, sizeof(code));
   if (!stub) {
     log_trait(L"선공치 연결: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   const auto callback = reinterpret_cast<std::uintptr_t>(&adjust_battle_initiative);
   std::memcpy(code + 6, &callback, sizeof(callback));
   std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
@@ -2285,6 +2552,7 @@ void install_battle_initiative_site(std::uintptr_t module) {
   std::memcpy(call + 1, &relative, sizeof(relative));
   const pw::CodePatch patches[]{{site, std::as_bytes(std::span(expected)), std::as_bytes(std::span(call))}};
   auto result = pw::commit_code_patches(patches);
+
   for (int retry = 0; retry < 20 && (result == pw::CodePatchResult::ThreadAccessFailed ||
                                    result == pw::CodePatchResult::ThreadSuspendFailed ||
                                    result == pw::CodePatchResult::ThreadContextFailed ||
@@ -2292,6 +2560,7 @@ void install_battle_initiative_site(std::uintptr_t module) {
     Sleep(10);
     result = pw::commit_code_patches(patches);
   }
+
   if (!pw::code_patch_succeeded(result)) {
     if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
       pw::free_code(stub);
@@ -2331,9 +2600,11 @@ void install_ambush_panic_probability_fix(std::uintptr_t module) {
       0, 0, 0, 0, 0, 0, 0, 0,                 // resume
       0, 0, 0, 0, 0, 0, 0, 0,                 // original
   };
+
   const auto stub = pw::allocate_code_near(site, sizeof(code));
   if (!stub)
     return;
+
   const auto inner_return = module + 0x1E4154C;
   const auto outer_return = module + 0x1E335DD;
   const auto resume = site + sizeof(original);
@@ -2344,11 +2615,13 @@ void install_ambush_panic_probability_fix(std::uintptr_t module) {
   std::memcpy(code + 84, &check, sizeof(check));
   std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
+
   std::uint8_t jump[]{0xE9, 0, 0, 0, 0};
   const auto relative = static_cast<std::int32_t>(stub - (site + sizeof(jump)));
   std::memcpy(jump + 1, &relative, sizeof(relative));
   const pw::CodePatch patch{site, std::as_bytes(std::span(original)), std::as_bytes(std::span(jump))};
   const auto result = pw::commit_code_patches(std::span(&patch, 1));
+
   if (!pw::code_patch_succeeded(result)) {
     if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
       pw::free_code(stub);
@@ -2359,11 +2632,13 @@ void install_ambush_panic_probability_fix(std::uintptr_t module) {
 void recover_daily_battle_soldiers(void *actor) {
   if (!battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return;
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   BattleStatUnit unit{};
   if (!guard || !read_battle_stat_unit(actor, unit.self) ||
       !unit.self.record.soldiers || unit.self.record.soldiers >= unit.self.record.capacity)
     return;
+
   const auto room = unit.self.record.capacity - unit.self.record.soldiers;
   const auto recovery = std::clamp<std::int64_t>(dispatch_battle_stat(25, 0, unit), 0, room);
   if (recovery)
@@ -2377,9 +2652,11 @@ void install_daily_battle_recovery_site(std::uintptr_t module) {
     log_trait(L"일일 병력 회복 연결: 통합 치트 처리 후 차례 시작 시 적용");
     return;
   }
+
   namespace pw = s8::platform::windows;
   const auto site = module + 0x1396233;
   constexpr std::uint8_t expected[]{0xFF, 0x90, 0x10, 0x01, 0, 0};
+
   std::uint8_t code[]{
       0x48, 0x83, 0xEC, 0x28,                 // sub rsp, 28h
       0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,  // mov rax, recover_daily_battle_soldiers
@@ -2389,20 +2666,24 @@ void install_daily_battle_recovery_site(std::uintptr_t module) {
       0x48, 0x8B, 0x06,                       // mov rax, [rsi]
       0xFF, 0xA0, 0x10, 0x01, 0, 0,           // jmp [rax+110h]
   };
+
   const auto stub = pw::allocate_code_near(site, sizeof(code));
   if (!stub) {
     log_trait(L"일일 병력 회복 연결: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   const auto callback = reinterpret_cast<std::uintptr_t>(&recover_daily_battle_soldiers);
   std::memcpy(code + 6, &callback, sizeof(callback));
   std::memcpy(reinterpret_cast<void *>(stub), code, sizeof(code));
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code));
+
   std::uint8_t call[]{0xE8, 0, 0, 0, 0, 0x90};
   const auto relative = static_cast<std::int32_t>(stub - (site + 5));
   std::memcpy(call + 1, &relative, sizeof(relative));
   const pw::CodePatch patches[]{{site, std::as_bytes(std::span(expected)), std::as_bytes(std::span(call))}};
   const auto result = pw::commit_code_patches(patches);
+
   if (!pw::code_patch_succeeded(result)) {
     if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
       pw::free_code(stub);
@@ -2413,10 +2694,12 @@ void install_daily_battle_recovery_site(std::uintptr_t module) {
 bool bypass_ambush_detection(void *actor, void *target) {
   if (battle_stat_dispatching || !battle_stat_watched.load(std::memory_order_relaxed))
     return false;
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   BattleStatUnit unit{};
   if (!guard || !read_battle_stat_unit(actor, unit.self))
     return false;
+
   read_battle_stat_unit(target, unit.opponent);
   return dispatch_battle_stat(23, 0, unit) > 0;
 }
@@ -2442,10 +2725,12 @@ void install_ambush_detection_site(std::uintptr_t module) {
   const auto forecast_site = module + 0x1DF0BE0;
   const auto forecast_lookup = module + 0x1DF0BE8;
   const auto forecast_chance = module + 0x1DF0C1B;
+
   constexpr std::uint8_t expected[]{
       0x80, 0xB9, 0xD9, 0x01, 0, 0, 0, // cmp byte ptr [rcx+1D9h], 0
       0x74, 0x17,                      // je undetected
   };
+
   std::uint8_t code[]{
       0x48, 0x83, 0xEC, 0x30,                // sub rsp, 30h
       0x48, 0x89, 0x4C, 0x24, 0x20,          // mov [rsp+20h], rcx
@@ -2458,11 +2743,13 @@ void install_ambush_detection_site(std::uintptr_t module) {
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   };
+
   constexpr std::uint8_t action_expected[]{0xE8, 0xE5, 0xFD, 0x57, 0xFF};
   constexpr std::uint8_t preview_expected[]{0xE8, 0x06, 0xF0, 0x57, 0xFF};
   constexpr std::uint8_t forecast_expected[]{0x48, 0x8B, 0x50, 0x10, 0x48, 0x8B, 0x48, 0x08};
   std::uint8_t action_code[]{0x48, 0x8B, 0x53, 0x08, 0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   std::uint8_t preview_code[]{0x48, 0x8B, 0x57, 0x08, 0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
   std::uint8_t forecast_code[]{
       0x48, 0x83, 0xEC, 0x30,                 // sub rsp, 30h
       0x48, 0x89, 0x44, 0x24, 0x20,           // save the target's effect list
@@ -2478,12 +2765,14 @@ void install_ambush_detection_site(std::uintptr_t module) {
       0x48, 0x8B, 0x50, 0x10, 0x48, 0x8B, 0x48, 0x08,
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   };
+
   const auto size = sizeof(code) + sizeof(action_code) + sizeof(preview_code) + sizeof(forecast_code);
   const auto stub = pw::allocate_code_near(site, size);
   if (!stub) {
     log_trait(L"복병 간파 연결: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   const auto callback = reinterpret_cast<std::uintptr_t>(&allow_ambush_execution);
   std::memcpy(code + 11, &callback, sizeof(callback));
   std::memcpy(code + sizeof(code) - 22, &undetected, sizeof(undetected));
@@ -2515,12 +2804,14 @@ void install_ambush_detection_site(std::uintptr_t module) {
   std::memcpy(action_call + 1, &action_relative, sizeof(action_relative));
   std::memcpy(preview_call + 1, &preview_relative, sizeof(preview_relative));
   std::memcpy(forecast_jump + 1, &forecast_relative, sizeof(forecast_relative));
+
   const pw::CodePatch patches[]{
       {site, std::as_bytes(std::span(expected)), std::as_bytes(std::span(jump))},
       {action_site, std::as_bytes(std::span(action_expected)), std::as_bytes(std::span(action_call))},
       {preview_site, std::as_bytes(std::span(preview_expected)), std::as_bytes(std::span(preview_call))},
       {forecast_site, std::as_bytes(std::span(forecast_expected)), std::as_bytes(std::span(forecast_jump))},
   };
+
   const auto result = pw::commit_code_patches(patches);
   if (!pw::code_patch_succeeded(result)) {
     if (result != pw::CodePatchResult::RollbackFailed && result != pw::CodePatchResult::ResumeFailed)
@@ -2534,29 +2825,36 @@ ui_detail::Hook trap_preview_hook{}, trap_detect_hook{}, trap_immunity_hook{};
 std::int64_t defending_trap_rule(void *root, void *target, int kind, int amount) {
   if (!root || !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return 0;
+
   auto *sides = native_field<std::byte *>(root, 8);
   if (!sides)
     return 0;
+
   auto *defense = sides + 0xC0;
   const auto begin = reinterpret_cast<std::uintptr_t>(native_field<void *>(defense, 8));
   const auto end = reinterpret_cast<std::uintptr_t>(native_field<void *>(defense, 0x10));
   if (end < begin || end - begin > 0x7000 || (end - begin) % 0x70)
     return 0;
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   if (!guard)
     return 0;
+
   BattleStatUnit unit{};
   unit.self.side = 1;
   unit.self.present = 1;
   unit.self.record.officers[1] = unit.self.record.officers[2] = 0xFFFF;
   read_battle_stat_unit(target, unit.opponent);
+
   const auto evaluate = [&](void *officer) {
     if (!officer || !reinterpret_cast<bool (*)(void *)>(native_field<void **>(officer, 0)[9])(officer))
       return std::int64_t{0};
+
     std::fill(std::begin(unit.self.record.personalities[0]), std::end(unit.self.record.personalities[0]), 0);
     read_battle_stat_officer(officer, unit.self, 0);
     return dispatch_battle_stat(kind, amount, unit);
   };
+
   auto result = evaluate(native_field<void *>(defense, 0x90));
   for (auto entry = begin; entry != end; entry += 0x70)
     if (native_field<std::uint8_t>(reinterpret_cast<void *>(entry), 0x2A) == 2)
@@ -2572,6 +2870,7 @@ bool check_trap_approach(void ***context, std::uint8_t side) {
 bool bypass_trap_detection(void *target) {
   if (!target || native_field<std::uintptr_t>(target, 0) != native_ui_module + 0x2718188)
     return false;
+
   auto *model = native_field<void *>(target, 8);
   auto **owner = model ? native_field<void **>(model, 0x10) : nullptr;
   return owner && defending_trap_rule(*owner, target, 29, 0) > 0;
@@ -2593,10 +2892,12 @@ void install_trap_immunity_sites(std::uintptr_t module) {
     std::uintptr_t address, scan, no_immunity;
     std::uint8_t stock_opcode, bypass_operand;
   };
+
   constexpr Site sites[]{
       {0x1466B9A, 0x1466B9F, 0x1466BAE, 0xB9, 0xD0},
       {0x1466D3B, 0x1466D40, 0x1466D4E, 0xB8, 0xD1},
   };
+
   std::uint8_t code[]{
       0x48, 0x83, 0xEC, 0x40,                // sub rsp, 40h
       0x48, 0x89, 0x44, 0x24, 0x20,          // save rax
@@ -2616,21 +2917,25 @@ void install_trap_immunity_sites(std::uintptr_t module) {
       0x48, 0x89, 0,                         // mov rax/rcx, rdx
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   };
+
   const auto stub = pw::allocate_code_near(module + sites[0].address, sizeof(code) * std::size(sites));
   if (!stub) {
     log_trait(L"함정 간파 연결: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   const auto callback = reinterpret_cast<std::uintptr_t>(&bypass_trap_detection);
   std::memcpy(code + 24, &callback, sizeof(callback));
   std::uint8_t expected[std::size(sites)][5]{}, jumps[std::size(sites)][5]{};
   pw::CodePatch patches[std::size(sites)]{};
+
   for (std::size_t i = 0; i < std::size(sites); ++i) {
     const auto &site = sites[i];
     const auto scan = module + site.scan;
     const auto no_immunity = module + site.no_immunity;
     code[58] = site.stock_opcode;
     code[79] = site.bypass_operand;
+
     std::memcpy(code + 69, &scan, sizeof(scan));
     std::memcpy(code + 86, &no_immunity, sizeof(no_immunity));
     const auto entry = stub + sizeof(code) * i;
@@ -2638,11 +2943,13 @@ void install_trap_immunity_sites(std::uintptr_t module) {
     expected[i][0] = site.stock_opcode;
     expected[i][1] = 0xB0;
     jumps[i][0] = 0xE9;
+
     const auto address = module + site.address;
     const auto relative = static_cast<std::int32_t>(entry - (address + 5));
     std::memcpy(jumps[i] + 1, &relative, sizeof(relative));
     patches[i] = {address, std::as_bytes(std::span(expected[i])), std::as_bytes(std::span(jumps[i]))};
   }
+
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), sizeof(code) * std::size(sites));
   const auto result = pw::commit_code_patches(patches);
   if (!pw::code_patch_succeeded(result)) {
@@ -2664,10 +2971,12 @@ void *apply_trap_morale(void *context, void *result, void *target, int amount) {
     auto **owner = model ? native_field<void **>(model, 0x10) : nullptr;
     if (owner) {
       const auto loss = -static_cast<std::int64_t>(amount);
-      const auto extra = defending_trap_rule(*owner, target, 30, static_cast<int>((std::min)(loss, std::int64_t{INT32_MAX})));
+      const auto extra =
+          defending_trap_rule(*owner, target, 30, static_cast<int>((std::min)(loss, std::int64_t{INT32_MAX})));
       amount -= static_cast<int>((std::min)(extra, static_cast<std::int64_t>(amount) - INT32_MIN));
     }
   }
+
   if (amount < 0 && battle_stat_watched.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
     std::unique_lock guard(dispatch_lock, std::try_to_lock);
     BattleStatUnit record{};
@@ -2679,10 +2988,12 @@ void *apply_trap_morale(void *context, void *result, void *target, int amount) {
         amount = -static_cast<int>(std::clamp<std::int64_t>(loss + delta, 0, INT32_MAX));
     }
   }
+
   const auto previous = supply_loss_unit;
   supply_loss_unit = caller == 0x1E61DB3 && amount < 0 && supply_morale_exception.load() ? target : nullptr;
   auto *out = original(context, result, target, amount);
   supply_loss_unit = previous;
+
   return out;
 }
 
@@ -2694,6 +3005,7 @@ constexpr std::uint32_t trap_morale_call_returns[]{
     0x1D50394, 0x1D547BD, 0x1D578FF, 0x1E1B49A, 0x1E1B716, 0x1E1EBE8, 0x1E1ED9B, 0x1E1EF91, 0x1E1F231,
     0x1E309FF, 0x1E30C38, 0x1E30E60, 0x1E30FE8, 0x1E372C3, 0x1E3864D, 0x1E38E0E, 0x1E3C544,
     0x1E5F768, 0x1E60279, 0x1E60346, 0x1E604E7, 0x1E605BE, 0x1E61DB3, 0x1E643B4};
+
 s8::game::NativePatchGroup trap_morale_calls{};
 
 void install_trap_morale_calls(std::uintptr_t module) {
@@ -2704,6 +3016,7 @@ void install_trap_morale_calls(std::uintptr_t module) {
     log_trait(L"함정 사기 호출 연결: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   std::uint8_t code[14]{0xFF, 0x25, 0, 0, 0, 0}; // jmp [rip] to apply_trap_morale
   const auto callback = reinterpret_cast<std::uintptr_t>(&apply_trap_morale);
   std::memcpy(code + 6, &callback, sizeof(callback));
@@ -2714,9 +3027,11 @@ void install_trap_morale_calls(std::uintptr_t module) {
   // 통합치트 「178 군규」는 이 가운데 1E61DAE 의 call 을 원본 그대로 기대하고 고친다(1.16 화면의 오류 주소).
   // 통합치트가 있으면 그 한 곳은 원본으로 둔다.
   const bool cheat = overlay_cheat_present();
+
   for (const auto returned : trap_morale_call_returns) {
     if (cheat && returned == 0x1E61DB3)
       continue;
+
     const auto call = module + returned - 5;
     std::array<std::byte, 5> original{};
     std::memcpy(original.data(), reinterpret_cast<const void *>(call), original.size());
@@ -2726,6 +3041,7 @@ void install_trap_morale_calls(std::uintptr_t module) {
         !s8::game::append_native_branch(trap_morale_calls, call, thunk, original, std::byte{0xE8}))
       ++skipped;
   }
+
   if (s8::game::set_native_patch_group(trap_morale_calls, true))
     log_trait(L"함정 사기 호출 연결 완료 " + std::to_wstring(trap_morale_calls.count) + L"곳" +
               (skipped ? L", 건너뜀 " + std::to_wstring(skipped) : L""));
@@ -2736,13 +3052,16 @@ void install_trap_morale_calls(std::uintptr_t module) {
 bool bypass_tactic_immunity(void *caster, void *recipient, void *tactic) {
   if (!battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return false;
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   BattleStatUnit unit{};
   if (!guard || !read_battle_stat_unit(caster, unit.self) || !read_battle_stat_unit(recipient, unit.opponent))
     return false;
+
   unit.tactic = native_field<std::uint8_t>(tactic, 8);
   unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
   count_battle_sides(unit.self.side, unit);
+
   return dispatch_battle_stat(11, 1, unit) > 0;
 }
 
@@ -2751,13 +3070,16 @@ bool bypass_tactic_immunity(void *caster, void *recipient, void *tactic) {
 void install_detection_results(std::uintptr_t module) {
   namespace pw = s8::platform::windows;
   using Bytes = std::vector<std::uint8_t>;
+
   struct Site {
     std::uintptr_t offset, bypass;
     Bytes expected, arguments;
     std::uintptr_t callback;
   };
+
   const auto ambush = reinterpret_cast<std::uintptr_t>(&bypass_ambush_detection);
   const auto trap = reinterpret_cast<std::uintptr_t>(&bypass_trap_detection);
+
   const Site sites[]{
       // 복병 실행과 미리보기 모두 간파 실패 분기가 상태의 +1D9를 0으로 저장한다.
       {0x1E1953F, 0x1E1954D, {0xB0,1,0x88,0x83,0xD9,1,0,0},
@@ -2772,25 +3094,31 @@ void install_detection_results(std::uintptr_t module) {
       {0x1466BC3, 0x1466BCD, {0xE8,0xA8,0xB4,0xF2,0xFF}, {0x48,0x8B,0xCF}, trap},
       {0x1466D57, 0x1466D65, {0x48,0x85,0xC0,0x74,9}, {0x48,0x8B,0xCF}, trap},
   };
+
   Bytes code, jumps[std::size(sites)];
   pw::CodePatch patches[std::size(sites)]{};
   std::size_t entries[std::size(sites)]{};
+
   for (std::size_t i = 0; i < std::size(sites); ++i) {
     const auto &s = sites[i];
     entries[i] = code.size();
     const auto emit = [&](const Bytes &bytes) { code.insert(code.end(), bytes.begin(), bytes.end()); };
+
     const auto address = [&](std::uintptr_t value) {
       const auto *p = reinterpret_cast<const std::uint8_t *>(&value);
       code.insert(code.end(), p, p + sizeof(value));
     };
+
     const auto jump = [&](std::uintptr_t offset) {
       emit({0xFF,0x25,0,0,0,0});
       address(module + offset);
     };
+
     if (s.offset == 0x1466D57) {
       emit({0x48,0x85,0xC0,0x75,14}); // 면역을 찾지 못했으면 원래 진행
       jump(s.bypass);
     }
+
     if (s.offset == 0x139B29C)
       emit({0x66,0x81,0x3B,0xA1,0,0x75,0}); // 특정 전법 면역만 대상, 계통 면역은 유지
     const auto check = code.size();
@@ -2808,6 +3136,7 @@ void install_detection_results(std::uintptr_t module) {
     jump(s.bypass);
     if (s.offset == 0x139B29C)
       code[check - 1] = static_cast<std::uint8_t>(code.size() - check);
+
     if (s.offset == 0x1466BC3) {
       emit({0x48,0xB8});
       address(module + 0x1392070);
@@ -2815,13 +3144,16 @@ void install_detection_results(std::uintptr_t module) {
     } else if (s.offset != 0x1466D57) {
       emit(s.expected);
     }
+
     jump(s.offset + s.expected.size());
   }
+
   const auto stub = pw::allocate_code_near(module + sites[0].offset, code.size());
   if (!stub) {
     log_trait(L"간파·면역 결과 연결 공간 부족");
     return;
   }
+
   for (std::size_t i = 0; i < std::size(sites); ++i) {
     const auto at = module + sites[i].offset;
     const auto delta = static_cast<std::int64_t>(stub + entries[i]) - static_cast<std::int64_t>(at + 5);
@@ -2830,12 +3162,14 @@ void install_detection_results(std::uintptr_t module) {
       log_trait(L"간파·면역 결과 연결 거리 초과");
       return;
     }
+
     jumps[i].resize(sites[i].expected.size(), 0x90);
     jumps[i][0] = 0xE9;
     const auto relative = static_cast<std::int32_t>(delta);
     std::memcpy(jumps[i].data() + 1, &relative, sizeof(relative));
     patches[i] = {at, std::as_bytes(std::span(sites[i].expected)), std::as_bytes(std::span(jumps[i]))};
   }
+
   std::memcpy(reinterpret_cast<void *>(stub), code.data(), code.size());
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(stub), code.size());
   const auto result = pw::commit_code_patches(patches);
@@ -2854,6 +3188,7 @@ void install_tactic_immunity_site(std::uintptr_t module) {
   const auto immune = module + 0x139B29C;
   const auto next = module + 0x139B278;
   constexpr std::uint8_t expected[]{0x8B, 0x43, 0x04, 0x38, 0x47, 0x08, 0xEB, 0x1B};
+
   // The caller's existing 32-byte call area is available at this point.
   // Only the specific-tactic immunity branch asks the script. Continue scanning
   // the recipient's remaining effects after a bypass.
@@ -2871,11 +3206,13 @@ void install_tactic_immunity_site(std::uintptr_t module) {
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] to immune
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  // jmp [rip] to next
   };
+
   const auto stub = pw::allocate_code_near(site, sizeof(code));
   if (!stub) {
     log_trait(L"전법 무효 판정 연결: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   const auto callback = reinterpret_cast<std::uintptr_t>(&bypass_tactic_immunity);
   std::memcpy(code + 19, &callback, sizeof(callback));
   std::memcpy(code + 39, &immune, sizeof(immune));
@@ -2888,6 +3225,7 @@ void install_tactic_immunity_site(std::uintptr_t module) {
   std::memcpy(jump + 1, &relative, sizeof(relative));
   const pw::CodePatch patch{site, std::as_bytes(std::span(expected)), std::as_bytes(std::span(jump))};
   const auto result = pw::commit_code_patches(std::span(&patch, 1));
+
   if (pw::code_patch_succeeded(result)) {
     log_trait(L"전법 무효 판정 연결 완료");
   } else {
@@ -2952,6 +3290,7 @@ std::uint8_t check_tactic_deployment(void **list, std::uint32_t index, const std
   BattleStatUnit unit{};
   if (!read_battle_stat_unit(list[0], unit.self))
     return reason;
+
   unit.tactic = native_field<std::uint8_t>(tactic, 8);
   unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
   count_battle_sides(unit.self.side, unit);
@@ -2973,9 +3312,11 @@ std::uint8_t check_tactic_deployment(void **list, std::uint32_t index, const std
       if (dispatch_battle_stat(14, reason, unit, command ? &command->activations : nullptr) <= 0)
         return reason;
     }
+
     allowed |= bit;
     reason = original(list, index, &allowed);
   }
+
   return reason;
 }
 
@@ -2989,14 +3330,17 @@ void build_first_tactic_tab(void *popup, const std::uint32_t *unavailable) {
 
 std::atomic<bool> show_unlocked_tactics{true};
 bool tactic_tab_installed = false;
+
 bool allow_tactic_in_first_tab(void *popup, void *row) {
   if (!show_unlocked_tactics.load(std::memory_order_relaxed) ||
       !battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return false;
+
   auto *tactic = native_field<void *>(row, 0);
   const auto kind = native_field<std::uint8_t>(tactic, 0xC);
   if (kind < 1 || kind > 4)
     return false;
+
   if (kind != 4) {
     const auto troop = native_field<std::uint8_t>(popup, 0x238);
     const auto required = native_field<std::uint8_t>(tactic, 0xD);
@@ -3011,11 +3355,13 @@ bool allow_tactic_in_first_tab(void *popup, void *row) {
     unavailable = native_field<const std::uint32_t *>(popup, 0x2F0);
   if (!unavailable)
     return false;
+
   auto *module = reinterpret_cast<void *>(native_ui_module);
   auto **heads = native_field<void **>(module, 0x34C8630);
   const auto index = *unavailable;
   if (!heads || index >= native_field<std::uint32_t>(module, 0x34C8660))
     return false;
+
   for (auto **node = static_cast<void **>(heads[index]); node; node = static_cast<void **>(node[1]))
     if (node[0] == row)
       return false;
@@ -3031,6 +3377,7 @@ void install_tactic_tab_site(std::uintptr_t module) {
     log_trait(L"전법 사용가능 목록 연결: 통합치트가 있어 그쪽 「기재로 열린 전법 표시」 설정을 따릅니다.");
     return;
   }
+
   const auto site = module + 0x1DDEE96;
   const auto first_build = module + 0x1E0841A;
   const auto count_result = module + 0x1D9E510;
@@ -3041,6 +3388,7 @@ void install_tactic_tab_site(std::uintptr_t module) {
   constexpr std::uint8_t expected[]{0x41, 0x0F, 0xB6, 0x85, 0x38, 0x02, 0, 0};
   constexpr std::uint8_t first_expected[]{0xE8, 0xD1, 0x68, 0xFD, 0xFF};
   constexpr std::uint8_t count_expected[]{0x84, 0xC0, 0x75, 0x03, 0x41, 0xFF, 0xC6};
+
   // Use the page builder's shadow space, then either insert the available row
   // or resume the game's troop and ship filters.
   std::uint8_t code[]{
@@ -3055,10 +3403,12 @@ void install_tactic_tab_site(std::uintptr_t module) {
       0x41, 0x0F, 0xB6, 0x85, 0x38, 0x02, 0, 0,      // movzx eax, byte ptr [r13 + 238h]
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  // jmp [rip] to original filter
   };
+
   std::uint8_t first_code[]{
       0x48, 0x8B, 0x54, 0x24, 0x58,                   // mov rdx, [rsp + 58h] (unavailable list handle)
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  // jmp [rip] to build_first_tactic_tab
   };
+
   // The HUD consumes only a threshold test: the selected target needs one
   // tactic, otherwise the button needs two. Stop as soon as it can be enabled.
   std::uint8_t count_code[]{
@@ -3075,11 +3425,13 @@ void install_tactic_tab_site(std::uintptr_t module) {
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] to native iterator advance
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0  // jmp [rip] to count done
   };
+
   const auto stub = pw::allocate_code_near(site, sizeof(code) + sizeof(first_code) + sizeof(count_code));
   if (!stub) {
     log_trait(L"전법 사용가능 목록 연결: 코드 공간을 얻지 못했습니다.");
     return;
   }
+
   const auto callback = reinterpret_cast<std::uintptr_t>(&allow_tactic_in_first_tab);
   const auto first_callback = reinterpret_cast<std::uintptr_t>(&build_first_tactic_tab);
   std::memcpy(code + 8, &callback, sizeof(callback));
@@ -3104,11 +3456,13 @@ void install_tactic_tab_site(std::uintptr_t module) {
   std::memcpy(jump + 1, &relative, sizeof(relative));
   std::memcpy(first_call + 1, &first_relative, sizeof(first_relative));
   std::memcpy(count_jump + 1, &count_relative, sizeof(count_relative));
+
   const pw::CodePatch patches[]{
       {site, std::as_bytes(std::span(expected)), std::as_bytes(std::span(jump))},
       {first_build, std::as_bytes(std::span(first_expected)), std::as_bytes(std::span(first_call))},
       {count_result, std::as_bytes(std::span(count_expected)), std::as_bytes(std::span(count_jump))},
   };
+
   const auto result = pw::commit_code_patches(patches);
   if (pw::code_patch_succeeded(result)) {
     tactic_tab_installed = true;
@@ -3125,6 +3479,7 @@ struct TacticAreaExecution {
   void *expanded_self_effect = nullptr;
   void *extinguish_target = nullptr;
 };
+
 thread_local TacticAreaExecution *tactic_area_execution = nullptr;
 
 std::uint8_t check_tactic_recipient(void *caster, void *tile, std::uint8_t target, std::uint8_t visible_only) {
@@ -3134,6 +3489,7 @@ std::uint8_t check_tactic_recipient(void *caster, void *tile, std::uint8_t targe
       execution->context[0xD] == execution->expanded_self_effect && execution->context[1] == caster &&
       reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == native_ui_module + 0x75A67B)
     target = 4; // Same side, including the caster.
+
   return original(caster, tile, target, visible_only);
 }
 
@@ -3154,15 +3510,18 @@ void *build_tactic_range(void **entry, void *tiles, void *caster) {
   BattleStatUnit unit{};
   std::int64_t delta = 0;
   bool allow_self = false;
+
   if (guard && read_battle_stat_unit(caster, unit.self)) {
     unit.tactic = native_field<std::uint8_t>(tactic, 8);
     unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
     count_battle_sides(unit.self.side, unit);
     delta = dispatch_battle_stat(10, maximum, unit);
+
     const auto target = native_field<std::uint8_t>(tactic + offset, 8);
     if (minimum > 0 && (target == 4 || target == 6))
       allow_self = dispatch_battle_stat(17, minimum, unit) > 0;
   }
+
   if (guard)
     guard.unlock();
   const auto change = std::clamp<std::int64_t>(delta, (std::min)(0, minimum - maximum), 255 - maximum);
@@ -3176,6 +3535,7 @@ void *build_tactic_range(void **entry, void *tiles, void *caster) {
     definition[offset + 3] = std::byte{0};
   definition[offset + 4] = static_cast<std::byte>(maximum + change);
   alignas(void *) std::byte range_entry[2 * sizeof(void *)];
+
   std::memcpy(range_entry, entry, sizeof(range_entry));
   native_field<void *>(range_entry, 0) = definition;
   return original(reinterpret_cast<void **>(range_entry), tiles, caster);
@@ -3192,9 +3552,11 @@ std::uint8_t *apply_tactic_hit(void **context, std::uint8_t *result, void **tile
   // primary hit may request ignition, and only flammable terrain can catch fire.
   if (context[0xD] != static_cast<std::byte *>(context[2]) + 6 || native_field<std::uint8_t>(tile, 0x38))
     return out;
+
   auto *terrain = tile[2];
   if (!terrain || !reinterpret_cast<bool (*)(void *)>((*reinterpret_cast<void ***>(terrain))[9])(terrain))
     return out;
+
   const auto flammability = native_field<std::uint8_t>(terrain, 0x11);
   if (flammability != 1 && flammability != 2)
     return out;
@@ -3205,12 +3567,14 @@ std::uint8_t *apply_tactic_hit(void **context, std::uint8_t *result, void **tile
   BattleStatUnit unit{};
   if (!guard || !read_battle_stat_unit(caster, unit.self))
     return out;
+
   read_battle_stat_unit(context[0x18], unit.opponent);
   unit.tactic = native_field<std::uint8_t>(tactic, 8);
   unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
   count_battle_sides(unit.self.side, unit);
   if (dispatch_battle_stat(9, 0, unit) <= 0)
     return out;
+
   guard.unlock();
 
   auto *model = native_field<void *>(caster, 8);
@@ -3219,6 +3583,7 @@ std::uint8_t *apply_tactic_hit(void **context, std::uint8_t *result, void **tile
   auto *services = native_field<void *>(root, 0x50);
   reinterpret_cast<void (*)(void *, void **)>(native_ui_module + 0x1E4AA20)(
       native_field<void *>(services, 0x100), tile);
+
   if (auto *event = reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1D66760)(root + 0xA8)) {
     // WarFireDirection, as queued by the game's ignition effect (1D6B260).
     if (native_field<std::uint8_t>(event, 0x60))
@@ -3229,6 +3594,7 @@ std::uint8_t *apply_tactic_hit(void **context, std::uint8_t *result, void **tile
     native_field<int>(event, 0x18) = 1;
     native_field<std::uint8_t>(event, 0x60) = 1;
   }
+
   return out;
 }
 
@@ -3242,6 +3608,7 @@ std::uint8_t resolve_tactic_area(void **entry, void *caster, void *effect) {
   const auto rank = native_field<std::uint32_t>(entry, 8);
   if (rank < 1 || rank > 3)
     return area;
+
   const auto *primary = tactic + 0x16 + (rank - 1) * 0x22;
   const bool secondary = effect == primary + 0xE && native_field<std::uint16_t>(effect, 0) == 31 &&
                          native_field<std::uint16_t>(effect, 4) == 0;
@@ -3252,10 +3619,12 @@ std::uint8_t resolve_tactic_area(void **entry, void *caster, void *effect) {
   BattleStatUnit unit{};
   if (!guard || !read_battle_stat_unit(caster, unit.self))
     return area;
+
   unit.tactic = native_field<std::uint8_t>(tactic, 8);
   unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
   unit.step_cost = secondary;
   count_battle_sides(unit.self.side, unit);
+
   const auto proposed = dispatch_battle_stat(8, area, unit);
   // Keep target type 10 so the executor centers on the caster. Widen only
   // the recipient check inside the actual application of this primary effect.
@@ -3271,6 +3640,7 @@ std::uint8_t tactic_area(void **entry, void *caster, void *effect) {
   auto *execution = tactic_area_execution;
   if (tactic_log_running && execution && execution->context[0] == entry && execution->context[1] == caster)
     log_tactic_mask(execution->context, effect, pattern);
+
   return pattern;
 }
 
@@ -3289,20 +3659,24 @@ struct TacticEnvironmentScope {
     tactic_environment_scope = nullptr;
     if (!entry || !caster || !tactic_environment_watchers.load(std::memory_order_relaxed) || battle_stat_dispatching)
       return;
+
     auto *tactic = static_cast<std::byte *>(entry[0]);
     const auto rank = native_field<std::uint32_t>(entry, 8);
     if (!tactic || rank < 1 || rank > 3)
       return;
+
     if (!level)
       level = tactic + 0x10 + (rank - 1) * 0x22;
     auto *effect = static_cast<std::byte *>(level) + 6;
     const auto condition = native_field<std::uint16_t>(effect, 0);
     if (condition != 9 && (condition < 25 || condition > 29))
       return;
+
     std::unique_lock guard(dispatch_lock, std::try_to_lock);
     BattleStatUnit unit{};
     if (!guard || !read_battle_stat_unit(caster, unit.self))
       return;
+
     unit.tactic = native_field<std::uint8_t>(tactic, 8);
     unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
     count_battle_sides(unit.self.side, unit);
@@ -3320,12 +3694,14 @@ void *create_tactic_effect(void *storage, void *effect) {
   auto *scope = tactic_environment_scope;
   if (!scope)
     return original(storage, effect);
+
   // The factory reuses its storage for the secondary effect. Keep the original
   // activator for damage and animation, and tag only the primary instance.
   std::erase(scope->activators, storage);
   auto *activator = original(storage, effect);
   if (activator && effect == scope->primary_effect)
     scope->activators.push_back(activator);
+
   return activator;
 }
 
@@ -3336,6 +3712,7 @@ std::uint64_t check_tactic_effect_environment(void *activator, void *target) {
   if (!target || !scope ||
       std::find(scope->activators.begin(), scope->activators.end(), activator) == scope->activators.end())
     return original(activator, target);
+
   // The script's permission alone is not a use of the trait. The stock
   // predicate must reject the actual target.
   if (!scope->activations.entries.empty() && original(activator, target) != 0) {
@@ -3343,6 +3720,7 @@ std::uint64_t check_tactic_effect_environment(void *activator, void *target) {
       scope->execution->add(std::move(activation));
     scope->activations.entries.clear();
   }
+
   return 0; // Both terrain and weather predicates return a rejection reason, or 0 to allow.
 }
 
@@ -3365,12 +3743,15 @@ void tactic_affected_cells(void *caster, void **entry, void *cell, void *target,
 bool from_tactic_execute_site(std::uintptr_t return_address) {
   if (return_address == native_ui_module + 0x1E0FE45)
     return true;
+
   const auto *site = reinterpret_cast<const std::uint8_t *>(native_ui_module + 0x1E0FE40);
   if (site[0] != 0xE8)
     return false;
+
   const auto target = reinterpret_cast<std::uintptr_t>(site) + 5 + *reinterpret_cast<const std::int32_t *>(site + 1);
   if (target == native_ui_module + 0x1E0F3D0)
     return false;
+
   MEMORY_BASIC_INFORMATION patched{}, caller{};
   return VirtualQuery(reinterpret_cast<void *>(target), &patched, sizeof(patched)) &&
          VirtualQuery(reinterpret_cast<void *>(return_address), &caller, sizeof(caller)) &&
@@ -3391,6 +3772,7 @@ bool prepare_tactic_effects(void **context) {
   BattleStatUnit committed{};
   int logged_tactic = -1;
   std::vector<TacticLogUnit> logged_before;
+
   // 진단: 전투마다 처음 불릴 때 한 번, 실제 실행 판정과 시전자 유무를 남긴다(12-11 전법 기록 0줄 원인 찾기).
   static std::uint64_t first_call_session = ~0ull;
   if (first_call_session != battle_session_id) {
@@ -3401,16 +3783,19 @@ bool prepare_tactic_effects(void **context) {
     log_trait(std::wstring(L"전장 전법 효과 준비 첫 호출 실행 ") + (executing ? L"1" : L"0") + L" 시전자 " +
               (context[1] ? L"있음" : L"없음") + text);
   }
+
   if (executing && context[1]) {
     auto **entry = static_cast<void **>(context[0]);
     logged_tactic = entry && entry[0] ? native_field<std::uint8_t>(entry[0], 8) : 0;
     logged_before = tactic_log_snapshot(context[1]);
     tactic_log_statuses.clear();
+
     const auto aim = native_field<AiBattlePoint>(context, 0x18);
     tactic_log_aim = aim;
     tactic_log_rank = entry ? native_field<int>(entry, 8) : 0;
     tactic_log_area = L" aim=" + std::to_wstring(aim.x) + L"," + std::to_wstring(aim.y) + L" rank=" +
                       std::to_wstring(entry ? native_field<int>(entry, 8) : 0);
+
     if (entry && entry[0] && tactic_log_rank>=1 && tactic_log_rank<=3) {
       auto *primary=static_cast<std::byte *>(entry[0])+0x16+(tactic_log_rank-1)*0x22;
       tactic_log_area+=L" effect="+std::to_wstring(native_field<std::uint16_t>(primary,0))+
@@ -3418,8 +3803,10 @@ bool prepare_tactic_effects(void **context) {
           L" secondary_effect="+std::to_wstring(native_field<std::uint16_t>(primary,0xE))+
           L" secondary_target="+std::to_wstring(native_field<std::uint8_t>(primary,0x10));
     }
+
     tactic_log_running = true;
   }
+
   if (executing && battle_stat_watched.load(std::memory_order_relaxed) && !battle_stat_dispatching) {
     auto **entry = static_cast<void **>(context[0]);
     if (entry && entry[0] && read_battle_stat_unit(context[1], committed.self)) {
@@ -3427,6 +3814,7 @@ bool prepare_tactic_effects(void **context) {
       committed.tactic_kind = native_field<std::uint8_t>(entry[0], 0xC);
     }
   }
+
   // The battle state machine advances to the next phase only on success.
   std::vector<BattleStatUnit> defenses;
   auto *previous_defenses = std::exchange(defense_commits, executing ? &defenses : nullptr);
@@ -3438,6 +3826,7 @@ bool prepare_tactic_effects(void **context) {
   tactic_log_running = false;
   if (logged_tactic >= 0)
     write_tactic_log(context[1], logged_tactic, success, logged_before);
+
   if (success && committed.self.present) {
     std::unique_lock guard(dispatch_lock, std::try_to_lock);
     if (guard) {
@@ -3446,6 +3835,7 @@ bool prepare_tactic_effects(void **context) {
         dispatch_battle_stat(38, 0, defense);
     }
   }
+
   return success;
 }
 
@@ -3475,13 +3865,16 @@ std::uint64_t initialize_tactic_list(void **list) {
     for (auto *tactic : std::span(tactics, 0x97)) {
       if (!tactic)
         continue;
+
       record.tactic = native_field<std::uint8_t>(tactic, 8);
       if (listed[record.tactic])
         continue;
+
       record.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
       const bool siege = record.tactic_kind == 8;
       if (siege && !reinterpret_cast<bool (*)(void *)>((*reinterpret_cast<void ***>(tactic))[9])(tactic))
         continue;
+
       const auto uses = siege ? dispatch_battle_stat(12, 0, record) : dispatch_battle_stat(21, 0, record);
       if (uses <= 0)
         continue;
@@ -3491,12 +3884,14 @@ std::uint64_t initialize_tactic_list(void **list) {
       auto *entry = end;
       const int index = static_cast<int>((reinterpret_cast<std::uintptr_t>(end) -
                                           reinterpret_cast<std::uintptr_t>(begin)) / 0x28);
+
       if (end == list[3]) {
         entry = reinterpret_cast<std::byte *(*)(void **, void *)>(native_ui_module + 0x75AA50)(list + 1, end);
       } else {
         std::memset(entry, 0, 0x28);
         list[2] = entry + 0x28;
       }
+
       native_field<void *>(entry, 0) = tactic;
       native_field<int>(entry, 8) = 1;
       native_field<int>(entry, 0xC) = index;
@@ -3504,25 +3899,31 @@ std::uint64_t initialize_tactic_list(void **list) {
       listed[record.tactic] = true;
     }
   }
+
   auto *end = static_cast<std::byte *>(list[2]);
   bool has_bow_tactic = false;
+
   for (auto *entry = static_cast<std::byte *>(list[1]); entry != end; entry += 0x28) {
     auto *tactic = native_field<void *>(entry, 0);
     record.tactic = native_field<std::uint8_t>(tactic, 8);
     record.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
     has_bow_tactic |= record.tactic_kind == 3;
+
     if (watch_uses) {
       auto &uses = native_field<int>(entry, 0x10);
       const auto delta = dispatch_battle_stat(5, uses, record);
       uses += static_cast<int>(std::clamp(delta, -static_cast<std::int64_t>(uses),
                                         static_cast<std::int64_t>((std::numeric_limits<int>::max)()) - uses));
     }
+
     if (!watch_stats || record.tactic_kind != 8)
       continue;
+
     const auto rank = native_field<std::uint32_t>(entry, 8);
     const auto primary = 0x16 + (rank - 1) * 0x22;
     if (native_field<std::uint16_t>(tactic, primary) != 5)
       continue;
+
     const auto power = native_field<std::int16_t>(tactic, primary + 4);
     const auto delta = dispatch_battle_stat(13, power, record);
     const auto adjusted = power + std::clamp<std::int64_t>(delta, -power, 32767 - power);
@@ -3534,6 +3935,7 @@ std::uint64_t initialize_tactic_list(void **list) {
     struct alignas(void *) SiegeDefinition {
       std::array<std::byte, 0x80> bytes;
     };
+
     static std::deque<SiegeDefinition> variants;
     SiegeDefinition modified;
     std::memcpy(modified.bytes.data(), tactic, modified.bytes.size());
@@ -3542,6 +3944,7 @@ std::uint64_t initialize_tactic_list(void **list) {
     auto found = std::find_if(variants.begin(), variants.end(), [&](const auto &variant) {
       return variant.bytes == modified.bytes;
     });
+
     if (found == variants.end()) {
       variants.push_back(modified);
       native_field<void *>(entry, 0) = variants.back().bytes.data();
@@ -3549,6 +3952,7 @@ std::uint64_t initialize_tactic_list(void **list) {
       native_field<void *>(entry, 0) = found->bytes.data();
     }
   }
+
   if (watch_stats)
     dispatch_battle_stat(37, has_bow_tactic ? 1 : 0, record);
   return result;
@@ -3557,10 +3961,12 @@ std::uint64_t initialize_tactic_list(void **list) {
 void **tactic_burning_tile(void *recipient) {
   if (!recipient || !reinterpret_cast<bool (*)(void *)>((*reinterpret_cast<void ***>(recipient))[14])(recipient))
     return nullptr;
+
   auto *model = native_field<std::byte *>(recipient, 8);
   auto **tile = native_field<void **>(model, 0x40);
   if (!tile || tile[3] != recipient)
     return nullptr;
+
   const auto has_status = reinterpret_cast<bool (*)(void *, std::uint8_t)>(native_ui_module + 0x1E27D60);
   return native_field<std::uint8_t>(tile, 0x38) || has_status(model + 0x228, 4) ? tile : nullptr;
 }
@@ -3568,14 +3974,17 @@ void **tactic_burning_tile(void *recipient) {
 bool can_extinguish_with_tactic(void *caster, void *recipient, void *tactic) {
   if (!battle_stat_watched.load(std::memory_order_relaxed) || battle_stat_dispatching)
     return false;
+
   std::unique_lock guard(dispatch_lock, std::try_to_lock);
   BattleStatUnit unit{};
   if (!guard || !read_battle_stat_unit(caster, unit.self) || !read_battle_stat_unit(recipient, unit.opponent) ||
       unit.self.side != unit.opponent.side)
     return false;
+
   unit.tactic = native_field<std::uint8_t>(tactic, 8);
   unit.tactic_kind = native_field<std::uint8_t>(tactic, 0xC);
   count_battle_sides(unit.self.side, unit);
+
   return dispatch_battle_stat(18, 1, unit) > 0;
 }
 
@@ -3586,10 +3995,13 @@ std::uint8_t check_treatment_target(void *effect, void **tile) {
   if (!reason || !execution || !resolving_tactic_status ||
       reinterpret_cast<std::uintptr_t>(_ReturnAddress()) != native_ui_module + 0x75A68F)
     return reason;
+
   auto *recipient = tile[3];
   auto **context = execution->context;
-  if (!tactic_burning_tile(recipient) || !can_extinguish_with_tactic(context[1], recipient, *static_cast<void **>(context[0])))
+  if (!tactic_burning_tile(recipient) ||
+      !can_extinguish_with_tactic(context[1], recipient, *static_cast<void **>(context[0])))
     return reason;
+
   execution->extinguish_target = recipient;
   return 0;
 }
@@ -3613,12 +4025,14 @@ std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *cast
       else
         read_battle_stat_unit(caster, record.opponent);
       count_battle_sides(record.self.side, record);
+
       if (dispatch_battle_stat(4, 1, record, combat_activations) < 0) {
         *result = 2; // The game's no-effect result for a valid unit.
         return result;
       }
     }
   }
+
   // Healing and morale tactics take their strength here; mods may scale it (kind 41, TacticPower).
   if constexpr (&hook == &soldier_heal_hook || &hook == &morale_tactic_hook) {
     if (tactic && recipient && caster && power > 0 && !battle_stat_dispatching) {
@@ -3632,11 +4046,14 @@ std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *cast
         else
           read_battle_stat_unit(recipient, record.opponent);
         count_battle_sides(record.self.side, record);
-        const auto delta = dispatch_battle_stat(41, static_cast<int>((std::min)(power, std::uint32_t{INT32_MAX})), record);
+
+        const auto delta =
+            dispatch_battle_stat(41, static_cast<int>((std::min)(power, std::uint32_t{INT32_MAX})), record);
         power = static_cast<std::uint32_t>(std::clamp<std::int64_t>(std::int64_t{power} + delta, 0, INT32_MAX));
       }
     }
   }
+
   auto *out = original(effect, result, caster, recipient, power, context, tactic);
   if constexpr (&hook == &abnormal_state_end_hook) {
     if (tactic && resolving_tactic_status && tactic_area_execution && (*out == 1 || *out == 2)) {
@@ -3651,6 +4068,7 @@ std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *cast
           if (!roll(chance(static_cast<std::byte *>(effect) + 8, caster, recipient, tactic), caster, recipient))
             return out;
         }
+
         auto *model = native_field<void *>(recipient, 8);
         auto **owner = native_field<void **>(model, 0x10);
         auto *root = static_cast<std::byte *>(*owner);
@@ -3658,6 +4076,7 @@ std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *cast
         const auto extinguish = reinterpret_cast<void (*)(void *, void **, std::uint8_t)>(native_ui_module + 0x1E4A900);
         extinguish(fire, tile, 1);
         extinguish(fire, tile, 1); // The first call clears the tile; the second clears the unit's burning status.
+
         if (auto *event = reinterpret_cast<void *(*)(void *)>(native_ui_module + 0x1D66760)(root + 0xA8)) {
           if (native_field<std::uint8_t>(event, 0x60))
             reinterpret_cast<void (*)(void *, int)>((*reinterpret_cast<void ***>(event))[0])(event, 0);
@@ -3667,10 +4086,12 @@ std::uint8_t *apply_tactic_effect(void *effect, std::uint8_t *result, void *cast
           native_field<int>(event, 0x18) = 1;
           native_field<std::uint8_t>(event, 0x60) = 1;
         }
+
         *out = 1;
       }
     }
   }
+
   return out;
 }
 
@@ -3680,6 +4101,7 @@ std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std:
     battle_stat_watched.store(target != 0);
     return 0;
   }
+
   if (operation == Operation::WatchTacticReceive || operation == Operation::WatchTacticUses ||
       operation == Operation::WatchTacticEnvironment || operation == Operation::WatchTacticArea) {
     auto &watchers = operation == Operation::WatchTacticArea ? tactic_area_watchers
@@ -3691,25 +4113,31 @@ std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std:
       watchers.fetch_sub(1, std::memory_order_relaxed);
     return 0;
   }
+
   if (operation != Operation::AddBattleStat && operation != Operation::ReadBattleStatUnit &&
       operation != Operation::QueueTacticActivation)
     return std::nullopt;
   if ((script_callback_event != Event::BattleStatRequested && script_callback_event != Event::TacticReceiveRequested &&
-       script_callback_event != Event::TacticUsesRequested && script_callback_event != Event::TacticEnvironmentRequested &&
+       script_callback_event != Event::TacticUsesRequested &&
+       script_callback_event != Event::TacticEnvironmentRequested &&
        script_callback_event != Event::TacticAreaRequested) ||
       !battle_stat_dispatching || !battle_stat_unit)
     return static_cast<int>(Status::InvalidBinding);
+
   if (operation == Operation::ReadBattleStatUnit) {
     if (!data || bytes != sizeof(BattleStatUnit) || target)
       return static_cast<int>(Status::InvalidApi);
+
     *static_cast<BattleStatUnit *>(data) = *battle_stat_unit;
     if (script_callback_event == Event::BattleStatRequested && battle_stat_unit->self.present) {
       if (auto *root = battle_stat_root())
         static_cast<BattleStatUnit *>(data)->self.battle_day =
             read_native<std::uint8_t>(static_cast<std::byte *>(root) + 0x28).value_or(0);
     }
+
     return requested_battle_activations ? 1 : 0;
   }
+
   if (operation == Operation::QueueTacticActivation) {
     if (!requested_battle_activations)
       return static_cast<int>(Status::InvalidBinding);
@@ -3717,29 +4145,36 @@ std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std:
         bytes < sizeof(wchar_t) || bytes > (512 + 128) * sizeof(wchar_t) ||
         bytes % sizeof(wchar_t))
       return static_cast<int>(Status::InvalidApi);
+
     const auto *speech = static_cast<const wchar_t *>(data);
     const auto characters = bytes / sizeof(wchar_t);
     const auto speech_size = argument ? static_cast<std::size_t>(argument) : characters;
     if (speech_size > 512 || speech_size > characters)
       return static_cast<int>(Status::InvalidApi);
+
     const auto length = wcsnlen_s(speech, speech_size);
     if (!length || length + 1 != speech_size)
       return static_cast<int>(Status::InvalidApi);
+
     std::wstring caption;
     if (argument) {
       const auto size = characters - speech_size;
       const auto *text = speech + speech_size;
       if (size < 2 || size > 128 || wcsnlen_s(text, size) + 1 != size)
         return static_cast<int>(Status::InvalidApi);
+
       caption.assign(text, size - 1);
     }
+
     const auto officer = static_cast<std::uint16_t>(target);
     const auto personality = static_cast<std::uint16_t>(target >> 16);
     if (!personality || !holds_battle_personality(battle_stat_unit->self.record, officer, personality))
       return static_cast<int>(Status::InvalidBinding);
+
     requested_battle_activations->add({officer, personality, std::wstring(speech, length), std::move(caption)});
     return 0;
   }
+
   const auto delta = static_cast<std::int64_t>(target);
   if (script_callback_event == Event::TacticAreaRequested) {
     if (delta != 3 && delta != 9)
@@ -3756,5 +4191,6 @@ std::optional<std::int64_t> invoke_battle_stat_service(Operation operation, std:
   } else {
     battle_stat_delta += delta;
   }
+
   return 0;
 }

@@ -24,7 +24,8 @@ internal sealed class LiveSource
     private static readonly Guid LambdaMap = new("A643004C-0240-496F-A783-30D64F4979DE");
     private static readonly Guid StateMachineMap = new("8B78CD68-2EDE-420B-980B-E15884B8AAA3");
     private static readonly string[] ImplicitUsings =
-        ["System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks"];
+        ["System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading",
+            "System.Threading.Tasks"];
 
     private readonly string directory, assemblyName;
     private readonly long intervalMilliseconds;
@@ -62,11 +63,13 @@ internal sealed class LiveSource
         long now = Environment.TickCount64;
         if (now - lastCheck < intervalMilliseconds)
             return false;
+
         lastCheck = now;
 
         string current = Snapshot();
         if (current == snapshot)
             return false;
+
         snapshot = current;
         return true;
     }
@@ -94,6 +97,7 @@ internal sealed class LiveSource
             compilation = next;
             return false;
         }
+
         if (edits.Count == 0)
         {
             compilation = next;
@@ -106,15 +110,18 @@ internal sealed class LiveSource
         using var pdb = new MemoryStream();
         var result = next.EmitDifference(baseline, edits, _ => false, metadata, il, pdb);
         compilation = next;
+
         if (!result.Success)
         {
-            reason = string.Join(Environment.NewLine, result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+            reason = string.Join(Environment.NewLine,
+                result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
             return false;
         }
 
         try
         {
-            System.Reflection.Metadata.MetadataUpdater.ApplyUpdate(loaded, metadata.ToArray(), il.ToArray(), pdb.ToArray());
+            System.Reflection.Metadata.MetadataUpdater.ApplyUpdate(loaded, metadata.ToArray(), il.ToArray(),
+                pdb.ToArray());
         }
         catch (Exception error) when (error is InvalidOperationException or NotSupportedException)
         {
@@ -132,7 +139,8 @@ internal sealed class LiveSource
     {
         using var pe = new MemoryStream();
         using var pdb = new MemoryStream();
-        var result = compilation.Emit(pe, pdb, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
+        var result = compilation.Emit(pe, pdb,
+            options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
         if (!result.Success)
             throw new InvalidDataException(Errors(result.Diagnostics));
 
@@ -142,6 +150,7 @@ internal sealed class LiveSource
         baseline = EmitBaseline.CreateInitialBaseline(compilation, ModuleMetadata.CreateFromImage(bytes),
             DebugInformation(pdb.ToArray()), LocalSignature, hasPortableDebugInformation: true);
         Image = bytes;
+
         return bytes;
     }
 
@@ -170,6 +179,7 @@ internal sealed class LiveSource
                 else if (kind == StateMachineMap)
                     states = value;
             }
+
             return EditAndContinueMethodDebugInformation.Create(slots, lambdas, states);
         };
     }
@@ -194,17 +204,20 @@ internal sealed class LiveSource
             // Implicit members follow their declarations (field initializers are fields).
             if (symbol.IsImplicitlyDeclared || Declaration(previous) == Declaration(symbol))
                 continue;
+
             if (symbol is IMethodSymbol)
             {
                 edits.Add(new SemanticEdit(SemanticEditKind.Update, previous, symbol));
                 continue;
             }
+
             if (symbol is IPropertySymbol or IEventSymbol or INamedTypeSymbol && !Initializer(previous, symbol))
                 continue; // Their accessor or member bodies are compared on their own.
 
             reason = $"{symbol.ToDisplayString()} 선언이 바뀌어 모듈을 교체합니다.";
             return null;
         }
+
         return edits;
     }
 
@@ -233,8 +246,10 @@ internal sealed class LiveSource
                     Visit(space);
                     continue;
                 }
+
                 if (!member.Locations.Any(location => location.IsInSource))
                     continue;
+
                 // Implicit members have no id of their own; key them by owner and name.
                 string id = member.GetDocumentationCommentId() ?? member.ContainingSymbol + "::" + member.MetadataName;
                 members[id] = member;
@@ -242,6 +257,7 @@ internal sealed class LiveSource
                     Visit(type);
             }
         }
+
         Visit(compilation.Assembly.GlobalNamespace);
         return members;
     }
@@ -249,29 +265,35 @@ internal sealed class LiveSource
     private List<SyntaxTree> Parse()
     {
         var options = new CSharpParseOptions(LanguageVersion.Latest);
-        var trees = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase)
+        var trees = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+            .Order(StringComparer.OrdinalIgnoreCase)
             .Select(path => CSharpSyntaxTree.ParseText(
                 Microsoft.CodeAnalysis.Text.SourceText.From(File.ReadAllText(path), Encoding.UTF8), options, path))
             .ToList();
         trees.Add(CSharpSyntaxTree.ParseText(
-            Microsoft.CodeAnalysis.Text.SourceText.From(string.Concat(ImplicitUsings.Select(name => $"global using global::{name};\n")), Encoding.UTF8),
+            Microsoft.CodeAnalysis.Text.SourceText.From(
+                string.Concat(ImplicitUsings.Select(name => $"global using global::{name};\n")), Encoding.UTF8),
             options, Path.Combine(directory, "ImplicitUsings.g.cs")));
+
         return trees;
     }
 
     private CSharpCompilation Compile(List<SyntaxTree> trees)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(path => !Path.GetFileName(path).StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase))
+            .Where(path =>
+                !Path.GetFileName(path).StartsWith("Microsoft.CodeAnalysis", StringComparison.OrdinalIgnoreCase))
             .Append(typeof(IScriptModule).Assembly.Location)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(path => MetadataReference.CreateFromFile(path));
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
-            optimizationLevel: OptimizationLevel.Debug, allowUnsafe: true, nullableContextOptions: NullableContextOptions.Enable);
+            optimizationLevel: OptimizationLevel.Debug, allowUnsafe: true,
+            nullableContextOptions: NullableContextOptions.Enable);
         var result = CSharpCompilation.Create(assemblyName, trees, references, options);
         var errors = result.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         if (errors.Count != 0)
             throw new InvalidDataException(Errors(errors));
+
         return result;
     }
 
@@ -279,6 +301,9 @@ internal sealed class LiveSource
         "모드 소스 컴파일 실패:" + Environment.NewLine + string.Join(Environment.NewLine, diagnostics.Take(20));
 
     private string Snapshot() =>
-        string.Join("|", Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase)
-            .Select(path => new FileInfo(path)).Select(file => $"{file.FullName}:{file.LastWriteTimeUtc.Ticks}:{file.Length}"));
+        string.Join("|",
+            Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(path => new FileInfo(path))
+            .Select(file => $"{file.FullName}:{file.LastWriteTimeUtc.Ticks}:{file.Length}"));
 }

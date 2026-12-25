@@ -15,6 +15,7 @@ constexpr DWORD timeout_ms = 10'000;
 struct HandleCloser {
     void operator()(HINTERNET handle) const { WinHttpCloseHandle(handle); }
 };
+
 using Handle = std::unique_ptr<void, HandleCloser>;
 
 std::wstring last_error(const wchar_t *what) {
@@ -41,6 +42,7 @@ std::expected<Request, std::wstring> open(const std::wstring &url, const wchar_t
     parts.dwHostNameLength = static_cast<DWORD>(std::size(host));
     parts.lpszUrlPath = path;
     parts.dwUrlPathLength = static_cast<DWORD>(std::size(path));
+
     wchar_t extra[2048]{};
     parts.lpszExtraInfo = extra;
     parts.dwExtraInfoLength = static_cast<DWORD>(std::size(extra));
@@ -52,17 +54,20 @@ std::expected<Request, std::wstring> open(const std::wstring &url, const wchar_t
                                      WINHTTP_NO_PROXY_BYPASS, 0));
     if (!result.session)
         return std::unexpected(last_error(L"WinHttpOpen"));
+
     WinHttpSetTimeouts(result.session.get(), timeout_ms, timeout_ms, timeout_ms, timeout_ms * 3);
     DWORD redirect = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
     WinHttpSetOption(result.session.get(), WINHTTP_OPTION_REDIRECT_POLICY, &redirect, sizeof(redirect));
     result.connection.reset(WinHttpConnect(result.session.get(), host, parts.nPort, 0));
     if (!result.connection)
         return std::unexpected(last_error(L"WinHttpConnect"));
+
     const std::wstring object = std::wstring(path) + extra;
     result.request.reset(WinHttpOpenRequest(result.connection.get(), method, object.c_str(), nullptr,
                                             WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE));
     if (!result.request)
         return std::unexpected(last_error(L"WinHttpOpenRequest"));
+
     auto *data = body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char *>(body.data());
     const auto size_of_body = static_cast<DWORD>(body.size());
     if (dump) {
@@ -70,22 +75,29 @@ std::expected<Request, std::wstring> open(const std::wstring &url, const wchar_t
         if (!WinHttpSetOption(result.request.get(), WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy)))
             return std::unexpected(last_error(L"첨부 요청 설정"));
     }
-    if (!WinHttpSendRequest(result.request.get(), request_headers, static_cast<DWORD>(-1L), data, size_of_body, size_of_body + dump_bytes, 0))
+
+    if (!WinHttpSendRequest(result.request.get(), request_headers, static_cast<DWORD>(-1L), data, size_of_body,
+        size_of_body + dump_bytes, 0))
         return std::unexpected(last_error(L"요청"));
+
     if (dump) {
         dump->clear();
         dump->seekg(0);
         std::vector<char> buffer(256 * 1024);
+
         while (dump_bytes > 0) {
             const auto count = (std::min)(dump_bytes, static_cast<DWORD>(buffer.size()));
             if (!dump->read(buffer.data(), count))
                 return std::unexpected(std::wstring(L"선택한 덤프를 읽지 못했습니다."));
+
             DWORD written = 0;
             if (!WinHttpWriteData(result.request.get(), buffer.data(), count, &written) || written != count)
                 return std::unexpected(last_error(L"덤프 전송"));
+
             dump_bytes -= count;
         }
     }
+
     if (!WinHttpReceiveResponse(result.request.get(), nullptr))
         return std::unexpected(last_error(L"요청"));
 
@@ -99,6 +111,7 @@ std::expected<Request, std::wstring> open(const std::wstring &url, const wchar_t
         result.length = std::wcstoull(length, nullptr, 10);
     if (result.status != 200 && method == std::wstring_view(L"GET"))
         return std::unexpected(L"응답 " + std::to_wstring(result.status) + L": " + url);
+
     return result;
 }
 
@@ -108,6 +121,7 @@ std::expected<std::vector<std::uint8_t>, std::wstring> http_get(const std::wstri
     auto request = open(url);
     if (!request)
         return std::unexpected(request.error());
+
     std::vector<std::uint8_t> body;
     for (;;) {
         std::uint8_t buffer[16 * 1024];
@@ -118,6 +132,7 @@ std::expected<std::vector<std::uint8_t>, std::wstring> http_get(const std::wstri
             return body;
         if (body.size() + read > limit)
             return std::unexpected(L"응답이 너무 큽니다: " + url);
+
         body.insert(body.end(), buffer, buffer + read);
     }
 }
@@ -126,6 +141,7 @@ static std::expected<HttpReply, std::wstring> post_reply(std::expected<Request, 
     if (!request)
         return std::unexpected(request.error());
     HttpReply reply{static_cast<int>(request->status), {}};
+
     for (;;) {
         char buffer[4096];
         DWORD read = 0;
@@ -135,12 +151,14 @@ static std::expected<HttpReply, std::wstring> post_reply(std::expected<Request, 
             return reply;
         if (reply.body.size() + read > 64 * 1024)
             return std::unexpected(std::wstring(L"응답이 너무 큽니다."));
+
         reply.body.append(buffer, read);
     }
 }
 
 std::expected<HttpReply, std::wstring> http_post_json(const std::wstring &url, const std::string &body) {
-    return post_reply(open(url, L"POST", L"Content-Type: application/json; charset=utf-8\r\nX-S8-Client: S8ModManager\r\n", body));
+    return post_reply(open(url, L"POST",
+        L"Content-Type: application/json; charset=utf-8\r\nX-S8-Client: S8ModManager\r\n", body));
 }
 
 std::expected<HttpReply, std::wstring> http_post_dump(const std::wstring &url, const std::string &report,
@@ -159,28 +177,35 @@ std::expected<void, std::wstring> http_download(const std::wstring &url, const s
         return std::unexpected(request.error());
     if (request->length && request->length != expected_size)
         return std::unexpected(L"크기가 목록과 다릅니다: " + url);
+
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     if (!out)
         return std::unexpected(L"파일을 만들 수 없습니다: " + file.wstring());
+
     std::uint64_t done = 0;
     std::vector<std::uint8_t> buffer(256 * 1024);
+
     for (;;) {
         DWORD read = 0;
         if (!WinHttpReadData(request->request.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &read))
             return std::unexpected(last_error(L"받기"));
         if (read == 0)
             break;
+
         done += read;
         if (done > expected_size)
             return std::unexpected(L"목록보다 큰 파일입니다: " + url);
+
         out.write(reinterpret_cast<const char *>(buffer.data()), read);
         if (!out)
             return std::unexpected(L"디스크에 쓰지 못했습니다: " + file.wstring());
         if (progress && !progress(done, expected_size))
             return std::unexpected(L"이용자가 그만두었습니다.");
     }
+
     if (done != expected_size)
         return std::unexpected(L"받은 크기가 목록과 다릅니다: " + url);
+
     return {};
 }
 

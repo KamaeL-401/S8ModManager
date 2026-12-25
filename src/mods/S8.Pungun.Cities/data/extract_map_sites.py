@@ -25,6 +25,7 @@ def step_of(old: int, new: int, size: int) -> int:
         return 8
     if (old, new) in ((0x500, 0x6B0), (0x378, 0x528), (0x378, 0x520)):
         return 8
+
     return 0
 
 
@@ -48,6 +49,7 @@ def main() -> None:
             if (same["size"], same["from"], same["to"]) == (size, old, new):
                 return  # 시험 스크립트의 두 묶음에 같은 자리가 겹쳐 있다
             raise SystemExit(f"{rva:X}: 두 번 나옴 ({why})")
+
         sites[rva] = {"rva": rva, "size": size, "from": old, "to": new,
                       "step": step_of(old, new, size) if step is None else step, "why": why}
 
@@ -72,6 +74,7 @@ def main() -> None:
         body = script[start:script.index("]]", start) + 2]
         for item in json.loads(re.sub(r"0x[0-9A-Fa-f]+", lambda m: str(int(m.group(0), 16)), body)):
             add(item[0], size, item[1], item[2], "map loop")
+
     for marker in ("[[23666434", "[[23395508"):
         start = script.index(marker)
         body = script[start:script.index("]]", start) + 2]
@@ -87,6 +90,7 @@ def main() -> None:
     for lea, cnt, lea2 in triples:
         flag += [(int(lea, 16), 0x2F8, 0x508, 4), (int(lea2, 16), 0x198, 0x1A0, 4), (int(cnt, 16), 0x33, 0x34, 4)]
     flag += [(int(a, 16), int(b, 16), int(c, 16), int(d)) for a, b, c, d in singles]
+
     for at, old, new, size in flag:
         ins = next(disasm.disasm(bytes(image[at:at + 15]), at, 1))
         hits = [i for i in range(1, ins.size - size + 1) if read(at + i, size) == old]

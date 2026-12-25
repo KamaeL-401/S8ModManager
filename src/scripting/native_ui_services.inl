@@ -12,10 +12,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       return static_cast<int>(Status::InvalidApi);
     if (argument >= 4 && argument <= 6)
       return bytes == sizeof(OfficerOpinionSpec) ? show_officer_opinions(*static_cast<const OfficerOpinionSpec *>(data),
-                                                    argument == 6 ? OfficerTabs::Trust : argument == 5 ? OfficerTabs::Recruit : OfficerTabs::Opinion)
+                                                    argument == 6 ? OfficerTabs::Trust : argument == 5
+                                                    ? OfficerTabs::Recruit : OfficerTabs::Opinion)
                                                  : static_cast<int>(Status::InvalidApi);
     if (argument < 0 || argument > 3 || bytes != sizeof(OfficerChoiceSpec))
       return static_cast<int>(Status::InvalidApi);
+
     return show_officer_choice(*static_cast<const OfficerChoiceSpec *>(data), (argument & 1) != 0,
                                (argument & 2) != 0 ? OfficerTabs::Ability : OfficerTabs::All);
   }
@@ -27,6 +29,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     if (script_callback_event != Event::TavernMissionCompleted ||
         target || data || bytes || argument <= 0 || argument > INT_MAX)
       return static_cast<int>(Status::InvalidApi);
+
     const auto message = L"위명 명성 +" + std::to_wstring(argument);
     reinterpret_cast<void (*)(const wchar_t *, int, bool)>(native_ui_module + 0xFD60)(
         message.c_str(), 0, false);
@@ -40,13 +43,16 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       tavern_chosen_offers.clear();
       return 0;
     }
+
     if (target || argument || !data || bytes != sizeof(TavernRequests) || !tavern_requests.empty())
       return -1;
+
     const auto &spec = *static_cast<const TavernRequests *>(data);
     constexpr auto most = tavern_request_last - tavern_request_first + 1;
     if (!spec.requests || spec.count < 1 || spec.count > most || spec.offers < 1 || spec.offers > spec.count ||
         !spec.dialog_base || !spec.host || spec.cost > 1000)
       return -1;
+
     std::vector<TavernRequestEntry> entries;
     for (int i = 0; i < spec.count; ++i) {
       const auto &each = spec.requests[i];
@@ -56,15 +62,18 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
           (each.flags & ~tavern_request_may_evict) ||
           std::ranges::find(tavern_facility_commands, each.command) == std::end(tavern_facility_commands))
         return -1;
+
       entries.push_back({each.id, each.command, each.client, std::wstring(each.title, length),
                          (each.flags & tavern_request_may_evict) != 0});
     }
+
     tavern_request_host = spec.host;
     tavern_request_cost = spec.cost;
     tavern_dialog_base = spec.dialog_base;
     tavern_request_offers = static_cast<std::size_t>(spec.offers);
     tavern_requests = std::move(entries);
     tavern_chosen_offers.clear();
+
     return 0;
   }
 
@@ -72,16 +81,19 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     auto *game = *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8);
     if (target || argument || bytes % sizeof(std::uint16_t) || !data != !bytes || tavern_requests.empty())
       return -1;
+
     const auto *ids = static_cast<const std::uint16_t *>(data);
     const std::vector<std::uint16_t> chosen(ids, ids + bytes / sizeof(std::uint16_t));
     if (chosen.size() > tavern_request_offers)
       return -1;
+
     for (auto it = chosen.begin(); it != chosen.end(); ++it)
       if (tavern_request_index(*it) < 0 || std::find(chosen.begin(), it, *it) != it)
         return -1;
     // 게임 자료가 아직 없으면 달 0 으로 적어 두어, 어느 달과도 맞지 않아 매니저 고르기로 남는다.
     tavern_chosen_offers = chosen;
     tavern_chosen_month = game ? native_field<std::uint32_t>(game, 0x72D0) & 0xFFFFFF : 0;
+
     return 0;
   }
 
@@ -99,9 +111,11 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     constexpr int first = 501, last = 938;
     if (!target || argument || !data || bytes != (last - first + 1) * sizeof(Completion))
       return static_cast<int>(Status::InvalidApi);
+
     std::lock_guard lock(native_ui_mutex);
     if (target != game_publication.epoch)
       return static_cast<int>(Status::StaleSession);
+
     auto *root = *reinterpret_cast<void **>(native_ui_module + 0x2E98BC8);
     if (!root || !game_publication.ready || game_publication.protagonist_id == UINT16_MAX)
       return 0;
@@ -112,28 +126,35 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       const auto m = native_field<std::uint8_t>(object, offset + 2);
       return year && m >= 1 && m <= 12 ? year * 12 + m : 0;
     };
+
     const int start = month(root, 0x72E6), now = month(root, 0x72D0);
     if (!start || now <= start)
       return 0;
+
     auto *rows = static_cast<Completion *>(data);
     int count = 0;
+
     for (std::uint16_t id = first; id <= last; ++id) {
       auto *stage = native_field<void *>(root, 0x554E08 + id * sizeof(void *));
       if (!stage || native_field<std::uint16_t>(stage, 8) != id ||
           native_field<std::uint8_t>(stage, 0x0C) != 1 || !native_field<std::uint8_t>(stage, 0xFD))
         continue;
+
       auto *group = native_field<void *>(stage, 0x10);
       if (!group || !native_field<std::uint8_t>(group, 0x61))
         continue;
+
       const auto kind = native_field<std::uint8_t>(group, 0x0C);
       if (kind != 3 && kind != 4 && kind != 7)
         continue;
+
       // Require both completion records. The starting month alone cannot
       // distinguish a player's first turn from pre-completed scenario data.
       const int completed = month(stage, 0x100);
       if (completed > start && completed <= now && completed == month(group, 0x6E))
         rows[count++] = {native_field<std::uint16_t>(group, 8), id};
     }
+
     return count;
   }
 
@@ -150,17 +171,21 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   if (operation == Operation::RegisterOfficerBasicRow || operation == Operation::SetOfficerBasicRow) {
     if (target || argument || bytes % sizeof(wchar_t) || bytes > 256 || (bytes && !data))
       return -1;
+
     std::wstring_view text(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t));
     if (text.find(L'\0') != std::wstring_view::npos)
       return -1;
+
     if (operation == Operation::SetOfficerBasicRow) {
       if (!officer_basic_row_response)
         return -1;
       officer_basic_row_response->assign(text);
       return 0;
     }
+
     if (!text.empty() && !officer_basic_row_label.empty())
       return -1;
+
     officer_basic_row_label.assign(text);
     if (text.empty())
       officer_basic_rows.clear();
@@ -170,26 +195,31 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   if (operation == Operation::SetForceDetailsPreview || operation == Operation::SetForceDetailsMap) {
     if (!force_details_response || !data)
       return -1;
+
     auto *page = force_details_response->page;
     auto &view = force_view(page);
     auto size = bytes;
     const auto *image = static_cast<const std::uint8_t *>(data);
     void **destination = nullptr;
+
     if (operation == Operation::SetForceDetailsMap) {
       const auto x = static_cast<int>(argument & 0xffff);
       const auto y = static_cast<int>((argument >> 16) & 0xffff);
       if (x > 960 || y > 960)
         return -1;
+
       if (target > 2) {
         if (target - 2 >= view.locations.size() || bytes > 64 || bytes % sizeof(wchar_t))
           return -1;
         view.locations[target - 2] = {x, y, std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))};
         return 0;
       }
+
       if (target == 2) {
         view.caption_x = x;
         view.caption_y = y;
       }
+
       destination = &view.map_textures[target];
       if (target < 2 && *destination)
         return 0; // The atlas and marker are constant for this dialog.
@@ -198,16 +228,19 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
           bytes < static_cast<unsigned>(argument) ||
           force_details_response->fields.size() < 2 + (target + 1) * force_columns)
         return -1;
+
       size -= static_cast<unsigned>(argument);
       auto &row = view.previews[target];
       row.cities.assign(image + size, image + bytes);
       destination = &row.texture;
     }
+
     if (!size)
       return 0;
     if (size < 0x20 || size > 8 * 1024 * 1024 || std::memcmp(image, "GT1G0600", 8) ||
         native_field<std::uint32_t>(data, 8) != size || native_field<std::uint32_t>(data, 16) != 1)
       return -1;
+
     const auto key = std::hash<std::string_view>{}({reinterpret_cast<const char *>(image), size});
     auto found = view.images.find(key);
     if (found == view.images.end()) {
@@ -217,16 +250,20 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       auto registered = register_detail_image(scene, image, size, name);
       if (!registered.atlas)
         return 1;
+
       found = view.images.emplace(key, registered).first;
     }
+
     *destination = found->second.resource;
     return 0;
   }
 
   if (operation == Operation::RegisterForceDetailsTab || operation == Operation::SetForceDetailsPage) {
     const bool registration = operation == Operation::RegisterForceDetailsTab;
-    if (target > (registration ? 1u : 2u) || bytes % sizeof(wchar_t) || (bytes && !data) || bytes > (registration ? 128u : 16384u))
+    if (target > (registration ? 1u : 2u) || bytes % sizeof(wchar_t) || (bytes && !data) ||
+        bytes > (registration ? 128u : 16384u))
       return -1;
+
     std::wstring_view value(bytes ? static_cast<const wchar_t *>(data) : L"", bytes / sizeof(wchar_t));
     if (registration) {
       auto &label = target ? force_factions_label : force_details_label;
@@ -237,20 +274,26 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       if (!force_details_response || argument < 1 || argument > INT_MAX ||
           force_view(force_details_response->page).factions != (target != 0))
         return -1;
+
       std::vector<std::wstring> fields;
       for (;;) {
         const auto end = value.find(L'\0');
         fields.emplace_back(value.substr(0, end));
         if (end == value.npos)
           break;
+
         value.remove_prefix(end + 1);
       }
-      if (fields.size() < 2 || fields.size() > 2 + force_columns * force_rows_per_page || (fields.size() - 2) % force_columns)
+
+      if (fields.size() < 2 || fields.size() > 2 + force_columns * force_rows_per_page ||
+          (fields.size() - 2) % force_columns)
         return -1;
+
       force_details_response->fields = std::move(fields);
       force_details_response->roster = target == 2;
       force_details_response->pages = static_cast<int>(argument);
     }
+
     return 0;
   }
 
@@ -260,14 +303,18 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       officer_basic_pages.clear();
       return 0;
     }
+
     if (!data || !bytes || bytes % sizeof(wchar_t) || bytes > 128 || !officer_details_label.empty())
       return -1;
+
     std::wstring_view label(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t));
     if (label.find(L'\0') != std::wstring_view::npos)
       return -1;
+
     officer_details_label.assign(label);
     return 0;
   }
+
   if (operation == Operation::SetOfficerDetails) {
     if (argument) {
       constexpr std::uint32_t image_header = 56;
@@ -275,26 +322,31 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
           target < sizeof(wchar_t) || target % sizeof(wchar_t) || target > 1024 ||
           bytes > 16 * 1024 * 1024)
         return -1;
+
       const auto image_offset = (target + 15) & ~std::uint64_t{15};
       const auto index = static_cast<int>(argument - 1);
       const bool title = index == officer_title_badge;
       if (bytes < image_offset + image_header)
         return -1;
+
       const auto *description = static_cast<const wchar_t *>(data);
       const auto length = target / sizeof(wchar_t);
       if (description[length - 1])
         return -1;
+
       auto *image = static_cast<std::byte *>(data) + image_offset;
       const auto image_size = static_cast<std::uint32_t>(bytes - image_offset);
       if (std::memcmp(image, "GT1G0600", 8) ||
           native_field<std::uint32_t>(image, 8) != image_size || native_field<std::uint32_t>(image, 16) != 1)
         return -1;
+
       auto &page = *officer_details_badge_page;
       const bool effect = index >= officer_battle_badge_count && index < officer_title_badge;
       std::wstring_view text(description, length - 1);
       const auto separator = text.find(L'\n');
       if ((effect || title) && separator == std::wstring_view::npos)
         return -1;
+
       const std::wstring label(effect || title ? text.substr(0, separator) : std::wstring_view{});
       const std::wstring key = effect || title
           ? L"effect:" + std::to_wstring(std::hash<std::string_view>{}(
@@ -303,16 +355,20 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       auto &badge = page.badges[index];
       auto resource = page.badge_images.find(key);
       auto *scene = native_field<void *>(native_field<void *>(page.dialog, 0x98), 0x10);
+
       if (resource == page.badge_images.end()) {
         char name[40];
         sprintf_s(name, "s8ob_%zu", page.badge_images.size());
         auto registered = register_detail_image(scene, image, image_size, name);
         if (!registered.atlas)
           return 1;
+
         resource = page.badge_images.emplace(key, registered).first;
       }
+
       if (!resource->second.resource)
         return 2;
+
       const auto [x, y] = officer_badge_position(index);
       const int width = officer_badge_display_width(index);
       if (!badge.pane) {
@@ -324,12 +380,15 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
             page.dialog, x, y, width, effect ? 32 : 50, 0x475);
         page.tooltip_behind_badge = page.badge_tooltips[0].text != nullptr;
       }
+
       if (!badge.pane)
         return 3;
+
       auto *methods = native_field<std::uintptr_t *>(badge.pane, 0);
       auto *drawable = reinterpret_cast<void *(*)(void *, int, int)>(methods[0x88 / 8])(badge.pane, 0, 0);
       if (!drawable)
         return 4;
+
       methods = native_field<std::uintptr_t *>(drawable, 0);
       reinterpret_cast<void (*)(void *, void *)>(methods[0x20 / 8])(drawable, resource->second.resource);
       const auto visibility = reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0);
@@ -344,35 +403,45 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
           page.tooltip_behind_badge = page.badge_tooltips[0].text != nullptr;
           if (!badge.label)
             return 5;
+
           reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(
               badge.label, (static_cast<std::uint64_t>(title ? 25 : 22) << 25) | 1);
           reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(badge.label, title ? 0 : 1);
         }
+
         const auto left = x + std::max(0, (width - static_cast<int>(label.size()) * (title ? 25 : 22)) / 2);
         reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(
             badge.label, static_cast<float>(left), static_cast<float>(y + (title ? 11 : 3)));
         reinterpret_cast<void (*)(void *, const wchar_t *)>(native_ui_module + 0x1D154E0)(badge.label, label.c_str());
         visibility(badge.label, true);
       }
+
       badge.description = text;
       visibility(badge.pane, true);
       return 0;
     }
+
     if (!officer_details_response || !data || bytes % sizeof(wchar_t) || bytes > 4096)
       return -1;
+
     std::wstring_view text(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t));
     std::array<std::wstring, officer_details_sections> values;
+
     for (auto &value : values) {
       if (text.empty() && &value == &values.back())
         break;
+
       const auto end = text.find(L'\0');
       if (end == std::wstring_view::npos)
         return -1;
+
       value = text.substr(0, end);
       text.remove_prefix(end + 1);
     }
+
     if (!text.empty())
       return -1;
+
     *officer_details_response = std::move(values);
     return 0;
   }
@@ -443,7 +512,8 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   if (operation == Operation::SceneAssassin)
     return set_scene_assassin(target, argument != 0, argument >> 1);
   if (operation == Operation::PlayEventTalkWaiting)
-    return target && target <= UINT16_MAX ? play_event_talk_waiting(static_cast<std::uint16_t>(target), static_cast<std::uint64_t>(argument), data, bytes)
+    return target && target <= UINT16_MAX
+    ? play_event_talk_waiting(static_cast<std::uint16_t>(target), static_cast<std::uint64_t>(argument), data, bytes)
                                           : static_cast<std::int64_t>(Status::InvalidApi);
   if (operation == Operation::PlayChronicleScene)
     return play_chronicle_scene(target, argument, data, bytes);
@@ -478,11 +548,13 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     if (!data || bytes != sizeof(MenuItem) ||
         (script_callback_event != Event::Configure && script_callback_event != Event::Open))
       return -1;
+
     const auto &item = *static_cast<const MenuItem *>(data);
     const int count = item.surface == MenuSurface::Function ? 13 : 6;
     const bool valid_placement = item.surface == MenuSurface::Palace || item.surface == MenuSurface::Shrine ||
                                  item.surface == MenuSurface::Tavern || item.surface == MenuSurface::Workshop ||
-                                 item.surface == MenuSurface::Residence || item.surface == MenuSurface::Market || item.surface == MenuSurface::Camp ||
+                                 item.surface == MenuSurface::Residence || item.surface == MenuSurface::Market ||
+                                 item.surface == MenuSurface::Camp ||
                                  item.surface >= MenuSurface::CouncilPlot
                                      ? item.template_id == 0 && item.insert_after == 0
                                      : item.template_id >= 1 && item.template_id < count && item.insert_after >= 1 &&
@@ -490,6 +562,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     if (static_cast<int>(item.surface) < 0 || item.surface > MenuSurface::CouncilCampaign || item.action < 0 ||
         item.owner <= 0 || !valid_placement || !item.label || wcsnlen_s(item.label, 256) == 256)
       return -1;
+
     const auto found = std::find_if(menu_registrations.begin(), menu_registrations.end(), [&](const auto &value) {
       return value.surface == item.surface && value.action == item.action;
     });
@@ -502,6 +575,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       menu_registrations.push_back(
           {item.surface, item.action, item.template_id, item.insert_after, -1, item.label, item.owner});
     }
+
     return 0;
   }
 
@@ -512,10 +586,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       script_callback_event == Event::WindowClick && target == static_cast<std::uint64_t>(active_window->id)) {
     if (!data || bytes != sizeof(NumberInput) || argument)
       return -1;
+
     const auto input = *static_cast<const NumberInput *>(data);
     if (input.minimum < 0 || input.maximum < input.minimum || input.initial < input.minimum ||
         input.initial > input.maximum)
       return -1;
+
     const int owner = -active_window->id;
     native_ui_session.input.input_number(native_ui_module, input.initial, input.minimum, input.maximum,
                                          [owner](bool accepted, int value) {
@@ -528,15 +604,18 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     // argument 0 or 2 may carry the text (UTF-16, no terminator) a facility menu shows on hover.
     if (argument < 0 || argument > 2 || (bytes && (argument == 1 || !data || bytes % sizeof(wchar_t) || bytes > 1024)))
       return -1;
+
     const std::wstring reason = bytes ? std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t))
                                       : std::wstring();
     bool found = false, plot = false;
+
     for (auto &item : menu_registrations)
       if (item.action == static_cast<int>(target)) {
         // 시설 메뉴는 다시 만들 차례(facility_command_generation)가 바뀔 때만 다시 채워지므로, 열린 메뉴의 칸이
         // 숨김·흐림을 바꾸면 차례를 올린다. 바뀌지 않으면 올리지 않는다: 메뉴를 채우며 모드에 묻기 때문에 올리면 매 틀 다시 채운다.
         if (((item.surface >= MenuSurface::Palace && item.surface <= MenuSurface::Workshop) ||
-             item.surface == MenuSurface::Residence || item.surface == MenuSurface::Market || item.surface == MenuSurface::Camp) &&
+             item.surface == MenuSurface::Residence || item.surface == MenuSurface::Market ||
+             item.surface == MenuSurface::Camp) &&
             (item.hidden != (argument == 1) || item.disabled != (argument == 2)))
           ++facility_command_generation;
         item.hidden = argument == 1;
@@ -546,6 +625,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
         plot |= (item.surface >= MenuSurface::CouncilPlot && item.surface <= MenuSurface::CouncilPolicy) ||
                 item.surface == MenuSurface::CouncilCampaign;
       }
+
     // At once only from the council's main command step (a mod's PlayerReady): elsewhere the menu may be
     // gone or another thread's, and it is filled anew with this state the next time it is built.
     if (plot && council_main_step.state)
@@ -557,20 +637,25 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     if (!data || bytes != sizeof(WindowRow) ||
         (script_callback_event != Event::Configure && script_callback_event != Event::Open))
       return -1;
+
     const auto &row = *static_cast<const WindowRow *>(data);
     if (row.slot < 4 || row.slot >= 10 || row.action < 0 || row.owner <= 0 || !row.label || !row.button ||
         wcsnlen_s(row.label, 256) == 256 || wcsnlen_s(row.button, 256) == 256)
       return -1;
+
     const auto found = std::find_if(window_registrations.begin(), window_registrations.end(),
                                     [&](const auto &value) { return value.slot == row.slot; });
     WindowRegistration registration{row.slot, row.action, row.label, row.button, row.owner};
     if (found == window_registrations.end())
       // Kept in slot order: rows are filled in this order (bind_native_window_row), not at the slot itself.
       window_registrations.insert(std::upper_bound(window_registrations.begin(), window_registrations.end(),
-                                                   row.slot, [](int slot, const auto &value) { return slot < value.slot; }),
+                                                   row.slot, [](int slot, const auto &value) {
+                                                     return slot < value.slot;
+                                                   }),
                                   std::move(registration));
     else
       *found = std::move(registration);
+
     return 0;
   }
 
@@ -585,14 +670,17 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     if (session.frames.empty() || session.frame().script_owner != target ||
         session.frame().page != NativeDialogStyle::MultiSelect)
       return -8;
+
     {
       std::lock_guard lock(native_ui_mutex);
       if (session.source.epoch != native_ui_publication.epoch)
         return -10;
     }
+
     const auto &selection = session.frames.back()->selection_values;
     if (!data || bytes % sizeof(int) || bytes < selection.size() * sizeof(int))
       return -1;
+
     std::copy(selection.begin(), selection.end(), static_cast<int *>(data));
     return selection.size();
   }
@@ -602,10 +690,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     if (session.frames.empty() || session.frame().script_owner != target ||
         session.frame().page != NativeDialogStyle::List)
       return -8;
+
     const auto &frame = session.frame();
     const auto order = native_list_order(frame);
     if (!data || bytes % sizeof(int) || bytes < order.size() * sizeof(int))
       return -1;
+
     auto *out = static_cast<int *>(data);
     for (std::size_t at = 0; at < order.size(); ++at)
       out[at] = static_cast<int>(frame.visible[order[at]].action);
@@ -616,10 +706,12 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   if (operation == Operation::SetJewelForceMask) {
     if (!data || bytes != sizeof(std::array<std::uint64_t, 8>))
       return -1;
+
     std::array<std::uint64_t, 8> mask{};
     std::memcpy(mask.data(), data, bytes);
     if (!set_jewel_force_mask(mask))
       return -9;
+
     std::lock_guard lock(native_ui_mutex);
     std::copy(mask.begin(), mask.end(), game_publication.mask);
     return 0;
@@ -635,9 +727,11 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   if (operation == Operation::ReadGameState) {
     if (!data || bytes != sizeof(UiPublication))
       return -1;
+
     std::lock_guard lock(native_ui_mutex);
     if (native_ui_session.source.epoch.value != game_publication.epoch)
       return -10;
+
     auto &output = *static_cast<UiPublication *>(data);
     output = game_publication;
     return 0;
@@ -646,17 +740,20 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
   if (operation == Operation::SubmitGameCommand) {
     if (!data || !bytes || bytes % sizeof(UiJewelCommand) || bytes > 256 * sizeof(UiJewelCommand))
       return -1;
+
     const auto *commands = static_cast<const UiJewelCommand *>(data);
     const auto count = bytes / sizeof(UiJewelCommand);
     std::lock_guard lock(native_ui_mutex);
     if (!game_publication.ready || !game_publication.has_bitmap)
       return -8;
+
     for (std::uint32_t i = 0; i < count; ++i) {
       if (commands[i].epoch != game_publication.epoch)
         return -10;
       if (commands[i].raw_id >= 272)
         return -1;
     }
+
     // Script callbacks run on the game thread, so the edit is applied in place.
     for (std::uint32_t i = 0; i < count; ++i) {
       if (!apply_jewel_command(commands[i]))
@@ -668,6 +765,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
         byte = commands[i].open ? byte | bit : byte & ~bit;
       }
     }
+
     const auto mask = jewel_force_mask();
     std::copy(mask.begin(), mask.end(), game_publication.mask);
     return 0;
@@ -678,6 +776,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
                                     [target](const auto &value) { return value.second.id == target; });
     if (found == native_windows.end())
       return -8;
+
     found->second.dirty = argument != 0;
     return 0;
   }
@@ -687,22 +786,27 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     if (session.frames.empty() || session.frame().script_owner != target ||
         session.frame().page != NativeDialogStyle::GemTree)
       return -8;
+
     {
       std::lock_guard lock(native_ui_mutex);
       if (session.source.epoch != native_ui_publication.epoch)
         return -10;
     }
+
     if (script_callback_event == Event::Closing || script_callback_event == Event::Closed)
       return -8;
+
     if (operation == Operation::GetTreeCategory) {
       if (!native_tree_view.layout)
         return -8;
       void *tree = native_field<void *>(native_tree_view.layout, 0x288);
       return native_field<std::uint8_t>(tree, 0x1F8);
     }
+
     if (operation == Operation::SetTreeNodes) {
       if ((!data && bytes) || bytes % sizeof(TreeNode) || bytes > 512 * sizeof(TreeNode))
         return -1;
+
       const auto *nodes = static_cast<const TreeNode *>(data);
       for (std::uint32_t i = 0; i < bytes / sizeof(TreeNode); ++i)
         if (nodes[i].id >= 512 || nodes[i].opened > 1 || nodes[i].enabled > 1)
@@ -711,14 +815,18 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       for (std::uint32_t i = 0; i < bytes / sizeof(TreeNode); ++i)
         native_tree_view.nodes.emplace(nodes[i].id, nodes[i]);
       native_tree_view.refresh = true;
+
       return 0;
     }
+
     if (!data || bytes != sizeof(TreeFooter))
       return -1;
+
     const auto &footer = *static_cast<const TreeFooter *>(data);
     if (footer.action < 0 || footer.action > 1 || (footer.label && wcsnlen_s(footer.label, 256) == 256) ||
         (footer.action == 1 && footer.label))
       return -1;
+
     const auto found = std::find_if(native_tree_view.footers.begin(), native_tree_view.footers.end(),
                                     [&](const auto &item) { return item.action == footer.action; });
     TreeView::Footer item{footer.action, footer.enabled != 0, footer.label ? footer.label : L"",
@@ -727,6 +835,7 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
       native_tree_view.footers.push_back(std::move(item));
     else
       *found = std::move(item);
+
     return 0;
   }
 
@@ -740,10 +849,13 @@ std::uint16_t officer_face(std::uint64_t officer) {
     std::lock_guard lock(native_ui_mutex);
     epoch = native_ui_publication.epoch.value;
   }
+
   WorldEntityBinding binding{};
   const auto status =
-      invoke_world_service(Operation::ResolveOfficer, officer, static_cast<std::int64_t>(epoch), &binding, sizeof(binding));
+      invoke_world_service(Operation::ResolveOfficer, officer, static_cast<std::int64_t>(epoch), &binding,
+        sizeof(binding));
   if (!status || *status <= 0)
     return 0xFFFF;
+
   return native_field<std::uint16_t>(reinterpret_cast<void *>(binding.memory.address), 0x2E);
 }

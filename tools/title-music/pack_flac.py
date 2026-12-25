@@ -15,6 +15,7 @@ def encode(source, output):
         original = hashlib.md5()
         while block := wav.readframes(262144):
             original.update(block)
+
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:
         flac = Path(folder) / output.name

@@ -48,6 +48,7 @@ struct PeerThreads {
             if (!peer.suspended) {
                 continue;
             }
+
             if (ResumeThread(peer.handle) != static_cast<DWORD>(-1)) {
                 peer.suspended = false;
                 continue;
@@ -61,6 +62,7 @@ struct PeerThreads {
                 succeeded = false;
             }
         }
+
         return succeeded;
     }
 
@@ -124,29 +126,36 @@ CodePatchResult prepare_threads(PeerThreads& peers) {
             CloseHandle(caller);
             caller = nullptr;
         }
+
         if (status == STATUS_NO_MORE_ENTRIES_VALUE) {
             break;
         }
+
         if (status < 0) {
             result = CodePatchResult::ThreadEnumerationFailed;
             break;
         }
+
         cursor = next;
         if (GetThreadId(next) == caller_id) {
             caller = next;
             continue;
         }
+
         if (peers.count == peers.entries.size()) {
             CloseHandle(next);
             result = CodePatchResult::ThreadCapacityExceeded;
             break;
         }
+
         peers.entries[peers.count].handle = next;
         ++peers.count;
     }
+
     if (caller) {
         CloseHandle(caller);
     }
+
     return result;
 }
 
@@ -164,8 +173,10 @@ CodePatchResult suspend_threads(PeerThreads& peers, std::span<const PreparedPatc
             if (ended(peer.handle)) {
                 continue;
             }
+
             return CodePatchResult::ThreadSuspendFailed;
         }
+
         peer.suspended = true;
 
         CONTEXT context{};
@@ -175,8 +186,10 @@ CodePatchResult suspend_threads(PeerThreads& peers, std::span<const PreparedPatc
             if (ended(peer.handle)) {
                 continue;
             }
+
             return CodePatchResult::ThreadContextFailed;
         }
+
         for (const PreparedPatch& patch : patches) {
             if (patch.needs_write && context.Rip >= patch.address &&
                 context.Rip - patch.address < patch.size) {
@@ -184,6 +197,7 @@ CodePatchResult suspend_threads(PeerThreads& peers, std::span<const PreparedPatc
             }
         }
     }
+
     return CodePatchResult::Applied;
 }
 
@@ -196,6 +210,7 @@ CodePatchResult write_transaction(std::span<const PreparedPatch> patches) {
             return CodePatchResult::ExpectedBytesMismatch;
         }
     }
+
     for (std::size_t index = 0; index < patches.size(); ++index) {
         const PreparedPatch& patch = patches[index];
 
@@ -213,8 +228,10 @@ CodePatchResult write_transaction(std::span<const PreparedPatch> patches) {
                 restored = false;
             }
         }
+
         return restored ? CodePatchResult::WriteFailed : CodePatchResult::RollbackFailed;
     }
+
     return CodePatchResult::Applied;
 }
 
@@ -224,6 +241,7 @@ CodePatchResult commit_code_patches(std::span<const CodePatch> patches) {
     if (patches.empty() || patches.size() > CODE_PATCH_CAPACITY) {
         return CodePatchResult::InvalidInput;
     }
+
     if (commit_active.test_and_set(std::memory_order_acquire)) {
         return CodePatchResult::Busy;
     }
@@ -242,8 +260,10 @@ CodePatchResult commit_code_patches(std::span<const CodePatch> patches) {
             input.address > std::numeric_limits<std::uintptr_t>::max() - input.expected.size()) {
             return CodePatchResult::InvalidInput;
         }
+
         output.address = input.address;
         output.size = input.expected.size();
+
         for (std::size_t previous = 0; previous < index; ++previous) {
             const PreparedPatch& other = prepared[previous];
 
@@ -262,20 +282,25 @@ CodePatchResult commit_code_patches(std::span<const CodePatch> patches) {
                 (output.address - reinterpret_cast<std::uintptr_t>(region.BaseAddress))) {
             return CodePatchResult::InvalidInput;
         }
+
         output.protection = region.Protect;
         if (!read_bytes(output.address, output.original.data(), output.size)) {
             return CodePatchResult::ExpectedBytesMismatch;
         }
+
         std::copy(input.replacement.begin(), input.replacement.end(), output.replacement.begin());
         if (std::equal(input.replacement.begin(), input.replacement.end(), output.original.begin())) {
             continue;
         }
+
         if (!std::equal(input.expected.begin(), input.expected.end(), output.original.begin())) {
             return CodePatchResult::ExpectedBytesMismatch;
         }
+
         output.needs_write = true;
         needs_write = true;
     }
+
     if (!needs_write) {
         return CodePatchResult::AlreadyApplied;
     }
@@ -286,15 +311,18 @@ CodePatchResult commit_code_patches(std::span<const CodePatch> patches) {
     if (result != CodePatchResult::Applied) {
         return result;
     }
+
     const std::span<const PreparedPatch> transaction(prepared.data(), patches.size());
 
     result = suspend_threads(peers, transaction);
     if (result == CodePatchResult::Applied) {
         result = write_transaction(transaction);
     }
+
     if (!peers.resume()) {
         return CodePatchResult::ResumeFailed;
     }
+
     return result;
 }
 

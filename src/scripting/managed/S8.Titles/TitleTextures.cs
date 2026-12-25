@@ -8,6 +8,7 @@ internal sealed class TitleTextures : IDisposable
     private readonly ZipArchive? archive;
     private readonly Dictionary<string, ZipArchiveEntry> entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Path, string Caption), BattleGroupImage> battleImages = [];
+
     private const int ScreenLimit = 8 * 1024 * 1024;
     private readonly Dictionary<string, byte[]> screens = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> screenOrder = [];
@@ -18,6 +19,7 @@ internal sealed class TitleTextures : IDisposable
         string pack = Path.Combine(modDirectory, "assets", "pungun-textures.zip");
         if (!File.Exists(pack))
             return;
+
         archive = ZipFile.OpenRead(pack);
         try
         {
@@ -39,12 +41,15 @@ internal sealed class TitleTextures : IDisposable
         {
             var key = (path, caption);
             if (battleImages.TryGetValue(key, out var cached)) return cached;
+
             if (entries.TryGetValue(Path.GetFullPath(path), out var entry))
             {
                 using var source = entry.Open();
                 return battleImages[key] = new(source, checked((int)entry.Length), caption);
             }
+
             if (!File.Exists(path)) return null;
+
             using var file = File.OpenRead(path);
             return battleImages[key] = new(file, checked((int)file.Length), caption);
         }
@@ -55,20 +60,25 @@ internal sealed class TitleTextures : IDisposable
     {
         string key = Path.GetFullPath(path);
         if (!entries.TryGetValue(key, out var entry)) return File.ReadAllBytes(path);
+
         lock (entries)
         {
             if (screens.TryGetValue(key, out var cached)) return cached;
+
             var bytes = ReadEntry(entry);
             if (bytes.Length > ScreenLimit) return bytes;
+
             while (screenBytes + bytes.Length > ScreenLimit)
             {
                 string oldest = screenOrder.Dequeue();
                 screenBytes -= screens[oldest].Length;
                 screens.Remove(oldest);
             }
+
             screens.Add(key, bytes);
             screenOrder.Enqueue(key);
             screenBytes += bytes.Length;
+
             return bytes;
         }
     }
@@ -86,6 +96,7 @@ internal sealed class TitleTextures : IDisposable
         var bytes = new byte[checked((int)entry.Length)];
         using var source = entry.Open();
         source.ReadExactly(bytes);
+
         return bytes;
     }
 
@@ -96,6 +107,7 @@ internal sealed class TitleTextures : IDisposable
             string.Equals(Path.GetDirectoryName(path), directory, StringComparison.OrdinalIgnoreCase) &&
             Path.GetFileName(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
         var loose = Directory.Exists(directory) ? Directory.GetFiles(directory, prefix + "*.g1t") : [];
+
         return packed.Union(loose, StringComparer.OrdinalIgnoreCase);
     }
 

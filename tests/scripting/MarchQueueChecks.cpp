@@ -24,8 +24,12 @@ struct WorldEntityBinding { MemoryRef memory; };
 
 std::uintptr_t native_ui_module;
 std::mutex native_ui_mutex;
-struct { std::uint64_t epoch = 1; bool ready = true, pending = false; std::uint16_t protagonist_id = 1; }
+
+struct {
+  std::uint64_t epoch = 1; bool ready = true, pending = false; std::uint16_t protagonist_id = 1;
+}
     game_publication;
+
 std::vector<int> game_commands;
 std::uintptr_t battle_session_root;
 
@@ -36,12 +40,14 @@ template<class T> T native_field(void *object, std::size_t offset) {
 }
 
 struct Force { std::uint64_t vtable; std::uint8_t id; };
+
 struct City {
   std::byte header[0x20]{};
   std::array<std::uintptr_t, 6> adjacent{};
   Force *force = nullptr;
   bool active = true, eligible = true;
 };
+
 std::array<City, 5> cities;
 Force attacker{0, 1}, defender_force{0, 2}, replacement{0, 3};
 
@@ -51,8 +57,14 @@ std::optional<std::int64_t> invoke_world_service(Operation, std::uint64_t id, st
     return static_cast<int>(Status::StaleSession);
   if (id == 0 || id >= cities.size())
     return 0;
-  *static_cast<WorldEntityBinding *>(data) = {{reinterpret_cast<std::uintptr_t>(&cities[id]),
-                                             game_publication.epoch}};
+
+  *static_cast<WorldEntityBinding *>(data) = {
+    {
+      reinterpret_cast<std::uintptr_t>(&cities[id]),
+                                             game_publication.epoch
+    }
+  };
+
   return 1;
 }
 
@@ -74,6 +86,7 @@ std::uint64_t submit(unsigned source, unsigned target) {
   const auto result = invoke_march_service(Operation::RequestCityMarch, source, target,
                                          &request, sizeof(request));
   check(result == 1, "Request admitted");
+
   return request.ticket;
 }
 
@@ -103,6 +116,7 @@ std::uint64_t march(std::uintptr_t, void *, void *, std::uintptr_t) {
       game_publication.pending = true;
     }
   }
+
   return mode == 6 ? 0 : 1;
 }
 
@@ -129,6 +143,7 @@ int main() {
       MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
   if (!native_ui_module)
     return 2;
+
   for (auto [rva, function] : {std::pair{0x17121D0, reinterpret_cast<std::uintptr_t>(&get_force)},
                               std::pair{0x1704940, reinterpret_cast<std::uintptr_t>(&active)},
                               std::pair{0x1461CD0, reinterpret_cast<std::uintptr_t>(&eligible)},
@@ -139,6 +154,7 @@ int main() {
     jump[11] = 0xE0;
     std::memcpy(reinterpret_cast<void *>(native_ui_module + rva), jump.data(), jump.size());
   }
+
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(native_ui_module), 0x1800000);
 
   reset();

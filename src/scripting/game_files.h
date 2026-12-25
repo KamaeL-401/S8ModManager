@@ -19,12 +19,15 @@ namespace s8::scripting {
 
   // Raises the game's scene background limit from 65 to count.
   void apply_background_count(std::uintptr_t module, std::uint32_t count);
+
   // True when an enabled mod replaced this game file (path as written in "gameFiles").
   bool is_game_file_replaced(const std::filesystem::path &target);
   void log_background(std::wstring_view message);
   void log_trait(std::wstring_view message);
+
   // Mod loading problems (manifest, state file, .NET host) go to mod_manager.log under [모드].
   void log_mods(std::wstring_view message);
+
   // Which save file the game just read or wrote: one log line, and scripts\last_load.txt or
   // last_save.txt holding the full path so a bug report can pick the file up.
   void note_save(const std::filesystem::path &file, bool loaded, int slot, int automatic);

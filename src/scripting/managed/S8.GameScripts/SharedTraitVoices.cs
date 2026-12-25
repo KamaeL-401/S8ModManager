@@ -17,6 +17,7 @@ internal sealed class SharedTraitVoices(string directory)
     {
         long now = Environment.TickCount64;
         if (!force && now < nextCheck) return;
+
         nextCheck = now + 500;
         var stamp = File.GetLastWriteTimeUtc(path);
         if (stamp != modified)
@@ -26,21 +27,26 @@ internal sealed class SharedTraitVoices(string directory)
             {
                 next = TraitVoices.Read(File.Exists(path) ? File.ReadAllText(path) : null);
             }
-            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException
+                or System.Text.Json.JsonException or InvalidOperationException)
             {
                 System.Diagnostics.Trace.WriteLine($"[S8 mods] {path} 발동 음성 읽기 실패: {error.Message}");
                 return;
             }
+
             foreach (var id in applied.Keys.Except(next.Keys).ToArray()) Restore(id);
             settings = next;
             modified = stamp;
         }
+
         foreach (var (id, voice) in settings)
         {
             // 확장판 기재는 게임의 기본 기재표 밖에 있다.
             if (id > 202 || !trait.Bind(id)) continue;
+
             ushort original = trait.Voice;
-            if (applied.TryGetValue(id, out var prior) && prior.Record.Equals(trait.Memory) && prior.Written == trait.Voice)
+            if (applied.TryGetValue(id, out var prior) && prior.Record.Equals(trait.Memory)
+                && prior.Written == trait.Voice)
                 original = prior.Original;
             if (trait.Voice != voice)
                 MemoryAccess.Write(trait.Memory.Offset(0x30), voice);
@@ -51,7 +57,8 @@ internal sealed class SharedTraitVoices(string directory)
     void Restore(ushort id)
     {
         var prior = applied[id];
-        if (prior.Original != prior.Written && trait.Bind(id) && prior.Record.Equals(trait.Memory) && trait.Voice == prior.Written)
+        if (prior.Original != prior.Written && trait.Bind(id) && prior.Record.Equals(trait.Memory)
+            && trait.Voice == prior.Written)
             MemoryAccess.Write(trait.Memory.Offset(0x30), prior.Original);
         applied.Remove(id);
     }

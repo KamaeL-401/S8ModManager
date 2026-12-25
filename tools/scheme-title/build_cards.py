@@ -76,6 +76,7 @@ def lettered(art: Image.Image, name: str, months: int, summary: str) -> Image.Im
     draw.line([(LEFT, RULE_Y), (RIGHT, RULE_Y)], fill=RULE, width=2)
     for row, line in enumerate(summary.split("\n")):
         text((CENTRE, BODY_TOP + row * BODY_PITCH), line, body_font, WHITE, "ma")
+
     return card
 
 
@@ -84,11 +85,13 @@ def main() -> None:
     only = set(sys.argv[4:])
     copies.mkdir(parents=True, exist_ok=True)
     template = (assets / "lineage-ceremony-rim.g1t").read_bytes()
+
     for card_name, (file_name, name, months, summary) in SHIPPED.items():
         if only and card_name not in only:
             continue
         card = lettered(Image.open(art / file_name), name, months, summary)
         card.convert("RGB").save(copies / f"scheme-card-{card_name}.png")
+
         for suffix, (light, size) in SHADES.items():
             shaded = ImageEnhance.Brightness(card.convert("RGB")).enhance(light).convert("RGBA")
             picture = shaded.resize(size, Image.Resampling.LANCZOS)

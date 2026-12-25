@@ -15,9 +15,11 @@ namespace S8.Titles;
 // PrivateShare 의 Amount 를 따른다).
 public enum TechniqueEffectKind
 {
-    Gold, Grain, Troops, Salary, GrainUpkeep, Attack, Defense, Move, Research, PublicOrder, SoldierType, SchemeStock, Mandate,
+    Gold, Grain, Troops, Salary, GrainUpkeep, Attack, Defense, Move, Research, PublicOrder, SoldierType,
+    SchemeStock, Mandate,
     OrderRecovery, BuildingGuard, PrivateShare, PrivateIncomeShare,
 }
+
 public enum TechniqueTroop { All, Infantry, Cavalry, Archer, Ship }
 public enum TechniqueSide { Any, Defending, Attacking }
 
@@ -59,21 +61,27 @@ public sealed class TechniqueBalance
         SoldierOverride.Validate(balance.SoldierOverrides);
         if (balance.SoldierTypes is { } catalog)
             SoldierDefinition.Validate(catalog);
+
         foreach (var (key, definition) in balance.Techniques)
         {
             if (definition?.Effects is null)
                 throw new InvalidDataException($"{source}: 기법 {key} 에 effects 가 없습니다.");
             if ((definition.Lineage is null) != (definition.Replaces is null) ||
-                (definition.Lineage is not null && (definition.Art is null || !balance.Techniques.ContainsKey(definition.Replaces!) ||
+                (definition.Lineage is not null &&
+                    (definition.Art is null || !balance.Techniques.ContainsKey(definition.Replaces!) ||
                     balance.Techniques[definition.Replaces!].Lineage is not null)))
-                throw new InvalidDataException($"{source}: 고유 기법 {key} 은 lineage·replaces(공통 기법)·art 를 함께 적습니다.");
+                throw new InvalidDataException(
+                    $"{source}: 고유 기법 {key} 은 lineage·replaces(공통 기법)·art 를 함께 적습니다.");
+
             // 창업 세력만 여러 고유 기법 가운데 하나를 고른다. 같은 노드를 둘이 차지할 수는 없다.
             if (definition.Lineage is { } lineage && lineage != FounderLineage &&
                 balance.Techniques.Count(entry => entry.Value.Lineage == lineage) > 1)
                 throw new InvalidDataException($"{source}: 계통 {lineage} 의 고유 기법이 둘 이상입니다.");
             if (definition.Lineage is not null && balance.Techniques.Count(entry =>
                     entry.Value.Lineage == definition.Lineage && entry.Value.Replaces == definition.Replaces) > 1)
-                throw new InvalidDataException($"{source}: 계통 {definition.Lineage} 의 고유 기법 둘이 같은 노드를 차지합니다.");
+                throw new InvalidDataException(
+                    $"{source}: 계통 {definition.Lineage} 의 고유 기법 둘이 같은 노드를 차지합니다.");
+
             foreach (var effect in definition.Effects)
             {
                 bool bad = effect.Kind switch
@@ -84,12 +92,15 @@ public sealed class TechniqueBalance
                         : !TechniqueText.SoldierTypeNames.ContainsKey(effect.Amount),
                     TechniqueEffectKind.SchemeStock => effect.Amount is <= 0 or > 3,
                     TechniqueEffectKind.Mandate => effect.Percent is >= 0 or < -50,
-                    TechniqueEffectKind.OrderRecovery => effect.Percent is <= 0 or > 100 || effect.Amount is <= 0 or > 100,
+                    TechniqueEffectKind.OrderRecovery =>
+                        effect.Percent is <= 0 or > 100 || effect.Amount is <= 0 or > 100,
                     TechniqueEffectKind.BuildingGuard => effect.Percent is <= 0 or > 90,
-                    TechniqueEffectKind.PrivateShare => effect.Percent is <= 0 or > 50 || effect.Amount is <= 0 or > 100,
+                    TechniqueEffectKind.PrivateShare =>
+                        effect.Percent is <= 0 or > 50 || effect.Amount is <= 0 or > 100,
                     TechniqueEffectKind.PrivateIncomeShare => effect.Percent is <= 0 or > 50,
                     _ => effect.Percent is < -90 or > 200 or 0,
                 };
+
                 if (bad)
                     throw new InvalidDataException($"{source}: 기법 {key} 의 {effect.Kind} 수치를 확인하세요 " +
                         "(치안은 amount 1~20, 병종은 표의 번호, 비책 재고는 amount 1~3, 명분은 percent -50~-1, " +
@@ -98,13 +109,17 @@ public sealed class TechniqueBalance
                         "나머지는 percent -90~200, 0 제외).");
                 if (effect.Track is not null && effect.Kind != TechniqueEffectKind.Research)
                     throw new InvalidDataException($"{source}: 기법 {key} 의 track 은 research 에만 씁니다.");
-                if ((effect.Troop != TechniqueTroop.All || effect.Side != TechniqueSide.Any || effect.Tactics is not null) &&
+                if ((effect.Troop != TechniqueTroop.All || effect.Side != TechniqueSide.Any ||
+                    effect.Tactics is not null) &&
                     effect.Kind is not (TechniqueEffectKind.Attack or TechniqueEffectKind.Defense))
-                    throw new InvalidDataException($"{source}: 기법 {key} 의 troop·side·tactics 는 attack·defense 에만 씁니다.");
-                if (effect.Tactics is { } tactics && (tactics.Length == 0 || tactics.Any(tactic => tactic is < 1 or > 255)))
+                    throw new InvalidDataException(
+                        $"{source}: 기법 {key} 의 troop·side·tactics 는 attack·defense 에만 씁니다.");
+                if (effect.Tactics is { } tactics &&
+                    (tactics.Length == 0 || tactics.Any(tactic => tactic is < 1 or > 255)))
                     throw new InvalidDataException($"{source}: 기법 {key} 의 tactics 는 전법 번호(1~255) 목록입니다.");
             }
         }
+
         return balance;
     }
 
@@ -115,7 +130,8 @@ public sealed class TechniqueBalance
     public static string LineageOf(TechniqueStock? stock) => stock?.Lineage ?? FounderLineage;
 
     public IReadOnlyList<KeyValuePair<string, TechniqueDefinition>> FounderCandidates =>
-        [.. Techniques.Where(entry => entry.Value.Lineage == FounderLineage).OrderBy(entry => entry.Key, StringComparer.Ordinal)];
+        [.. Techniques.Where(entry => entry.Value.Lineage == FounderLineage)
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)];
 
     // 세력이 기법 화면에서 보는 고유 기법들. 창업 세력은 고른 것 하나뿐이고, 아직 고르지 않았으면 없다.
     public IReadOnlyList<KeyValuePair<string, TechniqueDefinition>> UniquesFor(TechniqueStock? stock)
@@ -124,6 +140,7 @@ public sealed class TechniqueBalance
         var all = Techniques.Where(entry => entry.Value.Lineage == lineage).ToArray();
         if (lineage != FounderLineage)
             return all;
+
         // 고르기 전의 저장에서 후보를 이미 열었으면 그것을 고른 것으로 본다.
         return [.. all.Where(entry => entry.Key == stock?.Founding ||
                                       (stock?.Founding is null && stock?.Opened?.Contains(entry.Key) == true)).Take(1)];
@@ -139,7 +156,8 @@ public sealed class TechniqueBalance
         var stock = state.Techniques.GetValueOrDefault(force);
         if (!NeedsFounding(stock) || FounderCandidates.All(entry => entry.Key != key))
             return state;
-        return state with { Techniques = new(state.Techniques) { [force] = (stock ?? new TechniqueStock()) with { Founding = key } } };
+        return state with { Techniques =
+            new(state.Techniques) { [force] = (stock ?? new TechniqueStock()) with { Founding = key } } };
     }
 
     // AI 의 선택: 세력 번호로 후보를 고루 나눈다(같은 판에서 늘 같다).
@@ -158,12 +176,14 @@ public sealed class TechniqueBalance
     // 같은 계통에서 이 기법과 함께 열 수 없는 고유 기법들(창업 세력의 다른 후보).
     public string[] RivalsOf(string key) =>
         Techniques.GetValueOrDefault(key)?.Lineage is { } lineage
-            ? [.. Techniques.Where(entry => entry.Value.Lineage == lineage && entry.Key != key).Select(entry => entry.Key)]
+            ? [.. Techniques.Where(entry => entry.Value.Lineage == lineage && entry.Key != key)
+                .Select(entry => entry.Key)]
             : [];
 
     // 계통의 고유 기법(없거나 고를 후보가 여럿이면 null).
     public KeyValuePair<string, TechniqueDefinition>? UniqueOf(string? lineage) =>
-        lineage is null ? null : Techniques.Where(entry => entry.Value.Lineage == lineage).ToArray() is { Length: 1 } one
+        lineage is null ? null
+        : Techniques.Where(entry => entry.Value.Lineage == lineage).ToArray() is { Length: 1 } one
             ? one[0] : null;
 
     // 계통 세력이 바뀐 노드의 공통 기법을 이미 연 기록(시작 표·계통 도입 전 저장)은 고유 기법을 연 것으로 바꾼다.
@@ -180,6 +200,7 @@ public sealed class TechniqueBalance
                 .Select(key => key == unique.Value.Replaces ? unique.Key : key).ToArray();
             (changed ??= new(state.Techniques))[force] = stock with { Opened = swapped };
         }
+
         return changed is null ? state : state with { Techniques = changed };
     }
 
@@ -188,7 +209,8 @@ public sealed class TechniqueBalance
     {
         try
         {
-            return JsonSerializer.Deserialize<T>(json, Options) ?? throw new InvalidDataException($"{source}: 내용이 비었습니다.");
+            return JsonSerializer.Deserialize<T>(json, Options) ??
+                throw new InvalidDataException($"{source}: 내용이 비었습니다.");
         }
         catch (JsonException error)
         {
@@ -236,7 +258,8 @@ public sealed class TechniqueBonus
 
     // 출진 편제에 붙일 신병종 번호들.
     public IEnumerable<int> SoldierTypes =>
-        effects.Where(effect => effect.Kind == TechniqueEffectKind.SoldierType).Select(effect => effect.Amount).Distinct();
+        effects.Where(effect => effect.Kind == TechniqueEffectKind.SoldierType).Select(effect => effect.Amount)
+        .Distinct();
 
     public int PublicOrder =>
         Clamp(TechniqueEffectKind.PublicOrder, effects.Where(effect => effect.Kind == TechniqueEffectKind.PublicOrder)
@@ -251,19 +274,22 @@ public sealed class TechniqueBonus
 
     // 명분(0~100)에 따른 비책 준비 점수 가감(음수). 명분 MandateStep 마다 1%, 기법이 정한 만큼까지.
     public int MandatePercent(int mandate) =>
-        HasMandate ? Math.Max(Percent(TechniqueEffectKind.Mandate), -(Math.Clamp(mandate, 0, MandateMax) / MandateStep)) : 0;
+        HasMandate ? Math.Max(Percent(TechniqueEffectKind.Mandate),
+            -(Math.Clamp(mandate, 0, MandateMax) / MandateStep)) : 0;
 
     public const int MandateMax = 100, MandateStep = 20, MandatePerQuarter = 5;
 
     // 치안 명령 회복 가산(비율 %, 상한). 여러 개면 비율은 더하고 상한은 가장 높은 것.
     public (int Percent, int Ceiling) OrderRecovery =>
         effects.Where(effect => effect.Kind == TechniqueEffectKind.OrderRecovery).ToArray() is { Length: > 0 } found
-            ? (Clamp(TechniqueEffectKind.OrderRecovery, found.Sum(effect => effect.Percent)), found.Max(effect => effect.Amount))
+            ? (Clamp(TechniqueEffectKind.OrderRecovery, found.Sum(effect => effect.Percent)),
+                found.Max(effect => effect.Amount))
             : (0, 0);
 
     // 수비전 방어시설 피해 감소율(%, 양수). 여러 개면 더하고 한도를 넘지 않는다.
     public int BuildingGuard =>
-        Math.Min(90, Clamp(TechniqueEffectKind.BuildingGuard, effects.Where(effect => effect.Kind == TechniqueEffectKind.BuildingGuard)
+        Math.Min(90, Clamp(TechniqueEffectKind.BuildingGuard,
+            effects.Where(effect => effect.Kind == TechniqueEffectKind.BuildingGuard)
             .Sum(effect => effect.Percent)));
 
     // 징병 사병 배분(배분 %, 사병 상한 = 부대 병사 상한의 %). 여러 개면 가장 큰 값. 없으면 (0, 0).
@@ -348,7 +374,8 @@ public static class TechniqueText
 
     private static string Tactics(int[]? tactics) => tactics is null ? "" :
         // 게임 글꼴에 가운뎃점이 없어(점 두 개로 보인다) 빗금으로 잇는다.
-        string.Join("/", tactics.Select(tactic => tactic <= TacticNames.Length ? TacticNames[tactic - 1] : $"전법{tactic}")) + " ";
+        string.Join("/",
+            tactics.Select(tactic => tactic <= TacticNames.Length ? TacticNames[tactic - 1] : $"전법{tactic}")) + " ";
 
     // 설명판에 적는 한 줄. 효과 수치가 바뀌면 설명도 따라 바뀐다.
     public static string Describe(TechniqueEffect effect) => Describe(effect, null);
@@ -360,18 +387,24 @@ public static class TechniqueText
         TechniqueEffectKind.Troops => $"도시 병력 수입 {Signed(effect.Percent)}%",
         TechniqueEffectKind.Salary => $"장수 봉록 {Signed(effect.Percent)}%",
         TechniqueEffectKind.GrainUpkeep => $"병량 소비 {Signed(effect.Percent)}%",
-        TechniqueEffectKind.Attack => $"{Side(effect.Side)}{Troop(effect.Troop)}{Tactics(effect.Tactics)}공격 {Signed(effect.Percent)}%",
-        TechniqueEffectKind.Defense => $"{Side(effect.Side)}{Troop(effect.Troop)}{Tactics(effect.Tactics)}방어 {Signed(effect.Percent)}%",
+        TechniqueEffectKind.Attack =>
+            $"{Side(effect.Side)}{Troop(effect.Troop)}{Tactics(effect.Tactics)}공격 {Signed(effect.Percent)}%",
+        TechniqueEffectKind.Defense =>
+            $"{Side(effect.Side)}{Troop(effect.Troop)}{Tactics(effect.Tactics)}방어 {Signed(effect.Percent)}%",
         TechniqueEffectKind.Move => $"부대 이동력 {Signed(effect.Percent)}%",
         TechniqueEffectKind.Research => $"{Track(effect.Track)} 점수 {Signed(effect.Percent)}%",
         TechniqueEffectKind.PublicOrder => $"매달 도시 치안 +{effect.Amount}",
-        TechniqueEffectKind.SoldierType => $"출진 병종 「{soldiers?.FirstOrDefault(row => row.Id == effect.Amount)?.Name ?? SoldierTypeNames.GetValueOrDefault(effect.Amount)}」 편제",
+        TechniqueEffectKind.SoldierType =>
+            $"출진 병종 「{soldiers?.FirstOrDefault(row => row.Id == effect.Amount)?.Name ?? SoldierTypeNames.GetValueOrDefault(effect.Amount)}」 편제",
         TechniqueEffectKind.SchemeStock => $"익힌 비책마다 재고 상한 +{effect.Amount}",
-        TechniqueEffectKind.Mandate => $"분기마다 명분 +{TechniqueBonus.MandatePerQuarter}(최대 {TechniqueBonus.MandateMax}), " +
+        TechniqueEffectKind.Mandate =>
+            $"분기마다 명분 +{TechniqueBonus.MandatePerQuarter}(최대 {TechniqueBonus.MandateMax}), " +
             $"명분 {TechniqueBonus.MandateStep}마다 비책 준비 점수 -1%(최대 {effect.Percent}%)",
-        TechniqueEffectKind.OrderRecovery => $"치안 {effect.Amount} 미만에서 치안 회복량 +{effect.Percent}%({effect.Amount}까지)",
+        TechniqueEffectKind.OrderRecovery =>
+            $"치안 {effect.Amount} 미만에서 치안 회복량 +{effect.Percent}%({effect.Amount}까지)",
         TechniqueEffectKind.BuildingGuard => $"수비전 아군 방어시설 피해 -{effect.Percent}%",
-        TechniqueEffectKind.PrivateShare => $"징병의 {effect.Percent}%를 사병 위명 장수에게 배분(부대 병력의 {effect.Amount}%까지)",
+        TechniqueEffectKind.PrivateShare =>
+            $"징병의 {effect.Percent}%를 사병 위명 장수에게 배분(부대 병력의 {effect.Amount}%까지)",
         TechniqueEffectKind.PrivateIncomeShare => $"계절 병사 수입의 {effect.Percent}%를 사병 위명 장수에게 배분",
         _ => effect.Kind.ToString(),
     };

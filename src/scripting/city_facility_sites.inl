@@ -30,6 +30,7 @@ std::unordered_map<std::string, CityFacilityIcon> city_facility_icons;
 std::unordered_map<std::uint32_t, CityFacilitySite> city_facility_sites;
 constexpr int city_inn_facility = 11;
 unsigned city_site_generation = 1;
+
 ui_detail::Hook city_icon_hook{}, city_commands_hook{}, city_fill_hook{}, city_locator_hook{}, city_point_hook{},
     city_scene_hook{}, city_decide_hook{}, city_run_enter_hook{}, city_pad_links_hook{}, city_pad_focus_hook{},
     city_select_hook{}, city_pad_activate_hook{};
@@ -44,20 +45,25 @@ const CityFacilitySite *city_site(void *city, int facility) {
 const CityFacilitySite *city_icon_site(void *city, int facility) {
   if (const auto *site = city_site(city, facility); site && !site->icon.empty())
     return site;
+
   int number = facility;
   if (facility == 9 && !reinterpret_cast<bool (*)(void *)>(native_ui_module + 0x17ABB60)(city))
     number = city_inn_facility;
   const auto found = city_facility_sites.find(static_cast<std::uint32_t>(number));
+
   return found != city_facility_sites.end() ? &found->second : nullptr;
 }
 
 void *city_icon_atlas(CityFacilityIcon &icon, int piece) {
   if (!icon.atlases[piece] && !icon.pieces[piece].empty()) {
     struct { std::uintptr_t methods; const void *data; std::uint64_t size, position; } stream{
-        native_ui_module + 0x271FA68, icon.pieces[piece].data(), icon.pieces[piece].size(), 0};
+        native_ui_module + 0x271FA68, icon.pieces[piece].data(), icon.pieces[piece].size(), 0
+    };
+
     icon.atlases[piece] = reinterpret_cast<void *(*)(void *, void *, int, int)>(native_ui_module + 0x78E8D0)(
         *reinterpret_cast<void **>(native_ui_module + 0x2EA6880), &stream, 0, INT_MAX);
   }
+
   return icon.atlases[piece];
 }
 
@@ -68,17 +74,20 @@ bool facility_closed_at_dawn(int facility);
 void dress_city_icon(void *icon, CityFacilityIcon &set, int facility) {
   const auto module = native_ui_module;
   const auto name = [module](std::uintptr_t slot) { return *reinterpret_cast<const char **>(module + slot); };
+
   const std::pair<const char *, int> slots[]{
       {name(0x219EDA0), 0}, {name(0x219EDA8), 1}, {name(0x219EDB0), 2},
       {"030_btn_shisetsu_base_0", 3}, {"030_btn_shisetsu_base_1", 4}, {"030_btn_shisetsu_base_2", 4},
       {"030_btn_shisetsu_base_4", 4}, {"030_btn_shisetsu_base_3", 5}, {"030_btn_shisetsu_base_5", 5},
       {"030_btn_shisetsu_base_1_frame", 6}, {"030_btn_shisetsu_base_4_frame", 6},
       {"030_btn_shisetsu_base_5_frame", 7}};
+
   auto *table = native_field<std::uintptr_t *>(icon, 0);
   auto *holder = reinterpret_cast<std::byte *(*)(void *)>(table[0x190 / 8])(icon);
   void *context = holder ? native_field<void *>(holder, 0x10) : nullptr;
   if (!context)
     return;
+
   const bool closed = (facility == farm_facility && city_facilities_at_night()) || facility_closed_at_dawn(facility);
   constexpr std::array<int, 8> disabled_pieces{2, 2, 2, 5, 5, 5, 7, 7};
   for (const auto &[slot, piece] : slots)
@@ -86,6 +95,7 @@ void dress_city_icon(void *icon, CityFacilityIcon &set, int facility) {
       if (void *atlas = city_icon_atlas(set, closed ? disabled_pieces[piece] : piece))
         reinterpret_cast<void (*)(void *, const char *, void *, std::uint8_t)>(module + 0xAADB20)(
             context, slot, static_cast<std::byte *>(atlas) + 0x28, 1);
+
   // 궁성(2)만 세력 앞글자를 글자 부품 0x29 에 적는다. 모드 그림에는 이름이 그려져 있으므로 지운다.
   if (facility == 2)
     reinterpret_cast<void (*)(void *, int, const wchar_t *, int)>(module + 0x1D17190)(
@@ -101,6 +111,7 @@ std::uintptr_t native_city_icon(void *icon, void *city, std::uintptr_t facility,
   if (const auto *site = icon && city ? city_icon_site(city, number) : nullptr; site && !site->icon.empty())
     if (auto found = city_facility_icons.find(site->icon); found != city_facility_icons.end())
       dress_city_icon(icon, found->second, number);
+
   return result;
 }
 
@@ -116,6 +127,7 @@ bool city_facilities_at_night() {
     if (auto cities = GetModuleHandleW(L"S8.Pungun.Cities.dll"))
       query = reinterpret_cast<Query>(GetProcAddress(cities, "S8IsCityNight"));
   }
+
   return query && query();
 }
 
@@ -128,11 +140,14 @@ bool city_facilities_at_dawn() {
     if (auto cities = GetModuleHandleW(L"S8.Pungun.Cities.dll"))
       query = reinterpret_cast<Query>(GetProcAddress(cities, "S8IsCityDawn"));
   }
+
   return query && query();
 }
 
 // 새벽에는 주점(8)과 자택(9, 휴양으로 달을 넘겨야 하므로)만 연다.
-bool facility_closed_at_dawn(int facility) { return !facility_open_after_council(facility) && city_facilities_at_dawn(); }
+bool facility_closed_at_dawn(int facility) {
+  return !facility_open_after_council(facility) && city_facilities_at_dawn();
+}
 
 // 밤에는 외출과 상업(80)·보수(81)·치안(82)·기술(83)·연구·건설·운용을 막는다. 개간(79)은 농촌째 막힌다.
 const wchar_t *night_blocked_command_reason(int command) {
@@ -144,6 +159,7 @@ const wchar_t *night_blocked_command_reason(int command) {
     return L"야간에는 외출할수 없습니다.";
   if ((command >= 80 && command <= 83) || command == work_research_button_id || command == construction_button_id)
     return L"야간에는 내정을 할 수 없습니다.";
+
   return nullptr;
 }
 
@@ -152,6 +168,7 @@ void set_facility_input(void *control, bool enabled) {
 }
 
 ui_detail::Hook city_command_enabled_hook{};
+
 // Both command-list construction and reopening call this button override. Its disabled
 // branch clears the input flag and applies the game's disabled caption palette (0x35).
 std::uintptr_t native_city_command_enabled(void *button, int enabled) {
@@ -159,6 +176,7 @@ std::uintptr_t native_city_command_enabled(void *button, int enabled) {
     outing_blocked_by_campaign = false;
     dispatch_mod_event(Event::OutingBlockQuery, 0);
   }
+
   if (enabled && night_blocked_command_reason(native_field<std::uint16_t>(button, 0x288)))
     enabled = 0;
   return reinterpret_cast<std::uintptr_t (*)(void *, int)>(city_command_enabled_hook.original)(button, enabled);
@@ -171,10 +189,12 @@ std::uintptr_t native_city_commands(void *menu, void *city, std::uintptr_t facil
   const auto *site = menu ? city_site(city, number) : nullptr;
   if (!site || site->menu == 0)
     return result;
+
   for (int slot = 0; slot < 8; ++slot) {
     void *button = native_field<void *>(menu, 0x1A0 + slot * sizeof(void *));
     if (!button)
       continue;
+
     if (slot == 0 && site->menu != 3) {
       const bool operate = site->menu == 4 || site->menu == 5;
       claim_facility_button(button, construction_button_id, operate ? L"운용" : L"건설",
@@ -182,8 +202,10 @@ std::uintptr_t native_city_commands(void *menu, void *city, std::uintptr_t facil
       construction_buttons[button] = static_cast<std::uint32_t>(work_city_number(city) << 8 | number);
       continue;
     }
+
     reinterpret_cast<void (*)(void *, bool)>(native_field<std::uintptr_t *>(button, 0)[0x108 / 8])(button, false);
   }
+
   return result;
 }
 
@@ -215,12 +237,14 @@ void dress_city_spare(void *panel, void *city, bool entered = false) {
   if (void *menu = native_field<void *>(panel, 0x1D8))
     reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1609ED0)(menu, city, 4);
   city_spare_dressing = 0;
+
   native_field<std::uint8_t>(panel, 0x294) = 1;
   if (entered) {
     // 「건설」 실행 창이 떠 있는 동안에는 숨긴다: 보이면 판의 아이콘과 명령이 실행 창 위에 겹쳐 남는다.
     show_city_panel(panel, !(construction_running && work_exec_open));
     return;
   }
+
   native_field<std::int32_t>(panel, 0x290) = city_spare_idle;
   // 도시 화면 채우기(0x1611150)가 판마다 하는 대로: 주인 +0x261(0x16111E0 이 세우는 「도시 화면 숨김」)이 0 일 때만
   // 보인다. 무조건 보이면 도시 화면이 숨을 때 남고, 나타날 때 먼저 그려진다.
@@ -238,6 +262,7 @@ void sync_city_spare() {
   void *city = city_of_owner(city_owner);
   if (!panel || !city)
     return;
+
   if (city_site(city, 1)) {
     dress_city_spare(panel, city, city_spare_clicked == panel && city_spare_entered);
     city_spare_panel = panel;
@@ -259,16 +284,19 @@ std::uintptr_t native_city_fill(void *owner, std::uintptr_t b, std::uintptr_t c,
   city_spare_panel = nullptr;
   city_spare_clicked = nullptr;
   city_spare_entered = false;
+
   if (inside)
     if (void *panel = native_field<void *>(owner, 0x210)) {
       city_spare_clicked = panel;
       city_spare_entered = true;
     }
+
   sync_city_spare();
   if (!city_spare_panel) {
     city_spare_clicked = nullptr;
     city_spare_entered = false;
   }
+
   return result;
 }
 
@@ -280,23 +308,28 @@ std::uint8_t native_city_locator(std::uint8_t facility) {
 // 0x16B04B0(무대, 위치점, 좌표 3개, ?, 보정): 판 갱신(돌아올 자리 0x160106E)이 그 판의 화면 자리를 묻는다. 빈 판이면 두
 // 위치점의 가운데를 준다. 다른 판의 답은 기억해 둔다. 다섯째 인자(스택)는 도시·위치점별 보정치를 더할지다: 넘기지 않으면
 // 쓰레기 값이 되어 사당·자택처럼 보정이 있는 아이콘이 마우스를 올릴 때마다 제자리와 보정 없는 자리를 오간다.
-std::uintptr_t native_city_point(void *stage, std::uintptr_t index, float *out, std::uintptr_t d, std::uintptr_t offset) {
+std::uintptr_t native_city_point(void *stage, std::uintptr_t index, float *out, std::uintptr_t d,
+    std::uintptr_t offset) {
   const auto original = reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, float *, std::uintptr_t,
                                                             std::uintptr_t)>(city_point_hook.original);
   const bool update = _ReturnAddress() == reinterpret_cast<void *>(native_ui_module + 0x160106E);
   if (!update)
     return original(stage, index, out, d, offset);
+
   city_stage = stage;
   const bool spare = city_spare_panel && city_updating == city_spare_panel;
   const auto result = original(stage, spare ? city_spare_pair[0] : index, out, d, offset);
   const int at = static_cast<int>(index & 0xFF);
+
   if (!spare) {
     if (out && at < 10) {
       std::copy_n(out, 3, city_points[at]);
       city_point_seen[at] = true;
     }
+
     return result;
   }
+
   const int a = city_spare_pair[0], b = city_spare_pair[1];
   if (out && city_point_seen[a] && city_point_seen[b])
     for (int k = 0; k < 3; ++k)
@@ -310,14 +343,17 @@ bool city_command_blocked(void *callback) {
     return true;
   if (!city_facilities_at_dawn())
     return false;
+
   void *menu = native_field<void *>(callback, 8);
   void *in_game = council_room_in_game();
   void *layout = in_game ? native_field<void *>(in_game, 0xBB8) : nullptr;
+
   for (int i = 0; layout && i < 10; ++i) {
     void *panel = native_field<void *>(layout, 0x210 + i * sizeof(void *));
     if (panel && native_field<void *>(panel, 0x1D8) == menu)
       return !facility_open_after_council(native_field<std::uint8_t>(panel, 0x294));
   }
+
   return false;
 }
 
@@ -329,11 +365,13 @@ std::uintptr_t native_city_decide(void *panel, std::uintptr_t b, std::uintptr_t 
     return 0;
   if (panel && facility_closed_at_dawn(native_field<std::uint8_t>(panel, 0x294)))
     return 0;
+
   if (city_spare_panel) {
     city_spare_clicked = panel == city_spare_panel ? panel : nullptr;
     if (city_spare_clicked)
       city_spare_entered = false;
   }
+
   return reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
       city_decide_hook.original)(panel, b, c, d);
 }
@@ -353,6 +391,7 @@ void shut_city_spare_menu(void *panel) {
   void *icon = native_field<void *>(panel, 0x1E0), *menu = native_field<void *>(panel, 0x1D8);
   if (!icon || !menu || native_field<std::uint32_t>(icon, 0x1C8) == 0)
     return;
+
   reinterpret_cast<void (*)(void *)>(native_field<std::uintptr_t *>(panel, 0)[0x240 / 8])(panel);
   native_field<std::uint8_t>(panel, 0x29C) = 0;
   reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1605C20)(menu);
@@ -365,6 +404,7 @@ void steer_city_spare(void *panel) {
   city_updating = panel;
   if (!city_spare_panel || !city_owner)
     return;
+
   const int focus = city_stage ? native_field<std::int32_t>(city_stage, 0x64) : -1;
   void *real = native_field<void *>(city_owner, 0x210 + (3 - 1) * sizeof(void *)); // 농촌 판
   if (city_spare_clicked && real) {
@@ -379,6 +419,7 @@ void steer_city_spare(void *panel) {
       city_spare_entered = false;
     }
   }
+
   if (panel == city_spare_panel && !city_spare_clicked) {
     native_field<std::int32_t>(panel, 0x290) = city_spare_idle;
     if (focus == -1)
@@ -391,19 +432,23 @@ void refresh_city_site(void *layout) {
   static std::unordered_map<void *, unsigned> seen;
   if (native_field<std::uintptr_t>(layout, 0) != native_ui_module + 0x25E5250)
     return;
+
   auto &generation = seen[layout];
   if (generation == city_site_generation)
     return;
+
   generation = city_site_generation;
   if (city_owner && layout == native_field<void *>(city_owner, 0x210)) {
     sync_city_spare();
     return;
   }
+
   const auto facility = native_field<std::uint8_t>(layout, 0x294);
   void *city = native_field<void *>(layout, 0x280);
   void *icon = native_field<void *>(layout, 0x1E0);
   if (facility < 2 || facility > 10 || !city || !icon)
     return;
+
   reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1603870)(icon, city, facility);
   ++facility_command_generation; // 명령 목록도 다시(rebuild_facility_commands)
 }
@@ -411,6 +456,7 @@ void refresh_city_site(void *layout) {
 void refresh_night_facility(void *panel) {
   if (native_field<std::uintptr_t>(panel, 0) != native_ui_module + 0x25E5250)
     return;
+
   const int facility = native_field<std::uint8_t>(panel, 0x294);
   {
     static std::unordered_map<void *, bool> dimmed_at_dawn, shown_at_dawn; // 아이콘 → 새벽이라 막아 둠·흐리게 그림
@@ -419,12 +465,14 @@ void refresh_night_facility(void *panel) {
     if (closed_at_dawn || night_council_blocks_facilities())
       if (void *menu = native_field<void *>(panel, 0x1D8); menu && (native_field<std::uint32_t>(menu, 0x40) & 1))
         hide_city_command_menu(menu);
+
     const bool closed = icon && facility != farm_facility && closed_at_dawn;
     if (icon && facility != farm_facility && shown_at_dawn[icon] != closed) {
       shown_at_dawn[icon] = closed; // 농촌처럼 흐린 그림으로 다시 꾸민다(dress_city_icon)
       if (void *city = native_field<void *>(panel, 0x280))
         reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1603870)(icon, city, facility);
     }
+
     if (closed && (native_field<std::uint32_t>(icon, 0x40) & 4)) {
       set_facility_input(icon, false);
       dimmed_at_dawn[icon] = true;
@@ -432,6 +480,7 @@ void refresh_night_facility(void *panel) {
       set_facility_input(icon, true);
     }
   }
+
   if (facility == gate_facility) {
     static bool previous_night = false;
     const bool night = city_facilities_at_night();
@@ -443,14 +492,17 @@ void refresh_night_facility(void *panel) {
     void *icon = native_field<void *>(panel, 0x1E0);
     if (!icon)
       return;
+
     static void *dimmed_farm = nullptr;
     const bool night = city_facilities_at_night();
     static bool displayed_night = false;
     if (night != displayed_night) {
       displayed_night = night;
       if (void *city = native_field<void *>(panel, 0x280))
-        reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1603870)(icon, city, farm_facility);
+        reinterpret_cast<void (*)(void *, void *, std::uint8_t)>(native_ui_module + 0x1603870)(icon, city,
+          farm_facility);
     }
+
     if (night) {
       if (native_field<std::uint32_t>(icon, 0x40) & 4) {
         set_facility_input(icon, false);
@@ -472,18 +524,22 @@ std::optional<std::int64_t> invoke_city_facility_service(Operation operation, st
   case Operation::SetCityFacilityIcon: {
     if (!data || bytes != sizeof(CityFacilityIconData))
       return -1;
+
     const auto &given = *static_cast<const CityFacilityIconData *>(data);
     if (!given.key || city_facility_icons.contains(given.key))
       return given.key ? 1 : -1;
+
     CityFacilityIcon icon;
     for (int piece = 0; piece < 8; ++piece) {
       const auto *bytes_of = static_cast<const std::byte *>(given.pieces[piece]);
       if (bytes_of && given.sizes[piece])
         icon.pieces[piece].assign(bytes_of, bytes_of + given.sizes[piece]);
     }
+
     city_facility_icons.emplace(given.key, std::move(icon));
     return 1;
   }
+
   case Operation::SetCityFacilitySite: {
     const auto key = static_cast<std::uint32_t>(target);
     if (!bytes) {
@@ -494,9 +550,11 @@ std::optional<std::int64_t> invoke_city_facility_service(Operation operation, st
       ++city_site_generation;
       return 1;
     }
+
     if (!data || bytes != sizeof(CityFacilitySiteData) || (key & 0xFF) < 1 ||
         (key & 0xFF) > (key >> 8 ? 10 : city_inn_facility))
       return -1;
+
     const auto &given = *static_cast<const CityFacilitySiteData *>(data);
     CityFacilitySite site{given.icon ? given.icon : "", given.menu, given.reason ? given.reason : L""};
     auto &slot = city_facility_sites[key];
@@ -504,22 +562,28 @@ std::optional<std::int64_t> invoke_city_facility_service(Operation operation, st
       slot = std::move(site);
       ++city_site_generation;
     }
+
     return 1;
   }
+
   case Operation::SetConstructionRun: {
     if (!bytes) {
       construction_answered = false;
       return 1;
     }
+
     if (!data || bytes != sizeof(WorkResearchCommand))
       return -1;
+
     const auto &command = *static_cast<const WorkResearchCommand *>(data);
     if (!command.label || (command.picture_bytes && !command.picture))
       return -1;
+
     construction_values = read_work_command(command);
     construction_answered = true;
     return 1;
   }
+
   default:
     return std::nullopt;
   }
@@ -530,6 +594,7 @@ std::uint8_t construction_menu(void *button) {
   const auto found = construction_buttons.find(button);
   if (found == construction_buttons.end())
     return 0;
+
   const auto site = city_facility_sites.find(found->second);
   return site == city_facility_sites.end() ? 0 : site->second.menu;
 }
@@ -538,6 +603,7 @@ const wchar_t *construction_reason(void *button) {
   const auto found = construction_buttons.find(button);
   if (found == construction_buttons.end())
     return nullptr;
+
   const auto site = city_facility_sites.find(found->second);
   return site == city_facility_sites.end() ? nullptr : site->second.reason.c_str();
 }
@@ -552,15 +618,18 @@ void launch_construction_run(void *callback, void **argument, void (*original)(v
   const auto found = construction_buttons.find(button);
   if (!button || found == construction_buttons.end() || work_research_launch)
     return;
+
   construction_answered = false;
   dispatch_mod_event(Event::WorkResearchRequested,
                      16 | static_cast<int>((found->second & 0xFF) << 8) | static_cast<int>((found->second >> 8) << 16));
   if (!construction_answered)
     return;
+
   research_saved = current_work_command();
   apply_work_command(construction_values);
   construction_running = true;
   work_research_launch = true;
+
   auto &id = native_field<std::uint16_t>(button, 0x288);
   auto &flags = native_field<std::uint32_t>(button, 0x40);
   const auto saved_flags = flags;
@@ -579,13 +648,16 @@ std::uintptr_t native_city_run_enter(void *state, std::uintptr_t b, std::uintptr
       city_run_enter_hook.original);
   auto *context = construction_running && state ? native_field<std::uint32_t *>(state, 0x18) : nullptr;
   const std::uint32_t scene = context ? *context : 0;
+
   // 농촌 밖에서는 늘 개간 실행을 빌린다: 실행 창이 진척을 세는 정치를 강조하고(둔영 치안 실행은 무력),
   // 주점·궁성처럼 실행이 없는 장면도 같은 길로 간다.
   if (!context || scene == static_cast<std::uint32_t>(city_spare_scene))
     return original(state, b, c, d);
+
   *context = city_spare_scene;
   const auto result = original(state, b, c, d);
   *context = scene;
+
   // 창 +0x388 은 진입 안(0x15F8F90)에서 실행 종류를 정할 때와, 실행 단계(0x1840B26)가 돌아갈 장면으로 옮겨 적을 때만
   // 읽힌다. 종류가 정해졌으니 원래 장면으로 되돌려 실행 뒤 주점·궁성으로 돌아가게 한다.
   if (void *window = native_field<void *>(state, 0x20))
@@ -601,6 +673,7 @@ struct CityPadLink {
   std::uint32_t direction;
   std::uint8_t wrap;
 };
+
 static_assert(sizeof(CityPadLink) == 0x18);
 
 std::uintptr_t native_city_pad_links(void *layout, std::uintptr_t b, std::uintptr_t c, std::uintptr_t d) {
@@ -610,15 +683,19 @@ std::uintptr_t native_city_pad_links(void *layout, std::uintptr_t b, std::uintpt
   void *city = city_of_owner(owner);
   if (!city || !city_site(city, 1))
     return result;
+
   const auto icon = [&](int facility) -> void * {
     void *panel = native_field<void *>(owner, 0x210 + (facility - 1) * sizeof(void *));
     return panel ? native_field<void *>(panel, 0x1E0) : nullptr;
   };
+
   void *spare = icon(1), *palace = icon(2), *farm = icon(3), *market = icon(4);
   if (!spare || !palace || !farm)
     return result;
+
   auto *&begin = native_field<CityPadLink *>(layout, 0x1A8);
   auto *&end = native_field<CityPadLink *>(layout, 0x1B0);
+
   const auto set = [&](void *from, std::uint32_t direction, void *to) {
     for (auto *link = begin; link != end; ++link)
       if (link->from == from && link->direction == direction) {
@@ -626,6 +703,7 @@ std::uintptr_t native_city_pad_links(void *layout, std::uintptr_t b, std::uintpt
         link->wrap = 0;
         return;
       }
+
     CityPadLink link{from, to, direction, 0};
     if (end != native_field<CityPadLink *>(layout, 0x1B8))
       *end++ = link;
@@ -633,6 +711,7 @@ std::uintptr_t native_city_pad_links(void *layout, std::uintptr_t b, std::uintpt
       reinterpret_cast<void (*)(void *, CityPadLink *, const CityPadLink *)>(native_ui_module + 0x347A0)(
           &begin, end, &link);
   };
+
   // 궁성에서 농촌 쪽으로 가는 방향: 표에 있으면 그대로, 없으면 왼쪽.
   std::uint32_t toward_farm = 3;
   for (auto *link = begin; link != end; ++link)
@@ -645,6 +724,7 @@ std::uintptr_t native_city_pad_links(void *layout, std::uintptr_t b, std::uintpt
   set(spare, toward_palace, palace);
   if (market)
     set(spare, 2, market);
+
   return result;
 }
 
@@ -653,12 +733,14 @@ std::uintptr_t native_city_pad_links(void *layout, std::uintptr_t b, std::uintpt
 // 패드가 닿지 않는다. 빈 판에 들어가 있는 동안만 주인의 판 자리에서 빈 판과 농촌 판을 바꿔 보인다.
 struct CitySpareAsFarm {
   void **slots = nullptr;
+
   explicit CitySpareAsFarm(void *owner) {
     if (owner && owner == city_owner && city_spare_panel && city_spare_clicked) {
       slots = &native_field<void *>(owner, 0x210);
       std::swap(slots[0], slots[2]);
     }
   }
+
   ~CitySpareAsFarm() {
     if (slots)
       std::swap(slots[0], slots[2]);
@@ -688,6 +770,7 @@ std::uintptr_t native_city_pad_activate(void *layout, std::uintptr_t b, std::uin
   return reinterpret_cast<std::uintptr_t (*)(void *, std::uintptr_t, std::uintptr_t, std::uintptr_t)>(
       city_pad_activate_hook.original)(layout, b, c, d);
 }
+
 void install_city_facility_sites(std::uintptr_t module) {
   const std::pair<std::uintptr_t, std::pair<void *, ui_detail::Hook *>> bindings[]{
       {0x160B260, {reinterpret_cast<void *>(&native_city_command_enabled), &city_command_enabled_hook}},
@@ -703,6 +786,7 @@ void install_city_facility_sites(std::uintptr_t module) {
       {0x1611390, {reinterpret_cast<void *>(&native_city_select), &city_select_hook}},
       {0x1EDEDD0, {reinterpret_cast<void *>(&native_city_pad_activate), &city_pad_activate_hook}},
       {0x15FF210, {reinterpret_cast<void *>(&native_city_decide), &city_decide_hook}}};
+
   for (const auto &[rva, binding] : bindings)
     if (const auto hook = ui_detail::create_hook(reinterpret_cast<void *>(module + rva), binding.first)) {
       *binding.second = *hook;

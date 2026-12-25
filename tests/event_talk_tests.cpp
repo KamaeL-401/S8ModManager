@@ -20,20 +20,24 @@ namespace {
   namespace scripting = s8::scripting;
   using namespace scripting;
   enum class NativeDialogStyle { Message };
+
   struct Frame {
     void *dialog = nullptr;
     std::function<void(bool)> after_close;
   };
+
   struct {
     std::vector<Frame> frames;
     bool text_input_open = false;
     Frame &frame() { return frames.back(); }
   } native_ui_session;
+
   struct {
     bool ready = true;
     std::uint64_t epoch = 10;
     std::uint16_t protagonist_id = 656;
   } game_publication;
+
   Event script_callback_event = Event::ChronicleEventRun;
   std::mutex native_ui_mutex;
   std::atomic<bool> native_ui_active{true};
@@ -44,11 +48,13 @@ namespace {
     shown.emplace_back(spec.title, spec.rows->text);
     native_ui_session.frames.emplace_back();
   }
+
   std::optional<std::int64_t> invoke_world_service(Operation operation, std::uint64_t target, std::int64_t epoch,
                                                    void *data, std::uint32_t bytes) {
     check(operation == Operation::ReadOfficerName && epoch == 10 && bytes >= 10);
     const auto *name = target == 656 ? L"장비" : L"문관";
     wcscpy_s(static_cast<wchar_t *>(data), bytes / sizeof(wchar_t), name);
+
     return 2;
   }
 #include "../src/scripting/event_talk_services.inl"

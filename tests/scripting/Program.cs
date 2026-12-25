@@ -29,19 +29,24 @@ unsafe class Program
         record[0x2E] = 1;
         return record;
     }
+
     static readonly byte[] jewelBitmap = new byte[34];
     static readonly ulong[] jewelMask = new ulong[8];
     static readonly List<(ushort RawId, bool Open, ulong Mask)> jewelCommands = [];
+
     static int[] selectedJewels = [];
     static bool windowDirty;
     static (byte Present, int Voice, string? Name)? publishedTraits;
+
     static ushort liveVoice = 99;
     static (int Owner, string[] Labels, byte[] RowTabs)? dialogTabs;
     static (int Owner, int Action, int Resource, int Palette)? rowBadge;
+
     static int councilUiRequests;
     static bool councilUiAuthority = true;
     static bool councilUiComplete;
     static readonly List<ushort> councilSpeakers = [];
+
     static readonly List<(int Row, int Resource)> councilSprites = [];
     static int privilegedUiRequests;
     static int councilUiClosures;
@@ -61,6 +66,7 @@ unsafe class Program
         {
             if (managedDispatch == null)
                 return dispatch(p, (int)kind, owner, value);
+
             int result = managedDispatch(p, managedHandle, (int)kind, owner, value);
             if (otherHandle >= 0)
                 managedDispatch(p, otherHandle, (int)kind, owner, value);
@@ -75,43 +81,52 @@ unsafe class Program
             TitleAffinityChecks.Run(affinityOutput);
             return 0;
         }
+
         if (args is ["--settings-refresh", var mode])
             return SettingsRefreshChecks.Run(mode == "before");
         if (args is ["--dispatch"])
             return DispatchChecks.Run();
+
         if (args is ["--world-save"])
         {
             Console.WriteLine($"저장 자료 시험 통과 {WorldSaveChecks.Run()}건");
             return 0;
         }
+
         if (args is ["--officer-before"])
         {
             EntityDataChecks.Run(measurePrevious: true);
             return 0;
         }
+
         if (args is ["--ai-options"])
         {
             Console.WriteLine($"설정 검사 {OptionsChecks.Run()}건");
             return 0;
         }
+
         if (args is ["--council-memory"])
         {
             Console.WriteLine($"연구 검사 {SchemeResearchChecks.Run()}건");
             Console.WriteLine($"위명과 사병 검사 {TitleBattleTraitChecks.Run()}건");
             return 0;
         }
+
         if (args is ["--background"])
         {
             Console.WriteLine($"루아 및 배경 시험 통과 {LuaChecks.Run()}건");
             return 0;
         }
+
         if (args is ["--entities"])
         {
             Console.WriteLine($"개체 시험 통과 {EntityDataChecks.Run()}건");
             return 0;
         }
+
         if (args is ["--title-textures", var textureDirectory])
             return TitleTextureChecks.Run(Path.GetFullPath(textureDirectory));
+
         if (args is ["--spouse-stories", var directory])
         {
             var context = new ModContext("", directory);
@@ -119,6 +134,7 @@ unsafe class Program
             var method = typeof(S8.Titles.TitleMod).GetMethod("LoadSpouseStories",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             byte[]? first = null;
+
             long total = 0;
             for (int i = 0; i <= 20; i++)
             {
@@ -131,25 +147,30 @@ unsafe class Program
                 if (i == 0) Console.WriteLine($"첫 불러오기 {bytes}바이트");
                 else total += bytes;
                 if (!ReferenceEquals(stories, load())) throw new InvalidOperationException("각본 재사용 실패");
+
                 var data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(stories);
                 first ??= data;
                 if (!first.AsSpan().SequenceEqual(data)) throw new InvalidDataException("각본 내용 변경");
             }
+
             Console.WriteLine($"새 모드 20회 평균 {total / 20}바이트");
             Console.WriteLine(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(first!)));
             return 0;
         }
+
         if (args is ["--spouse-residence"])
         {
             Console.WriteLine($"Spouse residence checks passed: {SpouseResidenceChecks.Run()}");
             return 0;
         }
+
         checks += SpouseResidenceChecks.Run();
         if (args is ["--techniques"])
         {
             Console.WriteLine($"Technique checks passed: {TechniqueChecks.Run()}");
             return 0;
         }
+
         if (args.Length == 1 && args[0] == "--battle-group-story")
         {
             Console.WriteLine($"Battle group story checks passed: {FoundingEventChecks.Run()}");
@@ -192,11 +213,13 @@ unsafe class Program
         checks += OptionsChecks.Run();
         checks += TraitConfigurationChecks.Run();
         checks += WorldSaveChecks.Run();
+
         string output = Path.GetFullPath(args[0]);
         checks += LuaChecks.Run();
         nint dll = NativeLibrary.Load(Path.Combine(output, "xinput1_4.dll"));
 
-        dispatch = (delegate* unmanaged[Cdecl]<NativeApi*, int, int, int, int> )NativeLibrary.GetExport(dll, "S8ScriptDispatch");
+        dispatch = (delegate* unmanaged[Cdecl]<NativeApi*, int, int, int, int> )NativeLibrary.GetExport(dll,
+            "S8ScriptDispatch");
         api = new NativeApi
         {
             Version = NativeContract.Version,
@@ -209,31 +232,39 @@ unsafe class Program
                 Capabilities = NativeCapability.Ui | NativeCapability.GameData | NativeCapability.Memory
             }
         };
+
         Check(sizeof(NativeApi) == 32, "ABI v10 layout");
         Check(dispatch(null, 0, 0, 0) == (int)ConnectionStatus.InvalidApi, "Null API rejected");
         api.Version = 1;
         Check(Send(ScriptEvent.Open) == (int)ConnectionStatus.ApiVersionMismatch, "Old ABI rejected");
         api.Version = NativeContract.Version;
         Check(Send(ScriptEvent.Open) == (int)ConnectionStatus.UnsupportedGameBuild, "Non-game executable rejected");
+
         string host = Path.GetDirectoryName(typeof(S8.Scripting.Host.Entry).Assembly.Location)!;
         string game = Path.GetDirectoryName(host)!;
         string generated = Path.GetFullPath(Path.Combine("tests", "scripting", "bin")) + Path.DirectorySeparatorChar;
 
         if (!game.StartsWith(generated, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Run this test from the repository with its default generated output directory.");
+            throw new InvalidOperationException(
+                "Run this test from the repository with its default generated output directory.");
 
         string builtMod = Path.Combine(output, "scripts", "mods", "s8.editors");
         string mod = Path.Combine(host, "mods", "s8.editors");
         Directory.CreateDirectory(Path.Combine(mod, "assets"));
-        foreach (string file in new[] { "S8.GameScripts.dll", "mod.json", Path.Combine("assets", "effect_definitions.json"), Path.Combine("assets", "jewel_definitions.json") })
+        foreach (string file in new[] { "S8.GameScripts.dll", "mod.json",
+            Path.Combine("assets", "effect_definitions.json"), Path.Combine("assets", "jewel_definitions.json") })
             File.Copy(Path.Combine(builtMod, file), Path.Combine(mod, file), true);
-        fixed (char* id = "s8.editors", modPath = mod, gamePath = game, assembly = Path.Combine(mod, "S8.GameScripts.dll"), type = "S8.GameScripts.ModApplication")
+
+        fixed (char* id = "s8.editors", modPath = mod, gamePath = game,
+            assembly = Path.Combine(mod, "S8.GameScripts.dll"), type = "S8.GameScripts.ModApplication")
         {
-            var register = (delegate* unmanaged[Cdecl]<char*, char*, char*, char*, char*, int>)&S8.Scripting.Host.Entry.Register;
+            var register =
+                (delegate* unmanaged[Cdecl]<char*, char*, char*, char*, char*, int>)&S8.Scripting.Host.Entry.Register;
             managedHandle = register(id, modPath, gamePath, assembly, type);
             Check(managedHandle == 0, "JIT mod registered");
             Check(register(id, modPath, gamePath, assembly, type) < 0, "Same mod id is not registered twice");
         }
+
         // The game always runs the manager mod beside the editors, and every mod receives
         // every event; dialogs and actions must stay with the mod that created them.
         string builtManager = Path.Combine(output, "scripts", "mods", "s8.manager");
@@ -241,14 +272,20 @@ unsafe class Program
         Directory.CreateDirectory(manager);
         foreach (string file in new[] { "S8.ManagerMod.dll", "mod.json" })
             File.Copy(Path.Combine(builtManager, file), Path.Combine(manager, file), true);
-        fixed (char* id = "s8.manager", modPath = manager, gamePath = game, assembly = Path.Combine(manager, "S8.ManagerMod.dll"), type = "S8.ManagerMod.ManagerMod")
+
+        fixed (char* id = "s8.manager", modPath = manager, gamePath = game,
+            assembly = Path.Combine(manager, "S8.ManagerMod.dll"), type = "S8.ManagerMod.ManagerMod")
         {
-            var register = (delegate* unmanaged[Cdecl]<char*, char*, char*, char*, char*, int>)&S8.Scripting.Host.Entry.Register;
+            var register =
+                (delegate* unmanaged[Cdecl]<char*, char*, char*, char*, char*, int>)&S8.Scripting.Host.Entry.Register;
             otherHandle = register(id, modPath, gamePath, assembly, type);
             Check(otherHandle == 1, "Manager mod registered beside the editors");
         }
+
         managedDispatch = &S8.Scripting.Host.Entry.Dispatch;
-        File.WriteAllText(Path.Combine(game, "S8RPK_traits_default.json"), """{"version":2,"traits":[{"id":1,"index":0,"effects":[{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}],"customNames":{}}""");
+        File.WriteAllText(Path.Combine(game, "S8RPK_traits_default.json"),
+            """{"version":2,"traits":[{"id":1,"index":0,"effects":[{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0},{"type":0,"value":0,"param":0}]}],"customNames":{}}""");
+
         // Generated test directory only. Do not share this path with a game install.
         string config = Path.Combine(mod, "san8r_traits_config.json");
         string forcedFile = Path.Combine(mod, "S8.Editors.jewels.json");
@@ -264,7 +301,8 @@ unsafe class Program
         Check(Send(ScriptEvent.Open) == (int)ConnectionStatus.CodeMismatch, "C# rejects failed connection");
         api.Connection.Status = ConnectionStatus.Ready;
         api.Connection.Capabilities = NativeCapability.Ui;
-        Check(Send(ScriptEvent.Open) == (int)ConnectionStatus.MissingCapability, "Unavailable service rejected when first used");
+        Check(Send(ScriptEvent.Open) == (int)ConnectionStatus.MissingCapability,
+            "Unavailable service rejected when first used");
         api.Connection.Capabilities = NativeCapability.Ui | NativeCapability.GameData | NativeCapability.Memory;
         Check(Send(ScriptEvent.Open) == 0, "Manifest loads a mod");
         Check(!actions.ContainsKey("평정실 진입") && !actions.ContainsKey("월간 상신"),
@@ -272,13 +310,16 @@ unsafe class Program
         Check(Send(ScriptEvent.Configure) == 0 && !actions.ContainsKey("평정실 진입"),
             "Configure registers no council commands without the council mod");
         Check(Send(ScriptEvent.MenuClick, 0, actions["기재 편집"]) == 0, "Registered menu opens the trait editor");
+
         // An AOT mod carries its own copy of the SDK, so numbers from an SDK counter repeat across mods.
         Check(actions.Values.All(action => action > HostUiIdBase) && views[^1].Owner > HostUiIdBase,
             "Menu, window and dialog numbers come from the host");
-        Check(views[^1].Kind == DialogKind.List && views[^1].Rows.Select(r => r.Label).SequenceEqual(["기재 생성", "기재 편집", "기재 삭제", "기재 초기화"]),
+        Check(views[^1].Kind == DialogKind.List &&
+            views[^1].Rows.Select(r => r.Label).SequenceEqual(["기재 생성", "기재 편집", "기재 삭제", "기재 초기화"]),
             "Trait editor opens on the create/edit/delete menu");
         Check(Send(ScriptEvent.Select, views[^1].Owner, 1) == 0, "Menu opens the edit list");
         Check(views[^1].Kind == DialogKind.List && views[^1].Rows.Count == 1, "Catalog built from engine data");
+
         int catalog = views[^1].Owner;
 
         Check(Send(ScriptEvent.Select, catalog, 0) == 0, "Selection dispatch");
@@ -295,6 +336,7 @@ unsafe class Program
               "Grade row drawn as the game's trait badge");
         Check(Send(ScriptEvent.TabChanged, detail.Owner, 1) == 0, "Tab change reaches the dialog");
         Check(Send(ScriptEvent.Click, detail.Owner, 2) == 0, "Effect editor dispatch");
+
         int effects = views[^1].Owner;
 
         Check(Send(ScriptEvent.Select, effects, 102) == 0, "Effect selection");
@@ -308,6 +350,7 @@ unsafe class Program
         Check(Send(ScriptEvent.Resume, detail.Owner) == 0, "Refresh through generic SetRow");
         Check(detail.Rows.Single(r => r.Action == 2).Text == "(없음)", "Canceled effect restored by C#");
         Check(Send(ScriptEvent.Click, detail.Owner, 9) == 0, "Voice list composed");
+
         int voices = views[^1].Owner;
 
         Check(Send(ScriptEvent.Closing, voices, 3) == 0, "Voice callback");
@@ -330,7 +373,8 @@ unsafe class Program
             Check(saved.RootElement.GetProperty("customNames").GetProperty("0").GetProperty("voice").GetUInt16() == 3,
                 "Voice is persisted for native application");
         Check(BitConverter.ToUInt16(memory, 0x30) == 0, "Managed editor does not write voice directly");
-        Check(publishedTraits is { } published && published.Present == 1 && published.Voice == 3 && published.Name == "대덕",
+        Check(publishedTraits is { } published && published.Present == 1 && published.Voice == 3 &&
+            published.Name == "대덕",
             "Saved trait is published to the native trait runtime");
         liveVoice = 0;
         Check(Send(ScriptEvent.Select, catalog, 0) == 0 &&
@@ -341,22 +385,27 @@ unsafe class Program
         detail = views[^1];
         Check(Send(ScriptEvent.Click, detail.Owner, 9) == 0 &&
               Send(ScriptEvent.Closing, views[^1].Owner, 0) == 0 &&
-              Send(ScriptEvent.Closing, detail.Owner, 0) == 0 && publishedTraits?.Voice == 0, "Explicit mute published");
+              Send(ScriptEvent.Closing, detail.Owner, 0) == 0 && publishedTraits?.Voice == 0,
+              "Explicit mute published");
         liveVoice = 99;
         Check(Send(ScriptEvent.Select, catalog, 0) == 0 &&
               views[^1].Rows.Single(r => r.Action == 9).Text == "0 — 없음", "Explicit mute overrides live voice");
         Check(Send(ScriptEvent.Closing, views[^1].Owner, -1) == 0, "Close muted record");
         CheckScriptEffectParameter(catalog, mod);
+
         int menu = views.Last(v => v.Rows.Any(r => r.Label == "기재 삭제")).Owner;
-        Check(Send(ScriptEvent.Select, menu, 3) == 0 && views[^1].Kind == DialogKind.MultiSelect, "Reset list is a multi-select");
+        Check(Send(ScriptEvent.Select, menu, 3) == 0 && views[^1].Kind == DialogKind.MultiSelect,
+            "Reset list is a multi-select");
         selectedJewels = [0];
         Check(Send(ScriptEvent.Closing, views[^1].Owner, 0) == 0, "Reset confirmed");
         using (var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(config)))
-            Check(saved.RootElement.GetProperty("traits").EnumerateArray().All(t => t.GetProperty("id").GetInt32() != 1) &&
+            Check(saved.RootElement.GetProperty("traits").EnumerateArray()
+                .All(t => t.GetProperty("id").GetInt32() != 1) &&
                   !saved.RootElement.GetProperty("customNames").TryGetProperty("0", out _),
                 "Resetting removes the trait from the configuration file");
         Check(Send(ScriptEvent.Closed) == 0, "Final cleanup");
         Check(Send(ScriptEvent.WindowClick, 42, actions["보주"]) == 0, "Managed jewel window opens");
+
         int tree = views[^1].Owner;
         Check(views[^1].Kind == DialogKind.GemTree, "Game tree resource requested");
         Check(Send(ScriptEvent.TreeClick, tree, 2) == 0 && windowDirty && jewelCommands.Count == 0,
@@ -404,6 +453,7 @@ unsafe class Program
                         next.Message("Second", "After native cleanup", (_, _) => ++continuations);
                     })));
                 choiceWorld.Events.Signal("choice-test");
+
                 int firstOwner = views[^1].Owner;
                 int countBeforeClose = views.Count;
                 choiceWorld.Events.DispatchUi(ScriptEvent.Closing, firstOwner, 0);
@@ -471,12 +521,14 @@ unsafe class Program
                 ((byte*)data)[10] = 1;
                 ((byte*)data)[11] = 1 | 2 | 4 | 8;
                 return 0;
+
             case 40:
                 new Span<byte>(data, (int)bytes).Clear();
                 *(uint*)((byte*)data + 8) = 1;
                 *(uint*)((byte*)data + 16) = 3;
                 *(uint*)((byte*)data + 20) = 500;
                 return 0;
+
             case 42:
                 *(ulong*)((byte*)data + 8) = (ulong)++councilUiRequests;
                 return 1;
@@ -507,12 +559,14 @@ unsafe class Program
             case 54: // ApplyUiSprite.
                 if (data == null || bytes != 36)
                     return -1;
+
                 int resource = new string((char*)data) switch
                 {
                     "000_btn_command_0" => 0x61,
                     "000_btn_command_3" => 0x66,
                     _ => 0
                 };
+
                 if (operation == 52)
                     return resource != 0 && argument == resource ? 0 : -1;
                 if (operation == 53)
@@ -520,8 +574,10 @@ unsafe class Program
                 if (resource == 0 || (uint)argument != (resource == 0x61 ? 3u : 11u) ||
                     (argument >> 32) is < 0 or > 4)
                     return -1;
+
                 councilSprites.Add(((int)(argument >> 32), resource));
                 return 0;
+
             case 58: // SetFormButtonLabel.
                 int* label = (int*)data;
                 return bytes == 12 && label[0] == 328 + argument * 178 && label[1] == 976 &&
@@ -538,6 +594,7 @@ unsafe class Program
             case 51: // OpenCouncilRoom.
                 if (councilRoomOpen || argument != 1 || data != null || bytes != 0)
                     return -1;
+
                 councilRoomOpen = true;
                 return 0;
             case 32: // ShowOfficerDialogue.
@@ -548,8 +605,10 @@ unsafe class Program
                     *(ushort*)((byte*)data + 18) != 999 || *(ushort*)((byte*)data + 20) != 999 ||
                     *(ushort*)((byte*)data + 22) != 999 || councilSpeakers.Count != 2)
                     return -1;
+
                 *(ulong*)((byte*)data + 8) = (ulong)++privilegedUiRequests;
                 return 1;
+
             case 44: // ReadWorldSaveData: no state in this UI fixture.
             case 45: // StageWorldSaveData.
                 return 0;
@@ -571,9 +630,11 @@ unsafe class Program
                 var spec = *(Spec*)data;
                 var view = new View(spec.Owner, spec.Kind, []);
                 for (int i = 0; i < spec.Count; ++i)
-                    view.Rows.Add(new(spec.Rows[i].Action, new string (spec.Rows[i].Label), new string (spec.Rows[i].Text)));
+                    view.Rows.Add(new(spec.Rows[i].Action, new string (spec.Rows[i].Label),
+                        new string (spec.Rows[i].Text)));
                 views.Add(view);
                 return 0;
+
             case 1:
                 return 0;
             case 2:
@@ -582,18 +643,21 @@ unsafe class Program
                 int index = existing.Rows.FindIndex(r => r.Action == row.Action);
                 existing.Rows[index] = new(row.Action, new string (row.Label), new string (row.Text));
                 return 0;
+
             case 3:
             case 4:
                 return 0;
             case 6:
                 if (target != 1)
                     return 0;
+
                 new Span<byte>(data, (int)bytes).Clear();
                 *(ulong*)data = 0x10000;
                 *((ulong*)data + 1) = 1;
                 *((ushort*)((byte*)data + 16)) = 1;
                 *((ushort*)((byte*)data + 18)) = liveVoice;
                 return 1;
+
             case 7:
             case 8:
                 string text = operation == 7 ? "대덕" : "설명";
@@ -624,6 +688,7 @@ unsafe class Program
                 ((byte*)data)[106] = 1;
                 ((byte*)data)[107] = 1;
                 return 0;
+
             case 17: // SubmitGameCommand
                 for (int offset = 0; offset < bytes; offset += 80)
                 {
@@ -632,6 +697,7 @@ unsafe class Program
                     bool opened = command[74] != 0;
                     new ReadOnlySpan<ulong>(command + 8, 8).CopyTo(jewelMask);
                     jewelCommands.Add((raw, opened, jewelMask[0]));
+
                     if (raw != 0)
                     {
                         byte bit = (byte)(1 << (raw & 7));
@@ -641,7 +707,9 @@ unsafe class Program
                             jewelBitmap[raw >> 3] &= (byte)~bit;
                     }
                 }
+
                 return 0;
+
             case 18: // SetWindowDirty
                 windowDirty = argument != 0;
                 return 0;
@@ -653,26 +721,33 @@ unsafe class Program
             case 62: // SetTraitCatalog: record 0 is trait ID 1.
                 if (bytes != 254 * 72)
                     return -1;
+
                 char* name = *(char**)data;
-                publishedTraits = (((byte*)data)[52], *(int*)((byte*)data + 68), name == null ? null : new string(name));
+                publishedTraits =
+                    (((byte*)data)[52], *(int*)((byte*)data + 68), name == null ? null : new string(name));
                 return 0;
+
             case 63: // SetDialogTabs: labels, count, reserved, row tab per action.
                 if (bytes != 80)
                     return -1;
+
                 int tabCount = *(int*)((byte*)data + 8);
                 char** tabLabels = *(char***)data;
                 dialogTabs = ((int)target,
                     Enumerable.Range(0, tabCount).Select(i => new string(tabLabels[i])).ToArray(),
                     new Span<byte>((byte*)data + 16, 64).ToArray());
                 return 0;
+
             case 61: // SetJewelForceMask: eight words.
                 if (bytes != 64)
                     return -1;
+
                 new ReadOnlySpan<ulong>(data, 8).CopyTo(jewelMask);
                 return 0;
             case 64: // SetRowBadge: resource, width, height, palette.
                 if (bytes != 16)
                     return -1;
+
                 rowBadge = ((int)target, (int)argument, ((int*)data)[0], ((int*)data)[3]);
                 return 0;
             case 65: // SetOptionsTab: the manager mod's tab.
@@ -717,6 +792,7 @@ unsafe class Program
         const string id = "test.parameter";
         var owner = new object();
         EffectCatalog.Define(owner, new(id, "조건 효과", "전의 {param} 이상일 때 보정 {value}"));
+
         try
         {
             (View Detail, View List, View Form) Open()
@@ -726,6 +802,7 @@ unsafe class Program
                 Send(ScriptEvent.Click, detail.Owner, 2);
                 var list = views[^1];
                 Send(ScriptEvent.Select, list.Owner, list.Rows.Single(row => row.Label == "조건 효과").Action);
+
                 return (detail, list, views[^1]);
             }
 
@@ -747,6 +824,7 @@ unsafe class Program
             Send(ScriptEvent.NumberInput, edit.Form.Owner, 0);
             Check(edit.Form.Rows[0].Text.Contains("전의 0 이상일 때 보정 12"), "Preview updates both Lua fields");
             Close(edit, true);
+
             string path = Path.Combine(mod, "san8r_script_traits.json");
             using (var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)))
                 Check(saved.RootElement.GetProperty("traits").GetProperty("1")[0].GetProperty("param").GetInt32() == 0,
@@ -761,6 +839,7 @@ unsafe class Program
             Send(ScriptEvent.Click, edit.Form.Owner, 2);
             Close(edit, true);
             using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+
             var slot = file.RootElement.GetProperty("traits").GetProperty("1")[0];
             Check(slot.GetProperty("id").GetString() == id && slot.GetProperty("value").GetInt32() == 12 &&
                   !slot.TryGetProperty("param", out _), "Reset saves an absent parameter and keeps the effect value");

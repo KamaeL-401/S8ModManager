@@ -19,6 +19,7 @@ public sealed class ManagerMod : ScriptMod
     private ModCatalog catalog = null!;
     private string? catalogText;
     private (int Developer, bool Update, bool Cheat)? registeredOptions;
+
     private const int DeveloperRow = 0x7000;
     private const int UpdateRow = 0x7001;
     private const int CheatLinkRow = 0x7002;
@@ -81,16 +82,19 @@ public sealed class ManagerMod : ScriptMod
             DeveloperMode.SetLevel(Context.GameDirectory, choice);
             return;
         }
+
         if (action == UpdateRow)
         {
             UpdateCheck.Set(Context.GameDirectory, choice == 1);
             return;
         }
+
         if (action == CheatLinkRow)
         {
             CheatLink.Set(Context.GameDirectory, choice == 1);
             return;
         }
+
         var mod = catalog.Mods[action];
         if (mod.Id != SelfId && mod.Runtime != ExternalRuntime)
             ModCatalog.SetEnabled(mod.Id, choice == 1);
@@ -113,6 +117,7 @@ public sealed class ManagerMod : ScriptMod
                 _ => "불러오기 실패"
             }
         };
+
         if (mod.Author.Length != 0)
             lines.Add("작성자: " + mod.Author);
         if (mod.Reason.Length != 0)
@@ -129,7 +134,8 @@ public sealed class ManagerMod : ScriptMod
             lines.Add("필요 모드: " + string.Join(", ", mod.Dependencies));
         if (mod.Conflicts.Count != 0)
         {
-            var active = mod.Conflicts.Where(id => catalog.Mods.Any(other => other.Id == id && other.State == ModLoadState.Loaded)).ToList();
+            var active = mod.Conflicts.Where(id =>
+                catalog.Mods.Any(other => other.Id == id && other.State == ModLoadState.Loaded)).ToList();
             lines.Add("충돌 모드: " + string.Join(", ", mod.Conflicts) +
                       (active.Count == 0 ? " (현재 충돌 없음)" : $" (적용 중: {string.Join(", ", active)})"));
         }
@@ -140,7 +146,8 @@ public sealed class ManagerMod : ScriptMod
 
         lines.Add("");
         lines.Add(mod.Id == SelfId ? "이 탭을 표시하는 모드라 끌 수 없습니다."
-            : mod.Runtime == ExternalRuntime ? "게임 폴더의 외부 DLL입니다. 게임이 직접 불러오므로 여기서 끌 수 없습니다."
+            : mod.Runtime == ExternalRuntime
+            ? "게임 폴더의 외부 DLL입니다. 게임이 직접 불러오므로 여기서 끌 수 없습니다."
             : mod.Runtime == "native" ? "네이티브 DLL 모드입니다. 켜고 끄면 게임을 다시 켤 때 적용됩니다."
             : mod.Runtime == "data" ? "다른 모드가 쓰는 자료 묶음입니다. 실행되는 코드는 없습니다."
             : "켜고 끄면 바로 적용됩니다.");

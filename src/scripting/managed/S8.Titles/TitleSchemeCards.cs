@@ -61,6 +61,7 @@ public sealed partial class TitleMod
         var cards = schemeCards ??= OpenSchemeCards(deck);
         if (cards is null)
             return;
+
         var view = cards.View;
         // 카드마다 지금 그려져 있는 곳과 크기(미끄러지는 중이면 그 도중)와 밝기를 적어 둔다.
         var before = new Dictionary<int, ((int X, int Y, int Width, int Height) Rect, int Shade)>();
@@ -105,6 +106,7 @@ public sealed partial class TitleMod
         {
             return null; // 다음 마우스 올림에 다시 연다
         }
+
         var cards = new SchemeCardView(view);
         foreach (string name in deck.SelectMany(card => CardShades.Select(shade => card.Art + shade)).Distinct())
             if (textures.Exists(Asset($"scheme-card-{name}.g1t")))
@@ -114,10 +116,12 @@ public sealed partial class TitleMod
             view.Close();
             return null;
         }
+
         int any = cards.Images.Values.First();
         // 만든 순서대로 겹친다.
         cards.Pictures = CardSlots.Select(slot => view.Image(any, slot.X, slot.Y, slot.Width, slot.Height)).ToArray();
         cards.Members = CardSlots.Select(_ => -1).ToArray();
+
         return cards;
     }
 

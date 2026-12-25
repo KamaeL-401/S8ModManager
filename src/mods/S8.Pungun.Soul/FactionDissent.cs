@@ -17,6 +17,7 @@ internal sealed record DissentPlan(DissentAction Action,DissentOutcome Outcome,u
             var departed=c.Followers.Where(id=>id==c.Candidate || bloc.Regard(id)==-3).ToArray();
             return new(action,DissentOutcome.Expelled,departed);
         }
+
         return new(action,action switch
         {
             DissentAction.Defer => DissentOutcome.Unresolved,
@@ -57,6 +58,7 @@ internal sealed partial record MarchLedger
         Func<ushort,int,int> skill)
     {
         if (bloc.Contest is not { Revolt:true } c || !Blocs.Any(b=>ReferenceEquals(b,bloc))) return this;
+
         var book=this with { DiscussionDate=Council };
         if (plan.Outcome==DissentOutcome.Transferred)
             return book.ResolveLeadership(bloc,LeadershipResult.Transfer,seats);
@@ -69,11 +71,13 @@ internal sealed partial record MarchLedger
         var updated=Blocs.ToArray();
         updated[index]=bloc with { Contest=null };
         book=book with { Blocs=updated };
+
         if (plan.Outcome==DissentOutcome.Dismissed)
         {
             int slot=Array.IndexOf(bloc.Board?.Seats ?? [],c.Candidate);
             return slot<0 ? this : book.Appoint(bloc.Leader,slot,0,skill,seats);
         }
+
         if (plan.Outcome==DissentOutcome.Expelled)
         {
             var remaining=bloc.Members.Except(plan.Departed).ToArray();
@@ -90,6 +94,7 @@ internal sealed partial record MarchLedger
                 if (bloc.Board is { } board)
                     for (int i=0;i<4;i++)
                         if (plan.Departed.Contains(board.Seats[i])) vacant[i]=Council;
+
                 updated[index]=updated[index] with
                 {
                     Members=remaining,
@@ -99,9 +104,11 @@ internal sealed partial record MarchLedger
                     Activity=bloc.Activity?.Where(row=>remaining.Contains(row.Officer)).ToArray()
                 };
             }
+
             return (book with { Blocs=updated,ResetAt=reset,
                 Approached=[.. (Approached ?? []).Union(plan.Departed)] }).Measure(seats).PruneAccords();
         }
+
         if (plan.Outcome==DissentOutcome.Reconciled)
         {
             var state=bloc.BoardState(Council);
@@ -109,8 +116,10 @@ internal sealed partial record MarchLedger
             foreach (ushort id in c.Followers)
                 opinions[id]=new(0,Council,opinions.GetValueOrDefault(id)?.Slot ?? 0,BoardCause.Settled);
             updated[index]=updated[index] with { Internal=state with { Opinions=opinions } };
+
             return book.Measure(seats);
         }
+
         // 설전 무승부는 신뢰를 바꾸지 않고 다음 정기평정에서 다시 판단한다.
         return book;
     }
@@ -121,12 +130,15 @@ internal sealed partial class SoulSession
     internal void SettleDissent(MarchBloc bloc,DissentPlan plan,byte? city)
     {
         if (marchHero!=bloc.Leader) return;
+
         var next=Politics.AnswerDissent(bloc,plan,Roster(),OfficeSkill);
         if (ReferenceEquals(next,Politics)) return;
+
         if (city.HasValue && plan.Outcome is DissentOutcome.Transferred or DissentOutcome.Divided &&
             bloc.Demand is MarchDemand.Advance or MarchDemand.Guard)
             next=next with { Blocs=next.Blocs.Select(b=>b.Leader==bloc.Contest!.Candidate
                 ? b with { Focus=city.Value } : b).ToArray() };
+
         SavePolitics(next);
     }
 }

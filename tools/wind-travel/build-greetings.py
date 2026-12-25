@@ -26,6 +26,7 @@ def write_table():
                 raise ValueError(f"Invalid dialogue for officer {officer}")
             if any(len(set(group)) < 2 for group in (introduction, daily, topic)):
                 raise ValueError(f"Missing native speech variants for officer {officer}")
+
             # Group 21:10 has five randomized leads, and shares the familiar leaf
             # between two registers. Keep all five choices without a second RNG roll.
             familiar = ("그러고 보니, ", "문득 생각났네. ", "내 경우는 이렇네. ", "가만 생각해 보니, ", "")
@@ -33,6 +34,7 @@ def write_table():
             replies = [lead + line for leads, line in ((familiar, topic[0]), (polite, topic[1]))
                        for lead in leads]
             entries[officer] = (introduction, daily, replies)
+
     if entries.keys() != set(range(1, 1001)) | set(range(2001, 2050)) | set(range(2068, 2078)):
         raise ValueError("Historical officer IDs differ from the authored roster")
 

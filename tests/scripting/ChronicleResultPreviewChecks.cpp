@@ -18,6 +18,7 @@ namespace {
     ++lookups;
     if (registered != id || text.size() >= capacity)
       return false;
+
     std::copy(text.c_str(), text.c_str() + text.size() + 1, dst);
     return true;
   }
@@ -28,6 +29,7 @@ namespace {
     auto *allocation = new Row(*in->begin);
     *out = {allocation, allocation + 1, allocation + 1};
     ++allocations;
+
     return out;
   }
 
@@ -47,6 +49,7 @@ int main() {
   auto render = [&](int id, const Rows *input, std::uintptr_t caller = 0x17CB690) {
     return show_authored(nullptr, static_cast<std::uint16_t>(id), input, caller, snapshot, copy, show);
   };
+
   Row stock;
   wcscpy_s(stock.text, L"stock");
   Rows existing{&stock, &stock + 1, &stock + 1}, reserved{&stock, &stock, &stock + 1};
@@ -70,16 +73,19 @@ int main() {
   assert(!render(1104, &empty));
   assert(panel[0].text[149] == L'가' && allocations == 2 && releases == 2);
   text = L"사용자 연의전";
+
   for (int id : {940, 943, 1096, 1099}) {
     registered = static_cast<std::uint16_t>(id);
     assert(render(id, &empty) && panel[0].text == text);
   }
+
   assert(allocations == 6 && releases == 6);
   if (chronicle_slots::extra) {
     for (int id : {1168, 1195, 1196, 1199}) {
       registered = static_cast<std::uint16_t>(id);
       assert(render(id, &empty) && panel[0].text == text);
     }
+
     assert(allocations == 10 && releases == 10);
   }
 }

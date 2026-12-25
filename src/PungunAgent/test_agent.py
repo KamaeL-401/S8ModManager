@@ -5,10 +5,12 @@ from pathlib import Path
 exe, game, sample = [Path(arg).resolve() for arg in sys.argv[1:]]
 mod = game / "scripts/mods/s8.pungun"
 
+
 def run(*cmd, data={}, fail=False):
     result = subprocess.run([exe,*cmd,"-"],input=json.dumps(data).encode(),capture_output=True,timeout=45)
     assert bool(result.returncode)==fail, (result.stderr[:500], result.stdout[:200])
     return json.loads(result.stderr if fail else result.stdout)
+
 
 def session(options, test):
     with subprocess.Popen([exe,*options,"mcp"],stdin=subprocess.PIPE,stdout=subprocess.PIPE) as p:
@@ -18,12 +20,16 @@ def session(options, test):
             if notify:return
             r=json.loads(p.stdout.readline())
             assert r["id"]==payload["id"] and "error" not in r,r.get("error")
+
             return r["result"]
+
         def call(name,fail=False,/,**args):
             r=rpc(dict(id="tool",method="tools/call",params=dict(name=name,arguments=args)))
             assert r['isError']==fail,r['content'][0]['text'][:400]
             return r["content"] if fail or name=="story_preview" else json.loads(r['content'][0]['text'])
-        init=rpc(dict(id=0,method="initialize",params=dict(protocolVersion="2025-11-25",capabilities={},clientInfo=dict(name="check",version="1"))))
+
+        init=rpc(dict(id=0,method="initialize",
+            params=dict(protocolVersion="2025-11-25",capabilities={},clientInfo=dict(name="check",version="1"))))
         assert init["protocolVersion"]=="2025-11-25"
         rpc(dict(method="notifications/initialized"),True)
         assert len(rpc(dict(id=2,method="tools/list"))["tools"])==25
@@ -31,6 +37,7 @@ def session(options, test):
         test(call)
         p.stdin.close()
         assert p.wait(timeout=8)==0
+
 
 def readonly(call):
     assert not call('status')['writes']
@@ -45,9 +52,11 @@ def readonly(call):
     spec['book']['Title']='읽기 전용 검증' 
     plan=call('story_write',**spec)
     call('story_write',True,**spec,confirm=plan["token"])
+
     for mode in ['choice','resultB']:
         reply=call('story_preview',book=slot['book'],mode=mode,season='겨울',night=True)
         assert base64.b64decode(reply[1]["data"]).startswith(b"\x89PNG")
+
     call('search',True,save='../savedataPK05KR.bin')
     call('search',True,limit=500)
     call('search',True,path='..')
@@ -55,9 +64,11 @@ def readonly(call):
     found=call('officer_search',query='관우')
     call('officer_write',True,revision=found['revision'],changes=[dict(id='147',field='무력',value='98')],confirm='x')
 
+
 def write(call):
     def change(found,value):
         return dict(revision=found['revision'],changes=[dict(id=found['rows'][0]['id'],value=value)])
+
     found=call('search',query="거리 배율")
     patch=change(found,"1.21")
     call('patch',True,**change(found,"999"))
@@ -112,9 +123,11 @@ def write(call):
     dependent['Enabled']=False
     key="user."+target['book']['Id'].replace("-","")+".0"
     dependent['Stages'][0]['Rules']=[dict(Field="선행 연의전",Test="완료",Key=key)]
+
     def save_second():
         args=dict(slot=2,revision=call('story_read',slot=2)['revision'],book=dependent)
         call("story_write",**args,confirm=call("story_write",**args)['token'])
+
     save_second()
     assert '02번' in call('story_delete',True,**deletion,confirm=plan['token'])[0]['text']
     assert call('story_read',slot=1)==target
@@ -132,6 +145,7 @@ def write(call):
     assert call('story_read',slot=2)==kept
     call('story_delete',True,**deletion,confirm=plan['token'])
 
+
 def effects(call):
     options=call('effect_options')
     event=next(e['index'] for e in options['events'] if e['name']=='복병 탐지')
@@ -146,14 +160,17 @@ def effects(call):
         dict(Id=5,Kind=nodes['이상  ≥']['Kind'],X=310,Y=240,B=80)],
         Wires=[dict(From=a,Output=b,To=c,Input=d) for a,b,c,d in
                [(1,0,2,0),(4,morale['pin'],5,0),(5,0,2,1),(2,0,3,0)]])
-    req=dict(revision=call('effect_list')['revision'],name='매의 눈',description='전의가 80 이상이면 복병을 탐지합니다.',flow=flow)
+    req=dict(revision=call('effect_list')['revision'],name='매의 눈',
+        description='전의가 80 이상이면 복병을 탐지합니다.',flow=flow)
     call('effect_write',True,**dict(req,description=' '))
     call('effect_write',True,**dict(req,flow=dict(flow,Wires=[])))
     plan=call('effect_write',**req)
     assert not plan['applied'] and 'ambush_detection' in plan['after']
+
     if not call('status')['writes']:
         call('effect_write',True,**req,confirm=plan['token'])
         return
+
     call('effect_write',True,**dict(req,name='다른 효과'),confirm=plan['token'])
     result=call('effect_write',**req,confirm=plan['token'])
     assert Path(result['backup']).read_bytes()==b'-- manual\n'
@@ -168,13 +185,16 @@ def effects(call):
     assert call('effect_read',id=result['id'])['flow']==read['flow']
     assert len(call('effect_list')['effects'])==1
 
+
 def confirmed(call,name,/,**args):
     plan=call(name,**args)
     assert not plan['applied'] and not plan.get('backup')
     done=call(name,**args,confirm=plan['token'])
     assert done['applied'] and done['token']==plan['token']
     call(name,True,**args,confirm=plan['token'])
+
     return done
+
 
 def officers(call):
     options=call('officer_options')
@@ -182,12 +202,18 @@ def officers(call):
     old=call('officer_read',id='147')
     assert old['id']==147 and old['traits']=='의협, 거만' and old['tactics']['강격']==3 and old['fields']['성격']=='대담'
     assert call('officer_search',query='천하무쌍')['officers'][0]['name']=='여포'
+
     def edit(*rows):return dict(revision=old['revision'],changes=[dict(id=i,field=f,value=v) for i,f,v in rows])
-    for bad in [('147','무력','101'),('147','없는 항목','1'),('147','강격','4'),('147','기재','의협, 의협'),('147','기재','없는 기재'),
-                ('147','기재','의협, 거만, 대덕, 복룡'),('147','생년','300'),('9999','무력','50'),('147','성격','용감'),('147','무력','97')]:
+
+    for bad in [('147','무력','101'),('147','없는 항목','1'),('147','강격','4'),('147','기재','의협, 의협'),
+        ('147','기재','없는 기재'),
+                ('147','기재','의협, 거만, 대덕, 복룡'),('147','생년','300'),('9999','무력','50'),('147','성격','용감'),
+                ('147','무력','97')]:
         call('officer_write',True,**edit(bad))
+
     call('officer_write',True,**edit(('147','무력','98'),('관우','무력','99')))
-    done=confirmed(call,'officer_write',**edit(('147','무력','98'),('147','성격','침착'),('147','흥미','술, 보물'),('147','강격','0'),
+    done=confirmed(call,'officer_write',
+        **edit(('147','무력','98'),('147','성격','침착'),('147','흥미','술, 보물'),('147','강격','0'),
         ('147','낙뢰','2'),('147','경작','1'),('147','기재','의협, 천하무쌍, 거만'),('여포','기재','없음')))
     assert [d['name'] for d in done['diffs']]==['관우','여포'] and len(done['diffs'][0]['changes'])==7
     now=call('officer_read',id='147')
@@ -197,11 +223,14 @@ def officers(call):
     changed={k for k in old['fields'] if old['fields'][k]!=now['fields'][k]}
     assert changed=={'무력','성격'}
 
+
 def scenarios(call):
     listed=call('scenario_list')['scenarios']
     fact=next(s for s in listed if s['kind']=='사실' and s['year']==207)
     imagined=next(s for s in listed if s['kind']=='IF' and s['usableAsBase'])
+
     def rows(s,table,query=''):return call('scenario_search',scenario=s['id'],table=table,query=query)
+
     call('scenario_search',True,scenario=fact['id'],table='외교')
     call('scenario_menu',True,scenario=imagined['id'],show=False)
     call('scenario_delete',True,scenario=imagined['id'])
@@ -210,23 +239,31 @@ def scenarios(call):
     # The new scenario starts from a chosen date and stays off the menu until asked.
     call('scenario_create',True,scenario=fact['id'],name='가'*24,description='')
     call('scenario_create',True,scenario=imagined['id'],name='시험',description='',year=300,month=1)
-    made=confirmed(call,'scenario_create',scenario=fact['id'],name='에이전트 시험',description='첫 줄\n둘째 줄',year=208,month=3)['created']
+    made=confirmed(call,'scenario_create',scenario=fact['id'],name='에이전트 시험',description='첫 줄\n둘째 줄',
+        year=208,month=3)['created']
     assert (made['year'],made['month'],made['kind'],made['inMenu'])==(208,3,'유저',False)
     town=rows(made,'도시','양양')
     lord=town['rows'][0]['values']['세력']
     capital=rows(made,'도시','허창')['rows'][0]['values']['세력']
     assert lord!=capital
     before=[r['id'] for r in rows(made,'장수','양양')['rows'] if r['values']['소속 세력']==lord]
+
     def write(*changes,fail=False,**more):
         args=dict(scenario=made['id'],revision=rows(made,'도시')['revision'],**more)
         if changes:args['changes']=list(changes)
         return call('scenario_write',True,**args) if fail else confirmed(call,'scenario_write',**args)
-    for bad in [dict(table='도시',id='양양',values={'금':'-1'}),dict(table='도시',id='없는 도시',values={'금':'1'}),dict(table='도시',id='양양',values={'없음':'1'}),
-                dict(table='도시',id='양양'),dict(table='도시',action='add',values={'금':'1'}),dict(table='도시',action='reset',id='양양'),
-                dict(table='외교',action='add',values={'우호':'50'}),dict(table='장수',id='147',values={'소속 세력':'없음','신분':'태수'})]:
+
+    for bad in [dict(table='도시',id='양양',values={'금':'-1'}),dict(table='도시',id='없는 도시',values={'금':'1'}),
+        dict(table='도시',id='양양',values={'없음':'1'}),
+                dict(table='도시',id='양양'),dict(table='도시',action='add',values={'금':'1'}),
+                dict(table='도시',action='reset',id='양양'),
+                dict(table='외교',action='add',values={'우호':'50'}),
+                dict(table='장수',id='147',values={'소속 세력':'없음','신분':'태수'})]:
         write(bad,fail=True)
+
     done=write(dict(table='도시',action='owner_with_officers',id='양양',values={'세력':capital}),
-        dict(table='도시',id='양양',values={'금':'12,345','치안':'77'}),dict(table='도시',id='52',values={'세력':capital,'병사':'5000'}),name='고친 이름',heroes='147, 440, 조조')
+        dict(table='도시',id='양양',values={'금':'12,345','치안':'77'}),
+        dict(table='도시',id='52',values={'세력':capital,'병사':'5000'}),name='고친 이름',heroes='147, 440, 조조')
     town=rows(made,'도시','양양')['rows'][0]['values']
     assert (town['세력'],town['금'],town['치안'])==(capital,'12,345','77')
     added=rows(made,'도시','52')['rows'][0]['values']
@@ -235,7 +272,8 @@ def scenarios(call):
     assert before and any(officer[i]['소속 세력']==capital for i in before)
     assert done['about']=={'name':'고친 이름','description':'첫 줄\n둘째 줄','heroes':['관우','제갈량','조조']}
     forces=[r for r in rows(made,'세력')['rows']][:2]
-    write(dict(table='외교',action='add',values={'세력':forces[0]['id'],'상대 세력':forces[1]['id'],'우호':'80','협정':'동맹'}),
+    write(dict(table='외교',action='add',
+        values={'세력':forces[0]['id'],'상대 세력':forces[1]['id'],'우호':'80','협정':'동맹'}),
         dict(table='장수',action='bring',id='147',city='허창'),dict(table='도시',action='reset',id='52'))
     assert rows(made,'장수','147')['rows'][0]['values']['소속 세력']==capital
     pact=next(r for r in rows(made,'외교')['rows'] if r['values']['우호']=='80' and r['values']['협정']=='동맹')
@@ -246,7 +284,8 @@ def scenarios(call):
 
     # Fact scenarios share one timeline, so the plan must name the others it touches.
     target=rows(fact,'도시','허창')
-    plan=dict(scenario=fact['id'],revision=target['revision'],changes=[dict(table='도시',id='허창',values={'치안':'61'})])
+    plan=dict(scenario=fact['id'],revision=target['revision'],
+        changes=[dict(table='도시',id='허창',values={'치안':'61'})])
     assert confirmed(call,'scenario_write',**plan)['diffs'][0]['name']=='허창'
     assert rows(fact,'도시','허창')['rows'][0]['values']['치안']=='61'
     call('scenario_write',True,**dict(plan,revision=target['revision']))
@@ -255,6 +294,7 @@ def scenarios(call):
     gone=call('scenario_delete',scenario=made['id'],confirm=gone['token'])
     assert gone['deleted'] and (Path(gone['backup'])/'000.bak').exists()
     assert made['id'] not in [s['id'] for s in call('scenario_list')['scenarios']]
+
 
 with tempfile.TemporaryDirectory() as folder:
     lua=Path(folder)/'scripts/mods/s8.lua-effect'
@@ -268,6 +308,7 @@ with tempfile.TemporaryDirectory() as folder:
 assert run('--mod',game,'search',data={"query":"거리 배율"})["total"]==4
 session(["--mod",game],readonly)
 print("PASS read-only CLI, MCP, preview")
+
 with tempfile.TemporaryDirectory() as folder:
     root=Path(folder)
     sandbox=root/"game/scripts/mods/s8.pungun"
@@ -277,17 +318,21 @@ with tempfile.TemporaryDirectory() as folder:
     for file in sample.parent.glob(sample.name+"*"):
         shutil.copyfile(file,root/file.name)
     session(["--mod",sandbox,"--saves",root,"--allow-write"],write)
+
 print("PASS patch, backup, stale revision, paired save, stories and protected deletion")
 with tempfile.TemporaryDirectory() as folder:
     # Only the files these tools read, so the installed game is never written.
     copy=Path(folder)
     sandbox=copy/"scripts/mods/s8.pungun"
-    for file in [game/"0010_PK/fixdata.bin",*(game/"0010_PK").glob("scenario???.bin"),game/"0001_PK_KR/data_msg.bin",game/"0001_PK_KR/GameMsg.bin",
+    for file in [game/"0010_PK/fixdata.bin",*(game/"0010_PK").glob("scenario???.bin"),game/"0001_PK_KR/data_msg.bin",
+        game/"0001_PK_KR/GameMsg.bin",
                  mod/"mod.json",mod/"cities.json",mod/"road-settings.json"]:
         target=copy/file.relative_to(game)
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(file,target)
+
     session(["--mod",sandbox,"--allow-write"],officers)
     print("PASS officers")
     session(["--mod",sandbox,"--allow-write"],scenarios)
+
 print("PASS scenarios")

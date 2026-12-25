@@ -38,6 +38,7 @@ public sealed unsafe partial class GameWorld
         schemeRequested?.Invoke(request);
         if (request.Delta != 0)
             Native.Call(Operation.AddSchemeEffect, unchecked((ulong)request.Delta));
+
         return true;
     }
 }

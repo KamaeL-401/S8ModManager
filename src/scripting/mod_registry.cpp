@@ -69,12 +69,14 @@ namespace s8::scripting {
     const auto id = text("id");
     if (!id || !valid_id(*id))
       return std::unexpected(L"id는 영문 소문자·숫자·.-_ 로 된 64자 이하 문자열이어야 합니다.");
+
     manifest.id = *id;
 
     const auto version = text("version");
     const auto parsed = version ? parse_mod_version(*version) : std::nullopt;
     if (!parsed)
       return std::unexpected(L"version은 주.부.수 또는 주.부.수-fix.이슈번호.차수 형식이어야 합니다.");
+
     manifest.version = *parsed;
 
     manifest.name = widen(text("name").value_or(*id));
@@ -110,7 +112,8 @@ namespace s8::scripting {
       for (const auto &item : *entries) {
         auto name = item.is_string() ? widen(item.get<std::string>()) : std::wstring{};
         if (!plain_file_name(name) || !name.ends_with(L".dll") || name.find_first_of(L":/\\") != name.npos ||
-            name.find(L'\0') != name.npos || std::ranges::find(manifest.native_entries, name) != manifest.native_entries.end())
+            name.find(L'\0') != name.npos ||
+            std::ranges::find(manifest.native_entries, name) != manifest.native_entries.end())
           return std::unexpected(L"Invalid native component name.");
         manifest.native_entries.push_back(std::move(name));
       }
@@ -128,6 +131,7 @@ namespace s8::scripting {
       const auto [next, error] = std::from_chars(hex.data(), hex.data() + hex.size(), value, 16);
       if (hex.empty() || hex.size() > 8 || error != std::errc{} || next != hex.data() + hex.size() || value == 0)
         return std::unexpected(L"gameBuild는 게임 실행 파일 빌드 값(16진수 문자열, 예 \"69A67ED1\")이어야 합니다.");
+
       manifest.game_build = value;
     }
 
@@ -146,28 +150,35 @@ namespace s8::scripting {
       if (!conflicts->is_array())
         return std::unexpected(L"conflicts는 모드 id 배열이어야 합니다.");
       for (const auto &conflict : *conflicts) {
-        if (!conflict.is_string() || !valid_id(conflict.get<std::string>()) || conflict.get<std::string>() == manifest.id)
+        if (!conflict.is_string() || !valid_id(conflict.get<std::string>()) ||
+            conflict.get<std::string>() == manifest.id)
           return std::unexpected(L"conflicts의 모드 id가 올바르지 않습니다.");
         manifest.conflicts.push_back(conflict.get<std::string>());
       }
     }
+
     if (const auto files = root.find("gameFiles"); files != root.end()) {
       const wchar_t *shape =
           L"gameFiles는 {\"target\", \"append\"+\"size\", \"appendLz4\"+\"size\"+\"unpackedSize\"+\"md5\", \"replace\"+\"md5\", \"records\", \"overrides\" 또는 \"messages\"} 배열이어야 합니다.";
       if (!files->is_array())
         return std::unexpected(shape);
+
       for (const auto &item : *files) {
         if (!item.is_object() || !item.contains("target") || !item["target"].is_string())
           return std::unexpected(shape);
+
         GameFileChange change;
         const bool packed = item.contains("appendLz4");
-        const int kinds = packed + item.contains("append") + item.contains("replace") + item.contains("records") + item.contains("messages") +
+        const int kinds =
+            packed + item.contains("append") + item.contains("replace") + item.contains("records") + item.contains(
+              "messages") +
                           item.contains("overrides");
         change.kind = (packed || item.contains("append")) ? GameFileKind::Append
                       : item.contains("records")  ? GameFileKind::Records
                       : item.contains("messages") ? GameFileKind::Messages
                       : item.contains("overrides") ? GameFileKind::Overrides
                                                   : GameFileKind::Replace;
+
         const char *source = packed ? "appendLz4" : change.kind == GameFileKind::Append ? "append"
                              : change.kind == GameFileKind::Records  ? "records"
                              : change.kind == GameFileKind::Messages ? "messages"
@@ -175,24 +186,30 @@ namespace s8::scripting {
                                                                      : "replace";
         if (kinds != 1 || !item[source].is_string())
           return std::unexpected(shape);
+
         change.target = widen(item["target"].get<std::string>());
         change.file = widen(item[source].get<std::string>());
         if (change.kind == GameFileKind::Append) {
           if (!item.contains("size") || !item["size"].is_number_unsigned() || item["size"].get<std::uint64_t>() == 0)
             return std::unexpected(shape);
+
           change.size = item["size"].get<std::uint64_t>();
           if (const auto shared = item.find("sharedFileId"); shared != item.end()) {
-            if (!shared->is_number_unsigned() || shared->get<std::uint64_t>() == 0 || shared->get<std::uint64_t>() > 0xFFFF)
+            if (!shared->is_number_unsigned() || shared->get<std::uint64_t>() == 0 ||
+                shared->get<std::uint64_t>() > 0xFFFF)
               return std::unexpected(shape);
             change.shared_file_id = static_cast<std::uint16_t>(shared->get<std::uint64_t>());
           }
+
           if (packed) {
             if (!item.contains("unpackedSize") || !item["unpackedSize"].is_number_unsigned() ||
                 !item.contains("md5") || !item["md5"].is_string() || !md5_text(item["md5"].get<std::string>()))
               return std::unexpected(shape);
+
             change.unpacked_size = item["unpackedSize"].get<std::uint64_t>();
             if (!change.unpacked_size || change.unpacked_size > UINT64_MAX - change.size)
               return std::unexpected(shape);
+
             change.md5 = item["md5"].get<std::string>();
           }
         } else if (change.kind == GameFileKind::Replace) {
@@ -204,15 +221,21 @@ namespace s8::scripting {
             return std::unexpected(L"gameFiles의 index는 게임 폴더 안의 상대 경로여야 합니다.");
           change.index = widen(item["index"].get<std::string>());
         }
+
         if (!contained_path(change.target) || !contained_path(change.file))
           return std::unexpected(L"gameFiles의 경로는 게임 폴더·모드 폴더 안의 상대 경로여야 합니다.");
+
         // root.rdb may take new records and overrides from the same mod; any other file one change.
-        const auto index_kind = [](GameFileKind k) { return k == GameFileKind::Records || k == GameFileKind::Overrides; };
+        const auto index_kind = [](GameFileKind k) {
+          return k == GameFileKind::Records || k == GameFileKind::Overrides;
+        };
+
         if (std::ranges::any_of(manifest.game_files, [&](const auto &other) {
               return other.target == change.target &&
                      !(index_kind(other.kind) && index_kind(change.kind) && other.kind != change.kind);
             }))
           return std::unexpected(L"gameFiles에 같은 대상 파일이 두 번 있습니다.");
+
         manifest.game_files.push_back(std::move(change));
       }
     }
@@ -222,15 +245,18 @@ namespace s8::scripting {
         return std::unexpected(L"backgroundCount는 65~255 사이의 정수여야 합니다.");
       manifest.background_count = count->get<std::uint32_t>();
     }
+
     if (const auto faces = root.find("addFaces"); faces != root.end()) {
       if (!faces->is_string() || !contained_path(widen(faces->get<std::string>())))
         return std::unexpected(L"addFaces는 모드 폴더 안의 상대 경로여야 합니다.");
       manifest.add_faces = widen(faces->get<std::string>());
     }
+
     if (const auto faces = root.find("dlcFaces"); faces != root.end()) {
       const wchar_t *shape = L"dlcFaces는 5000~5399 또는 5500~5899 얼굴 번호 배열이어야 합니다.";
       if (!faces->is_array())
         return std::unexpected(shape);
+
       for (const auto &face : *faces) {
         const auto value = face.is_number_unsigned() ? face.get<std::uint64_t>() : 0;
         if (!((value >= 5000 && value <= 5399) || (value >= 5500 && value <= 5899)))
@@ -238,6 +264,7 @@ namespace s8::scripting {
         manifest.dlc_faces.push_back(static_cast<std::uint16_t>(value));
       }
     }
+
     return manifest;
   }
 
@@ -256,8 +283,10 @@ namespace s8::scripting {
         return std::unexpected(L"mods.json의 항목은 {\"id\": 문자열, \"enabled\": 참/거짓}이어야 합니다.");
       if (std::ranges::any_of(state.mods, [&](const auto &entry) { return entry.id == id->get<std::string>(); }))
         return std::unexpected(L"mods.json에 같은 id가 두 번 있습니다.");
+
       state.mods.push_back({id->get<std::string>(), enabled == item.end() || enabled->get<bool>()});
     }
+
     return state;
   }
 
@@ -292,6 +321,7 @@ namespace s8::scripting {
     std::ranges::sort(added);
     for (auto &id : added)
       state.mods.push_back({std::move(id), true});
+
     return state;
   }
 
@@ -303,11 +333,13 @@ namespace s8::scripting {
 
     ModSelection selection;
     std::vector<ModManifest> winners;
+
     for (auto &[id, group] : groups) {
       std::ranges::sort(group, preferred);
       winners.push_back(group.front());
       for (std::size_t index = 1; index < group.size(); ++index)
-        selection.skipped.push_back({std::move(group[index]), L"같은 id의 다른 모드가 선택되어 중복 적용을 막았습니다."});
+        selection.skipped.push_back({std::move(group[index]),
+          L"같은 id의 다른 모드가 선택되어 중복 적용을 막았습니다."});
     }
 
     // Base order: the state file, then unlisted ids by id (winners are already id-sorted).
@@ -315,6 +347,7 @@ namespace s8::scripting {
       const auto found = std::ranges::find(state.mods, id, &ModStateEntry::id);
       return found == state.mods.end() ? state.mods.size() : static_cast<std::size_t>(found - state.mods.begin());
     };
+
     std::ranges::stable_sort(winners, {}, [&](const ModManifest &mod) { return position(mod.id); });
 
     const auto skip = [&](ModManifest &&mod, std::wstring reason) {
@@ -352,18 +385,22 @@ namespace s8::scripting {
             const auto found = find_active(dependency.id);
             if (found != active.end() && found->version >= dependency.minimum)
               continue;
+
             const auto &minimum = dependency.minimum;
             skip(std::move(*mod), L"필요한 모드 " + widen(dependency.id) + L" " + widen(minimum.string()) +
-                                      (found == active.end() ? L" 이상이 없거나 꺼져 있습니다." : L" 이상보다 버전이 낮습니다."));
+                                      (found == active.end() ? L" 이상이 없거나 꺼져 있습니다."
+                                        : L" 이상보다 버전이 낮습니다."));
             active.erase(mod);
             changed = true;
             break;
           }
+
           if (changed)
             break;
         }
       }
     };
+
     remove_unmet();
 
     // A native mod whose DLL another active mod now ships as a native entry is an old
@@ -379,9 +416,11 @@ namespace s8::scripting {
         ++mod;
         continue;
       }
+
       skip(std::move(*mod), widen(owner->id) + L" 모드에 같은 구성 요소가 들어 있어 따로 불러오지 않습니다.");
       mod = active.erase(mod);
     }
+
     remove_unmet();
 
     // A conflict keeps whichever mod comes first in the base order.
@@ -396,6 +435,7 @@ namespace s8::scripting {
       else
         kept.push_back(std::move(mod));
     }
+
     active = std::move(kept);
     remove_unmet();
 
@@ -411,9 +451,11 @@ namespace s8::scripting {
           skip(std::move(mod), L"의존 관계가 순환하여 불러올 수 없습니다.");
         break;
       }
+
       selection.active.push_back(std::move(*ready));
       active.erase(ready);
     }
+
     return selection;
   }
 } // namespace s8::scripting

@@ -18,9 +18,11 @@ def surfaces(path):
     if version != 3:
         raise ValueError("판 3 지도가 아니다")
     p = 128
+
     for _ in range(nt):
         w, h, mips = struct.unpack("<3I", data[p:p + 12].tobytes())
         p += 12 + sum(max(w >> k, 1) * max(h >> k, 1) * 4 for k in range(mips))
+
     kind = np.frombuffer(data[p:p + 64 * nm].tobytes(), "<i4").reshape(nm, 16)[:, 3]
     p += 64 * nm
     draws = np.frombuffer(data[p:p + 24 * nd].tobytes(), "<u4").reshape(nd, 6).astype("i8")
@@ -28,6 +30,7 @@ def surfaces(path):
     vertices = np.frombuffer(data, "<f4", nv * 8, p).reshape(nv, 8)
     indices = np.frombuffer(data, "<u4", ni, p + 32 * nv)
     instances = np.frombuffer(data, "<f4", nn * 12, p + 32 * nv + 4 * ni).reshape(nn, 3, 4)
+
     for index, count, base, first, number, material in draws:
         if kind[material] in (RIVER, SEA):
             position = vertices[base + indices[index:index + count].astype("i8"), :3]
@@ -42,6 +45,7 @@ def main(path):
         grid = triangles[:, :, :2] * 3
         low = np.maximum(np.ceil(grid.min(1) - 1e-3).astype("i8"), 0)
         high = np.minimum(np.floor(grid.max(1) + 1e-3).astype("i8"), np.array(shape[::-1]) - 1)
+
         for i in np.flatnonzero((low <= high).all(1)):
             (ax, ay), (bx, by), (cx, cy) = grid[i]
             area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
@@ -55,6 +59,7 @@ def main(path):
             x, y, z = x[inside], y[inside], z[inside]
             higher = z > level[y, x]
             level[y[higher], x[higher]], kinds[y[higher], x[higher]] = z[higher], kind
+
     np.savez_compressed(out / "water.npz", level=level, kind=kinds)
     print("강", np.count_nonzero(kinds == RIVER), "바다", np.count_nonzero(kinds == SEA))
 

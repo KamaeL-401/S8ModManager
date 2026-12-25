@@ -11,7 +11,8 @@ namespace S8.Titles;
 public sealed partial class TitleMod
 {
     private const string WindSchemeExperienceKey = "wind-scheme-experience";
-    private const int WindSchemeNeed = 10, WindTitleSpentNeed = 45, WindTitleHeldNeed = 15, WindLeaderPrestigeNeed = 3000;
+    private const int WindSchemeNeed = 10, WindTitleSpentNeed = 45, WindTitleHeldNeed = 15,
+        WindLeaderPrestigeNeed = 3000;
     private const int LeaderRole = 8; // 신분 8 = 두령(TitleTravelHud.RoleNames)
 
     private ushort? ProtagonistOfficerId => World.Protagonist?.GetComponent<OfficerComponent>()?.Id;
@@ -21,6 +22,7 @@ public sealed partial class TitleMod
     {
         if (officer != ProtagonistOfficerId)
             return;
+
         var all = World.SaveData.Get<Dictionary<ushort, int>>(WindSchemeExperienceKey) ?? [];
         all[officer] = all.GetValueOrDefault(officer) + points;
         World.SaveData.Set(WindSchemeExperienceKey, all);
@@ -35,22 +37,26 @@ public sealed partial class TitleMod
         {
             case "scheme":
                 int exp = WindSchemeExperience(hero.Id);
-                yield return new($"주인공의 비책 경험이 {WindSchemeNeed}점 이상이다 (현재: {exp})", exp >= WindSchemeNeed);
+                yield return new($"주인공의 비책 경험이 {WindSchemeNeed}점 이상이다 (현재: {exp})",
+                    exp >= WindSchemeNeed);
                 break;
             case "title":
                 var title = World.SaveData.GetEntry<OfficerTitle>(SaveKey, hero.Id)
                             ?? new OfficerTitle(balance.StartingPoints, null);
                 int spent = title.SpentPoints, held = title.Points;
-                yield return new($"위명에 쓴 명성이 {WindTitleSpentNeed} 이상이다 (현재: {spent}, 이 판에서 기록한 것부터 셈)",
+                yield return new(
+                    $"위명에 쓴 명성이 {WindTitleSpentNeed} 이상이다 (현재: {spent}, 이 판에서 기록한 것부터 셈)",
                     spent >= WindTitleSpentNeed);
                 yield return new($"보유 명성이 {WindTitleHeldNeed} 이상이다 (현재: {held})", held >= WindTitleHeldNeed);
                 break;
+
             case "swap":
                 // 견희의 가장 높은 능력이 매력 92 라 상대 주능력은 매력(10PK 사다리의 주능력 70).
                 yield return new($"주인공의 매력이 70 이상이다 (현재: {hero.Charm})", hero.Charm >= 70);
                 break;
             case "leader":
-                bool leader = World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().RoleId == LeaderRole;
+                bool leader =
+                    World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read().RoleId == LeaderRole;
                 yield return new("주인공이 방랑군 두령이다", leader);
                 int? prestige = leader ? WanderingPrestige() : null;
                 yield return new(prestige is { } p
@@ -70,13 +76,17 @@ public sealed partial class TitleMod
     {
         if (ProtagonistOfficerId is not { } id)
             return null;
+
         nint root = (nint)BitConverter.ToInt64(GameCode.Read(GameCode.ModuleBase + GameRootPointer, sizeof(long)));
         if (root == 0)
             return null;
+
         nint officer = (nint)BitConverter.ToInt64(GameCode.Read(root + OfficerTableOffset + id * 8, sizeof(long)));
-        nint force = officer == 0 ? 0 : (nint)BitConverter.ToInt64(GameCode.Read(officer + OfficerForceOffset, sizeof(long)));
+        nint force = officer == 0 ? 0
+            : (nint)BitConverter.ToInt64(GameCode.Read(officer + OfficerForceOffset, sizeof(long)));
         if (force == 0 || BitConverter.ToInt64(GameCode.Read(force, sizeof(long))) != GameCode.ModuleBase + ForceVtable)
             return null;
+
         return BitConverter.ToInt32(GameCode.Read(force + ForcePrestigeOffset, sizeof(int)));
     }
 }

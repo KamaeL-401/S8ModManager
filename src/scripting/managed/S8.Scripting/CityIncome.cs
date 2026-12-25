@@ -4,7 +4,8 @@ namespace S8.Scripting;
 // grain the city's troops eat at the yearly settlement.
 public enum IncomeKind { Gold, Grain, Troops, Salary, GrainUpkeep }
 
-public readonly record struct CityIncomeContext(ulong SessionId, IncomeKind Kind, byte CityId, long Amount, bool Settling)
+public readonly record struct CityIncomeContext(ulong SessionId, IncomeKind Kind, byte CityId, long Amount,
+    bool Settling)
 {
     public CityAffiliation ReadAffiliation() => CityAffiliationComponent.Read(CityId, SessionId);
 }
@@ -35,7 +36,8 @@ public sealed unsafe partial class GameWorld
     private CityIncomeHandler? cityIncomeAdjusting;
 
     // 새 세션이 시작되면서 수입 처리기가 등록될 수 있다.
-    internal bool CanSkipIncome => cityIncomeAdjusting is null && cityIncomeRequested is null && IsCurrentSession(out _);
+    internal bool CanSkipIncome =>
+        cityIncomeAdjusting is null && cityIncomeRequested is null && IsCurrentSession(out _);
 
     // 계산마다 독립된 보정액을 등록 순서대로 누적한다. 기존 객체 방식의 처리기는 이 합계부터 이어서 계산한다.
     public event CityIncomeHandler CityIncomeAdjusting
@@ -83,9 +85,11 @@ public sealed unsafe partial class GameWorld
                 Settling = context.Settling,
                 Delta = delta,
             };
+
             handlers(request);
             delta = request.Delta;
         }
+
         if (delta != 0)
             Native.Call(Operation.AddCityIncome, unchecked((ulong)delta));
         return true;

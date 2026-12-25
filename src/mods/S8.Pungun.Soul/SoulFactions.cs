@@ -5,21 +5,25 @@ using S8.Scripting;
 namespace S8.Soul;
 
 internal enum MarchDemand : byte { None, Advance, Guard, BackProposer, OpposeProposer }
+
 internal enum CouncilKind : byte
 {
     March, Dispute, Petition, Domestic, Recruit, Discussion, FollowUp,
     Conscription, Technology, Technique, Discord, Sabotage, Agitation, Collusion, Ambush, Scheme
 }
+
 internal sealed record CouncilAid(ushort Hero, ushort Helper, byte Force, int Date, CouncilKind Kind);
 internal enum MarchDebate : uint { None, Won, Lost, Draw, Unavailable, Accepted, Blocked }
 internal enum MarchOverride : uint { None, Force, Insist }
 internal enum GovernorDecision : byte { None, Withdraw, Proceed, Overrule }
+
 internal enum MarchReason : byte
 {
     None, Proposal, Answer, Superior, Exposed, Governor, Expansion, Stability,
     Bold, Cautious, Close, Compatible, Distant, Rescue, Betrayal, Recovery, Humane, Trust, Bloc, Overruled, Approval,
     Expense, Unrest, Priority, Risk, PolicySupport, Discontent, Confidence,
-    Strategist, Military, Administration, Diplomacy, Alliance, HeirSupport, HeirRival, Directive, Silence, Mediation, Release, Grudge,
+    Strategist, Military, Administration, Diplomacy, Alliance, HeirSupport, HeirRival, Directive, Silence, Mediation,
+    Release, Grudge,
     Ambition, Consolidation, DutyBound, Expediency, DreamAim
 }
 
@@ -29,6 +33,7 @@ internal sealed record MarchVote(ushort Officer, int Side, MarchDemand Demand, M
     [System.Text.Json.Serialization.JsonIgnore]
     internal int OrderWeight { get; init; }
 }
+
 internal sealed record MarchIssue(int Date, int Council, byte Force, byte Origin, byte Target,
     ushort Proposer, int Home, int Away, MarchVote[] Votes, MarchDebate Debate = MarchDebate.None,
     ushort Speaker = 0, MarchOverride Choice = MarchOverride.None, byte Penalty = 0, bool? Proceeded = null,
@@ -81,10 +86,13 @@ internal sealed record MarchIssue(int Date, int Council, byte Force, byte Origin
         MarchReason.Priority or MarchReason.Risk => CommandReview.Policy(Kind, false),
         MarchReason.Overruled => "이전 강행에 대한 반감", _ => "뚜렷한 근거 없음"
     };
+
     public bool Divided => Votes.Any(v => v.Side > 0) && Votes.Any(v => v.Side < 0);
 }
+
 internal sealed record LeadershipOffer(ushort Hero, LeaderScore Score, ushort Deputy, LeaderScore DeputyScore,
     bool Succession);
+
 internal sealed partial record MarchBloc(byte Force, MarchDemand Demand, ushort Focus, ushort Leader, ushort[] Members,
     int Start = 0, int Weight = 0, int Total = 0, int Satisfaction = 0, LeaderScore? Election = null,
     LeadershipOffer? Offer = null, PersonnelCase? Personnel = null, LeadershipContest? Contest = null,
@@ -93,19 +101,24 @@ internal sealed partial record MarchBloc(byte Force, MarchDemand Demand, ushort 
     AdvisorActivity[]? Activity = null,Federation? Union=null,FactionPower? Power=null,int ChronicleId=0)
 {
     internal int SuccessionEffect(int date) => LastChange is { } c && date-c.Date is >= 0 and < 6 ? c.Effect : 0;
+
     internal int HeirBias(ushort proposer)
     {
         if (Camp is not { Support: > 0 } camp || camp.Leader != Leader) return 0;
+
         var candidate=camp.Candidates.FirstOrDefault(c=>c.Id==proposer);
         if (candidate==null) return 0;
         if (camp.Support==proposer) return candidate.Courted ? 2 : 1;
+
         return candidate.Disgraced ? -2 : -1;
     }
+
     internal int Side => Demand is MarchDemand.Advance or MarchDemand.BackProposer ? 1 : -1;
     internal bool Concerns(MarchIssue issue) => Force == issue.Force &&
         (issue.Motion is { } motion ? motion.Leaders.Any(Members.Contains) :
         Demand is MarchDemand.Advance or MarchDemand.Guard
-            ? Focus == issue.Origin || issue.Kind != CouncilKind.March && issue.Votes.Any(v => Members.Contains(v.Officer))
+            ? Focus == issue.Origin ||
+            issue.Kind != CouncilKind.March && issue.Votes.Any(v => Members.Contains(v.Officer))
             : Focus == issue.Proposer);
     internal double Influence => Total == 0 ? 0 : 100.0 * Weight / Total;
     internal bool Dominant => Members.Length>=5 && Influence>=55;
@@ -129,12 +142,14 @@ internal sealed record LeaderScore(decimal Activity, int Role, decimal Office, d
             Math.Min(30000, (int)post.Merit) / 6000m);
     }
 }
+
 internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, MarchBloc[] Blocs,
     int WithdrawnDate = 0, ushort WithdrawnHero = 0, Dictionary<ushort, int>? ResetAt = null,
     CouncilAid[]? Aid = null, int DiscussionDate = 0, Dictionary<ushort, CouncilSeat>? Posts = null,
     int ProtestDate = 0, ushort ProtestHero = 0, OfficeNotice[]? OfficeNotices = null,
     LordChange[]? LordChanges = null, ushort[]? Approached = null, Accord[]? Treaties = null,
-    CouncilSilence? Silence=null, SecretOperation[]? Operations=null, RaidInquiry? Inquiry=null, Insider[]? Insiders=null,
+    CouncilSilence? Silence=null, SecretOperation[]? Operations=null, RaidInquiry? Inquiry=null,
+    Insider[]? Insiders=null,
     PurgeRecord[]? Purges=null,UprisingResult[]? Uprisings=null,HeirBid[]? HeirBids=null,
     FactionEntry[]? Chronicle=null,FactionEpisode? Episode=null)
 {
@@ -149,26 +164,32 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
             int age = date - issue.Date;
             if (age is < 1 or > 6 || issue.Choice != MarchOverride.Force ||
                 issue.Proposer != proposer || issue.Force != force) continue;
+
             int remaining = issue.Penalty - (age > 3 ? 1 : 0);
             if (remaining > value && issue.Votes.Any(v => v.Officer == member && v.Side < 0))
                 value = remaining;
         }
+
         return value;
     }
 
     // 1은 전진, -1은 수비. 인연에 의한 표는 해당 제안자에 대한 요구로만 센다.
     internal static MarchVote Judge(ushort id, Profile profile, int nature, bool governor, int home, int away,
         int distance, bool close, Reaction relation, int memory, bool rebuilding, MarchDemand bloc = MarchDemand.None,
-        int resistance = 0, int satisfaction = 0, int heirBias = 0, int order = 0,int silence=0,CouncilSeat seat=default)
+        int resistance = 0, int satisfaction = 0, int heirBias = 0, int order = 0,int silence=0,
+        CouncilSeat seat=default)
     {
         List<(int Weight, MarchReason Reason, MarchDemand Demand)> reasons = [];
         void Add(int weight, MarchReason reason, MarchDemand demand = MarchDemand.None) =>
             reasons.Add((weight, reason, demand));
-        if (home <= away) Add(governor ? -6 : -3, governor ? MarchReason.Governor : MarchReason.Exposed, MarchDemand.Guard);
+        if (home <= away)
+            Add(governor ? -6 : -3, governor ? MarchReason.Governor : MarchReason.Exposed, MarchDemand.Guard);
         else if (home >= 2L * away) Add(2, MarchReason.Superior, MarchDemand.Advance);
         if (rebuilding) Add(-3, MarchReason.Recovery, MarchDemand.Guard);
         if (resistance > 0) Add(-resistance, MarchReason.Overruled, MarchDemand.OpposeProposer);
-        if (silence!=0) Add(silence,MarchReason.Silence,silence>0 ? MarchDemand.BackProposer : MarchDemand.OpposeProposer);
+        if (silence!=0)
+            Add(silence,MarchReason.Silence,silence>0 ? MarchDemand.BackProposer : MarchDemand.OpposeProposer);
+
         int bias = FactionPolicy.Bias(satisfaction);
         if (order!=0) Add(order,MarchReason.Directive,order>0 ? MarchDemand.Advance : MarchDemand.Guard);
         if (heirBias != 0) Add(heirBias,heirBias > 0 ? MarchReason.HeirSupport : MarchReason.HeirRival,
@@ -194,13 +215,18 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
         if (nature is 1 or 2) Add(1, MarchReason.Bold, MarchDemand.Advance);
         if (nature is 4 or 5) Add(-1, MarchReason.Cautious, MarchDemand.Guard);
         if (profile.Good >= 40 && home < 2L * away) Add(-1, MarchReason.Humane, MarchDemand.Guard);
+
         var opinion=seat.Opinion(CouncilKind.March,home<2L*away || rebuilding,profile.Dream);
-        if (opinion.Weight!=0) Add(opinion.Weight,opinion.Reason,opinion.Weight>0 ? MarchDemand.Advance : MarchDemand.Guard);
+        if (opinion.Weight!=0)
+            Add(opinion.Weight,opinion.Reason,opinion.Weight>0 ? MarchDemand.Advance : MarchDemand.Guard);
         int side = Math.Sign(reasons.Sum(r => r.Weight));
         var ranked = reasons.OrderByDescending(r => Math.Abs(r.Weight)).ToArray();
         var first = ranked.FirstOrDefault(r => side == 0 || Math.Sign(r.Weight) == side);
-        var second = ranked.FirstOrDefault(r => r != first && (side != 0 || Math.Sign(r.Weight) != Math.Sign(first.Weight)));
-        return new(id, side, side == 0 ? MarchDemand.None : first.Demand, first.Reason, second.Reason, memory) { OrderWeight=order };
+        var second = ranked.FirstOrDefault(r =>
+            r != first && (side != 0 || Math.Sign(r.Weight) != Math.Sign(first.Weight)));
+
+        return new(id, side, side == 0 ? MarchDemand.None : first.Demand, first.Reason, second.Reason,
+            memory) { OrderWeight=order };
     }
 
     private IEnumerable<(ushort Id, LeaderScore Score)> Rank(MarchBloc bloc, MarchIssue[] core, int stamp,
@@ -217,6 +243,7 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
             if (Purges?.Any(p=>p.Force==bloc.Force && p.Motion.Action==PurgeAction.Petition &&
                 p.Motion.Target==id && p.Passed && p.Date>stamp-6)==true)
                 seat=seat with { OfficeGrade=0 };
+
             return (Id:id,Score:LeaderScore.Rate(seat,(stamp-1)/12,support.GetValueOrDefault(id),core.Length) with
                 { SilenceLoss=(Silence?.Penalty(id,bloc.Force) ?? 0) switch { 2=>8,3=>12,_=>0 } });
         })
@@ -231,6 +258,7 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
         var first = ranked[0];
         if (first.Id != hero)
             return bloc with { Leader = first.Id, Election = first.Score, Offer = null };
+
         return bloc with { Leader = 0, Election = null,
             Offer = new(hero, first.Score, ranked[1].Id, ranked[1].Score, succession) };
     }
@@ -239,6 +267,7 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
     {
         int index = Array.FindIndex(Blocs, b => ReferenceEquals(b.Offer, offer));
         if (index < 0) return this;
+
         var updated = (MarchBloc[])Blocs.Clone();
         updated[index] = updated[index] with { Leader = accept ? offer.Hero : offer.Deputy,
             Election = accept ? offer.Score : offer.DeputyScore, Offer = null };
@@ -258,6 +287,7 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
         var relevant = new List<int>();
         var rounds = new Dictionary<int, int>();
         var opposed = new List<bool>();
+
         foreach (var bloc in Blocs)
         {
             relevant.Clear();
@@ -265,11 +295,13 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
                 if (bloc.Concerns(Issues[i])) relevant.Add(i);
             var members = new List<ushort>(bloc.Members.Length);
             int limit = bloc.Working(Duty.Unity) ? 3 : 2;
+
             // 정기평정에서 수장 교체를 요구할 장수는 심의 전에 자동 이탈시키지 않는다.
             bool Present(ushort id)=>seats.TryGetValue(id,out var s) && s.Force==bloc.Force;
             ushort[] dissent=stamp%3==1 && bloc.Leader!=0 && Present(bloc.Leader)
                 ? bloc.Members.Where(id=>bloc.Regard(id)<=-2 && Present(id)).ToArray() : [];
             bool hearing=dissent.Length>=2 && dissent.Any(id=>bloc.Regard(id)==-3);
+
             foreach (ushort id in bloc.Members)
             {
                 if (!Present(id))
@@ -277,25 +309,32 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
                     reset[id] = Issues.Length;
                     continue;
                 }
-                int settled=bloc.Internal?.Opinions.GetValueOrDefault(id) is { Cause:BoardCause.Settled } o ? o.Date : 0;
+
+                int settled=bloc.Internal?.Opinions.GetValueOrDefault(id) is { Cause:BoardCause.Settled } o
+                    ? o.Date : 0;
                 if (!(hearing && dissent.Contains(id)) && HasOpposed(id, settled))
                     reset[id] = Issues.Length;
                 else members.Add(id);
             }
+
             // 처음 투표한 평정 순서를 지킨다. 한 평정에 찬반이 섞이면 연속 반대에서 제외한다.
             bool HasOpposed(ushort id, int settled)
             {
                 rounds.Clear();
                 opposed.Clear();
                 int first = reset.GetValueOrDefault(id);
+
                 foreach (int index in relevant)
                 {
                     if (index < first) continue;
+
                     var issue = Issues[index];
                     if (issue.Council <= 0 || issue.Council < settled || issue.Council >= stamp) continue;
+
                     foreach (var vote in issue.Votes)
                     {
                         if (vote.Officer != id) continue;
+
                         bool against = vote.Side == -bloc.Side;
                         if (rounds.TryGetValue(issue.Council, out int slot))
                             opposed[slot] &= against;
@@ -304,16 +343,20 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
                             rounds.Add(issue.Council, opposed.Count);
                             opposed.Add(against);
                         }
+
                         break;
                     }
                 }
+
                 return opposed.Count >= limit && opposed[^1] && opposed[^2] && (limit == 2 || opposed[^3]);
             }
+
             if (members.Count < 2)
             {
                 foreach (var id in members) reset[id] = Issues.Length;
                 continue;
             }
+
             // 이전 분기 수장과 거점으로 먼저 마감한다. 이후의 인사이동은 다음 분기에 적용한다.
             var next = bloc with { Members = members.ToArray(), Contest = null,
                 Goal = bloc.Goal?.Close(bloc,Issues,stamp) ?? FactionGoal.Start(stamp,Issues.Length) };
@@ -324,8 +367,10 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
             }
             else if (!members.Contains(bloc.Leader))
                 next = Elect(next, relevant.Select(i => Issues[i]).ToArray(), stamp, seats, hero, true);
+
             retained.Add(next);
         }
+
         return (this with { Council = stamp, Blocs = retained.ToArray(), ResetAt = reset,
             Approached = stamp == Council ? Approached : null }).Measure(seats);
     }
@@ -339,12 +384,14 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
             score += proceeded == (bloc.Side > 0) ? 1 : -1;
             count++;
         }
+
         return score;
     }
 
     internal MarchLedger Measure(Dictionary<ushort, CouncilSeat> seats)
     {
         if (Blocs.Length == 0) return this;
+
         var totals = new Dictionary<byte, (int Weight, ushort Lord, int Offices)>();
         foreach (var (id, seat) in seats)
         {
@@ -354,7 +401,9 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
             if (seat.Role is >= 2 and <= 6) total.Offices++;
             totals[seat.Force] = total;
         }
-        return this with { Blocs = Blocs.Select(AdvisoryBoard.Reconcile).Select(BoardPolitics.Reconcile).Select(b => b with
+
+        return this with { Blocs =
+            Blocs.Select(AdvisoryBoard.Reconcile).Select(BoardPolitics.Reconcile).Select(b => b with
         {
             Union=b.Union is { } union && union.Chief==b.Leader && b.Members.Contains(union.Deputy) ? union : null,
             Weight = b.Members.Sum(id => seats.TryGetValue(id, out var s) && s.Force == b.Force ? s.Weight : 0),
@@ -363,38 +412,46 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
                 + b.SuccessionEffect(Council) + b.BoardMood, -3, 3)
         }).Select(b=>b with
         {
-            Power=b.MeasurePower(seats,totals.GetValueOrDefault(b.Force).Lord,totals.GetValueOrDefault(b.Force).Offices,Council)
+            Power=b.MeasurePower(seats,totals.GetValueOrDefault(b.Force).Lord,
+                totals.GetValueOrDefault(b.Force).Offices,Council)
         }).ToArray() };
     }
 
-    internal MarchLedger Add(MarchIssue next, Func<Dictionary<ushort, CouncilSeat>>? roster = null, ushort hero = 0, Func<ushort,Profile?>? profile = null)
+    internal MarchLedger Add(MarchIssue next, Func<Dictionary<ushort, CouncilSeat>>? roster = null, ushort hero = 0,
+        Func<ushort,Profile?>? profile = null)
     {
         int prior = Array.FindIndex(Issues, i => i.Date == next.Date && i.Force == next.Force &&
                             i.Kind == next.Kind && (i.Kind < CouncilKind.Conscription || i.Proposer == next.Proposer) &&
                             (i.Kind != CouncilKind.March ||
                             (i.Origin == next.Origin && i.Target == next.Target)));
         if (prior>=0 && (next.Choice!=MarchOverride.Force || Issues[prior].Choice==MarchOverride.Force)) return this;
+
         var blocs=Blocs.ToList();
         if (hero!=0 && next.Proposer==hero)
         {
             int index=blocs.FindIndex(b=>b.Leader==hero && b.Force==next.Force);
             if (index>=0) blocs[index]=blocs[index].DecideTrust(next,prior>=0 ? Issues[prior] : null);
         }
+
         if (prior >= 0)
         {
             var updated = (MarchIssue[])Issues.Clone();
             updated[prior] = next;
             return this with { Issues = updated, Blocs=blocs.ToArray() };
         }
+
         MarchIssue[] all = [.. Issues, next];
         var taken = blocs.SelectMany(b => b.Members).ToHashSet();
+
         foreach (var group in next.Votes.Where(v => v.Side != 0).GroupBy(v => v.Demand))
         {
             bool personal = group.Key is MarchDemand.BackProposer or MarchDemand.OpposeProposer;
             ushort focus = personal ? next.Motion?.Focus ?? next.Proposer : next.Origin;
-            var positions = Enumerable.Range(0, all.Length).Where(n => all[n].Force == next.Force && all[n].Council > 0).ToArray();
+            var positions =
+                Enumerable.Range(0, all.Length).Where(n => all[n].Force == next.Force && all[n].Council > 0).ToArray();
             var history = positions.Select(n => all[n]).ToArray();
             if (history.Length < 3) continue;
+
             var sides = history.Select(i => i.Votes.Where(v => v.Side == group.First().Side)
                 .ToDictionary(v => v.Officer)).ToArray();
             // 전체 구성원이 함께 표명한 입장만 센다. 두 쌍의 연대를 이어 붙이지 않는다.
@@ -404,12 +461,15 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
                 int start = ResetAt == null ? 0 : members.Append(candidate).Max(id => ResetAt.GetValueOrDefault(id));
                 bool split = false, repeated = false;
                 int required=3;
+
                 for (int k = history.Length - 1; k >= 0; k--)
                 {
                     var issue = history[k];
                     if (positions[k] < start) break;
+
                     var votes = sides[k];
                     if (!votes.TryGetValue(candidate, out var vote) || !members.All(votes.ContainsKey)) continue;
+
                     common++;
                     if (first == 0) first = issue.Council;
                     repeated |= first != issue.Council;
@@ -419,7 +479,9 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
                         demands++;
                         split |= issue.Divided;
                     }
+
                     if (common < 3 || !repeated || demands < 2 || !split) continue;
+
                     // 무소속 장수는 같은 입장을 더 오래 함께해야 자동으로 합류한다.
                     if (required==3 && profile!=null)
                         foreach (var id in members.Append(candidate))
@@ -427,34 +489,54 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
                                 required=Math.Max(required,3+Admission.Reluctance(profile(id)?.Dream));
                     if (common >= required) return true;
                 }
+
                 return false;
             }
+
             var available = group.Select(v => v.Officer).Where(id => !taken.Contains(id)).Order().ToList();
-            foreach (var bloc in blocs.Where(b => b.Force == next.Force && b.Demand == group.Key && (!personal || b.Focus == focus)).ToArray())
+            foreach (var bloc in blocs.Where(b =>
+                b.Force == next.Force && b.Demand == group.Key && (!personal || b.Focus == focus)).ToArray())
             {
                 var members = bloc.Members.ToList();
                 if (!members.All(id => group.Any(v => v.Officer == id))) continue;
+
                 foreach (var id in available.ToArray())
-                    if (!Exiled(bloc.Leader,id) && Together(members, id)) { members.Add(id); available.Remove(id); taken.Add(id); }
+                    if (!Exiled(bloc.Leader,id) && Together(members, id))
+                    {
+                        members.Add(id);
+                        available.Remove(id);
+                        taken.Add(id);
+                    }
+
                 if (members.Count != bloc.Members.Length)
                     blocs[blocs.IndexOf(bloc)] = bloc with { Members = members.ToArray() };
             }
+
             while (available.Count >= 2)
             {
                 var members = new List<ushort> { available[0] };
                 available.RemoveAt(0);
+
                 foreach (var id in available.ToArray())
-                    if (Together(members, id)) { members.Add(id); available.Remove(id); }
+                    if (Together(members, id))
+                    {
+                        members.Add(id);
+                        available.Remove(id);
+                    }
+
                 if (members.Count < 2) continue;
+
                 int since = ResetAt == null ? 0 : members.Max(id => ResetAt.GetValueOrDefault(id));
                 var core = history.Where((i, k) => positions[k] >= since &&
-                    (personal ? (i.Motion?.Focus ?? i.Proposer) == focus : i.Votes.Any(v => members.Contains(v.Officer)))).ToArray();
+                    (personal ? (i.Motion?.Focus ?? i.Proposer) == focus
+                        : i.Votes.Any(v => members.Contains(v.Officer)))).ToArray();
                 blocs.Add(Elect(new(next.Force, group.Key, focus, 0, members.ToArray(), Issues.Length,
                     Goal: FactionGoal.Start(next.Date,all.Length)),
                     core, next.Date, roster?.Invoke(), hero, false));
                 taken.UnionWith(members);
             }
         }
+
         return this with { Issues = all, Blocs = blocs.ToArray() };
     }
 
@@ -465,7 +547,8 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
         {
             // 평정과 토론 날짜만 있으면 전체 파벌 자료형의 변환 정보를 만들 필요가 없다.
             if (Issues.Length == 0 && Blocs.Length == 0 &&
-                this == (Empty with { Council = Council, DiscussionDate = DiscussionDate, Issues = Issues, Blocs = Blocs }))
+                this == (Empty with { Council = Council, DiscussionDate = DiscussionDate, Issues = Issues,
+                    Blocs = Blocs }))
             {
                 using var writer = new Utf8JsonWriter(zip);
                 writer.WriteStartObject();
@@ -479,12 +562,14 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
             }
             else JsonSerializer.Serialize(zip, this);
         }
+
         return buffer.ToArray();
     }
 
     internal static MarchLedger Restore(byte[]? bytes)
     {
         if (bytes is null) return Empty;
+
         using var zip = new BrotliStream(new MemoryStream(bytes), CompressionMode.Decompress);
         var book = JsonSerializer.Deserialize<MarchLedger>(zip);
         if (book is not { Issues: not null, Blocs: not null } ||
@@ -520,7 +605,8 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
                     grievance.Adjustment is < -3 or > 3 ||
                     grievance.Candidate != 0 && !b.Members.Contains(grievance.Candidate)) ||
                 (b.Offer is { } o ? b.Leader != 0 || b.Election != null || o.Hero == o.Deputy ||
-                    !b.Members.Contains(o.Hero) || !b.Members.Contains(o.Deputy) || o.Score == null || o.DeputyScore == null
+                    !b.Members.Contains(o.Hero) || !b.Members.Contains(o.Deputy) || o.Score == null ||
+                    o.DeputyScore == null
                     : !b.Members.Contains(b.Leader)) ||
                 b.Start < 0 || b.Start > book.Issues.Length || b.Satisfaction is < -3 or > 3 ||
                 b.Weight < 0 || b.Weight > b.Total) ||
@@ -545,10 +631,12 @@ internal sealed partial record MarchLedger(int Council, MarchIssue[] Issues, Mar
             book.ResetAt?.Values.Any(n => n < 0 || n > book.Issues.Length) == true ||
             book.Blocs.SelectMany(b => b.Members).Distinct().Count() != book.Blocs.Sum(b => b.Members.Length))
             throw new InvalidDataException("잘못된 출진 논의 기록입니다.");
+
         // 구판의 결정은 최근 결정에만 남기고 장기 목표에는 소급하지 않는다.
         if (book.Council > 0 && book.Blocs.Any(b => b.Goal == null))
             book = book with { Blocs = book.Blocs.Select(b => b.Goal != null ? b :
                 b with { Goal = FactionGoal.Start(book.Council,book.Issues.Length) }).ToArray() };
+
         return book.PruneAccords();
     }
 }

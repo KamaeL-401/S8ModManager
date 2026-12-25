@@ -12,15 +12,18 @@ constexpr std::size_t extra = 8;
 constexpr std::size_t extra = 0;
 #endif
 constexpr std::size_t groups = first_extra + extra, units = groups * stages;
+
 constexpr std::uint16_t group(std::size_t room) {
   return static_cast<std::uint16_t>(room < legacy ? 284 + room : 283 - (room - legacy));
 }
+
 constexpr std::uint16_t event(std::size_t slot) {
   if (slot >= first_extra * stages)
     return static_cast<std::uint16_t>(1168 + slot - first_extra * stages);
   return static_cast<std::uint16_t>(slot < legacy * stages ? 1100 + slot :
       1096 - (slot / stages - legacy) * stages + slot % stages);
 }
+
 // Invalid IDs map to a sentinel outside the binding array.
 constexpr std::size_t unit(std::uint32_t id) {
   if (id >= 1168 && id < 1168 + extra * stages)
@@ -29,8 +32,10 @@ constexpr std::size_t unit(std::uint32_t id) {
     return id - 1100;
   if (id < 1100 - users * stages || id >= 1100)
     return units;
+
   return (legacy + (1099 - id) / stages) * stages + (id - 940) % stages;
 }
+
 static_assert([] {
   for (std::size_t i = 0; i < units; ++i)
     if (unit(event(i)) != i || group(i / stages) < 244 - extra || group(i / stages) > 300)

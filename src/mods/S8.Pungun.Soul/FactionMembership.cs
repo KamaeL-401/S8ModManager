@@ -35,14 +35,17 @@ internal sealed partial class FactionScreen
             notify("이번 평정에 더 권유할 무장이 없습니다.");
             return;
         }
+
         List = new UiScene();
         var dialog = List.Create("FactionRecruit");
+
         dialog.Closing = (_,id) =>
         {
             List?.Dispose();
             List = null;
             if (id > 0) AskMembership((ushort)id);
         };
+
         bool opened = false;
         try
         {
@@ -53,7 +56,11 @@ internal sealed partial class FactionScreen
         }
         finally
         {
-            if (!opened) { List?.Dispose(); List = null; }
+            if (!opened)
+            {
+                List?.Dispose();
+                List = null;
+            }
         }
     }
 
@@ -76,6 +83,7 @@ internal sealed partial class FactionScreen
         {
             confirmingMembership = false;
             if (!yes) return;
+
             string result = move(id,leave ? (ushort)0 : leader);
             var updated = rebuild();
             if (updated.Length == 0) close();
@@ -86,6 +94,7 @@ internal sealed partial class FactionScreen
                 motion = 0;
                 Refresh();
             }
+
             notify(id == hero ? result : $"{name(id)}  {result}");
         });
     }
@@ -93,7 +102,8 @@ internal sealed partial class FactionScreen
 
 internal sealed partial record MarchLedger
 {
-    internal (ushort Id,string Faction,string Kind)[] RecruitRows(ushort hero,ushort[] officers,Func<ushort,string> name)
+    internal (ushort Id,string Faction,string Kind)[] RecruitRows(ushort hero,ushort[] officers,
+        Func<ushort,string> name)
     {
         var leaders = Blocs.SelectMany(b => b.Members.Select(id => (id,b.Leader)))
             .ToDictionary(p => p.id,p => p.Leader);
@@ -124,11 +134,13 @@ internal sealed partial record MarchLedger
             seat.Role is >= 1 and <= 7;
         var source = Blocs.FirstOrDefault(b => b.Members.Contains(id));
         var target = leader == 0 ? null : Blocs.FirstOrDefault(b => b.Leader == leader && b.Force == force);
+
         if (leader!=0 && Exiled(leader,id))
         {
             message="추방된 지 여섯 달이 지나야 이 일파로 돌아올 수 있습니다.";
             return this;
         }
+
         if (!Active(hero) || !Active(id) || source == target ||
             source != null && (source.Force != force || source.Offer != null || source.Contest != null) ||
             leader != 0 && (target == null || target.Contest != null || !Active(leader))) return this;
@@ -139,6 +151,7 @@ internal sealed partial record MarchLedger
             if (leader != hero || !CanInvite(hero,id)) return this;
             next = this with { Approached = [.. Approached ?? [], id] };
         }
+
         if (target != null)
         {
             int bond = affinity(id,leader);
@@ -147,19 +160,23 @@ internal sealed partial record MarchLedger
                 message = "서로의 반감이 깊어 뜻을 함께할 수 없습니다.";
                 return next;
             }
+
             if (admission.Objection(bond) is { } refusal)
             {
                 message=refusal;
                 return next;
             }
+
             if (id != hero)
             {
                 int agreement = Issues.Skip(target.Start).Where(target.Concerns)
                     .Select(i => i.Votes.FirstOrDefault(v => v.Officer == id)?.Side ?? 0)
                     .Where(side => side != 0).TakeLast(3).Sum() * target.Side;
-                int score = admission.Adjustment + bond * 2 + Math.Clamp(trust,-2,2) + agreement + politics / 40 + target.RecruitmentBonus(source==null);
+                int score = admission.Adjustment + bond * 2 + Math.Clamp(trust,-2,
+                    2) + agreement + politics / 40 + target.RecruitmentBonus(source==null);
                 var seat=seats[id];
                 score+=seat.Pursuit(admission.ApplicantDream).Career-(source==null ? 0 : seat.Loyalty);
+
                 int loss=Silence?.Penalty(hero,force) ?? 0;
                 if (loss>=2) score-=loss;
                 int need = source == null ? 2 + admission.Independence : 4 + Math.Sign(source.Satisfaction)
@@ -167,6 +184,7 @@ internal sealed partial record MarchLedger
                     + (source.Board?.Seats.Contains(id) == true ? 1 : 0);
                 if (target.Dominant) need+=2;
                 if (source is { Members.Length:2 } && source.Regard(id)>=0 && target.Weight>source.Weight) need+=2;
+
                 if (score < need)
                 {
                     message = source==null && score+admission.Independence>=need
@@ -181,6 +199,7 @@ internal sealed partial record MarchLedger
                 }
             }
         }
+
         var reset = ResetAt == null ? new Dictionary<ushort,int>() : new(ResetAt);
         reset[id] = Issues.Length;
         var blocs = Blocs.ToList();
@@ -194,14 +213,17 @@ internal sealed partial record MarchLedger
             }
             else
             {
-                var remaining = source with { Members = members,Activity=source.Activity?.Where(row=>row.Officer!=id).ToArray(),
+                var remaining =
+                    source with { Members = members,Activity=source.Activity?.Where(row=>row.Officer!=id).ToArray(),
                     Personnel = source.Personnel?.Candidate == id ? null : source.Personnel };
+
                 if (source.Leader == id)
                     remaining = Elect(remaining with { Camp = null },
                         Issues.Skip(source.Start).Where(source.Concerns).ToArray(),Council,seats,hero,true);
                 blocs[blocs.IndexOf(source)] = AdvisoryBoard.Reconcile(remaining);
             }
         }
+
         if (target != null)
         {
             var joined=target with { Members = [.. target.Members,id] };
@@ -211,8 +233,10 @@ internal sealed partial record MarchLedger
                 joined=joined with { Internal=state with { Opinions=new(state.Opinions)
                     { [id]=new(0,Council,0,BoardCause.Joined) } } };
             }
+
             blocs[blocs.IndexOf(target)] = joined;
         }
+
         message = target == null ? "파벌에서 탈퇴했습니다." : id == hero ? "파벌에 가입했습니다." :
             source == null ? "영입에 성공했습니다." : "포섭에 성공했습니다.";
         if (source?.Members.Length == 2) message += " 기존 파벌은 해산했습니다.";
@@ -222,6 +246,7 @@ internal sealed partial record MarchLedger
             next=next.RecordAccord(pact.Shift(pact.Allied || pact.Promise!=null ? -3 : -1,AccordEvent.Poached)
                 with { Allied=false,Promise=null,LastTalk=Council });
         }
+
         return (next with { Blocs = blocs.ToArray(), ResetAt = reset }).Measure(seats).PruneAccords();
     }
 }
@@ -235,6 +260,7 @@ internal sealed partial class SoulSession
         var review=target==null ? default : Admission.Assess(target,id,bridge.Get);
         SavePolitics(Politics.MoveMember(force,marchHero,id,leader,Roster(),PoliticalBond,
             0,politics,out string message,review));
+
         return message;
     }
 }

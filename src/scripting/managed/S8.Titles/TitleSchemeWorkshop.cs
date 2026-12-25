@@ -53,7 +53,8 @@ public sealed partial class TitleMod
             new SchemeCost(1200, 15, 1), new SchemeCost(450, 10, 1), 2),
         new(SchemeEffects.Chain, "연환", "적 세력 하나의 모든 부대 이동력을 2개월 동안 절반으로 줄입니다.",
             new SchemeCost(3000, 20, 3), new SchemeCost(1000, 10, 1), 2),
-        new(SchemeEffects.Artless, "무책", "적 세력 하나의 모든 부대가 전법마다 쓸 수 있는 횟수를 2개월 동안 1씩 줄입니다.",
+        new(SchemeEffects.Artless, "무책",
+            "적 세력 하나의 모든 부대가 전법마다 쓸 수 있는 횟수를 2개월 동안 1씩 줄입니다.",
             new SchemeCost(3000, 20, 3), new SchemeCost(1000, 10, 1), 2),
     ];
 
@@ -97,20 +98,25 @@ public sealed partial class TitleMod
         var penalties = World.SaveData.Get<Dictionary<ushort, int>>(LoyaltyPenaltyKey);
         if (penalties is not { Count: > 0 })
             return;
+
         var recovered = SchemeOperations.RecoverPenalties(penalties,
-            SchemeOperations.MonthIndex(month.Current.Year, month.Current.Month), SchemeOperations.LoyaltyRecoveryMonths);
+            SchemeOperations.MonthIndex(month.Current.Year, month.Current.Month),
+            SchemeOperations.LoyaltyRecoveryMonths);
         if (ReferenceEquals(recovered, penalties))
             return;
+
         foreach (var (id, penalty) in recovered)
             if (World.TryGetOfficer(id) is not null)
                 World.Officer(id).LoyaltyPenalty = penalty;
-        if (World.SaveData.Get<Dictionary<ushort, List<LoyaltyLossSource>>>(LoyaltySourcesKey) is { Count: > 0 } sources)
+        if (World.SaveData.Get<Dictionary<ushort, List<LoyaltyLossSource>>>(
+            LoyaltySourcesKey) is { Count: > 0 } sources)
         {
             foreach (var (id, value) in recovered)
                 if (value == 0)
                     sources.Remove(id);
             World.SaveData.Set(LoyaltySourcesKey, sources);
         }
+
         World.SaveData.Set(LoyaltyPenaltyKey, recovered.Where(pair => pair.Value > 0)
             .ToDictionary(pair => pair.Key, pair => pair.Value));
     }
@@ -125,14 +131,17 @@ public sealed partial class TitleMod
         var state = LoadSchemes();
         if (state.Jobs.Count == 0)
             return;
+
         // 바람 판 혼인 비책 편: 주인공이 맡은 공방 작업이 이번 달 실제로 나아가면 작업마다 1점.
         string monthKey = $"{month.Current.Year}-{month.Current.Month}";
         if (state.LastMonth != monthKey) // 같은 달을 두 번 넘기지 않는다(AdvanceMonth 와 같은 검사)
-            foreach (var job in state.Jobs.Where(job => job.Officer == ProtagonistOfficerId && JobStatus(job) == SchemeJobStatus.Active))
+            foreach (var job in state.Jobs.Where(job =>
+                job.Officer == ProtagonistOfficerId && JobStatus(job) == SchemeJobStatus.Active))
                 NoteSchemeUse(job.Officer, 1);
         var result = SchemeWorkshop.AdvanceMonth(state, monthKey, JobStatus);
         if (ReferenceEquals(result.State, state))
             return;
+
         SaveSchemes(result.State);
         foreach (var job in result.Completed)
             System.Diagnostics.Trace.WriteLine($"[풍운] 비책 작업 완료: 세력 {job.Force} {job.Scheme} {job.Kind}");
@@ -146,10 +155,12 @@ public sealed partial class TitleMod
         if (World.TryGetCity(job.City)?.GetComponent<CityAffiliationComponent>()?.Read() is not { } city ||
             city.ForceId != job.Force)
             return SchemeJobStatus.Cancelled;
+
         var officer = World.TryGetOfficer(job.Officer)?.GetComponent<OfficerAffiliationComponent>()?.Read();
         if (officer is not { } assigned || assigned.ForceId != job.Force || assigned.CityId != job.City ||
             World.City(job.City).Technology < SchemeWorkshop.RequiredTechnology)
             return SchemeJobStatus.Paused;
+
         return SchemeJobStatus.Active;
     }
 
@@ -157,12 +168,15 @@ public sealed partial class TitleMod
     private WorkContext? SchemeContext()
     {
         if (World.Protagonist is not { } protagonist ||
-            protagonist.GetComponent<OfficerAffiliationComponent>()?.Read() is not { ForceId: { } force, CityId: { } cityId } self)
+            protagonist.GetComponent<OfficerAffiliationComponent>()
+            ?.Read() is not { ForceId: { } force, CityId: { } cityId } self)
             return null;
+
         ushort officerId = protagonist.GetComponent<OfficerComponent>()!.Id;
         var cityAffiliation = World.GetCity(cityId).GetComponent<CityAffiliationComponent>()!.Read();
         if (cityAffiliation.ForceId != force)
             return null;
+
         var city = World.City(cityId);
         bool authority = self.LordId == officerId || cityAffiliation.GovernorId == officerId;
         return new WorkContext(force, cityId, officerId, authority, city.Technology, city.Gold,
@@ -177,8 +191,10 @@ public sealed partial class TitleMod
         var officer = World.Officer(context.Officer);
         city.Gold = context.CityGold - cost.Gold;
         officer.ActionPoints = context.OfficerActionPoints - cost.ActionPoints;
-        if (city.Gold == context.CityGold - cost.Gold && officer.ActionPoints == context.OfficerActionPoints - cost.ActionPoints)
+        if (city.Gold == context.CityGold - cost.Gold &&
+            officer.ActionPoints == context.OfficerActionPoints - cost.ActionPoints)
             return true;
+
         city.Gold = context.CityGold;
         officer.ActionPoints = context.OfficerActionPoints;
         return false;

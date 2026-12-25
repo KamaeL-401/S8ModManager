@@ -39,6 +39,7 @@ public sealed partial class TitleMod
     private readonly HashSet<ushort> committedAttackTactics = [];
     private readonly HashSet<ushort> pendingTacticRally = [];
     private readonly HashSet<ushort> usedTacticRally = [];
+
     private readonly HashSet<(ushort Officer, int Family)> committedTacticFamilies = [];
     private readonly HashSet<ushort> withoutBowTactics = [];
     // The game has no defend command and keeps no wait state: a unit waited when its
@@ -52,6 +53,7 @@ public sealed partial class TitleMod
     private readonly Dictionary<ushort, uint> recoveryStartingSoldiers = [];
     private readonly HashSet<ulong> usedNeighborRecovery = [];
     private readonly Dictionary<ulong, uint> neighborRecoveryStartingSoldiers = [];
+
     private volatile Dictionary<ushort, (IncomeKind Kind, int Percent, bool ScaleByDevelopment, uint MinimumTroops)[]> titleIncomeBonuses = [];
     private const int BraveAttack = 5;
     private const int ImprovedBraveAttack = 10;
@@ -123,6 +125,7 @@ public sealed partial class TitleMod
         Dictionary<ushort, int> openingAttack = [], openingInitiative = [], openingMove = [];
         Dictionary<ushort, int> openingMorale = [];
         Dictionary<ushort, (IncomeKind Kind, int Percent, bool ScaleByDevelopment, uint MinimumTroops)[]> incomeBonuses = [];
+
         foreach (var (id, equipped) in titles)
         {
             if (equipped.Title is not { } name || !referenceEffects.TryGetValue(name, out var effects))
@@ -147,7 +150,8 @@ public sealed partial class TitleMod
             bool preemptiveAttack = battle?.Tactics.Contains("선성탈인") == true;
             bool outnumberedOpening = battle?.Tactics.Contains("고군분투") == true;
             bool spearOpening = battle?.Tactics.Contains("예봉돌진") == true;
-            bool openingOffensive = battle?.Tactics.Any(tactic => tactic is "토붕와해" or "파죽지세" or "인적취량") == true;
+            bool openingOffensive =
+                battle?.Tactics.Any(tactic => tactic is "토붕와해" or "파죽지세" or "인적취량") == true;
             bool surpriseAttack = battle?.Tactics.Contains("출기불의") == true;
             bool openingConfusion = battle?.Tactics.Any(tactic => tactic is "교병계책" or "의병현혹") == true;
             bool openingStatusChance = battle?.Tactics.Contains("독기잠복") == true;
@@ -156,15 +160,18 @@ public sealed partial class TitleMod
             bool openingBowAttack = battle?.Tactics.Contains("암궁쇄로") == true;
             bool openingInfantryAttack = battle?.Tactics.Contains("암창돌진") == true;
             int openingRecovery = rallyNeighbors ||
-                battle?.Tactics.Any(tactic => tactic is "고무진작" or "심기일전" or "진정자약" or "전화위복" or "일고작기") == true ? 5 : 0;
+                battle?.Tactics.Any(tactic =>
+                    tactic is "고무진작" or "심기일전" or "진정자약" or "전화위복" or "일고작기") == true ? 5 : 0;
             int firstDayMove = battle?.Tactics.Contains("경행질주") == true ? 4 :
                 battle?.Tactics.Any(tactic => tactic is "철기분진" or "지중잠행" or "암중행군" or "은밀행군" or
                     "전수위공" or "기세파죽") == true ? 2 : 0;
-            int firstDayInitiative = battle?.Tactics.Any(tactic => tactic is "선발제인" or "정병선진" or "기병선봉") == true
+            int firstDayInitiative =
+                battle?.Tactics.Any(tactic => tactic is "선발제인" or "정병선진" or "기병선봉") == true
                 ? 10 : 0;
             int firstDayDefense = battle?.Tactics.Any(tactic => tactic is
                 "견벽청야" or "전수위공" or "낙석쇄로" or "유적심입" or "불퇴철진" or "동장철벽" or
                 "은궁수진" or "은창수진" or "팔진쇄로" or "도광양회" or "천라지망" or "배수지진") == true ? 10 : 0;
+
             switch (order)
             {
                 case "용호상박": attackOrders.Add(id, 5); break;
@@ -203,6 +210,7 @@ public sealed partial class TitleMod
                 "가렴주구" => [(IncomeKind.Gold, 20, false, 0)],
                 _ => null
             };
+
             int treasury = 0;
             bool taxAdministration = false;
 
@@ -213,16 +221,19 @@ public sealed partial class TitleMod
             int initiative = 0;
             bool outnumberedAttack = false;
             int inspectionDiscount = 0;
+
             int sabotage = order switch
             {
                 "암도진창" => 10,
                 "암도진창＋" => 30,
                 _ => 0
             };
+
             bool incite = false;
             bool defensiveFormation = false;
             bool offensiveMomentum = false;
             bool recklessAttack = false;
+
             foreach (string effect in effects)
             {
                 switch (effect.AsSpan().TrimEnd('*'))
@@ -285,6 +296,7 @@ public sealed partial class TitleMod
                         break;
                 }
             }
+
             if (treasury > 0)
                 incomeBonus = [.. incomeBonus ?? [], (IncomeKind.Gold, treasury, false, 0)];
             if (taxAdministration)
@@ -307,7 +319,8 @@ public sealed partial class TitleMod
                 openingConfusion || openingStatusChance || bowAmbushConfusion || spearAmbushConfusion ||
                 openingBowAttack || openingInfantryAttack)
                 bonuses.Add(id, new(attack, defense, initiative, outnumberedAttack, inspectionDiscount,
-                    sabotage, incite, order == "허장성세", defensiveFormation, offensiveMomentum, recklessAttack, privateAttack, privateDefense,
+                    sabotage, incite, order == "허장성세", defensiveFormation, offensiveMomentum, recklessAttack,
+                    privateAttack, privateDefense,
                     trainingBonus, forestMovement, roughTerrainMovement, lastStandDefense, trapMoraleLoss,
                     firstDayMove, firstDayInitiative, firstDayDefense,
                     battle?.Tactics.Contains("기병선봉") == true, openingRecovery,
@@ -333,17 +346,20 @@ public sealed partial class TitleMod
                     openingBowAttack || battle?.Tactics.Contains("은궁수진") == true,
                     openingInfantryAttack || battle?.Tactics.Contains("은창수진") == true));
         }
+
         titleBattleTraits = bonuses;
         normalAttackOrders = attackOrders;
         firstNormalAttackLords = firstAttackLords;
         defenseOrders = defendingOrders;
         firstDayMoraleOrders = openingMorale;
+
         firstDayOrders = new()
         {
             [BattleStatKind.Attack] = openingAttack,
             [BattleStatKind.Initiative] = openingInitiative,
             [BattleStatKind.Move] = openingMove
         };
+
         titleIncomeBonuses = incomeBonuses;
     }
 
@@ -366,6 +382,7 @@ public sealed partial class TitleMod
                 if (minimumTroops != 0 &&
                     city.GetComponent<CityAdministrationComponent>()!.Get(CityValue.Troops) < minimumTroops)
                     continue;
+
                 if (scaleByDevelopment)
                 {
                     var administration = city.GetComponent<CityAdministrationComponent>()!;
@@ -373,6 +390,7 @@ public sealed partial class TitleMod
                     uint development = Math.Min(limit, administration.Get(CityValue.Development));
                     delta = limit == 0 ? 0 : delta * development / limit;
                 }
+
                 adjustment += delta;
             }
         }
@@ -382,12 +400,14 @@ public sealed partial class TitleMod
     {
         var bonuses = titleBattleTraits;
         var bonus = bonuses.GetValueOrDefault(request.OfficerId);
+
         int percent = request.Kind switch
         {
             SchemeKind.Sabotage => bonus?.Sabotage ?? 0,
             SchemeKind.Incite when bonus?.Incite == true => SchemeBonusPercent,
             _ => 0
         };
+
         if (request.Kind == SchemeKind.Incite && bonuses.Values.Any(value => value.ProtectsAgainstIncite) &&
             World.TryGetCity(request.CityId) is { } city)
         {
@@ -397,14 +417,17 @@ public sealed partial class TitleMod
             var target = city.GetComponent<CityAffiliationComponent>()!.Read();
             if (target.LordId is { } lord && bonuses.GetValueOrDefault(lord)?.ProtectsAgainstIncite == true)
             {
-                var attacker = World.TryGetOfficer(request.OfficerId)?.GetComponent<OfficerAffiliationComponent>()?.Read();
+                var attacker =
+                    World.TryGetOfficer(request.OfficerId)?.GetComponent<OfficerAffiliationComponent>()?.Read();
                 if (request.SessionId != World.SessionId)
                     return;
 
-                if (target.ForceId is { } force && attacker is { ForceId: { } attackingForce } && force != attackingForce)
+                if (target.ForceId is { } force && attacker is { ForceId: { } attackingForce } &&
+                    force != attackingForce)
                     percent -= 20;
             }
         }
+
         request.Delta += request.Amount * percent / 100;
     }
 
@@ -418,12 +441,14 @@ public sealed partial class TitleMod
     {
         if (request.Kind is BattleStatKind.MapAttack or BattleStatKind.MapDefense)
             return;
+
         if (request.Kind == BattleStatKind.AmbushPanicSucceeded)
         {
             if (request.Opponent is { } panickedUnit && panickedUnit.Defending != request.Self.Defending)
                 ambushPanickedTargets[panickedUnit.Officers[0]] = request.Self.Officers[0];
             return;
         }
+
         if (request.Kind == BattleStatKind.StatusChance)
         {
             const int Confusion = 3;
@@ -439,8 +464,10 @@ public sealed partial class TitleMod
                  openingStatus.OpeningStatusChance && request.Status is >= 1 and <= 3);
             if (ambush || openingTactic)
                 request.Delta += 20;
+
             return;
         }
+
         if (request.Kind == BattleStatKind.BowTacticAvailability)
         {
             ushort officer = request.Self.Officers[0];
@@ -450,19 +477,23 @@ public sealed partial class TitleMod
                 withoutBowTactics.Add(officer);
             return;
         }
+
         if (request.Kind == BattleStatKind.NormalAttackCommitted)
         {
             completedNormalAttacks.Add(request.Self.Officers[0]);
             attackedThisAction.Add(request.Self.Officers[0]);
             waitingUnits.Remove(request.Self.Officers[0]);
+
             return;
         }
+
         if (request.Kind == BattleStatKind.TacticDefenseCommitted)
         {
             if (WoundedDefenseBonus(request.Self) != 0)
                 usedWoundedDefense.Add(request.Self.Officers[0]);
             return;
         }
+
         const int BowTactics = 3;
         if (request.Kind is BattleStatKind.TacticRange or BattleStatKind.TacticCommitted)
         {
@@ -472,8 +503,10 @@ public sealed partial class TitleMod
                 attackedThisAction.Add(officer);
                 waitingUnits.Remove(officer);
             }
+
             if (request.Kind == BattleStatKind.TacticCommitted &&
-                titleBattleTraits.GetValueOrDefault(officer)?.RallyAfterFirstTactic == true && usedTacticRally.Add(officer))
+                titleBattleTraits.GetValueOrDefault(officer)?.RallyAfterFirstTactic == true &&
+                usedTacticRally.Add(officer))
                 pendingTacticRally.Add(officer);
             if (request.Kind == BattleStatKind.TacticCommitted && request.Tactic is >= 1 and <= 25)
             {
@@ -481,21 +514,25 @@ public sealed partial class TitleMod
                 if (request.TacticKind is 1 or BowTactics)
                     committedTacticFamilies.Add((officer, request.TacticKind));
             }
+
             if (titleBattleTraits.TryGetValue(officer, out var range))
             {
                 var matching = (range.OpeningBowRange && request.TacticKind == BowTactics ? OpeningRange.Bow : 0) |
                     (range.OpeningFireRange && request.Tactic is 13 or 16 or 21 ? OpeningRange.Fire : 0) |
                     (range.OpeningAttackRange && request.Tactic is >= 1 and <= 25 ? OpeningRange.Attack : 0) |
-                    (range.PreemptiveAttack && request.TacticKind == BowTactics && request.Self.Troop is >= 9 and <= 12 &&
+                    (range.PreemptiveAttack && request.TacticKind == BowTactics && request.Self.Troop is >= 9
+                        and <= 12 &&
                         !completedNormalAttacks.Contains(officer) ? OpeningRange.PreemptiveBow : 0);
                 var used = usedOpeningRange.GetValueOrDefault(officer);
                 if ((matching & ~used) == 0)
                     return;
+
                 if (request.Kind == BattleStatKind.TacticCommitted)
                     usedOpeningRange[officer] = used | matching;
                 else
                     request.Delta += 1;
             }
+
             return;
         }
 
@@ -514,6 +551,7 @@ public sealed partial class TitleMod
                     recovery.RestRecovery && request.BattleDay >= 2;
                 request.Delta += Math.Min(capacity - soldiers, Math.Max(1u, capacity / (improved ? 5u : 10u)));
             }
+
             return;
         }
 
@@ -529,6 +567,7 @@ public sealed partial class TitleMod
                     (request.IsExecuting ? usedStatusGuard.Add(officer) : !usedStatusGuard.Contains(officer)))
                     request.Delta = 1;
             }
+
             return;
         }
 
@@ -539,6 +578,7 @@ public sealed partial class TitleMod
                 int cavalryMove = movement.CavalryAdvance && request.Self.Troop is >= 5 and <= 8 ? 2 : 0;
                 request.Delta += Math.Max(movement.FirstDayMove, cavalryMove);
             }
+
             request.Delta += TitleBattleOrderBonus(request);
             return;
         }
@@ -565,6 +605,7 @@ public sealed partial class TitleMod
             ushort burning = request.Self.Officers[0];
             if (!waitingUnits.Contains(burning) || !titleBattleTraits.TryGetValue(burning, out var guard))
                 return;
+
             if (request.Kind == BattleStatKind.BurnDamage && guard.WaitingFireGuard)
                 request.Delta -= request.Amount / 2;
             else if (request.Kind is (BattleStatKind.BurnMorale or BattleStatKind.MoraleLoss) &&
@@ -579,6 +620,7 @@ public sealed partial class TitleMod
 
         int strongest = 0;
         ushort leader = request.Self.Officers[0];
+
         // The commit events arrive after the whole exchange. An exchange runs attack, defense,
         // then the counter's attack and defense, so an attack from the unit that just defended is
         // its counter; any other attack comes from the acting unit, which no longer waits.
@@ -592,6 +634,7 @@ public sealed partial class TitleMod
         bool lowerMorale = request.Kind == BattleStatKind.Attack &&
             request.Opponent is { } target && target.Defending != request.Self.Defending &&
             target.Morale > request.Self.Morale;
+
         foreach (ushort officerId in request.Self.Officers)
         {
             if (!titleBattleTraits.TryGetValue(officerId, out var bonus))
@@ -599,16 +642,19 @@ public sealed partial class TitleMod
 
             strongest = Math.Max(strongest, request.Kind switch
             {
-                BattleStatKind.Attack => Math.Max(Math.Max(bonus.Attack, officerId == leader ? bonus.PrivateAttack : 0), Math.Max(
+                BattleStatKind.Attack =>
+                    Math.Max(Math.Max(bonus.Attack, officerId == leader ? bonus.PrivateAttack : 0), Math.Max(
                     bonus.OutnumberedAttack && outnumbered ? OutnumberedAttack : 0,
                     bonus.RecklessAttack && lowerMorale ? RecklessAttackBonus : 0)),
-                BattleStatKind.Defense => Math.Max(Math.Max(bonus.Defense, officerId == leader ? bonus.PrivateDefense : 0),
+                BattleStatKind.Defense =>
+                    Math.Max(Math.Max(bonus.Defense, officerId == leader ? bonus.PrivateDefense : 0),
                     bonus.DefensiveFormation && request.Self.Defending ? FormationDefense : 0),
                 _ => bonus.OffensiveMomentum && !request.Self.Defending
                     ? Math.Max(bonus.Initiative, MomentumInitiative)
                     : bonus.Initiative
             });
         }
+
         int trainingBonus = request.Kind is BattleStatKind.Attack or BattleStatKind.Defense
             ? titleBattleTraits.GetValueOrDefault(leader)?.PrivateTrainingBonus ?? 0
             : 0;
@@ -627,6 +673,7 @@ public sealed partial class TitleMod
                 _ => 0
             };
         }
+
         const int LongRangeShot = 14;
         int longbowBonus = request.Kind == BattleStatKind.Attack && request.Tactic == LongRangeShot &&
             titleBattleTraits.GetValueOrDefault(leader)?.LongbowAttack == true ? 10 : 0;
@@ -643,6 +690,7 @@ public sealed partial class TitleMod
                 firstNormal.CavalryOpeningAttack && request.Self.Troop is >= 5 and <= 8)
                 firstNormalBonus = 10;
         }
+
         int firstAttackBonus = 0;
         if (request.Kind == BattleStatKind.Attack && request.Tactic is >= 0 and <= 25 &&
             !completedNormalAttacks.Contains(leader) &&
@@ -657,6 +705,7 @@ public sealed partial class TitleMod
                 4 => request.Self.Troop is >= 13 and <= 16,
                 _ => false
             };
+
             if (firstAttack.SpearOpening && request.Tactic == SpearTactic ||
                 firstAttack.FormedOpening && request.Tactic != 0 && matchingTroop ||
                 firstAttack.OutnumberedOpening && request.Allies > 0 && request.Enemies > request.Allies)
@@ -665,6 +714,7 @@ public sealed partial class TitleMod
                 firstAttack.BowAmbushConfusion || firstAttack.SpearAmbushConfusion || firstAttack.FormedOpening)
                 firstAttackBonus = 10;
         }
+
         int surpriseBonus = 0;
         if (request.Kind == BattleStatKind.Attack && !committedAttackTactics.Contains(leader) &&
             titleBattleTraits.TryGetValue(leader, out var surprise))
@@ -675,6 +725,7 @@ public sealed partial class TitleMod
             else if (request.Tactic == 0 && surprise.SurpriseAttack && !completedNormalAttacks.Contains(leader))
                 surpriseBonus = 5;
         }
+
         if (request.Kind == BattleStatKind.Attack && request.Tactic is >= 1 and <= 25 &&
             titleBattleTraits.TryGetValue(leader, out var firstFamily) &&
             (request.TacticKind == BowTactics && firstFamily.OpeningBowAttack ||
@@ -695,6 +746,7 @@ public sealed partial class TitleMod
                 waitingUnits.Contains(waitingTarget.Officers[0]))
                 waitingBonus = WaitingDefense;
         }
+
         int tailwindBonus = request.Kind == BattleStatKind.Attack && request.Tactic is 13 or 16 or 21 &&
             titleBattleTraits.GetValueOrDefault(leader)?.OpeningFireRange == true &&
             (usedOpeningRange.GetValueOrDefault(leader) & OpeningRange.Fire) == 0 &&
@@ -710,7 +762,8 @@ public sealed partial class TitleMod
              ambushTraits.InfantryAmbushAttack && request.Self.Troop is >= 1 and <= 4) ? 10 : 0;
         request.Delta += strongest + trainingBonus + TitleBattleOrderBonus(request) + lastStandBonus + woundedDefense +
             ambushFollowUp + ambushAttack +
-            openingBonus + longbowBonus + tailwindBonus + waitingBonus + Math.Max(surpriseBonus, Math.Max(firstNormalBonus, firstAttackBonus));
+            openingBonus + longbowBonus + tailwindBonus + waitingBonus + Math.Max(surpriseBonus,
+                Math.Max(firstNormalBonus, firstAttackBonus));
     }
 
     private static bool HasTailwind(BattleStatRequest request)
@@ -721,6 +774,7 @@ public sealed partial class TitleMod
 
         long column = (long)to.Column - from.Column;
         long row = 2L * ((long)to.Row - from.Row) + (to.Column & 1) - (from.Column & 1);
+
         // Compare the hex directions using dot products in half-row coordinates.
         ReadOnlySpan<long> alignment = [-2 * row, 3 * column - row, 3 * column + row,
                                           2 * row, -3 * column + row, -3 * column - row];
@@ -728,6 +782,7 @@ public sealed partial class TitleMod
         foreach (long direction in alignment)
             if (direction > alongWind)
                 return false;
+
         return alongWind > 0;
     }
 
@@ -766,6 +821,7 @@ public sealed partial class TitleMod
             waitingUnits.Remove(officer);
         if (endedActions.Add(officer) && waited)
             waitedFirstAction.Add(officer);
+
         int morale = pendingTacticRally.Remove(officer) ? 5 : 0;
         if (titleBattleTraits.GetValueOrDefault(officer)?.RallyOnDefeat == true &&
             battle.Destroyed.Any(target => target.Defending != unit.Defending))
@@ -790,6 +846,7 @@ public sealed partial class TitleMod
             BattleStatKind.Attack when request.Tactic == 0 => normalAttackOrders,
             _ => null
         };
+
         var opening = request.BattleDay == 1 ? firstDayOrders.GetValueOrDefault(request.Kind) : null;
         ushort officer = request.Self.Officers[0];
         var firstAttack = firstNormalAttackLords;
@@ -800,6 +857,7 @@ public sealed partial class TitleMod
                 { ForceId: not null, LordId: { } lord })
             return (orders?.GetValueOrDefault(lord) ?? 0) + (opening?.GetValueOrDefault(lord) ?? 0) +
                 (first && firstAttack.Contains(lord) ? 10 : 0);
+
         return 0;
     }
 }

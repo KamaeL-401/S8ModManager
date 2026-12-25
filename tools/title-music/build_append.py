@@ -35,6 +35,7 @@ def kovs(ogg: bytes, loop_start: int) -> bytes:
     looped = loop_start != NO_LOOP
     head = struct.pack("<4sIIII12x", b"KOVS", len(ogg), loop_start if looped else 0, CHANNEL_MASK, 0 if looped else 1)
     scrambled = bytes(b ^ i for i, b in enumerate(ogg[:0x100])) + ogg[0x100:]
+
     return head + scrambled
 
 
@@ -44,6 +45,7 @@ def music_from_kovs(path: Path) -> tuple[bytes, int]:
     size, loop_start = struct.unpack_from("<II", data, start + 4)
     body = data[start + 0x20:start + 0x20 + size]
     ogg = bytes(b ^ i for i, b in enumerate(body[:0x100])) + body[0x100:]
+
     return ogg, loop_start
 
 
@@ -53,10 +55,12 @@ def tracks_from_append(path: Path) -> list[tuple[bytes, int]]:
     if magic != MAGIC:
         raise SystemExit("not a bgm.append")
     tracks = []
+
     for index in range(count):
         offset, size, _, loop = struct.unpack_from("<IIII", data, 8 + index * 16)
         body = data[offset + 0x20:offset + size]
         tracks.append((bytes(b ^ i for i, b in enumerate(body[:0x100])) + body[0x100:], loop))
+
     return tracks
 
 
@@ -64,6 +68,7 @@ def write_append(tracks: list[tuple[bytes, int]], out: Path) -> None:
     table_size = -(-(8 + 16 * len(tracks)) // 0x10) * 0x10
     table = bytearray(struct.pack("<4sI", MAGIC, len(tracks)))
     body = bytearray()
+
     for ogg, loop in tracks:
         if not ogg.startswith(b"OggS"):
             raise SystemExit("not an Ogg stream")
@@ -71,12 +76,14 @@ def write_append(tracks: list[tuple[bytes, int]], out: Path) -> None:
         blob = kovs(ogg, loop)
         table += struct.pack("<IIII", table_size + len(body), len(blob), ogg_samples(ogg), loop)
         body += blob
+
     out.write_bytes(bytes(table).ljust(table_size, b"\0") + bytes(body))
     print(f"{out}: {out.stat().st_size} bytes, tracks {[(len(o), l) for o, l in tracks]}")
 
 
 def game_level(path: Path, target: float) -> str:
-    report = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
+    report = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null",
+        "-"],
                             check=True, capture_output=True, text=True, encoding="utf-8").stderr
     loudness = float(report.rsplit("I:", 1)[1].split()[0])
     return f"volume={target - loudness:.2f}dB,alimiter=limit=0.95:level=disabled"
@@ -85,7 +92,8 @@ def game_level(path: Path, target: float) -> str:
 def ogg_from_wav(path: Path, filters: str = "anull") -> bytes:
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "out.ogg"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-af", filters, "-c:a", "libvorbis", "-q:a", "6",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-af", filters, "-c:a", "libvorbis", "-q:a",
+            "6",
                         "-ar", "48000", "-ac", "2", str(out)], check=True)
         return out.read_bytes()
 
@@ -95,7 +103,9 @@ def main() -> None:
         existing, audio, out = (Path(arg) for arg in sys.argv[2:5])
         target = float(sys.argv[5]) if len(sys.argv) > 5 else GAME_LOUDNESS
         write_append(tracks_from_append(existing) + [(ogg_from_wav(audio, game_level(audio, target)), 0)], out)
+
         return
+
     g1l, wav, technique, out = (Path(arg) for arg in sys.argv[1:5])
     technique_track = (music_from_kovs(technique) if technique.suffix.lower() == ".kvs"
                        else (ogg_from_wav(technique), 0))

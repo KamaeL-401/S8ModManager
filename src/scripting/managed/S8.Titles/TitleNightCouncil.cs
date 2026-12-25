@@ -22,7 +22,8 @@ public sealed partial class TitleMod
     private UiScene? nightSettleScene;
     private readonly Dictionary<ushort, int> nightEvaluating = [];
     private int nightCouncilMenu;
-    private bool nightCouncilOpening, nightCouncilOpen, nightCouncilEnterPending, nightCouncilResuming, nightCouncilLeaving;
+    private bool nightCouncilOpening, nightCouncilOpen, nightCouncilEnterPending, nightCouncilResuming,
+        nightCouncilLeaving;
     private uint nightCouncilGeneration; // 방을 연 때의 저장 세대
 
     private void RegisterNightCouncil()
@@ -47,18 +48,22 @@ public sealed partial class TitleMod
     {
         if (!nightCouncilOpen || World.SaveGeneration == nightCouncilGeneration)
             return;
-        nightCouncilOpen = nightCouncilOpening = nightCouncilEnterPending = nightCouncilResuming = nightCouncilLeaving = false;
+        nightCouncilOpen = nightCouncilOpening = nightCouncilEnterPending = nightCouncilResuming =
+            nightCouncilLeaving = false;
         LockNightCouncilMenus(false);
     }
 
     // 야간 평정 중의 저장을 불러왔다: 정산 없이 평정실로 다시 들어간다. 주인공이 이미 출진했으면 네이티브가 바로 임무명령을 연다.
     private void ResumeNightCouncil()
     {
-        if (World.SessionId == 0 || nightCouncilOpen || World.SaveData.Get<NightCouncilVisit>(NightCouncilSaveKey) is not { } visit)
+        if (World.SessionId == 0 || nightCouncilOpen ||
+            World.SaveData.Get<NightCouncilVisit>(NightCouncilSaveKey) is not { } visit)
             return;
-        if (!IsCityNight() || World.Date is not { } date || (date.Year, (byte)date.Month) != (visit.Year, visit.Month) ||
+        if (!IsCityNight() || World.Date is not { } date ||
+            (date.Year, (byte)date.Month) != (visit.Year, visit.Month) ||
             ProtagonistCity() != visit.City || CurrentDawn() is not null || StayingAway() || CheatMonthlyCouncil())
             return; // 달이 지나면 표시가 있어도 맞지 않으므로 지우지 않는다(불러오는 도중에도 불린다)
+
         ProbeSchemeBattle("야간 평정: 저장을 불러와 평정실로 다시 들어감");
         nightCouncilOpening = nightCouncilOpen = nightCouncilResuming = true;
         nightCouncilGeneration = World.SaveGeneration;
@@ -76,6 +81,7 @@ public sealed partial class TitleMod
     {
         if (!nightCouncilEnterPending)
             return;
+
         nightCouncilEnterPending = false;
         bool resuming = nightCouncilResuming;
         nightCouncilResuming = false;
@@ -86,6 +92,7 @@ public sealed partial class TitleMod
             RefreshNightCouncilMenu();
             return;
         }
+
         Guard("야간 평정", () =>
         {
             LockNightCouncilMenus(true);
@@ -119,6 +126,7 @@ public sealed partial class TitleMod
                 SetMenuDisabled(campaignMenu, false); // 전역 선포는 야간 평정에서만 연다
             return;
         }
+
         RefreshSchemeListMenu();
         RefreshReformCouncilMenu();
         if (constructionCouncilMenu != 0)
@@ -134,8 +142,10 @@ public sealed partial class TitleMod
     private List<ushort> NightCityOfficers()
     {
         var found = new List<ushort>();
-        if (World.Protagonist?.GetComponent<OfficerAffiliationComponent>()?.Read() is not { CityId: { } city, ForceId: { } force })
+        if (World.Protagonist?.GetComponent<OfficerAffiliationComponent>()
+            ?.Read() is not { CityId: { } city, ForceId: { } force })
             return found;
+
         for (ushort id = 1; id < 0x1450; ++id)
             if (World.TryGetOfficer(id)?.GetComponent<OfficerAffiliationComponent>()?.Read() is { } other &&
                 other.CityId == city && other.ForceId == force)
@@ -149,11 +159,13 @@ public sealed partial class TitleMod
     {
         var ledger = LoadNightDuty();
         var rows = new List<UiRow>();
+
         foreach (ushort id in NightCityOfficers())
         {
             var (duty, total) = DutyMerit.Read(id);
             if (duty is < 1 or > 5)
                 continue;
+
             var entry = ledger.GetValueOrDefault(id) ?? new NightDutyEntry(0, 0);
             int gained = DutyMerit.Settle(id, entry.Settled);
             if (total > entry.Settled)
@@ -161,6 +173,7 @@ public sealed partial class TitleMod
             rows.Add(new UiRow(rows.Count, OfficerName(World.Officer(id)),
                 $"{DutyName(duty)}  실적 {total}  ·  오늘 공적 +{gained}  (이번 분기 밤 정산 {entry.Merit})"));
         }
+
         World.SaveData.Set(NightDutySaveKey, ledger);
         ProbeSchemeBattle($"야간 평정: 정산 {rows.Count}명");
         if (rows.Count == 0)
@@ -169,16 +182,19 @@ public sealed partial class TitleMod
             RequestNightCouncilRoom();
             return;
         }
+
         nightSettleScene?.Dispose();
         nightSettleScene = new UiScene();
         var list = nightSettleScene.Create("NightSettlement");
         list.ViewOnly = true; // 고를 것 없는 일람표: 확인 단추만
+
         list.Closing = (_, _) =>
         {
             nightSettleScene?.Dispose();
             nightSettleScene = null;
             RequestNightCouncilRoom();
         };
+
         list.Show(DialogKind.List, "임무 정산", rows,
             caption: "밤에 정산한 공적은 분기 말 정규 평가에서 그만큼 빠집니다");
     }
@@ -199,8 +215,10 @@ public sealed partial class TitleMod
                     nightEvaluating[id] = request.Officer;
             return;
         }
+
         if (request.Action != WorkResearchAction.Evaluated || nightEvaluating.Count == 0)
             return;
+
         var ledger = LoadNightDuty();
         foreach (var (id, city) in nightEvaluating)
         {
@@ -209,6 +227,7 @@ public sealed partial class TitleMod
             DutyMerit.Take(id, entry.Merit);
             ProbeSchemeBattle($"야간 평정: 분기 평가 뒤 장수 {id} 공적 -{entry.Merit}");
         }
+
         nightEvaluating.Clear();
         World.SaveData.Set(NightDutySaveKey, ledger);
     }
@@ -230,6 +249,7 @@ public sealed partial class TitleMod
     {
         if (nightCouncilMenu == 0)
             return;
+
         // 밤에 보일 때는 SetMenuDisabled 가 함께 보이게 한다. 숨김을 먼저 풀면 흐림도 풀렸다가 다시 걸려
         // 시설 명령 목록이 매번 다시 지어지고 마우스 올림 설명 띠가 지워진다.
         if (!IsCityNight())
@@ -237,6 +257,7 @@ public sealed partial class TitleMod
             SetMenuHidden(nightCouncilMenu, true);
             return;
         }
+
         // 까닭은 흐릴 때만 단다. 고를 수 있을 때 달면 마우스를 올린 설명 띠가 임무명령 창 위에 남는다.
         string? reason = NightCouncilBlocked();
         SetMenuDisabled(nightCouncilMenu, reason is not null, reason);
@@ -251,9 +272,11 @@ public sealed partial class TitleMod
         nint cheat = LoadedModule("hid.dll");
         if (cheat == 0)
             return false;
+
         // palette_cheat.inl의 council_begin 직후(+8)에 있는 movzx eax, byte ptr [rip+disp32].
         nint header = cheat + Marshal.ReadInt32(cheat, 0x3C);
         int size = Marshal.ReadInt32(header, 0x50);
+
         int load = (Marshal.ReadInt32(header, 8), size) switch
         {
             (0x6B0973B4, 0x600000) => 0x146F8C, // 1.13
@@ -265,6 +288,7 @@ public sealed partial class TitleMod
             (0x6B237EB0, 0x6A7000) => 0x17F96C, // 1.17
             _ => 0
         };
+
         if (load != 0 && (Marshal.ReadInt32(cheat, load) & 0xFFFFFF) == 0x05B60F)
         {
             int flag = load + 7 + Marshal.ReadInt32(cheat, load + 3);
@@ -276,14 +300,17 @@ public sealed partial class TitleMod
         int length = ModulePath(cheat, path, path.Capacity);
         if (length <= 0 || length >= path.Capacity)
             return false;
+
         string ini = Path.Combine(Path.GetDirectoryName(path.ToString()) ?? "", "monthly_council.ini");
         return ProfileInt("Council", "Monthly", 0, ini) != 0;
     }
 
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetModuleFileNameW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetModuleFileNameW",
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
     private static extern int ModulePath(nint module, System.Text.StringBuilder path, int size);
 
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetPrivateProfileIntW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetPrivateProfileIntW",
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
     private static extern int ProfileInt(string section, string key, int fallback, string file);
 
     // 거주 도시가 아닌 곳에서 밤을 맞아 묵는 중. 야간 평정과 밤 부름은 열지 않는다(12-12).
@@ -296,6 +323,7 @@ public sealed partial class TitleMod
         nint hero = root == 0 ? 0 : ReadPointer(root + 0xE0);
         nint home = hero == 0 ? 0 : ReadPointer(hero + 0x20);
         ushort City(nint place) => BitConverter.ToUInt16(GameCode.Read(place + 8, sizeof(ushort)));
+
         return away != 0 && home != 0 && City(away) != City(home);
     }
 
@@ -322,6 +350,7 @@ public sealed partial class TitleMod
             return "이 도시의 태수나 군사만 밤에 평정실에 들어갈 수 있습니다.";
         if (World.Date is { } date && BeforeCouncilMonth(date) && !ProtagonistCampaignCity()) // 전역 중엔 연다(12-09)
             return "다음 달 정규 평정을 앞두고 있어 야간 평정을 열 수 없습니다.";
+
         return null;
     }
 
@@ -345,6 +374,7 @@ public sealed partial class TitleMod
             nightCouncilOpening = false; // 원본 명령 메뉴가 떴다. 「진행」을 누르면 네이티브가 임무명령 창을 연다
             return true;
         }
+
         if (kind == ScriptEvent.CouncilRoomReady && nightCouncilOpening)
         {
             nightCouncilOpening = false;
@@ -355,8 +385,10 @@ public sealed partial class TitleMod
                 CouncilRoomScene.Close();
                 nightCouncilOpen = false;
             }
+
             return true;
         }
+
         if (kind == ScriptEvent.NightWorkClosed && nightCouncilOpen)
         {
             try
@@ -372,14 +404,17 @@ public sealed partial class TitleMod
             {
                 EndNightCouncil(); // 닫기가 거절돼도 메뉴 잠금 해제와 새벽 전환은 해야 한다
             }
+
             // 야간에는 분기 임무 확정 절차를 거치지 않는다. 이번에 바뀐 연구와 건설도 기술 임무에서 분리한다.
             if (value == 1 && World.SaveGeneration == nightCouncilGeneration && ProtagonistCity() is { } city)
             {
                 DetachResearchers(officer => CityOf(officer) == city, night: true);
                 UpdateResearchCommand(LoadResearch());
             }
+
             return true;
         }
+
         return false;
     }
 
@@ -411,6 +446,7 @@ public sealed partial class TitleMod
             ForgetLoadedNightCouncil(World.SessionId);
             return;
         }
+
         LockNightCouncilMenus(false);
         nightCouncilOpen = false;
         MarkNightCouncil(false);

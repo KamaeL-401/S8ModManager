@@ -19,16 +19,19 @@ internal static unsafe class CouncilStrategyChecks
             saved.CopyTo(new Span<byte>(data, (int)bytes));
             return 0;
         }
+
         if (operation == 45)
         {
             saved = new ReadOnlySpan<byte>(data, (int)bytes).ToArray();
             return 0;
         }
+
         if (operation == 29)
         {
             new Span<byte>(data, (int)bytes).Clear();
             *(ulong*)data = 90;
             *(ushort*)((byte*)data + 8) = 1;
+
             return 0;
         }
 
@@ -38,6 +41,7 @@ internal static unsafe class CouncilStrategyChecks
             *(ulong*)data = 0x100000 + target * 0x1000;
             *(ulong*)((byte*)data + 8) = 90;
             *(ushort*)((byte*)data + 16) = (ushort)target;
+
             return 1;
         }
 
@@ -49,6 +53,7 @@ internal static unsafe class CouncilStrategyChecks
             ((byte*)data)[9] = operation == 37 ? (byte)1 : target == 1 ? cityForce : (byte)2;
             ((byte*)data)[10] = 1;
             ((byte*)data)[11] = 1 | 2 | 4 | 8;
+
             return 0;
         }
 
@@ -57,6 +62,7 @@ internal static unsafe class CouncilStrategyChecks
             *(uint*)((byte*)data + 8) = target <= 2 ? 1U : 0;
             *(uint*)((byte*)data + 16) = 3;
             *(uint*)((byte*)data + 20) = 500;
+
             return 0;
         }
 
@@ -98,6 +104,7 @@ internal static unsafe class CouncilStrategyChecks
         requests = 0;
         completed = false;
         cityForce = 1;
+
         NativeApi api = new()
         {
             Version = NativeContract.Version,
@@ -105,6 +112,7 @@ internal static unsafe class CouncilStrategyChecks
             Connection = new() { Capabilities = NativeCapability.GameData | NativeCapability.Ui },
             Invoke = &Invoke
         };
+
         nint previous = Native.Enter(&api);
         try
         {
@@ -172,6 +180,7 @@ internal static unsafe class CouncilStrategyChecks
         {
             Native.Leave(previous);
         }
+
         return checks;
     }
 }

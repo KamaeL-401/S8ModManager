@@ -20,13 +20,16 @@ internal readonly record struct DutyStrip(DutyState State, string Detail)
             if (job.Skill<70) return new(DutyState.Blocked,task+"  역량 부족");
             if (bloc.Regard(officer)<=-2) return new(DutyState.Blocked,task+"  신뢰 부족");
             if (job.Restored!=0) return new(DutyState.Success,"불만 해소  신뢰 +1");
+
             return new(DutyState.Ready,task);
         }
+
         var last = bloc.Activity?.FirstOrDefault(a => a.Council == council && a.Leader == bloc.Leader &&
             a.Officer == officer && CouncilAdvisors.Office(a.Kind) == slot);
         if (last != null) return last.Strip;
         if (skill < 70) return new(DutyState.Blocked,"설득 역량 부족");
         if (bloc.Regard(officer) <= -2) return new(DutyState.Blocked,"설득 신뢰도 부족");
+
         return new(DutyState.Ready,slot switch
         {
             0 => "계략 설득", 1 => "출진 및 기법 설득", 2 => "징병 및 기술 설득", _ => "이간 및 내통 설득"

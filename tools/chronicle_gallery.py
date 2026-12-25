@@ -34,6 +34,7 @@ def preview(archive, record):
                 raise ValueError("Truncated background texture")
             data.extend(lz4.block.decompress(archive[pos + 10:pos + 10 + n], uncompressed_size=65536))
             pos += 10 + n
+
     if len(data) != length or data[:8] != b"GT1G0600" or data[37] != 0x5b:
         raise ValueError("Unexpected EventBG texture format")
     dims = data[38]
@@ -42,6 +43,7 @@ def preview(archive, record):
     image.thumbnail((384, 216), Image.Resampling.LANCZOS)
     encoded = io.BytesIO()
     image.save(encoded, format="JPEG", quality=82)
+
     return base64.b64encode(encoded.getvalue()).decode()
 
 
@@ -62,6 +64,7 @@ def music_preview(archive, key):
         raise ValueError("Unsupported sound encoding")
     clip = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-t", "8", "-f", "mp3", "pipe:1"],
                           input=ogg, stdout=subprocess.PIPE, check=True)
+
     return base64.b64encode(clip.stdout).decode()
 
 
@@ -69,6 +72,7 @@ def build(game, output):
     assets = (ROOT / "src/scripting/managed/S8.Scripting/ChronicleAssets.cs").read_text(encoding="utf-8-sig")
     names = re.findall(r'public static ChronicleBackground (\w+) .*?new\((\d+), "([^"]+)"\)', assets)
     pack = game / "0002"
+
     with (pack / "EventBGTexture.fdata.info").open(encoding="utf-8-sig") as info:
         textures = {}
         for row in csv.DictReader(info):
@@ -76,10 +80,12 @@ def build(game, output):
                 name = re.search(r"texture_stl_event_bg_(\d+)", row["ResName"])
                 if name:
                     textures[int(name[1])] = (name[0], row["ResHash"])
+
     if set(textures) != {int(slot) for _, slot, _ in names}:
         raise ValueError("Installed EventBG manifest and SDK catalogue differ")
     cards = []
-    with (pack / "0x98561b5c.fdata").open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as archive:
+    with (pack / "0x98561b5c.fdata").open("rb") as file, mmap.mmap(file.fileno(), 0,
+        access=mmap.ACCESS_READ) as archive:
         by_key = {rec[5]: rec for rec in records(archive)}
         for symbol, slot, title in names:
             texture, key = textures[int(slot)]
@@ -87,13 +93,16 @@ def build(game, output):
             cards.append(f'<figure><img alt="{html.escape(title)}" src="data:image/jpeg;base64,{picture}">'
                          f'<figcaption><b>{html.escape(title)}</b><code>ChronicleBackground.{symbol}</code>'
                          f'<small>{texture} · {key}</small></figcaption></figure>')
+
     music = re.findall(r'public static ChronicleMusic (\w+) .*?new\(\d+, "([^"]+)", (0x[0-9a-f]+)\)', assets)
     tracks = []
-    with (pack / "data/0x272c6efb.file").open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as bank:
+    with (pack / "data/0x272c6efb.file").open("rb") as file, mmap.mmap(file.fileno(), 0,
+        access=mmap.ACCESS_READ) as bank:
         for symbol, source, key in music:
             audio = music_preview(bank, int(key, 16))
             tracks.append(f'<figure><figcaption><b>{html.escape(source)}</b><code>ChronicleMusic.{symbol}</code>'
                           f'<audio controls preload="none" src="data:audio/mpeg;base64,{audio}"></audio></figcaption></figure>')
+
     output.write_text('''<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>연의전 에셋</title><style>body{font:16px system-ui;background:#faf8f3;color:#29251e;margin:2rem}
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:1.1rem}

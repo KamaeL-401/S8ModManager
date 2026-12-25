@@ -29,15 +29,18 @@ public sealed partial class TitleMod
         if (hero.Id == HistoricalZhenId || World.TryGetOfficer(HistoricalZhenId) is null ||
             AffiliationOf(HistoricalZhenId) is not { } zhen)
             return null;
+
         var historical = World.Officer(HistoricalZhenId);
         if (hero.Relation(historical) == OfficerRelation.Spouse)
             return null;
+
         return zhen.RoleId switch
         {
             RoleLord => null,
             0 or RoleUnborn or RoleDead => "appear", // 등장 전 장수는 신분이 비어 0 으로 읽힐 수 있다
             RoleNpc => "fake",
-            RoleFree or RoleUndiscovered when zhen.ForceId is null && historical.RelationCount(OfficerRelation.Spouse) == 0 => "free",
+            RoleFree or RoleUndiscovered when zhen.ForceId is null &&
+                historical.RelationCount(OfficerRelation.Spouse) == 0 => "free",
             _ => "fake"
         };
     }
@@ -66,6 +69,7 @@ public sealed partial class TitleMod
         var swap = LoadGyeonhuiSwap();
         if (swap is null)
             return false;
+
         string? note = null;
         var current = AffiliationOf(HistoricalZhenId);
         if (swap.Branch != "appear" && current is null)
@@ -83,12 +87,15 @@ public sealed partial class TitleMod
                 if (historical.RelationCount(OfficerRelation.Spouse) > 0)
                     note = "견씨의 혼인을 풀지 못함";
             }
+
             if (note is null && zhen.RoleId != RoleLord)
                 OfficerFate.Kill(HistoricalZhenId);
             if (note is null && AffiliationOf(HistoricalZhenId)?.RoleId != RoleDead)
                 note = $"견씨 사망 처리 뒤 신분 {AffiliationOf(HistoricalZhenId)?.RoleId}";
         }
-        World.SaveData.Set(GyeonhuiSwapKey, swap with { State = note is null ? "replaced" : "pending", City = city, Note = note });
+        World.SaveData.Set(GyeonhuiSwapKey,
+            swap with { State = note is null ? "replaced" : "pending", City = city, Note = note });
+
         return note is null;
     }
 
@@ -109,17 +116,22 @@ public sealed partial class TitleMod
             return "주인공의 도시를 확인할 수 없다";
         if (read() is not { } before)
             return "상대의 소속을 읽지 못했다";
+
         // 등용되었거나 이미 재야로 살고 있는 상대는 현재 배치를 보존한다.
         if (before.RoleId is >= RoleLord and <= RoleFree && before.CityId is > 0)
             return enlist() ? null : "상대를 장수 목록에 등록하지 못했다";
+
         bool emptyNpc = before.RoleId == RoleNpc && IsStorySpouse(id) && before.CityId is null;
-        if (before.ForceId != null || (!emptyNpc && before.RoleId is not (0 or RoleFree or RoleUndiscovered or RoleUnborn or RoleDead)))
+        if (before.ForceId != null ||
+            (!emptyNpc && before.RoleId is not (0 or RoleFree or RoleUndiscovered or RoleUnborn or RoleDead)))
             return "현재 소속이나 신분으로는 상대를 재야에 배치할 수 없다";
+
         // 신분 명령의 반환값은 호출 여부다. 실제 신분과 소재지는 다시 읽어 확인한다.
         if (before.RoleId != RoleFree && (!makeFree() || read() is not { RoleId: RoleFree, ForceId: null }))
             return "상대의 신분을 재야로 바꾸지 못했다";
         if (move(city) < 0 || read() is not { RoleId: RoleFree, ForceId: null } after || after.CityId != city)
             return "상대를 첫 만남의 도시로 옮기지 못했다";
+
         return enlist() ? null : "상대를 장수 목록에 등록하지 못했다";
     }
 

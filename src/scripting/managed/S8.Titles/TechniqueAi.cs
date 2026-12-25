@@ -14,6 +14,7 @@ public static class TechniqueAi
     {
         if (technique is null || technique.Effects.Length == 0)
             return 0;
+
         bool lowOrder = averageOrder < LowOrder;
         int Effect(TechniqueEffect effect) => effect.Kind switch
         {
@@ -31,6 +32,7 @@ public static class TechniqueAi
             TechniqueEffectKind.PublicOrder or TechniqueEffectKind.OrderRecovery => lowOrder ? 45 : 10,
             _ => 20, // 연구·비책 재고·명분
         };
+
         return technique.Effects.Max(Effect) + 3 * (technique.Effects.Length - 1);
     }
 
@@ -47,6 +49,7 @@ public static class TechniqueAi
             open.Where(node => path.Contains(node.Key)).ToList() is { Count: > 0 } onPath)
             return onPath.OrderByDescending(node => node.Key == unique).ThenByDescending(node => score(node.Key))
                 .ThenBy(node => order[node.Key]).First().Key;
+
         return open.OrderByDescending(node => score(node.Key)).ThenBy(node => order[node.Key]).First().Key;
     }
 
@@ -60,6 +63,7 @@ public static class TechniqueAi
             if (byKey.TryGetValue(next, out var node) && path.Add(next))
                 foreach (var required in node.Requires)
                     pending.Push(required);
+
         return path;
     }
 }

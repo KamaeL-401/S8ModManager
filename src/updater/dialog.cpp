@@ -25,9 +25,11 @@ HFONT ui_font() {
     return font;
 }
 
-HWND add(HWND parent, const wchar_t *kind, const std::wstring &text, DWORD style, int x, int y, int w, int h, int id = 0) {
+HWND add(HWND parent, const wchar_t *kind, const std::wstring &text, DWORD style, int x, int y, int w, int h,
+    int id = 0) {
     HWND control = CreateWindowExW(0, kind, text.c_str(), WS_CHILD | WS_VISIBLE | style, x, y, w, h, parent,
-                                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+                                   reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                                   GetModuleHandleW(nullptr), nullptr);
     SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(ui_font()), TRUE);
     return control;
 }
@@ -58,24 +60,29 @@ LRESULT CALLBACK ask_procedure(HWND window, UINT message, WPARAM wparam, LPARAM 
         case button_skip: ask_choice = Choice::Skip; break;
         default: ask_choice = Choice::Later; break;
         }
+
         DestroyWindow(window);
         return 0;
     }
+
     if (message == WM_CLOSE) {
         ask_choice = Choice::Later;
         DestroyWindow(window);
         return 0;
     }
+
     if (message == WM_DESTROY) {
         PostQuitMessage(0);
         return 0;
     }
+
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
 std::wstring offer_text(const std::vector<Offer> &offers) {
     std::wstring text = L"삼국지8 리메이크 모드 새 판이 있습니다.\r\n\r\n";
     std::uint64_t total = 0;
+
     for (const auto &offer : offers) {
         total += offer.mod.size;
         const auto from = to_string(offer.installed), to = to_string(offer.mod.version);
@@ -85,6 +92,7 @@ std::wstring offer_text(const std::vector<Offer> &offers) {
             text += L"  (" + offer.mod.summary + L")";
         text += L"\r\n";
     }
+
     text += L"\r\n받을 크기: " + std::to_wstring((total + (1 << 20) - 1) >> 20) + L"MB";
     text += L"\r\n받은 뒤 게임을 시작하면 새 판으로 실행됩니다.";
     return text;
@@ -101,6 +109,7 @@ Choice ask(const std::vector<Offer> &offers) {
                                   GetModuleHandleW(nullptr), nullptr);
     if (!window)
         return Choice::Later;
+
     add(window, L"STATIC", offer_text(offers), SS_LEFT, 16, 14, width - 40, height - 110);
     add(window, L"BUTTON", L"받기", BS_DEFPUSHBUTTON, width - 360, height - 86, 100, 30, button_download);
     add(window, L"BUTTON", L"이번 판 건너뛰기", BS_PUSHBUTTON, width - 252, height - 86, 120, 30, button_skip);
@@ -108,6 +117,7 @@ Choice ask(const std::vector<Offer> &offers) {
     center(window, width, height);
     SetForegroundWindow(window);
     ask_choice = Choice::Later;
+
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
         if (!IsDialogMessageW(window, &message)) {
@@ -115,6 +125,7 @@ Choice ask(const std::vector<Offer> &offers) {
             DispatchMessageW(&message);
         }
     }
+
     return ask_choice;
 }
 
@@ -136,6 +147,7 @@ LRESULT CALLBACK progress_procedure(HWND window, UINT message, WPARAM wparam, LP
         DestroyWindow(window);
         return 0;
     }
+
     if ((message == WM_COMMAND && LOWORD(wparam) == button_cancel) || message == WM_CLOSE) {
         if (progress_finished)
             DestroyWindow(window); // after finish() the button only closes
@@ -143,10 +155,12 @@ LRESULT CALLBACK progress_procedure(HWND window, UINT message, WPARAM wparam, LP
             progress_cancel->store(true);
         return 0;
     }
+
     if (message == WM_DESTROY) {
         PostQuitMessage(0);
         return 0;
     }
+
     return DefWindowProcW(window, message, wparam, lparam);
 }
 } // namespace
@@ -164,9 +178,11 @@ ProgressWindow::ProgressWindow() : impl_(std::make_unique<Impl>()) {
                                        GetModuleHandleW(nullptr), nullptr);
         impl->label = add(impl->window, L"STATIC", L"준비 중…", SS_LEFT, 16, 14, width - 40, 40);
         impl->bar = add(impl->window, PROGRESS_CLASSW, L"", 0, 16, 58, width - 48, 20);
-        impl->button = add(impl->window, L"BUTTON", L"그만두기", BS_PUSHBUTTON, width - 132, 88, 100, 28, button_cancel);
+        impl->button =
+            add(impl->window, L"BUTTON", L"그만두기", BS_PUSHBUTTON, width - 132, 88, 100, 28, button_cancel);
         center(impl->window, width, height);
         impl->ready = true;
+
         MSG message;
         while (GetMessageW(&message, nullptr, 0, 0) > 0) {
             TranslateMessage(&message);

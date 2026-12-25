@@ -11,6 +11,7 @@ internal sealed record FormationResult(int[] Stats, int Troops, byte[] Tactics, 
 }
 
 internal sealed record PreviewOption(string Title, FormationResult Result);
+
 internal sealed record PreviewFrame(string Candidate, FormationResult Current, IReadOnlyList<PreviewOption> Options)
 {
     internal nint Dialog { get; init; }
@@ -33,6 +34,7 @@ internal sealed class PreviewDrawing(nint dc, double scale)
         int optionWidth = (logicalWidth - 24 - (columns - 1) * 14) / columns;
         int bottom = 0;
         nint regular = 0, bold = 0, original = 0;
+
         if (dc != 0)
         {
             regular = CreateFont(-draw.Scale(13), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "맑은 고딕");
@@ -63,6 +65,7 @@ internal sealed class PreviewDrawing(nint dc, double scale)
             DeleteObject(regular);
             DeleteObject(bold);
         }
+
         return draw.Scale(bottom + 11);
     }
 
@@ -78,6 +81,7 @@ internal sealed class PreviewDrawing(nint dc, double scale)
 
         int statColumns = frame.Options.Count == 1 ? 4 : 2;
         int statWidth = (width - (statColumns - 1) * 8) / statColumns;
+
         for (int i = 0; i < Stats.Length; i++)
         {
             int left = x + i % statColumns * (statWidth + 8);
@@ -95,9 +99,11 @@ internal sealed class PreviewDrawing(nint dc, double scale)
             Label(after.ToString(), left + 7, top + 19, statWidth - 14, 18, Ink);
             if (dc != 0)
                 SelectObject(dc, regular);
+
             int length = statWidth - 14;
             Fill(left + 7, top + 39, length, 4, Track);
-            Fill(left + 7, top + 39, Math.Max(0, (int)(length * (long)after / maximum)), 4, delta == 0 ? Muted : changeColor);
+            Fill(left + 7, top + 39, Math.Max(0, (int)(length * (long)after / maximum)), 4,
+                delta == 0 ? Muted : changeColor);
             int marker = Math.Clamp((int)(length * (long)before / maximum), 0, length - 1);
             Fill(left + 7 + marker, top + 37, 1, 8, Ink);
         }
@@ -116,11 +122,13 @@ internal sealed class PreviewDrawing(nint dc, double scale)
                 TraitChip(name, false);
         if (traits != 0)
             y += 20 + ((traits + columns - 1) / columns) * 23 + 5;
+
         if (y == 74 + Stats.Length / statColumns * 53)
         {
             Label("전법·특기·기재 변화 없음", x, y, width, 22, Muted);
             y += 22;
         }
+
         return y;
 
         void TraitChip(string name, bool gained)
@@ -130,6 +138,7 @@ internal sealed class PreviewDrawing(nint dc, double scale)
             int left = x + traits % columns * (chipWidth + 5);
             int top = y + 20 + traits / columns * 23;
             traits++;
+
             uint color = gained ? Gain : Loss;
             Fill(left, top, chipWidth, 19, gained ? GainPaper : LossPaper);
             Fill(left, top, 2, 19, color);
@@ -142,15 +151,18 @@ internal sealed class PreviewDrawing(nint dc, double scale)
         int columns = Math.Max(1, (width + 5) / 106);
         int chipWidth = (width + 5) / columns - 5;
         int count = 0;
+
         for (int i = 0; i < names.Length; i++)
         {
             if (names[i].Length == 0 || before[i] == after[i])
                 continue;
+
             if (count == 0)
                 Section(title, x, y, width);
             int left = x + count % columns * (chipWidth + 5);
             int top = y + 20 + count / columns * 27;
             count++;
+
             bool gained = after[i] > before[i];
             uint color = gained ? Gain : Loss;
             Fill(left, top, chipWidth, 23, gained ? GainPaper : LossPaper);
@@ -160,6 +172,7 @@ internal sealed class PreviewDrawing(nint dc, double scale)
             for (int pip = 0; pip < Math.Min(3, Math.Max((int)before[i], after[i])); pip++)
                 Fill(left + chipWidth - 28 + pip * 8, top + 17, 6, 3, pip < after[i] ? color : Rule);
         }
+
         return count == 0 ? y : y + 20 + (count + columns - 1) / columns * 27 + 5;
     }
 
@@ -175,6 +188,7 @@ internal sealed class PreviewDrawing(nint dc, double scale)
     {
         if (dc == 0 || width <= 0 || height <= 0)
             return;
+
         var rect = new Rect(Scale(x), Scale(y), Scale(x + width), Scale(y + height));
         nint brush = GetStockObject(18);
         SetDCBrushColor(dc, ColorRef(rgb));
@@ -185,6 +199,7 @@ internal sealed class PreviewDrawing(nint dc, double scale)
     {
         if (dc == 0)
             return;
+
         var rect = new Rect(Scale(x), Scale(y), Scale(x + width), Scale(y + height));
         SetTextColor(dc, ColorRef(rgb));
         DrawText(dc, text, text.Length, ref rect, 0x8824 | align);
@@ -200,7 +215,8 @@ internal sealed class PreviewDrawing(nint dc, double scale)
     private static extern int DrawText(nint dc, string text, int length, ref Rect rect, uint format);
     [DllImport("gdi32", EntryPoint = "CreateFontW", CharSet = CharSet.Unicode)]
     private static extern nint CreateFont(int height, int width, int escapement, int orientation, int weight,
-        uint italic, uint underline, uint strike, uint charset, uint output, uint clip, uint quality, uint pitch, string face);
+        uint italic, uint underline, uint strike, uint charset, uint output, uint clip, uint quality, uint pitch,
+        string face);
     [DllImport("gdi32")] private static extern nint SelectObject(nint dc, nint item);
     [DllImport("gdi32")] private static extern bool DeleteObject(nint item);
     [DllImport("gdi32")] private static extern nint GetStockObject(int item);

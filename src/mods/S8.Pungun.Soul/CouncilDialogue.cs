@@ -8,10 +8,13 @@ internal static class CouncilDialogue
         (MarchDemand.Advance, true) => $"{subject}에서 적진까지 며칠이나 걸릴지…\n제가 먼저 길을 살펴보겠습니다.",
         (MarchDemand.Guard, false) => $"{subject}의 수비가 먼저입니다.\n성벽을 손보고 수비병을 늘려야 합니다.",
         (MarchDemand.Guard, true) => $"우선 {subject}의 성문부터 돌아보시지요.\n저만한 군사로 밤을 지킬 수 있겠습니까?",
-        (MarchDemand.BackProposer, false) => $"잠깐, {subject}의 생각도 한번 들어 보시지요.\n분명 무슨 수가 있을 겁니다.",
+        (MarchDemand.BackProposer, false) =>
+            $"잠깐, {subject}의 생각도 한번 들어 보시지요.\n분명 무슨 수가 있을 겁니다.",
         (MarchDemand.BackProposer, true) => $"{subject}의 계책이라면 저도 따르겠습니다.\n한번 맡겨 보시지요!",
-        (MarchDemand.OpposeProposer, false) => $"또 {subject}의 말대로 하시렵니까?\n다른 장수들은 어찌 불러 모으셨습니까!",
-        (MarchDemand.OpposeProposer, true) => $"아무리 {subject}의 계책이라 해도…\n달리 좋은 수가 없는지 더 들어 보시지요.",
+        (MarchDemand.OpposeProposer, false) =>
+            $"또 {subject}의 말대로 하시렵니까?\n다른 장수들은 어찌 불러 모으셨습니까!",
+        (MarchDemand.OpposeProposer, true) =>
+            $"아무리 {subject}의 계책이라 해도…\n달리 좋은 수가 없는지 더 들어 보시지요.",
         _ => throw new ArgumentOutOfRangeException(nameof(demand))
     };
 
@@ -29,7 +32,8 @@ internal static class CouncilDialogue
         (MarchDemand.BackProposer, 2) => "벌써부터 의심하실 것 있습니까?\n먼저 무슨 수가 있는지 들어 보시지요.",
         (MarchDemand.OpposeProposer, 0) => "한 사람 말만 들으실 바에야\n저희는 이만 물러가도 되겠습니까?",
         (MarchDemand.OpposeProposer, 1) => "이 자리에 모인 장수가 어디 한둘입니까?\n제게도 할 말이 있습니다!",
-        (MarchDemand.OpposeProposer, 2) => "그 계책 말고는 정녕 달리 길이 없겠습니까?\n다른 이의 말도 좀 들어 주십시오.",
+        (MarchDemand.OpposeProposer, 2) =>
+            "그 계책 말고는 정녕 달리 길이 없겠습니까?\n다른 이의 말도 좀 들어 주십시오.",
         _ => throw new ArgumentOutOfRangeException(nameof(demand))
     };
 

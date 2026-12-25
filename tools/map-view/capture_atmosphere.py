@@ -17,6 +17,7 @@ def extract():
         result, replay = capture.OpenCapture(rd.ReplayOptions(), None)
         if result != rd.ResultCode.Succeeded:
             raise RuntimeError(str(result))
+
         try:
             textures = {str(t.resourceId): t for t in replay.GetTextures()}
             for event, shader, texture, name in [(4076,11169,50220,'fog-50220.raw'),
@@ -40,6 +41,8 @@ try:
     extract()
 except Exception:
     import traceback
+
     traceback.print_exc()
     os._exit(1)
+
 os._exit(0)

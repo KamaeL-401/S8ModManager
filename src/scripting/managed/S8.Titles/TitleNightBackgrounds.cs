@@ -36,9 +36,11 @@ public sealed partial class TitleMod
         var season = NightSeason(month);
         if (month == 0 || season == nightSeasonSet)
             return;
+
         nightSeasonSet = season;
         foreach (var day in PlainNightPictures)
             World.SetNightPicture(day, NightKeyBase | day);
+
         foreach (var (day, fall, winter) in SeasonNightPictures)
         {
             var shown = season == 1 ? fall : season == 2 ? winter : day;

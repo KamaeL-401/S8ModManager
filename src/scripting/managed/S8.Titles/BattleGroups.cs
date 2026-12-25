@@ -26,14 +26,16 @@ public sealed record BattleGroupDefinition(string Key, string Name, BattleGroupL
 public sealed record BattleGroupTable(BattleGroupDefinition[] Groups, int UniqueLevel, int MaxLevel, int[] UpgradeCost)
 {
     public static BattleGroupTable Load(string path) =>
-        JsonSerializer.Deserialize<BattleGroupTable>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        JsonSerializer.Deserialize<BattleGroupTable>(File.ReadAllText(path),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
             Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
         })!;
 
     public BattleGroupDefinition? Find(string key) => Groups.FirstOrDefault(group => group.Key == key);
 
-    public BattleGroupDefinition? OfCity(ushort city) => Groups.FirstOrDefault(group => !group.Protagonist && group.City == city);
+    public BattleGroupDefinition? OfCity(ushort city) =>
+        Groups.FirstOrDefault(group => !group.Protagonist && group.City == city);
 
     public IEnumerable<BattleGroupDefinition> ProtagonistChoices => Groups.Where(group => group.Protagonist);
 
@@ -58,8 +60,10 @@ public sealed record BattleGroupState(string? ProtagonistKey = null, int Protago
 
 // 한 번의 전투 판정에서 전투단이 볼 값(BattleStatRequest 에서 옮긴다).
 public readonly record struct BattleGroupCheck(BattleStatKind Kind, long Amount, byte Troop, int Tactic, int TacticKind,
-    byte OpponentTroop, uint Soldiers, uint OpponentSoldiers, int DestinationTerrain, int BattleDay = 0, byte Terrain = 0,
-    int Allies = 0, int Enemies = 0, int Status = 0, bool DirectStatus = false, uint Capacity = 0, bool Defending = false,
+    byte OpponentTroop, uint Soldiers, uint OpponentSoldiers, int DestinationTerrain, int BattleDay = 0,
+    byte Terrain = 0,
+    int Allies = 0, int Enemies = 0, int Status = 0, bool DirectStatus = false, uint Capacity = 0,
+    bool Defending = false,
     bool? OpponentDefending = null);
 
 public static class BattleGroups
@@ -86,7 +90,8 @@ public static class BattleGroups
     // 주 효과 백분율: 맞는 병과면 다, 아니면 절반.
     public static int MainPercent(BattleGroupDefinition group, BattleGroupMain main, int level, byte troop)
     {
-        int percent = main.Levels is { Length: > 0 } levels ? levels[Math.Clamp(level, 1, levels.Length) - 1] : main.Percent;
+        int percent =
+            main.Levels is { Length: > 0 } levels ? levels[Math.Clamp(level, 1, levels.Length) - 1] : main.Percent;
         return Fits(group, troop) ? percent : percent / 2;
     }
 
@@ -103,13 +108,16 @@ public static class BattleGroups
                 delta += Scale(check.Amount, MainPercent(group, main, level, check.Troop));
         if (TraitOpen(group, level, check.Troop))
             delta += TraitDelta(group.Trait, level, check);
+
         return delta;
     }
 
     private static bool Covers(BattleGroupStat stat, BattleGroupCheck check) => stat switch
     {
-        BattleGroupStat.Attack => check.Kind is BattleStatKind.Attack or BattleStatKind.MapAttack or BattleStatKind.UnitPanelAttack,
-        BattleGroupStat.Defense => check.Kind is BattleStatKind.Defense or BattleStatKind.MapDefense or BattleStatKind.UnitPanelDefense,
+        BattleGroupStat.Attack =>
+            check.Kind is BattleStatKind.Attack or BattleStatKind.MapAttack or BattleStatKind.UnitPanelAttack,
+        BattleGroupStat.Defense =>
+            check.Kind is BattleStatKind.Defense or BattleStatKind.MapDefense or BattleStatKind.UnitPanelDefense,
         BattleGroupStat.StrategyAttack => check.Kind == BattleStatKind.Attack && check.TacticKind == StrategyTacticKind,
         _ => false,
     };
@@ -132,24 +140,33 @@ public static class BattleGroups
                                                 check.TacticKind == StrategyTacticKind => 15,
             BattleGroupTrait.FireWeak when check.Kind == BattleStatKind.BurnDamage => Scale(check.Amount, 50),
             BattleGroupTrait.RoughMove when check.Kind == BattleStatKind.MoveCost &&
-                                            check.DestinationTerrain is ForestTerrain or MountainTerrain => Scale(check.Amount, -30),
+                                            check.DestinationTerrain is ForestTerrain or MountainTerrain =>
+                                            Scale(check.Amount, -30),
             BattleGroupTrait.ChargePower when check.Kind == BattleStatKind.Attack &&
-                                              check.Tactic is FierceChargeTactic or ChargeTactic => Scale(check.Amount, 15),
+                                              check.Tactic is FierceChargeTactic or ChargeTactic =>
+                                              Scale(check.Amount, 15),
             BattleGroupTrait.HorseArchery when check.Kind == BattleStatKind.TacticGrant &&
                                                check.Tactic == HorseArcheryTactic => GrantedHorseArcheryUses,
             BattleGroupTrait.AntiCavalry when check.Kind == BattleStatKind.Defense &&
-                                              LineOf(check.OpponentTroop) == BattleGroupLine.Cavalry => Scale(check.Amount, 20),
+                                              LineOf(check.OpponentTroop) == BattleGroupLine.Cavalry =>
+                                              Scale(check.Amount, 20),
             BattleGroupTrait.WaterInitiative when check.Kind == BattleStatKind.Initiative &&
-                                                  check.Terrain is RiverTerrain or LakeTerrain => Scale(check.Amount, 30),
-            BattleGroupTrait.AssaultDefenders when check.Kind == BattleStatKind.Attack && check.OpponentDefending == true &&
+                                                  check.Terrain is RiverTerrain or LakeTerrain =>
+                                                  Scale(check.Amount, 30),
+            BattleGroupTrait.AssaultDefenders when check.Kind == BattleStatKind.Attack &&
+                check.OpponentDefending == true &&
                                               !check.Defending => Scale(check.Amount, third ? 20 : 10),
-            BattleGroupTrait.Outnumbered when check.Kind == BattleStatKind.Attack && check.OpponentSoldiers > check.Soldiers =>
+            BattleGroupTrait.Outnumbered when check.Kind == BattleStatKind.Attack &&
+                check.OpponentSoldiers > check.Soldiers =>
                 Scale(check.Amount, third ? 20 : 10),
-            BattleGroupTrait.BowRange when check.Kind == BattleStatKind.TacticRange && check.TacticKind == BowTacticKind => 1,
-            BattleGroupTrait.BowRange when third && check.Kind == BattleStatKind.Attack && check.TacticKind == BowTacticKind =>
+            BattleGroupTrait.BowRange when check.Kind == BattleStatKind.TacticRange &&
+                check.TacticKind == BowTacticKind => 1,
+            BattleGroupTrait.BowRange when third && check.Kind == BattleStatKind.Attack &&
+                check.TacticKind == BowTacticKind =>
                 Scale(check.Amount, 10),
             BattleGroupTrait.LastStand when check.Kind == BattleStatKind.Defense && check.Capacity > 0 &&
-                                             check.Soldiers * 2 <= check.Capacity => Scale(check.Amount, third ? 20 : 10),
+                                             check.Soldiers * 2 <= check.Capacity =>
+                                             Scale(check.Amount, third ? 20 : 10),
             _ => 0,
         };
     }
@@ -162,21 +179,25 @@ public static class BattleGroups
         {
             BattleGroupStat.Attack => "공격력", BattleGroupStat.Defense => "방어력", _ => "군략계 전법 공격력",
         };
+
         string main = string.Join(", ", group.Main.Select(each =>
             $"{Stat(each.Stat)} +{(each.Levels is { Length: > 0 } levels ? levels[Math.Clamp(level, 1, levels.Length) - 1] : each.Percent)}%"));
         string lines = group.Lines.Length >= 4 ? "모든 부대" : string.Join(", ", group.Lines.Select(line => line switch
         {
-            BattleGroupLine.Infantry => "보병", BattleGroupLine.Cavalry => "기병", BattleGroupLine.Archer => "궁병", _ => "함선",
+            BattleGroupLine.Infantry => "보병", BattleGroupLine.Cavalry => "기병", BattleGroupLine.Archer => "궁병",
+            _ => "함선",
         })) + " 부대";
         string trait = group.Protagonist && level < 2 ? $"특성(★2부터): {group.TraitText}"
             : $"특성: {(level >= 3 && group.TraitTextMax is { } max ? max : group.TraitText)}";
+
         return $"★{level}  {lines}  {main}  {trait}";
     }
 
     private static long Scale(long amount, int percent) => percent == 0 ? 0 : amount * percent / 100;
 
     // 세력이 쓸 수 있는 고유 시설 전투단: 그 세력이 가진 도시 가운데 고유 시설 전투단이 있는 곳.
-    public static IEnumerable<BattleGroupDefinition> UniqueGroupsOf(BattleGroupTable table, IEnumerable<ushort> ownedCities) =>
+    public static IEnumerable<BattleGroupDefinition> UniqueGroupsOf(BattleGroupTable table,
+        IEnumerable<ushort> ownedCities) =>
         ownedCities.Select(table.OfCity).OfType<BattleGroupDefinition>();
 
     // AI 세력의 부대가 쓸 고유 시설 전투단: 그 세력 것 가운데 병과가 맞고 아직 다른 부대가 쥐지 않은 첫 번째.
@@ -197,7 +218,8 @@ public static class BattleGroups
     {
         if (group.Protagonist ? leader != protagonist : !forceOwns)
             return group.Protagonist ? "주인공 장수만 쓸 수 있습니다" : "이 세력의 전투단이 아닙니다";
-        return assigned.Any(entry => entry.Value == group.Key && entry.Key != leader) ? "이미 다른 부대에 붙어 있습니다" : null;
+        return assigned.Any(entry => entry.Value == group.Key && entry.Key != leader)
+            ? "이미 다른 부대에 붙어 있습니다" : null;
     }
 
     public static BattleGroupState Assign(BattleGroupState state, ushort leader, string? key)
@@ -212,7 +234,8 @@ public static class BattleGroups
 
     // 주인공 전투단 고르기(연의전 사건): 이미 있으면 바꾸지 않는다.
     public static BattleGroupState ChooseProtagonist(BattleGroupState state, BattleGroupDefinition group) =>
-        state.ProtagonistKey is null && group.Protagonist ? state with { ProtagonistKey = group.Key, ProtagonistLevel = 1 } : state;
+        state.ProtagonistKey is null && group.Protagonist
+        ? state with { ProtagonistKey = group.Key, ProtagonistLevel = 1 } : state;
 
     public static BattleGroupState Upgrade(BattleGroupState state, BattleGroupTable table) =>
         state.ProtagonistKey is not null && table.UpgradeCostFrom(state.ProtagonistLevel) is not null

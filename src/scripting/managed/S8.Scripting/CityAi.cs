@@ -95,9 +95,13 @@ public sealed class CityAiComponent : Component
             ?? throw new ArgumentException("The destination requires a city GameObject.", nameof(destination));
         if (target.Memory.Session != city.Memory.Session)
             throw new EngineCallException(ConnectionStatus.StaleSession, nameof(RequestCampaignMarch));
+
         CampaignMarchSubmission request = new() { Session = city.Memory.Session, Flags = 1 };
-        if (Native.Call(Operation.RequestCityMarch, city.Id, target.Id, &request, (uint)sizeof(CampaignMarchSubmission)) == 0)
-            throw new InvalidOperationException("The march request queue is full. Read completed request results first.");
+        if (Native.Call(Operation.RequestCityMarch, city.Id, target.Id, &request,
+            (uint)sizeof(CampaignMarchSubmission)) == 0)
+            throw new InvalidOperationException(
+                "The march request queue is full. Read completed request results first.");
+
         return new(request.Ticket, request.Session, city.Id, target.Id);
     }
 
@@ -111,9 +115,11 @@ public sealed class CityAiComponent : Component
         MarchSubmission request = new()
         {
             Session = city.Memory.Session,
-            Proposer = usePrivilege ? GameObject.World!.GetPlayer().Character.GetComponent<OfficerComponent>()!.Id : (ushort)0,
+            Proposer = usePrivilege ? GameObject.World!.GetPlayer().Character.GetComponent<OfficerComponent>()!.Id
+                : (ushort)0,
             Approver = approvingOfficerId
         };
+
         if (usePrivilege)
         {
             var affiliation = GameObject.GetComponent<CityAffiliationComponent>()!.Read();
@@ -124,10 +130,12 @@ public sealed class CityAiComponent : Component
             if (expected == 0 || expected == request.Proposer || expected != request.Approver)
                 throw new InvalidOperationException("The approving officer no longer holds the required authority.");
         }
+
         if (Native.Call(usePrivilege ? Operation.RequestPrivilegedCityMarch : Operation.RequestCityMarch,
                 city.Id, target.Id, &request,
                 usePrivilege ? (uint)sizeof(MarchSubmission) : 16u) == 0)
-            throw new InvalidOperationException("The march request queue is full. Read completed request results first.");
+            throw new InvalidOperationException(
+                "The march request queue is full. Read completed request results first.");
 
         return new(request.Ticket, request.Session, city.Id, target.Id);
     }

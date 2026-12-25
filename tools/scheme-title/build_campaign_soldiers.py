@@ -24,6 +24,7 @@ def brightened(picture: Image.Image) -> Image.Image:
     alpha = picture.getchannel("A")
     result = picture.convert("RGB").point(lambda value: min(255, round(value * BRIGHTNESS)))
     result.putalpha(alpha)
+
     return result
 
 

@@ -38,12 +38,14 @@ BLUR = dict(size=(512, 512), center=(234.5, 134), height=67, used=(480, 270))
 MAX_WIDTH = 2950
 STROKE = 0  # 900 크기 글꼴에 덧입히는 획. 덧입히면 원본 굵기에 가깝지만 글자 속이 메워져 읽기 어렵다
 GAP = 0.02  # 글자 사이 간격 (글씨 높이 대비)
+
 # 글씨 뒤 빛의 색. 원본 전기 연출(연한 하늘빛·보라)과 구분되게 짙은 파랑으로 잡는다.
 GLOW_NAME = (96, 150, 255)
 GLOW_WHITE = (36, 84, 214)
 GLOW_MASK = (58, 104, 240)
 GLOW_BLUR = (52, 104, 230)
 NAME_FILL, NAME_SHADE = (16, 23, 40), (17, 21, 32)
+
 # 붉은 제목(전역 선포, 12-10 결정): 같은 네 장을 붉은 빛으로 그린다. 파일 이름 → 낱말.
 RED_SHIPPED = {"campaign": "전역"}
 RED = dict(GLOW_NAME=(255, 96, 72), GLOW_WHITE=(196, 30, 24), GLOW_MASK=(232, 58, 44), GLOW_BLUR=(224, 52, 40),
@@ -54,30 +56,36 @@ def lettering(font_path: str, text: str) -> Image.Image:
     """The word as a tight white-on-black mask, 604 high, letters spaced like the game's titles."""
     font = ImageFont.truetype(font_path, 900)
     glyphs = []
+
     for letter in text:
         box = font.getbbox(letter, stroke_width=STROKE)
         glyph = Image.new("L", (box[2] - box[0], box[3] - box[1]), 0)
         ImageDraw.Draw(glyph).text((-box[0], -box[1]), letter, font=font, fill=255, stroke_width=STROKE,
                                    stroke_fill=255)
         glyphs.append((glyph, box[1]))
+
     top = min(offset for _, offset in glyphs)
     bottom = max(offset + glyph.height for glyph, offset in glyphs)
     scale = NAME["height"] / (bottom - top)
     letters_width = sum(glyph.width for glyph, _ in glyphs) * scale
     gap = GAP * NAME["height"]
     full = letters_width + gap * (len(text) - 1)
+
     if full > MAX_WIDTH:
         scale *= MAX_WIDTH / full
         gap *= MAX_WIDTH / full
         letters_width *= MAX_WIDTH / full
+
     width = round(letters_width + gap * (len(text) - 1))
     word = Image.new("L", (width, round((bottom - top) * scale)), 0)
     x = 0.0
+
     for glyph, offset in glyphs:
         scaled = glyph.resize((max(1, round(glyph.width * scale)), max(1, round(glyph.height * scale))),
                               Image.Resampling.LANCZOS)
         word.paste(scaled, (round(x), round((offset - top) * scale)), scaled)
         x += glyph.width * scale + gap
+
     return word
 
 
@@ -88,6 +96,7 @@ def place(word: Image.Image, layer: dict) -> np.ndarray:
                          Image.Resampling.LANCZOS)
     canvas = Image.new("L", layer["size"], 0)
     canvas.paste(scaled, (round(layer["center"][0] - scaled.width / 2), round(layer["center"][1] - scaled.height / 2)))
+
     return np.asarray(canvas, dtype=np.float32) / 255
 
 
@@ -103,6 +112,7 @@ def over(fill_rgb: np.ndarray, fill_alpha: np.ndarray, glow_rgb, glow_alpha: np.
     rgb = (fill_rgb * fill_alpha[..., None] + glow * (glow_alpha * (1 - fill_alpha))[..., None]) / np.maximum(
         alpha, 1e-6)[..., None]
     rgb = np.where(alpha[..., None] > 0, rgb, glow)
+
     return Image.fromarray(np.dstack([rgb, alpha * 255]).clip(0, 255).astype(np.uint8), "RGBA")
 
 
@@ -114,6 +124,7 @@ def name_layer(word: Image.Image) -> Image.Image:
     fill = np.asarray(NAME_FILL, np.float32) + shade[:, None] * np.asarray(NAME_SHADE, np.float32)
     fill = np.broadcast_to(fill[:, None, :], mask.shape + (3,))
     glow = np.maximum(np.clip(blurred(mask, 7) * 2.6, 0, 1) * 0.9, np.clip(blurred(mask, 15) * 1.8, 0, 1) * 0.45)
+
     return over(fill, mask, GLOW_NAME, glow)
 
 
@@ -136,6 +147,7 @@ def blur_layer(word: Image.Image) -> Image.Image:
     cx, cy = BLUR["center"]
     total = np.zeros(mask.size[::-1], np.float32)
     steps = np.linspace(0.0, 1.0, 96)
+
     for step in steps:
         # Stretched mostly sideways, as the original streaks run; output samples centre + (p - centre) / scale.
         wide, tall = 1 + 0.8 * step, 1 + 0.3 * step
@@ -143,9 +155,11 @@ def blur_layer(word: Image.Image) -> Image.Image:
                                    (1 / wide, 0, cx - cx / wide, 0, 1 / tall, cy - cy / tall),
                                    Image.Resampling.BILINEAR)
         total += np.asarray(stretched, np.float32) / 255 * (1 - 0.6 * step)
+
     streak = np.clip(blurred(total / len(steps), 1.2) * 1.7, 0, 1) * 0.85
     core = np.clip(streak * 1.6 - 0.7, 0, 1)
     rgb = np.asarray(GLOW_BLUR, np.float32) + core[..., None] * (255 - np.asarray(GLOW_BLUR, np.float32))
+
     return Image.fromarray(np.dstack([rgb, streak * 255]).clip(0, 255).astype(np.uint8), "RGBA")
 
 
@@ -164,6 +178,7 @@ def g1t(picture: Image.Image, template: bytes) -> bytes:
     width, height = picture.size
     header[38] = (height.bit_length() - 1) * 16 + (width.bit_length() - 1)
     struct.pack_into("<I", header, 8, 56 + width * height)
+
     with BytesIO() as output:
         picture.save(output, "DDS", pixel_format="DXT5")
         return bytes(header) + output.getvalue()[128:]
@@ -174,10 +189,12 @@ def main() -> None:
     assets = Path(sys.argv[sys.argv.index("--assets") + 1]) if "--assets" in sys.argv else None
     preview.mkdir(parents=True, exist_ok=True)
     words = {scheme: scheme + "지책" for scheme in SCHEMES}
+
     for scheme, text in words.items():
         word = lettering(font, text)
         for layer, draw, _ in LAYERS:
             draw(word).save(preview / f"{text}_{layer}.png")
+
     if assets:
         template = (assets / "lineage-ceremony-rim.g1t").read_bytes()
         for file_name, text in SHIPPED.items():
@@ -185,12 +202,14 @@ def main() -> None:
             for layer, draw, place_in in LAYERS:
                 picture = stretched(draw(word), place_in)
                 (assets / f"scheme-title-{file_name}-{layer}.g1t").write_bytes(g1t(picture, template))
+
         globals().update(RED)
         for file_name, text in RED_SHIPPED.items():
             word = lettering(font, text)
             for layer, draw, place_in in LAYERS:
                 draw(word).save(preview / f"{text}_{layer}.png")
-                (assets / f"scheme-title-{file_name}-{layer}.g1t").write_bytes(g1t(stretched(draw(word), place_in), template))
+                (assets / f"scheme-title-{file_name}-{layer}.g1t").write_bytes(g1t(stretched(draw(word), place_in),
+                    template))
 
 
 if __name__ == "__main__":

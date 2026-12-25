@@ -30,23 +30,28 @@ int fortification_cover() {
   auto **end = services ? read_native<std::byte **>(services + 0x48).value_or(nullptr) : nullptr;
   if (!begin || end < begin || end - begin > 64)
     return 0;
+
   std::int64_t current = 0, maximum = 0;
   for (auto **entry = begin; entry != end; ++entry) {
     auto *building = read_native<std::byte *>(entry).value_or(nullptr);
     if (!building || read_native<std::uint8_t>(building + 0x30).value_or(0) != defending_side)
       continue;
+
     current += read_native<std::uint32_t>(building + 0x28).value_or(0);
     maximum += read_native<std::uint32_t>(building + 0x2C).value_or(0);
   }
+
   return maximum > 0 ? static_cast<int>(fortification_cover_percent * std::min(current, maximum) * 100 / maximum) : 0;
 }
 
 bool is_defending_unit(std::byte *context) {
   if (read_native<std::uint8_t>(context + 0x28).value_or(0) != 1)
     return false;
+
   auto *unit = read_native<std::byte *>(context + 0x30).value_or(nullptr);
   if (!unit || read_native<std::uintptr_t>(unit).value_or(0) != native_ui_module + 0x2718188)
     return false;
+
   return reinterpret_cast<std::uint8_t (*)(void *)>(native_ui_module + 0x1E3A710)(unit) == defending_side;
 }
 
@@ -55,6 +60,7 @@ std::uint64_t reduce_damage(std::uint64_t result, int basis_points) {
   const int damage = static_cast<int>(static_cast<std::uint32_t>(result));
   if (damage <= 0 || basis_points <= 0)
     return result;
+
   const int reduced = damage - static_cast<int>((std::int64_t{damage} * basis_points + 5000) / 10000);
   return (result & ~0xFFFFFFFFull) | static_cast<std::uint32_t>(std::max(reduced, 0));
 }
@@ -66,11 +72,13 @@ std::uint64_t building_damage(std::uint64_t result, std::byte *context, void *co
     return reduce_damage(result, fortification_cover());
   if (reinterpret_cast<std::uintptr_t>(*return_slot) != native_ui_module + building_hit_return)
     return result;
+
   const auto force = battle_defender_force.load(std::memory_order_relaxed);
   const int percent = force ? force_building_guard[force].load(std::memory_order_relaxed) : 0;
   auto *building = static_cast<std::byte *>(return_slot[1 + 0x58 / sizeof(void *)]);
   if (!percent || !building || read_native<std::uint8_t>(building + 0x30).value_or(0) != defending_side)
     return result;
+
   return reduce_damage(result, percent * 100);
 }
 
@@ -88,6 +96,7 @@ void install_base_defense(std::uintptr_t module) {
         hook && ui_detail::enable_hook(*hook) == 0)
       return;
   }
+
   log_trait(L"전투 피해 보정: 피해 계산 반환 지점 연결 실패");
 }
 
@@ -95,13 +104,16 @@ std::optional<std::int64_t> invoke_base_defense_service(Operation operation, std
                                                         std::int64_t argument) {
   if (operation != Operation::SetForceBuildingGuard)
     return std::nullopt;
+
   if (target == 0) {
     for (auto &each : force_building_guard)
       each.store(0, std::memory_order_relaxed);
     return 0;
   }
+
   if (target > max_force_id || argument < 0 || argument > 90)
     return static_cast<int>(Status::InvalidApi);
+
   force_building_guard[target].store(static_cast<std::uint8_t>(argument), std::memory_order_relaxed);
   return 0;
 }

@@ -29,10 +29,12 @@ public static unsafe class TraitCatalog
     public static void Publish(IReadOnlyList<TraitDefinition?> definitions)
     {
         if (definitions.Count != Count)
-            throw new ArgumentException($"A trait catalog has exactly {Count} entries (IDs 1..{Count}).", nameof(definitions));
+            throw new ArgumentException($"A trait catalog has exactly {Count} entries (IDs 1..{Count}).",
+                nameof(definitions));
 
         var records = new Record[Count];
         var pins = new List<GCHandle>();
+
         try
         {
             for (int index = 0; index < Count; ++index)
@@ -48,6 +50,7 @@ public static unsafe class TraitCatalog
                     if (effects.Count != 6)
                         throw new ArgumentException($"Trait {index + 1} must have 6 effects.", nameof(definitions));
                     record.Present = 1;
+
                     for (int slot = 0; slot < 6; ++slot)
                     {
                         record.Effects[slot * 3] = effects[slot].Type;
@@ -58,6 +61,7 @@ public static unsafe class TraitCatalog
 
                 if (!definition.HasMetadata)
                     continue;
+
                 record.HasMetadata = 1;
                 record.Name = Pin(definition.Name, pins);
                 record.Description = Pin(definition.Description, pins);
@@ -81,6 +85,7 @@ public static unsafe class TraitCatalog
     {
         if (text == null)
             return null;
+
         var handle = GCHandle.Alloc((text + '\0').ToCharArray(), GCHandleType.Pinned);
         pins.Add(handle);
         return (char*)handle.AddrOfPinnedObject();

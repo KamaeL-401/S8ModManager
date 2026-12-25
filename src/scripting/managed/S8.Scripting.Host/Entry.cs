@@ -58,6 +58,7 @@ public static unsafe class Entry
                 if (other != slot && other.Marker == slot.Marker && other.ScriptsChanged())
                     ModDispatch.Run(api, other.ReloadScripts);
         }
+
         return ModDispatch.Run(api, slot, static (target, eventKind) => target.Resolve(eventKind), kind, owner, value);
     }
 
@@ -85,6 +86,7 @@ public static unsafe class Entry
             long now = Environment.TickCount64;
             if (now < nextCheck)
                 return;
+
             Enabled = File.Exists(path);
             nextCheck = now + 1000;
         }
@@ -116,6 +118,7 @@ public static unsafe class Entry
                     .Select(file => File.GetLastWriteTimeUtc(file).Ticks).Order());
                 stampedAt = now;
             }
+
             return scriptStamp;
         }
 
@@ -140,6 +143,7 @@ public static unsafe class Entry
             swapPending = false;
             if (stopped == null)
                 return;
+
             try
             {
                 stopped.Disable();
@@ -178,7 +182,8 @@ public static unsafe class Entry
                 return module;
 
             string manifest = Path.Combine(modDirectory, "mod.json");
-            string identity = File.GetLastWriteTimeUtc(assembly).Ticks + ":" + File.GetLastWriteTimeUtc(manifest).Ticks + ":" + scripts;
+            string identity = File.GetLastWriteTimeUtc(assembly).Ticks + ":" + File.GetLastWriteTimeUtc(manifest).Ticks
+                + ":" + scripts;
             bool stale = live != null ? swapPending : identity != loadedIdentity;
 
             if (module != null && (!stale || !module.CanReload))
@@ -194,7 +199,8 @@ public static unsafe class Entry
             var next = new ScriptContext(live == null ? assembly : null);
             using var stream = new MemoryStream(live?.Image ?? File.ReadAllBytes(assembly));
             var loaded = next.LoadFromStream(stream);
-            var reference = loaded.GetReferencedAssemblies().FirstOrDefault(static candidate => candidate.Name == sdk.Name);
+            var reference =
+                loaded.GetReferencedAssemblies().FirstOrDefault(static candidate => candidate.Name == sdk.Name);
 
             bool compatible = sdk.Version?.Major == 23 && reference?.Version == new Version(21, 0, 0, 0) &&
                 Id is "finridori.season-bg" or "s8.sortie-preview" or "s8.traitslots";
@@ -214,6 +220,7 @@ public static unsafe class Entry
                 Unload();
                 loadedScripts = scripts;
             }
+
             replacement.Initialize(new ModContext(gameDirectory, modDirectory));
             module?.Dispose();
             context?.Unload();
@@ -223,6 +230,7 @@ public static unsafe class Entry
             loadedIdentity = identity;
             loadedScripts = scripts;
             swapPending = false;
+
             return module;
         }
     }

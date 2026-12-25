@@ -41,26 +41,37 @@ internal sealed partial class FactionScreen
     private void Orders(int slot)
     {
         if (!Editable || CurrentBloc is not { } bloc) return;
-        if (bloc.Contest!=null) { notify("수장 경합이 끝난 뒤 지시할 수 있습니다."); return; }
+
+        if (bloc.Contest!=null)
+        {
+            notify("수장 경합이 끝난 뒤 지시할 수 있습니다.");
+            return;
+        }
+
         bool policy=slot<0;
         ushort officer=policy ? hero : Group.Advisors[slot];
         if (officer==0) return;
+
         var board=bloc.Board;
         int selected=policy ? (int)(board?.Policy ?? Direction.Free) : (int)(board?.Jobs?[slot]?.Work ?? Duty.Auto);
         int[] options=policy ? [0,1,2,3,4,5] : [0,slot*3+1,slot*3+2,slot*3+3];
         var descriptions=policy ? Directions : Tasks;
         var rows=options.Select((id,i)=>new UiRow(i,descriptions[id].Name,
-            OrderCell(descriptions[id].Effect,id==selected,policy || selected==0 || bloc.Working((Duty)selected)))).ToArray();
+            OrderCell(descriptions[id].Effect,id==selected,
+                policy || selected==0 || bloc.Working((Duty)selected)))).ToArray();
         Show(policy ? $"{Group.Name}    정책 지시" : $"{Offices[slot]}  {name(officer)}    업무 지정",rows,i=>
         {
             int id=options[i];
             if (id==selected) return;
+
             if (!direct(officer,policy ? (Direction)id : Direction.Free,policy ? Duty.Auto : (Duty)id,slot))
             {
                 notify("수장이나 담당자가 바뀌어 지시하지 못했습니다.");
                 return;
             }
+
             groups=rebuild();
-        },policy ? "일파의 정책을 선택하십시오." : "역량 70 이상, 신뢰도 -1 이상이면 자동 설득과 함께 수행합니다.",orders:true);
+        },policy ? "일파의 정책을 선택하십시오." : "역량 70 이상, 신뢰도 -1 이상이면 자동 설득과 함께 수행합니다.",
+        orders:true);
     }
 }

@@ -18,6 +18,7 @@ struct ModSaveHeader {
   // bytes는 복원 크기이며 state_hash는 파일에 기록된 본문을 검사한다.
   std::array<unsigned char, 32> game_hash{}, state_hash{};
 };
+
 static_assert(sizeof(ModSaveHeader) == 76);
 
 // Hashes bytes once at each file boundary. No timer or directory scan.
@@ -27,6 +28,7 @@ bool hash_save_bytes(std::istream &input, std::array<unsigned char, 32> &output)
   bool valid = BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) >= 0;
   if (valid)
     valid = BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) >= 0;
+
   std::array<char, 65536> block{};
   while (valid && input) {
     input.read(block.data(), block.size());
@@ -35,6 +37,7 @@ bool hash_save_bytes(std::istream &input, std::array<unsigned char, 32> &output)
       valid = BCryptHashData(hash, reinterpret_cast<unsigned char *>(block.data()),
                             static_cast<ULONG>(bytes), 0) >= 0;
   }
+
   valid = valid && input.eof() && !input.bad();
   if (valid)
     valid = BCryptFinishHash(hash, output.data(), static_cast<ULONG>(output.size()), 0) >= 0;
@@ -42,6 +45,7 @@ bool hash_save_bytes(std::istream &input, std::array<unsigned char, 32> &output)
     BCryptDestroyHash(hash);
   if (algorithm)
     BCryptCloseAlgorithmProvider(algorithm, 0);
+
   return valid;
 }
 
@@ -49,6 +53,7 @@ std::filesystem::path archive_save_path(void *archive) {
   const auto length = native_field<std::size_t>(archive, 0x68);
   if (length == 0 || length > 32767)
     return {};
+
   const char *path = native_field<std::size_t>(archive, 0x70) > 15
       ? native_field<const char *>(archive, 0x58)
       : static_cast<const char *>(archive) + 0x58;
@@ -64,6 +69,7 @@ void *build_archive_header(std::byte *header, std::uintptr_t second) {
     kind = 1;
     log_trait(L"야간 평정 중 저장: 저장 종류 0 대신 1 로 적음");
   }
+
   return result;
 }
 
@@ -75,6 +81,7 @@ const wchar_t *save_caller(void *address) {
     return L"미상";
   if (caller == GetModuleHandleW(nullptr))
     return L"게임";
+
   return caller == GetModuleHandleW(L"S8.Pungun.Cities.dll") ? L"풍운 도시" : L"기타";
 }
 
@@ -96,6 +103,7 @@ void log_save_failure(const wchar_t *step, std::uint32_t result, DWORD before, D
     else
       line += std::format(L" 여유 공간 조회 오류 {}", GetLastError());
   }
+
   log_mods(line);
 }
 
@@ -108,12 +116,14 @@ std::uint32_t stage_archive_save(void *archive, std::uintptr_t second, const cha
   log_mods(std::format(L"저장 시작 {:02}:{:02}:{:02} 스레드 {} 호출 {} 자동 {} 지연 {} 야간 평정 {}",
                        now.wHour, now.wMinute, now.wSecond, GetCurrentThreadId(), save_caller(_ReturnAddress()),
                        automatic, deferred, int(night)));
+
   {
     std::lock_guard lock(native_ui_mutex);
     archive_save_snapshots.erase(archive);
     if (game_publication.ready && !world_save_blob.empty())
       archive_save_snapshots[archive] = world_save_blob;
   }
+
   // 야간 평정실은 화면 때문에 게임 단계(뿌리 +0xD0)를 평정(4·5)으로 바꿔 둔다. 그대로 저장하면 불러올 때 정규 평정이
   // 열려 분기 처리가 다시 돈다. 쓰는 동안만 방을 열기 전의 개인 단계(7)로 되돌린다(12-20).
   auto *phase = night ? *reinterpret_cast<std::byte **>(native_ui_module + 0x2E98BC8) + 0xD0 : nullptr;
@@ -123,17 +133,21 @@ std::uint32_t stage_archive_save(void *archive, std::uintptr_t second, const cha
                                                         std::uintptr_t)>(archive_stage_save_hook.original)(
       archive, second, path, automatic, deferred, sixth);
   const auto after = GetLastError();
+
   if (phase) {
     native_field<int>(phase, 0) = council_phase;
     log_trait(std::format(L"야간 평정 중 저장: 단계 {} 대신 7 로 적음", council_phase));
   }
+
   if (result != 0) {
-    log_save_failure(L"시작", result, before, after, path && *path ? std::filesystem::u8path(path) : std::filesystem::path{});
+    log_save_failure(L"시작", result, before, after,
+        path && *path ? std::filesystem::u8path(path) : std::filesystem::path{});
     std::lock_guard lock(native_ui_mutex);
     archive_save_snapshots.erase(archive);
   } else {
     log_mods(std::format(L"저장 시작 반환 스레드 {} 결과 0", GetCurrentThreadId()));
   }
+
   SetLastError(after);
   return result;
 }
@@ -144,10 +158,12 @@ void complete_archive_save(void *archive) {
   const auto previous = native_field<std::uint32_t>(archive, 8);
   reinterpret_cast<void (*)(void *)>(archive_complete_save_hook.original)(archive);
   const auto after = GetLastError();
+
   struct RestoreError {
     DWORD value;
     ~RestoreError() { SetLastError(value); }
   } restore{after};
+
   const auto status = native_field<std::uint32_t>(archive, 8);
   log_mods(std::format(L"저장 확정 스레드 {} 호출 {} 상태 {}→{}",
                        GetCurrentThreadId(), save_caller(_ReturnAddress()), previous, status));
@@ -156,32 +172,39 @@ void complete_archive_save(void *archive) {
     note_save(path, false, 0, 0);
   else
     log_save_failure(L"확정", status, before, after, path);
+
   std::string snapshot;
   {
     std::lock_guard lock(native_ui_mutex);
     const auto found = archive_save_snapshots.find(archive);
     if (found == archive_save_snapshots.end())
       return;
+
     snapshot = std::move(found->second);
     archive_save_snapshots.erase(found);
   }
+
   if (status != 0 || path.empty())
     return;
+
   ModSaveHeader header;
   header.version = 2;
   header.bytes = static_cast<std::uint32_t>(snapshot.size());
   const auto packed = zlib_pack(reinterpret_cast<const std::uint8_t *>(snapshot.data()), snapshot.size());
   std::ifstream game_file(path, std::ios::binary);
   std::istringstream state_stream(std::string(reinterpret_cast<const char *>(packed.data()), packed.size()));
+
   if (!game_file || !hash_save_bytes(game_file, header.game_hash) ||
       !hash_save_bytes(state_stream, header.state_hash)) {
     log_mods(L"원작 저장 성공 후 모드 파일 검증값 계산 실패");
     return;
   }
+
   auto sidecar = path;
   sidecar += L".s8mods.bin";
   auto temporary = sidecar;
   temporary += L".tmp";
+
   std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
   file.write(reinterpret_cast<const char *>(&header), sizeof(header));
   file.write(reinterpret_cast<const char *>(packed.data()), static_cast<std::streamsize>(packed.size()));
@@ -201,25 +224,30 @@ void restore_night_council_kind(const std::string &state) {
   night_council_restored = false;
   if (!root || !loaded)
     return;
+
   const auto mark = std::format("\"s8.pungun.night-council.v1\":{{\"Year\":{},\"Month\":{},",
                                 native_field<std::uint16_t>(root, 0x72D0), native_field<std::uint8_t>(root, 0x72D2));
   if (state.find(mark) == std::string::npos)
     return;
+
   night_council_restored = true;
   if (native_field<std::uint8_t>(loaded, 0x380) != 0)
     return;
+
   native_field<std::uint8_t>(loaded, 0x380) = 1;
   log_trait(L"야간 평정 저장을 불러옴: 저장 종류 0 대신 1 로 읽음");
 }
 
 std::uint32_t load_archive_save(void *archive, int slot, const char *path, int automatic) {
   const char *resolved = path && *path ? path
-      : reinterpret_cast<const char *(*)(int, const char *, int)>(native_ui_module + 0x1791110)(slot, nullptr, automatic);
+      : reinterpret_cast<const char *(*)(int, const char *, int)>(native_ui_module + 0x1791110)(slot,
+        nullptr, automatic);
   const auto game_path = std::filesystem::u8path(resolved);
   const auto result = reinterpret_cast<std::uint32_t (*)(void *, int, const char *, int)>(
       archive_load_save_hook.original)(archive, slot, path, automatic);
   if (result != 0)
     return result;
+
   note_save(game_path, true, slot, automatic);
   ai_runtime_world = nullptr;
   std::string restored;
@@ -232,6 +260,7 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
       sidecar += L".s8mods";
       file.open(sidecar, std::ios::binary | std::ios::ate);
     }
+
     const auto file_bytes = file.tellg();
     file.seekg(0);
     ModSaveHeader header;
@@ -261,6 +290,7 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
       }
     }
   }
+
   restore_night_council_kind(restored);
   drop_city_return();
   std::lock_guard lock(native_ui_mutex);
@@ -269,6 +299,7 @@ std::uint32_t load_archive_save(void *archive, int slot, const char *path, int a
   ++world_save_generation;
   screen_ready_requested.store(false);
   restore_step.store(RestoreStep::Loaded);
+
   return result;
 }
 
@@ -292,6 +323,7 @@ void load_scenario_save(void *root, int scenario) {
     archive_save_snapshots.clear();
     ++world_save_generation;
   }
+
   reinterpret_cast<void (*)(void *, int)>(archive_scenario_save_hook.original)(root, scenario);
   if (replacing_world)
     ai_runtime_world = nullptr;
@@ -300,10 +332,12 @@ void load_scenario_save(void *root, int scenario) {
 // InGameState가 도시·평정·전투로 갈라지기 전이다. 전투 복원 중에는 일반 단계 선택을 건너뛰기도 한다.
 // 영상과 선택 화면은 위에 쌓인 상태가 갱신한다. 이 상태에서는 다음 화면을 시작하는 원래 갱신만 미룬다.
 ui_detail::Hook restore_game_update_hook{};
+
 std::uint64_t restore_game_update(void *state, void *second, void *third, void *fourth) {
   using Update = std::uint64_t (*)(void *, void *, void *, void *);
   const auto original = reinterpret_cast<Update>(restore_game_update_hook.original);
   const auto step = restore_step.load();
+
   // 새 게임은 0x1C07E90과 0x1C09E5F에서 시작 단계를 정한다. 소개 장면이 없는 경우
   // 3단계부터 시작한다. 4단계의 0x1BDBB47에서 이미 평정실을 불러오므로 그 전에 멈춘다.
   const bool scenario = step == RestoreStep::Scenario || step == RestoreStep::ScenarioScreens;
@@ -320,6 +354,7 @@ std::uint64_t restore_game_update(void *state, void *second, void *third, void *
     hide_stale_loading_pane(state);
     return original(state, second, third, fourth);
   }
+
   if (!player_phase_idle(0x26CF720))
     return scenario || step == RestoreStep::Screens ? 0 : original(state, second, third, fourth);
 
@@ -330,23 +365,29 @@ std::uint64_t restore_game_update(void *state, void *second, void *third, void *
       return 0;
     epoch = game_publication.epoch;
   }
+
   if (step == RestoreStep::Loaded || step == RestoreStep::Scenario) {
     restore_step.store(scenario ? RestoreStep::ScenarioScreens : RestoreStep::Screens);
     // 첫 화면 요청을 확인하기 전에 관리 코드에 이번 세션을 알린다.
     if (ensure_application())
       dispatch_personal_activity(Event::SaveRestoring, 0, 0, epoch);
-    log_trait(std::format(L"{} 세션 {} 화면 요청 {}", scenario ? L"새 게임 3단계" : L"저장 복원", epoch, screen_ready_requested.load()));
+    log_trait(std::format(L"{} 세션 {} 화면 요청 {}", scenario ? L"새 게임 3단계" : L"저장 복원", epoch,
+        screen_ready_requested.load()));
   }
+
   if (screen_ready_requested.load()) {
     if (!screen_free_for_ready())
       return 0;
+
     screen_ready_requested.store(false);
     dispatch_council_entry_ready(epoch, scenario ? PlayerReadyPlace::CouncilOpening : PlayerReadyPlace::SaveOpening);
     return 0;
   }
+
   restore_step.store(RestoreStep::None);
   hide_stale_loading_pane(state);
   log_trait(std::format(L"{} 세션 {} 원작 화면 진입 재개", scenario ? L"새 게임 3단계" : L"저장 복원", epoch));
+
   return original(state, second, third, fourth);
 }
 
@@ -356,11 +397,13 @@ std::optional<std::int64_t> invoke_save_service(Operation operation, std::uint64
     return std::nullopt;
   if (session == 0 || generation < 0 || generation > UINT32_MAX || bytes > MAX_WORLD_SAVE_BYTES)
     return static_cast<int>(Status::InvalidApi);
+
   std::lock_guard lock(native_ui_mutex);
   if (session != game_publication.epoch || static_cast<std::uint32_t>(generation) != world_save_generation)
     return static_cast<int>(Status::StaleSession);
   if (!game_publication.ready)
     return static_cast<int>(Status::InvalidBinding);
+
   if (operation == Operation::ReadWorldSaveData) {
     if (!data && bytes == 0)
       return static_cast<std::int64_t>(world_save_blob.size());
@@ -373,5 +416,6 @@ std::optional<std::int64_t> invoke_save_service(Operation operation, std::uint64
       return static_cast<int>(Status::InvalidApi);
     world_save_blob.assign(static_cast<const char *>(data), bytes);
   }
+
   return 0;
 }

@@ -33,6 +33,7 @@ assert len(centres) == 51 + len(config["cities"]) and len(edges) == 50 and {(40,
 decode = runpy.run_path(str(here/"build-result-map.py"))["decode"]
 pixels = decode((folder/"map/mini-roads.g1t").read_bytes())[:472,:712]
 road = ((pixels[:,:,0] > 170) & (pixels[:,:,3] > 100)).astype("uint8")
+
 for dx in (1,0,2):
     for dy in (4,3,5):
         # Mask out all cities before labelling. A path that goes through
@@ -46,4 +47,5 @@ for dx in (1,0,2):
                     for i,(x,y) in enumerate(points,1)}
         gaps = [(a,b) for a,b in sorted(edges) if not touching[a] & touching[b]]
         assert not gaps, (dx,dy,gaps)
+
 print("67 observed markers, 50 connected roads, 9 alignment offsets OK")

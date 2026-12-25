@@ -13,6 +13,7 @@ height = np.full(shape, -100, "f4")
 obstacle = np.full(shape, -100, "f4")
 lake = np.zeros(shape, bool)
 cache = {}
+
 for inst in bpy.context.evaluated_depsgraph_get().object_instances:
     obj = inst.object
     if obj.type != "MESH":
@@ -36,6 +37,7 @@ for inst in bpy.context.evaluated_depsgraph_get().object_instances:
     bounds = np.array([matrix @ Vector(corner) for corner in obj.bound_box])[:, :2] * 3
     low = np.maximum(0, np.floor(bounds.min(axis=0)).astype(int))
     high = np.minimum(shape[::-1], np.ceil(bounds.max(axis=0)).astype(int) + 1)
+
     for row in range(low[1], high[1]):
         for col in range(low[0], high[0]):
             hit = tree.ray_cast(inv @ Vector((col/3, row/3, 150)), down)[0]

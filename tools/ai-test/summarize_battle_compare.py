@@ -74,11 +74,13 @@ def summarize(lines):
         "spacing_end": ("previous", "unit", "reason"),
         "spacing_outcome": ("previous", "unit", "arrived", "spacing_result", "mission"),
     }
+
     for raw in lines:
         row = dict(re.findall(r"(?:^|\s)([a-z_]+)=(\S+)", raw))
         if not {"run", "seq", "battle", "decision", "event"} <= row.keys():
             missing += 1
             continue
+
         need = required.get(row["event"], ())
         if row["event"] in ("burn_tick", "special_target") and row.get("observed") == "1":
             need += ("loss",)
@@ -92,6 +94,7 @@ def summarize(lines):
                    "limit", "hits", "wiped", "loss", "safer", "neighbors", "leaders", "gaps", "rear",
                    "exposed", "day", "previous", "found", "known", "hit", "spacing",
                    "snapshot", "position_known", "position_neighbors", "arrived", "blocked")
+
         if row["event"] == "defense_phase":
             numeric += ("landed", "urgent", "assigned", "moving", "unknown", "depth", "baseline", "recovery_peak",
                         "local_available", "supported")
@@ -116,12 +119,14 @@ def summarize(lines):
             numeric += ("projected", "confirmed")
         elif row["event"] == "rally_plan":
             numeric += ("cost", "anchor")
+
         if any(k not in row for k in need) or any(
                 k in row and not re.fullmatch(
                     r"-?[0-9]{1,20}" if k == "loss" and row["event"] in ("burn_tick", "special_target")
                     else r"[0-9]{1,20}", row[k]) for k in numeric):
             missing += 1
             continue
+
         key = row["run"], row["seq"]
         if key in seen:
             continue
@@ -131,31 +136,37 @@ def summarize(lines):
         event = row["event"]
         events[event] += 1
         decision = run, row["battle"], row["decision"]
+
         if event == "defense_phase":
             phases[row["phase"]] += 1
             if "local_available" in row:
                 available = int(row["local_available"])
                 covered = int(row.get("supported", "-1"))
                 expected = str(covered * 100 // available if available else -1)
+
                 if not 0 <= covered <= available or row.get("local_pct") != expected:
                     deployment["local_mismatch"] += 1
                 elif available and row["phase"] in ("regroup", "last_stand"):
                     deployment["local_supported" if covered * 100 >= available * 60 else "local_below_60"] += 1
+
             if "recovery_peak" in row and row["phase"] in ("regroup", "last_stand"):
                 peak = int(row["recovery_peak"])
                 arrived = int(row["arrived"])
                 expected = str(arrived * 100 // peak if peak else -1)
+
                 if arrived > peak or row.get("recovery_pct") != expected:
                     deployment["recovery_mismatch"] += 1
                 elif not peak:
                     deployment["awaiting_arrival"] += 1
                 elif arrived * 100 < peak * 60:
                     deployment["below_60_pct"] += 1
+
             if row["phase"] != row["from"]:
                 transitions[row["from"] + "_to_" + row["phase"]] += 1
             if row["landed"] == "1":
                 landing_decisions.add(decision)
                 landed["urgent" if row["urgent"] == "1" else "outside_core"] += 1
+
             if int(row["assigned"]) != sum(int(row[k]) for k in ("arrived", "moving", "unknown")):
                 deployment["power_mismatch"] += 1
             if row["depth"] != row["baseline"]:
@@ -169,6 +180,7 @@ def summarize(lines):
                 landed["strike_" + row["reason"]] += 1
             elif event == "move_blocked" and row["reason"] in ("defense_core", "tactic_hold"):
                 landed["blocked_" + row["reason"]] += 1
+
         # A selected move and a completed hit are distinct. Credit only
         # a confirmed original target, firing position and same-day actor.
         if event == "rally_plan":
@@ -189,6 +201,7 @@ def summarize(lines):
             deployment["rally_not_sent"] += 1
         elif event == "dispatch_risk" and int(row["projected"]) > int(row["confirmed"]):
             deployment["tentative_filtered_" + row["mode"]] += 1
+
         if event == "arrival_split" and row.get("delayed") == "1":
             if row.get("extended") == "1":
                 deployment["delayed_extended"] += 1
@@ -203,6 +216,7 @@ def summarize(lines):
                     commander_steps["without_target"] += 1
                 if int(row.get("pressure_after", 0)) < int(row.get("pressure_before", 0)):
                     commander_steps["lower_pressure"] += 1
+
             if row.get("to"):
                 followups[decision] = ("commander_" + row["mode"], row["to"])
         elif event == "post_stalled":
@@ -217,6 +231,7 @@ def summarize(lines):
             kind, _ = followups.pop(decision)
             bucket = deployment if kind == "delayed" else commander_steps
             bucket[kind + "_not_sent"] += 1
+
         if event == "support_return":
             if "to" in row:
                 returns[decision] = row["to"]
@@ -231,11 +246,13 @@ def summarize(lines):
         elif event == "end" and decision in returns:
             returns.pop(decision)
             deployment["return_not_sent"] += 1
+
         if event == "counter_scan":
             if (row["late"] not in ("0", "1") or
                     sum(int(row[k]) for k in ("guard", "closed", "exposed", "legal")) != int(row["reachable"])):
                 missing += 1
                 continue
+
             strike_choices["scanned_targets"] += 1
             if row["late"] == "1":
                 strike_choices["late_legal" if int(row["legal"]) else "late_blocked"] += 1
@@ -245,6 +262,7 @@ def summarize(lines):
             strike_choices["counter_reviewed"] += 1
             if row["switched"] == "1":
                 strike_choices["ship_switched" if row["ship"] == "1" else "infantry_switched"] += 1
+
         if event == "commander_step":
             commander_steps["redirected" if row["changed"] == "1" else "kept"] += 1
         elif event == "split_strike":
@@ -273,6 +291,7 @@ def summarize(lines):
                 accepted.pop(decision[:2])
                 origin = re.search(r" 위치 (\d+,\d+) ", raw)
                 cast_targets = re.findall(r" / (\d+)\(편 0\)", raw)
+
                 if (row["success"] == row["complete"] == "1" and origin and
                         origin[1] == pick["cell"] and pick["enemy"] in cast_targets):
                     strike_choices[pick["reason"] + "_cast"] += 1
@@ -284,6 +303,7 @@ def summarize(lines):
                     strike_choices[pick["reason"] + "_attack"] += 1
                     if row.get("observed") == "1" and "loss" in row:
                         strike_choices[pick["reason"] + "_loss"] += int(row["loss"])
+
         if event == "guard_choice":
             guard["evaluated"] += 1
             guard["cover_recommended"] += row["cover"] != "0"
@@ -365,6 +385,7 @@ def summarize(lines):
             safety_blocks.add(decision)
         elif event == "action" and row.get("action") == "6":
             waits.add(decision)
+
         if event == "begin":
             open_ids.add(decision)
         elif event == "turn_risk":
@@ -425,21 +446,25 @@ def summarize(lines):
                 casts[(run, row["battle"], row["cast"])] = row
             t = tactics[row["tactic"]]
             t["log_limit"] += int(row["limit"])
+
             if row["success"] != "1" or row["complete"] != "1":
                 t["failed_or_incomplete"] += 1
                 continue
+
             hits, wiped = int(row["hits"]), int(row["wiped"])
             t["casts"] += 1
             t["hits_" + (str(hits) if hits < 3 else "3plus")] += 1
             t["multi_wipe_casts"] += wiped >= 2
             t["wiped_units"] += wiped
             t["lost_soldiers"] += int(row["loss"])
+
     # Joining after parsing also supports reversed order of the rotated logs.
     for (run, battle, cast, unit), row in exposures.items():
         action = casts.get((run, battle, cast))
         if not action or action["complete"] != "1" or action["success"] != "1" or row["found"] != "1":
             linked["incomplete"] += 1
             continue
+
         # Independent of whether the original post was feasible or ever reached.
         if "position_match" in row and row["hit"] == "1":
             status = row["position_match"]
@@ -451,38 +476,47 @@ def summarize(lines):
                     status = "missing_decision"
                 else:
                     status = row["source"]
+
             positions[status + "_hits"] += 1
             positions[status + "_wiped"] += int(row["wiped"])
+
         if row["match"] != "matched":
             linked[row["match"]] += 1
             continue
+
         if (run, battle, row["previous"]) not in forecasts:
             linked["missing_selection"] += 1
             continue
+
         linked["matched"] += 1
         group = "unknown" if row["known"] == "0" else (
             "same_caster" if row["nearest"] == action.get("caster") else "other_caster")
         key = group + ("_clustered" if int(row["neighbors"]) else "_alone")
         windows[key + "_observations"] += 1
+
         if row["hit"] == "1":
             windows[key + "_hits"] += 1
             windows[key + "_wiped"] += int(row["wiped"])
             windows[key + "_multi_hits"] += int(action["hits"]) >= 2
             windows[key + "_with_safer_option"] += int(row["safer"]) > 0
+
     for row in front_days.values():
         front["guard_days"] += 1
         front["with_unfilled_leader_post"] += int(row["gaps"]) > 0
         front["with_unprotected_rear"] += int(row["exposed"]) > 0
+
     for key in assignments:
         row = results.get(key)
         if not row:
             trials["no_observation"] += 1
             continue
+
         trials["observed"] += 1
         trials["arrived"] += row["arrived"] == "1"
         trials["safer"] += row["spacing_result"] == "safer"
         trials["mission"] += row["mission"] == "1"
         trials["safer_and_mission"] += row["spacing_result"] == "safer" and row["mission"] == "1"
+
     elapsed.sort()
 
     def percentile(q):

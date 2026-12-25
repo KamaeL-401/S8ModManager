@@ -16,6 +16,7 @@ void set_loyalty_penalty(std::uint16_t id, int penalty) {
   loyalty_penalties[id].store(((game_publication.epoch & 0x00FFFFFFFFFFFFFF) << 8) | static_cast<std::uint8_t>(penalty),
                               std::memory_order_relaxed);
 }
+
 ui_detail::Hook loyalty_calculation_hook{};
 
 int calculate_loyalty(void *lord, void *officer, void *list) {
@@ -30,6 +31,7 @@ void install_loyalty_penalty_hook(std::uintptr_t module) {
                                            reinterpret_cast<void *>(&calculate_loyalty));
   if (!hook)
     return;
+
   loyalty_calculation_hook = *hook;
   if (ui_detail::enable_hook(loyalty_calculation_hook) != 0)
     loyalty_calculation_hook = {};

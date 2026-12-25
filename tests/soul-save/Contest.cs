@@ -12,6 +12,7 @@ internal static unsafe partial class Program
         run.ChooseDream(521, 3);
         run.Commit(new Dictionary<ushort, Profile> { [521]=new(3,20,3), [147]=new(1,-20,1) },
             new Dictionary<ushort, History>());
+
         var before = saved;
         foreach (var kind in new[] { EventKind.DuelWon, EventKind.DuelLost, EventKind.DuelDraw,
             EventKind.DebateWon, EventKind.DebateLost, EventKind.DebateDraw })
@@ -25,6 +26,7 @@ internal static unsafe partial class Program
             Check(run.ContestLines(match,true)![0].Text.Contains("원한") ||
                 run.ContestLines(match,true)![0].Text.Contains("앙금"), "원수의 대사 우선");
         }
+
         Check(saved == before,"승패 대화가 원작 기록과 영혼 저장을 변경하지 않음");
         run.Record([new(521,EventKind.DuelWon,521),new(147,EventKind.DebateWon,521)]);
         Check(!run.HasContest,"자기 자신과 다른 주인공의 대결 제외");

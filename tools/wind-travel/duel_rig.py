@@ -18,6 +18,7 @@ def rotation(q):
     m[..., 0, 0], m[..., 0, 1], m[..., 0, 2] = 1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)
     m[..., 1, 0], m[..., 1, 1], m[..., 1, 2] = 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)
     m[..., 2, 0], m[..., 2, 1], m[..., 2, 2] = 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)
+
     return m
 
 
@@ -26,6 +27,7 @@ def compose(q, t, s):
     m[..., :3, :3] = rotation(q) * np.asarray(s)[..., None, :]
     m[..., :3, 3] = t
     m[..., 3, 3] = 1
+
     return m
 
 
@@ -37,6 +39,7 @@ class Model:
             tag, _, size = struct.unpack_from("<4s4sI", blob, offset)
             self.chunks[tag] = blob[offset:offset + size]
             offset += size
+
         self.read_skeleton(self.chunks[b"SM1G"])
         self.read_geometry(self.chunks[b"GM1G"])
 
@@ -44,7 +47,8 @@ class Model:
         start, _, count, slots = struct.unpack_from("<IIHH", d, 12)
         ids = struct.unpack_from(f"<{slots}H", d, 28)
         self.local_of = {track: local for track, local in enumerate(ids) if local != 0xFFFF}
-        joint = np.frombuffer(d, np.dtype([("s", "<f4", 3), ("parent", "<i4"), ("q", "<f4", 4), ("t", "<f4", 4)]), count, start)
+        joint = np.frombuffer(d, np.dtype([("s", "<f4", 3), ("parent", "<i4"), ("q", "<f4", 4), ("t", "<f4", 4)]),
+            count, start)
         self.parent = joint["parent"].copy()
         self.q, self.t, self.s = joint["q"].copy(), joint["t"][:, :3].copy(), joint["s"].copy()
         self.bind = self.world(compose(self.q, self.t, self.s))
@@ -62,12 +66,14 @@ class Model:
             tag, size, count = struct.unpack_from("<III", d, p)
             sections[tag & 255] = (p + 12, count)
             p += size
+
         self.buffers = []
         p, count = sections[4]
         for _ in range(count):
             _, stride, n, _ = struct.unpack_from("<4I", d, p)
             self.buffers.append(np.frombuffer(d, "u1", stride * n, p + 16).reshape(n, stride))
             p += 16 + stride * n
+
         self.layouts = []
         p, count = sections[5]
         for _ in range(count):
@@ -76,27 +82,33 @@ class Model:
             p += 4 + 4 * n
             attributes = {}
             n = struct.unpack_from("<I", d, p)[0]
+
             for i in range(n):
                 buffer, offset, kind, _, semantic, layer = struct.unpack_from("<HHBBBB", d, p + 4 + 8 * i)
                 attributes[semantic, layer] = (streams[buffer], offset, kind)
+
             p += 4 + 8 * n
             self.layouts.append(attributes)
+
         self.palettes = []
         p, count = sections[6]
         for _ in range(count):
             n = struct.unpack_from("<I", d, p)[0]
             self.palettes.append(np.frombuffer(d, "<u4", 3 * n, p + 4).reshape(n, 3))
             p += 4 + 12 * n
+
         self.indices = []
         p, count = sections[7]
         for _ in range(count):
             n, bits, _ = struct.unpack_from("<III", d, p)
             self.indices.append(np.frombuffer(d, f"<u{bits // 8}", n, p + 12))
             p = (p + 12 + n * (bits // 8) + 3) & ~3
+
         p, count = sections[8]
         self.submeshes = [struct.unpack_from("<14I", d, p + 56 * i) for i in range(count)]
         self.groups = []
         p, count = sections[9]
+
         for _ in range(count):
             lod, group, _, first, second = struct.unpack_from("<5I", d, p)
             p += 36
@@ -116,6 +128,7 @@ class Model:
         size = np.dtype(dtype).itemsize * n
         raw = self.buffers[buffer][:, offset:offset + size]
         value = raw.copy().view(dtype).reshape(len(raw), n)
+
         return value / 255.0 if kind == 13 else value
 
 
@@ -129,6 +142,7 @@ def motion(blob, model, additive=None):
     q, t, s = (np.repeat(v[None].astype("f8"), length, 0) for v in (model.q, model.t, model.s))
     table = 32 + 4 * tracks
     used = set()
+
     for joint, offset in struct.iter_unpack("<HH", blob[32:table]):
         p = table + 4 * offset
         local = model.local_of.get(joint >> 4)
@@ -140,6 +154,7 @@ def motion(blob, model, additive=None):
                 continue
             used.add(local)
             data = np.frombuffer(blob, "<u8", 4 * keys, table + timing + 32 * first).reshape(keys, 4)
+
             # 한 줄(64비트) = 4비트 지수 + 20비트 정수 셋. 줄 순서는 상수·1차·2차·3차 계수다.
             scale = (((data >> 37) & 0x7800000) + 0x32000000).astype("<u4").view("<f4").astype("f8")
             axes = [((data >> shift) & 0xFFFFF000).astype("<u4").view("<i4") for shift in (28, 8)]
@@ -149,6 +164,7 @@ def motion(blob, model, additive=None):
             end = np.append(times[1:], max(length, times[-1] + 1))
             u = np.clip((frames - times[k]) / np.maximum(end[k] - times[k], 1), 0, 1) if keys > 1 else np.zeros(length)
             value = sum(coefficients[k, order] * u[:, None] ** order for order in range(4))
+
             if channel == 0:
                 angle = np.linalg.norm(value, axis=1, keepdims=True)
                 half = np.where(angle > 1e-6, np.sin(angle / 2) / np.maximum(angle, 1e-9), 0.5)
@@ -157,6 +173,7 @@ def motion(blob, model, additive=None):
                 t[:, local] = value
             elif channel == 2:
                 s[:, local] = value
+
     return dict(fps=fps, length=length, local=compose(q, t, s), used=used)
 
 
@@ -173,16 +190,19 @@ class Net:
         m = model.bind[self.joint]
         self.rest = self.local @ m[:3, :3].T + m[:3, 3]
         pairs = set()
+
         for i, (left, right, up, down) in enumerate(self.links):
             for j in (right, down):
                 if j >= 0:
                     pairs.add((i, j))
                     if self.links[j, 1 if j == right else 3] >= 0:  # 굽힘
                         pairs.add((i, self.links[j, 1 if j == right else 3]))
+
             if right >= 0 and self.links[right, 3] >= 0:  # 비틀림
                 pairs.add((i, self.links[right, 3]))
                 if down >= 0:
                     pairs.add((right, down))
+
         self.pairs = np.array([p for p in pairs if min(p) >= 0 and p[0] != p[1]], "i8").reshape(-1, 2)
         self.lengths = np.linalg.norm(self.rest[self.pairs[:, 0]] - self.rest[self.pairs[:, 1]], axis=1)
 
@@ -199,6 +219,7 @@ class Net:
         z /= np.maximum(np.linalg.norm(z, axis=-1, keepdims=True), 1e-9)
         m = np.zeros(points.shape[:-1] + (4, 4))
         m[..., :3, 0], m[..., :3, 1], m[..., :3, 2], m[..., :3, 3], m[..., 3, 3] = x, np.cross(z, x), z, points, 1
+
         return m
 
 
@@ -211,6 +232,7 @@ def nets(model):
     if magic != 0x00030001:
         raise ValueError("지원하지 않는 천 자료")
     p = 28
+
     for _ in range(count):
         parent, points, shapes, a, b, c = struct.unpack_from("<6I", d, p)
         p += 24 + 0x5C
@@ -219,6 +241,7 @@ def nets(model):
         links[:, 4] = links[:, 2] < 0  # 0x30001 에는 고정 표시가 실수로 적혀 있어 아래에서 다시 채운다
         p += 40 * points + 48 * shapes + 4 * (a + b + c)
         found.append([parent, local, links])
+
     # 고정 표시는 0x30005 의 같은 묶음에 정수로 적혀 있다.
     p = 16
     while p + 12 <= len(d):
@@ -233,21 +256,27 @@ def nets(model):
                     extra = struct.unpack_from("<2I", d, q + 48) if head[11] else (0, 0)
                     q += 48 + (8 if head[11] else 0)
                     q += struct.unpack_from("<I", d, q)[0]
+
                     if lod == 0 and head[0] == len(found[entry][1]):
                         rows = np.frombuffer(d, "<i4", 11 * head[0], q).reshape(-1, 11)
                         found[entry][2][:, :5] = rows[:, 6:11]
+
                     q += head[0] * (44 + 32 * bool(head[1] & 1) + 24 * bool(head[1] & 2) + 4 * bool(head[1] & 4))
                     q += sum(n * k for n, k in zip(head[2:10], (4, 12, 16, 12, 8, 48, 72, 32)))
                     for _ in range(head[10]):
                         q += 16 + 4 * struct.unpack_from("<I", d, q)[0]
                     q += extra[0] * extra[1]
+
         p += size
+
     return [Net(model, *entry) for entry in found]
+
 
 def unique_index(model, number):
     sub = model.submeshes[number]
     index = model.indices[sub[7]][sub[12]:sub[12] + sub[13]].astype("i8")
     used, index = np.unique(index, return_inverse=True)
+
     return sub[1], used, index
 
 
@@ -258,10 +287,12 @@ def influences(model, number, used):
     weights = [model.attribute(layout, WEIGHT, i) for i in range(2)]
     slots = np.concatenate([s[used] for s in slots if s is not None], 1).astype("i8")
     weights = np.concatenate([w[used] for w in weights if w is not None], 1).astype("f8")
+
     if weights.shape[1] < slots.shape[1]:
         rest = np.clip(1 - weights.sum(1, keepdims=True), 0, 1)
         weights = np.concatenate([weights, rest], 1)
         weights = np.pad(weights, ((0, 0), (0, slots.shape[1] - weights.shape[1])))
+
     bones = (palette[np.clip(slots // 3, 0, len(palette) - 1), 2] & 0x7FFFFFFF).astype("i8")
     return bones, weights[:, :slots.shape[1]]
 
@@ -271,6 +302,7 @@ def top(bones, weights, keep=4):
     bones, weights = (np.take_along_axis(v, order, 1) for v in (bones, np.clip(weights, 0, None)))
     total = weights.sum(1, keepdims=True)
     weights = np.where(total > 1e-6, weights / np.maximum(total, 1e-6), [1.0] + [0.0] * (keep - 1))
+
     return bones, weights
 
 
@@ -281,6 +313,7 @@ def parts(model, cloth):
     """
     result = []
     first = np.cumsum([len(model.parent)] + [len(net.rest) for net in cloth])
+
     for lod, group, _, kind, external, members in model.groups:
         if lod or group:
             continue
@@ -293,8 +326,10 @@ def parts(model, cloth):
             else:
                 net = cloth[external % 10000]
                 points = net.rest
-                across, across2, along, along2, detail = get(POSITION), get(BINORMAL), get(WEIGHT), get(COLOR, 1), get(NORMAL)
-                rows = [np.minimum(get(*key).astype("i8"), len(points) - 1) for key in ((JOINT, 0), (PSIZE, 0), (FOG, 0), (UV, 5))]
+                across, across2, along, along2, detail = get(POSITION), get(BINORMAL), get(WEIGHT), get(COLOR,
+                    1), get(NORMAL)
+                rows = [np.minimum(get(*key).astype("i8"), len(points) - 1)
+                    for key in ((JOINT, 0), (PSIZE, 0), (FOG, 0), (UV, 5))]
                 u = np.stack([np.einsum("nk,nkj->nj", across, points[r]) for r in rows], 1)
                 v = np.stack([np.einsum("nk,nkj->nj", across2, points[r]) for r in rows], 1)
                 a, b, c = (np.einsum("nk,nkj->nj", k, m) for k, m in ((along, u), (along2, u), (along, v)))
@@ -305,6 +340,7 @@ def parts(model, cloth):
                 bones = np.concatenate(rows, 1) + first[external % 10000]
                 weights = np.concatenate([along[:, i:i + 1] * across for i in range(4)], 1)
                 fixed = np.linalg.norm(c, axis=1) < 1e-9
+
                 if fixed.any():  # 몸에 꿰맨 부분은 부모 뼈 공간의 보통 꼭짓점이다.
                     m = model.bind[net.joint]
                     position[fixed] = across[fixed, :3] @ m[:3, :3].T + m[:3, 3]
@@ -312,10 +348,13 @@ def parts(model, cloth):
                     own, own_weight = influences(model, n, used)
                     bones[fixed], weights[fixed] = net.joint, 0
                     bones[fixed, :4], weights[fixed, :4] = own[fixed, :4], own_weight[fixed, :4]
+
                 bones, weights = merge(bones, weights)
                 bones, weights = top(bones, weights)
+
             normal = normal / np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
             result.append((model.submeshes[n][5], position, normal, get(UV)[:, :2], bones, weights, index))
+
     return result
 
 
@@ -323,10 +362,12 @@ def merge(bones, weights):
     """같은 뼈가 여러 번 적힌 가중치를 앞쪽으로 모은다."""
     order = np.argsort(bones, axis=1, kind="stable")
     bones, weights = (np.take_along_axis(v, order, 1).copy() for v in (bones, weights))
+
     for i in range(bones.shape[1] - 1, 0, -1):
         same = bones[:, i] == bones[:, i - 1]
         weights[same, i - 1] += weights[same, i]
         weights[same, i] = 0
+
     return bones, weights
 
 
@@ -338,6 +379,7 @@ def simulate(cloth, pose, fps, wind, bodies, rounds=3, substeps=3, iterations=14
     length = len(pose)
     result = []
     dt = 1 / (fps * substeps)
+
     for net in cloth:
         anchor = np.einsum("fij,pj->fpi", pose[:, net.joint, :3, :3], net.local) + pose[:, net.joint, None, :3, 3]
         # 모두 늘어뜨리면 쉬는 자세가 사라지므로 처음은 쉬는 자세에서 시작한다.
@@ -351,6 +393,7 @@ def simulate(cloth, pose, fps, wind, bodies, rounds=3, substeps=3, iterations=14
         np.add.at(share, j, 1)
         share = 1.6 / np.maximum(share, 1)
         history = np.empty((rounds * length, len(x), 3))
+
         for frame in range(rounds * length):
             f, g = frame % length, (frame + 1) % length
             for step in range(substeps):
@@ -361,6 +404,7 @@ def simulate(cloth, pose, fps, wind, bodies, rounds=3, substeps=3, iterations=14
                 target = anchor[f] * (1 - s) + anchor[g] * s
                 x[net.pinned] = target[net.pinned]
                 capsules = [(a[f] * (1 - s) + a[g] * s, b[f] * (1 - s) + b[g] * s, r) for a, b, r in bodies]
+
                 for _ in range(iterations):
                     d = x[j] - x[i]
                     l = np.maximum(np.linalg.norm(d, axis=1), 1e-9)
@@ -369,6 +413,7 @@ def simulate(cloth, pose, fps, wind, bodies, rounds=3, substeps=3, iterations=14
                     np.add.at(shift, i, push * move[i][:, None])
                     np.add.at(shift, j, -push * move[j][:, None])
                     x = x + shift * share[:, None]
+
                 for a, b, r in capsules:
                     ab = b - a
                     u = np.clip((x - a) @ ab / max(ab @ ab, 1e-9), 0, 1)
@@ -376,10 +421,13 @@ def simulate(cloth, pose, fps, wind, bodies, rounds=3, substeps=3, iterations=14
                     l = np.maximum(np.linalg.norm(d, axis=1), 1e-9)
                     inside = (l < r) & ~net.pinned
                     x[inside] += (d * ((r - l) / l)[:, None])[inside]
+
             history[frame] = x
+
         # 끝이 처음으로 이어지게 남은 차이를 마지막 0.4초에 나눠 넣는다.
         last = history[-length:].copy()
         blend = min(length // 3, int(fps * 0.4))
         last[-blend:] += (last[0] - last[-1]) * np.linspace(0, 1, blend)[:, None, None]
         result.append(last)
+
     return result

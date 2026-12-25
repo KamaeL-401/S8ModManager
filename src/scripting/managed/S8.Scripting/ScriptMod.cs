@@ -53,6 +53,7 @@ public abstract class ScriptMod : IScriptModule
         int action = Native.NewUiId();
         menuActions.Add(action, clicked);
         Menus.Add(surface, action, label, templateId, insertAfter);
+
         return action;
     }
 
@@ -70,6 +71,7 @@ public abstract class ScriptMod : IScriptModule
             Native.Call(Operation.SetMenuHidden, (ulong)action, disabled ? 2 : 0);
             return;
         }
+
         fixed (char* text = reason)
             Native.Call(Operation.SetMenuHidden, (ulong)action, disabled ? 2 : 0, text,
                 checked((uint)(reason.Length * sizeof(char))));
@@ -83,6 +85,7 @@ public abstract class ScriptMod : IScriptModule
         int* config = stackalloc int[4] { initial, minimum, maximum, 0 };
         if (Native.Call(Operation.InputNumber, (ulong)window, data: config, bytes: 16) != 0)
             return false;
+
         windowNumbers[window] = completed;
         return true;
     }
@@ -117,6 +120,7 @@ public abstract class ScriptMod : IScriptModule
         bool loaded = false;
         var previous = UiScene.Dispatching;
         UiScene.Dispatching = this;
+
         try
         {
             OnLoad();
@@ -136,6 +140,7 @@ public abstract class ScriptMod : IScriptModule
     {
         var previous = UiScene.Dispatching;
         UiScene.Dispatching = this;
+
         try
         {
             // 세션 시작 중에도 구독이 바뀐다. 갱신 후 계산 요청은 해당 처리기로만 보낸다.
@@ -154,11 +159,13 @@ public abstract class ScriptMod : IScriptModule
     {
         if (kind == ScriptEvent.ChronicleEventRun && World.Events.DispatchChronicleRun(owner, value != 0))
             return;
+
         if (kind == ScriptEvent.NumberInput && owner < 0 && windowNumbers.Remove(-owner, out var number))
         {
             number(value >= 0, value);
             return;
         }
+
         if (World.DispatchNotification(kind, owner, value) || Application.Dispatch(kind, owner, value)
             || World.Events.DispatchUi(kind, owner, value))
             return;
@@ -182,6 +189,7 @@ public abstract class ScriptMod : IScriptModule
                     openWindows[owner] = row;
                     row.Clicked(owner);
                 }
+
                 return;
 
             case ScriptEvent.WindowClosing:
@@ -203,6 +211,7 @@ public abstract class ScriptMod : IScriptModule
                 OnEvent(kind, owner, value);
                 if (World.SessionId != 0)
                     World.Events.Signal(WorldEventTriggers.BattleEnded);
+
                 return;
         }
 
@@ -224,6 +233,7 @@ public abstract class ScriptMod : IScriptModule
             optionsOwners.Clear();
             effects?.Dispose();
             effects = null;
+
             application?.Dispose();
             application = null;
             menus = null;

@@ -26,6 +26,7 @@ def raw_texture(picture, template):
     header[37] = 1
     header[38] = ((height.bit_length() - 1) << 4) | (width.bit_length() - 1)
     struct.pack_into("<I", header, 8, len(header) + len(pixels))
+
     return header + pixels
 
 
@@ -41,6 +42,7 @@ def icon_faces(mask, tone):
     scale = min(192 / max(mask.size), 107 / max(1, radius))
     mask = mask.resize(tuple(max(1, round(x * scale)) for x in mask.size),
                        Image.Resampling.LANCZOS).filter(ImageFilter.MaxFilter(3))
+
     for state in ("available", "focus", "muted", "ready"):
         picture = Image.new("RGBA", (256, 256))
         draw = ImageDraw.Draw(picture)
@@ -48,6 +50,7 @@ def icon_faces(mask, tone):
         ink = (tuple(round(c * 0.3 + neutral * 0.7)
                      for c, neutral in zip(ImageColor.getrgb(tone), (133, 126, 117)))
                if state == "muted" else tone)
+
         if state in ("available", "focus"):
             ink = "#fff6dd"
             draw.ellipse((8, 8, 247, 247), fill=tone, outline=ink, width=6)
@@ -56,6 +59,7 @@ def icon_faces(mask, tone):
                 draw.ellipse((19, 19, 236, 236), outline=ink, width=4)
         else:
             draw.ellipse((8, 8, 247, 247), fill=fill, outline=ink, width=8)
+
         picture.paste(ink, ((256-mask.width)//2, (256-mask.height)//2,
                             (256+mask.width)//2, (256+mask.height)//2), mask)
         if state in ("ready", "muted"):
@@ -71,6 +75,7 @@ def unique_icon_faces(source):
     with Image.open(source) as image:
         mask = image.convert("RGBA").getchannel("A")
     mask = mask.crop(mask.getbbox())
+
     # Fit the opaque silhouette (including rectangular seals) inside the inner rim.
     cx, cy = mask.width / 2, mask.height / 2
     radius = max(math.hypot(x + .5 - cx, y + .5 - cy)
@@ -79,6 +84,7 @@ def unique_icon_faces(source):
     size = tuple(max(1, round(n * scale)) for n in mask.size)
     mask = mask.resize(size, Image.Resampling.LANCZOS)
     origin = ((256 - size[0]) // 2, (256 - size[1]) // 2)
+
     for state in ("available", "focus", "muted", "ready"):
         edge, bronze, gold, glint, lacquer = {
             "muted": ("#493624", "#816034", "#bc995a", "#dbbd80", "#443a2d"),
@@ -90,6 +96,7 @@ def unique_icon_faces(source):
         draw.ellipse((17, 17, 238, 238), fill=bronze, outline=gold, width=5)
         draw.ellipse((26, 26, 229, 229), fill=lacquer, outline=edge, width=5)
         draw.ellipse((32, 32, 223, 223), outline=gold, width=4)
+
         # A raised lozenge and two scrolls on each cardinal point.
         crest = Image.new("RGBA", picture.size)
         ornament = ImageDraw.Draw(crest)
@@ -98,11 +105,13 @@ def unique_icon_faces(source):
                       ((4, 24), (16, 13), (28, 10), (36, 14), (33, 22), (25, 23))]
             ornament.line(scroll, fill=edge, width=12, joint="curve")
             ornament.line(scroll, fill=gold, width=6, joint="curve")
+
         ornament.polygon([(128, 0), (144, 15), (128, 32), (111, 15)], fill=edge)
         ornament.polygon([(128, 4), (139, 15), (128, 26), (117, 15)], fill=gold)
         ornament.polygon([(128, 4), (128, 16), (117, 15)], fill=glint)
         for turn in range(4):
             picture.alpha_composite(crest.rotate(90 * turn))
+
         # Broad facets remain legible after the game scales the seal to about 52 px.
         for start in (28, 118, 208, 298):
             draw.arc((18, 18, 237, 237), start, start + 32, fill=glint, width=5)
@@ -110,6 +119,7 @@ def unique_icon_faces(source):
             draw.ellipse((27, 27, 228, 228), outline=glint, width=7)
         picture.paste(ImageColor.getrgb(bronze), (origin[0], origin[1] + 3), mask)
         picture.paste(ImageColor.getrgb(gold), origin, mask)
+
         if state in ("ready", "muted"):
             cell = Image.new("RGBA", (64, 64))
             cell.paste(picture.resize((48, 48), Image.Resampling.LANCZOS), (8, 0))
@@ -124,6 +134,7 @@ def pack_icons():
     template = (folder / "ready-00.g1t").read_bytes()[:56]
     balance = ROOT / "src/scripting/managed/S8.Titles/assets/technique-balance.json"
     output = ROOT / "resources/reform-node-icons.zip"
+
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
         target = Path(temporary) / output.name
         with ZipFile(target, "w") as pack:
@@ -145,6 +156,7 @@ def pack_icons():
                 add_faces(key, "{}-" + f"{i:02}.g1t", source)
                 bounds = node["Bloom"]
                 flowers = Image.new("RGBA", tuple(bounds[2:]))
+
                 with Image.open(REVIEW / "변환전" / f"bloom-{i:02}.png") as atlas:
                     # The final part is the centre stamp. Only bake the petals.
                     if node["Parts"][-1][6:8] != [1, 1]:
@@ -152,6 +164,7 @@ def pack_icons():
                     for x, y, w, h, sx, sy, *_ in node["Parts"][:-1]:
                         petal = atlas.crop((sx+4*w, sy, sx+5*w, sy+h))
                         flowers.alpha_composite(petal, (x, y))
+
                 add(f"flowers-{i:02}.g1t", flowers)
 
             for technique in json.loads(balance.read_text(encoding="utf-8"))["techniques"].values():
@@ -160,9 +173,11 @@ def pack_icons():
                     continue
                 for state, picture in unique_icon_faces(ROOT / "resources/unique-techniques" / (art + ".png")):
                     add(f"unique/{art}/{state}.g1t", picture)
+
         with ZipFile(target) as pack:
             if bad := pack.testzip():
                 raise ValueError(f"Corrupt node texture: {bad}")
+
         target.replace(output)
 
 

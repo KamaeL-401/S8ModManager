@@ -302,17 +302,20 @@ internal static class GeneralReflections
             (56 or 166 or 167 or 168 or 244 or 245, Recollection.Grudge) => "가족을 잃은 그날을 어찌 잊겠는가.",
             (38 or 54 or 191 or 230 or 262 or 263, Recollection.Rescue) => "나도 언젠가는 그날의 은혜를 갚아야지.",
             (106 or 232 or 279 or 285 or 292, Recollection.Release) => "내 결박이 풀리던 날이 생각나는군.",
-            (72 or 125 or 129 or 130 or 131 or 373, Recollection.Betrayal) => "한 번 믿었다가 등을 찔린 기억이 아직 생생하다.",
+            (72 or 125 or 129 or 130 or 131 or 373, Recollection.Betrayal) =>
+                "한 번 믿었다가 등을 찔린 기억이 아직 생생하다.",
             (49 or 50 or 84 or 93 or 96 or 165 or 201 or 686, Recollection.Friend) => "다음에는 벗과 함께하고 싶구나.",
             (100 or 101 or 169 or 170 or 171 or 172 or 173 or 180 or 181 or 182 or 202 or 379, Recollection.Marriage)
                 => "혼례를 올리며 나눈 약속을 지켜야지.",
             _ => null
         };
+
         thought ??= (number, profile.Good) switch
         {
             (87 or 104 or 113 or 233 or 241 or 283 or 284, >= 20) => "사사로운 이익에 눈이 멀어선 안 되지.",
             (87 or 104 or 113 or 233 or 241 or 283 or 284, <= -20) => "나눠 가질 사람이 적을수록 내 몫이 커지겠군.",
-            (92 or 110 or 111 or 112 or 115 or 216 or 221 or 223 or 280, >= 20) => "가장 형편이 어려운 집부터 살펴보자.",
+            (92 or 110 or 111 or 112 or 115 or 216 or 221 or 223 or 280, >= 20) =>
+                "가장 형편이 어려운 집부터 살펴보자.",
             (92 or 110 or 111 or 112 or 115 or 216 or 221 or 223 or 280, <= -20) => "민심을 내 편으로 돌릴 기회로군.",
             (72 or 130 or 131 or 166 or 282, >= 20) => "무고한 사람이 다치는 일은 막고 싶군.",
             (72 or 130 or 131 or 166 or 282, <= -20) => "내 손에 피를 묻히지 않을 방도가 있을 텐데.",
@@ -320,6 +323,7 @@ internal static class GeneralReflections
             (218 or 219 or 220 or 240, <= -20) => "저항할 힘까지 꺾어야 뒷말이 없겠군.",
             _ => null
         };
+
         if (number == 179)
             thought = profile.Dream switch
             {
@@ -335,6 +339,7 @@ internal static class GeneralReflections
                 9 => "뜻을 함께한 이들을 저버릴 수는 없지.",
                 _ => "속세의 일에서 멀어질 날은 언제일까."
             };
+
         return thought == null ? text : text + "\n" + thought;
     }
 }

@@ -3,6 +3,7 @@ namespace S8.Soul;
 internal sealed unsafe partial class SoulBridge
 {
     private readonly delegate* unmanaged<ushort, ushort, uint, uint, uint, char*> contestLine;
+
     internal string? ContestLine(ushort from, ushort to, bool debate, uint part, bool enemy)
     {
         char* text = contestLine(from, to, debate ? 1u : 0u, part, enemy ? 1u : 0u);
@@ -33,6 +34,7 @@ internal sealed partial class SoulSession
         var opening = bridge.ContestLine(first, second, debate, draw ? 2u : 1u, enemy);
         var answer = bridge.ContestLine(second, first, debate, draw ? 3u : 0u, enemy);
         if (opening == null || answer == null) return null;
+
         return [(first, opening), (second, answer)];
     }
 }

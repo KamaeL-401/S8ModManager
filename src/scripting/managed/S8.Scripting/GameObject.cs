@@ -50,6 +50,7 @@ public sealed class GameObject : IDisposable
         component.GameObject = this;
         components[index] = component;
         component.OnEnable();
+
         return component;
     }
 
@@ -79,6 +80,7 @@ public sealed class GameObject : IDisposable
             if (component is null && typeof(T).IsAssignableFrom(officerSlots[i - 1].Type))
                 return (T)ActivateOfficerSlot(i);
         }
+
         return null;
     }
 
@@ -103,6 +105,7 @@ public sealed class GameObject : IDisposable
                 ActivateOfficerSlot(i);
         components.RemoveAt(index);
         component.OnDisable();
+
         return true;
     }
 
@@ -139,6 +142,7 @@ public sealed record ModContext(string GameDirectory, string ModDirectory)
 {
     public string AssetDirectory => Path.Combine(ModDirectory, "assets");
 }
+
 public interface IScriptModule : IDisposable
 {
     bool CanReload => true;
