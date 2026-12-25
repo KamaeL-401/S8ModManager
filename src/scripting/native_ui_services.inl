@@ -265,6 +265,31 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return 0;
   }
 
+  if (operation == Operation::SetSpousePages) {
+    if (target > 255)
+      return -1;
+
+    spouse_pages_enabled = argument != 0;
+    spouse_pager_palette = static_cast<int>(target);
+    return 0;
+  }
+
+  if (operation == Operation::SetOfficerDetailsButton) {
+    if (!officer_details_badge_page || target >= officer_button_slots || !data || !bytes ||
+        bytes % sizeof(wchar_t) || bytes > 64)
+      return -1;
+
+    const int slot = static_cast<int>(target);
+    const auto place = officer_button_place(slot, argument);
+    if (!place)
+      return -1;
+
+    show_officer_button(*officer_details_badge_page, slot,
+                        std::wstring(static_cast<const wchar_t *>(data), bytes / sizeof(wchar_t)), *place,
+                        (argument & 1) != 0);
+    return 0;
+  }
+
   if (operation == Operation::SetOfficerDetails) {
     if (argument) {
       constexpr std::uint32_t image_header = 56;

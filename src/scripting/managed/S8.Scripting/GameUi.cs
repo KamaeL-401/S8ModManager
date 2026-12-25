@@ -71,6 +71,11 @@ public static unsafe class ForceDetailsTab
 
 public static unsafe class OfficerDetailsTab
 {
+    public const int ButtonSlots = 4;
+    public const int ButtonHeight = 48;
+    public const int MinimumButtonWidth = 60;
+
+    // One tab per mod. OfficerDetailsRequested and OfficerDetailsClicked reach only the mod that registered it.
     public static void Register(string label)
     {
         fixed (char* data = label)
@@ -96,6 +101,7 @@ public static unsafe class OfficerDetailsTab
             Native.Call(Operation.SetOfficerBasicRow, data: data, bytes: (uint)(value.Length * sizeof(char)));
     }
 
+    // Each section is "heading\ncontent"; an empty string hides the section.
     public static void Show(string first, string second, string third, string fourth) =>
         Show(first, second, third, fourth, "");
 
@@ -106,6 +112,44 @@ public static unsafe class OfficerDetailsTab
             text += fifth + "\0";
         fixed (char* data = text)
             Native.Call(Operation.SetOfficerDetails, data: data, bytes: (uint)(text.Length * sizeof(char)));
+    }
+
+    // Call while answering OfficerDetailsRequested. A press raises ScriptEvent.OfficerDetailsClicked
+    // (owner = slot, value = officer ID), then the tab is asked for its contents again.
+    public static void ShowButton(int slot, string label, bool enabled = true) =>
+        ShowButton(slot, label, enabled ? 1 : 0);
+
+    // Puts the button anywhere on the 1920x1080 screen. The position may change on every call; the width stays
+    // as it was when the slot was first shown in the open dialog.
+    public static void ShowButton(int slot, string label, int x, int y, int width = 180, bool enabled = true)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, MinimumButtonWidth);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(width, 1920);
+        ArgumentOutOfRangeException.ThrowIfNegative(x);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(x, 1920 - width);
+        ArgumentOutOfRangeException.ThrowIfNegative(y);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(y, 1080 - ButtonHeight);
+        ShowButton(slot, label, (long)width << 48 | (long)y << 32 | (long)x << 16 | (enabled ? 1L : 0L));
+    }
+
+    private static void ShowButton(int slot, string label, long argument)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(slot);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, ButtonSlots);
+        ArgumentException.ThrowIfNullOrEmpty(label);
+        fixed (char* data = label)
+            Native.Call(Operation.SetOfficerDetailsButton, (ulong)slot, argument, data,
+                (uint)(label.Length * sizeof(char)));
+    }
+
+    // Lets the game's relation tab page through the spouses that do not fit in its slots. Off until a mod
+    // asks for it, and on while any mod wants it. The palette is the game's text colour number (0 is white);
+    // the last mod to turn the pages on chooses it.
+    public static void SetSpousePages(bool enabled, int palette = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(palette);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(palette, 255);
+        Native.Call(Operation.SetSpousePages, (ulong)palette, enabled ? 1 : 0);
     }
 
     public static int ShowBadge(int slot, string description, ReadOnlySpan<byte> image)

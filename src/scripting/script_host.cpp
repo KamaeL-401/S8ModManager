@@ -80,6 +80,21 @@ namespace {
     return number ? current->invoke(Operation::RegisterOfficerDetailsTab, number, argument, data, bytes) : 0;
   }
 
+  std::vector<std::pair<std::string, std::uint64_t>> spouse_page_mods; // mod and palette, the last one's is used
+
+  std::int64_t invoke_spouse_pages(bool enabled, std::uint64_t palette) {
+    if (!calling_mod)
+      return static_cast<int>(Status::InvalidApi);
+
+    const auto removed = std::erase_if(spouse_page_mods, [](const auto &entry) { return entry.first == *calling_mod; });
+    if (enabled)
+      spouse_page_mods.emplace_back(*calling_mod, palette);
+    else if (!removed)
+      return 0;
+    return current->invoke(Operation::SetSpousePages, spouse_page_mods.empty() ? 0 : spouse_page_mods.back().second,
+                           !spouse_page_mods.empty(), nullptr, 0);
+  }
+
   bool save_state(const std::filesystem::path &path, const ModState &state);
   std::int64_t read_mod_list(void *data, std::uint32_t bytes);
   void log(const std::wstring &message);
@@ -128,6 +143,9 @@ namespace {
 
     if (operation == Operation::RegisterOfficerDetailsTab)
       return invoke_officer_tab(argument, data, bytes);
+
+    if (operation == Operation::SetSpousePages)
+      return invoke_spouse_pages(argument != 0, target);
 
     if (operation == Operation::SetEffectShare || operation == Operation::ReadEffectShare)
       return share_effects(operation, target, argument, data, bytes);
@@ -662,6 +680,7 @@ namespace {
       if (chronicle_owners[slot] == mod.manifest.id)
         invoke_chronicle(Operation::SetChronicleEvent, slot, 0, nullptr, 0);
     invoke_officer_tab(0, nullptr, 0);
+    invoke_spouse_pages(false, 0);
     calling_mod = caller;
     return true;
   }
@@ -797,7 +816,7 @@ namespace {
   }
 } // namespace
 
-// Chronicle run notifications and officer tab requests belong to the registering mod.
+// Chronicle run notifications and officer tab events belong to the registering mod.
 // Other events go to every active mod. The first failing status is reported,
 // but one mod's failure does not stop delivery to the others.
 // Exported only so the smoke test can check the rejection paths outside the game.
@@ -845,10 +864,10 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
   const bool chronicle_run = event == Event::ChronicleEventRun;
   const std::string chronicle_owner = chronicle_run && static_cast<unsigned>(page) < chronicle_owners.size()
                                           ? chronicle_owners[page] : std::string{};
-  const bool officer_tab = event == Event::OfficerDetailsRequested;
+  const bool officer_tab = event == Event::OfficerDetailsRequested || event == Event::OfficerDetailsClicked;
   const std::string officer_tab_owner = officer_tab ? officer_tabs.owner_of(page) : std::string{};
   if (officer_tab)
-    page = 0; // mods have always seen 0 here
+    page &= 0xFF; // the button slot
   ++host.walking;
 
   const auto deliver = [&](const LoadedMod &mod) {

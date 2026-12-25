@@ -1964,18 +1964,29 @@ Void OnEnable()
 
 ### `OfficerDetailsTab`
 
-모드마다 탭 하나씩, 모두 합쳐 네 개까지 등록할 수 있습니다. `OfficerDetailsRequested`는 그 탭을 등록한 모드에만 옵니다. 매니저 1.2.63 이하에서는 모든 모드를 합쳐 탭 하나만 등록할 수 있습니다. `Show`는 칸마다 첫 줄이 제목이고 둘째 줄부터 내용입니다.
+모드마다 탭 하나씩, 모두 합쳐 네 개까지 등록할 수 있습니다. `OfficerDetailsRequested`와 `OfficerDetailsClicked`는 그 탭을 등록한 모드에만 옵니다. 탭 여러 개는 매니저 1.2.64부터, `ShowButton`과 `SetSpousePages`는 1.2.65부터 됩니다.
 
 ```csharp
+const Int32 ButtonHeight = 48
+const Int32 ButtonSlots = 4
+const Int32 MinimumButtonWidth = 60
 static Void Register(String label)
 static Void RegisterBasicRow(String label)
 static Void SetBasicRow(String value)
+static Void SetSpousePages(Boolean enabled, Int32 palette = 0)
 static Void Show(String first, String second, String third, String fourth)
 static Void Show(String first, String second, String third, String fourth, String fifth)
 static Int32 ShowBadge(Int32 slot, String description, ReadOnlySpan<Byte> image)
+static Void ShowButton(Int32 slot, String label, Boolean enabled = true)
+static Void ShowButton(Int32 slot, String label, Int32 x, Int32 y, Int32 width = 180, Boolean enabled = true)
 static Void Unregister()
 static Void UnregisterBasicRow()
 ```
+
+- `Show`: 칸마다 첫 줄이 제목이고 둘째 줄부터 내용입니다(`"배우자\n손상향"`). 빈 글을 주면 그 칸은 보이지 않습니다.
+- `ShowButton`: 글 칸 아래에 단추를 놓습니다. 자리는 0부터 3까지, 이름은 32자까지입니다. `OfficerDetailsRequested`를 처리하는 동안에만 부릅니다. 누르면 `OfficerDetailsClicked`(주인 = 단추 자리, 값 = 무장 번호)가 오고, 처리가 끝나면 탭 내용을 다시 묻습니다.
+- `ShowButton`의 `x`, `y`, `width`: 단추 왼쪽 위의 자리와 너비를 1920×1080 화면 기준으로 정합니다. 정하지 않으면 글 칸 아래에 한 줄로 놓입니다. 높이는 48이고 너비는 60부터입니다. 너비가 152보다 좁으면 단추와 글자가 함께 작아집니다. 자리는 부를 때마다 바꿀 수 있지만, 너비는 무장정보 창을 연 뒤 그 자리에 단추를 처음 놓을 때 정해집니다. 원작 글이나 단추와 겹치는지는 확인하지 않습니다.
+- `SetSpousePages`: 원작 관계 탭의 배우자 쪽 넘김을 켜거나 끕니다. 기본은 꺼짐이고, 켠 모드가 하나라도 있으면 켜져 있습니다. 배우자가 칸 수(남성 3명, 여성 1명)를 넘는 무장에게만 `◀ 1/2 ▶`가 나옵니다. 맺을 수 있는 배우자 수는 그대로입니다. `palette`는 글자에 쓸 원작 색 번호(0부터 255까지)이고 정하지 않으면 흰색입니다. 흰색 0, 회색 2, 노랑 4, 하늘색 6, 빨강 8, 초록 10, 주황 12, 금색 14가 있습니다. 여러 모드가 켰으면 마지막에 켠 모드의 색을 씁니다.
 
 ### `OfficerFame`
 
@@ -2228,7 +2239,7 @@ Void Register(ScriptEffectDefinition definition, Action<ScriptedTraitComponent> 
 
 ### `ScriptEvent`
 
-`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`, `PlayerReady = 42`, `ConfirmAnswered = 43`, `RowHovered = 44`, `MarchStarting = 45`, `MarchEnded = 46`, `BattleReplayStarting = 47`, `MarchConfirmed = 48`, `UnitReturned = 49`, `WorkResearchRequested = 50`, `RecruitmentConfirmed = 51`, `CouncilRecruitmentReported = 52`, `BattleGroupPlaqueClicked = 53`, `ChronicleEventRun = 54`, `ChronicleSceneClosed = 55`, `FacilityMenuOpening = 56`
+`Open = 0`, `Select = 1`, `Click = 2`, `Closing = 3`, `Closed = 4`, `Resume = 5`, `TextInput = 6`, `NumberInput = 7`, `Configure = 8`, `MenuClick = 9`, `WindowClick = 10`, `WindowClosing = 11`, `TreeClick = 12`, `BattleTurnStarted = 13`, `BattleUnitActionEnded = 14`, `BattleTurnEnded = 15`, `BattleSessionEnded = 16`, `DomesticActivityCompleted = 17`, `TalkCompleted = 18`, `MonthChanged = 19`, `CouncilEntered = 20`, `CouncilRoomReady = 21`, `TabChanged = 22`, `OptionChanged = 23`, `BackgroundRequested = 24`, `CityIncomeRequested = 25`, `BattleStatRequested = 26`, `SchemeRequested = 27`, `InspectionCostRequested = 28`, `TacticReceiveRequested = 29`, `TacticUsesRequested = 30`, `TacticEnvironmentRequested = 31`, `TacticAreaRequested = 32`, `CanvasAnimationEnded = 33`, `OfficerDetailsRequested = 34`, `TavernMissionCompleted = 35`, `ChronicleEventCompleted = 36`, `ChronicleResultRequested = 37`, `PrivateRecruitmentConfirmed = 38`, `SliderChanged = 39`, `TitleScreenShown = 40`, `OfficerBasicRowRequested = 41`, `PlayerReady = 42`, `ConfirmAnswered = 43`, `RowHovered = 44`, `MarchStarting = 45`, `MarchEnded = 46`, `BattleReplayStarting = 47`, `MarchConfirmed = 48`, `UnitReturned = 49`, `WorkResearchRequested = 50`, `RecruitmentConfirmed = 51`, `CouncilRecruitmentReported = 52`, `BattleGroupPlaqueClicked = 53`, `ChronicleEventRun = 54`, `ChronicleSceneClosed = 55`, `FacilityMenuOpening = 56`, `OfficerDetailsClicked = 65`
 
 ### `ScriptMod`
 
@@ -2787,4 +2798,6 @@ Void Dispose()
 | 144 | `PlayChronicleScene` | 원작 EventView에 두 인물 장면을 예약합니다. 대상은 SDK가 배정한 UI 번호이며 종료 시 `ChronicleSceneClosed`(owner = 그 번호, 값 1이면 모든 줄을 보임)로 돌아옵니다. 인자는 장소 \| 배경음 << 16 \| 칸 << 32, 자료는 `PlayEventTalk`과 같은 u16 줄 형식입니다. 1~10줄, 줄당 150자, 인물 번호는 1~5199 또는 9051(주인공). 잘못된 인자는 -1 |
 | 145 | `ShowChronicleResult` | 원작 연의전 결과창(0x681510)을 예약합니다. 대상은 SDK가 배정한 UI 번호, 인자는 칸(0~16), 자료는 NUL로 끝나는 UTF-16 줄 1~16개(줄당 279자)입니다. 닫히면 `ChronicleSceneClosed`(owner = 그 번호, 값 1)로 돌아옵니다. 잘못된 인자는 -1 |
 | 146 | `HoldChronicleScreen` | 대상 칸의 각본이 도는 동안 연의전 화면(걸음 함수 0x17D4030)의 단계 4를 붙듭니다. 인자 1이면 붙들고 도시 화면을 끄며, 0이면 놓고 도시 화면을 되살립니다. 판이 바뀌면 스스로 풀립니다. 판 밖이면 -2 |
+| 176 | `SetOfficerDetailsButton` | 무장 정보 모드 탭의 단추 하나를 놓음 |
+| 177 | `SetSpousePages` | 관계 탭의 배우자 쪽 넘김을 켜거나 끄고 글자 색을 정함 |
 

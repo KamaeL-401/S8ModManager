@@ -104,11 +104,14 @@ void native_recruitment_close(void *scene) {
   }
   reinterpret_cast<void (*)(void *)>(recruitment_close_hook.original)(scene);
 }
-ui_detail::Hook officer_tabs_hook{}, officer_tab_changed_hook{}, officer_info_destroy_hook{}, officer_info_update_hook{};
+ui_detail::Hook officer_tabs_hook{}, officer_tab_changed_hook{}, officer_info_destroy_hook{}, officer_info_close_hook{},
+    officer_info_update_hook{};
 extern std::atomic<bool> privileged_march_pending;
 
 constexpr int officer_details_tab_index = 2; // the first mod tab; the others follow it
 constexpr std::size_t officer_details_tab_limit = 4;
+constexpr int officer_button_slots = 4;
+constexpr int officer_page_buttons = static_cast<int>(officer_details_tab_limit) * officer_button_slots;
 constexpr int officer_badge_left = 964;
 constexpr int officer_badge_pitch = 236;
 constexpr int officer_badge_width = 216;
@@ -166,7 +169,9 @@ struct OfficerDetailsPage {
   void *dialog;
   void *basic_page;
   std::vector<int> tabs; // tab numbers in strip order, as they were when the dialog opened
+  void *button_page = nullptr;
   int tab = 0; // the number of the mod tab on screen
+  std::array<void *, officer_page_buttons> buttons{}; // by tab, then slot
   std::array<void *, 4> basic_sections{};
   std::array<bool, 4> basic_sections_visible{};
   std::array<void *, officer_details_sections> backgrounds{};
@@ -254,6 +259,8 @@ void native_officer_basic_refresh(void *basic_page, void *person, void *a3, void
 }
 
 #include "force_details_tab.inl"
+#include "officer_details_buttons.inl"
+#include "officer_spouse_pages.inl"
 
 void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t **labels,
                          void **pages, int count, int flags, void *action) {
@@ -297,6 +304,7 @@ void native_officer_tabs(void *owner, int x, int y, void *dialog, const wchar_t 
     page.tabs.push_back(number);
   }
 
+  page.button_page = make_officer_button_page(dialog);
   original(owner, x, y, dialog, tab_labels.data(), tab_pages.data(), static_cast<int>(tab_labels.size()), flags,
            action);
 
@@ -382,6 +390,7 @@ void hide_officer_details(OfficerDetailsPage &page) {
       set_visible(tooltip.text, false);
     }
 
+    hide_officer_buttons(page);
     page.hovered_badge = -1;
     page.visible = false;
   }
@@ -571,9 +580,17 @@ void update_officer_badge_tooltips() {
 void native_officer_info_updated(void *dialog, void *argument) {
   reinterpret_cast<void (*)(void *, void *)>(officer_info_update_hook.original)(dialog, argument);
   update_officer_badge_tooltips();
+  update_spouse_pages(dialog);
+  sync_officer_button_page(dialog);
+}
+
+void native_officer_info_closed(void *dialog) {
+  close_officer_button_page(dialog);
+  reinterpret_cast<void (*)(void *)>(officer_info_close_hook.original)(dialog);
 }
 
 void *native_officer_info_destroy(void *dialog, unsigned flags) {
+  close_officer_button_page(dialog);
   auto *result = reinterpret_cast<void *(*)(void *, unsigned)>(officer_info_destroy_hook.original)(dialog, flags);
   std::erase_if(officer_basic_rows, [dialog](const auto &entry) { return entry.second.dialog == dialog; });
   std::erase_if(officer_details_pages, [dialog](const auto &entry) {
@@ -1469,10 +1486,14 @@ bool install_native_menu_hooks() {
                            {0x1D04F90, reinterpret_cast<void *>(&native_menu_navigation), &navigation_hook},
                            {0x1614780, reinterpret_cast<void *>(&native_officer_tabs), &officer_tabs_hook},
                            {0x173A10, reinterpret_cast<void *>(&native_officer_tab_changed), &officer_tab_changed_hook},
+                           {0xDA5A0, reinterpret_cast<void *>(&native_officer_info_closed), &officer_info_close_hook},
                            {0xD9D50, reinterpret_cast<void *>(&native_officer_info_destroy), &officer_info_destroy_hook},
                            {0xDB600, reinterpret_cast<void *>(&native_officer_info_updated), &officer_info_update_hook},
                            {0x1CC3200, reinterpret_cast<void *>(&native_officer_basic_refresh),
-                            &officer_basic_refresh_hook}};
+                            &officer_basic_refresh_hook},
+                           {0x1CBF840, reinterpret_cast<void *>(&native_relation_refresh), &relation_refresh_hook},
+                           {0x6AFBF0, reinterpret_cast<void *>(&native_relation_destroy), &relation_destroy_hook},
+                           {0x6AEF70, reinterpret_cast<void *>(&native_spouse_list), &spouse_list_hook}};
   std::size_t enabled = 0;
   for (const auto &binding : bindings) {
     const auto hook =

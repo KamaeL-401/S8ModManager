@@ -97,7 +97,7 @@ namespace s8::scripting {
     TacticEnvironmentRequested,
     TacticAreaRequested,
     CanvasAnimationEnded,
-    OfficerDetailsRequested,
+    OfficerDetailsRequested, // an officer dialog mod tab opened: goes only to the mod that registered it
     TavernMissionCompleted,
     ChronicleEventCompleted,
     ChronicleResultRequested,
@@ -145,7 +145,9 @@ namespace s8::scripting {
     ForceDetailsRequested,
     // 성문 메뉴의 「외출」을 만들 때 묻는다. 막아야 하면 모드가 캔버스 46 번 명령으로 알린다(전역 지방).
     OutingBlockQuery,
-    CityHoldElapsed
+    CityHoldElapsed,
+    // 63 and 64 are taken by the next version.
+    OfficerDetailsClicked = 65 // a button on the mod's officer dialog tab: owner = button slot, value = officer
   };
   enum class Operation : int {
     ShowDialog,
@@ -461,7 +463,14 @@ namespace s8::scripting {
     SetForceDetailsMap,
     // target = world epoch. Returns completed PK stage/group pairs, after scenario start month.
     ReadChronicleCompletions,
-    SetOfficialScenes
+    SetOfficialScenes,
+    // 173 to 175 are taken by the next version.
+    // Inside OfficerDetailsRequested: target = slot 0..3, argument bit 0 = enabled, bits 16, 32 and 48 = x, y and
+    // width on the 1920x1080 screen (16 bits each, width 0 = the slot's place under the tab's sections),
+    // data = UTF-16 label. A press raises OfficerDetailsClicked, then the tab is asked for its contents again.
+    SetOfficerDetailsButton = 176,
+    // The relation tab's spouse pages: argument 1 on, 0 off, target = the pager's text palette.
+    SetSpousePages
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

@@ -7,7 +7,7 @@
 
 namespace s8::scripting {
   // One officer dialog tab per mod. A mod keeps its number for the run, so a tab that is taken out
-  // and put back stays where it was. OfficerDetailsRequested carries the number in its high byte.
+  // and put back stays where it was. Events carry the number above the button slot.
   class OfficerTabOwners {
   public:
     int find(std::string_view mod) const {

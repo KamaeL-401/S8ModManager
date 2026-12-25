@@ -349,26 +349,52 @@ void *make_force_details_page(void *dialog) {
   return page;
 }
 
+// The game draws and updates only the layouts in its screen list. Opening a layout (+0x48) adds it with the
+// controls it has by then; closing (+0x50) takes them out.
+bool is_layout_open(void *layout) {
+  void *screens = reinterpret_cast<void *(*)()>(native_ui_module + 0xF410)();
+  return reinterpret_cast<int (*)(void *, void *)>(native_ui_module + 0x1EC1F90)(screens, layout) != 0;
+}
+
+void set_layout_open(void *layout, bool open) {
+  if (is_layout_open(layout) != open)
+    reinterpret_cast<void (*)(void *)>(native_field<std::uintptr_t *>(layout, 0)[(open ? 0x48 : 0x50) / 8])(layout);
+}
+
+// A game text button in an empty slot of the page's own control group.
+void *create_page_button(void *page, int slot, int x, int y, int width, const wchar_t *label,
+                         std::function<void(void *)> clicked) {
+  auto *group = static_cast<std::byte *>(page) + 0x140;
+  auto *button = reinterpret_cast<void *(*)(std::size_t)>(native_ui_module + 0xEE70)(0x1E0);
+  reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1694A10)(button);
+  reinterpret_cast<void (*)(void *, int, int, int, int, void *)>(native_ui_module + 0x16945C0)(
+      button, x, y, width, 48, page);
+  reinterpret_cast<void (*)(void *, int, void *, int, int)>(native_ui_module + 0x1D16AA0)(group, slot,
+      button, 0x14, 1);
+
+  // Attaching moves the button to its slot's own position.
+  const auto *table = native_field<std::uintptr_t *>(button, 0);
+  const std::array<int, 2> position{x, y};
+  reinterpret_cast<void (*)(void *, const int *)>(table[0xA0 / 8])(button, position.data());
+  reinterpret_cast<void (*)(void *, const wchar_t *)>(table[0x298 / 8])(button, label);
+  native_field<int>(button, 0x88) = slot;
+  native_field<int>(button, 0x8C) = 1;
+  reinterpret_cast<void (*)(void *, int, void *)>(native_ui_module + 0xEF40)(button, 0x7FFFFFFE, &clicked);
+  if (is_layout_open(page))
+    set_layout_open(button, true);
+  return button;
+}
+
 void create_force_pager(void *page) {
   auto &view = force_view(page);
-  auto *group = static_cast<std::byte *>(page) + 0x140;
+
   for (int slot = 1; slot <= 2; ++slot) {
-    const int x = slot == 1 ? 878 : 1174;
-    auto *button = reinterpret_cast<void *(*)(std::size_t)>(native_ui_module + 0xEE70)(0x1E0);
-    reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1694A10)(button);
-    reinterpret_cast<void (*)(void *, int, int, int, int, void *)>(native_ui_module + 0x16945C0)(
-        button, x, 763, 142, 48, page);
-    reinterpret_cast<void (*)(void *, int, void *, int, int)>(native_ui_module + 0x1D16AA0)(group, slot, button, 0x14, 1);
-    const auto *table = native_field<std::uintptr_t *>(button, 0);
-    reinterpret_cast<void (*)(void *, const wchar_t *)>(table[0x298 / 8])(button, slot == 1 ? L"이전" : L"다음");
-    native_field<int>(button, 0x88) = slot;
-    native_field<int>(button, 0x8C) = 1;
-    std::function<void(void *)> clicked = [page, slot](void *) {
-      auto &current = force_view(page);
-      current.index = std::clamp(current.index + (slot == 1 ? -1 : 1), 0, current.count - 1);
-      refresh_force_details(page, current.force);
-    };
-    reinterpret_cast<void (*)(void *, int, void *)>(native_ui_module + 0xEF40)(button, 0x7FFFFFFE, &clicked);
+    auto *button = create_page_button(page, slot, slot == 1 ? 878 : 1174, 763, 142, slot == 1 ? L"이전" : L"다음",
+        [page, slot](void *) {
+          auto &current = force_view(page);
+          current.index = std::clamp(current.index + (slot == 1 ? -1 : 1), 0, current.count - 1);
+          refresh_force_details(page, current.force);
+        });
     (slot == 1 ? view.previous : view.next) = button;
   }
 }
