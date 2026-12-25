@@ -8,7 +8,7 @@ namespace S8.LuaHost;
 // interpreter written in C#). Lua gets only base (without load/dofile/require),
 // string, table, math, bit32, coroutine and error handling: no io, os or debug,
 // so a script cannot reach files or the process.
-public sealed class LuaMod : ScriptMod
+public sealed partial class LuaMod : ScriptMod
 {
     private const CoreModules Sandbox =
         CoreModules.GlobalConsts | CoreModules.TableIterators | CoreModules.Metatables | CoreModules.String
@@ -34,6 +34,12 @@ public sealed class LuaMod : ScriptMod
     // Traits can be given or taken in the editor mid-month, so the index is rebuilt
     // when it is older than this.
     private const long IncomeHoldersLifetimeMs = 2000;
+
+    // 풍운이 여는 조회 함수의 이름(S8.Titles/WindCodes.cs 의 Service 와 같다).
+    private const string WindService = "s8.pungun.facts.v1";
+
+    // 수입 계산은 게임의 작업 스레드에서 돈다. 이때는 풍운이 미리 떠 둔 값만 묻는다.
+    [ThreadStatic] private static bool calculatingIncome;
 
     // An officer or city as Lua sees it: bound to the session it was taken in.
     private sealed record EntityRef(LuaMod Mod, bool IsOfficer, ulong Session, ushort Id);
@@ -123,6 +129,11 @@ public sealed class LuaMod : ScriptMod
         Add("player", _ => [Entity(true, World.PlayerOfficer.Id)]);
         Add("officer", a => [Entity(true, World.Officer(Whole<ushort>(Number(a, 0, "무장 번호"), "무장 번호")).Id)]);
         Add("city", a => [Entity(false, World.City(Whole<ushort>(Number(a, 0, "도시 번호"), "도시 번호")).Id)]);
+        Add("date", DateGet);
+        Add("officers", OfficerList);
+        Add("cities", CityList);
+        Add("save_get", SaveGet);
+        Add("save_set", SaveSet);
         Add("inspection_cost", a => [DynValue.NewNumber(
             World.Officer(Whole<ushort>(Number(a, 0, "무장 번호"), "무장 번호"))
                 .InspectionCost(Whole<byte>(Number(a, 1, "견문 번호"), "견문 번호")))]);
@@ -151,7 +162,16 @@ public sealed class LuaMod : ScriptMod
             _ = Trait;
             return [DynValue.NewNumber(unit.AddMorale(Whole<int>(Number(a, 1, "전의"), "전의")))];
         });
-        Add("log", a => { Log(a[0].ToPrintString()); return []; });
+        Add("wind", a => [DynValue.NewNumber(
+            AppDomain.CurrentDomain.GetData(WindService) is Func<string, int, int, bool, double> ask
+                ? ask(String(a, 0, "항목"), a[1].IsNil() ? 0 : Whole<int>(Number(a, 1, "번호 1"), "번호 1"),
+                    a[2].IsNil() ? 0 : Whole<int>(Number(a, 2, "번호 2"), "번호 2"), !calculatingIncome)
+                : 0)]);
+        Add("log", a => {
+            Log(a[0].ToPrintString());
+            return [];
+        });
+
         return raw;
     }
 
@@ -566,10 +586,17 @@ public sealed class LuaMod : ScriptMod
         return false;
     }
 
+    private void RunIncome(CityIncomeRequest request)
+    {
+        calculatingIncome = true;
+        try { ApplyIncome(request); }
+        finally { calculatingIncome = false; }
+    }
+
     // Each income effect runs for every officer of the city holding it and returns the
     // new amount (nil keeps it). As the game does with its own trait bonus, holders of
     // the same effect do not stack: the largest change wins. Different effects add up.
-    private void RunIncome(CityIncomeRequest request)
+    private void ApplyIncome(CityIncomeRequest request)
     {
         if (script == null || !IncomeHolders().TryGetValue(request.CityId, out var holders))
             return;
@@ -988,7 +1015,7 @@ public sealed class LuaMod : ScriptMod
         public string Name => "entity";
         public Type Type => typeof(EntityRef);
 
-        private static EntityRef Live(object obj)
+        internal static EntityRef Live(object obj)
         {
             var e = (EntityRef)obj;
             if (e.Session != e.Mod.World.SessionId)
@@ -1007,8 +1034,18 @@ public sealed class LuaMod : ScriptMod
             {
                 if (key == "id")
                     return DynValue.NewNumber(e.Id);
-                if (!e.IsOfficer && key == "name")
-                    return DynValue.NewString(e.Mod.World.City(e.Id).Name);
+                if (e.Mod.Member(e, key) is { } member)
+                    return member;
+                // 소속이 없으면 0이다.
+                if (e.IsOfficer && key is ("city_id" or "force_id"))
+                {
+                    var own = e.Mod.World.GetOfficer(e.Id).GetComponent<OfficerAffiliationComponent>()!.Read();
+                    return DynValue.NewNumber((key == "city_id" ? own.CityId : own.ForceId) ?? 0);
+                }
+
+                if (!e.IsOfficer && key == "force_id")
+                    return DynValue.NewNumber(
+                        e.Mod.World.GetCity(e.Id).GetComponent<CityAffiliationComponent>()!.Read().ForceId ?? 0);
                 return DynValue.NewNumber(e.IsOfficer
                     ? EntityFields.Get(e.Mod.World.Officer(e.Id), key)
                     : EntityFields.Get(e.Mod.World.City(e.Id), key));

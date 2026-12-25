@@ -67,10 +67,12 @@ internal static class Prelude
         menu = { add = wrap(raw.menu_add) }
         game = setmetatable({
           officer = wrap(raw.officer), city = wrap(raw.city),
+          officers = wrap(raw.officers), cities = wrap(raw.cities),
           inspection_cost = wrap(raw.inspection_cost), district_sentiment = wrap(raw.district_sentiment),
         }, {
           __index = function(_, k)
             if k == "player" then return check(raw.player()) end
+            if k == "date" then return check(raw.date()) end
           end,
         })
         events = { on = wrap(raw.events_on) }
@@ -115,5 +117,9 @@ internal static class Prelude
           end
         end
         log = wrap(raw.log)
+        -- 모드마다 따로, 세이브 파일에 함께 남는 값
+        save = { get = wrap(raw.save_get), set = wrap(raw.save_set) }
+        -- 풍운 값은 그 기능이 처음 들어간 판의 이름으로 묶는다(wind = 바람이 가는 길). 풍운이 없으면 0.
+        mod_p = { wind = wrap(raw.wind) }
         """;
 }

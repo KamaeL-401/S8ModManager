@@ -97,6 +97,10 @@ namespace s8::scripting {
     std::vector<SkippedMod> skipped;
   };
 
+  // The DLL a managed mod runs from. Lua mods all share the copy the manager ships in
+  // scripts; one left in a mod's own folder by an older release is ignored.
+  std::filesystem::path mod_assembly(const ModManifest &mod, const std::filesystem::path &scripts);
+
   std::optional<ModVersion> parse_mod_version(std::string_view text);
   std::expected<ModManifest, std::wstring> parse_mod_manifest(std::string_view json,
                                                               const std::filesystem::path &directory);

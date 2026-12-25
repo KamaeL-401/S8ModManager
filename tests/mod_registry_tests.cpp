@@ -186,6 +186,13 @@ void mod_state_and_order() {
   auto conflict = select_mods({left, manifest("right", {1, 0, 0}, ModRuntime::Jit, L"r")}, right_first);
   assert((ids(conflict) == std::vector<std::string>{"right"}) && conflict.skipped[0].manifest.id == "left");
 
+  // Every Lua mod runs on the manager's own copy, even when its folder still holds one.
+  auto lua = manifest("my.lua", {1, 0, 0}, ModRuntime::Jit, L"mods/my.lua");
+  lua.entry = L"s8.luahost.DLL";
+  assert(mod_assembly(lua, L"scripts") == std::filesystem::path(L"scripts") / L"S8.LuaHost.dll");
+  assert(mod_assembly(manifest("other", {1, 0, 0}, ModRuntime::Jit, L"a"), L"scripts") ==
+         std::filesystem::path(L"a") / L"S8.GameScripts.dll");
+
   // Cycles cannot load.
   auto cycle = select_mods({needing("p", "q", {1, 0, 0}, L"p"), needing("q", "p", {1, 0, 0}, L"q")});
   assert(cycle.active.empty() && cycle.skipped.size() == 2);

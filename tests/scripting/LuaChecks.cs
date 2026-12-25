@@ -19,7 +19,7 @@ internal static unsafe class LuaChecks
     private static readonly Dictionary<(ulong Id, uint Kind, uint Index), long> values = [];
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static long Invoke(int operation, ulong target, long argument, void* data, uint bytes)
+    internal static long Invoke(int operation, ulong target, long argument, void* data, uint bytes)
     {
         if (operation == 29)
         {
@@ -36,6 +36,27 @@ internal static unsafe class LuaChecks
             *(ushort*)((byte*)data + 16) = (ushort)target;
             return 1;
         }
+
+        if (operation == (int)Operation.ReadOfficerName)
+        {
+            string name = "장수" + target;
+            name.CopyTo(new Span<char>(data, name.Length));
+            return name.Length;
+        }
+
+        if (operation == (int)Operation.ReadWorldSaveData)
+        {
+            if (data != null)
+                saved.CopyTo(new Span<byte>(data, (int)bytes));
+            return data == null ? saved.Length : 0;
+        }
+
+        if (operation == (int)Operation.StageWorldSaveData)
+        {
+            saved = new ReadOnlySpan<byte>(data, (int)bytes).ToArray();
+            return 0;
+        }
+
         if (operation is 33 or 34)
         {
             var request = *(Request*)data;
@@ -60,6 +81,16 @@ internal static unsafe class LuaChecks
             record[7] = (byte)title;
             record[8] = (byte)role;
             record[11] = (byte)((rank != 0 ? 32 : 0) | (title != 0 ? 64 : 0));
+
+            // 200 은 1번 도시의 장수, 201 은 같은 도시의 미등장 장수, 202 는 3번 도시의 재야.
+            if (target is >= 200 and <= 202)
+            {
+                record[8] = (byte)(target == 201 ? 13 : target == 202 ? 9 : 7);
+                record[9] = 2;
+                record[10] = (byte)(target == 202 ? 3 : 1);
+                record[11] = (byte)(target == 202 ? 2 : 3);
+            }
+
             return 0;
         }
         if (operation == 68) // NewUiId
@@ -89,6 +120,7 @@ internal static unsafe class LuaChecks
         return (int)ConnectionStatus.InvalidApi;
     }
 
+    private static byte[] saved = [];
     private static int background;
     private static int nextOwner;
     private static long shareRevision;
@@ -132,6 +164,136 @@ internal static unsafe class LuaChecks
             .. " keep=" .. tostring((pcall(function() return keep.gold end))))
         end)
         """;
+
+    // mod_p.wind 는 풍운이 없으면 0, 있으면 사건 처리 안에서도 풍운이 가진 값을 돌려준다.
+    private static void CheckWind(string directory, Action<bool, string> check)
+    {
+        string log = Path.Combine(directory, "lua.log");
+        File.WriteAllText(Path.Combine(directory, "main.lua"), """
+            log("old=" .. tostring(wind) .. " absent=" .. mod_p.wind("title.id", 7))
+            events.on("month_changed", function()
+              local w = mod_p.wind
+              log("wind=" .. w("title.id", 7) .. "," .. w("title.points", 7) .. "," .. w("facility.tier", 1, 3)
+                .. "," .. w("force.on", 2, 1) .. "," .. w("force.months", 2, 1) .. "," .. w("city.schemes", 1))
+              log("typo=" .. select(2, pcall(function() return w("title.nope", 7) end)))
+              log("group=" .. select(2, pcall(function() return w("title") end)))
+            end)
+            """);
+        using var mod = new LuaMod();
+        ((IScriptModule)mod).Initialize(new ModContext("fixture", directory));
+        check(File.ReadAllText(log).Contains("old=nil absent=0"), "풍운이 없으면 0, 옛 이름은 없음");
+
+        var facts = new S8.Titles.WindFacts(
+            new Dictionary<ushort, S8.Titles.TitleMod.OfficerTitle> { [7] = new(30, "양장") }, 0,
+            new Dictionary<ushort, S8.Titles.ConstructionSlot[]>(), [], new HashSet<ushort>(),
+            [new S8.Titles.ActiveEffect(S8.Titles.SchemeEffects.Seal, 3, 2, 0, [], 12)], [], 10, 10, 6, _ => 2, _ => 0);
+        AppDomain.CurrentDomain.SetData(S8.Titles.WindCodes.Service,
+            (Func<string, int, int, bool, double>)((key, first, second, _) => facts.Ask(key, first, second)));
+        try
+        {
+            mod.World.DispatchActivity(ScriptEvent.MonthChanged, 200 | (3 << 16), 200 | (4 << 16));
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.SetData(S8.Titles.WindCodes.Service, null);
+        }
+
+        string text = File.ReadAllText(log);
+        check(text.Contains("wind=102,30,1,1,3,1"), "월 변경 사건에서 풍운 값 조회: " + text);
+        check(text.Contains("풍운에 없는 조회 항목: title.nope") && text.Contains("풍운에 없는 조회 항목: title" + Environment.NewLine),
+            "없는 항목은 이름을 알려 주는 오류: " + text);
+    }
+
+    private static LuaMod Load(string directory, string script)
+    {
+        File.WriteAllText(Path.Combine(directory, "main.lua"), script);
+        var mod = new LuaMod();
+        ((IScriptModule)mod).Initialize(new ModContext("fixture", directory));
+        return mod;
+    }
+
+    private static void Put(ushort id, EntityValueKind kind, uint index, long value) =>
+        values[(id, (uint)kind, index)] = value;
+
+    // 날짜, 목록, 새로 연 값과 세이브 저장.
+    private static void CheckWorldValues(string directory, Action<bool, string> check)
+    {
+        string log = Path.Combine(directory, "lua.log");
+        Put(565, EntityValueKind.Date, 0, 207 | (9 << 16));
+        Put(200, EntityValueKind.Loyalty, 0, 88);
+        Put(200, EntityValueKind.Sex, 0, 1);
+        Put(200, EntityValueKind.Intimacy, 202, 75);
+        Put(200, EntityValueKind.Relation, 202, 2);
+        Put(1, EntityValueKind.AdjacentCity, 0, 3);
+        Put(1, EntityValueKind.ForceFriendship, 2, 64);
+        Put(1, EntityValueKind.Allied, 3, 1);
+
+        using (Load(directory, """
+            log("date=" .. game.date.year .. "/" .. game.date.month)
+            local ids = {}
+            for _, o in ipairs(game.officers()) do ids[#ids + 1] = o.id end
+            log("officers=" .. table.concat(ids, ",") .. " cities=" .. #game.cities())
+            local a, b, c = game.officer(200), game.officer(202), game.city(1)
+            a.strategy_points = 99
+            log("officer=" .. a.name .. "," .. a.loyalty .. "," .. tostring(a.female) .. "," .. tostring(b.female)
+              .. "," .. a.strategy_points .. "," .. a:intimacy(b) .. "," .. a:relation(b) .. "," .. b:relation(a))
+            a:set_intimacy(b, 500)
+            log("intimacy=" .. a:intimacy(b))
+            c.conscripts = 1234
+            local near = c:adjacent()
+            log("city=" .. c.conscripts .. "," .. #near .. "," .. near[1].id .. "," .. c:friendship(2)
+              .. "," .. tostring(c:allied(near[1])) .. "," .. tostring(near[1]:allied(c)))
+            for i, f in ipairs({ function() a.loyalty = 1 end, function() a.name = 1 end, function() c.force_id = 1 end,
+                function() return a:intimacy(c) end, function() return a.intimacy(b) end,
+                function() return c:friendship(99) end }) do
+              log("refuse" .. i .. "=" .. select(2, pcall(f)))
+            end
+            """)) { }
+
+        string text = File.ReadAllText(log);
+        check(text.Contains("date=207/9"), "현재 날짜: " + text);
+        check(text.Contains("officers=200,202 cities=67"), "미등장 장수를 뺀 무장 목록과 도시 목록: " + text);
+        check(text.Contains("officer=장수200,88,true,false,15,45,spouse,none"), "무장 이름과 값: " + text);
+        check(text.Contains("intimacy=100"), "친밀은 범위 안으로 잘림: " + text);
+        check(text.Contains("city=1234,1,3,64,true,false"), "도시 값과 관계: " + text);
+        check(text.Contains("무장의 loyalty 는 읽기 전용") && text.Contains("무장의 name 는 읽기 전용")
+            && text.Contains("도시의 force_id 는 읽기 전용"), "읽기 전용 값: " + text);
+        check(text.Contains("무장이 필요합니다") && text.Contains("a:intimacy") == false && text.Contains(":intimacy(")
+            && text.Contains("세력 번호는 1–51"), "잘못된 인자 안내: " + text);
+
+        CheckSave(directory, log, check);
+    }
+
+    private static void CheckSave(string directory, string log, Action<bool, string> check)
+    {
+        saved = System.Text.Encoding.UTF8.GetBytes("""{"Version":1,"Values":{"other.mod":7}}""");
+        string manifest = Path.Combine(directory, "mod.json");
+        File.WriteAllText(manifest, """{"id":"my.save"}""");
+
+        using (Load(directory, """
+            log("empty=" .. tostring(save.get("bonus")) .. "," .. save.get("bonus", 5))
+            save.set("bonus", 10.5) save.set("name", "가나") save.set("on", false) save.set("gone", 1)
+            save.set("gone", nil)
+            for i, v in ipairs({ {}, 0/0, string.rep("x", 70000) }) do
+              log("save_refuse" .. i .. "=" .. select(2, pcall(save.set, "bad", v)))
+            end
+            """)) { }
+        // 새 모듈은 게임을 다시 켠 것과 같다. 끄기(false)를 저장한 값은 기본값으로 바뀌지 않아야 한다.
+        const string Reader = "log('read=' .. tostring(save.get('bonus')) .. ',' .. tostring(save.get('name'))"
+            + " .. ',' .. tostring(save.get('on', true)) .. ',' .. tostring(save.get('gone')))";
+        using (Load(directory, Reader)) { }
+        string text = File.ReadAllText(log);
+        check(text.Contains("empty=nil,5"), "저장한 적 없는 값: " + text);
+        check(text.Contains("read=10.5,가나,false,nil"), "다시 불러온 저장 값: " + text);
+        check(text.Contains("숫자, 문자열, 참·거짓") && text.Contains("64KB"), "저장할 수 없는 값 거절: " + text);
+
+        File.WriteAllText(manifest, """{"id":"other.save"}""");
+        using (Load(directory, Reader)) { }
+        check(File.ReadAllText(log).Contains("read=nil,nil,true,nil"), "다른 모드의 저장 값은 보이지 않음");
+        string json = System.Text.Encoding.UTF8.GetString(saved);
+        check(json.Contains("\"other.mod\":7") && json.Contains("\"lua:my.save\""), "다른 자료 유지: " + json);
+        File.Delete(manifest);
+    }
 
     public static int Run()
     {
@@ -223,6 +385,15 @@ internal static unsafe class LuaChecks
             Check(Background(seasons, 2, false, 5, 103, 10, 99, 31) == 0 && Background(seasons, 2, false, 5, 103, 10, 99, 25) == 77 << 16,
                 "No season picture while the player is in Yongchang, one in Hanzhong");
             ((IScriptModule)seasons).Dispose();
+
+            File.WriteAllText(Path.Combine(directory, "main.lua"),
+                "events.on('background', function(e) if e.scene == 'picture' then return nil, 42 end end)");
+            using var unfiltered = new LuaMod();
+            ((IScriptModule)unfiltered).Initialize(new ModContext("fixture", directory));
+            Check(Background(unfiltered, 2, false, 1, 103) == 42 << 16, "목록 없는 기존 처리기는 모든 그림 수신");
+
+            CheckWind(directory, Check);
+            CheckWorldValues(directory, Check);
 
             File.WriteAllText(Path.Combine(directory, "main.lua"), "local x = = 1");
             bool rejected = false;

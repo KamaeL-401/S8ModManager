@@ -46,6 +46,13 @@ namespace s8::scripting {
     }
   } // namespace
 
+  std::filesystem::path mod_assembly(const ModManifest &mod, const std::filesystem::path &scripts) {
+    constexpr auto lua_host = L"S8.LuaHost.dll";
+    if (mod.runtime == ModRuntime::Jit && _wcsicmp(mod.entry.c_str(), lua_host) == 0)
+      return scripts / lua_host;
+    return mod.directory / mod.entry;
+  }
+
   std::optional<ModVersion> parse_mod_version(std::string_view text) {
     return parse_package_version(text);
   }

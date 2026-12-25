@@ -333,6 +333,8 @@ public sealed partial class TitleMod : ScriptMod
         World.CityIncomeAdjusting += ApplyTitleIncome;
         World.BattleStatRequested += ApplyPrivateTroops;
         World.RecruitmentConfirmed += SharePrivateRecruits;
+        RegisterWindFacts(); // 다른 처리기가 값을 바꾼 뒤에 뜨도록 맨 끝에 둔다
+
         if (World.SessionId != 0)
         {
             OnTitleSessionStarted(World.SessionId);
@@ -357,6 +359,7 @@ public sealed partial class TitleMod : ScriptMod
 
     protected override void OnUnload()
     {
+        UnregisterWindFacts();
 #if PUNGUN_NEXT_ESTATE
         UnregisterEstate();
 #endif

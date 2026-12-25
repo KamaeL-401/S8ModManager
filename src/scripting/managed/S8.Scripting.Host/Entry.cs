@@ -53,6 +53,19 @@ public static unsafe class Entry
         return ModDispatch.Run(api, () => slot.Resolve(kind), kind, owner, value);
     }
 
+    // Why the mod is not running although it was sent a load event, or 0 characters when it runs.
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    public static int LoadError(int handle, char* text, int capacity)
+    {
+        if (handle < 0 || handle >= slots.Count || text == null || capacity <= 0)
+            return 0;
+
+        string reason = slots[handle].LoadError ?? "";
+        int length = Math.Min(reason.Length, capacity);
+        reason.AsSpan(0, length).CopyTo(new Span<char>(text, length));
+        return length;
+    }
+
     // The manager switched the mod off: stop it now. The slot stays registered and
     // the next load event loads the mod again if it is switched back on.
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -111,6 +124,10 @@ public static unsafe class Entry
 
         public string Id { get; } = id;
 
+        private string? loadError;
+        // A failed reload that keeps the old module running is not a load failure.
+        public string? LoadError => module == null ? loadError : null;
+
         // A running mod's .lua files were saved since it loaded (developer mode only).
         public bool ScriptsChanged() => module != null && loadedScripts is { Length: > 0 } && DeveloperModeOn() &&
             ScriptStamp() != loadedScripts;
@@ -124,6 +141,7 @@ public static unsafe class Entry
             loadedAssembly = null;
             loadedIdentity = null;
             loadedScripts = null;
+            loadError = null;
             live = null;
             swapPending = false;
             if (stopped == null)
@@ -144,6 +162,29 @@ public static unsafe class Entry
         // assembly replaces the running module on the next open, unless the module
         // holds unsaved state.
         public IScriptModule? Resolve(int kind)
+        {
+            try
+            {
+                return ResolveChanges(kind);
+            }
+            catch (Exception error)
+            {
+                loadError = File.Exists(assembly) ? Reason(error) : MissingFile(assembly);
+                throw;
+            }
+        }
+
+        private static string MissingFile(string file) => $"파일을 찾지 못했습니다: {Path.GetFileName(file)}";
+
+        private static string Reason(Exception error) => error switch
+        {
+            FileNotFoundException { FileName: { Length: > 0 } file } => MissingFile(file),
+            EngineCallException { Status: ConnectionStatus.ApiVersionMismatch } =>
+                "모드의 DLL이 다른 판의 모드 매니저용으로 만들어졌습니다.",
+            _ => error.Message
+        };
+
+        private IScriptModule? ResolveChanges(int kind)
         {
             if (live != null && loadedAssembly != null && live.HasChanges())
             {

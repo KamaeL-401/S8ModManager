@@ -145,6 +145,7 @@ namespace {
                                                            const wchar_t *, const wchar_t *);
   using ManagedDispatch = int(CORECLR_DELEGATE_CALLTYPE *)(const EngineApi *, int, int, int, int);
   using ManagedUnload = int(CORECLR_DELEGATE_CALLTYPE *)(const EngineApi *, int);
+  using ManagedLoadError = int(CORECLR_DELEGATE_CALLTYPE *)(int, wchar_t *, int);
   using AotLoad = int (*)(const wchar_t *, const wchar_t *);
   using AotDispatch = int (*)(const EngineApi *, int, int, int);
   using AotUnload = int (*)(const EngineApi *);
@@ -158,6 +159,7 @@ namespace {
     AotDispatch aot = nullptr;
     AotUnload aot_unload = nullptr;
     bool active = true;
+    std::wstring load_error; // JIT: why its last load event did not start it
   };
 
   // What the options screen reports: every mod found this run and what became of it.
@@ -184,6 +186,7 @@ namespace {
     ManagedRegister managed_register = nullptr;
     ManagedDispatch managed_dispatch = nullptr;
     ManagedUnload managed_unload = nullptr;
+    ManagedLoadError managed_load_error = nullptr;
   } host;
 
   // Also in mod_manager.log: a report carries only that file, and a mod that failed to load
@@ -337,7 +340,10 @@ namespace {
                               reinterpret_cast<void **>(&host.managed_dispatch)) == 0 &&
                          load(assembly.c_str(), type, L"Unload", UNMANAGEDCALLERSONLY_METHOD, nullptr,
                               reinterpret_cast<void **>(&host.managed_unload)) == 0 &&
-                         host.managed_register && host.managed_dispatch && host.managed_unload;
+                         load(assembly.c_str(), type, L"LoadError", UNMANAGEDCALLERSONLY_METHOD, nullptr,
+                              reinterpret_cast<void **>(&host.managed_load_error)) == 0 &&
+                         host.managed_register && host.managed_dispatch && host.managed_unload &&
+                         host.managed_load_error;
     if (!entered)
       log(L"닷넷 호스트: " + assembly.wstring() + L" 의 진입 함수를 찾지 못했습니다.");
     return entered;
@@ -410,7 +416,7 @@ namespace {
     }
 
     const auto id = std::filesystem::path(std::u8string(mod.manifest.id.begin(), mod.manifest.id.end())).wstring();
-    const auto assembly = mod.manifest.directory / mod.manifest.entry;
+    const auto assembly = mod_assembly(mod.manifest, host.base / L"scripts");
 
     mod.handle = host.managed_register(id.c_str(), mod.manifest.directory.c_str(), host.base.c_str(),
                                        assembly.c_str(), mod.manifest.type.c_str());
@@ -637,6 +643,7 @@ namespace {
     if (status != 0)
       log(mod.manifest.directory.wstring() + L": 모드를 내리는 중 오류가 있었습니다.");
     mod.active = false;
+    mod.load_error.clear();
     for (std::size_t slot = 0; slot < chronicle_owners.size(); ++slot)
       if (chronicle_owners[slot] == mod.manifest.id)
         invoke_chronicle(Operation::SetChronicleEvent, slot, 0, nullptr, 0);
@@ -687,6 +694,10 @@ namespace {
       if (kept != host.mods.end()) {
         kept->active = true;
         kept->manifest = manifest;
+        if (!kept->load_error.empty()) {
+          listing.state = L"failed";
+          listing.reason = kept->load_error;
+        }
         ordered.push_back(std::move(*kept));
         host.mods.erase(kept);
       } else if (const auto dependency = failed_dependency(manifest, failed)) {
@@ -724,6 +735,27 @@ namespace {
         ordered.push_back(std::move(mod));
       }
     host.mods = std::move(ordered);
+  }
+
+  // Registering a JIT mod does not open its DLL; its first load event does. Puts what came of
+  // that in the listing. Returns whether the mod's state changed.
+  bool note_load_result(LoadedMod &mod) {
+    wchar_t text[512];
+    const int length = host.managed_load_error(mod.handle, text, static_cast<int>(std::size(text)));
+    std::wstring reason(text, static_cast<std::size_t>(length));
+    if (reason == mod.load_error)
+      return false;
+
+    mod.load_error = std::move(reason);
+    if (!mod.load_error.empty())
+      log(mod.manifest.directory.wstring() + L": " + mod.load_error);
+    for (auto &item : host.listing)
+      if (same_mod(item.manifest, mod.manifest)) {
+        item.state = mod.load_error.empty() ? L"loaded" : L"failed";
+        item.reason = mod.load_error;
+      }
+
+    return true;
   }
 
   void reselect_mods(const EngineApi *api) {
@@ -799,11 +831,8 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
   const std::string chronicle_owner = chronicle_run && static_cast<unsigned>(page) < chronicle_owners.size()
                                           ? chronicle_owners[page] : std::string{};
   ++host.walking;
-  for (const auto &mod : host.mods) {
-    if (!mod.active || mod.manifest.runtime == ModRuntime::Native) // no S8 API, receives no events
-      continue;
-    if (chronicle_run && (chronicle_owner.empty() || mod.manifest.id != chronicle_owner))
-      continue;
+
+  const auto deliver = [&](const LoadedMod &mod) {
     const auto *caller = std::exchange(calling_mod, &mod.manifest.id);
     auto aot_api = facade;
     if (mod.manifest.api != 0)
@@ -811,10 +840,31 @@ extern "C" __declspec(dllexport) int S8ScriptDispatch(const s8::scripting::Engin
     const int status = mod.aot ? mod.aot(&aot_api, static_cast<int>(event), page, action)
                                : host.managed_dispatch(&facade, mod.handle, static_cast<int>(event), page, action);
     calling_mod = caller;
+    return status;
+  };
+
+  const bool load_event = event == Event::Open || event == Event::Configure;
+  bool load_changed = false;
+
+  for (auto &mod : host.mods) {
+    if (!mod.active || mod.manifest.runtime == ModRuntime::Native) // no S8 API, receives no events
+      continue;
+    if (chronicle_run && (chronicle_owner.empty() || mod.manifest.id != chronicle_owner))
+      continue;
+
+    const int status = deliver(mod);
+    if (load_event && !mod.aot)
+      load_changed |= note_load_result(mod);
     if (result == 0)
       result = status;
     configured |= status == 0;
   }
+
+  // The mods tab was filled in before the mods after the manager had tried to load.
+  if (load_changed && event == Event::Configure)
+    for (const auto &mod : host.mods)
+      if (mod.active && mod.manifest.id == "s8.manager")
+        deliver(mod);
 
   --host.walking;
 

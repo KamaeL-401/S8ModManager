@@ -64,6 +64,10 @@
       <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.deps.json" /></Component>
       <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.Scripting.dll" /></Component>
       <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\chronicle-backdrop.g1t" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.LuaHost.dll" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\S8.LuaHost.deps.json" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\MoonSharp.Interpreter.dll" /></Component>
+      <Component Directory="ScriptsDir"><File Source="$(PayloadDir)\scripts\MoonSharp.LICENSE.txt" /></Component>
       <Component Directory="ManagerModDir"><File Id="ManagerDeps" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.ManagerMod.deps.json" /></Component>
       <Component Directory="ManagerModDir"><File Source="$(PayloadDir)\scripts\mods\s8.manager\S8.ManagerMod.dll" /></Component>
       <Component Directory="ManagerModDir"><File Id="ManagerScriptingDeps" Source="$(PayloadDir)\scripts\mods\s8.manager\S8.Scripting.deps.json" /></Component>
