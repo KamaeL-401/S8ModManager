@@ -14,12 +14,20 @@ public sealed class ScriptedTraitCatalog : IDisposable
     private readonly Dictionary<ushort, EffectSlot?[]> bindings = [];
     private string? baseline;
 
-    public ScriptedTraitCatalog(ModContext context)
+    private readonly SharedTraits shared;
+    private long nextCheck;
+    private DateTime modified, extraModified;
+    private string? extraBaseline;
+    internal TraitDefinition?[] Extra { get; private set; } = new TraitDefinition?[300];
+
+    internal ScriptedTraitCatalog(ModContext context, SharedTraits shared)
     {
+        this.shared = shared;
         directory = context.ModDirectory;
-        bindingsPath = Path.Combine(directory, "san8r_script_traits.json");
+        bindingsPath = shared.Enabled ? shared.Path : Path.Combine(directory, "san8r_script_traits.json");
         Reload();
-        EffectCatalog.UseBindings(this, personality => bindings.GetValueOrDefault(personality));
+        EffectCatalog.UseBindings(this,
+            personality => shared.Active(personality) ? bindings.GetValueOrDefault(personality) : null);
     }
 
     public IReadOnlyList<ScriptEffectDefinition> Effects => EffectCatalog.Definitions;
@@ -28,21 +36,80 @@ public sealed class ScriptedTraitCatalog : IDisposable
         ? (EffectSlot?[])slots.Clone()
         : new EffectSlot?[6];
 
+    internal void Refresh()
+    {
+        long now = Environment.TickCount64;
+        if (now < nextCheck) return;
+
+        nextCheck = now + 250;
+        if (File.GetLastWriteTimeUtc(bindingsPath) != modified ||
+            shared.ExtraPath != null && File.GetLastWriteTimeUtc(shared.ExtraPath) != extraModified)
+            Reload();
+    }
+
     public void Reload()
     {
+        try { ReloadBindings(); }
+        catch (Exception error)
+        {
+            shared.Log.Write($"기재 재불러오기 실패 {error.GetType().Name} {error.Message}");
+            throw;
+        }
+    }
+
+    private void ReloadBindings()
+    {
+        var stamp = File.GetLastWriteTimeUtc(bindingsPath);
         string? content = File.Exists(bindingsPath) ? File.ReadAllText(bindingsPath) : null;
 
-        if (content == baseline)
+        var extraStamp = shared.ExtraPath == null ? default : File.GetLastWriteTimeUtc(shared.ExtraPath);
+        string? extra = File.Exists(shared.ExtraPath) ? File.ReadAllText(shared.ExtraPath) : null;
+        if (content == baseline && extra == extraBaseline)
+        {
+            modified = stamp;
+            extraModified = extraStamp;
             return;
+        }
 
-        var next = ReadBindings(content, directory);
+        Dictionary<ushort, EffectSlot?[]> next = [];
+        shared.Log.Write($"기재 변경 감지 기본={content != null} 확장={extra != null}");
+        if (shared.Enabled)
+        {
+            void Load(string data, bool extended)
+            {
+                var definitions =
+                    TraitConfiguration.Read(System.Text.Encoding.UTF8.GetBytes(data), out string? error, extended);
+                if (definitions == null)
+                    throw new InvalidDataException(error);
+
+                if (extended) Extra = definitions;
+                int offset = extended ? 1000 : 0;
+                for (int i = 0; i < (extended ? definitions.Length : shared.Limit); ++i)
+                    if (definitions[i]?.Effects is { } effects && effects.Any(e => shared.Id(e.Type) != null))
+                        next[(ushort)(offset + i + 1)] = effects.Select(e => shared.Id(e.Type) is string id
+                            ? new EffectSlot(id, e.Value,
+                                id == "s8.lua-effect.support-unit" && e.Parameter == 0 ? null : e.Parameter)
+                                : (EffectSlot?)null).ToArray();
+            }
+
+            if (content != null) Load(content, false);
+            if (extra != null) Load(extra, true);
+            else if (extraBaseline != null) Extra = new TraitDefinition?[300];
+        }
+        else
+            next = ReadBindings(content, directory);
+
         bindings.Clear();
 
         foreach (var entry in next)
             bindings.Add(entry.Key, entry.Value);
 
+        modified = stamp;
         baseline = content;
+        extraBaseline = extra;
+        extraModified = extraStamp;
         EffectCatalog.PublishBindings(this);
+        shared.Log.Write($"기재 연결 갱신 완료 루아 기재={bindings.Count}");
     }
 
     internal static Dictionary<ushort, EffectSlot?[]> ReadBindings(string? content, string directory)
@@ -106,10 +173,13 @@ public sealed class ScriptedTraitCatalog : IDisposable
                 return null;
             case JsonValueKind.String when !string.IsNullOrWhiteSpace(value.GetString()):
                 return new EffectSlot(value.GetString()!, 0);
-            case JsonValueKind.Object when value.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+            case JsonValueKind.Object when value.TryGetProperty("id", out var id) &&
+                id.ValueKind == JsonValueKind.String
                 && !string.IsNullOrWhiteSpace(id.GetString()):
-                return new EffectSlot(id.GetString()!, value.TryGetProperty("value", out var number) ? number.GetInt32() : 0,
+                return new EffectSlot(id.GetString()!,
+                    value.TryGetProperty("value", out var number) ? number.GetInt32() : 0,
                     value.TryGetProperty("param", out var parameter) ? parameter.GetInt32() : null);
+
             default:
                 throw new InvalidDataException("스크립트 효과 슬롯 구성이 잘못되었습니다.");
         }
@@ -144,6 +214,7 @@ public sealed class ScriptedTraitCatalog : IDisposable
             {
                 if (slot is not { } held)
                     return null;
+
                 var json = new JsonObject { ["id"] = held.Id, ["value"] = held.Value };
                 if (held.Parameter is { } parameter)
                     json["param"] = parameter;

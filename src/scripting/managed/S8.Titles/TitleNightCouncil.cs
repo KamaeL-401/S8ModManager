@@ -263,6 +263,7 @@ public sealed partial class TitleMod
             (0x6B157715, 0x64A000) => 0x16265C, // 1.153
             (0x6B1A4378, 0x661000) => 0x16688C, // 1.16
             (0x6B237EB0, 0x6A7000) => 0x17F96C, // 1.17
+            (0x6B2E17D8, 0x6E0000) => 0x18C89C, // 1.18
             _ => 0
         };
         if (load != 0 && (Marshal.ReadInt32(cheat, load) & 0xFFFFFF) == 0x05B60F)

@@ -1,32 +1,71 @@
 using S8.Scripting;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Encodings.Web;
 
 namespace S8.GameScripts;
 
-// Turns san8r_traits_config.json into the trait catalog
-// the native runtime applies. The rules follow the cheat's config reader so an
-// existing file keeps meaning the same thing.
 public static class TraitConfiguration
 {
     public const string FileName = "san8r_traits_config.json";
-    public const string VoiceFileName = "san8r_trait_voices.json";
-    public const string PendingConversionFileName = "san8r_traits_convert_pending";
-    public const string ConvertedFileName = "san8r_traits_converted";
 
-    // hid.dll writes the trait table itself whenever its file is in the game folder, and
-    // two writers break each other's clones, voices and activation display. Traits are the
-    // mod manager's alone: the cheat's file is taken over once and renamed so the cheat
-    // leaves the table to us.
-    public static string ConfigPath(string modDirectory) => Path.Combine(modDirectory, FileName);
-
-    // Publishes the configuration. No file means nothing custom to apply.
-    public static string? Publish(ModContext context)
+    // 묶음에 포함된 기재만 교체한다. 다른 기재와 별도 스크립트 설정은 그대로 둔다.
+    public static JsonObject MergeBundle(JsonObject current, IReadOnlyList<TraitDefinition?> bundle)
     {
-        TakeOverCheatFile(context.GameDirectory, context.ModDirectory);
-        string path = ConfigPath(context.ModDirectory);
+        var next = current.DeepClone().AsObject();
+        var rows = next["traits"]!.AsArray();
+        var names = (next["customNames"] ??= new JsonObject()).AsObject();
+        for (int i = rows.Count - 1; i >= 0; --i)
+            if (bundle[rows[i]!["index"]!.GetValue<int>()]?.Effects != null)
+                rows.RemoveAt(i);
+
+        for (int i = 0; i < bundle.Count; ++i)
+        {
+            if (bundle[i] is not { Effects: { } effects } item) continue;
+
+            rows.Add(new JsonObject {
+                ["index"] = i, ["id"] = i + 1,
+                ["effects"] = new JsonArray(effects.Select(e => (JsonNode)new JsonObject {
+                    ["type"] = e.Type, ["value"] = e.Value, ["param"] = e.Parameter
+                }).ToArray())
+            });
+            if (!item.HasMetadata) continue;
+
+            var info = new JsonObject();
+            if (item.Name != null) info["name"] = item.Name;
+            if (item.Description != null) info["desc"] = item.Description;
+            if (item.Grade != -1) info["grade"] = item.Grade;
+            if (item.Voice != -1) info["voice"] = item.Voice;
+            if (item.CloneSource != -1) info["cloneSrc"] = item.CloneSource;
+            if (item.BackgroundTrait != -1) info["bgTrait"] = item.BackgroundTrait;
+            names[i.ToString()] = info;
+        }
+
+        return next;
+    }
+
+    // 통합치트는 한 줄에서 기재 한 개 또는 이름 정보 한 개를 읽는다.
+    public static string WriteShared(JsonObject root)
+    {
+        var format = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var lines = new List<string> { "{", "  \"version\": 2,", "  \"traits\": [" };
+        lines.Add(string.Join(",\n", root["traits"]!.AsArray().Select(row => "    " + row!.ToJsonString(format))));
+        lines.Add("  ],");
+        lines.Add("  \"customNames\": {");
+        if (root["customNames"] is JsonObject names)
+            lines.Add(string.Join(",\n", names.Select(pair =>
+                $"    \"{int.Parse(pair.Key)}\": {pair.Value!.ToJsonString(format)}")));
+        lines.Add("  }");
+        lines.Add("}");
+
+        return string.Join('\n', lines) + "\n";
+    }
+
+    public static bool Official(int id) => id is >= 1 and <= 70 or 201 or 202;
+
+    internal static string? Publish(SharedTraits shared)
+    {
+        string path = shared.Path;
         if (!File.Exists(path))
             return null;
 
@@ -34,159 +73,29 @@ public static class TraitConfiguration
         if (definitions == null)
             return error;
 
+        for (int i = 0; i < definitions.Length; ++i)
+        {
+            if (Official(i+1) || definitions[i] is not { } entry) continue;
+            if (!shared.ExtrasEnabled) definitions[i] = null;
+            else if (shared.Display.GetValueOrDefault(-3,1) != 0 && entry.HasMetadata && entry.Effects != null)
+            {
+                var lines = entry.Effects.Where(e => e.Type != 0)
+                    .Select(e => shared.DescribeEffect(new(e.Type,e.Value,e.Parameter)));
+                // 원작 기재정보는 한 줄만 그린다. 편집기 목록은 별도로 줄바꿈한다.
+                var parts = lines.Prepend(entry.Description ?? "").Where(s => !string.IsNullOrWhiteSpace(s));
+                definitions[i] = entry with { Description = string.Join(" · ",parts).ReplaceLineEndings(" ") };
+            }
+        }
+
         TraitCatalog.Publish(definitions);
         return null;
     }
 
-    // The cheat's file holds the latest edits; the voices it could not hold were kept in a
-    // file of their own beside this mod. Both join this mod's file. Nothing is deleted: the
-    // earlier mod file and both sources are kept under new names.
-    // The cheat's own effect types only work as Lua effects. Taken over before s8.lua-effect
-    // was installed, they stay as dead native types; a marker file remembers that, and the
-    // kept source is converted again once s8.lua-effect is there.
-    public static void TakeOverCheatFile(string gameDirectory, string modDirectory)
-    {
-        string shared = Path.Combine(gameDirectory, FileName);
-        string taken = shared + ".taken-by-modmanager";
-        string pendingPath = Path.Combine(modDirectory, PendingConversionFileName);
-        bool luaInstalled = false;
-#if S8_EXPERIMENTAL
-        luaInstalled = File.Exists(Path.Combine(gameDirectory, "scripts", "mods", "s8.lua-effect", "main.lua"));
-#endif
-        // With nothing new to take over, the cheat's types still sit in this folder's own file
-        // (taken over earlier, or a JIT build replacing an AOT one). That file is converted in
-        // place; the kept source is never merged again, it would refill slots the user emptied.
-        // The marker holds the hash of the file as last converted, so it runs once per change.
-        string own = ConfigPath(modDirectory);
-        string convertedPath = Path.Combine(modDirectory, ConvertedFileName);
-        static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-        bool retry = !File.Exists(shared);
-        if (retry && !(luaInstalled && File.Exists(own)))
-            return;
-        string source = File.ReadAllText(retry ? own : shared);
-        if (retry && File.Exists(convertedPath) && File.ReadAllText(convertedPath).Trim() == Hash(source))
-            return;
-
-        var root = JsonNode.Parse(source) as JsonObject
-                   ?? throw new InvalidDataException("The cheat's trait file is not a JSON object.");
-        string voicesPath = Path.Combine(modDirectory, VoiceFileName);
-        if (File.Exists(voicesPath) && JsonNode.Parse(File.ReadAllText(voicesPath)) is JsonObject voices &&
-            root["customNames"] is JsonObject names)
-            foreach (var (key, voice) in voices)
-                if (names[key] is JsonObject fields && voice != null)
-                    fields["voice"] = voice.DeepClone();
-
-        string bindingsPath = Path.Combine(modDirectory, "san8r_script_traits.json");
-        string overflowPath = Path.Combine(modDirectory, "san8r_traits_import_overflow.json");
-        string? oldBindings = File.Exists(bindingsPath) ? File.ReadAllText(bindingsPath) : null;
-        Dictionary<ushort, EffectSlot?[]> bindings = [];
-        bool convertToScript = false;
-#if S8_EXPERIMENTAL
-        bindings = ScriptedTraitCatalog.ReadBindings(oldBindings, modDirectory);
-        convertToScript = luaInstalled;
-#endif
-        bool hadTraits = File.Exists(own);
-        var merged = hadTraits ? JsonNode.Parse(File.ReadAllText(own))!.AsObject()
-            : new JsonObject { ["version"] = root["version"]?.DeepClone(), ["traits"] = new JsonArray() };
-        var overflow = new JsonArray();
-        bool converted = HidTraitEffects.Merge(root["traits"]!.AsArray(), merged, bindings, overflow, convertToScript);
-        // The import kept our own rows first; their cheat types are converted the same way.
-        if (convertToScript && !retry)
-            // Rows built in code hold int values; a text round trip gives the parsed form Merge reads.
-            converted |= HidTraitEffects.Merge(JsonNode.Parse(merged["traits"]!.ToJsonString())!.AsArray(),
-                merged, bindings, overflow, true);
-        if (root["customNames"] is JsonObject incomingNames)
-        {
-            var mergedNames = merged["customNames"] as JsonObject;
-            if (mergedNames == null)
-                merged["customNames"] = mergedNames = new JsonObject();
-            foreach (var (index, fields) in incomingNames)
-            {
-                if (!int.TryParse(index, out int number) || number is < 0 or >= 254)
-                    overflow.Add((JsonNode)new JsonObject { ["index"] = index, ["customName"] = fields?.DeepClone() });
-                else if (!mergedNames.ContainsKey(index))
-                    mergedNames[index] = fields?.DeepClone();
-            }
-        }
-        var options = new JsonSerializerOptions { WriteIndented = true };
-        bool hadOverflow = File.Exists(overflowPath);
-        string? overflowText = null;
-        if (overflow.Count != 0)
-        {
-            var history = hadOverflow ? JsonNode.Parse(File.ReadAllText(overflowPath))!.AsArray() : new JsonArray();
-            history.Add((JsonNode)new JsonObject { ["skipped"] = overflow });
-            overflowText = history.ToJsonString(options);
-        }
-        // A retry keeps the backups of the first takeover.
-        if (hadTraits && !(retry && File.Exists(own + ".before-takeover")))
-            File.Copy(own, own + ".before-takeover", true);
-        if (converted && oldBindings != null && !(retry && File.Exists(bindingsPath + ".before-takeover")))
-            File.Copy(bindingsPath, bindingsPath + ".before-takeover", true);
-        string temporary = own + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        string temporaryBindings = temporary + ".bindings";
-        string temporaryOverflow = temporary + ".overflow";
-        if (overflowText != null && hadOverflow)
-            File.Copy(overflowPath, overflowPath + ".before-takeover", true);
-        bool wroteBindings = false, wroteTraits = false, wroteOverflow = false, imported = false;
-        try
-        {
-            File.WriteAllText(temporary, merged.ToJsonString(options));
-#if S8_EXPERIMENTAL
-            if (converted)
-            {
-                File.WriteAllText(temporaryBindings, ScriptedTraitCatalog.WriteBindings(bindings));
-                File.Move(temporaryBindings, bindingsPath, true);
-                wroteBindings = true;
-            }
-#endif
-            File.Move(temporary, own, true);
-            wroteTraits = true;
-            if (overflowText != null)
-            {
-                File.WriteAllText(temporaryOverflow, overflowText);
-                File.Move(temporaryOverflow, overflowPath, true);
-                wroteOverflow = true;
-            }
-            if (!retry)
-                File.Move(shared, taken, true);
-            if (convertToScript)
-            {
-                File.Delete(pendingPath);
-                File.WriteAllText(convertedPath, Hash(File.ReadAllText(own)));
-            }
-            else
-                File.WriteAllText(pendingPath, "s8.lua-effect 을 설치하면 가져온 기재 효과를 다시 변환합니다.");
-            imported = true;
-        }
-        finally
-        {
-            if (!imported)
-            {
-                if (wroteTraits && hadTraits)
-                    File.Copy(own + ".before-takeover", own, true);
-                else if (wroteTraits)
-                    File.Delete(own);
-                if (wroteBindings && oldBindings != null)
-                    File.Copy(bindingsPath + ".before-takeover", bindingsPath, true);
-                else if (wroteBindings)
-                    File.Delete(bindingsPath);
-                if (wroteOverflow && hadOverflow)
-                    File.Copy(overflowPath + ".before-takeover", overflowPath, true);
-                else if (wroteOverflow)
-                    File.Delete(overflowPath);
-            }
-            File.Delete(temporary);
-            File.Delete(temporaryBindings);
-            File.Delete(temporaryOverflow);
-        }
-        if (File.Exists(voicesPath))
-            File.Move(voicesPath, voicesPath + ".merged", true);
-    }
-
-    public static TraitDefinition?[]? Read(ReadOnlySpan<byte> json, out string? error)
+    public static TraitDefinition?[]? Read(ReadOnlySpan<byte> json, out string? error, bool extended = false)
     {
         error = "기재 설정 파일 형식이 올바르지 않습니다.";
         JsonDocument document;
+
         try
         {
             document = JsonDocument.Parse(json.ToArray());
@@ -203,17 +112,22 @@ public static class TraitConfiguration
                 traits.ValueKind != JsonValueKind.Array)
                 return null;
 
-            var effects = new TraitEffectValue[TraitCatalog.Count][];
+            int offset = extended ? 1000 : 0;
+            int count = extended ? 300 : TraitCatalog.Count;
+            var effects = new TraitEffectValue[count][];
+
             foreach (var row in traits.EnumerateArray())
             {
-                if (row.ValueKind != JsonValueKind.Object || !Integer(row, "index", 0, 253, out int index) ||
-                    !Integer(row, "id", 1, 254, out int id) || id != index + 1 ||
+                if (row.ValueKind != JsonValueKind.Object ||
+                    !Integer(row, "index", offset, offset + count - 1, out int index) ||
+                    !Integer(row, "id", offset + 1, offset + count, out int id) || id != index + 1 ||
                     !row.TryGetProperty("effects", out var slots) || slots.ValueKind != JsonValueKind.Array ||
                     slots.GetArrayLength() != 6)
                     return null;
 
                 var values = new TraitEffectValue[6];
                 int slot = 0;
+
                 foreach (var effect in slots.EnumerateArray())
                 {
                     if (effect.ValueKind != JsonValueKind.Object || !Integer(effect, "type", 0, 65535, out int type) ||
@@ -222,13 +136,15 @@ public static class TraitConfiguration
                         return null;
                     values[slot++] = new((ushort)type, (ushort)value, (ushort)parameter);
                 }
+
                 // Repeated indices: the last row wins, as in the original file format.
-                effects[index] = values;
+                effects[index - offset] = values;
             }
+
             if (effects.All(row => row == null))
                 return null;
 
-            var definitions = new TraitDefinition?[TraitCatalog.Count];
+            var definitions = new TraitDefinition?[count];
             for (int index = 0; index < definitions.Length; ++index)
                 if (effects[index] != null)
                     definitions[index] = new TraitDefinition { Effects = effects[index] };
@@ -238,31 +154,35 @@ public static class TraitConfiguration
                 error = null;
                 return definitions;
             }
+
             if (names.ValueKind != JsonValueKind.Object)
                 return null;
 
             foreach (var entry in names.EnumerateObject())
             {
-                if (!int.TryParse(entry.Name, out int index) || index < 0 || index >= TraitCatalog.Count ||
+                if (!int.TryParse(entry.Name, out int index) || index < offset || index >= offset + count ||
                     entry.Value.ValueKind != JsonValueKind.Object ||
-                    !Text(entry.Value, "name", out string? name) || !Text(entry.Value, "desc", out string? description) ||
+                    !Text(entry.Value, "name", out string? name) ||
+                    !Text(entry.Value, "desc", out string? description) ||
                     !Optional(entry.Value, "cloneSrc", int.MinValue, int.MaxValue, out int clone) ||
                     !Optional(entry.Value, "bgTrait", int.MinValue, int.MaxValue, out int background) ||
-                    !Optional(entry.Value, "grade", 1, 3, out int grade) ||
+                    !Optional(entry.Value, "grade", extended ? -1 : 1, 3, out int grade) || grade == 0 ||
                     !Optional(entry.Value, "voice", 0, 140, out int voice))
                     return null;
 
+                index -= offset;
                 definitions[index] = (definitions[index] ?? new TraitDefinition()) with
                 {
                     HasMetadata = true,
-                    Name = name ?? "",
-                    Description = description ?? "",
+                    Name = name,
+                    Description = description,
                     CloneSource = clone,
                     BackgroundTrait = background,
                     Grade = grade,
                     Voice = voice
                 };
             }
+
             error = null;
             return definitions;
         }
@@ -289,6 +209,7 @@ public static class TraitConfiguration
             return true;
         if (field.ValueKind != JsonValueKind.String)
             return false;
+
         value = field.GetString();
         return value != null && !value.Contains('\0');
     }
