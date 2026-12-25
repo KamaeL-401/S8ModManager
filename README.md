@@ -55,6 +55,8 @@
 
 ## 개발용 빌드와 시험
 
+저장소에 코드를 올리는 협업자는 먼저 [협업자 수칙](CONTRIBUTING.md)을 읽어 주세요.
+
 Visual Studio 2026, `MSVC v145`, `Windows SDK 10.0.26100.0`, `.NET 10 SDK`를 사용합니다. 개발자용 파워셸에서 다음 명령으로 게임 연동 모듈을 빌드합니다.
 
 ```powershell
