@@ -333,6 +333,40 @@ struct TraitRecord {
 
 static_assert(sizeof(domain::TraitEffect) == 6);
 
+// 원작이 효과 수치 대신 기재 번호로 묻는 능력만 연결한다.
+// 편집된 원본에 추가된 효과가 다른 기재의 발동 조건이 되면 안 된다.
+bool copied_ability(const TraitRecord& held, std::uint16_t requested) {
+    const auto has = [&](std::uint16_t type) {
+        for (std::size_t slot = 0; slot < 6; ++slot) {
+            if (held.effect(slot).effect_id == type) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // 한 번의 보유 판정으로 여러 효과를 함께 허용하는 경우에는 전부 필요하다.
+    switch (requested) {
+    case 1:   return has(118); // 면회
+    case 10:  return has(102); // 초세지걸 재행동
+    case 11:  return has(103) && has(104); // 태수·군사 병사 수입
+    case 17:  return has(105) && has(106); // 이간
+    case 19:  return has(119); // 공격 승리 시 병사 증가
+    case 26:  return has(107) && has(108); // 이동·배정
+    case 28:  return has(117); // 이성 교류
+    case 29:  return has(122) && has(112); // 징병
+    case 30:  return has(113) && has(114) && has(115); // 연초 수입
+    case 55:  return has(165); // 동맹 파기
+    case 59:  return has(169); // 연회
+    case 61:  return has(149); // 이성 담화
+    case 68:  return has(171); // 연회 분위기
+    case 69:  return has(150) && has(151); // 행동력 상한·회복
+    case 70:  return has(172); // 담화 분위기
+    case 202: return has(145); // 연초 첩보
+    default:  return false;
+    }
+}
+
 bool matching_effect(const TraitRecord& held, const TraitRecord& requested) {
     for (std::size_t left = 0; left < 6; ++left) {
         const std::uint16_t held_type = held.effect(left).effect_id;
@@ -375,9 +409,9 @@ std::uint16_t find_matching_trait(void* officer, std::uint16_t requested_id,
         const NativeTraitTexts::Entry& metadata = texts->entries[held.id() - 1];
         const int requested_index = requested_id - 1;
 
-        if (metadata.present &&
+        if (copied_ability(held, requested_id) || (metadata.present &&
             (metadata.clone_source == requested_index || metadata.background_trait == requested_index) &&
-            matching_effect(held, requested)) {
+            matching_effect(held, requested))) {
             return held.id();
         }
     }
