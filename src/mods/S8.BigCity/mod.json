@@ -1,0 +1,9 @@
+{
+  "id": "finridori.bigcity",
+  "name": "대도시 지역 풍경",
+  "author": "핀리도리",
+  "version": "0.1.0",
+  "apiVersion": 23,
+  "runtime": "native",
+  "entry": "S8.BigCity.dll"
+}
