@@ -111,6 +111,7 @@ namespace {
   }
 
   std::atomic<bool> batching_hooks{false};
+  bool in_game = false; // set in DllMain: the executable is SAN8RPK.exe
 
   bool attach() {
     const auto initialized = s8::platform::windows::initialize_hooks();
@@ -146,6 +147,8 @@ namespace {
     // took about 30 s and ran past the logo movie. Queue them and apply once.
     batching_hooks.store(true);
     const bool attached = attach_native_ui(hooks);
+    if (attached && in_game)
+      queue_renderer_slot_trace();
     batching_hooks.store(false);
     const int applied = s8::platform::windows::apply_queued_hooks();
     if (applied != MH_OK) {
@@ -154,8 +157,6 @@ namespace {
     }
     return attached;
   }
-
-  bool in_game = false; // set in DllMain: the executable is SAN8RPK.exe
 
   DWORD WINAPI run_manager(void *) {
     // Before the unpack wait and independent of the code check: native mods

@@ -1,8 +1,13 @@
 #include "crash_report.h"
+#include "../platform/windows/hook.h"
+#include <intrin.h>
+#include <cstdint>
+#include <cstring>
 
 #include <windows.h>
 
 #include <dbghelp.h>
+#include <d3d11.h>
 #include <psapi.h>
 #include <tlhelp32.h>
 
@@ -154,6 +159,18 @@ namespace s8::scripting {
       CloseHandle(file);
     }
 
+    // 배속 해제 전후에도 그래픽 대기와 종료 기록에 같은 시계를 쓴다.
+    ULONGLONG cleanup_clock_ms() {
+      ULONGLONG ticks;
+      return QueryUnbiasedInterruptTime(&ticks) ? ticks / 10'000 : 0;
+    }
+
+    constexpr ULONGLONG cleanup_elapsed_ms(ULONGLONG started, ULONGLONG now) {
+      return now > started ? now - started : 0;
+    }
+
+#include "renderer_slot_trace.inl"
+
     // Return addresses on the stack: words that point into a loaded image just after a call.
     void append_stack(const CONTEXT &context, char *line, std::size_t size) {
       const auto *stack = reinterpret_cast<const std::uintptr_t *>(context.Rsp);
@@ -290,6 +307,8 @@ namespace s8::scripting {
       const auto &record = *pointers->ExceptionRecord;
       const auto address = reinterpret_cast<std::uintptr_t>(record.ExceptionAddress);
       if (fatal(record.ExceptionCode) && !runtime_module(address) && first_fault_at(address)) {
+        if (address == reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr)) + 0xD4165F)
+          slot_trace::fault(*pointers->ContextRecord);
         log_exception(pointers, "[예외 관찰]");
         // 이슈 27: 「예외 관찰」 1초 뒤 게임이 죽었는데 on_unhandled 는 불리지 않았다(나중에 다른
         // 처리기가 최종 필터를 바꿔 낌). 그래서 게임 쪽 접근 위반은 처음 볼 때 덤프를 남긴다. 한 실행에 하나뿐이다.
@@ -475,9 +494,12 @@ namespace s8::scripting {
     constexpr int cleanup_seconds = 10;
     std::atomic<ULONGLONG> cleanup_started{0}, cleanup_last_started{0};
 
+    static_assert(cleanup_elapsed_ms(36'000, 1'000) == 0);
+    static_assert(cleanup_elapsed_ms(1'000, 3'200) == 2'200);
+
     void check_cleanup() {
       const auto started = cleanup_started.load();
-      if (!started || dumped_exit.load() || GetTickCount64() - started < cleanup_seconds * 1000ull)
+      if (!started || dumped_exit.load() || cleanup_elapsed_ms(started, cleanup_clock_ms()) < cleanup_seconds * 1000ull)
         return;
       SYSTEMTIME now{};
       GetLocalTime(&now);
@@ -638,6 +660,8 @@ namespace s8::scripting {
     }
   } // namespace
 
+  void queue_renderer_slot_trace() { slot_trace::install(); }
+
   EditWindowTrace::EditWindowTrace(const char *stage, void *window, int slot)
       : stage(stage), window(window), slot(slot), previous(edit_window_trace) {
     edit_window_trace = this;
@@ -677,15 +701,17 @@ namespace s8::scripting {
   void note_game_cleanup(bool begin) {
     if (!scripts_folder[0])
       return;
+    if (begin)
+      slot_trace::flush("cleanup");
     SYSTEMTIME now{};
     GetLocalTime(&now);
     char line[128]{};
     if (begin) {
-      cleanup_started = cleanup_last_started = GetTickCount64();
+      cleanup_started = cleanup_last_started = cleanup_clock_ms();
       sprintf_s(line, "[종료] %02u:%02u:%02u 게임 정리 시작\r\n", now.wHour, now.wMinute, now.wSecond);
     } else {
       const auto started = cleanup_started.exchange(0);
-      sprintf_s(line, "[종료] 게임 정리 끝(%.1f초)\r\n", started ? (GetTickCount64() - started) / 1000.0 : 0.0);
+      sprintf_s(line, "[종료] 게임 정리 끝(%.1f초)\r\n", started ? cleanup_elapsed_ms(started, cleanup_clock_ms()) / 1000.0 : 0.0);
     }
     append_log(line);
   }
@@ -700,7 +726,7 @@ namespace s8::scripting {
     char line[128]{};
     if (const auto started = cleanup_last_started.load())
       sprintf_s(line, "[종료] %02u:%02u:%02u 프로세스 끝남(게임 정리 시작부터 %.1f초)\r\n", now.wHour, now.wMinute,
-                now.wSecond, (GetTickCount64() - started) / 1000.0);
+                now.wSecond, cleanup_elapsed_ms(started, cleanup_clock_ms()) / 1000.0);
     else
       sprintf_s(line, "[종료] %02u:%02u:%02u 프로세스 끝남(게임 정리를 거치지 않음)\r\n", now.wHour, now.wMinute,
                 now.wSecond);
