@@ -1,9 +1,9 @@
-"""대도시 지역 풍경(핀리도리 작)에서 여덟 도시의 전용 무대 자료를 만든다.
+"""대도시 지역 풍경(핀리도리 작)에서 여덟 도시와 북평의 전용 무대 자료를 만든다.
 
     python -I -X utf8 tools/pack_bigcity_stage.py <받은 묶음의 files 폴더> <게임 폴더> <출력 폴더>
 
 게임은 도시 무대를 「무대 목록(6D011726) → 무대 꾸러미 → 장면 자료」로 읽는다. 익주 무대를 본뜬 꾸러미를 도시마다
-하나씩 목록에 더한다. 그림은 게임이 스스로 싣는 새 그림이므로 실행 중에 덮어쓰지 않는다. 게임 폴더는 읽기만 한다.
+하나씩 목록에 더한다. 북평만 북방 무대를 본뜬다. 그림은 게임이 스스로 싣는 새 그림이므로 실행 중에 덮어쓰지 않는다. 게임 폴더는 읽기만 한다.
 
 출력:
   stage.data         도시 자료. 모드 폴더에 그대로 두고 본체(stage_data.cpp)가 게임에 열어 준다. 게임 자료와 같은 형식의 LZ4 라 푸는 일은 게임이 한다
@@ -27,6 +27,7 @@ import lz4.block
 from pack_bigcity import BIG, G1T_HEAD, MODEL_PACK, MODEL_SIZE, SMALL, md5, u32
 
 CATALOG, SHU_STAGE, SHU_PACKAGE = 0x6D011726, 0xA0B6F0F3, 0x27592BCD
+NORTH_STAGE, NORTH_PACKAGE, NORTH_OBJECT = 0x36C5D692, 0x2113EFA2, 0xF1C01AC2
 SHU_OBJECT = 0xE7B80DA1  # 꾸러미 안에 있는 무대 본체 물체의 번호. 무대마다 다르고 목록에도 적혀 있다
 FILE_ID = 74
 # 도시 자료를 얹을 게임 묶음. 243바이트짜리라 통째로 stage.data 앞에 담는다.
@@ -58,6 +59,9 @@ FLOOR, FLOOR_AUTUMN, FLOOR_WINTER = 0xF2A62197, 0xFC434999, 0x9D655651
 # 게임이 겨울 장면에 따로 가진 그림
 S04, S05A, S06, S09 = 0x0F15B78C, 0x459E8DC9, 0x82AAFB4A, 0x300AE0E7
 STAIRS_SNOW, S07, EAVES_SNOW, TREE3_SNOW = 0xD54B15AD, 0xBC759D29, 0xF6403F08, 0x5AB83319
+
+# 북평의 성벽과 옮긴 건물들. 본체에 북방 장면 자료의 고칠 자리가 { 장면 순번, 자리, 원래 값, 새 값 } 으로 적혀 있다.
+BEIPING, BEIPING_SCENES, BEIPING_EDITS, BEIPING_EDIT_COUNT = 2, 0x3A530, 0x3ED90, 424
 
 # 받은 묶음의 model_tail 안에 있는 북방 그림 일곱 장(04 05 05a 06 09 나무03 나무04)의 자리. 게임 원본과 열쇠가 같다.
 NORTH_PICTURES = (0x1CE1490, 0x1E36A70, 0x1F8C050, 0x20E1630, 0x2236C10, 0x238C1F0, 0x24E17D0)
@@ -382,6 +386,19 @@ class Append:
         self.changed.append(bytes(record))
 
 
+def beiping_scenes(files: Path, game, numbers: dict[int, int]) -> dict[int, bytes]:
+    """게임의 북방 장면 자료 열쇠 -> 북평에 맞게 고친 내용"""
+    image = pack.body_image(files)
+    keys = [numbers[u32(image, BEIPING_SCENES + 16 * i)] for i in range(5)]
+    out = {key: bytearray(game.load(key)) for key in keys}
+    for i in range(BEIPING_EDIT_COUNT):
+        scene, at, old, new = struct.unpack_from("<B3x3I", image, BEIPING_EDITS + 16 * i)
+        if u32(out[keys[scene]], at) != old:
+            raise ValueError(f"북방 장면 {scene} 의 {at:#x} 이 받은 것이 만들어진 원본과 다름")
+        struct.pack_into("<I", out[keys[scene]], at, new)
+    return {key: bytes(data) for key, data in out.items()}
+
+
 def picture_source(files: Path, tail: bytes):
     """그림 이름(묶음 이름 + 순번) -> 내용"""
     sizes = {name: size for name, _, size, _ in pack.PICTURES}
@@ -400,10 +417,10 @@ def picture_source(files: Path, tail: bytes):
 
 def build(files: Path, folder: Path, out: Path):
     tail, added, _, _, full = pack.source(files, folder)
-    game = pack.Game(folder, b"", [])
+    game = pack.Game(folder, {}, [])
     numbers = game.scenes()
     regions = {}
-    for key, data in pack.scenes(files, tail):
+    for key, data in pack.scenes(files, added):
         regions.setdefault(key >> 8, {})[key & 0xFF] = data
     regions[0] = {kind: game.load(numbers[u32(data, 20)]) for kind, data in regions[1].items()}
 
@@ -416,7 +433,19 @@ def build(files: Path, folder: Path, out: Path):
             append.put(written[name], game.load(like)[:G1T_HEAD] + read(name), like)
         return written[name]
 
-    catalog, contents = Catalog(game.load(CATALOG)), game.load(SHU_PACKAGE)
+    catalog = Catalog(game.load(CATALOG))
+
+    def add_stage(city: int, like: tuple[int, int, int], renamed: dict[int, int]):
+        """like: 본뜰 무대의 이름, 꾸러미, 무대 본체 물체. renamed: 게임의 장면 자료 열쇠 -> 도시 것"""
+        stage, original, body = like
+        contents, package = game.load(original), name_key(f"package{city}")
+        # 꾸러미의 기록 번호는 무대마다 다르다. 겹치면 도시를 옮길 때 서로 뒤바뀔 수 있다.
+        objects = {number: name_key(f"object{city}/{number:08X}") for _, _, number, _ in scene_records(contents)}
+        append.put(package, swap_words(contents, renamed | objects), original)
+        catalog.add(0, 3, {stage: name_key(f"stage{city}"), original: package, body: objects[body]},
+                    f"city{city:03d}_bigcity")
+        print(f"도시 {city}: 무대 0x{name_key(f'stage{city}'):08X}, 꾸러미 0x{package:08X}")
+
     for city, (region, changes) in CITIES.items():
         keys = {kind: name_key(f"scene{city}/{kind}") for kind in regions[region]}
         renamed = {numbers[u32(data, 20)]: keys[kind] for kind, data in regions[region].items()}
@@ -428,14 +457,13 @@ def build(files: Path, folder: Path, out: Path):
                 pictures = {key: picture(name, key) for key, name in changes[kind].items()}
                 data = lists.recolor(data, regions[region][BASE], f"{city}/{kind}", pictures)
             append.put(keys[kind], swap_words(data, renamed), like)
+        add_stage(city, (SHU_STAGE, SHU_PACKAGE, SHU_OBJECT), renamed)
 
-        package = name_key(f"package{city}")
-        # 꾸러미의 기록 번호는 무대마다 다르다. 겹치면 도시를 옮길 때 서로 뒤바뀔 수 있다.
-        objects = {number: name_key(f"object{city}/{number:08X}") for _, _, number, _ in scene_records(contents)}
-        append.put(package, swap_words(contents, renamed | objects), SHU_PACKAGE)
-        catalog.add(0, 3, {SHU_STAGE: name_key(f"stage{city}"), SHU_PACKAGE: package, SHU_OBJECT: objects[SHU_OBJECT]},
-                    f"city{city:03d}_bigcity")
-        print(f"도시 {city}: 무대 0x{name_key(f'stage{city}'):08X}, 꾸러미 0x{package:08X}")
+    beiping = beiping_scenes(files, game, numbers)
+    renamed = {key: name_key(f"scene{BEIPING}/{key:08X}") for key in beiping}
+    for key, data in beiping.items():
+        append.put(renamed[key], swap_words(data, renamed), key)
+    add_stage(BEIPING, (NORTH_STAGE, NORTH_PACKAGE, NORTH_OBJECT), renamed)
 
     def sky(name: str) -> int:
         return numbers[game_hash(f"Envs_{name}.motor.kidsscndb.name")]
@@ -453,7 +481,8 @@ def build(files: Path, folder: Path, out: Path):
     append.replace(CATALOG, catalog.build())
 
     # 지역 궁성의 모델과 재질. 장면이 가리키는 것만 받은 묶음에서 옮긴다.
-    needed = {u32(data, i) for scenes in regions.values() for data in scenes.values() for i in range(len(data) - 3)}
+    used = [data for scenes in (*regions.values(), beiping) for data in scenes.values()]
+    needed = {u32(data, i) for data in used for i in range(len(data) - 3)}
     for record in added:
         key = u32(record, 0x24)
         if key in needed:

@@ -37,6 +37,7 @@ BIG, SMALL = 0x1555550, 0x155550  # BC7 4096, 1024 그림과 모든 축소 단�
 G1T_HEAD = 56
 G1T_KIND, SCENE_KIND = 0xAFBEC60C, 0x20A6A0BB
 MODEL_PACK, MODEL_SIZE = "0x0eb7920a.fdata", 12610726
+BEIPING_PACK, BEIPING_SIZE = "0x500979c7.fdata", 8778980
 ENTRY = struct.Struct("<8IQ16s16s")
 FULL, TILES, COPIES, SAME = range(4)
 
@@ -54,13 +55,14 @@ PICTURES = [
     ("winter_pics", 10, [SMALL] * 11, range(11)),
 ]
 
-# 궁성을 쓰는 등록 자료: 지역 -> (본체 안 위치, 크기, 고칠 자리, 넣을 해시, 그 해시가 있어야 할 모델 꾸러미 위치)
+# 셋째 판의 본체 안 위치. 판이 바뀌면 함께 바뀐다.
+# 궁성을 쓰는 등록 자료: 지역 -> (위치, 크기, 고칠 자리 -> 넣을 모델 열쇠). 첫째는 민가, 둘째는 성벽과 성문 누각이다.
 PALACE = {
-    1: (0x83790, 0x1B158, 0x94B4, 0x3F899B5E, 0x458B3A0),
-    2: (0xBB570, 0x1BF34, 0x94C4, 0xB2EEFD91, 0x6830AB0),
-    3: (0x9E980, 0x1CB44, 0x94C4, 0x03F9FEE2, 0x6F7DE90),
+    1: (0x85590, 0x1B158, {0x94B4: 0x3F899B5E, 0xD448: 0xDAACFE3E}),
+    2: (0xBD370, 0x1BF34, {0x94C4: 0xB2EEFD91, 0xD458: 0x473F0012}),
+    3: (0xA0780, 0x1CB44, {0x94C4: 0x03F9FEE2, 0xD458: 0xFD6EE861}),
 }
-SCENE_TABLE, SCENE_ROWS, IMAGE_BASE = 0xD74E0, 28, 0x10000000
+SCENE_TABLE, SCENE_ROWS, IMAGE_BASE = 0xD92E0, 28, 0x10000000
 
 pool = ThreadPoolExecutor(8)
 
@@ -86,8 +88,9 @@ def records(data, at):
 class Game:
     """게임 자료. 모드가 더할 모델 꾸러미와 색인까지 얹은 모습으로 읽는다."""
 
-    def __init__(self, folder: Path, tail: bytes, changes: list[bytes]):
-        self.folder, self.tail = folder / "0002", tail
+    def __init__(self, folder: Path, tails: dict[str, tuple[int, bytes]], changes: list[bytes]):
+        """tails: 꾸러미 이름 -> (원래 크기, 그 뒤에 붙일 내용)"""
+        self.folder, self.tails = folder / "0002", tails
         rdx = (self.folder / "root.rdx").read_bytes()
         self.packs = {struct.unpack_from("<H", rdx, i)[0]: f"0x{u32(rdx, i + 4):08x}.fdata"
                       for i in range(0, len(rdx) - 7, 8)}
@@ -104,8 +107,9 @@ class Game:
         return pack, u32(record, len(record) - 11), unpacked
 
     def slice(self, pack, at, size):
-        if pack == MODEL_PACK and at >= MODEL_SIZE:
-            return self.tail[at - MODEL_SIZE:at - MODEL_SIZE + size]
+        start, tail = self.tails.get(pack, (0, b""))
+        if tail and at >= start:
+            return tail[at - start:at - start + size]
         with (self.folder / pack).open("rb") as file:
             file.seek(at)
             return file.read(size)
@@ -186,20 +190,22 @@ def body_image(files: Path) -> bytes:
     return bytes(image)
 
 
-def scenes(files: Path, tail: bytes):
+def scenes(files: Path, added: list[bytes]):
     """도시가 있는 세 지역(북방·중원·강남)의 장면 자료. 원래 본체가 바꾸지 않는 종류 6은 뺀다."""
-    image = body_image(files)
+    image, models = body_image(files), {u32(record, 0x24) for record in added}
     for i in range(SCENE_ROWS):
         region, kind, pointer, size = struct.unpack_from("<iiQI", image, SCENE_TABLE + 24 * i)
         if region not in PALACE or kind == 6:
             continue
         data = image[pointer - IMAGE_BASE:pointer - IMAGE_BASE + size]
         if kind == 0:
-            at, size, patch, value, model = PALACE[region]
-            if u32(tail, model - MODEL_SIZE + 0x24) != value:
-                raise ValueError(f"지역 {region}: 모델 꾸러미에 {value:08X} 이 없음")
-            data = image[at:at + size]
-            data = data[:patch] + struct.pack("<I", value) + data[patch + 4:]
+            at, size, patches = PALACE[region]
+            data = bytearray(image[at:at + size])
+            for patch, model in patches.items():
+                if model not in models:
+                    raise ValueError(f"지역 {region}: 받은 색인에 {model:08X} 이 없음")
+                struct.pack_into("<I", data, patch, model)
+            data = bytes(data)
         if data[:8] != b"_DOK0000":
             raise ValueError(f"장면 자료가 아님: {region}, {kind}")
         yield region << 8 | kind, data
@@ -360,7 +366,8 @@ def legacy_lz4(data: bytes) -> bytes:
 def source(files: Path, folder: Path):
     tail = (files / "model_tail.bin").read_bytes()
     added, before, after = index_changes((files / "index_add.bin").read_bytes())
-    return tail, added, before, after, Game(folder, tail, added + after)
+    tails = {MODEL_PACK: (MODEL_SIZE, tail), BEIPING_PACK: (BEIPING_SIZE, (files / "beiping_tail.bin").read_bytes())}
+    return tail, added, before, after, Game(folder, tails, added + after)
 
 
 def build(files: Path, folder: Path, out: Path):
@@ -377,7 +384,7 @@ def build(files: Path, folder: Path, out: Path):
     (out / "root.overrides").write_bytes(join_records(after))
 
     numbers = game.scenes()
-    write_pack(out / "scenes.pack", scene_items(list(scenes(files, tail)), game, numbers,
+    write_pack(out / "scenes.pack", scene_items(list(scenes(files, added)), game, numbers,
                                                 lambda key, data: [u32(data, 20)]))
     write_pack(out / "environments.pack", scene_items(list(environments(files)), game, numbers,
                                                       lambda key, data: {key, u32(data, 20)}))
@@ -430,7 +437,7 @@ def verify(files: Path, folder: Path, out: Path):
             raise SystemExit(f"{name} 이 다릅니다.")
     print(f"모델 꾸러미 {len(tail)}바이트, 새 기록 {len(added)}개, 바꿀 기록 {len(after)}개: 같음")
 
-    for name, wanted in (("scenes.pack", scenes(files, tail)), ("environments.pack", environments(files)),
+    for name, wanted in (("scenes.pack", scenes(files, added)), ("environments.pack", environments(files)),
                          ("pictures.pack", pictures(files))):
         table, result = read_pack(out / name, game)
         if result != list(wanted):

@@ -1,6 +1,6 @@
-// 대도시 지역 풍경: 여덟 도시를 저마다의 전용 무대로 열고, 하늘과 빛은 그 도시가 있는 지역 것을 쓴다.
+// 대도시 지역 풍경: 여덟 도시와 북평을 저마다의 전용 무대로 열고, 하늘과 빛은 그 도시가 있는 지역 것을 쓴다.
 // 무대 자료는 tools/pack_bigcity_stage.py 가 만들어 게임의 무대 목록에 더한다. 대상 도시를 익주 무대 번호로 열어 카메라·빛·
-// 건물 자리를 익주 것으로 쓰고, 싣는 자료의 이름만 도시 것으로 바꾼다. 새 번호를 주면 번호마다 따로 있는 표를 모두 고쳐야 한다.
+// 건물 자리를 익주 것으로 쓰고, 싣는 자료의 이름만 도시 것으로 바꾼다. 북평은 본래의 북방 무대 번호 그대로다. 새 번호를 주면 번호마다 따로 있는 표를 모두 고쳐야 한다.
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -24,8 +24,8 @@
 namespace {
 using namespace s8::pungun::cities;
 
-constexpr std::uint16_t FIRST_CITY_STAGE = 101, SHU_STAGE = 104, LAST_CITY_STAGE = 105;
-constexpr std::uint32_t SHU_NAME = 0xA0B6F0F3;
+constexpr std::uint16_t NORTH_STAGE = 101, SHU_STAGE = 104, LAST_CITY_STAGE = 105;
+constexpr std::uint32_t NORTH_NAME = 0x36C5D692, SHU_NAME = 0xA0B6F0F3;
 
 // 게임의 무대 표(세계 +0x584260)에 있는 기록의 모양. 싣는 쪽은 +0xC 의 이름만 읽는다.
 struct StageRecord {
@@ -39,8 +39,10 @@ struct City {
     std::uint16_t number;
     StageRecord record;
     Region region;
+    std::uint16_t stage = SHU_STAGE;
 };
 constexpr std::array cities{
+    City{2, {{}, 0x98E27718}, north, NORTH_STAGE},  // 북평
     City{5, {{}, 0x0686E2BB}, north},       // 업
     City{11, {{}, 0xBB05C655}, central},    // 하비
     City{15, {{}, 0xBC68024C}, central},    // 허창
@@ -52,7 +54,8 @@ constexpr std::array cities{
 };
 // 대상이 아닌 익주 무대의 도시들이 쓰는 무대. 계단 그림만 다르다.
 constexpr StageRecord SHU_RECORD{{}, 0xF1178AC4};
-constexpr std::uint32_t LAST_PACKAGE = 0x43EFCDE8;  // 위 무대의 꾸러미. 자료가 게임에 들어 있는지 볼 때 쓴다
+constexpr StageRecord NORTH_RECORD{{}, NORTH_NAME};
+constexpr std::uint32_t LAST_PACKAGE = 0x0BBABB35;  // 북평의 꾸러미. 자료가 게임에 들어 있는지 볼 때 쓴다
 
 // 하늘·빛 자료의 이름. 지역과 계절(봄 여름 가을 겨울) 순서이며 마지막 줄은 게임이 고른 익주 것이다.
 constexpr std::array<std::array<std::uint32_t, 4>, 4> skies{{
@@ -71,9 +74,12 @@ void write_log(const std::string& line) {
 // 주인공이 있는 도시의 무대. 대상 도시가 아니면 비어 있다.
 std::atomic<const City*> current;
 
-const StageRecord& wanted_record() {
+// 전용 무대가 있는 두 번호(북방 101, 익주 104)에서 실어야 할 무대.
+const StageRecord& wanted_record(std::uint16_t stage) {
     const City* city = current;
-    return city ? city->record : SHU_RECORD;
+    if (city && city->stage == stage)
+        return city->record;
+    return stage == NORTH_STAGE ? NORTH_RECORD : SHU_RECORD;
 }
 
 // 외출은 떠날 때와 닿을 때의 무대 번호가 같으면 무대를 다시 열지 않는다. 그 번호는 서로 견주는 데만 쓰이므로,
@@ -98,7 +104,7 @@ void choose_stage(Registers& regs) {
 
     const auto game = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     const auto stack = reinterpret_cast<const std::uintptr_t*>(&regs + 1);
-    regs.rax = is_travel(stack[5] - game) ? TRAVEL_MARK + number : SHU_STAGE;
+    regs.rax = is_travel(stack[5] - game) ? TRAVEL_MARK + number : city->stage;
 }
 
 // 게임은 실은 무대를 여러 개 띄워 둔다. +0x10 은 자물쇠, +0x50~+0x58 은 실은 무대의 목록이다.
@@ -111,9 +117,9 @@ struct LoadedStage {
 };
 static_assert(sizeof(LoadedStage) == 12);
 
-// 도시 장면은 모두 익주 장면을 본떠 물체 번호가 같다. 둘이 함께 실리면 게임이 번호가 겹친다며 멈춘다.
+// 같은 무대를 본뜬 도시 장면은 물체 번호가 같다. 둘이 함께 실리면 게임이 번호가 겹친다며 멈춘다.
 // 내리기와 싣기는 같은 줄에서 차례로 처리되므로, 싣기 전에 나머지를 내리라고 해 두면 된다.
-void unload_others(std::uint32_t wanted) {
+void unload_others(std::uint16_t number, std::uint32_t wanted) {
     const auto game = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     const auto manager = *reinterpret_cast<const std::uintptr_t*>(game + STAGE_MANAGER);
     if (!manager)
@@ -126,6 +132,7 @@ void unload_others(std::uint32_t wanted) {
                                           *reinterpret_cast<const LoadedStage* const*>(manager + 0x58));
     for (const auto& stage : loaded) {
         const bool ours = stage.name == SHU_NAME || stage.name == SHU_RECORD.name ||
+            (stage.name == NORTH_NAME && number == NORTH_STAGE) ||
             std::ranges::any_of(cities, [&](const City& city) { return city.record.name == stage.name; });
         if (ours && stage.name != wanted)
             unload(manager, stage.name, 0);
@@ -136,16 +143,18 @@ void unload_others(std::uint32_t wanted) {
 // 1808630 이 무대를 싣기 직전. rdi = 무대 번호, rdx = 무대 표의 기록.
 void find_record(Registers& regs) {
     const auto number = static_cast<std::uint16_t>(regs.rdi);
-    if (number < FIRST_CITY_STAGE || number > LAST_CITY_STAGE)
+    if (number < NORTH_STAGE || number > LAST_CITY_STAGE)
         return;
 
     // 다른 지역의 무대는 대상 도시와 같은 하늘 자료를 쓰므로 그때도 우리 무대를 먼저 내린다.
-    if (number != SHU_STAGE) {
-        unload_others(0);
+    if (number != SHU_STAGE && number != NORTH_STAGE) {
+        unload_others(number, 0);
         return;
     }
-    unload_others(wanted_record().name);
-    regs.rdx = reinterpret_cast<std::uintptr_t>(&wanted_record());
+    const StageRecord& wanted = wanted_record(number);
+    unload_others(number, wanted.name);
+    if (wanted.name != NORTH_NAME)  // 원래 북방 무대는 게임의 기록 그대로 싣는다
+        regs.rdx = reinterpret_cast<std::uintptr_t>(&wanted);
 }
 
 // 16AD7C0 의 끝. rdi = 무대 번호, rax = 그 무대와 계절의 하늘 자료 이름. 도시가 있는 지역의 같은 계절 것으로 바꾼다.
@@ -160,11 +169,12 @@ void choose_sky(Registers& regs) {
         regs.rax = skies[city->region][season - skies[shu].begin()];
 }
 
-// 1BDAFF0 은 이미 실은 무대의 번호와 계절이 같으면 다시 싣지 않는다. 대상 도시와 익주 도시는 번호가 같으므로 이름도 견준다.
+// 1BDAFF0 은 이미 실은 무대의 번호와 계절이 같으면 다시 싣지 않는다. 대상 도시는 익주나 북방의 다른 도시와 번호가 같으므로 이름도 견준다.
 // rbx = 실은 무대(+0x30 번호, +0x34 이름, +0x38 계절), rsi = 바라는 번호, rax = 바라는 계절.
 void compare_stage(Registers& regs) {
     const auto loaded_name = *reinterpret_cast<const std::uint32_t*>(regs.rbx + 0x34);
-    if (static_cast<std::uint16_t>(regs.rsi) == SHU_STAGE && loaded_name != wanted_record().name)
+    const auto stage = static_cast<std::uint16_t>(regs.rsi);
+    if ((stage == NORTH_STAGE || stage == SHU_STAGE) && loaded_name != wanted_record(stage).name)
         regs.rax = *reinterpret_cast<const std::uint32_t*>(regs.rbx + 0x38) + 1u;  // 계절이 다른 것으로 보이게 한다
 }
 
@@ -245,7 +255,7 @@ DWORD WINAPI install(void*) {
         }
     }
 
-    write_log("여덟 도시의 무대와 하늘을 켰습니다.");
+    write_log("여덟 도시와 북평의 무대와 하늘을 켰습니다.");
     return 0;
 }
 } // namespace
