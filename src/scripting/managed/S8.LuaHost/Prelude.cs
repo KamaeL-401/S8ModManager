@@ -113,7 +113,11 @@ internal static class Prelude
             if tactic_environment ~= nil and type(tactic_environment) ~= "function" then error("tactic_environment: 함수가 필요합니다.", 2) end
             local tactic_area = spec.tactic_area
             if tactic_area ~= nil and type(tactic_area) ~= "function" then error("tactic_area: 함수가 필요합니다.", 2) end
-            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income, stat, scheme, inspection_cost, tactic_receive, tactic_uses, tactic_environment, tactic_area))
+            for _, phase in ipairs({ "mod_p_wind_night", "mod_p_wind_dawn" }) do
+              local fn = spec[phase]
+              if fn ~= nil and type(fn) ~= "function" then error(phase .. ": 함수가 필요합니다.", 2) end
+            end
+            check(raw.effect_define(spec.id, name, spec.description, handlers[1], handlers[2], handlers[3], monthly, income, stat, scheme, inspection_cost, tactic_receive, tactic_uses, tactic_environment, tactic_area, spec.mod_p_wind_night, spec.mod_p_wind_dawn))
           end
         end
         log = wrap(raw.log)

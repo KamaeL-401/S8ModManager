@@ -147,7 +147,10 @@ namespace s8::scripting {
     OutingBlockQuery,
     CityHoldElapsed,
     // 63 and 64 are taken by the next version.
-    OfficerDetailsClicked = 65 // a button on the mod's officer dialog tab: owner = button slot, value = officer
+    OfficerDetailsClicked = 65, // a button on the mod's officer dialog tab: owner = button slot, value = officer
+    CanvasNumberAccepted = 66,
+    OfficerOverlayRequested = 67,
+    OfficerOverlayClicked = 68
   };
   enum class Operation : int {
     ShowDialog,
@@ -470,7 +473,9 @@ namespace s8::scripting {
     // data = UTF-16 label. A press raises OfficerDetailsClicked, then the tab is asked for its contents again.
     SetOfficerDetailsButton = 176,
     // The relation tab's spouse pages: argument 1 on, 0 off, target = the pager's text palette.
-    SetSpousePages
+    SetSpousePages,
+    DrawOfficerDetails = 178,
+    RegisterOfficerOverlay = 179
   };
 
   // SetEffectShare / ReadEffectShare: trait effects shared across SDK copies (every

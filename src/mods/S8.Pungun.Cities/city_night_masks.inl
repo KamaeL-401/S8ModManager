@@ -81,6 +81,23 @@ constexpr Pane panes[] = {
     {1,16,635,52,640,5,1,8},{1,555,699,585,705,4,2,6},
     {1,534,736,562,742,4,2,6},{1,584,584,600,589,3,1,2},
     {1,605,586,623,591,3,2,3},{1,698,740,730,746,5,2,5},
+    // Luoyang palace sheet (big city scenery mod). The hall, its annexes and the gatehouse keep the central
+    // UVs; the lattice doors, screens and the paper under the eaves are on the facades added below them.
+    {27,98,36,131,42,5,2,2},{27,157,40,191,46,5,2,2},{27,102,24,190,26,14,1,4},{27,234,87,274,91,6,1,3},
+    {27,222,5,226.5f,9.5f,1,1,.3f},{27,229.8f,5.4f,234,10.1f,1,1,.4f},
+    {27,237,6,240.8f,10.7f,1,1,.3f},{27,244,6.5f,247.8f,11.2f,1,1,.3f},
+    {27,531,184,535.8f,188.6f,1,1,.3f},{27,539,184.5f,542.8f,189.1f,1,1,.3f},
+    {27,546,185,549.7f,189.6f,1,1,.3f},{27,553,185.5f,556.8f,190.1f,1,1,.3f},
+    {27,20,127,26,132,3,1},{27,35.5f,128,43,133,3,1},
+    {27,49.5f,477,64.5f,488,1,1},{27,68,477,87,488,1,1},{27,90,477,104,488,1,1},{27,128,477,143,488,1,1},
+    {27,168,477,183,488,1,1},{27,5,527.5f,17,541,1,1},{27,25.5f,527.5f,38,541,1,1},
+    {27,47.5f,527.5f,60,541,1,1},{27,67,527.5f,80,541,1,1},{27,88,527.5f,101,541,1,1},
+    {27,110,527.5f,123,541,1,1},{27,128.5f,527.5f,142,541,1,1},{27,149.5f,527.5f,163,541,1,1},
+    {27,171.5f,527.5f,184.5f,541,1,1},{27,50,580,68,586,1,1},{27,70.5f,580,88.5f,586,1,1},
+    {27,91,580,109,586,1,1},{27,112,580,129,586,1,1},{27,131.5f,580,150,586,1,1},
+    {27,152.5f,580,170.5f,586,1,1},{27,173,580,191.5f,586,1,1},{27,300,360,317.5f,366,1,1},
+    {27,320,360,338,366,1,1},{27,340.5f,360,358.5f,366,1,1},{27,361,360,379,366,1,1},{27,382,360,399,366,1,1},
+    {27,402,360,420,366,1,1},{27,422.5f,360,440,366,1,1},{27,443,360,461,366,1,1},
     // Jiangnan shops, canal houses, palace and residential wall modules.
     // Open bays between the hinged shutters on the canal house. The two floors
     // have different spacing. The tavern below has both open bays and carved screens.
@@ -276,7 +293,7 @@ std::vector<Pixel> mask_pixels(int atlas, UINT w, UINT h) {
                            (atlas == 23 || atlas == 25) ? 19 : atlas;
         // Window paper transmits less light than the street lamps. The pierced
         // palace screens need more headroom because much of each panel is timber.
-        const float strength=(facade==19 || facade==8 || facade==1) ? .32f :
+        const float strength=(facade==19 || facade==8 || facade==1 || facade==27) ? .32f :
                              (facade==2 || facade==17 || facade==18 ||
                               facade==20 || facade==21) ? .22f : .40f;
         for (const auto& p : panes) {
@@ -291,7 +308,8 @@ std::vector<Pixel> mask_pixels(int atlas, UINT w, UINT h) {
                 p.left==312 || (p.top==78 && p.left>=597));
             // Green / red identifies the material while both channels filter with coverage.
             const auto* stencil=window_stencil(facade,p);
-            const float style=(stencil || facade==2) ? .125f : p.paleShutter ? .85f : facade==0 ? (paper?.6f:.25f) : facade==1 ? .85f :
+            const float style=(stencil || facade==2) ? .125f : p.paleShutter ? .85f : facade==0 ? (paper?.6f:.25f)
+                : (facade==1 || facade==27) ? .85f :
                               (facade==3 || facade==22) ? .6f : 1.f;
             for (int y=int((p.top+std::min(0.f,p.slopeY))*scale);y<int(std::ceil((p.bottom+std::max(0.f,p.slopeY))*scale));++y)
                 for (int x=int(p.left*scale);x<int(p.right*scale);++x) {
@@ -313,7 +331,7 @@ std::vector<Pixel> mask_pixels(int atlas, UINT w, UINT h) {
 }
 ComPtr<ID3D11ShaderResourceView> make_mask(ID3D11Device* dev, int atlas) {
     // The northern and central compounds occupy a small part of a 4096px composite.
-    UINT w=lantern_atlas(atlas)?256:(atlas==0 || atlas==1 || atlas==13 || atlas==24)?1536:768;
+    UINT w=lantern_atlas(atlas)?256:(atlas==0 || atlas==1 || atlas==13 || atlas==24 || atlas==27)?1536:768;
     UINT h=lantern_atlas(atlas)?128:w;
     D3D11_TEXTURE2D_DESC d{};
     d.Width=w; d.Height=h; d.Format=DXGI_FORMAT_R8G8B8A8_UNORM;

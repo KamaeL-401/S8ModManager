@@ -77,6 +77,7 @@ public sealed partial class TitleMod
         ProbeSchemeBattle($"새벽: 주점 손님 {string.Join(", ", guests)}");
         dawnTavernEvent?.Refresh();
         World.Notify("평정을 마치니 어느덧 동이 터 옵니다.");
+        (AppDomain.CurrentDomain.GetData(WindCodes.DawnSignal) as System.Action)?.Invoke();
     }
 
     private sealed class DawnTavernEvent(TitleMod mod) : ChronicleScript(DawnTavernId, DawnTavernSlot)

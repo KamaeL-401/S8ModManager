@@ -69,9 +69,29 @@ public static unsafe class ForceDetailsTab
     }
 }
 
+public enum OfficerInfoTab { Basic, Skills, Reputation, Family, Relations, Biography }
+
+public enum TextPlace
+{
+    TopLeft = 1, Top = 2, TopRight = 4, Left = 8, Center = 0x10, Right = 0x20, BottomLeft = 0x40, Bottom = 0x80,
+    BottomRight = 0x100
+}
+
 public static unsafe class OfficerDetailsTab
 {
-    public const int ButtonSlots = 4;
+    // Owner is the registration id. Value carries the officer in the low word and the action in the high word.
+    public static int RegisterOverlay(OfficerInfoTab tab)
+    {
+        int id = Native.NewUiId();
+        Native.Call(Operation.RegisterOfficerOverlay, (ulong)id, (int)tab + 1);
+        return id;
+    }
+
+    public static void UnregisterOverlay(int id) => Native.Call(Operation.RegisterOfficerOverlay, (ulong)id);
+    public static ushort OverlayOfficer(int value) => unchecked((ushort)value);
+    public static int OverlayAction(int value) => value >>> 16;
+
+    public const int ButtonSlots = 12;
     public const int ButtonHeight = 48;
     public const int MinimumButtonWidth = 60;
 
@@ -84,7 +104,7 @@ public static unsafe class OfficerDetailsTab
 
     public static void Unregister() => Native.Call(Operation.RegisterOfficerDetailsTab);
 
-    // One row under 지휘 on the basic tab, in the 지휘 row's font. Answer
+    // One row per mod under 지휘 on the basic tab, in the 지휘 row's font; two mods at most. Answer
     // ScriptEvent.OfficerBasicRowRequested (value = officer ID) with SetBasicRow.
     public static void RegisterBasicRow(string label)
     {
@@ -123,6 +143,11 @@ public static unsafe class OfficerDetailsTab
     // as it was when the slot was first shown in the open dialog.
     public static void ShowButton(int slot, string label, int x, int y, int width = 180, bool enabled = true)
     {
+        if (groupHidden)
+            return;
+
+        x += groupX;
+        y += groupY;
         ArgumentOutOfRangeException.ThrowIfLessThan(width, MinimumButtonWidth);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(width, 1920);
         ArgumentOutOfRangeException.ThrowIfNegative(x);
@@ -150,6 +175,103 @@ public static unsafe class OfficerDetailsTab
         ArgumentOutOfRangeException.ThrowIfNegative(palette);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(palette, 255);
         Native.Call(Operation.SetSpousePages, (ulong)palette, enabled ? 1 : 0);
+    }
+
+    // Free layout. Call these while answering OfficerDetailsRequested; what was drawn before is gone by then, and
+    // sections and badges that are not shown again stay hidden. Coordinates are on the 1920x1080 screen. Section
+    // backgrounds lie at the bottom, then pictures, then texts; within each, a later call lies on top.
+    // An action (ButtonSlots to 255) makes the place clickable: OfficerDetailsClicked comes with it as owner,
+    // then the tab is asked for its contents again.
+
+    // The game's section background, with its heading band when there is a heading. At most 24.
+    public static void ShowPanel(int x, int y, int width, int height, string heading = "")
+    {
+        const int band = 40;
+        if (heading.Length == 0)
+        {
+            Draw(DrawingLayer.Background, x, y, width, height);
+            return;
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(height, band);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(width, 60);
+        Draw(DrawingLayer.Background, x, y + band, width, height - band);
+        Draw(DrawingLayer.Band, x, y, width, band);
+        ShowText(heading, x + 44, y, width - 60, band, 28, 0, TextPlace.Left);
+    }
+
+    // A G1T picture stretched to the given size; at most 48. False when the game could not load it.
+    public static bool ShowImage(ReadOnlySpan<byte> image, int x, int y, int width, int height, int action = -1) =>
+        Draw(DrawingLayer.Picture, x, y, width, height, action, payload: image);
+
+    // One of the game's own pictures by its number, stretched to the given size. Counts with ShowImage.
+    public static bool ShowSprite(int sprite, int x, int y, int width, int height, int action = -1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(sprite, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(sprite, 0xE70);
+        return Draw(DrawingLayer.Picture, x, y, width, height, action,
+            payload: MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in sprite)));
+    }
+
+    // The palette is the game's text colour number (0 white, 1 the sections' text). At most 64 texts.
+    public static void ShowText(string text, int x, int y, int width, int height, int font = 26, int palette = 1,
+        TextPlace place = TextPlace.TopLeft, int action = -1) =>
+        Draw(DrawingLayer.Text, x, y, width, height, action, font, palette, place,
+            MemoryMarshal.AsBytes((text + '\0').AsSpan()));
+
+    // Only the clickable place. Over other areas, the one added last takes the click.
+    public static void ShowHitArea(int x, int y, int width, int height, int action) =>
+        Draw(DrawingLayer.Area, x, y, width, height, action);
+
+    // Until the result is disposed, everything placed by coordinates (ShowPanel, ShowImage, ShowText, ShowHitArea,
+    // ShowButton with a position) counts from x, y. Groups nest, and a hidden group draws nothing. The layers stay
+    // as they are: a group does not bring its background above another group's texts.
+    public static DrawingGroup Group(int x, int y, bool visible = true)
+    {
+        var outer = new DrawingGroup(groupX, groupY, groupHidden);
+        (groupX, groupY, groupHidden) = (groupX + x, groupY + y, groupHidden || !visible);
+        return outer;
+    }
+
+    public readonly struct DrawingGroup : IDisposable
+    {
+        private readonly int x, y;
+        private readonly bool hidden;
+
+        internal DrawingGroup(int x, int y, bool hidden) => (this.x, this.y, this.hidden) = (x, y, hidden);
+
+        public void Dispose() => (groupX, groupY, groupHidden) = (x, y, hidden);
+    }
+
+    [ThreadStatic] private static int groupX, groupY;
+    [ThreadStatic] private static bool groupHidden;
+
+    private enum DrawingLayer : ulong { Background, Band, Picture, Text, Area }
+
+    private static bool Draw(DrawingLayer layer, int x, int y, int width, int height, int action = -1, int font = 0,
+        int palette = 0, TextPlace place = 0, ReadOnlySpan<byte> payload = default)
+    {
+        const int full = 2;
+        if (action != -1)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(action);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(action, 255);
+        }
+
+        if (groupHidden)
+            return true;
+
+        ReadOnlySpan<int> head = [x + groupX, y + groupY, width, height, action, font, palette, (int)place];
+        int size = head.Length * sizeof(int);
+        var request = new byte[checked(size + payload.Length)];
+        MemoryMarshal.AsBytes(head).CopyTo(request);
+        payload.CopyTo(request.AsSpan(size));
+        long result;
+        fixed (byte* data = request)
+            result = Native.Call(Operation.DrawOfficerDetails, (ulong)layer, data: data, bytes: (uint)request.Length);
+        if (result == full)
+            throw new InvalidOperationException($"The officer tab holds no more of this kind: {layer}.");
+        return result == 0;
     }
 
     public static int ShowBadge(int slot, string description, ReadOnlySpan<byte> image)

@@ -4,6 +4,7 @@ namespace S8.Titles;
 internal static class WindCodes
 {
     // 같은 실행 환경의 루아 모드가 이 이름으로 조회 함수를 찾는다: (항목, 번호 1, 번호 2, 새로 읽어도 되는가) → 값.
+    internal const string DawnSignal = "s8.pungun.dawn.v1";
     internal const string Service = "s8.pungun.facts.v1";
 
     internal const int UniqueLine = 200;

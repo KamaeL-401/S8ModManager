@@ -1,3 +1,5 @@
+#include <bit>
+#include "officer_drawing_areas.h"
 #include "native_ui.h"
 #include "../../third_party/meshoptimizer/meshoptimizer.h"
 #include "../platform/windows/process_memory.h"

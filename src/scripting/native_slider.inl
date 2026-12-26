@@ -2,6 +2,11 @@
 // layouts so it matches the original screens. Shared by the sortie private troop row and
 // mod canvases.
 
+void destroy_slider_widget(void *part) {
+  const auto *methods = native_field<std::uintptr_t *>(part, 0);
+  reinterpret_cast<void (*)(void *, unsigned)>(methods[0])(part, 1);
+}
+
 // Allocates a widget from the game's UI heap and runs the base widget constructor.
 void *allocate_widget(std::size_t size) {
   auto *manager = reinterpret_cast<void *(*)()>(native_ui_module + 0x14ED0)();
@@ -19,8 +24,10 @@ void *allocate_widget(std::size_t size) {
 // Hangs an initialised widget under the scene. Widgets attached later draw on top.
 void *attach_widget(void *scene, void *part, int x, int y) {
   void *node = native_field<void *>(part, 0xA0);
-  if (!node)
+  if (!node) {
+    destroy_slider_widget(part);
     return nullptr;
+  }
   reinterpret_cast<void (*)(void *, void *, bool)>(native_ui_module + 0xAA9690)(native_field<void *>(scene, 0xA0),
                                                                               node, true);
   reinterpret_cast<void (*)(void *, float, float)>(native_ui_module + 0x1D12640)(

@@ -4,7 +4,7 @@ namespace S8.Scripting;
 
 public sealed unsafe class GameCanvas
 {
-    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace, PrepareMapView, SetOutingBlocked }
+    private enum Command { Open, LoadImage, AddNode, SetPage, SetText, Close, PlayTitleEffect, SetImage, AnimateImage, IsAnimating, LoadAnimationFrame, SetVisible, RevealWithFade, LoopImage, SetIndependentImage, SyncAnimation, Blink, SetImageWidth, PlayWheelRim, SetPosition, LoadWheelProjection, SetWheelMotion, LoadRaisedWheel, SetWheelHighlights, SetGlobalBarHidden, LoadUniqueRaisedWheel, AddSlider, SetSlider, ReadSlider, StartCeremony, FadeCeremony, InputSlider, AddNativeImage, MoveNode, NodeRect, AddHitArea, AddParallaxImage, AddParallaxHitArea, RevealInk, CloseWithFade, StartMapView, MapViewFrameTime, AnswerMapDestination, TravelCommand, TrackTravelPlace, PrepareMapView, SetOutingBlocked, InputNumber = 50 }
 
     public int Owner { get; } = Native.NewUiId();
 
@@ -128,6 +128,9 @@ public sealed unsafe class GameCanvas
         }
     }
 
+    public int Text(string text, int x, int y, int width, int height, int font, int palette, TextPlace place) =>
+        Text(text, x, y, width, height, font | (int)place << 16, -1, palette);
+
     public void HitArea(int x, int y, int width, int height, int action)
     {
         int* request = stackalloc int[] { x, y, width, height, action };
@@ -180,6 +183,12 @@ public sealed unsafe class GameCanvas
     public int SliderValue(int slider) => checked((int)Call(Command.ReadSlider, &slider, sizeof(int)));
 
     public void EditSliderNumber(int slider) => Call(Command.InputSlider, &slider, sizeof(int));
+    /// <summary>Opens the keypad directly. Confirmation raises CanvasNumberAccepted with the value.</summary>
+    public void EditNumber(int initial, int minimum = 0, int maximum = 65535)
+    {
+        int* request = stackalloc int[] { initial, minimum, maximum };
+        Call(Command.InputNumber, request, 3 * sizeof(int));
+    }
 
     public void SetGlobalBarHidden(bool hidden)
     {

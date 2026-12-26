@@ -110,7 +110,10 @@ public enum ScriptEvent
     // Asked while the gate menu builds 「외출」. Call GameCanvas.SetOutingBlocked(true) to grey it out.
     OutingBlockQuery,
     CityHoldElapsed,
-    OfficerDetailsClicked = 65
+    OfficerDetailsClicked = 65,
+    CanvasNumberAccepted = 66,
+    OfficerOverlayRequested = 67,
+    OfficerOverlayClicked = 68
 }
 
 internal enum Operation
@@ -289,7 +292,9 @@ internal enum Operation
     ReadChronicleCompletions,
     SetOfficialScenes,
     SetOfficerDetailsButton = 176,
-    SetSpousePages
+    SetSpousePages,
+    DrawOfficerDetails = 178,
+    RegisterOfficerOverlay = 179
 }
 
 [StructLayout(LayoutKind.Sequential)]

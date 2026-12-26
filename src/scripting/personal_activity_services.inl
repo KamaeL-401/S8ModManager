@@ -368,6 +368,27 @@ void raise_player_ready(std::uintptr_t top_vtable) {
   dispatch_personal_activity(Event::PlayerReady, 0, static_cast<int>(place), epoch);
 }
 
+extern "C" __declspec(dllexport) bool S8CityRestEvents(bool night) {
+  std::uint64_t epoch;
+  {
+    std::lock_guard lock(native_ui_mutex);
+    if (!game_publication.ready) return true;
+    epoch = game_publication.epoch;
+  }
+  auto *root = native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0);
+  if (!root) return true;
+  auto *hero = native_field<std::byte *>(root, 0xE0);
+  if (!hero) return true;
+  // 도시 명령 대기 신호를 소비하지 않고 휴양 전용 처리기만 부른다.
+  dispatch_personal_activity(Event::PlayerReady, 0, night ? 7 : 8, epoch);
+  std::lock_guard lock(native_ui_mutex);
+  if (!game_publication.ready || game_publication.epoch != epoch ||
+      native_field<std::byte *>(reinterpret_cast<void *>(native_ui_module + 0x2E98BC8), 0) != root ||
+      native_field<std::byte *>(root, 0xE0) != hero) return false;
+  auto *role = native_field<std::byte *>(hero, 0x10);
+  return role && native_field<std::uint8_t>(role, 8) != 13;
+}
+
 using CommandStep = std::uint64_t (*)(void *, void *, void *, void *);
 std::uint64_t city_command_main_step(void *state, void *second, void *third, void *fourth) {
   const auto result = reinterpret_cast<CommandStep>(city_command_main_hook.original)(state, second, third, fourth);

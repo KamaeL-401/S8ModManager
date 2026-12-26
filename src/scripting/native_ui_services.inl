@@ -274,6 +274,18 @@ std::optional<std::int64_t> invoke_ui_service(Operation operation, std::uint64_t
     return 0;
   }
 
+  if (operation == Operation::RegisterOfficerOverlay) {
+    if (!target || target > INT_MAX || argument < 0 || argument > 6)
+      return -1;
+    if (argument)
+      officer_overlays[static_cast<int>(target)] = static_cast<int>(argument - 1);
+    else
+      officer_overlays.erase(static_cast<int>(target));
+    ++officer_overlay_revision;
+    return 0;
+  }
+  if (operation == Operation::DrawOfficerDetails)
+    return draw_officer_details(target, data, bytes);
   if (operation == Operation::SetOfficerDetailsButton) {
     if (!officer_details_badge_page || target >= officer_button_slots || !data || !bytes ||
         bytes % sizeof(wchar_t) || bytes > 64)

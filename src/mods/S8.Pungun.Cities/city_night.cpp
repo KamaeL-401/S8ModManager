@@ -74,16 +74,26 @@ void select_council_environment(Registers& registers) {
     }
 }
 
+// 휴양을 확정한 뒤, 원작이 월말 처리를 시작하기 전에 도시 사건을 마친다.
+bool rest_events(bool night) {
+    auto manager = GetModuleHandleW(L"xinput1_4.dll");
+    auto notify = manager ? reinterpret_cast<bool (*)(bool)>(GetProcAddress(manager, "S8CityRestEvents")) : nullptr;
+    return !notify || notify(night);
+}
+
 void confirm_rest(Registers& registers) {
     using Ask = int (*)(const wchar_t*, int, int, std::uint8_t, int, char);
     const auto ask = reinterpret_cast<Ask>(image + yes_no_dialog);
     const auto date = player_month();
     const bool enter_night = installed.load() && date && date != saved_month.load();
+
     if (!enter_night) {
         // CityStateRest supplies these stack arguments for its original confirmation.
         registers.rax = ask(reinterpret_cast<const wchar_t*>(registers.rcx),
                             static_cast<int>(registers.rdx), static_cast<int>(registers.r8),
                             static_cast<std::uint8_t>(registers.r9), 0x7fffffff, 0);
+        if (registers.rax == 1 && date && player_month() == date && !rest_events(false))
+            registers.rax = 0;
         return;
     }
 
@@ -93,22 +103,30 @@ void confirm_rest(Registers& registers) {
     const auto answer = choose(L"야간에 활동하시겠습니까?\n「결과」를 누르면 바로 다음 달로 넘어갑니다.",
                                result_button, static_cast<int>(registers.rdx),
                                static_cast<int>(registers.r8), 0, true, 0, 0, nullptr, false, true);
+
     // The rest caller only understands yes/no. Only Result may start its normal month end.
     registers.rax = 0;
     if (player_month() != date)
         return;
+
     if (answer == RestChoice::result) {
+        if (!rest_events(false)) return;
+
         registers.rax = 1;
         report("주간 휴양에서 야간을 건너뛰고 다음 달로 진행합니다.");
         return;
     }
+
     if (answer != RestChoice::yes)
         return;
+
     saved_month.store(date);
     night_camera_active.store(true, std::memory_order_release);
+
     // Reapply to the active city camera. This routine checks the current stage itself.
     reinterpret_cast<void (*)()>(image + refresh_city_environment)();
     report("휴양 후 야간 도시로 전환했습니다.");
+    rest_events(true);
 }
 
 bool prepare_call(std::uintptr_t site, std::uintptr_t original, MidHandler handler, MidHook& hook) {

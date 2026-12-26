@@ -70,6 +70,7 @@ public sealed partial class LuaMod : ScriptMod
         if (monthly.Count != 0)
             World.MonthChanged -= RunMonthly;
         monthly.Clear();
+        ForgetWind();
         if (incomeEffects.Count != 0)
         {
             World.CityIncomeRequested -= RunIncome;
@@ -274,6 +275,9 @@ public sealed partial class LuaMod : ScriptMod
                     Invoke(function, DynValue.NewTable(t));
                 };
                 break;
+            case WindNight or WindDawn:
+                AddWindEvent(name, function);
+                break;
             // The handler returns a background number to show instead, or nil.
             case "background":
                 World.BackgroundRequested += request =>
@@ -288,7 +292,7 @@ public sealed partial class LuaMod : ScriptMod
                 };
                 break;
             default:
-                throw new ArgumentException($"알 수 없는 사건: {name} (month_changed, council_entered, background)");
+                throw new ArgumentException($"알 수 없는 사건: {name} (month_changed, council_entered, background, {WindNight}, {WindDawn})");
         }
         return [];
     }
@@ -363,9 +367,11 @@ public sealed partial class LuaMod : ScriptMod
         var tacticArea = a[14].IsNil() ? null : Function(a, 14);
         if (start == null && action == null && end == null && month == null && income == null && stat == null &&
             scheme == null && inspectionCost == null && tacticReceive == null && tacticUses == null &&
-            tacticEnvironment == null && tacticArea == null)
+            tacticEnvironment == null && tacticArea == null && a[15].IsNil() && a[16].IsNil())
             throw new ArgumentException("전투·도시·계략·견문·전법 효과 처리기를 하나 이상 정의해야 합니다.");
         Effects.Register(new ScriptEffectDefinition(id, name, description), start, action, end);
+        AddWindEffect(WindNight, id, a[15]);
+        AddWindEffect(WindDawn, id, a[16]);
         if (month != null)
         {
             if (monthly.Count == 0)
@@ -433,7 +439,9 @@ public sealed partial class LuaMod : ScriptMod
     // same while the officer visits another city). Officers without a city (not yet
     // appeared, dead) are skipped. One officer runs one effect once even if two of
     // their traits hold it.
-    private void RunMonthly(MonthChangedInfo month)
+    private void RunMonthly(MonthChangedInfo month) => RunHolders(monthly, month.Current, "월 변경");
+
+    private void RunHolders(List<(string Id, DynValue Function)> effects, GameDate date, string moment)
     {
         var done = new HashSet<(ushort Officer, string Effect)>();
         int resolved = 0, ran = 0, homeless = 0;
@@ -449,7 +457,7 @@ public sealed partial class LuaMod : ScriptMod
                 if (personality == 0 || EffectCatalog.SlotsOf(personality) is not { } slots)
                     continue;
                 foreach (var slot in slots)
-                    foreach (var (effectId, function) in monthly)
+                    foreach (var (effectId, function) in effects)
                     {
                         if (slot is not { } held || held.Id != effectId || !done.Add((id, effectId)))
                             continue;
@@ -463,8 +471,8 @@ public sealed partial class LuaMod : ScriptMod
                         var e = new Table(script);
                         e["id"] = (double)personality;
                         e["value"] = (double)held.Value;
-                        e["year"] = (double)month.Current.Year;
-                        e["month"] = (double)month.Current.Month;
+                        e["year"] = (double)date.Year;
+                        e["month"] = (double)date.Month;
                         e["role"] = (double)affiliation.RoleId;
                         e["city"] = Entity(false, city);
                         e["governor"] = World.GetCity(city).GetComponent<CityAffiliationComponent>()!.Read().GovernorId == id;
@@ -483,7 +491,7 @@ public sealed partial class LuaMod : ScriptMod
                     }
             }
         }
-        Log($"월 변경 {month.Current.Year}.{month.Current.Month}: 무장 {resolved}명 중 효과 실행 {ran}번, 도시 없음 {homeless}번");
+        Log($"{moment} {date.Year}.{date.Month}: 무장 {resolved}명 중 효과 실행 {ran}번, 도시 없음 {homeless}번");
     }
 
     private const ushort MaxOfficerId = 5200;

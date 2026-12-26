@@ -34,6 +34,8 @@ internal static unsafe class LuaChecks
             *(ulong*)data = 0x100000 + target * 0x1000;
             *(ulong*)((byte*)data + 8) = session;
             *(ushort*)((byte*)data + 16) = (ushort)target;
+            if (operation == 30)
+                *(ushort*)((byte*)data + 18) = (ushort)values.GetValueOrDefault((target, (uint)EntityValueKind.Personality, 0u));
             return 1;
         }
 
@@ -112,6 +114,23 @@ internal static unsafe class LuaChecks
                 joined.CopyTo(new Span<byte>(data, (int)bytes));
             return joined.Length;
         }
+        if (operation == (int)Operation.ReadCityAffiliation)
+        {
+            new Span<byte>(data, (int)bytes).Clear();
+            return 0;
+        }
+
+        if (operation == (int)Operation.RequestPlayerReady)
+            return 0;
+
+        if (operation == (int)Operation.RegisterMenu)
+        {
+            if (*(MenuSurface*)data == MenuSurface.InGameEdit)
+                editAction = ((int*)data)[1];
+            return 0;
+        }
+        if (operation == (int)Operation.ReleaseUiRegistration)
+            return 0;
         if (operation == 69)
         {
             background = (int)target;
@@ -122,7 +141,7 @@ internal static unsafe class LuaChecks
 
     private static byte[] saved = [];
     private static int background;
-    private static int nextOwner;
+    private static int nextOwner, editAction;
     private static long shareRevision;
     private static readonly Dictionary<(int, long), byte[]> shares = [];
 
@@ -202,6 +221,71 @@ internal static unsafe class LuaChecks
         check(text.Contains("wind=102,30,1,1,3,1"), "월 변경 사건에서 풍운 값 조회: " + text);
         check(text.Contains("풍운에 없는 조회 항목: title.nope") && text.Contains("풍운에 없는 조회 항목: title" + Environment.NewLine),
             "없는 항목은 이름을 알려 주는 오류: " + text);
+    }
+
+    private static void CheckWindPhases(string directory, Action<bool, string> check)
+    {
+        string log = Path.Combine(directory, "lua.log");
+        File.Delete(log);
+        Put(565, EntityValueKind.Date, 0, 207 | (9 << 16));
+        Put(200, EntityValueKind.Personality, 0, 9);
+        var owner = new object();
+        EffectCatalog.UseBindings(owner, personality => personality == 9 ? [new EffectSlot("wind.rest", 80)] : null);
+        string Count(string word) => File.ReadAllText(log).Split(word).Length - 1 + "번";
+
+        var mod = Load(directory, """
+            local function recover()
+              local me = game.player
+              me.action_points = math.min(255, math.max(0, me.action_points + 300))
+              log(string.format("[행동력 %d]", me.action_points))
+            end
+            menu.add("in_game_edit", "행동력 회복", recover)
+            events.on("mod_p_wind_night", function(d)
+              log("[밤 " .. d.year .. "/" .. d.month .. "]")
+              recover()
+            end)
+            events.on("mod_p_wind_dawn", function(d) log("[새벽 " .. d.year .. "/" .. d.month .. "]") end)
+            effect "야간 회복" { id = "wind.rest", description = "{value}",
+              mod_p_wind_night = function(o, value, e)
+                o.action_points = value
+                log("[효과 " .. o.id .. " " .. e.city.id .. " " .. e.month .. "]")
+              end,
+            }
+            log("bad=" .. tostring((pcall(function() effect "x" { description = "", mod_p_wind_dawn = 1 } end))))
+            """);
+
+        void Rest(int kind) => mod.World.DispatchActivity(ScriptEvent.PlayerReady, 0, kind);
+        void Dawn() => (AppDomain.CurrentDomain.GetData(S8.Titles.WindCodes.DawnSignal) as Action)?.Invoke();
+
+        Rest(8); // 야간을 건너뛴 휴양
+        Rest(0);
+        Rest(7);
+        Rest(2);
+        check(Count("[밤") == "0번", "밤 신호만으로는 실행하지 않음");
+        Rest(0);
+        Rest(0);
+        string text = File.ReadAllText(log);
+        check(Count("[밤 207/9]") == "1번" && Count("[효과 200 1 9]") == "1번" && Count("[새벽") == "0번",
+            "밤이 되면 사건과 효과가 한 번씩 실행: " + text);
+        check(values.GetValueOrDefault((200ul, (uint)EntityValueKind.ActionPoints, 0u)) == 80, "밤 효과가 행동력을 바꿈");
+        check(Count("[행동력 255]") == "1번", "야간에 주인공 행동력 상한 적용");
+        ((IScriptModule)mod).Dispatch(ScriptEvent.MenuClick, 0, editAction);
+        check(Count("[행동력 255]") == "2번", "게임 중 편집 메뉴에서 주인공 행동력 회복");
+        check(text.Contains("bad=false"), "함수가 아닌 처리기 거절");
+
+        Dawn();
+        Rest(0);
+        check(Count("[새벽 207/9]") == "1번" && Count("[밤") == "1번", "새벽 사건은 한 번 실행");
+
+        Rest(7);
+        Put(565, EntityValueKind.Date, 0, 207 | (10 << 16));
+        Rest(0);
+        check(Count("[밤") == "1번", "기다리는 사이 달이 넘어가면 버림");
+
+        ((IDisposable)mod).Dispose();
+        check(AppDomain.CurrentDomain.GetData(S8.Titles.WindCodes.DawnSignal) is null, "모드를 내리면 새벽 신호에서 빠짐");
+        EffectCatalog.Withdraw(owner);
+        values.Remove((200, (uint)EntityValueKind.Personality, 0));
     }
 
     private static LuaMod Load(string directory, string script)
@@ -313,7 +397,7 @@ internal static unsafe class LuaChecks
         {
             Version = NativeContract.Version,
             Size = (uint)sizeof(NativeApi),
-            Connection = new() { Capabilities = NativeCapability.GameData },
+            Connection = new() { Capabilities = NativeCapability.GameData | NativeCapability.Ui },
             Invoke = &Invoke
         };
         nint previous = Native.Enter(&api);
@@ -393,6 +477,7 @@ internal static unsafe class LuaChecks
             Check(Background(unfiltered, 2, false, 1, 103) == 42 << 16, "목록 없는 기존 처리기는 모든 그림 수신");
 
             CheckWind(directory, Check);
+            CheckWindPhases(directory, Check);
             CheckWorldValues(directory, Check);
 
             File.WriteAllText(Path.Combine(directory, "main.lua"), "local x = = 1");

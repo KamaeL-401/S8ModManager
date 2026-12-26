@@ -53,6 +53,7 @@ struct NativeCanvas {
   int pad_x{-1}, pad_y{-1};
   Transition transition{};
   std::uint32_t group{};
+  std::uint64_t number_request{};
   bool left_down{}, back_down{}, restore_shrine{}, number_open{};
   // 시작 화면 위에 얹는 덧그림: 초점을 가져가지 않고 입력도 받지 않는다.
   bool passive{}, passive_shown{true}, replay_key_down{};
@@ -160,6 +161,29 @@ extern "C" __declspec(dllexport) void S8ShowControlledMap(bool visible) {
   native_field<int>(layout, 0x2C) = visible ? 1080 : 1;
 }
 void show_game_cursor(bool show);
+// Slider widgets register independently of the parent canvas. Remove them from input and
+// both layout queues before retiring the parent. Queued drawing still needs their storage.
+void detach_canvas_slider(NativeSlider &slider) {
+  auto *input = static_cast<std::byte *>(canvas_input());
+  const auto erase = reinterpret_cast<void (*)(void *, void **)>(native_ui_module + 0x1C5A0);
+  set_native_slider_visible(slider, false);
+  for (auto *part : {slider.thumb, slider.right, slider.left, slider.bar, slider.frame}) {
+    if (!part)
+      continue;
+    const auto layer = native_field<int>(part, 0x14);
+    erase(input + 0x5B0, &part);
+    erase(input + 0x08 + 16 * layer, &part);
+    erase(input + 0x1A8 + 16 * layer, &part);
+    native_field<void *>(part, 8) = nullptr;
+  }
+}
+
+void destroy_canvas_slider(NativeSlider &slider) {
+  for (auto *part : {slider.thumb, slider.right, slider.left, slider.bar, slider.frame})
+    if (part)
+      destroy_slider_widget(part);
+}
+
 void retire_native_canvas() {
   auto &canvas = *native_canvas;
   if (canvas.retired != std::chrono::steady_clock::time_point{})
@@ -200,6 +224,8 @@ void retire_native_canvas() {
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDFB50)(layout);
     canvas.restore_shrine = !canvas.in_council;
   }
+  for (auto &slider : canvas.sliders)
+    detach_canvas_slider(slider.control);
   reinterpret_cast<void *(*)(void *, void *, std::uint32_t)>(native_ui_module + 0x10DD0)(
       reinterpret_cast<void *>(native_ui_module + 0x34C8620), canvas.entry, canvas.group);
   if (std::exchange(canvas.pad_cursor_shown, false))
@@ -337,6 +363,8 @@ void update_native_canvas(void *city_layout) {
     if (elapsed < std::chrono::milliseconds(500) ||
         (canvas.restore_shrine && elapsed < std::chrono::seconds(2)))
       return;
+    for (auto &slider : canvas.sliders)
+      destroy_canvas_slider(slider.control);
     reinterpret_cast<void (*)(void *)>(native_ui_module + 0x1EDE390)(canvas.layout.data());
     for (const auto &image : canvas.images) {
       if (--native_field<std::uint32_t>(image.atlas, 8) == 0) {
@@ -963,6 +991,13 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     const bool centered = spec.image < 0 && spec.font >= 0 && (spec.font & centered_text);
     if (centered)
       spec.font &= ~centered_text;
+    int place = centered ? 0x10 : 1;
+    if (spec.image < 0 && (spec.font >> 16) > 0) {
+      place = spec.font >> 16;
+      spec.font &= 0xFFFF;
+      if (!std::has_single_bit(static_cast<unsigned>(place)) || place > 0x100)
+        return -1;
+    }
     // 시차 칸은 좌우로 움직이므로 가장자리가 비지 않게 화면 양옆으로 parallax_margin 까지 넘칠 수 있다.
     const int margin = command == 36 ? parallax_margin : 0;
     if (spec.x < -margin || spec.y < 0 || spec.width < 1 || spec.height < 1 ||
@@ -1000,7 +1035,7 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
       if (!node)
         return -8;
       reinterpret_cast<void (*)(void *, std::uint64_t)>(native_ui_module + 0x1D13550)(
-          node, (static_cast<std::uint64_t>(spec.font) << 25) | (centered ? 0x10 : 1));
+          node, (static_cast<std::uint64_t>(spec.font) << 25) | static_cast<std::uint64_t>(place));
       reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1D167B0)(node, spec.palette);
     }
     reinterpret_cast<void (*)(void *, bool)>(native_ui_module + 0x1D15BC0)(
@@ -1046,7 +1081,8 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     reserve_canvas_nodes(layout);
     if (!create_native_slider(slider.control, layout, spec.x, spec.y, spec.width, spec.minimum, spec.maximum,
                               spec.value)) {
-      set_native_slider_visible(slider.control, false);
+      detach_canvas_slider(slider.control);
+      destroy_canvas_slider(slider.control);
       return -8;
     }
     set_native_slider_visible(slider.control, spec.page < 0 || spec.page == canvas.page);
@@ -1356,19 +1392,37 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
     ceremony->fade_started.store(std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
     return 0;
   }
-  if (command == 31) {
-    if (!data || bytes != sizeof(int))
-      return -1;
-    const int index = *static_cast<const int *>(data);
-    if (index < 0 || static_cast<std::size_t>(index) >= canvas.sliders.size())
-      return -1;
-    auto &slider = canvas.sliders[index].control;
-    if (canvas.number_open || slider.span() <= 0)
+  if (command == 31 || command == 50) {
+    int index = -1, initial, minimum, maximum;
+    if (command == 31) {
+      if (!data || bytes != sizeof(int))
+        return -1;
+      index = *static_cast<const int *>(data);
+      if (index < 0 || static_cast<std::size_t>(index) >= canvas.sliders.size())
+        return -1;
+      const auto &slider = canvas.sliders[index].control;
+      initial = slider.value;
+      minimum = slider.minimum;
+      maximum = slider.maximum;
+    } else {
+      struct Input { int initial, minimum, maximum; };
+      if (!data || bytes != sizeof(Input))
+        return -1;
+      const auto &request = *static_cast<const Input *>(data);
+      minimum = request.minimum;
+      maximum = request.maximum;
+      if (minimum > maximum)
+        return -1;
+      initial = std::clamp(request.initial, minimum, maximum);
+    }
+    if (canvas.number_open || minimum == maximum)
       return 0;
+    static std::uint64_t sequence{};
     canvas.number_open = true;
-    canvas_number_input.input_number(native_ui_module, slider.value, slider.minimum, slider.maximum,
-        [owner = canvas.owner, index](bool accepted, int value) {
-          if (!native_canvas || native_canvas->owner != owner ||
+    canvas.number_request = ++sequence;
+    canvas_number_input.input_number(native_ui_module, initial, minimum, maximum,
+        [owner = canvas.owner, index, request = canvas.number_request](bool accepted, int value) {
+          if (!native_canvas || native_canvas->number_request != request ||
               native_canvas->retired != std::chrono::steady_clock::time_point{})
             return;
           auto &view = *native_canvas;
@@ -1376,7 +1430,9 @@ std::int64_t invoke_canvas(std::uint64_t target, std::int64_t command, void *dat
           view.left_down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
           view.back_down = back_held();
           reinterpret_cast<void (*)(void *, int)>(native_ui_module + 0x1EDEDD0)(view.layout.data(), 0);
-          if (accepted) {
+          if (accepted && index < 0) {
+            dispatch_mod_event(scripting::Event::CanvasNumberAccepted, owner, value);
+          } else if (accepted) {
             auto &control = view.sliders[index].control;
             set_native_slider_range(control, control.minimum, control.maximum, value);
             place_native_slider(control, view.layout.data());

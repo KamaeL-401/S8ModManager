@@ -89,6 +89,8 @@ public sealed partial class GameWorld
     // player's phase. A dialog shown inside MonthChanged is closed by the month's own
     // later screens; ask here instead.
     public event Action? PlayerReady;
+    // 휴양 확정 직후. 야간 진입이면 참, 다음 달로 진행하면 거짓이다.
+    public event Action<bool>? CityRestConfirmed;
 
     // Where the last PlayerReady was answered: the city screen, the council room (entering or at its menu),
     // or the end of the month's war map.
@@ -340,6 +342,11 @@ public sealed partial class GameWorld
                 return true;
 
             case ScriptEvent.PlayerReady:
+                if (value is 7 or 8)
+                {
+                    ModDispatch.Raise(CityRestConfirmed, value == 7, nameof(CityRestConfirmed));
+                    return true;
+                }
                 PlayerReadyPlace = Enum.IsDefined((PlayerReadyPlace)value) ? (PlayerReadyPlace)value : PlayerReadyPlace.City;
                 ModDispatch.Raise(PlayerReady, nameof(PlayerReady));
                 return true;

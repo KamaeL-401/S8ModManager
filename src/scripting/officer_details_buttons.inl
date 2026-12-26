@@ -1,6 +1,8 @@
-// Buttons on a mod's officer dialog tab (SetOfficerDetailsButton), in a row under the sections.
-constexpr int officer_button_left = 940, officer_button_top = 812;
+// Buttons on a mod's officer dialog tab (SetOfficerDetailsButton), in rows under the sections.
+constexpr int officer_button_left = 940;
 constexpr int officer_button_width = 180, officer_button_pitch = 200;
+constexpr int officer_button_columns = 4;
+constexpr int officer_button_rows[]{812, 868, 756}; // a third row lower down would cover the dialog's 뒤로
 constexpr int officer_button_min_width = 60, officer_button_height = 48;
 
 void hide_officer_details(OfficerDetailsPage &page);
@@ -16,7 +18,8 @@ std::optional<OfficerButtonPlace> officer_button_place(int slot, std::int64_t ar
   const OfficerButtonPlace place{static_cast<int>(packed >> 16 & 0xFFFF), static_cast<int>(packed >> 32 & 0xFFFF),
                                  static_cast<int>(packed >> 48)};
   if (!place.width)
-    return OfficerButtonPlace{officer_button_left + slot * officer_button_pitch, officer_button_top,
+    return OfficerButtonPlace{officer_button_left + slot % officer_button_columns * officer_button_pitch,
+                              officer_button_rows[slot / officer_button_columns],
                               officer_button_width};
 
   if (place.width < officer_button_min_width || place.x + place.width > 1920 ||
