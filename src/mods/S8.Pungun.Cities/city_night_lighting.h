@@ -15,5 +15,5 @@ bool council_room_night();
 unsigned city_dawn_environment();
 bool prepare_night_lighting(std::uintptr_t module, const Log& log, std::array<MidHook, 4>& hooks);
 void enable_night_lighting();
-void install_night_materials(const Log& log);
+void install_city_materials(const Log& log, bool (*night_camera)());
 }

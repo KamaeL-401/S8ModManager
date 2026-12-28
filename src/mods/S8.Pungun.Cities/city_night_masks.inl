@@ -1,16 +1,142 @@
 struct Fingerprint { UINT width, height, family, hash, atlas; };
+
 constexpr Fingerprint fingerprints[] = {
+    // 성도 사당 창호와 석등, 시장 등롱. 평시와 겨울의 각 해상도.
+    {4096,4096,7,0xd42e9c21u,33},
+    {2048,2048,7,0xe7a4dc02u,33},
+    {1024,1024,7,0x2f84e030u,33},
+    {512,512,7,0xa1eaaaafu,33},
+    {256,256,7,0xc13f03f6u,33},
+    {128,128,7,0x05a8985au,33},
+    {64,64,7,0xe688d9a0u,33},
+    {32,32,7,0x4ce0f40cu,33},
+    {4096,4096,7,0x61535ffau,33},
+    {2048,2048,7,0x5940c1f3u,33},
+    {1024,1024,7,0x4b92df61u,33},
+    {512,512,7,0x39b9ea4fu,33},
+    {256,256,7,0xf8433de8u,33},
+    {128,128,7,0x1690d69au,33},
+    {64,64,7,0x93066099u,33},
+    {32,32,7,0x319a803bu,33},
+    // 장안 팔각탑과 격자창, 등롱
+    {1024,1024,0,0xf9b7dd53u,32},
+    {512,512,0,0xfc59e444u,32},
+    {256,256,0,0xed032fe4u,32},
+    {128,128,0,0x8441a062u,32},
+    {64,64,0,0xabe47093u,32},
+    {32,32,0,0x98b63504u,32},
+    {1024,1024,0,0x18cdfc45u,32},
+    {512,512,0,0xe4f606eeu,32},
+    {256,256,0,0xeb4eab11u,32},
+    {128,128,0,0xd6366562u,32},
+    {64,64,0,0x0bd284cdu,32},
+    {32,32,0,0xf45aad03u,32},
+    // 장안 시장과 수리청
+    {1024,1024,0,0xbe3eb455u,31},
+    {512,512,0,0x533006ecu,31},
+    {256,256,0,0xcae79a4fu,31},
+    {128,128,0,0x71307a9du,31},
+    {64,64,0,0x63e458bau,31},
+    {32,32,0,0xc80c47fau,31},
+    {1024,1024,0,0x2319fb8fu,31},
+    {512,512,0,0x91e6493bu,31},
+    {256,256,0,0x1e46bf6fu,31},
+    {128,128,0,0xb1c7c92au,31},
+    {64,64,0,0x9bc8f7fdu,31},
+    {32,32,0,0xa5a4f8eau,31},
+    {512,256,0,0x0898f61bu,30},
+    {256,128,0,0xcac988b3u,30},
+    {128,64,0,0x8ffcf154u,30},
+    {64,32,0,0x26b14fc4u,30},
+    {1024,1024,0,0x373cf0d7u,28},
+    {512,512,0,0x028fbcecu,28},
+    {256,256,0,0x9a57e054u,28},
+    {128,128,0,0x54c812aeu,28},
+    {64,64,0,0xd816aafeu,28},
+    {32,32,0,0xcddbc431u,28},
+    {1024,1024,0,0xca7c6aa1u,28},
+    {512,512,0,0x9c6a6e2cu,28},
+    {256,256,0,0xb36497e8u,28},
+    {128,128,0,0xd096ea75u,28},
+    {64,64,0,0xf9994142u,28},
+    {32,32,0,0xf54d7d3fu,28},
+    {1024,1024,0,0xd11fcd55u,29},
+    {512,512,0,0x4aa3531cu,29},
+    {256,256,0,0xea6fa0a1u,29},
+    {128,128,0,0xf200e14du,29},
+    {64,64,0,0x9da85603u,29},
+    {32,32,0,0x57bbac1au,29},
+    {1024,1024,0,0xc7202b8au,28},
+    {512,512,0,0xfdf0007au,28},
+    {256,256,0,0xbef36953u,28},
+    {128,128,0,0x36760240u,28},
+    {64,64,0,0xdc27d713u,28},
+    {32,32,0,0x98e0f49bu,28},
+    {1024,1024,0,0xe13eedeau,29},
+    {512,512,0,0xa1403b0eu,29},
+    {256,256,0,0x3632bda7u,29},
+    {128,128,0,0x00cf8941u,29},
+    {64,64,0,0x3b68d23du,29},
+    {32,32,0,0x4baf967fu,29},
+    {1024,1024,0,0x4eea13f2u,28},
+    {512,512,0,0x31ba9a3cu,28},
+    {256,256,0,0x0061727fu,28},
+    {128,128,0,0xf766cf7du,28},
+    {64,64,0,0x017ab504u,28},
+    {32,32,0,0x3ceecb5bu,28},
+    {1024,1024,0,0xacad92c3u,29},
+    {512,512,0,0x4baf8995u,29},
+    {256,256,0,0x99bde460u,29},
+    {128,128,0,0x34e7371du,29},
+    {64,64,0,0x6960efaeu,29},
+    {32,32,0,0x59b8463fu,29},
+    {1024,1024,0,0xa209ee6cu,28},
+    {512,512,0,0x8351cd18u,28},
+    {256,256,0,0x3787fef6u,28},
+    {128,128,0,0xf88473edu,28},
+    {64,64,0,0xa89a7cc6u,28},
+    {32,32,0,0xbf611995u,28},
+    {1024,1024,0,0x2d9afab1u,29},
+    {512,512,0,0x27541a14u,29},
+    {256,256,0,0x909d5be9u,29},
+    {128,128,0,0x8cb9f653u,29},
+    {64,64,0,0x679e460eu,29},
+    {32,32,0,0x253a6bf1u,29},
+    {512,512,0,0x5773e91au,28},
+    {256,256,0,0x25e7d4c7u,28},
+    {128,128,0,0x2591cdd7u,28},
+    {64,64,0,0x5f765feau,28},
+    {32,32,0,0x4179a2d8u,28},
+    {512,512,0,0xd0c21923u,29},
+    {256,256,0,0x233b1776u,29},
+    {128,128,0,0x25433644u,29},
+    {64,64,0,0x87d2c87eu,29},
+    {32,32,0,0xb31cffbbu,29},
+    {512,512,0,0xc140bc4du,28},
+    {256,256,0,0xd4d0a14eu,28},
+    {128,128,0,0xec1fbbd6u,28},
+    {64,64,0,0x9ae16b3au,28},
+    {32,32,0,0xfb190a08u,28},
+    {512,512,0,0x7bd6a883u,29},
+    {256,256,0,0xdd8ed92fu,29},
+    {128,128,0,0x0115f67cu,29},
+    {64,64,0,0xc7edb30eu,29},
+    {32,32,0,0xdfd0a254u,29},
 #include "city_night_atlases.inl"
 };
+
 int identify(const D3D11_TEXTURE2D_DESC& desc, const void* data, UINT stride) {
     // These particular native city atlases are all BC7, including the lower mips.
     if (!data || desc.Format < DXGI_FORMAT_BC7_TYPELESS || desc.Format > DXGI_FORMAT_BC7_UNORM_SRGB ||
         desc.ArraySize != 1 || desc.Width < 32 || desc.Height < 32 || desc.Width > 4096) return -1;
+
     const UINT pitch = ((desc.Width+3)/4)*16, rows = (desc.Height+3)/4;
     if (stride < pitch) return -1;
+
     const auto* bytes = static_cast<const BYTE*>(data);
     UINT hash = 2166136261u;
     UINT seed=2135587861u;
+
     for (unsigned sample=0; sample<256; ++sample) {
         seed=1664525u*seed+1013904223u;
         const UINT row=(seed>>8)%rows;
@@ -18,12 +144,16 @@ int identify(const D3D11_TEXTURE2D_DESC& desc, const void* data, UINT stride) {
         const UINT col=((seed>>8)%(pitch/8))*8;
         for (UINT i=0;i<8;++i) hash=(hash^bytes[size_t(row)*stride+col+i])*16777619u;
     }
+
     for (auto& f : fingerprints)
         if (f.width == desc.Width && f.height == desc.Height && f.hash == hash) return f.atlas;
     return -1;
 }
 
-struct Pane { int atlas; float left,top,right,bottom; int columns,rows; float slopeY{}; bool paleShutter{}; };
+struct Pane {
+    int atlas; float left,top,right,bottom; int columns,rows; float slopeY{}; bool paleShutter{};
+};
+
 // UV rectangles inside window frames, measured on a 768-square reference atlas.
 constexpr Pane panes[] = {
     // Northern packed facades. city000 and test_city000_noopa share building UVs.
@@ -157,37 +287,48 @@ constexpr Pane panes[] = {
     {8,431,149,484,193,5,1},{8,506,149,559,193,5,1},{8,574,149,581,193,1,1},
     {8,592,149,643,193,5,1},{8,660,149,667,193,1,1},{8,680,149,732,193,5,1}
 };
+
 // These materials have strong color casts. Calibrate each recess against its
 // own timber and paper before filtering, so distant mips keep its open area.
 struct WindowStencil { int atlas; float left, top; int width, height; const char* transmission; };
+
 constexpr WindowStencil windowStencils[] = {
 #include "city_night_window_stencils.inl"
 };
+
 const WindowStencil* window_stencil(int atlas,const Pane& pane) {
     for (const auto& stencil:windowStencils)
         if (stencil.atlas==atlas && stencil.left==pane.left && stencil.top==pane.top)
             return &stencil;
     return nullptr;
 }
+
 float stencil_transmission(const WindowStencil& s,float u,float v) {
     const float x=std::clamp(u*s.width-.5f,0.f,float(s.width-1));
     const float y=std::clamp(v*s.height-.5f,0.f,float(s.height-1));
     const int x0=int(x),y0=int(y),x1=std::min(x0+1,s.width-1),y1=std::min(y0+1,s.height-1);
     auto sample=[&](int col,int row){return (s.transmission[row*s.width+col]-'0')/9.f;};
+
     return std::lerp(std::lerp(sample(x0,y0),sample(x1,y0),x-x0),
                      std::lerp(sample(x0,y1),sample(x1,y1),x-x0),y-y0);
 }
+
 using Pixel = std::array<BYTE,4>;
 // R is emitted light, G is bronze/paper tint multiplied by coverage,
 // B is pigment coverage and A adds a silhouette to the cutout.
 struct FixtureInk { float light{}, tint{}, cover{}, alpha{}; };
+
 template<class Shape>
 Pixel sample_fixture(float x,float y,Shape shape,float texel=1.f) {
     FixtureInk sum{};
     for (int j=0;j<4;++j) for (int i=0;i<4;++i) {
         const auto p=shape(x+texel*((i+.5f)/4-.5f),y+texel*((j+.5f)/4-.5f));
-        sum.light+=p.light; sum.tint+=p.tint*p.cover; sum.cover+=p.cover; sum.alpha+=p.alpha;
+        sum.light+=p.light;
+        sum.tint+=p.tint*p.cover;
+        sum.cover+=p.cover;
+        sum.alpha+=p.alpha;
     }
+
     auto byte=[](float v){return BYTE(std::clamp(std::round(v*(255.f/16)),0.f,255.f));};
     return {byte(sum.light),byte(sum.tint),byte(sum.cover),byte(sum.alpha)};
 }
@@ -197,6 +338,7 @@ FixtureInk resident_lantern(float x,float y) {
     // The wire bail leaves the gap between the hand and the bronze lid open.
     if (y>=0 && y<3.6f && std::abs(side-(.35f+.48f*y))<.48f) return {0,.24f,1,1};
     if (y>=3.1f && y<4.6f && side<2.5f) return {0,.38f,1,1};
+
     const float ny=(y-8.f)/4.3f;
     const float radius=1.f-ny*ny;
     if (radius>0) {
@@ -207,17 +349,22 @@ FixtureInk resident_lantern(float x,float y) {
             const float volume=std::max(0.f,1-nx*nx);
             const float flame=std::exp(-.36f*x*x-.35f*(y-8.9f)*(y-8.9f));
             const float light=(.07f+.46f*volume*ribs)*(1-.48f*ny*ny)+.28f*flame;
+
             return {light,.55f+.36f*volume,1,1};
         }
     }
+
     if (y>=11.5f && y<12.9f && side<2.2f) return {0,.32f,1,1};
     if (y>=12.9f && y<14.3f && side<.65f) return {0,.46f,1,1};
+
     return {};
 }
+
 // The fixtures are attached to existing faces of the five regional meshes.
 // Columns are centre UV in the 768 reference atlas, then the UV differential
 // for one unit right and down on the mounted fixture. Some gateposts share UVs.
 struct TorchMount { int atlas; float u,v, rightU,rightV, downU,downV; };
+
 constexpr TorchMount mounts[]={
     // Northern kiln mouth and training compound entrance (opaque city000 facade sheet).
     {13,486.7f,210,.55f,-.08f,0,.70f}, {13,501,210,.55f,.08f,0,.70f},
@@ -247,11 +394,13 @@ FixtureInk wall_torch(float x,float y) {
         if (x<-.8f && x>-2.6f && y> -4.1f && std::abs(x+1.7f)<.26f*(y+4.1f))
             return {.38f,.75f,1,0};
     }
+
     const float side=std::abs(x);
     if (y>=-.3f && y<.65f && side<2.55f) return {.11f,.34f,1,0};
     if (y>=.65f && y<2.5f && side<2.5f-.55f*y) return {0,.27f,1,0};
     if (y>=2.2f && y<7 && side<.68f) return {0,.42f,1,0};
     if (y>=4.4f && y<5.4f && x>=-.9f && x<1.9f) return {0,.22f,1,0};
+
     return {};
 }
 
@@ -259,13 +408,17 @@ void add_torches(std::vector<Pixel>& pixels,int atlas,UINT w) {
     const float scale=w/768.f;
     for (const auto& m:mounts) {
         if (m.atlas!=atlas) continue;
+
         const float du=3*std::abs(m.rightU)+8*std::abs(m.downU);
         const float dv=3*std::abs(m.rightV)+8*std::abs(m.downV);
         const float det=m.rightU*m.downV-m.rightV*m.downU;
+
         auto ink=[&](float u,float v){
-            u-=m.u; v-=m.v;
+            u-=m.u;
+            v-=m.v;
             return wall_torch((u*m.downV-v*m.downU)/det,(v*m.rightU-u*m.rightV)/det);
         };
+
         for (int y=std::max(0,int((m.v-dv)*scale)); y<std::min(int(w),int((m.v+dv)*scale)+1);++y)
             for (int x=std::max(0,int((m.u-du)*scale));x<std::min(int(w),int((m.u+du)*scale)+1);++x) {
                 const auto sample=sample_fixture((x+.5f)/scale,(y+.5f)/scale,ink,1/scale);
@@ -273,9 +426,43 @@ void add_torches(std::vector<Pixel>& pixels,int atlas,UINT w) {
             }
     }
 }
+
 bool lantern_atlas(int atlas) { return atlas == 6 || (atlas >= 9 && atlas <= 12); }
+
 std::vector<Pixel> mask_pixels(int atlas, UINT w, UINT h) {
     std::vector<Pixel> pixels(w*h);
+    if (atlas==30 || atlas==31) return pixels;
+    if (atlas==32 || atlas==33) {
+        // 장안과 성도는 창호지와 등불의 UV가 같다. 창틀, 살대, 문짝은 제외한다.
+        for (UINT y=16;y<112;++y) {
+            for (UINT x=16;x<112;++x) {
+                if ((x-16)%12>=3 && (y-16)%24>=3 && (x<=60 || x>=68) && (y<=61 || y>=67))
+                    pixels[y*w+896+x]={BYTE(19+y/10),0,0,255};
+                if (y%24>=3)
+                    pixels[(128+y)*w+896+x]={82,0,0,255};
+            }
+        }
+        return pixels;
+    }
+    if (atlas==28 || atlas==29) {
+        // 회랑 양끝의 횃불에서 갑판 안쪽으로 옅어지는 빛.
+        for (UINT y=h*15/16;y<h;++y)
+            for (UINT x=w*5/16;x<w*11/16;++x) {
+                float dx=(std::abs((x+.5f)/w-.5f)-.132f)*18;
+                float dy=(std::abs((y+.5f)/h-.96875f)-.02f)*96;
+                pixels[y*w+x]={BYTE(19*std::exp(-dx*dx-dy*dy)),0,0,255};
+            }
+        if (atlas==29) {
+            for (UINT y=h*10/16;y<h*11/16;++y)
+                for (UINT x=w/2;x<w;++x)
+                    pixels[y*w+x]={92,0,0,255};
+        }
+        // 건업의 등롱 종이를 밝힌다. 왼쪽 열두 칸은 선원의 옷과 피부 색이다.
+        for (UINT y=h*15/16;y<h;++y)
+            for (UINT x=w*3/4;x<w;++x)
+                pixels[y*w+x]={68,0,0,255};
+        return pixels;
+    }
     if (lantern_atlas(atlas)) {
         // The two walking cycles swing in opposite phases. Each 64x64 frame has its own wrist.
         constexpr int hands[8][2]={{26,34},{28,34},{32,34},{38,36},{38,36},{34,35},{28,34},{25,34}};
@@ -291,6 +478,7 @@ std::vector<Pixel> mask_pixels(int atlas, UINT w, UINT h) {
         // palace sheet shares only the upper window strip with its main sheet.
         const int facade = atlas == 13 ? 0 : atlas == 24 ? 1 :
                            (atlas == 23 || atlas == 25) ? 19 : atlas;
+
         // Window paper transmits less light than the street lamps. The pierced
         // palace screens need more headroom because much of each panel is timber.
         const float strength=(facade==19 || facade==8 || facade==1 || facade==27) ? .32f :
@@ -298,6 +486,7 @@ std::vector<Pixel> mask_pixels(int atlas, UINT w, UINT h) {
                               facade==20 || facade==21) ? .22f : .40f;
         for (const auto& p : panes) {
             if (p.atlas!=facade || (atlas==23 && p.top>=80)) continue;
+
             // The central facades include balcony rails in front of upper rooms.
             // Restrict those masks to the upper band behind the rail.
             const bool balcony=facade==1 && (p.top==603 || p.top==564 || p.top==635 ||
@@ -306,16 +495,20 @@ std::vector<Pixel> mask_pixels(int atlas, UINT w, UINT h) {
             const float width=p.right-p.left;
             const bool paper=facade==0 && (p.left==285 || p.left==321 || p.left==284 ||
                 p.left==312 || (p.top==78 && p.left>=597));
+
             // Green / red identifies the material while both channels filter with coverage.
             const auto* stencil=window_stencil(facade,p);
             const float style=(stencil || facade==2) ? .125f : p.paleShutter ? .85f : facade==0 ? (paper?.6f:.25f)
                 : (facade==1 || facade==27) ? .85f :
                               (facade==3 || facade==22) ? .6f : 1.f;
-            for (int y=int((p.top+std::min(0.f,p.slopeY))*scale);y<int(std::ceil((p.bottom+std::max(0.f,p.slopeY))*scale));++y)
+
+            for (int y=int((p.top+std::min(0.f,p.slopeY))*scale);
+                y<int(std::ceil((p.bottom+std::max(0.f,p.slopeY))*scale));++y)
                 for (int x=int(p.left*scale);x<int(p.right*scale);++x) {
                     const float u=((x+.5f)/scale-p.left)/width;
                     const float v=((y+.5f)/scale-p.top-p.slopeY*u)/height;
                     if (u<0 || u>=1 || v<0 || v>=1) continue;
+
                     // Limit the edge fade to a fraction of the opening: some distant
                     // upper floors are only two reference texels tall.
                     const float edge=std::min({u*width,(1-u)*width,v*height,(1-v)*height});
@@ -325,38 +518,57 @@ std::vector<Pixel> mask_pixels(int atlas, UINT w, UINT h) {
                     pixels[y*w+x]={BYTE(std::round(255*intensity)),BYTE(std::round(255*intensity*style)),0,0};
                 }
         }
+
         add_torches(pixels,atlas==24 ? 1 : atlas,w);
     }
+
     return pixels;
 }
+
 ComPtr<ID3D11ShaderResourceView> make_mask(ID3D11Device* dev, int atlas) {
     // The northern and central compounds occupy a small part of a 4096px composite.
     UINT w=lantern_atlas(atlas)?256:(atlas==0 || atlas==1 || atlas==13 || atlas==24 || atlas==27)?1536:768;
-    UINT h=lantern_atlas(atlas)?128:w;
+    if (atlas==30) w=512;
+    if (atlas==32 || atlas==33) w=1024;
+    UINT h=lantern_atlas(atlas)?128:atlas==30?256:w;
     D3D11_TEXTURE2D_DESC d{};
-    d.Width=w; d.Height=h; d.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
-    d.ArraySize=1; d.SampleDesc.Count=1; d.Usage=D3D11_USAGE_IMMUTABLE; d.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    d.Width=w;
+    d.Height=h;
+    d.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.ArraySize=1;
+    d.SampleDesc.Count=1;
+    d.Usage=D3D11_USAGE_IMMUTABLE;
+    d.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+
     std::vector<std::vector<Pixel>> mips;
     std::vector<D3D11_SUBRESOURCE_DATA> levels;
     mips.push_back(mask_pixels(atlas,w,h));
+
     for (;;) {
         const auto& src=mips.back();
         levels.push_back({src.data(),w*4,0});
         if (w==1 && h==1) break;
+
         UINT nw=std::max(1u,w/2),nh=std::max(1u,h/2);
         std::vector<Pixel> dest(nw*nh);
+
         for (UINT y=0;y<nh;++y) for (UINT x=0;x<nw;++x) for (int c=0;c<4;++c) {
             UINT sum=0;
             for (UINT j=0;j<2;++j) for (UINT i=0;i<2;++i)
                 sum+=src[std::min(y*2+j,h-1)*w+std::min(x*2+i,w-1)][c];
             dest[y*nw+x][c]=BYTE((sum+2)/4);
         }
-        mips.push_back(std::move(dest)); w=nw; h=nh;
+
+        mips.push_back(std::move(dest));
+        w=nw;
+        h=nh;
     }
+
     d.MipLevels=static_cast<UINT>(levels.size());
     ComPtr<ID3D11Texture2D> tex;
     ComPtr<ID3D11ShaderResourceView> view;
     if (SUCCEEDED(dev->CreateTexture2D(&d,levels.data(),&tex)))
         dev->CreateShaderResourceView(tex.Get(),nullptr,&view);
+
     return view;
 }

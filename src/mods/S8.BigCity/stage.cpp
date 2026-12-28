@@ -7,6 +7,7 @@
 #include <Windows.h>
 
 #include "../S8.Pungun.Cities/city_expansion.h"
+#include "../S8.Pungun.Cities/city_night_lighting.h"
 #include "../S8.Pungun.Cities/mid_hook.h"
 #include "stage_data.h"
 
@@ -18,6 +19,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -94,6 +97,16 @@ bool is_travel(std::uintptr_t caller) {
     return std::ranges::find(travel_returns, caller) != travel_returns.end();
 }
 
+void install_scenery() {
+    static std::once_flag scenery;
+    std::call_once(scenery, [] {
+        if (!GetModuleHandleW(L"S8.Pungun.Cities.dll"))
+            install_city_materials([](const std::string& line) {
+                std::ofstream(log_path.parent_path() / L"scenery.log", std::ios::app) << line << '\n';
+            }, nullptr);
+    });
+}
+
 // 16ADDC0 의 끝. rbx = 주인공이 있는 도시, rax = 그 지역의 무대 번호, 스택 여섯째 칸 = 돌아갈 자리.
 void choose_stage(Registers& regs) {
     const auto number = *reinterpret_cast<const std::uint16_t*>(regs.rbx + 8);
@@ -101,6 +114,8 @@ void choose_stage(Registers& regs) {
     current = city == cities.end() ? nullptr : &*city;
     if (city == cities.end())
         return;
+
+    install_scenery();
 
     const auto game = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     const auto stack = reinterpret_cast<const std::uintptr_t*>(&regs + 1);
@@ -220,6 +235,18 @@ DWORD WINAPI install(void*) {
     const auto game = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     wchar_t image[MAX_PATH]{};
     GetModuleFileNameW(nullptr, image, MAX_PATH);
+
+    // 도시를 고르기 전에 만든 표면 셰이더에도 포말 처리가 필요하다.
+    // 풍운을 뒤에 불러올 수 있으면 첫 도시 진입 때 실제 모듈을 보고 결정한다.
+    const auto scripts = std::filesystem::path(image).parent_path() / L"scripts";
+    std::ifstream file(scripts / L"mods.json");
+    const auto list = nlohmann::json::parse(file, nullptr, false);
+    if (!std::filesystem::exists(scripts / L"mods/s8.pungun/mod.json") ||
+        (list.contains("mods") && std::ranges::any_of(list["mods"], [](const auto& mod) {
+            return mod.contains("id") && mod["id"] == "s8.pungun" &&
+                   mod.contains("enabled") && mod["enabled"] == false;
+        })))
+        install_scenery();
 
     if (!stage_installed(std::filesystem::path(image).parent_path())) {
         write_log("무대 자료가 게임에 없어 켜지 않았습니다.");

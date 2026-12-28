@@ -88,8 +88,96 @@ bool holds_battle_personality(const BattleUnitRecord &unit, std::uint16_t office
 }
 
 ui_detail::Hook battle_personality_page_hook{}, battle_personality_view_hook{};
+ui_detail::Hook battle_effect_display_hook{}, battle_effect_speech_hook{};
 thread_local std::wstring_view battle_personality_caption;
 constexpr auto script_battle_caption = std::byte{2};
+
+// 원작의 부대 효과 목록에서 한 항목은 24바이트다. 대사를 보류한 경우에도 같은 항목이 전달된다.
+struct BattleBadgeEffect {
+  std::uint16_t type;
+  std::int32_t value, parameter;
+  std::uint8_t category;
+  std::uint16_t personality;
+  void *officer;
+};
+static_assert(sizeof(BattleBadgeEffect) == 24 && offsetof(BattleBadgeEffect, personality) == 14);
+
+// 발동 대사가 있는 효과 번호 123~143에 대응하는 원작 기재. 126은 자체 대사가 없다.
+constexpr std::uint8_t badge_sources[]{2, 3, 4, 0, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 18, 20, 22, 25, 27, 21, 23};
+
+unsigned custom_badge_source(const BattleBadgeEffect &effect) {
+  if (effect.personality <= 70 || effect.personality > 200)
+    return 0;
+  if (effect.type == 173)
+    return 32;
+  const unsigned index = effect.type - 123u;
+  return index < std::size(badge_sources) ? badge_sources[index] : 0;
+}
+
+bool display_battle_effect(BattleBadgeEffect *effect, void *unit, std::uint8_t kind) {
+  const auto original = reinterpret_cast<decltype(&display_battle_effect)>(battle_effect_display_hook.original);
+  const unsigned source = custom_badge_source(*effect);
+  if (!source || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
+    return original(effect, unit, kind);
+
+  auto *model = native_field<void *>(unit, 8);
+  auto **stage = native_field<void **>(model, 0x10);
+  const unsigned row = native_field<std::uint8_t>(model, 8) - 1u;
+  if (!stage || row >= 40)
+    return original(effect, unit, kind);
+
+  // 원작이 부대별 기재 기록을 비울 때 함께 초기화한다. 표시가 거절되면 기존 기록을 보존한다.
+  auto *manager = native_field<std::byte *>(*stage, 0x68C8);
+  const unsigned index = effect->personality - 1u;
+  auto &flags = native_field<std::uint8_t>(manager, 0x10 + row * 40 + index / 8);
+  const auto mask = static_cast<std::uint8_t>(1u << (index % 8));
+  static thread_local std::uint32_t shown[40][200]{};
+  auto &history = shown[row][index];
+  const unsigned bit = 1u << (source - 1);
+  if (!(flags & mask))
+    history = 0;
+  const bool retry = history && !(history & bit);
+  if (retry)
+    flags &= static_cast<std::uint8_t>(~mask);
+  const bool accepted = original(effect, unit, kind);
+  if (retry)
+    flags |= mask;
+  if (accepted)
+    history |= bit;
+  return accepted;
+}
+
+void speak_battle_effect(BattleBadgeEffect *effect) {
+  const auto original = reinterpret_cast<decltype(&speak_battle_effect)>(battle_effect_speech_hook.original);
+  const unsigned source = custom_badge_source(*effect);
+  if (!source)
+    return original(effect);
+
+  std::wstring caption;
+  if (effect->type == 125) {
+    caption = L"이동 제한 무효";
+  } else if (effect->type == 141 || effect->type == 132) {
+    caption = effect->type == 141 ? L"전법 공격 " : L"주위 전의 ";
+    if (effect->value > 0)
+      caption += L'+';
+    caption += std::to_wstring(effect->value);
+  } else {
+    // 원작 배지와 같은 문구 표에서 발동한 효과의 원래 기재를 찾는다.
+    auto *header = *reinterpret_cast<std::byte **>(native_ui_module + 0x2C64390);
+    const unsigned id = 0x30CD + source;
+    if (header && id < native_field<std::uint16_t>(header, 8)) {
+      auto *table = header + native_field<std::uint32_t>(header, 0x10);
+      const auto offset = native_field<std::uint32_t>(table, id * native_field<std::uint16_t>(header, 0xA));
+      if (offset) {
+        const auto *text = reinterpret_cast<const wchar_t *>(table + offset);
+        caption.assign(text, wcsnlen_s(text, 127));
+      }
+    }
+  }
+  const auto previous = std::exchange(battle_personality_caption, std::wstring_view(caption));
+  original(effect);
+  battle_personality_caption = previous;
+}
 
 void *copy_battle_personality_page(void *allocator, void *list, void *next, std::byte *page) {
   const auto caption = battle_personality_caption;
@@ -383,6 +471,7 @@ void battle_turn_step(void *state) {
 // 1일째는 차례 상태(1D86520)를 거치지 않고 곧장 부대 행동 상태로 들어간다: 차례 상태는 1일째 끝에 처음 돌며
 // 날짜(root+0x28)를 2 로 올린다(2026-11-29 시험 게임에서 cdb 로 확인). 그래서 1일째 「차례 시작」은 첫 고르기에서 보낸다.
 void *battle_day_one_manager = nullptr;
+void (*battle_start_listener)(void *root) = nullptr; // 게임 편의(game_convenience.inl)가 단독 실행일 때 넣는다
 
 void battle_select_unit(void *state) {
   ai_retry_policies();
@@ -391,6 +480,7 @@ void battle_select_unit(void *state) {
 
   if (native_field<int>(root, 0x28) == 1 && manager != battle_day_one_manager) {
     battle_day_one_manager = manager;
+    if (battle_start_listener) battle_start_listener(root);
     dispatch_battle_event(root, manager, Event::BattleTurnStarted);
   }
 

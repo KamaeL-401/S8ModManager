@@ -186,7 +186,7 @@ void install_transport_guard(std::uintptr_t module, unsigned count) {
 }
 
 DWORD WINAPI prepare_city_materials(void*) {
-    cities::install_night_materials(write_log);
+    cities::install_city_materials(write_log, cities::city_night_camera_active);
     return 0;
 }
 

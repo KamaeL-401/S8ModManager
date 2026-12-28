@@ -2456,6 +2456,8 @@ std::optional<std::int64_t> invoke_battle_service(scripting::Operation, std::uin
         {0x1857F70, reinterpret_cast<void *>(&present_give), &present_give_hook},
         {0x18598B0, reinterpret_cast<void *>(&present_grade), &present_grade_hook},
         {0x17D8A00, reinterpret_cast<void *>(&scene_choice), &scene_choice_hook},
+        {0x139B3B0, reinterpret_cast<void *>(&display_battle_effect), &battle_effect_display_hook},
+        {0x139B300, reinterpret_cast<void *>(&speak_battle_effect), &battle_effect_speech_hook},
         {0xB10A0, reinterpret_cast<void *>(&copy_battle_personality_page), &battle_personality_page_hook},
         {0x13FBB10, reinterpret_cast<void *>(&show_battle_personality_page), &battle_personality_view_hook},
         {0x1D86520, reinterpret_cast<void *>(&battle_turn_step), &battle_turn_hook},

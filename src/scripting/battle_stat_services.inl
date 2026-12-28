@@ -113,12 +113,9 @@ bool read_battle_stat_unit(void *unit, BattleStatSide &out) {
   return true;
 }
 
-// The battle root: the one battle events saw, or before the first event of a battle
-// loaded from a save, the root the game keeps at [[[[3510578]+100]+78]] (the path hid.dll
-// uses for its unit list; measured to give the same nine units, 2026-11-09).
+// 불러온 직후 첫 행동까지 이전 전투의 사건 주소가 남을 수 있다.
+// 공방과 엄호 계산에는 원작이 현재 가리키는 전투만 사용한다.
 void *battle_stat_root() {
-  if (battle_session_root)
-    return battle_session_root;
   void *node = read_native<void *>(reinterpret_cast<void *>(native_ui_module + 0x3510578)).value_or(nullptr);
   for (const std::uintptr_t offset : {0x100, 0x78, 0x0}) {
     if (!node)
