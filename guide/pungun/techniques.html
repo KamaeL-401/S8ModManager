@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>기법 · 풍운</title><meta name="description" content="세력의 연구 방향을 정하고 시설의 다음 단계를 엽니다.">
 <link rel="stylesheet" href="guide.css"><link rel="stylesheet" href="site.css?v=119"><link rel="stylesheet" href="tech-map.css?v=tree2"><script src="tech-map.js?v=tree2" defer></script></head>
-<body><a class="skip" href="#top">본문으로 이동</a><header class="mast"><div class="frame bar"><a href="index.html" class="brand" aria-label="풍운 소개"><span lang="zh-Hant">風雲</span></a><nav class="global" aria-label="사이트 메뉴"><a href="index.html">풍운 소개</a><a href="wind.html">바람이 가는 길</a><a href="beginner.html">초보자 가이드</a><a href="features.html" aria-current="location">기능별 안내</a><a href="patches.html">패치 현황</a><a href="notes.html">개발자 노트</a><a href="development.html">개발 현황</a><a href="roadmap.html">로드맵</a><a href="teasers.html">티저 영상</a></nav></div></header><main id="top"><div class="frame"><div class="pagehead"><p class="edition"><a href="features.html">기능별 안내</a> / 난세의 암류</p><h1>기법</h1><p>기법 나무에서 원하는 표식을 찾고, 먼저 열 기법과 증축할 수 있는 시설을 확인하세요.</p><p class="jump"><a href="#research">공방 연구 점수 올리기</a> · <a href="#locator">위치도</a> · <a href="#screen">게임 화면에서 찾기</a> · <a href="#catalog">계통별 전체 목록</a></p></div></div><section class="frame tech-locator" id="locator" aria-labelledby="map-title"><h2 id="map-title">기법 위치도</h2>
+<body><a class="skip" href="#top">본문으로 이동</a><header class="mast"><div class="frame bar"><a href="index.html" class="brand" aria-label="풍운 소개"><span lang="zh-Hant">風雲</span></a><nav class="global" aria-label="사이트 메뉴"><a href="index.html">풍운 소개</a><a href="wind.html">바람이 가는 길</a><a href="beginner.html">초보자 가이드</a><a href="features.html" aria-current="location">기능별 안내</a><a href="patches.html">패치 현황</a><a href="notes.html">개발자 노트</a><a href="development.html">개발 현황</a><a href="roadmap.html">로드맵</a><a href="teasers.html">티저 영상</a></nav></div></header><main id="top"><div class="frame"><div class="pagehead"><p class="edition"><a href="features.html">기능별 안내</a> / 난세의 암류</p><h1>기법</h1><p>기법 나무에서 원하는 표식을 찾고, 먼저 열 기법과 증축할 수 있는 시설을 확인하세요.</p><p class="jump"><a href="#research">공방 연구 점수 올리기</a> · <a href="#points">점수 계산법</a> · <a href="#locator">위치도</a> · <a href="#screen">게임 화면에서 찾기</a> · <a href="#catalog">계통별 전체 목록</a></p></div></div><section class="frame tech-locator" id="locator" aria-labelledby="map-title"><h2 id="map-title">기법 위치도</h2>
 <p>게임의 <b>평정 → 군사 → 기법</b>에서 보는 매화나무입니다. 가지 위의 아이콘을 누르거나 기법·시설 이름을 검색하세요. 모든 기법의 그림을 볼 수 있도록 가지를 모두 펼쳤습니다.</p>
 <div class="map-tools" hidden><label for="tech-search">기법·시설 찾기</label><input id="tech-search" type="search" placeholder="예: 시장 관리, 정청, B1" autocomplete="off"><span id="match-count" role="status"></span><div id="matches"></div></div>
 <div class="legend"><span class="water"><i></i>철학과 교역</span><span class="wood"><i></i>농업 개혁</span><span class="metal"><i></i>기반시설과 경제</span><span class="fire"><i></i>군사 정책</span><span class="earth"><i></i>행정 개혁</span></div><div class="map-wrap"><svg id="tech-map" viewBox="0 0 1920 1080" role="group" aria-label="기법 매화나무. 게임 아이콘을 선택하면 이름과 선행 기법이 표시됩니다.">
@@ -11,6 +11,7 @@
 <p class="map-caption">금빛 테두리가 선택한 기법입니다. 선이 닿는 다른 아이콘이 바로 앞의 선행 기법입니다. 위치 설명에 나오는 B1 같은 좌표는 「격자 표시」에서 확인할 수 있습니다.</p><div id="tech-selected" aria-label="선택한 기법"></div></section><div class="frame layout detail"><nav aria-label="기능 목록"><div class="navinner"><h2>기능별 안내</h2><a href="titles.html">위명</a><a href="troops.html">사병</a><a href="schemes.html">비책</a><a href="counters.html">방책</a><a href="techniques.html" aria-current="page">기법</a><a href="construction.html">도시 건설과 증축</a><a href="cities.html">도시 고유 시설</a><a href="groups.html">전투단</a></div></nav><article>
 <section id="research">
 <h2>공방 연구 점수는 어떻게 올리나요?</h2>
+<p><a href="#points">점수 계산법과 달성예측 보기 ↓</a></p>
 <p>평정의 <strong>임무명령 → 연구</strong>에서 맨 오른쪽 <strong>「기법연구」</strong>에 장수를 배치하세요. 여기서 쌓은 점수가 「군사 → 기법」에 표시되는 <strong>공방 연구</strong>입니다.</p>
 <figure><a href="technique-research.png"><img loading="lazy" src="technique-research.png" width="3840" height="2160" alt="임무명령의 연구 탭에서 맨 오른쪽 기법연구는 41/1000점이고 후보무장 세 칸이 모두 비어 있습니다. 카드 맨 아래에 선택 단추가 있습니다."></a>
 <figcaption>맨 오른쪽의 「41(+0)」은 지금까지 41점을 모았고 이 도시에서 추가로 얻을 예상 점수는 0점이라는 뜻입니다. 사진을 누르면 크게 볼 수 있습니다.</figcaption></figure>
@@ -26,6 +27,21 @@
 <h3>1,000점을 모으면</h3>
 <p>같은 세력의 여러 도시에서 올린 점수는 합산됩니다. 1,000점마다 <strong>기법 개방서 1권</strong>을 얻고 초과분은 다음 권에 이월됩니다. 평정의 <strong>군사 → 기법</strong>에서 선행 조건을 갖춘 기법을 고르세요. 군주는 직접 개방하고 태수와 군단장은 군주에게 건의할 수 있습니다.</p>
 </section>
+<section id="points">
+<h2>기법연구 점수 계산법</h2>
+<p>기본 설정에서 장수 한 명의 <strong>월 기본 점수는 지력</strong>입니다. 「발명」 특기가 있으면 지력에 20%를 더합니다. 계산할 때 나눗셈마다 소수점 이하는 버립니다.</p>
+<h3>다른 장수가 매달 올리는 점수</h3>
+<p>같은 세력의 모든 연구 도시에서 주인공을 제외한 담당 장수의 기본 점수를 더한 뒤, 기법연구에 적용되는 기법 효과를 한 번 곱합니다. 비책·방책용 시설 효과는 적용되지 않습니다.</p>
+<p>두 도시에서 각각 80점과 90점을 올리고 기법 효과가 5%라면, (80 + 90) × 1.05 = 178.5에서 소수점을 버려 세력에 178점이 쌓입니다.</p>
+<h3>주인공이 공방에서 직접 연구할 때</h3>
+<p>「연구」 한 번에 <strong>월 기본 점수 ÷ 3</strong>을 얻습니다. 연계가 발동하면 그 값의 절반을 더한 뒤 기법 효과를 적용합니다. 직접 실행할 때는 시설 가산이 붙지 않습니다.</p>
+<p>예를 들어 지력 80에 「발명」이 있으면 월 기본 점수는 96점입니다. 기법 가산이 없을 때 한 번에 <strong>32점</strong>, 연계가 발동하면 <strong>48점</strong>을 얻습니다.</p>
+<h3>개방서 한 권에 필요한 점수</h3><p>도시 수와 관계없이 <strong>1,000점</strong>입니다. 950점에서 178점을 더 얻으면 개방서 한 권을 받고 128점이 남습니다.</p>
+<h3>달성예측과 실제 점수가 다른 이유</h3>
+<p>달성예측은 <strong>현재 점수 + 이 칸에 배치한 장수들의 월 기본 점수 합계 × 3</strong>입니다. 괄호 안은 석 달 동안 늘어날 것으로 보는 점수입니다. 사진의 맨 오른쪽 「41(+0)」은 세력에 41점이 있고 이 도시에서 배치한 장수가 없어 예상 증가량이 0점이라는 뜻입니다. 다른 도시의 증가량은 이 칸에 포함되지 않습니다.</p>
+<p>예측에는 기법과 시설 가산이 빠지고 주인공도 다른 장수처럼 계산됩니다. 실제로는 주인공이 공방에서 직접 연구한 만큼만 점수가 쌓입니다.</p>
+</section>
+
 <section id="screen"><h2>게임 화면에서 찾기</h2><p>왼쪽 위의 파란 가지에서 「개인 교습」(A2)을 찾으세요. 그 표식에서 오른쪽 위, 바로 윗줄의 B1로 올라가면 「시장 관리」가 있습니다. 게임에서 표식에 커서를 대면 상세 창에 기법 이름과 선행 기법이 표시됩니다. 「시장 관리」의 선행 기법은 「개인 교습」입니다.</p><figure><a href="technique-screen.webp"><img loading="lazy" src="technique-screen.webp" width="1600" height="900" alt="기법 화면 왼쪽 위에서 개인 교습과 시장 관리가 파란 선으로 연결되고, 오른쪽 상세 창에 시장 관리와 선행 기법 개인 교습이 표시된 모습"></a><figcaption>왼쪽 위 가지의 「시장 관리」를 가리킨 게임 화면. 오른쪽 상세 창에서 효과와 선행 기법 개방 수를 확인할 수 있습니다. 사진을 누르면 크게 볼 수 있습니다.</figcaption></figure><p>같은 시나리오에서도 세력에 따라 처음부터 열린 기법이 다릅니다. 선행 기법이 여러 개라면 모두 열어야 합니다. 선행 조건을 갖추고 기법 개방서가 1권 있으면 군주는 직접 개방하고 태수와 군단장은 군주에게 건의할 수 있습니다.</p></section><section><h2>처음 세력을 세웠다면</h2><p>창업 세력의 고유 기법 선택 화면에서 카드의 설명을 읽고 하나를 고릅니다. 비책을 여러 번 쓸 계획이라면 재고 상한을 늘리는 「비책비축」이 그 계획에 맞습니다.</p><figure><a href="lineage.webp"><img src="lineage.webp" loading="lazy" width="1600" height="900" alt="본진강화, 비책비축, 안민정치 카드가 나란히 보이는 창업 화면"></a><figcaption>창업 시 선택하는 고유 기법 후보. 카드 아래에서 효과를 비교할 수 있습니다.</figcaption></figure></section><section id="catalog"><h2>계통별 전체 목록</h2><p>공통 기법 83개를 계통별로 모았습니다. 고유 기법은 해당 세력에서 공통 기법과 같은 자리를 사용합니다. 각 항목의 선행 기법 이름을 누르면 그 위치로 이동합니다.</p><details><summary>철학과 교역 <small>· 16개</small></summary><div class="tech-entry" id="node-water-tier0-foreign-envoys" data-name="각국 사신" data-grid="A2" data-family="water" data-base="water-tier0-foreign-envoys" data-priors="" data-search="각국 사신 A2 철학과 교역 객잔 주점">
 <h4><span class="grid-ref">A2</span> 각국 사신</h4><small>철학과 교역</small>
 <p>화면 왼쪽 중간 높이, <a href="#node-water-tier0-private-tutors">개인 교습</a> 표식에서 <strong>왼쪽 아래</strong>로 가세요.</p><p><b>먼저 열 기법</b> 없음</p><p><b>효과</b> 도시 금 수입 +2%</p><p><b>시설 증축</b> 주점 2단계 「객잔」 <a href="construction.html">증축 조건 보기</a></p></div><div class="tech-entry" id="node-water-tier0-private-tutors" data-name="개인 교습" data-grid="A2" data-family="water" data-base="water-tier0-private-tutors" data-priors="" data-search="개인 교습 A2 철학과 교역">

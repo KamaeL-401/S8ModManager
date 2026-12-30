@@ -5,6 +5,7 @@
 <body><a class="skip" href="#top">본문으로 이동</a><header class="mast"><div class="frame bar"><a href="index.html" class="brand" aria-label="풍운 소개"><span lang="zh-Hant">風雲</span></a><nav class="global" aria-label="사이트 메뉴"><a href="index.html">풍운 소개</a><a href="wind.html">바람이 가는 길</a><a href="beginner.html">초보자 가이드</a><a href="features.html" aria-current="location">기능별 안내</a><a href="patches.html">패치 현황</a><a href="notes.html">개발자 노트</a><a href="development.html">개발 현황</a><a href="roadmap.html">로드맵</a><a href="teasers.html">티저 영상</a></nav></div></header><main id="top"><div class="frame"><div class="pagehead"><p class="edition"><a href="features.html">기능별 안내</a> / 난세의 암류</p><h1>방책</h1><p>적이 비책을 쓰기 전에 대응책을 준비합니다.</p></div></div><div class="frame layout detail"><nav aria-label="기능 목록"><div class="navinner"><h2>기능별 안내</h2><a href="titles.html">위명</a><a href="troops.html">사병</a><a href="schemes.html">비책</a><a href="counters.html" aria-current="page">방책</a><a href="techniques.html">기법</a><a href="construction.html">도시 건설과 증축</a><a href="cities.html">도시 고유 시설</a><a href="groups.html">전투단</a></div></nav><article>
 <section id="research">
 <h2>「방책연구」와 「방책준비」는 어떻게 다른가요?</h2>
+<p><a href="#points">점수 계산법과 달성예측 보기 ↓</a></p>
 <p>평정에서 <strong>임무명령 → 연구</strong>를 열고 왼쪽에서 셋째와 넷째 칸을 보세요. <strong>연구</strong>를 마치면 세력이 새 방책을 배우고, <strong>준비</strong>를 한 번 마칠 때마다 이미 배운 방책의 재고가 하나 늘어납니다.</p>
 <figure><a href="technique-research.png"><img loading="lazy" src="technique-research.png" width="3840" height="2160" alt="임무명령 연구 탭의 왼쪽에서 셋째와 넷째 칸. 방책연구 목표는 봉인 방책, 방책준비 목표는 내부 단속"></a>
 <figcaption>사진에서 진교는 「봉인 방책」 연구를, 위진과 서황은 「내부 단속」 준비를 맡았습니다. 사진을 누르면 크게 볼 수 있습니다.</figcaption></figure>
@@ -17,7 +18,22 @@
 </ol>
 <p>다른 장수는 매달 지력에 따라 점수를 올립니다. 임무지원에서 주인공이 직접 맡았다면 도시의 <strong>공방 → 연구</strong>를 실행하세요. 주인공 몫은 달이 바뀌어도 자동으로 오르지 않습니다.</p>
 <h3>목표 선택 화면</h3>
-<figure><a href="counter-research.webp"><img loading="lazy" width="1600" height="900" src="counter-research.webp" alt="방책연구에서 수탈 방책을 선택한 화면. 왼쪽에는 카드, 오른쪽에는 여섯 방책의 기간과 설명이 보인다."></a><figcaption>수탈을 막고 싶으면 「수탈 방책」을 연구하고 준비하세요. 목록에서 연구 기간과 방어 대상을 확인할 수 있습니다.</figcaption></figure></section><section><h2>이간지책을 받았을 때</h2><ol><li>상대 세력이 이간지책을 쓰면 전령이 급보를 전합니다.</li><li>결정권이 있고 대응할 「내부 단속」 재고가 있으면 발동 여부와 막을 확률을 확인합니다.</li><li>발동 여부를 선택하고 전령의 후속 보고에서 적의 비책을 막았는지 확인합니다.</li></ol></section><section><h2>방책 준비를 앞당기는 시설</h2><p>방책을 자주 준비하는 도시라면 계략소를 지으세요. 계략소 → 계략부 → 방책원 순으로 증축하면 방책 연구·준비 진척이 10% → 15% → 20% 늘어납니다.</p><a href="construction.html">도시별 건설 계획 세우기 →</a></section><section><h2>평정에서 연구 임무를 배정하는 모습</h2>
+<figure><a href="counter-research.webp"><img loading="lazy" width="1600" height="900" src="counter-research.webp" alt="방책연구에서 수탈 방책을 선택한 화면. 왼쪽에는 카드, 오른쪽에는 여섯 방책의 기간과 설명이 보인다."></a><figcaption>수탈을 막고 싶으면 「수탈 방책」을 연구하고 준비하세요. 목록에서 연구 기간과 방어 대상을 확인할 수 있습니다.</figcaption></figure></section>
+<section id="points">
+<h2>방책 연구와 준비 점수 계산법</h2>
+<p>기본 설정에서 장수 한 명의 <strong>월 기본 점수는 지력</strong>입니다. 「발명」 특기가 있으면 지력에 20%를 더합니다. 계산할 때 나눗셈마다 소수점 이하는 버립니다.</p>
+<h3>다른 장수가 매달 올리는 점수</h3>
+<p>연구와 준비는 각 칸에 배치한 장수끼리 따로 계산합니다. 주인공을 제외한 장수들의 <strong>기본 점수 합계 × (100 + 기법 가산율 + 계략소 계열 시설 가산율) ÷ 100</strong>이 한 달에 오르는 점수입니다.</p>
+<p>한 칸에 지력 80인 발명 보유자와 지력 70인 일반 장수를 맡기면 96 + 70 = 166점입니다. 기법 5%와 시설 10%를 더하면 166 × 1.15 = 190.9에서 소수점을 버려 190점이 쌓입니다.</p>
+<h3>주인공이 공방에서 직접 연구할 때</h3>
+<p>「연구」 한 번에 <strong>월 기본 점수 ÷ 3</strong>을 얻습니다. 연계가 발동하면 그 값의 절반을 더한 뒤 기법 효과를 적용합니다. 직접 실행할 때는 시설 가산이 붙지 않습니다.</p>
+<p>예를 들어 지력 80에 「발명」이 있으면 월 기본 점수는 96점입니다. 기법 가산이 없을 때 한 번에 <strong>32점</strong>, 연계가 발동하면 <strong>48점</strong>을 얻습니다.</p>
+<h3>목표 점수는 어떻게 정해지나요?</h3><p>연구 또는 준비에 정해진 <strong>기준 개월 수 × 160점</strong>에 목표를 고를 당시의 세력 도시 수를 반영합니다. 도시가 2곳 이하면 50%, 3~5곳은 75%, 6곳 이상은 100%입니다. 예를 들어 기준이 3개월이면 각각 <strong>240점, 360점, 480점</strong>입니다. 준비 목표에는 「한실부흥」의 명분에 따른 할인도 적용됩니다. 기준 개월 수보다 일찍 점수를 채울 수도 있습니다.</p>
+<h3>달성예측과 실제 점수가 다른 이유</h3>
+<p>달성예측은 <strong>현재 점수 + 이 칸에 배치한 장수들의 월 기본 점수 합계 × 3</strong>입니다. 괄호 안은 석 달 동안 늘어날 것으로 보는 점수입니다. 사진의 셋째 칸 「봉인 방책」 옆에 표시된 「219(+219)」는 현재 0점에 월 기본 점수 73점 × 3개월을 더한 값입니다.</p>
+<p>예측에는 기법과 시설 가산이 빠지고 주인공도 다른 장수처럼 계산됩니다. 실제로는 주인공이 공방에서 직접 연구한 만큼만 점수가 쌓입니다.</p>
+</section>
+<section><h2>이간지책을 받았을 때</h2><ol><li>상대 세력이 이간지책을 쓰면 전령이 급보를 전합니다.</li><li>결정권이 있고 대응할 「내부 단속」 재고가 있으면 발동 여부와 막을 확률을 확인합니다.</li><li>발동 여부를 선택하고 전령의 후속 보고에서 적의 비책을 막았는지 확인합니다.</li></ol></section><section><h2>방책 준비를 앞당기는 시설</h2><p>방책을 자주 준비하는 도시라면 계략소를 지으세요. 계략소 → 계략부 → 방책원 순으로 증축하면 방책 연구·준비 진척이 10% → 15% → 20% 늘어납니다.</p><a href="construction.html">도시별 건설 계획 세우기 →</a></section><section><h2>평정에서 연구 임무를 배정하는 모습</h2>
 <figure id="research-task"><video aria-label="임무지원에서 고급 연구를 열어 비책·방책 연구 항목을 확인하는 장면 · 2배속" style="display:block;width:100%;height:auto" width="1280" height="720" controls playsinline preload="none" poster="council-research.webp"><source src="research-task.mp4" type="video/mp4"></video><figcaption>임무지원에서 고급 연구를 열어 비책·방책 연구 항목을 확인하는 장면 · 2배속 · <a href="research-task.mp4">영상 파일 열기</a></figcaption></figure></section>
 <section><h2>어떤 방책을 준비할까요?</h2>
 <div class="tablewrap"><table><caption>방책 6종 · 대응에 성공했을 때</caption><thead><tr><th scope="col">준비할 방책</th><th scope="col">적이 사용한 비책</th><th scope="col">방어 결과</th></tr></thead><tbody>
