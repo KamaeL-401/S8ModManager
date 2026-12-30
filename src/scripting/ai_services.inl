@@ -2616,25 +2616,21 @@ void install_resume_frame_guard(std::uintptr_t module) {
 // The game's own crash after a sortie: 14541F0 (called from the transport driver 145D1D0) checks
 // that the officer pool is not empty, then filters it (14618C0, kind 5) and reads the first node
 // without checking again. When the filter leaves the pool empty the read at 145499C faults on 0.
-// The read now goes through a stub that leaves by the function's own empty-pool exit (1455222).
+// 통합치트의 수송 판정(145499C) 앞에서 빈 목록을 걸러 원작의 종료 경로로 보낸다.
 void install_transport_pool_guard(std::uintptr_t module) {
-  const auto at = module + 0x1454999;
-  // mov r9, r12; mov rdx, [rdx]; call 1939C70
-  constexpr std::uint8_t expected[]{0x4D, 0x8B, 0xCC, 0x48, 0x8B, 0x12, 0xE8, 0xCC, 0x52, 0x4E, 0x00};
+  const auto at = module + 0x1454987;
+  constexpr std::uint8_t expected[]{0x48, 0x8D, 0x45, 0xB8, 0x48, 0x89, 0x44, 0x24, 0x28};
   std::uint8_t code[]{
-      0x4D, 0x8B, 0xCC,                               // mov r9, r12
       0x48, 0x85, 0xD2,                               // test rdx, rdx
-      0x74, 0x1D,                                     // jz empty
-      0x48, 0x8B, 0x12,                               // mov rdx, [rdx]
-      0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,             // mov rax, module + 1939C70
-      0xFF, 0xD0,                                     // call rax
-      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 14549A4
+      0x74, 0x17,                                     // jz empty
+      0x48, 0x8D, 0x45, 0xB8,                         // lea rax, [rbp-48h]
+      0x48, 0x89, 0x44, 0x24, 0x28,                   // mov [rsp+28h], rax
+      0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [rip] 1454990
       0xFF, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // empty: jmp [rip] 1455222
   };
-  const std::uint64_t callee = module + 0x1939C70, back = module + 0x14549A4, empty = module + 0x1455222;
-  std::memcpy(code + 13, &callee, 8);
-  std::memcpy(code + 29, &back, 8);
-  std::memcpy(code + 43, &empty, 8);
+  const std::uint64_t back = at + sizeof(expected), empty = module + 0x1455222;
+  std::memcpy(code + 20, &back, 8);
+  std::memcpy(code + 34, &empty, 8);
   const auto stub = s8::platform::windows::allocate_code_near(at, sizeof(code));
   if (!stub) {
     log_trait(L"수송 장수 목록 검사: 코드 공간을 얻지 못했습니다.");

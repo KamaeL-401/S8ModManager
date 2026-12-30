@@ -88,7 +88,8 @@ bool holds_battle_personality(const BattleUnitRecord &unit, std::uint16_t office
 }
 
 ui_detail::Hook battle_personality_page_hook{}, battle_personality_view_hook{};
-ui_detail::Hook battle_effect_display_hook{}, battle_effect_speech_hook{};
+constexpr std::uintptr_t battle_effect_display_rva = 0x139B3B0;
+constexpr std::uintptr_t battle_effect_speech_rva = 0x139B300;
 thread_local std::wstring_view battle_personality_caption;
 constexpr auto script_battle_caption = std::byte{2};
 
@@ -115,7 +116,7 @@ unsigned custom_badge_source(const BattleBadgeEffect &effect) {
 }
 
 bool display_battle_effect(BattleBadgeEffect *effect, void *unit, std::uint8_t kind) {
-  const auto original = reinterpret_cast<decltype(&display_battle_effect)>(battle_effect_display_hook.original);
+  const auto original = reinterpret_cast<decltype(&display_battle_effect)>(native_ui_module + battle_effect_display_rva);
   const unsigned source = custom_badge_source(*effect);
   if (!source || native_field<std::uintptr_t>(unit, 0) != native_ui_module + 0x2718188)
     return original(effect, unit, kind);
@@ -148,7 +149,7 @@ bool display_battle_effect(BattleBadgeEffect *effect, void *unit, std::uint8_t k
 }
 
 void speak_battle_effect(BattleBadgeEffect *effect) {
-  const auto original = reinterpret_cast<decltype(&speak_battle_effect)>(battle_effect_speech_hook.original);
+  const auto original = reinterpret_cast<decltype(&speak_battle_effect)>(native_ui_module + battle_effect_speech_rva);
   const unsigned source = custom_badge_source(*effect);
   if (!source)
     return original(effect);
@@ -177,6 +178,51 @@ void speak_battle_effect(BattleBadgeEffect *effect) {
   const auto previous = std::exchange(battle_personality_caption, std::wstring_view(caption));
   original(effect);
   battle_personality_caption = previous;
+}
+
+// 종합 치트가 추가 기재를 켜고 끌 때 두 입구를 검사한다. 원작의 호출부만 연결하고
+// 매번 실제 입구로 넘겨 나중에 바뀐 기재 설정도 그대로 따른다.
+void install_battle_effect_calls(std::uintptr_t module) {
+  namespace pw = s8::platform::windows;
+  constexpr unsigned speech[]{0x139C44C, 0x139C525, 0x139C9E3, 0x1D811EC, 0x1D81693};
+  constexpr unsigned display[]{
+      0x13916BD, 0x1391CE6, 0x13949F2, 0x139608F, 0x13962D2, 0x13965B2, 0x1396891,
+      0x13969A7, 0x1396A87, 0x1397C79, 0x1398523, 0x1398AE0, 0x1398E4E, 0x1399AC2,
+      0x139AAFB, 0x139AE1F, 0x139B2A5, 0x139B523, 0x1D8447E, 0x1D84541, 0x1D845E5,
+      0x1D846A3, 0x1E15337, 0x1E1578E, 0x1E2D0F5, 0x1E2D16B};
+  const auto connect = [module](const wchar_t *name, std::uintptr_t entry, auto handler,
+                                std::span<const unsigned> sites) {
+    const auto callback = reinterpret_cast<std::uintptr_t>(handler);
+    auto relay = game::native_hex("FF25000000000000000000000000");
+    game::put_native_pointer(relay, 6, callback);
+    const auto address = pw::retain_callback_module(callback) ? pw::allocate_code_near(module + entry, relay.size()) : 0;
+    if (!address) {
+      log_trait(std::format(L"전투 기재 {} 연결 공간 확보 실패", name));
+      return;
+    }
+    auto *code = reinterpret_cast<void *>(address);
+    std::memcpy(code, relay.data(), relay.size());
+    game::NativePatchGroup group{};
+    for (const auto rva : sites) {
+      const auto site = module + rva;
+      // 139B523은 호출자에게 바로 돌아가는 꼬리 호출이다.
+      const auto op = rva == 0x139B523 ? std::byte{0xE9} : std::byte{0xE8};
+      std::array<std::byte, 5> expected{op};
+      if (!game::put_native_rel32(expected, 1, site + 1, module + entry) ||
+          !game::native_bytes_match(site, expected) ||
+          !game::append_native_branch(group, site, address, expected, op))
+        log_trait(std::format(L"전투 기재 {} 호출부 유지 {:#x}", name, rva));
+    }
+    if (group.count && FlushInstructionCache(GetCurrentProcess(), code, relay.size()) &&
+        game::set_native_patch_group(group, true)) {
+      log_trait(std::format(L"전투 기재 {} 호출 연결 {}/{}곳", name, group.count, sites.size()));
+    } else {
+      if (!group.uncertain) pw::free_code(address);
+      log_trait(std::format(L"전투 기재 {} 연결 실패 {}", name, static_cast<int>(group.last_result)));
+    }
+  };
+  connect(L"대사", battle_effect_speech_rva, &speak_battle_effect, speech);
+  connect(L"표시", battle_effect_display_rva, &display_battle_effect, display);
 }
 
 void *copy_battle_personality_page(void *allocator, void *list, void *next, std::byte *page) {
