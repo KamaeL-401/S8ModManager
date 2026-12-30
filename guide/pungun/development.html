@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>개발 현황 · 풍운</title>
-<meta name="description" content="풍운 꿈과 영혼 구현 보고 2편과 1편. 12월 24일 기준 구현율 약 85%. 손상향의 밀서와 독립, 평정과 자객, 장수별 대사를 소개합니다.">
+<meta name="description" content="풍운 꿈과 영혼 구현 보고 1~3편. 12월 28일 기준 구현률 추정치 91.8%. 손견과 손책의 작별, 생애 결산과 영혼의 계승을 소개합니다.">
 <link rel="stylesheet" href="guide.css">
 <link rel="stylesheet" href="site.css?v=119">
 <style>
@@ -33,7 +33,7 @@ article figure a img { cursor:zoom-in; height:auto }
 #week-progress td:nth-child(3) {color:var(--green); font-weight:700; background:#edeade}
 #week-progress td:nth-child(2),#week-progress td:nth-child(3) {text-align:center;white-space:nowrap}
 #soul-1 {border-top:2px solid var(--green);padding-top:2rem}
-.gallery img[src*="week2-"] {width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}
+.gallery img[src*="week2-"], .gallery img[src*="week3-"] {width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}
 @media(min-width:781px) { .layout > nav {max-height:calc(100vh - 3rem);overflow-y:auto} }
 @media(max-width:560px){#week-progress thead th:nth-child(2),#week-progress thead th:nth-child(3){width:3rem}}
 </style>
@@ -59,7 +59,11 @@ article figure a img { cursor:zoom-in; height:auto }
 <p>개발 중인 기능과 남은 작업을 보고 날짜별로 정리합니다. 배포된 기능은 <a href="patches.html">패치 현황</a>에서 확인하세요.</p>
 </div>
 <div class="frame layout">
-<nav aria-label="차례"><div class="navinner"><h2>꿈과 영혼 · 2편</h2>
+<nav aria-label="차례"><div class="navinner"><h2>꿈과 영혼 · 3편</h2>
+<a href="#soul-3">12월 28일 보고와 구현률</a><a href="#heir">서서의 꿈</a>
+<a href="#farewell">손견과 손책의 작별</a><a href="#achievement">꿈 성취와 종극</a>
+<a href="#legacy">장식과 영혼의 계승</a>
+<h2>꿈과 영혼 · 2편</h2>
 <a href="#soul-2">12월 24일 보고</a><a href="#week-progress">구현율 비교</a>
 <a href="#letters">밀서와 내통</a><a href="#records">사당 기록서</a>
 <a href="#choices">꿈과 야망</a><a href="#silence">평정과 자객</a>
@@ -77,13 +81,64 @@ article figure a img { cursor:zoom-in; height:auto }
 <a href="#politics">파벌과 대사</a>
 </div></nav>
 <article>
+<section id="soul-3">
+<p class="edition"><time datetime="2026-12-28">2026년 12월 28일 기준</time>　·　개발 중</p>
+<h2>「꿈과 영혼」 구현 보고 3편</h2>
+<p>손상향이 세상을 떠난 뒤, 유지를 이을 장수로 서서를 골랐습니다. 손상향이 품었던 꿈은 「왕좌」였습니다. 그런데 눈을 뜬 서서가 가장 먼저 찾은 사람은 벗이었습니다.</p>
+<div class="overall"><strong>전체 구현률 91.8% · 나흘 동안 7%포인트 상승</strong>
+<progress max="100" value="91.8" aria-label="12월 28일 전체 구현률 추정치">91.8%</progress>
+<span>기획 항목 17개의 구현 정도를 각각 추정하고 같은 비중으로 평균을 냈습니다. 12월 24일에는 84.8%였습니다.</span></div>
+<p class="links"><a href="#heir">서서의 첫마디부터 읽기 ↓</a><a href="https://cafe.naver.com/sam10/704797">카페 원문과 영상 보기 ↗</a></p>
+<h3>12월 24일 이후 달라진 여섯 항목</h3>
+<div class="tablewrap"><table aria-label="12월 24일과 28일 구현률 비교">
+<thead><tr><th scope="col">기획 항목</th><th scope="col">24일</th><th scope="col">28일</th><th scope="col">달라진 점</th></tr></thead><tbody>
+<tr><th scope="row">꿈 선택과 도입 연출</th><td>90%</td><td>98%</td><td>새로운 생애와 영혼의 계승을 구분하고 꿈 카드에 장식을 더했습니다.</td></tr>
+<tr><th scope="row">담화와 가족 대사</th><td>95%</td><td>97%</td><td>두 사람의 관계와 나이에 따라 작별할 때의 호칭과 말투가 달라집니다.</td></tr>
+<tr><th scope="row">상황별 대사</th><td>60%</td><td>75%</td><td>꿈과 행적, 사망 원인에 따라 영혼의 응답이 달라집니다.</td></tr>
+<tr><th scope="row">사건별 기억과 기록서</th><td>95%</td><td>98%</td><td>생애마다 주요 기억과 마지막 한 줄을 다시 읽을 수 있습니다.</td></tr>
+<tr><th scope="row">저장과 불러오기</th><td>95%</td><td>96%</td><td>결산과 계승 출처를 저장하고 같은 생애의 보상을 중복으로 받지 않도록 했습니다.</td></tr>
+<tr><th scope="row">종결 연출</th><td>0%</td><td>90%</td><td>종극 영상과 사망·승계 장면을 생애 결산과 장식 안내에 연결했습니다.</td></tr>
+</tbody></table></div></section>
+<section id="heir"><h2>손상향의 유지를 이은 서서의 꿈</h2>
+<p>“벗이 부르면 천 리라도 달려가겠소.”</p>
+<p>손상향으로 지내는 동안 서서에게도 자기 꿈인 「의협」이 있었습니다. 같은 판에서 후계자로 이어가면 그 장수가 살아온 삶과 꿈이 그대로 이어집니다. 손상향의 「왕좌」는 0점으로 끝났지만, 결산 화면에는 새 낙관이 하나 찍혔습니다.</p>
+<div class="gallery"><figure><a href="soul-report/week3-40637.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-40637.jpg" alt="벗을 향한 의협을 다짐하는 서서 크게 보기"></a><figcaption>벗을 향한 의협을 다짐하는 서서</figcaption></figure>
+<figure><a href="soul-report/week3-40649.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-40649.jpg" alt="후계자 서서와 새 낙관이 보이는 손상향의 생애 결산 크게 보기"></a><figcaption>후계자 서서와 새 낙관이 보이는 손상향의 생애 결산</figcaption></figure></div></section>
+<section id="farewell"><h2>손견의 마지막 한 줄과 손책의 첫마디</h2>
+<p>191년 8월, 역사 연의전 「손견의 죽음」을 마친 날 밤에 손책은 꿈에서 아버지를 만납니다. 사서가 손견에게 마지막 줄을 어떻게 적을지 묻습니다. 같은 「왕좌」라도 군주로 살았는지, 누구를 섬겼는지, 앞에 누가 있는지에 따라 답이 달라집니다.</p>
+<div class="gallery"><figure><a href="soul-report/week3-42046.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-42046.jpg" alt="꿈에서 아버지 손견을 만난 손책 크게 보기"></a><figcaption>꿈에서 아버지 손견을 만난 손책</figcaption></figure>
+<figure><a href="soul-report/week3-42051.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-42051.jpg" alt="사서의 물음에 답할 말을 고르는 손견 크게 보기"></a><figcaption>사서의 물음에 답할 말을 고르는 손견</figcaption></figure>
+<figure><a href="soul-report/week3-42056.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-42056.jpg" alt="따르던 이들을 아들에게 부탁하는 손견 크게 보기"></a><figcaption>따르던 이들을 아들에게 부탁하는 손견</figcaption></figure>
+<figure><a href="soul-report/week3-42073.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-42073.jpg" alt="다시 말에 오르겠다는 손책의 첫 다짐 크게 보기"></a><figcaption>다시 말에 오르겠다는 손책의 첫 다짐</figcaption></figure></div>
+<p>손견이 아들에게 남긴 부탁은 결산 화면에 그대로 남습니다. 7월에 시작해 한 달 만에 마친 생애라 행적은 짧습니다. 오래 살았다면 승진과 좌천, 세력이 망한 뒤 다시 일어선 일, 남을 구하거나 약속을 지킨 일도 돌아볼 수 있습니다. 결산을 마치면 완에서 손책으로 계속합니다.</p>
+<div class="gallery"><figure><a href="soul-report/week3-42083.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-42083.jpg" alt="손견이 남긴 마지막 한 줄과 한 달의 행적 크게 보기"></a><figcaption>손견이 남긴 마지막 한 줄과 한 달의 행적</figcaption></figure>
+<figure><a href="soul-report/week3-42093.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-42093.jpg" alt="완에서 손책으로 이어가는 191년 8월 크게 보기"></a><figcaption>완에서 손책으로 이어가는 191년 8월</figcaption></figure></div></section>
+<section id="achievement"><h2>한 생애에 꿈 하나, 100점을 채운 뒤에도</h2>
+<p>「대의」를 품고 같은 아군 도시에 머물며 치안을 70 이상으로 유지하면 첫 판정 기준으로 매달 5점씩, 최대 60점을 얻습니다. 개간·상업·치안은 세 명령을 합쳐 처음 다섯 번까지 한 번에 4점, 이후에는 2점씩 얻습니다. 첫 달부터 두 방식으로 함께 점수를 쌓을 수 있습니다.</p>
+<p>사당의 「꿈 성취」에서 월별 최고점과 행동 점수, 다음 단계까지 남은 점수와 결산 때 열릴 장식을 확인할 수 있습니다. 100점을 채우거나 하야해도, 나라가 망하고 다시 거병해도 처음 품은 꿈은 그대로입니다.</p>
+<h3>종극을 맞으면 흐르는 〈붓을 놓으며〉</h3>
+<p>종극 이야기가 끝나면 영상의 마지막 질문에 「영혼의 응답」에서 한 줄을 남깁니다. 생애 결산을 거쳐 원작의 제작진 명단이 흐르고, 시작 화면으로 돌아오면 새로 얻은 장식을 알려 줍니다.</p>
+<p class="links"><a href="https://cafe.naver.com/sam10/704797">카페 원문 4절에서 〈붓을 놓으며〉 보기 · 2분 11초 ↗</a></p></section>
+<section id="legacy"><h2>0점에도 낙관이 찍히는 이유</h2>
+<p>붉은 ‘혼’ 자는 그 꿈을 품고 한 생을 마쳤다는 표시입니다. 꿈마다 첫 결산 때 낙관이 찍히고, <strong>60점에 패옥과 칭호, 80점에 금테, 100점에 비취 금테</strong>가 열립니다. 다음 생의 점수가 낮아도 이미 얻은 장식은 남습니다. 능력치나 자원을 추가로 줄지는 아직 정해지지 않았습니다.</p>
+<div class="gallery"><figure><a href="soul-report/week3-35388.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-35388.jpg" alt="대의와 패권에 붉은 낙관이 찍힌 꿈 선택 화면 크게 보기"></a><figcaption>대의와 패권에 붉은 낙관이 찍힌 꿈 선택 화면</figcaption></figure>
+<figure><a href="soul-report/week3-35383.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-35383.jpg" alt="관우의 대의를 이어갈지 새로 시작할지 고르는 화면 크게 보기"></a><figcaption>관우의 대의를 이어갈지 새로 시작할지 고르는 화면</figcaption></figure></div>
+<h3>새 판에서 관우의 「대의」를 다시 고른다면</h3>
+<p>「새로운 생애」와 「영혼의 계승」 어느 쪽에서도 「대의」를 고를 수 있습니다. 「영혼의 계승」을 선택하면 관우의 어느 생에서 못다 이룬 꿈을 이었는지 사당에 남습니다. 선악과 인연은 관우에게 남고, 새 장수의 점수는 0점부터 시작합니다.</p>
+<h3>감상에서 펼치는 「역대 영혼 기록서」</h3>
+<p>사당의 기록서에는 지금 살아가는 장수의 경험이 쌓입니다. 시작 화면의 「감상」에서는 이미 마친 생애를 골라 주요 기억과 마지막 한 줄을 다시 읽을 수 있습니다.</p>
+<div class="gallery"><figure><a href="soul-report/week3-28474.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-28474.jpg" alt="역대 영혼 기록서에서 다시 읽는 관우의 기억 크게 보기"></a><figcaption>역대 영혼 기록서에서 다시 읽는 관우의 기억</figcaption></figure>
+<figure><a href="soul-report/week3-25618.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-25618.jpg" alt="지난 생에 품었던 손상향의 꿈과 마지막 한 줄 크게 보기"></a><figcaption>지난 생에 품었던 손상향의 꿈과 마지막 한 줄</figcaption></figure></div>
+<h3>남은 시험과 모집 계획</h3>
+<p>역사 연의전에서 주인공이 사망하는 경우와 승계 뒤 저장한 판을 다시 불러오는 과정을 확인하고 있습니다. 1월 초 비공개 시험 참여자 모집을 예고했으며, 보고 당시 일정은 미정입니다. 화면은 여러 시험에서 촬영했고 일부 대사는 이후 수정했습니다.</p>
+<p class="links"><a href="#soul-3">3편 처음으로 ↑</a><a href="#soul-2">이전 글 · 2편 ↓</a></p></section>
 <section id="soul-2">
 <p class="edition"><time datetime="2026-12-24">2026년 12월 24일 기준</time>　·　개발 중</p>
 <h2>「꿈과 영혼」 구현 보고 2편</h2>
 <p>윤상 일파의 윤묵이 손상향에게 밀서를 가져왔습니다. 남의 사정을 알려 주겠다는 제안을 받자니 한 가지가 마음에 걸립니다. 내 일파의 이적이 윤상에게 같은 제안을 했다면 용서할 수 있을까요?</p>
 <div class="overall"><strong>전체 구현율 약 85% · 지난주보다 18%포인트 상승</strong>
 <progress max="100" value="84.8" aria-label="12월 24일 전체 구현율 추정치">84.8%</progress>
-<span>17개 기획 항목의 구현율을 각각 추정한 뒤 같은 비중으로 평균을 냈습니다. 12월 18일 66.8%에서 24일 84.8%로 올랐습니다. 현재 배포판은 <a href="patches.html#v1-1-50">「바람이 가는 길」 1.1.50</a>입니다.</span></div>
+<span>17개 기획 항목의 구현율을 각각 추정한 뒤 같은 비중으로 평균을 냈습니다. 12월 18일 66.8%에서 24일 84.8%로 올랐습니다. 보고 당시 배포판은 <a href="patches.html#v1-1-50">「바람이 가는 길」 1.1.50</a>입니다.</span></div>
 <p class="links"><a href="#letters">손상향의 선택부터 읽기 ↓</a><a href="#voices">장비와 장포의 대사 보기 ↓</a></p></section>
 <section id="week-progress"><h2>지난주와 이번 주 구현율</h2>
 <div class="tablewrap"><table aria-label="12월 18일과 24일 기획 항목별 구현율 비교">
