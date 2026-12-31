@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>개발 현황 · 풍운</title>
-<meta name="description" content="풍운 꿈과 영혼 구현 보고 1~3편. 12월 28일 기준 구현률 추정치 91.8%. 손견과 손책의 작별, 생애 결산과 영혼의 계승을 소개합니다.">
+<meta name="description" content="2026년 12월 31일 공개한 풍운 「꿈과 영혼」의 사양과 출시 전 구현 보고 세 편을 소개합니다.">
 <link rel="stylesheet" href="guide.css">
 <link rel="stylesheet" href="site.css?v=119">
 <style>
@@ -44,7 +44,7 @@ article figure a img { cursor:zoom-in; height:auto }
 <a href="index.html" class="brand" aria-label="풍운 소개"><span lang="zh-Hant">風雲</span></a>
 <nav class="global" aria-label="사이트 메뉴">
 <a href="index.html">풍운 소개</a>
-<a href="wind.html">바람이 가는 길</a>
+<a href="soul.html">꿈과 영혼</a>
 <a href="beginner.html">초보자 가이드</a>
 <a href="features.html">기능별 안내</a>
 <a href="patches.html">패치 현황</a>
@@ -56,7 +56,7 @@ article figure a img { cursor:zoom-in; height:auto }
 <div class="frame pagehead">
 <p class="edition">풍운 · 개발 기록</p>
 <h1>개발 현황</h1>
-<p>개발 중인 기능과 남은 작업을 보고 날짜별로 정리합니다. 배포된 기능은 <a href="patches.html">패치 현황</a>에서 확인하세요.</p>
+<p>2026년 12월 31일, 풍운의 다섯 번째 장 <a href="soul.html">「꿈과 영혼」</a>을 공개했습니다. 아래 세 편의 구현률과 시험 내용은 각 보고서를 작성한 날의 기록입니다.</p><p class="links"><a href="soul.html">홍보영상과 전체 사양 →</a><a href="beginner.html#soul">첫 생애 시작하기 →</a><a href="patches.html">패치 현황 →</a></p>
 </div>
 <div class="frame layout">
 <nav aria-label="차례"><div class="navinner"><h2>꿈과 영혼 · 3편</h2>
@@ -64,14 +64,14 @@ article figure a img { cursor:zoom-in; height:auto }
 <a href="#farewell">손견과 손책의 작별</a><a href="#achievement">꿈 성취와 종극</a>
 <a href="#legacy">장식과 영혼의 계승</a>
 <h2>꿈과 영혼 · 2편</h2>
-<a href="#soul-2">12월 24일 보고</a><a href="#week-progress">구현율 비교</a>
+<a href="#soul-2">12월 24일 보고</a><a href="#week-progress">구현률 비교</a>
 <a href="#letters">밀서와 내통</a><a href="#records">사당 기록서</a>
 <a href="#choices">꿈과 야망</a><a href="#silence">평정과 자객</a>
 <a href="#succession">후계 경쟁과 독립</a><a href="#inherit">복수와 계승</a><a href="#voices">장수별 대사</a>
 <h2>꿈과 영혼 · 1편</h2>
 <a href="#soul-1">구현 보고</a>
 <a href="#demo">꿈 선택 시연</a>
-<a href="#progress">항목별 구현율</a>
+<a href="#progress">항목별 구현률</a>
 <a href="#dreams">장수의 꿈과 선악</a>
 
 
@@ -82,10 +82,10 @@ article figure a img { cursor:zoom-in; height:auto }
 </div></nav>
 <article>
 <section id="soul-3">
-<p class="edition"><time datetime="2026-12-28">2026년 12월 28일 기준</time>　·　개발 중</p>
+<p class="edition"><time datetime="2026-12-28">2026년 12월 28일 기준</time>　·　출시 전 기록</p>
 <h2>「꿈과 영혼」 구현 보고 3편</h2>
 <p>손상향이 세상을 떠난 뒤, 유지를 이을 장수로 서서를 골랐습니다. 손상향이 품었던 꿈은 「왕좌」였습니다. 그런데 눈을 뜬 서서가 가장 먼저 찾은 사람은 벗이었습니다.</p>
-<div class="overall"><strong>전체 구현률 91.8% · 나흘 동안 7%포인트 상승</strong>
+<div class="overall"><strong>12월 28일 구현률 91.8% · 나흘 동안 7%포인트 상승</strong>
 <progress max="100" value="91.8" aria-label="12월 28일 전체 구현률 추정치">91.8%</progress>
 <span>기획 항목 17개의 구현 정도를 각각 추정하고 같은 비중으로 평균을 냈습니다. 12월 24일에는 84.8%였습니다.</span></div>
 <p class="links"><a href="#heir">서서의 첫마디부터 읽기 ↓</a><a href="#brush">〈붓을 놓으며〉 영상 보기 ↓</a><a href="https://cafe.naver.com/sam10/704797">카페 원문 보기 ↗</a></p>
@@ -121,7 +121,7 @@ article figure a img { cursor:zoom-in; height:auto }
 <figure><video controls playsinline preload="none" poster="soul-report/brush.webp" src="soul-report/brush.mp4" aria-label="붓을 놓으며 · 종극부터 영혼의 응답과 생애 결산까지"> <a href="soul-report/brush.mp4">영상 파일 열기</a></video>
 <figcaption>〈붓을 놓으며〉 · 2분 11초 · 일본어 음성, 한글 자막</figcaption></figure></section>
 <section id="legacy"><h2>0점에도 낙관이 찍히는 이유</h2>
-<p>붉은 ‘혼’ 자는 그 꿈을 품고 한 생을 마쳤다는 표시입니다. 꿈마다 첫 결산 때 낙관이 찍히고, <strong>60점에 패옥과 칭호, 80점에 금테, 100점에 비취 금테</strong>가 열립니다. 다음 생의 점수가 낮아도 이미 얻은 장식은 남습니다. 능력치나 자원을 추가로 줄지는 아직 정해지지 않았습니다.</p>
+<p>붉은 ‘혼’ 자는 그 꿈을 품고 한 생을 마쳤다는 표시입니다. 꿈마다 첫 결산 때 낙관이 찍히고, <strong>60점에 패옥과 칭호, 80점에 금테, 100점에 비취 금테</strong>가 열립니다. 다음 생의 점수가 낮아도 이미 얻은 장식은 남습니다. 능력치나 자원을 추가로 줄지는 보고 당시 정해지지 않았습니다.</p>
 <div class="gallery"><figure><a href="soul-report/week3-35388.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-35388.jpg" alt="대의와 패권에 붉은 낙관이 찍힌 꿈 선택 화면 크게 보기"></a><figcaption>대의와 패권에 붉은 낙관이 찍힌 꿈 선택 화면</figcaption></figure>
 <figure><a href="soul-report/week3-35383.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-35383.jpg" alt="관우의 대의를 이어갈지 새로 시작할지 고르는 화면 크게 보기"></a><figcaption>관우의 대의를 이어갈지 새로 시작할지 고르는 화면</figcaption></figure></div>
 <h3>새 판에서 관우의 「대의」를 다시 고른다면</h3>
@@ -130,20 +130,20 @@ article figure a img { cursor:zoom-in; height:auto }
 <p>사당의 기록서에는 지금 살아가는 장수의 경험이 쌓입니다. 시작 화면의 「감상」에서는 이미 마친 생애를 골라 주요 기억과 마지막 한 줄을 다시 읽을 수 있습니다.</p>
 <div class="gallery"><figure><a href="soul-report/week3-28474.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-28474.jpg" alt="역대 영혼 기록서에서 다시 읽는 관우의 기억 크게 보기"></a><figcaption>역대 영혼 기록서에서 다시 읽는 관우의 기억</figcaption></figure>
 <figure><a href="soul-report/week3-25618.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week3-25618.jpg" alt="지난 생에 품었던 손상향의 꿈과 마지막 한 줄 크게 보기"></a><figcaption>지난 생에 품었던 손상향의 꿈과 마지막 한 줄</figcaption></figure></div>
-<h3>남은 시험과 모집 계획</h3>
-<p>역사 연의전에서 주인공이 사망하는 경우와 승계 뒤 저장한 판을 다시 불러오는 과정을 확인하고 있습니다. 1월 초 비공개 시험 참여자 모집을 예고했으며, 보고 당시 일정은 미정입니다. 화면은 여러 시험에서 촬영했고 일부 대사는 이후 수정했습니다.</p>
+<h3>12월 28일 시험 기록</h3>
+<p>역사 연의전에서 주인공이 사망하는 경우와 승계 뒤 저장한 판을 다시 불러오는 과정을 시험하고 있었습니다. 화면은 여러 시험에서 촬영했고 일부 대사는 이후 수정했습니다.</p>
 <p class="links"><a href="#soul-3">3편 처음으로 ↑</a><a href="#soul-2">이전 글 · 2편 ↓</a></p></section>
 <section id="soul-2">
-<p class="edition"><time datetime="2026-12-24">2026년 12월 24일 기준</time>　·　개발 중</p>
+<p class="edition"><time datetime="2026-12-24">2026년 12월 24일 기준</time>　·　출시 전 기록</p>
 <h2>「꿈과 영혼」 구현 보고 2편</h2>
 <p>윤상 일파의 윤묵이 손상향에게 밀서를 가져왔습니다. 남의 사정을 알려 주겠다는 제안을 받자니 한 가지가 마음에 걸립니다. 내 일파의 이적이 윤상에게 같은 제안을 했다면 용서할 수 있을까요?</p>
-<div class="overall"><strong>전체 구현율 약 85% · 지난주보다 18%포인트 상승</strong>
-<progress max="100" value="84.8" aria-label="12월 24일 전체 구현율 추정치">84.8%</progress>
-<span>17개 기획 항목의 구현율을 각각 추정한 뒤 같은 비중으로 평균을 냈습니다. 12월 18일 66.8%에서 24일 84.8%로 올랐습니다. 보고 당시 배포판은 <a href="patches.html#v1-1-50">「바람이 가는 길」 1.1.50</a>입니다.</span></div>
+<div class="overall"><strong>12월 24일 구현률 약 85% · 18일보다 18%포인트 상승</strong>
+<progress max="100" value="84.8" aria-label="12월 24일 전체 구현률 추정치">84.8%</progress>
+<span>17개 기획 항목의 구현률을 각각 추정한 뒤 같은 비중으로 평균을 냈습니다. 12월 18일 66.8%에서 24일 84.8%로 올랐습니다. 보고 당시 배포판은 <a href="patches.html#v1-1-50">「바람이 가는 길」 1.1.50</a>입니다.</span></div>
 <p class="links"><a href="#letters">손상향의 선택부터 읽기 ↓</a><a href="#voices">장비와 장포의 대사 보기 ↓</a></p></section>
-<section id="week-progress"><h2>지난주와 이번 주 구현율</h2>
-<div class="tablewrap"><table aria-label="12월 18일과 24일 기획 항목별 구현율 비교">
-<thead><tr><th scope="col">기획 항목</th><th scope="col">18일</th><th scope="col">24일</th><th scope="col">현재 상태</th></tr></thead><tbody>
+<section id="week-progress"><h2>12월 18일과 24일의 구현률</h2>
+<div class="tablewrap"><table aria-label="12월 18일과 24일 기획 항목별 구현률 비교">
+<thead><tr><th scope="col">기획 항목</th><th scope="col">18일</th><th scope="col">24일</th><th scope="col">보고 당시 상태</th></tr></thead><tbody>
 <tr><th scope="row">꿈 11종과 장수별 배정</th><td>95%</td><td>98%</td><td>기본 장수 1,000명에 이어 추가 장수의 능력과 성향으로 꿈과 보조 꿈을 정합니다.</td></tr>
 <tr><th scope="row">꿈 선택과 도입 연출</th><td>90%</td><td>90%</td><td>도입 영상과 꿈 선택 화면을 연결하고 선택 결과를 기록서에 남깁니다.</td></tr>
 <tr><th scope="row">선악 성향</th><td>55%</td><td>85%</td><td>처형·석방·구원에 따라 선악이 변하며 등용과 처형 판단에도 영향을 줍니다.</td></tr>
@@ -163,7 +163,7 @@ article figure a img { cursor:zoom-in; height:auto }
 <tr><th scope="row">종결 연출</th><td>0%</td><td>0%</td><td>각본 작성 단계입니다. 게임에서 종결 장면 재생은 확인하지 못했습니다.</td></tr>
 </tbody></table></div></section>
 <section id="letters"><h2>밀서를 돌려보내면 누가 나를 믿을까?</h2>
-<p>아래는 선택지를 달리해 가며 시험한 장면입니다. 사진을 누르면 원본이 열립니다. 촬영 뒤 고친 대사는 현재 대본을 기준으로 소개합니다.</p>
+<p>아래는 선택지를 달리해 가며 시험한 장면입니다. 사진을 누르면 원본이 열립니다. 촬영 뒤 고친 대사는 당시 대본을 기준으로 소개합니다.</p>
 <div class="gallery"><figure><a href="soul-report/week2-1.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-1.jpg" alt="윤묵이 건넨 밀서를 받을지 결정하는 손상향 크게 보기"></a><figcaption>윤묵이 건넨 밀서를 받을지 결정하는 손상향</figcaption></figure>
 <figure><a href="soul-report/week2-2.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="soul-report/week2-2.jpg" alt="상대 수장에게 서찰을 돌려보내는 선택 크게 보기"></a><figcaption>상대 수장에게 서찰을 돌려보내는 선택</figcaption></figure></div>
 <p>밀서를 받으면 윤상 쪽에서 윤묵을 향한 신뢰가 한 단계 낮아집니다. 돌려주면 두 일파의 신뢰가 한 단계 오릅니다. 윤상은 돌아온 서찰의 봉인을 살피더니 그 자리에서 태워 버립니다.</p>
@@ -214,7 +214,7 @@ article figure a img { cursor:zoom-in; height:auto }
 <figure><a href="soul-report/week2-9.jpg"><img loading="lazy" src="soul-report/week2-9.jpg" alt="서서와 손권, 손랑, 풍습, 방통, 유비 중 장수 선택"></a><figcaption>유비군에서 손권군으로 시점을 옮길 수도 있습니다.</figcaption></figure></div>
 <p>다른 장수는 매달 성장 점수 한 점을 받고 공적이 늘면 한 점을 더 받습니다. 주된 꿈과 보조 꿈을 따라 능력치 보주 28개 중 익힐 것을 정합니다. 새 주인공이 그동안 익힌 보주는 이미 열린 보주에 합쳐집니다. 명령이 생기는 효과는 다른 장수의 성장 대상에서 제외했습니다.</p></section>
 <section id="voices"><h2>장비가 장포에게 졌다면?</h2>
-<p>단기접전과 설전에서 진 쪽이 먼저 말하고 이긴 쪽이 답합니다. 앞말에는 장수의 화법과 승패가, 뒷말에는 관계와 기억이 드러납니다. 아래는 원한이 없는 부자에게 현재 대사 규칙을 적용한 예입니다.</p>
+<p>단기접전과 설전에서 진 쪽이 먼저 말하고 이긴 쪽이 답합니다. 앞말에는 장수의 화법과 승패가, 뒷말에는 관계와 기억이 드러납니다. 아래는 원한이 없는 부자에게 당시 대사 규칙을 적용한 예입니다.</p>
 <h3>장포가 이긴 단기접전</h3>
 <p><b>장비</b>　“얘야, 뭐, 뭐야! 어디서 친 거냐! 언제 이렇게 손이 빨라졌느냐!”<br><b>장포</b>　“아버님, 하하, 제가 한발 앞섰습니다! 내일도 저와 겨뤄 주실 거죠!”</p>
 <h3>장비가 이긴 단기접전</h3>
@@ -224,12 +224,12 @@ article figure a img { cursor:zoom-in; height:auto }
 <p>장비와 제갈량은 모두 아들을 ‘얘야’라고 부르지만 그 뒤에 하는 말은 다릅니다. 혈육을 잃은 원한이나 배신당한 기억이 남았다면 가족에게 건네는 말보다 그 감정이 앞설 수도 있습니다.</p>
 <p class="links"><a href="#soul-2">2편 처음으로 ↑</a><a href="#soul-1">이전 글 · 1편 ↓</a></p></section>
 <section id="soul-1">
-<p class="edition"><time datetime="2026-12-18">2026년 12월 18일</time>　·　개발 중</p>
+<p class="edition"><time datetime="2026-12-18">2026년 12월 18일</time>　·　출시 전 기록</p>
 <h2>「꿈과 영혼」 구현 보고 1편</h2>
 <p>전장에서 나를 구해 준 장수가 위기에 빠지면 어떻게 할까요? 「꿈과 영혼」에서는 장수가 그날의 일을 기억하고 스스로 은인을 구하러 나섭니다. 이번 글에서는 장수가 누구와 뜻을 함께하고, 지난 일이 다음 선택을 어떻게 바꾸는지 소개합니다.</p>
-<div class="overall"><strong>전체 구현율 약 67%</strong>
-<progress max="100" value="67" aria-label="보고 당시 전체 구현율">67%</progress>
-<span>12월 18일 당시 3차 기획안 기준입니다. 시험과 마무리 작업이 남아 있으며 아직 배포되지 않았습니다.</span></div>
+<div class="overall"><strong>12월 18일 구현률 약 67%</strong>
+<progress max="100" value="67" aria-label="보고 당시 전체 구현률">67%</progress>
+<span>12월 18일 당시 3차 기획안 기준입니다. 당시 시험판의 구현 내용을 정리했습니다.</span></div>
 <figure><iframe loading="lazy" title="꿈과 영혼 티저 · 1분 6초" src="https://www.youtube.com/embed/bPsot03ugAo?playsinline=1&amp;rel=0" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
 <figcaption>꿈과 영혼 티저 · 1분 6초　<a href="https://www.youtube.com/watch?v=bPsot03ugAo">유튜브에서 보기 ↗</a></figcaption></figure>
 <h3 id="demo">장수 선택부터 첫 평정까지</h3>
@@ -239,25 +239,25 @@ article figure a img { cursor:zoom-in; height:auto }
 <p class="links"><a href="teasers.html#soul">꿈과 영혼 티저 보기 →</a><a href="https://cafe.naver.com/sam10/704199">카페 원문 보기 ↗</a></p>
 </section>
 <section id="progress">
-<h2>1편 당시 구현율 · 12월 18일</h2>
+<h2>1편 당시 구현률 · 12월 18일</h2>
 <p>꿈을 고르는 화면부터 저장과 불러오기까지, 첫 보고에 담긴 17개 항목입니다.</p>
-<div class="tablewrap"><table aria-label="2026년 12월 18일 항목별 구현율">
-<thead><tr><th scope="col">기획 항목</th><th scope="col">구현율</th><th scope="col">구현 내용과 남은 작업</th></tr></thead>
+<div class="tablewrap"><table aria-label="2026년 12월 18일 항목별 구현률">
+<thead><tr><th scope="col">기획 항목</th><th scope="col">구현률</th><th scope="col">12월 18일 당시 상황</th></tr></thead>
 <tbody>
 <tr><th scope="row">꿈 11종과 장수별 배정</th><td>95%</td><td>기본 장수 1,000명의 꿈을 배정하고 보조 꿈을 저장합니다.</td></tr>
 <tr><th scope="row">꿈 선택과 도입 연출</th><td>90%</td><td>선택 화면에 영상과 음악을 넣고 선택 결과를 저장합니다.</td></tr>
-<tr><th scope="row">선악 성향</th><td>55%</td><td>초기값과 행동 집계를 구현했습니다. 행동에 따른 증감 규칙이 남았습니다.</td></tr>
+<tr><th scope="row">선악 성향</th><td>55%</td><td>초기값과 행동 집계를 구현했습니다. 행동에 따른 증감 규칙이 남아 있었습니다.</td></tr>
 <tr><th scope="row">영혼점수와 원작 상성</th><td>100%</td><td>일곱 요소로 점수를 계산해 두 장수의 상성 거리를 보정합니다.</td></tr>
 <tr><th scope="row">담화와 가족 관계 대사</th><td>90%</td><td>선악과 꿈, 가족 관계, 말투, 담화 결과에 따라 대사가 달라집니다.</td></tr>
-<tr><th scope="row">상황별 대사 교체</th><td>40%</td><td>등용·포로·평정에 일부 적용했습니다. 연의전과 공용 사건 등이 남았습니다.</td></tr>
+<tr><th scope="row">상황별 대사 교체</th><td>40%</td><td>등용·포로·평정에 일부 적용했습니다. 연의전과 공용 사건 등이 남아 있었습니다.</td></tr>
 <tr><th scope="row">사건별 기억과 기록서</th><td>85%</td><td>기억을 쌓고 조회하며 이후 행동에 반영합니다.</td></tr>
 <tr><th scope="row">장수의 자발적 행동</th><td>75%</td><td>은인에게 문안하고 전장에서 은인을 구하거나 원수를 추격합니다.</td></tr>
 <tr><th scope="row">자연 파벌 결성과 운영</th><td>95%</td><td>결성·이탈·해산과 대표 선출, 만족도를 구현했습니다.</td></tr>
 <tr><th scope="row">평정과 파벌 간 정치</th><td>90%</td><td>공동 건의, 항의, 설전, 중재와 인사를 구현했습니다.</td></tr>
 <tr><th scope="row">파벌도와 자문회</th><td>90%</td><td>파벌을 찾아 구성원과 직책을 확인하고 인사를 관리합니다.</td></tr>
 <tr><th scope="row">후계 경쟁과 장기 목표</th><td>90%</td><td>후보 지지와 계승 결과, 파벌의 분기별 목표를 다룹니다.</td></tr>
-<tr><th scope="row">안전·은둔 성향</th><td>30%</td><td>평정 판단에 반영했습니다. 퇴각과 투항 판단 등이 남았습니다.</td></tr>
-<tr><th scope="row">가족·상생 관계의 복수</th><td>20%</td><td>기존 원수에 대한 보복을 구현했습니다. 원수 등록 범위를 넓히는 작업이 남았습니다.</td></tr>
+<tr><th scope="row">안전·은둔 성향</th><td>30%</td><td>평정 판단에 반영했습니다. 퇴각과 투항 판단 등이 남아 있었습니다.</td></tr>
+<tr><th scope="row">가족·상생 관계의 복수</th><td>20%</td><td>기존 원수에 대한 보복을 구현했습니다. 원수 등록 범위를 넓히는 작업이 남아 있었습니다.</td></tr>
 <tr><th scope="row">다른 장수의 보주 적용</th><td>0%</td><td>명령이 생기는 보주는 능력치만 적용됩니다.</td></tr>
 <tr><th scope="row">저장과 불러오기</th><td>90%</td><td>꿈과 기억, 파벌, 정치 이력을 저장합니다.</td></tr>
 <tr><th scope="row">종결 연출</th><td>0%</td><td>각본을 작성했습니다. 재생 구현은 확인되지 않았습니다.</td></tr>
@@ -275,7 +275,7 @@ article figure a img { cursor:zoom-in; height:auto }
 <figure><video controls playsinline preload="none" poster="soul-report/dream-16.webp" src="soul-report/dream-16.mp4" aria-label="12월 16일 시연 · 꿈 카드를 넘겨 보는 모습 · 19초"></video>
 <figcaption>12월 16일 시연 · 꿈 카드를 넘겨 보는 모습 · 19초 · 무음　<a href="soul-report/dream-16.mp4">영상 따로 열기 ↗</a></figcaption></figure>
 <h3>같은 꿈을 꿔도 선택은 다릅니다</h3>
-<p>선악은 −100부터 100까지입니다. 20 이상은 선, −19부터 19까지는 중립, −20 이하는 악입니다. 다른 장수에게는 역사적 행적과 열전을 바탕으로 초기값을 배정했습니다. 주인공의 행동에 따라 수치가 얼마나 바뀔지는 아직 작업 중입니다.</p>
+<p>선악은 −100부터 100까지입니다. 20 이상은 선, −19부터 19까지는 중립, −20 이하는 악입니다. 다른 장수에게는 역사적 행적과 열전을 바탕으로 초기값을 배정했습니다. 주인공의 행동에 따라 수치가 얼마나 바뀔지는 당시 조정하고 있었습니다.</p>
 <p>아래는 꿈과 성향을 조합한 기획 예시입니다.</p>
 <div class="tablewrap"><table aria-label="선악에 따른 꿈의 해석">
 <thead><tr><th scope="col">꿈</th><th scope="col">선한 성향</th><th scope="col">악한 성향</th></tr></thead>
@@ -322,7 +322,7 @@ article figure a img { cursor:zoom-in; height:auto }
 </div>
 <figure><a href="soul-report/screen-10.webp" target="_blank" rel="noopener"><img loading="lazy" decoding="async" width="1600" height="900" src="soul-report/screen-10.webp" alt="파벌도에서 인물과 관련 명령을 선택한 모습 크게 보기"></a><figcaption>파벌도에서 인물과 관련 명령을 선택한 모습</figcaption></figure>
 <h3>장수의 말투와 상황별 대사</h3>
-<p>첫 보고까지 장수 공통 대사 <strong>867개</strong>를 작성했습니다. 공통 대사 작성 목표의 약 76%입니다. 유명 장수 전용 대사는 아직 구현 전이며, 상황별 대사 교체는 등용·포로·평정 일부에 적용했습니다.</p>
+<p>첫 보고까지 장수 공통 대사 <strong>867개</strong>를 작성했습니다. 공통 대사 작성 목표의 약 76%입니다. 당시 유명 장수 전용 대사는 구현 전이었으며, 상황별 대사 교체는 등용·포로·평정 일부에 적용했습니다.</p>
 <p class="links"><a href="roadmap.html#dream">꿈과 영혼 로드맵 →</a><a href="#soul-1">보고 처음으로 ↑</a></p>
 </section>
 </article></div></main>
